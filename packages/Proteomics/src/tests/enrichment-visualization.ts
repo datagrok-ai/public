@@ -513,4 +513,27 @@ category('Enrichment Visualization', () => {
     expect(hub.col('Term Count')!.get(0), 3);
     expect(hub.col('Term Count')!.get(1), 3);
   });
+
+  test('openEnrichmentVisualization docks a leading-edge drill-down that tracks the current term', async () => {
+    const enrichDf = makeMockEnrichmentDf(3);
+    enrichDf.col('Intersection')!.set(0, 'TP53, BRCA1');  // term 0 → 2 proteins
+    enrichDf.col('Intersection')!.set(1, 'EGFR');         // term 1 → 1 protein
+    enrichDf.name = 'Enrichment (drill-down)';
+    const proteinDf = makeMockProteinDf();
+    const tv = openEnrichmentVisualization(enrichDf, proteinDf);
+    try {
+      const panel = tv.root.querySelector('[data-leading-edge-panel="true"]') as HTMLElement | null;
+      expect(panel !== null, true, 'leading-edge panel should be docked on the enrichment view');
+      // Current-row change refreshes the header in place (default row is 0, so
+      // move to 1 then back to 0 to guarantee change events fire).
+      enrichDf.currentRowIdx = 1;
+      expect((panel!.textContent ?? '').includes('1 proteins'), true,
+        `header should show 1 protein for term 1; got "${panel!.textContent}"`);
+      enrichDf.currentRowIdx = 0;
+      expect((panel!.textContent ?? '').includes('2 proteins'), true,
+        `header should show 2 proteins for term 0; got "${panel!.textContent}"`);
+    } finally {
+      tv.close();
+    }
+  });
 });

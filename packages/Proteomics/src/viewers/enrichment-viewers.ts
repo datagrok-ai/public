@@ -442,6 +442,8 @@ export function openEnrichmentVisualization(
   prepareDirectionalityColumn(enrichDf, proteinDf);
   dockEnrichmentCharts(chartHost, enrichDf);
   activeSubscriptions.push(wireEnrichmentToVolcano(enrichDf, proteinDf));
+  // Drill-down: leading-edge proteins for the current term + hub genes.
+  activeSubscriptions.push(dockEnrichmentDrillDown(chartHost, enrichDf, proteinDf));
 
   // The dot/bar charts, the merged enrichment grid, and the smart-filter banner
   // all share this enrichment tab; the volcano stays on its own (protein) tab.
@@ -491,4 +493,45 @@ function dockDirectionalityBar(host: DG.TableView, enrichDf: DG.DataFrame): void
   if (!enrichDf.columns.contains(MEAN_LOG2FC_COL)) return;
   host.dockManager.dock(
     createDirectionalityBarChart(enrichDf), DG.DOCK_TYPE.DOWN, null, 'Pathway Direction', 0.3);
+}
+
+/**
+ * Docks a compact drill-down accordion on the enrichment view: a leading-edge
+ * grid (the current term's member proteins with DE stats, updated in place on
+ * current-row change) plus a lazily-built hub-gene pane (genes ranked by how many
+ * enriched terms they drive). Returns the current-row subscription for cleanup.
+ *
+ * The leading-edge pane is expanded and eager (it is the primary drill-down, and
+ * must exist so the current-row handler can refresh it even while collapsed); the
+ * hub pane is lazy per the UI tab/accordion contract. Data-URI safe: reuses one
+ * grid and reassigns its `dataFrame` rather than re-creating viewers per click.
+ */
+export function dockEnrichmentDrillDown(
+  host: DG.TableView, enrichDf: DG.DataFrame, proteinDf: DG.DataFrame,
+): rxjs.Subscription {
+  const termNameCol = enrichDf.col('Term Name');
+  const leadGrid = DG.Viewer.grid(buildLeadingEdgeDf(enrichDf, proteinDf, enrichDf.currentRowIdx));
+  const header = ui.divText('', {style: {fontWeight: 'bold', padding: '4px 8px'}});
+  (leadGrid.root as HTMLElement).style.flex = '1';
+  const leadPanel = ui.divV([header, leadGrid.root]);
+  (leadPanel as HTMLElement).style.height = '100%';
+  leadPanel.dataset.leadingEdgePanel = 'true';
+
+  const refreshLead = (): void => {
+    const idx = enrichDf.currentRowIdx;
+    const term = idx >= 0 && termNameCol && !termNameCol.isNone(idx)
+      ? String(termNameCol.get(idx)) : '(no term selected)';
+    const df = buildLeadingEdgeDf(enrichDf, proteinDf, idx);
+    leadGrid.dataFrame = df;
+    header.textContent = `Leading edge — ${term} (${df.rowCount} proteins)`;
+  };
+  refreshLead();
+
+  const acc = ui.accordion();
+  acc.addPane('Leading-edge proteins', () => leadPanel, true);
+  // Hub-gene share reflects annotation density as much as biological importance.
+  acc.addPane('Hub genes', () => DG.Viewer.grid(buildHubGeneDf(enrichDf)).root, false);
+
+  host.dockManager.dock(acc.root, DG.DOCK_TYPE.RIGHT, null, 'Drill-down', 0.25);
+  return enrichDf.onCurrentRowChanged.subscribe(() => refreshLead());
 }
