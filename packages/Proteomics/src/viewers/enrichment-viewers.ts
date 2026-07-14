@@ -2,7 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import * as rxjs from 'rxjs';
-import {findColumn} from '../utils/column-detection';
+import {findColumn, findProteomicsColumns} from '../utils/column-detection';
 import {SEMTYPE} from '../utils/proteomics-types';
 
 /** Module-level subscriptions for cleanup on re-open. */
@@ -113,6 +113,156 @@ export function createEnrichmentBarChart(enrichDf: DG.DataFrame, direction?: 'Up
     title: direction ? `Top Enriched — ${direction}` : 'Top Enriched Terms',
   } as any);
   return bar;
+}
+
+/** Per-term mean log2FC (directionality). Plain (non-`~`) name because it is a
+ * viewer VALUE binding — a missing value column hard-fails a bar chart on reopen
+ * (same contract as `negLog10FDR`). Positive = up-regulated direction. */
+export const MEAN_LOG2FC_COL = 'Mean log2FC';
+
+/**
+ * Adds `Mean log2FC` per term onto `enrichDf` (idempotent — remove-then-add): the
+ * mean log2FC over the term's `Intersection` member genes, joined from `proteinDf`'s
+ * DE result. A gene mapping to several protein rows is averaged first. No-op if the
+ * protein df lacks a gene or log2FC column. Terms with no member log2FC are set to
+ * null explicitly (the `init(()=>null)` FLOAT_NULL-sentinel caveat).
+ */
+export function prepareDirectionalityColumn(enrichDf: DG.DataFrame, proteinDf: DG.DataFrame): void {
+  const intersectionCol = enrichDf.col('Intersection');
+  if (!intersectionCol) return;
+  const {geneName: geneCol, log2fc: fcCol} = findProteomicsColumns(proteinDf);
+  if (!geneCol || !fcCol) return;
+
+  // gene -> mean log2FC (a gene may map to multiple protein rows)
+  const acc = new Map<string, {sum: number; n: number}>();
+  for (let i = 0; i < proteinDf.rowCount; i++) {
+    if (geneCol.isNone(i) || fcCol.isNone(i)) continue;
+    const g = String(geneCol.get(i)).trim();
+    if (!g) continue;
+    const fc = fcCol.get(i) as number;
+    if (!Number.isFinite(fc)) continue;
+    const a = acc.get(g) ?? {sum: 0, n: 0};
+    a.sum += fc; a.n++; acc.set(g, a);
+  }
+  const geneToFc = new Map<string, number>();
+  for (const [g, a] of acc) geneToFc.set(g, a.sum / a.n);
+
+  const means = new Float64Array(enrichDf.rowCount);
+  const hasVal = new Array<boolean>(enrichDf.rowCount).fill(false);
+  for (let r = 0; r < enrichDf.rowCount; r++) {
+    if (intersectionCol.isNone(r)) continue;
+    let sum = 0; let cnt = 0;
+    for (const gene of String(intersectionCol.get(r)).split(',').map((x) => x.trim()).filter(Boolean)) {
+      const fc = geneToFc.get(gene);
+      if (fc !== undefined && Number.isFinite(fc)) { sum += fc; cnt++; }
+    }
+    if (cnt > 0) { means[r] = sum / cnt; hasVal[r] = true; }
+  }
+
+  if (enrichDf.columns.contains(MEAN_LOG2FC_COL)) enrichDf.columns.remove(MEAN_LOG2FC_COL);
+  const col = enrichDf.columns.addNewFloat(MEAN_LOG2FC_COL);
+  col.init((i) => hasVal[i] ? means[i] : 0);
+  for (let i = 0; i < enrichDf.rowCount; i++) if (!hasVal[i]) col.set(i, null);
+}
+
+/**
+ * Diverging bar chart of per-term `Mean log2FC` (up-regulated pathways extend one
+ * way, down-regulated the other), filtered to the shared top-N marker. Reads the
+ * `Mean log2FC` column prepared by `prepareDirectionalityColumn` — guard on its
+ * presence before docking (the publish path may not have prepared it).
+ */
+export function createDirectionalityBarChart(enrichDf: DG.DataFrame): DG.Viewer {
+  return DG.Viewer.barChart(enrichDf, {
+    splitColumnName: 'Term Name',
+    valueColumnName: MEAN_LOG2FC_COL,
+    valueAggrType: 'avg',
+    barSortType: 'by value',
+    barSortOrder: 'desc',
+    orientation: 'Horizontal',
+    colorColumnName: MEAN_LOG2FC_COL,
+    filter: chartFilter(),
+    title: 'Pathway Direction — Mean log2FC',
+  } as any);
+}
+
+/**
+ * Builds a leading-edge DataFrame for one term: its `Intersection` member proteins
+ * with `Gene`, `log2FC`, `p-value`, `adj.p-value`, sorted by |log2FC| descending.
+ * Always returns a df (0 rows when the term has no resolvable members) so a bound
+ * grid can refresh in place on current-row change.
+ */
+export function buildLeadingEdgeDf(
+  enrichDf: DG.DataFrame, proteinDf: DG.DataFrame, termRowIdx: number,
+): DG.DataFrame {
+  const {geneName: geneCol, log2fc: fcCol} = findProteomicsColumns(proteinDf);
+  const pCol = proteinDf.col('p-value') ?? findColumn(proteinDf, SEMTYPE.P_VALUE, ['p-value', 'pvalue']);
+  const adjCol = proteinDf.col('adj.p-value') ?? findColumn(proteinDf, SEMTYPE.P_VALUE, ['adj.p', 'q-value', 'fdr']);
+
+  const genes = new Set<string>();
+  const intersectionCol = enrichDf.col('Intersection');
+  if (intersectionCol && termRowIdx >= 0 && !intersectionCol.isNone(termRowIdx)) {
+    for (const g of String(intersectionCol.get(termRowIdx)).split(',').map((x) => x.trim()).filter(Boolean))
+      genes.add(g);
+  }
+
+  const rows: {gene: string; fc: number; p: number; adj: number}[] = [];
+  if (geneCol && fcCol && genes.size > 0) {
+    for (let i = 0; i < proteinDf.rowCount; i++) {
+      if (geneCol.isNone(i)) continue;
+      const g = String(geneCol.get(i)).trim();
+      if (!genes.has(g)) continue;
+      rows.push({
+        gene: g,
+        fc: fcCol.isNone(i) ? NaN : (fcCol.get(i) as number),
+        p: pCol && !pCol.isNone(i) ? (pCol.get(i) as number) : NaN,
+        adj: adjCol && !adjCol.isNone(i) ? (adjCol.get(i) as number) : NaN,
+      });
+    }
+    rows.sort((a, b) =>
+      (Number.isFinite(b.fc) ? Math.abs(b.fc) : -1) - (Number.isFinite(a.fc) ? Math.abs(a.fc) : -1));
+  }
+
+  const n = rows.length;
+  const fcBuf = new Float32Array(n);
+  const pBuf = new Float32Array(n);
+  const adjBuf = new Float32Array(n);
+  for (let i = 0; i < n; i++) { fcBuf[i] = rows[i].fc; pBuf[i] = rows[i].p; adjBuf[i] = rows[i].adj; }
+  const df = DG.DataFrame.fromColumns([
+    DG.Column.fromStrings('Gene', rows.map((r) => r.gene)),
+    DG.Column.fromFloat32Array('log2FC', fcBuf),
+    DG.Column.fromFloat32Array('p-value', pBuf),
+    DG.Column.fromFloat32Array('adj.p-value', adjBuf),
+  ]);
+  df.name = 'Leading edge';
+  return df;
+}
+
+/**
+ * Builds a hub-gene DataFrame: each member gene and how many enriched terms it
+ * appears in (a gene counts once per term), sorted descending. Same
+ * `Intersection` walk as the leading-edge builder, pivoted gene-wise.
+ */
+export function buildHubGeneDf(enrichDf: DG.DataFrame): DG.DataFrame {
+  const intersectionCol = enrichDf.col('Intersection');
+  const counts = new Map<string, number>();
+  if (intersectionCol) {
+    for (let r = 0; r < enrichDf.rowCount; r++) {
+      if (intersectionCol.isNone(r)) continue;
+      const seen = new Set<string>();
+      for (const g of String(intersectionCol.get(r)).split(',').map((x) => x.trim()).filter(Boolean)) {
+        if (seen.has(g)) continue;
+        seen.add(g);
+        counts.set(g, (counts.get(g) ?? 0) + 1);
+      }
+    }
+  }
+  const entries = [...counts.entries()].sort((a, b) => b[1] - a[1]);
+  const df = DG.DataFrame.fromColumns([
+    DG.Column.fromStrings('Gene', entries.map((e) => e[0])),
+    DG.Column.fromList('int', 'Term Count', entries.map((e) => e[1])),
+  ]);
+  df.name = 'Hub genes';
+  return df;
 }
 
 /**
@@ -287,6 +437,9 @@ export function openEnrichmentVisualization(
   // 2×2) and cross-link the frame. Every chart binds to `enrichDf` itself, so
   // the single full-frame wiring covers all of them (and keeps the Intersection
   // column the Phase-9 wiring keys on).
+  // Directionality: add per-term Mean log2FC (needs the protein DE result) before
+  // docking, so dockEnrichmentCharts can add the diverging bar off the prepared column.
+  prepareDirectionalityColumn(enrichDf, proteinDf);
   dockEnrichmentCharts(chartHost, enrichDf);
   activeSubscriptions.push(wireEnrichmentToVolcano(enrichDf, proteinDf));
 
@@ -319,6 +472,7 @@ export function dockEnrichmentCharts(host: DG.TableView, enrichDf: DG.DataFrame)
       createEnrichmentBarChart(enrichDf, 'Up'), DG.DOCK_TYPE.DOWN, upDotNode, 'Up — Bar Chart', 0.5);
     host.dockManager.dock(
       createEnrichmentBarChart(enrichDf, 'Down'), DG.DOCK_TYPE.DOWN, downDotNode, 'Down — Bar Chart', 0.5);
+    dockDirectionalityBar(host, enrichDf);
     return;
   }
 
@@ -327,4 +481,14 @@ export function dockEnrichmentCharts(host: DG.TableView, enrichDf: DG.DataFrame)
     createEnrichmentDotPlot(enrichDf), DG.DOCK_TYPE.RIGHT, null, 'Dot Plot', 0.5);
   host.dockManager.dock(
     createEnrichmentBarChart(enrichDf), DG.DOCK_TYPE.DOWN, dotNode, 'Bar Chart', 0.5);
+  dockDirectionalityBar(host, enrichDf);
+}
+
+/** Docks the diverging Mean-log2FC bar under the enrichment charts, but only when
+ * the column has been prepared (publish path may skip preparation). Layout ratio
+ * is a first cut — needs a runtime pass to tune against the 2×2. */
+function dockDirectionalityBar(host: DG.TableView, enrichDf: DG.DataFrame): void {
+  if (!enrichDf.columns.contains(MEAN_LOG2FC_COL)) return;
+  host.dockManager.dock(
+    createDirectionalityBarChart(enrichDf), DG.DOCK_TYPE.DOWN, null, 'Pathway Direction', 0.3);
 }

@@ -3,9 +3,13 @@ import * as DG from 'datagrok-api/dg';
 import * as rxjs from 'rxjs';
 import {category, test, expect, delay} from '@datagrok-libraries/test/src/test';
 import {
+  buildHubGeneDf,
+  buildLeadingEdgeDf,
   CHART_TOP_MARKER_COL,
+  MEAN_LOG2FC_COL,
   NEG_LOG10_FDR_COL,
   openEnrichmentVisualization,
+  prepareDirectionalityColumn,
   prepareEnrichmentChartColumns,
   wireEnrichmentToVolcano,
 } from '../viewers/enrichment-viewers';
@@ -442,5 +446,71 @@ category('Enrichment Visualization', () => {
       await delay(200);
       tv.close();
     }
+  });
+
+  // --- Phase 19: directionality summary (Mean log2FC) ---
+
+  test('prepareDirectionalityColumn averages member log2FC (TP53 1.5, BRCA1 -2.0 → -0.25)', async () => {
+    const enrichDf = makeMockEnrichmentDf(3);       // every Intersection = 'TP53, BRCA1'
+    const proteinDf = makeMockProteinDf();
+    prepareDirectionalityColumn(enrichDf, proteinDf);
+    const col = enrichDf.col(MEAN_LOG2FC_COL);
+    expect(col !== null, true);
+    // mean(1.5, -2.0) = -0.25 → net down-regulated
+    expect(Math.abs((col!.get(0) as number) - (-0.25)) < 1e-4, true);
+  });
+
+  test('prepareDirectionalityColumn nulls terms with no resolvable members', async () => {
+    const enrichDf = makeMockEnrichmentDf(3);
+    enrichDf.col('Intersection')!.set(0, 'NOT_A_GENE');   // no match in the protein df
+    const proteinDf = makeMockProteinDf();
+    prepareDirectionalityColumn(enrichDf, proteinDf);
+    const col = enrichDf.col(MEAN_LOG2FC_COL)!;
+    expect(col.isNone(0), true);                           // unresolved → null, not 0
+    expect(col.isNone(1), false);                          // 'TP53, BRCA1' resolves
+  });
+
+  test('prepareDirectionalityColumn is idempotent and no-ops without DE columns', async () => {
+    const enrichDf = makeMockEnrichmentDf(3);
+    const proteinDf = makeMockProteinDf();
+    prepareDirectionalityColumn(enrichDf, proteinDf);
+    const after = enrichDf.columns.length;
+    prepareDirectionalityColumn(enrichDf, proteinDf);
+    expect(enrichDf.columns.length, after);               // replace, not duplicate
+    // No gene/log2FC column → no-op (no Mean log2FC added).
+    const bare = makeMockEnrichmentDf(3);
+    prepareDirectionalityColumn(bare, DG.DataFrame.fromColumns([DG.Column.fromStrings('x', ['a'])]));
+    expect(bare.columns.contains(MEAN_LOG2FC_COL), false);
+  });
+
+  // --- Phase 19: leading-edge proteins ---
+
+  test('buildLeadingEdgeDf returns a term\'s members sorted by |log2FC| desc', async () => {
+    const enrichDf = makeMockEnrichmentDf(3);
+    enrichDf.col('Intersection')!.set(0, 'TP53, BRCA1');   // TP53=1.5, BRCA1=-2.0
+    const proteinDf = makeMockProteinDf();
+    const led = buildLeadingEdgeDf(enrichDf, proteinDf, 0);
+    expect(led.rowCount, 2);
+    // |−2.0| > |1.5| → BRCA1 first
+    expect(led.col('Gene')!.get(0), 'BRCA1');
+    expect(led.col('Gene')!.get(1), 'TP53');
+    expect(Math.abs((led.col('log2FC')!.get(0) as number) - (-2.0)) < 1e-4, true);
+  });
+
+  test('buildLeadingEdgeDf returns 0 rows for an out-of-range term', async () => {
+    const enrichDf = makeMockEnrichmentDf(3);
+    const proteinDf = makeMockProteinDf();
+    expect(buildLeadingEdgeDf(enrichDf, proteinDf, -1).rowCount, 0);
+  });
+
+  // --- Phase 19: hub genes ---
+
+  test('buildHubGeneDf counts each gene once per term, sorted desc', async () => {
+    const enrichDf = makeMockEnrichmentDf(3);              // 3 terms, each 'TP53, BRCA1'
+    const hub = buildHubGeneDf(enrichDf);
+    expect(hub.rowCount, 2);                               // TP53, BRCA1
+    // Both appear in all 3 terms.
+    expect(hub.col('Term Count')!.get(0), 3);
+    expect(hub.col('Term Count')!.get(1), 3);
   });
 });
