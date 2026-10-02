@@ -13,9 +13,9 @@ import {_package} from '../package-test';
 // files/, so it is unreachable via _package.files at runtime — this static
 // import is the R5 drift guard (a deleted/renamed/changed fallback fails the
 // build + grok test).
-// eslint-disable-next-line import/no-unresolved
+// eslint-disable-next-line
 import aggregateSql from '../../tools/spectronaut-aggregate.sql';
-// eslint-disable-next-line import/no-unresolved
+// eslint-disable-next-line
 import aggregateSh from '../../tools/spectronaut-aggregate.sh';
 
 /** Builds a synthetic Spectronaut long-format TSV string for testing.
@@ -438,9 +438,9 @@ category('Spectronaut', () => {
       extraRows: [
         {id: 'CON__C1', qValue: 0.001},
         {id: 'REV__R1', qValue: 0.001},
-        {id: 'HIGHQ', qValue: 0.05},      // all precursors numeric q > 0.01
+        {id: 'HIGHQ', qValue: 0.05}, // all precursors numeric q > 0.01
         {id: 'PROF', qValue: 'Profiled'}, // non-numeric -> passes
-        {id: 'EMPTYQ', qValue: ''},       // empty-string -> passes
+        {id: 'EMPTYQ', qValue: ''}, // empty-string -> passes
       ],
     });
     const df = await streamTsv(tsv);
@@ -493,7 +493,7 @@ category('Spectronaut', () => {
       extraRows: [
         {id: 'CON__C1', qValue: 0.001}, // contaminant -> filtered (silent)
         {id: 'REV__R1', qValue: 0.001}, // decoy       -> filtered (silent)
-        {id: 'HIGHQ', qValue: 0.05},    // numeric q > 0.01 -> filtered (silent)
+        {id: 'HIGHQ', qValue: 0.05}, // numeric q > 0.01 -> filtered (silent)
       ],
     });
     const {df, infos} = await streamCapturingInfo(tsv);

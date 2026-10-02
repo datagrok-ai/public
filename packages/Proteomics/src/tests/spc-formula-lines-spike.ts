@@ -42,9 +42,9 @@ category('SPC', () => {
 
     try {
       const fl: any = (viewer as any).meta?.formulaLines;
-      if (!fl || typeof fl.addLine !== 'function') {
+      if (!fl || typeof fl.addLine !== 'function')
         platformError = 'viewer.meta.formulaLines.addLine not addressable on lineChart';
-      } else {
+      else {
         fl.addLine({
           formula: '${metric} = 5',
           style: 'dashed',
@@ -86,7 +86,7 @@ category('SPC', () => {
 
     const lines = [
       {formula: '${metric} = 5.4', style: 'dashed', color: '#666666', width: 1, visible: true, title: 'UCL'},
-      {formula: '${metric} = 5.0', style: 'solid',  color: '#666666', width: 1, visible: true, title: 'CL'},
+      {formula: '${metric} = 5.0', style: 'solid', color: '#666666', width: 1, visible: true, title: 'CL'},
       {formula: '${metric} = 4.6', style: 'dashed', color: '#666666', width: 1, visible: true, title: 'LCL'},
     ];
 
@@ -95,9 +95,9 @@ category('SPC', () => {
     let dashedHonoredCount = 0;
     try {
       const fl: any = (viewer as any).meta?.formulaLines;
-      if (!fl || typeof fl.addLine !== 'function') {
+      if (!fl || typeof fl.addLine !== 'function')
         lastError = 'viewer.meta.formulaLines.addLine not addressable on lineChart';
-      } else {
+      else {
         for (const ln of lines) {
           try {
             fl.addLine(ln);
@@ -107,9 +107,8 @@ category('SPC', () => {
           }
         }
         const items = fl.items ?? [];
-        for (const it of items) {
+        for (const it of items)
           if (it && it.style === 'dashed') dashedHonoredCount++;
-        }
       }
     } catch (e: any) {
       lastError = (e && e.message) ? e.message : String(e);

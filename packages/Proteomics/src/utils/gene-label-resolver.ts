@@ -237,9 +237,9 @@ function pickBestName(rawId: string, entry: EnsemblEntry | undefined): string | 
     entry.display_name,
     entry.description ? entry.description.split('[')[0].trim() : undefined,
   ];
-  for (const c of candidates) {
+  for (const c of candidates)
     if (c && c !== rawId && !isPredicted(c)) return c;
-  }
+
   return null;
 }
 
@@ -419,9 +419,9 @@ export async function resolveGeneLabels(df: DG.DataFrame,
       duplicateRows++;
     }
   }
-  if (duplicateRows > 0) {
+  if (duplicateRows > 0)
     grok.shell.warning(`${duplicateRows} duplicate gene names disambiguated with source IDs.`);
-  }
+
 
   if (unresolvedAny) {
     const unresolvedCount = predicted.filter((p) =>

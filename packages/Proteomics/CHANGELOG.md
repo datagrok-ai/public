@@ -1,5 +1,29 @@
 # Proteomics changelog
 
+## 1.3.1 (WIP)
+
+- **Enrichment now gates on the adjusted p-value.** Column lookup returned the raw p-value
+  whenever both were present, so the up/down gene lists sent to g:Profiler (and the exported
+  enrichment inputs) were larger than the volcano's significant set.
+- **Heatmap rows are hierarchically clustered.** The previous clustering call could never
+  succeed and silently fell back to p-value order; rows are now ordered client-side by
+  complete-linkage clustering on the z-score profiles.
+- **Differential expression can be re-run** after Set Log2 Scale (or deliberately) — the
+  result columns are replaced instead of colliding on a duplicate name.
+- **Numerical fixes:** a protein constant in both groups no longer contributes a NaN p-value
+  to the BH correction; VSN receives non-detects as NA instead of zeros; the PCA solver runs
+  to convergence on larger sample counts; Set Log2 Scale no longer double-logs normalized data.
+- **Interactive performance on large reports:** UniProt panel lookups, enrichment-term
+  selection, the imputation and normalization dialogs, the client-side t-test, PCA, QC, and the
+  abundance viewers read raw buffers instead of per-row accessors; volcano subscriptions are
+  released when the viewer closes.
+- **VSN no longer hangs** when the server's R environment cannot be built: after 2 minutes
+  without an answer it falls back to quantile normalization, as it already did on an R error.
+- SPC dashboard: rebuilding a baseline replaces the chart panels instead of stacking them;
+  drill-down opens each run's project at most once and no longer fires while arrow-keying.
+- Menu: items that open no dialog no longer end in "…".
+- Tooling: ESLint config added; spike tests removed from the default suite.
+
 ## 1.3.0 (2026-07-13)
 
 - **Rank–Abundance (dynamic-range) viewer** — visualize the abundance dynamic range across the
@@ -16,7 +40,7 @@
 - **Package icon** plus expanded documentation (publishing design rationale, the administrator role,
   and projects/teams/package settings).
 
-## 1.2.0
+## 1.2.0 (2026-07-07)
 
 - **Shared enrichment charts now survive reopen** — a published/shared analysis's enrichment
   dot and bar charts no longer lose their value column (the "Column negLog10FDR does not
@@ -30,7 +54,7 @@
 - **Personas & capabilities documentation** — a reference describing what the proteomics
   analyst vs. the biology scientist can do and how that boundary is enforced.
 
-## 0.2.0
+## 0.2.0 (2026-07-03)
 
 - **Organism-aware subcellular-location coloring** — the volcano's "color by subcellular
   location" now fetches UniProt annotations for the experiment's organism (persisted as a
@@ -43,7 +67,7 @@
 - **README** — illustrated with the main analysis view, an authored pipeline diagram, and an
   enrichment→volcano cross-link walkthrough.
 
-## 0.1.0
+## 0.1.0 (2026-06-29)
 
 Initial release — mass spectrometry-based proteomics analysis, carrying a study from
 search-engine output to biological interpretation inside Datagrok.

@@ -332,7 +332,7 @@ category('Normalization', () => {
     expect(df.col('s2')!.isNone(1), true);
   });
 
-  test('vsnNormalize falls back to quantile on R failure', async () => {
+  test('vsnNormalize completes via R or the quantile fallback and rewrites the log2 columns', async () => {
     const c1 = DG.Column.fromFloat32Array('log2(s1)', new Float32Array([5, 2, 3, 6]));
     const c2 = DG.Column.fromFloat32Array('log2(s2)', new Float32Array([4, 14, 8, 2]));
     c1.semType = SEMTYPE.INTENSITY;
@@ -344,10 +344,35 @@ category('Normalization', () => {
       DG.Column.fromStrings('id', ['P0', 'P1', 'P2', 'P3']),
       r1, r2, c1, c2,
     ]);
-    // In test environment, R is unavailable, so vsnNormalize should fall back to quantile
-    await vsnNormalize(df, ['log2(s1)', 'log2(s2)']);
-    // Should still set the tag even via fallback
+    // R may or may not be configured on the test server; either path must
+    // finish, set the tag, and leave the two columns on a common scale.
+    const before1 = Array.from(c1.getRawData() as Float32Array);
+    // Short timeout keeps the test inside the harness limit when R hangs.
+    await vsnNormalize(df, ['log2(s1)', 'log2(s2)'], 10_000);
     expect(df.getTag('proteomics.normalized'), 'true');
+    const after1 = Array.from(df.col('log2(s1)')!.getRawData() as Float32Array);
+    const after2 = Array.from(df.col('log2(s2)')!.getRawData() as Float32Array);
+    expect(after1.every((v) => Number.isFinite(v)), true);
+    expect(after2.every((v) => Number.isFinite(v)), true);
+    // Values were rewritten (VSN glog or quantile), not left as the input.
+    expect(after1.some((v, i) => Math.abs(v - before1[i]) > 1e-6), true);
+  });
+
+  test('vsnNormalize falls back to quantile when R does not answer in time', async () => {
+    const c1 = DG.Column.fromFloat32Array('log2(s1)', new Float32Array([5, 2, 3, 6]));
+    const c2 = DG.Column.fromFloat32Array('log2(s2)', new Float32Array([4, 14, 8, 2]));
+    const df = DG.DataFrame.fromColumns([
+      DG.Column.fromFloat32Array('s1', new Float32Array([32, 4, 8, 64])),
+      DG.Column.fromFloat32Array('s2', new Float32Array([16, 16384, 256, 4])),
+      c1, c2,
+    ]);
+    // 1 ms is shorter than any R round trip, so the fallback path always runs.
+    await vsnNormalize(df, ['log2(s1)', 'log2(s2)'], 1);
+    expect(df.getTag('proteomics.normalized'), 'true');
+    // Quantile normalization leaves both columns with identical sorted values.
+    const sorted1 = Array.from(df.col('log2(s1)')!.getRawData() as Float32Array).sort((a, b) => a - b);
+    const sorted2 = Array.from(df.col('log2(s2)')!.getRawData() as Float32Array).sort((a, b) => a - b);
+    expect(sorted1.every((v, i) => Math.abs(v - sorted2[i]) < 1e-6), true);
   });
 });
 
@@ -649,8 +674,8 @@ category('Differential Expression', () => {
     runDifferentialExpression(dfReversed, g1, g2, 'DMD', 'WT');
     const reversed = dfReversed.col('log2FC')!.get(0) as number;
 
-    expect(declared > 0, true);  // DMD higher → positive in declared orientation
-    expect(reversed < 0, true);  // sign flips under reversal
+    expect(declared > 0, true); // DMD higher → positive in declared orientation
+    expect(reversed < 0, true); // sign flips under reversal
     expect(Math.abs(Math.abs(declared) - Math.abs(reversed)) < 1e-6, true); // |unchanged|
   });
 

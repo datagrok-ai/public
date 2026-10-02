@@ -84,10 +84,20 @@ function filteredPairs(df: DG.DataFrame, xName: string, yName: string): {xs: (nu
   const xc = df.col(xName); const yc = df.col(yName);
   const xs: (number | null)[] = []; const ys: (number | null)[] = [];
   if (!xc || !yc) return {xs, ys};
-  for (let i = 0; i < df.rowCount; i++) {
-    if (!df.filter.get(i)) continue;
-    xs.push(xc.isNone(i) ? null : (xc.get(i) as number));
-    ys.push(yc.isNone(i) ? null : (yc.get(i) as number));
+  // Walk the filter's cached index list and read the raw float buffers. The
+  // previous 0..rowCount scan with df.filter.get(i) + col.get(i) was O(rows)
+  // of native calls on every (debounced) filter change. Comparing the raw
+  // value against DG.FLOAT_NULL is also stricter than isNone() here: these
+  // columns are built by ensureFreshHiddenFloat's init(), which leaves the
+  // FLOAT_NULL sentinel unsynced so isNone() can miss a null and feed
+  // ~2.7e-34 into the correlation.
+  const xr = xc.getRawData() as Float32Array | Float64Array;
+  const yr = yc.getRawData() as Float32Array | Float64Array;
+  const filtered = df.filter.getSelectedIndexes();
+  for (let k = 0; k < filtered.length; k++) {
+    const i = filtered[k];
+    xs.push(xr[i] === DG.FLOAT_NULL ? null : xr[i]);
+    ys.push(yr[i] === DG.FLOAT_NULL ? null : yr[i]);
   }
   return {xs, ys};
 }

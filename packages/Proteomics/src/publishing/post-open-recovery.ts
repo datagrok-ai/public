@@ -42,9 +42,8 @@ export async function recoverPublishedProject(df: DG.DataFrame): Promise<void> {
         const fc = parseFloat(fcRaw);
         const p = parseFloat(pRaw);
         if (Number.isFinite(fc) && Number.isFinite(p)) {
-          if (!hasFormulaLines(df, volcano)) {
+          if (!hasFormulaLines(df, volcano))
             try { applyVolcanoFormulaLines(volcano, fc, p); } catch { /* best-effort */ }
-          }
         }
       }
     }

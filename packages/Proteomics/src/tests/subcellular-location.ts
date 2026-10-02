@@ -189,9 +189,10 @@ category('SubcellularLocation', () => {
       expect(accCalls.length, 3);
       expect(accCalls[0].total, 3);
       // Non-decreasing within phase (worker-interleaved → not strictly monotonic).
-      for (let i = 1; i < accCalls.length; i++)
+      for (let i = 1; i < accCalls.length; i++) {
         expect(accCalls[i].done >= accCalls[i - 1].done, true,
           'fetch-acc done should be non-decreasing');
+      }
       // Final tuple of the last entered phase reaches done === total.
       const last = accCalls[accCalls.length - 1];
       expect(last.done, last.total, 'last fetch-acc tuple should have done === total');

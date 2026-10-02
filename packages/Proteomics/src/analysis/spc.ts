@@ -138,11 +138,11 @@ function median(values: number[]): number {
 function pearson(xs: number[], ys: number[]): number {
   const n = xs.length;
   if (n < 3) return NaN;
-  let sumX = 0, sumY = 0;
+  let sumX = 0; let sumY = 0;
   for (let i = 0; i < n; i++) { sumX += xs[i]; sumY += ys[i]; }
   const mx = sumX / n;
   const my = sumY / n;
-  let num = 0, dx2 = 0, dy2 = 0;
+  let num = 0; let dx2 = 0; let dy2 = 0;
   for (let i = 0; i < n; i++) {
     const dx = xs[i] - mx;
     const dy = ys[i] - my;
@@ -185,9 +185,9 @@ export function computeSpcMetrics(
     let rowHasData = false;
     for (const col of intensityCols) {
       totalCells++;
-      if (isMissing(col, r)) {
+      if (isMissing(col, r))
         missingCells++;
-      } else {
+      else {
         allValues.push(col.get(r) as number);
         rowHasData = true;
       }
@@ -280,7 +280,7 @@ function rule3(ctx: RuleTripContext): boolean {
   // 6 consecutive points steadily increasing or decreasing.
   if (ctx.series.length < 6) return false;
   const t = ctx.series.slice(-6);
-  let inc = true, dec = true;
+  let inc = true; let dec = true;
   for (let i = 1; i < 6; i++) {
     if (!(t[i] > t[i - 1])) inc = false;
     if (!(t[i] < t[i - 1])) dec = false;
@@ -391,7 +391,7 @@ export function evaluateNelsonRulesAllMetrics(
   ];
   for (const m of metricNames) {
     const newValue = newMetrics[m];
-    if (!Number.isFinite(newValue)) continue;     // D-03: NaN metric = unavailable, skip
+    if (!Number.isFinite(newValue)) continue; // D-03: NaN metric = unavailable, skip
     const series = priorSeries[m].concat([newValue]);
     const r = evaluateNelsonRules(series, baseline[m].mean, baseline[m].sd, enabled[m], m);
     for (const trip of r.rulesTripped) tripped.push(trip);
@@ -401,9 +401,9 @@ export function evaluateNelsonRulesAllMetrics(
 
 export function classifyStatus(rulesTripped: string[]): SpcStatus {
   if (rulesTripped.length === 0) return 'pass';
-  for (const t of rulesTripped) {
+  for (const t of rulesTripped)
     if (t.startsWith('nelson_1@') || t === 'nelson_1') return 'out_of_control';
-  }
+
   return 'flagged';
 }
 

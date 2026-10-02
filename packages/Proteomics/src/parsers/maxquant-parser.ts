@@ -1,6 +1,6 @@
 import * as DG from 'datagrok-api/dg';
 import {SEMTYPE} from '../utils/proteomics-types';
-import {log2TransformColumns, addPrimaryColumnIfNeeded} from './shared-utils';
+import {log2TransformColumns, addPrimaryColumnIfNeeded, excludeRowsByValue} from './shared-utils';
 import {resolveGeneLabels} from '../utils/gene-label-resolver';
 
 /** Intensity column prefixes to detect, checked in this order.
@@ -34,10 +34,7 @@ function findCol(df: DG.DataFrame, names: readonly string[]): DG.Column | null {
 function filterByMarker(df: DG.DataFrame, colNames: readonly string[]): void {
   const col = findCol(df, colNames);
   if (!col) return;
-  for (let i = 0; i < df.rowCount; i++) {
-    if (col.get(i) === '+')
-      df.filter.set(i, false, false);
-  }
+  excludeRowsByValue(df, [col], (v) => v === '+');
 }
 
 /** Marks rows for exclusion when any protein-id column starts with CON__/REV__.
@@ -50,15 +47,7 @@ function filterByIdPrefix(df: DG.DataFrame): void {
     if (c) cols.push(c);
   }
   if (cols.length === 0) return;
-  for (let i = 0; i < df.rowCount; i++) {
-    for (const col of cols) {
-      const val = col.get(i);
-      if (typeof val === 'string' && (val.startsWith('CON__') || val.startsWith('REV__'))) {
-        df.filter.set(i, false, false);
-        break;
-      }
-    }
-  }
+  excludeRowsByValue(df, cols, (v) => v.startsWith('CON__') || v.startsWith('REV__'));
 }
 
 /** Finds the source column for primary extraction from MaxQuant-specific name variants,

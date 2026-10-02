@@ -140,8 +140,96 @@ how the pipeline coordinates between steps — there is no other state store.
 | `proteomics.preNormalized` | `'true'` | Spectronaut parser (input was already normalized) |
 | `proteomics.imputed` | `'true'` | any imputation method |
 | `proteomics.de_complete` | `'true'` | DE pipeline completion, or Spectronaut Candidates parser (already-computed DE) |
-| `proteomics.de_method` | `'limma'` / `'deqms'` / `'t-test'` / `'spectronaut'` | DE on completion (which method actually ran) |
+| `proteomics.de_method` | `'limma'` / `'deqms'` / `'t-test'` / `'spectronaut'` / `'precomputed'` (demo) | DE on completion (which method actually ran) |
 | `proteomics.enrichment` | `'true'` | enrichment DataFrame marker |
+| `proteomics.volcano_fc_threshold` / `proteomics.volcano_p_threshold` | number | `createVolcanoPlot` / `recomputeVolcano` — the cutoffs the volcano was last drawn with, so `refreshVolcanoContrast` redraws with the user's choices, not the defaults |
+| `proteomics.volcano_metric` / `proteomics.volcano_top_n` / `proteomics.volcano_x_max` / `proteomics.volcano_y_max` | `'adj.p-value'`/`'p-value'`; ints | `viewers/volcano.ts` — persisted volcano options (Y metric, top-N label count, axis bounds) |
+| `proteomics.enrichment_smart_filtered` (+ `_kept`, `_total`, `_dropped_parents`, `_cap`) | `'true'`, counts | `runEnrichmentPipeline` on the enrichment frame when the smart pathway filter dropped rows; read by the enrichment view banner |
+| `proteomics.enrichment_wired` | `'true'` | `publishing/post-open-recovery.ts` — enrichment↔volcano wiring already attached on this reopened frame |
+| `proteomics.spc_run_meta`, `proteomics.spc_run_meta_seed` | JSON | `analysis/spc.ts` / Spectronaut parser — per-run instrument metadata for SPC |
+| `proteomics.spc_metrics`, `proteomics.spc_status`, `proteomics.spc_rules_tripped` | JSON / string | `computeSpcMetrics` / `setSpcStatus` — SPC evaluation result on the frame |
+| `proteomics.published*`, `proteomics.supersedes`, `proteomics.superseded_by` | strings | `publishing/publish-state.ts` (`PUBLISHED_TAGS`) — provenance of a shared analysis snapshot; the constants there are the source of truth |
+
+## Row-scale performance (read before writing any per-row loop)
+
+Real reports run to ~500K protein groups. Every `col.get(i)`, `col.isNone(i)`,
+`bitSet.get(i)` and `bitSet.set(i, …)` is one JS↔Dart round trip, so a loop shaped
+`for (let i = 0; i < df.rowCount; i++)` over those accessors costs hundreds of
+thousands of native calls — per sample column, per debounced filter change. That is
+the difference between an interactive volcano and a frozen tab. Sources: Davit
+Rizhinashvili, 2026-09-02; mechanics verified in `js-api/src/dataframe/bit-set.ts`.
+
+**Never scan rows for something the frame already knows:**
+
+| Instead of | Use | Cost |
+|---|---|---|
+| `for (i…) if (df.filter.get(i)) matched.push(i)` | `df.filter.getSelectedIndexes()` | one native call, cached `Int32Array` |
+| `for (i…) if (df.filter.get(i)) n++` | `df.filter.trueCount` | cached, O(1) |
+| `for (i…) if (col.isNone(i)) n++` | `col.stats.missingValueCount` | cached |
+| `for (i…) distinct.add(col.get(i))` (string col) | `col.categories` | the dictionary already exists |
+| `for (i…) target.set(i, src.get(i))` | `target.copyFrom(src)` / `and` / `or` / `andNot` | bitwise, O(rows/32) |
+| `for (const i of idx) bitSet.set(i, true)` | `DG.BitSet.create(n, (i) => …)` or `bitSet.init(f)` | fills a JS buffer, ships in ONE native call |
+| `col.get(i)` / `col.isNone(i)` in a hot loop | `col.getRawData()` + the type's null sentinel | plain typed-array read |
+| per-row `col.set(i, v)` | `col.init(f)` | see `feedback_dg_column_bulk_init` |
+
+**Reading raw buffers.** `getRawData()` returns `Float32Array`/`Float64Array` for floats
+(null = `DG.FLOAT_NULL`), `Int32Array` for ints (null = `DG.INT_NULL`), and for STRING
+columns an `Int32Array` of indices into `col.categories` (the null slot is the empty-string
+category). Guard on `col.type` before assuming a layout. For string work the winning shape
+is: run the expensive test **once per distinct category**, then do one cheap pass over the
+raw index buffer — see `excludeRowsByValue` in `src/parsers/shared-utils.ts`, which every
+vendor parser's contaminant/decoy filter goes through.
+
+**`findNext` vs `getSelectedIndexes`.** `BitSet.findNext(i, true)` is the right iterator when
+you want to stop early or the set is sparse, but it is one native call per set bit. When you
+need all set indices, `getSelectedIndexes()` is one call for the whole list — prefer it.
+
+**Resolve columns outside the loop.** `df.col(name)` is itself a native lookup; hoist it (and
+its raw buffer) above any `rowCount` loop. An `intensityCols` loop nested inside a row loop
+with `df.col(colName)` in the middle is rows × samples native lookups.
+
+**Never revert `df.filter` behind the user's back.** Until 2026-09-08
+`dockComparisonFilterIfMultiContrast` snapshotted `df.filter` on every debounced
+`onFilterChanged` and immediately restored it, rewriting the hidden rows into `df.selection`
+— a "highlight, don't hide" treatment meant for the Display Name / Source ID search boxes.
+But `df.filter` is the *combined* filter, so it swallowed the Comparison checkboxes too: on
+the Cytokinetics 45-contrast file, ticking one comparison left all 440,910 rows plotted and
+9,798 merely *selected*, and the volcano never moved. Filters now just filter. The scatter's
+`showFilteredOutPoints` keeps the rest of the cloud in gray, which delivers the
+highlight-not-hide intent through the platform rather than by fighting it. If per-column
+search-highlight is ever wanted back, give it its own input that writes `df.selection` — do
+not route it through `df.filter`.
+
+## Multi-contrast Candidates frames (read before touching the volcano)
+
+A Spectronaut Candidates export can stack many comparisons in ONE frame — one row per
+protein per contrast. The parser can only name a single contrast at import
+(`firstNonEmpty` reads the FIRST row's Condition Numerator / Denominator), so
+`proteomics.groups` starts out holding one arbitrary comparison out of however many the file
+carries. That one pair feeds three visible things:
+
+- the volcano title (`synthesizeVolcanoTitle`),
+- the `direction` column's category strings (`Enriched in {g1}` / `Enriched in {g2}`),
+- and therefore the Visible Proteins counter's per-category rows, which read
+  `colorCol.categories`.
+
+`refreshVolcanoContrast(df, sp, comparisonCol)` in `viewers/volcano.ts` keeps those honest,
+driven from `dockComparisonFilterIfMultiContrast`'s filter subscription:
+
+- **Exactly one comparison filtered in** → `proteomics.groups`, the direction labels + color
+  map, and the title all move to it. It returns `true`, and the caller must then call
+  `refreshVolcanoCounter()` — the counter's own subscription is debounced at 50ms while this
+  runs at 100ms, so it would otherwise have already repainted with the old labels.
+- **Several still visible** → the title becomes `Volcano Plot: {N} comparisons` rather than
+  claiming a contrast it isn't showing. The direction labels are deliberately left alone:
+  there is no single honest pair to relabel them to. This is a known rough edge — in the
+  mixed view the legend still names whichever contrast was last active.
+
+Two constraints on anything added here: the refresh is a full-frame rewrite of the
+`direction` column, so it MUST early-out when the contrast is unchanged (it compares the
+groups AND the rendered title), and it must redraw with the persisted `VOLCANO_FC_TAG` /
+`VOLCANO_P_TAG` thresholds rather than the package defaults, or a user's Volcano Options
+cutoffs silently reset on their next filter click.
 
 ## Conventions specific to this package
 
@@ -169,10 +257,11 @@ how the pipeline coordinates between steps — there is no other state store.
 - **Adding a new semantic type:** update `SEMTYPE` in `src/utils/proteomics-types.ts` **and**
   add a detector in `detectors.js`. The README's "Semantic Type Detection" table is part of
   the public contract.
-- **Adding a new parser, analysis step, or viewer:** the file layout for each is documented
-  in `.planning/codebase/STRUCTURE.md` under "Where to Add New Code". Follow that contract
-  (new file under the matching directory, register handler in `src/package.ts`, add
-  precondition tag check, add test under `src/tests/`).
-- **Deeper context:** `.planning/codebase/{ARCHITECTURE,STRUCTURE,CONVENTIONS,CONCERNS,
-  INTEGRATIONS,TESTING,STACK}.md` are kept up to date and go well beyond this file. Read
-  them when a task is non-trivial; do not duplicate their content here.
+- **Adding a new parser, analysis step, or viewer:** new file under the matching directory,
+  register the handler in `src/package.ts` (and the menu item in `src/menu.ts`), add the
+  precondition tag check, add a test under `src/tests/`.
+- **Column names:** the DE result columns are `DE_COLUMNS` in `src/utils/proteomics-types.ts`;
+  the adjusted p-value is resolved by `findAdjustedPValueColumn` / `findProteomicsColumns().pValue`
+  (adjusted-first — both p-value columns share one semType, so a semType lookup cannot tell
+  them apart). Read numeric buffers through `floatRaw` in `src/utils/raw-buffers.ts` so an
+  INT-typed column's null never reads as −2147483648.

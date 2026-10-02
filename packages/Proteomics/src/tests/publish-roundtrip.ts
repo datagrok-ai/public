@@ -210,9 +210,9 @@ function expectedMetaForTest(
   const deMethod = sourceDf.getTag('proteomics.de_method') ?? 't-test';
   return {
     project: projectName,
-    publishedAt: new Date(),                                    // not asserted
+    publishedAt: new Date(), // not asserted
     publishedBy: (grok.shell.user as any)?.friendlyName ?? '',
-    publishedByEmail: (grok.shell.user as any)?.email ?? null,  // not asserted
+    publishedByEmail: (grok.shell.user as any)?.email ?? null, // not asserted
     deMethod,
     fcThreshold: DEFAULT_FC,
     pThreshold: DEFAULT_P,
@@ -235,7 +235,9 @@ category('Publishing', () => {
 
       const projectName = `${DEFAULT_PROJECT_PREFIX}t1-${Date.now()}`;
       const group = await pickAnyGroup();
-      const opts: PublishOptions = {project: projectName, reviewerGroup: group, note: 'Phase 15 roundtrip Test 1', priorVersion: null};
+      const opts: PublishOptions = {
+        project: projectName, reviewerGroup: group, note: 'Phase 15 roundtrip Test 1', priorVersion: null,
+      };
 
       let project: DG.Project | null = null;
       try {
@@ -271,7 +273,10 @@ category('Publishing', () => {
           const optsAny: any = (volcano as any).getOptions?.();
           const ll = optsAny?.look?.formulaLines;
           const parsed = typeof ll === 'string' ? JSON.parse(ll) : ll;
-          if (Array.isArray(parsed)) for (const i of parsed) if (typeof i?.formula === 'string') formulaCarriers.push(i.formula);
+          if (Array.isArray(parsed)) {
+            for (const i of parsed)
+              if (typeof i?.formula === 'string') formulaCarriers.push(i.formula);
+          }
         } catch { /* fall through */ }
 
         const hasFcLine = formulaCarriers.some((f) =>
@@ -286,60 +291,63 @@ category('Publishing', () => {
       }
     });
 
-  test('assertPublishedShape round-trip on Spectronaut Candidates fixture (with-enrichment); cross-DF subscription re-established on reopen',
-    async () => {
-      const {protein, enrichment} = createSpectronautCandidatesFixture();
-      const proteinTv = grok.shell.addTableView(protein);
-      await delay(50);
-      grok.shell.addTableView(enrichment);
-      await delay(100);
-      try { grok.shell.v = proteinTv; } catch { /* swallow */ }
-      try { (proteinTv as any).scatterPlot?.({x: 'log2FC', y: 'adj.p-value'}); } catch { /* swallow */ }
-      await delay(100);
+  test('assertPublishedShape round-trip on Spectronaut Candidates fixture (with-enrichment); ' +
+    'cross-DF subscription re-established on reopen',
+  async () => {
+    const {protein, enrichment} = createSpectronautCandidatesFixture();
+    const proteinTv = grok.shell.addTableView(protein);
+    await delay(50);
+    grok.shell.addTableView(enrichment);
+    await delay(100);
+    try { grok.shell.v = proteinTv; } catch { /* swallow */ }
+    try { (proteinTv as any).scatterPlot?.({x: 'log2FC', y: 'adj.p-value'}); } catch { /* swallow */ }
+    await delay(100);
 
-      const projectName = `${DEFAULT_PROJECT_PREFIX}t2-${Date.now()}`;
-      const group = await pickAnyGroup();
-      const opts: PublishOptions = {project: projectName, reviewerGroup: group, note: 'Phase 15 roundtrip Test 2', priorVersion: null};
+    const projectName = `${DEFAULT_PROJECT_PREFIX}t2-${Date.now()}`;
+    const group = await pickAnyGroup();
+    const opts: PublishOptions = {
+      project: projectName, reviewerGroup: group, note: 'Phase 15 roundtrip Test 2', priorVersion: null,
+    };
 
-      let project: DG.Project | null = null;
-      try {
-        project = await publishAnalysis(protein, opts);
-        expect(!!project, true);
+    let project: DG.Project | null = null;
+    try {
+      project = await publishAnalysis(protein, opts);
+      expect(!!project, true);
 
-        const publishedName = (project as any).name as string;
-        const meta = expectedMetaForTest(project!, protein, projectName, true);
-        const allowlist = expectedAllowlistFromTrimmedView();
-        const contract = buildExpectedContract(
-          `${protein.name}_published_${new Date().toISOString().slice(0, 10)}`,
-          publishedName,
-          allowlist,
-          meta,
-          true,
-        );
+      const publishedName = (project as any).name as string;
+      const meta = expectedMetaForTest(project!, protein, projectName, true);
+      const allowlist = expectedAllowlistFromTrimmedView();
+      const contract = buildExpectedContract(
+        `${protein.name}_published_${new Date().toISOString().slice(0, 10)}`,
+        publishedName,
+        allowlist,
+        meta,
+        true,
+      );
 
-        await assertPublishedShape(project!, contract);
+      await assertPublishedShape(project!, contract);
 
-        // W-5 cross-DF subscription assertion
-        const tables = (grok.shell as any).tables as DG.DataFrame[] | undefined;
-        expect(Array.isArray(tables), true);
-        const reProteinDf = (tables ?? []).find((t) =>
-          t.getTag(PUBLISHED_TAGS.PUBLISHED) === 'true' &&
+      // W-5 cross-DF subscription assertion
+      const tables = (grok.shell as any).tables as DG.DataFrame[] | undefined;
+      expect(Array.isArray(tables), true);
+      const reProteinDf = (tables ?? []).find((t) =>
+        t.getTag(PUBLISHED_TAGS.PUBLISHED) === 'true' &&
           t.getTag('proteomics.enrichment') !== 'true');
-        const reEnrichDf = (tables ?? []).find((t) =>
-          t.getTag('proteomics.enrichment') === 'true');
-        expect(!!reProteinDf, true);
-        expect(!!reEnrichDf, true);
+      const reEnrichDf = (tables ?? []).find((t) =>
+        t.getTag('proteomics.enrichment') === 'true');
+      expect(!!reProteinDf, true);
+      expect(!!reEnrichDf, true);
 
-        // Allow the autostart hook to wire the subscription.
-        await delay(300);
+      // Allow the autostart hook to wire the subscription.
+      await delay(300);
 
-        // If the autostart hook hasn't run (timing / event-API variance across releases),
-        // run recoverPublishedProject manually so the test stays deterministic.
-        if (reEnrichDf!.getTag('proteomics.enrichment_wired') !== 'true') {
-          try { await recoverPublishedProject(reProteinDf!); } catch { /* swallow */ }
-        }
+      // If the autostart hook hasn't run (timing / event-API variance across releases),
+      // run recoverPublishedProject manually so the test stays deterministic.
+      if (reEnrichDf!.getTag('proteomics.enrichment_wired') !== 'true')
+        try { await recoverPublishedProject(reProteinDf!); } catch { /* swallow */ }
 
-        expect(reEnrichDf!.getTag('proteomics.enrichment_wired'), 'true');
+
+      expect(reEnrichDf!.getTag('proteomics.enrichment_wired'), 'true');
 
         // Drive a current-row change and verify the protein selection updates.
         reProteinDf!.selection.setAll(false, false);
@@ -348,11 +356,11 @@ category('Publishing', () => {
         await delay(150);
         const afterCount = reProteinDf!.selection.trueCount;
         expect(afterCount > beforeCount, true);
-      } finally {
-        await cleanupProject(project);
-        await cleanupChildSpace(projectName);
-      }
-    });
+    } finally {
+      await cleanupProject(project);
+      await cleanupChildSpace(projectName);
+    }
+  });
 
   test('workspace restore (Step 10) brings back BOTH the protein and enrichment views',
     async () => {
@@ -481,7 +489,8 @@ category('Publishing', () => {
         // Re-discover the source DF view (publishAnalysis opened the trimmed view)
         await delay(200);
 
-        const optsV2: PublishOptions = {project: projectName, reviewerGroup: group, note: 'v2', priorVersion: projectV1};
+        const optsV2: PublishOptions =
+          {project: projectName, reviewerGroup: group, note: 'v2', priorVersion: projectV1};
         projectV2 = await publishAnalysis(df, optsV2);
         expect(!!projectV2, true);
         const v2Id = (projectV2 as any).id;
@@ -566,14 +575,21 @@ category('Publishing', () => {
         const hitsD03 = caughtMessage.includes('Reviewer group already has elevated access via Space inheritance');
         expect(hitsD03, true);
 
-        // Verify NO Project was left behind under the project slug
+        // Verify NO Project was left behind under the project slug. The search
+        // itself is best-effort (a dapi hiccup is not a rollback failure) but
+        // the assertion must stay outside the try: an expect() throw inside it
+        // was swallowed, so this negative test could never fail.
+        let matchesThisProject: any[] | null = null;
         try {
           const slugSearch = `Proteomics-Review-%`;
           const lingering: any[] = await dapiAny.projects.filter(`name like "${slugSearch}"`).list();
-          const matchesThisProject = (lingering ?? []).filter((p: any) =>
+          matchesThisProject = (lingering ?? []).filter((p: any) =>
             typeof p?.name === 'string' && p.name.includes(projectName));
+        } catch (searchErr) {
+          console.warn(`lingering-project search failed: ${searchErr}`);
+        }
+        if (matchesThisProject !== null)
           expect(matchesThisProject.length, 0);
-        } catch { /* swallow — best-effort search */ }
 
         // If somehow a project was returned (gate failed to throw), clean up so we don't leak.
         if (publishedProject) await cleanupProject(publishedProject);

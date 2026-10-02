@@ -45,16 +45,8 @@ if (hasDeqms) {
     check.names = FALSE
   )
 } else {
-  # Fallback: use limma topTable (DEqMS not installed)
-  warning("DEqMS not available, using limma instead")
-  tt <- topTable(fit, coef = 2, number = Inf, sort.by = "none")
-
-  result <- data.frame(
-    row = as.integer(rownames(tt)),
-    log2FC = tt$logFC,
-    p.value = tt$P.Value,
-    adj.p.value = tt$adj.P.Val,
-    significant = (abs(tt$logFC) >= fcThreshold) & (tt$adj.P.Val <= pThreshold),
-    check.names = FALSE
-  )
+  # DEqMS is not installed. Fail so the caller's fallback chain runs limma
+  # itself and records `proteomics.de_method = 'limma'` — silently returning
+  # limma results from here made the package report "DE complete (DEqMS)".
+  stop("DEqMS is not installed in the R environment")
 }

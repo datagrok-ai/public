@@ -23,11 +23,10 @@ import './tests/volcano';
 import './tests/gene-label-resolver';
 import './tests/smart-pathway-filter';
 import './tests/uniprot-panel';
-import './tests/publish-spike';
 import './tests/publish-roundtrip';
 import './tests/project-vocabulary';
-import './tests/spc-formula-lines-spike';
 import './tests/spc';
+import './tests/audit-regressions';
 
 export const _package = new DG.Package();
 export {tests};

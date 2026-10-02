@@ -148,9 +148,9 @@ category('Publishing-Spike', () => {
     let sp: DG.ScatterPlotViewer | null = null;
     try {
       const tvAny = tv as any;
-      if (typeof tvAny.scatterPlot === 'function') {
+      if (typeof tvAny.scatterPlot === 'function')
         sp = tvAny.scatterPlot({x: 'log2FC', y: 'adj.p-value'});
-      } else {
+      else {
         sp = DG.Viewer.scatterPlot(df, {x: 'log2FC', y: 'adj.p-value'});
         let already = false;
         try { already = Array.from(tv.viewers).includes(sp as any); } catch { /* ignore */ }
@@ -288,7 +288,8 @@ category('Publishing-Spike', () => {
       emit('umbrella-space', {id: umbrellaSpace.id, friendlyName: (umbrellaSpace as any).friendlyName});
       const umbrellaClient = (grok.dapi as any).spaces.id(umbrellaSpace.id);
       inheritedChildSpace = await umbrellaClient.addSubspace(`Spike-Review-Inherit-${ts}`);
-      emit('inherited-child-space', {id: inheritedChildSpace.id, friendlyName: (inheritedChildSpace as any).friendlyName});
+      emit('inherited-child-space',
+        {id: inheritedChildSpace.id, friendlyName: (inheritedChildSpace as any).friendlyName});
       const inheritedClient = (grok.dapi as any).spaces.id(inheritedChildSpace.id);
       try {
         await inheritedClient.addEntity(reopenedProject.id);
@@ -301,10 +302,10 @@ category('Publishing-Spike', () => {
         const myGroup: any = (me as any).group ?? null;
         if (myGroup) {
           await grok.dapi.permissions.grant(umbrellaSpace, myGroup, false);
-          emit('umbrella-space:grant-view', {group: (myGroup as any).friendlyName ?? (myGroup as any).name ?? '(unnamed)'});
-        } else {
+          emit('umbrella-space:grant-view',
+            {group: (myGroup as any).friendlyName ?? (myGroup as any).name ?? '(unnamed)'});
+        } else
           emit('umbrella-space:grant-skipped', 'no user.group found');
-        }
       } catch (e) {
         emit('umbrella-space:grant:error', `${(e as Error)?.message ?? e}`);
       }
@@ -334,7 +335,9 @@ category('Publishing-Spike', () => {
     try {
       const containsList: any = await grok.dapi.projects.filter('name contains "spike-publish-roundtrip"').list();
       emit('filter "contains" result', {count: Array.isArray(containsList) ? containsList.length : '(non-array)',
-        firstName: Array.isArray(containsList) && containsList.length > 0 ? (containsList[0] as any).name ?? null : null});
+        firstName: Array.isArray(containsList) && containsList.length > 0 ?
+          (containsList[0] as any).name ?? null :
+          null});
     } catch (e) {
       emit('filter:contains:error', `${(e as Error)?.message ?? e}`);
     }

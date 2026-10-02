@@ -101,8 +101,13 @@ export function showLog2ScaleDialog(df: DG.DataFrame): void {
   const current = detectCurrentLog2Applied(df, originals);
   const detection = detectLog2Status(df, originals);
 
+  // Seed from what is actually applied. After Normalize the log2 columns no
+  // longer match either derivation of the originals (`current` is 'unknown'),
+  // so seed from the import-time heuristic instead of defaulting to "transform"
+  // — pressing OK unchanged used to re-log2 already-log2 data.
+  const seed = current === 'unknown' ? detection.isLog2 : current === 'copy';
   const alreadyLog2 = ui.input.bool('Data is already log2-transformed', {
-    value: current === 'copy',
+    value: seed,
     tooltipText: 'On: intensities are used as-is. Off: a log2 transform is applied. ' +
       'Flip this if fold changes look wildly off — the import heuristic can misread ' +
       'small-magnitude raw intensities as already-log2.',
@@ -126,6 +131,12 @@ export function showLog2ScaleDialog(df: DG.DataFrame): void {
     .add(hint)
     .add(warn)
     .onOK(() => {
+      // When the applied scale can't be read back (normalized data), only act
+      // on an explicit flip — an unchanged checkbox must not rebuild anything.
+      if (current === 'unknown' && alreadyLog2.value === seed) {
+        grok.shell.info('Scale unchanged.');
+        return;
+      }
       const changed = applyLog2Scale(df, alreadyLog2.value);
       if (!changed) {
         grok.shell.info('Scale unchanged.');

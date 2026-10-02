@@ -3,7 +3,8 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {tTest} from '@datagrok-libraries/statistics/src/tests';
 import {fdrcorrection} from '@datagrok-libraries/statistics/src/multiple-tests';
-import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD} from '../utils/proteomics-types';
+import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD, DE_COLUMNS} from '../utils/proteomics-types';
+import {floatRaws} from '../utils/raw-buffers';
 import {getGroups} from './experiment-setup';
 
 /** Guard for menu/dialog handlers that need DE results. Returns true if DE has been
@@ -17,15 +18,32 @@ export function requireDifferentialExpression(df: DG.DataFrame, message: string)
   return false;
 }
 
-/** Extract non-null float values across named columns for a single row. */
-function getGroupValues(df: DG.DataFrame, colNames: string[], rowIdx: number): number[] {
+/** Non-null values at `rowIdx` across a group's raw buffers. The buffers are
+ * resolved once per DE run (see `groupRaws`) — resolving the column by name and
+ * calling isNone/get per cell was three native round trips per cell, i.e. tens
+ * of millions on a real report, on the path every no-R deployment takes. */
+function getGroupValues(raws: (Float32Array | Float64Array)[], rowIdx: number): number[] {
   const values: number[] = [];
-  for (const name of colNames) {
-    const col = df.columns.byName(name);
-    if (col && !col.isNone(rowIdx))
-      values.push(col.get(rowIdx));
+  for (let c = 0; c < raws.length; c++) {
+    const v = raws[c][rowIdx];
+    if (v !== DG.FLOAT_NULL && Number.isFinite(v))
+      values.push(v);
   }
   return values;
+}
+
+/** Raw float buffers for the named intensity columns (missing columns skipped). */
+function groupRaws(df: DG.DataFrame, colNames: string[]): (Float32Array | Float64Array)[] {
+  const cols = colNames.map((n) => df.col(n)).filter((c): c is DG.Column => c != null);
+  return floatRaws(cols);
+}
+
+/** Removes any previous DE result columns so a re-run (after Set Log2 Scale
+ * cleared `proteomics.de_complete`, or a deliberate redo) adds fresh ones
+ * instead of throwing on a duplicate column name. */
+export function removeDEResultColumns(df: DG.DataFrame): void {
+  for (const name of Object.values(DE_COLUMNS))
+    if (df.columns.contains(name)) df.columns.remove(name);
 }
 
 /** Compute arithmetic mean of a number array. */
@@ -60,14 +78,22 @@ export function runDifferentialExpression(
 
   const testableIndices: number[] = [];
   const rawPValues: number[] = [];
+  const raws1 = groupRaws(df, group1Cols);
+  const raws2 = groupRaws(df, group2Cols);
 
   for (let i = 0; i < nRows; i++) {
-    const vals1 = getGroupValues(df, group1Cols, i);
-    const vals2 = getGroupValues(df, group2Cols, i);
+    const vals1 = getGroupValues(raws1, i);
+    const vals2 = getGroupValues(raws2, i);
     if (vals1.length < 2 || vals2.length < 2) continue;
 
+    // The fold change is defined whenever both groups have values; the test
+    // statistic is not when both groups have zero variance (0/0 = NaN dof).
     fcArr[i] = mean(vals2) - mean(vals1);
     const pVal = tTest(vals1, vals2)['p-value'];
+    // A NaN p-value must not enter the BH correction: it inflates m and breaks
+    // the rank sort, shifting every other adjusted p-value. Such rows keep
+    // their log2FC but stay untested (null p, null adj.p, not significant).
+    if (!Number.isFinite(pVal)) continue;
     pArr[i] = pVal;
     testableIndices.push(i);
     rawPValues.push(pVal);
@@ -83,14 +109,15 @@ export function runDifferentialExpression(
       adjArr[testableIndices[j]] = corrected[j];
   }
 
-  const log2fcCol = df.columns.addNewFloat('log2FC');
-  const pValCol = df.columns.addNewFloat('p-value');
-  const adjPValCol = df.columns.addNewFloat('adj.p-value');
+  removeDEResultColumns(df);
+  const log2fcCol = df.columns.addNewFloat(DE_COLUMNS.LOG2FC);
+  const pValCol = df.columns.addNewFloat(DE_COLUMNS.P_VALUE);
+  const adjPValCol = df.columns.addNewFloat(DE_COLUMNS.ADJ_P_VALUE);
   log2fcCol.init((i) => fcArr[i]);
   pValCol.init((i) => pArr[i]);
   adjPValCol.init((i) => adjArr[i]);
 
-  const sigCol = df.columns.addNewBool('significant');
+  const sigCol = df.columns.addNewBool(DE_COLUMNS.SIGNIFICANT);
   sigCol.init((i) => {
     const adjP = adjArr[i];
     const fc = fcArr[i];
@@ -151,10 +178,10 @@ export function copyDEResultsToFrame(df: DG.DataFrame, result: DG.DataFrame): nu
   const nRows = df.rowCount;
   const m = result.rowCount;
 
-  const fcRaw  = result.columns.byName('log2FC').getRawData() as Float32Array | Float64Array;
-  const pRaw   = result.columns.byName('p.value').getRawData() as Float32Array | Float64Array;
-  const aRaw   = result.columns.byName('adj.p.value').getRawData() as Float32Array | Float64Array;
-  const rSig   = result.columns.byName('significant');
+  const fcRaw = result.columns.byName('log2FC').getRawData() as Float32Array | Float64Array;
+  const pRaw = result.columns.byName('p.value').getRawData() as Float32Array | Float64Array;
+  const aRaw = result.columns.byName('adj.p.value').getRawData() as Float32Array | Float64Array;
+  const rSig = result.columns.byName('significant');
 
   // result row j -> df row index. With the `row` key, realign by input index
   // (1-based); without it, identity (positional) as a defensive fallback.
@@ -163,17 +190,33 @@ export function copyDEResultsToFrame(df: DG.DataFrame, result: DG.DataFrame): nu
   if (rowCol) {
     const rowRaw = rowCol.getRawData();
     for (let j = 0; j < m; j++) target[j] = (rowRaw[j] | 0) - 1;
-  } else {
+  } else
     for (let j = 0; j < m; j++) target[j] = j;
-  }
+
 
   // Pre-fill with FLOAT_NULL so any df row the result doesn't cover stays null
   // rather than a spurious 0 (positional copy used to assume full coverage).
   const log2fcBuf = new Float32Array(nRows); log2fcBuf.fill(DG.FLOAT_NULL);
-  const pBuf      = new Float32Array(nRows); pBuf.fill(DG.FLOAT_NULL);
-  const aBuf      = new Float32Array(nRows); aBuf.fill(DG.FLOAT_NULL);
-  const sigArr    = new Uint8Array(nRows);
+  const pBuf = new Float32Array(nRows); pBuf.fill(DG.FLOAT_NULL);
+  const aBuf = new Float32Array(nRows); aBuf.fill(DG.FLOAT_NULL);
+  const sigArr = new Uint8Array(nRows);
   let sigCount = 0;
+
+  // R returns `significant` as a bool column; read it in one pass instead of
+  // one native get() per result row. Bool raw data is a bit-packed Uint32Array.
+  const sigIsTrue: (j: number) => boolean = (() => {
+    if (rSig.type === DG.COLUMN_TYPE.BOOL) {
+      const bits = rSig.getRawData() as unknown as Uint32Array;
+      return (j: number) => ((bits[j >>> 5] >>> (j & 31)) & 1) === 1;
+    }
+    if (rSig.type === DG.COLUMN_TYPE.STRING) {
+      const cats = rSig.categories;
+      const idx = rSig.getRawData() as Int32Array;
+      return (j: number) => { const c = cats[idx[j]]; return c === 'TRUE' || c === '1' || c === 'true'; };
+    }
+    const nums = rSig.getRawData();
+    return (j: number) => nums[j] === 1;
+  })();
 
   for (let j = 0; j < m; j++) {
     const t = target[j];
@@ -181,17 +224,17 @@ export function copyDEResultsToFrame(df: DG.DataFrame, result: DG.DataFrame): nu
     log2fcBuf[t] = fcRaw[j];
     pBuf[t] = pRaw[j];
     aBuf[t] = aRaw[j];
-    const v = rSig.get(j);
-    if (v === true || v === 1 || v === '1' || v === 'TRUE') {
+    if (sigIsTrue(j)) {
       sigArr[t] = 1;
       sigCount++;
     }
   }
 
-  const log2fcCol = DG.Column.fromFloat32Array('log2FC', log2fcBuf);
-  const pValCol   = DG.Column.fromFloat32Array('p-value', pBuf);
-  const adjPValCol = DG.Column.fromFloat32Array('adj.p-value', aBuf);
-  const sigCol = df.columns.addNewBool('significant');
+  removeDEResultColumns(df);
+  const log2fcCol = DG.Column.fromFloat32Array(DE_COLUMNS.LOG2FC, log2fcBuf);
+  const pValCol = DG.Column.fromFloat32Array(DE_COLUMNS.P_VALUE, pBuf);
+  const adjPValCol = DG.Column.fromFloat32Array(DE_COLUMNS.ADJ_P_VALUE, aBuf);
+  const sigCol = df.columns.addNewBool(DE_COLUMNS.SIGNIFICANT);
   sigCol.init((i) => sigArr[i] === 1);
 
   log2fcCol.semType = SEMTYPE.LOG2FC;
@@ -246,8 +289,8 @@ async function runDeqmsDE(
   // Build single-column peptide count DataFrame
   const peptideDf = DG.DataFrame.create(df.rowCount);
   const countCol = peptideDf.columns.addNewInt('count');
-  for (let r = 0; r < df.rowCount; r++)
-    countCol.set(r, peptideCountCol.isNone(r) ? 1 : Math.round(peptideCountCol.get(r) as number));
+  const pcRaw = floatRaws([peptideCountCol])[0];
+  countCol.init((r) => pcRaw[r] === DG.FLOAT_NULL ? 1 : Math.max(1, Math.round(pcRaw[r])));
 
   const result: DG.DataFrame = await grok.functions.call('Proteomics:DeqmsDE', {
     exprDf: exprDf,
@@ -328,7 +371,8 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
     items: ['limma', 'DEqMS', 't-test'],
     nullable: false,
   });
-  methodInput.setTooltip('limma: moderated t-test; DEqMS: peptide-count-weighted variance; t-test: client-side Welch\'s t-test');
+  methodInput.setTooltip(
+    'limma: moderated t-test; DEqMS: peptide-count-weighted variance; t-test: client-side Welch\'s t-test');
 
   // Find default peptide count column
   const defaultPeptideCol = df.columns.toList().find((c) =>

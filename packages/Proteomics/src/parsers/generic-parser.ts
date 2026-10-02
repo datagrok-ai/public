@@ -63,7 +63,8 @@ function showMappingDialog(df: DG.DataFrame, fileName: string): void {
 
   // Intensity columns multi-select — show all numeric columns, pre-select keyword matches
   const numericColNames = df.columns.toList()
-    .filter((c) => c.type === DG.COLUMN_TYPE.FLOAT || c.type === DG.COLUMN_TYPE.INT || c.type === DG.COLUMN_TYPE.BIG_INT)
+    .filter((c) =>
+      c.type === DG.COLUMN_TYPE.FLOAT || c.type === DG.COLUMN_TYPE.INT || c.type === DG.COLUMN_TYPE.BIG_INT)
     .map((c) => c.name);
   const intensityColsInput = ui.input.columns('Intensity Columns', {
     table: df,

@@ -88,8 +88,8 @@ category('Enrichment', () => {
     const results = makeMockResults(); // first two < 0.05, third > 0.05
     const df = buildEnrichmentDf(results, ['TP53', 'BRCA1', 'EGFR', 'MYC']);
     const sigCol = df.col('Significant')!;
-    expect(sigCol.get(0), true);  // p=0.001
-    expect(sigCol.get(1), true);  // p=0.03
+    expect(sigCol.get(0), true); // p=0.001
+    expect(sigCol.get(1), true); // p=0.03
     expect(sigCol.get(2), false); // p=0.12
   });
 

@@ -1,6 +1,6 @@
 import * as DG from 'datagrok-api/dg';
 import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD} from '../utils/proteomics-types';
-import {addPrimaryColumnIfNeeded, detectDelimiter} from './shared-utils';
+import {addPrimaryColumnIfNeeded, detectDelimiter, excludeRowsByValue} from './shared-utils';
 import {resolveGeneLabels} from '../utils/gene-label-resolver';
 import {setGroups} from '../analysis/experiment-setup';
 
@@ -61,16 +61,7 @@ function findCol(df: DG.DataFrame, names: readonly string[]): DG.Column | null {
 function filterContaminantRows(df: DG.DataFrame, idColName: string): void {
   const col = df.col(idColName);
   if (!col) return;
-  for (let i = 0; i < df.rowCount; i++) {
-    const val = col.get(i);
-    if (typeof val !== 'string') continue;
-    for (const prefix of CONTAMINANT_PREFIXES) {
-      if (val.startsWith(prefix)) {
-        df.filter.set(i, false, false);
-        break;
-      }
-    }
-  }
+  excludeRowsByValue(df, [col], (v) => CONTAMINANT_PREFIXES.some((p) => v.startsWith(p)));
 }
 
 /** Renames a column to the canonical downstream name. Skips the rename if the
@@ -208,17 +199,20 @@ export async function parseSpectronautCandidatesText(text: string): Promise<DG.D
   const raw = DG.DataFrame.fromCsv(text, {delimiter});
 
   const idCol = findCol(raw, PROTEIN_ID_COLUMNS);
-  if (!idCol)
+  if (!idCol) {
     throw new Error(`Spectronaut Candidates: missing protein-group column ` +
       `(expected one of ${PROTEIN_ID_COLUMNS.join(', ')})`);
+  }
 
-  if (!findCol(raw, LOG2FC_COLUMNS))
+  if (!findCol(raw, LOG2FC_COLUMNS)) {
     throw new Error(`Spectronaut Candidates: missing log2 ratio column ` +
       `(expected one of ${LOG2FC_COLUMNS.join(', ')})`);
+  }
 
-  if (!findCol(raw, ADJ_P_COLUMNS))
+  if (!findCol(raw, ADJ_P_COLUMNS)) {
     throw new Error(`Spectronaut Candidates: missing q-value column ` +
       `(expected one of ${ADJ_P_COLUMNS.join(', ')})`);
+  }
 
   raw.filter.init((_i) => true);
   filterContaminantRows(raw, idCol.name);

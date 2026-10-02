@@ -119,19 +119,19 @@ category('SpectronautCandidates', () => {
 
   test('computes significant column from |log2FC| >= 1 and adj.p <= 0.05', async () => {
     const tsv = makeTsv([
-      baseRow('A / B', 'P_sig_up',     'A', '2.5',  '0.001', '0.0001'),
-      baseRow('A / B', 'P_sig_down',   'B', '-1.5', '0.001', '0.0001'),
-      baseRow('A / B', 'P_small_fc',   'C', '0.3',  '0.001', '0.0001'),
-      baseRow('A / B', 'P_big_qvalue', 'D', '2.0',  '0.5',   '0.4'),
+      baseRow('A / B', 'P_sig_up', 'A', '2.5', '0.001', '0.0001'),
+      baseRow('A / B', 'P_sig_down', 'B', '-1.5', '0.001', '0.0001'),
+      baseRow('A / B', 'P_small_fc', 'C', '0.3', '0.001', '0.0001'),
+      baseRow('A / B', 'P_big_qvalue', 'D', '2.0', '0.5', '0.4'),
       baseRow('A / B', 'P_just_inside', 'E', '1.01', '0.04', '0.03'),
     ], BASE_HEADERS);
     const df = await parseSpectronautCandidatesText(tsv);
     const sig = df.col('significant')!;
-    expect(sig.get(0), true);   // big FC, tiny q
-    expect(sig.get(1), true);   // big negative FC, tiny q
-    expect(sig.get(2), false);  // FC below threshold
-    expect(sig.get(3), false);  // q above threshold
-    expect(sig.get(4), true);   // just inside both thresholds
+    expect(sig.get(0), true); // big FC, tiny q
+    expect(sig.get(1), true); // big negative FC, tiny q
+    expect(sig.get(2), false); // FC below threshold
+    expect(sig.get(3), false); // q above threshold
+    expect(sig.get(4), true); // just inside both thresholds
   });
 
   test('filters contam_ rows', async () => {
@@ -203,8 +203,8 @@ category('SpectronautCandidates', () => {
 
   test('keeps Comparison column for multi-comparison files', async () => {
     const tsv = makeTsv([
-      baseRow('Treatment1 / Control', 'P04637', 'TP53',  '2.5', '0.001', '0.0001'),
-      baseRow('Treatment2 / Control', 'P04637', 'TP53',  '1.8', '0.002', '0.0005'),
+      baseRow('Treatment1 / Control', 'P04637', 'TP53', '2.5', '0.001', '0.0001'),
+      baseRow('Treatment2 / Control', 'P04637', 'TP53', '1.8', '0.002', '0.0005'),
       baseRow('Treatment1 / Control', 'P38398', 'BRCA1', '-2.3', '0.001', '0.0001'),
     ], BASE_HEADERS);
     const df = await parseSpectronautCandidatesText(tsv);
@@ -299,9 +299,9 @@ category('SpectronautCandidates', () => {
  * observed the legacy columnNames allowlist auto-attaching.
  */
 function findFiltersViewer(tv: DG.TableView): DG.Viewer | null {
-  for (const v of tv.viewers) {
+  for (const v of tv.viewers)
     if (v.type === DG.VIEWER.FILTERS) return v;
-  }
+
   return null;
 }
 

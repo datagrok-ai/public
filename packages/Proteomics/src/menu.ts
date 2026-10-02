@@ -93,9 +93,9 @@ export function buildProteomicsRibbonMenu(view: DG.TableView, h: ProteomicsMenuH
     return false;
 
   const root = view.ribbonMenu.group('Proteomics');
-  for (const s of DYNAMIC_SECTIONS) {
+  for (const s of DYNAMIC_SECTIONS)
     try { root.remove(s); } catch { /* not present — fine */ }
-  }
+
 
   const sampleOnly = {isEnabled: () => sampleLevelDisabledReason(view.dataFrame)};
 
@@ -121,14 +121,14 @@ export function buildProteomicsRibbonMenu(view: DG.TableView, h: ProteomicsMenuH
   const viz = root.group('Visualize');
   viz.item('Volcano Plot...', h.showVolcanoPlot);
   viz.item('Heatmap...', h.showHeatmap, null, sampleOnly);
-  viz.item('PCA...', h.showPcaPlot, null, sampleOnly);
-  viz.item('QC Dashboard...', h.showQcDashboard, null, sampleOnly);
+  viz.item('PCA', h.showPcaPlot, null, sampleOnly);
+  viz.item('QC Dashboard', h.showQcDashboard, null, sampleOnly);
   viz.item('SPC Dashboard...', h.showSpcDashboard);
-  viz.item('Enrichment Charts...', h.enrichmentCharts);
+  viz.item('Enrichment Charts', h.enrichmentCharts);
   // Not sampleOnly: both work on Candidates (AVG Group Quantity) and annotated Reports.
   viz.item('Rank–Abundance', h.rankAbundance);
   viz.item('Abundance Correlation', h.abundanceCorrelation);
-  viz.item('Show All Visualizations...', h.showAllVisualizations, null, sampleOnly);
+  viz.item('Show All Visualizations', h.showAllVisualizations, null, sampleOnly);
 
   const share = root.group('Share');
   share.item('Share Analysis for Review...', h.shareAnalysisForReview);

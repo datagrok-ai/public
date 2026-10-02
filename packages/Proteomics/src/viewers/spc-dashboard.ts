@@ -16,6 +16,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
+import {debounceTime} from 'rxjs/operators';
 
 import {
   WHEELER_D4,
@@ -54,9 +55,11 @@ const LAST_INSTRUMENT_STORAGE_KEY = 'spc.last_picked_instrument';
 // Five canonical false-alarm-rate disclosures per UI-SPEC §"False-alarm-rate".
 const FALSE_ALARM_DISCLOSURE: Record<string, string> = {
   'rule_1_only': 'Expected false-alarm rate at this rule set: ~0.27%. (Rule 1 only — a point beyond 3σ.)',
-  'rules_1_5':   'Expected false-alarm rate at this rule set: ~0.4%. (Rules 1 + 5 — a single point beyond 3σ, or 2 of 3 beyond 2σ.)',
+  'rules_1_5': 'Expected false-alarm rate at this rule set: ~0.4%. ' +
+    '(Rules 1 + 5 — a single point beyond 3σ, or 2 of 3 beyond 2σ.)',
   'rules_1_5_2': 'Enabling rules 1+5+2 raises the expected false-alarm rate to ~1.1%.',
-  'rules_all_8': 'Expected false-alarm rate at this rule set: ~2.65%. Enabling all 8 rules will flag roughly 1 in 38 normal-operation runs.',
+  'rules_all_8': 'Expected false-alarm rate at this rule set: ~2.65%. ' +
+    'Enabling all 8 rules will flag roughly 1 in 38 normal-operation runs.',
   'rules_other': 'More rules enabled → higher false-alarm rate. The Nelson 1+5 default is calibrated for ~0.4%.',
 };
 
@@ -271,9 +274,9 @@ export function createParetoChart(
   for (let i = 0; i < totalRuns; i++) {
     const raw = String(rulesCol.get(i) ?? '');
     let parsed: string[] = [];
-    if (raw.length > 0) {
+    if (raw.length > 0)
       try { parsed = JSON.parse(raw) as string[]; } catch { parsed = []; }
-    }
+
     inputs.push({rules_tripped: parsed});
   }
   const entries = aggregateParetoCounts(inputs);
@@ -417,25 +420,41 @@ function ruleTooltip(rule: keyof SpcRulesEnabled['median_intensity']): string {
 // =====================================================================================
 
 function wireDrillDown(tv: DG.TableView, df: DG.DataFrame): void {
-  tv.dataFrame.onCurrentRowChanged.subscribe(async () => {
+  // Opening a project is a server round trip; arrow-keying through the grid
+  // must not fire one per row. Debounce, open each run at most once per
+  // dashboard session, and surface failures instead of leaving a rejection.
+  const opened = new Set<string>();
+  const sub = tv.dataFrame.onCurrentRowChanged.pipe(debounceTime(300)).subscribe(async () => {
     const i = df.currentRowIdx;
     if (i < 0) return;
     const status = String(df.col('status')?.get(i) ?? '');
     if (status !== 'flagged' && status !== 'out_of_control') return;
+    const runId = String(df.col('run_id')?.get(i) ?? '');
+    if (opened.has(runId)) return;
+    opened.add(runId);
     const sourceRaw = df.col('source_project_id')?.get(i);
     const source = (sourceRaw == null || sourceRaw === '') ? null : String(sourceRaw);
-    const result = await resolveDrillDown(
-      {
-        run_id: String(df.col('run_id')?.get(i) ?? ''),
-        run_label: String(df.col('run_label')?.get(i) ?? ''),
-        source_project_id: source,
-      },
-      {projectsFind: async (id: string) => {
-        const p: any = await grok.dapi.projects.find(id);
-        return p ? {open: () => p.open()} : null;
-      }},
-    );
-    if (result.kind === 'toast') grok.shell.warning(result.message);
+    try {
+      const result = await resolveDrillDown(
+        {
+          run_id: String(df.col('run_id')?.get(i) ?? ''),
+          run_label: String(df.col('run_label')?.get(i) ?? ''),
+          source_project_id: source,
+        },
+        {projectsFind: async (id: string) => {
+          const p: any = await grok.dapi.projects.find(id);
+          return p ? {open: () => p.open()} : null;
+        }},
+      );
+      if (result.kind === 'toast') grok.shell.warning(result.message);
+    } catch (e: any) {
+      grok.shell.warning(`Could not open the source project for this run: ${e?.message ?? e}`);
+    }
+  });
+  const closeSub = grok.events.onViewRemoved.subscribe((v: DG.View) => {
+    if ((v as any)?.dart !== (tv as any).dart) return;
+    sub.unsubscribe();
+    closeSub.unsubscribe();
   });
 }
 
@@ -506,9 +525,9 @@ export function showDefineBaselineDialog(
 
   // Default check selection per CONTEXT.md D-04.
   const checkedSet = new Set<string>();
-  if (isRebuild) {
+  if (isRebuild)
     for (const id of existing!.included_run_ids) checkedSet.add(id);
-  } else {
+  else {
     const n = Math.min(7, ordered.length);
     for (let i = 0; i < n; i++) checkedSet.add(ordered[i].run_id);
   }
@@ -577,9 +596,9 @@ export function showDefineBaselineDialog(
       `This replaces the locked baseline from ${existing!.locked_at}. ` +
       'The previous baseline is not kept.',
     ));
-  } else {
+  } else
     bodyEls.push(ui.divText('Pick the runs that represent normal operation:'));
-  }
+
   bodyEls.push(listEl);
   bodyEls.push(iterateToggle.root);
   bodyEls.push(ui.h2('Nelson rules'));
@@ -691,21 +710,28 @@ async function openDashboardForInstrument(instrumentId: string): Promise<void> {
   const tv = grok.shell.addTableView(runsDf);
   let baseline = await loadBaseline(instrumentId);
 
+  // Everything refreshCharts docks, so a rebuild replaces the panels instead of
+  // stacking a second set of nine beside the first.
+  let dockedNodes: DG.DockNode[] = [];
   const refreshCharts = (): void => {
+    for (const node of dockedNodes)
+      try { tv.dockManager.close(node); } catch { /* already gone */ }
+
+    dockedNodes = [];
     for (const metric of METRIC_KEYS) {
       const {iChart, mrChart} = createSpcChartPanel(runsDf, baseline, metric);
-      tv.dockManager.dock(iChart, DG.DOCK_TYPE.RIGHT, null, `I-chart ${METRIC_LABELS[metric]}`, 0.5);
-      tv.dockManager.dock(mrChart, DG.DOCK_TYPE.DOWN, null, `MR-chart ${METRIC_LABELS[metric]}`, 0.5);
+      dockedNodes.push(tv.dockManager.dock(iChart, DG.DOCK_TYPE.RIGHT, null, `I-chart ${METRIC_LABELS[metric]}`, 0.5));
+      dockedNodes.push(tv.dockManager.dock(mrChart, DG.DOCK_TYPE.DOWN, null, `MR-chart ${METRIC_LABELS[metric]}`, 0.5));
     }
     // SPC-08 Pareto panel (Plan 16-07). Empty-state body when slice < 4.
     const pareto = createParetoChart(runsDf, instrumentId);
-    if (pareto !== null) {
-      tv.dockManager.dock(pareto, DG.DOCK_TYPE.DOWN, null, 'Pareto', 0.3);
-    } else {
+    if (pareto !== null)
+      dockedNodes.push(tv.dockManager.dock(pareto, DG.DOCK_TYPE.DOWN, null, 'Pareto', 0.3));
+    else {
       const empty = ui.divV([
         ui.divText('Pareto chart appears once 4 or more runs have been recorded for this instrument.'),
       ]);
-      tv.dockManager.dock(empty, DG.DOCK_TYPE.DOWN, null, 'Pareto', 0.3);
+      dockedNodes.push(tv.dockManager.dock(empty, DG.DOCK_TYPE.DOWN, null, 'Pareto', 0.3));
     }
   };
 
@@ -747,9 +773,9 @@ async function openDashboardForInstrument(instrumentId: string): Promise<void> {
       }),
     ]);
     tv.dockManager.dock(banner, DG.DOCK_TYPE.RIGHT, null, 'Baseline', 0.75);
-  } else {
+  } else
     refreshCharts();
-  }
+
 
   wireDrillDown(tv, runsDf);
 }

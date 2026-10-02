@@ -147,10 +147,9 @@ function parseCsvRow(line: string): string[] {
       i++;
       let cell = '';
       while (i < line.length) {
-        if (line[i] === '"') {
-          if (line[i + 1] === '"') { cell += '"'; i += 2; }
-          else { i++; break; }
-        } else { cell += line[i]; i++; }
+        if (line[i] === '"')
+          if (line[i + 1] === '"') { cell += '"'; i += 2; } else { i++; break; }
+        else { cell += line[i]; i++; }
       }
       out.push(cell);
       if (line[i] === ',') i++;

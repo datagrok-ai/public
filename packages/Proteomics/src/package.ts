@@ -23,7 +23,7 @@ import {showImputationDialog, imputeKnn, imputeZero, imputeMean, imputeMedian} f
 import {showDEDialog, requireDifferentialExpression} from './analysis/differential-expression';
 import {createVolcanoPlot, recomputeVolcano, readVolcanoState, MetricKind, applyTopNLabels,
   getVolcanoTopN, showVolcanoBusy, updateVolcanoBusy, hideVolcanoBusy,
-  getVolcanoAxisMax, setVolcanoAxisMax,
+  getVolcanoAxisMax, setVolcanoAxisMax, refreshVolcanoContrast, refreshVolcanoCounter,
   LOCATION_COL} from './viewers/volcano';
 import {STORE as SUBCELL_STORE} from './analysis/subcellular-location';
 import {createExpressionHeatmap} from './viewers/heatmap';
@@ -134,7 +134,7 @@ export async function sniffIsPrecursor(file: File): Promise<boolean> {
 
 
 /** Module-level subscription store for the unified Filters viewer's
- * search-match → df.selection wiring. Disposed on re-entry so a second
+ * filter → volcano-contrast wiring. Disposed on re-entry so a second
  * multi-contrast import does not leak the prior handler. */
 let activeFilterSubscriptions: rxjs.Subscription[] = [];
 
@@ -171,12 +171,17 @@ export function dockComparisonFilterIfMultiContrast(
   const cmpCol = COMPARISON_COLUMNS.reduce<DG.Column | null>(
     (found, name) => found ?? df.col(name), null);
   if (!cmpCol) return false;
-  const distinct = new Set<string>();
-  for (let i = 0; i < df.rowCount; i++) {
-    const v = cmpCol.get(i);
-    if (typeof v === 'string' && v.length > 0) distinct.add(v);
-  }
-  if (distinct.size <= 1) return false;
+  // Distinct values come straight off the string column's category dictionary
+  // — a per-row cmpCol.get(i) scan would cross the JS/native boundary once per
+  // row for an answer the column already has. `categories` is string-only; a
+  // non-string comparison column yielded zero distinct strings before, so it
+  // takes the same "not multi-contrast" exit.
+  if (cmpCol.type !== DG.COLUMN_TYPE.STRING) return false;
+  let distinctCount = 0;
+  for (const cat of cmpCol.categories)
+    if (typeof cat === 'string' && cat.length > 0) distinctCount++;
+
+  if (distinctCount <= 1) return false;
 
   // Display Name + Source ID come from Plan 14-01's gene-label resolver. On
   // DataFrames predating Plan 01 the columns may be absent — fall back to the
@@ -208,21 +213,24 @@ export function dockComparisonFilterIfMultiContrast(
 
   tv.dockManager.dock(filters, DG.DOCK_TYPE.RIGHT, null, 'Filters', 0.3);
 
-  // D-05 search-match wiring: free-text search boxes on Display Name / Source ID
-  // mutate df.filter (hide non-matching rows). UI-SPEC requires highlight-not-
-  // hide so the NS cloud stays visible. Defensive capture-restore path per
-  // 14-RESEARCH §"Open Q 1 (RESOLVED)":
-  //   1. Save df.filter into savedBitSet before subscribing.
-  //   2. On df.onFilterChanged (debounced): capture matched indices from the
-  //      current (search-mutated) df.filter.
-  //   3. Restore df.filter via copyFrom(savedBitSet) so non-matched rows
-  //      stay visible.
-  //   4. Write df.selection.set(idx) on the matched indices.
-  //   5. applyTopNLabels(df, sp, N, matched) so the top-N labels coexist with
-  //      the search-matched rows (Pitfall 7). Labels are decoupled from
-  //      selection — step 4's selection is the search highlight only.
-  // The `restoring` flag guards re-entry from the copyFrom step.
-  // Assumption A5: df.selection.set does NOT re-trigger df.filter.onChanged.
+  // Filter -> volcano wiring (Cytokinetics POC, 2026-09-02).
+  //
+  // This used to capture df.filter on every (debounced) onFilterChanged and
+  // immediately restore it, converting the hidden rows into df.selection — a
+  // "highlight, don't hide" treatment aimed at the Display Name / Source ID
+  // search boxes. But df.filter is the COMBINED filter, so the restore also
+  // swallowed the Comparison checkboxes: ticking `LV / A6+EHT` on the 45-
+  // comparison CSI file left all 440,910 rows plotted with 9,798 merely
+  // *selected*, and the volcano, its title and its counter never moved. That
+  // was the "filters being reset" report. Filters now simply filter; the
+  // scatter's showFilteredOutPoints keeps the rest of the cloud in gray, which
+  // preserves the highlight-not-hide intent through the platform instead of by
+  // fighting it.
+  //
+  // What remains here is the reverse direction: when the filter settles on a
+  // single comparison, re-point the volcano's contrast (title, direction
+  // labels, counter) at it, and re-rank the top-N labels within the visible
+  // rows.
   for (const s of activeFilterSubscriptions) s.unsubscribe();
   activeFilterSubscriptions = [];
 
@@ -235,45 +243,39 @@ export function dockComparisonFilterIfMultiContrast(
     return null;
   };
 
-  const savedBitSet = DG.BitSet.create(df.rowCount);
-  savedBitSet.copyFrom(df.filter);
-  let restoring = false;
-
+  // Echo guard: the handler rewrites columns (direction labels, the top-N
+  // label column), and a docked Filters viewer may re-emit onFilterChanged on
+  // data change. Keyed on the BitSet's own version — a boolean flag cleared
+  // synchronously is always stale again by the time the debounced echo lands.
+  let handledVersion = -1;
   activeFilterSubscriptions.push(df.onFilterChanged.pipe(debounceTime(100)).subscribe(() => {
-    if (restoring) return; // guard against the restore call re-triggering this handler
-
-    // Capture matched indices from the current (search-mutated) df.filter.
-    const matched: number[] = [];
-    for (let i = 0; i < df.rowCount; i++) {
-      if (df.filter.get(i)) matched.push(i);
-    }
-
-    // If nothing was filtered out (filter equals saved state), the change came
-    // from elsewhere — nothing to highlight, just refresh the saved state.
-    if (matched.length === df.rowCount) {
-      savedBitSet.copyFrom(df.filter);
-      return;
-    }
-
-    // Restore df.filter to its pre-search state.
-    restoring = true;
-    try {
-      df.filter.copyFrom(savedBitSet);
-    } finally {
-      restoring = false;
-    }
-
-    // Write df.selection from the match (Assumption A5: no onFilterChanged re-trigger).
-    df.selection.setAll(false, false);
-    for (const idx of matched) df.selection.set(idx, true, false);
-    df.selection.fireChanged();
-
-    // Pitfall 7: the top-N labels must coexist with the search match. Labels
-    // are decoupled from selection now, so label the top-N PLUS the matched
-    // rows (the matched rows also stay highlighted via the selection above).
+    const version = df.filter.version;
+    if (version === handledVersion) return;
+    handledVersion = version;
     const sp = findVolcano();
-    if (sp) applyTopNLabels(df, sp, getVolcanoTopN(df), matched);
+    if (!sp) return;
+    // Rebuilt direction labels change the counter's category rows, and the
+    // counter's own subscription already fired at 50ms — repaint it here.
+    if (refreshVolcanoContrast(df, sp, cmpCol))
+      refreshVolcanoCounter();
+    applyTopNLabels(df, sp, getVolcanoTopN(df));
   }));
+  // Tear down with the view rather than on the next import, so a closed
+  // Candidates view stops walking its (dead) viewer list on every filter change.
+  const viewSub = grok.events.onViewRemoved.subscribe((v: DG.View) => {
+    if ((v as any)?.dart !== (tv as any).dart) return;
+    for (const s of activeFilterSubscriptions) s.unsubscribe();
+    activeFilterSubscriptions = [];
+    viewSub.unsubscribe();
+  });
+
+  // Opening state: nothing is filtered yet, so the parser's guess at the
+  // contrast (it names the FIRST row's numerator/denominator) is one arbitrary
+  // comparison out of many. Title it honestly from the start instead of waiting
+  // for the user's first click.
+  const initialVolcano = findVolcano();
+  if (initialVolcano && refreshVolcanoContrast(df, initialVolcano, cmpCol))
+    refreshVolcanoCounter();
 
   return true;
 }
@@ -534,7 +536,7 @@ export class PackageFunctions {
       return;
     }
     if (groups.group1.columns.length < 2) {
-      grok.shell.info("Group 1 has fewer than 2 samples — control-replicate correlation can't " +
+      grok.shell.info('Group 1 has fewer than 2 samples — control-replicate correlation can\'t ' +
         'be computed. The other three metrics will still be recorded.');
     }
 
@@ -588,12 +590,13 @@ export class PackageFunctions {
         grok.shell.info(`Updated SPC for ${df.name} (previous status: ${priorStatus}).`);
       else if (ruleResult.status === 'pass')
         grok.shell.info(`SPC computed: ${df.name} — status: pass.`);
-      else if (ruleResult.status === 'flagged')
+      else if (ruleResult.status === 'flagged') {
         grok.shell.info(`SPC computed: ${df.name} — flagged on ${ruleResult.rulesTripped.length} ` +
           `rule(s): ${ruleResult.rulesTripped.join(', ')}.`);
-      else
+      } else {
         grok.shell.info(`SPC computed: ${df.name} — OUT OF CONTROL on ` +
           `${ruleResult.rulesTripped.length} rule(s): ${ruleResult.rulesTripped.join(', ')}.`);
+      }
     } finally {
       pi.close();
     }
@@ -726,9 +729,8 @@ export class PackageFunctions {
             grok.shell.info(
               'Fetching subcellular locations from UniProt — may take a minute or two ' +
               'on first use without cache; subsequent toggles use the cache.');
-          } else {
+          } else
             grok.shell.info('Resolving subcellular locations from cache.');
-          }
         }
 
         // G3 wording: progress label is color-specific so a slow Color =
@@ -785,6 +787,10 @@ export class PackageFunctions {
     if (!requireSampleLevelData(df, 'Heatmap')) return;
     if (!requireDifferentialExpression(df,
       'Run Differential Expression first (Proteomics | Analyze | Differential Expression)')) return;
+    if (!getGroups(df)) {
+      grok.shell.warning('Annotate the experiment first (Proteomics | Annotate Experiment)');
+      return;
+    }
 
     // M4 — top-N is now user-configurable (was hardcoded 50). Small dialog so the
     // analyst can widen/narrow the heatmap; the ellipsis menu item implies it.
@@ -799,6 +805,8 @@ export class PackageFunctions {
           const grid = await createExpressionHeatmap(df,
             {topN, title: `Heatmap: Top ${topN} DE Proteins`});
           tv.addViewer(grid);
+        } catch (e: any) {
+          grok.shell.error(`Could not create the heatmap: ${e?.message ?? e}`);
         } finally {
           pi.close();
         }
@@ -856,25 +864,36 @@ export class PackageFunctions {
     if (!tv || !df) { grok.shell.warning('No table open'); return; }
     if (!requireSampleLevelData(df, 'Show All Visualizations')) return;
     if (!requireDifferentialExpression(df, 'Run Differential Expression first')) return;
-    // Volcano -- docked in current table view (protein-level)
     const groups = getGroups(df);
-    const volcano = createVolcanoPlot(df);
-    tv.addViewer(volcano);
+    if (!groups) {
+      grok.shell.warning('Annotate the experiment first (Proteomics | Annotate Experiment)');
+      return;
+    }
+    // Volcano -- docked in current table view (protein-level)
+    try {
+      tv.addViewer(createVolcanoPlot(df));
+    } catch (e: any) {
+      grok.shell.error(`Could not create the volcano plot: ${e?.message ?? e}`);
+    }
     // Heatmap -- docked in current table view (protein-level)
     const heatmapPi = DG.TaskBarProgressIndicator.create('Creating heatmap...');
     try {
       const heatmap = await createExpressionHeatmap(df, {title: 'Heatmap: Top 50 DE Proteins'});
       tv.addViewer(heatmap);
+    } catch (e: any) {
+      grok.shell.error(`Could not create the heatmap: ${e?.message ?? e}`);
     } finally {
       heatmapPi.close();
     }
-    // PCA (if groups available) -- opens in SEPARATE table view (sample-level, different row count)
-    if (groups) {
+    // PCA -- opens in SEPARATE table view (sample-level, different row count)
+    try {
       const allCols = [...groups.group1.columns, ...groups.group2.columns];
       const {viewer: pcaViewer, pcaDf} = createPcaPlot(df, allCols, groups, 'PCA: All Groups');
       pcaDf.name = `PCA: ${df.name}`;
       const pcaTv = grok.shell.addTableView(pcaDf);
       pcaTv.addViewer(pcaViewer);
+    } catch (e: any) {
+      grok.shell.error(`Could not create the PCA plot: ${e?.message ?? e}`);
     }
   }
 
@@ -916,12 +935,15 @@ export class PackageFunctions {
     // pick the first but warn — the user may have meant a different one.
     const candidates = grok.shell.tables.filter((t: DG.DataFrame) => t.getTag('proteomics.de_complete') === 'true');
     if (candidates.length === 0) {
-      grok.shell.warning('No protein table with DE results found. Enrichment charts will open without volcano linking.');
+      grok.shell.warning(
+        'No protein table with DE results found. Enrichment charts will open without volcano linking.');
       openEnrichmentVisualization(df, df);
       return;
     }
-    if (candidates.length > 1)
-      grok.shell.warning(`Multiple protein tables with DE results found; linking enrichment to "${candidates[0].name}"`);
+    if (candidates.length > 1) {
+      grok.shell.warning(
+        `Multiple protein tables with DE results found; linking enrichment to "${candidates[0].name}"`);
+    }
     openEnrichmentVisualization(df, candidates[0]);
   }
 
@@ -1024,9 +1046,9 @@ export class PackageFunctions {
         }
       }
     };
-    if (tryEvent && typeof tryEvent.subscribe === 'function') {
+    if (tryEvent && typeof tryEvent.subscribe === 'function')
       tryEvent.subscribe(() => { void handleOpen(); });
-    } else {
+    else {
       const onViewAdded: any = (grok.events as any).onViewAdded;
       if (onViewAdded && typeof onViewAdded.subscribe === 'function') {
         onViewAdded.subscribe((view: DG.View) => {

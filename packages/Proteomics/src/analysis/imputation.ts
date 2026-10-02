@@ -1,9 +1,10 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
+import {floatRaws} from '../utils/raw-buffers';
 
 import {SEMTYPE} from '../utils/proteomics-types';
-import {getGroups} from './experiment-setup';
+import {getGroups, GroupAssignment} from './experiment-setup';
 
 /** Generates a random number from a normal distribution using Box-Muller transform. */
 function randomNormal(mean: number, stdev: number): number {
@@ -67,7 +68,8 @@ export function imputeKnn(
   colNames: string[],
   k: number = 10,
 ): number {
-  const cols = colNames.map((n) => df.col(n)).filter((c) => c != null && c.type === DG.COLUMN_TYPE.FLOAT) as DG.Column[];
+  const cols = colNames.map((n) => df.col(n))
+    .filter((c) => c != null && c.type === DG.COLUMN_TYPE.FLOAT) as DG.Column[];
   if (cols.length === 0) return 0;
 
   // Cache the underlying typed arrays for direct in-place writes — avoids the
@@ -84,9 +86,10 @@ export function imputeKnn(
     const row = new Float64Array(nCols);
     const miss: boolean[] = [];
     for (let c = 0; c < nCols; c++) {
-      const isNull = cols[c].isNone(r);
+      const v = rawArrays[c][r];
+      const isNull = v === DG.FLOAT_NULL || !Number.isFinite(v);
       miss.push(isNull);
-      row[c] = isNull ? 0 : cols[c].get(r);
+      row[c] = isNull ? 0 : v;
     }
     matrix.push(row);
     missing.push(miss);
@@ -254,6 +257,22 @@ export function imputeMedian(df: DG.DataFrame, colNames: string[]): number {
   return totalImputed;
 }
 
+/** Per-row count of non-null intensities in each group, from the raw buffers
+ * (one native call per column, none per cell). */
+function countValidPerGroup(df: DG.DataFrame, groups: GroupAssignment): {g1: Int16Array; g2: Int16Array} {
+  const n = df.rowCount;
+  const count = (names: string[]): Int16Array => {
+    const out = new Int16Array(n);
+    const cols = names.map((nm) => df.col(nm)).filter((c): c is DG.Column => c != null);
+    for (const raw of floatRaws(cols)) {
+      for (let r = 0; r < n; r++)
+        if (raw[r] !== DG.FLOAT_NULL && Number.isFinite(raw[r])) out[r]++;
+    }
+    return out;
+  };
+  return {g1: count(groups.group1.columns), g2: count(groups.group2.columns)};
+}
+
 /** Shows a dialog for imputing missing values with method selection,
  * conditional parameters, and valid-values protein filter. */
 export function showImputationDialog(df: DG.DataFrame): void {
@@ -304,32 +323,25 @@ export function showImputationDialog(df: DG.DataFrame): void {
   const filterCountDiv = ui.divText('');
   filterCountDiv.style.cssText = 'font-size:12px; color:#888; margin-bottom:8px;';
 
+  // Per-row valid-value counts per group, computed ONCE from the raw buffers
+  // when the dialog opens. The count preview re-runs on every keystroke in the
+  // threshold input; scanning rows × columns with isNone() there was ten
+  // million native calls per keystroke on a real report.
+  const groupsForFilter = getGroups(df);
+  const validCounts = groupsForFilter ? countValidPerGroup(df, groupsForFilter) : null;
+
   const updateFilterCount = () => {
     const threshold = minValidInput.value ?? 0;
-    const groups = getGroups(df);
-    if (threshold === 0 || !groups) {
+    if (threshold === 0 || !validCounts) {
       filterCountDiv.textContent = `Will keep all ${df.rowCount} proteins`;
       return;
     }
-
-    const g1Cols = groups.group1.columns.map((n) => df.col(n)).filter((c) => c != null) as DG.Column[];
-    const g2Cols = groups.group2.columns.map((n) => df.col(n)).filter((c) => c != null) as DG.Column[];
     let kept = 0;
-
     for (let r = 0; r < df.rowCount; r++) {
-      let g1Valid = 0;
-      for (const col of g1Cols) {
-        if (!col.isNone(r)) g1Valid++;
-      }
-      let g2Valid = 0;
-      for (const col of g2Cols) {
-        if (!col.isNone(r)) g2Valid++;
-      }
       // Protein passes if ANY group has >= threshold valid values
-      if (g1Valid >= threshold || g2Valid >= threshold)
+      if (validCounts.g1[r] >= threshold || validCounts.g2[r] >= threshold)
         kept++;
     }
-
     const removed = df.rowCount - kept;
     filterCountDiv.textContent = `Will keep ${kept}/${df.rowCount} proteins (${removed} removed)`;
   };
@@ -348,30 +360,22 @@ export function showImputationDialog(df: DG.DataFrame): void {
       const selected = colsInput.value.map((c: DG.Column) => c.name);
       const method = methodInput.value;
 
-      // Apply valid-values filter if threshold > 0 and groups exist
+      // Apply valid-values filter if threshold > 0 and groups exist. The
+      // counts were taken at dialog open; nothing mutates the frame in between.
       const threshold = minValidInput.value ?? 0;
-      const groups = getGroups(df);
-      if (threshold > 0 && groups) {
-        const g1Cols = groups.group1.columns.map((n) => df.col(n)).filter((c) => c != null) as DG.Column[];
-        const g2Cols = groups.group2.columns.map((n) => df.col(n)).filter((c) => c != null) as DG.Column[];
-        const removeSet = DG.BitSet.create(df.rowCount);
-
+      if (threshold > 0 && validCounts) {
+        const remove = new Uint8Array(df.rowCount);
+        let removed = 0;
         for (let r = 0; r < df.rowCount; r++) {
-          let g1Valid = 0;
-          for (const col of g1Cols) {
-            if (!col.isNone(r)) g1Valid++;
+          if (validCounts.g1[r] < threshold && validCounts.g2[r] < threshold) {
+            remove[r] = 1;
+            removed++;
           }
-          let g2Valid = 0;
-          for (const col of g2Cols) {
-            if (!col.isNone(r)) g2Valid++;
-          }
-          if (g1Valid < threshold && g2Valid < threshold)
-            removeSet.set(r, true);
         }
-
-        const removed = removeSet.trueCount;
         if (removed > 0) {
-          df.rows.removeWhere((row) => removeSet.get(row.idx));
+          // removeWhereIdx takes a plain index predicate; removeWhere allocates
+          // a Row per row and calls back from Dart, plus a BitSet.get each.
+          df.rows.removeWhereIdx((i) => remove[i] === 1);
           grok.shell.info(`Filtered: removed ${removed} proteins below threshold`);
         }
       }
@@ -399,7 +403,8 @@ export function showImputationDialog(df: DG.DataFrame): void {
           break;
         }
       } catch (e: any) {
-        grok.shell.error(`Imputation failed: ${e?.message ?? e}. Valid-values filter was already applied; data remains filtered but un-imputed.`);
+        grok.shell.error(`Imputation failed: ${e?.message ?? e}. ` +
+          'Valid-values filter was already applied; data remains filtered but un-imputed.');
         return;
       }
 

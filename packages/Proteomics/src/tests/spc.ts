@@ -16,7 +16,7 @@ function makeLcg(seed: number): () => number {
 
 // Box-Muller transform for gaussian variates from a seeded uniform.
 function gaussian(rand: () => number, mu: number, sigma: number): number {
-  let u = 0, v = 0;
+  let u = 0; let v = 0;
   while (u === 0) u = rand();
   while (v === 0) v = rand();
   return mu + sigma * Math.sqrt(-2.0 * Math.log(u)) * Math.cos(2.0 * Math.PI * v);
@@ -61,7 +61,8 @@ function makeSyntheticSpectronautHeader(
   runDate: string, instrumentMethod: string,
 ): {headerCsv: string; expectedSeed: {instrument_id: string; acquisition_datetime: string}} {
   const headerCsv = [
-    'PG.ProteinGroups\tR.Condition\tR.Replicate\tPG.Quantity\tEG.Qvalue\tR.FileName\tPG.Organisms\tR.RunDate\tR.InstrumentMethod',
+    'PG.ProteinGroups\tR.Condition\tR.Replicate\tPG.Quantity\tEG.Qvalue\tR.FileName\tPG.Organisms\t' +
+      'R.RunDate\tR.InstrumentMethod',
     `P00001\tCtrl\t1\t1000\t0.001\trun1.raw\tHuman\t${runDate}\t${instrumentMethod}`,
     `P00002\tCtrl\t1\t2000\t0.002\trun1.raw\tHuman\t${runDate}\t${instrumentMethod}`,
   ].join('\n');
@@ -91,7 +92,6 @@ async function cleanupFixture(path: string): Promise<void> {
 // =====================================================================================
 
 category('SPC', () => {
-
   // ---- SPC-01: per-metric math ------------------------------------------------------
 
   test('SPC:median_intensity', async () => {
@@ -419,7 +419,8 @@ category('SPC', () => {
     } finally {
       await cleanupFixture(path);
     }
-  }, {skipReason: 'Quarantined: userDataStorage write/read consistency — 3 sequential upserts read back 2 on newer Datagrok runtime — see BACKLOG'});
+  }, {skipReason: 'Quarantined: userDataStorage write/read consistency — ' +
+    '3 sequential upserts read back 2 on newer Datagrok runtime — see BACKLOG'});
 
   test('SPC:candidates_refuse', async () => {
     const mod: any = await import('../analysis/spc');

@@ -71,7 +71,8 @@ export async function proteomicsSettingsEditorWidget(propList: DG.Property[]): P
       inputs.push(input);
     } else {
       const input = ui.input.string('Default Reviewer Team', {value: cur});
-      input.setTooltip('Team name pre-selected in the Share for Review dialog. Leave blank to default to the first team.');
+      input.setTooltip(
+        'Team name pre-selected in the Share for Review dialog. Leave blank to default to the first team.');
       input.onChanged.subscribe(() => {
         try { prop.set(null, input.value ?? ''); } catch (e) { console.error(e); }
       });
@@ -90,7 +91,7 @@ export async function proteomicsSettingsEditorWidget(propList: DG.Property[]): P
   const vocabProp = findProp('projectVocabulary');
   if (vocabProp) {
     // Serialize on every edit; parseProjectVocabulary trims + dedupes on read.
-    let items = parseProjectVocabulary(vocabProp.get(null));
+    const items = parseProjectVocabulary(vocabProp.get(null));
     const commit = (): void => {
       try { vocabProp.set(null, items.join(', ')); } catch (e) { console.error(e); }
     };

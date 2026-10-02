@@ -54,7 +54,8 @@ async function fetchWithTimeout(
   // request against a timeout promise to enforce the bound.
   const proxied = grok.dapi.fetchProxy(url, options);
   const timeout = new Promise<never>((_, reject) =>
-    setTimeout(() => reject(new Error('g:Profiler API request timed out. The service may be temporarily unavailable.')), timeoutMs),
+    setTimeout(() => reject(new Error(
+      'g:Profiler API request timed out. The service may be temporarily unavailable.')), timeoutMs),
   );
   const resp = await Promise.race([proxied, timeout]);
   if (!resp.ok)
@@ -157,9 +158,9 @@ export interface SmartFilterStats {
 export function applySmartPathwayFilter(
   results: GostResult[], maxPerSource = 15,
 ): {kept: GostResult[]; stats: SmartFilterStats} {
-  if (results.length === 0) {
+  if (results.length === 0)
     return {kept: [], stats: {total: 0, kept: 0, droppedParents: 0, cappedAtN: maxPerSource}};
-  }
+
 
   const goBp = results.filter((r) => r.source === 'GO:BP');
   const other = results.filter((r) => r.source !== 'GO:BP');
@@ -386,6 +387,9 @@ export async function runEnrichmentPipeline(
     for (const [row, gene] of geneForRow)
       geneArr[row] = gene;
 
+    // Re-running enrichment on a frame that needed mapping must not collide
+    // with the column the previous run added.
+    if (df.columns.contains('Gene Symbol (mapped)')) df.columns.remove('Gene Symbol (mapped)');
     const geneCol = df.columns.addNewString('Gene Symbol (mapped)');
     geneCol.semType = SEMTYPE.GENE_SYMBOL;
     geneCol.init((i) => geneArr[i]);

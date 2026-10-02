@@ -515,9 +515,9 @@ export async function parseSpectronautStream(
       let line = buffer;
       if (line.endsWith('\r')) line = line.slice(0, -1);
       if (line.length > 0) {
-        if (!headerParsed) {
+        if (!headerParsed)
           parseHeader(line);
-        } else {
+        else {
           switch (handleFields(line.split('\t'))) {
           case 'kept': rowCount++; break;
           case 'malformed': malformed++; break;

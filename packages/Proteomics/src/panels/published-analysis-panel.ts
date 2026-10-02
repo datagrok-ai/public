@@ -27,11 +27,11 @@ import {getGroups} from '../analysis/experiment-setup';
  *  CONTEXT.md domain pin: narrate what an expert would assume known. */
 function methodLabel(method: string): string {
   switch (method) {
-    case 'limma': return 'limma — moderated t-test';
-    case 'deqms': return 'DEqMS — peptide-count-aware moderated t-test';
-    case 't-test': return 'Welch t-test';
-    case 'spectronaut': return 'Spectronaut Candidates (pre-computed DE)';
-    default: return method || '(unknown method)';
+  case 'limma': return 'limma — moderated t-test';
+  case 'deqms': return 'DEqMS — peptide-count-aware moderated t-test';
+  case 't-test': return 'Welch t-test';
+  case 'spectronaut': return 'Spectronaut Candidates (pre-computed DE)';
+  default: return method || '(unknown method)';
   }
 }
 

@@ -6,7 +6,9 @@ import {
   DE_COMPLETE_TAG, PublishOptions, findPriorShare, slugifyProject,
 } from './publish-state';
 import {publishAnalysis} from './publish-project';
-import {defaultReviewerGroup, getProjectVocabulary, reviewNamePrefix, verifyPublishedDashboard} from './publish-settings';
+import {
+  defaultReviewerGroup, getProjectVocabulary, reviewNamePrefix, verifyPublishedDashboard,
+} from './publish-settings';
 import {loadReviewerGroups, reviewerGroupName} from './reviewer-groups';
 
 /**
@@ -94,7 +96,8 @@ export async function showShareForReviewDialog(df: DG.DataFrame): Promise<void> 
   banner.style.cssText = 'background:#fff3cd; padding:8px; border-radius:4px; margin-bottom:8px; display:none;';
 
   const summary = ui.div();
-  summary.style.cssText = 'background:#f0f0f0; padding:8px; border-radius:4px; margin:8px 0; font-family: monospace; font-size:11px;';
+  summary.style.cssText =
+    'background:#f0f0f0; padding:8px; border-radius:4px; margin:8px 0; font-family: monospace; font-size:11px;';
 
   let priorVersion: DG.Project | null = null;
 
@@ -113,12 +116,11 @@ export async function showShareForReviewDialog(df: DG.DataFrame): Promise<void> 
     const slug = project ? slugifyProject(project) : '<no-project>';
     const dateStr = new Date().toISOString().slice(0, 10);
 
-    if (project && group) {
-      try { priorVersion = await findPriorShare(project, group); }
-      catch { priorVersion = null; }
-    } else {
+    if (project && group)
+      try { priorVersion = await findPriorShare(project, group); } catch { priorVersion = null; }
+    else
       priorVersion = null;
-    }
+
 
     const priorN = parsePriorVersionN(priorVersion ? (priorVersion as any).name : null);
     const nextVersion = priorN > 0 ? priorN + 1 : 1;
@@ -128,12 +130,14 @@ export async function showShareForReviewDialog(df: DG.DataFrame): Promise<void> 
         `⚠ This will share as v${nextVersion} and supersede "${(priorVersion as any).name}". ` +
         `The previous version stays available for reference.`;
       banner.style.display = 'block';
-    } else {
+    } else
       banner.style.display = 'none';
-    }
+
 
     const projectName = `${reviewNamePrefix()}-${slug}-v${nextVersion}-${dateStr}`;
-    const groupLabel = group ? ((group as any).friendlyName ?? (group as any).name ?? '<unnamed team>') : '<pick a team>';
+    const groupLabel = group ?
+      ((group as any).friendlyName ?? (group as any).name ?? '<unnamed team>') :
+      '<pick a team>';
     const statusLabel = priorVersion
       ? `Will supersede "${(priorVersion as any).name}" (v${nextVersion})`
       : 'New share';

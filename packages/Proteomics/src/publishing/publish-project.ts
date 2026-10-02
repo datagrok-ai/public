@@ -1,6 +1,6 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
-import {awaitCheck, delay} from '@datagrok-libraries/test/src/test';
+import {awaitCheck, delay} from '../utils/async';
 
 import {
   META_COLUMNS, PUBLISHED_TAGS, PublishOptions, PublishedMetadata,
@@ -39,9 +39,9 @@ export function applyVolcanoFormulaLines(
     const opts: any = (viewer as any).getOptions?.();
     yColName = opts?.look?.yColumnName ?? null;
   } catch { /* fall through */ }
-  if (!yColName) {
+  if (!yColName)
     try { yColName = (viewer as any).props?.yColumnName ?? null; } catch { /* fall through */ }
-  }
+
   if (!yColName) return;
 
   const yPrefix = `\${${yColName}}`;
@@ -217,9 +217,8 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
     };
 
     try {
-      if (await umbrellaClient.subspaceExists(childName)) {
+      if (await umbrellaClient.subspaceExists(childName))
         childSpace = await findChildByName();
-      }
     } catch { /* fall through to addSubspace */ }
 
     if (!childSpace) {
@@ -323,7 +322,8 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
       await grok.dapi.permissions.grant(project, opts.reviewerGroup, false);
     } catch (grantErr: any) {
       try { await grok.dapi.projects.delete(project); } catch (rb: any) {
-        grok.shell.error(`Manual cleanup required: project id ${project.id} could not be deleted: ${rb?.message ?? rb}`);
+        grok.shell.error(
+          `Manual cleanup required: project id ${project.id} could not be deleted: ${rb?.message ?? rb}`);
       }
       throw new Error(`Reviewer group view grant failed: ${grantErr?.message ?? grantErr}`);
     }
@@ -362,7 +362,8 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
 
     if (!inView || inEdit || inShare || inDelete) {
       try { await grok.dapi.projects.delete(project); } catch (rb: any) {
-        grok.shell.error(`Manual cleanup required: project id ${project.id} could not be deleted: ${rb?.message ?? rb}`);
+        grok.shell.error(
+          `Manual cleanup required: project id ${project.id} could not be deleted: ${rb?.message ?? rb}`);
       }
       throw new Error(
         'Reviewer group already has elevated access via Space inheritance — ' +
@@ -426,7 +427,8 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
             }
           }
           try { await grok.dapi.projects.delete(project); } catch (rb: any) {
-            grok.shell.error(`Manual cleanup required: project id ${project.id} could not be deleted: ${rb?.message ?? rb}`);
+            grok.shell.error(
+              `Manual cleanup required: project id ${project.id} could not be deleted: ${rb?.message ?? rb}`);
           }
           throw new Error(`Round-trip shape verification failed: ${assertErr?.message ?? assertErr}`);
         }
@@ -460,9 +462,9 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
         const priorDf = grok.shell.tv!.dataFrame;
         priorDf.setTag(PUBLISHED_TAGS.SUPERSEDED_BY, project.id);
         const supersededByCol = priorDf.col(META_COLUMNS.SUPERSEDED_BY);
-        if (supersededByCol) {
+        if (supersededByCol)
           try { supersededByCol.set(0, project.id); } catch { /* best-effort */ }
-        }
+
         await grok.dapi.tables.uploadDataFrame(priorDf);
         await grok.dapi.tables.save(priorDf.getTableInfo());
       } catch (stampErr: any) {
@@ -496,9 +498,9 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
       // volcano — the primary deliverable — with enrichment one tab away, exactly
       // as it was pre-publish. Uses enrichSource (the original untrimmed table),
       // not the trimmed publish copy.
-      if (enrichSource) {
+      if (enrichSource)
         try { openEnrichmentVisualization(enrichSource, df); } catch { /* best-effort */ }
-      }
+
       const restoredTv = grok.shell.addTableView(df);
       try {
         restoredTv.addViewer(createVolcanoPlot(df));
