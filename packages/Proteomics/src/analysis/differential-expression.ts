@@ -5,6 +5,7 @@ import {tTest} from '@datagrok-libraries/statistics/src/tests';
 import {fdrcorrection} from '@datagrok-libraries/statistics/src/multiple-tests';
 import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD, DE_COLUMNS} from '../utils/proteomics-types';
 import {floatRaws} from '../utils/raw-buffers';
+import {callRScript} from '../utils/r-scripts';
 import {getGroups} from './experiment-setup';
 
 /** Guard for menu/dialog handlers that need DE results. Returns true if DE has been
@@ -259,7 +260,7 @@ async function runLimmaDE(
 ): Promise<number> {
   const exprDf = buildExpressionDf(df, group1Cols, group2Cols);
 
-  const result: DG.DataFrame = await grok.functions.call('Proteomics:LimmaDE', {
+  const result: DG.DataFrame = await callRScript<DG.DataFrame>('Proteomics:LimmaDE', {
     exprDf: exprDf,
     nGroup1: group1Cols.length,
     fcThreshold: fcThreshold,
@@ -292,7 +293,7 @@ async function runDeqmsDE(
   const pcRaw = floatRaws([peptideCountCol])[0];
   countCol.init((r) => pcRaw[r] === DG.FLOAT_NULL ? 1 : Math.max(1, Math.round(pcRaw[r])));
 
-  const result: DG.DataFrame = await grok.functions.call('Proteomics:DeqmsDE', {
+  const result: DG.DataFrame = await callRScript<DG.DataFrame>('Proteomics:DeqmsDE', {
     exprDf: exprDf,
     nGroup1: group1Cols.length,
     peptideDf: peptideDf,

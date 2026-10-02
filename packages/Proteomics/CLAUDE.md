@@ -243,6 +243,9 @@ cutoffs silently reset on their next filter click.
 - **Always provide a client-side fallback for R script calls.** The DE pipeline cascades
   DEqMS -> limma -> client-side Welch's t-test; normalization cascades VSN -> quantile.
   Never assume the platform R environment is configured.
+  Call R scripts through `callRScript` (`src/utils/r-scripts.ts`), never bare
+  `grok.functions.call`: an R environment that fails to build leaves the call pending
+  forever instead of throwing, and the timeout is what turns that into the fallback.
 - **Idempotency on re-run.** DE is guarded by checking `proteomics.de_complete` in the
   menu handler. Normalization/imputation are not currently guarded — if you add a step that
   adds columns, follow the `ensureFreshFloat` pattern in `viewers/qc-computations.ts`

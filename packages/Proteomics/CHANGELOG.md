@@ -17,8 +17,9 @@
   selection, the imputation and normalization dialogs, the client-side t-test, PCA, QC, and the
   abundance viewers read raw buffers instead of per-row accessors; volcano subscriptions are
   released when the viewer closes.
-- **VSN no longer hangs** when the server's R environment cannot be built: after 2 minutes
-  without an answer it falls back to quantile normalization, as it already did on an R error.
+- **R steps no longer hang** when the server's R environment cannot be built: VSN, limma and
+  DEqMS each give up after 2 minutes and take their existing fallback (quantile normalization,
+  or limma then the client-side t-test), as they already did on an R error.
 - SPC dashboard: rebuilding a baseline replaces the chart panels instead of stacking them;
   drill-down opens each run's project at most once and no longer fires while arrow-keying.
 - Menu: items that open no dialog no longer end in "…".

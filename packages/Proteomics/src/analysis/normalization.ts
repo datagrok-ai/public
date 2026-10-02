@@ -2,7 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {floatRaw} from '../utils/raw-buffers';
-import {withTimeout} from '../utils/async';
+import {callRScript, R_TIMEOUT_MS} from '../utils/r-scripts';
 
 import {SEMTYPE} from '../utils/proteomics-types';
 import {unpivotIntensities} from '../viewers/qc-computations';
@@ -117,17 +117,12 @@ export function quantileNormalize(df: DG.DataFrame, colNames: string[]): void {
   df.setTag('proteomics.normalized', 'true');
 }
 
-/** How long VSN waits on the R script before falling back to quantile. An R
- * environment that cannot be built (e.g. the micromamba solve is OOM-killed)
- * leaves the call pending forever rather than throwing. */
-export const VSN_TIMEOUT_MS = 120_000;
-
 /** Performs Variance-Stabilizing Normalization via server-side R script.
  * Operates on raw (non-log2) intensity columns and writes results to log2 columns.
  * Falls back to quantile normalization if the R environment is unavailable or
  * does not answer within `timeoutMs`. */
 export async function vsnNormalize(
-  df: DG.DataFrame, colNames: string[], timeoutMs: number = VSN_TIMEOUT_MS,
+  df: DG.DataFrame, colNames: string[], timeoutMs: number = R_TIMEOUT_MS,
 ): Promise<void> {
   try {
     // Find raw intensity column names by stripping log2() prefix
@@ -172,9 +167,7 @@ export async function vsnNormalize(
       });
     }
 
-    const result: DG.DataFrame = await withTimeout(
-      grok.functions.call('Proteomics:VsnNormalize', {exprDf}), timeoutMs,
-      `VSN did not respond within ${Math.round(timeoutMs / 1000)} s`);
+    const result: DG.DataFrame = await callRScript<DG.DataFrame>('Proteomics:VsnNormalize', {exprDf}, timeoutMs);
 
     // Copy VSN output (glog2 scale) into log2 intensity columns
     for (let i = 0; i < log2ColNames.length; i++) {

@@ -7,6 +7,7 @@ import {imputeMinProb, imputeKnn, imputeZero, imputeMean, imputeMedian} from '..
 import {runDifferentialExpression, copyDEResultsToFrame, getDefaultComparison}
   from '../analysis/differential-expression';
 import {SEMTYPE} from '../utils/proteomics-types';
+import {withTimeout} from '../utils/async';
 
 /** Build a test DataFrame with protein IDs and intensity columns for two groups. */
 function makeTestDf(
@@ -373,6 +374,17 @@ category('Normalization', () => {
     const sorted1 = Array.from(df.col('log2(s1)')!.getRawData() as Float32Array).sort((a, b) => a - b);
     const sorted2 = Array.from(df.col('log2(s2)')!.getRawData() as Float32Array).sort((a, b) => a - b);
     expect(sorted1.every((v, i) => Math.abs(v - sorted2[i]) < 1e-6), true);
+  });
+
+  test('withTimeout rejects a call that never settles, and passes a prompt result through', async () => {
+    let message = '';
+    try {
+      await withTimeout(new Promise<never>(() => {}), 5, 'Proteomics:LimmaDE did not respond within 0 s');
+    } catch (e: any) {
+      message = e.message;
+    }
+    expect(message, 'Proteomics:LimmaDE did not respond within 0 s');
+    expect(await withTimeout(Promise.resolve(42), 1000), 42);
   });
 });
 
