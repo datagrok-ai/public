@@ -9,13 +9,6 @@ import * as DG from 'datagrok-api/dg';
 
 export namespace scripts {
   /**
-   * DEqMS peptide-count-weighted differential expression
-   */
-  export async function deqmsDE(exprDf: DG.DataFrame , nGroup1: number , peptideDf: DG.DataFrame , fcThreshold: number , pThreshold: number ): Promise<DG.DataFrame> {
-    return await grok.functions.call('Proteomics:DeqmsDE', { exprDf, nGroup1, peptideDf, fcThreshold, pThreshold });
-  }
-
-  /**
    * Variance-stabilizing normalization via vsn
    */
   export async function vsnNormalize(exprDf: DG.DataFrame ): Promise<DG.DataFrame> {

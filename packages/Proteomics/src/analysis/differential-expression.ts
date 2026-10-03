@@ -8,9 +8,9 @@ import {ChoiceInput, NumberInput, Form, computed} from '@datagrok-libraries/u2';
 import {columnInput} from '@datagrok-libraries/u2/src/dg';
 import {showU2Dialog} from '../utils/u2-dialog';
 import '../../css/proteomics.css';
-import {callRScript} from '../utils/r-scripts';
 import {getGroups} from './experiment-setup';
 import {lmFit, eBayes, topTable} from '../stats/limma';
+import {spectraCountEBayes, spectraCountTable} from '../stats/deqms';
 
 /** Guard for menu/dialog handlers that need DE results. Returns true if DE has been
  *  run on `df`; otherwise warns the user via `grok.shell.warning` and returns false.
@@ -32,9 +32,11 @@ export function removeDEResultColumns(df: DG.DataFrame): void {
 }
 
 /** Runs limma (lmFit + eBayes, in the browser) on group2 (numerator) vs group1
- *  (denominator). Adds log2FC, p-value, adj.p-value (BH) and significant columns
- *  to the DataFrame in-place and tags it `proteomics.de_method = limma`.
- *  Proteins missing a whole group stay untested (null statistics). */
+ *  (denominator), or DEqMS when a peptide count column is given. Adds log2FC,
+ *  p-value, adj.p-value (BH) and significant columns to the DataFrame in-place and
+ *  tags `proteomics.de_method` with `limma` or `deqms`. Proteins missing a whole
+ *  group stay untested (null statistics), as do proteins with no residual df under
+ *  DEqMS. DEqMS throws when a protein's variance is exactly zero. */
 export function runDifferentialExpression(
   df: DG.DataFrame,
   group1Cols: string[],
@@ -43,6 +45,7 @@ export function runDifferentialExpression(
   group2Name: string,
   fcThreshold: number = DEFAULT_FC_THRESHOLD,
   pThreshold: number = DEFAULT_P_THRESHOLD,
+  peptideCountCol?: DG.Column,
 ): {tested: number; untestable: number} {
   const nRows = df.rowCount;
   const cols = [...group1Cols, ...group2Cols].map((n) => df.columns.byName(n));
@@ -57,19 +60,26 @@ export function runDifferentialExpression(
     }
   }
   const design = cols.map((_, s) => [1, s < group1Cols.length ? 0 : 1]);
-  const fit = eBayes(lmFit(expr, nSamples, design));
-  const tt = topTable(fit, 1);
+  const lm = lmFit(expr, nSamples, design);
+  let stats: {pValue: Float64Array; adjPValue: Float64Array};
+  if (peptideCountCol) {
+    // A missing count counts as one peptide, the fewest a quantified protein can have.
+    const raw = floatRaws([peptideCountCol])[0];
+    const counts = Float64Array.from(raw, (v) => v === DG.FLOAT_NULL ? 1 : Math.max(1, Math.round(v)));
+    stats = spectraCountTable(spectraCountEBayes(lm, counts), 1);
+  } else
+    stats = topTable(eBayes(lm), 1);
 
   const fcArr = new Float32Array(nRows);
   const pArr = new Float32Array(nRows);
   const adjArr = new Float32Array(nRows);
   let tested = 0;
   for (let i = 0; i < nRows; i++) {
-    const fc = tt.logFC[i];
+    const fc = lm.coefficients[i * 2 + 1];
     fcArr[i] = Number.isFinite(fc) ? fc : DG.FLOAT_NULL;
-    const testable = Number.isFinite(tt.pValue[i]);
-    pArr[i] = testable ? tt.pValue[i] : DG.FLOAT_NULL;
-    adjArr[i] = testable ? tt.adjPValue[i] : DG.FLOAT_NULL;
+    const testable = Number.isFinite(stats.pValue[i]);
+    pArr[i] = testable ? stats.pValue[i] : DG.FLOAT_NULL;
+    adjArr[i] = testable ? stats.adjPValue[i] : DG.FLOAT_NULL;
     if (testable) tested++;
   }
 
@@ -94,154 +104,10 @@ export function runDifferentialExpression(
   adjPValCol.semType = SEMTYPE.P_VALUE;
 
   df.setTag('proteomics.de_complete', 'true');
-  df.setTag('proteomics.de_method', 'limma');
+  df.setTag('proteomics.de_method', peptideCountCol ? 'deqms' : 'limma');
   df.fireValuesChanged();
 
   return {tested, untestable: nRows - tested};
-}
-
-/** Build a clean expression dataframe with simple column names (s1, s2, ...)
- *  to avoid encoding issues with special characters in column names.
- *  Bulk-copies via getRawData/fromFloat32Array — per-row set() crosses the JS/native
- *  bridge once per cell and stalls the main thread on real-size frames (see
- *  feedback_dg_column_bulk_init memory note). */
-function buildExpressionDf(
-  df: DG.DataFrame, group1Cols: string[], group2Cols: string[],
-): DG.DataFrame {
-  const allCols = [...group1Cols, ...group2Cols];
-  const cols: DG.Column[] = [];
-  for (let i = 0; i < allCols.length; i++) {
-    const src = df.columns.byName(allCols[i]);
-    // getRawData returns the underlying Float32/Float64Array; nulls are already
-    // encoded as DG.FLOAT_NULL, so a straight copy preserves missingness.
-    const raw = src.getRawData();
-    const buf = new Float32Array(raw.length);
-    buf.set(raw);
-    cols.push(DG.Column.fromFloat32Array(`s${i + 1}`, buf));
-  }
-  return DG.DataFrame.fromColumns(cols);
-}
-
-/** Copy log2FC / p.value / adj.p.value / significant columns from an R-script
- *  result frame into `df` as new columns, returning the count of TRUE
- *  significant rows.
- *
- *  Alignment is by the result's `row` column (1-based input index emitted by
- *  the R scripts), NOT by row position. This is load-bearing: DEqMS's
- *  `outputResult()` returns rows sorted by significance, so a positional copy
- *  silently assigns every protein another protein's statistics. When `row` is
- *  absent (defensive fallback for any R output that doesn't emit it) the copy
- *  degrades to positional.
- *
- *  R serialization sometimes flattens booleans to 0/1 or "TRUE"/"FALSE"
- *  strings — the truthiness check covers all three forms. */
-export function copyDEResultsToFrame(df: DG.DataFrame, result: DG.DataFrame): number {
-  const nRows = df.rowCount;
-  const m = result.rowCount;
-
-  const fcRaw = result.columns.byName('log2FC').getRawData() as Float32Array | Float64Array;
-  const pRaw = result.columns.byName('p.value').getRawData() as Float32Array | Float64Array;
-  const aRaw = result.columns.byName('adj.p.value').getRawData() as Float32Array | Float64Array;
-  const rSig = result.columns.byName('significant');
-
-  // result row j -> df row index. With the `row` key, realign by input index
-  // (1-based); without it, identity (positional) as a defensive fallback.
-  const rowCol = result.col('row');
-  const target = new Int32Array(m);
-  if (rowCol) {
-    const rowRaw = rowCol.getRawData();
-    for (let j = 0; j < m; j++) target[j] = (rowRaw[j] | 0) - 1;
-  } else
-    for (let j = 0; j < m; j++) target[j] = j;
-
-
-  // Pre-fill with FLOAT_NULL so any df row the result doesn't cover stays null
-  // rather than a spurious 0 (positional copy used to assume full coverage).
-  const log2fcBuf = new Float32Array(nRows); log2fcBuf.fill(DG.FLOAT_NULL);
-  const pBuf = new Float32Array(nRows); pBuf.fill(DG.FLOAT_NULL);
-  const aBuf = new Float32Array(nRows); aBuf.fill(DG.FLOAT_NULL);
-  const sigArr = new Uint8Array(nRows);
-  let sigCount = 0;
-
-  // R returns `significant` as a bool column; read it in one pass instead of
-  // one native get() per result row. Bool raw data is a bit-packed Uint32Array.
-  const sigIsTrue: (j: number) => boolean = (() => {
-    if (rSig.type === DG.COLUMN_TYPE.BOOL) {
-      const bits = rSig.getRawData() as unknown as Uint32Array;
-      return (j: number) => ((bits[j >>> 5] >>> (j & 31)) & 1) === 1;
-    }
-    if (rSig.type === DG.COLUMN_TYPE.STRING) {
-      const cats = rSig.categories;
-      const idx = rSig.getRawData() as Int32Array;
-      return (j: number) => {const c = cats[idx[j]]; return c === 'TRUE' || c === '1' || c === 'true';};
-    }
-    const nums = rSig.getRawData();
-    return (j: number) => nums[j] === 1;
-  })();
-
-  for (let j = 0; j < m; j++) {
-    const t = target[j];
-    if (t < 0 || t >= nRows) continue;
-    log2fcBuf[t] = fcRaw[j];
-    pBuf[t] = pRaw[j];
-    aBuf[t] = aRaw[j];
-    if (sigIsTrue(j)) {
-      sigArr[t] = 1;
-      sigCount++;
-    }
-  }
-
-  removeDEResultColumns(df);
-  const log2fcCol = DG.Column.fromFloat32Array(DE_COLUMNS.LOG2FC, log2fcBuf);
-  const pValCol = DG.Column.fromFloat32Array(DE_COLUMNS.P_VALUE, pBuf);
-  const adjPValCol = DG.Column.fromFloat32Array(DE_COLUMNS.ADJ_P_VALUE, aBuf);
-  const sigCol = df.columns.addNewBool(DE_COLUMNS.SIGNIFICANT);
-  sigCol.init((i) => sigArr[i] === 1);
-
-  log2fcCol.semType = SEMTYPE.LOG2FC;
-  pValCol.semType = SEMTYPE.P_VALUE;
-  adjPValCol.semType = SEMTYPE.P_VALUE;
-
-  df.columns.add(log2fcCol);
-  df.columns.add(pValCol);
-  df.columns.add(adjPValCol);
-
-  return sigCount;
-}
-
-/** Run DEqMS peptide-count-weighted differential expression via server-side R script.
- *  Returns the number of significant proteins found. */
-async function runDeqmsDE(
-  df: DG.DataFrame,
-  group1Cols: string[],
-  group2Cols: string[],
-  peptideCountCol: DG.Column,
-  fcThreshold: number,
-  pThreshold: number,
-): Promise<number> {
-  const exprDf = buildExpressionDf(df, group1Cols, group2Cols);
-
-  // Build single-column peptide count DataFrame
-  const peptideDf = DG.DataFrame.create(df.rowCount);
-  const countCol = peptideDf.columns.addNewInt('count');
-  const pcRaw = floatRaws([peptideCountCol])[0];
-  countCol.init((r) => pcRaw[r] === DG.FLOAT_NULL ? 1 : Math.max(1, Math.round(pcRaw[r])));
-
-  const result: DG.DataFrame = await callRScript<DG.DataFrame>('Proteomics:DeqmsDE', {
-    exprDf: exprDf,
-    nGroup1: group1Cols.length,
-    peptideDf: peptideDf,
-    fcThreshold: fcThreshold,
-    pThreshold: pThreshold,
-  });
-
-  const sigCount = copyDEResultsToFrame(df, result);
-
-  df.setTag('proteomics.de_complete', 'true');
-  df.setTag('proteomics.de_method', 'deqms');
-  df.fireValuesChanged();
-
-  return sigCount;
 }
 
 /**
@@ -307,8 +173,8 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
     value: 'limma',
     items: ['limma', 'DEqMS'],
     nullable: false,
-    tooltipText: 'limma: empirical-Bayes moderated t-test, runs in the browser; ' +
-      'DEqMS: peptide-count-weighted variance, needs the server R environment',
+    tooltipText: 'limma: empirical-Bayes moderated t-test; DEqMS: limma with a prior variance ' +
+      'that depends on the peptide count, for when proteins are quantified from few to many peptides',
   });
 
   // Find default peptide count column
@@ -360,31 +226,21 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
     const pi = DG.TaskBarProgressIndicator.create(`Running ${method} analysis...`);
 
     try {
-      const runLimma = (): void => {
-        const result = runDifferentialExpression(
-          df, denominatorCols, numeratorCols, denominatorName, numeratorName, fc, p,
-        );
-        grok.shell.info(
-          `DE complete (limma): ${result.tested} proteins tested, ${result.untestable} untestable`,
-        );
-      };
+      let pepCol: DG.Column | undefined;
       if (method === 'DEqMS') {
         const pepName = peptideColInput.value.peek();
-        const pepCol = pepName ? df.col(pepName) : null;
+        pepCol = pepName ? df.col(pepName) ?? undefined : undefined;
         if (!pepCol) {
           grok.shell.error('Please select a peptide count column for DEqMS');
           return;
         }
-        try {
-          const sigCount = await runDeqmsDE(df, denominatorCols, numeratorCols, pepCol, fc, p);
-          grok.shell.info(`DE complete (DEqMS): ${sigCount} significant proteins`);
-        } catch (deqmsErr: any) {
-          console.warn('DEqMS failed, using limma:', deqmsErr);
-          grok.shell.warning('R environment unavailable — DEqMS skipped, using limma');
-          runLimma();
-        }
-      } else
-        runLimma();
+      }
+      const result = runDifferentialExpression(
+        df, denominatorCols, numeratorCols, denominatorName, numeratorName, fc, p, pepCol,
+      );
+      grok.shell.info(
+        `DE complete (${method}): ${result.tested} proteins tested, ${result.untestable} untestable`,
+      );
       if (df.getTag('proteomics.de_complete') === 'true') {
         if (fdrInput.value.peek() === FDR_STOREY) {
           const pi0 = applyStoreyQValues(df, fc, p);

@@ -5,7 +5,12 @@
 - **limma runs in the browser and is the default DE method.** A TypeScript port of limma's
   `lmFit` + `eBayes` (validated against R limma 3.68 to ~1e-10, `src/stats/limma/`) replaces
   both the R limma script and the Welch t-test fallback, so limma results no longer depend on
-  the R environment. DEqMS stays an R option and falls back to limma.
+  the R environment.
+- **DEqMS runs in the browser too.** A port of `spectraCounteBayes`, with R's interpolating
+  `loess`, replaces the R script (validated against DEqMS 1.30 to ~1e-12). It also fixes an R
+  DEqMS defect: when any protein had zero residual df, R paired the variance trend with the
+  wrong proteins. If DEqMS cannot run, the dialog now says why instead of silently
+  switching to limma.
 - **Multi-comparison volcano names what it shows.** With several comparisons filtered in, the
   title counts the visible ones (it counted every comparison in the file) and the legend names
   the visible numerators against the shared denominator, instead of whichever single

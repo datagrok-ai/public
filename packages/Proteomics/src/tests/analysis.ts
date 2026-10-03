@@ -4,9 +4,10 @@ import {setGroups, getGroups, GroupAssignment, seedAnnotationDialogInputs,
   setOrganism, getOrganism, applyAnnotation} from '../analysis/experiment-setup';
 import {medianNormalize, quantileNormalize, vsnNormalize} from '../analysis/normalization';
 import {imputeMinProb, imputeKnn, imputeZero, imputeMean, imputeMedian} from '../analysis/imputation';
-import {runDifferentialExpression, copyDEResultsToFrame, getDefaultComparison}
+import {runDifferentialExpression, getDefaultComparison}
   from '../analysis/differential-expression';
 import {SEMTYPE} from '../utils/proteomics-types';
+import {floatRaw} from '../utils/raw-buffers';
 import {withTimeout} from '../utils/async';
 
 /** Build a test DataFrame with protein IDs and intensity columns for two groups. */
@@ -762,54 +763,60 @@ category('Differential Expression', () => {
   });
 });
 
-// ── R-result alignment (DEqMS scramble regression) ──────────────────
 
-category('DE result alignment', () => {
-  test('copyDEResultsToFrame realigns by row key, not position', async () => {
-    // Simulates an R result returned SORTED by significance (the DEqMS bug):
-    // result row j belongs to df protein index `row[j]-1`, NOT j.
-    const n = 4;
-    const df = DG.DataFrame.fromColumns([
-      DG.Column.fromStrings('Protein ID', ['P0', 'P1', 'P2', 'P3']),
-    ]);
-    const rowKey = [3, 1, 4, 2]; // result rows map to df idx 2,0,3,1
-    // Encode each row's intended df index as its value, so a correct realign
-    // makes df row i hold value i. A positional copy would fail this.
-    const result = DG.DataFrame.fromColumns([
-      DG.Column.fromList('int', 'row', rowKey),
-      DG.Column.fromList('double', 'log2FC', rowKey.map((r) => r - 1)),
-      DG.Column.fromList('double', 'p.value', rowKey.map((r) => r - 1)),
-      DG.Column.fromList('double', 'adj.p.value', rowKey.map((r) => r - 1)),
-      DG.Column.fromList('bool', 'significant', rowKey.map((r) => r - 1 === 0)),
-    ]);
+// ── DEqMS ───────────────────────────────────────────────────────────
 
-    const sigCount = copyDEResultsToFrame(df, result);
+/** 40 proteins, 3 vs 3, peptide counts 1..10; protein 0 shifts by 4 log2 units. */
+function deqmsFrame(): DG.DataFrame {
+  const n = 40;
+  let seed = 11;
+  const noise = (): number => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647 - 0.5;
+  };
+  const g1Names = ['ctrl1', 'ctrl2', 'ctrl3'];
+  const g2Names = ['treat1', 'treat2', 'treat3'];
+  const counts = Array.from({length: n}, (_, i) => 1 + (i % 10));
+  const g1Vals = g1Names.map(() => counts.map((c) => 20 + noise() * 2 / Math.sqrt(c)));
+  const g2Vals = g2Names.map(() => counts.map((c, i) => 20 + (i === 0 ? 4 : 0) + noise() * 2 / Math.sqrt(c)));
+  const df = makeTestDf(n, g1Names, g2Names, g1Vals, g2Vals);
+  df.columns.add(DG.Column.fromInt32Array('Peptides', Int32Array.from(counts)));
+  return df;
+}
 
-    for (let i = 0; i < n; i++) {
-      expect(df.col('log2FC')!.get(i), i);
-      expect(df.col('p-value')!.get(i), i);
-      expect(df.col('adj.p-value')!.get(i), i);
-      expect(df.col('significant')!.get(i), i === 0);
-    }
-    expect(sigCount, 1);
+category('DEqMS', () => {
+  const g1 = ['ctrl1', 'ctrl2', 'ctrl3'];
+  const g2 = ['treat1', 'treat2', 'treat3'];
+
+  test('DEqMS with a peptide count column tags the method and finds the shifted protein', async () => {
+    const df = deqmsFrame();
+    runDifferentialExpression(df, g1, g2, 'Control', 'Treatment', 1.0, 0.05, df.col('Peptides')!);
+    expect(df.getTag('proteomics.de_method'), 'deqms');
+    expect(df.col('significant')!.get(0), true);
+    const p = floatRaw(df.col('p-value')!);
+    for (let i = 0; i < df.rowCount; i++)
+      expect(p[i] >= 0 && p[i] <= 1, true);
   });
 
-  test('copyDEResultsToFrame falls back to positional without row key', async () => {
-    const df = DG.DataFrame.fromColumns([
-      DG.Column.fromStrings('Protein ID', ['P0', 'P1', 'P2']),
-    ]);
-    const result = DG.DataFrame.fromColumns([
-      DG.Column.fromList('double', 'log2FC', [10, 20, 30]),
-      DG.Column.fromList('double', 'p.value', [1, 2, 3]),
-      DG.Column.fromList('double', 'adj.p.value', [4, 5, 6]),
-      DG.Column.fromList('bool', 'significant', [false, true, false]),
-    ]);
+  test('DEqMS p-values differ from limma on the same data', async () => {
+    const limmaDf = deqmsFrame();
+    runDifferentialExpression(limmaDf, g1, g2, 'Control', 'Treatment');
+    const deqmsDf = deqmsFrame();
+    runDifferentialExpression(deqmsDf, g1, g2, 'Control', 'Treatment', 1.0, 0.05, deqmsDf.col('Peptides')!);
+    expect(limmaDf.getTag('proteomics.de_method'), 'limma');
+    const a = floatRaw(limmaDf.col('p-value')!);
+    const b = floatRaw(deqmsDf.col('p-value')!);
+    expect(Array.from(a).some((v, i) => Math.abs(v - b[i]) > 1e-6 * v), true);
+    // Same contrast, so the fold changes are identical.
+    expect(limmaDf.col('log2FC')!.get(5), deqmsDf.col('log2FC')!.get(5));
+  });
 
-    copyDEResultsToFrame(df, result);
-
-    expect(df.col('log2FC')!.get(1), 20);
-    expect(df.col('adj.p-value')!.get(2), 6);
-    expect(df.col('significant')!.get(1), true);
-    expect(df.col('significant')!.get(0), false);
+  test('DEqMS tests a constant protein as unchanged, as R does', async () => {
+    // Rounding leaves a constant protein a variance of ~1e-15, not 0, so DEqMS
+    // (R and this port alike) fits it into the trend and gives it p ~ 1.
+    const df = deqmsFrame();
+    for (const name of [...g1, ...g2]) df.col(name)!.set(3, 21);
+    runDifferentialExpression(df, g1, g2, 'Control', 'Treatment', 1.0, 0.05, df.col('Peptides')!);
+    expect(floatRaw(df.col('p-value')!)[3] > 0.99, true);
   });
 });

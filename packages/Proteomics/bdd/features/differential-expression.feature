@@ -2,7 +2,7 @@ Feature: Differential Expression dialog
   The dialog picks the contrast (its hint says which way log2FC points), the method (the peptide
   count picker shows only for DEqMS) and the FDR correction: Benjamini–Hochberg by default, or
   Storey q-values (BH scaled by the estimated share of true nulls). Scenarios that run DE use
-  limma, the default, which runs in the browser; DEqMS runs an R script, which package tests cover.
+  limma, the default; DEqMS has package tests.
 
   Fixture: files/demo/spectronaut-hye-demo.tsv, the HYE benchmark report (mix A vs mix B).
 
