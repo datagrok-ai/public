@@ -28,6 +28,7 @@ import './tests/project-vocabulary';
 import './tests/spc';
 import './tests/audit-regressions';
 import './tests/fdr';
+import './tests/de-performance';
 
 export const _package = new DG.Package();
 export {tests};

@@ -9,8 +9,7 @@ import {columnInput} from '@datagrok-libraries/u2/src/dg';
 import {showU2Dialog} from '../utils/u2-dialog';
 import '../../css/proteomics.css';
 import {getGroups} from './experiment-setup';
-import {lmFit, eBayes, topTable} from '../stats/limma';
-import {spectraCountEBayes, spectraCountTable} from '../stats/deqms';
+import {solveTwoGroupDE, DESolveInput, DESolveResult} from '../stats/de-solve';
 
 /** Guard for menu/dialog handlers that need DE results. Returns true if DE has been
  *  run on `df`; otherwise warns the user via `grok.shell.warning` and returns false.
@@ -31,26 +30,14 @@ export function removeDEResultColumns(df: DG.DataFrame): void {
     if (df.columns.contains(name)) df.columns.remove(name);
 }
 
-/** Runs limma (lmFit + eBayes, in the browser) on group2 (numerator) vs group1
- *  (denominator), or DEqMS when a peptide count column is given. Adds log2FC,
- *  p-value, adj.p-value (BH) and significant columns to the DataFrame in-place and
- *  tags `proteomics.de_method` with `limma` or `deqms`. Proteins missing a whole
- *  group stay untested (null statistics), as do proteins with no residual df under
- *  DEqMS. DEqMS throws when a protein's variance is exactly zero. */
-export function runDifferentialExpression(
-  df: DG.DataFrame,
-  group1Cols: string[],
-  group2Cols: string[],
-  group1Name: string,
-  group2Name: string,
-  fcThreshold: number = DEFAULT_FC_THRESHOLD,
-  pThreshold: number = DEFAULT_P_THRESHOLD,
-  peptideCountCol?: DG.Column,
-): {tested: number; untestable: number} {
+/** Reads group 1 (denominator) then group 2 (numerator) intensities, and the peptide
+ *  counts when given, into the plain arrays {@link solveTwoGroupDE} takes. */
+export function readDEInput(
+  df: DG.DataFrame, group1Cols: string[], group2Cols: string[], peptideCountCol?: DG.Column,
+): DESolveInput {
   const nRows = df.rowCount;
-  const cols = [...group1Cols, ...group2Cols].map((n) => df.columns.byName(n));
-  const raws = floatRaws(cols);
-  const nSamples = cols.length;
+  const raws = floatRaws([...group1Cols, ...group2Cols].map((n) => df.columns.byName(n)));
+  const nSamples = raws.length;
   const expr = new Float64Array(nRows * nSamples);
   for (let s = 0; s < nSamples; s++) {
     const raw = raws[s];
@@ -59,27 +46,30 @@ export function runDifferentialExpression(
       expr[i * nSamples + s] = v === DG.FLOAT_NULL ? NaN : v;
     }
   }
-  const design = cols.map((_, s) => [1, s < group1Cols.length ? 0 : 1]);
-  const lm = lmFit(expr, nSamples, design);
-  let stats: {pValue: Float64Array; adjPValue: Float64Array};
-  if (peptideCountCol) {
-    // A missing count counts as one peptide, the fewest a quantified protein can have.
-    const raw = floatRaws([peptideCountCol])[0];
-    const counts = Float64Array.from(raw, (v) => v === DG.FLOAT_NULL ? 1 : Math.max(1, Math.round(v)));
-    stats = spectraCountTable(spectraCountEBayes(lm, counts), 1);
-  } else
-    stats = topTable(eBayes(lm), 1);
+  // A missing count counts as one peptide, the fewest a quantified protein can have.
+  const counts = peptideCountCol ?
+    Float64Array.from(floatRaws([peptideCountCol])[0], (v) => v === DG.FLOAT_NULL ? 1 : Math.max(1, Math.round(v))) :
+    undefined;
+  return {expr, nSamples, nGroup1: group1Cols.length, counts};
+}
 
+/** Adds log2FC, p-value, adj.p-value and significant columns from `result`, and tags
+ *  the frame `proteomics.de_complete` and `proteomics.de_method`. */
+export function writeDEResults(
+  df: DG.DataFrame, result: DESolveResult, method: 'limma' | 'deqms',
+  fcThreshold: number = DEFAULT_FC_THRESHOLD, pThreshold: number = DEFAULT_P_THRESHOLD,
+): {tested: number; untestable: number} {
+  const nRows = df.rowCount;
   const fcArr = new Float32Array(nRows);
   const pArr = new Float32Array(nRows);
   const adjArr = new Float32Array(nRows);
   let tested = 0;
   for (let i = 0; i < nRows; i++) {
-    const fc = lm.coefficients[i * 2 + 1];
+    const fc = result.logFC[i];
     fcArr[i] = Number.isFinite(fc) ? fc : DG.FLOAT_NULL;
-    const testable = Number.isFinite(stats.pValue[i]);
-    pArr[i] = testable ? stats.pValue[i] : DG.FLOAT_NULL;
-    adjArr[i] = testable ? stats.adjPValue[i] : DG.FLOAT_NULL;
+    const testable = Number.isFinite(result.pValue[i]);
+    pArr[i] = testable ? result.pValue[i] : DG.FLOAT_NULL;
+    adjArr[i] = testable ? result.adjPValue[i] : DG.FLOAT_NULL;
     if (testable) tested++;
   }
 
@@ -104,10 +94,78 @@ export function runDifferentialExpression(
   adjPValCol.semType = SEMTYPE.P_VALUE;
 
   df.setTag('proteomics.de_complete', 'true');
-  df.setTag('proteomics.de_method', peptideCountCol ? 'deqms' : 'limma');
+  df.setTag('proteomics.de_method', method);
   df.fireValuesChanged();
 
   return {tested, untestable: nRows - tested};
+}
+
+/** Runs limma on group2 (numerator) vs group1 (denominator), or DEqMS when a peptide
+ *  count column is given, on the main thread; see {@link runDifferentialExpressionInWorker}.
+ *  Adds log2FC, p-value, adj.p-value (BH) and significant columns to the DataFrame
+ *  in-place and tags `proteomics.de_method` with `limma` or `deqms`. Proteins missing a
+ *  whole group stay untested (null statistics), as do proteins with no residual df
+ *  under DEqMS. DEqMS throws when a protein's variance is exactly zero. */
+export function runDifferentialExpression(
+  df: DG.DataFrame,
+  group1Cols: string[],
+  group2Cols: string[],
+  group1Name: string,
+  group2Name: string,
+  fcThreshold: number = DEFAULT_FC_THRESHOLD,
+  pThreshold: number = DEFAULT_P_THRESHOLD,
+  peptideCountCol?: DG.Column,
+): {tested: number; untestable: number} {
+  const result = solveTwoGroupDE(readDEInput(df, group1Cols, group2Cols, peptideCountCol));
+  return writeDEResults(df, result, peptideCountCol ? 'deqms' : 'limma', fcThreshold, pThreshold);
+}
+
+type WorkerResult = DESolveResult & {solveMs: number};
+let deWorker: Worker | null = null;
+let nextRequestId = 0;
+interface PendingSolve {
+  resolve(result: WorkerResult): void;
+  reject(error: Error): void;
+}
+const pending = new Map<number, PendingSolve>();
+
+/** Solves in a shared Web Worker, so the UI keeps responding while it runs. The input's
+ *  buffers are transferred, not copied, and are unusable afterwards. */
+export function solveInWorker(input: DESolveInput): Promise<WorkerResult> {
+  if (!deWorker) {
+    deWorker = new Worker(new URL('./de-worker.ts', import.meta.url));
+    deWorker.onmessage = (event: MessageEvent) => {
+      const {id, result, solveMs, error} = event.data;
+      const request = pending.get(id);
+      pending.delete(id);
+      if (error) request?.reject(new Error(error));
+      else request?.resolve({...result, solveMs});
+    };
+    deWorker.onerror = (e) => {
+      for (const request of pending.values()) request.reject(new Error(`DE worker failed: ${e.message}`));
+      pending.clear();
+      deWorker = null;
+    };
+  }
+  const id = nextRequestId++;
+  const transfer = [input.expr.buffer, ...(input.counts ? [input.counts.buffer] : [])];
+  return new Promise((resolve, reject) => {
+    pending.set(id, {resolve, reject});
+    deWorker!.postMessage({id, input}, {transfer});
+  });
+}
+
+/** {@link runDifferentialExpression} with the solve in a Web Worker. */
+export async function runDifferentialExpressionInWorker(
+  df: DG.DataFrame,
+  group1Cols: string[],
+  group2Cols: string[],
+  fcThreshold: number = DEFAULT_FC_THRESHOLD,
+  pThreshold: number = DEFAULT_P_THRESHOLD,
+  peptideCountCol?: DG.Column,
+): Promise<{tested: number; untestable: number}> {
+  const result = await solveInWorker(readDEInput(df, group1Cols, group2Cols, peptideCountCol));
+  return writeDEResults(df, result, peptideCountCol ? 'deqms' : 'limma', fcThreshold, pThreshold);
 }
 
 /**
@@ -220,8 +278,6 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
     const reversed = comparisonInput.value.peek() === pairs[1];
     const numeratorCols = reversed ? g1.columns : g2.columns;
     const denominatorCols = reversed ? g2.columns : g1.columns;
-    const numeratorName = reversed ? g1.name : g2.name;
-    const denominatorName = reversed ? g2.name : g1.name;
 
     const pi = DG.TaskBarProgressIndicator.create(`Running ${method} analysis...`);
 
@@ -235,8 +291,8 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
           return;
         }
       }
-      const result = runDifferentialExpression(
-        df, denominatorCols, numeratorCols, denominatorName, numeratorName, fc, p, pepCol,
+      const result = await runDifferentialExpressionInWorker(
+        df, denominatorCols, numeratorCols, fc, p, pepCol,
       );
       grok.shell.info(
         `DE complete (${method}): ${result.tested} proteins tested, ${result.untestable} untestable`,
