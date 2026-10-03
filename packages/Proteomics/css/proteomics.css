@@ -67,3 +67,17 @@
   padding: 8px;
   color: var(--grey-4);
 }
+
+.proteomics-share-summary {
+  background: var(--grey-1);
+  padding: 8px;
+  border-radius: 4px;
+  margin: 8px 0;
+  font-family: monospace;
+  font-size: 11px;
+}
+
+.proteomics-spc-run-list {
+  max-height: 300px;
+  overflow-y: auto;
+}

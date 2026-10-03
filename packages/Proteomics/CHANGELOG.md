@@ -27,7 +27,8 @@
   UniProt, Ensembl) sends each gene or accession once, however many comparisons repeat it.
 - **Dialogs rebuilt on u2**, the new UI library: Annotate Experiment, Set Log2 Scale, Normalize,
   Impute, Differential Expression, Significance Metric, Enrichment Analysis, Export Enrichment
-  Inputs, Volcano Options, Heatmap Options and Import Generic Matrix. Same inputs; dialogs that
+  Inputs, Volcano Options, Heatmap Options, Import Generic Matrix, Share Analysis for Review and the
+  SPC Dashboard and baseline dialogs — every dialog in the package. Same inputs; dialogs that
   are missing a required pick now stay open with a warning instead of closing. The package
   depends on `@datagrok-libraries/u2` (platform 1.27.10 or later).
 - **Behavioral tests** (`bdd/`): Gherkin scenarios run against a live stand cover the

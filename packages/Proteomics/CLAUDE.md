@@ -247,8 +247,9 @@ from `u2/src/dg`), values read with `input.value.peek()`, opened through `showU2
 `src/utils/u2-dialog.ts`. Build new dialogs the same way. The helper imports the u2 stylesheets
 and disposes the form and dialog on close — a u2 dialog's `close()` does not dispose what it
 hosts. An `onOK` returning `false` keeps the dialog open; an async `onOK` cannot (its Promise is
-never `false`), so validate synchronously first. Still on `ui.dialog`: Share Analysis for Review
-and the SPC Dashboard dialogs. u2 needs `externals: {'datagrok-api/u2core': 'DG.U2'}` in
+never `false`), so validate synchronously first and fire the async work after. Every dialog in the
+package is on u2; inputs laid out in a custom grid join the form with `form.add(input, host)`
+(see the SPC baseline dialog). u2 needs `externals: {'datagrok-api/u2core': 'DG.U2'}` in
 `rspack.config.js` (present) and platform 1.27.10+. The library changes often; check its
 CHANGELOG (`libraries/u2/CHANGELOG.md`) when a build breaks after a merge.
 

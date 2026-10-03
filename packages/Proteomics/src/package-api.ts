@@ -91,6 +91,10 @@ export namespace funcs {
     return await grok.functions.call('Proteomics:ShowHeatmap', {});
   }
 
+  export async function significanceMetric(): Promise<void> {
+    return await grok.functions.call('Proteomics:SignificanceMetric', {});
+  }
+
   export async function showPcaPlot(): Promise<void> {
     return await grok.functions.call('Proteomics:ShowPcaPlot', {});
   }
