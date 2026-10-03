@@ -61,13 +61,15 @@ export function imputeMinProb(
  * comparable across rows with different numbers of shared observations.
  * Falls back to the column mean when no neighbors have values for a column;
  * if a column is entirely missing, leaves the cell null.
- * Shows a progress indicator during computation.
+ * Shows a progress indicator and yields to the browser between batches of rows:
+ * the search is O(rows² × samples), ~10K proteins × 70 samples, and done in one
+ * synchronous pass it froze the tab for most of a minute.
  * Returns the total number of imputed values. */
-export function imputeKnn(
+export async function imputeKnn(
   df: DG.DataFrame,
   colNames: string[],
   k: number = 10,
-): number {
+): Promise<number> {
   const cols = colNames.map((n) => df.col(n))
     .filter((c) => c != null && c.type === DG.COLUMN_TYPE.FLOAT) as DG.Column[];
   if (cols.length === 0) return 0;
@@ -79,20 +81,17 @@ export function imputeKnn(
   const nRows = df.rowCount;
   const nCols = cols.length;
 
-  // Build matrix and missing mask
-  const matrix: Float64Array[] = [];
-  const missing: boolean[][] = [];
-  for (let r = 0; r < nRows; r++) {
-    const row = new Float64Array(nCols);
-    const miss: boolean[] = [];
-    for (let c = 0; c < nCols; c++) {
-      const v = rawArrays[c][r];
-      const isNull = v === DG.FLOAT_NULL || !Number.isFinite(v);
-      miss.push(isNull);
-      row[c] = isNull ? 0 : v;
+  // Row-major values and missing mask in flat buffers: the distance loop walks
+  // one row against every other, so contiguous rows keep it in cache.
+  const matrix = new Float64Array(nRows * nCols);
+  const missing = new Uint8Array(nRows * nCols);
+  for (let c = 0; c < nCols; c++) {
+    const raw = rawArrays[c];
+    for (let r = 0; r < nRows; r++) {
+      const v = raw[r];
+      if (v === DG.FLOAT_NULL || !Number.isFinite(v)) missing[r * nCols + c] = 1;
+      else matrix[r * nCols + c] = v;
     }
-    matrix.push(row);
-    missing.push(miss);
   }
 
   // Compute column means (from non-missing values) as fallback.
@@ -103,37 +102,52 @@ export function imputeKnn(
     let sum = 0;
     let count = 0;
     for (let r = 0; r < nRows; r++) {
-      if (!missing[r][c]) {
-        sum += matrix[r][c];
+      if (!missing[r * nCols + c]) {
+        sum += matrix[r * nCols + c];
         count++;
       }
     }
     colMeans[c] = count > 0 ? sum / count : NaN;
   }
 
-  // Find rows with any missing values (regardless of whether they also have valid ones —
-  // the all-missing case is handled inside the loop via column means or null).
   const rowsWithMissing: number[] = [];
   for (let r = 0; r < nRows; r++) {
-    if (missing[r].some((m) => m))
-      rowsWithMissing.push(r);
+    for (let c = 0; c < nCols; c++) {
+      if (missing[r * nCols + c]) {
+        rowsWithMissing.push(r);
+        break;
+      }
+    }
   }
 
   const pi = DG.TaskBarProgressIndicator.create('kNN imputation...');
   let totalImputed = 0;
+  // The k nearest so far, ascending by distance. A row enters only when strictly
+  // closer than the current k-th, and after any equal distance already held, so
+  // ties resolve to the lower row index — what a stable sort of all rows gave.
+  const nnRow = new Int32Array(k);
+  const nnDist = new Float64Array(k);
+  const observed = new Int32Array(nCols);
+  let lastYield = performance.now();
 
   try {
     for (let idx = 0; idx < rowsWithMissing.length; idx++) {
+      if (performance.now() - lastYield > 50) {
+        pi.update(Math.round((idx / rowsWithMissing.length) * 100), `Row ${idx + 1}/${rowsWithMissing.length}`);
+        await new Promise((resolve) => setTimeout(resolve, 0));
+        lastYield = performance.now();
+      }
       const r = rowsWithMissing[idx];
-      pi.update(Math.round((idx / rowsWithMissing.length) * 100), `Row ${idx + 1}/${rowsWithMissing.length}`);
+      const base = r * nCols;
 
-      // Check if this row has any valid values for distance computation
-      const hasAnyValid = missing[r].some((m) => !m);
+      let hasAnyValid = false;
+      for (let c = 0; c < nCols; c++)
+        if (!missing[base + c]) {hasAnyValid = true; break;}
 
       if (!hasAnyValid) {
         // All-missing row: use column means, but leave null if the column itself was all-missing
         for (let c = 0; c < nCols; c++) {
-          if (missing[r][c] && isFinite(colMeans[c])) {
+          if (isFinite(colMeans[c])) {
             rawArrays[c][r] = colMeans[c];
             totalImputed++;
           }
@@ -141,42 +155,50 @@ export function imputeKnn(
         continue;
       }
 
-      // Compute distances to all other rows on shared non-missing columns
-      const distances: {row: number; dist: number}[] = [];
+      let nObserved = 0;
+      for (let c = 0; c < nCols; c++)
+        if (!missing[base + c]) observed[nObserved++] = c;
+
+      let found = 0;
       for (let other = 0; other < nRows; other++) {
         if (other === r) continue;
-
+        const ob = other * nCols;
         let sumSq = 0;
         let sharedCount = 0;
-        for (let c = 0; c < nCols; c++) {
-          if (!missing[r][c] && !missing[other][c]) {
-            const diff = matrix[r][c] - matrix[other][c];
+        for (let j = 0; j < nObserved; j++) {
+          const c = observed[j];
+          if (!missing[ob + c]) {
+            const diff = matrix[base + c] - matrix[ob + c];
             sumSq += diff * diff;
             sharedCount++;
           }
         }
-
-        if (sharedCount > 0)
-          distances.push({row: other, dist: Math.sqrt(sumSq / sharedCount)});
+        if (sharedCount === 0) continue;
+        const dist = Math.sqrt(sumSq / sharedCount);
+        if (found === k && dist >= nnDist[k - 1]) continue;
+        let pos = found < k ? found : k - 1;
+        while (pos > 0 && nnDist[pos - 1] > dist) {
+          nnDist[pos] = nnDist[pos - 1];
+          nnRow[pos] = nnRow[pos - 1];
+          pos--;
+        }
+        nnDist[pos] = dist;
+        nnRow[pos] = other;
+        if (found < k) found++;
       }
-
-      // Sort by distance, take top k
-      distances.sort((a, b) => a.dist - b.dist);
-      const neighbors = distances.slice(0, k);
 
       // For each missing column in this row, average neighbors' values
       for (let c = 0; c < nCols; c++) {
-        if (!missing[r][c]) continue;
-
+        if (!missing[base + c]) continue;
         let sum = 0;
         let count = 0;
-        for (const n of neighbors) {
-          if (!missing[n.row][c]) {
-            sum += matrix[n.row][c];
+        for (let j = 0; j < found; j++) {
+          const nb = nnRow[j] * nCols + c;
+          if (!missing[nb]) {
+            sum += matrix[nb];
             count++;
           }
         }
-
         const val = count > 0 ? sum / count : colMeans[c];
         if (isFinite(val)) {
           rawArrays[c][r] = val;
@@ -356,7 +378,7 @@ export function showImputationDialog(df: DG.DataFrame): void {
     .add(knnContainer)
     .add(minValidInput)
     .add(filterCountDiv)
-    .onOK(() => {
+    .onOK(async () => {
       const selected = colsInput.value.map((c: DG.Column) => c.name);
       const method = methodInput.value;
 
@@ -390,7 +412,7 @@ export function showImputationDialog(df: DG.DataFrame): void {
           count = imputeMinProb(df, selected, downshiftInput.value!, widthInput.value!);
           break;
         case 'kNN':
-          count = imputeKnn(df, selected, kInput.value!);
+          count = await imputeKnn(df, selected, kInput.value!);
           break;
         case 'Zero':
           count = imputeZero(df, selected);

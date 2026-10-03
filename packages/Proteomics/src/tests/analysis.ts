@@ -449,7 +449,7 @@ category('Imputation', () => {
       DG.Column.fromStrings('id', ['P0', 'P1', 'P2', 'P3', 'P4']),
       c1, c2, c3,
     ]);
-    const count = imputeKnn(df, ['s1', 's2', 's3'], 3);
+    const count = await imputeKnn(df, ['s1', 's2', 's3'], 3);
     expect(count, 1);
     // The imputed value should be close to 21 (average of 3 nearest neighbors' s2 values)
     const imputed = df.col('s2')!.get(2);
@@ -467,10 +467,65 @@ category('Imputation', () => {
       DG.Column.fromStrings('id', ['P0', 'P1', 'P2']),
       c1, c2,
     ]);
-    const count = imputeKnn(df, ['s1', 's2'], 10);
+    const count = await imputeKnn(df, ['s1', 's2'], 10);
     // Should have imputed 4 values (rows 1 and 2, both columns)
     // Row 1 and 2 are all-missing, so they should get column means
     expect(count >= 2, true);
+  });
+
+  test('kNN imputation matches the sort-every-row reference on random data with ties', async () => {
+    // The reference is the original algorithm: distances to every row, stable sort, first k.
+    let seed = 11;
+    const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const nRows = 120;
+    const nCols = 6;
+    const k = 5;
+    const data: number[][] = [];
+    for (let c = 0; c < nCols; c++) {
+      // Rounded values make equal distances common, so tie order is exercised.
+      data.push(Array.from({length: nRows}, () => rnd() < 0.2 ? NaN : Math.round(rnd() * 4)));
+    }
+    const ref = data.map((col) => col.slice());
+    const miss = (r: number, c: number): boolean => Number.isNaN(data[c][r]);
+    const means = data.map((col) => {
+      const v = col.filter((x) => !Number.isNaN(x));
+      return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN;
+    });
+    for (let r = 0; r < nRows; r++) {
+      if (!data.some((_, c) => miss(r, c))) continue;
+      if (data.every((_, c) => miss(r, c))) {
+        for (let c = 0; c < nCols; c++) if (isFinite(means[c])) ref[c][r] = means[c];
+        continue;
+      }
+      const d: {row: number; dist: number}[] = [];
+      for (let o = 0; o < nRows; o++) {
+        if (o === r) continue;
+        let s2 = 0;
+        let n = 0;
+        for (let c = 0; c < nCols; c++)
+          if (!miss(r, c) && !miss(o, c)) {s2 += (data[c][r] - data[c][o]) ** 2; n++;}
+
+        if (n > 0) d.push({row: o, dist: Math.sqrt(s2 / n)});
+      }
+      d.sort((a, b) => a.dist - b.dist);
+      const nb = d.slice(0, k);
+      for (let c = 0; c < nCols; c++) {
+        if (!miss(r, c)) continue;
+        const vals = nb.filter((x) => !miss(x.row, c)).map((x) => data[c][x.row]);
+        const v = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : means[c];
+        if (isFinite(v)) ref[c][r] = v;
+      }
+    }
+    const df = DG.DataFrame.fromColumns(data.map((col, c) => DG.Column.fromFloat32Array(`s${c}`,
+      Float32Array.from(col, (x) => Number.isNaN(x) ? DG.FLOAT_NULL : x))));
+    await imputeKnn(df, data.map((_, c) => `s${c}`), k);
+    let mismatches = 0;
+    for (let c = 0; c < nCols; c++) {
+      const got = df.col(`s${c}`)!.getRawData() as Float32Array;
+      for (let r = 0; r < nRows; r++)
+        if (Math.abs(got[r] - Math.fround(ref[c][r])) > 1e-5) mismatches++;
+    }
+    expect(mismatches, 0);
   });
 
   test('kNN imputation returns correct count and sets tag', async () => {
@@ -482,7 +537,7 @@ category('Imputation', () => {
       DG.Column.fromStrings('id', ['P0', 'P1', 'P2', 'P3']),
       c1, c2,
     ]);
-    const count = imputeKnn(df, ['s1', 's2'], 3);
+    const count = await imputeKnn(df, ['s1', 's2'], 3);
     expect(count, 2);
     expect(df.getTag('proteomics.imputed'), 'true');
     // All values should be filled

@@ -60,7 +60,7 @@ export async function runProteomicsDemo(): Promise<void> {
     const allCols = [...groups.group1.columns, ...groups.group2.columns];
 
     pi.update(40, 'Imputing missing values (KNN)…');
-    imputeKnn(df, allCols);
+    await imputeKnn(df, allCols);
     df.setTag('proteomics.imputed', 'true');
 
     pi.update(60, 'Differential expression (t-test)…');
