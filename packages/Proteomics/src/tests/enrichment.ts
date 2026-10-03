@@ -1,7 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import {category, test, expect} from '@datagrok-libraries/test/src/test';
 import {buildEnrichmentDf, countSignificantProteins, splitGenesByDirection,
-  ORGANISM_LIST, GostResult} from '../analysis/enrichment';
+  ORGANISM_LIST, GostResult, enrichedComparisons, enrichmentQueryRows} from '../analysis/enrichment';
 import {wireEnrichmentToVolcano} from '../viewers/enrichment-viewers';
 import {SEMTYPE} from '../utils/proteomics-types';
 
@@ -160,6 +160,40 @@ category('Enrichment', () => {
       background.includes('C') && background.includes('D'), true);
     // Up/Down are disjoint.
     expect(upGenes.some((g) => downGenes.includes(g)), false);
+  });
+
+  test('splitGenesByDirection: query rows limit the query sets, not the background', async () => {
+    // Two comparisons of the same two genes: A is up in the first and down in the second.
+    const geneForRow = new Map<number, string>([[0, 'A'], [1, 'B'], [2, 'A'], [3, 'B']]);
+    const fc = new Float32Array([2.0, 0.1, -2.0, 0.1]);
+    const p = new Float32Array([0.01, 0.5, 0.01, 0.5]);
+    const pooled = splitGenesByDirection(geneForRow, fc, p, 1.0, 0.05);
+    expect(pooled.upGenes.includes('A') && pooled.downGenes.includes('A'), true);
+    const second = splitGenesByDirection(geneForRow, fc, p, 1.0, 0.05, new Int32Array([2, 3]));
+    expect(second.upGenes.length, 0);
+    expect(JSON.stringify(second.downGenes), JSON.stringify(['A']));
+    expect(second.background.length, 2);
+  });
+
+  test('enrichmentQueryRows and enrichedComparisons follow the Comparison filter', async () => {
+    const df = DG.DataFrame.fromColumns([
+      DG.Column.fromStrings('Comparison (group1/group2)', ['X / V', 'Y / V', 'X / V', 'Y / V']),
+    ]);
+    expect(enrichmentQueryRows(df) === undefined, true);
+    const cmp = df.col('Comparison (group1/group2)')!;
+    df.filter.init((i) => cmp.get(i) === 'Y / V');
+    const rows = enrichmentQueryRows(df)!;
+    expect(JSON.stringify(Array.from(rows)), JSON.stringify([1, 3]));
+    expect(JSON.stringify(enrichedComparisons(df, rows)), JSON.stringify(['Y / V']));
+  });
+
+  test('countSignificantProteins counts only the query rows when given', async () => {
+    const fcCol = DG.Column.fromFloat32Array('log2FC', new Float32Array([2, 2, 2, 0]));
+    const pCol = DG.Column.fromFloat32Array('adj.p-value', new Float32Array([0.01, 0.01, 0.01, 0.01]));
+    const df = DG.DataFrame.fromColumns([fcCol, pCol]);
+    const r = countSignificantProteins(df, 1, 0.05, fcCol, pCol, new Int32Array([0, 3]));
+    expect(r.significant, 1);
+    expect(r.total, 2);
   });
 
   test('splitGenesByDirection skips null fc/p rows', async () => {

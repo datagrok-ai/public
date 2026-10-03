@@ -8,6 +8,7 @@ import {openEnrichmentVisualization} from '../viewers/enrichment-viewers';
 import {requireDifferentialExpression} from './differential-expression';
 import {getOrganism, setOrganism} from './experiment-setup';
 import {ORGANISM_LIST, detectOrganismCode, organismDisplayForCode} from '../utils/organisms';
+import {COMPARISON_COLUMNS} from '../parsers/spectronaut-candidates-parser';
 
 // ORGANISM_LIST now lives in utils/organisms (single source); re-exported here so
 // existing importers (and the enrichment tests) keep resolving it from this module.
@@ -265,6 +266,8 @@ export function buildEnrichmentDf(
  * all-detected background. Ported from CK-omics run_gprofiler_analysis: strict
  * `fc > 0` / `fc < 0`; background is every detected gene (used by BOTH
  * directional g:Profiler calls). Null fc/p rows count toward background only.
+ * `queryRows` (the filtered rows — one comparison of a multi-comparison file)
+ * limits the query sets; the background always spans every row.
  */
 export function splitGenesByDirection(
   geneForRow: Map<number, string>,
@@ -272,12 +275,15 @@ export function splitGenesByDirection(
   pRaw: Float32Array | Float64Array,
   fcThreshold: number,
   pThreshold: number,
+  queryRows?: ArrayLike<number>,
 ): {upGenes: string[]; downGenes: string[]; background: string[]} {
   const up: Set<string> = new Set();
   const down: Set<string> = new Set();
-  const background: Set<string> = new Set();
-  for (const [row, gene] of geneForRow) {
-    background.add(gene);
+  const background: Set<string> = new Set(geneForRow.values());
+  const rows: Iterable<number> = queryRows ? Array.from(queryRows) : geneForRow.keys();
+  for (const row of rows) {
+    const gene = geneForRow.get(row);
+    if (!gene) continue;
     const fc = fcRaw[row];
     const adjP = pRaw[row];
     if (fc !== DG.FLOAT_NULL && adjP !== DG.FLOAT_NULL &&
@@ -297,13 +303,15 @@ export function countSignificantProteins(
   pThreshold: number,
   log2fcCol: DG.Column,
   pValCol: DG.Column,
+  rows?: ArrayLike<number>,
 ): {significant: number; total: number} {
   // Bulk-read via getRawData so we don't pay a 3× JS/native bridge hop per row.
-  const n = df.rowCount;
+  const n = rows ? rows.length : df.rowCount;
   const fcRaw = log2fcCol.getRawData() as Float32Array | Float64Array;
   const pRaw = pValCol.getRawData() as Float32Array | Float64Array;
   let significant = 0;
-  for (let i = 0; i < n; i++) {
+  for (let k = 0; k < n; k++) {
+    const i = rows ? rows[k] : k;
     const fc = fcRaw[i];
     const p = pRaw[i];
     if (fc === DG.FLOAT_NULL || p === DG.FLOAT_NULL) continue;
@@ -323,6 +331,7 @@ export async function runEnrichmentPipeline(
   sources: string[],
   smartFilterEnabled: boolean = true,
   maxTermsPerSource: number = 15,
+  queryRows?: Int32Array,
 ): Promise<{enrichmentDf: DG.DataFrame; mapped: number; total: number; unmapped: number}> {
   const cols = findProteomicsColumns(df);
   if (!cols.proteinId)
@@ -337,13 +346,22 @@ export async function runEnrichmentPipeline(
   let unmapped = 0;
 
   if (cols.geneName) {
-    // Use existing gene name column. Truthiness check covers null/empty;
-    // skipping the redundant isNone() halves the bridge hops.
+    // Use existing gene name column: one pass over its category indices rather
+    // than a native get() per row (a 45-comparison Candidates file is 440K rows).
     geneForRow = new Map();
     const geneNameCol = cols.geneName;
-    for (let i = 0; i < df.rowCount; i++) {
-      const val = geneNameCol.get(i) as string | null;
-      if (val) geneForRow.set(i, val);
+    if (geneNameCol.type === DG.COLUMN_TYPE.STRING) {
+      const cats = geneNameCol.categories;
+      const raw = geneNameCol.getRawData() as Int32Array;
+      for (let i = 0; i < df.rowCount; i++) {
+        const val = cats[raw[i]];
+        if (val) geneForRow.set(i, val);
+      }
+    } else {
+      for (let i = 0; i < df.rowCount; i++) {
+        const val = geneNameCol.get(i) as string | null;
+        if (val) geneForRow.set(i, val);
+      }
     }
     mapped = geneForRow.size;
     total = df.rowCount;
@@ -405,7 +423,7 @@ export async function runEnrichmentPipeline(
   const fcRaw = cols.log2fc.getRawData() as Float32Array | Float64Array;
   const pRaw = cols.pValue.getRawData() as Float32Array | Float64Array;
   const {upGenes, downGenes, background: bgArray} =
-    splitGenesByDirection(geneForRow, fcRaw, pRaw, fcThreshold, pThreshold);
+    splitGenesByDirection(geneForRow, fcRaw, pRaw, fcThreshold, pThreshold, queryRows);
 
   if (upGenes.length === 0 && downGenes.length === 0)
     throw new Error('No significant proteins found with the given thresholds');
@@ -447,7 +465,9 @@ export async function runEnrichmentPipeline(
   // Name the result after its source table (e.g. "MyStudy — Enrichment") so it's
   // distinguishable when several analyses are open — mirrors the "<source> — QC"
   // convention. Falls back to the generic name if the source is unnamed.
-  enrichmentDf.name = df.name ? `${df.name} — Enrichment` : 'Enrichment Results';
+  const comparison = queryRows ? enrichedComparisons(df, queryRows) : [];
+  const base = df.name ? `${df.name} — Enrichment` : 'Enrichment Results';
+  enrichmentDf.name = comparison.length === 1 ? `${base} (${comparison[0]})` : base;
   enrichmentDf.setTag('proteomics.enrichment', 'true');
   const fdrCol = enrichmentDf.col('FDR');
   if (fdrCol) {
@@ -473,6 +493,33 @@ export async function runEnrichmentPipeline(
   }
 
   return {enrichmentDf, mapped, total, unmapped};
+}
+
+function comparisonColumn(df: DG.DataFrame): DG.Column | null {
+  for (const name of COMPARISON_COLUMNS) {
+    const col = df.col(name);
+    if (col) return col;
+  }
+  return null;
+}
+
+/** The comparisons a set of rows of a multi-comparison Candidates frame covers. */
+export function enrichedComparisons(df: DG.DataFrame, rows: ArrayLike<number>): string[] {
+  const col = comparisonColumn(df);
+  if (!col || col.type !== DG.COLUMN_TYPE.STRING) return [];
+  const cats = col.categories;
+  const raw = col.getRawData() as Int32Array;
+  const seen = new Set<string>();
+  for (let k = 0; k < rows.length; k++) {
+    const c = cats[raw[rows[k]]];
+    if (c) seen.add(c);
+  }
+  return [...seen];
+}
+
+/** The rows enrichment queries: the filtered rows when a filter is active, else every row. */
+export function enrichmentQueryRows(df: DG.DataFrame): Int32Array | undefined {
+  return df.filter.trueCount < df.rowCount ? df.filter.getSelectedIndexes() : undefined;
 }
 
 // --- Dialog ---
@@ -527,12 +574,27 @@ export function showEnrichmentDialog(df: DG.DataFrame): void {
   smartFilterInput.onChanged.subscribe(syncMaxTermsEnabled);
   syncMaxTermsEnabled();
 
+  // What the query covers: the filtered rows (one comparison of a multi-comparison
+  // file, typically) against a background of every detected gene.
+  const queryRows = enrichmentQueryRows(df);
+  const comparisons = queryRows ? enrichedComparisons(df, queryRows) :
+    (comparisonColumn(df)?.categories.filter((c) => !!c) ?? []);
+  const scopeDiv = ui.divText(queryRows ?
+    `Querying the ${queryRows.length.toLocaleString()} filtered rows` +
+    (comparisons.length === 1 ? ` (${comparisons[0]})` : '') +
+    `; background: every detected gene in all ${df.rowCount.toLocaleString()} rows.` :
+    'Querying every row; background: every detected gene.');
+  const pooledWarning = comparisons.length > 1 ? ui.divText(
+    `${comparisons.length} comparisons are in the query and their genes are pooled. ` +
+    'Filter the Comparison card to one comparison for a per-comparison enrichment.') : null;
+  if (pooledWarning) pooledWarning.style.color = 'var(--red-3)';
+
   // Live count of significant proteins
   const countDiv = ui.divText('');
   const updateCount = () => {
     const fc = fcInput.value ?? DEFAULT_FC_THRESHOLD;
     const p = pInput.value ?? DEFAULT_P_THRESHOLD;
-    const result = countSignificantProteins(df, fc, p, cols.log2fc!, cols.pValue!);
+    const result = countSignificantProteins(df, fc, p, cols.log2fc!, cols.pValue!, queryRows);
     const totalFmt = result.total.toLocaleString();
     countDiv.textContent =
       `${result.significant} of ${totalFmt} proteins are significant with these thresholds`;
@@ -541,7 +603,9 @@ export function showEnrichmentDialog(df: DG.DataFrame): void {
   fcInput.onChanged.subscribe(updateCount);
   pInput.onChanged.subscribe(updateCount);
 
-  ui.dialog('Enrichment Analysis')
+  const dialog = ui.dialog('Enrichment Analysis').add(scopeDiv);
+  if (pooledWarning) dialog.add(pooledWarning);
+  dialog
     .add(countDiv)
     .add(fcInput)
     .add(pInput)
@@ -584,7 +648,7 @@ export function showEnrichmentDialog(df: DG.DataFrame): void {
 
         const result = await runEnrichmentPipeline(
           df, fc, p, organismCode, selectedSources, smartFilterInput.value ?? true,
-          maxTermsInput.value ?? 15);
+          maxTermsInput.value ?? 15, queryRows);
 
         // Show mapping stats
         const pct = result.total > 0 ? (result.mapped / result.total * 100).toFixed(1) : '0.0';
