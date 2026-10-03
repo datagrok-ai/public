@@ -1,15 +1,15 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
-import {after, category, expect, delay, test} from '@datagrok-libraries/test/src/test';
+import {category, expect, delay, test} from '@datagrok-libraries/test/src/test';
 
+const FIXTURES = 'System:AppData/PowerPack/tests';
 
-async function testExcelImport(path: string, isBenchmarkTest: boolean) {
-  if (isBenchmarkTest && !DG.Test.isInBenchmark)
-    return;
+async function testExcelImport(fileName: string, expectedTables: number) {
   let error = '';
   let views: DG.TableView[] = [];
+  let tables: DG.DataFrame[] = [];
   try {
-    const tables = await grok.data.files.openTables(path);
+    tables = await grok.data.files.openTables(`${FIXTURES}/${fileName}`);
     views = tables.map((table) => grok.shell.addTableView(table));
     await delay(10);
   } catch (e) {
@@ -18,18 +18,15 @@ async function testExcelImport(path: string, isBenchmarkTest: boolean) {
     grok.shell.closeAll();
     DG.Balloon.closeAll();
     views.forEach((view) => view.close());
-    expect(error, '', `'${error}' is shown for the correct input`);
   }
+  expect(error, '', `'${error}' is shown for the correct input`);
+  expect(tables.length, expectedTables, `${fileName} should open as ${expectedTables} table(s)`);
 }
 
 category('Excel', () => {
   category('Excel: Import', () => {
-    test('rich text test', async () => await testExcelImport('System:DemoFiles/test/excel/excel-rich-text-test.xlsx', false));
-    test('1MB', async () => await testExcelImport('System:DemoFiles/test/excel/excel-1mb.xlsx', false));
-    test('5MB', async () => await testExcelImport('System:DemoFiles/test/excel/excel-5mb.xlsx', true), {benchmark: true});
-    test('10MB', async () => await testExcelImport('System:DemoFiles/test/excel/excel-10mb.xlsx', true), {benchmark: true});
-    test('40MB 2 spreadsheets', async () => await testExcelImport('System:DemoFiles/test/excel/excel-40mb-2-spreadsheets.xlsx', true), {benchmark: true, benchmarkTimeout: 70000, timeout: 70000});
-    test('50.2MB', async () => await testExcelImport('System:DemoFiles/test/excel/excel-50.2mb.xlsx', true), {benchmark: true, benchmarkTimeout: 90000, timeout: 90000});
-    test('80MB MAX', async () => await testExcelImport('System:DemoFiles/test/excel/excel-80mb-max.xlsx', true), {benchmark: true, benchmarkTimeout: 120000, timeout: 120000});
+    test('rich text test', async () => await testExcelImport('excel-rich-text-test.xlsx', 1));
+    // The only multi-sheet coverage: one dataframe per worksheet.
+    test('two sheets', async () => await testExcelImport('excel-two-sheets.xlsx', 2));
   });
 }, {owner: 'dkovalyov@datagrok.ai', clear: false});

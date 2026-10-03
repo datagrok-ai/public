@@ -4,7 +4,6 @@ import { Tutorial } from '@datagrok-libraries/tutorials/src/tutorial';
 import $ from 'cash-dom';
 import { interval } from 'rxjs';
 import { filter } from 'rxjs/operators';
-import { waitForElementClick } from '../../eda/tutorials/utils';
 import { Platform, getPlatform, platformKeyMap } from '../../shortcuts';
 
 
@@ -17,7 +16,7 @@ export class AggregationTutorial extends Tutorial {
     return 'Learn different ways of data aggregation and pivoting';
   }
   get steps(): number {
-    return 12;
+    return 11;
   }
 
   get icon(): string {
@@ -94,31 +93,38 @@ export class AggregationTutorial extends Tutorial {
     const aggRoot = $('.grok-pivot-column-panel').filter((_, el) =>
       el.textContent?.startsWith('Aggregate') === true)[0]!;
 
-    const ageAggr = $(aggRoot).find(colTagSelector).filter((_, el) => $(el).text().includes('AGE')).get(0);
+    // "Remove others" and every column/function change rebuild the tag list, so the hint resolves
+    // the current tag per tick instead of holding the one that was there when the step started
+    const aggrTag = (text?: string) => (): HTMLElement | null => {
+      const tags = $(aggRoot).find(colTagSelector);
+      const match = text == null ? tags.get(0) :
+        tags.filter((_, el) => $(el).text().includes(text)).get(0);
+      return match ?? null;
+    };
     await this.action(
       'Leave only the "avg(AGE)" aggregation',
       findColTag(aggRoot, 'avg(AGE)', () => $(aggRoot).find(colTagSelector).length === 1),
-      ageAggr,
+      aggrTag('AGE'),
       'Initially, the editor shows the average values for the "AGE" and "HEIGHT" columns. To keep ' +
       'only one aggregation, right-click this aggregation and select <b>Remove others</b> in the ' +
       'context menu.'
     );
 
     await this.action('Change a column to "WEIGHT"', findColTag(aggRoot, 'avg(WEIGHT)', () =>
-      $(aggRoot).find(colTagSelector).length === 1), ageAggr, 'In addition, you can change the aggregation column from the context menu too. ' +
+      $(aggRoot).find(colTagSelector).length === 1), aggrTag(), 'In addition, you can change the aggregation column from the context menu too. ' +
       'For example, if you are adding multiple columns using the same aggregation function, you can set it as default by pressing the "+" sign and choosing ' +
       'it under the "Aggregation" submenu. Let\'s calculate the average weight for each patient group instead of age. Right-click the aggregation field and select <b>Column > WEIGHT</b>.'
     );
 
     await this.action('Change the aggregation function to "med"',
-      findColTag(aggRoot, 'med(WEIGHT)', () => $(aggRoot).find(colTagSelector).length === 1), ageAggr,
+      findColTag(aggRoot, 'med(WEIGHT)', () => $(aggRoot).find(colTagSelector).length === 1), aggrTag(),
       'To change the aggregation function, right-click the "avg(WEIGHT), ' +
       'select <b>Aggregation</b> from the context menu, and choose <b>med</b>.'
     );
 
 
     // const viewerPopup = $(aggRoot).find('.d4-combo-popup').get(0);
-    // await this.action('Add viewer to visualize aggregation', waitForElementClick(viewerPopup as HTMLElement), viewerPopup,
+    // await this.action('Add viewer to visualize aggregation', elementClick(() => viewerPopup as HTMLElement), viewerPopup,
     //   'To change the viewer, click on the combobox.' +
     //   'This action will open a dropdown list containing various visualization options for aggregations.' +
     //   'You\'ll find a selection of standard viewers like scatterplot, barchart, piechart, and more.'
@@ -127,7 +133,7 @@ export class AggregationTutorial extends Tutorial {
     // const lineChartEl = $(aggRoot).find('label.ui-label').filter(function() {
     //   return $(this).text().trim() === "Line chart";
     // }).closest('div.d4-icon-text.d4-list-item').get(0);
-    // await this.action('Choose Line Chart from the viewers list', waitForElementClick(lineChartEl as HTMLElement), lineChartEl,
+    // await this.action('Choose Line Chart from the viewers list', elementClick(() => lineChartEl as HTMLElement), lineChartEl,
     //   'Now, choose the Line Chart viewer from the list.' +
     //   'By doing so, you\'ll be able to visualize the aggregation results in a line chart format.' +
     //   'In this scenario, the data has been aggregated based on weight, and the Line Chart will represent this aggregation accordingly.'

@@ -2,6 +2,41 @@
 
 ## v.next
 
+* GROK-21017: Skip adding MVA viewers when the source table view was closed during the analysis
+
+## 1.9.1 (WIP)
+
+* Tests: Added BDD features for PCA, PLS, multivariate analysis, ANOVA, control comparisons, model training, sharing a model and the Pareto front viewer
+* Tests: Check completed training, rendered charts and fixture cleanup; isolate shared models per run
+* Pareto front: Corrected the viewer help link
+
+## 1.9.0 (2026-08-26)
+
+* Added SVM (classification and regression)
+* PLS scores plot: replaced fixed-radius circles with Hotelling's T-squared confidence ellipses (95% and 99%)
+* Fixed saved Softmax and XGBoost prediction on reordered feature columns
+
+## 1.8.0 (2026-08-14)
+
+Improved ML features:
+
+* Added variables importance in projection the PLS regression and multivariate analysis
+* Updated the multivariate analysis demo application
+* Fixes:
+  * Serialization of PLS and OLS models;
+  * The loss of the analysis results in saved projects.
+
+## 1.7.0 (2026-07-17)
+
+Upgrade XGBoost
+
+* XGBoost v3.3.0, minimal build
+* Fixed classification objectives
+* Training 1.3 - 2.2× faster
+* Prediction 1.4 - 3.4× faster
+* Input validation in TypeScript
+* Breaking: models saved by earlier EDA versions (v1 container) are no longer
+  loadable — retrain and re-save them
 * Moved the EDA Playwright E2E suite into the package (playwright/); helpers from @datagrok-libraries/test/src/playwright
 
 ## 1.6.2 (2026-06-23)

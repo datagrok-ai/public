@@ -11,7 +11,9 @@ import {scientificComputing} from './tracks/compute';
 import {TutorialWidget} from './widget';
 import '../css/tutorial.css';
 import {Track} from '@datagrok-libraries/tutorials/src/track';
+import {Tutorial} from '@datagrok-libraries/tutorials/src/tutorial';
 import {DemoView} from './demo-app/demo-app';
+import {northwindDemo} from './demo-app/northwind-demo';
 import {viewerDemo} from './demo-app/platform-viewers-demo';
 import {DemoAppWidget} from './demo-app/widget';
 import { bio } from './tracks/bio';
@@ -29,8 +31,8 @@ export class PackageFunctions {
     'name': 'Tutorials',
     'top-menu': 'Help | Tutorials @Toolbox Help | Tutorials'
   })
-  static trackOverview() : void {
-
+  static trackOverview(
+    @grok.decorators.param({options: {'meta.url': true, 'optional': true}}) path?: string) : void {
     const tutorialRunners = tracks.map((track) => new TutorialRunner(track));
     const root = ui.div([
       ...tutorialRunners.map((runner) => runner.root),
@@ -43,8 +45,11 @@ export class PackageFunctions {
       if (existingDock)
         grok.shell.dockManager.close(existingDock);
     }
-    grok.shell.dockManager.dock(root, DG.DOCK_TYPE.LEFT, null, 'Tutorials', 0.27);
-    setPath(window.location.pathname, tutorialRunners);
+    grok.shell.dockManager.dock(root, DG.DOCK_TYPE.LEFT, null, 'Tutorials', 0.22);
+    if (path)
+      setPath(path, tutorialRunners);
+    else
+      window.history.replaceState(null, '', Tutorial.APP_PATH);
   }
 
 
@@ -207,6 +212,18 @@ export class PackageFunctions {
   static async _databasesDemo() : Promise<void> {
     grok.shell.addView(DG.View.createByType(DG.View.DATABASES));
     showHelp('/help/access/access.md#data-connection');
+  }
+
+  @grok.decorators.func({
+    'meta': {
+      'demoPath': 'Data Access | Domain Databases',
+      'isDemoScript': 'True'
+    },
+    'name': 'domainDatabasesDemo',
+    'description': 'Domain databases turn plugin-shipped PostgreSQL schemas into platform entities with row/column security, audit history, and standard browsing UI. This demo walks through the classic Northwind database shipped with the Tutorials package: browsing schemas and tables, exploring orders with search and filters, opening an order with its line items and audit history, and querying the data from JavaScript.'
+  })
+  static async _domainDatabasesDemo() : Promise<void> {
+    await northwindDemo();
   }
 
 
@@ -381,7 +398,7 @@ export class PackageFunctions {
 
   @grok.decorators.func({
     'meta': {
-      'demoPath': 'Visualization | Statistical |Correlation Plot'
+      'demoPath': 'Visualization | Statistical | Correlation Plot'
     },
     'name': 'correlationPlotDemo',
     'description': 'A quick way to assess correlations between all columns at once. Cells are color-coded by the Pearson correlation coefficient or Spearman\'s rank correlation coefficient. Histograms along the diagonal show the corresponding distribution. Hover over the cell to see the corresponding scatter plot. The grid is sortable. Select columns in the view by selecting corresponding rows.'
@@ -508,7 +525,6 @@ export class PackageFunctions {
 
 
 function setPath(path: string, tutorialRunners: TutorialRunner[]): void {
-  const pathParts = path.split('/');
   const removeSpaces = (s: string) => s.replaceAll(' ', '');
   const trackShortNames: {[key: string]: Track} = {
     'eda': eda,
@@ -519,28 +535,11 @@ function setPath(path: string, tutorialRunners: TutorialRunner[]): void {
     'compute': scientificComputing,
   };
 
-  if (pathParts.length !== 6)
-    return;
-
-  const [trackName, tutorialName] = pathParts.slice(4);
-  let track: Track | null = null;
-  let trackIdx: number | null = null;
-  if (trackName in trackShortNames) {
-    track = trackShortNames[trackName];
-    const _idx = tracks.findIndex((t) => t === track);
-    trackIdx = _idx === -1 ? null : _idx;
-  } else {
-    track = tracks.find((t, idx) => {
-      if (removeSpaces(t.name) === trackName) {
-        trackIdx = idx;
-        return true;
-      }
-      return false;
-    }) ?? null;
-  }
-  const tutorial = track?.tutorials?.find((t) => removeSpaces(t.name) === tutorialName);
-  if (tutorial && trackIdx != null)
-    tutorialRunners[trackIdx].run(tutorial);
+  const [trackName, tutorialName] = path.split('/').filter((s) => s !== '');
+  const track = trackShortNames[trackName] ?? tracks.find((t) => removeSpaces(t.name) === trackName);
+  const tutorial = track?.tutorials.find((t) => removeSpaces(t.name) === tutorialName);
+  if (tutorial)
+    tutorialRunners.find((r) => r.track === track)?.run(tutorial);
 }
 
 

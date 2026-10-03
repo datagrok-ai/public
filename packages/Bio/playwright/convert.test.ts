@@ -1,13 +1,15 @@
-/* ---
-sub_features_covered: [bio.calculate.get-region, bio.calculate.get-region.top-menu, bio.detector, bio.transform.convert-notation, bio.transform.convert-notation.top-menu, bio.transform.split-to-monomers, bio.transform.to-atomic-level]
---- */
-import {test, expect, Page} from '@playwright/test';
+import {expect, Page} from '@playwright/test';
+import {test} from '@datagrok-libraries/test/src/playwright/shared-page';
 import {loginToDatagrok, specTestOptions, softStep, stepErrors} from '@datagrok-libraries/test/src/playwright/spec-login';
 import {finishSpec} from '@datagrok-libraries/test/src/playwright/viewers';
 test.use(specTestOptions);
 const datasets = [
-  {name: 'FASTA', path: 'System:AppData/Bio/tests/filter_FASTA.csv', units: 'fasta', monomers: 39},
-  {name: 'HELM', path: 'System:AppData/Bio/tests/filter_HELM.csv', units: 'helm', monomers: 17},
+  // Split to Monomers emits one column per position = the MAX split width across all rows of the
+  // deployed fixture (splitAlignedSequences in @datagrok-libraries/bio/src/utils/splitter.ts).
+  // filter_FASTA.csv max sequence length = 38; filter_HELM.csv max monomer count = 10
+  // (PEPTIDE1{A.R.C.A.A.K.T.C.D.A}); filter_MSA.csv alignment width = 17.
+  {name: 'FASTA', path: 'System:AppData/Bio/tests/filter_FASTA.csv', units: 'fasta', monomers: 38},
+  {name: 'HELM', path: 'System:AppData/Bio/tests/filter_HELM.csv', units: 'helm', monomers: 10},
   {name: 'MSA', path: 'System:AppData/Bio/tests/filter_MSA.csv', units: 'separator', monomers: 17},
 ];
 // Opens the Bio top-menu and drills to a leaf, polling for each menu node instead of fixed sleeps.
@@ -55,7 +57,7 @@ for (const ds of datasets) {
       const probes = ['Bio:getSeqHelper', 'Bio:getMonomerLibHelper', 'Bio:getBioLib'];
       for (let i = 0; i < 30; i++) {
         for (const fn of probes) {
-          try { await (grok as any).functions.call(fn, {}); return; } catch { /* not ready yet */ }
+          try { await (grok as any).functions.call(fn, {}); return; } catch {  }
         }
         await new Promise((r) => setTimeout(r, 100));
       }
@@ -73,8 +75,6 @@ for (const ds of datasets) {
     await softStep(`${ds.name}: Calculate > Extract Region adds a Macromolecule sub-region column`, async () => {
       const before: number = await page.evaluate(() => grok.shell.tv.dataFrame.columns.length);
       await openBioMenuItem(page, 'Calculate', 'Extract-Region...');
-      // Canonical editor: the platform hosts the widget and names the dialog after the function's
-      // friendly name 'Get Sequence Region' (Bio/package.ts:473) -> [name="dialog-Get-Sequence-Region"].
       await page.locator('[name="dialog-Get-Sequence-Region"]').waitFor({timeout: 60_000});
       await page.locator('[name="dialog-Get-Sequence-Region"] [name="button-OK"]').click();
       await page.waitForFunction(
@@ -171,8 +171,8 @@ for (const ds of datasets) {
         const cols = Array.from({length: df.columns.length}, (_, i) => df.columns.byIndex(i));
         return cols.filter((c: any) => c.semType === 'Monomer').length;
       });
-      // N per-position Monomer columns = alignment width of the source (convert.md matrix / convert-run.md):
-      // FASTA -> 39, HELM -> 17, MSA -> 17. A broken split emitting a single column must fail here.
+      // N per-position Monomer columns = max split width across the source rows:
+      // FASTA -> 38, HELM -> 10, MSA -> 17. A broken split emitting a single column must fail here.
       expect(monCount - beforeMonCount).toBe(ds.monomers);
     });
     finishSpec();

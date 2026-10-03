@@ -39,6 +39,15 @@ export function usageAnalysisApp(path?: string, date?: string, groups?: string, 
   return PackageFunctions.usageAnalysisApp(path, date, groups, packages, tags, categories, projects);
 }
 
+//name: Release
+//input: string path { optional: true; meta.url: true }
+//output: view result
+//meta.role: adminApp,app
+//meta.url: /release
+export function releaseDashboardApp(path?: string) : any {
+  return PackageFunctions.releaseDashboardApp(path);
+}
+
 //input: column<string> ticketColumn 
 //input: column<string> resultColumn 
 //meta.vectorFunc: true
@@ -46,10 +55,25 @@ export async function getTicketsVerdict(ticketColumn: DG.Column, resultColumn: D
   await PackageFunctions.getTicketsVerdict(ticketColumn, resultColumn);
 }
 
+//output: dataframe result
+export async function vexImages() : Promise<any> {
+  return await PackageFunctions.vexImages();
+}
+
+//output: dataframe result
+export async function stressSummaryDashboard() : Promise<any> {
+  return await PackageFunctions.stressSummaryDashboard();
+}
+
+//output: dataframe result
+export async function stressRawDashboard() : Promise<any> {
+  return await PackageFunctions.stressRawDashboard();
+}
+
 //name: Metrics
 //output: view result
 //meta.role: adminApp,app
-//meta.url: /
+//meta.url: /metrics
 //meta.icon: images/icons/metrics.svg
 export function metricsApp() : any {
   return PackageFunctions.metricsApp();
@@ -83,6 +107,15 @@ export async function reportsApp(path?: string) : Promise<any> {
 //meta.icon: images/icons/service-logs.svg
 export function serviceLogsApp(path?: string, params?: any, limit?: number) : any {
   return PackageFunctions.serviceLogsApp(path, params, limit);
+}
+
+//name: Cloud Logs
+//output: view result
+//meta.role: adminApp,app
+//meta.url: /cloud-logs
+//meta.icon: images/icons/service-logs.svg
+export function cloudLogsApp() : any {
+  return PackageFunctions.cloudLogsApp();
 }
 
 //input: dynamic treeNode 

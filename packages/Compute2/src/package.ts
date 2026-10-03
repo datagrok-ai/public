@@ -9,8 +9,10 @@ import {ViewerTestApp as ViewerAppInstance} from './apps/ViewerTestApp';
 import {FormTestApp as FormAppInstance} from './apps/FormTestApp';
 import {HistoryTestApp as HistoryAppInstance} from './apps/HistoryTestApp';
 import {TreeWizardApp as TreeWizardAppInstance} from './apps/TreeWizardApp';
+import {RunComparisonApp as RunComparisonAppInstance} from './apps/RunComparisonApp';
 import {RFVApp} from './apps/RFVApp';
-import {CustomFunctionView as CustomFunctionViewInst} from '@datagrok-libraries/compute-utils';
+import {provideDgViewService} from '@datagrok-libraries/webcomponents-vue';
+import {CustomFunctionView as CustomFunctionViewInst, historyUtils} from '@datagrok-libraries/compute-utils';
 import type {PipelineConfiguration} from '@datagrok-libraries/compute-utils';
 import type {IRuntimePipelineMutationController} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/RuntimeControllers';
 import './tailwind.css';
@@ -68,9 +70,20 @@ function setVueAppOptions(app: Vue.App<any>) {
     app.config.performance = true;
 }
 
+// Compute2-only extension of the Model Hub view: adds the run comparison tool
+// to the ribbon menu without touching the shared model-catalog code (used by Compute1).
+class Compute2ModelCatalogView extends ModelCatalogView {
+  constructor(viewName: string, roleOnlyFilter = false) {
+    super(viewName, roleOnlyFilter);
+    this.ribbonMenu.group('Tools')
+      .item('Compare Runs...', () => grok.functions.call('Compute2:CompareRuns'))
+      .endGroup();
+  }
+}
+
 const modelCatalogOptions = {
   _package,
-  ViewClass: ModelCatalogView,
+  ViewClass: Compute2ModelCatalogView,
   segment: 'Modelhub',
   viewName: 'Model Hub',
   funcName: 'modelCatalog',
@@ -176,10 +189,12 @@ export class PackageFunctions {
     const view = DG.toJs(DG.toDart(new DG.ViewBase())) as DG.View;
     setViewHierarchyData(call, view);
 
-    const app = Vue.createApp(RFVApp, {funcCall: Vue.markRaw(call), view: Vue.markRaw(view)});
+    const app = Vue.createApp(RFVApp,
+      {funcCall: Vue.markRaw(call), initialRunId: call.aux.initialRunId});
     view.root.classList.remove('ui-panel');
     view.root.classList.remove('ui-box');
     setVueAppOptions(app);
+    const viewService = provideDgViewService(app, view);
 
     app.mount(view.root);
 
@@ -190,6 +205,7 @@ export class PackageFunctions {
       take(1),
     ).subscribe(() => {
       app.unmount();
+      viewService.dispose();
     });
 
     grok.shell.windows.showHelp = false;
@@ -214,12 +230,13 @@ export class PackageFunctions {
     if (instanceConfig)
       instanceConfig = Vue.markRaw(instanceConfig);
 
-    const {resolve} = call.aux;
+    const {resolve, initialRunId} = call.aux;
 
-    const app = Vue.createApp(TreeWizardAppInstance, {providerFunc, modelName, version, instanceConfig, resolve, view: Vue.markRaw(view)});
+    const app = Vue.createApp(TreeWizardAppInstance, {providerFunc, modelName, version, instanceConfig, resolve, initialRunId});
     view.root.classList.remove('ui-panel');
     view.root.classList.remove('ui-box');
     setVueAppOptions(app);
+    const viewService = provideDgViewService(app, view);
 
     app.mount(view.root);
 
@@ -230,6 +247,7 @@ export class PackageFunctions {
       take(1),
     ).subscribe(() => {
       app.unmount();
+      viewService.dispose();
       if (resolve)
         resolve();
     });
@@ -261,6 +279,19 @@ export class PackageFunctions {
 
 
   @grok.decorators.func({
+    name: 'OpenWorkflowRun',
+    description: 'Open a saved run by its FuncCall id — a workflow run in the Tree Wizard, or a single function run in its editor.',
+  })
+  static async OpenWorkflowRun(
+    @grok.decorators.param({options: {description: 'Meta FuncCall id of the saved workflow run'}}) id: string) {
+    const metaCall = await historyUtils.shallowLoadRun(id);
+    const call = metaCall.func.prepare({});
+    call.aux.initialRunId = id;
+    call.edit();
+  }
+
+
+  @grok.decorators.func({
     name: 'Run Optimizer',
     description: 'Run parameter optimization (fitting) for a model and return the resulting function calls.',
     outputs: [{type: 'object', name: 'result'}],
@@ -270,6 +301,35 @@ export class PackageFunctions {
   ) {
     const fin = await runOptimizerFinalized(params);
     return fin.calls;
+  }
+
+
+  @grok.decorators.func({
+    name: 'Compare Runs',
+    description: 'Compare data across model runs: scalars or a single table column',
+  })
+  static async CompareRuns() {
+    const view = new DG.ViewBase();
+    view.name = 'Run Comparison';
+    view.helpUrl = '/help/compute/run-comparison.md';
+    view.setRibbonPanels([[
+      ui.iconFA('question',
+        () => window.open('https://datagrok.ai/help/compute/run-comparison', '_blank'),
+        'Open the Run Comparison documentation'),
+    ]]);
+    view.root.classList.remove('ui-panel');
+    const app = Vue.createApp(RunComparisonAppInstance, {roleOnlyFilter: modelCatalogOptions.roleOnlyFilter});
+    setVueAppOptions(app);
+    app.mount(view.root);
+
+    grok.events.onViewRemoved.pipe(
+      filter((closedView) => closedView === view),
+      take(1),
+    ).subscribe(() => {
+      app.unmount();
+    });
+
+    grok.shell.addView(view);
   }
 
 
@@ -477,6 +537,97 @@ export class PackageFunctions {
           } else
             controller.setValidation('toInitTemp');
         },
+      }],
+    };
+    return c;
+  }
+
+
+  @grok.decorators.func({
+    name: 'Mock Single Step Pipeline',
+    description: 'Single-step workflow used for testing the compact Tree Wizard view.',
+    editor: 'Compute2:TreeWizardEditor',
+    outputs: [{type: 'object', name: 'result'}],
+  })
+  static async MockSingleStepPipeline(
+    @grok.decorators.param({type: 'object'}) params: any) {
+    const c: PipelineConfiguration = {
+      id: 'singleStep',
+      friendlyName: 'Single Step',
+      nqName: 'Compute2:MockSingleStepPipeline',
+      version: '1.0',
+      type: 'static',
+      compactView: true,
+      steps: [{
+        id: 'cooling',
+        nqName: 'Compute2:ObjectCooling2',
+        friendlyName: 'Cooling',
+        initialValues: {ambTemp: 20},
+        inputRestrictions: {ambTemp: 'restricted'},
+        actions: [{
+          id: 'doubleInitTemp',
+          from: 'in:initTemp',
+          to: 'out:initTemp',
+          position: 'buttons',
+          friendlyName: 'Double initial temperature',
+          handler({controller}) {
+            controller.setAll('out', controller.getFirst('in') * 2);
+          },
+        }, {
+          id: 'resetSimTime',
+          from: 'in:simTime',
+          to: 'out:simTime',
+          position: 'menu',
+          menuCategory: 'Test',
+          friendlyName: 'Reset simulation time',
+          handler({controller}) {
+            controller.setAll('out', 3600);
+          },
+        }],
+      }],
+      links: [{
+        id: 'initTempValidator',
+        type: 'validator',
+        from: ['initTemp:cooling/initTemp', 'ambTemp:cooling/ambTemp'],
+        to: 'toInitTemp:cooling/initTemp',
+        handler({controller}) {
+          const tooCold = controller.getFirst('initTemp') < controller.getFirst('ambTemp');
+          controller.setValidation('toInitTemp',
+            tooCold ? {errors: [{description: 'Initial temperature should be above ambient'}]} : undefined);
+        },
+      }, {
+        id: 'hideArea',
+        type: 'meta',
+        from: 'desiredTemp:cooling/desiredTemp',
+        to: 'area:cooling/area',
+        handler({controller}) {
+          controller.setViewMeta('area', {hidden: controller.getFirst('desiredTemp') > 1000});
+        },
+      }],
+    };
+    return c;
+  }
+
+
+  @grok.decorators.func({
+    name: 'Mock Single Step Nested',
+    description: 'Single-step workflow reached through a ref, used for testing the compact Tree Wizard view.',
+    editor: 'Compute2:TreeWizardEditor',
+    outputs: [{type: 'object', name: 'result'}],
+  })
+  static async MockSingleStepNested(
+    @grok.decorators.param({type: 'object'}) params: any) {
+    const c: PipelineConfiguration = {
+      id: 'singleStepNested',
+      friendlyName: 'Single Step Nested',
+      nqName: 'Compute2:MockSingleStepNested',
+      version: '1.0',
+      type: 'static',
+      compactView: true,
+      steps: [{
+        type: 'ref',
+        provider: 'Compute2:MockSingleStepPipeline',
+        version: '1.0',
       }],
     };
     return c;
@@ -737,6 +888,49 @@ export class PackageFunctions {
   @grok.decorators.func()
   static async TestCustomExportRecorder(funcCall: DG.FuncCall, startDownload: boolean): Promise<string> {
     return `${funcCall?.func?.nqName}|${funcCall?.inputs?.['a']}|${startDownload}`;
+  }
+
+  // Fixture for the URL-inputs parsing tests (see test/url-inputs.ts).
+  @grok.decorators.func()
+  static async TestUrlInputsFixture(
+    @grok.decorators.param({type: 'int'}) a: number,
+    b: number,
+    flag: boolean,
+    s: string,
+    @grok.decorators.param({type: 'datetime'}) when: dayjs.Dayjs,
+    df: DG.DataFrame,
+    @grok.decorators.param({options: {optional: true}}) opt: number,
+    @grok.decorators.param({type: 'int', options: {nullable: true}}) nul: number,
+  ): Promise<number> {
+    return a;
+  }
+
+  // Fixtures for the project-export data-prep tests (see test/project-export-data.ts);
+  // the tests only prepare() these calls, the bodies never run.
+  @grok.decorators.func({outputs: [{type: 'dataframe', name: 'res'}]})
+  static async TestProjectExportSingleOut(
+    @grok.decorators.param({type: 'int'}) x: number,
+  ): Promise<DG.DataFrame> {
+    return DG.DataFrame.create(x);
+  }
+
+  @grok.decorators.func({outputs: [
+    {type: 'dataframe', name: 'res1'},
+    {type: 'dataframe', name: 'res2'},
+  ]})
+  static async TestProjectExportMultiOut(
+    df: DG.DataFrame,
+    @grok.decorators.param({type: 'int'}) x: number,
+  ): Promise<any> {
+    return {res1: df, res2: df};
+  }
+
+  @grok.decorators.func({outputs: [{type: 'dataframe', name: 'res'}]})
+  static async TestProjectExportFileIn(
+    @grok.decorators.param({options: {optional: true, nullable: true}}) file: DG.FileInfo,
+    @grok.decorators.param({type: 'int'}) x: number,
+  ): Promise<DG.DataFrame> {
+    return DG.DataFrame.create(x);
   }
 
 }

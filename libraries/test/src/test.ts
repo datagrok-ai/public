@@ -44,6 +44,8 @@ export interface TestOptions {
   stressTest?: boolean;
   owner?: string;
   tags?: string[];
+  /** Test needs no browser: it uses only Node-available API and can run headless under the js-api Node runtime. */
+  node?: boolean;
 }
 
 export interface TestResult {
@@ -71,6 +73,8 @@ export interface CategoryOptions {
   benchmarks?: boolean;
   stressTests?: boolean;
   owner?: string;
+  /** Default for all tests in the category that don't set their own `node` option. */
+  node?: boolean;
 }
 
 export class TestContext {
@@ -136,6 +140,7 @@ export class Category {
   benchmarkTimeout?: number;
   stressTests?: boolean;
   owner?: string;
+  node?: boolean;
 }
 
 export class NodeTestExecutionOptions {
@@ -154,6 +159,10 @@ export class TestExecutionOptions {
   skipToCategory?: string;
   skipToTest?: string;
   returnOnFail?: boolean;
+  /** Run only tests marked `node: true` (the headless Node pass of `grok test`). */
+  nodeOnly?: boolean;
+  /** Skip tests marked `node: true` (the browser pass of `grok test` after a Node pass already ran them). */
+  excludeNodeTests?: boolean;
 }
 
 export async function testEvent<T>(event: Observable<T>,
@@ -231,6 +240,14 @@ export function expectFloat(actual: number, expected: number, tolerance = 0.001,
     throw new Error(`Expected ${expected}, got ${actual} (tolerance = ${tolerance})`);
 }
 
+/** grok_connect ships a `bigint` column as `int` while every value in it fits int32, and upgrades
+ * it back on the first chunk that overflows (`int8AsInt32`, streaming queries only — see
+ * core/docs/features/connector-streaming-optimization/RESULTS_P1.md WO-1.5). The narrowing is
+ * lossless, so a test that declares `bigint` must accept `int` for small values. */
+function isLosslessNarrowing(expected: string, actual: string): boolean {
+  return expected === DG.TYPE.BIG_INT && actual === DG.TYPE.INT;
+}
+
 export function expectTable(actual: _DG.DataFrame, expected: _DG.DataFrame, error?: string): void {
   const expectedRowCount = expected.rowCount;
   const actualRowCount = actual.rowCount;
@@ -240,7 +257,8 @@ export function expectTable(actual: _DG.DataFrame, expected: _DG.DataFrame, erro
     const actualColumn = actual.columns.byName(column.name);
     if (actualColumn == null)
       throw new Error(`Column ${column.name} not found`);
-    if (actualColumn.type != column.type)
+    const narrowed = isLosslessNarrowing(column.type, actualColumn.type);
+    if (actualColumn.type != column.type && !narrowed)
       throw new Error(`Column ${column.name} type expected ${column.type} got ${actualColumn.type}`);
     for (let i = 0; i < expectedRowCount; i++) {
       const value = column.get(i);
@@ -249,6 +267,9 @@ export function expectTable(actual: _DG.DataFrame, expected: _DG.DataFrame, erro
         expectFloat(actualValue, value, 0.0001, error);
       else if (column.type == DG.TYPE.DATE_TIME)
         expect(actualValue.isSame(value), true, error);
+      else if (narrowed)
+        // bigint reads back as a string, int as a number — compare the value, not the encoding.
+        expect(String(actualValue), String(value), error);
       else
         expect(actualValue, value, error);
     }
@@ -301,6 +322,7 @@ export function category(category: string, tests_: () => void, options?: Categor
     tests[currentCategory].benchmarks = options?.benchmarks;
     tests[currentCategory].stressTests = options?.stressTests;
     tests[currentCategory].owner = options?.owner;
+    tests[currentCategory].node = options?.node;
   }
 }
 
@@ -320,6 +342,12 @@ export function after(after: () => Promise<void>): void {
 
 function addNamespace(s: string, f: _DG.Func): string {
   return s.replace(new RegExp(f.name, 'gi'), f.nqName);
+}
+
+/** Whether a test matches the node/browser split requested by the run options. */
+function matchesNodeTarget(t: Test, cat: Category, options: TestExecutionOptions): boolean {
+  const isNode = t.options?.node ?? cat.node ?? false;
+  return options.nodeOnly ? isNode : options.excludeNodeTests ? !isNode : true;
 }
 
 export async function initAutoTests(package_: _DG.Package, module?: any) {
@@ -364,7 +392,11 @@ export async function initAutoTests(package_: _DG.Package, module?: any) {
           if (map.wait) await delay(map.wait);
           // eslint-disable-next-line no-throw-literal
           if (typeof res === 'boolean' && !res) throw `Failed: ${tests[i]}, expected true, got ${res}`;
-        }, { skipReason: map.skip, timeout: DG.Test.isInBenchmark ? map.benchmarkTimeout ?? BENCHMARK_TIMEOUT : map.timeout ?? STANDART_TIMEOUT });
+        }, { skipReason: map.skip, timeout: DG.Test.isInBenchmark ? map.benchmarkTimeout ?? BENCHMARK_TIMEOUT : map.timeout ?? STANDART_TIMEOUT,
+          // Query tests evaluate server-side (expressions like ExpectTable(Query(), OpenFile(...))
+          // resolve through core functions available in the Node runtime), so they can run headless;
+          // tests of client JS functions need the browser-loaded package.
+          node: f instanceof DG.DataQuery });
         if (map.cat) {
           const cat: string = map.cat;
           if (moduleTests[cat] === undefined)
@@ -494,7 +526,7 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
   }
 
   async function invokeTestsInCategory(category: Category, options: TestExecutionOptions, isTargetCategory: boolean): Promise<TestResultExtended[]> {
-    let t = category.tests ?? [];
+    let t = (category.tests ?? []).filter((e) => matchesNodeTarget(e, category, options));
     const res : TestResultExtended[] = [];
     // let memoryUsageBefore = (window?.performance as any)?.memory?.usedJSHeapSize;
     const widgetsBefore = getWidgetsCountSafe();
@@ -524,11 +556,6 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
         if (test?.options) {
           test.options.owner = t[i].options?.owner ?? category?.owner ?? packageOwner ?? '';
         }
-        // let isGBEnable = (window as any).gc && test.options?.skipReason == undefined;
-        // console.log(`********${isGBEnable}`);
-        // if (isGBEnable)
-        //   await (window as any).gc();
-        // memoryUsageBefore = (window?.performance as any)?.memory?.usedJSHeapSize;
         let testRun = await execTest(
             test,
             options?.test,
@@ -537,8 +564,8 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
             options.verbose
         );
 
-        // if (isGBEnable)
-        //   await (window as any).gc();
+        if (!test.options?.skipReason && (window as any).gc)
+          await (window as any).gc();
         if (testRun) {
           res.push({ ...testRun,  widgetsDifference: getWidgetsCountSafe() - widgetsBefore });
           // Return early if returnOnFail is set and test failed (but ignore failure for the skipToTest test itself)
@@ -570,11 +597,6 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
         if (test?.options) {
           test.options.owner = t[i].options?.owner ?? category?.owner ?? packageOwner ?? '';
         }
-        // let isGBEnable = (window as any).gc && test.options?.skipReason == undefined;
-        // console.log(`********${isGBEnable}`);
-        // if (isGBEnable)
-        //   await (window as any).gc();
-        // memoryUsageBefore = (window?.performance as any)?.memory?.usedJSHeapSize;
         let testRun = await execTest(
             test,
             options?.test,
@@ -584,8 +606,8 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
             options.verbose
         );
 
-        // if (isGBEnable)
-        //   await (window as any).gc();
+        if (!test.options?.skipReason && (window as any).gc)
+          await (window as any).gc();
 
         if (testRun) {
           res.push({ ...testRun, widgetsDifference: getWidgetsCountSafe() - widgetsBefore });
@@ -634,19 +656,22 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
                   }
               }
           }
-          //@ts-ignore
-          const skipped = value.tests?.every((t: Test) => t.options?.skipReason
-              || (options?.test != null && options.test.toLowerCase() !== t.name.toLowerCase()));
+          let t = (value.tests ?? []).filter((e) => matchesNodeTarget(e, value, options));
+          // Node/browser split: if no tests of this category belong to the requested target,
+          // skip it entirely — including before()/after().
+          if ((options.nodeOnly || options.excludeNodeTests) && t.length === 0)
+              continue;
+
+          const skipped = value.tests == undefined ? undefined : t.every((e: Test) => e.options?.skipReason
+              || (options?.test != null && options.test.toLowerCase() !== e.name.toLowerCase()));
 
           if (!skipped) {
-              //@ts-ignore
-              const skippedCount = (value.tests ?? []).filter((t: Test) =>
-                t.options?.skipReason || (options?.test != null && options.test.toLowerCase() !== t.name.toLowerCase())
+              const skippedCount = t.filter((e: Test) =>
+                e.options?.skipReason || (options?.test != null && options.test.toLowerCase() !== e.name.toLowerCase())
               ).length;
               stdLog(`Package testing: Started {{${key}}}${skippedCount > 0 ? ` skipped {{${skippedCount}}}` : ''}`);
               value.beforeStatus = await invokeCategoryMethod(value.before, key);
           }
-          let t = value.tests ?? [];
 
           if (options.stressTest) {
               t = t.filter((e) => e.options?.stressTest);

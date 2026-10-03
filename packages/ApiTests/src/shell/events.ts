@@ -21,6 +21,26 @@ category('Events', () => {
         expect(subscriptionPassed, true);
     })
 
+    test('onContextMenuShown / onContextMenuClosed', async () => {
+        let shown = false;
+        let closed = false;
+        let tv = grok.shell.addTableView(grok.data.demo.demog());
+        let barChart = tv.barChart();
+        let subShown = grok.events.onContextMenuShown.subscribe(() => {
+            shown = document.querySelectorAll('.d4-menu-popup').length > 0;
+        });
+        let subClosed = grok.events.onContextMenuClosed.subscribe(() => closed = true);
+        barChart.root.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 100, clientY: 100}));
+        await delay(500);
+        document.body.click();
+        await delay(500);
+        subShown.unsubscribe();
+        subClosed.unsubscribe();
+        tv.close();
+        expect(shown, true);
+        expect(closed, true);
+    });
+
     test('onEvent', async () => {
         let subscriptionPassed = false;
         let subscription = grok.events.onCustomEvent("test").subscribe((e: any) => { subscriptionPassed = true; });
@@ -66,6 +86,22 @@ category('Events', () => {
         await delay(500);
         subscription.unsubscribe();
         grok.shell.windows.showStatusBar = initial;
+        expect(fired, true);
+    });
+
+    test('onFileDragEnter', async () => {
+        let fired = false;
+        const tv = grok.shell.addTableView(grok.data.demo.demog(10));
+        const subscription = grok.events.onFileDragEnter.subscribe((ev) => {
+            fired = true;
+            ev.preventDefault(); // suppresses the platform's drop overlay
+        });
+        const dt = new DataTransfer();
+        dt.items.add(new File(['a,b\n1,2'], 'drag-enter-test.csv'));
+        tv.root.dispatchEvent(new DragEvent('dragenter', {bubbles: true, cancelable: true, dataTransfer: dt}));
+        await delay(500);
+        subscription.unsubscribe();
+        grok.shell.closeTable(tv.dataFrame);
         expect(fired, true);
     });
 

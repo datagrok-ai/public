@@ -9,9 +9,22 @@ export const ClaudeModel = {
 export type ClaudeModel = typeof ClaudeModel[keyof typeof ClaudeModel];
 
 export type ChunkEvent = {sessionId: string, content: string};
-export type ToolActivityEvent = {sessionId: string, summary: string};
-export type FinalEvent = {sessionId: string, content: string, structured_output?: any, unverified?: boolean};
+export type ImageAttachment = {mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp', data: string};
+/** `name` is the bare tool name (mcp prefix stripped); absent for progress-only activity. */
+export type ToolActivityEvent = {sessionId: string, summary: string, name?: string};
+/** A runtime gate blocked the turn's Stop — a revision is being generated behind the visible
+ * answer; `FinalEvent.revision` will say whether it replaces the original or the original stands. */
+export type RevisionStartEvent = {sessionId: string};
+/** Per-turn metrics the runtime forwards from the SDK `result` message (see docs/BENCHMARK.md). */
+export type TurnServerMetrics = {
+  inputTokens: number | null, outputTokens: number | null,
+  cacheReadTokens: number | null, cacheCreationTokens: number | null,
+  costUsd: number | null, numTurns: number | null,
+  durationMs: number | null, durationApiMs: number | null,
+};
+export type FinalEvent = {sessionId: string, content: string, structured_output?: any, unverified?: boolean, metrics?: TurnServerMetrics, revision?: 'kept' | 'replaced'};
 export type ErrorEvent = {sessionId: string, message: string};
+export type SessionResetEvent = {sessionId: string};
 export type AbortedEvent = {sessionId: string};
 export type InputRequestEvent = {sessionId: string, requestId: string, toolName: string, input: any};
 export type AuthUrlEvent = {url: string};
@@ -23,12 +36,15 @@ export class ClaudeRuntimeClient {
   private containerId: string | null = null;
   private mcpServerUrl: string | null = null;
   private _connectPromise: Promise<void> | null = null;
+  private _discovery: Promise<boolean> | null = null;
 
 
   public onChunk = new rxjs.Subject<ChunkEvent>();
   public onToolActivity = new rxjs.Subject<ToolActivityEvent>();
+  public onRevisionStart = new rxjs.Subject<RevisionStartEvent>();
   public onFinal = new rxjs.Subject<FinalEvent>();
   public onError = new rxjs.Subject<ErrorEvent>();
+  public onSessionReset = new rxjs.Subject<SessionResetEvent>();
   public onAborted = new rxjs.Subject<AbortedEvent>();
   public onInputRequest = new rxjs.Subject<InputRequestEvent>();
   public onSyncStatus = new rxjs.Subject<{status: string; message?: string; files?: string[]}>();
@@ -36,7 +52,9 @@ export class ClaudeRuntimeClient {
   public onAuthUrl = new rxjs.Subject<AuthUrlEvent>();
   public onAuthDone = new rxjs.Subject<void>();
   public onAuthError = new rxjs.Subject<AuthErrorEvent>();
+  public onAuthRequired = new rxjs.Subject<{sessionId: string}>();
   private _skillNames: string[] | null = null;
+  private _resumable = new Set<string>();
 
   private constructor() {}
 
@@ -48,6 +66,35 @@ export class ClaudeRuntimeClient {
 
   get connected(): boolean {
     return this.ws !== null && this.ws.readyState === WebSocket.OPEN;
+  }
+
+  get available(): boolean {
+    return this.containerId !== null;
+  }
+
+  get runtimeContainerId(): string | null {
+    return this.containerId;
+  }
+
+  discover(): Promise<boolean> {
+    if (!this._discovery) {
+      this._discovery = (async () => {
+        const [runtimeContainers, mcpContainers] = await Promise.all([
+          grok.dapi.docker.dockerContainers.filter('name = "grokky-claude-runtime"').list(),
+          grok.dapi.docker.dockerContainers.filter('name = "grokky-mcp-server"').list(),
+        ]);
+        this.containerId = runtimeContainers[0]?.id ?? null;
+        this.mcpServerUrl = mcpContainers[0] ?
+          `${grok.dapi.root}/docker/containers/proxy/${mcpContainers[0].id}/mcp` :
+          null;
+        return this.containerId !== null;
+      })().catch((e) => {
+        console.warn('Grokky: container discovery failed:', e);
+        this._discovery = null;
+        return false;
+      });
+    }
+    return this._discovery;
   }
 
   async ensureConnected(): Promise<void> {
@@ -64,23 +111,15 @@ export class ClaudeRuntimeClient {
     if (this.connected)
       return;
 
-    try {
-      if (!this.containerId || !this.mcpServerUrl) {
-        const [runtimeContainers, mcpContainers] = await Promise.all([
-          grok.dapi.docker.dockerContainers.filter('name = "grokky-claude-runtime"').list(),
-          grok.dapi.docker.dockerContainers.filter('name = "grokky-mcp-server"').list(),
-        ]);
-        this.containerId = runtimeContainers[0]?.id ?? null;
-        this.mcpServerUrl = mcpContainers[0] ?
-          `${grok.dapi.root}/docker/containers/proxy/${mcpContainers[0].id}/mcp` :
-          null;
+    if (await this.discover()) {
+      try {
+        this.ws = await grok.dapi.docker.dockerContainers.webSocketProxy(this.containerId!, '/ws', 180_000);
+      } catch (e) {
+        this._discovery = null;
+        this.containerId = null;
+        this.mcpServerUrl = null;
+        console.error('Failed to connect to Claude runtime:', e);
       }
-      if (this.containerId)
-        this.ws = await grok.dapi.docker.dockerContainers.webSocketProxy(this.containerId, '/ws');
-    } catch (e) {
-      this.containerId = null;
-      this.mcpServerUrl = null;
-      console.error('Failed to connect to Claude runtime:', e);
     }
 
     if (!this.ws)
@@ -100,17 +139,28 @@ export class ClaudeRuntimeClient {
         this.onChunk.next({sessionId: data.sessionId, content: data.content});
         break;
       case 'tool_activity':
-        this.onToolActivity.next({sessionId: data.sessionId, summary: data.summary});
+        this.onToolActivity.next({sessionId: data.sessionId, summary: data.summary,
+          ...(data.name ? {name: data.name} : {})});
+        break;
+      case 'revision_start':
+        this.onRevisionStart.next({sessionId: data.sessionId});
         break;
       case 'final':
+        this._resumable.add(data.sessionId);
         this.onFinal.next({
           sessionId: data.sessionId, content: data.content,
           ...(data.structured_output ? {structured_output: data.structured_output} : {}),
           ...(data.unverified ? {unverified: true} : {}),
+          ...(data.metrics ? {metrics: data.metrics} : {}),
+          ...(data.revision ? {revision: data.revision} : {}),
         });
         break;
       case 'error':
         this.onError.next({sessionId: data.sessionId, message: data.message});
+        break;
+      case 'session_reset':
+        this._resumable.delete(data.sessionId);
+        this.onSessionReset.next({sessionId: data.sessionId});
         break;
       case 'aborted':
         this.onAborted.next({sessionId: data.sessionId});
@@ -132,6 +182,9 @@ export class ClaudeRuntimeClient {
       case 'auth_error':
         this.onAuthError.next({message: data.message});
         break;
+      case 'auth_required':
+        this.onAuthRequired.next({sessionId: data.sessionId});
+        break;
       }
     };
 
@@ -145,16 +198,26 @@ export class ClaudeRuntimeClient {
     };
   }
 
-  send(sessionId: string, message: string, options?: {outputSchema?: object; systemPromptMode?: string; model?: ClaudeModel}): void {
+  isResumable(sessionId: string): boolean {
+    return this._resumable.has(sessionId);
+  }
+
+  send(sessionId: string, message: string, options?: {outputSchema?: object; systemPromptMode?: string; model?: ClaudeModel;
+    taskId?: string; clientTools?: {name: string; description: string; inputSchema?: object}[];
+    images?: ImageAttachment[]}): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN)
       throw new Error('ClaudeRuntimeClient: WebSocket is not connected');
     this.ws.send(JSON.stringify({
       type: 'user_message', sessionId, message,
       apiKey: grok.dapi.token,
       mcpServerUrl: this.mcpServerUrl,
+      ...(this._resumable.has(sessionId) ? {resumeExpected: true} : {}),
       ...(options?.outputSchema ? {outputSchema: options.outputSchema} : {}),
       ...(options?.systemPromptMode ? {systemPromptMode: options.systemPromptMode} : {}),
       ...(options?.model ? {model: options.model} : {}),
+      ...(options?.taskId ? {taskId: options.taskId} : {}),
+      ...(options?.clientTools?.length ? {clientTools: options.clientTools} : {}),
+      ...(options?.images?.length ? {images: options.images} : {}),
     }));
   }
 
@@ -206,12 +269,26 @@ export class ClaudeRuntimeClient {
     this.ws.send(payload);
   }
 
-  async query(message: string, options?: {sessionId?: string, outputSchema?: object, model?: ClaudeModel, systemPromptMode?: string}): Promise<any> {
+  async query(message: string, options?: {sessionId?: string, outputSchema?: object, model?: ClaudeModel,
+    systemPromptMode?: string, timeoutMs?: number}): Promise<any> {
     await this.ensureConnected();
     const sid = options?.sessionId ?? `query-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+    // Never wait forever: if the runtime's watchdog kills a wedged turn, no final/error for this
+    // sid ever arrives, and an untimed query() then hangs its caller permanently (this hung a
+    // full benchmark arm in its judging phase). The default comfortably exceeds the runtime's own
+    // 90s idle watchdog, so it only fires when the turn is truly gone.
+    const timeoutMs = options?.timeoutMs ?? 120_000;
     return new Promise((resolve, reject) => {
       const subs: {unsubscribe: () => void}[] = [];
-      const cleanup = () => { subs.forEach((s) => s.unsubscribe()); };
+      const timer = window.setTimeout(() => {
+        cleanup();
+        this.abort(sid);
+        reject(new Error(`query timed out after ${timeoutMs / 1000}s`));
+      }, timeoutMs);
+      const cleanup = () => {
+        window.clearTimeout(timer);
+        subs.forEach((s) => s.unsubscribe());
+      };
       subs.push(this.onFinal.subscribe((evt) => {
         if (evt.sessionId !== sid) return;
         cleanup();
@@ -237,8 +314,10 @@ export class ClaudeRuntimeClient {
     }
     this.onChunk.complete();
     this.onToolActivity.complete();
+    this.onRevisionStart.complete();
     this.onFinal.complete();
     this.onError.complete();
+    this.onSessionReset.complete();
     this.onAborted.complete();
     this.onInputRequest.complete();
     this.onSyncStatus.complete();
@@ -246,10 +325,13 @@ export class ClaudeRuntimeClient {
     this.onAuthUrl.complete();
     this.onAuthDone.complete();
     this.onAuthError.complete();
+    this.onAuthRequired.complete();
     this.onChunk = new rxjs.Subject<ChunkEvent>();
     this.onToolActivity = new rxjs.Subject<ToolActivityEvent>();
+    this.onRevisionStart = new rxjs.Subject<RevisionStartEvent>();
     this.onFinal = new rxjs.Subject<FinalEvent>();
     this.onError = new rxjs.Subject<ErrorEvent>();
+    this.onSessionReset = new rxjs.Subject<SessionResetEvent>();
     this.onAborted = new rxjs.Subject<AbortedEvent>();
     this.onInputRequest = new rxjs.Subject<InputRequestEvent>();
     this.onSyncStatus = new rxjs.Subject<{status: string; message?: string}>();
@@ -257,5 +339,6 @@ export class ClaudeRuntimeClient {
     this.onAuthUrl = new rxjs.Subject<AuthUrlEvent>();
     this.onAuthDone = new rxjs.Subject<void>();
     this.onAuthError = new rxjs.Subject<AuthErrorEvent>();
+    this.onAuthRequired = new rxjs.Subject<{sessionId: string}>();
   }
 }

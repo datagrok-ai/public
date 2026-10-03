@@ -17,7 +17,21 @@ export type ICodeEditorOptions = {
   root?: HTMLDivElement;
 }
 
-export type TypeAheadConfig = Omit<typeaheadConfig<Dictionary>, 'input' | 'className'>;
+/** Async suggestion callback for {@link TypeAheadConfig.source}: receives the typed query and
+ * resolves to suggestions — strings or objects with a `label` (extra fields ride along and are
+ * passed to `onSubmit` intact, e.g. `{label, value}` for lookups resolving to an id).
+ *
+ * The callback path is a self-contained dropdown, not typeahead-standalone: of the
+ * {@link TypeAheadConfig} keys it honors only `minLength`, `limit`, `debounceRemote`, and
+ * `onSubmit`; `display`, `templates`, `highlight`, `hint`, `autoSelect`, `diacritics`,
+ * `preventSubmit`, and the other standalone options are ignored. */
+export type TypeAheadCallbackSource = (query: string) => Promise<(string | Dictionary)[]>;
+
+export type TypeAheadConfig = Omit<typeaheadConfig<Dictionary>, 'input' | 'className' | 'source'> & {
+  /** Suggestion source: any typeahead-standalone source (`local`/`prefetch`/`remote` URLs),
+   * or an async callback — the way to serve suggestions from a server-side query. */
+  source: typeaheadConfig<Dictionary>['source'] | TypeAheadCallbackSource;
+};
 
 export type MarkdownConfig = {
   value?: string;
@@ -28,6 +42,16 @@ export type CodeConfig = {
   mode?: string;
   placeholder?: string;
 };
+
+/** See {@link TabControl.create} and `ui.tabControl` */
+export interface ITabControlOptions {
+
+  /** Whether the tab header is rendered vertically, on the left side */
+  vertical?: boolean;
+
+  /** When provided, the currently selected pane is persisted across sessions in localStorage */
+  key?: string;
+}
 
 /** See {@link Menu.items} */
 export interface IMenuItemsOptions<T = any> {
@@ -58,13 +82,11 @@ export interface IMenuColorPaletteOptions {
   getInitialValue?: () => number[];
 
   /** Called when color is selected by click.
-   * @param {number[]} list - A sequence of selected color palette.
-  */
+   * @param list - A sequence of selected color palette. */
   onSelect?: (list: number[]) => void;
 
   /** Called when color is hovered or reset.
-   * @param {number[]} list - A sequence of selected color palette.
-  */
+   * @param list - A sequence of selected color palette. */
   onPreview?: (list: number[]) => void;
 
   /** Either the current item is a separate subgroup by defined `string` name or inside main menu. */
@@ -133,10 +155,9 @@ export interface IMenuColumnSelectorOptions<T> {
 export interface IMenuSingleColumnSelectorOptions extends IMenuColumnSelectorOptions<string> {
 
   /** Called when selector value is changed.
-   * @param {ColumnGrid} g - selector column grid instance.
-   * @param {Column} c - A column to be selected.
-   * @param {boolean} currentRowChanged - Either the current row is changed by click or just selected on hover.
-  */
+   * @param g - selector column grid instance.
+   * @param c - A column to be selected.
+   * @param currentRowChanged - Either the current row is changed by click or just selected on hover. */
   onChange?: (grid: ColumnGrid, column: Column, currentRowChanged: boolean) => void;
 
   /** Whether selector contains empty value to indicate none selected. */
@@ -153,8 +174,7 @@ export interface IMenuSingleColumnSelectorOptions extends IMenuColumnSelectorOpt
 export interface IMenuMultiColumnSelectorOptions extends IMenuColumnSelectorOptions<string[]> {
 
   /** Called when selector value is changed.
-   * @param {ColumnGrid} g - selector column grid instance.
-  */
+   * @param g - selector column grid instance. */
   onChange?: (grid: ColumnGrid) => void;
 }
 

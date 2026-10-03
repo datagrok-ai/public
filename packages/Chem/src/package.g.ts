@@ -54,6 +54,14 @@ export function substructureFilter() : any {
   return PackageFunctions.substructureFilter();
 }
 
+//description: Substructure, superstructure, exact, stereo-agnostic and similarity operators for Molecule columns in the filter builder
+//output: object result
+//meta.role: filterOperators
+//meta.semType: Molecule
+export function moleculeFilterOperators() : any {
+  return PackageFunctions.moleculeFilterOperators();
+}
+
 //input: int x 
 //input: int y 
 //input: int w 
@@ -148,7 +156,7 @@ export async function getDiversities(molStringsColumn: DG.Column, limit: number)
 //description: Finds the molecules most similar to a query molecule ranked by Tanimoto similarity.
 //input: column molStringsColumn { caption: Molecules }
 //input: string molString { semType: Molecule; caption: Query molecule }
-//input: int limit { caption: Max hits; description: Maximum number of hits to return }
+//input: int limit = 100 { caption: Max hits; description: Maximum number of hits to return }
 //input: int cutoff { caption: Min similarity; description: Minimum similarity score for a molecule to be returned }
 //output: dataframe result
 export async function findSimilar(molStringsColumn: DG.Column, molString: string, limit: number, cutoff: number) : Promise<any> {
@@ -157,12 +165,45 @@ export async function findSimilar(molStringsColumn: DG.Column, molString: string
 
 //name: Substructure Search
 //description: Finds molecules that contain the query substructure.
-//input: column molStringsColumn 
-//input: string molString 
+//input: column molStringsColumn { caption: Molecules }
+//input: string molString { semType: Molecule; caption: Query substructure }
 //input: string molBlockFailover { description: Molblock used as a fallback query when the SMILES/SMARTS query cannot be parsed }
 //output: column result
 export async function searchSubstructure(molStringsColumn: DG.Column, molString: string, molBlockFailover: string) : Promise<any> {
   return await PackageFunctions.searchSubstructure(molStringsColumn, molString, molBlockFailover);
+}
+
+//name: Filter by Substructure
+//description: Returns the rows whose molecules contain the query substructure.
+//input: dataframe table { caption: Table; nullable: false }
+//input: column molecules { semType: Molecule; caption: Molecules; nullable: false }
+//input: string substructure { semType: Molecule; caption: Substructure; nullable: false }
+//output: dataframe result
+//meta.role: transform
+export async function filterBySubstructure(table: DG.DataFrame, molecules: DG.Column, substructure: string) : Promise<any> {
+  return await PackageFunctions.filterBySubstructure(table, molecules, substructure);
+}
+
+//name: Similarity To
+//description: Adds a column of Tanimoto similarity scores between each molecule and a query molecule.
+//input: dataframe table { caption: Table; nullable: false }
+//input: column molecules { semType: Molecule; caption: Molecules; nullable: false }
+//input: string query { semType: Molecule; caption: Query molecule; nullable: false }
+//output: column result
+//meta.role: transform
+export async function similarityTo(table: DG.DataFrame, molecules: DG.Column, query: string) : Promise<any> {
+  return await PackageFunctions.similarityTo(table, molecules, query);
+}
+
+//name: Diverse Subset
+//description: Returns the rows holding a diverse representative subset of the molecules.
+//input: dataframe table { caption: Table; nullable: false }
+//input: column molecules { semType: Molecule; caption: Molecules; nullable: false }
+//input: int limit = 10 { caption: Max molecules; nullable: false; description: How many diverse molecules to return }
+//output: dataframe result
+//meta.role: transform
+export async function diverseSubset(table: DG.DataFrame, molecules: DG.Column, limit: number) : Promise<any> {
+  return await PackageFunctions.diverseSubset(table, molecules, limit);
 }
 
 //description: As SDF...
@@ -212,11 +253,11 @@ export async function similarityMatrixTopMenu(table: DG.DataFrame, molecules: DG
 }
 
 //name: Chemical Descriptors
-//description: Calculates molecular descriptors for the molecules column
+//description: Calculates molecular descriptors for the molecules column using RDKit
 //input: dataframe table { description: Input data table }
 //input: column molecules { semType: Molecule }
 //input: list<string> selected { caption: Descriptors }
-//top-menu: Chem | Calculate | Descriptors...
+//top-menu: Chem | Calculate | Descriptors (RDKit)...
 //editor: Chem:DescriptorsEditor
 export async function descriptorsDocker(table: DG.DataFrame, molecules: DG.Column, selected: string[]) : Promise<void> {
   await PackageFunctions.descriptorsDocker(table, molecules, selected);
@@ -324,7 +365,7 @@ export async function bitbirchClusteringTopMenu(table: DG.DataFrame, molecules: 
 //description: Calculates most common substructures for each cluster
 //input: dataframe table 
 //input: column molCol { semType: Molecule; caption: Molecules; description: Molecules to find common substructures in }
-//input: column clusterCol { type: categorical; caption: Cluster; description: Column assigning each molecule to a cluster }
+//input: column clusterCol { type: categorical; caption: Cluster; nullable: false; description: Column assigning each molecule to a cluster }
 //top-menu: Chem | Calculate | Cluster MCS...
 export async function clusterMCSTopMenu(table: DG.DataFrame, molCol: DG.Column, clusterCol: DG.Column) : Promise<void> {
   await PackageFunctions.clusterMCSTopMenu(table, molCol, clusterCol);
@@ -391,6 +432,23 @@ export async function chemSpaceTopMenu(table: DG.DataFrame, molecules: DG.Column
 //meta.role: transform
 export async function chemSpaceTransform(table: DG.DataFrame, molecules: DG.Column, methodName: any, similarityMetric: any, plotEmbeddings: boolean, options?: string, clusterEmbeddings?: boolean, embedColsNames?: string[], clusterColName?: string) : Promise<any> {
   return await PackageFunctions.chemSpaceTransform(table, molecules, methodName, similarityMetric, plotEmbeddings, options, clusterEmbeddings, embedColsNames, clusterColName);
+}
+
+//name: Chemical Space
+//description: Reduces molecules to a 2D embedding (UMAP or t-SNE) and adds the coordinate — and, optionally, cluster and cluster-MCS — columns to the table.
+//input: dataframe table { caption: Table; nullable: false }
+//input: column molecules { semType: Molecule; caption: Molecules; nullable: false }
+//input: string methodName = 'UMAP' { caption: Method; nullable: false; choices: ["UMAP","t-SNE"] }
+//input: string similarityMetric = 'Tanimoto' { caption: Metric; nullable: false; choices: ["Tanimoto","Asymmetric","Cosine","Sokal"] }
+//input: bool clusterEmbeddings { caption: Cluster; description: Also assign each molecule to a cluster }
+//input: bool clusterMCS { caption: Cluster MCS; description: Add the most common substructure of each cluster — requires Cluster }
+//output: column x { caption: X }
+//output: column y { caption: Y }
+//output: column clusters { caption: Cluster }
+//output: column clusterMcs { caption: Cluster MCS; semType: Molecule }
+//meta.role: transform
+export async function chemSpaceColumns(table: DG.DataFrame, molecules: DG.Column, methodName: any, similarityMetric: any, clusterEmbeddings: boolean, clusterMCS: boolean) {
+  return await PackageFunctions.chemSpaceColumns(table, molecules, methodName, similarityMetric, clusterEmbeddings, clusterMCS);
 }
 
 //name: Chem Space Embeddings
@@ -505,8 +563,8 @@ export async function activityCliffsTransform(table: DG.DataFrame, molecules: DG
 //input: column molecules { semType: Molecule }
 //meta.role: transform
 //top-menu: Chem | Calculate | To InchI...
-export function addInchisTopMenu(table: DG.DataFrame, col: DG.Column) : void {
-  PackageFunctions.addInchisTopMenu(table, col);
+export async function addInchisTopMenu(table: DG.DataFrame, col: DG.Column) : Promise<void> {
+  await PackageFunctions.addInchisTopMenu(table, col);
 }
 
 //name: InChI
@@ -514,8 +572,8 @@ export function addInchisTopMenu(table: DG.DataFrame, col: DG.Column) : void {
 //input: column<string> molecules { semType: Molecule }
 //output: column result
 //meta.vectorFunc: true
-export function getInchis(molecules: DG.Column) : any {
-  return PackageFunctions.getInchis(molecules);
+export async function getInchis(molecules: DG.Column) : Promise<any> {
+  return await PackageFunctions.getInchis(molecules);
 }
 
 //name: To InchI Keys
@@ -523,8 +581,8 @@ export function getInchis(molecules: DG.Column) : any {
 //input: column molecules { semType: Molecule }
 //meta.role: transform
 //top-menu: Chem | Calculate | To InchI Keys...
-export function addInchisKeysTopMenu(table: DG.DataFrame, col: DG.Column) : void {
-  PackageFunctions.addInchisKeysTopMenu(table, col);
+export async function addInchisKeysTopMenu(table: DG.DataFrame, col: DG.Column) : Promise<void> {
+  await PackageFunctions.addInchisKeysTopMenu(table, col);
 }
 
 //name: InChI Keys
@@ -532,8 +590,8 @@ export function addInchisKeysTopMenu(table: DG.DataFrame, col: DG.Column) : void
 //input: column<string> molecules { semType: Molecule }
 //output: column result
 //meta.vectorFunc: true
-export function getInchiKeys(molecules: DG.Column) : any {
-  return PackageFunctions.getInchiKeys(molecules);
+export async function getInchiKeys(molecules: DG.Column) : Promise<any> {
+  return await PackageFunctions.getInchiKeys(molecules);
 }
 
 //name: Structural Alerts
@@ -804,6 +862,19 @@ export async function convertNotation(data: DG.DataFrame, molecules: DG.Column<a
   return await PackageFunctions.convertNotation(data, molecules, targetNotation, overwrite, join, kekulize);
 }
 
+//name: Flatten Molecules
+//description: Removes stereochemistry from molecules and adds a column with flat SMILES.
+//input: dataframe data 
+//input: column molecules { semType: Molecule }
+//input: bool overwrite = false 
+//input: bool join = true 
+//output: column result
+//meta.role: transform
+//top-menu: Chem | Transform | Flatten Molecules...
+export async function flattenMolecules(data: DG.DataFrame, molecules: DG.Column<any>, overwrite: boolean, join: boolean) : Promise<any> {
+  return await PackageFunctions.flattenMolecules(data, molecules, overwrite, join);
+}
+
 //name: Convert Notation...
 //input: column col { semType: Molecule }
 //meta.action: Convert Notation...
@@ -902,6 +973,15 @@ export function copyAsSmiles(value: DG.SemanticValue) : void {
   PackageFunctions.copyAsSmiles(value);
 }
 
+//name: Copy as CXSMILES
+//description: Copies structure as smiles
+//input: semantic_value value { semType: Molecule }
+//meta.action: Copy as CXSMILES
+//meta.exclude-actions-panel: true
+export function copyAsCXSmiles(value: DG.SemanticValue) : void {
+  PackageFunctions.copyAsCXSmiles(value);
+}
+
 //name: Copy as MOLFILE V2000
 //description: Copies structure as molfile V2000
 //input: semantic_value value { semType: Molecule }
@@ -967,13 +1047,13 @@ export function detectSmiles(col: DG.Column, min: number) : void {
 
 //name: Chemical Similarity Search
 //description: Returns molecules from a column ranked by similarity to a query molecule.
-//input: dataframe df 
-//input: column col 
-//input: string molecule 
-//input: string metricName 
-//input: string fingerprint 
-//input: int limit 
-//input: double minScore 
+//input: dataframe df { caption: Table }
+//input: column col { semType: Molecule; caption: Molecules }
+//input: string molecule { semType: Molecule; caption: Query molecule }
+//input: string metricName = 'Tanimoto' { caption: Metric; choices: ["Tanimoto","Asymmetric","Cosine","Sokal"] }
+//input: string fingerprint = 'Morgan' { caption: Fingerprint; choices: ["Morgan","RDKit","Pattern","AtomPair","MACCS","TopologicalTorsion"] }
+//input: int limit = 100 { caption: Max hits; description: Maximum number of hits to return }
+//input: double minScore = 0 { caption: Min similarity; description: Minimum similarity score, 0 to 1; min: 0; max: 1 }
 //output: dataframe result
 export async function callChemSimilaritySearch(df: DG.DataFrame, col: DG.Column, molecule: string, metricName: any, fingerprint: string, limit: number, minScore: number) : Promise<any> {
   return await PackageFunctions.callChemSimilaritySearch(df, col, molecule, metricName, fingerprint, limit, minScore);
@@ -990,8 +1070,8 @@ export async function callChemDiversitySearch(col: DG.Column, metricName: any, f
   return await PackageFunctions.callChemDiversitySearch(col, metricName, fingerprint, limit);
 }
 
-//name: Chemical Properties
-//description: Calculates chemical properties and adds them as columns to the input table. properties include Molecular Weight (MW), Hydrogen Bond Acceptors (HBA), Hydrogen Bond Donors (HBD), LogP (Partition), LogS (Solubility), Polar Surface Area (PSA), Rotatable Bonds, Stereo Centers, Molecule Charge.
+//name: Chemical Properties (OCL)
+//description: Calculates chemical properties using OpenChemLib and adds them as columns to the input table. properties include Molecular Weight (MW), Hydrogen Bond Acceptors (HBA), Hydrogen Bond Donors (HBD), LogP (Partition), LogS (Solubility), Polar Surface Area (PSA), Rotatable Bonds, Stereo Centers, Molecule Charge.
 //input: dataframe table { description: Input data table }
 //input: column molecules { semType: Molecule }
 //input: bool MW = true 
@@ -1008,7 +1088,6 @@ export async function callChemDiversitySearch(col: DG.Column, metricName: any, f
 //meta.method_info.year: 2024
 //meta.method_info.github: https://github.com/actelion/openchemlib
 //meta.role: hitTriageFunction,transform
-//top-menu: Chem | Calculate | Chemical Properties...
 export async function addChemPropertiesColumns(table: DG.DataFrame, molecules: DG.Column, MW?: boolean, HBA?: boolean, HBD?: boolean, logP?: boolean, logS?: boolean, PSA?: boolean, rotatableBonds?: boolean, stereoCenters?: boolean, moleculeCharge?: boolean) : Promise<void> {
   await PackageFunctions.addChemPropertiesColumns(table, molecules, MW, HBA, HBD, logP, logS, PSA, rotatableBonds, stereoCenters, moleculeCharge);
 }
@@ -1083,6 +1162,50 @@ export async function mmpAnalysis(table: DG.DataFrame, molecules: DG.Column, act
   await PackageFunctions.mmpAnalysis(table, molecules, activities, diffTypes, scalings, fragmentCutoff, runOnFilteredData);
 }
 
+//name: SAR Matrix Viewer
+//description: SAR Matrix viewer
+//output: viewer result
+//meta.showInGallery: false
+//meta.role: viewer
+export function sarMatrixViewer() : any {
+  return PackageFunctions.sarMatrixViewer();
+}
+
+//description: Column names available for SAR Matrix series grouping
+//output: list<string> result
+export function sarSeriesColumnChoices() : string[] {
+  return PackageFunctions.sarSeriesColumnChoices();
+}
+
+//name: SarMatrixEditor
+//input: funccall call 
+//output: widget result
+//meta.role: editor
+export function sarMatrixEditor(call: DG.FuncCall) : any {
+  return PackageFunctions.sarMatrixEditor(call);
+}
+
+//name: SAR Matrix
+//description: Groups related compound series into potency-colored matrices and predicts virtual analogs.
+//input: dataframe table 
+//input: column molecules { semType: Molecule }
+//input: column activity { type: numerical }
+//input: string scaling = '-lg' { choices: ["none","lg","-lg"]; description: Activity scaling before assembly }
+//input: string activityDirection = 'Auto (from scaling)' { choices: ["Auto (from scaling)","Higher is better","Lower is better"]; description: Which end of the activity is more potent (set explicitly for pre-computed pIC50/pKi) }
+//input: double fragmentCutoff = 0.4 { description: Maximum fragment size relative to core }
+//input: int fragmentationLevels = 3 { caption: Series levels; min: 1; max: 5; description: Nested series tiers (L1/L2/L3): 1 is a flat list, each level folds matrices one cut broader }
+//input: bool predictVirtual = true 
+//input: bool useMcsAnchors = false { caption: Group leftovers by MCS; description: Off leaves out the compounds no shared core could group. On searches those for a common core and adds the matrices it finds, keeping every matrix the core grouping already produced. Slower on large sets }
+//input: string seriesColumn { nullable: true; caption: Series column (Optional); choices: Chem:sarSeriesColumnChoices(); description: Optional. Your own grouping: compounds sharing a value become one matrix named with that value. Leave empty to group by structure }
+//input: column coreColumn { nullable: true; caption: Core; description: Optional. Column with the core of an existing R-group decomposition, used instead of fragmenting the molecules }
+//input: column_list rGroupColumns { nullable: true; caption: R-groups; description: Columns with the substituent at each attachment point of the core }
+//input: string matrixColumns { nullable: true; caption: Matrix columns; description: The R-group whose substituents become the matrix columns. The core and the other R-groups make up the rows }
+//top-menu: Chem | Analyze | SAR Matrix...
+//editor: Chem:SarMatrixEditor
+export async function sarMatrixAnalysis(table: DG.DataFrame, molecules: DG.Column, activity: DG.Column, scaling: string, activityDirection: string, fragmentCutoff: number, fragmentationLevels: number, predictVirtual: boolean, useMcsAnchors: boolean, seriesColumn: string, coreColumn: any, rGroupColumns: DG.Column[], matrixColumns: string) : Promise<void> {
+  await PackageFunctions.sarMatrixAnalysis(table, molecules, activity, scaling, activityDirection, fragmentCutoff, fragmentationLevels, predictVirtual, useMcsAnchors, seriesColumn, coreColumn, rGroupColumns, matrixColumns);
+}
+
 //name: Scaffold Tree Filter
 //description: Scaffold Tree filter
 //output: filter result
@@ -1121,6 +1244,13 @@ export async function demoSimilarityDiversitySearch() : Promise<void> {
 //meta.demoPath: Cheminformatics | Matched Molecular Pairs
 export async function demoMMPA() : Promise<void> {
   await PackageFunctions.demoMMPA();
+}
+
+//name: Demo SAR Matrix
+//description: Group analog series into potency matrices and predict the analogs worth making next
+//meta.demoPath: Cheminformatics | SAR Matrix
+export async function demoSarMatrix() : Promise<void> {
+  await PackageFunctions.demoSarMatrix();
 }
 
 //name: Demo R Group Analysis
@@ -1294,13 +1424,39 @@ export async function _mpo() : Promise<void> {
 //description: Computes a multi-parameter optimization (MPO) desirability score from the selected property columns.
 //input: dataframe df 
 //input: column_list columns 
-//input: string profileName { description: Name of the MPO profile defining per-property desirability functions and weights }
-//input: string aggregation 
+//input: string profileName { caption: Score column; description: Name of the resulting score column, e.g. "MPO <profile name>". The desirability curves come from the desirabilityTemplate tag on each scored column, not from this name }
+//input: string aggregation = 'Average' { choices: ["Average","Sum","Product","Geomean","Min","Max"] }
 //input: bool createDesirabilityColumns 
 //output: dataframe result { action: join(df) }
 //meta.vectorFunc: true
 export function mpoCalculate(df: DG.DataFrame, columns: DG.ColumnList, profileName: string, aggregation: any, createDesirabilityColumns: boolean) : any {
   return PackageFunctions.mpoCalculate(df, columns, profileName, aggregation, createDesirabilityColumns);
+}
+
+//description: Names of the saved MPO desirability profiles
+//output: list<string> result
+export async function getMpoProfileNames() : Promise<string[]> {
+  return await PackageFunctions.getMpoProfileNames();
+}
+
+//description: Property names scored by an MPO desirability profile
+//input: string profileName { caption: Profile; nullable: false; choices: Chem:getMpoProfileNames() }
+//output: list<string> result
+export async function getMpoProfileProperties(profileName: string) : Promise<string[]> {
+  return await PackageFunctions.getMpoProfileProperties(profileName);
+}
+
+//name: MPO Score by Profile
+//description: Scores a table against a saved MPO desirability profile, adding the score column (and, optionally, one desirability column per property).
+//input: dataframe table { caption: Table; nullable: false }
+//input: string profileName { caption: Profile; nullable: false; choices: Chem:getMpoProfileNames(); description: One of the profiles saved in the MPO Profiles app }
+//input: string columnMapping { caption: Column mapping; description: JSON object mapping each profile property to a column of this table. Properties left out fall back to a column of the same name. }
+//input: string aggregation = 'Average' { caption: Aggregation; nullable: false; choices: ["Average","Sum","Product","Geomean","Min","Max"] }
+//input: bool createDesirabilityColumns { caption: Per-property columns; description: Also add one desirability column per scored property }
+//output: column result
+//meta.role: transform
+export async function mpoScoreByProfile(table: DG.DataFrame, profileName: string, columnMapping: string, aggregation: any, createDesirabilityColumns: boolean) : Promise<any> {
+  return await PackageFunctions.mpoScoreByProfile(table, profileName, columnMapping, aggregation, createDesirabilityColumns);
 }
 
 //input: dataframe df 
@@ -1347,11 +1503,24 @@ export async function mixtureTreeWidget(mixture: string) : Promise<any> {
   return await PackageFunctions.mixtureTreeWidget(mixture);
 }
 
-//name: Biochemical Properties
+//name: Chemical Properties
 //description: Dynamically discovers and executes tagged biochemical calculators
-//top-menu: Chem | Calculate | Biochemical Properties
+//top-menu: Chem | Calculate | Chemical Properties...
 export async function biochemPropsWidget() : Promise<void> {
   await PackageFunctions.biochemPropsWidget();
+}
+
+//description: Saves a DesirabilityProfile JSON as an MPO profile. Returns the profile id.
+//input: string profileJson 
+//output: string id
+export async function saveMpoProfile(profileJson: string) : Promise<string> {
+  return await PackageFunctions.saveMpoProfile(profileJson);
+}
+
+//description: Grants all users access to MPO profiles and seeds every profile in the System:AppData/Chem/mpo folder - the shipped defaults plus any profiles saved there by the old file-based storage. Idempotent - safe to run repeatedly.
+//output: string result
+export async function seedMpoProfiles() : Promise<string> {
+  return await PackageFunctions.seedMpoProfiles();
 }
 
 //name: MPO profiles
@@ -1379,29 +1548,48 @@ export async function mpoProfilesAppTreeBrowser(treeNode: any, _browseView: any)
   await PackageFunctions.mpoProfilesAppTreeBrowser(treeNode, _browseView);
 }
 
-//name: removeWaterAndSalts
+//name: Remove Water and Salts
 //description: Removes water and salts from the list of molecules
-//input: dataframe table 
-//input: column molecules 
+//input: dataframe table { nullable: false }
+//input: column molecules { semType: Molecule; nullable: false }
 //output: column result { semType: Molecule }
 //top-menu: Chem | Transform | Reactions | Remove Water and Salts...
-//friendlyName: Remove Water and Salts
 export async function removeWaterAndSaltsTopMenu(table: DG.DataFrame, molecules: DG.Column) {
   return await PackageFunctions.removeWaterAndSaltsTopMenu(table, molecules);
 }
 
-//name: transformationReactions
+//name: Run Reaction
 //description: Runs reaction based on the reaction SMARTS and list of reactants
 //top-menu: Chem | Transform | Reactions | Transformation...
-//friendlyName: Run Reaction
 export async function transformationReactionsTopMenu() : Promise<void> {
   await PackageFunctions.transformationReactionsTopMenu();
 }
 
-//name: twoComponentReaction
+//name: Apply Reaction
+//description: Applies a one-component reaction SMARTS to each molecule in a column, returning the products.
+//input: dataframe table { caption: Table; nullable: false }
+//input: column molecules { semType: Molecule; caption: Molecules; nullable: false }
+//input: string reaction { semType: ChemicalReaction; caption: Reaction; nullable: false; description: Reaction SMARTS with exactly one reactant }
+//input: bool removeSaltsAndWater = true { caption: Desalt; description: Strip water and salts from each reactant first }
+//output: column result
+//meta.role: transform
+export async function applyReaction(table: DG.DataFrame, molecules: DG.Column, reaction: string, removeSaltsAndWater: boolean) : Promise<any> {
+  return await PackageFunctions.applyReaction(table, molecules, reaction, removeSaltsAndWater);
+}
+
+//name: To SDF
+//description: Serializes a table to SDF text, using the given column as the structure record and the remaining columns as data fields.
+//input: dataframe table { caption: Table; nullable: false }
+//input: column molecules { semType: Molecule; caption: Molecules; nullable: false }
+//input: string molBlockFormat { caption: Notation; nullable: true; choices: ["molblock","v3Kmolblock"]; description: Leave empty to keep existing molblocks as they are }
+//output: string result
+export async function toSdf(table: DG.DataFrame, molecules: DG.Column, molBlockFormat?: string) : Promise<string> {
+  return await PackageFunctions.toSdf(table, molecules, molBlockFormat);
+}
+
+//name: Two-Component Reaction
 //description: Runs a reaction between molecules from two columns
 //top-menu: Chem | Transform | Reactions | Two-Component Reaction...
-//friendlyName: Two-Component Reaction
 export async function twoComponentReactionTopMenu() : Promise<void> {
   await PackageFunctions.twoComponentReactionTopMenu();
 }

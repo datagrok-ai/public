@@ -13,14 +13,15 @@ const Z_TO_SYMBOL: Record<number, string> = {
   55: 'Cs', 56: 'Ba', 78: 'Pt', 79: 'Au', 80: 'Hg', 82: 'Pb', 83: 'Bi', 85: 'At', 86: 'Rn',
 };
 
-function isHetero(z: number): boolean { return z !== 1 && z !== 6; }
-function isMetal(z: number): boolean { return !NONMETAL_Z.has(z); }
-function isHalogen(z: number): boolean { return HALOGEN_Z.has(z); }
+function isHetero(z: number): boolean {return z !== 1 && z !== 6;}
+function isMetal(z: number): boolean {return !NONMETAL_Z.has(z);}
+function isHalogen(z: number): boolean {return HALOGEN_Z.has(z);}
 
 export interface MolStats {
   numHeavy: number;
   countByZ: Map<number, number>;
   numAromatic: number;
+  numAromaticRings: number;
   numUnsaturatedNonAromatic: number;
   hasIsotope: boolean;
   hasCharge: boolean;
@@ -30,11 +31,11 @@ export interface MolStats {
 
 export function computeMolStats(mol: RDMol): MolStats {
   let raw: string;
-  try { raw = mol.get_json(); } catch (e) {
+  try {raw = mol.get_json();} catch (e) {
     throw new Error(`get_json failed: ${e instanceof Error ? e.message : String(e)}`);
   }
   let json: any;
-  try { json = JSON.parse(raw); } catch (e) {
+  try {json = JSON.parse(raw);} catch (e) {
     throw new Error(`get_json returned invalid JSON: ${e instanceof Error ? e.message : String(e)}`);
   }
   const m = json.molecules?.[0];
@@ -49,16 +50,18 @@ export function computeMolStats(mol: RDMol): MolStats {
 
   const aromaticAtoms = new Set<number>();
   const aromaticBonds = new Set<number>();
+  const atomRings: number[][] = [];
   for (const e of (m.extensions ?? []) as any[]) {
     if (e.name === 'rdkitRepresentation') {
       for (const i of e.aromaticAtoms ?? []) aromaticAtoms.add(i);
       for (const i of e.aromaticBonds ?? []) aromaticBonds.add(i);
+      for (const r of e.atomRings ?? []) atomRings.push(r);
     }
   }
 
   const stats: MolStats = {
     numHeavy: 0, countByZ: new Map(),
-    numAromatic: 0, numUnsaturatedNonAromatic: 0,
+    numAromatic: 0, numAromaticRings: 0, numUnsaturatedNonAromatic: 0,
     hasIsotope: false, hasCharge: false, hasRadical: false,
     symbols: [],
   };
@@ -79,11 +82,18 @@ export function computeMolStats(mol: RDMol): MolStats {
     if (aromaticAtoms.has(i)) stats.numAromatic++;
   }
 
-  const bonds = (m.bonds ?? []) as any[];
+  const bonds = (m.bonds ?? []) as {bo?: number; atoms: number[]}[];
+  const aromaticPairs = new Set<string>();
   for (let i = 0; i < bonds.length; i++) {
-    const bo = bonds[i].bo ?? dbo;
-    if (bo > 1 && !aromaticBonds.has(i)) stats.numUnsaturatedNonAromatic++;
+    if (aromaticBonds.has(i)) {
+      // Both directions, so the ring walk below can look a bond up without ordering its ends.
+      const [a, b] = bonds[i].atoms;
+      aromaticPairs.add(`${a}-${b}`).add(`${b}-${a}`);
+    } else if ((bonds[i].bo ?? dbo) > 1) stats.numUnsaturatedNonAromatic++;
   }
+  // Same rule as RDKit's NumAromaticRings: every bond of the ring is aromatic.
+  stats.numAromaticRings = atomRings.filter((ring) =>
+    ring.every((a, k) => aromaticPairs.has(`${a}-${ring[(k + 1) % ring.length]}`))).length;
 
   return stats;
 }
@@ -125,15 +135,16 @@ export function applyProductFilters(
     return {pass: false, reason: 'max_num_halogens'};
   if (specs.max_num_aromatic_atoms >= 0 && stats.numAromatic > specs.max_num_aromatic_atoms)
     return {pass: false, reason: 'max_num_aromatic_atoms'};
+  if (specs.max_num_aromatic_rings >= 0 && stats.numAromaticRings > specs.max_num_aromatic_rings)
+    return {pass: false, reason: 'max_num_aromatic_rings'};
   if (specs.max_num_unsaturated_nonaromatic_bonds >= 0 &&
       stats.numUnsaturatedNonAromatic > specs.max_num_unsaturated_nonaromatic_bonds)
     return {pass: false, reason: 'max_num_unsaturated_nonaromatic_bonds'};
 
   if (specs.only_these_atoms_allowed && specs.only_these_atoms_allowed.length > 0) {
     const allowed = new Set(specs.only_these_atoms_allowed.map((s) => s.trim()));
-    for (const sym of stats.symbols) {
+    for (const sym of stats.symbols)
       if (!allowed.has(sym)) return {pass: false, reason: 'only_these_atoms_allowed'};
-    }
   }
 
   if (specs.remove_radicals && stats.hasRadical)
@@ -143,7 +154,7 @@ export function applyProductFilters(
 
   for (const qmol of exclusionQmols) {
     let match: string;
-    try { match = mol.get_substruct_match(qmol); } catch { continue; }
+    try {match = mol.get_substruct_match(qmol);} catch {continue;}
     if (match && match !== '' && match !== '{}') {
       try {
         const obj = JSON.parse(match);
@@ -170,8 +181,7 @@ export function buildExclusionQmols(rdkit: RDModule, smartsList: string[]): {qmo
     if (!trimmed) continue;
     try {
       const q = rdkit.get_qmol(trimmed);
-      if (q && q.is_valid()) { qmols.push(q); sources.push(trimmed); }
-      else q?.delete();
+      if (q && q.is_valid()) {qmols.push(q); sources.push(trimmed);} else q?.delete();
     } catch {
       // skip invalid SMARTS
     }
@@ -183,8 +193,7 @@ export function buildExclusionQmols(rdkit: RDModule, smartsList: string[]): {qmo
       if (disposed) return;
       disposed = true;
       for (let i = 0; i < qmols.length; i++) {
-        try { qmols[i].delete(); }
-        catch (e) {
+        try {qmols[i].delete();} catch (e) {
           console.warn(`exclusion qmol[${i}] delete failed (SMARTS="${sources[i]}"): ` +
             `${e instanceof Error ? e.message : String(e)}`);
         }

@@ -9,15 +9,14 @@ import {CombinedAISearchAssistant} from './search/combined-search';
 import {fireAIPanelToggleEvent, getAIAbortSubscription, fireBeforeUserPromptEvent,
   fireAfterUserPromptEvent, UserPromptEventArgs, createStyledMarkdown, isEnterKey, SHORTCUT_HINT,
   copyToClipboard} from '../utils';
-import {BuiltinDBInfoMeta} from '../db/query-meta-utils';
-import {AIPanel, DBAIPanel, ScriptingAIPanel, StreamingPanel, TVAIPanel} from './panel';
+import {AIPanel, StreamingPanel} from './panel';
 import {AIWindowManager} from './ai-window';
 import {ClaudeRuntimeClient, ClaudeModel, ErrorEvent, FinalEvent, ToolActivityEvent, AuthUrlEvent, AuthErrorEvent} from '../claude/runtime-client';
 import {executeSingleBlock, runVerification, renderEntityRefList} from '../claude/exec-blocks';
+import {sendChatTurn} from '../claude/queue-task';
 import {UsageLimiter} from './usage-limiter';
-import {SQLGenerationContext} from '../db/sql-tools';
+import {viewFunctionTools, NO_VIEW_TOOLS} from './view-tools';
 import {resolveScopes, showSuggestionsMenu} from './prompt-suggestions';
-import {_package} from '../package';
 
 interface ExecutionPlan {
   plan: string[];
@@ -167,8 +166,8 @@ export async function askWiki(question: string, sessionId?: string): Promise<DG.
 
 // sets up the ui button for the input
 export function setupSearchUI() {
-  if (!grok.ai.config.configured) {
-    console.warn('LLM API key is not set up. Search UI will not have AI assistance.');
+  if (!ClaudeRuntimeClient.getInstance().available) {
+    console.warn('Claude runtime container not found. Search UI will not have AI assistance.');
     return;
   }
 
@@ -184,7 +183,8 @@ export function setupSearchUI() {
     const parent: HTMLElement = searchInput.parentElement!;
     const wandIcon = ui.iconFA('magic', async (e) => {
       const scopes = await resolveScopes('powerSearch');
-      showSuggestionsMenu(scopes, (prompt) => {
+      showSuggestionsMenu(scopes, (s) => {
+        const prompt = s.prompt ?? '';
         searchInput.value = prompt;
         searchInput.dispatchEvent(new Event('input', {bubbles: true}));
         // PowerPack's input handler debounces 500ms and then calls ui.empty(host) on power-pack-search-host;
@@ -211,13 +211,13 @@ export function setupSearchUI() {
     });
   }
 
-  const retries = 0;
+  let retries = 0;
   const intervalId = setInterval(() => {
     const searchInput = searchForSearchBox();
     if (searchInput) {
       clearInterval(intervalId);
       initInput(searchInput);
-    } else if (retries >= maxRetries) {
+    } else if (++retries >= maxRetries) {
       clearInterval(intervalId);
       console.warn('Search input box not found after maximum retries.');
     }
@@ -230,31 +230,14 @@ export async function aiCombinedSearch(prompt: string) {
   await CombinedAISearchAssistant.instance.searchUI(prompt);
 }
 
-export async function setupAIQueryEditorUI(v: DG.ViewBase, connectionID: string, queryEditorRoot: HTMLElement, setAndRunFunc: (query: string) => void): Promise<boolean> {
-  if (!grok.ai.config.configured)
+// Called by the core query editor to decide whether to show its AI toggle icon.
+// The query view needs no dedicated panel anymore: its functions (getQueryInfo,
+// setQueryAndRun + the meta.viewType-registered SQL schema functions) are reached
+// by the singleton panel through the view-function meta-tools.
+export async function setupAIQueryEditorUI(_v: DG.ViewBase, _connectionID: string, _queryEditorRoot: HTMLElement, _setAndRunFunc: (query: string) => void): Promise<boolean> {
+  if (!ClaudeRuntimeClient.getInstance().available)
     return false;
-  const connection = await grok.dapi.connections.find(connectionID);
-  if (!connection) {
-    grok.shell.error(`Connection with ID ${connectionID} not found.`);
-    return false;
-  }
-
-  const allDbInfos = await BuiltinDBInfoMeta.allFromConnection(connection);
-  const catalogs = allDbInfos.map((d) => d.name);
-  const defaultCatalog = connection.parameters?.['catalog'] ?? connection.parameters?.['db'] ?? catalogs[0] ?? '';
-
   initAIWindow();
-  const panel = new DBAIPanel(catalogs, defaultCatalog, connectionID, v, setAndRunFunc);
-  AIWindowManager.instance.register(v, panel);
-  AIWindowManager.instance.showPanel(panel, false);
-
-  let sqlContext: SQLGenerationContext | null = null;
-
-  panel.onRunRequest.subscribe(async (args) => {
-    if (!sqlContext)
-      sqlContext = await SQLGenerationContext.create(connectionID, args.currentPrompt.catalogName);
-    await runPromptWithLifecycle(panel, args.currentPrompt.prompt, v, 'db-query', (toolName, input) => sqlContext!.handleToolCall(toolName, input));
-  });
   return true;
 }
 
@@ -263,7 +246,6 @@ export async function runPromptWithLifecycle(
   prompt: string,
   view: DG.ViewBase,
   quotaCategory: string,
-  clientToolHandler?: (toolName: string, input: any) => Promise<string>,
   displayPrompt?: string,
 ): Promise<void> {
   if (prompt.startsWith('!!'))
@@ -272,7 +254,7 @@ export async function runPromptWithLifecycle(
     const command = prompt.slice(1).trimStart();
     if (!await UsageLimiter.getInstance().tryCheckAndIncrement(quotaCategory, command))
       return;
-    await runClaudeStreaming(panel, command, view, clientToolHandler, 'bash');
+    await runClaudeStreaming(panel, command, view, 'bash');
     return;
   }
   let session: ReturnType<StreamingPanel['startChatSession']> | undefined;
@@ -303,9 +285,27 @@ export async function runPromptWithLifecycle(
     session?.endSession();
     return;
   }
-  await runClaudeStreaming(panel, prompt, view, clientToolHandler, undefined, session);
+  await runClaudeStreaming(panel, prompt, view, undefined, session);
   if (!panel.rawRender)
     fireAfterUserPromptEvent({prompt, context: view, handled: false});
+}
+
+function buildConfirmCard(input: any, resolve: (confirmed: boolean) => void): HTMLElement {
+  return ui.divV([
+    ui.divText(input.action ?? 'Confirm action', 'grokky-strip grokky-strip-danger'),
+    ui.divV([
+      ui.tableFromMap({
+        ...(input.name ? {Name: input.name} : {}),
+        ...(input.owner ? {Owner: input.owner} : {}),
+        ...(input.created ? {Created: input.created} : {}),
+        ...(input.details ? {Details: input.details} : {}),
+      }),
+      ui.divH([
+        ui.bigButton('OK', () => resolve(true)),
+        ui.button('CANCEL', () => resolve(false)),
+      ]),
+    ], 'grokky-auth-body'),
+  ], 'grokky-auth-widget');
 }
 
 function buildAuthRenewalWidget(client: ClaudeRuntimeClient): HTMLElement {
@@ -322,31 +322,36 @@ function buildAuthRenewalWidget(client: ClaudeRuntimeClient): HTMLElement {
     },
   });
 
+  const subs: rxjs.Subscription[] = [];
+  const cleanupSubs = () => subs.forEach((s) => s.unsubscribe());
+
   const openLink = ui.link('Open authorization page', () => {
+    if (openLink.getAttribute('href'))
+      return;
     const sub = client.onAuthUrl.subscribe((evt) => {
+      openLink.setAttribute('href', evt.url);
+      openLink.setAttribute('target', '_blank');
       window.open(evt.url, '_blank');
       sub.unsubscribe();
     });
+    subs.push(sub);
     client.startAuth();
   });
 
   const pendingStrip = ui.divV([
     ui.divText('Session expired'),
     ui.divText('Open the auth page and paste the code below'),
-  ], 'grokky-auth-strip-pending');
+  ], 'grokky-strip grokky-strip-pending');
 
   const successStrip = ui.divV([
     ui.divText('Session renewed'),
     ui.divText('Re-send your message to continue'),
-  ], 'grokky-auth-strip-success');
+  ], 'grokky-strip grokky-strip-success');
   successStrip.style.display = 'none';
 
   const pendingBody = ui.divV([openLink, codeInput.root, errorDiv, submitBtn], 'grokky-auth-body');
 
   const widget = ui.div([pendingStrip, pendingBody, successStrip], 'grokky-auth-widget');
-
-  const subs: {unsubscribe: () => void}[] = [];
-  const cleanupSubs = () => subs.forEach((s) => s.unsubscribe());
 
   subs.push(
     client.onAuthDone.subscribe(() => {
@@ -386,7 +391,6 @@ function buildAuthRenewalWidget(client: ClaudeRuntimeClient): HTMLElement {
 
 async function runClaudeStreaming(
   panel: StreamingPanel, userPrompt: string, view: DG.ViewBase,
-  clientToolHandler?: (toolName: string, input: any) => Promise<string>,
   systemPromptMode?: string,
   existingSession?: ReturnType<StreamingPanel['startChatSession']>,
 ): Promise<void> {
@@ -394,7 +398,7 @@ async function runClaudeStreaming(
   if (!existingSession)
     session.session.addUserMessage({role: 'user', content: [{type: 'text', text: userPrompt}]}, userPrompt);
   try {
-    await streamOnce(panel, userPrompt, view, clientToolHandler, systemPromptMode, session);
+    await streamOnce(panel, userPrompt, view, systemPromptMode, session);
   } finally {
     session.endSession();
   }
@@ -402,7 +406,6 @@ async function runClaudeStreaming(
 
 async function streamOnce(
   panel: StreamingPanel, userPrompt: string, view: DG.ViewBase,
-  clientToolHandler: ((toolName: string, input: any) => Promise<string>) | undefined,
   systemPromptMode: string | undefined,
   chatSession: ReturnType<StreamingPanel['startChatSession']>,
 ): Promise<void> {
@@ -412,8 +415,11 @@ async function streamOnce(
     let segmentStart = 0;
     let toolStatus = '';
     let nextBlockIndex = 0;
+    const execCodes: string[] = [];
+    let preRevisionExecCodes: string[] | null = null;
     const subs: {unsubscribe: () => void}[] = [];
     const cleanup = () => subs.forEach((s) => s.unsubscribe());
+    let resentAfterReset = false;
 
     const forSession = <T extends {sessionId: string}>(
       source: {subscribe: (cb: (evt: T) => void) => {unsubscribe: () => void}},
@@ -436,34 +442,68 @@ async function streamOnce(
       const enrichedUserPrompt = nativeCtx ? nativeCtx + userPrompt : userPrompt;
       const prompt = panel.rawRender ? enrichedUserPrompt : panel.prependViewContext(panel.prependEntityContext(enrichedUserPrompt), view);
 
+      // Three static meta-tools let Claude search and invoke the current view's functions
+      // (view.getFunctions()) without declaring them all. Defs are identical every turn
+      // (prompt-cache friendly); the runners resolve the live grok.shell.v at call time.
+      const fullMode = !systemPromptMode && !panel.noPrompt;
+      const viewTools = fullMode ? viewFunctionTools() : NO_VIEW_TOOLS;
+
       await client.ensureConnected();
 
+      // Text before and after a tool call arrives as separate assistant segments; without a
+      // separator they concatenate mid-sentence ("…check those.No, there are…").
+      let pendingSegmentBreak = false;
       forSession(client.onChunk, (evt) => {
+        if (pendingSegmentBreak) {
+          pendingSegmentBreak = false;
+          if (accumulated && !/\n\s*$/.test(accumulated))
+            accumulated += '\n\n';
+        }
         accumulated += evt.content;
         toolStatus = '';
         panel.updateStreaming(accumulated.slice(segmentStart), chatSession.loader);
       });
 
       forSession(client.onToolActivity, (evt) => {
+        pendingSegmentBreak = true;
         toolStatus = `\n\n---\n**${evt.summary}**`;
         panel.updateStreaming(accumulated.slice(segmentStart) + toolStatus, chatSession.loader);
         chatSession.session.addEngineMessage({role: 'assistant', content: [{type: 'text', text: `[tool-activity] ${evt.summary}`}]});
       });
 
+      let revisingTimer: number | null = null;
+      forSession(client.onRevisionStart, () => {
+        // A gate demanded a revision. The visible answer stays put; the revision streams hidden
+        // (the runtime suppresses its chunks) and `final.revision` decides whether it replaces the
+        // original. The status appears only if revising takes noticeable time — an immediate
+        // NO_REVISION resolves before it ever shows.
+        revisingTimer = window.setTimeout(() => {
+          if (toolStatus) return; // a live tool-activity status is more informative
+          toolStatus = '\n\n---\n*Revising…*';
+          panel.updateStreaming(accumulated.slice(segmentStart) + toolStatus, chatSession.loader);
+        }, 1200);
+        preRevisionExecCodes = [...execCodes];
+      });
+
 
       forSession(client.onFinal, async (evt) => {
         panel.cancelInputRequest();
-        const fullContent = accumulated || evt.content;
-        if (/Failed to authenticate.*API Error: 401|authentication_error|\/login/i.test(fullContent)) {
-          panel.clearStreaming();
-          panel.appendStreamedElement(buildAuthRenewalWidget(client));
-          cleanup();
-          resolve();
-          return;
+        if (revisingTimer != null) {
+          clearTimeout(revisingTimer);
+          revisingTimer = null;
         }
+        if (evt.revision === 'replaced') {
+          // The revision supersedes the visible answer — render it in place of the original.
+          accumulated = evt.content;
+          segmentStart = 0;
+          toolStatus = '';
+        } else if (evt.revision === 'kept')
+          toolStatus = ''; // original answer stands; just drop the Revising status
+        const fullContent = accumulated || evt.content;
         const segmentContent = accumulated ? accumulated.slice(segmentStart) : fullContent;
         chatSession.session.addEngineMessage({role: 'assistant', content: [{type: 'text', text: fullContent}]});
-        await panel.finalizeStreaming(segmentContent, fullContent, view);
+        const finalExecCodes = evt.revision === 'kept' && preRevisionExecCodes ? preRevisionExecCodes : execCodes;
+        await panel.finalizeStreaming(segmentContent, finalExecCodes, view);
         if (evt.unverified) {
           const warn = 'Not verified — the assistant could not confirm this action took effect.';
           panel.appendStreamedElement(ui.divText(warn, 'grokky-unverified-warning'));
@@ -474,14 +514,15 @@ async function streamOnce(
 
       forSession(client.onError, (evt) => {
         panel.cancelInputRequest();
-        if (/401|authentication|credentials|\/login/i.test(evt.message)) {
-          panel.clearStreaming();
-          panel.appendStreamedElement(buildAuthRenewalWidget(client));
-          cleanup();
-          resolve();
-          return;
-        }
         endWithError(`Claude: ${evt.message}`);
+      });
+
+      forSession(client.onAuthRequired, () => {
+        panel.cancelInputRequest();
+        panel.clearStreaming();
+        panel.appendStreamedElement(buildAuthRenewalWidget(client));
+        cleanup();
+        resolve();
       });
 
       forSession(client.onAborted, async () => {
@@ -495,15 +536,28 @@ async function streamOnce(
       forSession(client.onInputRequest, async (evt) => {
         // datagrok_exec: run the JS here, return the outcome so Claude responds AFTER knowing it.
         if (evt.toolName === 'datagrok_exec') {
+          // Record the code that actually ran — this is what makes a history-restored
+          // conversation reproducible ("do that again") instead of a text-only memory.
+          chatSession.session.addEngineMessage({role: 'assistant',
+            content: [{type: 'text', text: `[executed datagrok_exec]\n${(evt.input.code ?? '').slice(0, 1500)}`}]});
           const {element, value, error} = await executeSingleBlock(evt.input.code ?? '', view, nextBlockIndex++);
+          if (evt.input.code && !error)
+            execCodes.push(evt.input.code);
           if (element) {
             panel.appendStreamedElement(element);
             segmentStart = accumulated.length;
             toolStatus = '';
           }
-          const result = error ?
+          let result: any = error ?
             {success: false, error: error.error} :
             {success: true, ...(value != null ? {returnValue: value} : {})};
+          // In-round-trip verification: run the provided assertion right after the action code, so a
+          // passing action needs no separate datagrok_verify round-trip (see verify.ts in the runtime).
+          if (!error && evt.input.verify?.assertion) {
+            const v = await runVerification(evt.input.verify.assertion, view);
+            result = {...result, verified: {passed: v.passed,
+              ...(v.observed !== undefined ? {observed: v.observed} : {}), ...(v.error ? {error: v.error} : {})}};
+          }
           client.respondToInput(sessionId, evt.requestId, result);
           return;
         }
@@ -516,6 +570,16 @@ async function streamOnce(
           });
           return;
         }
+        // datagrok_confirm: render the approval card and hold the round-trip until a button is clicked.
+        if (evt.toolName === 'datagrok_confirm') {
+          const confirmed = await new Promise<boolean>((resolve) => {
+            panel.appendStreamedElement(buildConfirmCard(evt.input ?? {}, resolve));
+          });
+          segmentStart = accumulated.length;
+          toolStatus = '';
+          client.respondToInput(sessionId, evt.requestId, {confirmed});
+          return;
+        }
         // datagrok_show_entities: render entity cards immediately, no user interaction needed.
         if (evt.toolName === 'datagrok_show_entities') {
           panel.appendStreamedElement(renderEntityRefList(evt.input.entities ?? []));
@@ -524,14 +588,14 @@ async function streamOnce(
           client.respondToInput(sessionId, evt.requestId, {success: true});
           return;
         }
-        // Dispatch client-side DB tool calls (arrive as mcp__datagrok__<name>)
-        const mcpToolName = evt.toolName.replace(/^mcp__datagrok__/, '');
-        if (clientToolHandler && mcpToolName !== evt.toolName) {
+        // View-declared tool call — run the tool's implementation from the current view.
+        const runner = viewTools.runners.get(evt.toolName);
+        if (runner) {
           try {
-            const result = await clientToolHandler(mcpToolName, evt.input);
-            client.respondToInput(sessionId, evt.requestId, result);
+            const result = await runner(evt.input ?? {});
+            client.respondToInput(sessionId, evt.requestId, result === undefined ? {success: true} : result);
           } catch (e: any) {
-            client.respondToInput(sessionId, evt.requestId, `Error: ${e.message}`);
+            client.respondToInput(sessionId, evt.requestId, {success: false, error: e.message});
           }
           return;
         }
@@ -540,11 +604,16 @@ async function streamOnce(
         segmentStart = 0;
         toolStatus = '';
         panel.clearStreaming();
+        // The ball is in the user's court — a spinning loader would read as "still working".
+        chatSession.loader.style.display = 'none';
         const response = await panel.showInputRequest(evt.input);
         if (response) {
           client.respondToInput(sessionId, evt.requestId, response);
           const answerText = Object.values(response.answers).join(', ');
           chatSession.session.addEngineMessage({role: 'user', content: [{type: 'text', text: answerText}]});
+          // And back to us: show the loader immediately — the next runtime event (thinking,
+          // tool call) can be many seconds away, and dead air here reads as "nothing happened".
+          panel.showWaitingIndicator(chatSession.loader);
         }
       });
 
@@ -555,9 +624,27 @@ async function streamOnce(
       }));
 
       const resolvedMode = systemPromptMode ?? (panel.noPrompt ? 'none' : undefined);
-      client.send(sessionId, prompt, {
-        ...(resolvedMode ? {systemPromptMode: resolvedMode} : {}),
+      const sendPrompt = () => {
+        const transcript = resolvedMode === 'bash' || client.isResumable(sessionId) ? '' : panel.restoredTranscript();
+        const message = transcript ? transcript + '\n---\n\n' + prompt : prompt;
+        const options = {
+          ...(resolvedMode ? {systemPromptMode: resolvedMode} : {}),
+          ...(viewTools.defs.length ? {clientTools: viewTools.defs} : {}),
+        };
+        // Queued-task admission (queue-task.ts): the queued call only holds the turn's
+        // admission slot; the turn itself streams over this socket as usual.
+        sendChatTurn(client, sessionId, message, options)
+          .catch((e: any) => endWithError(`Claude: ${e?.message ?? e}`));
+      };
+
+      forSession(client.onSessionReset, () => {
+        if (resentAfterReset)
+          return endWithError('Claude: the session was lost and could not be restored');
+        resentAfterReset = true;
+        sendPrompt();
       });
+
+      sendPrompt();
     } catch (e: any) {
       panel.clearStreaming();
       grok.shell.error(`Claude runtime: ${e.message}`);
@@ -571,7 +658,7 @@ async function streamOnce(
 let _shellAIPanel: AIPanel | null = null;
 
 export function initAIWindow(): AIPanel | null {
-  if (!grok.ai.config.configured)
+  if (!ClaudeRuntimeClient.getInstance().available)
     return null;
   if (!_shellAIPanel) {
     _shellAIPanel = new AIPanel('shell-ai-panel', null as any);
@@ -596,24 +683,15 @@ export function setupShellAIPanelUI(): void {
 const AI_ICON_SELECTOR = 'i[data-name="ai"]';
 
 export async function setupTableViewAIPanelUI() {
-  if (!grok.ai.config.configured)
+  if (!ClaudeRuntimeClient.getInstance().available)
     return;
   const handleView = (tableView: DG.TableView) => {
     if (tableView.root?.parentElement?.querySelector(AI_ICON_SELECTOR) != null)
       return;
-    // setup ribbon panel icon
+    // Ribbon icon toggles the shared singleton panel; table context is picked up at prompt time.
     const iconFse = ui.iconFA('user-robot', () => fireAIPanelToggleEvent(tableView), `Ask AI \n ${SHORTCUT_HINT}`);
     iconFse.style.width = iconFse.style.height = '18px';
     tableView.setRibbonPanels([...tableView.getRibbonPanels(), [iconFse]]);
-    // setup the panel itself
-    const panel = new TVAIPanel(tableView);
-    AIWindowManager.instance.register(tableView, panel);
-
-    // Setup request handler
-    panel.onRunRequest.subscribe(async (args) => {
-      const prompt = args.currentPrompt.prompt;
-      await runPromptWithLifecycle(panel, prompt, tableView, 'tableview');
-    });
   };
   // also handle already opened views
   Array.from(grok.shell.tableViews).filter((v) => v.dataFrame != null).forEach((view) => {
@@ -626,24 +704,24 @@ export async function setupTableViewAIPanelUI() {
   });
 }
 
-// TODO: rewrite to use Claude engine instead of deprecated script-tools
 export async function setupScriptsAIPanelUI() {
   const handleView = (scriptView: DG.ScriptView) => {
     if (scriptView.root?.parentElement?.querySelector(AI_ICON_SELECTOR) != null)
       return;
+    // The singleton panel picks up the script view's AI tools (get/set code) at prompt time.
     const iconFse = ui.iconSvg('ai.svg', () => fireAIPanelToggleEvent(scriptView), `Ask AI \n ${SHORTCUT_HINT}`);
     iconFse.style.width = iconFse.style.height = '18px';
     scriptView.setRibbonPanels([...scriptView.getRibbonPanels(), [iconFse]]);
-    const panel = new ScriptingAIPanel(scriptView);
-    AIWindowManager.instance.register(scriptView, panel);
-    panel.onRunRequest.subscribe(async (args) => {
-      await runPromptWithLifecycle(panel, args.currentPrompt.prompt, scriptView, 'scripting');
-    });
   };
 
   grok.events.onViewAdded.subscribe((view) => {
-    if (view.type === 'ScriptView')
-      setTimeout(() => handleView(view as DG.ScriptView), 500);
+    if (view.type === 'ScriptView') {
+      const scriptView = view as DG.ScriptView;
+      setTimeout(() => {
+        handleView(scriptView);
+        scriptView.subs.push(scriptView.tabs.onTabChanged.subscribe(() => handleView(scriptView)));
+      }, 500);
+    }
   });
 }
 
@@ -671,12 +749,13 @@ async function runAgentScript(name: string): Promise<void> {
       return;
     AIWindowManager.instance.showPanel(shell);
     shell.resetSession();
-    const workflow = await _package.files.readAsText(`scripts/${name}.md`);
+    const conn = await grok.dapi.connections.filter('name = "My files"').first();
+    const workflow = await grok.dapi.files.readAsText(`${conn.nqName}/agents/scripts/${name}.md`);
     const prompt =
       `Execute the following workflow. After each step, post a one-line status update to chat.\n\n` +
       `---\n${workflow}\n---`;
     const displayPrompt = `▶ Running workflow: ${name}`;
-    await runPromptWithLifecycle(shell, prompt, grok.shell.v, 'shell-ai', undefined, displayPrompt);
+    await runPromptWithLifecycle(shell, prompt, grok.shell.v, 'shell-ai', displayPrompt);
   } catch (e: any) {
     grok.shell.error(`Failed to run ${name}: ${e.message}`);
   }

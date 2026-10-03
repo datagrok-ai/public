@@ -1,9 +1,8 @@
-/* ---
-sub_features_covered: [chem.analyze.chemical-space, chem.analyze.chemical-space.editor, chem.analyze.chemical-space.embeddings, chem.analyze.chemical-space.top-menu, chem.analyze.chemical-space.transform]
---- */
-import {test, expect, Page} from '@playwright/test';
+import {expect, Page} from '@playwright/test';
+import {test} from '@datagrok-libraries/test/src/playwright/shared-page';
 import {loginToDatagrok, specTestOptions, softStep, waitForChemMenu, waitForMolecule} from '@datagrok-libraries/test/src/playwright/spec-login';
 import {finishSpec} from '@datagrok-libraries/test/src/playwright/viewers';
+import {waitForChemMenuRoot} from './chem-fast-helpers';
 
 test.use(specTestOptions);
 
@@ -15,7 +14,7 @@ async function openDatasetAndWaitForMolecule(page: Page, label: string, datasetP
       try { (grok as any).shell.settings.showFiltersIconsConstantly = true; } catch (e) {}
       try { (grok as any).shell.windows.simpleMode = true; } catch (e) {}
       grok.shell.closeAll();
-      for (let i = 0; i < 50 && grok.shell.tv != null; i++) await new Promise(r => setTimeout(r, 100));
+      for (let i = 0; i < 50 && Array.from(grok.shell.tableViews).length > 0; i++) await new Promise(r => setTimeout(r, 100));
       if (isSdf) {
         await ((DG as any).Func.find({name: 'OpenFile'})[0])
           .prepare({fullPath: path}).call(undefined, undefined, {processed: false});
@@ -72,9 +71,10 @@ async function clickOkAndWaitForEmbedding(page: Page, label: string, minSuffix: 
           const maxSuffix = Math.max(...embedCols.map((c: any) => parseInt(c.name.match(/^Embed_X_(\d+)$/)![1])));
           if (maxSuffix > lastSuffix) {
             const xName = `Embed_X_${maxSuffix}`, yName = `Embed_Y_${maxSuffix}`;
-            // Tags are set asynchronously ~5-8s after column creation; poll up to 20s for both axes.
+            // Tags are set asynchronously ~5-8s after column creation; poll up to 60s for both axes
+            // (CI 401: D1 and D3 tagged in time, D2 did not — the stand, not a missing tag).
             let xTag = false, yTag = false;
-            for (let j = 0; j < 10; j++) {
+            for (let j = 0; j < 30; j++) {
               const cols = grok.shell.tv?.dataFrame;
               xTag = hasTag(cols?.col(xName), /chem-space-embedding-col/);
               yTag = hasTag(cols?.col(yName), /chem-space-embedding-col/);
@@ -148,32 +148,43 @@ async function runChemicalSpaceWalk(page: Page, label: string, datasetPath: stri
       });
       grok.shell.closeAll();
     });
-    await page.waitForFunction(() => grok.shell.tv == null, null, {timeout: 15_000});
+    // `grok.shell.tv` falls back to the current view once the last table view is gone (it reports
+    // "Home"), so it never becomes null — count the table views instead.
+    await page.waitForFunction(() => Array.from((grok.shell as any).tableViews).length === 0,
+      null, {timeout: 15_000});
   });
 }
 
 test('Chem: Chemical Space multi-format walk (smiles-50 / molV2000 / molV3000)', async ({page}) => {
-  // CI SKIP (approved): 6 heavy dim-reduction (UMAP/t-SNE) runs across 3 datasets time out / race on the
-  // minimal CI stack ("Close active view" timeouts + "Concurrent modification"). Runs on a full stack.
-  // See PACKAGE-PLAYWRIGHT-CODE-FINDINGS.md §B1.
-  test.skip(true, 'CI-env: heavy dim-reduction walk does not complete on the minimal CI stack (findings §B1)');
-  test.setTimeout(600_000); // 6 dim-reduction runs (2 × 3 datasets) @ ~45-90s each + margin
+  test.setTimeout(900_000);
 
   const consoleErrors: string[] = [];
-  const isBenignError = (t: string) => /Failed to load resource/.test(t) || /404 \(\)/.test(t) || /favicon/.test(t);
+  // WebGPU is absent in headless CI chromium and the dim-reduction code just reports it — same
+  // class of noise as a 404 for a lazy asset.
+  const isBenignError = (t: string) => /Failed to load resource/.test(t) || /404 \(\)/.test(t) ||
+    /favicon/.test(t) || /WebGPU is not supported/.test(t);
   page.on('console', (msg) => {
     if (msg.type() === 'error' && !isBenignError(msg.text())) consoleErrors.push(msg.text());
   });
   page.on('pageerror', (err) => consoleErrors.push(`pageerror: ${err.message}`));
 
   await loginToDatagrok(page);
+  await waitForChemMenuRoot(page);
 
   await runChemicalSpaceWalk(page, 'D1 smiles-50', 'System:AppData/Chem/tests/smiles-50.csv', 'method');
   await runChemicalSpaceWalk(page, 'D2 molV2000', 'System:AppData/Chem/mol1K.sdf', 'method');
   await runChemicalSpaceWalk(page, 'D3 molV3000', 'System:DemoFiles/chem/sdf/ApprovedDrugs2015.sdf', 'cluster-mcs');
 
-  await softStep('No console errors across the multi-format walk', async () =>
-    expect(consoleErrors, `console errors: ${consoleErrors.join(' | ')}`).toEqual([]));
+  // GROK-20717: under a loaded run (4 workers) the core raises "Concurrent modification during
+  // iteration" from ObservableMap here. The check stays as is — it is a real error — but the
+  // message names the ticket so the failure needs no re-investigation.
+  await softStep('No console errors across the multi-format walk', async () => {
+    const known = consoleErrors.filter((e) => /Concurrent modification during iteration/.test(e));
+    expect(consoleErrors,
+      `console errors: ${consoleErrors.join(' | ')}` +
+      (known.length ? ' — this is GROK-20717 (core, open), not a Chemical Space defect' : ''),
+    ).toEqual([]);
+  });
 
   finishSpec();
 });

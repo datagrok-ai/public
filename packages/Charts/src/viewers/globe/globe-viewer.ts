@@ -8,6 +8,7 @@ import {OrbitControls} from 'three/examples/jsm/controls/OrbitControls.js';
 import {scaleLinear, scaleSqrt, scaleSequential, interpolateYlOrRd, ScaleLinear} from 'd3';
 
 import {_package} from '../../package';
+import {ERROR_CLASS, MessageHandler} from '../../utils/utils';
 
 
 @grok.decorators.viewer({
@@ -36,6 +37,7 @@ export class GlobeViewer extends DG.JsViewer {
   scene?: THREE.Scene;
   camera?: THREE.PerspectiveCamera;
   orbControls?: OrbitControls;
+  animationFrameId?: number;
 
   constructor() {
     super();
@@ -83,11 +85,12 @@ export class GlobeViewer extends DG.JsViewer {
     this.orbControls.autoRotate = true;
     this.orbControls.autoRotateSpeed = 2.2;
 
-    (function animate(this: any) {
-      this.orbControls.update();
-      this.renderer.render(this.scene, this.camera);
-      requestAnimationFrame(animate.bind(this));
-    }).bind(this)();
+    const animate = () => {
+      this.orbControls!.update();
+      this.renderer!.render(this.scene!, this.camera!);
+      this.animationFrameId = requestAnimationFrame(animate);
+    };
+    animate();
 
     this.initialized = true;
   }
@@ -156,7 +159,12 @@ export class GlobeViewer extends DG.JsViewer {
   }
 
   detach() {
+    if (this.animationFrameId !== undefined)
+      cancelAnimationFrame(this.animationFrameId);
+    this.orbControls?.dispose();
+    this.renderer?.dispose();
     this.subs.forEach((sub) => sub.unsubscribe());
+    super.detach();
   }
 
   getCoordinates() {
@@ -165,13 +173,17 @@ export class GlobeViewer extends DG.JsViewer {
       return;
     }
     this.points.length = 0;
-    const lat = this.dataFrame.getCol(this.latitudeColumnName).getRawData();
-    const lon = this.dataFrame.getCol(this.longitudeColumnName).getRawData();
+    const latCol = this.dataFrame.col(this.latitudeColumnName);
+    const lonCol = this.dataFrame.col(this.longitudeColumnName);
+    const colorByCol = this.dataFrame.col(this.colorByColumnName);
+    const magCol = this.dataFrame.col(this.magnitudeColumnName);
+    if (!latCol || !lonCol || !colorByCol || !magCol)
+      return;
 
-    const colorByCol = this.dataFrame.getCol(this.colorByColumnName);
-    const mag = this.dataFrame.getCol(this.magnitudeColumnName);
+    const lat = latCol.getRawData();
+    const lon = lonCol.getRawData();
 
-    const magRange = [mag.min, mag.max];
+    const magRange = [magCol.min, magCol.max];
     const color = scaleSequential().interpolator(interpolateYlOrRd);
     if (this.magnitudeColumnName === this.colorByColumnName) color.domain(magRange);
     else color.domain([colorByCol.min, colorByCol.max]);
@@ -180,7 +192,7 @@ export class GlobeViewer extends DG.JsViewer {
     if (altRange[1] < 0.1) altRange[0] = 0;
     const size = scaleSqrt(magRange, altRange);
 
-    const magData = mag.getRawData();
+    const magData = magCol.getRawData();
     const colorByColData = colorByCol.getRawData();
     for (const i of this.filter.getSelectedIndexes()) {
       this.points.push({
@@ -197,13 +209,12 @@ export class GlobeViewer extends DG.JsViewer {
     return numColumns.length >= 1;
   }
 
-  _showErrorMessage(msg: string) {this.root.appendChild(ui.divText(msg, 'd4-viewer-error'));}
-
   render() {
     if (!this._testColumns()) {
-      this._showErrorMessage('The Globe viewer requires a minimum of 1 numerical column.');
+      MessageHandler._showMessage(this.root, 'The Globe viewer requires a minimum of 1 numerical column.', ERROR_CLASS);
       return;
     }
+    MessageHandler._removeMessage(this.root, ERROR_CLASS);
 
     this.getCoordinates();
     this.globe!

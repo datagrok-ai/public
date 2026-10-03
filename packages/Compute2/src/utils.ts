@@ -8,6 +8,7 @@ import {
   PipelineInstanceRuntimeData,
   PipelineState,
   PipelineStateDynamic,
+  PipelineStateStatic,
   StepFunCallState,
   ViewAction,
 } from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/config/PipelineInstance';
@@ -140,6 +141,24 @@ export function findNextSubStep(state: PipelineState): NodeWithPath | undefined 
   return _findTreeNode([state], suitableForNavStep);
 }
 
+// A workflow with `compactView` that resolves to one script through a chain of one-child static pipelines
+// (e.g. a root that only refs another provider) is rendered by TreeWizard in compact mode.
+type SinglePipelineChain = PipelineStateStatic<StepFunCallState, PipelineInstanceRuntimeData>[];
+
+export function resolveSingleStep(
+  state: PipelineState,
+): {step: StepFunCallState, chain: SinglePipelineChain} | undefined {
+  const chain: SinglePipelineChain = [];
+  let current = state;
+  while (!isFuncCallState(current)) {
+    if (!isStaticPipelineState(current) || current.isActionStep || current.steps.length !== 1)
+      return undefined;
+    chain.push(current);
+    current = current.steps[0];
+  }
+  return chain[0]?.compactView ? {step: current, chain} : undefined;
+}
+
 export type PipelineWithAdd = PipelineStateDynamic<StepFunCallState, PipelineInstanceRuntimeData>;
 
 export const hasRunnableSteps = (data: PipelineState) =>
@@ -199,6 +218,14 @@ export const hasSubtreeAnyInconsistencies = (
       false,
   );
 };
+
+// export-time viewers are created ad hoc and never mounted; detach releases their dart side
+export function disposeViewers(mapping: {[key: string]: (DG.Viewer | undefined)[]} | undefined) {
+  for (const viewers of Object.values(mapping ?? {})) {
+    for (const viewer of viewers)
+      viewer?.detach();
+  }
+}
 
 export async function getViewers(call: DG.FuncCall, viewersHook?: ViewersHook, metaState?: Record<string, BehaviorSubject<any>>) {
   const mappings = await dfToViewerMapping(call);
@@ -265,7 +292,7 @@ export async function reportTree(
         viewers,
         validation,
         consistency,
-      );
+      ).finally(() => disposeViewers(viewers));
 
       const rawFileName = getExportName(state, isOutputOutdated, description?.title as string, getStartedOrNull(funcCall), runError);
       const fileName = `${String(idx + 1).padStart(3, '0')}_${replaceForWindowsPath(rawFileName)}.xlsx`;
@@ -367,3 +394,26 @@ export function canUseResults(
   }
   return true;
 }
+
+// View pinning changed in js-api 1.27.5 (grok_View_Pin was replaced by the grok_View_Set_IsPinned
+// handler), so probe which interop function the running platform actually provides.
+export function pinView(view?: DG.ViewBase): void {
+  if (!view)
+    return;
+  const api = window as any;
+  const dart = DG.toDart(view);
+  const isPinned = typeof api.grok_View_Get_IsPinned === 'function' ?
+    api.grok_View_Get_IsPinned(dart) : !!(view as any).isPinned;
+  if (isPinned)
+    return;
+  if (typeof api.grok_View_Set_IsPinned === 'function')
+    api.grok_View_Set_IsPinned(dart, true);
+  else if (typeof api.grok_View_Pin === 'function')
+    api.grok_View_Pin(dart);
+  else if (typeof (view as any).pin === 'function')
+    (view as any).pin();
+}
+
+// shared inline-style colors; tailwind arbitrary-value classes stay literal (the JIT needs them static)
+export const STICKY_BAR_BACKGROUND = 'rgba(255, 255, 255, 0.75)';
+export const SELECTED_STEP_BACKGROUND = '#f2f2f5';

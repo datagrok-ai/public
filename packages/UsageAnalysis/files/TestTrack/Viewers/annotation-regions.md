@@ -1,9 +1,11 @@
 ---
 feature: annotation-regions
 target_layer: playwright
+boot_lane: server
 coverage_type: regression
 priority: p2
-realizes: []
+realizes_atlas: []
+realizes: [viewers.scatter-plot, viewers.line-chart, viewers.density-plot, viewers.box-plot, viewers.histogram, viewers.bar-chart, powerpack.dialogs.formula-lines]
 realized_as:
   - annotation-regions-spec.ts
 related_bugs: []
@@ -177,5 +179,5 @@ Verifies the user-visible warning surfaces when PowerPack is not installed (i.e.
 ---
 {
   "order": 29,
-  "datasets": ["System:DemoFiles/demog.csv","System:DemoFiles/SPGI.csv"]
+  "datasets": ["System:DemoFiles/demog.csv","System:DemoFiles/chem/SPGI.csv"]
 }

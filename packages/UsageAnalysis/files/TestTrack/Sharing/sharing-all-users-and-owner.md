@@ -3,7 +3,8 @@ feature: sharing
 target_layer: playwright
 coverage_type: regression
 priority: p2
-realizes: []
+realizes_atlas: [sharing.cp.cp-share-with-all-users, sharing.cp.cp-advanced-editor-matrix]
+realizes: [sharing.share-dialog, sharing.browse-shared-with-me]
 realized_as:
   - sharing-all-users-and-owner-spec.ts
 related_bugs: []

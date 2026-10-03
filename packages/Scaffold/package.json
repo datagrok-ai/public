@@ -1,0 +1,32 @@
+{
+  "name": "@datagrok/scaffold",
+  "friendlyName": "Scaffold",
+  "version": "0.0.1",
+  "description": "A customizable DMTA workflow skeleton with embedded AIDD — built on Datagrok.",
+  "author": {
+    "name": "Andrew Skalkin",
+    "email": "askalkin@datagrok.ai"
+  },
+  "dependencies": {
+    "datagrok-api": "workspace:^",
+    "cash-dom": "catalog:",
+    "dayjs": "catalog:",
+    "@datagrok-libraries/test": "workspace:^"
+  },
+  "scripts": {
+    "build": "grok build",
+    "typecheck": "grok tsc --noEmit -p tsconfig.json",
+    "lint": "eslint --ext .ts,.tsx src"
+  },
+  "canEdit": [
+    "Developers"
+  ],
+  "canView": [
+    "All users"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/datagrok-ai/public.git",
+    "directory": "packages/Scaffold"
+  }
+}

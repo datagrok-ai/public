@@ -1,6 +1,12 @@
 ---
 feature: legend
+realizes_atlas: []
+realizes: [viewers.line-chart]
+realized_as:
+  - line-chart-spec.ts
+  - line-chart-server-spec.ts
 target_layer: playwright
+boot_lane: mixed
 coverage_type: regression
 priority: p1
 pyramid_layer: integration
@@ -25,7 +31,7 @@ Verifies Line chart-specific legend behavior: setting **Split** produces a categ
 
 ## Setup
 
-1. Open SPGI (`System:DemoFiles/SPGI.csv`)
+1. Open SPGI (`System:DemoFiles/chem/SPGI.csv`)
 2. Add a **Line chart**
 
 ## Scenarios
@@ -76,5 +82,5 @@ Verifies Line chart-specific legend behavior: setting **Split** produces a categ
 ---
 {
   "order": 6,
-  "datasets": ["System:DemoFiles/SPGI.csv"]
+  "datasets": ["System:DemoFiles/chem/SPGI.csv"]
 }

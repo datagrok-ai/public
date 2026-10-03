@@ -1,5 +1,6 @@
 /* eslint-disable max-len */
 /* eslint-disable camelcase */
+import * as DG from 'datagrok-api/dg';
 import {RDModule, RDMol, RDReaction, MolList} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {BRANCH_DELIMITER} from '../../rendering/rdkit-reaction-renderer';
 import {EnumeratorConfig} from './config';
@@ -9,13 +10,35 @@ export interface TemplateInput {
   smarts: string;
   blockingSmartsList: string[];
   reactionName: string;
+  /** The row's propagated values joined by KEY_SEPARATOR; routes through rows that differ here stay apart. */
+  propagated?: string;
+}
+
+/** A control character, so it never occurs in SMILES, SMARTS or typed cell text. */
+export const KEY_SEPARATOR = '\u0001';
+
+// Template rows commonly share one reaction SMARTS across different blocking-group variants, so a
+// per-round override needs the full triple, plus the propagated values, to identify a row.
+function templateOverrideKey(t: TemplateInput): string {
+  return `${t.smarts} ${t.blockingSmartsList.join(' ')} ${t.reactionName}${KEY_SEPARATOR}${t.propagated ?? ''}`;
 }
 
 export interface RouteStep {
   reactants: string[];
   product: string;
   templateSmarts: string;
+  /** Position in EnumerateOptions.templates. */
+  templateIndex: number;
   reactionName: string;
+  /** Distinct products this template formed from these reactants, including ones the product
+   * filters rejected, so >1 means the step branched. */
+  nProducts: number;
+  /** Positions in EnumerateOptions.buildingBlocks of the reactants bought as building blocks (not
+   * reagents or intermediates), in reactant order; null for one missing from that list. */
+  buildingBlocks: (number | null)[];
+  /** Positions in EnumerateOptions.reagents of the reactants taken from the reagents library, in
+   * reactant order; null for one missing from that list. */
+  reagents: (number | null)[];
 }
 
 export type Route = RouteStep[];
@@ -24,6 +47,8 @@ export interface ProductRecord {
   smiles: string;
   routes: Route[];
   firstRound: number;
+  /** Also one of the original input building blocks, independent of whether it has routes. */
+  isOriginalBB?: boolean;
 }
 
 export interface EnumerationResult {
@@ -41,18 +66,27 @@ export interface EnumerationProgress {
   combosTotal?: number;
 }
 
+/** Per-round narrowing of the global pools, indexed by round-1. An undefined (or empty, or
+ * non-matching) field falls back to the global list for that round rather than zeroing it. */
+export interface PerRoundOverride {
+  templates?: TemplateInput[];
+  buildingBlocks?: string[];
+  reagents?: string[];
+}
+
 export interface EnumerateOptions {
   rdkit: RDModule;
   config: EnumeratorConfig;
   templates: TemplateInput[];
   buildingBlocks: string[];
   exclusionSmarts: string[];
-  // Optional library of "reagents". When non-empty, switches to reagents mode: every step uses
-  // EXACTLY ONE reactant from the main pool (BBs in round 1, round-(R-1) products in round R > 1)
-  // and fills every remaining slot from this reagents library. Used to grow derivatives of each
-  // BB across rounds (P1 = BB + reagents, P2 = P1 + reagents, …). Overrides depth_first /
-  // breadth_first slot logic when present.
+  /** When non-empty, switches to reagents mode: every step uses EXACTLY ONE reactant from the main
+   * pool (BBs in round 1, round-(R-1) products after) and fills every other slot from here, growing
+   * derivatives of each BB across rounds. Overrides the depth/breadth-first slot logic. */
   reagents?: string[];
+  // The mode itself stays global (driven by `reagents` above); a per-round reagents list only
+  // narrows the pool for that round.
+  perRoundOverrides?: PerRoundOverride[];
   onProgress?: (p: EnumerationProgress) => void;
   isCancelled?: () => boolean;
 }
@@ -110,7 +144,7 @@ function tryGetQmol(rdkit: RDModule, smarts: string): RDMol | null {
   }
 }
 
-function tryGetRxn(rdkit: RDModule, smarts: string): RDReaction | null {
+export function tryGetRxn(rdkit: RDModule, smarts: string): RDReaction | null {
   try {
     const r = rdkit.get_rxn(smarts);
     return r ?? null;
@@ -128,6 +162,9 @@ interface ParsedTemplate {
   // A BB matches a slot only if it matches every fragment.
   reactantQmols: RDMol[][];
   blockingQmols: RDMol[];
+  // Kept raw as well as compiled, so templateOverrideKey() can be recomputed against an override.
+  blockingSmartsList: string[];
+  propagated?: string;
   numReactants: number;
 }
 
@@ -179,8 +216,8 @@ function parseTemplate(rdkit: RDModule, t: TemplateInput, idx: number, warnings:
     if (q) blockingQmols.push(q);
   }
   return {
-    index: idx, smarts: t.smarts, reactionName: t.reactionName,
-    rxn, reactantQmols, blockingQmols, numReactants: slotSmarts.length,
+    index: idx, smarts: t.smarts, reactionName: t.reactionName, blockingSmartsList: t.blockingSmartsList,
+    propagated: t.propagated, rxn, reactantQmols, blockingQmols, numReactants: slotSmarts.length,
   };
 }
 
@@ -274,35 +311,211 @@ function* cartesian<T>(slots: T[][]): Generator<T[]> {
   }
 }
 
-// Format a route as a single multi-step reaction string parseable by the Chem package's
-// reaction renderer (parseMultiStepReaction in rdkit-reaction-renderer.ts).
-//
-// Each step is emitted as its own self-contained `reactants>>product` segment, joined by the
-// renderer's BRANCH_DELIMITER (`--**--`). The renderer splits on the delimiter so each step is
-// recovered exactly as it was, with no fake "prev_product → next_reactants" intermediates at
-// the seams. If a step uses a product from a previous step (linear chain, depth-first), that
-// product simply appears in this step's reactants list — no elision.
-//
-// Example route:   bb1+bb2→p1, bb3+bb4→p2, p2+bb5→p3, p3+p1→p4
-//   formatted:     "bb1.bb2>>p1--**--bb3.bb4>>p2--**--p2.bb5>>p3--**--p3.p1>>p4"
-//   renderer sees: 4 real steps in order, no fake seams.
+/** Formats a route for the Chem reaction renderer's parseMultiStepReaction. Each step is its own
+ * self-contained `reactants>>product` segment joined by BRANCH_DELIMITER, so a product consumed by
+ * a later step simply reappears in that step's reactants — no synthetic seam intermediates.
+ *
+ *   bb1+bb2→p1, bb3+bb4→p2, p2+bb5→p3  =>  "bb1.bb2>>p1--**--bb3.bb4>>p2--**--p2.bb5>>p3" */
 export function formatRoute(route: Route): string {
   if (route.length === 0) return '';
   return route.map((s) => `${s.reactants.join('.')}>>${s.product}`).join(BRANCH_DELIMITER);
 }
 
+/** Template rows sharing one SMARTS draw identical routes, kept apart only when their propagated values
+ * differ. Names alone would not do: three over three steps repeat a route 27 times and fill the cap. */
+function routeKey(route: Route, templates: TemplateInput[]): string {
+  return formatRoute(route) +
+    route.map((s) => KEY_SEPARATOR + (templates[s.templateIndex].propagated ?? '')).join('');
+}
+
+/** One synthesis can be rediscovered several times — breadth-first keeps retrying earlier BB
+ * combos, and a single combo can match a template's slots in more than one way. Comparing route keys
+ * (not object identity) catches both. Returns false once `cap` is reached, so callers can stop
+ * iterating. */
+function addRouteIfNew(rec: ProductRecord, route: Route, cap: number, templates: TemplateInput[]): boolean {
+  if (cap >= 0 && rec.routes.length >= cap) return false;
+  const key = routeKey(route, templates);
+  if (!rec.routes.some((r) => routeKey(r, templates) === key)) rec.routes.push(route);
+  return true;
+}
+
+/** Same "-1 means no cap" convention as the other config limits. */
+function exceedsComponentCap(numReactants: number, cap: number): boolean {
+  return cap >= 0 && numReactants > cap;
+}
+
+export type OutputStep = {template: string} &
+  Pick<RouteStep, 'templateIndex' | 'reactionName' | 'nProducts' | 'buildingBlocks' | 'reagents'>;
+
 export interface OutputRow {
   product: string;
   route: string;
-  template: string;
-  reaction_name: string;
+  steps: OutputStep[];
   round: number;
   n_routes: number;
 }
 
+/** Distinct SMILES of one firing, as RDKit writes them; null when run_reactants threw. Frees every
+ * WASM handle before returning, so a cascade can await between firings. */
+function fireTemplateOn(
+  rdkit: RDModule, config: EnumeratorConfig, t: ParsedTemplate, reactants: string[],
+  warnings: string[],
+): string[] | null {
+  let molList: MolList | null = null;
+  let result: ReturnType<RDReaction['run_reactants']> | null = null;
+  // Fresh mols per firing, never shared with the BB cache: copy() is shallow at the WASM level, so
+  // a copy still aliases the original's memory and molList.delete() reaches into both, corrupting
+  // the heap.
+  const inputMols: RDMol[] = [];
+  try {
+    molList = new rdkit.MolList();
+    for (const smi of reactants) {
+      const fresh = tryGetMol(rdkit, smi);
+      if (!fresh) return [];
+      inputMols.push(fresh);
+      molList.append(fresh);
+    }
+
+    try {
+      // Cap 0 = unlimited, so a reaction firing at several sites returns every product.
+      result = t.rxn.run_reactants(molList, 0);
+    } catch (e) {
+      warnings.push(`run_reactants failed for template ${t.index + 1}: ${e instanceof Error ? e.message : String(e)}`);
+      return null;
+    }
+    if (!result || result.size() === 0) return [];
+
+    const produced: string[] = [];
+    const producedSmilesSet = new Set<string>();
+    // Exactly one next() per set — calling reset() or at_end() beforehand can leave the iterator
+    // corrupt.
+    for (let ri = 0; ri < result.size(); ri++) {
+      const productSet = result.get(ri);
+      try {
+        const productMol = productSet.next();
+        try {
+          if (!productMol || !productMol.is_valid()) continue;
+
+          let productSmiles: string;
+          try {productSmiles = productMol.get_smiles();} catch {continue;}
+          if (config.products_specs.remove_isotope_information && /\[\d+[A-Za-z]/.test(productSmiles)) {
+            const stripped = stripIsotopesFromSmiles(productSmiles);
+            const re = canonicalize(rdkit, stripped);
+            if (!re) continue;
+            productSmiles = re;
+          }
+          if (producedSmilesSet.has(productSmiles))
+            continue;
+          producedSmilesSet.add(productSmiles);
+          produced.push(productSmiles);
+        } finally {
+          try {productMol?.delete();} catch {/* ignore */}
+        }
+      } finally {
+        try {productSet.delete();} catch {/* ignore */}
+      }
+    }
+    return produced;
+  } finally {
+    try {result?.delete();} catch {/* ignore */}
+    try {molList?.delete();} catch {/* ignore */}
+    for (const m of inputMols) try {m.delete();} catch {/* ignore */}
+    inputMols.length = 0;
+  }
+}
+
+/** Max cycles bounds depth only, so the width needs its own limit. A cycle that would pass it is
+ * abandoned whole, so the cascade returns whole cycles, never an arbitrary part of one. */
+const CASCADE_MAX_PRODUCTS = 100;
+
+/** Re-applies `fire` to the products of the first firing `fired` until they stop reacting; null when
+ * cancelled. `outOfCycles`/`outOfRoom`: Max cycles or CASCADE_MAX_PRODUCTS stopped it early. */
+async function runCascade(
+  fire: (reactants: string[]) => string[] | null, blocked: (smiles: string) => boolean,
+  combo: string[], fired: string[], maxCycles: number,
+  yieldIfNeeded: () => Promise<void>, isCancelled?: () => boolean,
+): Promise<{products: Set<string>; outOfCycles: boolean; outOfRoom: boolean} | null> {
+  const terminal = new Set<string>();
+  // Converging branches collapse to one product.
+  const visited = new Set([...combo, ...fired]);
+
+  let frontier = fired;
+  let capped = false;
+  // `fired` was cycle 1, so the template has maxCycles - 1 runs left.
+  for (let cycle = 1; cycle < maxCycles && frontier.length > 0; cycle++) {
+    const next: string[] = [];
+    for (const smi of frontier) {
+      if (isCancelled?.()) return null;
+      await yieldIfNeeded();
+      if (blocked(smi)) {terminal.add(smi); continue;}
+      const grown = fire([smi]);
+      // A self-map is finished; a throw (null) ends only this branch.
+      const successors = grown?.filter((p) => p !== smi) ?? [];
+      if (successors.length === 0) {terminal.add(smi); continue;}
+      for (const p of successors) {
+        if (visited.has(p)) continue;
+        // Unfired molecules are left out: those that react on are intermediates, not results.
+        if (terminal.size + next.length >= CASCADE_MAX_PRODUCTS) {capped = true; break;}
+        visited.add(p);
+        next.push(p);
+      }
+      if (capped) break;
+    }
+    // Molecules finished after the last new one still count; a cycle that queues nothing just ends.
+    if (next.length > 0 && terminal.size + next.length > CASCADE_MAX_PRODUCTS) capped = true;
+    if (capped) for (const s of frontier) terminal.add(s);
+    frontier = capped ? [] : next;
+  }
+
+  let outOfCycles = false;
+  for (const smi of frontier) {
+    if (isCancelled?.()) return null;
+    await yieldIfNeeded();
+    // One cycle must give what the setting off gives, so it keeps every molecule.
+    if (blocked(smi) || (maxCycles === 1 && outOfCycles)) {terminal.add(smi); continue;}
+    const successors = fire([smi])?.filter((p) => p !== smi) ?? [];
+    // As in every earlier cycle, a molecule that only leads to ones already reached is not an end product.
+    if (maxCycles > 1 && successors.length > 0 && successors.every((p) => visited.has(p))) continue;
+    terminal.add(smi);
+    // Leading back to the starting material is not reacting further.
+    if (successors.some((p) => !combo.includes(p))) outOfCycles = true;
+  }
+
+  // A template that only undoes itself (A->B->A) has no end product: keep the first firing.
+  if (terminal.size === 0) for (const p of fired) terminal.add(p);
+  return {products: terminal, outOfCycles, outOfRoom: capped};
+}
+
 export async function enumerate(opts: EnumerateOptions): Promise<{rows: OutputRow[]; warnings: string[]}> {
-  const {rdkit, config, templates, buildingBlocks, exclusionSmarts, reagents, onProgress, isCancelled} = opts;
+  const {rdkit, config, templates, buildingBlocks, exclusionSmarts, reagents,
+    perRoundOverrides, onProgress, isCancelled} = opts;
   const warnings: string[] = [];
+
+  // Shared canonicalize + dedup for the global BB/reagent pools and every per-round override, so an
+  // override list matches the canonical SMILES in the product pools. Cached across calls: a
+  // per-round override typically re-lists most of the global pool, and re-parsing it once per round
+  // is a synchronous RDKit cost paid before the first yield. Warnings are deduped per SMILES for
+  // the same reason.
+  const canonCache = new DG.LruCache<string, string | null>(1000);
+  const warnedInvalid = new Set<string>();
+  const canonOne = (s: string, label: string): string | null => {
+    const c = canonCache.getOrCreate(s, (k) => canonicalize(rdkit, k));
+    if (!c && !warnedInvalid.has(s)) {
+      warnedInvalid.add(s);
+      warnings.push(`Skipped invalid ${label} SMILES: ${s}`);
+    }
+    return c || null;
+  };
+  // Canonical SMILES → position in `list`; among rows of one molecule, the first wins.
+  const positions = (list: string[], label: string): Map<string, number> => {
+    const out = new Map<string, number>();
+    list.forEach((s, i) => {
+      const c = canonOne(s, label);
+      if (c && !out.has(c)) out.set(c, i);
+    });
+    return out;
+  };
+  const canonUnique = (list: string[], label: string): string[] => Array.from(positions(list, label).keys());
 
   const parsedTemplates: ParsedTemplate[] = [];
   for (let i = 0; i < templates.length; i++) {
@@ -314,53 +527,86 @@ export async function enumerate(opts: EnumerateOptions): Promise<{rows: OutputRo
     return {rows: [], warnings};
   }
 
+  // The round loop silently skips over-arity templates; warn once here rather than every round.
+  const componentCap = config.max_num_components;
+  const overArityCount = parsedTemplates.filter((t) => exceedsComponentCap(t.numReactants, componentCap)).length;
+  if (overArityCount > 0) {
+    warnings.push(`${overArityCount} template(s) need more reactants than Max # components ` +
+      `(${config.max_num_components}) allows and will be skipped in every step.`);
+  }
+
+  const {apply_until_fails: applyUntilFails, max_cycles: maxCycles} = config.enumeration;
+  // Warn only when the setting does nothing at all: mostly two-reactant libraries are the norm.
+  if (applyUntilFails && !parsedTemplates.some((t) => t.numReactants === 1)) {
+    warnings.push('"Repeat until it stops" had no effect: it only repeats templates with a single ' +
+      'reactant, and every template here takes more than one.');
+  }
+
   const exclusion = buildExclusionQmols(rdkit, exclusionSmarts);
 
-  const canonBBs: string[] = [];
-  for (const s of buildingBlocks) {
-    const c = canonicalize(rdkit, s);
-    if (c) canonBBs.push(c);
-    else warnings.push(`Skipped invalid BB SMILES: ${s}`);
-  }
-  const uniqueBBs = Array.from(new Set(canonBBs));
+  const bbPosition = positions(buildingBlocks, 'BB');
+  const uniqueBBs = Array.from(bbPosition.keys());
 
   const reagentsMode = !!(reagents && reagents.length > 0);
-  const uniqueReagents: string[] = [];
-  if (reagentsMode) {
-    const canonReagents: string[] = [];
-    for (const s of reagents!) {
-      const c = canonicalize(rdkit, s);
-      if (c) canonReagents.push(c);
-      else warnings.push(`Skipped invalid reagent SMILES: ${s}`);
-    }
-    uniqueReagents.push(...new Set(canonReagents));
-    if (uniqueReagents.length === 0)
-      warnings.push('Reagents mode: no valid reagents after canonicalization; falling back to BB-only mode.');
-  }
+  const reagentPosition = positions(reagents ?? [], 'reagent');
+  const uniqueReagents = Array.from(reagentPosition.keys());
+  if (reagentsMode && uniqueReagents.length === 0)
+    warnings.push('Reagents mode: no valid reagents after canonicalization; falling back to BB-only mode.');
   const useReagents = reagentsMode && uniqueReagents.length > 0;
+
+  const roundAllowedTemplateKeys: (Set<string> | null)[] = [];
+  const roundBBs: (string[] | null)[] = [];
+  const roundReagents: (string[] | null)[] = [];
+  for (let r = 0; r < config.enumeration.num_rounds; r++) {
+    const o = perRoundOverrides?.[r];
+    if (o?.templates && o.templates.length > 0) {
+      const allowed = new Set(o.templates.map(templateOverrideKey));
+      const intersects = parsedTemplates.some((t) => allowed.has(templateOverrideKey(t)));
+      if (intersects)
+        roundAllowedTemplateKeys.push(allowed);
+      else {
+        warnings.push(`Step ${r + 1}: template override matches none of the global reaction templates; ` +
+          `using the global template set instead.`);
+        roundAllowedTemplateKeys.push(null);
+      }
+    } else {
+      if (o?.templates) warnings.push(`Step ${r + 1}: empty template override; using the global template set instead.`);
+      roundAllowedTemplateKeys.push(null);
+    }
+    const bbs = o?.buildingBlocks ? canonUnique(o.buildingBlocks, 'step BB') : null;
+    if (o?.buildingBlocks && (!bbs || bbs.length === 0)) {
+      warnings.push(`Step ${r + 1}: building-block override has no valid SMILES after ` +
+        `canonicalization; using the global building-block pool instead.`);
+    }
+    roundBBs.push(bbs && bbs.length > 0 ? bbs : null);
+    const rgs = o?.reagents ? canonUnique(o.reagents, 'step reagent') : null;
+    if (o?.reagents && (!rgs || rgs.length === 0)) {
+      warnings.push(`Step ${r + 1}: reagent override has no valid SMILES after canonicalization; ` +
+        `using the global reagent pool instead.`);
+    }
+    roundReagents.push(rgs && rgs.length > 0 ? rgs : null);
+  }
 
   const molCache = new MolCache(rdkit);
 
+  // Round 0 ("keep building blocks") mirrors round 1's active BB pool, but only where a round-1
+  // override actually narrows it. In breadth-first the override is a no-op, so seeding round 0 from
+  // it would both misreport the output and leak into round 1 via allPriorPool.
+  const round1OverrideActive = useReagents || config.enumeration.depth_first;
   const productPools: ProductRecord[][] = [];
-  productPools.push(uniqueBBs.map((s) => ({smiles: s, routes: [], firstRound: 0})));
-
-  const productByRoundProducts = new Map<string, ProductRecord>();
-  uniqueBBs.forEach((s) => {
-    productByRoundProducts.set(s, {smiles: s, routes: [], firstRound: 0});
-  });
+  productPools.push((round1OverrideActive ? (roundBBs[0] ?? uniqueBBs) : uniqueBBs)
+    .map((s) => ({smiles: s, routes: [], firstRound: 0})));
 
   const {max_num_components, max_num_combinations_per_template, max_num_routes_per_compound,
-    max_num_routes_per_compound: _maxRoutes} = config;
-  void _maxRoutes;
+    max_num_products_per_step} = config;
 
   const buildBlockingFilter = (mol: RDMol, blocking: RDMol[]): boolean => {
     for (const q of blocking) if (hasMatch(mol, q)) return true;
     return false;
   };
 
-  // Time-based yield: surrender to the event loop (and paint) when we've been computing
-  // continuously for more than YIELD_INTERVAL_MS. requestAnimationFrame lets the browser
-  // render between chunks; setTimeout(0) is a fallback for non-browser hosts.
+  // setTimeout(0), not requestAnimationFrame: RAF is fully suspended in a backgrounded tab, which
+  // would hang the run and Cancel with it.
   const YIELD_INTERVAL_MS = 50;
   let lastYield = performance.now();
   type ProgressCtx = {round: number; ti: number; total: number; combosTotal: number; combosDone: number; productsSoFar: number};
@@ -377,10 +623,7 @@ export async function enumerate(opts: EnumerateOptions): Promise<{rows: OutputRo
         combosDone: progressContext.combosDone, combosTotal: progressContext.combosTotal,
       });
     }
-    await new Promise<void>((resolve) => {
-      if (typeof requestAnimationFrame !== 'undefined') requestAnimationFrame(() => resolve());
-      else setTimeout(resolve, 0);
-    });
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
     lastYield = performance.now();
   };
 
@@ -390,8 +633,18 @@ export async function enumerate(opts: EnumerateOptions): Promise<{rows: OutputRo
 
       const newPool = new Map<string, ProductRecord>();
       const prevRoundProducts = round === 1 ? [] : productPools[round - 1].map((p) => p.smiles);
+      const prevRoundSet = new Set(prevRoundProducts);
       const allPriorPool = new Set<string>();
       for (let r = 0; r < round; r++) for (const p of productPools[r]) allPriorPool.add(p.smiles);
+      // Built once per round: productPools only grows when a round ends. First occurrence wins.
+      const allPrevProducts = new Map<string, ProductRecord>();
+      for (let r = 1; r < round; r++)
+        for (const p of productPools[r]) if (!allPrevProducts.has(p.smiles)) allPrevProducts.set(p.smiles, p);
+
+      const allowedTemplateKeys = roundAllowedTemplateKeys[round - 1];
+      const activeBBs = roundBBs[round - 1] ?? uniqueBBs;
+      const activeBBSet = new Set(activeBBs);
+      const activeReagents = roundReagents[round - 1] ?? uniqueReagents;
 
       // Pool of SMILES that can fill any reactant slot this round.
       // - depth_first round 1: only original BBs (BBs combine with BBs).
@@ -402,13 +655,24 @@ export async function enumerate(opts: EnumerateOptions): Promise<{rows: OutputRo
       //   from the reagents library and the depth-first combo filter is skipped (the slot pools
       //   already enforce "exactly one from main, rest from reagents").
       const eligibleSmiles = useReagents || config.enumeration.depth_first ?
-        (round === 1 ? uniqueBBs : Array.from(new Set([...uniqueBBs, ...prevRoundProducts]))) :
+        (round === 1 ? activeBBs : Array.from(new Set([...activeBBs, ...prevRoundProducts]))) :
         Array.from(allPriorPool);
+      // eligibleSmiles never reads activeBBs in breadth-first, nor activeReagents outside reagents
+      // mode; these two warnings are the only thing surfacing an otherwise silent no-op.
+      if (!useReagents && !config.enumeration.depth_first && roundBBs[round - 1] != null) {
+        warnings.push(`Step ${round}: building-block override has no effect in breadth-first ` +
+          `mode — a step draws from all earlier products regardless of the per-step BB subset.`);
+      }
+      if (!useReagents && roundReagents[round - 1] != null) {
+        warnings.push(`Step ${round}: reagent override has no effect outside reagents mode — a ` +
+          `step only draws from the reagents library when a reagents file is active.`);
+      }
 
       for (let ti = 0; ti < parsedTemplates.length; ti++) {
         if (isCancelled?.()) break;
         const t = parsedTemplates[ti];
-        if (t.numReactants > max_num_components) continue;
+        if (exceedsComponentCap(t.numReactants, max_num_components)) continue;
+        if (allowedTemplateKeys && !allowedTemplateKeys.has(templateOverrideKey(t))) continue;
 
         progressContext = {
           round, ti, total: parsedTemplates.length,
@@ -419,15 +683,13 @@ export async function enumerate(opts: EnumerateOptions): Promise<{rows: OutputRo
           templateIndex: ti, numTemplates: parsedTemplates.length,
           productsSoFar: newPool.size});
 
-        // Build one or more slot configurations to enumerate. Each configuration is a
-        // slots[i] = SMILES candidates for reactant slot i; cartesian(slots) generates combos.
-        //
-        // - Standard mode: a single configuration where every slot draws from eligibleSmiles.
-        // - Reagents mode: one configuration per "main slot" index. For each i in 0..N-1,
-        //   slot i draws from eligibleSmiles (BBs ∪ round-(R-1) products) and every other
-        //   slot draws from the reagents library. Different "main slot" choices can produce
-        //   duplicate combos for symmetric templates; the product-pool dedup handles that.
-        const slotConfigs: string[][][] = [];
+        // slots[i] = SMILES candidates for reactant slot i; cartesian(slots) generates the combos.
+        // Standard mode uses one configuration with every slot drawing from eligibleSmiles.
+        // Reagents mode builds one per "main slot" index: that slot draws from eligibleSmiles and
+        // every other from the reagents library. Symmetric templates can yield duplicate combos
+        // across main-slot choices, which the product-pool dedup absorbs. mainSlot is -1 when every
+        // slot draws from eligibleSmiles.
+        const slotConfigs: {slots: string[][]; mainSlot: number}[] = [];
 
         if (useReagents) {
           for (let mainSlot = 0; mainSlot < t.numReactants; mainSlot++) {
@@ -449,7 +711,7 @@ export async function enumerate(opts: EnumerateOptions): Promise<{rows: OutputRo
             let otherSlotsOk = true;
             for (let i = 0; i < t.numReactants; i++) {
               if (i === mainSlot) continue;
-              for (const smi of uniqueReagents) {
+              for (const smi of activeReagents) {
                 if (isCancelled?.()) break;
                 await yieldIfNeeded();
                 const mol = molCache.get(smi);
@@ -459,7 +721,7 @@ export async function enumerate(opts: EnumerateOptions): Promise<{rows: OutputRo
               }
               if (slots[i].length === 0) {otherSlotsOk = false; break;}
             }
-            if (otherSlotsOk) slotConfigs.push(slots);
+            if (otherSlotsOk) slotConfigs.push({slots, mainSlot});
           }
         } else {
           const slots: string[][] = [];
@@ -473,7 +735,7 @@ export async function enumerate(opts: EnumerateOptions): Promise<{rows: OutputRo
             for (let i = 0; i < t.numReactants; i++)
               if (bbMatchesSlot(mol, t.reactantQmols[i])) slots[i].push(smi);
           }
-          if (!slots.some((s) => s.length === 0)) slotConfigs.push(slots);
+          if (!slots.some((s) => s.length === 0)) slotConfigs.push({slots, mainSlot: -1});
         }
 
         if (slotConfigs.length === 0) continue;
@@ -481,16 +743,34 @@ export async function enumerate(opts: EnumerateOptions): Promise<{rows: OutputRo
         let totalCombos = 0;
         for (const cfg of slotConfigs) {
           let c = 1;
-          for (const s of cfg) c *= s.length;
+          for (const s of cfg.slots) c *= s.length;
           totalCombos += c;
         }
         const comboCap = max_num_combinations_per_template;
+        const productCap = max_num_products_per_step;
+        const cascade = applyUntilFails && t.numReactants === 1;
+        const blockedInCascade = (smiles: string): boolean => {
+          if (t.blockingQmols.length === 0) return false;
+          const mol = tryGetMol(rdkit, smiles);
+          if (!mol) return false;
+          try {return buildBlockingFilter(mol, t.blockingQmols);} finally {
+            try {mol.delete();} catch {/* ignore */}
+          }
+        };
+        // Canonical SMILES, or an explicit [H] would hide molecules already reached; unreadable
+        // products are dropped. Only the cascade does this, so the setting off is unchanged.
+        const canon = (s: string): string | null => canonCache.getOrCreate(s, (k) => canonicalize(rdkit, k));
+        const fireCanonical = (reactants: string[]): string[] | null =>
+          fireTemplateOn(rdkit, config, t, reactants, warnings)?.flatMap((s) => canon(s) ?? []) ?? null;
         let executed = 0;
         let truncated = false;
+        let productCapped = 0;
+        let outOfCycles = 0;
+        let outOfRoom = 0;
         progressContext.combosTotal = totalCombos;
 
         configLoop:
-        for (const slots of slotConfigs) {
+        for (const {slots, mainSlot} of slotConfigs) {
           for (const combo of cartesian(slots)) {
             if (isCancelled?.()) break configLoop;
             if (comboCap >= 0 && executed >= comboCap) {
@@ -502,168 +782,126 @@ export async function enumerate(opts: EnumerateOptions): Promise<{rows: OutputRo
             progressContext.productsSoFar = newPool.size;
             await yieldIfNeeded();
 
-            // In reagents mode the slot pools already enforce "exactly one main + reagents
-            // elsewhere", so skip the depth-first combo filter (it would reject everything
-            // because reagents aren't in the BB or prev-round sets).
+            // Strict depth-first is linear chain extension: exactly one round-(R-1) product
+            // reacted with original BBs, never two complex products merged. Skipped in reagents
+            // mode, where the slot pools already enforce their own shape and this would reject
+            // everything (reagents are in neither the BB nor the prev-round set).
             if (!useReagents && config.enumeration.depth_first && round > 1) {
-            // Strict depth-first = linear chain extension. Each step takes EXACTLY ONE
-            // round-(R-1) product and reacts it with original BBs only — no merging two
-            // complex products in a single step (that would be convergent/breadth-first).
-              const prevSet = new Set(prevRoundProducts);
-              const bbSet = new Set(uniqueBBs);
               let prevCount = 0;
               let bbCount = 0;
               for (const c of combo) {
-                if (prevSet.has(c)) prevCount++;
-                else if (bbSet.has(c)) bbCount++;
+                if (prevRoundSet.has(c)) prevCount++;
+                else if (activeBBSet.has(c)) bbCount++;
               }
               if (prevCount !== 1 || prevCount + bbCount !== combo.length) continue;
             }
 
-            let molList: MolList | null = null;
-            let result: ReturnType<RDReaction['run_reactants']> | null = null;
-            // Always create fresh mols from SMILES for the MolList — never share with the BB cache.
-            // copy() appears to be shallow at the WASM level: a copy still aliases the original's
-            // managed memory, and molList.delete() reaches into both, corrupting the heap and
-            // surfacing as "null function" errors during dispose. Fresh-parse-per-combo matches the
-            // Chem package's reactions.ts pattern.
-            const inputMols: RDMol[] = [];
+            const comboSteps: RouteStep[] = [];
             try {
-              molList = new rdkit.MolList();
-              let allValid = true;
-              for (const smi of combo) {
-                const fresh = tryGetMol(rdkit, smi);
-                if (!fresh) {allValid = false; break;}
-                inputMols.push(fresh);
-                molList.append(fresh);
-              }
-              if (!allValid) continue;
+              const fired = fireTemplateOn(rdkit, config, t, combo, warnings);
+              if (!fired?.length) continue;
+              let stepProducts: Iterable<string> = fired;
 
-              try {
-              // FIX 1: Changed cap from 1 → 0 (unlimited) so reactions that fire at
-              // multiple sites return all products instead of only the first one.
-                result = t.rxn.run_reactants(molList, 0);
-              } catch (e) {
-                warnings.push(`run_reactants failed for template ${t.index + 1}: ${e instanceof Error ? e.message : String(e)}`);
-                continue;
+              if (cascade) {
+                const run = await runCascade(fireCanonical, blockedInCascade, combo.map((s) => canon(s) ?? s),
+                  fired.flatMap((s) => canon(s) ?? []), maxCycles, yieldIfNeeded, isCancelled);
+                if (!run) break configLoop;
+                if (run.outOfCycles) outOfCycles++;
+                if (run.outOfRoom) outOfRoom++;
+                stepProducts = run.products;
               }
-              if (!result || result.size() === 0) continue;
 
-              // Match the example in rdkit-api.ts exactly: result.get(i).next() once, no reset/at_end.
-              // Calling reset() or at_end() before next() can leave the iterator in a corrupt state.
-              // FIX 2: Was result.get(0) — only the first product set was ever processed.
-              // Now loop over ALL result sets so every reaction site's product is collected.
-              const producedSmilesSet = new Set<string>();
-              for (let ri = 0; ri < result.size(); ri++) {
-                const productSet = result.get(ri);
+              // Filters judge only what leaves the step, never a cascade's intermediates. nFormed is
+              // counted before the filters, so a stricter filter never lets a reaction pass the cap.
+              let nFormed = 0;
+              for (const productSmiles of stepProducts) {
+                // Evaluate a fresh mol parsed from the SMILES, never the one run_reactants returned:
+                // get_substruct_match on a post-reaction mol corrupts the WASM heap.
+                const evalMol = tryGetMol(rdkit, productSmiles);
+                if (!evalMol) continue;
+                nFormed++;
                 try {
-                  const productMol = productSet.next();
+                  let stats: MolStats;
                   try {
-                    if (!productMol || !productMol.is_valid()) continue;
-
-                    let productSmiles: string;
-                    try {productSmiles = productMol.get_smiles();} catch {continue;}
-                    if (config.products_specs.remove_isotope_information && /\[\d+[A-Za-z]/.test(productSmiles)) {
-                      const stripped = stripIsotopesFromSmiles(productSmiles);
-                      const re = canonicalize(rdkit, stripped);
-                      if (!re) continue;
-                      productSmiles = re;
-                    }
-                    if (producedSmilesSet.has(productSmiles))
-                      continue;
-                    producedSmilesSet.add(productSmiles);
-
-                    // Always evaluate against a fresh mol parsed from the canonical SMILES — never touch
-                    // productMol directly (it can be in a fragile post-reaction state, and downstream
-                    // ops like get_substruct_match on it appear to corrupt the WASM heap).
-                    const evalMol = tryGetMol(rdkit, productSmiles);
-                    if (!evalMol) continue;
-                    try {
-                      let stats: MolStats;
-                      try {
-                        stats = computeMolStats(evalMol);
-                      } catch (e) {
-                        warnings.push(`computeMolStats failed: ${e instanceof Error ? e.message : String(e)}`);
-                        continue;
-                      }
-                      const fr = applyProductFilters(stats, config.products_specs, exclusion.qmols, evalMol);
-                      if (!fr.pass) continue;
-                    } finally {
-                      try {evalMol.delete();} catch {/* ignore */}
-                    }
-
-                    const step: RouteStep = {
-                      reactants: combo.slice(),
-                      product: productSmiles,
-                      templateSmarts: t.smarts,
-                      reactionName: t.reactionName,
-                    };
-
-                    // Build the base route(s) — the synthesis history that must precede this step.
-                    // For each combo component that's a previously-synthesized product (from ANY
-                    // earlier round, not just round-(r-1)), splice in its known route. BBs and any
-                    // unknown reactant are treated as starting materials with no prior history.
-                    //
-                    // Looking only at round-(r-1) was the original behavior, but it dropped the
-                    // synthesis steps of round-(r-2) (or earlier) products that appear in the combo.
-                    // In breadth-first mode (or whenever a step legitimately consumes products from
-                    // multiple earlier rounds), the resulting route would look like it started from
-                    // pre-formed peptides instead of bare BBs. Now we look across all prior rounds.
-                    let baseRoutes: Route[];
-                    if (round === 1)
-                      baseRoutes = [[]];
-                    else {
-                      const allPrevProducts = new Map<string, ProductRecord>();
-                      for (let r = 1; r < round; r++) {
-                        for (const p of productPools[r]) {
-                          // First occurrence wins (typically the shorter route).
-                          if (!allPrevProducts.has(p.smiles)) allPrevProducts.set(p.smiles, p);
-                        }
-                      }
-                      const prevComponents = combo.filter((c) => allPrevProducts.has(c));
-                      if (prevComponents.length === 0) baseRoutes = [[]];
-                      else {
-                        const prevRouteLists = prevComponents.map((pc) => {
-                          const rec = allPrevProducts.get(pc);
-                          return rec && rec.routes.length > 0 ? rec.routes : [[]];
-                        });
-                        baseRoutes = [];
-                        for (const combo2 of cartesian(prevRouteLists)) {
-                          const merged: Route = [];
-                          for (const r of combo2) for (const s of r) merged.push(s);
-                          baseRoutes.push(merged);
-                        }
-                      }
-                    }
-
-                    let rec = newPool.get(productSmiles);
-                    if (!rec) {
-                      rec = {smiles: productSmiles, routes: [], firstRound: round};
-                      newPool.set(productSmiles, rec);
-                    }
-                    for (const base of baseRoutes) {
-                      if (max_num_routes_per_compound >= 0 && rec.routes.length >= max_num_routes_per_compound) break;
-                      rec.routes.push([...base, step]);
-                    }
-                  } finally {
-                    try {productMol?.delete();} catch {/* ignore */}
+                    stats = computeMolStats(evalMol);
+                  } catch (e) {
+                    warnings.push(`computeMolStats failed: ${e instanceof Error ? e.message : String(e)}`);
+                    continue;
                   }
+                  if (!applyProductFilters(stats, config.products_specs, exclusion.qmols, evalMol).pass) continue;
                 } finally {
-                  try {productSet.delete();} catch {/* ignore */}
+                  try {evalMol.delete();} catch {/* ignore */}
                 }
-              } // end FIX 2: for ri (product sets)
+                comboSteps.push({
+                  reactants: combo.slice(),
+                  product: productSmiles,
+                  templateSmarts: t.smarts,
+                  templateIndex: t.index,
+                  reactionName: t.reactionName,
+                  nProducts: 0,
+                  buildingBlocks: [],
+                  reagents: [],
+                });
+              }
+
+              // The routes below hold these same step objects, so one stamp reaches every route.
+              for (const s of comboSteps) s.nProducts = nFormed;
+              // Over the cap, every product of the combo is removed, not just the excess.
+              if (comboSteps.length > 0 && productCap >= 0 && nFormed > productCap)
+                productCapped++;
+              else if (comboSteps.length > 0) {
+                // Depth-first and reagents mode extend only the previous step's product, so a building
+                // block an older step also makes is bought here; breadth-first can consume any earlier
+                // product. Reagents are bought too, but are not building blocks.
+                const isIntermediate = (c: string, slot: number): boolean =>
+                  useReagents || config.enumeration.depth_first ?
+                    (mainSlot < 0 || slot === mainSlot) && prevRoundSet.has(c) :
+                    allPrevProducts.has(c);
+                // null: a per-step subset can hold a building block or reagent missing from the full list.
+                const stepBBs = combo.flatMap((c, slot) => isIntermediate(c, slot) ||
+                  (mainSlot >= 0 && slot !== mainSlot) ? [] : [bbPosition.get(c) ?? null]);
+                const stepReagents = combo.flatMap((c, slot) =>
+                  mainSlot >= 0 && slot !== mainSlot ? [reagentPosition.get(c) ?? null] : []);
+                for (const s of comboSteps) {
+                  s.buildingBlocks = stepBBs;
+                  s.reagents = stepReagents;
+                }
+                // The history before this step: each combination of its intermediates' known routes.
+                const baseRoutes = Array.from(cartesian(combo.filter(isIntermediate).map((c) => {
+                  const routes = allPrevProducts.get(c)?.routes;
+                  return routes?.length ? routes : [[]];
+                })), (parts) => parts.flat());
+
+                for (const step of comboSteps) {
+                  let rec = newPool.get(step.product);
+                  if (!rec) {
+                    rec = {smiles: step.product, routes: [], firstRound: round};
+                    newPool.set(step.product, rec);
+                  }
+                  for (const base of baseRoutes)
+                    if (!addRouteIfNew(rec, [...base, step], max_num_routes_per_compound, templates)) break;
+                }
+              }
             } catch (e) {
               warnings.push(`Combo execution failed for template ${t.index + 1}: ${e instanceof Error ? e.message : String(e)}`);
-            } finally {
-              try {result?.delete();} catch {/* ignore */}
-              try {molList?.delete();} catch {/* ignore */}
-              for (const m of inputMols) try {m.delete();} catch {/* ignore */}
-              inputMols.length = 0;
             }
           }
         }
         if (truncated)
           warnings.push(`Template ${t.index + 1} (${t.reactionName || ''}): truncated at ${executed}/${totalCombos} combinations (cap=${comboCap}).`);
+        const where = `Step ${round}, template ${t.index + 1} (${t.reactionName || ''})`;
+        if (productCapped > 0)
+          warnings.push(`${where}: dropped ${productCapped} combination(s) over the ${productCap}-product cap.`);
+        if (outOfCycles > 0) {
+          warnings.push(`${where}: some products of ${outOfCycles} combination(s) could still react after ` +
+            `${maxCycles} cycle(s), so they are not fully reacted. Raise Max cycles or add a step to react ` +
+            `them further.`);
+        }
+        if (outOfRoom > 0) {
+          warnings.push(`${where}: ${outOfRoom} combination(s) stopped before the cycle that would take ` +
+            `them past ${CASCADE_MAX_PRODUCTS} products, so some of their products are not fully reacted. ` +
+            `Use a more specific template to stay under the limit.`);
+        }
       }
 
       productPools.push(Array.from(newPool.values()));
@@ -676,37 +914,49 @@ export async function enumerate(opts: EnumerateOptions): Promise<{rows: OutputRo
     molCache.dispose();
   }
 
+  // The route cap is re-applied here: each round capped its own routes, but a product's combined
+  // total across rounds can still exceed it. Round 0 (raw BBs, no routes) merges LAST so a BB that
+  // a reaction also produces keeps the firstRound that actually synthesized it.
   const finalProducts = new Map<string, ProductRecord>();
-  const startRound = config.keep_building_blocks_in_final_output ? 0 : 1;
-  for (let r = startRound; r < productPools.length; r++) {
+  const roundOrder: number[] = [];
+  for (let r = 1; r < productPools.length; r++) roundOrder.push(r);
+  if (config.keep_building_blocks_in_final_output) roundOrder.push(0);
+  for (const r of roundOrder) {
     for (const p of productPools[r]) {
       const ex = finalProducts.get(p.smiles);
-      if (!ex) finalProducts.set(p.smiles, {...p, routes: p.routes.slice()});
-      else for (const route of p.routes) ex.routes.push(route);
+      if (!ex) finalProducts.set(p.smiles, {...p, routes: p.routes.slice(), isOriginalBB: r === 0});
+      else {
+        if (r === 0) ex.isOriginalBB = true;
+        for (const route of p.routes)
+          if (!addRouteIfNew(ex, route, max_num_routes_per_compound, templates)) break;
+      }
     }
   }
 
   const rows: OutputRow[] = [];
   for (const rec of finalProducts.values()) {
-    if (rec.routes.length === 0) {
-      rows.push({product: rec.smiles, route: '', template: '', reaction_name: '',
-        round: rec.firstRound, n_routes: 0});
-    } else {
-      const cap = max_num_routes_per_compound;
-      const limited = cap >= 0 ? rec.routes.slice(0, cap) : rec.routes;
-      for (const route of limited) {
-        const last = route[route.length - 1];
+    if (rec.routes.length === 0)
+      rows.push({product: rec.smiles, route: '', steps: [], round: rec.firstRound, n_routes: 0});
+    else {
+      for (const route of rec.routes) {
         rows.push({
           product: rec.smiles,
           route: formatRoute(route),
-          template: last.templateSmarts,
-          reaction_name: last.reactionName,
+          steps: route.map((s) => ({template: s.templateSmarts, templateIndex: s.templateIndex,
+            reactionName: s.reactionName, nProducts: s.nProducts, buildingBlocks: s.buildingBlocks,
+            reagents: s.reagents})),
           round: rec.firstRound,
           n_routes: rec.routes.length,
         });
       }
+      if (rec.isOriginalBB)
+        rows.push({product: rec.smiles, route: '', steps: [], round: 0, n_routes: 0});
     }
   }
+
+  // A product that's also an original BB emits its round-0 row alongside its synthesis rows, so
+  // group every round-0 row at the end. Stable, leaving all other relative order untouched.
+  rows.sort((a, b) => (a.round === 0 ? 1 : 0) - (b.round === 0 ? 1 : 0));
 
   return {rows, warnings};
 }

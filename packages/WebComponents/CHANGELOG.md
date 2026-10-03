@@ -1,5 +1,21 @@
 # WebComponents changelog
 
+## v.next
+
+- InputForm: Added the `skipLogic` property
+
+## 1.4.6 (2026-09-23)
+
+- Bundles webcomponents 0.3.7: InputForm funcCall swap and cleared-funcCall fixes, ValidationIcon retention, clearing and severity colors
+
+## 1.4.5 (2026-08-14)
+
+- Viewer: Fixed `viewer-data-frame-changed` firing inside the Dart event (grid mutations in handlers crashed)
+
+## 1.4.4 (2026-08-07)
+
+- Viewer: apply dataframe and options set in one tick as a single transition, fixing look/frame crashes (e.g. split column deselect) and removing the property-order dependency
+
 ## 1.4.3 (2026-07-02)
 
 - Fixed validation popover scrolling, scrollbar visibility, and above/below positioning

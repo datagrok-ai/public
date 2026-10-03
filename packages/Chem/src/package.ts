@@ -15,7 +15,7 @@ import {assure} from '@datagrok-libraries/utils/src/test';
 import {OpenChemLibSketcher} from './open-chem/ocl-sketcher';
 import {_importSdf} from './open-chem/sdf-importer';
 import Sketcher = DG.chem.Sketcher;
-import {FuncCallParamsEditor, MessageFuncCallEditor} from './analysis/func-call-params-editor';
+import {FuncCallParamsEditor, MessageFuncCallEditor} from '@datagrok-libraries/utils/src/func-call-params-editor';
 import {runActivityCliffs, getActivityCliffsEmbeddings, ISequenceSpaceResult} from '@datagrok-libraries/ml/src/viewers/activity-cliffs';
 import {ActivityCliffsEditor as ActivityCliffsFunctionEditor}
   from '@datagrok-libraries/ml/src/functionEditors/activity-cliffs-function-editor';
@@ -24,6 +24,8 @@ import {
   SMARTS_MOLECULE_MESSAGE, elementsTable,
   CHEM_SPACE_EMBEDDING_COL,
   CHEM_SPACE_CLUSTER_COL,
+  SubstructureSearchType,
+  FilterOperatorSet,
 } from './constants';
 import {MAX_SMILES_LENGTH} from './utils/chem-constants';
 import {similarityMetric} from '@datagrok-libraries/ml/src/distance-metrics-methods';
@@ -55,7 +57,7 @@ import {checkMoleculeValid, checkMolEqualSmiles, _rdKitModule} from './utils/che
 import {_convertMolNotation, convertNotationForColumn} from './utils/convert-notation-utils';
 import {molToMolblock} from './utils/convert-notation-utils';
 import {getAtomsColumn, checkPackage} from './utils/elemental-analysis-utils';
-import {saveAsSdfDialog} from './utils/sdf-utils';
+import {getSdfString, saveAsSdfDialog} from './utils/sdf-utils';
 import {getSimilaritiesMarix} from './utils/similarity-utils';
 
 //analytical imports
@@ -65,6 +67,8 @@ import {chemSimilaritySearch, ChemSimilarityViewer} from './analysis/chem-simila
 import {chemSpace, runChemSpace} from './analysis/chem-space';
 import {RGroupDecompRes, RGroupParams, rGroupAnalysis, rGroupDecomp} from './analysis/r-group-analysis';
 import {MatchedMolecularPairsViewer} from './analysis/molecular-matched-pairs/mmp-viewer/mmp-viewer';
+import {SarMatrixEditor} from './analysis/sar-matrix/sar-matrix-editor';
+import {dockSarMatrixTabs, SarMatrixViewer} from './analysis/sar-matrix/sar-matrix-viewer';
 
 //file importers
 import {_importTripos} from './file-importers/mol2-importer';
@@ -76,7 +80,7 @@ import {RDKitReactionRenderer} from './rendering/rdkit-reaction-renderer';
 import {structure3dWidget} from './widgets/structure3d';
 import {BitArrayMetrics, BitArrayMetricsNames} from '@datagrok-libraries/ml/src/typed-metrics';
 import {
-  _demoActivityCliffs, _demoActivityCliffsLayout, _demoChemicalSpace, _demoChemOverview, _demoMMPA,
+  _demoActivityCliffs, _demoActivityCliffsLayout, _demoChemicalSpace, _demoChemOverview, _demoMMPA, _demoSarMatrix,
   _demoRgroupAnalysis, _demoRGroups, _demoScaffoldTree, _demoSimilarityDiversitySearch,
 } from './demo/demo';
 import {getStructuralAlertsByRules, RuleSet, STRUCT_ALERTS_RULES_NAMES} from './panels/structural-alerts';
@@ -106,7 +110,7 @@ import {MixtureCellRenderer} from './rendering/mixture-cell-renderer';
 import {createComponentPane, createMixtureWidget, Mixfile} from './utils/mixfile';
 import {biochemicalPropertiesDialog} from './widgets/biochem-properties-widget';
 import {checkCurrentView} from '@datagrok-libraries/utils/src/view-utils';
-import {isDesirabilityProfile, mpo, PropertyDesirability, WEIGHTED_AGGREGATIONS_LIST, WeightedAggregation} from '@datagrok-libraries/statistics/src/mpo/mpo';
+import {getMpoScoreColumnName, isDesirabilityProfile, mpo, PropertyDesirability, WEIGHTED_AGGREGATIONS_LIST, WeightedAggregation} from '@datagrok-libraries/statistics/src/mpo/mpo';
 //@ts-ignore
 import '../css/chem.css';
 import {addDeprotectedColumn, DeprotectEditor} from './analysis/deprotect';
@@ -114,10 +118,10 @@ import {MpoProfilesView} from './mpo/mpo-profiles-view';
 
 import $ from 'cash-dom';
 import {MpoProfileCreateView} from './mpo/mpo-create-profile';
-import {MpoProfileManager} from './mpo/mpo-profile-manager';
+import {mpoProfileStore, parseMpoProfile} from './mpo/mpo-profile-store';
 import {MpoProfileHandler} from './mpo/mpo-profile-handler';
-import {applyDesirabilityTags, collectMpoResultColumns, findSuitableProfiles, MPO_PROFILE_CHANGED_EVENT} from './mpo/utils';
-import {removeWaterAndSalts} from './utils/reactions/reactions';
+import {applyDesirabilityTags, collectMpoResultColumns, computeMpo, findSuitableProfiles, MPO_PROFILE_CHANGED_EVENT} from './mpo/utils';
+import {removeWaterAndSalts, runTransformationReaction} from './utils/reactions/reactions';
 import {transformationReactionsUI, transformationReactionsView, twoComponentReactionsView, twoComponentReactionUI} from './utils/reactions/ui';
 import {scripts} from './package-api';
 
@@ -171,10 +175,25 @@ const PREVIOUS_SKETCHER_NAMES: { [key: string]: string } = {
 let container: DG.DockerContainer;
 
 export const _package: DG.Package = new DG.Package();
+
+const MOLECULE_FILTER_OPERATORS: [SubstructureSearchType, string][] = [
+  [SubstructureSearchType.CONTAINS, 'has substructure'],
+  [SubstructureSearchType.INCLUDED_IN, 'is substructure of'],
+  [SubstructureSearchType.EXACT_MATCH, 'matches exactly'],
+  [SubstructureSearchType.STEREO_AGNOSTIC, 'matches ignoring stereo'],
+  [SubstructureSearchType.IS_SIMILAR, 'is similar to'],
+];
 export let _properties: any;
 
 let _rdRenderer: RDKitCellRenderer;
 export let renderer: GridCellRendererProxy;
+
+/** The one molecule cell renderer the platform uses for every Molecule column, so callers that draw
+ *  molecules onto their own canvases (e.g. the SAR Matrix viewer) reuse its shared mol + raster LRU
+ *  caches instead of standing up a private one. Undefined until `initChemInt` has run. */
+export function getMoleculeRenderer(): RDKitCellRenderer | undefined {
+  return _rdRenderer;
+}
 let _initChemPromise: Promise<void> | null = null;
 
 let mpoTreeBrowserSub: Subscription | null = null;
@@ -182,7 +201,7 @@ let mpoTreeBrowserSub: Subscription | null = null;
 async function initChemInt(): Promise<void> {
   chemCommonRdKit.setRdKitWebRoot(_package.webRoot);
   await chemCommonRdKit.initRdKitModuleLocal();
-  _properties = await _package.getProperties();
+  _properties = _package.settings;
   _rdRenderer = new RDKitCellRenderer(PackageFunctions.getRdKitModule());
   renderer = new GridCellRendererProxy(_rdRenderer, 'Molecule');
   let storedSketcherType = grok.userSettings.getValue(DG.chem.STORAGE_NAME, DG.chem.KEY) ?? '';
@@ -280,6 +299,24 @@ export class PackageFunctions {
   })
   static substructureFilter(): SubstructureFilter {
     return new SubstructureFilter();
+  }
+
+  @grok.decorators.func({
+    description: 'Substructure, superstructure, exact, stereo-agnostic and similarity operators for Molecule columns in the filter builder',
+    meta: {role: 'filterOperators', semType: 'Molecule'},
+    outputs: [{name: 'result', type: 'object'}],
+  })
+  static moleculeFilterOperators(): FilterOperatorSet {
+    const operators: FilterOperatorSet['operators'] = MOLECULE_FILTER_OPERATORS.map(([searchType, label]) => ({
+      id: searchType, label, arity: 1,
+      bitset: async (col, cond) => {
+        const cutoff = searchType === SubstructureSearchType.IS_SIMILAR ? Number(cond.options?.threshold ?? 0.8) : undefined;
+        const result = await chemSearches.chemSubstructureSearchLibrary(col, String(cond.value ?? ''), '',
+          chemSearches.FILTER_TYPES.substructure, false, true, searchType, cutoff);
+        return {bits: result.buffer, length: col.length};
+      },
+    }));
+    return {semType: DG.SEMTYPE.MOLECULE, exclusive: true, operators};
   }
 
   @grok.decorators.func()
@@ -426,7 +463,7 @@ export class PackageFunctions {
   static async findSimilar(
     @grok.decorators.param({options: {caption: 'Molecules'}}) molStringsColumn: DG.Column,
     @grok.decorators.param({options: {semType: 'Molecule', caption: 'Query molecule'}}) molString: string,
-    @grok.decorators.param({type: 'int', options: {caption: 'Max hits', description: 'Maximum number of hits to return'}}) limit: number = Number.MAX_VALUE,
+    @grok.decorators.param({type: 'int', options: {caption: 'Max hits', initialValue: '100', description: 'Maximum number of hits to return'}}) limit: number = Number.MAX_VALUE,
     @grok.decorators.param({type: 'int', options: {caption: 'Min similarity', description: 'Minimum similarity score for a molecule to be returned'}}) cutoff: number = 0.0): Promise<DG.DataFrame> {
     assure.notNull(molStringsColumn, 'molStringsColumn');
     assure.notNull(molString, 'molString');
@@ -446,9 +483,9 @@ export class PackageFunctions {
     description: 'Finds molecules that contain the query substructure.',
   })
   static async searchSubstructure(
-    molStringsColumn: DG.Column,
-    molString: string,
-    @grok.decorators.param({options: {description: 'Molblock used as a fallback query when the SMILES/SMARTS query cannot be parsed'}}) molBlockFailover: string): Promise<DG.Column<any>> {
+    @grok.decorators.param({options: {caption: 'Molecules'}}) molStringsColumn: DG.Column,
+    @grok.decorators.param({options: {semType: 'Molecule', caption: 'Query substructure'}}) molString: string,
+    @grok.decorators.param({options: {description: 'Molblock used as a fallback query when the SMILES/SMARTS query cannot be parsed'}}) molBlockFailover: string = ''): Promise<DG.Column<any>> {
     assure.notNull(molStringsColumn, 'molStringsColumn');
     assure.notNull(molString, 'molString');
     assure.notNull(molBlockFailover, 'molBlockFailover');
@@ -460,6 +497,69 @@ export class PackageFunctions {
       console.error('Chem | In substructureSearch: ' + e.toString());
       throw e;
     }
+  }
+
+  /* The three functions below are table-aware twins of `getSimilarities`,
+   * `getDiversities` and `searchSubstructure`, which take a bare `column`. A
+   * lone column has no table to resolve against on a pipeline canvas — no
+   * column picker, no semantic-type filter, and a result frame that can't be
+   * lined up with the rows it came from. These take (table, column) with the
+   * semantic types declared, and return something a pipeline can carry on with. */
+
+  @grok.decorators.func({
+    name: 'Filter by Substructure',
+    description: 'Returns the rows whose molecules contain the query substructure.',
+    outputs: [{name: 'result', type: 'dataframe'}],
+    meta: {role: 'transform'},
+  })
+  static async filterBySubstructure(
+    @grok.decorators.param({options: {caption: 'Table', nullable: false}}) table: DG.DataFrame,
+    @grok.decorators.param({type: 'column', options: {semType: 'Molecule', caption: 'Molecules', nullable: false}}) molecules: DG.Column,
+    @grok.decorators.param({options: {semType: 'Molecule', caption: 'Substructure', nullable: false}}) substructure: string): Promise<DG.DataFrame> {
+    const hits = await chemSearches.chemSubstructureSearchLibrary(molecules, substructure, '');
+    const mask = DG.BitSet.fromBytes(hits.buffer.buffer as ArrayBuffer, molecules.length);
+    return table.clone(mask);
+  }
+
+  @grok.decorators.func({
+    name: 'Similarity To',
+    description: 'Adds a column of Tanimoto similarity scores between each molecule and a query molecule.',
+    outputs: [{name: 'result', type: 'column'}],
+    meta: {role: 'transform'},
+  })
+  static async similarityTo(
+    @grok.decorators.param({options: {caption: 'Table', nullable: false}}) table: DG.DataFrame,
+    @grok.decorators.param({type: 'column', options: {semType: 'Molecule', caption: 'Molecules', nullable: false}}) molecules: DG.Column,
+    @grok.decorators.param({options: {semType: 'Molecule', caption: 'Query molecule', nullable: false}}) query: string): Promise<DG.Column> {
+    const scores = await chemSearches.chemGetSimilarities(molecules, query);
+    if (!scores)
+      throw new Error('Similarity To: could not compute similarities for the given query');
+    scores.name = table.columns.getUnusedName(`Similarity to query (${molecules.name})`);
+    table.columns.add(scores);
+    return scores;
+    // Note: the fingerprint cache may add a column of its own to `table` — the
+    // contract here is only that the score column ends up in it under the name
+    // the returned column reports.
+  }
+
+  @grok.decorators.func({
+    name: 'Diverse Subset',
+    description: 'Returns the rows holding a diverse representative subset of the molecules.',
+    outputs: [{name: 'result', type: 'dataframe'}],
+    meta: {role: 'transform'},
+  })
+  static async diverseSubset(
+    @grok.decorators.param({options: {caption: 'Table', nullable: false}}) table: DG.DataFrame,
+    @grok.decorators.param({type: 'column', options: {semType: 'Molecule', caption: 'Molecules', nullable: false}}) molecules: DG.Column,
+    @grok.decorators.param({type: 'int', options: {caption: 'Max molecules', nullable: false, initialValue: '10', description: 'How many diverse molecules to return'}}) limit: number = 10): Promise<DG.DataFrame> {
+    // `callChemDiversitySearch` returns ROW INDICES, which is what lets the
+    // result keep every other column of the table (`getDiversities` returns a
+    // detached one-column frame instead).
+    const indexes = await PackageFunctions.callChemDiversitySearch(
+      molecules, BitArrayMetricsNames.Tanimoto, Fingerprint.Morgan, limit);
+    const mask = DG.BitSet.create(table.rowCount);
+    for (const i of indexes) mask.set(i, true, false);
+    return table.clone(mask);
   }
 
   @grok.decorators.fileExporter({
@@ -559,9 +659,9 @@ export class PackageFunctions {
 
 
   @grok.decorators.func({
-    'top-menu': 'Chem | Calculate | Descriptors...',
+    'top-menu': 'Chem | Calculate | Descriptors (RDKit)...',
     'name': 'Chemical Descriptors',
-    'description': 'Calculates molecular descriptors for the molecules column',
+    'description': 'Calculates molecular descriptors for the molecules column using RDKit',
     'editor': 'Chem:DescriptorsEditor',
   })
   static async descriptorsDocker(
@@ -684,7 +784,9 @@ export class PackageFunctions {
       grok.shell.warning(`Too many rows, maximum for substructure search is ${MAX_SUBSTRUCTURE_SEARCH_ROW_COUNT}`);
       return;
     }
-    const molColumns = grok.shell.tv.dataFrame.columns.bySemTypeAll(DG.SEMTYPE.MOLECULE);
+    // a search leaves a hidden (~) canonical SMILES column that is detected as molecules too
+    const isMolecules = (col: DG.Column) => col.semType === DG.SEMTYPE.MOLECULE && !col.name.startsWith('~');
+    const molColumns = grok.shell.tv.dataFrame.columns.toList().filter(isMolecules);
     if (!molColumns.length) {
       grok.shell.warning(`Data doesn't contain molecule columns`);
       return;
@@ -692,7 +794,7 @@ export class PackageFunctions {
       call.func.prepare({molecules: molColumns[0]}).call(true);
     else {
       const colInput = ui.input.column('Molecules', {table: grok.shell.tv.dataFrame, value: molColumns[0],
-        filter: (col: DG.Column) => col.semType === DG.SEMTYPE.MOLECULE});
+        filter: isMolecules});
       ui.dialog({title: 'Substructure search'})
         .add(colInput)
         .onOK(async () => {
@@ -767,7 +869,7 @@ export class PackageFunctions {
   static async clusterMCSTopMenu(
     table: DG.DataFrame,
     @grok.decorators.param({type: 'column', options: {semType: 'Molecule', caption: 'Molecules', description: 'Molecules to find common substructures in'}}) molCol: DG.Column,
-    @grok.decorators.param({type: 'column', options: {type: 'categorical', caption: 'Cluster', description: 'Column assigning each molecule to a cluster'}}) clusterCol: DG.Column): Promise<void> {
+    @grok.decorators.param({type: 'column', options: {type: 'categorical', caption: 'Cluster', nullable: false, description: 'Column assigning each molecule to a cluster'}}) clusterCol: DG.Column): Promise<void> {
     const c = await PackageFunctions.performClusterMCS(molCol, clusterCol);
     c.name = table.columns.getUnusedName(c.name);
     table.columns.add(c);
@@ -951,6 +1053,56 @@ export class PackageFunctions {
     if (clusterColName)
       table.col(clusterColName)?.setTag(CHEM_SPACE_CLUSTER_COL, 'true');
     return res;
+  }
+
+  /** The pipeline-friendly Chemical Space: `chemSpaceTopMenu` / `chemSpaceTransform`
+   *  return a `viewer` and take `object options`, so a pipeline can neither wire
+   *  their inputs nor consume their result. This one takes typed, enumerated
+   *  parameters, never plots, and hands back the columns it added. */
+  @grok.decorators.func({
+    name: 'Chemical Space',
+    description: 'Reduces molecules to a 2D embedding (UMAP or t-SNE) and adds the coordinate — and, optionally, cluster and cluster-MCS — columns to the table.',
+    outputs: [
+      {name: 'x', type: 'column', options: {caption: 'X'}},
+      {name: 'y', type: 'column', options: {caption: 'Y'}},
+      {name: 'clusters', type: 'column', options: {caption: 'Cluster'}},
+      {name: 'clusterMcs', type: 'column', options: {caption: 'Cluster MCS', semType: 'Molecule'}},
+    ],
+    meta: {role: 'transform'},
+  })
+  static async chemSpaceColumns(
+    @grok.decorators.param({options: {caption: 'Table', nullable: false}}) table: DG.DataFrame,
+    @grok.decorators.param({type: 'column', options: {semType: 'Molecule', caption: 'Molecules', nullable: false}}) molecules: DG.Column,
+    @grok.decorators.param({type: 'string', options: {caption: 'Method', nullable: false, initialValue: 'UMAP', choices: ['UMAP', 't-SNE']}}) methodName: DimReductionMethods = 'UMAP' as DimReductionMethods,
+    @grok.decorators.param({type: 'string', options: {caption: 'Metric', nullable: false, initialValue: 'Tanimoto', choices: ['Tanimoto', 'Asymmetric', 'Cosine', 'Sokal']}}) similarityMetric: BitArrayMetrics = BitArrayMetricsNames.Tanimoto,
+    @grok.decorators.param({options: {caption: 'Cluster', description: 'Also assign each molecule to a cluster'}}) clusterEmbeddings: boolean = false,
+    @grok.decorators.param({options: {caption: 'Cluster MCS', description: 'Add the most common substructure of each cluster — requires Cluster'}}) clusterMCS: boolean = false,
+  // The return type stays unannotated on purpose: the four outputs are declared
+  // above, and a literal return type crashes the installed func generator.
+  ) {
+    const xName = table.columns.getUnusedName(`${methodName}_X`);
+    const yName = table.columns.getUnusedName(`${methodName}_Y`);
+    const clusterColName = clusterEmbeddings ? table.columns.getUnusedName('Cluster (chemical space)') : undefined;
+
+    await runChemSpace(table, molecules, methodName, similarityMetric, false, {useWebGPU: true}, undefined,
+      clusterEmbeddings, undefined, [xName, yName], clusterColName);
+
+    const x = table.col(xName);
+    const y = table.col(yName);
+    for (const c of [x, y])
+      c?.setTag(CHEM_SPACE_EMBEDDING_COL, 'true');
+    const clusters = clusterColName ? table.col(clusterColName) : null;
+    clusters?.setTag(CHEM_SPACE_CLUSTER_COL, 'true');
+
+    let clusterMcs: DG.Column | null = null;
+    if (clusterMCS && clusters) {
+      clusterMcs = await PackageFunctions.performClusterMCS(molecules, clusters);
+      clusterMcs.name = table.columns.getUnusedName(clusterMcs.name);
+      table.columns.add(clusterMcs);
+    } else if (clusterMCS)
+      grok.shell.warning('Chemical Space: "Cluster MCS" needs "Cluster" turned on — skipped.');
+
+    return {x, y, clusters, clusterMcs};
   }
 
   @grok.decorators.func({
@@ -1287,10 +1439,10 @@ export class PackageFunctions {
     'name': 'To InchI',
     'meta': {'role': 'transform'},
   })
-  static addInchisTopMenu(
+  static async addInchisTopMenu(
     table: DG.DataFrame,
-    @grok.decorators.param({name: 'molecules', options: {semType: 'Molecule'}}) col: DG.Column): void {
-    const inchiCol = getInchisImpl(col);
+    @grok.decorators.param({name: 'molecules', options: {semType: 'Molecule'}}) col: DG.Column): Promise<void> {
+    const inchiCol = await getInchisImpl(col);
     inchiCol.name = table.columns.getUnusedName(inchiCol.name);
     table.columns.add(inchiCol);
   }
@@ -1300,8 +1452,8 @@ export class PackageFunctions {
     description: 'Computes the InChI identifier for each molecule.',
     meta: {vectorFunc: 'true'},
   })
-  static getInchis(
-    @grok.decorators.param({type: 'column<string>', options: {semType: 'Molecule'}}) molecules: DG.Column): DG.Column {
+  static async getInchis(
+    @grok.decorators.param({type: 'column<string>', options: {semType: 'Molecule'}}) molecules: DG.Column): Promise<DG.Column> {
     return getInchisImpl(molecules);
   }
 
@@ -1310,10 +1462,10 @@ export class PackageFunctions {
     'name': 'To InchI Keys',
     'meta': {'role': 'transform'},
   })
-  static addInchisKeysTopMenu(
+  static async addInchisKeysTopMenu(
     @grok.decorators.param({options: {description: 'Input data table'}}) table: DG.DataFrame,
-    @grok.decorators.param({name: 'molecules', options: {semType: 'Molecule'}}) col: DG.Column): void {
-    const inchiKeyCol = getInchiKeysImpl(col);
+    @grok.decorators.param({name: 'molecules', options: {semType: 'Molecule'}}) col: DG.Column): Promise<void> {
+    const inchiKeyCol = await getInchiKeysImpl(col);
     inchiKeyCol.name = table.columns.getUnusedName(inchiKeyCol.name);
     table.columns.add(inchiKeyCol);
   }
@@ -1323,8 +1475,8 @@ export class PackageFunctions {
     description: 'Computes the hashed InChI key for each molecule.',
     meta: {vectorFunc: 'true'},
   })
-  static getInchiKeys(
-    @grok.decorators.param({type: 'column<string>', options: {semType: 'Molecule'}}) molecules: DG.Column): DG.Column {
+  static async getInchiKeys(
+    @grok.decorators.param({type: 'column<string>', options: {semType: 'Molecule'}}) molecules: DG.Column): Promise<DG.Column> {
     return getInchiKeysImpl(molecules);
   }
 
@@ -1776,6 +1928,32 @@ export class PackageFunctions {
   }
 
   @grok.decorators.func({
+    'top-menu': 'Chem | Transform | Flatten Molecules...',
+    'name': 'Flatten Molecules',
+    'description': 'Removes stereochemistry from molecules and adds a column with flat SMILES.',
+    'meta': {'role': 'transform'},
+  })
+  static async flattenMolecules(
+    data: DG.DataFrame,
+    @grok.decorators.param({type: 'column', options: {semType: 'Molecule'}}) molecules: DG.Column<string>,
+    @grok.decorators.param({options: {initialValue: 'false'}}) overwrite: boolean = false,
+    @grok.decorators.param({options: {initialValue: 'true'}}) join: boolean = true): Promise<DG.Column<string> | void> {
+    const res = await (await chemCommonRdKit.getRdKitService()).flattenMolecules(molecules.toList());
+    if (overwrite) {
+      molecules.init((i) => res[i]);
+      molecules.meta.units = DG.UNITS.Molecule.SMILES;
+    } else {
+      const colName = data.columns.getUnusedName(`${molecules.name}_flat`);
+      const col = DG.Column.fromStrings(colName, res);
+      col.meta.units = DG.UNITS.Molecule.SMILES;
+      col.semType = DG.SEMTYPE.MOLECULE;
+      if (!join)
+        return col;
+      data.columns.add(col);
+    }
+  }
+
+  @grok.decorators.func({
     name: 'Convert Notation...',
     meta: {action: 'Convert Notation...'},
   })
@@ -2031,7 +2209,7 @@ export class PackageFunctions {
   })
   static copyAsAction(
     @grok.decorators.param({options: {semType: 'Molecule'}}) value: DG.SemanticValue) {
-    const formats = ['Smiles', 'MolfileV2000', 'MolfileV3000', 'Smarts'];
+    const formats = ['Smiles', 'CXSmiles', 'MolfileV2000', 'MolfileV3000', 'Smarts'];
     const menu = DG.Menu.popup();
 
     formats.forEach((format) => {
@@ -2054,6 +2232,19 @@ export class PackageFunctions {
     @grok.decorators.param({options: {semType: 'Molecule'}}) value: DG.SemanticValue): void {
     const smiles = !DG.chem.isMolBlock(value.value) && !_isSmarts(value.value) ? value.value :
       _convertMolNotation(value.value, DG.chem.Notation.Unknown, DG.chem.Notation.Smiles, PackageFunctions.getRdKitModule());
+    navigator.clipboard.writeText(smiles);
+    grok.shell.info('Smiles copied to clipboard');
+  }
+
+  @grok.decorators.func({
+    name: 'Copy as CXSMILES',
+    description: 'Copies structure as smiles',
+    meta: {'action': 'Copy as CXSMILES', 'exclude-actions-panel': 'true'},
+  })
+  static copyAsCXSmiles(
+    @grok.decorators.param({options: {semType: 'Molecule'}}) value: DG.SemanticValue): void {
+    const smiles =
+      _convertMolNotation(value.value, DG.chem.Notation.Unknown, DG.chem.Notation.CxSmiles, PackageFunctions.getRdKitModule());
     navigator.clipboard.writeText(smiles);
     grok.shell.info('Smiles copied to clipboard');
   }
@@ -2178,13 +2369,13 @@ export class PackageFunctions {
     outputs: [{name: 'result', type: 'dataframe'}],
   })
   static async callChemSimilaritySearch(
-    df: DG.DataFrame,
-    col: DG.Column,
-    molecule: string,
-    @grok.decorators.param({type: 'string'}) metricName: BitArrayMetrics,
-    fingerprint: string,
-    @grok.decorators.param({type: 'int'}) limit: number,
-    minScore: number): Promise<DG.DataFrame> {
+    @grok.decorators.param({options: {caption: 'Table'}}) df: DG.DataFrame,
+    @grok.decorators.param({options: {semType: 'Molecule', caption: 'Molecules'}}) col: DG.Column,
+    @grok.decorators.param({options: {semType: 'Molecule', caption: 'Query molecule'}}) molecule: string,
+    @grok.decorators.param({type: 'string', options: {caption: 'Metric', initialValue: 'Tanimoto', choices: ['Tanimoto', 'Asymmetric', 'Cosine', 'Sokal']}}) metricName: BitArrayMetrics = 'Tanimoto' as BitArrayMetrics,
+    @grok.decorators.param({options: {caption: 'Fingerprint', initialValue: 'Morgan', choices: ['Morgan', 'RDKit', 'Pattern', 'AtomPair', 'MACCS', 'TopologicalTorsion']}}) fingerprint: string = 'Morgan',
+    @grok.decorators.param({type: 'int', options: {caption: 'Max hits', initialValue: '100', description: 'Maximum number of hits to return'}}) limit: number = 100,
+    @grok.decorators.param({options: {caption: 'Min similarity', initialValue: '0', description: 'Minimum similarity score, 0 to 1', min: '0', max: '1'}}) minScore: number = 0.0): Promise<DG.DataFrame> {
     const res = await chemSimilaritySearch(col, molecule, metricName, limit, minScore,
       fingerprint as Fingerprint);
     return res ?? DG.DataFrame.create();
@@ -2205,9 +2396,8 @@ export class PackageFunctions {
   }
 
   @grok.decorators.func({
-    'top-menu': 'Chem | Calculate | Chemical Properties...',
-    'name': 'Chemical Properties',
-    'description': 'Calculates chemical properties and adds them as columns to the input table. properties include Molecular Weight (MW), Hydrogen Bond Acceptors (HBA), Hydrogen Bond Donors (HBD), LogP (Partition), LogS (Solubility), Polar Surface Area (PSA), Rotatable Bonds, Stereo Centers, Molecule Charge.',
+    'name': 'Chemical Properties (OCL)',
+    'description': 'Calculates chemical properties using OpenChemLib and adds them as columns to the input table. properties include Molecular Weight (MW), Hydrogen Bond Acceptors (HBA), Hydrogen Bond Donors (HBD), LogP (Partition), LogS (Solubility), Polar Surface Area (PSA), Rotatable Bonds, Stereo Centers, Molecule Charge.',
     'meta': {'function_family': 'biochem-calculator', 'method_info.author': 'Open Chem Lib Team', 'method_info.year': '2024', 'method_info.github': 'https://github.com/actelion/openchemlib', 'role': 'hitTriageFunction,transform'},
   })
   static async addChemPropertiesColumns(
@@ -2389,6 +2579,139 @@ export class PackageFunctions {
   }
 
   @grok.decorators.func({
+    name: 'SAR Matrix Viewer',
+    description: 'SAR Matrix viewer',
+    outputs: [{name: 'result', type: 'viewer'}],
+    meta: {showInGallery: 'false', role: 'viewer'},
+  })
+  static sarMatrixViewer(): SarMatrixViewer {
+    return new SarMatrixViewer();
+  }
+
+  /** Column names offered for SAR Matrix's optional series grouping, led by a blank so "no grouping of
+   *  my own" is the value the dialog opens on. Read from the current table, which is the one the
+   *  dialog's Table input also defaults to; `sarMatrixAnalysis` re-resolves the name against whatever
+   *  table is actually chosen and reports it if the two disagree. */
+  @grok.decorators.func({
+    description: 'Column names available for SAR Matrix series grouping',
+    outputs: [{name: 'result', type: 'list<string>'}],
+  })
+  static sarSeriesColumnChoices(): string[] {
+    return ['', ...(grok.shell.t?.columns.names() ?? [])];
+  }
+
+  @grok.decorators.editor({
+    name: 'SarMatrixEditor',
+    outputs: [{name: 'result', type: 'widget'}],
+  })
+  static sarMatrixEditor(call: DG.FuncCall): DG.Widget {
+    if (!call.inputs['table'] && !grok.shell.tv?.dataFrame)
+      return new MessageFuncCallEditor('SAR Matrix requires an open table');
+    return new SarMatrixEditor(call);
+  }
+
+  @grok.decorators.func({
+    'name': 'SAR Matrix',
+    'description': 'Groups related compound series into potency-colored matrices and predicts virtual analogs.',
+    'top-menu': 'Chem | Analyze | SAR Matrix...',
+    'editor': 'Chem:SarMatrixEditor',
+  })
+  static async sarMatrixAnalysis(
+    table: DG.DataFrame,
+    @grok.decorators.param({options: {semType: 'Molecule'}}) molecules: DG.Column,
+    @grok.decorators.param({type: 'column', options: {type: 'numerical'}}) activity: DG.Column,
+    @grok.decorators.param({
+      type: 'string',
+      // Same defaults the viewer's own properties carry, so adding it from the gallery and running it
+      // from this dialog read the assay the same way. They disagreed before, and the pair the dialog
+      // opened with — raw values called higher-is-better — inverts potency on a raw IC50 column.
+      options: {choices: ['none', 'lg', '-lg'], initialValue: '-lg', description: 'Activity scaling before assembly'},
+    }) scaling: string = '-lg',
+    @grok.decorators.param({
+      type: 'string',
+      options: {choices: ['Auto (from scaling)', 'Higher is better', 'Lower is better'],
+        initialValue: 'Auto (from scaling)',
+        description: 'Which end of the activity is more potent (set explicitly for pre-computed pIC50/pKi)'},
+    }) activityDirection: string = 'Auto (from scaling)',
+    @grok.decorators.param({
+      type: 'double',
+      options: {initialValue: '0.4', description: 'Maximum fragment size relative to core'},
+    }) fragmentCutoff: number = 0.4,
+    // The description has to be a single string literal with no ';' in it: the metadata generator
+    // evaluates literals only, so a '+'-joined one arrives empty, and the annotation it emits is
+    // itself ';'-separated, so a semicolon inside the text would read as the start of a new option.
+    @grok.decorators.param({
+      type: 'int',
+      options: {initialValue: '3', caption: 'Series levels', min: '1', max: '5',
+        description: 'Nested series tiers (L1/L2/L3): 1 is a flat list, each level folds matrices one cut broader'},
+    }) fragmentationLevels: number = 3,
+    @grok.decorators.param({options: {initialValue: 'true'}}) predictVirtual: boolean = true,
+    @grok.decorators.param({
+      options: {initialValue: 'false', caption: 'Group leftovers by MCS',
+        description: 'Off leaves out the compounds no shared core could group. On searches those for a common core and adds the matrices it finds, keeping every matrix the core grouping already produced. Slower on large sets'},
+    }) useMcsAnchors: boolean = false,
+    // Last, and picked by name rather than as a column: a column-typed input cannot start empty here,
+    // because the column selector always resolves to the first matching column — which would silently
+    // group every compound by its own structure for anyone who left the field alone.
+    @grok.decorators.param({
+      type: 'string',
+      options: {nullable: true, initialValue: '', caption: 'Series column (Optional)',
+        choices: 'Chem:sarSeriesColumnChoices()',
+        description: 'Optional. Your own grouping: compounds sharing a value become one matrix named with that value. Leave empty to group by structure'},
+    }) seriesColumn: string = '',
+    @grok.decorators.param({
+      type: 'column',
+      options: {nullable: true, caption: 'Core',
+        description: 'Optional. Column with the core of an existing R-group decomposition, used instead of fragmenting the molecules'},
+    }) coreColumn: DG.Column | null = null,
+    @grok.decorators.param({
+      type: 'column_list',
+      options: {nullable: true, caption: 'R-groups',
+        description: 'Columns with the substituent at each attachment point of the core'},
+    }) rGroupColumns: DG.Column[] = [],
+    @grok.decorators.param({
+      type: 'string',
+      options: {nullable: true, caption: 'Matrix columns',
+        description: 'The R-group whose substituents become the matrix columns. The core and the other R-groups make up the rows'},
+    }) matrixColumns: string = '',
+  ): Promise<void> {
+    // A DateTime column reports isNumerical and so passes the 'numerical' input filter (dates are
+    // numeric internally, which is what lets them serve as a plot axis). Potency arithmetic on a
+    // timestamp would produce silent nonsense, so reject it here — this also covers programmatic
+    // callers, which never see the dialog at all.
+    if (!activity.isNumerical || activity.type === DG.COLUMN_TYPE.DATE_TIME) {
+      grok.shell.error(`SAR Matrix: "${activity.name}" is a ${activity.type} column. ` +
+        'Pick a numeric activity column (int, float, bigint or qnum).');
+      return;
+    }
+    // Omitted by a programmatic caller arrives as null, which is the same as "group by structure".
+    const seriesName = seriesColumn ?? '';
+    // The choices came from the current table; if a different one was picked the name may not exist
+    // there, and silently ignoring it would group by structure under a heading that says otherwise.
+    if (seriesName !== '' && !table.col(seriesName)) {
+      grok.shell.error(`SAR Matrix: "${seriesName}" is not a column of "${table.name}". ` +
+        'Pick a series column from that table, or leave it empty to group by structure.');
+      return;
+    }
+    const rgroups = rGroupColumns ?? [];
+    const axis = matrixColumns ?? '';
+    const named = coreColumn !== null || rgroups.length > 0;
+    if (named && (coreColumn === null || coreColumn.name === axis || !rgroups.some((c) => c.name === axis))) {
+      grok.shell.error('SAR Matrix: pick the core, the R-groups, and which R-group becomes the matrix columns.');
+      return;
+    }
+    checkCurrentView(table);
+    const view = grok.shell.tv as DG.TableView;
+    const viewer = view.addViewer('SAR Matrix Viewer', {moleculesColumnName: molecules.name,
+      activityColumnName: activity.name,
+      seriesColumnName: seriesName,
+      coreColumnName: named ? coreColumn!.name : '', axisColumnName: named ? axis : '',
+      rGroupColumnNames: named ? rgroups.map((c) => c.name) : [],
+      scaling, activityDirection, fragmentCutoff, fragmentationLevels, predictVirtual, useMcsAnchors});
+    dockSarMatrixTabs(view, viewer);
+  }
+
+  @grok.decorators.func({
     name: 'Scaffold Tree Filter',
     description: 'Scaffold Tree filter',
     outputs: [{name: 'result', type: 'filter'}],
@@ -2461,6 +2784,15 @@ export class PackageFunctions {
   }
 
   @grok.decorators.func({
+    name: 'Demo SAR Matrix',
+    description: 'Group analog series into potency matrices and predict the analogs worth making next',
+    meta: {demoPath: 'Cheminformatics | SAR Matrix'},
+  })
+  static async demoSarMatrix(): Promise<void> {
+    await _demoSarMatrix();
+  }
+
+  @grok.decorators.func({
     name: 'Demo R Group Analysis',
     description: 'R Group Analysis including R-group decomposition and  visual analysis of the obtained R-groups',
     meta: {demoPath: 'Cheminformatics | R-Group Analysis', demoSkip: 'GROK-14320', isDemoDashboard: 'true'},
@@ -2510,6 +2842,7 @@ export class PackageFunctions {
     const namesList = names.toList();
     const res = await grok.functions.call('Chembl:namesToSmiles', {names: namesList});
     const col = res.col('canonical_smiles');
+    col.name = data.columns.getUnusedName(col.name);
     col.meta.units = DG.UNITS.Molecule.SMILES;
     col.semType = DG.SEMTYPE.MOLECULE;
     data.columns.add(col);
@@ -2810,8 +3143,8 @@ export class PackageFunctions {
   static mpoCalculate(
     df: DG.DataFrame,
     @grok.decorators.param({type: 'column_list'}) columns: DG.ColumnList,
-    @grok.decorators.param({options: {description: 'Name of the MPO profile defining per-property desirability functions and weights'}}) profileName: string,
-    @grok.decorators.param({type: 'string'}) aggregation: WeightedAggregation,
+    @grok.decorators.param({options: {caption: 'Score column', description: 'Name of the resulting score column, e.g. "MPO <profile name>". The desirability curves come from the desirabilityTemplate tag on each scored column, not from this name'}}) profileName: string,
+    @grok.decorators.param({type: 'string', options: {initialValue: 'Average', choices: ['Average', 'Sum', 'Product', 'Geomean', 'Min', 'Max']}}) aggregation: WeightedAggregation = 'Average',
     createDesirabilityColumns: boolean = false,
   ): DG.DataFrame | null {
     if (columns.length === 0)
@@ -2821,6 +3154,80 @@ export class PackageFunctions {
     const result = mpo(df, cols, profileName, aggregation, isDifferent, createDesirabilityColumns);
     const resultColumns = collectMpoResultColumns(df, result, isDifferent);
     return resultColumns.length > 0 ? DG.DataFrame.fromColumns(resultColumns) : null;
+  }
+
+  @grok.decorators.func({
+    description: 'Names of the saved MPO desirability profiles',
+    outputs: [{name: 'result', type: 'list<string>'}],
+  })
+  static async getMpoProfileNames(): Promise<string[]> {
+    return (await mpoProfileStore.load()).map((p) => p.name);
+  }
+
+  /** The property names a profile scores — what a caller has to map to columns.
+   *  Exposed so a UI can build a mapping form without reaching into the MPO
+   *  profile format itself. */
+  @grok.decorators.func({
+    description: 'Property names scored by an MPO desirability profile',
+    outputs: [{name: 'result', type: 'list<string>'}],
+  })
+  static async getMpoProfileProperties(
+    @grok.decorators.param({options: {caption: 'Profile', nullable: false, choices: 'Chem:getMpoProfileNames()'}}) profileName: string): Promise<string[]> {
+    const profile = (await mpoProfileStore.ensureLoaded()).find((p) => p.name === profileName);
+    return profile ? Object.keys(profile.properties ?? {}) : [];
+  }
+
+  /** The pipeline-friendly MPO entry point: `mpoCalculate` scores columns that
+   *  already carry desirability tags, and `mpoTransformFunction` needs those
+   *  tags as a JSON blob — neither can be driven from a profile *name*. This one
+   *  loads the named profile, tags the matching columns, and scores. */
+  @grok.decorators.func({
+    name: 'MPO Score by Profile',
+    description: 'Scores a table against a saved MPO desirability profile, adding the score column (and, optionally, one desirability column per property).',
+    outputs: [{name: 'result', type: 'column'}],
+    meta: {role: 'transform'},
+  })
+  static async mpoScoreByProfile(
+    @grok.decorators.param({options: {caption: 'Table', nullable: false}}) table: DG.DataFrame,
+    @grok.decorators.param({options: {caption: 'Profile', nullable: false, choices: 'Chem:getMpoProfileNames()', description: 'One of the profiles saved in the MPO Profiles app'}}) profileName: string,
+    // Braces and semicolons must stay OUT of a description — the annotation
+    // parser ends the options block at the first `}`.
+    @grok.decorators.param({options: {caption: 'Column mapping', description: 'JSON object mapping each profile property to a column of this table. Properties left out fall back to a column of the same name.'}}) columnMapping: string = '',
+    @grok.decorators.param({type: 'string', options: {caption: 'Aggregation', nullable: false, initialValue: 'Average', choices: ['Average', 'Sum', 'Product', 'Geomean', 'Min', 'Max']}}) aggregation: WeightedAggregation = 'Average',
+    @grok.decorators.param({options: {caption: 'Per-property columns', description: 'Also add one desirability column per scored property'}}) createDesirabilityColumns: boolean = false,
+  ): Promise<DG.Column | null> {
+    const profiles = await mpoProfileStore.ensureLoaded();
+    const profile = profiles.find((p) => p.name === profileName);
+    if (!profile)
+      throw new Error(`MPO profile "${profileName}" not found. Available: ${profiles.map((p) => p.name).join(', ')}`);
+
+    // `computeMpo` maps property → column name, falling back to the property
+    // name itself for anything unmapped — so an empty mapping keeps the old
+    // same-name behaviour.
+    let mapping: Record<string, string | null> = {};
+    if (columnMapping && columnMapping.trim().length > 0) {
+      try {
+        mapping = JSON.parse(columnMapping);
+      } catch (e) {
+        throw new Error(`MPO Score by Profile: column mapping is not valid JSON — ${e}`);
+      }
+    }
+
+    // Every scored property must resolve to a real column. `computeMpo` merely
+    // WARNS about the ones it can't find and scores over the rest — which
+    // yields a plausible-looking number computed from fewer properties than
+    // asked for. Refuse instead.
+    const unresolved = Object.keys(profile.properties ?? {})
+      .filter((prop) => table.col(mapping[prop] ?? prop) === null);
+    if (unresolved.length > 0) {
+      throw new Error(
+        `MPO Score by Profile: profile "${profileName}" scores ${unresolved.join(', ')}, ` +
+        `but ${unresolved.length === 1 ? 'that property has' : 'those properties have'} no column in ` +
+        `"${table.name}". Map each one to a column of this table.`);
+    }
+
+    const added = await computeMpo(table, profile, mapping, aggregation, false, true, createDesirabilityColumns);
+    return added.length > 0 ? table.col(added[0]) : null;
   }
 
   @grok.decorators.func({
@@ -2899,12 +3306,32 @@ export class PackageFunctions {
   }
 
   @grok.decorators.func({
-    'name': 'Biochemical Properties',
+    'name': 'Chemical Properties',
     'description': 'Dynamically discovers and executes tagged biochemical calculators',
-    'top-menu': 'Chem | Calculate | Biochemical Properties',
+    'top-menu': 'Chem | Calculate | Chemical Properties...',
   })
   static async biochemPropsWidget(): Promise<void> {
     await biochemicalPropertiesDialog();
+  }
+
+  @grok.decorators.func({
+    description: 'Saves a DesirabilityProfile JSON as an MPO profile. Returns the profile id.',
+    outputs: [{name: 'id', type: 'string'}],
+  })
+  static async saveMpoProfile(profileJson: string): Promise<string> {
+    const parsed = parseMpoProfile(profileJson);
+    if ('error' in parsed)
+      throw new Error(parsed.error);
+    const saved = await mpoProfileStore.save(parsed.profile);
+    return saved.id;
+  }
+
+  @grok.decorators.func({
+    description: 'Grants all users access to MPO profiles and seeds every profile in the System:AppData/Chem/mpo folder - the shipped defaults plus any profiles saved there by the old file-based storage. Idempotent - safe to run repeatedly.',
+    outputs: [{name: 'result', type: 'string'}],
+  })
+  static async seedMpoProfiles(): Promise<string> {
+    return mpoProfileStore.seedDefaults();
   }
 
   @grok.decorators.app({
@@ -2925,10 +3352,10 @@ export class PackageFunctions {
     }
 
     const profileId = params.get('profileId');
-    const profiles = await MpoProfileManager.ensureLoaded();
+    const profiles = await mpoProfileStore.ensureLoaded();
     if (hasPath && profileId) {
       const profile = profiles.find((p) => p.name === decodeURIComponent(profileId));
-      const view = new MpoProfileCreateView(profile, false, profile?.fileName);
+      const view = new MpoProfileCreateView(profile, false);
       return view.view;
     }
 
@@ -2957,13 +3384,15 @@ export class PackageFunctions {
     const refresh = async () => {
       treeNode.items.forEach((item) => item.remove());
 
-      const profiles = await MpoProfileManager.ensureLoaded();
+      const profiles = await mpoProfileStore.ensureLoaded();
       for (const profile of profiles) {
         const item = treeNode.item(profile.name);
 
         item.onSelected.subscribe(() => {
+          if (MpoProfileCreateView.focusOpenEditor(profile.id))
+            return;
           openedView?.close();
-          const editView = new MpoProfileCreateView(profile, false, profile.fileName);
+          const editView = new MpoProfileCreateView(profile, false);
           openedView = editView.view;
           grok.shell.addPreview(editView.view);
           editView.setupBreadcrumbs();
@@ -2972,10 +3401,10 @@ export class PackageFunctions {
         item.captionLabel.addEventListener('contextmenu', (ev) => {
           ev.stopImmediatePropagation();
           ev.preventDefault();
-          DG.Menu.popup()
-            .item('Clone', () => MpoProfileHandler.clone(profile))
-            .item('Delete', () => MpoProfileHandler.delete(profile))
-            .show({x: ev.clientX, y: ev.clientY, causedBy: ev});
+          const menu = DG.Menu.popup();
+          menu.item('Clone', () => MpoProfileHandler.clone(profile));
+          menu.item('Delete', () => MpoProfileHandler.delete(profile));
+          menu.show({x: ev.clientX, y: ev.clientY, causedBy: ev});
         });
       }
     };
@@ -2990,12 +3419,13 @@ export class PackageFunctions {
 
   @grok.decorators.func({
     topMenu: 'Chem | Transform | Reactions | Remove Water and Salts...',
-    name: 'removeWaterAndSalts',
-    friendlyName: 'Remove Water and Salts',
+    name: 'Remove Water and Salts',
     description: 'Removes water and salts from the list of molecules',
     outputs: [{name: 'result', type: 'column', options: {semType: 'Molecule'}}],
   })
-  static async removeWaterAndSaltsTopMenu(table: DG.DataFrame, @grok.decorators.param({semType: 'Molecule'}) molecules: DG.Column) {
+  static async removeWaterAndSaltsTopMenu(
+    @grok.decorators.param({options: {nullable: false}}) table: DG.DataFrame,
+    @grok.decorators.param({options: {semType: 'Molecule', nullable: false}}) molecules: DG.Column) {
     const res = await removeWaterAndSalts(molecules.toList());
     const col = table.columns.getOrCreate(`Desalted(${molecules.name})`, DG.TYPE.STRING);
     col.semType = DG.SEMTYPE.MOLECULE;
@@ -3004,18 +3434,61 @@ export class PackageFunctions {
 
   @grok.decorators.func({
     topMenu: 'Chem | Transform | Reactions | Transformation...',
-    name: 'transformationReactions',
-    friendlyName: 'Run Reaction',
+    name: 'Run Reaction',
     description: 'Runs reaction based on the reaction SMARTS and list of reactants',
   })
   static async transformationReactionsTopMenu(): Promise<void> {
     transformationReactionsUI(grok.shell.t, null);
   }
 
+  /** The non-interactive twin of the `Transformation...` dialog above: applies a
+   *  one-reactant reaction SMARTS to every molecule in a column. */
+  @grok.decorators.func({
+    name: 'Apply Reaction',
+    description: 'Applies a one-component reaction SMARTS to each molecule in a column, returning the products.',
+    outputs: [{name: 'result', type: 'column'}],
+    meta: {role: 'transform'},
+  })
+  static async applyReaction(
+    @grok.decorators.param({options: {caption: 'Table', nullable: false}}) table: DG.DataFrame,
+    @grok.decorators.param({options: {semType: 'Molecule', caption: 'Molecules', nullable: false}}) molecules: DG.Column,
+    @grok.decorators.param({options: {semType: 'ChemicalReaction', caption: 'Reaction', nullable: false, description: 'Reaction SMARTS with exactly one reactant'}}) reaction: string,
+    @grok.decorators.param({options: {caption: 'Desalt', initialValue: 'true', description: 'Strip water and salts from each reactant first'}}) removeSaltsAndWater: boolean = true,
+  ): Promise<DG.Column> {
+    const res = await runTransformationReaction(
+      chemCommonRdKit.getRdKitModule(), reaction, molecules.toList(), {removeSaltsAndWater, showInfo: true});
+    const col = DG.Column.string(
+      table.columns.getUnusedName(`Product(${molecules.name})`), table.rowCount)
+      .init((i) => res.products[i] ?? '');
+    col.semType = DG.SEMTYPE.MOLECULE;
+    table.columns.add(col);
+    return col;
+  }
+
+  /** The write half of `importSdf` — `saveAsSdf` is a zero-argument file
+   *  exporter reading `grok.shell.t`, so nothing could produce SDF text from a
+   *  pipeline. */
+  @grok.decorators.func({
+    name: 'To SDF',
+    description: 'Serializes a table to SDF text, using the given column as the structure record and the remaining columns as data fields.',
+    outputs: [{name: 'result', type: 'string'}],
+  })
+  static async toSdf(
+    @grok.decorators.param({options: {caption: 'Table', nullable: false}}) table: DG.DataFrame,
+    @grok.decorators.param({options: {semType: 'Molecule', caption: 'Molecules', nullable: false}}) molecules: DG.Column,
+    // Literal strings, not `DG.chem.Notation.*` — the func generator can only
+    // read literals, and emits `choices: ["dynamic","dynamic"]` for enum refs.
+    @grok.decorators.param({type: 'string', options: {caption: 'Notation', nullable: true, choices: ['molblock', 'v3Kmolblock'], description: 'Leave empty to keep existing molblocks as they are'}}) molBlockFormat?: string,
+  ): Promise<string> {
+    return await getSdfString(table, molecules, {
+      molBlockFormat: (molBlockFormat || undefined) as DG.chem.Notation | undefined,
+      selectedColumnsOnly: false, visibleColumnsOnly: false, filteredRowsOnly: false, selectedRowsOnly: false,
+    });
+  }
+
   @grok.decorators.func({
     topMenu: 'Chem | Transform | Reactions | Two-Component Reaction...',
-    name: 'twoComponentReaction',
-    friendlyName: 'Two-Component Reaction',
+    name: 'Two-Component Reaction',
     description: 'Runs a reaction between molecules from two columns',
   })
   static async twoComponentReactionTopMenu(): Promise<void> {
@@ -3054,7 +3527,7 @@ export class PackageFunctions {
     resultDiv.appendChild(loader);
 
     const dataFrame = semValue.cell?.dataFrame ?? grok.shell.t;
-    const profiles = await MpoProfileManager.load();
+    const profiles = await mpoProfileStore.load();
     const suitableProfiles = findSuitableProfiles(dataFrame, profiles);
 
     if (suitableProfiles.length === 0) {
@@ -3069,8 +3542,8 @@ export class PackageFunctions {
     }
 
     const profileInput = ui.input.choice('Profile', {
-      items: suitableProfiles.map((p) => p.fileName),
-      value: suitableProfiles[0].fileName,
+      items: suitableProfiles.map((p) => p.name),
+      value: suitableProfiles[0].name,
       onValueChanged: () => calculateMpo(),
     });
 
@@ -3084,7 +3557,7 @@ export class PackageFunctions {
       if (!profileInput.value)
         return;
 
-      const selected = suitableProfiles.find((p) => p.fileName === profileInput.value);
+      const selected = suitableProfiles.find((p) => p.name === profileInput.value);
       if (!selected)
         return;
 
@@ -3109,7 +3582,7 @@ export class PackageFunctions {
       const scoreResult = mpo(
         dataFrame,
         columns,
-        selected.name,
+        getMpoScoreColumnName(selected.name),
         aggregationInput.value as WeightedAggregation,
       );
 
@@ -3125,7 +3598,7 @@ export class PackageFunctions {
           const result = mpo(
             dataFrame,
             columns,
-            selected.name,
+            getMpoScoreColumnName(selected.name),
             aggregationInput.value as WeightedAggregation,
           );
           if (!dataFrame.col(result.scoreColumn.name))

@@ -2,12 +2,15 @@
 sub_features_covered: [peptides.compute.calculate-cluster-statistics, peptides.model.add-sequence-space, peptides.viewers.cluster-max-activity, peptides.viewers.logo-summary-table, peptides.widgets.settings-dialog, peptides.workflow.analyze-ui, peptides.workflow.sar-dialog, peptides.workflow.start-analysis]
 --- */
 import {test, expect} from '@playwright/test';
-import {loginToDatagrok, specTestOptions, softStep} from '@datagrok-libraries/test/src/playwright/spec-login';
+import {loginToDatagrok, onHostedRunner, specTestOptions, softStep} from '@datagrok-libraries/test/src/playwright/spec-login';
 import {finishSpec} from '@datagrok-libraries/test/src/playwright/viewers';
+import {waitForViewers} from './helpers';
 test.use(specTestOptions);
 const datasetPath = 'System:DemoFiles/bio/peptides.csv';
 test('Peptide Space — top-menu SAR launch with sequence-space + MCL clustering', async ({page}) => {
   test.setTimeout(300_000);
+  test.skip(onHostedRunner(),
+    'one SAR launch with MCL clustering: 227 s on a hosted runner against 39-44 s on dev; the nightly covers it on a 32-core agent');
   await loginToDatagrok(page);
   await softStep('Setup: open the peptides Macromolecule table', async () => {
     const result = await page.evaluate(async (path) => {
@@ -82,16 +85,10 @@ test('Peptide Space — top-menu SAR launch with sequence-space + MCL clustering
     await page.waitForFunction(() => {
       return Array.from(grok.shell.tableViews).some((v) => v.dataFrame.temp['peptidesModel']);
     }, {timeout: 90000});
-    await page.waitForTimeout(8000);
-    const viewers = await page.evaluate(() => {
-      const tv = Array.from(grok.shell.tableViews).find((v) => v.dataFrame.temp['peptidesModel']) ?? grok.shell.tv;
-      return Array.from(tv.viewers).map((v) => v.type);
-    });
-    expect(viewers, 'Sequence Variability Map must attach after SAR launch').toContain('Sequence Variability Map');
-    expect(viewers, 'Most Potent Residues must attach after SAR launch').toContain('Most Potent Residues');
-    expect(viewers, 'MCL clustering viewer must attach after SAR launch').toContain('MCL');
-    if (!viewers.includes('Logo Summary Table'))
-      console.log('[note] Logo Summary Table not in default top-menu SAR attach set on this build (cluster-/settings-dependent).');
+    const expected = ['Sequence Variability Map', 'Most Potent Residues', 'MCL', 'Logo Summary Table'];
+    const viewers = await waitForViewers(page, expected);
+    for (const type of expected)
+      expect(viewers, `${type} must attach after SAR launch`).toContain(type);
   });
   await softStep('Scenario 2 (step 3): open the SAR settings dialog via the wrench', async () => {
     const opened = await page.evaluate(async () => {
@@ -151,7 +148,7 @@ test('Peptide Space — top-menu SAR launch with sequence-space + MCL clustering
   });
   await softStep('Scenario 2 (step 5): verify the MCL Viewer re-renders after the settings change', async () => {
     await page.waitForTimeout(12000);
-    const state = await page.evaluate(() => {
+    const state = await page.evaluate(async () => {
       const tv = Array.from(grok.shell.tableViews).find((v) => v.dataFrame.temp['peptidesModel']) ?? grok.shell.tv;
       const viewers = Array.from(tv.viewers).map((v) => v.type);
       const model = tv.dataFrame.temp['peptidesModel'] as any;
@@ -173,7 +170,7 @@ test('Peptide Space — top-menu SAR launch with sequence-space + MCL clustering
           } catch (e) { mclHasRender = false; }
         }
       }
-      const lastError = grok.shell.lastError ? String(grok.shell.lastError) : '';
+      const lastError = String((await grok.shell.lastError) ?? '');
       return {viewers, modelPresent: !!model, inflationAfter, mclHasRender, lastError};
     });
     expect(state.inflationAfter, 'MCL Inflation Factor change did not propagate to the model').toBe(2.5);

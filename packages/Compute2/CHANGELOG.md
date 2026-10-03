@@ -1,5 +1,40 @@
 # Compute2 changelog
 
+## v.next
+
+* TreeWizard: Step forms only render and bind (`skipLogic`): the workflow owns values, choices, validation, visibility and enabled state, and the form no longer overrides them
+* TreeWizard: Opt-in compact view for single-step workflows (`compactView: true`; no tree or navigation; save, share, history and export on the step ribbon, history always available)
+* RFV: Default Excel export includes validation and consistency
+
+## 1.6.0 (2026-09-23)
+
+* TreeWizard: Fixed saving a step to history overwriting the previously saved run (a loaded or re-saved step now gets a new id; saved runs are immutable)
+* Ribbon panels and menus migrated to the injected per-view service from webcomponents-vue; removed view prop drilling, busy-guarded ribbon actions use the built-in disabled API
+* TreeWizard: Fixed the subtree save icon saving the currently selected step instead of the clicked one
+* TreeWizard: Stopped re-creating the pipeline FuncCall on every re-render (help panel churn and repeated context help fetches)
+* RFV: "Copy link with inputs" reads entity ids off the current table/file values instead of ids recorded at load time, so a replaced input no longer resurfaces through the copied link
+* Failed run loads, saves, shares, viewers hooks, and exports now show a shell error instead of failing silently
+* TreeWizard: Fixed step deep links encoding only the first path segment separator (broke depth-3+ links pasted as text)
+* RFV: Fixed dataframe param subscriptions accumulating on every tab rebuild (leaked across runs, step switches, and unmount)
+* Excel exports detach the ad-hoc viewers they create (one leaked set per export click before)
+* History: Fixed the Version column always showing; edit/delete dialogs cleanly abort on cancel and Esc; failed run loads on row selection show a shell error
+* RFV: Fixed the skipInit prop default typo; report/export/SA/fitting failures show a shell error; scalar table rows align with and without validation icons; restored the scalar row separator
+* Run compare: Fixed int64 columns corrupting the chart outside the elapsed-time axis; unchecking the anchored value moves the anchor to a charted one; export survives the comparison changing behind the dialog; the add-table input is released on close
+* Added optional run sharing (workflow, RFV model run, and per-step when the step has enableHistory) via the sharingMethod setting: workspaces (links the run into an existing space, saving it to history first when needed)
+* Saved Compute2 runs (e.g. linked into a space) now render and open through their own editor from Browse instead of the generic funccall view
+* Added OpenWorkflowRun for opening a saved workflow or function run by its FuncCall id
+* Fixed view pinning failing depending on the platform's js-api version (pin vs isPinned)
+* Run compare: Fixed Save & Share failing to save and producing projects that crash on open
+
+* RFV: Added a default Grid viewer for dataframe outputs without a viewer annotation (e.g. query results)
+* RFV: Added a "Save as project" export (visible tables and viewers; data sync when inputs are literals)
+* RFV: URL parameters as input overrides with auto-run, and a "Copy link with inputs" export
+
+## 1.5.10 (2026-08-07)
+
+* Fixed context help not showing for functions annotated with `readme` instead of `help`
+* Added a general-purpose run comparison tool (Model Hub > Tools > Compare Runs)
+
 ## 1.5.8 (2026-07-07)
 
 - Model Hub: add the `roleOnlyModelFilter` package setting to use the faster role-only model filter (off by default; the legacy tag-or-role filter is unchanged)

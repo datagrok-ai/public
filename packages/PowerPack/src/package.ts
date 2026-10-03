@@ -26,8 +26,26 @@ import {merge} from 'rxjs';
 import {HelpObjectHandler} from './search/help-entity';
 import {SpotlightWidget} from './spotlight/spotlight-widget';
 import {getAdminGroups, getMyGroupFavorites, pinEntityToGroup} from './spotlight/group-favorites';
+import {isSpotlightEntity} from './spotlight/entity-kinds';
 import {DBExplorerEditor} from '@datagrok-libraries/db-explorer/src/editor';
 import {setupDBQueryCellHandler, setupGlobalDBExplorer, runEnrichmentFromConfig} from './db-explorer';
+import {FilterBuilderFilter} from './filter/filter-builder-filter';
+import {domains} from '@datagrok-libraries/u2/src/dg/index.js';
+// every sheet the domain stack paints with, in one import
+import '@datagrok-libraries/u2/src/dg/domain/styles.js';
+import '@datagrok-libraries/u2/css/tokens.css';
+import '@datagrok-libraries/u2/css/elements.css';
+import '@datagrok-libraries/u2/css/inputs.css';
+import '@datagrok-libraries/u2/css/number.css';
+import '@datagrok-libraries/u2/css/date.css';
+import '@datagrok-libraries/u2/css/tags.css';
+import '@datagrok-libraries/u2/css/choice.css';
+import '@datagrok-libraries/u2/css/buttons.css';
+import '@datagrok-libraries/u2/css/typeahead.css';
+import '@datagrok-libraries/u2/css/badge.css';
+import '@datagrok-libraries/u2/css/icons.css';
+import '@datagrok-libraries/u2/css/filter.css';
+import '@datagrok-libraries/u2/css/filter-query.css';
 export * from './package.g';
 export const _package = new DG.Package();
 export let _properties: { [propertyName: string]: any };
@@ -182,6 +200,26 @@ export class PackageFunctions {
     return new CronInput();
   }
 
+  @grok.decorators.func({
+    name: 'Filter Builder',
+    description: 'Schema-driven query builder (u2)',
+    meta: {role: 'filter', columnlessFilter: 'true'},
+    outputs: [{name: 'result', type: 'filter'}],
+  })
+  static filterBuilder(): DG.Filter {
+    return new FilterBuilderFilter();
+  }
+
+  @grok.decorators.func({
+    name: 'domainRouteView',
+    description: 'The u2 app behind a /domains/<schema>/<table>[/<keyOrId>] address',
+    tags: ['domainRoutes'],
+    outputs: [{name: 'result', type: 'view'}],
+  })
+  static async domainRouteView(address: string): Promise<DG.ViewBase | null> {
+    return domains.route(address);
+  }
+
   @grok.decorators.func({})
   static isFormulaColumn(
     col: DG.Column): boolean {
@@ -206,6 +244,29 @@ export class PackageFunctions {
     fc.aux['addColumn'] = false;
     const widget = new DG.Widget(ui.div());
     new AddNewColumnDialog(fc, widget);
+    return widget;
+  }
+
+  /** The formula editor as a plain *value* editor — the same CodeMirror field,
+   *  column/function autocomplete and inline validation as the Add New Column
+   *  dialog, with no column at the end of it.
+   *
+   *  Hosts prepare an `AddNewColumn` call carrying the table and the starting
+   *  expression, flag it (`aux.expressionEditorOnly`, plus
+   *  `aux.filterFormulaEditor` to constrain it to a boolean formula), and read
+   *  edits back from `call.inputParams['expression'].onChanged` — the widget
+   *  publishes the text there on a debounce. Used by Flow's row-condition
+   *  nodes; the Dart viewer `filter` property editor is the same idea in
+   *  dialog form. */
+  @grok.decorators.func({
+    name: 'expressionEditorWidget',
+    description: 'Formula editor bound to a table, editing an expression as a value',
+    meta: {includeInFlow: 'false'},
+  })
+  static expressionEditorWidget(
+    @grok.decorators.param({type: 'funccall'}) call: DG.FuncCall): DG.Widget {
+    const widget = new DG.Widget(ui.div());
+    new AddNewColumnDialog(call, widget);
     return widget;
   }
 
@@ -334,7 +395,7 @@ export class PackageFunctions {
     setupDBQueryCellHandler(); // db-explorer for any query result - lazy without await
     initSearch();
 
-    _properties = await _package.getProperties();
+    _properties = _package.settings;
     registerDGUserHandler(); // lazy without await
 
     // saving and restoring the scrolls when changing views
@@ -375,8 +436,11 @@ export class PackageFunctions {
 
   @grok.decorators.autostart({description: 'ViewerGallery'})
   static viewerGallery(): void {
-    grok.events.onViewAdded.subscribe((view) => _viewerGallery(view));
-    _viewerGallery(grok.shell.v);
+    grok.events.onViewAdded.subscribe((view) => configViewerGallery(view));
+    // a table view opened before this autostart ran (a tutorial started right after login) is
+    // configured too, or it keeps the core icon, which neither opens the gallery nor carries its name
+    for (const view of grok.shell.views)
+      configViewerGallery(view);
   }
 
   @grok.decorators.fileViewer({
@@ -458,7 +522,7 @@ function getEntity(x: any) {
 grok.events.onContextMenu.subscribe((args) => {
   const item = args?.args?.item;
   const entity = DG.toJs(item?.value ?? item);
-  if (!(entity instanceof DG.Entity) || entity instanceof DG.User ||entity instanceof DG.Group)
+  if (!(entity instanceof DG.Entity) || !isSpotlightEntity(entity))
     return;
 
   const menu: DG.Menu = args.args.menu;
@@ -487,7 +551,9 @@ grok.events.onContextMenu.subscribe((args) => {
   });
 });
 
-function _viewerGallery(view: DG.ViewBase): void {
+//name: configViewerGallery
+//input: view view
+export function configViewerGallery(view: DG.ViewBase): void {
   if (view?.type == 'TableView') {
     const panels = view.getRibbonPanels();
     for (const p of panels) {

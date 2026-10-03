@@ -1,8 +1,5 @@
-/* ---
-sub_features_covered: [chem.actions.copy-smiles, chem.search.substructure, chem.search.substructure.filter, chem.sketcher]
---- */
-// GROK-14028: substructure-filter Clear must clear all 3 layers — L1 BitSet, L2 sketcher UI/summary, L3 leaked tags.
-import {test, expect} from '@playwright/test';
+import {expect} from '@playwright/test';
+import {test} from '@datagrok-libraries/test/src/playwright/shared-page';
 import {loginToDatagrok, specTestOptions, softStep, waitForMolecule} from '@datagrok-libraries/test/src/playwright/spec-login';
 import {finishSpec} from '@datagrok-libraries/test/src/playwright/viewers';
 
@@ -11,7 +8,7 @@ test.use(specTestOptions);
 const datasetPath = 'System:AppData/Chem/tests/spgi-100.csv';
 
 test('Chem: GROK-14028 Filter Panel Clear 3-layer cleanup invariant', async ({page}) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
 
   await loginToDatagrok(page);
 
@@ -59,7 +56,13 @@ test('Chem: GROK-14028 Filter Panel Clear 3-layer cleanup invariant', async ({pa
   });
 
   await softStep('Open Filter Panel and wait for Structure filter sketch-link', async () => {
-    await page.evaluate(() => grok.shell.tv.getFiltersGroup());
+    await page.evaluate(async () => {
+      grok.shell.tv.getFiltersGroup();
+      // The next line waits on the first filter card; wait for the same thing here.
+      const deadline = Date.now() + 5000;
+      while (Date.now() < deadline && !document.querySelector('[name="viewer-Filters"] .d4-filter'))
+        await new Promise(r => setTimeout(r, 100));
+    });
     await page.locator('[name="viewer-Filters"] .d4-filter').first().waitFor({timeout: 30000});
     const probeResult = await page.evaluate(async () => {
       for (let i = 0; i < 90; i++) {
@@ -103,7 +106,7 @@ test('Chem: GROK-14028 Filter Panel Clear 3-layer cleanup invariant', async ({pa
           break;
         }
       }
-      // Sketcher dialog is position:fixed (offsetParent null but visible) — detect via getBoundingClientRect.
+
       for (let i = 0; i < 25; i++) {
         await new Promise(r => setTimeout(r, 400));
         const dlg = document.querySelector('.d4-dialog') as HTMLElement | null;
@@ -116,29 +119,27 @@ test('Chem: GROK-14028 Filter Panel Clear 3-layer cleanup invariant', async ({pa
     });
     expect(sketcherOpened, 'Sketcher dialog did not open via Structure filter sketch-link').toBe(true);
 
-    // Fill SMILES input via DOM event sequence — native fill() may not reach Dart-side state.
-    // Then poll for the OK button becoming clickable (replaces a fixed parse-wait) and click it.
-    await page.evaluate(async () => {
-      const smilesInput = Array.from(document.querySelectorAll('.d4-dialog input'))
-        .find((i: any) => /smiles/i.test(i.placeholder || '')) as HTMLInputElement | undefined;
-      if (!smilesInput) throw new Error('SMILES input not found in sketcher dialog');
-      smilesInput.focus();
-      smilesInput.value = 'c1ccccc1';
-      smilesInput.dispatchEvent(new Event('input', {bubbles: true}));
-      smilesInput.dispatchEvent(new Event('change', {bubbles: true}));
-      smilesInput.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
-      for (let i = 0; i < 40; i++) {
-        const okBtn = document.querySelector('.d4-dialog [name="button-OK"]') as HTMLElement | null;
-        if (okBtn && !okBtn.classList.contains('disabled')) { okBtn.click(); return; }
-        await new Promise(r => setTimeout(r, 250));
-      }
-      throw new Error('OK button never became clickable in sketcher dialog');
-    });
+    // The sketcher backend mounts lazily (Ketcher renders its toolbars ~8s in): keystrokes that land
+    // before that are dropped and OK then applies an empty query. OK is never `disabled`, so it is
+    // not a readiness signal. Accept either backend — the stand decides which one is default.
+    await page.waitForFunction(() => {
+      const d = document.querySelector('.d4-dialog');
+      if (!d) return false;
+      return (d.querySelector('.Ketcher-root')?.querySelectorAll('button').length ?? 0) > 5
+        || !!d.querySelector('canvas');
+    }, null, {timeout: 60_000});
+    const smilesInput = page.locator('.d4-dialog input[placeholder*="SMILES" i]').first();
+    await smilesInput.click();
+    await page.keyboard.type('c1ccccc1', {delay: 30});
+    await page.keyboard.press('Enter');
+    // The structure filter applies live as the sketcher parses the input; clicking OK before that
+    // closes the dialog with an empty query. Assert the live apply, then dismiss.
     const total = await page.evaluate(() => grok.shell.t.rowCount);
     await expect.poll(
       () => page.evaluate(() => grok.shell.t.filter.trueCount),
       {timeout: 30000, message: 'benzene substructure filter never reduced the visible row count'},
     ).toBeLessThan(total);
+    await page.locator('.d4-dialog [name="button-OK"]').first().click();
     const filterApplied = await page.evaluate(() => ({
       filtered: grok.shell.t.filter.trueCount,
       total: grok.shell.t.rowCount,
@@ -171,7 +172,7 @@ test('Chem: GROK-14028 Filter Panel Clear 3-layer cleanup invariant', async ({pa
   await softStep('Assert 3-layer cleanup invariant (L1 BitSet + L2 Sketcher UI + L3 No leaked tags)', async () => {
     const result = await page.evaluate(() => {
       const df = grok.shell.t;
-      // L1: BitSet all-true (no filter applied)
+
       const L1_bitsetCleared = df.filter.trueCount === df.rowCount;
       // L2: sketcher UI cleared — this is the exact GROK-14028 symptom (stale input line).
       //   Primary signal: the atlas-documented chem-substructure-filter column tag is empty/null.
