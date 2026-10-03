@@ -2,6 +2,19 @@
 
 ## 1.3.1 (WIP)
 
+- **Multi-comparison volcano names what it shows.** With several comparisons filtered in, the
+  title counts the visible ones (it counted every comparison in the file) and the legend names
+  the visible numerators against the shared denominator, instead of whichever single
+  comparison was last active.
+- **Enrichment follows the Comparison filter.** The query is the filtered comparison's genes and
+  the background every detected gene; previously the up/down lists pooled all comparisons, so a
+  gene up in one and down in another landed in both. The dialog states what it queries and warns
+  when several comparisons are pooled.
+- **Storey q-values as an FDR method.** Differential Expression offers Storey q-values beside
+  Benjamini–Hochberg for every method (t-test, limma, DEqMS): BH scaled by the estimated share
+  of true nulls (less conservative when many proteins change).
+- **Behavioral tests** (`bdd/`): Gherkin scenarios run against a live stand cover the
+  multi-comparison volcano, the Visible Proteins counter and the Enrichment dialog's scope.
 - **Enrichment now gates on the adjusted p-value.** Column lookup returned the raw p-value
   whenever both were present, so the up/down gene lists sent to g:Profiler (and the exported
   enrichment inputs) were larger than the volcano's significant set.

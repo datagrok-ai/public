@@ -27,6 +27,7 @@ import './tests/publish-roundtrip';
 import './tests/project-vocabulary';
 import './tests/spc';
 import './tests/audit-regressions';
+import './tests/fdr';
 
 export const _package = new DG.Package();
 export {tests};

@@ -5,6 +5,7 @@ import {tTest} from '@datagrok-libraries/statistics/src/tests';
 import {fdrcorrection} from '@datagrok-libraries/statistics/src/multiple-tests';
 import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD, DE_COLUMNS} from '../utils/proteomics-types';
 import {floatRaws} from '../utils/raw-buffers';
+import {applyStoreyQValues, FDR_METHOD_TAG} from './fdr';
 import {callRScript} from '../utils/r-scripts';
 import {getGroups} from './experiment-setup';
 
@@ -324,6 +325,9 @@ export function getDefaultComparison(g1Name: string, g2Name: string): string {
   return `${g1Name} vs ${g2Name}`;
 }
 
+const FDR_BH = 'Benjamini–Hochberg';
+const FDR_STOREY = 'Storey q-value';
+
 /** Show differential expression dialog with prerequisite checks.
  *  @param onComplete Optional callback invoked after DE completes successfully. */
 export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
@@ -401,6 +405,13 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
   const pInput = ui.input.float('Adj. p-value threshold', {value: DEFAULT_P_THRESHOLD});
   pInput.setTooltip('Maximum adjusted p-value for significance');
 
+  const fdrInput = ui.input.choice('FDR method', {
+    value: FDR_BH, items: [FDR_BH, FDR_STOREY], nullable: false,
+  });
+  fdrInput.setTooltip('How raw p-values become adjusted ones. Storey estimates the share of ' +
+    'true nulls (pi0) and scales Benjamini–Hochberg by it: less conservative when many ' +
+    'proteins change. Applies to every method above.');
+
   ui.dialog('Differential Expression')
     .add(infoText)
     .add(comparisonInput)
@@ -409,6 +420,7 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
     .add(peptideColInput)
     .add(fcInput)
     .add(pInput)
+    .add(fdrInput)
     .onOK(async () => {
       const fc = fcInput.value ?? DEFAULT_FC_THRESHOLD;
       const p = pInput.value ?? DEFAULT_P_THRESHOLD;
@@ -483,6 +495,13 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
               `${result.untestable} untestable`,
             );
           }
+        }
+        if (df.getTag('proteomics.de_complete') === 'true') {
+          if (fdrInput.value === FDR_STOREY) {
+            const pi0 = applyStoreyQValues(df, fc, p);
+            grok.shell.info(`Adjusted p-values are Storey q-values (pi0 = ${pi0.toFixed(2)})`);
+          } else
+            df.setTag(FDR_METHOD_TAG, 'BH');
         }
       } finally {
         pi.close();
