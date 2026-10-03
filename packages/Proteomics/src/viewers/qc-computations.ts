@@ -177,9 +177,9 @@ export function createMissingnessMatrix(df: DG.DataFrame, intensityCols: string[
   // Write directly into a fresh Int32Array, then wrap as the column.
   for (const colName of intensityCols) {
     const srcCol = df.col(colName)!;
-    const srcRaw = srcCol.type === DG.COLUMN_TYPE.FLOAT
-      ? srcCol.getRawData() as Float32Array | Float64Array
-      : null;
+    const srcRaw = srcCol.type === DG.COLUMN_TYPE.FLOAT ?
+      srcCol.getRawData() as Float32Array | Float64Array :
+      null;
     const data = new Int32Array(df.rowCount);
     if (srcRaw) {
       for (let i = 0; i < df.rowCount; i++)
@@ -213,8 +213,8 @@ export function unpivotIntensities(df: DG.DataFrame, intensityCols: string[]): D
     .map((name) => {
       const col = df.col(name);
       if (!col) return null;
-      const raw = col.type === DG.COLUMN_TYPE.FLOAT ? col.getRawData() as Float32Array | Float64Array
-        : col.type === DG.COLUMN_TYPE.INT ? col.getRawData() as Int32Array : null;
+      const raw = col.type === DG.COLUMN_TYPE.FLOAT ? col.getRawData() as Float32Array | Float64Array :
+        col.type === DG.COLUMN_TYPE.INT ? col.getRawData() as Int32Array : null;
       return {name, col, raw, rawNull: col.type === DG.COLUMN_TYPE.INT ? DG.INT_NULL : DG.FLOAT_NULL};
     })
     .filter((e): e is {name: string; col: DG.Column; raw: Float32Array | Float64Array | Int32Array | null;

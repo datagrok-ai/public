@@ -201,18 +201,18 @@ export async function assertPublishedShape(
     try {
       const dfLines = ((reDf as any).meta?.formulaLines?.items ?? []) as FormulaLine[];
       if (Array.isArray(dfLines)) collected.push(...dfLines);
-    } catch { /* fall through */ }
+    } catch {/* fall through */}
     try {
       const opts: any = (volcanoViewer as DG.Viewer).getOptions?.();
       const lookLines = opts?.look?.formulaLines;
       const parsed = typeof lookLines === 'string' ? JSON.parse(lookLines) : lookLines;
       if (Array.isArray(parsed)) collected.push(...(parsed as FormulaLine[]));
-    } catch { /* fall through */ }
+    } catch {/* fall through */}
     try {
       const propLines = (volcanoViewer as any)?.props?.formulaLines;
       const parsed = typeof propLines === 'string' ? JSON.parse(propLines) : propLines;
       if (Array.isArray(parsed)) collected.push(...(parsed as FormulaLine[]));
-    } catch { /* fall through */ }
+    } catch {/* fall through */}
 
     const formulas = collected
       .map((l) => (typeof l?.formula === 'string' ? l.formula : ''))
@@ -244,7 +244,7 @@ export async function assertPublishedShape(
       try {
         const col = d.col(META_COLUMNS.PUBLISHED_INCLUDES_ENRICHMENT);
         return col != null && String(col.get(0)) === 'true';
-      } catch { return false; }
+      } catch {return false;}
     });
     if (!proteinDf) {
       throw new Error('assertPublishedShape: protein DF (with _meta_published_includes_enrichment=true) ' +

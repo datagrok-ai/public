@@ -213,7 +213,7 @@ export function copyDEResultsToFrame(df: DG.DataFrame, result: DG.DataFrame): nu
     if (rSig.type === DG.COLUMN_TYPE.STRING) {
       const cats = rSig.categories;
       const idx = rSig.getRawData() as Int32Array;
-      return (j: number) => { const c = cats[idx[j]]; return c === 'TRUE' || c === '1' || c === 'true'; };
+      return (j: number) => {const c = cats[idx[j]]; return c === 'TRUE' || c === '1' || c === 'true';};
     }
     const nums = rSig.getRawData();
     return (j: number) => nums[j] === 1;

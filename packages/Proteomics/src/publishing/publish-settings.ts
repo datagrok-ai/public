@@ -28,7 +28,7 @@ function readSetting(key: string, fallback: string): string {
     const v = (_package?.settings as Record<string, unknown> | undefined)?.[key];
     if (typeof v === 'string' && v.trim().length > 0)
       return v.trim();
-  } catch { /* settings not ready — use fallback */ }
+  } catch {/* settings not ready — use fallback */}
   return fallback;
 }
 
@@ -64,7 +64,7 @@ export function verifyPublishedDashboard(): boolean {
     const v = (_package?.settings as Record<string, unknown> | undefined)?.['verifyPublishedDashboard'];
     if (v === false || v === 'false') return false;
     if (v === true || v === 'true') return true;
-  } catch { /* settings not ready — use default */ }
+  } catch {/* settings not ready — use default */}
   return true;
 }
 
@@ -83,7 +83,7 @@ export function getProjectVocabulary(): string[] {
   let raw: unknown;
   try {
     raw = (_package?.settings as Record<string, unknown> | undefined)?.['projectVocabulary'];
-  } catch { /* settings not ready */ return []; }
+  } catch {/* settings not ready */ return [];}
   return parseProjectVocabulary(raw);
 }
 

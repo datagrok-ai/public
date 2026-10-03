@@ -134,9 +134,9 @@ export function trimForPublish(source: DG.DataFrame, meta: PublishedMetadata): D
 
   setPublishedTags(frozen, meta);
 
-  const dateSlice = meta.publishedAt instanceof Date
-    ? meta.publishedAt.toISOString().slice(0, 10)
-    : new Date(String(meta.publishedAt)).toISOString().slice(0, 10);
+  const dateSlice = meta.publishedAt instanceof Date ?
+    meta.publishedAt.toISOString().slice(0, 10) :
+    new Date(String(meta.publishedAt)).toISOString().slice(0, 10);
   frozen.name = `${source.name || 'analysis'}_published_${dateSlice}`;
 
   const semTypeAssignments: Array<[DG.Column | null, string]> = [
@@ -232,9 +232,9 @@ export function trimEnrichmentForPublish(enrichSource: DG.DataFrame, meta: Publi
   const enrichClone = enrichSource.clone(null, allowlist);
   enrichClone.setTag('proteomics.enrichment', 'true');
 
-  const dateSlice = meta.publishedAt instanceof Date
-    ? meta.publishedAt.toISOString().slice(0, 10)
-    : new Date(String(meta.publishedAt)).toISOString().slice(0, 10);
+  const dateSlice = meta.publishedAt instanceof Date ?
+    meta.publishedAt.toISOString().slice(0, 10) :
+    new Date(String(meta.publishedAt)).toISOString().slice(0, 10);
   enrichClone.name = `enrichment_published_${dateSlice}`;
 
   addMetadataColumn(enrichClone, {

@@ -164,16 +164,16 @@ export function showAnnotationDialog(df: DG.DataFrame): void {
       };
       const instrumentValue = (instrumentInput.value ?? '').trim();
       const datetimeValue: any = datetimeInput.value;
-      const isoDatetime = datetimeValue && typeof datetimeValue.toISOString === 'function'
-        ? datetimeValue.toISOString()
-        : (datetimeValue instanceof Date ? datetimeValue.toISOString() : '');
+      const isoDatetime = datetimeValue && typeof datetimeValue.toISOString === 'function' ?
+        datetimeValue.toISOString() :
+        (datetimeValue instanceof Date ? datetimeValue.toISOString() : '');
       applyAnnotation(df, {
         group1: groups.group1,
         group2: groups.group2,
         organism: organismCodeForDisplay(organismInput.value ?? undefined),
-        runMeta: (instrumentValue.length > 0 || isoDatetime.length > 0)
-          ? {instrument_id: instrumentValue, acquisition_datetime: isoDatetime}
-          : undefined,
+        runMeta: (instrumentValue.length > 0 || isoDatetime.length > 0) ?
+          {instrument_id: instrumentValue, acquisition_datetime: isoDatetime} :
+          undefined,
       });
       grok.shell.info(`Groups assigned: ${g1.length} + ${g2.length} samples`);
     })

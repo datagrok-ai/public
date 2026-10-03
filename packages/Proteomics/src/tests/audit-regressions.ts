@@ -158,7 +158,7 @@ category('Audit regressions', () => {
       Array.from({length: nProteins}, (_, i) => `P${i}`))];
     const names: string[] = [];
     let seed = 7;
-    const rnd = (): number => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+    const rnd = (): number => {seed = (seed * 9301 + 49297) % 233280; return seed / 233280;};
     for (let s = 0; s < 24; s++) {
       const shift = s < 12 ? 0 : 2;
       const arr = new Float32Array(nProteins);

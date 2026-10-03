@@ -139,7 +139,7 @@ function pearson(xs: number[], ys: number[]): number {
   const n = xs.length;
   if (n < 3) return NaN;
   let sumX = 0; let sumY = 0;
-  for (let i = 0; i < n; i++) { sumX += xs[i]; sumY += ys[i]; }
+  for (let i = 0; i < n; i++) {sumX += xs[i]; sumY += ys[i];}
   const mx = sumX / n;
   const my = sumY / n;
   let num = 0; let dx2 = 0; let dy2 = 0;

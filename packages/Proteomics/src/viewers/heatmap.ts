@@ -34,7 +34,7 @@ export function clusterRowOrder(cols: DG.Column[], rows: number): number[] | nul
   for (let i = 0; i < rows; i++) {
     for (let j = i + 1; j < rows; j++) {
       let s = 0;
-      for (let c = 0; c < d; c++) { const t = pts[i][c] - pts[j][c]; s += t * t; }
+      for (let c = 0; c < d; c++) {const t = pts[i][c] - pts[j][c]; s += t * t;}
       const v = Math.sqrt(s);
       dist[i * rows + j] = v;
       dist[j * rows + i] = v;
@@ -55,7 +55,7 @@ export function clusterRowOrder(cols: DG.Column[], rows: number): number[] | nul
       for (let j = i + 1; j < rows; j++) {
         if (!alive[j]) continue;
         const v = cd[i * rows + j];
-        if (v < best) { best = v; a = i; b = j; }
+        if (v < best) {best = v; a = i; b = j;}
       }
     }
     if (a < 0) break;
@@ -196,8 +196,8 @@ export async function createExpressionHeatmap(
   }
 
   // Show label column (gene symbol preferred, protein ID as fallback)
-  const labelCol = findColumn(heatmapDf, SEMTYPE.GENE_SYMBOL, [labelColName.toLowerCase(), 'gene symbol'])
-    ?? findColumn(heatmapDf, SEMTYPE.PROTEIN_ID, ['protein id', 'majority protein id', 'accession']);
+  const labelCol = findColumn(heatmapDf, SEMTYPE.GENE_SYMBOL, [labelColName.toLowerCase(), 'gene symbol']) ??
+    findColumn(heatmapDf, SEMTYPE.PROTEIN_ID, ['protein id', 'majority protein id', 'accession']);
   if (labelCol) {
     const labelGc = grid.columns.byName(labelCol.name);
     if (labelGc) labelGc.visible = true;

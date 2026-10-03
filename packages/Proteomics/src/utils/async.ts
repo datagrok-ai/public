@@ -13,9 +13,9 @@ export function awaitCheck(
     const started = Date.now();
     const tick = (): void => {
       let ok = false;
-      try { ok = check(); } catch { ok = false; }
-      if (ok) { resolve(); return; }
-      if (Date.now() - started >= wait) { reject(new Error(error)); return; }
+      try {ok = check();} catch {ok = false;}
+      if (ok) {resolve(); return;}
+      if (Date.now() - started >= wait) {reject(new Error(error)); return;}
       setTimeout(tick, interval);
     };
     tick();

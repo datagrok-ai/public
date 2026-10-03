@@ -249,7 +249,7 @@ export function openEnrichmentVisualization(
   // lookup that used to live here; 13-07 SUMMARY).
   let existing: DG.TableView | undefined;
   for (const v of grok.shell.tableViews)
-    if ((v.dataFrame as any)?.dart === (enrichDf as any).dart) { existing = v; break; }
+    if ((v.dataFrame as any)?.dart === (enrichDf as any).dart) {existing = v; break;}
 
   const tv = existing ?? grok.shell.addTableView(enrichDf);
 

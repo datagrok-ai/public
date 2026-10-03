@@ -175,7 +175,7 @@ export function applySmartPathwayFilter(
       if (isGeneric) {
         const hasSpecificChild = filteredGoBp.some((existing) =>
           SPECIFIC_CHILD_TERMS.some((s) => (existing.name ?? '').toLowerCase().includes(s)));
-        if (hasSpecificChild) { droppedParents++; continue; }
+        if (hasSpecificChild) {droppedParents++; continue;}
       }
       filteredGoBp.push(r);
       if (filteredGoBp.length >= maxPerSource) break;

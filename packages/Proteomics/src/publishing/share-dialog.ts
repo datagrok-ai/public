@@ -52,9 +52,9 @@ export async function showShareForReviewDialog(df: DG.DataFrame): Promise<void> 
   // Pre-select the admin-configured default team when it's still available;
   // otherwise fall back to the first team in the list.
   const configuredDefault = defaultReviewerGroup();
-  const defaultGroupName = configuredDefault && groupItems.includes(configuredDefault)
-    ? configuredDefault
-    : groupItems[0];
+  const defaultGroupName = configuredDefault && groupItems.includes(configuredDefault) ?
+    configuredDefault :
+    groupItems[0];
 
   // Project is a controlled vocabulary — admins maintain the list in the
   // `projectVocabulary` package setting; the analyst picks, never free-types.
@@ -80,9 +80,9 @@ export async function showShareForReviewDialog(df: DG.DataFrame): Promise<void> 
     nullable: false,
   });
 
-  const noteInput = (ui.input as any).textArea
-    ? (ui.input as any).textArea('Note for reviewers', {value: ''})
-    : ui.input.string('Note for reviewers', {value: ''});
+  const noteInput = (ui.input as any).textArea ?
+    (ui.input as any).textArea('Note for reviewers', {value: ''}) :
+    ui.input.string('Note for reviewers', {value: ''});
 
   // Per-share verification toggle. Defaults to the package setting
   // (`verifyPublishedDashboard`), but lets the user skip the heavy reopen-and-check
@@ -117,7 +117,7 @@ export async function showShareForReviewDialog(df: DG.DataFrame): Promise<void> 
     const dateStr = new Date().toISOString().slice(0, 10);
 
     if (project && group)
-      try { priorVersion = await findPriorShare(project, group); } catch { priorVersion = null; }
+      try {priorVersion = await findPriorShare(project, group);} catch {priorVersion = null;}
     else
       priorVersion = null;
 
@@ -138,9 +138,9 @@ export async function showShareForReviewDialog(df: DG.DataFrame): Promise<void> 
     const groupLabel = group ?
       ((group as any).friendlyName ?? (group as any).name ?? '<unnamed team>') :
       '<pick a team>';
-    const statusLabel = priorVersion
-      ? `Will supersede "${(priorVersion as any).name}" (v${nextVersion})`
-      : 'New share';
+    const statusLabel = priorVersion ?
+      `Will supersede "${(priorVersion as any).name}" (v${nextVersion})` :
+      'New share';
 
     summary.innerHTML = '';
     summary.appendChild(ui.divText(`Published as: ${projectName}`));
@@ -149,8 +149,8 @@ export async function showShareForReviewDialog(df: DG.DataFrame): Promise<void> 
     summary.appendChild(ui.divText(`Date: ${dateStr}`));
   };
 
-  projectInput.onChanged.subscribe(() => { void updateBannerAndSummary(); });
-  groupInput.onChanged.subscribe(() => { void updateBannerAndSummary(); });
+  projectInput.onChanged.subscribe(() => {void updateBannerAndSummary();});
+  groupInput.onChanged.subscribe(() => {void updateBannerAndSummary();});
 
   await updateBannerAndSummary();
 
@@ -163,9 +163,9 @@ export async function showShareForReviewDialog(df: DG.DataFrame): Promise<void> 
     .add(summary)
     .onOK(async () => {
       const project = (projectInput.value ?? '').trim();
-      if (!project) { grok.shell.warning('Project is required.'); return; }
+      if (!project) {grok.shell.warning('Project is required.'); return;}
       const group = groupInput.value ? groupByName.get(groupInput.value) : null;
-      if (!group) { grok.shell.warning('Pick a team to share with.'); return; }
+      if (!group) {grok.shell.warning('Pick a team to share with.'); return;}
 
       const opts: PublishOptions = {
         project,

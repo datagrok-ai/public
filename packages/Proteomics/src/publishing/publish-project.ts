@@ -38,9 +38,9 @@ export function applyVolcanoFormulaLines(
   try {
     const opts: any = (viewer as any).getOptions?.();
     yColName = opts?.look?.yColumnName ?? null;
-  } catch { /* fall through */ }
+  } catch {/* fall through */}
   if (!yColName)
-    try { yColName = (viewer as any).props?.yColumnName ?? null; } catch { /* fall through */ }
+    try {yColName = (viewer as any).props?.yColumnName ?? null;} catch {/* fall through */}
 
   if (!yColName) return;
 
@@ -58,15 +58,15 @@ export function applyVolcanoFormulaLines(
       const f = line?.formula ?? '';
       return !(typeof f === 'string' && (f.startsWith(yPrefix) || f.startsWith(fcPrefix)));
     });
-  } catch { /* best effort */ }
+  } catch {/* best effort */}
 
   try {
     formulaLines.addLine({formula: `${yPrefix} = ${hLine}`, color: '#888888', width: 1, visible: true});
     formulaLines.addLine({formula: `${fcPrefix} = ${fcThreshold}`, color: '#888888', width: 1, visible: true});
     formulaLines.addLine({formula: `${fcPrefix} = ${-fcThreshold}`, color: '#888888', width: 1, visible: true});
-  } catch { /* best effort */ }
+  } catch {/* best effort */}
 
-  try { (viewer as any).props.showViewerFormulaLines = true; } catch { /* best effort */ }
+  try {(viewer as any).props.showViewerFormulaLines = true;} catch {/* best effort */}
 }
 
 function parsePriorVersion(priorName: string | null | undefined): number {
@@ -81,7 +81,7 @@ function generateUuid(): string {
   try {
     const c = (globalThis as any)?.crypto;
     if (c && typeof c.randomUUID === 'function') return c.randomUUID();
-  } catch { /* fall through */ }
+  } catch {/* fall through */}
   // RFC4122 v4 fallback
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
     const r = (Math.random() * 16) | 0;
@@ -133,7 +133,7 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
         fcThreshold = optsAny.fcThreshold;
       if (typeof optsAny.pThreshold === 'number' && Number.isFinite(optsAny.pThreshold))
         pThreshold = optsAny.pThreshold;
-    } catch { /* defaults */ }
+    } catch {/* defaults */}
 
     const slug = slugifyProject(opts.project);
     const priorVersionN = parsePriorVersion((opts.priorVersion as any)?.name);
@@ -194,7 +194,7 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
         const all: any[] = await dapiAny.spaces.list();
         umbrella = (all ?? []).find((p) =>
           p?.name === umbrellaName || (p as any)?.friendlyName === umbrellaName) ?? null;
-      } catch { /* fall through */ }
+      } catch {/* fall through */}
       if (!umbrella) {
         throw new Error(
           `Umbrella Space '${umbrellaName}' exists on the server but could not be resolved ` +
@@ -213,13 +213,13 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
         const kids: any[] = await umbrellaClient.children.filter('Project', false).list();
         return (kids ?? []).find((k) =>
           k?.friendlyName === childName || k?.name === childName) ?? null;
-      } catch { return null; }
+      } catch {return null;}
     };
 
     try {
       if (await umbrellaClient.subspaceExists(childName))
         childSpace = await findChildByName();
-    } catch { /* fall through to addSubspace */ }
+    } catch {/* fall through to addSubspace */}
 
     if (!childSpace) {
       try {
@@ -248,14 +248,14 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
     (project as any).friendlyName =
       `${reviewNamePrefix().replace(/-/g, ' ')} ${opts.project} v${version} ${dateStr}`;
 
-    try { (project as any).options[PUBLISHED_TAGS.PUBLISHED_ID] = publishId; } catch { /* swallow */ }
+    try {(project as any).options[PUBLISHED_TAGS.PUBLISHED_ID] = publishId;} catch {/* swallow */}
     // Step 9 writes the supersede pointer on the prior project; the NEW
     // project's `supersedes` pointer must be written BEFORE save so the
     // round-trip assertion in Step 8 sees it on reopen.
     if (opts.priorVersion != null) {
       try {
         (project as any).options[PUBLISHED_TAGS.SUPERSEDES] = (opts.priorVersion as any).id;
-      } catch { /* swallow */ }
+      } catch {/* swallow */}
     }
 
     project.addChild(frozen.getTableInfo());
@@ -307,7 +307,7 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
     // *publish event* in the DataFrame's tag/column, distinct from project.id
     // (the Datagrok entity id). Step 9 supersede pointers use project.id directly.
 
-    try { await childClient.addEntity(project.id); } catch (mvErr: any) {
+    try {await childClient.addEntity(project.id);} catch (mvErr: any) {
       // Project move to child Space failed — surface but do not abort, since
       // the verify-and-rollback gate below grants directly on the Project
       // (not via Space inheritance per spike A2).
@@ -321,7 +321,7 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
     try {
       await grok.dapi.permissions.grant(project, opts.reviewerGroup, false);
     } catch (grantErr: any) {
-      try { await grok.dapi.projects.delete(project); } catch (rb: any) {
+      try {await grok.dapi.projects.delete(project);} catch (rb: any) {
         grok.shell.error(
           `Manual cleanup required: project id ${project.id} could not be deleted: ${rb?.message ?? rb}`);
       }
@@ -344,8 +344,8 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
     const projPerm: any = await grok.dapi.permissions.get(project);
     let childSpacePerm: any = null;
     let umbrellaPerm: any = null;
-    try { if (childSpace) childSpacePerm = await grok.dapi.permissions.get(childSpace); } catch { /* swallow */ }
-    try { if (umbrella) umbrellaPerm = await grok.dapi.permissions.get(umbrella); } catch { /* swallow */ }
+    try {if (childSpace) childSpacePerm = await grok.dapi.permissions.get(childSpace);} catch {/* swallow */}
+    try {if (umbrella) umbrellaPerm = await grok.dapi.permissions.get(umbrella);} catch {/* swallow */}
 
     const inAny = (key: string): boolean => {
       for (const perm of [projPerm, childSpacePerm, umbrellaPerm]) {
@@ -361,7 +361,7 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
     const inDelete = inAny('delete');
 
     if (!inView || inEdit || inShare || inDelete) {
-      try { await grok.dapi.projects.delete(project); } catch (rb: any) {
+      try {await grok.dapi.projects.delete(project);} catch (rb: any) {
         grok.shell.error(
           `Manual cleanup required: project id ${project.id} could not be deleted: ${rb?.message ?? rb}`);
       }
@@ -409,9 +409,9 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
           if (!healedOnce && msg.startsWith(FORMULA_LINE_ASSERTION_PREFIX)) {
             healedOnce = true;
             const tv = grok.shell.tv;
-            const reopenedVolcano = tv
-              ? Array.from(tv.viewers).find((v) => v.type === DG.VIEWER.SCATTER_PLOT)
-              : null;
+            const reopenedVolcano = tv ?
+              Array.from(tv.viewers).find((v) => v.type === DG.VIEWER.SCATTER_PLOT) :
+              null;
             if (reopenedVolcano && tv) {
               const reDf = tv.dataFrame;
               const fcFromTag = parseFloat(reDf.getTag(PUBLISHED_TAGS.PUBLISHED_FC_THRESHOLD) ?? String(fcThreshold));
@@ -421,12 +421,12 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
                 Number.isFinite(fcFromTag) ? fcFromTag : fcThreshold,
                 Number.isFinite(pFromTag) ? pFromTag : pThreshold,
               );
-              try { await grok.dapi.views.save(tv.getInfo()); } catch { /* best-effort */ }
+              try {await grok.dapi.views.save(tv.getInfo());} catch {/* best-effort */}
               await delay(100);
               continue;
             }
           }
-          try { await grok.dapi.projects.delete(project); } catch (rb: any) {
+          try {await grok.dapi.projects.delete(project);} catch (rb: any) {
             grok.shell.error(
               `Manual cleanup required: project id ${project.id} could not be deleted: ${rb?.message ?? rb}`);
           }
@@ -463,7 +463,7 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
         priorDf.setTag(PUBLISHED_TAGS.SUPERSEDED_BY, project.id);
         const supersededByCol = priorDf.col(META_COLUMNS.SUPERSEDED_BY);
         if (supersededByCol)
-          try { supersededByCol.set(0, project.id); } catch { /* best-effort */ }
+          try {supersededByCol.set(0, project.id);} catch {/* best-effort */}
 
         await grok.dapi.tables.uploadDataFrame(priorDf);
         await grok.dapi.tables.save(priorDf.getTableInfo());
@@ -473,8 +473,8 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
           `(Project.options pointer was still written — Plan 06 panel falls back to that path)`);
       }
 
-      try { (project as any).options[PUBLISHED_TAGS.SUPERSEDES] = priorProjectId; } catch { /* swallow */ }
-      try { await grok.dapi.projects.save(project); } catch (e) {
+      try {(project as any).options[PUBLISHED_TAGS.SUPERSEDES] = priorProjectId;} catch {/* swallow */}
+      try {await grok.dapi.projects.save(project);} catch (e) {
         grok.shell.warning(`Could not write supersedes pointer on new project options: ${(e as Error)?.message ?? e}`);
       }
     }
@@ -499,13 +499,13 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
       // as it was pre-publish. Uses enrichSource (the original untrimmed table),
       // not the trimmed publish copy.
       if (enrichSource)
-        try { openEnrichmentVisualization(enrichSource, df); } catch { /* best-effort */ }
+        try {openEnrichmentVisualization(enrichSource, df);} catch {/* best-effort */}
 
       const restoredTv = grok.shell.addTableView(df);
       try {
         restoredTv.addViewer(createVolcanoPlot(df));
-      } catch { /* volcano is best-effort — the table view is what matters */ }
-    } catch { /* restore is best-effort — never fail a successful publish on cleanup */ }
+      } catch {/* volcano is best-effort — the table view is what matters */}
+    } catch {/* restore is best-effort — never fail a successful publish on cleanup */}
 
     pi.description = 'Done.';
     // No toast here — the share-dialog caller emits the single user-facing

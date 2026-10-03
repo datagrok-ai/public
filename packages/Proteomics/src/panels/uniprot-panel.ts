@@ -2,7 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {fetchUniProtEntry} from '../analysis/subcellular-location';
-import {getGroups, GroupAssignment} from '../analysis/experiment-setup';
+import {getGroups} from '../analysis/experiment-setup';
 import {findColumn} from '../utils/column-detection';
 import {SEMTYPE, DIRECTION_COLORS_BASE} from '../utils/proteomics-types';
 
@@ -147,7 +147,7 @@ export function findRowForAccession(df: DG.DataFrame, accession: string): number
   const match = new Uint8Array(cats.length);
   let any = false;
   for (let c = 0; c < cats.length; c++)
-    if (cats[c] && parseAccession(cats[c]) === accession) { match[c] = 1; any = true; }
+    if (cats[c] && parseAccession(cats[c]) === accession) {match[c] = 1; any = true;}
 
   if (!any) return -1;
   const raw = idCol.getRawData() as Int32Array;

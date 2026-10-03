@@ -231,9 +231,9 @@ export function computePCA(
   const pc1Pct = varianceExplained.length > 0 && isFinite(varianceExplained[0]) ? varianceExplained[0] : 0;
   const pc1Name = nSamples >= 2 ? `PC1 (${pc1Pct}%)` : 'PC1';
   const pc2Pct = varianceExplained.length >= 2 && isFinite(varianceExplained[1]) ? varianceExplained[1] : 0;
-  const pc2Name = nComponents >= 2 && varianceExplained.length >= 2 && nSamples >= 2
-    ? `PC2 (${pc2Pct}%)`
-    : 'PC2';
+  const pc2Name = nComponents >= 2 && varianceExplained.length >= 2 && nSamples >= 2 ?
+    `PC2 (${pc2Pct}%)` :
+    'PC2';
 
   const sampleNames = DG.Column.fromStrings('SampleName', intensityCols);
   const pc1Col = DG.Column.fromFloat32Array(pc1Name,

@@ -117,7 +117,7 @@ function topHitRow(df: DG.DataFrame): number {
     if (sig && !sig.get(i)) continue;
     if (adj.isNone(i)) continue;
     const p = adj.get(i) as number;
-    if (p < bestP) { bestP = p; best = i; }
+    if (p < bestP) {bestP = p; best = i;}
   }
   return best < 0 ? 0 : best;
 }

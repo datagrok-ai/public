@@ -18,12 +18,12 @@ function buildSpikeDataFrame(): DG.DataFrame {
 function writeOutcome(body: string): void {
   try {
     grok.dapi.files.writeAsText(SPIKE_RESULT_APPDATA_PATH, body);
-  } catch (_e) {
+  } catch {
     // swallow — outcome is also logged to console + shell.info
   }
   try {
     grok.shell.info(body.split('\n')[0]);
-  } catch (_e) { /* shell may not be addressable in headless test */ }
+  } catch {/* shell may not be addressable in headless test */}
   // eslint-disable-next-line no-console
   console.log('[SPC spike] outcome\n' + body);
 }

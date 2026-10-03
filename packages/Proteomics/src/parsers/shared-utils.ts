@@ -17,21 +17,21 @@ export function log2TransformColumns(df: DG.DataFrame, colNames: string[]): void
     // inside init() are two JS/native round-trips per row per sample — tens of
     // millions of them on a 500K-row report with 20 samples. The raw buffer
     // carries the type's own null sentinel, so the null test comes for free.
-    const raw = col.type === DG.COLUMN_TYPE.FLOAT ? col.getRawData() as Float32Array | Float64Array
-      : col.type === DG.COLUMN_TYPE.INT ? col.getRawData() as Int32Array : null;
+    const raw = col.type === DG.COLUMN_TYPE.FLOAT ? col.getRawData() as Float32Array | Float64Array :
+      col.type === DG.COLUMN_TYPE.INT ? col.getRawData() as Int32Array : null;
     const rawNull = col.type === DG.COLUMN_TYPE.INT ? DG.INT_NULL : DG.FLOAT_NULL;
     if (raw != null) {
       log2Col.init((i) => {
         const val = raw[i];
         if (val === rawNull) return DG.FLOAT_NULL;
-        if (Number.isNaN(val)) { nonFiniteCount++; return DG.FLOAT_NULL; }
+        if (Number.isNaN(val)) {nonFiniteCount++; return DG.FLOAT_NULL;}
         return val > 0 ? Math.log2(val) : DG.FLOAT_NULL;
       });
     } else {
       log2Col.init((i) => {
         if (col.isNone(i)) return DG.FLOAT_NULL;
         const val = Number(col.get(i));
-        if (isNaN(val)) { nonFiniteCount++; return DG.FLOAT_NULL; }
+        if (isNaN(val)) {nonFiniteCount++; return DG.FLOAT_NULL;}
         return val > 0 ? Math.log2(val) : DG.FLOAT_NULL;
       });
     }
@@ -53,8 +53,8 @@ export function copyAsLog2Columns(df: DG.DataFrame, colNames: string[]): void {
     const log2Name = `log2(${name})`;
     const log2Col = df.columns.addNewFloat(log2Name);
     // Raw-buffer copy — see log2TransformColumns on why not col.get(i).
-    const raw = col.type === DG.COLUMN_TYPE.FLOAT ? col.getRawData() as Float32Array | Float64Array
-      : col.type === DG.COLUMN_TYPE.INT ? col.getRawData() as Int32Array : null;
+    const raw = col.type === DG.COLUMN_TYPE.FLOAT ? col.getRawData() as Float32Array | Float64Array :
+      col.type === DG.COLUMN_TYPE.INT ? col.getRawData() as Int32Array : null;
     const rawNull = col.type === DG.COLUMN_TYPE.INT ? DG.INT_NULL : DG.FLOAT_NULL;
     if (raw != null)
       log2Col.init((i) => raw[i] === rawNull ? DG.FLOAT_NULL : raw[i]);
@@ -81,7 +81,7 @@ export function addPrimaryColumnIfNeeded(
   let hasSemicolon = false;
   for (let c = 0; c < cats.length; c++) {
     const val = cats[c];
-    if (typeof val !== 'string' || val.length === 0) { primaryByCat[c] = null; continue; }
+    if (typeof val !== 'string' || val.length === 0) {primaryByCat[c] = null; continue;}
     const idx = val.indexOf(';');
     if (idx >= 0) hasSemicolon = true;
     primaryByCat[c] = idx >= 0 ? val.substring(0, idx) : val;
@@ -126,7 +126,7 @@ export function detectLog2Status(
     for (let i = 0; i < df.rowCount && total < maxSamples; i += stride) {
       if (col.isNone(i)) continue;
       const val = Number(col.get(i));
-      if (val >= 0 && val <= 30) { inLog2Range++; total++; } else if (val >= 1000) { inRawRange++; total++; }
+      if (val >= 0 && val <= 30) {inLog2Range++; total++;} else if (val >= 1000) {inRawRange++; total++;}
     }
     if (total >= maxSamples) break;
   }
@@ -234,13 +234,13 @@ export function excludeRowsByValue(
     const hitCat = new Uint8Array(cats.length);
     let anyCat = false;
     for (let c = 0; c < cats.length; c++)
-      if (typeof cats[c] === 'string' && matches(cats[c])) { hitCat[c] = 1; anyCat = true; }
+      if (typeof cats[c] === 'string' && matches(cats[c])) {hitCat[c] = 1; anyCat = true;}
 
     if (!anyCat) continue;
 
     const raw = col.getRawData();
     for (let i = 0; i < df.rowCount; i++)
-      if (hitCat[raw[i]]) { excluded[i] = 1; anyExcluded = true; }
+      if (hitCat[raw[i]]) {excluded[i] = 1; anyExcluded = true;}
   }
 
   if (!anyExcluded) return;

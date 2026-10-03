@@ -193,9 +193,11 @@ Example datasets ship in `files/demo/` (see its `README.md`):
 ```bash
 cd packages/Proteomics
 
-npm run build              # grok api && grok check --soft && webpack
+grok setup                 # once per checkout/worktree: pnpm install for the whole workspace
+grok build                 # build this package and its dependencies (cached)
+pnpm run lint              # eslint with the repo-wide config
+pnpm run typecheck         # tsc --noEmit
 grok publish local         # build + publish to your configured server
-grok link && npm install   # link local datagrok-api / @datagrok-libraries
 grok test --host localhost # run the package tests
 ```
 

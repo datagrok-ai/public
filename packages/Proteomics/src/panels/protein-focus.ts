@@ -51,13 +51,13 @@ async function expandUniProtPane(): Promise<void> {
       for (const name of wanted) {
         const header = Array.from(acc.querySelectorAll('.d4-accordion-pane-header'))
           .find((h) => h.textContent?.trim() === name) as HTMLElement | undefined;
-        if (!header) { allExpanded = false; continue; }
+        if (!header) {allExpanded = false; continue;}
         if (!header.classList.contains('expanded')) {
           header.click(); // reveals the child pane on a later iteration
           allExpanded = false;
         }
       }
       if (allExpanded) return;
-    } catch { /* best-effort presentation only — leave collapsed on any DOM change */ }
+    } catch {/* best-effort presentation only — leave collapsed on any DOM change */}
   }
 }

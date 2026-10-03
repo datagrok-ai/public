@@ -94,7 +94,7 @@ export function buildProteomicsRibbonMenu(view: DG.TableView, h: ProteomicsMenuH
 
   const root = view.ribbonMenu.group('Proteomics');
   for (const s of DYNAMIC_SECTIONS)
-    try { root.remove(s); } catch { /* not present — fine */ }
+    try {root.remove(s);} catch {/* not present — fine */}
 
 
   const sampleOnly = {isEnabled: () => sampleLevelDisabledReason(view.dataFrame)};

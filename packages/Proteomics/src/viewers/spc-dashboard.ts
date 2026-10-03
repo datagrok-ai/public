@@ -177,7 +177,7 @@ export function createSpcChartPanel(
             color: FORMULA_LINE_COLORS.bound, width: 1, style: 'dashed',
             visible: true, title: 'LCL',
           });
-        } catch (_e) {
+        } catch {
           // Spike FAIL path — formula-line API didn't honor the style. The
           // dashboard still renders; the constant-overlay fallback is
           // deferred to a follow-up if the spike returns FAIL in practice.
@@ -200,7 +200,7 @@ export function createSpcChartPanel(
     for (let i = 0; i < runsDf.rowCount; i++) {
       if (mrCol.isNone(i)) continue;
       const v = Number(mrCol.get(i));
-      if (Number.isFinite(v)) { sum += v; n++; }
+      if (Number.isFinite(v)) {sum += v; n++;}
     }
     if (n > 0) {
       const mrMean = sum / n;
@@ -218,7 +218,7 @@ export function createSpcChartPanel(
             color: FORMULA_LINE_COLORS.cl, width: 1, style: 'solid',
             visible: true, title: 'MR CL',
           });
-        } catch (_e) { /* spike FAIL fallback — same as I-chart */ }
+        } catch {/* spike FAIL fallback — same as I-chart */}
       }
     }
   }
@@ -275,7 +275,7 @@ export function createParetoChart(
     const raw = String(rulesCol.get(i) ?? '');
     let parsed: string[] = [];
     if (raw.length > 0)
-      try { parsed = JSON.parse(raw) as string[]; } catch { parsed = []; }
+      try {parsed = JSON.parse(raw) as string[];} catch {parsed = [];}
 
     inputs.push({rules_tripped: parsed});
   }
@@ -303,7 +303,7 @@ export function createParetoChart(
   try {
     chart.props.xLabel = '(rule, metric)';
     chart.props.yLabel = 'Times tripped';
-  } catch (_e) { /* prop names may shift across platform versions — non-fatal */ }
+  } catch {/* prop names may shift across platform versions — non-fatal */}
   return chart;
 }
 
@@ -321,11 +321,11 @@ function addMrColumns(runsDf: DG.DataFrame): void {
     const rc = runsDf.rowCount;
     let prev: number | null = null;
     for (let i = 0; i < rc; i++) {
-      if (i === 0) { mr.set(i, null); prev = null; continue; }
-      if (srcCol.isNone(i) || srcCol.isNone(i - 1)) { mr.set(i, null); continue; }
+      if (i === 0) {mr.set(i, null); prev = null; continue;}
+      if (srcCol.isNone(i) || srcCol.isNone(i - 1)) {mr.set(i, null); continue;}
       const v = Number(srcCol.get(i));
       const p = Number(srcCol.get(i - 1));
-      if (!Number.isFinite(v) || !Number.isFinite(p)) { mr.set(i, null); continue; }
+      if (!Number.isFinite(v) || !Number.isFinite(p)) {mr.set(i, null); continue;}
       mr.set(i, Math.abs(v - p));
       prev = v; void prev;
     }
@@ -370,7 +370,7 @@ function buildSidebar(
 
   const enabled = baseline?.rules_enabled ?? defaultRulesEnabledAllMetrics();
   const disclosure = ui.divText(FALSE_ALARM_DISCLOSURE[disclosureKey(enabled)]);
-  const setDisclosure = (text: string) => { disclosure.textContent = text; };
+  const setDisclosure = (text: string) => {disclosure.textContent = text;};
 
   const gridRows: HTMLElement[] = [];
   gridRows.push(ui.divH([
@@ -516,9 +516,9 @@ export function showDefineBaselineDialog(
   existing?: LockedBaseline,
 ): void {
   const isRebuild = !!existing;
-  const title = isRebuild
-    ? `Rebuild baseline for ${instrumentId}`
-    : `Lock baseline for ${instrumentId}`;
+  const title = isRebuild ?
+    `Rebuild baseline for ${instrumentId}` :
+    `Lock baseline for ${instrumentId}`;
 
   const ordered = runs.slice().sort((a, b) =>
     a.acquisition_datetime.localeCompare(b.acquisition_datetime));
@@ -715,7 +715,7 @@ async function openDashboardForInstrument(instrumentId: string): Promise<void> {
   let dockedNodes: DG.DockNode[] = [];
   const refreshCharts = (): void => {
     for (const node of dockedNodes)
-      try { tv.dockManager.close(node); } catch { /* already gone */ }
+      try {tv.dockManager.close(node);} catch {/* already gone */}
 
     dockedNodes = [];
     for (const metric of METRIC_KEYS) {

@@ -107,9 +107,9 @@ function summarizeViewers(): Array<Record<string, unknown>> {
     let xCol: unknown;
     let yCol: unknown;
     let colorCol: unknown;
-    try { xCol = (v as any).props?.xColumnName; } catch { /* swallow */ }
-    try { yCol = (v as any).props?.yColumnName; } catch { /* swallow */ }
-    try { colorCol = (v as any).props?.colorColumnName; } catch { /* swallow */ }
+    try {xCol = (v as any).props?.xColumnName;} catch {/* swallow */}
+    try {yCol = (v as any).props?.yColumnName;} catch {/* swallow */}
+    try {colorCol = (v as any).props?.colorColumnName;} catch {/* swallow */}
     out.push({
       type: v.type,
       xColumnName: xCol,
@@ -153,7 +153,7 @@ category('Publishing-Spike', () => {
       else {
         sp = DG.Viewer.scatterPlot(df, {x: 'log2FC', y: 'adj.p-value'});
         let already = false;
-        try { already = Array.from(tv.viewers).includes(sp as any); } catch { /* ignore */ }
+        try {already = Array.from(tv.viewers).includes(sp as any);} catch {/* ignore */}
         if (sp && !already) tv.addViewer(sp as DG.Viewer);
       }
     } catch (e) {
@@ -194,12 +194,12 @@ category('Publishing-Spike', () => {
 
     if (!savedSuccessfully || !projectId) {
       emit('halt', 'save sequence failed — skipping reopen and downstream probes');
-      try { grok.shell.closeAll(); } catch { /* noop */ }
+      try {grok.shell.closeAll();} catch {/* noop */}
       return;
     }
 
     // (4) Capture id, close shell, find + open.
-    try { grok.shell.closeAll(); } catch (e) { emit('closeAll-error', `${(e as Error)?.message ?? e}`); }
+    try {grok.shell.closeAll();} catch (e) {emit('closeAll-error', `${(e as Error)?.message ?? e}`);}
     await delay(100);
 
     let reopenedProject: DG.Project | null = null;
@@ -253,12 +253,12 @@ category('Publishing-Spike', () => {
       const o1 = opts['proteomics.superseded_by'];
       const o2 = opts['custom_option'];
       let optsKeys: string[] = [];
-      try { optsKeys = Object.keys(opts); } catch { /* swallow */ }
+      try {optsKeys = Object.keys(opts);} catch {/* swallow */}
       emit('project.options', {
         'proteomics.superseded_by': o1 ?? null,
         'custom_option': o2 ?? null,
-        keys: optsKeys,
-        rawJson: (() => { try { return JSON.stringify(opts); } catch { return '(unstringifiable)'; } })(),
+        'keys': optsKeys,
+        'rawJson': (() => {try {return JSON.stringify(opts);} catch {return '(unstringifiable)';}})(),
       });
     } catch (e) {
       emit('project.options:error', `${(e as Error)?.message ?? e}`);
@@ -271,9 +271,9 @@ category('Publishing-Spike', () => {
     try {
       const perm: any = await grok.dapi.permissions.get(reopenedProject);
       let keys: string[] = [];
-      try { keys = Object.keys(perm); } catch { /* swallow */ }
+      try {keys = Object.keys(perm);} catch {/* swallow */}
       let permJson = '(unstringifiable)';
-      try { permJson = JSON.stringify(perm); } catch { /* swallow */ }
+      try {permJson = JSON.stringify(perm);} catch {/* swallow */}
       emit('permissions.get keys', keys);
       emit('permissions.get json', permJson);
     } catch (e) {
@@ -312,10 +312,10 @@ category('Publishing-Spike', () => {
       try {
         const childPerm = await grok.dapi.permissions.get(reopenedProject);
         let cpKeys: string[] = [];
-        try { cpKeys = Object.keys(childPerm as any); } catch { /* swallow */ }
+        try {cpKeys = Object.keys(childPerm as any);} catch {/* swallow */}
         emit('permissions.get(childProject) after umbrella-grant', {
           keys: cpKeys,
-          json: (() => { try { return JSON.stringify(childPerm); } catch { return '(unstringifiable)'; } })(),
+          json: (() => {try {return JSON.stringify(childPerm);} catch {return '(unstringifiable)';}})(),
         });
       } catch (e) {
         emit('childProject:permissions.get:error', `${(e as Error)?.message ?? e}`);
@@ -372,7 +372,7 @@ category('Publishing-Spike', () => {
       try {
         const stillThere = await grok.dapi.projects.find(projectId!);
         if (stillThere) await grok.dapi.projects.delete(stillThere);
-      } catch { /* not found is fine */ }
+      } catch {/* not found is fine */}
     });
 
     emit('done', 'spike enumeration complete — read output above');

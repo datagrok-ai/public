@@ -442,7 +442,7 @@ category('Proteomics: 14-02', () => {
     let labeled = 0;
     for (let i = 0; i < df.rowCount; i++) {
       const v = labelCol.get(i) as string;
-      if (v.length > 0) { labeled++; expect(v.startsWith('D'), true); }
+      if (v.length > 0) {labeled++; expect(v.startsWith('D'), true);}
     }
     expect(labeled > 0, true);
   });
@@ -458,7 +458,7 @@ category('Proteomics: 14-02', () => {
     let labeled = 0;
     for (let i = 0; i < df.rowCount; i++) {
       const v = labelCol.get(i) as string;
-      if (v.length > 0) { labeled++; expect(v.startsWith('G'), true); }
+      if (v.length > 0) {labeled++; expect(v.startsWith('G'), true);}
     }
     expect(labeled > 0, true);
   });

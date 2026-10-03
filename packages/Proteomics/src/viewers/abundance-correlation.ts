@@ -134,9 +134,9 @@ export function createAbundanceCorrelation(df: DG.DataFrame): DG.ScatterPlotView
   // log2FC (e.g. abundance-only) simply renders uncolored.
   let colorCol: string | undefined;
   try {
-    colorCol = df.col('direction') ? 'direction'
-      : ensureDirectionColumn(df, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD);
-  } catch { colorCol = undefined; }
+    colorCol = df.col('direction') ? 'direction' :
+      ensureDirectionColumn(df, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD);
+  } catch {colorCol = undefined;}
 
   // y = x reference diagonal — replace any prior one so re-runs don't stack.
   const diagFormula = `\${${yName}} = \${${xName}}`;
@@ -151,8 +151,8 @@ export function createAbundanceCorrelation(df: DG.DataFrame): DG.ScatterPlotView
       // to suppress the raw `${y} = ${x}` label Datagrok otherwise prints along the line.
       const cur: any[] = Array.isArray(fl.items) ? fl.items : [];
       const added = cur.find((l) => l?.formula === diagFormula);
-      if (added) { added.title = ''; fl.items = cur; }
-    } catch { /* best effort */ }
+      if (added) {added.title = ''; fl.items = cur;}
+    } catch {/* best effort */}
   }
 
   const sp = DG.Viewer.scatterPlot(df, {
@@ -183,7 +183,7 @@ export function createAbundanceCorrelation(df: DG.DataFrame): DG.ScatterPlotView
   const sub = df.onFilterChanged.pipe(debounceTime(100)).subscribe(() => {
     try {
       sp.setOptions({description: correlationDescription(ab.group1.name, ab.group2.name, df, xName, yName)});
-    } catch { /* viewer closed */ }
+    } catch {/* viewer closed */}
   });
   const closeSub = grok.events.onViewerClosed.subscribe((args) => {
     const v: any = (args as any)?.args?.viewer;

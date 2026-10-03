@@ -16,10 +16,10 @@ import {detectOrganismCode} from './utils/organisms';
 import {computeSpcMetrics, evaluateNelsonRulesAllMetrics, setSpcStatus, getRunMeta,
   defaultRulesEnabledAllMetrics, BaselineSnapshot} from './analysis/spc';
 import {upsertRun, loadRuns, loadBaseline, SpcRunRow} from './analysis/spc-storage';
-import {showNormalizationDialog, quantileNormalize, vsnNormalize} from './analysis/normalization';
+import {showNormalizationDialog} from './analysis/normalization';
 import {showLog2ScaleDialog} from './analysis/log2-scale';
 import {showEnrichmentInputExportDialog} from './analysis/enrichment-export';
-import {showImputationDialog, imputeKnn, imputeZero, imputeMean, imputeMedian} from './analysis/imputation';
+import {showImputationDialog} from './analysis/imputation';
 import {showDEDialog, requireDifferentialExpression} from './analysis/differential-expression';
 import {createVolcanoPlot, recomputeVolcano, readVolcanoState, MetricKind, applyTopNLabels,
   getVolcanoTopN, showVolcanoBusy, updateVolcanoBusy, hideVolcanoBusy,
@@ -53,11 +53,11 @@ export * from './package.g';
 /** Temporary polyfill */
 
 function getDecoratorFunc() {
-  return function(args: any) {
+  return function(_args: any) {
     return function(
-      target: any,
-      propertyKey: string,
-      descriptor: PropertyDescriptor,
+      _target: any,
+      _propertyKey: string,
+      _descriptor: PropertyDescriptor,
     ) { };
   };
 }
@@ -364,11 +364,11 @@ export class PackageFunctions {
         try {
           if (buildProteomicsRibbonMenu(view as DG.TableView, handlers))
             done.add(view);
-        } catch { /* ribbon not ready — a later activation retries */ }
+        } catch {/* ribbon not ready — a later activation retries */}
       }, 50);
     };
 
-    try { for (const v of grok.shell.views) ensure(v); } catch { /* no views yet */ }
+    try {for (const v of grok.shell.views) ensure(v);} catch {/* no views yet */}
     grok.events.onViewAdded.subscribe(ensure);
     grok.events.onCurrentViewChanged.subscribe(() => ensure(grok.shell.v));
   }
@@ -468,7 +468,7 @@ export class PackageFunctions {
   @grok.decorators.func()
   static async annotateExperiment(): Promise<void> {
     const df = grok.shell.tv?.dataFrame;
-    if (!df) { grok.shell.warning('No table open'); return; }
+    if (!df) {grok.shell.warning('No table open'); return;}
     if (!requireSampleLevelData(df, 'Annotate Experiment')) return;
     showAnnotationDialog(df);
   }
@@ -476,7 +476,7 @@ export class PackageFunctions {
   @grok.decorators.func()
   static async setLog2Scale(): Promise<void> {
     const df = grok.shell.tv?.dataFrame;
-    if (!df) { grok.shell.warning('No table open'); return; }
+    if (!df) {grok.shell.warning('No table open'); return;}
     if (!requireSampleLevelData(df, 'Set Log2 Scale')) return;
     showLog2ScaleDialog(df);
   }
@@ -484,7 +484,7 @@ export class PackageFunctions {
   @grok.decorators.func()
   static async normalizeProteomics(): Promise<void> {
     const df = grok.shell.tv?.dataFrame;
-    if (!df) { grok.shell.warning('No table open'); return; }
+    if (!df) {grok.shell.warning('No table open'); return;}
     if (!requireSampleLevelData(df, 'Normalize')) return;
     showNormalizationDialog(df);
   }
@@ -492,7 +492,7 @@ export class PackageFunctions {
   @grok.decorators.func()
   static async imputeMissingValues(): Promise<void> {
     const df = grok.shell.tv?.dataFrame;
-    if (!df) { grok.shell.warning('No table open'); return; }
+    if (!df) {grok.shell.warning('No table open'); return;}
     if (!requireSampleLevelData(df, 'Impute Missing Values')) return;
     showImputationDialog(df);
   }
@@ -501,7 +501,7 @@ export class PackageFunctions {
   static async differentialExpression(): Promise<void> {
     const tv = grok.shell.tv;
     const df = tv?.dataFrame;
-    if (!tv || !df) { grok.shell.warning('No table open'); return; }
+    if (!tv || !df) {grok.shell.warning('No table open'); return;}
     if (!requireSampleLevelData(df, 'Differential Expression')) return;
     showDEDialog(df, () => {
       // Auto-open volcano plot after DE completes. Title is synthesized by
@@ -606,7 +606,7 @@ export class PackageFunctions {
   static async showVolcanoPlot(): Promise<void> {
     const tv = grok.shell.tv;
     const df = tv?.dataFrame;
-    if (!tv || !df) { grok.shell.warning('No table open'); return; }
+    if (!tv || !df) {grok.shell.warning('No table open'); return;}
     if (!requireDifferentialExpression(df,
       'Run Differential Expression first (Proteomics | Analyze | Differential Expression)')) return;
 
@@ -623,7 +623,7 @@ export class PackageFunctions {
   static async volcanoOptions(spArg?: DG.ScatterPlotViewer): Promise<void> {
     const tv = grok.shell.tv;
     const df = tv?.dataFrame;
-    if (!tv || !df) { grok.shell.warning('No table open'); return; }
+    if (!tv || !df) {grok.shell.warning('No table open'); return;}
     if (!requireDifferentialExpression(df,
       'Run Differential Expression first (Proteomics | Analyze | Differential Expression)')) return;
 
@@ -783,7 +783,7 @@ export class PackageFunctions {
   static async showHeatmap(): Promise<void> {
     const tv = grok.shell.tv;
     const df = tv?.dataFrame;
-    if (!tv || !df) { grok.shell.warning('No table open'); return; }
+    if (!tv || !df) {grok.shell.warning('No table open'); return;}
     if (!requireSampleLevelData(df, 'Heatmap')) return;
     if (!requireDifferentialExpression(df,
       'Run Differential Expression first (Proteomics | Analyze | Differential Expression)')) return;
@@ -818,7 +818,7 @@ export class PackageFunctions {
   static async showPcaPlot(): Promise<void> {
     const tv = grok.shell.tv;
     const df = tv?.dataFrame;
-    if (!tv || !df) { grok.shell.warning('No table open'); return; }
+    if (!tv || !df) {grok.shell.warning('No table open'); return;}
     if (!requireSampleLevelData(df, 'PCA')) return;
     // PCA does NOT require DE -- it works after import/normalization
     const groups = getGroups(df);
@@ -837,7 +837,7 @@ export class PackageFunctions {
   @grok.decorators.func()
   static async abundanceCorrelation(): Promise<void> {
     const df = grok.shell.tv?.dataFrame;
-    if (!df) { grok.shell.warning('No table open'); return; }
+    if (!df) {grok.shell.warning('No table open'); return;}
     // Works on any analyzed protein table (Candidates or annotated Report) —
     // openAbundanceCorrelation itself warns when no per-condition abundance is present.
     openAbundanceCorrelation(df);
@@ -847,7 +847,7 @@ export class PackageFunctions {
   static async showQcDashboard(): Promise<void> {
     const tv = grok.shell.tv;
     const df = tv?.dataFrame;
-    if (!tv || !df) { grok.shell.warning('No table open'); return; }
+    if (!tv || !df) {grok.shell.warning('No table open'); return;}
     if (!requireSampleLevelData(df, 'QC Dashboard')) return;
     openQcDashboard(df);
   }
@@ -861,7 +861,7 @@ export class PackageFunctions {
   static async showAllVisualizations(): Promise<void> {
     const tv = grok.shell.tv;
     const df = tv?.dataFrame;
-    if (!tv || !df) { grok.shell.warning('No table open'); return; }
+    if (!tv || !df) {grok.shell.warning('No table open'); return;}
     if (!requireSampleLevelData(df, 'Show All Visualizations')) return;
     if (!requireDifferentialExpression(df, 'Run Differential Expression first')) return;
     const groups = getGroups(df);
@@ -900,14 +900,14 @@ export class PackageFunctions {
   @grok.decorators.func()
   static async enrichmentAnalysis(): Promise<void> {
     const df = grok.shell.tv?.dataFrame;
-    if (!df) { grok.shell.warning('No table open'); return; }
+    if (!df) {grok.shell.warning('No table open'); return;}
     showEnrichmentDialog(df);
   }
 
   @grok.decorators.func()
   static async exportEnrichmentInputs(): Promise<void> {
     const df = grok.shell.tv?.dataFrame;
-    if (!df) { grok.shell.warning('No table open'); return; }
+    if (!df) {grok.shell.warning('No table open'); return;}
     if (!requireDifferentialExpression(df,
       'Run Differential Expression first (Proteomics | Analyze | Differential Expression)')) return;
     showEnrichmentInputExportDialog(df);
@@ -916,7 +916,7 @@ export class PackageFunctions {
   @grok.decorators.func()
   static async rankAbundance(): Promise<void> {
     const df = grok.shell.tv?.dataFrame;
-    if (!df) { grok.shell.warning('No table open'); return; }
+    if (!df) {grok.shell.warning('No table open'); return;}
     // Works on any analyzed protein table (Candidates or annotated Report) —
     // openRankAbundance itself warns when no per-condition abundance is present.
     openRankAbundance(df);
@@ -926,7 +926,7 @@ export class PackageFunctions {
   static async enrichmentCharts(): Promise<void> {
     const tv = grok.shell.tv;
     const df = tv?.dataFrame;
-    if (!df) { grok.shell.warning('No table open'); return; }
+    if (!df) {grok.shell.warning('No table open'); return;}
     if (df.getTag('proteomics.enrichment') !== 'true') {
       grok.shell.warning('Run Enrichment Analysis first (Proteomics | Enrichment Analysis)');
       return;
@@ -984,7 +984,7 @@ export class PackageFunctions {
   static async shareAnalysisForReview(): Promise<void> {
     const tv = grok.shell.tv;
     let df = tv?.dataFrame;
-    if (!df) { grok.shell.warning('No table open'); return; }
+    if (!df) {grok.shell.warning('No table open'); return;}
 
     // Share may be invoked from the Enrichment Results tab, whose df is the
     // enrichment frame (no de_complete) rather than the analyzed protein table.
@@ -1040,14 +1040,14 @@ export class PackageFunctions {
       if (!Array.isArray(tables)) return;
       for (const df of tables) {
         if (isPublished(df)) {
-          try { await recoverPublishedProject(df); } catch (e: any) {
+          try {await recoverPublishedProject(df);} catch (e: any) {
             grok.shell.warning(`Could not auto-recover shared analysis on open: ${e?.message ?? e}`);
           }
         }
       }
     };
     if (tryEvent && typeof tryEvent.subscribe === 'function')
-      tryEvent.subscribe(() => { void handleOpen(); });
+      tryEvent.subscribe(() => {void handleOpen();});
     else {
       const onViewAdded: any = (grok.events as any).onViewAdded;
       if (onViewAdded && typeof onViewAdded.subscribe === 'function') {

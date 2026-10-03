@@ -501,9 +501,9 @@ export async function parseSpectronautStream(
         const pct = Math.min(99, (bytesRead / fileSize) * 100);
         // Only the genuine-malformed count is surfaced; by-design-filtered rows
         // (CON__/REV__, q > threshold) stay silent — text-path-consistent.
-        const msg = malformed > 0
-          ? `${rowCount} rows (${malformed} malformed skipped)`
-          : `${rowCount} rows`;
+        const msg = malformed > 0 ?
+          `${rowCount} rows (${malformed} malformed skipped)` :
+          `${rowCount} rows`;
         pi.update(pct, msg);
         await new Promise<void>((r) => setTimeout(r, 0));
         lastYield = performance.now();

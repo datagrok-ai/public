@@ -55,7 +55,7 @@ category('Enrichment Export', () => {
     ]);
     df.col('Gene names')!.semType = SEMTYPE.GENE_SYMBOL;
     let threw = false;
-    try { buildEnrichmentInputsCsv(df, 1.0, 0.05); } catch { threw = true; }
+    try {buildEnrichmentInputsCsv(df, 1.0, 0.05);} catch {threw = true;}
     expect(threw, true, 'missing log2FC/adj.p-value is an error');
   });
 });

@@ -302,7 +302,7 @@ export async function getSubcellularLocations(
       console.warn(`Subcellular-location cache write failed: ${e?.message ?? e}`);
     }
   };
-  const flushTimer = setInterval(() => { flushCache().catch(() => {}); },
+  const flushTimer = setInterval(() => {flushCache().catch(() => {});},
     CACHE_FLUSH_INTERVAL_MS);
 
   try {

@@ -34,13 +34,6 @@ function makeInControlSeries(seed: number, n: number, mu: number, sigma: number)
   return out;
 }
 
-function makeOutOfControlSeries(seed: number, n: number, mu: number, sigma: number): number[] {
-  // First n-1 points in-control, last point at +5σ (Nelson rule 1 trip).
-  const out = makeInControlSeries(seed, n - 1, mu, sigma);
-  out.push(mu + 5 * sigma);
-  return out;
-}
-
 function makeSyntheticRunsDf(rows: Array<Record<string, any>>): DG.DataFrame {
   if (rows.length === 0)
     return DG.DataFrame.create(0);
@@ -73,9 +66,9 @@ function makeSyntheticSpectronautHeader(
 }
 
 function fixturePath(): string {
-  const uuid = (typeof crypto !== 'undefined' && (crypto as any).randomUUID)
-    ? (crypto as any).randomUUID()
-    : 'test-' + Math.random().toString(16).slice(2);
+  const uuid = (typeof crypto !== 'undefined' && (crypto as any).randomUUID) ?
+    (crypto as any).randomUUID() :
+    'test-' + Math.random().toString(16).slice(2);
   // Sanitize per T-16-01: [A-Za-z0-9._-]+
   const safe = String(uuid).replace(/[^A-Za-z0-9._-]/g, '-');
   return `System:AppData/Proteomics/spc-test/${safe}`;
@@ -84,7 +77,7 @@ function fixturePath(): string {
 async function cleanupFixture(path: string): Promise<void> {
   try {
     await grok.dapi.files.delete(path);
-  } catch (_e) { /* directory may not exist */ }
+  } catch {/* directory may not exist */}
 }
 
 // =====================================================================================

@@ -366,8 +366,8 @@ export async function resolveGeneLabels(df: DG.DataFrame,
   // ProteinDescriptions column (CK-omics line 997-1005). Datagrok parsers
   // surface this as "Protein Descriptions" (Spectronaut) or "Protein names"
   // (MaxQuant); we accept either by name.
-  const descCol = df.col('Protein Descriptions') ?? df.col('Protein names')
-    ?? df.col('Description') ?? df.col('protein_descriptions');
+  const descCol = df.col('Protein Descriptions') ?? df.col('Protein names') ??
+    df.col('Description') ?? df.col('protein_descriptions');
 
   let reclassified = 0;
   for (const p of predicted) {

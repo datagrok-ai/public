@@ -5,7 +5,7 @@ import {awaitCheck, category, delay, expect, test} from '@datagrok-libraries/tes
 import {SEMTYPE} from '../utils/proteomics-types';
 import {
   META_COLUMNS, PUBLISHED_TAGS, PublishOptions, PublishedMetadata,
-  isPublished, slugifyProject,
+  slugifyProject,
 } from '../publishing/publish-state';
 import {publishAnalysis} from '../publishing/publish-project';
 import {
@@ -107,7 +107,7 @@ async function pickAnyGroup(): Promise<DG.Group> {
     try {
       const g = await grok.dapi.groups.find(TEST_GROUP_ID);
       if (g) return g;
-    } catch { /* fall through */ }
+    } catch {/* fall through */}
   }
   // Fallback — list groups, find the first non-personal non-hidden one whose
   // friendlyName/name is NOT the current user's personal group.
@@ -175,7 +175,7 @@ async function cleanupChildSpace(projectName: string): Promise<void> {
 }
 
 async function safeDelete(fn: () => Promise<void>): Promise<void> {
-  try { await fn(); } catch { /* best-effort */ }
+  try {await fn();} catch {/* best-effort */}
 }
 
 function expectedAllowlistFromTrimmedView(): string[] {
@@ -230,7 +230,7 @@ category('Publishing', () => {
       const df = createSyntheticDeFixture();
       const tv = grok.shell.addTableView(df);
       await delay(100);
-      try { (tv as any).scatterPlot?.({x: 'log2FC', y: 'adj.p-value'}); } catch { /* swallow */ }
+      try {(tv as any).scatterPlot?.({x: 'log2FC', y: 'adj.p-value'});} catch {/* swallow */}
       await delay(100);
 
       const projectName = `${DEFAULT_PROJECT_PREFIX}t1-${Date.now()}`;
@@ -268,7 +268,7 @@ category('Publishing', () => {
         try {
           const items = ((reTv!.dataFrame as any).meta?.formulaLines?.items ?? []) as Array<{formula?: string}>;
           for (const i of items) if (typeof i?.formula === 'string') formulaCarriers.push(i.formula);
-        } catch { /* fall through */ }
+        } catch {/* fall through */}
         try {
           const optsAny: any = (volcano as any).getOptions?.();
           const ll = optsAny?.look?.formulaLines;
@@ -277,7 +277,7 @@ category('Publishing', () => {
             for (const i of parsed)
               if (typeof i?.formula === 'string') formulaCarriers.push(i.formula);
           }
-        } catch { /* fall through */ }
+        } catch {/* fall through */}
 
         const hasFcLine = formulaCarriers.some((f) =>
           f.includes(String(DEFAULT_FC)) || f.includes(`-${DEFAULT_FC}`));
@@ -299,8 +299,8 @@ category('Publishing', () => {
     await delay(50);
     grok.shell.addTableView(enrichment);
     await delay(100);
-    try { grok.shell.v = proteinTv; } catch { /* swallow */ }
-    try { (proteinTv as any).scatterPlot?.({x: 'log2FC', y: 'adj.p-value'}); } catch { /* swallow */ }
+    try {grok.shell.v = proteinTv;} catch {/* swallow */}
+    try {(proteinTv as any).scatterPlot?.({x: 'log2FC', y: 'adj.p-value'});} catch {/* swallow */}
     await delay(100);
 
     const projectName = `${DEFAULT_PROJECT_PREFIX}t2-${Date.now()}`;
@@ -344,7 +344,7 @@ category('Publishing', () => {
       // If the autostart hook hasn't run (timing / event-API variance across releases),
       // run recoverPublishedProject manually so the test stays deterministic.
       if (reEnrichDf!.getTag('proteomics.enrichment_wired') !== 'true')
-        try { await recoverPublishedProject(reProteinDf!); } catch { /* swallow */ }
+        try {await recoverPublishedProject(reProteinDf!);} catch {/* swallow */}
 
 
       expect(reEnrichDf!.getTag('proteomics.enrichment_wired'), 'true');
@@ -374,7 +374,7 @@ category('Publishing', () => {
       await delay(50);
       grok.shell.addTableView(enrichment);
       await delay(100);
-      try { grok.shell.v = proteinTv; } catch { /* swallow */ }
+      try {grok.shell.v = proteinTv;} catch {/* swallow */}
       await delay(50);
 
       const projectName = `${DEFAULT_PROJECT_PREFIX}restore-${Date.now()}`;
@@ -443,7 +443,7 @@ category('Publishing', () => {
 
         // Mutate the SOURCE DF (the one we still hold in memory)
         df.col('log2FC')!.set(0, 999.999);
-        try { df.columns.remove('Gene Name'); } catch { /* may have been allowlist-only */ }
+        try {df.columns.remove('Gene Name');} catch {/* may have been allowlist-only */}
         df.setTag(PUBLISHED_TAGS.PUBLISHED_PROJECT, 'CHANGED-PROJECT');
 
         // Reopen the project AGAIN — clone must be unchanged
@@ -594,7 +594,7 @@ category('Publishing', () => {
         // If somehow a project was returned (gate failed to throw), clean up so we don't leak.
         if (publishedProject) await cleanupProject(publishedProject);
       } finally {
-        await safeDelete(async () => { await dapiAny.spaces.delete(testUmbrella); });
+        await safeDelete(async () => {await dapiAny.spaces.delete(testUmbrella);});
       }
     });
 });

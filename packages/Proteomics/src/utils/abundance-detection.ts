@@ -91,7 +91,7 @@ function groupMeanToLog10(
       }
       count++;
     }
-    if (count === 0) { out[i] = null; continue; }
+    if (count === 0) {out[i] = null; continue;}
     out[i] = mode === 'geometric' ? sum / count : log10OrNull(sum / count);
   }
   return out;

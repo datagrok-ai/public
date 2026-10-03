@@ -30,7 +30,7 @@ export async function proteomicsSettingsEditorWidget(propList: DG.Property[]): P
     const cur = (prop.get(null) as string | null) ?? '';
     const input = ui.input.string(caption, {value: cur});
     input.onChanged.subscribe(() => {
-      try { prop.set(null, input.value ?? ''); } catch (e) { console.error(e); }
+      try {prop.set(null, input.value ?? '');} catch (e) {console.error(e);}
     });
     inputs.push(input);
   };
@@ -41,7 +41,7 @@ export async function proteomicsSettingsEditorWidget(propList: DG.Property[]): P
     const cur = prop.get(null);
     const input = ui.input.bool(caption, {value: cur === true || cur === 'true'});
     input.onChanged.subscribe(() => {
-      try { prop.set(null, !!input.value); } catch (e) { console.error(e); }
+      try {prop.set(null, !!input.value);} catch (e) {console.error(e);}
     });
     inputs.push(input);
   };
@@ -56,7 +56,7 @@ export async function proteomicsSettingsEditorWidget(propList: DG.Property[]): P
     let groupNames: string[] = [];
     try {
       groupNames = [...new Set((await loadReviewerGroups()).map(reviewerGroupName).filter(Boolean))];
-    } catch (e) { console.error(e); }
+    } catch (e) {console.error(e);}
 
     if (groupNames.length > 0) {
       const input = ui.input.choice('Default Reviewer Team', {
@@ -66,7 +66,7 @@ export async function proteomicsSettingsEditorWidget(propList: DG.Property[]): P
       });
       input.setTooltip('Team pre-selected in the Share for Review dialog. Leave blank to default to the first team.');
       input.onChanged.subscribe(() => {
-        try { prop.set(null, input.value ?? ''); } catch (e) { console.error(e); }
+        try {prop.set(null, input.value ?? '');} catch (e) {console.error(e);}
       });
       inputs.push(input);
     } else {
@@ -74,7 +74,7 @@ export async function proteomicsSettingsEditorWidget(propList: DG.Property[]): P
       input.setTooltip(
         'Team name pre-selected in the Share for Review dialog. Leave blank to default to the first team.');
       input.onChanged.subscribe(() => {
-        try { prop.set(null, input.value ?? ''); } catch (e) { console.error(e); }
+        try {prop.set(null, input.value ?? '');} catch (e) {console.error(e);}
       });
       inputs.push(input);
     }
@@ -93,7 +93,7 @@ export async function proteomicsSettingsEditorWidget(propList: DG.Property[]): P
     // Serialize on every edit; parseProjectVocabulary trims + dedupes on read.
     const items = parseProjectVocabulary(vocabProp.get(null));
     const commit = (): void => {
-      try { vocabProp.set(null, items.join(', ')); } catch (e) { console.error(e); }
+      try {vocabProp.set(null, items.join(', '));} catch (e) {console.error(e);}
     };
 
     const rowsHost = ui.divV([]);
@@ -106,13 +106,13 @@ export async function proteomicsSettingsEditorWidget(propList: DG.Property[]): P
       items.forEach((val, i) => {
         const input = ui.input.string('', {value: val});
         input.input.style.width = '260px';
-        input.onChanged.subscribe(() => { items[i] = (input.value ?? '').trim(); commit(); });
-        const del = ui.icons.delete(() => { items.splice(i, 1); renderRows(); commit(); }, 'Remove project');
+        input.onChanged.subscribe(() => {items[i] = (input.value ?? '').trim(); commit();});
+        const del = ui.icons.delete(() => {items.splice(i, 1); renderRows(); commit();}, 'Remove project');
         rowsHost.appendChild(ui.divH([input.input, del], {style: {alignItems: 'center', gap: '8px', margin: '2px 0'}}));
       });
     };
 
-    const addBtn = ui.button('+ Add project', () => { items.push(''); renderRows(); });
+    const addBtn = ui.button('+ Add project', () => {items.push(''); renderRows();});
     renderRows();
 
     root.appendChild(ui.h1('Projects', {style: {marginTop: '12px', marginBottom: '4px'}}));

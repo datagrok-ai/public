@@ -132,7 +132,7 @@ export function ensureDirectionColumn(
   for (let i = 0; i < n; i++) {
     const fc = fcRaw[i];
     const p = pRaw[i];
-    if (fc === DG.FLOAT_NULL || p === DG.FLOAT_NULL) { vals[i] = nsLabel; continue; }
+    if (fc === DG.FLOAT_NULL || p === DG.FLOAT_NULL) {vals[i] = nsLabel; continue;}
     if (p <= pThreshold && fc > fcThreshold) vals[i] = g1Label;
     else if (p <= pThreshold && fc < -fcThreshold) vals[i] = g2Label;
     else vals[i] = nsLabel;

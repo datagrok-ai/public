@@ -240,7 +240,7 @@ category('SubcellularLocation', () => {
     const restore = patchUserDataStorage({
       // Empty cache → all accessions go to fetch loop → flushCache has work.
       get: async () => ({}),
-      put: async () => { putCalls++; },
+      put: async () => {putCalls++;},
     });
 
     try {
