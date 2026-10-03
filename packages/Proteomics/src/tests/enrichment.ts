@@ -175,6 +175,17 @@ category('Enrichment', () => {
     expect(second.background.length, 2);
   });
 
+  test('splitGenesByDirection sends each gene once however many comparisons repeat it', async () => {
+    // Three comparisons × two genes, A up in all three: g:Profiler gets A once, not three times.
+    const geneForRow = new Map<number, string>([[0, 'A'], [1, 'B'], [2, 'A'], [3, 'B'], [4, 'A'], [5, 'B']]);
+    const fc = new Float32Array([2.0, 0.1, 3.0, 0.1, 2.5, 0.1]);
+    const p = new Float32Array([0.01, 0.5, 0.01, 0.5, 0.01, 0.5]);
+    const {upGenes, downGenes, background} = splitGenesByDirection(geneForRow, fc, p, 1.0, 0.05);
+    expect(JSON.stringify(upGenes), JSON.stringify(['A']));
+    expect(downGenes.length, 0);
+    expect(JSON.stringify([...background].sort()), JSON.stringify(['A', 'B']));
+  });
+
   test('enrichmentQueryRows and enrichedComparisons follow the Comparison filter', async () => {
     const df = DG.DataFrame.fromColumns([
       DG.Column.fromStrings('Comparison (group1/group2)', ['X / V', 'Y / V', 'X / V', 'Y / V']),

@@ -17,10 +17,22 @@
   took 52 s of uninterrupted work; it now finishes in about 21 s and yields to the browser as it
   goes, so the progress bar moves and the page stays responsive. Results are unchanged (checked
   against the previous algorithm, ties included).
-- **Differential Expression dialog rebuilt on u2**, the new UI library: same inputs and behavior;
-  the package now depends on `@datagrok-libraries/u2` (platform 1.27.10 or later).
+- **Choose q-value or raw p-value for the whole analysis.** Analyze | Significance Metric (and
+  the same choice in Volcano Options) picks the column the analysis gates on: the volcano, the
+  `significant` column, enrichment, the exported enrichment inputs and the heatmap's top-N all
+  follow it. Useful on Candidates reports, which carry both Spectronaut's Qvalue and Pvalue.
+- **Enrichment sends the background once.** The up and down gene lists go to g:Profiler as one
+  multi-query request instead of two, so the background list crosses the wire once; results are
+  identical (g:Profiler corrects each list independently). Every external call (g:Profiler,
+  UniProt, Ensembl) sends each gene or accession once, however many comparisons repeat it.
+- **Dialogs rebuilt on u2**, the new UI library: Annotate Experiment, Set Log2 Scale, Normalize,
+  Impute, Differential Expression, Significance Metric, Enrichment Analysis, Export Enrichment
+  Inputs, Volcano Options, Heatmap Options and Import Generic Matrix. Same inputs; dialogs that
+  are missing a required pick now stay open with a warning instead of closing. The package
+  depends on `@datagrok-libraries/u2` (platform 1.27.10 or later).
 - **Behavioral tests** (`bdd/`): Gherkin scenarios run against a live stand cover the
-  multi-comparison volcano, the Visible Proteins counter and the Enrichment dialog's scope.
+  multi-comparison volcano, the Visible Proteins counter, the Enrichment dialog's scope and the
+  significance metric.
 - **Enrichment now gates on the adjusted p-value.** Column lookup returned the raw p-value
   whenever both were present, so the up/down gene lists sent to g:Profiler (and the exported
   enrichment inputs) were larger than the volcano's significant set.

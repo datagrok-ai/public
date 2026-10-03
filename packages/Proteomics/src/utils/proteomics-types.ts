@@ -40,6 +40,14 @@ export const DE_COLUMNS = {
   SIGNIFICANT: 'significant',
 } as const;
 
+/** Which p column the analysis gates on: the multiple-testing-adjusted one (default) or the
+ * raw one. Frames from DE runs and Candidates reports carry both. */
+export type MetricKind = 'adj.p-value' | 'p-value';
+
+/** The frame's significance metric. The value keeps its original volcano-only name so
+ * analyses saved before the metric became frame-wide reopen with their choice. */
+export const SIGNIFICANCE_METRIC_TAG = 'proteomics.volcano_metric';
+
 /** Column names for the adjusted p-value under the naming conventions of the
  * sources this package reads. Checked in order, case-insensitively, by
  * substring; the first match wins. */

@@ -2,7 +2,9 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {parseAccession} from '../panels/uniprot-panel';
-import {findProteomicsColumns} from '../utils/column-detection';
+import {ChoiceInput, NumberInput, BoolInput, Form} from '@datagrok-libraries/u2';
+import {findProteomicsColumns, significanceLabel} from '../utils/column-detection';
+import {showU2Dialog} from '../utils/u2-dialog';
 import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD} from '../utils/proteomics-types';
 import {openEnrichmentVisualization} from '../viewers/enrichment-viewers';
 import {requireDifferentialExpression} from './differential-expression';
@@ -83,19 +85,23 @@ export async function gConvert(
   return data.result ?? [];
 }
 
+/** One g:GOSt request for several named gene lists (e.g. `{up, down}`) against a
+ * shared background, so the background goes over the wire once rather than once per
+ * list. g:Profiler corrects each named query independently — the results equal
+ * separate per-list calls. Returns each name's results; a name with no terms maps to []. */
 export async function gGOSt(
-  queryGenes: string[],
+  queries: Record<string, string[]>,
   backgroundGenes: string[],
   organism: string,
   sources: string[],
   threshold: number = DEFAULT_P_THRESHOLD,
-): Promise<GostResult[]> {
+): Promise<Map<string, GostResult[]>> {
   const resp = await fetchWithTimeout(`${GPROFILER_BASE}/api/gost/profile/`, {
     method: 'POST',
     headers: {'Content-Type': 'application/json'},
     body: JSON.stringify({
       organism: organism,
-      query: queryGenes,
+      query: queries,
       sources: sources,
       user_threshold: threshold,
       significance_threshold_method: 'fdr',
@@ -112,17 +118,10 @@ export async function gGOSt(
     }),
   });
   const data = await resp.json();
-  // g:GOSt nests results: data.result is an array of per-query result objects,
-  // each containing a `.result` array of term results.
-  if (!data.result)
-    return [];
-  // Handle array of query results (standard structure)
-  if (Array.isArray(data.result) && data.result.length > 0 && data.result[0]?.result)
-    return data.result[0].result as GostResult[];
-  // Fallback: if data.result is directly the results array
-  if (Array.isArray(data.result))
-    return data.result as GostResult[];
-  return [];
+  const byQuery = new Map<string, GostResult[]>(Object.keys(queries).map((k) => [k, []]));
+  for (const r of (data.result ?? []) as (GostResult & {query: string})[])
+    byQuery.get(r.query)?.push(r);
+  return byQuery;
 }
 
 // --- Smart Pathway Filter (R5/D-13/D-14) ---
@@ -428,16 +427,20 @@ export async function runEnrichmentPipeline(
   if (upGenes.length === 0 && downGenes.length === 0)
     throw new Error('No significant proteins found with the given thresholds');
 
-  // Step 3: One g:GOSt call per non-empty direction, identical background.
-  // A direction with zero genes is skipped (no empty-query request).
+  // Step 3: One g:GOSt request carrying each non-empty direction as a named query,
+  // so the shared background is sent once. A direction with zero genes is left out.
   // Pitfall 8: when smart filter is enabled, run it BEFORE buildEnrichmentDf so
   // the per-row Intersection strings are built from the kept-set indices and
   // never get reindexed after the fact.
   const directionDfs: DG.DataFrame[] = [];
   let upStats: SmartFilterStats | null = null;
   let downStats: SmartFilterStats | null = null;
+  const queries: Record<string, string[]> = {};
+  if (upGenes.length > 0) queries.up = upGenes;
+  if (downGenes.length > 0) queries.down = downGenes;
+  const byQuery = await gGOSt(queries, bgArray, organismCode, sources, pThreshold);
   if (upGenes.length > 0) {
-    let upResults = await gGOSt(upGenes, bgArray, organismCode, sources, pThreshold);
+    let upResults = byQuery.get('up')!;
     if (smartFilterEnabled) {
       const filtered = applySmartPathwayFilter(upResults, maxTermsPerSource);
       upResults = filtered.kept;
@@ -446,7 +449,7 @@ export async function runEnrichmentPipeline(
     directionDfs.push(buildEnrichmentDf(upResults, upGenes, pThreshold, 'Up'));
   }
   if (downGenes.length > 0) {
-    let downResults = await gGOSt(downGenes, bgArray, organismCode, sources, pThreshold);
+    let downResults = byQuery.get('down')!;
     if (smartFilterEnabled) {
       const filtered = applySmartPathwayFilter(downResults, maxTermsPerSource);
       downResults = filtered.kept;
@@ -533,46 +536,49 @@ export function showEnrichmentDialog(df: DG.DataFrame): void {
     return;
   }
 
-  const fcInput = ui.input.float('|log2FC| threshold', {value: DEFAULT_FC_THRESHOLD});
-  fcInput.setTooltip('Minimum absolute fold change for significance');
-
-  const pInput = ui.input.float('Adj. p-value threshold', {value: DEFAULT_P_THRESHOLD});
-  pInput.setTooltip('Maximum adjusted p-value for significance');
+  const metric = significanceLabel(df);
+  const fcInput = new NumberInput({label: '|log2FC| threshold', value: DEFAULT_FC_THRESHOLD,
+    tooltipText: 'Minimum absolute fold change for significance'});
+  const pInput = new NumberInput({label: `${metric} threshold`, value: DEFAULT_P_THRESHOLD,
+    tooltipText: `Maximum ${metric.toLowerCase()} for significance`});
 
   // Seed from the chosen/persisted organism, else auto-detect from the data's
   // organism column (covers the Candidates path, which skips Annotate), else human.
   // Sticky + shared with the subcellular-location fetch via the proteomics.organism tag.
   const seededDisplay = organismDisplayForCode(getOrganism(df) ?? detectOrganismCode(df));
-  const organismInput = ui.input.choice('Organism', {
-    value: (seededDisplay ?? 'Homo sapiens (Human)') as string,
-    items: ORGANISM_LIST.map((o) => o.display) as unknown as string[],
+  const organismInput = new ChoiceInput({
+    label: 'Organism',
+    value: seededDisplay ?? 'Homo sapiens (Human)',
+    items: ORGANISM_LIST.map((o) => o.display),
     nullable: false,
   });
 
-  // Enrichment source checkboxes
-  const goBpInput = ui.input.bool('GO: Biological Process', {value: true});
-  const goMfInput = ui.input.bool('GO: Molecular Function', {value: true});
-  const goCcInput = ui.input.bool('GO: Cellular Component', {value: true});
-  const keggInput = ui.input.bool('KEGG Pathways', {value: true});
-  const reactomeInput = ui.input.bool('Reactome Pathways', {value: true});
-  const wpInput = ui.input.bool('WikiPathways', {value: true});
+  // Enrichment sources, keyed by the g:Profiler source code each checkbox selects.
+  const sourceInputs: [string, BoolInput][] = [
+    ['GO:BP', new BoolInput({label: 'GO: Biological Process', value: true})],
+    ['GO:MF', new BoolInput({label: 'GO: Molecular Function', value: true})],
+    ['GO:CC', new BoolInput({label: 'GO: Cellular Component', value: true})],
+    ['KEGG', new BoolInput({label: 'KEGG Pathways', value: true})],
+    ['REAC', new BoolInput({label: 'Reactome Pathways', value: true})],
+    ['WP', new BoolInput({label: 'WikiPathways', value: true})],
+  ];
 
   // D-14 — smart pathway filter checkbox, default checked.
-  const smartFilterInput = ui.input.bool('Apply smart pathway filter', {value: true});
-  smartFilterInput.setTooltip(
-    'Drops generic GO parent terms when more specific child terms are present; ' +
-    'caps each source at top-N by FDR. Recommended for cleaner results; ' +
-    'uncheck for raw g:Profiler output.');
+  const smartFilterInput = new BoolInput({
+    label: 'Apply smart pathway filter', value: true,
+    tooltipText: 'Drops generic GO parent terms when more specific child terms are present; ' +
+      'caps each source at top-N by FDR. Recommended for cleaner results; ' +
+      'uncheck for raw g:Profiler output.',
+  });
 
   // M3 — the per-source top-N cap the smart filter applies (was hardcoded 15).
   // Only meaningful when the smart filter is on; greyed out otherwise.
-  const maxTermsInput = ui.input.int('Max terms per source', {value: 15, min: 1});
-  maxTermsInput.setTooltip(
-    'Upper bound on terms kept per enrichment source (top-N by FDR). ' +
-    'Applies only when the smart pathway filter is on.');
-  const syncMaxTermsEnabled = () => maxTermsInput.enabled = smartFilterInput.value ?? true;
-  smartFilterInput.onChanged.subscribe(syncMaxTermsEnabled);
-  syncMaxTermsEnabled();
+  const maxTermsInput = new NumberInput({
+    label: 'Max terms per source', value: 15, mode: 'int', min: 1,
+    enabled: smartFilterInput.value,
+    tooltipText: 'Upper bound on terms kept per enrichment source (top-N by FDR). ' +
+      'Applies only when the smart pathway filter is on.',
+  });
 
   // What the query covers: the filtered rows (one comparison of a multi-comparison
   // file, typically) against a background of every detected gene.
@@ -584,87 +590,68 @@ export function showEnrichmentDialog(df: DG.DataFrame): void {
     (comparisons.length === 1 ? ` (${comparisons[0]})` : '') +
     `; background: every detected gene in all ${df.rowCount.toLocaleString()} rows.` :
     'Querying every row; background: every detected gene.');
-  const pooledWarning = comparisons.length > 1 ? ui.divText(
-    `${comparisons.length} comparisons are in the query and their genes are pooled. ` +
-    'Filter the Comparison card to one comparison for a per-comparison enrichment.') : null;
-  if (pooledWarning) pooledWarning.style.color = 'var(--red-3)';
+  const lead: HTMLElement[] = [scopeDiv];
+  if (comparisons.length > 1) {
+    lead.push(ui.divText(
+      `${comparisons.length} comparisons are in the query and their genes are pooled. ` +
+      'Filter the Comparison card to one comparison for a per-comparison enrichment.',
+      'proteomics-enrichment-pooled-warning'));
+  }
 
   // Live count of significant proteins
   const countDiv = ui.divText('');
-  const updateCount = () => {
-    const fc = fcInput.value ?? DEFAULT_FC_THRESHOLD;
-    const p = pInput.value ?? DEFAULT_P_THRESHOLD;
+  lead.push(countDiv);
+
+  const form = new Form().add(fcInput).add(pInput).add(organismInput);
+  for (const [, input] of sourceInputs)
+    form.add(input);
+  form.add(smartFilterInput).add(maxTermsInput);
+  form.effect(() => {
+    const fc = fcInput.value.value ?? DEFAULT_FC_THRESHOLD;
+    const p = pInput.value.value ?? DEFAULT_P_THRESHOLD;
     const result = countSignificantProteins(df, fc, p, cols.log2fc!, cols.pValue!, queryRows);
-    const totalFmt = result.total.toLocaleString();
-    countDiv.textContent =
-      `${result.significant} of ${totalFmt} proteins are significant with these thresholds`;
-  };
-  updateCount();
-  fcInput.onChanged.subscribe(updateCount);
-  pInput.onChanged.subscribe(updateCount);
+    countDiv.textContent = `${result.significant} of ${result.total.toLocaleString()} ` +
+      'proteins are significant with these thresholds';
+  });
 
-  const dialog = ui.dialog('Enrichment Analysis').add(scopeDiv);
-  if (pooledWarning) dialog.add(pooledWarning);
-  dialog
-    .add(countDiv)
-    .add(fcInput)
-    .add(pInput)
-    .add(organismInput)
-    .add(goBpInput)
-    .add(goMfInput)
-    .add(goCcInput)
-    .add(keggInput)
-    .add(reactomeInput)
-    .add(wpInput)
-    .add(smartFilterInput)
-    .add(maxTermsInput)
-    .onOK(async () => {
-      const pi = DG.TaskBarProgressIndicator.create('Running enrichment analysis...');
-      try {
-        const fc = fcInput.value ?? DEFAULT_FC_THRESHOLD;
-        const p = pInput.value ?? DEFAULT_P_THRESHOLD;
+  showU2Dialog('Enrichment Analysis', 'enrichmentAnalysis', form, async () => {
+    const selectedSources = sourceInputs.filter(([, input]) => input.value.peek()).map(([src]) => src);
+    if (selectedSources.length === 0) {
+      grok.shell.warning('Please select at least one enrichment source');
+      return false;
+    }
 
-        // Resolve organism code from display name
-        const selectedDisplay = organismInput.value;
-        const organism = ORGANISM_LIST.find((o) => o.display === selectedDisplay);
-        const organismCode = organism?.code ?? 'hsapiens';
-        // Persist so the subcellular-location fetch (and next enrichment run)
-        // narrow to the same species.
-        setOrganism(df, organismCode);
+    const pi = DG.TaskBarProgressIndicator.create('Running enrichment analysis...');
+    try {
+      const fc = fcInput.value.peek() ?? DEFAULT_FC_THRESHOLD;
+      const p = pInput.value.peek() ?? DEFAULT_P_THRESHOLD;
 
-        // Build sources array from checkbox states
-        const selectedSources: string[] = [];
-        if (goBpInput.value) selectedSources.push('GO:BP');
-        if (goMfInput.value) selectedSources.push('GO:MF');
-        if (goCcInput.value) selectedSources.push('GO:CC');
-        if (keggInput.value) selectedSources.push('KEGG');
-        if (reactomeInput.value) selectedSources.push('REAC');
-        if (wpInput.value) selectedSources.push('WP');
+      // Resolve organism code from display name
+      const selectedDisplay = organismInput.value.peek();
+      const organism = ORGANISM_LIST.find((o) => o.display === selectedDisplay);
+      const organismCode = organism?.code ?? 'hsapiens';
+      // Persist so the subcellular-location fetch (and next enrichment run)
+      // narrow to the same species.
+      setOrganism(df, organismCode);
 
-        if (selectedSources.length === 0) {
-          grok.shell.warning('Please select at least one enrichment source');
-          return;
-        }
+      const result = await runEnrichmentPipeline(
+        df, fc, p, organismCode, selectedSources, smartFilterInput.value.peek(),
+        maxTermsInput.value.peek() ?? 15, queryRows);
 
-        const result = await runEnrichmentPipeline(
-          df, fc, p, organismCode, selectedSources, smartFilterInput.value ?? true,
-          maxTermsInput.value ?? 15, queryRows);
+      // Show mapping stats
+      const pct = result.total > 0 ? (result.mapped / result.total * 100).toFixed(1) : '0.0';
+      grok.shell.info(
+        `${result.mapped}/${result.total} proteins mapped (${pct}%). ${result.unmapped} unmapped.`,
+      );
 
-        // Show mapping stats
-        const pct = result.total > 0 ? (result.mapped / result.total * 100).toFixed(1) : '0.0';
-        grok.shell.info(
-          `${result.mapped}/${result.total} proteins mapped (${pct}%). ${result.unmapped} unmapped.`,
-        );
-
-        // openEnrichmentVisualization creates (or reuses) the enrichment results
-        // view itself — adding one here too spawned a duplicate "Enrichment
-        // Results (2)" tab every run.
-        openEnrichmentVisualization(result.enrichmentDf, df);
-      } catch (e: any) {
-        grok.shell.error(`Enrichment analysis failed: ${e.message}`);
-      } finally {
-        pi.close();
-      }
-    })
-    .show();
+      // openEnrichmentVisualization creates (or reuses) the enrichment results
+      // view itself — adding one here too spawned a duplicate "Enrichment
+      // Results (2)" tab every run.
+      openEnrichmentVisualization(result.enrichmentDf, df);
+    } catch (e: any) {
+      grok.shell.error(`Enrichment analysis failed: ${e.message}`);
+    } finally {
+      pi.close();
+    }
+  }, lead);
 }

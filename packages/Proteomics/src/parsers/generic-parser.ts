@@ -15,6 +15,10 @@ import {
   autoSuggestGeneNameColumn,
 } from './shared-utils';
 import {resolveGeneLabels} from '../utils/gene-label-resolver';
+import {BoolInput, Form} from '@datagrok-libraries/u2';
+import {columnInput, columnsInput} from '@datagrok-libraries/u2/src/dg';
+import {showU2Dialog} from '../utils/u2-dialog';
+import '../../css/proteomics.css';
 
 /** Opens a file picker and shows the column mapping dialog for generic matrix import. */
 export function showGenericImportDialog(): void {
@@ -46,59 +50,46 @@ function showMappingDialog(df: DG.DataFrame, fileName: string): void {
   const suggestedGene = autoSuggestGeneNameColumn(df);
   const suggestedIntensityNames = autoSuggestIntensityColumns(df);
 
+  const isString = (c: DG.Column) => c.type === DG.COLUMN_TYPE.STRING;
+
   // Protein ID input -- string columns only
-  const proteinIdInput = ui.input.column('Protein ID', {
-    table: df,
-    filter: (c: DG.Column) => c.type === DG.COLUMN_TYPE.STRING,
-    value: suggestedProtein ?? undefined,
-  });
+  const proteinIdInput = columnInput('Protein ID', df, {filter: isString});
+  proteinIdInput.value.value = suggestedProtein?.name ?? null;
 
   // Gene Name input -- optional, string columns only
-  const geneNameInput = ui.input.column('Gene Name (optional)', {
-    table: df,
-    filter: (c: DG.Column) => c.type === DG.COLUMN_TYPE.STRING,
-    value: suggestedGene ?? undefined,
-    nullable: true,
-  });
+  const geneNameInput = columnInput('Gene Name (optional)', df, {filter: isString});
+  geneNameInput.value.value = suggestedGene?.name ?? null;
 
   // Intensity columns multi-select — show all numeric columns, pre-select keyword matches
-  const numericColNames = df.columns.toList()
-    .filter((c) =>
-      c.type === DG.COLUMN_TYPE.FLOAT || c.type === DG.COLUMN_TYPE.INT || c.type === DG.COLUMN_TYPE.BIG_INT)
-    .map((c) => c.name);
-  const intensityColsInput = ui.input.columns('Intensity Columns', {
-    table: df,
-    available: numericColNames,
-    value: suggestedIntensityNames.map((n) => df.col(n)!).filter((c) => c != null),
+  const isNumeric = (c: DG.Column) =>
+    c.type === DG.COLUMN_TYPE.FLOAT || c.type === DG.COLUMN_TYPE.INT || c.type === DG.COLUMN_TYPE.BIG_INT;
+  const intensityColsInput = columnsInput('Intensity Columns', df, {
+    filter: isNumeric,
+    value: suggestedIntensityNames.filter((n) => df.col(n) != null),
   });
 
   // Log2 detection on initial intensity columns
   const initialDetection = detectLog2Status(df, suggestedIntensityNames);
 
   // Log2 toggle -- ON means "needs transform" (raw intensities)
-  const log2Toggle = ui.input.bool('Log2 Transform', {value: !initialDetection.isLog2});
+  const log2Toggle = new BoolInput({label: 'Log2 Transform', value: !initialDetection.isLog2});
 
   // Hint label for log2 detection message
-  const hintDiv = ui.divText(initialDetection.message);
-  hintDiv.style.cssText = 'font-style:italic;color:#888;margin-bottom:8px;font-size:12px;';
+  const hintDiv = ui.divText(initialDetection.message, 'proteomics-de-hint');
 
-  // Preview container
-  const previewContainer = document.createElement('div');
-  previewContainer.style.cssText = 'border:1px solid #ddd;margin-top:8px;width:100%;';
+  const previewContainer = ui.div([], 'proteomics-import-preview');
+  const previewMessage = (text: string) => ui.divText(text, 'proteomics-import-preview-message');
 
   /** Updates the preview grid with currently selected columns. */
-  function updatePreview(): void {
+  function updatePreview(proteinName: string | null, geneName: string | null, intensityNames: string[]): void {
     const selectedNames: string[] = [];
-    const proteinCol = proteinIdInput.value;
-    if (proteinCol) selectedNames.push(proteinCol.name);
-    const geneCol = geneNameInput.value;
-    if (geneCol) selectedNames.push(geneCol.name);
-    const intensityCols: DG.Column[] = intensityColsInput.value ?? [];
-    const intensityNames = intensityCols.map((c) => c.name);
+    if (proteinName) selectedNames.push(proteinName);
+    if (geneName) selectedNames.push(geneName);
     selectedNames.push(...intensityNames);
 
+    ui.empty(previewContainer);
     if (selectedNames.length === 0) {
-      previewContainer.innerHTML = '<div style="padding:8px;color:#888">Select columns to preview</div>';
+      previewContainer.appendChild(previewMessage('Select columns to preview'));
       return;
     }
 
@@ -106,93 +97,96 @@ function showMappingDialog(df: DG.DataFrame, fileName: string): void {
       const mask = DG.BitSet.create(df.rowCount, (i) => i < 5);
       const previewDf = df.clone(mask, selectedNames);
       const grid = DG.Viewer.grid(previewDf);
-      previewContainer.innerHTML = '';
-      const countLabel = ui.divText(`Preview: ${selectedNames.length} columns, 5 rows`);
-      countLabel.style.cssText = 'font-size:11px;color:#888;padding:2px 4px;';
-      grid.root.style.cssText = 'width:100%;height:180px;';
-      previewContainer.appendChild(countLabel);
+      grid.root.classList.add('proteomics-import-preview-grid');
+      previewContainer.appendChild(
+        ui.divText(`Preview: ${selectedNames.length} columns, 5 rows`, 'proteomics-import-preview-caption'));
       previewContainer.appendChild(grid.root);
     } catch {
-      previewContainer.innerHTML = '<div style="padding:8px;color:#888">Unable to generate preview</div>';
+      previewContainer.appendChild(previewMessage('Unable to generate preview'));
     }
   }
 
   /** Updates log2 detection hint based on current intensity columns. */
-  function updateLog2Detection(): void {
-    const intensityCols: DG.Column[] = intensityColsInput.value ?? [];
-    const names = intensityCols.map((c) => c.name);
+  function updateLog2Detection(names: string[]): void {
     if (names.length === 0) {
       hintDiv.textContent = 'Select intensity columns';
       return;
     }
     const detection = detectLog2Status(df, names);
     hintDiv.textContent = detection.message;
-    log2Toggle.value = !detection.isLog2;
+    log2Toggle.value.value = !detection.isLog2;
   }
 
-  // Wire up reactive updates
-  proteinIdInput.onChanged.subscribe(() => updatePreview());
-  geneNameInput.onChanged.subscribe(() => updatePreview());
-  intensityColsInput.onChanged.subscribe(() => {
-    updateLog2Detection();
-    updatePreview();
-  });
-
-  // Initial preview
-  updatePreview();
-
-  // Build dialog
-  ui.dialog('Import Generic Matrix')
+  const form = new Form()
     .add(proteinIdInput)
     .add(geneNameInput)
     .add(intensityColsInput)
     .add(log2Toggle)
-    .add(ui.div([hintDiv]))
-    .add(previewContainer)
-    .onOK(async () => {
-      const proteinCol = proteinIdInput.value;
-      if (!proteinCol) {
-        grok.shell.warning('Please select a Protein ID column');
-        return;
-      }
+    .addElement(hintDiv)
+    .addElement(previewContainer);
 
-      const intensityCols: DG.Column[] = intensityColsInput.value ?? [];
-      const intensityNames = intensityCols.map((c) => c.name);
-      if (intensityNames.length === 0) {
-        grok.shell.warning('Please select at least one intensity column');
-        return;
-      }
+  // Re-runs on any column pick. Only an intensity change re-detects log2 — a protein or
+  // gene pick must not reset a Log2 Transform choice the user made.
+  let lastIntensity: readonly string[] | null = null;
+  form.effect(() => {
+    const intensityNames = intensityColsInput.value.value;
+    if (lastIntensity !== null && intensityNames !== lastIntensity)
+      updateLog2Detection([...intensityNames]);
+    lastIntensity = intensityNames;
+    updatePreview(proteinIdInput.value.value, geneNameInput.value.value, [...intensityNames]);
+  });
 
-      // Assign semantic types
-      proteinCol.semType = SEMTYPE.PROTEIN_ID;
+  // Validation answers synchronously so a refused pick keeps the dialog open (an async
+  // handler's Promise is never `false`); the import itself runs after.
+  showU2Dialog('Import Generic Matrix', 'importGenericMatrix', form, () => {
+    const proteinName = proteinIdInput.value.peek();
+    const proteinCol = proteinName ? df.col(proteinName) : null;
+    if (!proteinCol) {
+      grok.shell.warning('Please select a Protein ID column');
+      return false;
+    }
 
-      const geneCol = geneNameInput.value;
-      if (geneCol)
-        geneCol.semType = SEMTYPE.GENE_SYMBOL;
+    const intensityNames = [...intensityColsInput.value.peek()];
+    if (intensityNames.length === 0) {
+      grok.shell.warning('Please select at least one intensity column');
+      return false;
+    }
 
-      // Log2 transform or copy
-      if (log2Toggle.value)
-        log2TransformColumns(df, intensityNames);
-      else
-        copyAsLog2Columns(df, intensityNames);
+    importMapped(proteinCol, intensityNames).catch((e) => grok.shell.error(`Import failed: ${e?.message ?? e}`));
+    return true;
+  });
 
-      // Primary columns (splits semicolon-delimited values)
-      addPrimaryColumnIfNeeded(df, proteinCol.name, 'Primary Protein ID', SEMTYPE.PROTEIN_ID);
-      if (geneCol)
-        addPrimaryColumnIfNeeded(df, geneCol.name, 'Primary Gene Name', SEMTYPE.GENE_SYMBOL);
+  async function importMapped(proteinCol: DG.Column, intensityNames: string[]): Promise<void> {
+    // Assign semantic types
+    proteinCol.semType = SEMTYPE.PROTEIN_ID;
 
-      // Source tag
-      df.setTag('proteomics.source', 'generic');
+    const geneName = geneNameInput.value.peek();
+    const geneCol = geneName ? df.col(geneName) : null;
+    if (geneCol)
+      geneCol.semType = SEMTYPE.GENE_SYMBOL;
 
-      await resolveGeneLabels(df);
+    // Log2 transform or copy
+    if (log2Toggle.value.peek())
+      log2TransformColumns(df, intensityNames);
+    else
+      copyAsLog2Columns(df, intensityNames);
 
-      // Name from file
-      df.name = fileName.replace(/\.[^.]+$/, '');
+    // Primary columns (splits semicolon-delimited values)
+    addPrimaryColumnIfNeeded(df, proteinCol.name, 'Primary Protein ID', SEMTYPE.PROTEIN_ID);
+    if (geneCol)
+      addPrimaryColumnIfNeeded(df, geneCol.name, 'Primary Gene Name', SEMTYPE.GENE_SYMBOL);
 
-      // Open in table view
-      grok.shell.addTableView(df);
-      grok.shell.info(`Imported ${df.rowCount} proteins from ${fileName}`);
-      focusProtein(df);
-    })
-    .show();
+    // Source tag
+    df.setTag('proteomics.source', 'generic');
+
+    await resolveGeneLabels(df);
+
+    // Name from file
+    df.name = fileName.replace(/\.[^.]+$/, '');
+
+    // Open in table view
+    grok.shell.addTableView(df);
+    grok.shell.info(`Imported ${df.rowCount} proteins from ${fileName}`);
+    focusProtein(df);
+  }
 }

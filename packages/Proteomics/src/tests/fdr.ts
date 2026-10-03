@@ -1,6 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import {category, test, expect} from '@datagrok-libraries/test/src/test';
-import {storeyPi0, storeyQValues, applyStoreyQValues, FDR_METHOD_TAG} from '../analysis/fdr';
+import {storeyPi0, storeyQValues, applyStoreyQValues, FDR_METHOD_TAG, setSignificanceMetric} from '../analysis/fdr';
+import {findProteomicsColumns, significanceLabel} from '../utils/column-detection';
 import {DE_COLUMNS} from '../utils/proteomics-types';
 
 // Benjamini & Hochberg's worked example (m = 25). Reference values computed independently:
@@ -60,5 +61,37 @@ category('FDR', () => {
     for (let i = 0; i < n; i++) if (df.col(DE_COLUMNS.SIGNIFICANT)!.get(i)) sig++;
     expect(sig, 1);
     expect(df.getTag(FDR_METHOD_TAG), 'Storey');
+  });
+
+  test('setSignificanceMetric: p-value makes the raw column the one the analysis gates on', async () => {
+    const df = DG.DataFrame.fromColumns([
+      DG.Column.fromFloat32Array(DE_COLUMNS.LOG2FC, new Float32Array([2, 2, -3])),
+      DG.Column.fromFloat32Array(DE_COLUMNS.ADJ_P_VALUE, new Float32Array([0.01, 0.2, 0.3])),
+      DG.Column.fromFloat32Array(DE_COLUMNS.P_VALUE, new Float32Array([0.001, 0.02, 0.03])),
+      DG.Column.fromList(DG.COLUMN_TYPE.BOOL, DE_COLUMNS.SIGNIFICANT, [true, false, false]),
+    ]);
+    const sigCount = () => [0, 1, 2].filter((i) => df.col(DE_COLUMNS.SIGNIFICANT)!.get(i)).length;
+    expect(findProteomicsColumns(df).pValue!.name, DE_COLUMNS.ADJ_P_VALUE);
+    expect(significanceLabel(df), 'Q-value');
+
+    setSignificanceMetric(df, 'p-value', 1, 0.05);
+    expect(findProteomicsColumns(df).pValue!.name, DE_COLUMNS.P_VALUE);
+    expect(significanceLabel(df), 'P-value');
+    expect(sigCount(), 3);
+
+    setSignificanceMetric(df, 'adj.p-value', 1, 0.05);
+    expect(findProteomicsColumns(df).pValue!.name, DE_COLUMNS.ADJ_P_VALUE);
+    expect(sigCount(), 1);
+  });
+
+  test('setSignificanceMetric: a frame without a raw p-value stays on the adjusted one', async () => {
+    const df = DG.DataFrame.fromColumns([
+      DG.Column.fromFloat32Array(DE_COLUMNS.LOG2FC, new Float32Array([2])),
+      DG.Column.fromFloat32Array(DE_COLUMNS.ADJ_P_VALUE, new Float32Array([0.01])),
+      DG.Column.fromList(DG.COLUMN_TYPE.BOOL, DE_COLUMNS.SIGNIFICANT, [true]),
+    ]);
+    setSignificanceMetric(df, 'p-value', 1, 0.05);
+    expect(findProteomicsColumns(df).pValue!.name, DE_COLUMNS.ADJ_P_VALUE);
+    expect(significanceLabel(df), 'Q-value');
   });
 });

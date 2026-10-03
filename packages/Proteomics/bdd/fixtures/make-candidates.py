@@ -6,6 +6,9 @@ comparison and direction (|log2FC| >= 1 and Qvalue <= 0.05, the parser's default
   Drug B / Vehicle   2 up, 9 down
   Drug C / Vehicle   5 up, 5 down
 
+On the raw p-value (Pvalue <= 0.05) each comparison gains 7 up — Drug A 19, Drug B 18 and Drug C
+17 significant — because the big-fold-change up rows have a low p-value but a high q-value.
+
 Every other row misses one of the two cutoffs (large fold change with a high q-value, or a low
 q-value with a small fold change), so a threshold off by one rule changes the counts. Gene
 symbols are ordinary ones, so the import makes no Ensembl lookup.
@@ -48,7 +51,9 @@ def rows_for(numerator, n_up, n_down, shift):
       fc, q = (2.0 if i % 4 == 0 else -2.0), 0.2 + 0.01 * i      # big fold change, not significant
     else:
       fc, q = 0.1 * ((i % 7) - 3), 0.0005 * (i % 5 + 1)        # significant q, small fold change
-    p = q / 4
+    # The big-fold-change rows that go up pass on the raw p-value though not on the q-value,
+    # so switching the significance metric to P-value changes the counts.
+    p = 0.01 if fc == 2.0 else q / 4
     ratio = 2 ** fc
     den = 1000.0
     out.append([

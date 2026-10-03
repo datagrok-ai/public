@@ -1,7 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import {getGroups} from '../analysis/experiment-setup';
-import {findColumn} from '../utils/column-detection';
-import {SEMTYPE, DE_COLUMNS} from '../utils/proteomics-types';
+import {findColumn, findProteomicsColumns} from '../utils/column-detection';
+import {SEMTYPE} from '../utils/proteomics-types';
 import {floatRaw} from '../utils/raw-buffers';
 
 /**
@@ -117,23 +117,23 @@ export async function createExpressionHeatmap(
   if (!groups)
     throw new Error('Experimental groups must be annotated first');
 
-  // 2. Select top N proteins by adj.p-value (ascending)
-  const adjPCol = df.col(DE_COLUMNS.ADJ_P_VALUE);
-  if (!adjPCol)
-    throw new Error('adj.p-value column not found');
+  // 2. Select top N proteins by the frame's significance metric (ascending)
+  const pCol = findProteomicsColumns(df).pValue;
+  if (!pCol)
+    throw new Error('p-value column not found');
 
-  // Collect row indices with non-null adj.p-value, sorted ascending. Read the
+  // Collect row indices with a non-null p-value, sorted ascending. Read the
   // raw buffer and rank an Int32Array of indices: isNone(i)/get(i) per row are
   // native round-trips, and the old {idx, pVal} objects allocated once per row.
   // floatRaw normalizes an INT-typed column's null sentinel to FLOAT_NULL.
-  const adjPRaw = floatRaw(adjPCol);
+  const pRaw = floatRaw(pCol);
   const ranked = new Int32Array(df.rowCount);
   let m = 0;
   for (let i = 0; i < df.rowCount; i++)
-    if (adjPRaw[i] !== DG.FLOAT_NULL) ranked[m++] = i;
+    if (pRaw[i] !== DG.FLOAT_NULL) ranked[m++] = i;
 
   const kept = ranked.subarray(0, m);
-  kept.sort((a, b) => adjPRaw[a] - adjPRaw[b]);
+  kept.sort((a, b) => pRaw[a] - pRaw[b]);
 
   const topNIndices = new Set<number>();
   for (let i = 0; i < Math.min(topN, m); i++)
@@ -224,7 +224,7 @@ export async function createExpressionHeatmap(
   if (order)
     grid.setRowOrder(order);
   else
-    grid.sort([DE_COLUMNS.ADJ_P_VALUE]);
+    grid.sort([pCol.name]);
 
   // 8. Configure Grid for heatmap display
   grid.props.isHeatmap = true;

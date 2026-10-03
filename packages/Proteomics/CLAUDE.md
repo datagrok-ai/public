@@ -145,7 +145,8 @@ how the pipeline coordinates between steps — there is no other state store.
 | `proteomics.enrichment` | `'true'` | enrichment DataFrame marker |
 | `proteomics.volcano_fc_threshold` / `proteomics.volcano_p_threshold` | number | `createVolcanoPlot` / `recomputeVolcano` — the cutoffs the volcano was last drawn with, so `refreshVolcanoContrast` redraws with the user's choices, not the defaults |
 | `proteomics.direction_mixed_labels` | `'{up}\t{down}'` or empty | `refreshVolcanoContrast` — direction labels while several Candidates comparisons are visible (see "Multi-contrast Candidates frames") |
-| `proteomics.volcano_metric` / `proteomics.volcano_top_n` / `proteomics.volcano_x_max` / `proteomics.volcano_y_max` | `'adj.p-value'`/`'p-value'`; ints | `viewers/volcano.ts` — persisted volcano options (Y metric, top-N label count, axis bounds) |
+| `proteomics.volcano_metric` (`SIGNIFICANCE_METRIC_TAG`) | `'adj.p-value'` / `'p-value'` | `setSignificanceMetric` (`analysis/fdr.ts`), from Analyze → Significance Metric or Volcano Options — the FRAME's significance metric despite the name (kept for saved projects): `findProteomicsColumns().pValue` returns the raw p-value when it is `'p-value'`, so volcano, enrichment, export and heatmap all follow it |
+| `proteomics.volcano_top_n` / `proteomics.volcano_x_max` / `proteomics.volcano_y_max` | ints | `viewers/volcano.ts` — persisted volcano options (top-N label count, axis bounds) |
 | `proteomics.enrichment_smart_filtered` (+ `_kept`, `_total`, `_dropped_parents`, `_cap`) | `'true'`, counts | `runEnrichmentPipeline` on the enrichment frame when the smart pathway filter dropped rows; read by the enrichment view banner |
 | `proteomics.enrichment_wired` | `'true'` | `publishing/post-open-recovery.ts` — enrichment↔volcano wiring already attached on this reopened frame |
 | `proteomics.spc_run_meta`, `proteomics.spc_run_meta_seed` | JSON | `analysis/spc.ts` / Spectronaut parser — per-run instrument metadata for SPC |
@@ -240,12 +241,15 @@ cutoffs silently reset on their next filter click.
 
 ## u2 (the new UI library)
 
-The Differential Expression dialog (`showDEDialog`) is built on `@datagrok-libraries/u2`: a u2
-`Dialog` with a `Form` of `ChoiceInput` / `NumberInput` / `columnInput`, values read with
-`input.value.peek()`. It is the pilot — every other dialog is still `ui.dialog` + `ui.input.*`.
-u2 needs `externals: {'datagrok-api/u2core': 'DG.U2'}` in `rspack.config.js` (present) and
-platform 1.27.10+. A u2 dialog's `close()` does not dispose what it hosts: dispose the form and
-the dialog once `isOpen` turns false (see `showDEDialog`). The library changes often; check its
+The analysis and options dialogs are built on `@datagrok-libraries/u2`: a `Form` of u2 inputs
+(`ChoiceInput`, `NumberInput`, `BoolInput`, `DateTimeInput`, and `columnInput` / `columnsInput`
+from `u2/src/dg`), values read with `input.value.peek()`, opened through `showU2Dialog` in
+`src/utils/u2-dialog.ts`. Build new dialogs the same way. The helper imports the u2 stylesheets
+and disposes the form and dialog on close — a u2 dialog's `close()` does not dispose what it
+hosts. An `onOK` returning `false` keeps the dialog open; an async `onOK` cannot (its Promise is
+never `false`), so validate synchronously first. Still on `ui.dialog`: Share Analysis for Review
+and the SPC Dashboard dialogs. u2 needs `externals: {'datagrok-api/u2core': 'DG.U2'}` in
+`rspack.config.js` (present) and platform 1.27.10+. The library changes often; check its
 CHANGELOG (`libraries/u2/CHANGELOG.md`) when a build breaks after a merge.
 
 ## Behavioral tests (`bdd/`)## Behavioral tests (`bdd/`)
@@ -302,7 +306,12 @@ directly is overwritten by the docked filter panel.
   register the handler in `src/package.ts` (and the menu item in `src/menu.ts`), add the
   precondition tag check, add a test under `src/tests/`.
 - **Column names:** the DE result columns are `DE_COLUMNS` in `src/utils/proteomics-types.ts`;
-  the adjusted p-value is resolved by `findAdjustedPValueColumn` / `findProteomicsColumns().pValue`
-  (adjusted-first — both p-value columns share one semType, so a semType lookup cannot tell
-  them apart). Read numeric buffers through `floatRaw` in `src/utils/raw-buffers.ts` so an
+  the adjusted p-value is resolved by `findAdjustedPValueColumn`; the column the analysis gates
+  on is `findProteomicsColumns().pValue` (adjusted unless the frame's significance metric is
+  `p-value` — both p-value columns share one semType, so a semType lookup cannot tell them
+  apart). Label thresholds with `significanceLabel(df)`, never a hard-coded "Adj. p-value".
+- **Send unique values to external services.** A multi-comparison frame repeats each protein
+  once per comparison; g:Profiler, UniProt and Ensembl calls go through Sets of genes /
+  accessions, and enrichment sends up and down as one g:GOSt multi-query so the background is
+  sent once. Read numeric buffers through `floatRaw` in `src/utils/raw-buffers.ts` so an
   INT-typed column's null never reads as −2147483648.

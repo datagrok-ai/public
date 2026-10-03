@@ -78,6 +78,11 @@ export async function showHeatmap() : Promise<void> {
   await PackageFunctions.showHeatmap();
 }
 
+//name: significanceMetric
+export async function significanceMetric() : Promise<void> {
+  await PackageFunctions.significanceMetric();
+}
+
 //name: showPcaPlot
 export async function showPcaPlot() : Promise<void> {
   await PackageFunctions.showPcaPlot();

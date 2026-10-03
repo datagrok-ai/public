@@ -34,6 +34,7 @@ export interface ProteomicsMenuHandlers {
   normalize: () => void;
   impute: () => void;
   differentialExpression: () => void;
+  significanceMetric: () => void;
   enrichmentAnalysis: () => void;
   exportEnrichmentInputs: () => void;
   computeSpcStatus: () => void;
@@ -114,6 +115,7 @@ export function buildProteomicsRibbonMenu(view: DG.TableView, h: ProteomicsMenuH
   analyze.item('Normalize...', h.normalize, null, sampleOnly);
   analyze.item('Impute Missing Values...', h.impute, null, sampleOnly);
   analyze.item('Differential Expression...', h.differentialExpression, null, sampleOnly);
+  analyze.item('Significance Metric...', h.significanceMetric);
   analyze.item('Enrichment Analysis...', h.enrichmentAnalysis);
   analyze.item('Export Enrichment Inputs...', h.exportEnrichmentInputs);
   analyze.item('Compute SPC Status', h.computeSpcStatus, null, sampleOnly);

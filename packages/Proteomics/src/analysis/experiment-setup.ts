@@ -1,12 +1,13 @@
 import * as grok from 'datagrok-api/grok';
-import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import dayjs from 'dayjs';
+import {TextInput, ChoiceInput, DateTimeInput, Form} from '@datagrok-libraries/u2';
+import {columnsInput} from '@datagrok-libraries/u2/src/dg';
 
 import {SEMTYPE} from '../utils/proteomics-types';
 import {RunMeta, setRunMeta, getRunMeta} from './spc';
 import {ORGANISM_LIST, detectOrganismCode, organismDisplayForCode,
   organismCodeForDisplay} from '../utils/organisms';
+import {showU2Dialog} from '../utils/u2-dialog';
 
 /** Describes which intensity columns belong to each experimental group. */
 export interface GroupAssignment {
@@ -114,70 +115,66 @@ export function showAnnotationDialog(df: DG.DataFrame): void {
 
   const seed = seedAnnotationDialogInputs(df, intensityColNames);
 
-  const group1Name = ui.input.string('Group 1 Name', {value: seed.group1Name});
-  const group1Cols = ui.input.columns('Group 1', {table: df, available: intensityColNames, value: seed.group1Cols});
-  const group2Name = ui.input.string('Group 2 Name', {value: seed.group2Name});
-  const group2Cols = ui.input.columns('Group 2', {table: df, available: intensityColNames, value: seed.group2Cols});
+  const intensityOnly = (c: DG.Column) => intensityColNames.includes(c.name);
+  const group1Name = new TextInput({label: 'Group 1 Name', value: seed.group1Name});
+  const group1Cols = columnsInput('Group 1', df,
+    {filter: intensityOnly, value: seed.group1Cols.map((c) => c.name)});
+  const group2Name = new TextInput({label: 'Group 2 Name', value: seed.group2Name});
+  const group2Cols = columnsInput('Group 2', df,
+    {filter: intensityOnly, value: seed.group2Cols.map((c) => c.name)});
   // Phase 16 D-01: two new optional run-identity inputs. Tooltips come VERBATIM from UI-SPEC.
-  const instrumentInput = ui.input.string('Instrument', {
+  const instrumentInput = new TextInput({
+    label: 'Instrument',
     value: seed.instrumentId ?? '',
     tooltipText: 'Free-text identifier for the instrument that ran this analysis (e.g. QExactive-01). ' +
       'Used to group runs in the SPC dashboard.',
   });
-  const datetimeInput = ui.input.date('Acquisition datetime', {
-    value: seed.acquisitionDatetime ? dayjs(seed.acquisitionDatetime) : null,
+  const seededDate = seed.acquisitionDatetime ? new Date(seed.acquisitionDatetime) : null;
+  const datetimeInput = new DateTimeInput({
+    label: 'Acquisition datetime',
+    value: seededDate && !isNaN(seededDate.getTime()) ? seededDate : null,
     tooltipText: 'When the samples were acquired on the instrument. ' +
       'Used to order runs on the SPC trend chart — not the file-import time.',
-  } as any);
+  });
   // Organism: persisted choice, else auto-detected from the data's organism
   // column, else human. Sets proteomics.organism early so enrichment and the
   // subcellular-location fetch narrow to the right species (not always human).
-  const organismInput = ui.input.choice('Organism', {
-    value: (organismDisplayForCode(getOrganism(df) ?? detectOrganismCode(df)) ??
-      'Homo sapiens (Human)') as string,
-    items: ORGANISM_LIST.map((o) => o.display) as unknown as string[],
+  const organismInput = new ChoiceInput({
+    label: 'Organism',
+    value: organismDisplayForCode(getOrganism(df) ?? detectOrganismCode(df)) ?? 'Homo sapiens (Human)',
+    items: ORGANISM_LIST.map((o) => o.display),
     nullable: false,
     tooltipText: 'Species for enrichment (g:Profiler) and UniProt subcellular-location ' +
       'lookup. Auto-detected from the data when available.',
   });
 
-  ui.dialog('Annotate Experiment')
-    .add(group1Name)
-    .add(group1Cols)
-    .add(group2Name)
-    .add(group2Cols)
-    .add(organismInput)
-    .add(instrumentInput)
-    .add(datetimeInput)
-    .onOK(() => {
-      const g1: DG.Column[] = group1Cols.value ?? [];
-      const g2: DG.Column[] = group2Cols.value ?? [];
+  const form = new Form()
+    .add(group1Name).add(group1Cols)
+    .add(group2Name).add(group2Cols)
+    .add(organismInput).add(instrumentInput).add(datetimeInput);
 
-      if (g1.length === 0 || g2.length === 0) {
-        grok.shell.warning('Select at least one column per group');
-        return;
-      }
+  showU2Dialog('Annotate Experiment', 'annotateExperiment', form, () => {
+    const g1 = group1Cols.value.peek();
+    const g2 = group2Cols.value.peek();
 
-      const groups: GroupAssignment = {
-        group1: {name: group1Name.value, columns: g1.map((c) => c.name)},
-        group2: {name: group2Name.value, columns: g2.map((c) => c.name)},
-      };
-      const instrumentValue = (instrumentInput.value ?? '').trim();
-      const datetimeValue: any = datetimeInput.value;
-      const isoDatetime = datetimeValue && typeof datetimeValue.toISOString === 'function' ?
-        datetimeValue.toISOString() :
-        (datetimeValue instanceof Date ? datetimeValue.toISOString() : '');
-      applyAnnotation(df, {
-        group1: groups.group1,
-        group2: groups.group2,
-        organism: organismCodeForDisplay(organismInput.value ?? undefined),
-        runMeta: (instrumentValue.length > 0 || isoDatetime.length > 0) ?
-          {instrument_id: instrumentValue, acquisition_datetime: isoDatetime} :
-          undefined,
-      });
-      grok.shell.info(`Groups assigned: ${g1.length} + ${g2.length} samples`);
-    })
-    .show();
+    if (g1.length === 0 || g2.length === 0) {
+      grok.shell.warning('Select at least one column per group');
+      return false;
+    }
+
+    const instrumentValue = instrumentInput.value.peek().trim();
+    const isoDatetime = datetimeInput.value.peek()?.toISOString() ?? '';
+    applyAnnotation(df, {
+      group1: {name: group1Name.value.peek(), columns: [...g1]},
+      group2: {name: group2Name.value.peek(), columns: [...g2]},
+      organism: organismCodeForDisplay(organismInput.value.peek() ?? undefined),
+      runMeta: (instrumentValue.length > 0 || isoDatetime.length > 0) ?
+        {instrument_id: instrumentValue, acquisition_datetime: isoDatetime} :
+        undefined,
+    });
+    grok.shell.info(`Groups assigned: ${g1.length} + ${g2.length} samples`);
+    return true;
+  });
 }
 
 /** Programmatic Annotate Experiment OK-path. Used by Plan 16-01's

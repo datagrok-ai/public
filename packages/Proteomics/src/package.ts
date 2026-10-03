@@ -21,9 +21,9 @@ import {showLog2ScaleDialog} from './analysis/log2-scale';
 import {showEnrichmentInputExportDialog} from './analysis/enrichment-export';
 import {showImputationDialog} from './analysis/imputation';
 import {showDEDialog, requireDifferentialExpression} from './analysis/differential-expression';
-import {createVolcanoPlot, recomputeVolcano, readVolcanoState, MetricKind, applyTopNLabels,
+import {createVolcanoPlot, recomputeVolcano, readVolcanoState, applyTopNLabels,
   getVolcanoTopN, showVolcanoBusy, updateVolcanoBusy, hideVolcanoBusy,
-  getVolcanoAxisMax, setVolcanoAxisMax, refreshVolcanoContrast, refreshVolcanoCounter,
+  getVolcanoAxisMax, setVolcanoAxisMax, refreshVolcanoContrast, refreshVolcanoCounter, readVolcanoThresholds,
   LOCATION_COL} from './viewers/volcano';
 import {STORE as SUBCELL_STORE} from './analysis/subcellular-location';
 import {createExpressionHeatmap} from './viewers/heatmap';
@@ -41,8 +41,12 @@ import {isPublished} from './publishing/publish-state';
 import {showEnrichmentDialog} from './analysis/enrichment';
 import {openEnrichmentVisualization} from './viewers/enrichment-viewers';
 import {openRankAbundance} from './viewers/rank-abundance';
-import {findColumn} from './utils/column-detection';
-import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD} from './utils/proteomics-types';
+import {findColumn, findProteomicsColumns, significanceLabel} from './utils/column-detection';
+import {SEMTYPE, MetricKind, SIGNIFICANCE_METRIC_TAG}
+  from './utils/proteomics-types';
+import {setSignificanceMetric} from './analysis/fdr';
+import {showU2Dialog} from './utils/u2-dialog';
+import {ChoiceInput, NumberInput, Form} from '@datagrok-libraries/u2';
 import {buildProteomicsRibbonMenu} from './menu';
 import {runProteomicsDemo} from './demo/proteomics-demo';
 import {runEnrichmentDemo} from './demo/enrichment-demo';
@@ -308,6 +312,23 @@ export function openCandidatesAnalysisView(df: DG.DataFrame): DG.TableView {
   return tv;
 }
 
+/** The frame-wide choice between the adjusted and the raw p-value. A frame without a raw
+ * p-value offers only the adjusted one. */
+function significanceMetricInput(df: DG.DataFrame): ChoiceInput {
+  const hasPValue = findProteomicsColumns(df).rawPValue != null;
+  return new ChoiceInput({
+    label: 'Significance metric', name: 'significanceMetric',
+    value: hasPValue && df.getTag(SIGNIFICANCE_METRIC_TAG) === 'p-value' ? 'p-value' : 'adj.p-value',
+    items: [{value: 'adj.p-value', label: 'Q-value (adjusted)'},
+      ...(hasPValue ? [{value: 'p-value', label: 'P-value (raw)'}] : [])],
+    nullable: false,
+    tooltipText: hasPValue ?
+      'The column the analysis gates on: volcano Y axis and classes, the significant column, ' +
+      'enrichment, export and heatmap ranking all follow it' :
+      'No raw p-value column — only the adjusted one is available',
+  });
+}
+
 export class PackageFunctions {
   @grok.decorators.init({tags: ['init']})
   static async initProteomics(): Promise<void> {
@@ -339,6 +360,7 @@ export class PackageFunctions {
       normalize: () => PackageFunctions.normalizeProteomics(),
       impute: () => PackageFunctions.imputeMissingValues(),
       differentialExpression: () => PackageFunctions.differentialExpression(),
+      significanceMetric: () => PackageFunctions.significanceMetric(),
       enrichmentAnalysis: () => PackageFunctions.enrichmentAnalysis(),
       exportEnrichmentInputs: () => PackageFunctions.exportEnrichmentInputs(),
       computeSpcStatus: () => PackageFunctions.computeSpcStatus(),
@@ -645,138 +667,112 @@ export class PackageFunctions {
     // seed every input from it. Pitfall 2 — getOptions is a snapshot, not a
     // live binding; OK uses the input values, never a re-read. With no existing
     // plot, seed from defaults.
-    const state: {metric: MetricKind; colorDim: 'significance' | 'location'} = sp ?
-      readVolcanoState(df, sp) : {metric: 'adj.p-value', colorDim: 'significance'};
-    const hasPValue = df.col('p-value') != null;
-    const initialMetric: MetricKind =
-      hasPValue ? state.metric : 'adj.p-value';
-    const metricInput = ui.input.choice('Significance metric', {
-      value: initialMetric,
-      items: hasPValue ? ['adj.p-value', 'p-value'] : ['adj.p-value'],
-      nullable: false,
+    const colorDim0 = sp ? readVolcanoState(df, sp).colorDim : 'significance';
+    const metricInput = significanceMetricInput(df);
+    const colorInput = new ChoiceInput({
+      label: 'Color by', name: 'colorBy', value: colorDim0,
+      items: ['significance', 'location'], nullable: false,
+      tooltipText: 'significance = Enriched in g1 / Enriched in g2 / Not significant; ' +
+        'location = UniProt subcellular location',
     });
-    metricInput.setTooltip(hasPValue ?
-      'Y axis, classification and threshold line all switch together' :
-      'p-value column not present — only adj.p-value is available');
-    const colorInput = ui.input.choice('Color by', {
-      value: state.colorDim,
-      items: ['significance', 'location'],
-      nullable: false,
+    const labelTopNInput = new NumberInput({
+      label: 'Label top N points', name: 'labelTopN', mode: 'int', value: getVolcanoTopN(df), min: 0,
+      tooltipText: 'How many of the most significant proteins get name labels. 0 = none. ' +
+        'Labels no longer touch your row selection.',
     });
-    colorInput.setTooltip(
-      'significance = Enriched in g1 / Enriched in g2 / Not significant; ' +
-      'location = UniProt subcellular location');
-    const labelTopNInput = ui.input.int('Label top N points', {
-      value: getVolcanoTopN(df),
-      min: 0,
-    });
-    labelTopNInput.setTooltip(
-      'How many of the most significant proteins get name labels. 0 = none. ' +
-      'Labels no longer touch your row selection.');
 
     // Optional axis-max overrides so volcanoes from different contrasts can be
     // pinned to a shared scale and compared side-by-side. Empty = auto-scale.
     const axis = getVolcanoAxisMax(df);
-    const xMaxInput = ui.input.float('X-axis max (|log2FC|)', {
-      value: axis.xMax ?? undefined,
-      min: 0,
-      nullable: true,
+    const xMaxInput = new NumberInput({
+      label: 'X-axis max (|log2FC|)', name: 'xMax', value: axis.xMax, min: 0, nullable: true,
+      tooltipText: 'Pin the X axis to ±this |log2FC|. Leave empty to auto-scale. ' +
+        'Set the same value on two volcanoes to compare them side-by-side.',
     });
-    xMaxInput.setTooltip(
-      'Pin the X axis to ±this |log2FC|. Leave empty to auto-scale. ' +
-      'Set the same value on two volcanoes to compare them side-by-side.');
-    const yMaxInput = ui.input.float('Y-axis max (−log10 p)', {
-      value: axis.yMax ?? undefined,
-      min: 0,
-      nullable: true,
+    const yMaxInput = new NumberInput({
+      label: 'Y-axis max (−log10 p)', name: 'yMax', value: axis.yMax, min: 0, nullable: true,
+      tooltipText: 'Pin the Y axis to 0…this −log10(p). Leave empty to auto-scale. ' +
+        'Set the same value on two volcanoes to compare them side-by-side.',
     });
-    yMaxInput.setTooltip(
-      'Pin the Y axis to 0…this −log10(p). Leave empty to auto-scale. ' +
-      'Set the same value on two volcanoes to compare them side-by-side.');
 
-    ui.dialog('Volcano Options')
-      .add(metricInput)
-      .add(colorInput)
-      .add(labelTopNInput)
-      .add(xMaxInput)
-      .add(yMaxInput)
-      .onOK(async () => {
-        const metric = (metricInput.value ?? 'adj.p-value') as MetricKind;
-        const colorDim = colorInput.value === 'location' ? 'location' : 'significance';
+    const form = new Form().add(metricInput).add(colorInput).add(labelTopNInput)
+      .add(xMaxInput).add(yMaxInput);
+    showU2Dialog('Volcano Options', 'volcanoOptions', form, async () => {
+      const metric = (metricInput.value.peek() ?? 'adj.p-value') as MetricKind;
+      const colorDim = colorInput.value.peek() === 'location' ? 'location' : 'significance';
 
-        // Persist the axis-max overrides before recompute — recomputeVolcano
-        // ends with applyVolcanoAxisBounds, which reads these tags back.
-        setVolcanoAxisMax(df, xMaxInput.value ?? null, yMaxInput.value ?? null);
+      // Persist the axis-max overrides before recompute — recomputeVolcano
+      // ends with applyVolcanoAxisBounds, which reads these tags back.
+      setVolcanoAxisMax(df, xMaxInput.value.peek(), yMaxInput.value.peek());
 
-        // First-time path: create the volcano NOW (on OK), so it isn't drawn
-        // until the user confirms. topNLabels=0 here — applyTopNLabels below
-        // sets the chosen count after the metric/color recompute.
-        if (!sp) {
-          sp = createVolcanoPlot(df, {topNLabels: 0});
-          tv.addViewer(sp);
+      // First-time path: create the volcano NOW (on OK), so it isn't drawn
+      // until the user confirms. topNLabels=0 here — applyTopNLabels below
+      // sets the chosen count after the metric/color recompute.
+      if (!sp) {
+        sp = createVolcanoPlot(df, {topNLabels: 0});
+        tv.addViewer(sp);
+      }
+
+      // Cache-aware pre-OK toast — the column-present path is sub-second
+      // (short-circuit in ensureLocationColumn) so no toast is needed; the
+      // column-absent + cold-cache path takes 30-90 s on a real Spectronaut
+      // file and the user deserves a heads-up; the column-absent + warm-cache
+      // path is a few seconds at most and deserves a shorter toast.
+      if (colorDim === 'location' && !df.col(LOCATION_COL)) {
+        const cache = await grok.dapi.userDataStorage.get(SUBCELL_STORE).catch(() => null);
+        const cacheEntryCount = cache ?
+          Object.keys(cache).filter((k) => k !== '__schema_v').length : 0;
+        if (cacheEntryCount === 0) {
+          grok.shell.info(
+            'Fetching subcellular locations from UniProt — may take a minute or two ' +
+            'on first use without cache; subsequent toggles use the cache.');
+        } else
+          grok.shell.info('Resolving subcellular locations from cache.');
+      }
+
+      // G3 wording: progress label is color-specific so a slow Color =
+      // Location click reads as classification work, not generic "updating".
+      const initialLabel = colorDim === 'location' ?
+        'Classifying subcellular locations…' : 'Updating volcano…';
+      const pi = DG.TaskBarProgressIndicator.create(initialLabel);
+
+      // 13-10: also show progress on the volcano viewer itself — the
+      // TaskBarProgressIndicator at the bottom of the platform shell is too
+      // easy to miss while staring at a stale-looking chart. Attach when the
+      // recompute can actually fetch from UniProt (colorDim === 'location').
+      // On the 13-08 warm-cache short-circuit the overlay either flashes for
+      // a single frame or appears very briefly; hideVolcanoBusy in finally
+      // cleans up either way.
+      const willFetchLocation = colorDim === 'location';
+      if (willFetchLocation) showVolcanoBusy(sp!, initialLabel);
+
+      // Map ProgressCb phases onto a human-readable pi.update label.
+      const progress = (done: number, total: number, phase: string) => {
+        const label = phase === 'fetch-acc' ? 'Fetching subcellular locations' :
+          phase === 'fetch-gene' ? 'Resolving by gene name' :
+            phase === 'init-column' ? 'Classifying subcellular locations' :
+              colorDim === 'location' ? 'Classifying subcellular locations' :
+                'Updating volcano';
+        const pct = total > 0 ? Math.round((done / total) * 100) : 0;
+        pi.update(pct, `${label}: ${done}/${total}`);
+        if (willFetchLocation) {
+          const detail = total > 1 ? `${done}/${total} (${pct}%)` : '';
+          updateVolcanoBusy(sp!, label, detail);
         }
-
-        // Cache-aware pre-OK toast — the column-present path is sub-second
-        // (short-circuit in ensureLocationColumn) so no toast is needed; the
-        // column-absent + cold-cache path takes 30-90 s on a real Spectronaut
-        // file and the user deserves a heads-up; the column-absent + warm-cache
-        // path is a few seconds at most and deserves a shorter toast.
-        if (colorDim === 'location' && !df.col(LOCATION_COL)) {
-          const cache = await grok.dapi.userDataStorage.get(SUBCELL_STORE).catch(() => null);
-          const cacheEntryCount = cache ?
-            Object.keys(cache).filter((k) => k !== '__schema_v').length : 0;
-          if (cacheEntryCount === 0) {
-            grok.shell.info(
-              'Fetching subcellular locations from UniProt — may take a minute or two ' +
-              'on first use without cache; subsequent toggles use the cache.');
-          } else
-            grok.shell.info('Resolving subcellular locations from cache.');
-        }
-
-        // G3 wording: progress label is color-specific so a slow Color =
-        // Location click reads as classification work, not generic "updating".
-        const initialLabel = colorDim === 'location' ?
-          'Classifying subcellular locations…' : 'Updating volcano…';
-        const pi = DG.TaskBarProgressIndicator.create(initialLabel);
-
-        // 13-10: also show progress on the volcano viewer itself — the
-        // TaskBarProgressIndicator at the bottom of the platform shell is too
-        // easy to miss while staring at a stale-looking chart. Attach when the
-        // recompute can actually fetch from UniProt (colorDim === 'location').
-        // On the 13-08 warm-cache short-circuit the overlay either flashes for
-        // a single frame or appears very briefly; hideVolcanoBusy in finally
-        // cleans up either way.
-        const willFetchLocation = colorDim === 'location';
-        if (willFetchLocation) showVolcanoBusy(sp!, initialLabel);
-
-        // Map ProgressCb phases onto a human-readable pi.update label.
-        const progress = (done: number, total: number, phase: string) => {
-          const label = phase === 'fetch-acc' ? 'Fetching subcellular locations' :
-            phase === 'fetch-gene' ? 'Resolving by gene name' :
-              phase === 'init-column' ? 'Classifying subcellular locations' :
-                colorDim === 'location' ? 'Classifying subcellular locations' :
-                  'Updating volcano';
-          const pct = total > 0 ? Math.round((done / total) * 100) : 0;
-          pi.update(pct, `${label}: ${done}/${total}`);
-          if (willFetchLocation) {
-            const detail = total > 1 ? `${done}/${total} (${pct}%)` : '';
-            updateVolcanoBusy(sp!, label, detail);
-          }
-        };
-        try {
-          await recomputeVolcano(df, sp!, metric, colorDim,
-            DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD, progress);
-          // Re-rank labels against the (possibly new) metric, applying the
-          // chosen count. Decoupled from selection — leaves the user's rows be.
-          applyTopNLabels(df, sp!, labelTopNInput.value ?? getVolcanoTopN(df));
-        } catch (e: any) {
-          grok.shell.error(`Volcano update failed: ${e?.message ?? e}`);
-        } finally {
-          pi.close();
-          if (willFetchLocation && sp) hideVolcanoBusy(sp);
-        }
-      })
-      .show();
+      };
+      try {
+        const {fcThreshold, pThreshold} = readVolcanoThresholds(df);
+        await recomputeVolcano(df, sp!, metric, colorDim, fcThreshold, pThreshold, progress);
+        // Re-rank labels against the (possibly new) metric, applying the
+        // chosen count. Decoupled from selection — leaves the user's rows be.
+        applyTopNLabels(df, sp!, labelTopNInput.value.peek() ?? getVolcanoTopN(df));
+      } catch (e: any) {
+        grok.shell.error(`Volcano update failed: ${e?.message ?? e}`);
+      } finally {
+        pi.close();
+        if (willFetchLocation && sp) hideVolcanoBusy(sp);
+      }
+    });
   }
 
   @grok.decorators.func()
@@ -794,24 +790,43 @@ export class PackageFunctions {
 
     // M4 — top-N is now user-configurable (was hardcoded 50). Small dialog so the
     // analyst can widen/narrow the heatmap; the ellipsis menu item implies it.
-    const topNInput = ui.input.int('Top N proteins', {value: 50, min: 1});
-    topNInput.setTooltip('How many of the most significant proteins (by adj. p-value) to show.');
-    ui.dialog('Heatmap Options')
-      .add(topNInput)
-      .onOK(async () => {
-        const topN = topNInput.value ?? 50;
-        const pi = DG.TaskBarProgressIndicator.create('Creating heatmap...');
-        try {
-          const grid = await createExpressionHeatmap(df,
-            {topN, title: `Heatmap: Top ${topN} DE Proteins`});
-          tv.addViewer(grid);
-        } catch (e: any) {
-          grok.shell.error(`Could not create the heatmap: ${e?.message ?? e}`);
-        } finally {
-          pi.close();
-        }
-      })
-      .show();
+    const topNInput = new NumberInput({
+      label: 'Top N proteins', name: 'topN', mode: 'int', value: 50, min: 1,
+      tooltipText: `How many of the most significant proteins (by ${significanceLabel(df)}) to show.`,
+    });
+    showU2Dialog('Heatmap Options', 'heatmapOptions', new Form().add(topNInput), async () => {
+      const topN = topNInput.value.peek() ?? 50;
+      const pi = DG.TaskBarProgressIndicator.create('Creating heatmap...');
+      try {
+        const grid = await createExpressionHeatmap(df,
+          {topN, title: `Heatmap: Top ${topN} DE Proteins`});
+        tv.addViewer(grid);
+      } catch (e: any) {
+        grok.shell.error(`Could not create the heatmap: ${e?.message ?? e}`);
+      } finally {
+        pi.close();
+      }
+    });
+  }
+
+  @grok.decorators.func()
+  static async significanceMetric(): Promise<void> {
+    const df = grok.shell.tv?.dataFrame;
+    if (!df) {grok.shell.warning('No table open'); return;}
+    if (!requireDifferentialExpression(df,
+      'Run Differential Expression first (Proteomics | Analyze | Differential Expression)')) return;
+    const metricInput = significanceMetricInput(df);
+    showU2Dialog('Significance Metric', 'significanceMetric', new Form().add(metricInput), async () => {
+      const metric = (metricInput.value.peek() ?? 'adj.p-value') as MetricKind;
+      const {fcThreshold, pThreshold} = readVolcanoThresholds(df);
+      const sp = grok.shell.tv?.viewers.find((v) => v.type === DG.VIEWER.SCATTER_PLOT &&
+        (v as DG.ScatterPlotViewer).props.yColumnName === 'negLog10P') as DG.ScatterPlotViewer | undefined;
+      if (sp)
+        await recomputeVolcano(df, sp, metric, readVolcanoState(df, sp).colorDim, fcThreshold, pThreshold);
+      else
+        setSignificanceMetric(df, metric, fcThreshold, pThreshold);
+      grok.shell.info(`Significance now uses the ${significanceLabel(df).toLowerCase()}`);
+    });
   }
 
   @grok.decorators.func()

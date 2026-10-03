@@ -4,6 +4,9 @@ import * as DG from 'datagrok-api/dg';
 
 import {SEMTYPE} from '../utils/proteomics-types';
 import {log2TransformColumns, copyAsLog2Columns, detectLog2Status} from '../parsers/shared-utils';
+import {BoolInput, Form} from '@datagrok-libraries/u2';
+import {showU2Dialog} from '../utils/u2-dialog';
+import '../../css/proteomics.css';
 
 /**
  * Post-import correction for the log2 scale of intensity data.
@@ -106,7 +109,8 @@ export function showLog2ScaleDialog(df: DG.DataFrame): void {
   // so seed from the import-time heuristic instead of defaulting to "transform"
   // — pressing OK unchanged used to re-log2 already-log2 data.
   const seed = current === 'unknown' ? detection.isLog2 : current === 'copy';
-  const alreadyLog2 = ui.input.bool('Data is already log2-transformed', {
+  const alreadyLog2 = new BoolInput({
+    label: 'Data is already log2-transformed',
     value: seed,
     tooltipText: 'On: intensities are used as-is. Off: a log2 transform is applied. ' +
       'Flip this if fold changes look wildly off — the import heuristic can misread ' +
@@ -115,36 +119,31 @@ export function showLog2ScaleDialog(df: DG.DataFrame): void {
 
   const hint = ui.divText(`Auto-detection: ${detection.message}.` +
     (current !== 'unknown' ? ` Currently applied: ${current === 'copy' ?
-      'used as-is (no transform)' : 'log2-transformed'}.` : ''));
-  hint.style.cssText = 'font-style:italic;color:#888;margin:4px 0;font-size:12px;max-width:420px;';
+      'used as-is (no transform)' : 'log2-transformed'}.` : ''), 'proteomics-dialog-hint');
 
   const pipelineRan = ['proteomics.normalized', 'proteomics.imputed', 'proteomics.de_complete']
     .some((t) => df.getTag(t) === 'true');
   const warn = ui.divText(
     'Normalize / Impute / Differential Expression have already run. Changing the ' +
-    'scale resets those steps — re-run them from Analyze.');
-  warn.style.cssText = 'color:#b26a00;margin:4px 0;font-size:12px;max-width:420px;';
+    'scale resets those steps — re-run them from Analyze.', 'proteomics-dialog-warning');
   warn.style.display = pipelineRan ? '' : 'none';
 
-  ui.dialog('Set Log2 Scale')
-    .add(alreadyLog2)
-    .add(hint)
-    .add(warn)
-    .onOK(() => {
-      // When the applied scale can't be read back (normalized data), only act
-      // on an explicit flip — an unchanged checkbox must not rebuild anything.
-      if (current === 'unknown' && alreadyLog2.value === seed) {
-        grok.shell.info('Scale unchanged.');
-        return;
-      }
-      const changed = applyLog2Scale(df, alreadyLog2.value);
-      if (!changed) {
-        grok.shell.info('Scale unchanged.');
-        return;
-      }
-      grok.shell.info(alreadyLog2.value ?
-        'Intensities are now used as-is (no log2 transform). Re-run analysis steps.' :
-        'Intensities are now log2-transformed. Re-run analysis steps.');
-    })
-    .show();
+  const form = new Form().add(alreadyLog2).addElement(hint).addElement(warn);
+  showU2Dialog('Set Log2 Scale', 'setLog2Scale', form, () => {
+    const log2 = alreadyLog2.value.peek();
+    // When the applied scale can't be read back (normalized data), only act
+    // on an explicit flip — an unchanged checkbox must not rebuild anything.
+    if (current === 'unknown' && log2 === seed) {
+      grok.shell.info('Scale unchanged.');
+      return;
+    }
+    const changed = applyLog2Scale(df, log2);
+    if (!changed) {
+      grok.shell.info('Scale unchanged.');
+      return;
+    }
+    grok.shell.info(log2 ?
+      'Intensities are now used as-is (no log2 transform). Re-run analysis steps.' :
+      'Intensities are now log2-transformed. Re-run analysis steps.');
+  });
 }

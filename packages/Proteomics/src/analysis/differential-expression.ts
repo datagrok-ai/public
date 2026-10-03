@@ -6,16 +6,9 @@ import {fdrcorrection} from '@datagrok-libraries/statistics/src/multiple-tests';
 import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD, DE_COLUMNS} from '../utils/proteomics-types';
 import {floatRaws} from '../utils/raw-buffers';
 import {applyStoreyQValues, FDR_METHOD_TAG} from './fdr';
-import {ChoiceInput, NumberInput, Form, Dialog, computed} from '@datagrok-libraries/u2';
+import {ChoiceInput, NumberInput, Form, computed} from '@datagrok-libraries/u2';
 import {columnInput} from '@datagrok-libraries/u2/src/dg';
-import '@datagrok-libraries/u2/css/tokens.css';
-import '@datagrok-libraries/u2/css/elements.css';
-import '@datagrok-libraries/u2/css/inputs.css';
-import '@datagrok-libraries/u2/css/number.css';
-import '@datagrok-libraries/u2/css/choice.css';
-import '@datagrok-libraries/u2/css/buttons.css';
-import '@datagrok-libraries/u2/css/form.css';
-import '@datagrok-libraries/u2/css/dialog.css';
+import {showU2Dialog} from '../utils/u2-dialog';
 import '../../css/proteomics.css';
 import {callRScript} from '../utils/r-scripts';
 import {getGroups} from './experiment-setup';
@@ -422,86 +415,53 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
     hintDiv.textContent = hint.value;
   });
 
-  const dialog = new Dialog('Differential Expression', {name: 'differentialExpression'})
-    .add(infoText)
-    .add(form);
-  // Closing by any route (OK, Cancel, the cross, Escape) releases the inputs' effects.
-  let opened = false;
-  dialog.effect(() => {
-    if (dialog.isOpen.value)
-      opened = true;
-    else if (opened)
-      setTimeout(() => {form.dispose(); dialog.dispose();});
-  });
+  showU2Dialog('Differential Expression', 'differentialExpression', form, async () => {
+    const fc = fcInput.value.peek() ?? DEFAULT_FC_THRESHOLD;
+    const p = pInput.value.peek() ?? DEFAULT_P_THRESHOLD;
+    const method = methodInput.value.peek();
 
-  dialog
-    .onCancel(() => {})
-    .onOK(async () => {
-      const fc = fcInput.value.peek() ?? DEFAULT_FC_THRESHOLD;
-      const p = pInput.value.peek() ?? DEFAULT_P_THRESHOLD;
-      const method = methodInput.value.peek();
+    // Determine numerator/denominator from pairs index, not string-splitting,
+    // so group names containing " vs " don't break the comparison.
+    const reversed = comparisonInput.value.peek() === pairs[1];
+    const numeratorCols = reversed ? g1.columns : g2.columns;
+    const denominatorCols = reversed ? g2.columns : g1.columns;
+    const numeratorName = reversed ? g1.name : g2.name;
+    const denominatorName = reversed ? g2.name : g1.name;
 
-      // Determine numerator/denominator from pairs index, not string-splitting,
-      // so group names containing " vs " don't break the comparison.
-      const reversed = comparisonInput.value.peek() === pairs[1];
-      const numeratorCols = reversed ? g1.columns : g2.columns;
-      const denominatorCols = reversed ? g2.columns : g1.columns;
-      const numeratorName = reversed ? g1.name : g2.name;
-      const denominatorName = reversed ? g2.name : g1.name;
+    const pi = DG.TaskBarProgressIndicator.create(`Running ${method} analysis...`);
 
-      const pi = DG.TaskBarProgressIndicator.create(`Running ${method} analysis...`);
-
-      try {
-        if (method === 't-test') {
-          const result = runDifferentialExpression(
-            df, denominatorCols, numeratorCols, denominatorName, numeratorName, fc, p,
-          );
-          df.setTag('proteomics.de_method', 't-test');
-          grok.shell.info(
-            `DE complete (t-test): ${result.tested} proteins tested, ${result.untestable} untestable`,
-          );
-        } else if (method === 'DEqMS') {
-          const pepName = peptideColInput.value.peek();
-          const pepCol = pepName ? df.col(pepName) : null;
-          if (!pepCol) {
-            grok.shell.error('Please select a peptide count column for DEqMS');
-            return;
-          }
-          try {
-            const sigCount = await runDeqmsDE(df, denominatorCols, numeratorCols, pepCol, fc, p);
-            df.setTag('proteomics.de_method', 'deqms');
-            grok.shell.info(`DE complete (DEqMS): ${sigCount} significant proteins`);
-          } catch (deqmsErr: any) {
-            console.warn('DEqMS failed, trying limma:', deqmsErr);
-            pi.update(50, 'DEqMS unavailable, trying limma...');
-            grok.shell.warning('DEqMS unavailable, trying limma...');
-            try {
-              const sigCount = await runLimmaDE(df, denominatorCols, numeratorCols, fc, p);
-              df.setTag('proteomics.de_method', 'limma');
-              grok.shell.info(`DE complete (limma fallback): ${sigCount} significant proteins`);
-            } catch (limmaErr: any) {
-              console.warn('Limma DE also failed, using client-side fallback:', limmaErr);
-              pi.update(75, 'Server-side DE unavailable, using client-side t-test...');
-              grok.shell.warning('R environment unavailable — using client-side t-test');
-              const result = runDifferentialExpression(
-                df, denominatorCols, numeratorCols, denominatorName, numeratorName, fc, p,
-              );
-              df.setTag('proteomics.de_method', 't-test');
-              grok.shell.info(
-                `DE complete (t-test): ${result.tested} proteins tested, ` +
-                `${result.untestable} untestable`,
-              );
-            }
-          }
-        } else {
+    try {
+      if (method === 't-test') {
+        const result = runDifferentialExpression(
+          df, denominatorCols, numeratorCols, denominatorName, numeratorName, fc, p,
+        );
+        df.setTag('proteomics.de_method', 't-test');
+        grok.shell.info(
+          `DE complete (t-test): ${result.tested} proteins tested, ${result.untestable} untestable`,
+        );
+      } else if (method === 'DEqMS') {
+        const pepName = peptideColInput.value.peek();
+        const pepCol = pepName ? df.col(pepName) : null;
+        if (!pepCol) {
+          grok.shell.error('Please select a peptide count column for DEqMS');
+          return;
+        }
+        try {
+          const sigCount = await runDeqmsDE(df, denominatorCols, numeratorCols, pepCol, fc, p);
+          df.setTag('proteomics.de_method', 'deqms');
+          grok.shell.info(`DE complete (DEqMS): ${sigCount} significant proteins`);
+        } catch (deqmsErr: any) {
+          console.warn('DEqMS failed, trying limma:', deqmsErr);
+          pi.update(50, 'DEqMS unavailable, trying limma...');
+          grok.shell.warning('DEqMS unavailable, trying limma...');
           try {
             const sigCount = await runLimmaDE(df, denominatorCols, numeratorCols, fc, p);
             df.setTag('proteomics.de_method', 'limma');
-            grok.shell.info(`DE complete (limma): ${sigCount} significant proteins`);
-          } catch (e: any) {
-            pi.update(50, 'Limma unavailable, using client-side t-test...');
+            grok.shell.info(`DE complete (limma fallback): ${sigCount} significant proteins`);
+          } catch (limmaErr: any) {
+            console.warn('Limma DE also failed, using client-side fallback:', limmaErr);
+            pi.update(75, 'Server-side DE unavailable, using client-side t-test...');
             grok.shell.warning('R environment unavailable — using client-side t-test');
-            console.warn('Limma DE failed, using client-side fallback:', e);
             const result = runDifferentialExpression(
               df, denominatorCols, numeratorCols, denominatorName, numeratorName, fc, p,
             );
@@ -512,19 +472,37 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
             );
           }
         }
-        if (df.getTag('proteomics.de_complete') === 'true') {
-          if (fdrInput.value.peek() === FDR_STOREY) {
-            const pi0 = applyStoreyQValues(df, fc, p);
-            grok.shell.info(`Adjusted p-values are Storey q-values (pi0 = ${pi0.toFixed(2)})`);
-          } else
-            df.setTag(FDR_METHOD_TAG, 'BH');
+      } else {
+        try {
+          const sigCount = await runLimmaDE(df, denominatorCols, numeratorCols, fc, p);
+          df.setTag('proteomics.de_method', 'limma');
+          grok.shell.info(`DE complete (limma): ${sigCount} significant proteins`);
+        } catch (e: any) {
+          pi.update(50, 'Limma unavailable, using client-side t-test...');
+          grok.shell.warning('R environment unavailable — using client-side t-test');
+          console.warn('Limma DE failed, using client-side fallback:', e);
+          const result = runDifferentialExpression(
+            df, denominatorCols, numeratorCols, denominatorName, numeratorName, fc, p,
+          );
+          df.setTag('proteomics.de_method', 't-test');
+          grok.shell.info(
+            `DE complete (t-test): ${result.tested} proteins tested, ` +
+            `${result.untestable} untestable`,
+          );
         }
-      } finally {
-        pi.close();
       }
+      if (df.getTag('proteomics.de_complete') === 'true') {
+        if (fdrInput.value.peek() === FDR_STOREY) {
+          const pi0 = applyStoreyQValues(df, fc, p);
+          grok.shell.info(`Adjusted p-values are Storey q-values (pi0 = ${pi0.toFixed(2)})`);
+        } else
+          df.setTag(FDR_METHOD_TAG, 'BH');
+      }
+    } finally {
+      pi.close();
+    }
 
-      if (onComplete)
-        onComplete();
-    })
-    .show();
+    if (onComplete)
+      onComplete();
+  }, [infoText]);
 }

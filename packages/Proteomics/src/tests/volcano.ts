@@ -5,10 +5,10 @@ import {ensureNegLog10Column, ensureDirectionColumn, ensureLocationColumn,
   createVolcanoPlot, recomputeVolcano, applyTopNLabels, VOLCANO_LABEL_COL, readVolcanoState,
   showVolcanoBusy, updateVolcanoBusy, hideVolcanoBusy,
   getVolcanoAxisMax, setVolcanoAxisMax, applyVolcanoAxisBounds,
-  DIRECTION_COLORS_BASE, VOLCANO_METRIC_TAG,
+  DIRECTION_COLORS_BASE,
   refreshVolcanoContrast, readVolcanoThresholds, mixedDirectionLabels} from '../viewers/volcano';
 import {LOCATION_COLORS} from '../analysis/subcellular-location';
-import {SEMTYPE} from '../utils/proteomics-types';
+import {SEMTYPE, SIGNIFICANCE_METRIC_TAG} from '../utils/proteomics-types';
 import {setGroups, getGroups} from '../analysis/experiment-setup';
 
 /** Same prototype-patch idiom as src/tests/subcellular-location.ts L22-35.
@@ -483,11 +483,11 @@ category('Proteomics: 14-02', () => {
   test('volcanoMetricTagPersistsViaRecompute: recomputeVolcano writes proteomics.volcano_metric', async () => {
     const df = makeDeDf();
     const sp = createVolcanoPlot(df, {topNLabels: 0});
-    expect(df.getTag(VOLCANO_METRIC_TAG), 'adj.p-value');
+    expect(df.getTag(SIGNIFICANCE_METRIC_TAG), 'adj.p-value');
     await recomputeVolcano(df, sp, 'p-value', 'significance', 1.0, 0.05);
-    expect(df.getTag(VOLCANO_METRIC_TAG), 'p-value');
+    expect(df.getTag(SIGNIFICANCE_METRIC_TAG), 'p-value');
     await recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05);
-    expect(df.getTag(VOLCANO_METRIC_TAG), 'adj.p-value');
+    expect(df.getTag(SIGNIFICANCE_METRIC_TAG), 'adj.p-value');
   });
 
   test('volcanoCounterRenders: heading + Total + per-direction rows', async () => {

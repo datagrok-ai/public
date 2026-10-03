@@ -1,5 +1,5 @@
 import * as DG from 'datagrok-api/dg';
-import {SEMTYPE, ADJUSTED_P_NAME_HINTS} from './proteomics-types';
+import {SEMTYPE, ADJUSTED_P_NAME_HINTS, SIGNIFICANCE_METRIC_TAG} from './proteomics-types';
 
 /** Finds a column by semantic type, falling back to column name heuristics.
  * Lowercases each hint so callers passing mixed-case strings still match. */
@@ -31,22 +31,28 @@ export function findAdjustedPValueColumn(df: DG.DataFrame): DG.Column | null {
   return null;
 }
 
+/** Label for the frame's significance column in dialogs: `Q-value` or `P-value`. */
+export function significanceLabel(df: DG.DataFrame): string {
+  const cols = findProteomicsColumns(df);
+  return cols.pValue && cols.pValue === cols.rawPValue ? 'P-value' : 'Q-value';
+}
+
 /** Finds common proteomics columns in a dataframe.
  *
- * `pValue` is the SIGNIFICANCE column the pipeline gates on: the adjusted
- * p-value when one exists, else the first p-value-typed column. Every consumer
- * (enrichment, export, dialogs labelled "Adj. p-value threshold") treats it as
- * adjusted, so resolving it adjusted-first keeps them honest on frames that
- * carry both. `rawPValue` is the uncorrected column when it can be told apart. */
+ * `pValue` is the SIGNIFICANCE column the pipeline gates on: the raw p-value when
+ * the frame's significance metric is `p-value` and the frame has one, else the
+ * adjusted p-value when one exists, else the first p-value-typed column.
+ * `rawPValue` is the uncorrected column when it can be told apart. */
 export function findProteomicsColumns(df: DG.DataFrame) {
   const adjPValue = findAdjustedPValueColumn(df);
   const anyPValue = findColumn(df, SEMTYPE.P_VALUE, ['p-value', 'pvalue', 'adj.p', 'fdr', 'q-value']);
-  const rawPValue = anyPValue && anyPValue.name !== adjPValue?.name ? anyPValue : null;
+  const rawPValue = df.columns.toList().find((c) => c !== adjPValue &&
+    (c.semType === SEMTYPE.P_VALUE || /^p[-.]?value$/i.test(c.name))) ?? null;
   return {
     proteinId: findColumn(df, SEMTYPE.PROTEIN_ID, ['protein id', 'majority protein id', 'accession', 'uniprot']),
     geneName: findColumn(df, SEMTYPE.GENE_SYMBOL, ['gene name', 'gene symbol']),
     log2fc: findColumn(df, SEMTYPE.LOG2FC, ['log2fc', 'log2 fold', 'logfc']),
-    pValue: adjPValue ?? anyPValue,
+    pValue: (df.getTag(SIGNIFICANCE_METRIC_TAG) === 'p-value' && rawPValue) || adjPValue || anyPValue,
     adjPValue,
     rawPValue,
   };

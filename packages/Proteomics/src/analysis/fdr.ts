@@ -1,6 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 
-import {DE_COLUMNS} from '../utils/proteomics-types';
+import {DE_COLUMNS, MetricKind, SIGNIFICANCE_METRIC_TAG} from '../utils/proteomics-types';
+import {findProteomicsColumns} from '../utils/column-detection';
 import {floatRaw} from '../utils/raw-buffers';
 
 export const FDR_METHOD_TAG = 'proteomics.fdr_method';
@@ -66,4 +67,20 @@ export function applyStoreyQValues(df: DG.DataFrame, fcThreshold: number, pThres
   df.setTag(FDR_METHOD_TAG, 'Storey');
   df.fireValuesChanged();
   return storeyPi0(pTested);
+}
+
+/** Makes `metric` the column the whole analysis gates on (volcano, enrichment, export,
+ * heatmap ranking) and rewrites `significant` against it. A frame without a raw p-value
+ * stays on the adjusted one. */
+export function setSignificanceMetric(
+  df: DG.DataFrame, metric: MetricKind, fcThreshold: number, pThreshold: number,
+): void {
+  df.setTag(SIGNIFICANCE_METRIC_TAG, metric);
+  const cols = findProteomicsColumns(df);
+  const sigCol = df.col(DE_COLUMNS.SIGNIFICANT);
+  if (!sigCol || !cols.pValue || !cols.log2fc) return;
+  const pRaw = floatRaw(cols.pValue);
+  const fcRaw = floatRaw(cols.log2fc);
+  sigCol.init((i) => pRaw[i] !== DG.FLOAT_NULL && fcRaw[i] !== DG.FLOAT_NULL &&
+    Math.abs(fcRaw[i]) >= fcThreshold && pRaw[i] <= pThreshold);
 }

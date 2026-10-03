@@ -5,10 +5,11 @@ import * as rxjs from 'rxjs';
 import {debounceTime} from 'rxjs/operators';
 import {findColumn} from '../utils/column-detection';
 import {SEMTYPE, DIRECTION_COLORS_BASE, DEFAULT_FC_THRESHOLD,
-  DEFAULT_P_THRESHOLD, DE_COLUMNS} from '../utils/proteomics-types';
+  DEFAULT_P_THRESHOLD, DE_COLUMNS, MetricKind, SIGNIFICANCE_METRIC_TAG} from '../utils/proteomics-types';
 import {floatRaw} from '../utils/raw-buffers';
 import {parseAccession} from '../panels/uniprot-panel';
 import {getGroups, setGroups, getOrganism} from '../analysis/experiment-setup';
+import {setSignificanceMetric} from '../analysis/fdr';
 import {
   getSubcellularLocations,
   LOCATION_COLORS,
@@ -21,9 +22,6 @@ import {
  * rather than colliding with real values like p = 1e-10. */
 const UNDERFLOW_NEGLOG10 = -Math.log10(Number.MIN_VALUE);
 
-/** Significance metric the volcano Y axis / classification is computed from. */
-export type MetricKind = 'adj.p-value' | 'p-value';
-
 /** Active color dimension on the volcano (significance categories vs subcellular location). */
 export type ColorDim = 'significance' | 'location';
 
@@ -33,11 +31,6 @@ export type ColorDim = 'significance' | 'location';
 const NEG_LOG_COL = 'negLog10P';
 const DIRECTION_COL = 'direction';
 export const LOCATION_COL = 'Subcellular Location';
-
-/** Persists the active metric on the DataFrame so the Volcano Options dialog
- * (G2) and the axis-label overlay (G1) can derive Y-axis text without
- * re-reading scatter props. recomputeVolcano updates this on every toggle. */
-export const VOLCANO_METRIC_TAG = 'proteomics.volcano_metric';
 
 /** Module-level subscription store mirrors `enrichment-viewers.ts:9` —
  * disposed at the start of every createVolcanoPlot to prevent stacked
@@ -281,7 +274,7 @@ function yAxisLabelForMetric(metric: MetricKind | null | undefined): string {
 /** G2 dialog-preload contract: every input in the Volcano Options dialog is
  * seeded from {@link readVolcanoState}. Source-of-truth precedence:
  *   1. `sp.getOptions().look.colorColumnName` → colorDim
- *   2. `df.tag(VOLCANO_METRIC_TAG)` → metric (set by recomputeVolcano)
+ *   2. `df.tag(SIGNIFICANCE_METRIC_TAG)` → metric (set by recomputeVolcano)
  * Pitfall 2 — the dialog snapshots at open time; OK uses input values, never
  * a re-read of sp.getOptions. */
 export interface VolcanoState {
@@ -293,7 +286,7 @@ export function readVolcanoState(df: DG.DataFrame, sp: DG.ScatterPlotViewer): Vo
   const opts = sp.getOptions() as any;
   const look = opts?.look ?? {};
   const colorDim: ColorDim = look.colorColumnName === LOCATION_COL ? 'location' : 'significance';
-  const metric = (df.getTag(VOLCANO_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
+  const metric = (df.getTag(SIGNIFICANCE_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
   return {metric, colorDim};
 }
 
@@ -406,7 +399,7 @@ export function refreshVolcanoContrast(
     group2: {name: g2Name, columns: groups?.group2.columns ?? []},
   });
 
-  const metric = (df.getTag(VOLCANO_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
+  const metric = (df.getTag(SIGNIFICANCE_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
   const {fcThreshold, pThreshold} = readVolcanoThresholds(df);
   ensureDirectionColumn(df, fcThreshold, pThreshold, metric);
   sp.setOptions({title: synthesizeVolcanoTitle(df)});
@@ -432,7 +425,7 @@ function relabelMixedDirections(df: DG.DataFrame, comparisons: string[]): boolea
   if (df.col(DIRECTION_COL) && df.getTag(MIXED_LABELS_TAG) === tag)
     return false; // a full-frame rewrite per filter event is what the early-out is for
   df.setTag(MIXED_LABELS_TAG, tag);
-  const metric = (df.getTag(VOLCANO_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
+  const metric = (df.getTag(SIGNIFICANCE_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
   const {fcThreshold, pThreshold} = readVolcanoThresholds(df);
   ensureDirectionColumn(df, fcThreshold, pThreshold, metric);
   return true;
@@ -463,7 +456,7 @@ function disposeVolcanoAttachments(sp?: DG.ScatterPlotViewer): void {
 function refreshVolcanoAxisLabel(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void {
   const yLabel = sp.root.querySelector<HTMLElement>('[data-volcano-axis-y]');
   if (yLabel) {
-    const metric = df.getTag(VOLCANO_METRIC_TAG) as MetricKind | null;
+    const metric = df.getTag(SIGNIFICANCE_METRIC_TAG) as MetricKind | null;
     yLabel.textContent = yAxisLabelForMetric(metric);
   }
 }
@@ -561,7 +554,7 @@ function attachCounterOverlay(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void 
 
 /** Attaches DOM overlays for X and Y axis labels (the scatter has no
  * xAxisCustomTitle / yAxisCustomTitle prop). X label is invariant; Y label is
- * driven from VOLCANO_METRIC_TAG and re-rendered by refreshVolcanoAxisLabel. */
+ * driven from SIGNIFICANCE_METRIC_TAG and re-rendered by refreshVolcanoAxisLabel. */
 function attachAxisLabels(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void {
   const host = sp.root;
   host.style.position = host.style.position || 'relative';
@@ -576,7 +569,7 @@ function attachAxisLabels(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void {
   } as Partial<CSSStyleDeclaration>);
   host.appendChild(xLabel);
 
-  const metric = df.getTag(VOLCANO_METRIC_TAG) as MetricKind | null;
+  const metric = df.getTag(SIGNIFICANCE_METRIC_TAG) as MetricKind | null;
   const yLabel = ui.divText(yAxisLabelForMetric(metric));
   yLabel.dataset.volcanoAxisY = 'true';
   Object.assign(yLabel.style, {
@@ -820,8 +813,8 @@ export function createVolcanoPlot(
   // the new sp.root from a previous render is cleared too.
   disposeVolcanoAttachments();
 
-  const initialMetric: MetricKind = (df.getTag(VOLCANO_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
-  df.setTag(VOLCANO_METRIC_TAG, initialMetric);
+  const initialMetric: MetricKind = (df.getTag(SIGNIFICANCE_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
+  df.setTag(SIGNIFICANCE_METRIC_TAG, initialMetric);
 
   persistVolcanoThresholds(df, fcThreshold, pThreshold);
   const yColName = ensureNegLog10Column(df, initialMetric);
@@ -898,8 +891,8 @@ export async function recomputeVolcano(
   progress?: ProgressCb,
 ): Promise<void> {
   // Persist BEFORE the column-recompute path so the axis-label refresh below
-  // sees the new metric. The tag is the single source of truth for G2.
-  df.setTag(VOLCANO_METRIC_TAG, metric);
+  // sees the new metric. The metric is frame-wide: enrichment and export follow it.
+  setSignificanceMetric(df, metric, fcThreshold, pThreshold);
   persistVolcanoThresholds(df, fcThreshold, pThreshold);
 
   const yName = ensureNegLog10Column(df, metric);

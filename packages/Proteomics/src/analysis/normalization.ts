@@ -6,6 +6,10 @@ import {callRScript, R_TIMEOUT_MS} from '../utils/r-scripts';
 
 import {SEMTYPE} from '../utils/proteomics-types';
 import {unpivotIntensities} from '../viewers/qc-computations';
+import {ChoiceInput, Form} from '@datagrok-libraries/u2';
+import {columnsInput} from '@datagrok-libraries/u2/src/dg';
+import {showU2Dialog} from '../utils/u2-dialog';
+import '../../css/proteomics.css';
 
 /** Median-centers each specified column in-place.
  * Subtracts the column median from every non-null value.
@@ -207,44 +211,35 @@ export function showNormalizationDialog(df: DG.DataFrame): void {
     .filter((c) => c.semType === SEMTYPE.INTENSITY && c.name.startsWith('log2('))
     .map((c) => c.name);
 
-  const log2Cols = log2ColNames.map((n) => df.col(n)!);
-
   // Pre-normalized warning banner (NORM-04)
-  const warningDiv = ui.div([], {style: {
-    background: '#FFF3CD', border: '1px solid #FFEEBA', color: '#856404',
-    padding: '8px', margin: '4px 0', borderRadius: '4px',
-    display: df.getTag('proteomics.preNormalized') === 'true' ? '' : 'none',
-  }});
+  const warningDiv = ui.div([], 'proteomics-warning-banner');
+  warningDiv.style.display = df.getTag('proteomics.preNormalized') === 'true' ? '' : 'none';
   warningDiv.textContent =
     'This data may be pre-normalized (Spectronaut). Additional normalization may distort results.';
 
   // Method selector (NORM-03)
-  const methodInput = ui.input.choice('Method', {
+  const methodInput = new ChoiceInput({
+    label: 'Method',
     value: 'Median Centering',
     items: ['Median Centering', 'Quantile', 'VSN'],
     nullable: false,
   });
 
   // Column picker
-  const colsInput = ui.input.columns('Intensity columns', {
-    table: df, available: log2ColNames, value: log2Cols,
-  });
+  const colsInput = columnsInput('Intensity columns', df,
+    {value: log2ColNames, filter: (c: DG.Column) => log2ColNames.includes(c.name)});
 
   // Box plot preview container
-  const plotContainer = ui.div([], {style: {
-    width: '100%', height: '250px', border: '1px solid #ddd', marginTop: '8px',
-  }});
+  const plotContainer = ui.div([], 'proteomics-norm-preview');
 
-  function updatePreview(): void {
+  function updatePreview(method: string | null, selected: string[]): void {
     plotContainer.innerHTML = '';
-    const selected = colsInput.value.map((c: DG.Column) => c.name);
     if (selected.length === 0) return;
 
     // Preview on a strided sample of rows: the box plot needs the shape of each
     // sample's distribution, not every protein, and cloning + normalizing +
     // unpivoting a 500K-row frame on every input change froze the dialog.
     const clone = df.clone(previewRowMask(df.rowCount), selected);
-    const method = methodInput.value;
     if (method === 'Median Centering')
       medianNormalize(clone, selected);
     else if (method === 'Quantile')
@@ -260,25 +255,18 @@ export function showNormalizationDialog(df: DG.DataFrame): void {
     plotContainer.appendChild(boxPlot.root);
   }
 
-  methodInput.onChanged.subscribe(() => updatePreview());
-  colsInput.onChanged.subscribe(() => updatePreview());
-  updatePreview();
+  const form = new Form().add(methodInput).add(colsInput).addElement(plotContainer);
+  form.effect(() => updatePreview(methodInput.value.value, colsInput.value.value));
 
-  ui.dialog('Normalize')
-    .add(warningDiv)
-    .add(methodInput)
-    .add(colsInput)
-    .add(plotContainer)
-    .onOK(async () => {
-      const selected = colsInput.value.map((c: DG.Column) => c.name);
-      const method = methodInput.value as string;
-      if (method === 'Median Centering')
-        medianNormalize(df, selected);
-      else if (method === 'Quantile')
-        quantileNormalize(df, selected);
-      else if (method === 'VSN')
-        await vsnNormalize(df, selected);
-      grok.shell.info(`Normalized ${selected.length} columns (${method})`);
-    })
-    .show();
+  showU2Dialog('Normalize', 'normalize', form, async () => {
+    const selected = colsInput.value.peek();
+    const method = methodInput.value.peek();
+    if (method === 'Median Centering')
+      medianNormalize(df, selected);
+    else if (method === 'Quantile')
+      quantileNormalize(df, selected);
+    else if (method === 'VSN')
+      await vsnNormalize(df, selected);
+    grok.shell.info(`Normalized ${selected.length} columns (${method})`);
+  }, [warningDiv]);
 }
