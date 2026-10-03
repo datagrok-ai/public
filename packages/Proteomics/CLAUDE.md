@@ -11,7 +11,7 @@ and adds the matching viewers (volcano, heatmap, PCA, QC dashboard, enrichment c
 Exposed in the platform under the top-menu **Proteomics**.
 
 Auth / credentials: none. The package only calls public REST APIs (UniProt, g:Profiler).
-R scripts (`scripts/limma_de.R`, `scripts/deqms_de.R`, `scripts/vsn_normalize.R`) run server-side
+R scripts (`scripts/deqms_de.R`, `scripts/vsn_normalize.R`) run server-side
 via `grok.functions.call(...)` and need a configured Datagrok R compute environment; every
 R path has a client-side TypeScript fallback.
 
@@ -61,6 +61,10 @@ out.
   `log2-scale.ts` is the exception — a post-import corrective (Analyze | Set Log2 Scale...) that
   rebuilds the `log2(...)` columns from the pristine originals and *clears* the downstream completion
   tags (base data changed → pipeline must re-run).
+- **`src/stats/limma/`** — TypeScript port of limma (`lmFit`, `squeezeVar`, `eBayes`,
+  `topTable`), staged for a move into `@datagrok-libraries/sci-comp`: no `datagrok-api`
+  imports, `Float64Array` + NaN for missing. `runDifferentialExpression` is its only caller.
+  Any change must keep `tools/limma-validation/validate.sh` (R limma reference) passing.
 - **`src/parsers/`** — vendor file -> filtered, log2-transformed, semantic-typed DataFrame.
   `maxquant-parser.ts`, `spectronaut-parser.ts` (PG report — per-sample quant),
   `spectronaut-candidates-parser.ts` (Candidates report — pre-computed DE; emits the
@@ -123,7 +127,7 @@ Menu paths that open a dialog end with `...`; immediate-action items do not.
 | Intensity column | `DG.Column` with `semType = SEMTYPE.INTENSITY` | One sample's per-protein abundance. Raw or log2-transformed; analysis steps operate on the `log2(...)` variants. |
 | Group assignment | `GroupAssignment` interface (`analysis/experiment-setup.ts`); JSON in `proteomics.groups` tag | Maps two named groups (e.g. Control / Treatment) to the intensity columns belonging to each. Required input for normalization, imputation, DE, PCA, enrichment. |
 | DE result | `log2FC`, `p-value`, `adj.p-value`, `significant` columns added by `runDifferentialExpression` / R scripts | Per-protein output of differential expression. Volcano/heatmap require these — they check `proteomics.de_complete`. |
-| Fallback chain | `try { R } catch { client-side }` in `analysis/` | DE runs DEqMS -> limma -> client t-test; VSN -> quantile. R is optional; the package must still function without it. |
+| Fallback chain | `try { R } catch { client-side }` in `analysis/` | DE: limma runs client-side by default; DEqMS (R) falls back to it. VSN -> quantile. R is optional; the package must still function without it. |
 | Cross-DF link (enrichment) | `enrichDf.onCurrentRowChanged` subscription in `viewers/enrichment-viewers.ts` | Selecting a GO/KEGG term row in the enrichment DataFrame highlights the linked proteins in the protein DataFrame's volcano/heatmap. |
 
 ### DataFrame tags
@@ -140,7 +144,7 @@ how the pipeline coordinates between steps — there is no other state store.
 | `proteomics.preNormalized` | `'true'` | Spectronaut parser (input was already normalized) |
 | `proteomics.imputed` | `'true'` | any imputation method |
 | `proteomics.de_complete` | `'true'` | DE pipeline completion, or Spectronaut Candidates parser (already-computed DE) |
-| `proteomics.de_method` | `'limma'` / `'deqms'` / `'t-test'` / `'spectronaut'` / `'precomputed'` (demo) | DE on completion (which method actually ran) |
+| `proteomics.de_method` | `'limma'` / `'deqms'` / `'spectronaut'` / `'precomputed'` (demo); `'t-test'` only on frames saved before 1.4 | DE on completion (which method actually ran) |
 | `proteomics.fdr_method` | `'BH'` / `'Storey'` | DE dialog on completion (`analysis/fdr.ts` — Storey rewrites `adj.p-value` + `significant` from the raw p-values) |
 | `proteomics.enrichment` | `'true'` | enrichment DataFrame marker |
 | `proteomics.volcano_fc_threshold` / `proteomics.volcano_p_threshold` | number | `createVolcanoPlot` / `recomputeVolcano` — the cutoffs the volcano was last drawn with, so `refreshVolcanoContrast` redraws with the user's choices, not the defaults |
@@ -284,7 +288,7 @@ directly is overwritten by the docked filter panel.
 - **Set the matching `proteomics.*` tag** when finishing an analysis step. Downstream
   viewers gate on it. If you add a new step, pick a tag name now and document it here.
 - **Always provide a client-side fallback for R script calls.** The DE pipeline cascades
-  DEqMS -> limma -> client-side Welch's t-test; normalization cascades VSN -> quantile.
+  DEqMS -> client-side limma; normalization cascades VSN -> quantile.
   Never assume the platform R environment is configured.
   Call R scripts through `callRScript` (`src/utils/r-scripts.ts`), never bare
   `grok.functions.call`: an R environment that fails to build leaves the call pending

@@ -139,7 +139,7 @@ That leaves two enforcement tiers, with very different strength:
   (b) **package-level sharing** — deny the package to a group entirely, but that is
   all-or-nothing and would also remove the volcano/enrichment/UniProt biologists legitimately
   need; (c) **server-side Script/Query Execute permission** — real per-step gating, but only
-  for the R scripts, and the package's client-side fallbacks (`limma`/`vsn` → client t-test /
+  for the R scripts, and the package's client-side fallbacks (DEqMS → client limma, `vsn` →
   quantile) are a loophole that would have to be disabled for non-analysts.
 
 **The strongest guarantee that already exists is the view-only shared snapshot.** If

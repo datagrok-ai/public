@@ -95,7 +95,9 @@ category('Audit regressions', () => {
     expect(df.getTag('proteomics.de_complete'), 'true');
   });
 
-  test('a protein constant in both groups gets a null p-value, not NaN, and does not shift BH', async () => {
+  test('a protein constant in both groups gets p = 1 and BH stays valid', async () => {
+    // limma moderates the zero variance with the prior, so the flat protein is
+    // tested (t = 0) rather than producing a NaN that would corrupt BH.
     const df = DG.DataFrame.fromColumns([
       DG.Column.fromStrings('Protein ID', ['flat', 'a', 'b', 'c']),
       DG.Column.fromFloat32Array('c1', new Float32Array([5, 5.0, 6.0, 7.0])),
@@ -106,17 +108,13 @@ category('Audit regressions', () => {
       DG.Column.fromFloat32Array('t3', new Float32Array([5, 7.9, 6.1, 7.3])),
     ]);
     runDifferentialExpression(df, ['c1', 'c2', 'c3'], ['t1', 't2', 't3'], 'C', 'T');
-    const p = df.col(DE_COLUMNS.P_VALUE)!;
-    const adj = df.col(DE_COLUMNS.ADJ_P_VALUE)!;
-    expect(p.isNone(0), true);
-    expect(adj.isNone(0), true);
-    const adjRaw = floatRaw(adj);
-    for (let i = 1; i < 4; i++) {
+    const pRaw = floatRaw(df.col(DE_COLUMNS.P_VALUE)!);
+    const adjRaw = floatRaw(df.col(DE_COLUMNS.ADJ_P_VALUE)!);
+    expect(pRaw[0], 1);
+    for (let i = 0; i < 4; i++) {
       expect(Number.isFinite(adjRaw[i]), true);
       expect(adjRaw[i] <= 1 && adjRaw[i] >= 0, true);
     }
-    // Three testable rows: BH on the strongly-different protein 'a' must stay
-    // significant (it would be diluted if the NaN row were counted in m).
     expect(adjRaw[1] < 0.05, true);
   });
 

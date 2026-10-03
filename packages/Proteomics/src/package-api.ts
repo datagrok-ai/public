@@ -16,13 +16,6 @@ export namespace scripts {
   }
 
   /**
-   * Differential expression via limma moderated t-test
-   */
-  export async function limmaDE(exprDf: DG.DataFrame , nGroup1: number , fcThreshold: number , pThreshold: number ): Promise<DG.DataFrame> {
-    return await grok.functions.call('Proteomics:LimmaDE', { exprDf, nGroup1, fcThreshold, pThreshold });
-  }
-
-  /**
    * Variance-stabilizing normalization via vsn
    */
   export async function vsnNormalize(exprDf: DG.DataFrame ): Promise<DG.DataFrame> {

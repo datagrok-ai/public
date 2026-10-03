@@ -2,6 +2,10 @@
 
 ## 1.3.1 (WIP)
 
+- **limma runs in the browser and is the default DE method.** A TypeScript port of limma's
+  `lmFit` + `eBayes` (validated against R limma 3.68 to ~1e-10, `src/stats/limma/`) replaces
+  both the R limma script and the Welch t-test fallback, so limma results no longer depend on
+  the R environment. DEqMS stays an R option and falls back to limma.
 - **Multi-comparison volcano names what it shows.** With several comparisons filtered in, the
   title counts the visible ones (it counted every comparison in the file) and the legend names
   the visible numerators against the shared denominator, instead of whichever single

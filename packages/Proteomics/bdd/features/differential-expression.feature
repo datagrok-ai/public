@@ -1,8 +1,8 @@
 Feature: Differential Expression dialog
   The dialog picks the contrast (its hint says which way log2FC points), the method (the peptide
   count picker shows only for DEqMS) and the FDR correction: Benjamini–Hochberg by default, or
-  Storey q-values (BH scaled by the estimated share of true nulls). Scenarios that run DE use the
-  t-test, which runs in the browser; limma and DEqMS run R scripts, which package tests cover.
+  Storey q-values (BH scaled by the estimated share of true nulls). Scenarios that run DE use
+  limma, the default, which runs in the browser; DEqMS runs an R script, which package tests cover.
 
   Fixture: files/demo/spectronaut-hye-demo.tsv, the HYE benchmark report (mix A vs mix B).
 
@@ -13,7 +13,6 @@ Feature: Differential Expression dialog
 
   Scenario: Storey q-value is applied and recorded
     When user picks "Proteomics > Analyze > Differential Expression..." from the top menu
-    And user selects "t-test" in "Method" input
     And user selects "Storey q-value" in "FDR method" input
     And user clicks on "OK" button in "Differential Expression" dialog
     Then the current table should have the "proteomics.fdr_method" tag equal to "Storey"
@@ -21,7 +20,6 @@ Feature: Differential Expression dialog
 
   Scenario: Benjamini–Hochberg stays the default
     When user picks "Proteomics > Analyze > Differential Expression..." from the top menu
-    And user selects "t-test" in "Method" input
     And user clicks on "OK" button in "Differential Expression" dialog
     Then the current table should have the "proteomics.fdr_method" tag equal to "BH"
 

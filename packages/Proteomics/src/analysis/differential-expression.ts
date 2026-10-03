@@ -1,8 +1,6 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {tTest} from '@datagrok-libraries/statistics/src/tests';
-import {fdrcorrection} from '@datagrok-libraries/statistics/src/multiple-tests';
 import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD, DE_COLUMNS} from '../utils/proteomics-types';
 import {floatRaws} from '../utils/raw-buffers';
 import {applyStoreyQValues, FDR_METHOD_TAG} from './fdr';
@@ -12,6 +10,7 @@ import {showU2Dialog} from '../utils/u2-dialog';
 import '../../css/proteomics.css';
 import {callRScript} from '../utils/r-scripts';
 import {getGroups} from './experiment-setup';
+import {lmFit, eBayes, topTable} from '../stats/limma';
 
 /** Guard for menu/dialog handlers that need DE results. Returns true if DE has been
  *  run on `df`; otherwise warns the user via `grok.shell.warning` and returns false.
@@ -24,26 +23,6 @@ export function requireDifferentialExpression(df: DG.DataFrame, message: string)
   return false;
 }
 
-/** Non-null values at `rowIdx` across a group's raw buffers. The buffers are
- * resolved once per DE run (see `groupRaws`) — resolving the column by name and
- * calling isNone/get per cell was three native round trips per cell, i.e. tens
- * of millions on a real report, on the path every no-R deployment takes. */
-function getGroupValues(raws: (Float32Array | Float64Array)[], rowIdx: number): number[] {
-  const values: number[] = [];
-  for (let c = 0; c < raws.length; c++) {
-    const v = raws[c][rowIdx];
-    if (v !== DG.FLOAT_NULL && Number.isFinite(v))
-      values.push(v);
-  }
-  return values;
-}
-
-/** Raw float buffers for the named intensity columns (missing columns skipped). */
-function groupRaws(df: DG.DataFrame, colNames: string[]): (Float32Array | Float64Array)[] {
-  const cols = colNames.map((n) => df.col(n)).filter((c): c is DG.Column => c != null);
-  return floatRaws(cols);
-}
-
 /** Removes any previous DE result columns so a re-run (after Set Log2 Scale
  * cleared `proteomics.de_complete`, or a deliberate redo) adds fresh ones
  * instead of throwing on a duplicate column name. */
@@ -52,17 +31,10 @@ export function removeDEResultColumns(df: DG.DataFrame): void {
     if (df.columns.contains(name)) df.columns.remove(name);
 }
 
-/** Compute arithmetic mean of a number array. */
-function mean(vals: number[]): number {
-  let sum = 0;
-  for (let i = 0; i < vals.length; i++)
-    sum += vals[i];
-  return sum / vals.length;
-}
-
-/** Run client-side Welch's t-test differential expression with BH FDR correction.
- *  Compares group2 (treatment) vs group1 (control). Adds log2FC, p-value, adj.p-value,
- *  and significant columns to the DataFrame in-place. */
+/** Runs limma (lmFit + eBayes, in the browser) on group2 (numerator) vs group1
+ *  (denominator). Adds log2FC, p-value, adj.p-value (BH) and significant columns
+ *  to the DataFrame in-place and tags it `proteomics.de_method = limma`.
+ *  Proteins missing a whole group stay untested (null statistics). */
 export function runDifferentialExpression(
   df: DG.DataFrame,
   group1Cols: string[],
@@ -72,47 +44,33 @@ export function runDifferentialExpression(
   fcThreshold: number = DEFAULT_FC_THRESHOLD,
   pThreshold: number = DEFAULT_P_THRESHOLD,
 ): {tested: number; untestable: number} {
-  // Compute per-row stats into typed arrays first, then bulk-init the columns.
-  // Cheaper than column.set() per row, which hops the JS/native bridge each cell.
   const nRows = df.rowCount;
+  const cols = [...group1Cols, ...group2Cols].map((n) => df.columns.byName(n));
+  const raws = floatRaws(cols);
+  const nSamples = cols.length;
+  const expr = new Float64Array(nRows * nSamples);
+  for (let s = 0; s < nSamples; s++) {
+    const raw = raws[s];
+    for (let i = 0; i < nRows; i++) {
+      const v = raw[i];
+      expr[i * nSamples + s] = v === DG.FLOAT_NULL ? NaN : v;
+    }
+  }
+  const design = cols.map((_, s) => [1, s < group1Cols.length ? 0 : 1]);
+  const fit = eBayes(lmFit(expr, nSamples, design));
+  const tt = topTable(fit, 1);
+
   const fcArr = new Float32Array(nRows);
   const pArr = new Float32Array(nRows);
   const adjArr = new Float32Array(nRows);
-  fcArr.fill(DG.FLOAT_NULL);
-  pArr.fill(DG.FLOAT_NULL);
-  adjArr.fill(DG.FLOAT_NULL);
-
-  const testableIndices: number[] = [];
-  const rawPValues: number[] = [];
-  const raws1 = groupRaws(df, group1Cols);
-  const raws2 = groupRaws(df, group2Cols);
-
+  let tested = 0;
   for (let i = 0; i < nRows; i++) {
-    const vals1 = getGroupValues(raws1, i);
-    const vals2 = getGroupValues(raws2, i);
-    if (vals1.length < 2 || vals2.length < 2) continue;
-
-    // The fold change is defined whenever both groups have values; the test
-    // statistic is not when both groups have zero variance (0/0 = NaN dof).
-    fcArr[i] = mean(vals2) - mean(vals1);
-    const pVal = tTest(vals1, vals2)['p-value'];
-    // A NaN p-value must not enter the BH correction: it inflates m and breaks
-    // the rank sort, shifting every other adjusted p-value. Such rows keep
-    // their log2FC but stay untested (null p, null adj.p, not significant).
-    if (!Number.isFinite(pVal)) continue;
-    pArr[i] = pVal;
-    testableIndices.push(i);
-    rawPValues.push(pVal);
-  }
-
-  // BH FDR correction on testable proteins only
-  if (rawPValues.length > 0) {
-    // alpha is passed for intent/consistency with the user's cutoff; it only
-    // affects the (discarded) reject array — BH-adjusted p-values are
-    // alpha-independent, so this does not change `corrected`.
-    const [, corrected] = fdrcorrection(new Float32Array(rawPValues), pThreshold, 'i');
-    for (let j = 0; j < testableIndices.length; j++)
-      adjArr[testableIndices[j]] = corrected[j];
+    const fc = tt.logFC[i];
+    fcArr[i] = Number.isFinite(fc) ? fc : DG.FLOAT_NULL;
+    const testable = Number.isFinite(tt.pValue[i]);
+    pArr[i] = testable ? tt.pValue[i] : DG.FLOAT_NULL;
+    adjArr[i] = testable ? tt.adjPValue[i] : DG.FLOAT_NULL;
+    if (testable) tested++;
   }
 
   removeDEResultColumns(df);
@@ -131,18 +89,15 @@ export function runDifferentialExpression(
     return Math.abs(fc) >= fcThreshold && adjP <= pThreshold;
   });
 
-  // Assign semantic types
   log2fcCol.semType = SEMTYPE.LOG2FC;
   pValCol.semType = SEMTYPE.P_VALUE;
   adjPValCol.semType = SEMTYPE.P_VALUE;
 
-  // Mark DE as complete
   df.setTag('proteomics.de_complete', 'true');
+  df.setTag('proteomics.de_method', 'limma');
   df.fireValuesChanged();
 
-  const tested = testableIndices.length;
-  const untestable = df.rowCount - tested;
-  return {tested, untestable};
+  return {tested, untestable: nRows - tested};
 }
 
 /** Build a clean expression dataframe with simple column names (s1, s2, ...)
@@ -254,32 +209,6 @@ export function copyDEResultsToFrame(df: DG.DataFrame, result: DG.DataFrame): nu
   return sigCount;
 }
 
-/** Run limma moderated t-test via server-side R script.
- *  Returns the number of significant proteins found. */
-async function runLimmaDE(
-  df: DG.DataFrame,
-  group1Cols: string[],
-  group2Cols: string[],
-  fcThreshold: number,
-  pThreshold: number,
-): Promise<number> {
-  const exprDf = buildExpressionDf(df, group1Cols, group2Cols);
-
-  const result: DG.DataFrame = await callRScript<DG.DataFrame>('Proteomics:LimmaDE', {
-    exprDf: exprDf,
-    nGroup1: group1Cols.length,
-    fcThreshold: fcThreshold,
-    pThreshold: pThreshold,
-  });
-
-  const sigCount = copyDEResultsToFrame(df, result);
-
-  df.setTag('proteomics.de_complete', 'true');
-  df.fireValuesChanged();
-
-  return sigCount;
-}
-
 /** Run DEqMS peptide-count-weighted differential expression via server-side R script.
  *  Returns the number of significant proteins found. */
 async function runDeqmsDE(
@@ -376,10 +305,10 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
   const methodInput = new ChoiceInput({
     label: 'Method',
     value: 'limma',
-    items: ['limma', 'DEqMS', 't-test'],
+    items: ['limma', 'DEqMS'],
     nullable: false,
-    tooltipText: 'limma: moderated t-test; DEqMS: peptide-count-weighted variance; ' +
-      't-test: client-side Welch\'s t-test',
+    tooltipText: 'limma: empirical-Bayes moderated t-test, runs in the browser; ' +
+      'DEqMS: peptide-count-weighted variance, needs the server R environment',
   });
 
   // Find default peptide count column
@@ -431,15 +360,15 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
     const pi = DG.TaskBarProgressIndicator.create(`Running ${method} analysis...`);
 
     try {
-      if (method === 't-test') {
+      const runLimma = (): void => {
         const result = runDifferentialExpression(
           df, denominatorCols, numeratorCols, denominatorName, numeratorName, fc, p,
         );
-        df.setTag('proteomics.de_method', 't-test');
         grok.shell.info(
-          `DE complete (t-test): ${result.tested} proteins tested, ${result.untestable} untestable`,
+          `DE complete (limma): ${result.tested} proteins tested, ${result.untestable} untestable`,
         );
-      } else if (method === 'DEqMS') {
+      };
+      if (method === 'DEqMS') {
         const pepName = peptideColInput.value.peek();
         const pepCol = pepName ? df.col(pepName) : null;
         if (!pepCol) {
@@ -448,49 +377,14 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
         }
         try {
           const sigCount = await runDeqmsDE(df, denominatorCols, numeratorCols, pepCol, fc, p);
-          df.setTag('proteomics.de_method', 'deqms');
           grok.shell.info(`DE complete (DEqMS): ${sigCount} significant proteins`);
         } catch (deqmsErr: any) {
-          console.warn('DEqMS failed, trying limma:', deqmsErr);
-          pi.update(50, 'DEqMS unavailable, trying limma...');
-          grok.shell.warning('DEqMS unavailable, trying limma...');
-          try {
-            const sigCount = await runLimmaDE(df, denominatorCols, numeratorCols, fc, p);
-            df.setTag('proteomics.de_method', 'limma');
-            grok.shell.info(`DE complete (limma fallback): ${sigCount} significant proteins`);
-          } catch (limmaErr: any) {
-            console.warn('Limma DE also failed, using client-side fallback:', limmaErr);
-            pi.update(75, 'Server-side DE unavailable, using client-side t-test...');
-            grok.shell.warning('R environment unavailable — using client-side t-test');
-            const result = runDifferentialExpression(
-              df, denominatorCols, numeratorCols, denominatorName, numeratorName, fc, p,
-            );
-            df.setTag('proteomics.de_method', 't-test');
-            grok.shell.info(
-              `DE complete (t-test): ${result.tested} proteins tested, ` +
-              `${result.untestable} untestable`,
-            );
-          }
+          console.warn('DEqMS failed, using limma:', deqmsErr);
+          grok.shell.warning('R environment unavailable — DEqMS skipped, using limma');
+          runLimma();
         }
-      } else {
-        try {
-          const sigCount = await runLimmaDE(df, denominatorCols, numeratorCols, fc, p);
-          df.setTag('proteomics.de_method', 'limma');
-          grok.shell.info(`DE complete (limma): ${sigCount} significant proteins`);
-        } catch (e: any) {
-          pi.update(50, 'Limma unavailable, using client-side t-test...');
-          grok.shell.warning('R environment unavailable — using client-side t-test');
-          console.warn('Limma DE failed, using client-side fallback:', e);
-          const result = runDifferentialExpression(
-            df, denominatorCols, numeratorCols, denominatorName, numeratorName, fc, p,
-          );
-          df.setTag('proteomics.de_method', 't-test');
-          grok.shell.info(
-            `DE complete (t-test): ${result.tested} proteins tested, ` +
-            `${result.untestable} untestable`,
-          );
-        }
-      }
+      } else
+        runLimma();
       if (df.getTag('proteomics.de_complete') === 'true') {
         if (fdrInput.value.peek() === FDR_STOREY) {
           const pi0 = applyStoreyQValues(df, fc, p);
@@ -498,6 +392,9 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
         } else
           df.setTag(FDR_METHOD_TAG, 'BH');
       }
+    } catch (e: any) {
+      grok.shell.error(`Differential expression failed: ${e.message ?? e}`);
+      return;
     } finally {
       pi.close();
     }

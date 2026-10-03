@@ -634,7 +634,6 @@ category('Differential Expression', () => {
   });
 
   test('DE produces valid p-values between 0 and 1', async () => {
-    // Use slightly varied values so t-test produces real p-values
     const g1Names = ['ctrl1', 'ctrl2', 'ctrl3'];
     const g2Names = ['treat1', 'treat2', 'treat3'];
     const nProteins = 3;
@@ -658,22 +657,25 @@ category('Differential Expression', () => {
     }
   });
 
-  test('proteins with <2 replicates get null p-values', async () => {
-    // Protein 0: only 1 non-null value in group1
+  test('a protein missing a whole group gets a null p-value', async () => {
+    // limma tests a protein with one value per group (the prior supplies the
+    // variance), but a protein with no value in one group has no contrast.
     const g1Names = ['ctrl1', 'ctrl2', 'ctrl3'];
     const g2Names = ['treat1', 'treat2', 'treat3'];
     const df = DG.DataFrame.fromColumns([
-      DG.Column.fromStrings('Protein ID', ['P0']),
-      DG.Column.fromFloat32Array('ctrl1', new Float32Array([5.0])),
-      DG.Column.fromFloat32Array('ctrl2', new Float32Array([DG.FLOAT_NULL])),
-      DG.Column.fromFloat32Array('ctrl3', new Float32Array([DG.FLOAT_NULL])),
-      DG.Column.fromFloat32Array('treat1', new Float32Array([10.0])),
-      DG.Column.fromFloat32Array('treat2', new Float32Array([10.5])),
-      DG.Column.fromFloat32Array('treat3', new Float32Array([9.5])),
+      DG.Column.fromStrings('Protein ID', ['P0', 'P1', 'P2']),
+      DG.Column.fromFloat32Array('ctrl1', new Float32Array([DG.FLOAT_NULL, 5.0, 6.0])),
+      DG.Column.fromFloat32Array('ctrl2', new Float32Array([DG.FLOAT_NULL, 5.2, 6.1])),
+      DG.Column.fromFloat32Array('ctrl3', new Float32Array([DG.FLOAT_NULL, 4.9, 5.8])),
+      DG.Column.fromFloat32Array('treat1', new Float32Array([10.0, 7.0, 6.2])),
+      DG.Column.fromFloat32Array('treat2', new Float32Array([10.5, 7.1, 5.9])),
+      DG.Column.fromFloat32Array('treat3', new Float32Array([9.5, 6.8, 6.0])),
     ]);
     runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
     const pCol = df.col('p-value')!;
     expect(pCol.isNone(0), true);
+    expect(df.col('log2FC')!.isNone(0), true);
+    expect(pCol.isNone(1), false);
   });
 
   test('significant column marks proteins passing both thresholds', async () => {

@@ -123,7 +123,7 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
     pi.description = 'Preparing metadata...';
     const publishedBy = (grok.shell.user as any)?.friendlyName ?? '';
     const publishedByEmail = (grok.shell.user as any)?.email ?? null;
-    const deMethod = (df.getTag('proteomics.de_method') ?? 't-test') as PublishedMetadata['deMethod'];
+    const deMethod = (df.getTag('proteomics.de_method') ?? 'limma') as PublishedMetadata['deMethod'];
 
     let fcThreshold = DEFAULT_FC_THRESHOLD;
     let pThreshold = DEFAULT_P_THRESHOLD;
