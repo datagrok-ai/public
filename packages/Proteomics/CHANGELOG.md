@@ -13,6 +13,12 @@
 - **Storey q-values as an FDR method.** Differential Expression offers Storey q-values beside
   Benjamini–Hochberg for every method (t-test, limma, DEqMS): BH scaled by the estimated share
   of true nulls (less conservative when many proteins change).
+- **kNN imputation no longer freezes the tab on large studies.** On 70 samples × 9,800 proteins it
+  took 52 s of uninterrupted work; it now finishes in about 21 s and yields to the browser as it
+  goes, so the progress bar moves and the page stays responsive. Results are unchanged (checked
+  against the previous algorithm, ties included).
+- **Differential Expression dialog rebuilt on u2**, the new UI library: same inputs and behavior;
+  the package now depends on `@datagrok-libraries/u2` (platform 1.27.10 or later).
 - **Behavioral tests** (`bdd/`): Gherkin scenarios run against a live stand cover the
   multi-comparison volcano, the Visible Proteins counter and the Enrichment dialog's scope.
 - **Enrichment now gates on the adjusted p-value.** Column lookup returned the raw p-value

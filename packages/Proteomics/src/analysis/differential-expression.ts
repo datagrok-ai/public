@@ -6,6 +6,17 @@ import {fdrcorrection} from '@datagrok-libraries/statistics/src/multiple-tests';
 import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD, DE_COLUMNS} from '../utils/proteomics-types';
 import {floatRaws} from '../utils/raw-buffers';
 import {applyStoreyQValues, FDR_METHOD_TAG} from './fdr';
+import {ChoiceInput, NumberInput, Form, Dialog, computed} from '@datagrok-libraries/u2';
+import {columnInput} from '@datagrok-libraries/u2/src/dg';
+import '@datagrok-libraries/u2/css/tokens.css';
+import '@datagrok-libraries/u2/css/elements.css';
+import '@datagrok-libraries/u2/css/inputs.css';
+import '@datagrok-libraries/u2/css/number.css';
+import '@datagrok-libraries/u2/css/choice.css';
+import '@datagrok-libraries/u2/css/buttons.css';
+import '@datagrok-libraries/u2/css/form.css';
+import '@datagrok-libraries/u2/css/dialog.css';
+import '../../css/proteomics.css';
 import {callRScript} from '../utils/r-scripts';
 import {getGroups} from './experiment-setup';
 
@@ -352,7 +363,8 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
 
   // Comparison direction picker
   const pairs = [`${g2.name} vs ${g1.name}`, `${g1.name} vs ${g2.name}`];
-  const comparisonInput = ui.input.choice('Comparison', {
+  const comparisonInput = new ChoiceInput({
+    label: 'Comparison',
     value: getDefaultComparison(g1.name, g2.name), // D-09: declared contrast, not pairs[0]
     items: pairs,
     nullable: false,
@@ -360,75 +372,78 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
 
   // Dynamic hint text for FC interpretation. Derive direction from pairs index
   // (not string-splitting) so group names containing " vs " stay intact.
-  const hintDiv = ui.div();
-  hintDiv.style.cssText = 'font-style:italic; color:#888; font-size:12px; margin-bottom:8px;';
-  const updateHint = () => {
-    const isReversed = comparisonInput.value === pairs[1];
+  const hint = computed(() => {
+    const isReversed = comparisonInput.value.value === pairs[1];
     const numerator = isReversed ? g1.name : g2.name;
     const denominator = isReversed ? g2.name : g1.name;
-    hintDiv.textContent = `Positive log2FC = higher in ${numerator}, Negative log2FC = higher in ${denominator}`;
-  };
-  comparisonInput.onChanged.subscribe(updateHint);
-  updateHint();
+    return `Positive log2FC = higher in ${numerator}, Negative log2FC = higher in ${denominator}`;
+  });
+  const hintDiv = ui.div([], 'proteomics-de-hint');
 
-  const methodInput = ui.input.choice('Method', {
+  const methodInput = new ChoiceInput({
+    label: 'Method',
     value: 'limma',
     items: ['limma', 'DEqMS', 't-test'],
     nullable: false,
+    tooltipText: 'limma: moderated t-test; DEqMS: peptide-count-weighted variance; ' +
+      't-test: client-side Welch\'s t-test',
   });
-  methodInput.setTooltip(
-    'limma: moderated t-test; DEqMS: peptide-count-weighted variance; t-test: client-side Welch\'s t-test');
 
   // Find default peptide count column
   const defaultPeptideCol = df.columns.toList().find((c) =>
     c.name === 'Unique peptides' || c.name === 'Peptides',
   ) ?? undefined;
 
-  const peptideColInput = ui.input.column('Peptide count column', {
-    table: df,
-    value: defaultPeptideCol,
-    filter: (col: DG.Column) => col.type === DG.COLUMN_TYPE.INT || col.type === DG.COLUMN_TYPE.FLOAT,
-    nullable: false,
-  });
-  peptideColInput.setTooltip('Column with peptide/spectra counts per protein');
+  const peptideColInput = columnInput('Peptide count column', df,
+    {filter: (col: DG.Column) => col.type === DG.COLUMN_TYPE.INT || col.type === DG.COLUMN_TYPE.FLOAT});
+  peptideColInput.value.value = defaultPeptideCol?.name ?? null;
+  peptideColInput.tooltipText = 'Column with peptide/spectra counts per protein';
 
-  // Show/hide peptide count picker based on method selection
-  const peptideRow = peptideColInput.root;
-  peptideRow.style.display = 'none';
-  methodInput.onChanged.subscribe(() => {
-    peptideRow.style.display = methodInput.value === 'DEqMS' ? '' : 'none';
-  });
+  const fcInput = new NumberInput({label: '|log2FC| threshold', value: DEFAULT_FC_THRESHOLD,
+    tooltipText: 'Minimum absolute fold change for significance'});
+  const pInput = new NumberInput({label: 'Adj. p-value threshold', value: DEFAULT_P_THRESHOLD,
+    tooltipText: 'Maximum adjusted p-value for significance'});
 
-  const fcInput = ui.input.float('|log2FC| threshold', {value: DEFAULT_FC_THRESHOLD});
-  fcInput.setTooltip('Minimum absolute fold change for significance');
-
-  const pInput = ui.input.float('Adj. p-value threshold', {value: DEFAULT_P_THRESHOLD});
-  pInput.setTooltip('Maximum adjusted p-value for significance');
-
-  const fdrInput = ui.input.choice('FDR method', {
+  const fdrInput = new ChoiceInput({
+    label: 'FDR method',
     value: FDR_BH, items: [FDR_BH, FDR_STOREY], nullable: false,
+    tooltipText: 'How raw p-values become adjusted ones. Storey estimates the share of ' +
+      'true nulls (pi0) and scales Benjamini–Hochberg by it: less conservative when many ' +
+      'proteins change. Applies to every method above.',
   });
-  fdrInput.setTooltip('How raw p-values become adjusted ones. Storey estimates the share of ' +
-    'true nulls (pi0) and scales Benjamini–Hochberg by it: less conservative when many ' +
-    'proteins change. Applies to every method above.');
 
-  ui.dialog('Differential Expression')
+  const form = new Form()
+    .add(comparisonInput).addElement(hintDiv)
+    .add(methodInput).add(peptideColInput)
+    .add(fcInput).add(pInput).add(fdrInput);
+  // The peptide count picker matters only to DEqMS.
+  form.effect(() => {
+    peptideColInput.root.style.display = methodInput.value.value === 'DEqMS' ? '' : 'none';
+    hintDiv.textContent = hint.value;
+  });
+
+  const dialog = new Dialog('Differential Expression', {name: 'differentialExpression'})
     .add(infoText)
-    .add(comparisonInput)
-    .add(hintDiv)
-    .add(methodInput)
-    .add(peptideColInput)
-    .add(fcInput)
-    .add(pInput)
-    .add(fdrInput)
+    .add(form);
+  // Closing by any route (OK, Cancel, the cross, Escape) releases the inputs' effects.
+  let opened = false;
+  dialog.effect(() => {
+    if (dialog.isOpen.value)
+      opened = true;
+    else if (opened)
+      setTimeout(() => {form.dispose(); dialog.dispose();});
+  });
+
+  dialog
+    .onCancel(() => {})
     .onOK(async () => {
-      const fc = fcInput.value ?? DEFAULT_FC_THRESHOLD;
-      const p = pInput.value ?? DEFAULT_P_THRESHOLD;
-      const method = methodInput.value;
+      const fc = fcInput.value.peek() ?? DEFAULT_FC_THRESHOLD;
+      const p = pInput.value.peek() ?? DEFAULT_P_THRESHOLD;
+      const method = methodInput.value.peek();
 
       // Determine numerator/denominator from pairs index, not string-splitting,
       // so group names containing " vs " don't break the comparison.
-      const reversed = comparisonInput.value === pairs[1];
+      const reversed = comparisonInput.value.peek() === pairs[1];
       const numeratorCols = reversed ? g1.columns : g2.columns;
       const denominatorCols = reversed ? g2.columns : g1.columns;
       const numeratorName = reversed ? g1.name : g2.name;
@@ -446,7 +461,8 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
             `DE complete (t-test): ${result.tested} proteins tested, ${result.untestable} untestable`,
           );
         } else if (method === 'DEqMS') {
-          const pepCol = peptideColInput.value;
+          const pepName = peptideColInput.value.peek();
+          const pepCol = pepName ? df.col(pepName) : null;
           if (!pepCol) {
             grok.shell.error('Please select a peptide count column for DEqMS');
             return;
@@ -497,7 +513,7 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
           }
         }
         if (df.getTag('proteomics.de_complete') === 'true') {
-          if (fdrInput.value === FDR_STOREY) {
+          if (fdrInput.value.peek() === FDR_STOREY) {
             const pi0 = applyStoreyQValues(df, fc, p);
             grok.shell.info(`Adjusted p-values are Storey q-values (pi0 = ${pi0.toFixed(2)})`);
           } else

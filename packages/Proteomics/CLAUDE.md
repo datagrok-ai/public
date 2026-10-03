@@ -238,7 +238,17 @@ must redraw with the persisted `VOLCANO_FC_TAG` /
 `VOLCANO_P_TAG` thresholds rather than the package defaults, or a user's Volcano Options
 cutoffs silently reset on their next filter click.
 
-## Behavioral tests (`bdd/`)
+## u2 (the new UI library)
+
+The Differential Expression dialog (`showDEDialog`) is built on `@datagrok-libraries/u2`: a u2
+`Dialog` with a `Form` of `ChoiceInput` / `NumberInput` / `columnInput`, values read with
+`input.value.peek()`. It is the pilot — every other dialog is still `ui.dialog` + `ui.input.*`.
+u2 needs `externals: {'datagrok-api/u2core': 'DG.U2'}` in `rspack.config.js` (present) and
+platform 1.27.10+. A u2 dialog's `close()` does not dispose what it hosts: dispose the form and
+the dialog once `isOpen` turns false (see `showDEDialog`). The library changes often; check its
+CHANGELOG (`libraries/u2/CHANGELOG.md`) when a build breaks after a merge.
+
+## Behavioral tests (`bdd/`)## Behavioral tests (`bdd/`)
 
 Gherkin features under `bdd/features/`, compiled by `@datagrok-libraries/bdd` into Playwright
 specs in `bdd/generated/` (committed, never hand-edited). They drive the real UI on a stand:

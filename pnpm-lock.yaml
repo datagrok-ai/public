@@ -3205,6 +3205,9 @@ importers:
       '@datagrok-libraries/test':
         specifier: workspace:^
         version: link:../../libraries/test
+      '@datagrok-libraries/u2':
+        specifier: workspace:^
+        version: link:../../libraries/u2
       datagrok-api:
         specifier: workspace:^
         version: link:../../js-api

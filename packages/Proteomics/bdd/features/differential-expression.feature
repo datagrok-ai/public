@@ -1,7 +1,8 @@
-Feature: Differential expression with Storey q-values
-  The Differential Expression dialog adjusts raw p-values by Benjamini–Hochberg or, on request,
-  by Storey q-values (BH scaled by the estimated share of true nulls). The t-test runs in the
-  browser; limma and DEqMS run R scripts, which a package test covers instead.
+Feature: Differential Expression dialog
+  The dialog picks the contrast (its hint says which way log2FC points), the method (the peptide
+  count picker shows only for DEqMS) and the FDR correction: Benjamini–Hochberg by default, or
+  Storey q-values (BH scaled by the estimated share of true nulls). Scenarios that run DE use the
+  t-test, which runs in the browser; limma and DEqMS run R scripts, which package tests cover.
 
   Fixture: files/demo/spectronaut-hye-demo.tsv, the HYE benchmark report (mix A vs mix B).
 
@@ -23,3 +24,17 @@ Feature: Differential expression with Storey q-values
     And user selects "t-test" in "Method" input
     And user clicks on "OK" button in "Differential Expression" dialog
     Then the current table should have the "proteomics.fdr_method" tag equal to "BH"
+
+  Scenario: The peptide count picker shows only for DEqMS
+    When user picks "Proteomics > Analyze > Differential Expression..." from the top menu
+    Then "Peptide count column" input should be hidden
+    When user selects "DEqMS" in "Method" input
+    Then "Peptide count column" input should be visible
+    When user selects "limma" in "Method" input
+    Then "Peptide count column" input should be hidden
+
+  Scenario: The fold-change hint follows the comparison
+    When user picks "Proteomics > Analyze > Differential Expression..." from the top menu
+    Then "Differential Expression" dialog should contain text "Positive log2FC = higher in HYE mix A"
+    When user selects "HYE mix B vs HYE mix A" in "Comparison" input
+    Then "Differential Expression" dialog should contain text "Positive log2FC = higher in HYE mix B"
