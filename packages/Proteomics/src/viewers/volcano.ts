@@ -101,6 +101,11 @@ export function ensureNegLog10Column(
  * `proteomics-types` and re-exported here for existing importers. */
 export {DIRECTION_COLORS_BASE};
 
+/** Up/down labels (tab-separated) for a frame showing several comparisons at once; empty
+ * when one contrast is shown. Every rebuild of the direction column honors it, so Volcano
+ * Options or a QC view does not snap the legend back to a single contrast. */
+const MIXED_LABELS_TAG = 'proteomics.direction_mixed_labels';
+
 /** Ensures the direction column, classified against the chosen `metric` (same
  * column the Y axis uses, so dots and coloring never disagree). Updated in
  * place — never remove+re-add (preserves viewer/grid bindings). D-04 migration:
@@ -118,8 +123,11 @@ export function ensureDirectionColumn(
   const pCol = pickMetricColumn(df, metric);
 
   const groups = getGroups(df);
-  const g1Label = groups ? `Enriched in ${groups.group1.name}` : 'Enriched in group1';
-  const g2Label = groups ? `Enriched in ${groups.group2.name}` : 'Enriched in group2';
+  const mixed = df.getTag(MIXED_LABELS_TAG)?.split('\t');
+  const g1Label = mixed?.length === 2 ? mixed[0] :
+    groups ? `Enriched in ${groups.group1.name}` : 'Enriched in group1';
+  const g2Label = mixed?.length === 2 ? mixed[1] :
+    groups ? `Enriched in ${groups.group2.name}` : 'Enriched in group2';
   const nsLabel = 'Not significant';
 
   // Raw buffers, not isNone(i)/get(i): refreshVolcanoContrast re-runs this on
@@ -366,11 +374,14 @@ function distinctFilteredValues(df: DG.DataFrame, col: DG.Column, limit: number)
 export function refreshVolcanoContrast(
   df: DG.DataFrame, sp: DG.ScatterPlotViewer, comparisonCol: DG.Column,
 ): boolean {
-  const active = distinctFilteredValues(df, comparisonCol, 2);
+  const active = distinctFilteredValues(df, comparisonCol, Number.MAX_SAFE_INTEGER);
 
-  if (active.length !== 1) {
-    const n = comparisonCol.categories.filter((c) => !!c).length;
-    sp.setOptions({title: n > 1 ? `Volcano Plot: ${n} comparisons` : synthesizeVolcanoTitle(df)});
+  if (active.length > 1) {
+    sp.setOptions({title: `Volcano Plot: ${active.length} comparisons`});
+    return relabelMixedDirections(df, active);
+  }
+  if (active.length === 0) {
+    sp.setOptions({title: synthesizeVolcanoTitle(df)});
     return false;
   }
 
@@ -389,6 +400,7 @@ export function refreshVolcanoContrast(
   if (groups && groups.group1.name === g1Name && groups.group2.name === g2Name && titleIsCurrent)
     return false; // already showing this contrast — don't rebuild a 440K-row column
 
+  df.setTag(MIXED_LABELS_TAG, '');
   setGroups(df, {
     group1: {name: g1Name, columns: groups?.group1.columns ?? []},
     group2: {name: g2Name, columns: groups?.group2.columns ?? []},
@@ -398,6 +410,31 @@ export function refreshVolcanoContrast(
   const {fcThreshold, pThreshold} = readVolcanoThresholds(df);
   ensureDirectionColumn(df, fcThreshold, pThreshold, metric);
   sp.setOptions({title: synthesizeVolcanoTitle(df)});
+  return true;
+}
+
+/** Direction labels that stay true while several comparisons are plotted together.
+ * `proteomics.groups` keeps the last single contrast: no pair describes the mix. */
+export function mixedDirectionLabels(comparisons: string[]): {up: string; down: string} {
+  const pairs = comparisons.map((c) => c.split(' / ').map((s) => s.trim()));
+  const numerators = [...new Set(pairs.map((p) => p[0]))];
+  const denominators = [...new Set(pairs.map((p) => p[1]))];
+  if (denominators.length !== 1 || pairs.some((p) => p.length !== 2 || !p[0] || !p[1]))
+    return {up: 'Enriched in numerator', down: 'Enriched in denominator'};
+  const up = numerators.length <= 3 ?
+    `Enriched in ${numerators.join(', ')}` : `Enriched in numerator (${numerators.length} comparisons)`;
+  return {up, down: `Enriched in ${denominators[0]}`};
+}
+
+function relabelMixedDirections(df: DG.DataFrame, comparisons: string[]): boolean {
+  const labels = mixedDirectionLabels(comparisons);
+  const tag = `${labels.up}\t${labels.down}`;
+  if (df.col(DIRECTION_COL) && df.getTag(MIXED_LABELS_TAG) === tag)
+    return false; // a full-frame rewrite per filter event is what the early-out is for
+  df.setTag(MIXED_LABELS_TAG, tag);
+  const metric = (df.getTag(VOLCANO_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
+  const {fcThreshold, pThreshold} = readVolcanoThresholds(df);
+  ensureDirectionColumn(df, fcThreshold, pThreshold, metric);
   return true;
 }
 
@@ -415,6 +452,7 @@ function disposeVolcanoAttachments(sp?: DG.ScatterPlotViewer): void {
       '[data-volcano-busy]',
     ])
       sp.root.querySelectorAll(sel).forEach((el) => el.remove());
+    sp.removeStatusProvider(COUNTER_STATUS);
   }
 }
 
@@ -447,6 +485,8 @@ export function refreshVolcanoCounter(): void {
   activeCounterRecompute?.();
 }
 
+const COUNTER_STATUS = 'proteomics-volcano-counter';
+
 function attachCounterOverlay(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void {
   const host = sp.root;
   host.style.position = host.style.position || 'relative';
@@ -460,6 +500,11 @@ function attachCounterOverlay(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void 
     pointerEvents: 'none', zIndex: '5',
   } as Partial<CSSStyleDeclaration>);
   host.appendChild(overlay);
+
+  // The counter is plain DOM, so it publishes its numbers as viewer readings too:
+  // behavioral tests claim them through getWidgetStatus().
+  let readings: {[key: string]: number} = {};
+  sp.addStatusProvider(COUNTER_STATUS, () => ({values: readings}));
 
   const recompute = (): void => {
     const total = df.filter.trueCount;
@@ -489,6 +534,10 @@ function attachCounterOverlay(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void 
       for (let c = 0; c < cats.length; c++)
         counts.set(cats[c], cats[c] ? catCounts[c] : 0);
     }
+
+    readings = {'visible proteins': total};
+    for (const [cat, n] of counts)
+      if (cat) readings[`visible proteins: ${cat}`] = n;
 
     overlay.replaceChildren();
     const heading = ui.divText('Visible Proteins');

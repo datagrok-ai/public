@@ -6,7 +6,7 @@ import {ensureNegLog10Column, ensureDirectionColumn, ensureLocationColumn,
   showVolcanoBusy, updateVolcanoBusy, hideVolcanoBusy,
   getVolcanoAxisMax, setVolcanoAxisMax, applyVolcanoAxisBounds,
   DIRECTION_COLORS_BASE, VOLCANO_METRIC_TAG,
-  refreshVolcanoContrast, readVolcanoThresholds} from '../viewers/volcano';
+  refreshVolcanoContrast, readVolcanoThresholds, mixedDirectionLabels} from '../viewers/volcano';
 import {LOCATION_COLORS} from '../analysis/subcellular-location';
 import {SEMTYPE} from '../utils/proteomics-types';
 import {setGroups, getGroups} from '../analysis/experiment-setup';
@@ -644,6 +644,43 @@ category('Proteomics: multi-contrast volcano', () => {
     // claim either one of them.
     refreshVolcanoContrast(df, sp, cmp);
     expect(titleOf(sp), 'Volcano Plot: 2 comparisons');
+  });
+
+  test('volcanoContrastMixedTitleCountsOnlyVisibleComparisons', async () => {
+    const df = makeMultiContrastDeDf(['A / B', 'C / D', 'E / F', 'A / B', 'C / D', 'E / F']);
+    const sp = createVolcanoPlot(df, {topNLabels: 0});
+    const cmp = df.col('Comparison (group1/group2)')!;
+    df.filter.init((i) => cmp.get(i) !== 'E / F', false);
+    refreshVolcanoContrast(df, sp, cmp);
+    expect(titleOf(sp), 'Volcano Plot: 2 comparisons');
+  });
+
+  test('mixedDirectionLabels: shared denominator names the numerators and the denominator', async () => {
+    expect(JSON.stringify(mixedDirectionLabels(['A / V', 'B / V'])),
+      JSON.stringify({up: 'Enriched in A, B', down: 'Enriched in V'}));
+    expect(mixedDirectionLabels(['A / V', 'B / V', 'C / V', 'D / V']).up,
+      'Enriched in numerator (4 comparisons)');
+    expect(JSON.stringify(mixedDirectionLabels(['A / V', 'B / W'])),
+      JSON.stringify({up: 'Enriched in numerator', down: 'Enriched in denominator'}));
+  });
+
+  test('volcanoContrastMixedViewRelabelsDirectionsAndBack', async () => {
+    const df = makeMultiContrastDeDf(['A / V', 'B / V', 'C / W', 'A / V', 'B / V', 'C / W']);
+    const sp = createVolcanoPlot(df, {topNLabels: 0});
+    const cmp = df.col('Comparison (group1/group2)')!;
+    df.filter.init((i) => cmp.get(i) !== 'C / W', false);
+    expect(refreshVolcanoContrast(df, sp, cmp), true);
+    expect(df.col('direction')!.categories.includes('Enriched in A, B'), true);
+    expect(df.col('direction')!.categories.includes('Enriched in V'), true);
+    // Same mix again: nothing to rebuild.
+    expect(refreshVolcanoContrast(df, sp, cmp), false);
+    // A rebuild from elsewhere (Volcano Options) keeps the mixed labels.
+    ensureDirectionColumn(df, 1, 0.05);
+    expect(df.col('direction')!.categories.includes('Enriched in A, B'), true);
+    // One comparison again: its own pair.
+    df.filter.init((i) => cmp.get(i) === 'B / V', false);
+    expect(refreshVolcanoContrast(df, sp, cmp), true);
+    expect(df.col('direction')!.categories.includes('Enriched in B'), true);
   });
 
   test('volcanoContrastFollowsSingleFilteredComparison', async () => {
