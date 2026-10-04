@@ -6,7 +6,7 @@ import {debounceTime} from 'rxjs/operators';
 import {findColumn} from '../utils/column-detection';
 import {SEMTYPE, DIRECTION_COLORS_BASE, DEFAULT_FC_THRESHOLD,
   DEFAULT_P_THRESHOLD, DE_COLUMNS, MetricKind, SIGNIFICANCE_METRIC_TAG} from '../utils/proteomics-types';
-import {floatRaw} from '../utils/raw-buffers';
+import {floatRaw, setFloatValues} from '../utils/raw-buffers';
 import {parseAccession} from '../panels/uniprot-panel';
 import {getGroups, setGroups, getOrganism} from '../analysis/experiment-setup';
 import {setSignificanceMetric} from '../analysis/fdr';
@@ -80,11 +80,13 @@ export function ensureNegLog10Column(
   const pCol = pickMetricColumn(df, metric);
   const col = df.col(NEG_LOG_COL) ?? df.columns.addNewFloat(NEG_LOG_COL);
   const pRaw = floatRaw(pCol);
-  col.init((i) => {
+  const values = new Float32Array(pRaw.length);
+  for (let i = 0; i < values.length; i++) {
     const p = pRaw[i];
-    if (p === DG.FLOAT_NULL || !Number.isFinite(p)) return DG.FLOAT_NULL;
-    return p > 0 ? -Math.log10(p) : UNDERFLOW_NEGLOG10;
-  });
+    values[i] = p === DG.FLOAT_NULL || !Number.isFinite(p) ? DG.FLOAT_NULL :
+      p > 0 ? -Math.log10(p) : UNDERFLOW_NEGLOG10;
+  }
+  setFloatValues(col, values);
   return NEG_LOG_COL;
 }
 
@@ -899,12 +901,12 @@ export async function recomputeVolcano(
   const dirName = ensureDirectionColumn(df, fcThreshold, pThreshold, metric);
   applyThresholdLines(df, yName, fcThreshold, pThreshold);
 
-  sp.props.xColumnName = 'log2FC';
-  sp.props.yColumnName = yName;
-  if (colorDim === 'location')
-    sp.props.colorColumnName = await ensureLocationColumn(df, progress);
-  else
-    sp.props.colorColumnName = dirName;
+  // Assigning a column property rebinds the scatter even when the name is unchanged
+  // (~150 ms per axis on 500K rows), and the names rarely change here.
+  const colorName = colorDim === 'location' ? await ensureLocationColumn(df, progress) : dirName;
+  if (sp.props.xColumnName !== 'log2FC') sp.props.xColumnName = 'log2FC';
+  if (sp.props.yColumnName !== yName) sp.props.yColumnName = yName;
+  if (sp.props.colorColumnName !== colorName) sp.props.colorColumnName = colorName;
 
   refreshVolcanoAxisLabel(sp, df);
   applyVolcanoAxisBounds(sp, df);

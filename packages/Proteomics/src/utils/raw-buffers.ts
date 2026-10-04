@@ -22,3 +22,15 @@ export function floatRaw(col: DG.Column): Float32Array | Float64Array {
 export function floatRaws(cols: DG.Column[]): (Float32Array | Float64Array)[] {
   return cols.map(floatRaw);
 }
+
+/** Replaces a FLOAT column's values with `values` (`DG.FLOAT_NULL` for missing) and fires one
+ * change event. Hands the buffer to the column without copying, so the caller must not write
+ * to `values` afterwards. Several times faster than `col.init` on 500K rows, which calls back
+ * into JS per value. */
+export function setFloatValues(col: DG.Column, values: Float32Array | Float64Array): void {
+  const raw = col.getRawData();
+  const buf = raw.constructor === values.constructor ? values :
+    raw instanceof Float64Array ? Float64Array.from(values) : Float32Array.from(values);
+  col.setRawData(buf, false);
+  col.fireValuesChanged();
+}

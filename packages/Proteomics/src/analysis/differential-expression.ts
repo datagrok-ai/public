@@ -2,7 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD, DE_COLUMNS} from '../utils/proteomics-types';
-import {floatRaws} from '../utils/raw-buffers';
+import {floatRaws, setFloatValues} from '../utils/raw-buffers';
 import {applyStoreyQValues, FDR_METHOD_TAG} from './fdr';
 import {ChoiceInput, NumberInput, Form, computed} from '@datagrok-libraries/u2';
 import {columnInput} from '@datagrok-libraries/u2/src/dg';
@@ -79,9 +79,9 @@ export function writeDEResults(
   const log2fcCol = resultColumn(df, DE_COLUMNS.LOG2FC, DG.COLUMN_TYPE.FLOAT);
   const pValCol = resultColumn(df, DE_COLUMNS.P_VALUE, DG.COLUMN_TYPE.FLOAT);
   const adjPValCol = resultColumn(df, DE_COLUMNS.ADJ_P_VALUE, DG.COLUMN_TYPE.FLOAT);
-  log2fcCol.init((i) => fcArr[i]);
-  pValCol.init((i) => pArr[i]);
-  adjPValCol.init((i) => adjArr[i]);
+  setFloatValues(log2fcCol, fcArr);
+  setFloatValues(pValCol, pArr);
+  setFloatValues(adjPValCol, adjArr);
 
   const sigCol = resultColumn(df, DE_COLUMNS.SIGNIFICANT, DG.COLUMN_TYPE.BOOL);
   sigCol.init((i) => {
