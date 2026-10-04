@@ -22,12 +22,15 @@ export function requireDifferentialExpression(df: DG.DataFrame, message: string)
   return false;
 }
 
-/** Removes any previous DE result columns so a re-run (after Set Log2 Scale
- * cleared `proteomics.de_complete`, or a deliberate redo) adds fresh ones
- * instead of throwing on a duplicate column name. */
-export function removeDEResultColumns(df: DG.DataFrame): void {
-  for (const name of Object.values(DE_COLUMNS))
-    if (df.columns.contains(name)) df.columns.remove(name);
+/** The DE result column `name` of `type`, reused when a previous run left one so a
+ * re-run (after Set Log2 Scale cleared `proteomics.de_complete`, or a redo) writes over
+ * it in place. Replacing a column that a volcano or grid is bound to costs several
+ * times more than rewriting its values, and makes every viewer rebind. */
+function resultColumn(df: DG.DataFrame, name: string, type: DG.ColumnType): DG.Column {
+  const existing = df.col(name);
+  if (existing?.type === type) return existing;
+  if (existing) df.columns.remove(name);
+  return df.columns.addNew(name, type);
 }
 
 /** Reads group 1 (denominator) then group 2 (numerator) intensities, and the peptide
@@ -73,15 +76,14 @@ export function writeDEResults(
     if (testable) tested++;
   }
 
-  removeDEResultColumns(df);
-  const log2fcCol = df.columns.addNewFloat(DE_COLUMNS.LOG2FC);
-  const pValCol = df.columns.addNewFloat(DE_COLUMNS.P_VALUE);
-  const adjPValCol = df.columns.addNewFloat(DE_COLUMNS.ADJ_P_VALUE);
+  const log2fcCol = resultColumn(df, DE_COLUMNS.LOG2FC, DG.COLUMN_TYPE.FLOAT);
+  const pValCol = resultColumn(df, DE_COLUMNS.P_VALUE, DG.COLUMN_TYPE.FLOAT);
+  const adjPValCol = resultColumn(df, DE_COLUMNS.ADJ_P_VALUE, DG.COLUMN_TYPE.FLOAT);
   log2fcCol.init((i) => fcArr[i]);
   pValCol.init((i) => pArr[i]);
   adjPValCol.init((i) => adjArr[i]);
 
-  const sigCol = df.columns.addNewBool(DE_COLUMNS.SIGNIFICANT);
+  const sigCol = resultColumn(df, DE_COLUMNS.SIGNIFICANT, DG.COLUMN_TYPE.BOOL);
   sigCol.init((i) => {
     const adjP = adjArr[i];
     const fc = fcArr[i];

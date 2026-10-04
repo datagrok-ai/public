@@ -4,8 +4,6 @@ import {category, test} from '@datagrok-libraries/test/src/test';
 import {readDEInput, writeDEResults, solveInWorker} from '../analysis/differential-expression';
 import {solveTwoGroupDE} from '../stats/de-solve';
 import {createVolcanoPlot, recomputeVolcano, ensureNegLog10Column, ensureDirectionColumn} from '../viewers/volcano';
-import {DE_COLUMNS} from '../utils/proteomics-types';
-import {DESolveResult} from '../stats/de-solve';
 
 /** n proteins × 12 samples (6 vs 6), 15% missing, with a peptide count column. */
 function syntheticFrame(n: number): DG.DataFrame {
@@ -49,18 +47,6 @@ const time = <T>(f: () => T): [T, number] => {
   return [r, performance.now() - t0];
 };
 const fmt = (ms: number): string => `${ms.toFixed(0)} ms`;
-
-/** Overwrites the existing DE columns' values instead of removing and re-adding them. */
-function writeInPlace(df: DG.DataFrame, r: DESolveResult): void {
-  const f32 = (a: Float64Array): Float32Array => Float32Array.from(a, (v) => Number.isFinite(v) ? v : DG.FLOAT_NULL);
-  const fc = f32(r.logFC);
-  const p = f32(r.pValue);
-  const adj = f32(r.adjPValue);
-  df.col(DE_COLUMNS.LOG2FC)!.init((i) => fc[i]);
-  df.col(DE_COLUMNS.P_VALUE)!.init((i) => p[i]);
-  df.col(DE_COLUMNS.ADJ_P_VALUE)!.init((i) => adj[i]);
-  df.col(DE_COLUMNS.SIGNIFICANT)!.init((i) => adj[i] !== DG.FLOAT_NULL && adj[i] <= 0.05 && Math.abs(fc[i]) >= 1);
-}
 
 async function profile(n: number): Promise<string> {
   const g1 = ['s1', 's2', 's3', 's4', 's5', 's6'];
@@ -107,16 +93,15 @@ async function profile(n: number): Promise<string> {
     out.push(`update cycle ${fmt(c3 - c0)} = solve+transfer ${fmt(c1 - c0)} + write ${fmt(c2 - c1)} + ` +
       `volcano refresh ${fmt(c3 - c2)}`);
 
-    // Where the write and refresh time goes, with the volcano open.
-    const [, inPlaceMs] = time(() => writeInPlace(df, res));
+    // Where the refresh time goes, with the volcano open.
     const [, negLogMs] = time(() => ensureNegLog10Column(df, 'adj.p-value'));
     const [, directionMs] = time(() => ensureDirectionColumn(df, 1, 0.05, 'adj.p-value'));
     const [, fireMs] = time(() => df.fireValuesChanged());
-    out.push(`breakdown: in-place write ${fmt(inPlaceMs)}, -log10 column ${fmt(negLogMs)}, ` +
+    out.push(`breakdown: -log10 column ${fmt(negLogMs)}, ` +
       `direction column ${fmt(directionMs)}, fireValuesChanged ${fmt(fireMs)}`);
     const r0 = performance.now();
     await recomputeVolcano(df, sp, 'adj.p-value', 'significance');
-    out.push(`volcano refresh after in-place write ${fmt(performance.now() - r0)}`);
+    out.push(`volcano refresh with no new values ${fmt(performance.now() - r0)}`);
   } finally {
     tv.close();
   }
