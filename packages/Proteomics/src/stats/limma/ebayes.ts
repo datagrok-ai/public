@@ -21,8 +21,11 @@ export interface EBayesFit extends LmFit {
   pValue: Float64Array;
 }
 
-/** Empirical Bayes moderation of the standard errors of an {@link LmFit}. */
-export function eBayes(fit: LmFit): EBayesFit {
+/** Empirical Bayes moderation of the standard errors of an {@link LmFit}. p-values are
+ * computed for the coefficients in `pValueCoefs` (0-based; default all) and are NaN for
+ * the rest: a two-group test reads only the group coefficient, and the p-value is the
+ * costliest step per gene. */
+export function eBayes(fit: LmFit, pValueCoefs?: number[]): EBayesFit {
   const {nGenes, nCoef, coefficients, stdevUnscaled, sigma, dfResidual} = fit;
   const s2 = new Float64Array(nGenes);
   let dfPooled = 0;
@@ -35,31 +38,50 @@ export function eBayes(fit: LmFit): EBayesFit {
 
   const dfTotal = new Float64Array(nGenes);
   const t = new Float64Array(nGenes * nCoef);
-  const pValue = new Float64Array(nGenes * nCoef);
+  const pValue = new Float64Array(nGenes * nCoef).fill(NaN);
+  const wantP = Uint8Array.from({length: nCoef}, (_, j) => !pValueCoefs || pValueCoefs.includes(j) ? 1 : 0);
   for (let g = 0; g < nGenes; g++) {
     dfTotal[g] = Math.min(dfResidual[g] + sq.dfPrior, dfPooled);
     const sPost = Math.sqrt(sq.varPost[g]);
     for (let j = 0; j < nCoef; j++) {
       const k = g * nCoef + j;
       t[k] = coefficients[k] / stdevUnscaled[k] / sPost;
-      pValue[k] = studentTTwoSided(t[k], dfTotal[g]);
+      if (wantP[j]) pValue[k] = studentTTwoSided(t[k], dfTotal[g]);
     }
   }
   return {...fit, dfPrior: sq.dfPrior, s2Prior: sq.varPrior, s2Post: sq.varPost, dfTotal, t, pValue};
 }
 
-/** Benjamini–Hochberg adjusted p-values; NaN entries stay NaN and do not count — R's `p.adjust(p, 'BH')`. */
+/** Benjamini–Hochberg adjusted p-values; NaN entries stay NaN and do not count — R's `p.adjust(p, 'BH')`.
+ * Tied p-values all take the value at the first of them in decreasing order, so the result
+ * depends only on the sorted values: they are sorted natively, then each p finds its own. */
 export function adjustBH(p: Float64Array): Float64Array {
-  const idx: number[] = [];
-  for (let i = 0; i < p.length; i++) if (!Number.isNaN(p[i])) idx.push(i);
-  idx.sort((a, b) => p[b] - p[a]);
-  const n = idx.length;
-  const out = new Float64Array(p.length).fill(NaN);
+  let n = 0;
+  for (let i = 0; i < p.length; i++) if (!Number.isNaN(p[i])) n++;
+  const sorted = new Float64Array(n);
+  for (let i = 0, j = 0; i < p.length; i++) if (!Number.isNaN(p[i])) sorted[j++] = p[i];
+  sorted.sort();
+  // adj[j] is the adjusted value at ascending position j, i.e. decreasing rank r = n − 1 − j.
+  const adj = new Float64Array(n);
   let cummin = Infinity;
   for (let r = 0; r < n; r++) {
-    const i = idx[r];
-    cummin = Math.min(cummin, (n / (n - r)) * p[i]);
-    out[i] = Math.min(1, cummin);
+    const j = n - 1 - r;
+    cummin = Math.min(cummin, (n / (n - r)) * sorted[j]);
+    adj[j] = Math.min(1, cummin);
+  }
+  const out = new Float64Array(p.length).fill(NaN);
+  for (let i = 0; i < p.length; i++) {
+    const v = p[i];
+    if (Number.isNaN(v)) continue;
+    // The last ascending position holding v is the first in decreasing order.
+    let lo = 0;
+    let hi = n - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (sorted[mid] <= v) lo = mid;
+      else hi = mid - 1;
+    }
+    out[i] = adj[lo];
   }
   return out;
 }

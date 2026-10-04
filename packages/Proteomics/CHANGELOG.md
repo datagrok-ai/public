@@ -30,6 +30,9 @@
   the same choice in Volcano Options) picks the column the analysis gates on: the volcano, the
   `significant` column, enrichment, the exported enrichment inputs and the heatmap's top-N all
   follow it. Useful on Candidates reports, which carry both Spectronaut's Qvalue and Pvalue.
+- **Differential expression solves faster.** On 500K proteins limma takes about 0.5 s instead of
+  0.8 s and DEqMS about 0.8 s instead of 1.0 s, with bit-identical results: work that depends
+  only on a protein's residual df or peptide count is done once per distinct value.
 - **The volcano redraws faster.** Applying Volcano Options or re-running DE on 500K proteins
   redraws in about 0.4 s instead of 0.9 s: the volcano no longer rebinds its axes to the same
   columns, and the DE and −log10 values are written as whole buffers.

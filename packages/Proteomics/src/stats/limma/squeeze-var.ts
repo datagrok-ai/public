@@ -99,24 +99,26 @@ export function fitFDistUnequalDF1(x: Float64Array, df1In: Float64Array): Varian
   if (informative.length < 2) return {varPrior: NaN, dfPrior: NaN};
 
   const m = median(informative);
-  const d1 = new Float64Array(n);
+  const d1 = Float64Array.from(df1, (v) => v / 2);
+  // Residual df take few distinct values, so the special functions of d1 are evaluated
+  // once per value.
+  const distinctD1 = [...new Set(d1)];
+  const d1Slot = Int32Array.from(d1, (v) => distinctD1.indexOf(v));
+  const logmdigammaD1 = distinctD1.map(logmdigamma);
+  const invTrigammaD1 = distinctD1.map((v) => 1 / trigamma(v));
   const d1x = new Float64Array(n);
   let sw = 0;
   let swe = 0;
   for (let i = 0; i < n; i++) {
     const xpos = Math.max(xv[i], 1e-12 * m);
-    d1[i] = df1[i] / 2;
     d1x[i] = d1[i] * xpos;
-    const e = Math.log(xpos) + logmdigamma(d1[i]);
-    const w = (1 / trigamma(d1[i])) * (priorWeights ? priorWeights[i] : 1);
+    const e = Math.log(xpos) + logmdigammaD1[d1Slot[i]];
+    const w = invTrigammaD1[d1Slot[i]] * (priorWeights ? priorWeights[i] : 1);
     sw += w;
     swe += w * e;
   }
   const emean = swe / sw;
 
-  // Residual df take few distinct values, so lgamma(d1 + d2) is evaluated once per value.
-  const distinctD1 = [...new Set(d1)];
-  const d1Slot = Int32Array.from(d1, (v) => distinctD1.indexOf(v));
   const lgammaRatio = new Float64Array(distinctD1.length);
   const minusTwiceLogLik = (par: number): number => {
     const d2 = par / (1 - par);

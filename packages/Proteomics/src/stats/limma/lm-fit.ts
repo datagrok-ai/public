@@ -137,18 +137,22 @@ export function lmFit(expr: Float64Array, nSamples: number, design: number[][]):
   const sigma = new Float64Array(nGenes).fill(NaN);
   const dfResidual = new Float64Array(nGenes);
 
-  const patterns = new Map<string, PatternQr>();
+  const patterns = new Map<number | string, PatternQr>();
   const mask = new Uint8Array(nSamples);
   const y = new Float64Array(nSamples);
+  // A number key is exact up to 2^53, i.e. 53 samples; past that, a string.
+  const numericKey = nSamples <= 53;
   for (let g = 0; g < nGenes; g++) {
     const row = g * nSamples;
     let nObs = 0;
+    let bits = 0;
     for (let s = 0; s < nSamples; s++) {
       mask[s] = Number.isFinite(expr[row + s]) ? 1 : 0;
       nObs += mask[s];
+      bits = bits * 2 + mask[s];
     }
     if (nObs === 0) continue;
-    const key = mask.join('');
+    const key = numericKey ? bits : mask.join('');
     let f = patterns.get(key);
     if (f === undefined) {
       const obs = new Int32Array(nObs);

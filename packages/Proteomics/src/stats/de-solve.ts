@@ -29,7 +29,7 @@ export function solveTwoGroupDE(input: DESolveInput): DESolveResult {
   const {expr, nSamples, nGroup1, counts} = input;
   const design = Array.from({length: nSamples}, (_, s) => [1, s < nGroup1 ? 0 : 1]);
   const lm = lmFit(expr, nSamples, design);
-  const stats = counts ? spectraCountTable(spectraCountEBayes(lm, counts), 1) : topTable(eBayes(lm), 1);
+  const stats = counts ? spectraCountTable(spectraCountEBayes(lm, counts, [1]), 1) : topTable(eBayes(lm, [1]), 1);
   const logFC = Float64Array.from({length: lm.nGenes}, (_, g) => lm.coefficients[g * 2 + 1]);
   return {logFC, pValue: stats.pValue, adjPValue: stats.adjPValue};
 }

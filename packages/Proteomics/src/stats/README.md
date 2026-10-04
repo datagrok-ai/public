@@ -9,9 +9,9 @@ They follow that library's rules so they can be moved as-is: no `datagrok-api` i
 |---|---|
 | `lmFit(expr, nSamples, design)` | `limma::lmFit(M, design)`: the unweighted `lm.series` path, fitting each gene on its observed samples |
 | `squeezeVar(s2, df)` | `limma::squeezeVar(var, df)` with `legacy = NULL`: `fitFDist` when all df are equal, `fitFDistUnequalDF1` when missing values make them differ |
-| `eBayes(fit)` | `limma::eBayes(fit)` with `trend = FALSE, robust = FALSE`; no B-statistic (`lods`) |
+| `eBayes(fit, pValueCoefs?)` | `limma::eBayes(fit)` with `trend = FALSE, robust = FALSE`; no B-statistic (`lods`); p-values only for `pValueCoefs` when given |
 | `topTable(fit, coef)` | `limma::topTable(fit, coef, number = Inf, sort.by = 'none')`: logFC, t, P.Value, adj.P.Val |
-| `spectraCountEBayes(fit, counts)` | `DEqMS::spectraCounteBayes(fit)` with `fit.method = 'loess'` |
+| `spectraCountEBayes(fit, counts, pValueCoefs?)` | `DEqMS::spectraCounteBayes(fit)` with `fit.method = 'loess'`; p-values only for `pValueCoefs` when given |
 | `spectraCountTable(fit, coef)` | the `sca.t`, `sca.P.Value` and `sca.adj.pval` columns of `DEqMS::outputResult` |
 | `loessFitted(x, y, {span, degree, cell})` | `fitted(loess(y ~ x))`: interpolating k-d tree surface, gaussian family |
 | `adjustBH(p)` | `p.adjust(p, 'BH')` |

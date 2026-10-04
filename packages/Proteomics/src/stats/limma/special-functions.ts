@@ -118,21 +118,32 @@ function betaContinuedFraction(x: number, a: number, b: number): number {
  * Regularised incomplete beta I_x(a, b), taking both `x` and `y = 1 − x` so a
  * caller that knows `y` exactly (e.g. t²/(ν+t²)) loses nothing to cancellation.
  */
-export function incompleteBeta(x: number, y: number, a: number, b: number): number {
+export function incompleteBeta(x: number, y: number, a: number, b: number,
+  logBeta: number = lgamma(a) + lgamma(b) - lgamma(a + b)): number {
   if (x <= 0) return 0;
   if (y <= 0) return 1;
-  const logFront = a * Math.log(x) + b * Math.log(y) - (lgamma(a) + lgamma(b) - lgamma(a + b));
+  const logFront = a * Math.log(x) + b * Math.log(y) - logBeta;
   if (x < (a + 1) / (a + b + 2))
     return Math.exp(logFront) * betaContinuedFraction(x, a, b) / a;
   return 1 - Math.exp(logFront) * betaContinuedFraction(y, b, a) / b;
 }
+
+/** ln B(ν/2, 1/2) by ν. A gene set's df take a handful of values, and the three lgamma
+ * calls cost about as much as the continued fraction. */
+const logBetaByDf = new Map<number, number>();
 
 /** Two-sided Student-t p-value, 2·P(T_ν > |t|) — R's `2 * pt(-abs(t), df)`. */
 export function studentTTwoSided(t: number, df: number): number {
   if (Number.isNaN(t) || Number.isNaN(df)) return NaN;
   if (!Number.isFinite(df)) return erfcHalfSqrt2(Math.abs(t));
   const t2 = t * t;
-  return incompleteBeta(df / (df + t2), t2 / (df + t2), df / 2, 0.5);
+  let logBeta = logBetaByDf.get(df);
+  if (logBeta === undefined) {
+    if (logBetaByDf.size > 1024) logBetaByDf.clear();
+    logBeta = lgamma(df / 2) + lgamma(0.5) - lgamma(df / 2 + 0.5);
+    logBetaByDf.set(df, logBeta);
+  }
+  return incompleteBeta(df / (df + t2), t2 / (df + t2), df / 2, 0.5, logBeta);
 }
 
 /** 2·(1 − Φ(|z|)) for the infinite-df limit. */

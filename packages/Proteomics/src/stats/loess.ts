@@ -34,12 +34,42 @@ export function loessFitted(x: Float64Array, y: Float64Array, options: LoessOpti
   const n = x.length;
   const nf = Math.min(n, Math.floor(n * span + 1e-5));
   if (nf <= 0) throw new Error('span is too small');
-  const tree = buildTree(x, Math.floor(n * (span * cell)), Math.max(200, n));
+  const sorted = Float64Array.from(x).sort();
+  const tree = buildTree(sorted, Math.floor(n * (span * cell)), Math.max(200, n));
+  const levels = distinctLevels(x, sorted);
   const dist = new Float64Array(n);
-  const vval = tree.vertices.map((q) => localFit(x, y, q, nf, span, degree, dist));
+  const vval = tree.vertices.map((q) => localFit(x, y, levels, q, nf, span, degree, dist));
+  const atLevel = levels.values.map((z) => evaluate(tree, vval, z));
   const out = new Float64Array(n);
-  for (let i = 0; i < n; i++) out[i] = evaluate(tree, vval, x[i]);
+  for (let i = 0; i < n; i++) out[i] = atLevel[levels.slot[i]];
   return out;
+}
+
+/** The distinct values of x and each point's index among them. A predictor such as
+ * log2(peptide count) takes a few dozen values over 500K points, so per-point work that
+ * depends on x alone is done once per value. */
+interface Levels {
+  values: Float64Array;
+  slot: Int32Array;
+}
+
+function distinctLevels(x: Float64Array, sorted: Float64Array): Levels {
+  let nv = 0;
+  for (let i = 0; i < sorted.length; i++) if (i === 0 || sorted[i] !== sorted[i - 1]) nv++;
+  const values = new Float64Array(nv);
+  for (let i = 0, v = 0; i < sorted.length; i++) if (i === 0 || sorted[i] !== sorted[i - 1]) values[v++] = sorted[i];
+  const slot = new Int32Array(x.length);
+  for (let i = 0; i < x.length; i++) {
+    let lo = 0;
+    let hi = nv - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (values[mid] < x[i]) lo = mid + 1;
+      else hi = mid;
+    }
+    slot[i] = lo;
+  }
+  return {values, slot};
 }
 
 interface KdTree {
@@ -53,9 +83,8 @@ interface KdTree {
   upper: number[];
 }
 
-/** `ehg126` + `ehg124` + `ehg125` for d = 1. Ties at a split go to the upper cell. */
-function buildTree(x: Float64Array, fc: number, nvmax: number): KdTree {
-  const xs = Float64Array.from(x).sort();
+/** `ehg126` + `ehg124` + `ehg125` for d = 1, on x sorted ascending. Ties at a split go to the upper cell. */
+function buildTree(xs: Float64Array, fc: number, nvmax: number): KdTree {
   const n = xs.length;
   const alpha = xs[0];
   const beta = xs[n - 1];
@@ -139,25 +168,33 @@ function select(a: Float64Array, k: number): number {
  * system solved through the SVD of R with R's pseudo-inverse cut-off, so a
  * near-singular neighbourhood (few distinct x) resolves the way R's does.
  */
-function localFit(x: Float64Array, y: Float64Array, q: number, nf: number, span: number,
+function localFit(x: Float64Array, y: Float64Array, levels: Levels, q: number, nf: number, span: number,
   degree: number, dist: Float64Array): [number, number] {
   const n = x.length;
   for (let i = 0; i < n; i++) dist[i] = (x[i] - q) ** 2;
   const rho = select(Float64Array.from(dist), nf - 1) * Math.max(1, span);
   if (!(rho > 0)) throw new Error('span too small: no points in a local neighbourhood');
   const k = degree + 1;
-  const rows: number[] = [];
-  for (let i = 0; i < n; i++) if (dist[i] < rho) rows.push(i);
-  const m = rows.length;
+  // Weight and weighted design row per distinct x, as each point would compute them.
+  const nv = levels.values.length;
+  const wAt = new Float64Array(nv);
+  const bAt = new Float64Array(nv * k);
+  for (let v = 0; v < nv; v++) {
+    const dx = levels.values[v] - q;
+    const w = Math.sqrt((1 - Math.sqrt(dx ** 2 / rho) ** 3) ** 3);
+    wAt[v] = w;
+    for (let c = 0, p = 1; c < k; c++, p *= dx) bAt[v * k + c] = w * p;
+  }
+  let m = 0;
+  for (let i = 0; i < n; i++) if (dist[i] < rho) m++;
   // Weighted design b (column-major m × k) and response eta.
   const b = new Float64Array(m * k);
   const eta = new Float64Array(m);
-  for (let r = 0; r < m; r++) {
-    const i = rows[r];
-    const w = Math.sqrt((1 - Math.sqrt(dist[i] / rho) ** 3) ** 3);
-    const dx = x[i] - q;
-    for (let c = 0, p = 1; c < k; c++, p *= dx) b[c * m + r] = w * p;
-    eta[r] = w * y[i];
+  for (let i = 0, r = 0; i < n; i++) {
+    if (!(dist[i] < rho)) continue;
+    const v = levels.slot[i];
+    for (let c = 0; c < k; c++) b[c * m + r] = bAt[v * k + c];
+    eta[r++] = wAt[v] * y[i];
   }
   const colnor = new Float64Array(k);
   for (let c = 0; c < k; c++) {

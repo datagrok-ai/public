@@ -36,8 +36,9 @@ export interface SpectraCountFit {
  *
  * @param fit Linear model fit (from `lmFit`).
  * @param counts Peptide (or PSM) count per gene; must be finite.
+ * @param pValueCoefs Coefficients (0-based) to compute p-values for; default all, NaN for the rest.
  */
-export function spectraCountEBayes(fit: LmFit, counts: Float64Array): SpectraCountFit {
+export function spectraCountEBayes(fit: LmFit, counts: Float64Array, pValueCoefs?: number[]): SpectraCountFit {
   const {nGenes, nCoef, sigma, dfResidual, coefficients, stdevUnscaled} = fit;
   let allZero = true;
   for (let g = 0; g < nGenes; g++) {
@@ -62,14 +63,20 @@ export function spectraCountEBayes(fit: LmFit, counts: Float64Array): SpectraCou
   const trend = loessFitted(Float64Array.from(xs), Float64Array.from(ys));
 
   // Gene-wise log-variance and its predicted value on the moment (log) scale.
+  // Residual df take few distinct values; the special functions are cached per value.
+  const byHalf = new Map<number, {shift: number; trigamma: number}>();
   const egPred = new Float64Array(nGenes).fill(NaN);
   let sum = 0;
   for (let r = 0; r < fitted.length; r++) {
     const g = fitted[r];
     const half = dfResidual[g] / 2;
-    const shift = -digamma(half) + Math.log(half);
-    egPred[g] = trend[r] + shift;
-    sum += (ys[r] + shift - egPred[g]) ** 2 - trigamma(half);
+    let fn = byHalf.get(half);
+    if (fn === undefined) {
+      fn = {shift: -digamma(half) + Math.log(half), trigamma: trigamma(half)};
+      byHalf.set(half, fn);
+    }
+    egPred[g] = trend[r] + fn.shift;
+    sum += (ys[r] + fn.shift - egPred[g]) ** 2 - fn.trigamma;
   }
   const meanMyfct = sum / fitted.length;
 
@@ -93,7 +100,8 @@ export function spectraCountEBayes(fit: LmFit, counts: Float64Array): SpectraCou
   const s2Post = new Float64Array(nGenes);
   const dfTotal = new Float64Array(nGenes);
   const t = new Float64Array(nGenes * nCoef);
-  const pValue = new Float64Array(nGenes * nCoef);
+  const pValue = new Float64Array(nGenes * nCoef).fill(NaN);
+  const wantP = Uint8Array.from({length: nCoef}, (_, j) => !pValueCoefs || pValueCoefs.includes(j) ? 1 : 0);
   const priorShift = digamma(d0 / 2) - Math.log(d0 / 2);
   for (let g = 0; g < nGenes; g++) {
     const df = dfResidual[g] > 0 ? dfResidual[g] : NaN;
@@ -103,7 +111,7 @@ export function spectraCountEBayes(fit: LmFit, counts: Float64Array): SpectraCou
     for (let j = 0; j < nCoef; j++) {
       const k = g * nCoef + j;
       t[k] = coefficients[k] / (stdevUnscaled[k] * Math.sqrt(s2Post[g]));
-      pValue[k] = studentTTwoSided(t[k], dfTotal[g]);
+      if (wantP[j]) pValue[k] = studentTTwoSided(t[k], dfTotal[g]);
     }
   }
   return {nGenes, nCoef, dfPrior: d0, s2Prior, s2Post, dfTotal, t, pValue};
