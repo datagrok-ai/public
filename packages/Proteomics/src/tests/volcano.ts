@@ -30,6 +30,22 @@ function patchUserDataStorage(opts: {
   };
 }
 
+/** Runs `fn` with UniProt answering every query with an empty result and the
+ * location cache empty, so the location colour path never leaves the browser
+ * and never reads the developer's real cross-session cache. */
+async function withOfflineUniProt(fn: () => Promise<void>): Promise<void> {
+  const origFetch = grok.dapi.fetchProxy;
+  (grok.dapi as any).fetchProxy = async () => ({ok: true, status: 200,
+    text: async () => 'Entry\tSubcellular location [CC]\tGO\tReviewed\tGene Names (primary)\n'}) as Response;
+  const restore = patchUserDataStorage({get: async () => ({}), put: async () => {}});
+  try {
+    await fn();
+  } finally {
+    (grok.dapi as any).fetchProxy = origFetch;
+    restore();
+  }
+}
+
 /** Synthetic 100-row DE fixture: descending adj.p-value (row 0 = most
  * significant), log2FC spanning negative→positive. Used by the D-03 top-N
  * tests so the expected top-N selection is index-aligned. */
@@ -166,14 +182,16 @@ category('Volcano', () => {
     const df = makeDeDf();
     const sp = createVolcanoPlot(df, {});
     const y = sp.props.yColumnName;
-    for (const metric of ['adj.p-value', 'p-value'] as const) {
-      for (const colorDim of ['significance', 'location'] as const) {
-        await recomputeVolcano(df, sp, metric, colorDim, 1.0, 0.05);
-        expect(sp.props.yColumnName, y); // binding stays stable
-        expect(sp.props.colorColumnName,
-          colorDim === 'location' ? 'Subcellular Location' : 'direction');
+    await withOfflineUniProt(async () => {
+      for (const metric of ['adj.p-value', 'p-value'] as const) {
+        for (const colorDim of ['significance', 'location'] as const) {
+          await recomputeVolcano(df, sp, metric, colorDim, 1.0, 0.05);
+          expect(sp.props.yColumnName, y); // binding stays stable
+          expect(sp.props.colorColumnName,
+            colorDim === 'location' ? 'Subcellular Location' : 'direction');
+        }
       }
-    }
+    });
   });
 
   test('recomputeVolcano: location color dim sets the Subcellular Location column', async () => {
@@ -184,7 +202,7 @@ category('Volcano', () => {
     ]);
     df.col('Protein ID')!.semType = SEMTYPE.PROTEIN_ID;
     const sp = createVolcanoPlot(df, {});
-    await recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05);
+    await withOfflineUniProt(() => recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05));
     expect(sp.props.colorColumnName, 'Subcellular Location');
     expect(df.col('Subcellular Location')!.semType, SEMTYPE.SUBCELLULAR_LOCATION);
   });
@@ -231,7 +249,7 @@ category('Volcano', () => {
     // every accession from the (faked) cross-session cache — no network.
     const restore = patchUserDataStorage({
       get: async () => ({
-        'P12345': 'Cytoplasm', 'P67890': 'Nucleus', 'P11111': 'Membrane',
+        'P12345': 'Cytoplasm', 'P67890': 'Nucleus', 'P11111': 'Plasma Membrane',
         '__schema_v': '13-04-1',
       }),
       put: async () => {},
@@ -486,7 +504,7 @@ category('Proteomics: 14-02', () => {
     expect(df.getTag(SIGNIFICANCE_METRIC_TAG), 'adj.p-value');
     await recomputeVolcano(df, sp, 'p-value', 'significance', 1.0, 0.05);
     expect(df.getTag(SIGNIFICANCE_METRIC_TAG), 'p-value');
-    await recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05);
+    await withOfflineUniProt(() => recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05));
     expect(df.getTag(SIGNIFICANCE_METRIC_TAG), 'adj.p-value');
   });
 
@@ -572,7 +590,7 @@ category('Proteomics: 14-02', () => {
     df.col('Protein ID')!.semType = SEMTYPE.PROTEIN_ID;
     const sp = createVolcanoPlot(df, {topNLabels: 0});
     // Switch color to Subcellular Location. Empty Protein IDs → all Unknown.
-    await recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05);
+    await withOfflineUniProt(() => recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05));
     // Unknown is one of the LOCKED 11+Unknown locations and should be present
     // in either the populated rows or the zero-count list. Poll past the
     // debounced recompute rather than a fixed sleep.
@@ -598,7 +616,7 @@ category('Proteomics: 14-02', () => {
     df.col('Protein ID')!.semType = SEMTYPE.PROTEIN_ID;
     const sp = createVolcanoPlot(df, {topNLabels: 0});
     expect(readVolcanoState(df, sp).colorDim, 'significance');
-    await recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05);
+    await withOfflineUniProt(() => recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05));
     expect(readVolcanoState(df, sp).colorDim, 'location');
     await recomputeVolcano(df, sp, 'adj.p-value', 'significance', 1.0, 0.05);
     expect(readVolcanoState(df, sp).colorDim, 'significance');

@@ -116,8 +116,7 @@ export async function assertPublishedShape(
   if (proteinIdCol.semType !== SEMTYPE.PROTEIN_ID) {
     throw new Error(
       `assertPublishedShape: protein-id semType: got "${proteinIdCol.semType ?? 'null'}", ` +
-      `expected "${SEMTYPE.PROTEIN_ID}". Detectors may not have re-fired on reopen — ` +
-      `re-assign in trim-dataframe.ts Step E.`);
+      `expected "${SEMTYPE.PROTEIN_ID}"; detectors did not re-fire on reopen.`);
   }
 
   // ASSERTION 6 — Required proteomics.published* metadata readable (column FIRST, tag SECOND)
@@ -225,10 +224,7 @@ export async function assertPublishedShape(
       throw new Error(
         `${FORMULA_LINE_ASSERTION_PREFIX} volcano reopened without formula lines for ` +
         `FC=${expectedMeta.fcThreshold} and/or p=${expectedMeta.pThreshold}. ` +
-        `The look/filter config was stripped by the serializer (Phase 13 e527d07ba1 evidence). ` +
-        `Plan 04 step 8 catch should invoke the post-open recovery hook from tags ` +
-        `${PUBLISHED_TAGS.PUBLISHED_FC_THRESHOLD} / ${PUBLISHED_TAGS.PUBLISHED_P_THRESHOLD} ` +
-        `and re-run this assertion once.`);
+        `The serializer stripped the viewer's look config.`);
     }
   }
 

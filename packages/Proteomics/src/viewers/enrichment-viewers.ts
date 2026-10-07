@@ -212,6 +212,13 @@ export function wireEnrichmentToVolcano(
   const sub = new rxjs.Subscription();
   sub.add(enrichDf.onSelectionChanged.subscribe(() => applySelection()));
   sub.add(enrichDf.onCurrentRowChanged.subscribe(() => applyCurrentRow()));
+  // Tear down with either frame; callers that drop the returned handle (project
+  // reopen) would otherwise keep the protein row map and listeners alive.
+  const isLinked = (df: DG.DataFrame) => (df as any)?.dart === (enrichDf as any).dart ||
+    (df as any)?.dart === (proteinDf as any).dart;
+  sub.add(grok.events.onTableRemoved.subscribe((e) => {
+    if (isLinked(e.args.dataFrame)) sub.unsubscribe();
+  }));
   return sub;
 }
 
@@ -220,10 +227,8 @@ export function wireEnrichmentToVolcano(
 function hasDirection(enrichDf: DG.DataFrame, direction: 'Up' | 'Down'): boolean {
   const dirCol = enrichDf.col('Direction');
   if (!dirCol) return false;
-  for (let i = 0; i < enrichDf.rowCount; i++)
-    if (dirCol.get(i) === direction) return true;
-
-  return false;
+  const cat = dirCol.categories.indexOf(direction);
+  return cat >= 0 && (dirCol.getRawData() as Int32Array).includes(cat);
 }
 
 /**

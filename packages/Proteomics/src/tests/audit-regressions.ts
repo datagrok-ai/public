@@ -8,7 +8,7 @@ import {clusterRowOrder, createExpressionHeatmap} from '../viewers/heatmap';
 import {computePCA} from '../analysis/pca';
 import {setGroups} from '../analysis/experiment-setup';
 import {findRowForAccession} from '../panels/uniprot-panel';
-import {floatRaw} from '../utils/raw-buffers';
+import {floatRaw, categoryReader, numberValues} from '../utils/raw-buffers';
 
 /** Regression tests for the 2026-09 audit findings. Each test names the defect
  * it pins so a future failure reads as a specific regression. */
@@ -199,5 +199,25 @@ category('Audit regressions', () => {
     expect(raw[0], 1);
     expect(raw[1], DG.FLOAT_NULL);
     expect(raw[2], 3);
+  });
+
+  test('numberValues: NaN for null, INT null and non-numeric text; numbers parse', async () => {
+    const ints = DG.Column.fromInt32Array('i', new Int32Array([5, DG.INT_NULL]));
+    const text = DG.Column.fromStrings('q', ['0.01', 'Profiled', '', '0.5']);
+    const iv = numberValues(ints);
+    expect(iv[0], 5);
+    expect(Number.isNaN(iv[1]), true);
+    const tv = Array.from(numberValues(text));
+    expect(tv[0], 0.01);
+    expect(Number.isNaN(tv[1]) && Number.isNaN(tv[2]), true);
+    expect(tv[3], 0.5);
+  });
+
+  test('categoryReader: strings share the dictionary; ints stringify with null as empty', async () => {
+    const s = categoryReader(DG.Column.fromStrings('s', ['a', 'b', 'a', '']));
+    expect([0, 1, 2, 3].map((i) => s.cats[s.idx[i]]).join('|'), 'a|b|a|');
+    const n = categoryReader(DG.Column.fromInt32Array('r', new Int32Array([1, 2, DG.INT_NULL, 1])));
+    expect([0, 1, 2, 3].map((i) => n.cats[n.idx[i]]).join('|'), '1|2||1');
+    expect(n.cats.length, 3);
   });
 });

@@ -7,6 +7,7 @@ import {
 } from './shared-utils';
 import {setGroups} from '../analysis/experiment-setup';
 import {resolveGeneLabels} from '../utils/gene-label-resolver';
+import {categoryReader, numberValues} from '../utils/raw-buffers';
 
 /** Required Spectronaut columns for detection. */
 const REQUIRED_COLUMNS = ['R.Condition', 'R.Replicate', 'PG.ProteinGroups'];
@@ -64,51 +65,53 @@ function pivotSpectronaut(
   let earliestRunDateIso: string | null = null;
   let firstInstrumentMethod: string | null = null;
 
-  for (let i = 0; i < longDf.rowCount; i++) {
-    // Q-value filter: numeric values > threshold are excluded; non-numeric pass
-    if (qvalCol) {
-      if (qvalCol.isNone(i)) {
-        // null q-value: treat as passing
-      } else {
-        const raw = qvalCol.get(i);
-        const qval = Number(raw);
-        if (!isNaN(qval) && qval > qValueThreshold)
-          continue;
-      }
-    }
+  // Columns are read once into typed buffers (strings as dictionary + index);
+  // per-row col.get on a multi-million-row long report is the import's hot spot.
+  const qval = qvalCol ? numberValues(qvalCol) : null;
+  const quantity = numberValues(ibaqCol);
+  const prot = categoryReader(protCol);
+  const cond = categoryReader(condCol);
+  const repl = categoryReader(replCol);
+  const file = fileCol ? categoryReader(fileCol) : null;
+  const org = orgCol ? categoryReader(orgCol) : null;
+  const runDate = runDateCol ? categoryReader(runDateCol) : null;
+  const runDateMs = runDate?.cats.map(tryParseRunDate) ?? null;
+  const instr = instrMethodCol ? categoryReader(instrMethodCol) : null;
 
-    const protein = protCol.get(i) as string;
+  for (let i = 0; i < longDf.rowCount; i++) {
+    // Q-value filter: numeric values > threshold are excluded; null and
+    // non-numeric (e.g. 'Profiled') pass.
+    if (qval && qval[i] > qValueThreshold) continue;
+
+    const protein = prot.cats[prot.idx[i]];
     if (!protein) continue;
     if (protein.startsWith('CON__') || protein.startsWith('REV__')) continue;
 
-    const condition = String(condCol.get(i));
-    const replicate = String(replCol.get(i));
-    const sampleKey = `${condition}_${replicate}`;
+    const sampleKey = `${cond.cats[cond.idx[i]]}_${repl.cats[repl.idx[i]]}`;
     sampleSet.add(sampleKey);
 
-    if (!proteinMap.has(protein))
-      proteinMap.set(protein, new Map<string, number>());
+    let samples = proteinMap.get(protein);
+    if (!samples) proteinMap.set(protein, samples = new Map<string, number>());
 
     // First-encountered value wins (PG.IBAQ is constant per protein+sample)
-    if (!proteinMap.get(protein)!.has(sampleKey) && !ibaqCol.isNone(i))
-      proteinMap.get(protein)!.set(sampleKey, Number(ibaqCol.get(i)));
+    if (!samples.has(sampleKey) && Number.isFinite(quantity[i]))
+      samples.set(sampleKey, quantity[i]);
 
-    if (fileCol && !sampleFileNames.has(sampleKey) && !fileCol.isNone(i))
-      sampleFileNames.set(sampleKey, fileCol.get(i) as string);
-    if (orgCol && !organisms.has(protein) && !orgCol.isNone(i))
-      organisms.set(protein, orgCol.get(i) as string);
+    if (file && !sampleFileNames.has(sampleKey) && file.cats[file.idx[i]])
+      sampleFileNames.set(sampleKey, file.cats[file.idx[i]]);
+    if (org && !organisms.has(protein) && org.cats[org.idx[i]])
+      organisms.set(protein, org.cats[org.idx[i]]);
 
     // SPC seed: single-pass accumulators (Plan 16-04 Perf Decision Option A).
-    if (runDateCol && !runDateCol.isNone(i)) {
-      const raw = String(runDateCol.get(i));
-      const ms = tryParseRunDate(raw);
+    if (runDate) {
+      const ms = runDateMs![runDate.idx[i]];
       if (ms !== null && (earliestRunDateMs === null || ms < earliestRunDateMs)) {
         earliestRunDateMs = ms;
         earliestRunDateIso = new Date(ms).toISOString();
       }
     }
-    if (instrMethodCol && firstInstrumentMethod === null && !instrMethodCol.isNone(i)) {
-      const raw = String(instrMethodCol.get(i));
+    if (instr && firstInstrumentMethod === null) {
+      const raw = instr.cats[instr.idx[i]];
       if (raw.trim().length > 0) firstInstrumentMethod = raw;
     }
   }

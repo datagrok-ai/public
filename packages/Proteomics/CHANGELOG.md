@@ -64,6 +64,13 @@
   selection, the imputation and normalization dialogs, the client-side t-test, PCA, QC, and the
   abundance viewers read raw buffers instead of per-row accessors; volcano subscriptions are
   released when the viewer closes.
+- **Faster imports and SPC on large reports:** the Spectronaut Report pivot, gene-label
+  resolution, the Candidates orientation pass, enrichment gene mapping and Compute SPC Status
+  read columns once instead of per row. The enrichment↔volcano link is released when either
+  table closes, including on a reopened shared project. A Report quantity that isn't a number
+  is now treated as missing instead of being stored as NaN.
+- **Share failures read plainly:** a shared copy that fails its reopen check says it was
+  removed and nothing was shared; the technical detail goes to the console.
 - **R steps no longer hang** when the server's R environment cannot be built: VSN, limma and
   DEqMS each give up after 2 minutes and take their existing fallback (quantile normalization,
   or limma then the client-side t-test), as they already did on an R error.

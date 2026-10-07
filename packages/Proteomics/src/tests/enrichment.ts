@@ -1,7 +1,9 @@
 import * as DG from 'datagrok-api/dg';
-import {category, test, expect} from '@datagrok-libraries/test/src/test';
+import {category, test, expect, awaitCheck} from '@datagrok-libraries/test/src/test';
+import * as grok from 'datagrok-api/grok';
 import {buildEnrichmentDf, countSignificantProteins, splitGenesByDirection,
-  ORGANISM_LIST, GostResult, enrichedComparisons, enrichmentQueryRows} from '../analysis/enrichment';
+  ORGANISM_LIST, GostResult, enrichedComparisons, enrichmentQueryRows,
+  runEnrichmentPipeline} from '../analysis/enrichment';
 import {wireEnrichmentToVolcano} from '../viewers/enrichment-viewers';
 import {SEMTYPE} from '../utils/proteomics-types';
 
@@ -265,6 +267,135 @@ category('Enrichment', () => {
     for (const org of ORGANISM_LIST) {
       expect(org.display.length > 0, true);
       expect(org.code.length > 0, true);
+    }
+  });
+});
+
+/** A recorded g:Profiler call: the endpoint path and the parsed JSON body. */
+type ProfilerCall = {path: string; body: any};
+
+/** Runs `fn` with g:Profiler replaced by `respond`, recording every request. */
+async function withStubProfiler(respond: (call: ProfilerCall) => {status?: number; json?: any},
+  fn: (calls: ProfilerCall[]) => Promise<void>): Promise<void> {
+  const calls: ProfilerCall[] = [];
+  const origFetch = grok.dapi.fetchProxy;
+  (grok.dapi as any).fetchProxy = async (url: string, init?: RequestInit) => {
+    const call = {path: new URL(url).pathname, body: JSON.parse(String(init?.body ?? '{}'))};
+    calls.push(call);
+    const {status = 200, json = {}} = respond(call);
+    return {ok: status < 400, status, json: async () => json} as Response;
+  };
+  try {
+    await fn(calls);
+  } finally {
+    (grok.dapi as any).fetchProxy = origFetch;
+  }
+}
+
+/** Two up, one down, one not significant; gene symbols present unless `withGenes` is false. */
+function makeEnrichmentInputDf(withGenes: boolean = true): DG.DataFrame {
+  const cols = [
+    DG.Column.fromStrings('Protein ID', ['P04637', 'P00533', 'P01106', 'P38398']),
+    DG.Column.fromFloat32Array('log2FC', new Float32Array([2, 3, -2, 0.1])),
+    DG.Column.fromFloat32Array('adj.p-value', new Float32Array([0.001, 0.01, 0.001, 0.9])),
+  ];
+  if (withGenes) cols.push(DG.Column.fromStrings('Gene Symbol', ['TP53', 'EGFR', 'MYC', 'BRCA1']));
+  const df = DG.DataFrame.fromColumns(cols);
+  df.col('Protein ID')!.semType = SEMTYPE.PROTEIN_ID;
+  df.col('log2FC')!.semType = SEMTYPE.LOG2FC;
+  df.col('adj.p-value')!.semType = SEMTYPE.P_VALUE;
+  if (withGenes) df.col('Gene Symbol')!.semType = SEMTYPE.GENE_SYMBOL;
+  return df;
+}
+
+function gostTerm(query: string, name: string, intersections: string[][]): GostResult & {query: string} {
+  return {query, native: `GO:${name}`, name, source: 'GO:BP', p_value: 0.001, significant: true,
+    term_size: 100, query_size: intersections.length, intersection_size: 1, effective_domain_size: 4,
+    precision: 0.5, recall: 0.01, intersections};
+}
+
+category('Enrichment: g:Profiler contract', () => {
+  test('one g:GOSt request carries up and down as named queries over the full background', async () => {
+    await withStubProfiler((call) => ({json: {result: [
+      gostTerm('up', 'up-term', call.body.query.up.map((g: string) => g === 'EGFR' ? ['IDA'] : [])),
+      gostTerm('down', 'down-term', [['IDA']]),
+    ]}}), async (calls) => {
+      const {enrichmentDf} = await runEnrichmentPipeline(
+        makeEnrichmentInputDf(), 1.0, 0.05, 'hsapiens', ['GO:BP'], false);
+      expect(calls.length, 1);
+      const {path, body} = calls[0];
+      expect(path, '/gprofiler/api/gost/profile/');
+      expect(body.organism, 'hsapiens');
+      expect(JSON.stringify(body.sources), '["GO:BP"]');
+      expect(JSON.stringify([...body.query.up].sort()), '["EGFR","TP53"]');
+      expect(JSON.stringify(body.query.down), '["MYC"]');
+      expect(body.domain_scope, 'custom');
+      expect(JSON.stringify([...body.background].sort()), '["BRCA1","EGFR","MYC","TP53"]');
+      expect(body.significance_threshold_method, 'fdr');
+
+      expect(enrichmentDf.rowCount, 2);
+      const dir = enrichmentDf.col('Direction')!;
+      const name = enrichmentDf.col('Term Name')!;
+      const members = enrichmentDf.col('Intersection')!;
+      for (let i = 0; i < 2; i++) {
+        if (name.get(i) === 'up-term') {
+          expect(dir.get(i), 'Up');
+          expect(members.get(i), 'EGFR');
+        } else {
+          expect(dir.get(i), 'Down');
+          expect(members.get(i), 'MYC');
+        }
+      }
+    });
+  });
+
+  test('a frame without gene symbols maps unique accessions through g:Convert first', async () => {
+    const symbol: Record<string, string> = {P04637: 'TP53', P00533: 'EGFR', P01106: 'MYC'};
+    await withStubProfiler((call) => call.path.endsWith('/convert/convert/') ?
+      {json: {result: call.body.query.map((acc: string) =>
+        ({incoming: acc, name: symbol[acc] ?? 'N/A'}))}} :
+      {json: {result: []}}, async (calls) => {
+      const df = makeEnrichmentInputDf(false);
+      const {mapped, total} = await runEnrichmentPipeline(df, 1.0, 0.05, 'hsapiens', ['GO:BP'], false);
+      expect(calls.length, 2);
+      expect(calls[0].path, '/gprofiler/api/convert/convert/');
+      expect(JSON.stringify([...calls[0].body.query].sort()), '["P00533","P01106","P04637","P38398"]');
+      expect(mapped, 3);
+      expect(total, 4);
+      expect(df.col('Gene Symbol (mapped)')!.get(1), 'EGFR');
+      expect(JSON.stringify([...calls[1].body.query.up].sort()), '["EGFR","TP53"]');
+    });
+  });
+
+  test('a g:Profiler error status surfaces as an error', async () => {
+    await withStubProfiler(() => ({status: 503}), async () => {
+      let message = '';
+      try {
+        await runEnrichmentPipeline(makeEnrichmentInputDf(), 1.0, 0.05, 'hsapiens', ['GO:BP'], false);
+      } catch (e: any) {
+        message = String(e?.message ?? e);
+      }
+      expect(message.includes('status 503'), true, `unexpected error: "${message}"`);
+    });
+  });
+
+  test('the volcano cross-link stops when the enrichment table closes', async () => {
+    const enrichDf = DG.DataFrame.fromColumns([
+      DG.Column.fromStrings('Intersection', ['TP53']),
+      DG.Column.fromStrings('Direction', ['Up']),
+    ]);
+    const geneCol = DG.Column.fromStrings('Gene Symbol', ['TP53', 'EGFR']);
+    geneCol.semType = SEMTYPE.GENE_SYMBOL;
+    const proteinDf = DG.DataFrame.fromColumns([geneCol]);
+    grok.shell.addTable(enrichDf);
+    const sub = wireEnrichmentToVolcano(enrichDf, proteinDf);
+    try {
+      grok.shell.closeTable(enrichDf);
+      await awaitCheck(() => sub.closed, 'cross-link not torn down after the table closed', 3000);
+      enrichDf.selection.set(0, true);
+      expect(proteinDf.selection.trueCount, 0);
+    } finally {
+      sub.unsubscribe();
     }
   });
 });

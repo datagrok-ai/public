@@ -430,7 +430,9 @@ export async function publishAnalysis(df: DG.DataFrame, opts: PublishOptions): P
             grok.shell.error(
               `Manual cleanup required: project id ${project.id} could not be deleted: ${rb?.message ?? rb}`);
           }
-          throw new Error(`Round-trip shape verification failed: ${assertErr?.message ?? assertErr}`);
+          console.error('Published project failed round-trip verification:', assertErr);
+          throw new Error('The shared copy did not reopen correctly, so it was removed. ' +
+            'Nothing was shared; details are in the browser console.');
         }
       }
     }

@@ -3,6 +3,7 @@ import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD} from '../utils/prote
 import {addPrimaryColumnIfNeeded, detectDelimiter, excludeRowsByValue} from './shared-utils';
 import {resolveGeneLabels} from '../utils/gene-label-resolver';
 import {setGroups} from '../analysis/experiment-setup';
+import {categoryReader} from '../utils/raw-buffers';
 
 /** Column name variants for protein-level identifiers in Spectronaut Candidates output.
  * Modern Spectronaut prefixes with `PG.`; older / re-exported reports may strip it. */
@@ -110,10 +111,12 @@ function normalizeCandidatesSign(df: DG.DataFrame): void {
   const reversed = `${canonG2} / ${canonG1}`;
 
   // Flip ONLY rows whose declared comparison is the exact reverse of canonical.
+  const cmp = categoryReader(cmpCol);
+  const reversedCat = cmp.cats.indexOf(reversed);
   const flip = new Uint8Array(n);
   let anyFlip = false;
   for (let i = 0; i < n; i++) {
-    if (cmpCol.get(i) === reversed) {
+    if (cmp.idx[i] === reversedCat) {
       flip[i] = 1;
       anyFlip = true;
     }
@@ -156,17 +159,19 @@ function normalizeCandidatesSign(df: DG.DataFrame): void {
   // set — memory feedback_dg_column_bulk_init).
   const cmpVals: string[] = new Array(n);
   for (let i = 0; i < n; i++)
-    cmpVals[i] = flip[i] ? canonical! : (cmpCol.get(i) as string);
+    cmpVals[i] = flip[i] ? canonical! : cmp.cats[cmp.idx[i]];
   cmpCol.init((i) => cmpVals[i]);
 
   const condNumCol = findCol(df, CONDITION_NUM_COLUMNS);
   const condDenCol = findCol(df, CONDITION_DEN_COLUMNS);
   if (condNumCol && condDenCol) {
+    const cn = categoryReader(condNumCol);
+    const cd = categoryReader(condDenCol);
     const cnVals: string[] = new Array(n);
     const cdVals: string[] = new Array(n);
     for (let i = 0; i < n; i++) {
-      cnVals[i] = flip[i] ? canonG1 : (condNumCol.get(i) as string);
-      cdVals[i] = flip[i] ? canonG2 : (condDenCol.get(i) as string);
+      cnVals[i] = flip[i] ? canonG1 : cn.cats[cn.idx[i]];
+      cdVals[i] = flip[i] ? canonG2 : cd.cats[cd.idx[i]];
     }
     condNumCol.init((i) => cnVals[i]);
     condDenCol.init((i) => cdVals[i]);

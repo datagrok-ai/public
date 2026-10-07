@@ -11,6 +11,7 @@ import {requireDifferentialExpression} from './differential-expression';
 import {getOrganism, setOrganism} from './experiment-setup';
 import {ORGANISM_LIST, detectOrganismCode, organismDisplayForCode} from '../utils/organisms';
 import {COMPARISON_COLUMNS} from '../parsers/spectronaut-candidates-parser';
+import {categoryReader} from '../utils/raw-buffers';
 
 // ORGANISM_LIST now lives in utils/organisms (single source); re-exported here so
 // existing importers (and the enrichment tests) keep resolving it from this module.
@@ -348,19 +349,10 @@ export async function runEnrichmentPipeline(
     // Use existing gene name column: one pass over its category indices rather
     // than a native get() per row (a 45-comparison Candidates file is 440K rows).
     geneForRow = new Map();
-    const geneNameCol = cols.geneName;
-    if (geneNameCol.type === DG.COLUMN_TYPE.STRING) {
-      const cats = geneNameCol.categories;
-      const raw = geneNameCol.getRawData() as Int32Array;
-      for (let i = 0; i < df.rowCount; i++) {
-        const val = cats[raw[i]];
-        if (val) geneForRow.set(i, val);
-      }
-    } else {
-      for (let i = 0; i < df.rowCount; i++) {
-        const val = geneNameCol.get(i) as string | null;
-        if (val) geneForRow.set(i, val);
-      }
+    const genes = categoryReader(cols.geneName);
+    for (let i = 0; i < df.rowCount; i++) {
+      const val = genes.cats[genes.idx[i]];
+      if (val) geneForRow.set(i, val);
     }
     mapped = geneForRow.size;
     total = df.rowCount;
@@ -368,9 +360,10 @@ export async function runEnrichmentPipeline(
   } else {
     // Extract clean accessions and map via g:Convert
     const accToRows = new Map<string, number[]>();
+    const ids = categoryReader(cols.proteinId!);
+    const catAcc = ids.cats.map((c) => parseAccession(c));
     for (let i = 0; i < df.rowCount; i++) {
-      const raw = cols.proteinId!.get(i) as string;
-      const acc = parseAccession(raw);
+      const acc = catAcc[ids.idx[i]];
       if (acc) {
         if (!accToRows.has(acc))
           accToRows.set(acc, []);

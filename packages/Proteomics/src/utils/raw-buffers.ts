@@ -34,3 +34,40 @@ export function setFloatValues(col: DG.Column, values: Float32Array | Float64Arr
   col.setRawData(buf, false);
   col.fireValuesChanged();
 }
+
+/** A column's distinct values as strings, and each row's index into them; '' for
+ * null. STRING columns hand over their dictionary and raw index buffer; numeric
+ * columns are stringified once per distinct value. Lets a caller run an
+ * expensive per-value test once per distinct value instead of once per row. */
+export function categoryReader(col: DG.Column): {cats: string[]; idx: Int32Array} {
+  if (col.type === DG.COLUMN_TYPE.STRING)
+    return {cats: col.categories, idx: col.getRawData() as Int32Array};
+  const numeric = col.type === DG.COLUMN_TYPE.FLOAT || col.type === DG.COLUMN_TYPE.INT;
+  const raw = numeric ? floatRaw(col) : null;
+  const cats: string[] = [];
+  const seen = new Map<string, number>();
+  const idx = new Int32Array(col.length);
+  for (let i = 0; i < col.length; i++) {
+    const s = raw ? (raw[i] === DG.FLOAT_NULL ? '' : String(raw[i])) :
+      (col.isNone(i) ? '' : String(col.get(i)));
+    let c = seen.get(s);
+    if (c === undefined) {c = cats.length; cats.push(s); seen.set(s, c);}
+    idx[i] = c;
+  }
+  return {cats, idx};
+}
+
+/** A column's values as numbers, NaN for null or anything that does not parse
+ * as a number. STRING columns parse each distinct value once. */
+export function numberValues(col: DG.Column): Float64Array {
+  const out = new Float64Array(col.length);
+  if (col.type === DG.COLUMN_TYPE.FLOAT || col.type === DG.COLUMN_TYPE.INT) {
+    const raw = floatRaw(col);
+    for (let i = 0; i < out.length; i++) out[i] = raw[i] === DG.FLOAT_NULL ? NaN : raw[i];
+    return out;
+  }
+  const {cats, idx} = categoryReader(col);
+  const parsed = cats.map((c) => c.trim() === '' ? NaN : Number(c));
+  for (let i = 0; i < out.length; i++) out[i] = parsed[idx[i]];
+  return out;
+}

@@ -7,6 +7,7 @@ import {findProteomicsColumns, significanceLabel} from '../utils/column-detectio
 import {showU2Dialog} from '../utils/u2-dialog';
 import {DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD} from '../utils/proteomics-types';
 import {splitGenesByDirection, countSignificantProteins} from './enrichment';
+import {categoryReader} from '../utils/raw-buffers';
 
 /**
  * Exports the exact inputs an enrichment run would use — the up-regulated gene
@@ -38,9 +39,10 @@ export function buildEnrichmentInputsCsv(
     throw new Error('No gene-name or protein-ID column found to export.');
 
   const geneForRow = new Map<number, string>();
+  const ids = categoryReader(idCol);
   for (let i = 0; i < df.rowCount; i++) {
-    const v = idCol.get(i) as string | null;
-    if (v) geneForRow.set(i, String(v));
+    const v = ids.cats[ids.idx[i]];
+    if (v) geneForRow.set(i, v);
   }
 
   const fcRaw = cols.log2fc.getRawData() as Float32Array | Float64Array;
