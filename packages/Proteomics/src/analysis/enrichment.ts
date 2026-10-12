@@ -2,7 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {parseAccession} from '../panels/uniprot-panel';
-import {ChoiceInput, NumberInput, BoolInput, Form} from '@datagrok-libraries/u2';
+import {ChoiceInput, NumberInput, BoolInput, Form, computed} from '@datagrok-libraries/u2';
 import {findProteomicsColumns, significanceLabel} from '../utils/column-detection';
 import {showU2Dialog} from '../utils/u2-dialog';
 import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD} from '../utils/proteomics-types';
@@ -607,12 +607,11 @@ export function showEnrichmentDialog(df: DG.DataFrame): void {
       'proteins are significant with these thresholds';
   });
 
+  const problem = computed(() => sourceInputs.some(([, input]) => input.value.value) ?
+    null : 'Select at least one enrichment source');
+
   showU2Dialog('Enrichment Analysis', 'enrichmentAnalysis', form, async () => {
     const selectedSources = sourceInputs.filter(([, input]) => input.value.peek()).map(([src]) => src);
-    if (selectedSources.length === 0) {
-      grok.shell.warning('Please select at least one enrichment source');
-      return false;
-    }
 
     const pi = DG.TaskBarProgressIndicator.create('Running enrichment analysis...');
     try {
@@ -646,5 +645,5 @@ export function showEnrichmentDialog(df: DG.DataFrame): void {
     } finally {
       pi.close();
     }
-  }, lead);
+  }, {lead, problem});
 }

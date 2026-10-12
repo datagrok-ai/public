@@ -97,6 +97,9 @@
 - **Spectronaut Report imports keep gene names.** `PG.Genes` is carried through both import
   paths (and the duckdb aggregation script), so volcano labels, Display Name and the heatmap
   show gene symbols instead of bare UniProt accessions.
+- **Dialogs say what blocks OK.** OK stays disabled, with the reason above the buttons, until a
+  dialog can finish, instead of a warning after the click. Enrichment's "pick a source" check
+  never held before (its OK handler is async), and every dialog now frees its inputs on close.
 - **Licensing:** the in-browser limma and DEqMS statistics are translations of GPL/LGPL R code
   and are licensed GPL-3.0 (`CREDITS.md`, `LICENSES/GPL-3.0.txt`), so the published plugin is
   effectively GPL-3.0, as Metabolic Graph already is.

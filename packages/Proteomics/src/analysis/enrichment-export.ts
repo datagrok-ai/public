@@ -95,5 +95,5 @@ export function showEnrichmentInputExportDialog(df: DG.DataFrame): void {
     DG.Utils.download(`${base}.csv`, csv, 'text/csv');
     grok.shell.info(
       `Exported ${counts.up} up, ${counts.down} down, ${counts.background} background genes.`);
-  }, [countDiv]);
+  }, {lead: [countDiv]});
 }

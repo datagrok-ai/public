@@ -369,5 +369,5 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
 
     if (onComplete)
       onComplete();
-  }, [infoText]);
+  }, {lead: [infoText]});
 }

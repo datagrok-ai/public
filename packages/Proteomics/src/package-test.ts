@@ -29,6 +29,7 @@ import './tests/spc';
 import './tests/audit-regressions';
 import './tests/fdr';
 import './tests/spectronaut-ttest';
+import './tests/u2-dialog';
 import './tests/all-comparisons';
 import './tests/de-performance';
 

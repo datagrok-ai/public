@@ -164,13 +164,12 @@ export function showAllComparisonsDialog(df: DG.DataFrame, onComplete: (result: 
       'Normalization and imputation are not applied.';
   });
 
+  const problem = computed(() => pairs.value.length * df.rowCount > MAX_COMPARISON_ROWS ?
+    `${pairs.value.length} comparisons × ${df.rowCount} proteins is more than ` +
+      `${MAX_COMPARISON_ROWS.toLocaleString()} rows; pick a reference condition` : null);
+
   showU2Dialog('Compare All Conditions', 'compareAllConditions', form, () => {
     const chosen = pairs.peek();
-    if (chosen.length * df.rowCount > MAX_COMPARISON_ROWS) {
-      grok.shell.warning(`${chosen.length} comparisons × ${df.rowCount} proteins is more than ` +
-        `${MAX_COMPARISON_ROWS.toLocaleString()} rows; pick a reference condition`);
-      return false;
-    }
     const pi = DG.TaskBarProgressIndicator.create(`Computing ${chosen.length} comparisons...`);
     computeAllComparisons(df, chosen, samples, (done) => pi.update(100 * done / chosen.length,
       `${done} of ${chosen.length} comparisons`))
@@ -178,5 +177,5 @@ export function showAllComparisonsDialog(df: DG.DataFrame, onComplete: (result: 
       .catch((e) => grok.shell.error(`Compare All Conditions failed: ${e?.message ?? e}`))
       .finally(() => pi.close());
     return true;
-  }, [summary]);
+  }, {lead: [summary], problem});
 }

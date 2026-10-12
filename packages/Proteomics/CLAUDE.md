@@ -261,10 +261,14 @@ cutoffs silently reset on their next filter click.
 The analysis and options dialogs are built on `@datagrok-libraries/u2`: a `Form` of u2 inputs
 (`ChoiceInput`, `NumberInput`, `BoolInput`, `DateTimeInput`, and `columnInput` / `columnsInput`
 from `u2/src/dg`), values read with `input.value.peek()`, opened through `showU2Dialog` in
-`src/utils/u2-dialog.ts`. Build new dialogs the same way. The helper imports the u2 stylesheets
-and disposes the form and dialog on close — a u2 dialog's `close()` does not dispose what it
-hosts. An `onOK` returning `false` keeps the dialog open; an async `onOK` cannot (its Promise is
-never `false`), so validate synchronously first and fire the async work after. Every dialog in the
+`src/utils/u2-dialog.ts`. Build new dialogs the same way. The helper imports the u2 stylesheets,
+hands the form AND every input in it to the dialog, and disposes the dialog on close — a u2
+dialog's `close()` disposes nothing, and an input created outside a scope belongs to no one, so
+an input that never joins the form leaks (u2 issues #4271). Validation goes in the `problem`
+option, a `computed` that answers why OK cannot run (or `null`): it disables OK and shows the
+reason above the buttons. Return `false` from `onOK` only for a check that can run just at OK
+time, and only from a synchronous `onOK` — an async one's Promise is never `false` (#4272), so
+fire the async work after. Every dialog in the
 package is on u2; inputs laid out in a custom grid join the form with `form.add(input, host)`
 (see the SPC baseline dialog). u2 needs `externals: {'datagrok-api/u2core': 'DG.U2'}` in
 `rspack.config.js` (present) and platform 1.27.10+. The library changes often; check its

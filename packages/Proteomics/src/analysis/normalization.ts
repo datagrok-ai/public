@@ -268,5 +268,5 @@ export function showNormalizationDialog(df: DG.DataFrame): void {
     else if (method === 'VSN')
       await vsnNormalize(df, selected);
     grok.shell.info(`Normalized ${selected.length} columns (${method})`);
-  }, [warningDiv]);
+  }, {lead: [warningDiv]});
 }

@@ -15,7 +15,7 @@ import {
   autoSuggestGeneNameColumn,
 } from './shared-utils';
 import {resolveGeneLabels} from '../utils/gene-label-resolver';
-import {BoolInput, Form} from '@datagrok-libraries/u2';
+import {BoolInput, Form, computed} from '@datagrok-libraries/u2';
 import {columnInput, columnsInput} from '@datagrok-libraries/u2/src/dg';
 import {showU2Dialog} from '../utils/u2-dialog';
 import '../../css/proteomics.css';
@@ -136,25 +136,19 @@ function showMappingDialog(df: DG.DataFrame, fileName: string): void {
     updatePreview(proteinIdInput.value.value, geneNameInput.value.value, [...intensityNames]);
   });
 
-  // Validation answers synchronously so a refused pick keeps the dialog open (an async
-  // handler's Promise is never `false`); the import itself runs after.
-  showU2Dialog('Import Generic Matrix', 'importGenericMatrix', form, () => {
-    const proteinName = proteinIdInput.value.peek();
-    const proteinCol = proteinName ? df.col(proteinName) : null;
-    if (!proteinCol) {
-      grok.shell.warning('Please select a Protein ID column');
-      return false;
-    }
-
-    const intensityNames = [...intensityColsInput.value.peek()];
-    if (intensityNames.length === 0) {
-      grok.shell.warning('Please select at least one intensity column');
-      return false;
-    }
-
-    importMapped(proteinCol, intensityNames).catch((e) => grok.shell.error(`Import failed: ${e?.message ?? e}`));
-    return true;
+  const problem = computed(() => {
+    const proteinName = proteinIdInput.value.value;
+    if (!proteinName || !df.col(proteinName))
+      return 'Select a Protein ID column';
+    return intensityColsInput.value.value.length === 0 ? 'Select at least one intensity column' : null;
   });
+
+  // The import runs after the dialog closes.
+  showU2Dialog('Import Generic Matrix', 'importGenericMatrix', form, () => {
+    const proteinCol = df.col(proteinIdInput.value.peek()!)!;
+    importMapped(proteinCol, [...intensityColsInput.value.peek()])
+      .catch((e) => grok.shell.error(`Import failed: ${e?.message ?? e}`));
+  }, {problem});
 
   async function importMapped(proteinCol: DG.Column, intensityNames: string[]): Promise<void> {
     // Assign semantic types

@@ -10,7 +10,7 @@ import {
   defaultReviewerGroup, getProjectVocabulary, reviewNamePrefix, verifyPublishedDashboard,
 } from './publish-settings';
 import {loadReviewerGroups, reviewerGroupName} from './reviewer-groups';
-import {BoolInput, ChoiceInput, Form, TextArea} from '@datagrok-libraries/u2';
+import {BoolInput, ChoiceInput, Form, TextArea, computed} from '@datagrok-libraries/u2';
 import {showU2Dialog} from '../utils/u2-dialog';
 
 /**
@@ -155,22 +155,21 @@ export async function showShareForReviewDialog(df: DG.DataFrame): Promise<void> 
     void updateBannerAndSummary();
   });
 
-  // Validation runs before the dialog closes; the publish itself runs after.
+  const groupFor = (teamName: string | null): DG.Group | undefined =>
+    teamName ? groupByName.get(teamName) : undefined;
+  const problem = computed(() => !(projectInput.value.value ?? '').trim() ? 'Project is required.' :
+    !groupFor(groupInput.value.value) ? 'Pick a team to share with.' : null);
+
+  // The publish runs after the dialog closes.
   showU2Dialog('Share Analysis for Review', 'shareForReview', form, () => {
-    const project = (projectInput.value.peek() ?? '').trim();
-    if (!project) {grok.shell.warning('Project is required.'); return false;}
-    const teamName = groupInput.value.peek();
-    const group = teamName ? groupByName.get(teamName) : null;
-    if (!group) {grok.shell.warning('Pick a team to share with.'); return false;}
     void share(df, {
-      project,
-      reviewerGroup: group,
+      project: (projectInput.value.peek() ?? '').trim(),
+      reviewerGroup: groupFor(groupInput.value.peek())!,
       note: noteInput.value.peek() ?? '',
       priorVersion,
       verify: verifyInput.value.peek() ?? true,
     });
-    return true;
-  });
+  }, {problem});
 }
 
 async function share(df: DG.DataFrame, opts: PublishOptions): Promise<void> {

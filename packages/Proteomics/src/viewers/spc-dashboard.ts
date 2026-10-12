@@ -17,7 +17,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {debounceTime} from 'rxjs/operators';
-import {BoolInput, ChoiceInput, Form} from '@datagrok-libraries/u2';
+import {BoolInput, ChoiceInput, Form, computed} from '@datagrok-libraries/u2';
 import {showU2Dialog} from '../utils/u2-dialog';
 
 import {
@@ -601,11 +601,11 @@ export function showDefineBaselineDialog(
   form.addElement(ui.divV(gridRows));
   form.addElement(disclosureEl);
 
+  const problem = computed(() => runCheckboxes.filter((c) => c.input.value.value).length < 3 ?
+    'Pick at least 3 runs to compute a baseline.' : null);
+
   showU2Dialog(title, 'spcBaseline', form, () => {
-    const tooFew = () => grok.shell.warning('At least 3 runs must remain after outlier removal — ' +
-      'too few to compute a baseline.');
     const checked = runCheckboxes.filter((c) => c.input.value.peek()).map((c) => c.run);
-    if (checked.length < 3) {tooFew(); return false;}
     const exclusionUnion = new Set<string>();
     const traceUnion: Array<{iter: number; dropped: string[]}> = [];
     if (iterateToggle.value.peek()) {
@@ -617,7 +617,11 @@ export function showDefineBaselineDialog(
       }
     }
     const retained = checked.filter((r) => !exclusionUnion.has(r.run_id));
-    if (retained.length < 3) {tooFew(); return false;}
+    // Known only once outlier removal has run, so it is checked here rather than in `problem`.
+    if (retained.length < 3) {
+      grok.shell.warning('At least 3 runs must remain after outlier removal — too few to compute a baseline.');
+      return false;
+    }
     const baseline: LockedBaseline = {
       instrument_id: instrumentId,
       locked_at: new Date().toISOString(),
@@ -636,7 +640,7 @@ export function showDefineBaselineDialog(
           `${exclusionUnion.size} excluded.`);
     })();
     return true;
-  });
+  }, {problem});
 }
 
 // =====================================================================================

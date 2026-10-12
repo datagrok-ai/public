@@ -1,6 +1,6 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
-import {TextInput, ChoiceInput, DateTimeInput, Form} from '@datagrok-libraries/u2';
+import {TextInput, ChoiceInput, DateTimeInput, Form, computed} from '@datagrok-libraries/u2';
 import {columnsInput} from '@datagrok-libraries/u2/src/dg';
 
 import {SEMTYPE} from '../utils/proteomics-types';
@@ -153,15 +153,12 @@ export function showAnnotationDialog(df: DG.DataFrame): void {
     .add(group2Name).add(group2Cols)
     .add(organismInput).add(instrumentInput).add(datetimeInput);
 
+  const problem = computed(() => group1Cols.value.value.length === 0 || group2Cols.value.value.length === 0 ?
+    'Select at least one column per group' : null);
+
   showU2Dialog('Annotate Experiment', 'annotateExperiment', form, () => {
     const g1 = group1Cols.value.peek();
     const g2 = group2Cols.value.peek();
-
-    if (g1.length === 0 || g2.length === 0) {
-      grok.shell.warning('Select at least one column per group');
-      return false;
-    }
-
     const instrumentValue = instrumentInput.value.peek().trim();
     const isoDatetime = datetimeInput.value.peek()?.toISOString() ?? '';
     applyAnnotation(df, {
@@ -174,7 +171,7 @@ export function showAnnotationDialog(df: DG.DataFrame): void {
     });
     grok.shell.info(`Groups assigned: ${g1.length} + ${g2.length} samples`);
     return true;
-  });
+  }, {problem});
 }
 
 /** Programmatic Annotate Experiment OK-path. Used by Plan 16-01's
