@@ -85,6 +85,9 @@
   Plot computed every numeric column of the frame on creation (8 s frozen on 46 samples); the
   sample correlation is now computed directly (~50 ms) and shown as a heatmap scaled from the
   lowest r to 1, so replicate and condition structure is visible. QC opens in ~2 s instead of 13 s.
+- **Spectronaut Report imports keep gene names.** `PG.Genes` is carried through both import
+  paths (and the duckdb aggregation script), so volcano labels, Display Name and the heatmap
+  show gene symbols instead of bare UniProt accessions.
 - SPC dashboard: rebuilding a baseline replaces the chart panels instead of stacking them;
   drill-down opens each run's project at most once and no longer fires while arrow-keying.
 - Menu: items that open no dialog no longer end in "…".

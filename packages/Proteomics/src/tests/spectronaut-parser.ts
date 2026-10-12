@@ -655,6 +655,26 @@ category('Spectronaut', () => {
       expect(streamedKeys.has(k), true);
   });
 
+  test('PG.Genes carries through both paths and labels proteins', async () => {
+    const header = ['R.Condition', 'R.Replicate', 'R.FileName', 'PG.ProteinGroups', 'PG.Genes',
+      'PG.Quantity', 'EG.Qvalue', 'FG.Charge'].join('\t');
+    const rows: string[] = [];
+    const proteins = [['P12345', 'MYH7'], ['Q67890;Q67891', 'TNNT2;TNNT3']];
+    for (const [cond, rep] of [['CondA', 1], ['CondA', 2], ['CondB', 1], ['CondB', 2]]) {
+      for (const [pg, gene] of proteins)
+        rows.push([cond, rep, `${cond}_${rep}.raw`, pg, gene, 5000, 0.001, 2].join('\t'));
+    }
+    const tsv = header + '\n' + rows.join('\n');
+    for (const df of [await parseSpectronautText(tsv), await streamTsv(tsv)]) {
+      const genes = df.col('PG.Genes')!;
+      expect(genes.semType, SEMTYPE.GENE_SYMBOL);
+      const row = (pg: string) => df.col('PG.ProteinGroups')!.toList().indexOf(pg);
+      expect(genes.get(row('P12345')), 'MYH7');
+      expect(df.col('Primary Gene Name')!.get(row('Q67890;Q67891')), 'TNNT2');
+      expect(df.col('Display Name')!.get(row('P12345')), 'MYH7');
+    }
+  });
+
   test('duckdb fallback tooling is committed', async () => {
     // Lightweight R5 regression: the committed duckdb fallback was not deleted
     // or renamed. aggregateSql / aggregateSh are the verbatim committed
