@@ -26,12 +26,15 @@ export function floatRaws(cols: DG.Column[]): (Float32Array | Float64Array)[] {
 /** Replaces a FLOAT column's values with `values` (`DG.FLOAT_NULL` for missing) and fires one
  * change event. Hands the buffer to the column without copying, so the caller must not write
  * to `values` afterwards. Several times faster than `col.init` on 500K rows, which calls back
- * into JS per value. */
+ * into JS per value. Both calls are needed: `setRawData(buf, false)` leaves a previously read
+ * `col.min`/`col.max` cached (the volcano sized its Y axis from that stale max and, with
+ * "filter by zoom" on, hid every significant protein), and `setRawData(buf, true)` drops the
+ * cache but does not fire `onValuesChanged`. */
 export function setFloatValues(col: DG.Column, values: Float32Array | Float64Array): void {
   const raw = col.getRawData();
   const buf = raw.constructor === values.constructor ? values :
     raw instanceof Float64Array ? Float64Array.from(values) : Float32Array.from(values);
-  col.setRawData(buf, false);
+  col.setRawData(buf, true);
   col.fireValuesChanged();
 }
 

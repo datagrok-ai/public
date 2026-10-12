@@ -74,6 +74,13 @@
 - **R steps no longer hang** when the server's R environment cannot be built: VSN, limma and
   DEqMS each give up after 2 minutes and take their existing fallback (quantile normalization,
   or limma then the client-side t-test), as they already did on an R error.
+- **Raw reports are no longer mistaken for log2.** The scale check sampled the same few rows of
+  every column; on a 46-sample report those were 5 low-abundance proteins, so the log2
+  transform was skipped and fold changes ran to ±100,000. It now reads every value.
+- **The volcano no longer hides significant proteins after DE.** A stale column maximum sized
+  its Y axis to ~0, and "filter by zoom" then filtered out everything above −log10 q ≈ 1.
+- **MA plot direction matches the volcano.** M is now group1 − group2, the default DE contrast;
+  it was the reverse, so the direction colors sat on the wrong side of M = 0.
 - SPC dashboard: rebuilding a baseline replaces the chart panels instead of stacking them;
   drill-down opens each run's project at most once and no longer fires while arrow-keying.
 - Menu: items that open no dialog no longer end in "…".

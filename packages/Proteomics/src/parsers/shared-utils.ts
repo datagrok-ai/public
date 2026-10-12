@@ -1,5 +1,6 @@
 import * as DG from 'datagrok-api/dg';
 import {SEMTYPE} from '../utils/proteomics-types';
+import {floatRaw} from '../utils/raw-buffers';
 
 /** Creates log2-transformed copies of the specified columns.
  * Original columns get SEMTYPE.INTENSITY. New log2 columns get SEMTYPE.INTENSITY
@@ -103,32 +104,27 @@ export function detectLog2Status(
   let inLog2Range = 0;
   let inRawRange = 0;
   let total = 0;
-  const maxSamples = 200;
 
   const numericCols = colNames
     .map((n) => df.col(n))
     .filter((c): c is DG.Column => c !== null &&
-      (c.type === DG.COLUMN_TYPE.FLOAT || c.type === DG.COLUMN_TYPE.INT || c.type === DG.COLUMN_TYPE.BIG_INT));
+      (c.type === DG.COLUMN_TYPE.FLOAT || c.type === DG.COLUMN_TYPE.INT));
 
-  // Spread the sample budget across the FULL height of every column with a
-  // stride, rather than taking the first 200 contiguous rows. A contiguous scan
-  // biases toward whatever sits at the top of the frame — for a low-dynamic-range
-  // raw dataset (e.g. iBAQ with a long low-abundance head) that head is dominated
-  // by small values that look log2-scaled, so the high (>=1000) values that prove
-  // the data is raw never got sampled and the transform was wrongly skipped.
-  const totalCells = numericCols.length * df.rowCount;
-  const stride = totalCells > maxSamples ? Math.max(1, Math.floor(totalCells / maxSamples)) : 1;
-
+  // Scan every value rather than sampling. Any sample is a handful of proteins
+  // (a row stride lands on the same rows in every column), and on a
+  // low-dynamic-range raw report a handful of mid/low-abundance proteins reads
+  // as log2 — a 46-sample report sampled 5 proteins and skipped the
+  // transform. A raw-buffer pass over 500K x 70 values costs tens of ms.
   // Only count values that fall in either bucket — ambiguous "middle" values
   // (e.g. 31..999) carry no signal about scale, and counting them in `total`
   // makes the ratios below unreliable on heterogeneous datasets.
   for (const col of numericCols) {
-    for (let i = 0; i < df.rowCount && total < maxSamples; i += stride) {
-      if (col.isNone(i)) continue;
-      const val = Number(col.get(i));
+    const raw = floatRaw(col);
+    for (let i = 0; i < raw.length; i++) {
+      const val = raw[i];
+      if (val === DG.FLOAT_NULL || Number.isNaN(val)) continue;
       if (val >= 0 && val <= 30) {inLog2Range++; total++;} else if (val >= 1000) {inRawRange++; total++;}
     }
-    if (total >= maxSamples) break;
   }
 
   if (total === 0)

@@ -34,7 +34,9 @@ function ensureFreshFloat(df: DG.DataFrame, name: string): DG.Column {
   return df.columns.addNewFloat(name);
 }
 
-/** Computes MA values (M = log2 ratio, A = average intensity) and adds M, A columns to df. */
+/** Computes MA values (M = log2 ratio, A = average intensity) and adds M, A columns to df.
+ * M is group1 − group2, the DE dialog's default contrast, so the MA plot's direction colors
+ * (from log2FC) land on the matching side of M = 0. */
 export function computeMA(df: DG.DataFrame, groups: GroupAssignment): void {
   const g1Cols = floatRaws(groups.group1.columns.map((n) => df.col(n)).filter((c): c is DG.Column => c != null));
   const g2Cols = floatRaws(groups.group2.columns.map((n) => df.col(n)).filter((c): c is DG.Column => c != null));
@@ -49,7 +51,7 @@ export function computeMA(df: DG.DataFrame, groups: GroupAssignment): void {
       mArr[i] = DG.FLOAT_NULL;
       aArr[i] = DG.FLOAT_NULL;
     } else {
-      mArr[i] = g2Mean - g1Mean;
+      mArr[i] = g1Mean - g2Mean;
       aArr[i] = (g1Mean + g2Mean) / 2;
     }
   }

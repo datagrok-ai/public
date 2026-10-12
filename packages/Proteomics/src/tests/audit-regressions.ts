@@ -8,7 +8,7 @@ import {clusterRowOrder, createExpressionHeatmap} from '../viewers/heatmap';
 import {computePCA} from '../analysis/pca';
 import {setGroups} from '../analysis/experiment-setup';
 import {findRowForAccession} from '../panels/uniprot-panel';
-import {floatRaw, categoryReader, numberValues} from '../utils/raw-buffers';
+import {floatRaw, setFloatValues, categoryReader, numberValues} from '../utils/raw-buffers';
 
 /** Regression tests for the 2026-09 audit findings. Each test names the defect
  * it pins so a future failure reads as a specific regression. */
@@ -199,6 +199,17 @@ category('Audit regressions', () => {
     expect(raw[0], 1);
     expect(raw[1], DG.FLOAT_NULL);
     expect(raw[2], 3);
+  });
+
+  test('setFloatValues refreshes a min/max already read', async () => {
+    // A cached max of the empty column sized the volcano's Y axis to 1e-6 and,
+    // with "filter by zoom", filtered out every significant protein.
+    const df = DG.DataFrame.create(100);
+    const col = df.columns.addNewFloat('y');
+    expect(col.max < 1, true);
+    setFloatValues(col, Float32Array.from({length: 100}, (_, i) => i));
+    expect(col.max, 99);
+    expect(col.min, 0);
   });
 
   test('numberValues: NaN for null, INT null and non-numeric text; numbers parse', async () => {

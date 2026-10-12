@@ -50,8 +50,8 @@ category('QC Dashboard', () => {
     const aCol = df.col('A')!;
 
     // Row 0: g1Mean = (10+12)/2 = 11, g2Mean = (8+6)/2 = 7
-    // M = g2 - g1 = 7 - 11 = -4, A = (11+7)/2 = 9
-    expect(Math.abs(mCol.get(0) - (-4)) < 0.01, true);
+    // M = g1 - g2 = 11 - 7 = 4, A = (11+7)/2 = 9
+    expect(Math.abs(mCol.get(0) - 4) < 0.01, true);
     expect(Math.abs(aCol.get(0) - 9) < 0.01, true);
 
     // Row 2: all null in group2 -> M and A should be null

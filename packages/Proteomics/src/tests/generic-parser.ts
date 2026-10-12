@@ -89,6 +89,17 @@ category('Generic Parser', () => {
     expect(result.isLog2, true);
   });
 
+  test('Generic: detects raw intensities whose strided rows look log2', async () => {
+    // Shape of a 46-sample report: a stride over 46 x 9798 cells lands on
+    // rows 0, 2253, 4506, ... in every column. Make exactly those rows small.
+    const nRows = 9798;
+    const cols = Array.from({length: 46}, (_, c) => DG.Column.fromFloat32Array(`s${c}`,
+      Float32Array.from({length: nRows}, (_, i) => i % 2253 === 0 ? 10 : i % 5 === 0 ? 5000 : 200)));
+    const df = DG.DataFrame.fromColumns(cols);
+    const result = detectLog2Status(df, cols.map((c) => c.name));
+    expect(result.isLog2, false);
+  });
+
   test('Generic: log2TransformColumns produces correct values', async () => {
     const df = DG.DataFrame.fromColumns([
       DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'Intensity A', [1024, 0, 2048]),
