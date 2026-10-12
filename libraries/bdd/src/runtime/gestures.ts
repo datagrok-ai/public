@@ -446,6 +446,11 @@ async function selectNative(page: Page, select: Locator, option: string): Promis
   await page.keyboard.type(option);
   await page.waitForTimeout(300);
   await guide.hop(page, select);
+  // When the list did not open, the Enter lands on the closed select and bubbles to the dialog
+  // around it, which takes it as OK; in a real browser an open list keeps its Enter to itself.
+  await select.evaluate((e) => e.addEventListener('keydown', (ev) => {
+    if ((ev as KeyboardEvent).key === 'Enter') ev.stopPropagation();
+  }, {once: true}));
   await page.keyboard.press('Enter');
   const taken = await select.evaluate((e) => (e as HTMLSelectElement).selectedOptions[0]?.label ?? '');
   if (taken !== option)
