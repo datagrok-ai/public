@@ -165,6 +165,40 @@ export function computeCV(
   ensureFreshFloat(df, meanColName).init((i) => meanArr[i]);
 }
 
+/** Sample-by-sample Pearson correlation of the intensity columns, over the proteins
+ * present in both samples. Returns a square frame: a `Sample` column, then one column
+ * of r values per sample, both named without the `log2(...)` wrapper. Computed here
+ * because the platform Correlation Plot evaluates every numeric column of its frame
+ * on creation — about 8 s of frozen tab on a 46-sample report, however few columns
+ * it is asked to show. */
+export function computeSampleCorrelation(df: DG.DataFrame, intensityCols: string[]): DG.DataFrame {
+  const raws = floatRaws(intensityCols.map((n) => df.col(n)).filter((c): c is DG.Column => c != null));
+  const m = raws.length;
+  const r = new Float32Array(m * m);
+  for (let a = 0; a < m; a++) {
+    r[a * m + a] = 1;
+    for (let b = a + 1; b < m; b++) {
+      const x = raws[a];
+      const y = raws[b];
+      let n = 0; let sx = 0; let sy = 0; let sxx = 0; let syy = 0; let sxy = 0;
+      for (let i = 0; i < x.length; i++) {
+        const xi = x[i];
+        const yi = y[i];
+        if (xi === DG.FLOAT_NULL || yi === DG.FLOAT_NULL || Number.isNaN(xi) || Number.isNaN(yi)) continue;
+        n++; sx += xi; sy += yi; sxx += xi * xi; syy += yi * yi; sxy += xi * yi;
+      }
+      const cov = sxy - sx * sy / n;
+      const denom = Math.sqrt((sxx - sx * sx / n) * (syy - sy * sy / n));
+      r[a * m + b] = r[b * m + a] = n > 2 && denom > 0 ? cov / denom : DG.FLOAT_NULL;
+    }
+  }
+  const names = intensityCols.map((n) => n.replace(/^log2\((.*)\)$/, '$1'));
+  return DG.DataFrame.fromColumns([
+    DG.Column.fromStrings('Sample', names),
+    ...names.map((name, b) => DG.Column.fromFloat32Array(name, Float32Array.from({length: m}, (_, a) => r[a * m + b]))),
+  ]);
+}
+
 /** Creates a binary missingness matrix DataFrame (1 = present, 0 = missing).
  *  Includes protein ID column if available. */
 export function createMissingnessMatrix(df: DG.DataFrame, intensityCols: string[]): DG.DataFrame {

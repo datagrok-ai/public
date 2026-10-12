@@ -81,6 +81,10 @@
   its Y axis to ~0, and "filter by zoom" then filtered out everything above −log10 q ≈ 1.
 - **MA plot direction matches the volcano.** M is now group1 − group2, the default DE contrast;
   it was the reverse, so the direction colors sat on the wrong side of M = 0.
+- **QC dashboard no longer freezes the tab on many-sample reports.** The platform Correlation
+  Plot computed every numeric column of the frame on creation (8 s frozen on 46 samples); the
+  sample correlation is now computed directly (~50 ms) and shown as a heatmap scaled from the
+  lowest r to 1, so replicate and condition structure is visible. QC opens in ~2 s instead of 13 s.
 - SPC dashboard: rebuilding a baseline replaces the chart panels instead of stacking them;
   drill-down opens each run's project at most once and no longer fires while arrow-keying.
 - Menu: items that open no dialog no longer end in "…".

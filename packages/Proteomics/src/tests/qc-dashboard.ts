@@ -2,6 +2,7 @@ import * as DG from 'datagrok-api/dg';
 import {category, test, expect} from '@datagrok-libraries/test/src/test';
 import {
   computeMA,
+  computeSampleCorrelation,
   computeCV,
   computeLoessTrend,
   createMissingnessMatrix,
@@ -57,6 +58,22 @@ category('QC Dashboard', () => {
     // Row 2: all null in group2 -> M and A should be null
     expect(mCol.isNone(2), true);
     expect(aCol.isNone(2), true);
+  });
+
+  test('sample correlation matrix', async () => {
+    const mk = (name: string, v: number[]) => DG.Column.fromFloat32Array(name, Float32Array.from(v));
+    const df = DG.DataFrame.fromColumns([
+      mk('log2(a)', [1, 2, 3, 4, DG.FLOAT_NULL]),
+      mk('log2(b)', [2, 4, 6, 8, 10]),
+      mk('log2(c)', [4, 3, 2, 1, 0]),
+    ]);
+    const r = computeSampleCorrelation(df, ['log2(a)', 'log2(b)', 'log2(c)']);
+    expect(r.rowCount, 3);
+    expect(r.col('Sample')!.get(1), 'b');
+    expect(Math.abs(r.col('a')!.get(0) - 1) < 1e-6, true);
+    expect(Math.abs(r.col('b')!.get(0) - 1) < 1e-6, true); // a's null row skipped
+    expect(Math.abs(r.col('c')!.get(0) + 1) < 1e-6, true);
+    expect(r.col('c')!.get(1), r.col('b')!.get(2));
   });
 
   test('CV computation', async () => {

@@ -110,8 +110,8 @@ are disabled on the pre-computed Spectronaut Candidates table).
 - **Heatmap** — clustered expression heatmap of the top differential proteins.
 - **PCA** — sample-level principal-component scatter (opens in its own view).
 - **Group-Mean Correlation** — group1 vs. group2 mean per protein, with Pearson/Spearman.
-- **QC Dashboard** — MA plot, coefficient-of-variation, missingness matrix and an
-  intensity trend.
+- **QC Dashboard** — MA plot, coefficient-of-variation, sample-by-sample correlation
+  heatmap, missingness matrix and an intensity trend.
 - **SPC Dashboard** — longitudinal control charts over instrument metrics
   (median intensity, missingness, replicate correlation, protein count) with Nelson-rule
   flagging and a Pareto of tripped rules.

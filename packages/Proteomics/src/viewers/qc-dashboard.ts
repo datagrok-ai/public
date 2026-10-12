@@ -10,6 +10,7 @@ import {
   computeLoessTrend,
   computeCV,
   createMissingnessMatrix,
+  computeSampleCorrelation,
   unpivotIntensities,
   computeMissingBarData,
 } from './qc-computations';
@@ -110,12 +111,23 @@ export function openQcDashboard(df: DG.DataFrame): void {
       markerDefaultSize: 2,
     });
 
-    // 9. Sample correlation plot
-    const corrPlot = tv.addViewer(DG.VIEWER.CORR_PLOT, {
-      xColumnNames: intensityCols,
-      yColumnNames: intensityCols,
-      title: 'Sample Correlation',
-    });
+    // 9. Sample correlation heatmap. One color scale for the whole matrix, from the
+    // lowest r to 1: replicate correlations all sit near 1, so a -1..1 scale paints
+    // every cell the same color.
+    const corrDf = computeSampleCorrelation(df, intensityCols);
+    let minR = 1;
+    for (const col of corrDf.columns.numerical)
+      minR = Math.min(minR, col.stats.min);
+    for (const col of corrDf.columns.numerical) {
+      // Fits a heatmap-width cell; a longer format is cut down to "1".
+      col.meta.format = '#.00';
+      col.meta.colors.setLinear(null, {min: minR, max: 1});
+    }
+    const corrPlot = DG.Viewer.grid(corrDf);
+    corrPlot.props.isHeatmap = true;
+    corrPlot.props.isGrid = false;
+    const sampleGc = corrPlot.columns.byName('Sample');
+    if (sampleGc) sampleGc.width = 90;
 
     // 10. Missing values heatmap (separate DataFrame -- no addTable to avoid circular JSON)
     const missDf = createMissingnessMatrix(df, intensityCols);
