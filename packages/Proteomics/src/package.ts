@@ -7,6 +7,7 @@ import {debounceTime} from 'rxjs/operators';
 
 import {parseMaxQuantText} from './parsers/maxquant-parser';
 import {parseSpectronautText, parseSpectronautStream} from './parsers/spectronaut-parser';
+import {showAllComparisonsDialog} from './analysis/all-comparisons';
 import {parseSpectronautCandidatesText, COMPARISON_COLUMNS}
   from './parsers/spectronaut-candidates-parser';
 import {parseFragPipeText} from './parsers/fragpipe-parser';
@@ -297,9 +298,11 @@ export function dockComparisonFilterIfMultiContrast(
  * skip silently if the volcano's columns are somehow absent, exactly as the
  * DE-completion path tolerates.
  */
-export function openCandidatesAnalysisView(df: DG.DataFrame): DG.TableView {
+export function openCandidatesAnalysisView(
+  df: DG.DataFrame, message: string = `Imported ${df.rowCount} candidates from Spectronaut`,
+): DG.TableView {
   const tv = grok.shell.addTableView(df);
-  grok.shell.info(`Imported ${df.rowCount} candidates from Spectronaut`);
+  grok.shell.info(message);
   try {
     tv.addViewer(createVolcanoPlot(df));
   } catch (volcanoErr: any) {
@@ -360,6 +363,7 @@ export class PackageFunctions {
       normalize: () => PackageFunctions.normalizeProteomics(),
       impute: () => PackageFunctions.imputeMissingValues(),
       differentialExpression: () => PackageFunctions.differentialExpression(),
+      compareAllConditions: () => PackageFunctions.compareAllConditions(),
       significanceMetric: () => PackageFunctions.significanceMetric(),
       enrichmentAnalysis: () => PackageFunctions.enrichmentAnalysis(),
       exportEnrichmentInputs: () => PackageFunctions.exportEnrichmentInputs(),
@@ -530,6 +534,18 @@ export class PackageFunctions {
       // createVolcanoPlot from proteomics.groups per the G1 contract.
       const sp = createVolcanoPlot(df);
       tv.addViewer(sp);
+    });
+  }
+
+  @grok.decorators.func()
+  static async compareAllConditions(): Promise<void> {
+    const df = grok.shell.tv?.dataFrame;
+    if (!df) {grok.shell.warning('No table open'); return;}
+    if (!requireSampleLevelData(df, 'Compare All Conditions')) return;
+    showAllComparisonsDialog(df, (result) => {
+      autoDetectOrganism(result);
+      const comparisons = result.col('Comparison (group1/group2)')?.categories.length ?? 0;
+      openCandidatesAnalysisView(result, `Computed ${comparisons} comparisons with Spectronaut's t-test`);
     });
   }
 

@@ -31,6 +31,7 @@ function methodLabel(method: string): string {
   case 'deqms': return 'DEqMS — peptide-count-aware moderated t-test';
   case 't-test': return 'Welch t-test';
   case 'spectronaut': return 'Spectronaut Candidates (pre-computed DE)';
+  case 'spectronaut-ttest': return 'Spectronaut t-test — Welch t-test on linear intensities, Storey q-values';
   default: return method || '(unknown method)';
   }
 }

@@ -66,6 +66,18 @@ out.
   (`loess.ts`), staged for a move into `@datagrok-libraries/sci-comp`: no `datagrok-api`
   imports, `Float64Array` + NaN for missing. `runDifferentialExpression` is the only caller.
   Any change must keep `tools/stats-validation/validate.sh` (R reference) passing.
+  `welch-linear.ts` is Spectronaut's Candidates test (Welch t on LINEAR quantities, log2 ratio
+  of arithmetic means, q = min(1, pi0 × BH) with an uncapped pi0 = #{p > 0.5} / 0.5m). It reads
+  the original intensity columns, not the `log2(...)` copies, so it ignores normalization and
+  imputation by design. `spectronaut-compare.ts` checks it against a real Report + Candidates
+  pair (`SPECTRONAUT_REPORT` / `SPECTRONAUT_CANDIDATES` in `validate.sh`).
+  `analysis/all-comparisons.ts` (Analyze | Compare All Conditions, Spectronaut Reports only)
+  runs it on every condition pair and builds a frame with Spectronaut's Candidates column
+  names, then `finalizeSpectronautCandidates` (the Candidates parser minus the text read)
+  makes it indistinguishable from an imported Candidates file — `proteomics.source` is
+  `spectronaut-candidates`, `de_method` is `spectronaut-ttest`. Pair orientation: earlier
+  condition = numerator, Spectronaut's rule; it orders by its Condition Setup, which the
+  Report lacks, so we use the Report's column order.
 - **`src/parsers/`** — vendor file -> filtered, log2-transformed, semantic-typed DataFrame.
   `maxquant-parser.ts`, `spectronaut-parser.ts` (PG report — per-sample quant),
   `spectronaut-candidates-parser.ts` (Candidates report — pre-computed DE; emits the
@@ -145,7 +157,7 @@ how the pipeline coordinates between steps — there is no other state store.
 | `proteomics.preNormalized` | `'true'` | Spectronaut parser (input was already normalized) |
 | `proteomics.imputed` | `'true'` | any imputation method |
 | `proteomics.de_complete` | `'true'` | DE pipeline completion, or Spectronaut Candidates parser (already-computed DE) |
-| `proteomics.de_method` | `'limma'` / `'deqms'` / `'spectronaut'` / `'precomputed'` (demo); `'t-test'` only on frames saved before 1.4 | DE on completion (which method actually ran) |
+| `proteomics.de_method` | `'limma'` / `'deqms'` / `'spectronaut-ttest'` (Spectronaut's test, computed here) / `'spectronaut'` (imported Candidates) / `'precomputed'` (demo); `'t-test'` only on frames saved before 1.4 | DE on completion (which method actually ran) |
 | `proteomics.fdr_method` | `'BH'` / `'Storey'` | DE dialog on completion (`analysis/fdr.ts` — Storey rewrites `adj.p-value` + `significant` from the raw p-values) |
 | `proteomics.enrichment` | `'true'` | enrichment DataFrame marker |
 | `proteomics.volcano_fc_threshold` / `proteomics.volcano_p_threshold` | number | `createVolcanoPlot` / `recomputeVolcano` — the cutoffs the volcano was last drawn with, so `refreshVolcanoContrast` redraws with the user's choices, not the defaults |

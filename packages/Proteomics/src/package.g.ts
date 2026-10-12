@@ -63,6 +63,11 @@ export async function differentialExpression() : Promise<void> {
   await PackageFunctions.differentialExpression();
 }
 
+//name: compareAllConditions
+export async function compareAllConditions() : Promise<void> {
+  await PackageFunctions.compareAllConditions();
+}
+
 //name: computeSpcStatus
 export async function computeSpcStatus() : Promise<void> {
   await PackageFunctions.computeSpcStatus();

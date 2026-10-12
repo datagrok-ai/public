@@ -96,8 +96,14 @@ are disabled on the pre-computed Spectronaut Candidates table).
   draw), mean, median, or zero.
 - **Differential Expression** — limma (empirical-Bayes moderated t-test) or DEqMS (limma
   with a prior variance that follows the protein's peptide count). Both run in the browser,
-  ported to TypeScript and validated against R limma and DEqMS. Adds `log2FC`, `p-value`,
-  `adj.p-value` and a `significant` flag.
+  ported to TypeScript and validated against R limma and DEqMS. A third method, **Spectronaut
+  t-test**, reproduces Spectronaut's Candidates statistics (Welch t-test on the linear
+  intensities, Storey q-values) so results can be matched to a Spectronaut user's numbers.
+  Adds `log2FC`, `p-value`, `adj.p-value` and a `significant` flag.
+- **Compare All Conditions** — on a Spectronaut Report with more than two conditions, runs the
+  Spectronaut t-test on every pair of conditions (or every condition against a reference) and
+  opens the result like an imported Candidates file: one volcano with a Comparison filter.
+  For users who have the Report but not Spectronaut's Candidates export.
 - **Enrichment Analysis** — over-representation against GO (BP/MF/CC), KEGG, Reactome and
   WikiPathways through g:Profiler, for 9 model organisms (human, mouse, rat, yeast,
   *E. coli*, zebrafish, fly, *Arabidopsis*, *C. elegans*), with optional smart GO pruning.

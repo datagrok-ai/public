@@ -173,13 +173,17 @@ function buildWideDataFrame(result: PivotResult): DG.DataFrame {
   return DG.DataFrame.fromColumns(cols);
 }
 
+/** The R.Condition of a sample column, which the pivot names `{R.Condition}_{R.Replicate}`. */
+export function sampleCondition(sampleKey: string): string {
+  return sampleKey.substring(0, sampleKey.lastIndexOf('_'));
+}
+
 /** Auto-populates experimental groups from R.Condition when exactly 2 conditions exist.
  * Groups use log2-prefixed column names for downstream analysis compatibility. */
 function autoPopulateGroups(df: DG.DataFrame, sampleKeys: string[]): void {
   const conditionMap = new Map<string, string[]>();
   for (const key of sampleKeys) {
-    const lastUnderscore = key.lastIndexOf('_');
-    const condition = key.substring(0, lastUnderscore);
+    const condition = sampleCondition(key);
     if (!conditionMap.has(condition))
       conditionMap.set(condition, []);
     conditionMap.get(condition)!.push(`log2(${key})`);

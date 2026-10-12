@@ -77,7 +77,7 @@ export interface PublishedMetadata {
   publishedAt: Date;
   publishedBy: string;
   publishedByEmail: string | null;
-  deMethod: 'limma' | 'deqms' | 't-test' | 'spectronaut' | string;
+  deMethod: 'limma' | 'deqms' | 't-test' | 'spectronaut' | 'spectronaut-ttest' | string;
   fcThreshold: number;
   pThreshold: number;
   /** Monotonically increasing per (project, group); first share is version 1. */

@@ -2,6 +2,15 @@
 
 ## 1.3.1 (WIP)
 
+- **Spectronaut t-test as a DE method.** Differential Expression offers Spectronaut's own
+  Candidates statistics: a Welch t-test on the linear intensities, the log2 ratio of the group
+  means, and Storey q-values. It reproduces a Spectronaut Candidates export from the matching
+  Report to float precision (45 comparisons, 382,840 proteins), so results can be reconciled
+  with a Spectronaut user's numbers. limma stays the default.
+- **Compare All Conditions.** From a Spectronaut Report, Analyze | Compare All Conditions runs
+  that test on every pair of conditions, or every condition against a reference, and opens the
+  stacked result like an imported Candidates file, with the multi-comparison volcano and its
+  Comparison filter.
 - **limma runs in the browser and is the default DE method.** A TypeScript port of limma's
   `lmFit` + `eBayes` (validated against R limma 3.68 to ~1e-10, `src/stats/limma/`) replaces
   both the R limma script and the Welch t-test fallback, so limma results no longer depend on

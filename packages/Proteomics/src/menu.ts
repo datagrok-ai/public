@@ -34,6 +34,7 @@ export interface ProteomicsMenuHandlers {
   normalize: () => void;
   impute: () => void;
   differentialExpression: () => void;
+  compareAllConditions: () => void;
   significanceMetric: () => void;
   enrichmentAnalysis: () => void;
   exportEnrichmentInputs: () => void;
@@ -115,6 +116,9 @@ export function buildProteomicsRibbonMenu(view: DG.TableView, h: ProteomicsMenuH
   analyze.item('Normalize...', h.normalize, null, sampleOnly);
   analyze.item('Impute Missing Values...', h.impute, null, sampleOnly);
   analyze.item('Differential Expression...', h.differentialExpression, null, sampleOnly);
+  analyze.item('Compare All Conditions...', h.compareAllConditions, null, {isEnabled: () =>
+    sampleLevelDisabledReason(view.dataFrame) ?? (view.dataFrame.getTag('proteomics.source') === 'spectronaut' ?
+      null : 'Needs a Spectronaut Report: the conditions come from its R.Condition column')});
   analyze.item('Significance Metric...', h.significanceMetric);
   analyze.item('Enrichment Analysis...', h.enrichmentAnalysis);
   analyze.item('Export Enrichment Inputs...', h.exportEnrichmentInputs);

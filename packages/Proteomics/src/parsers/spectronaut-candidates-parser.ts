@@ -200,9 +200,14 @@ function normalizeCandidatesSign(df: DG.DataFrame): void {
  *   - Significance is computed from |log2FC| ≥ 1.0 and adj.p-value ≤ 0.05 by
  *     default, matching `runDifferentialExpression`'s defaults. */
 export async function parseSpectronautCandidatesText(text: string): Promise<DG.DataFrame> {
-  const delimiter = detectDelimiter(text);
-  const raw = DG.DataFrame.fromCsv(text, {delimiter});
+  return finalizeSpectronautCandidates(DG.DataFrame.fromCsv(text, {delimiter: detectDelimiter(text)}));
+}
 
+/** Everything {@link parseSpectronautCandidatesText} does after reading the file, on a frame
+ *  with Spectronaut's own column names. Comparisons computed from a Report
+ *  (`analysis/all-comparisons.ts`) come through here too, so they open exactly as an
+ *  imported Candidates file does. */
+export async function finalizeSpectronautCandidates(raw: DG.DataFrame): Promise<DG.DataFrame> {
   const idCol = findCol(raw, PROTEIN_ID_COLUMNS);
   if (!idCol) {
     throw new Error(`Spectronaut Candidates: missing protein-group column ` +

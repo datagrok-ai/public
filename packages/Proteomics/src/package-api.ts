@@ -65,6 +65,10 @@ export namespace funcs {
     return await grok.functions.call('Proteomics:DifferentialExpression', {});
   }
 
+  export async function compareAllConditions(): Promise<void> {
+    return await grok.functions.call('Proteomics:CompareAllConditions', {});
+  }
+
   export async function computeSpcStatus(): Promise<void> {
     return await grok.functions.call('Proteomics:ComputeSpcStatus', {});
   }
