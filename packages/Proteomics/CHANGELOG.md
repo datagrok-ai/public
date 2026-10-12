@@ -97,6 +97,9 @@
 - **Spectronaut Report imports keep gene names.** `PG.Genes` is carried through both import
   paths (and the duckdb aggregation script), so volcano labels, Display Name and the heatmap
   show gene symbols instead of bare UniProt accessions.
+- **Licensing:** the in-browser limma and DEqMS statistics are translations of GPL/LGPL R code
+  and are licensed GPL-3.0 (`CREDITS.md`, `LICENSES/GPL-3.0.txt`), so the published plugin is
+  effectively GPL-3.0, as Metabolic Graph already is.
 - SPC dashboard: rebuilding a baseline replaces the chart panels instead of stacking them;
   drill-down opens each run's project at most once and no longer fires while arrow-keying.
 - Menu: items that open no dialog no longer end in "…".

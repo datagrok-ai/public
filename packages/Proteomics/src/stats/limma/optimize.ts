@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Translated from R's stats::optimize (src/library/stats/src/optimize.c, R Core Team, GPL >= 2).
+// Licensed under GPL-3.0, not the repository MIT license: see CREDITS.md and LICENSES/GPL-3.0.txt.
 /**
  * One-dimensional minimisation on [lower, upper] — a line-for-line port of R's
  * `optimize()` (Brent's `fmin`, R's `src/library/stats/src/optimize.c`).

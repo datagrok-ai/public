@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Translated from DEqMS::spectraCounteBayes / outputResult (DEqMS 1.30, Yafeng Zhu, LGPL).
+// Licensed under GPL-3.0, not the repository MIT license: see CREDITS.md and LICENSES/GPL-3.0.txt.
 /**
  * Peptide-count-aware variance moderation — port of `DEqMS::spectraCounteBayes`
  * (DEqMS 1.30, fit.method = "loess") and the `sca.*` columns of `outputResult`.

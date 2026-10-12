@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Translated from limma::trigammaInverse (GPL >= 2) and statmod::logmdigamma (Gordon Smyth et al., GPL-2 | GPL-3).
+// Licensed under GPL-3.0, not the repository MIT license: see CREDITS.md and LICENSES/GPL-3.0.txt.
 /**
  * Special functions at the precision limma's empirical Bayes needs.
  *

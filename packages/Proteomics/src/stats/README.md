@@ -61,7 +61,8 @@ neighbourhoods where R falls back to its pseudo-inverse.
   The other special functions (digamma, trigamma, tetragamma) are not in sci-comp yet.
 - `adjustBH` belongs next to `multiple-comparison/bonferroni.ts`.
 - `loess.ts` carries the AT&T dloess notice it is derived from.
-  limma is GPL (≥ 2) and DEqMS LGPL. The ports were written from their R sources, so check
-  the licensing before the move into the MIT-licensed sci-comp.
+  limma is GPL (≥ 2) and DEqMS LGPL. The ports were written from their R sources, so they are
+  GPL-3.0 (`SPDX` headers, `CREDITS.md`) and cannot move into the MIT-licensed sci-comp as
+  they are. Moving them needs a GPL sub-library, or a reimplementation from the papers.
 - The R scripts in `tools/stats-validation/` become the fixture generator for
   `__tests__/fixtures/*.json`.

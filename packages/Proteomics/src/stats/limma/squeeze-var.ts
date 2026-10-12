@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Translated from limma::squeezeVar / fitFDist (limma 3.68, Gordon Smyth et al., GPL >= 2).
+// Licensed under GPL-3.0, not the repository MIT license: see CREDITS.md and LICENSES/GPL-3.0.txt.
 /**
  * Empirical Bayes variance moderation — port of limma's `squeezeVar`,
  * `fitFDist` and `fitFDistUnequalDF1` (limma 3.68, no covariate, robust = FALSE).

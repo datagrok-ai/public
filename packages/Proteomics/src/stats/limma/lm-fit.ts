@@ -1,3 +1,6 @@
+// SPDX-License-Identifier: GPL-3.0-only
+// Translated from limma::lmFit (limma 3.68, Gordon Smyth et al., GPL >= 2).
+// Licensed under GPL-3.0, not the repository MIT license: see CREDITS.md and LICENSES/GPL-3.0.txt.
 /**
  * Gene-wise linear model fits — port of `limma::lmFit` (its `lm.series` path,
  * unweighted). Each gene is fitted on its observed samples only, so a gene with

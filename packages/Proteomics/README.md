@@ -215,3 +215,9 @@ grok test --host localhost # run the package tests
 - **TODO:** Datagrok Proteomics documentation — the help page at
   `https://datagrok.ai/help/domains/bio/proteomics` does not exist yet and still needs to
   be written.
+
+## License
+
+MIT, except the differential-expression statistics in `src/stats/` translated from limma,
+DEqMS, statmod and R, which are GPL-3.0. Because they are bundled, the published plugin is
+effectively GPL-3.0. See [CREDITS.md](CREDITS.md).
