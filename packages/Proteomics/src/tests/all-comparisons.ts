@@ -3,6 +3,7 @@ import {conditionPairs, conditionSamples, computeAllComparisons} from '../analys
 import {parseSpectronautText} from '../parsers/spectronaut-parser';
 import {welchLinearDE} from '../stats/welch-linear';
 import {FDR_METHOD_TAG} from '../analysis/fdr';
+import {loadStats} from '../stats/wasm';
 
 const CONDITIONS = ['Ctrl', 'DrugA', 'DrugB'];
 const PROTEINS = [['P04406', 'GAPDH'], ['P60709', 'ACTB'], ['P68871', 'HBB'], ['P02768', 'ALB']];
@@ -58,11 +59,12 @@ category('Compare All Conditions', () => {
     const cmp = out.col('Comparison (group1/group2)')!;
     const p = out.col('p-value')!;
     const fc = out.col('log2FC')!;
+    const stats = await loadStats();
     pairs.forEach(({numerator, denominator}, k) => {
       const ci = CONDITIONS.indexOf(denominator);
       const ni = CONDITIONS.indexOf(numerator);
       const expr = Float64Array.from(QTY.flatMap((q) => [...q[ci], ...q[ni]]));
-      const ref = welchLinearDE(expr, 6, 3);
+      const ref = welchLinearDE(expr, 6, 3, stats);
       for (let i = 0; i < n; i++) {
         const r = k * n + i;
         expect(cmp.get(r), `${numerator} / ${denominator}`);

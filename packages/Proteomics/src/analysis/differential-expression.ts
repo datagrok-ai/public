@@ -12,6 +12,8 @@ import {getGroups} from './experiment-setup';
 import {detectCurrentLog2Applied} from './log2-scale';
 import {detectLog2Status} from '../parsers/shared-utils';
 import {solveTwoGroupDE, DESolveInput, DESolveResult} from '../stats/de-solve';
+import {loadStats} from '../stats/wasm';
+import type {WorkerRequest} from './de-worker';
 
 /** `proteomics.de_method` values a DE run in this package writes. */
 export type DEMethod = 'limma' | 'deqms' | 'spectronaut-ttest';
@@ -142,7 +144,7 @@ export function writeDEResults(
  *  in-place and tags `proteomics.de_method` with `limma` or `deqms`. Proteins missing a
  *  whole group stay untested (null statistics), as do proteins with no residual df
  *  under DEqMS. DEqMS throws when a protein's variance is exactly zero. */
-export function runDifferentialExpression(
+export async function runDifferentialExpression(
   df: DG.DataFrame,
   group1Cols: string[],
   group2Cols: string[],
@@ -151,8 +153,8 @@ export function runDifferentialExpression(
   fcThreshold: number = DEFAULT_FC_THRESHOLD,
   pThreshold: number = DEFAULT_P_THRESHOLD,
   peptideCountCol?: DG.Column,
-): {tested: number; untestable: number} {
-  const result = solveTwoGroupDE(readDEInput(df, group1Cols, group2Cols, peptideCountCol));
+): Promise<{tested: number; untestable: number}> {
+  const result = solveTwoGroupDE(readDEInput(df, group1Cols, group2Cols, peptideCountCol), await loadStats());
   return writeDEResults(df, result, peptideCountCol ? 'deqms' : 'limma', fcThreshold, pThreshold);
 }
 
@@ -160,22 +162,34 @@ type WorkerResult = DESolveResult & {solveMs: number};
 let deWorker: Worker | null = null;
 let nextRequestId = 0;
 interface PendingSolve {
-  resolve(result: WorkerResult): void;
+  resolve(result: any): void;
   reject(error: Error): void;
 }
 const pending = new Map<number, PendingSolve>();
 
 /** Solves in a shared Web Worker, so the UI keeps responding while it runs. The input's
  *  buffers are transferred, not copied, and are unusable afterwards. */
-export function solveInWorker(input: DESolveInput): Promise<WorkerResult> {
+export async function solveInWorker(input: DESolveInput): Promise<WorkerResult> {
+  const transfer = [input.expr.buffer, ...(input.counts ? [input.counts.buffer] : [])];
+  const {result, solveMs} = await postToWorker<DESolveResult>({id: nextRequestId++, input}, transfer);
+  return {...result, solveMs};
+}
+
+/** vsn's glog2 of raw intensities (proteins × samples, row-major; NaN missing) in the Web
+ *  Worker. `x` is transferred. */
+export async function vsnInWorker(x: Float64Array, nSamples: number): Promise<Float64Array> {
+  return (await postToWorker<Float64Array>({id: nextRequestId++, vsn: x, nSamples}, [x.buffer])).result;
+}
+
+function postToWorker<T>(request: WorkerRequest, transfer: Transferable[]): Promise<{result: T; solveMs: number}> {
   if (!deWorker) {
     deWorker = new Worker(new URL('./de-worker.ts', import.meta.url));
     deWorker.onmessage = (event: MessageEvent) => {
-      const {id, result, solveMs, error} = event.data;
+      const {id, error} = event.data;
       const request = pending.get(id);
       pending.delete(id);
       if (error) request?.reject(new Error(error));
-      else request?.resolve({...result, solveMs});
+      else request?.resolve(event.data);
     };
     deWorker.onerror = (e) => {
       for (const request of pending.values()) request.reject(new Error(`DE worker failed: ${e.message}`));
@@ -183,11 +197,9 @@ export function solveInWorker(input: DESolveInput): Promise<WorkerResult> {
       deWorker = null;
     };
   }
-  const id = nextRequestId++;
-  const transfer = [input.expr.buffer, ...(input.counts ? [input.counts.buffer] : [])];
   return new Promise((resolve, reject) => {
-    pending.set(id, {resolve, reject});
-    deWorker!.postMessage({id, input}, {transfer});
+    pending.set(request.id, {resolve, reject});
+    deWorker!.postMessage(request, {transfer});
   });
 }
 

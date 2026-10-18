@@ -21,13 +21,3 @@ export function awaitCheck(
     tick();
   });
 }
-
-/** Rejects with `message` if `promise` has not settled within `ms` milliseconds.
- * The underlying work is not cancelled; a late result is simply ignored. */
-export function withTimeout<T>(promise: Promise<T>, ms: number, message: string = 'Timeout exceeded'): Promise<T> {
-  let timer: ReturnType<typeof setTimeout>;
-  const timeout = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error(message)), ms);
-  });
-  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}

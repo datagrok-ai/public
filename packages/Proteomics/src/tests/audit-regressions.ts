@@ -71,9 +71,9 @@ category('Audit regressions', () => {
     const df = deFrame();
     const g = ['log2(s1)', 'log2(s2)', 'log2(s3)'];
     const t = ['log2(t1)', 'log2(t2)', 'log2(t3)'];
-    runDifferentialExpression(df, g, t, 'Control', 'Treatment');
+    await runDifferentialExpression(df, g, t, 'Control', 'Treatment');
     const before = df.columns.length;
-    runDifferentialExpression(df, g, t, 'Control', 'Treatment');
+    await runDifferentialExpression(df, g, t, 'Control', 'Treatment');
     expect(df.columns.length, before);
     for (const name of Object.values(DE_COLUMNS))
       expect(df.columns.contains(name), true);
@@ -83,7 +83,7 @@ category('Audit regressions', () => {
     const df = deFrame();
     const g = ['log2(s1)', 'log2(s2)', 'log2(s3)'];
     const t = ['log2(t1)', 'log2(t2)', 'log2(t3)'];
-    runDifferentialExpression(df, g, t, 'Control', 'Treatment');
+    await runDifferentialExpression(df, g, t, 'Control', 'Treatment');
     expect(df.getTag('proteomics.de_complete'), 'true');
     // Flip the scale: the originals s1..s3 are re-copied as-is, tags cleared.
     const changed = applyLog2Scale(df, true);
@@ -91,7 +91,7 @@ category('Audit regressions', () => {
     expect(df.getTag('proteomics.de_complete') === 'true', false);
     // The result columns are still on the frame; the re-run must replace them.
     expect(df.columns.contains(DE_COLUMNS.LOG2FC), true);
-    runDifferentialExpression(df, g, t, 'Control', 'Treatment');
+    await runDifferentialExpression(df, g, t, 'Control', 'Treatment');
     expect(df.getTag('proteomics.de_complete'), 'true');
   });
 
@@ -107,7 +107,7 @@ category('Audit regressions', () => {
       DG.Column.fromFloat32Array('t2', new Float32Array([5, 8.1, 6.0, 7.0])),
       DG.Column.fromFloat32Array('t3', new Float32Array([5, 7.9, 6.1, 7.3])),
     ]);
-    runDifferentialExpression(df, ['c1', 'c2', 'c3'], ['t1', 't2', 't3'], 'C', 'T');
+    await runDifferentialExpression(df, ['c1', 'c2', 'c3'], ['t1', 't2', 't3'], 'C', 'T');
     const pRaw = floatRaw(df.col(DE_COLUMNS.P_VALUE)!);
     const adjRaw = floatRaw(df.col(DE_COLUMNS.ADJ_P_VALUE)!);
     expect(pRaw[0], 1);
@@ -140,7 +140,7 @@ category('Audit regressions', () => {
 
   test('createExpressionHeatmap clusters rows (order differs from plain p-value order)', async () => {
     const df = deFrame();
-    runDifferentialExpression(df, ['log2(s1)', 'log2(s2)', 'log2(s3)'],
+    await runDifferentialExpression(df, ['log2(s1)', 'log2(s2)', 'log2(s3)'],
       ['log2(t1)', 'log2(t2)', 'log2(t3)'], 'Control', 'Treatment');
     const grid = await createExpressionHeatmap(df, {topN: 6});
     expect(grid.dataFrame.rowCount, 6);

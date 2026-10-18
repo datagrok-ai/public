@@ -90,13 +90,13 @@ are disabled on the pre-computed Spectronaut Candidates table).
   enrichment.
 
 ### Analyze
-- **Normalize** — median centering, quantile normalization, or VSN (variance-stabilizing;
-  R, with a quantile fallback).
+- **Normalize** — median centering, quantile normalization, or VSN (variance-stabilizing,
+  in the browser; falls back to quantile when VSN cannot fit, e.g. on very few proteins).
 - **Impute Missing Values** — k-nearest-neighbor, MinProb (Perseus-style downshifted
   draw), mean, median, or zero.
 - **Differential Expression** — limma (empirical-Bayes moderated t-test) or DEqMS (limma
-  with a prior variance that follows the protein's peptide count). Both run in the browser,
-  ported to TypeScript and validated against R limma and DEqMS. A third method, **Spectronaut
+  with a prior variance that follows the protein's peptide count). Both run in the browser
+  (WebAssembly) and are validated against R limma and DEqMS. A third method, **Spectronaut
   t-test**, reproduces Spectronaut's Candidates statistics (Welch t-test on the linear
   intensities, Storey q-values) so results can be matched to a Spectronaut user's numbers.
   Adds `log2FC`, `p-value`, `adj.p-value` and a `significant` flag.
@@ -168,9 +168,7 @@ it hasn't seen — detectors match on column-name hints and validate sample valu
 
 - **No credentials required.** The package calls only public REST APIs — UniProt (protein
   annotation) and g:Profiler (enrichment).
-- **R is optional.** Only `vsn_normalize.R` runs server-side, and it needs a configured
-  Datagrok R compute environment; it falls back to quantile normalization, so the package is
-  fully functional without R.
+- **No R or server compute.** Normalization and differential expression run in the browser.
 
 ## Configuration
 
@@ -218,6 +216,5 @@ grok test --host localhost # run the package tests
 
 ## License
 
-MIT, except the differential-expression statistics in `src/stats/` translated from limma,
-DEqMS, statmod and R, which are GPL-3.0. Because they are bundled, the published plugin is
-effectively GPL-3.0. See [CREDITS.md](CREDITS.md).
+MIT. The statistics wasm links permissively licensed third-party code; see
+[CREDITS.md](CREDITS.md).

@@ -4,4 +4,5 @@ const {bundler} = require('@datagrok/build-config');
 module.exports = bundler({
   rules: [{test: /\.(sh|sql)$/, type: 'asset/source'}],
   externals: {'datagrok-api/u2core': 'DG.U2'},
+  emit: ['./wasm/proteomics_stats_bg.wasm', './wasm/NOTICE'],
 });

@@ -10,6 +10,7 @@
 // (a full report, or one pre-aggregated by tools/spectronaut-aggregate.sh).
 import * as fs from 'fs';
 import {welchLinearDE} from '../../src/stats/welch-linear';
+import {stats} from './wasm-node';
 
 const [reportPath, candidatesPath] = process.argv.slice(2);
 if (!reportPath || !candidatesPath) {
@@ -62,7 +63,7 @@ for (const [name, rows] of byComparison) {
   rows.forEach((r, g) => runs.forEach((run, s) => {
     expr[g * runs.length + s] = quantity.get(`${r[cPg]}\t${run}`) ?? NaN;
   }));
-  const ours = welchLinearDE(expr, runs.length, den.length);
+  const ours = welchLinearDE(expr, runs.length, den.length, stats);
   rows.forEach((r, g) => {
     const theirs = {p: parseFloat(r[cP]), q: parseFloat(r[cQ]), fc: parseFloat(r[cFc]), df: parseFloat(r[cDf])};
     if (Number.isFinite(theirs.p) !== Number.isFinite(ours.pValue[g])) {testedMismatch++; return;}

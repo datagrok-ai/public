@@ -7,15 +7,6 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 
 
-export namespace scripts {
-  /**
-   * Variance-stabilizing normalization via vsn
-   */
-  export async function vsnNormalize(exprDf: DG.DataFrame ): Promise<DG.DataFrame> {
-    return await grok.functions.call('Proteomics:VsnNormalize', { exprDf });
-  }
-}
-
 export namespace funcs {
   export async function initProteomics(): Promise<void> {
     return await grok.functions.call('Proteomics:InitProteomics', {});

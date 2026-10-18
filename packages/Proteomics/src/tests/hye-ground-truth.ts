@@ -67,7 +67,7 @@ category('HYE ground truth', () => {
     // 0.58 clears both true classes (yeast 1.0, E. coli 1.7) so the recall floor
     // reflects the method's discriminative power, not a threshold knife-edge.
     const FC_CUT = 0.58; const P_CUT = 0.05;
-    runDifferentialExpression(df, groups!.group1.columns, groups!.group2.columns,
+    await runDifferentialExpression(df, groups!.group1.columns, groups!.group2.columns,
       groups!.group1.name, groups!.group2.name, FC_CUT, P_CUT);
 
     const orgCol = df.col('PG.Organisms') ??

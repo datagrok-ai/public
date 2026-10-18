@@ -1,68 +1,50 @@
-# Statistics ports (limma, DEqMS, loess)
+# Statistics (limma, DEqMS, vsn, Spectronaut t-test)
 
-TypeScript ports of Bioconductor **limma 3.68**, **DEqMS 1.30** and the 1-D path of R's
-**loess**, staged here for a later move into `@datagrok-libraries/sci-comp` (`src/stats/`).
-They follow that library's rules so they can be moved as-is: no `datagrok-api` imports,
-`Float64Array` vectors, NaN for a missing value.
+limma, DEqMS and vsn come from Crux's clean-room MIT crates `moderated`, `deqms` and `vsn`,
+compiled to wasm from `../../wasm-src/` (see `../../CREDITS.md`). The wasm exports three
+functions; matrices are proteins × samples, row-major, NaN for a missing value:
 
-| TS | R |
+| wasm | R |
 |---|---|
-| `lmFit(expr, nSamples, design)` | `limma::lmFit(M, design)`: the unweighted `lm.series` path, fitting each gene on its observed samples |
-| `squeezeVar(s2, df)` | `limma::squeezeVar(var, df)` with `legacy = NULL`: `fitFDist` when all df are equal, `fitFDistUnequalDF1` when missing values make them differ |
-| `eBayes(fit, pValueCoefs?)` | `limma::eBayes(fit)` with `trend = FALSE, robust = FALSE`; no B-statistic (`lods`); p-values only for `pValueCoefs` when given |
-| `topTable(fit, coef)` | `limma::topTable(fit, coef, number = Inf, sort.by = 'none')`: logFC, t, P.Value, adj.P.Val |
-| `spectraCountEBayes(fit, counts, pValueCoefs?)` | `DEqMS::spectraCounteBayes(fit)` with `fit.method = 'loess'`; p-values only for `pValueCoefs` when given |
-| `spectraCountTable(fit, coef)` | the `sca.t`, `sca.P.Value` and `sca.adj.pval` columns of `DEqMS::outputResult` |
-| `loessFitted(x, y, {span, degree, cell})` | `fitted(loess(y ~ x))`: interpolating k-d tree surface, gaussian family |
-| `adjustBH(p)` | `p.adjust(p, 'BH')` |
-| `optimize(f, lo, hi)` | `optimize()` (Brent `fmin`), step for step |
-| `logmdigamma`, `trigammaInverse` | `statmod::logmdigamma`, `limma::trigammaInverse` |
+| `twoGroupDE(expr, nSamples, nGroup1, counts)` | `lmFit` + `eBayes` + `topTable(coef = 2, sort.by = 'none')` on `~group`, or with `counts` `DEqMS::spectraCounteBayes` + `outputResult`: logFC, p-value and BH-adjusted p-value, concatenated |
+| `vsn(x, nSamples)` | `vsn::justvsn(x)`: glog2 of raw intensities |
+| `studentTTwoSided(t, df)` | `2 * pt(-abs(t), df)` |
+
+`de-solve.ts` is the two-group entry point, `welch-linear.ts` Spectronaut's Candidates test
+(its p-values from `studentTTwoSided`), `wasm.ts` the loader.
 
 ## Differences from R
 
 - **DEqMS with zero-df proteins.** `spectraCounteBayes` pairs `fitted(loess)` with the
   proteins by position. loess drops proteins without residual df, so in R, when one exists,
   every later protein gets another protein's trend value. On the 20,000-protein synthetic set
-  this changed 84% of the p-values by more than 1%. The port gives each protein its own trend
-  value, and proteins with no residual df stay untested.
-- **DEqMS with a zero variance.** R stops inside `loess` on `log(0)`. The port throws an error
-  that says so. A constant protein rarely reaches this: rounding leaves it a variance near
-  1e-15, and R and the port compute slightly different rounding values. Such a protein is a
-  far outlier in the log-variance trend, so on data that contains one, R and the port agree
-  less closely than the table below shows.
+  this changed 84% of the p-values by more than 1%. The plugin gives each protein its own trend
+  value (`DeqmsOpts { recycle_fitted: false }`), and proteins with no residual df stay untested.
 
 ## Validation against R
 
-`tools/stats-validation/validate.sh` builds the inputs, runs R and the ports on each, and
-fails if any output differs from R by more than 1e-9 relative. The DE inputs are the HYE
-spike-in (`files/demo/spectronaut-hye-mix.tsv`, log2 PG.IBAQ, 4 vs 4, distinct peptides per
-protein as the DEqMS count) with and without its missing values. They also include synthetic
-300- and 20,000-protein matrices with proteins missing a whole group, proteins with one
-observation, and proteins with no residual df. The DEqMS reference is R DEqMS on the proteins
-that have residual df (see above). The loess inputs include heavily tied x and
-neighbourhoods where R falls back to its pseudo-inverse.
+`tools/stats-validation/validate.sh` builds the inputs, runs R and the wasm on each, and fails
+if limma or DEqMS differs from R by more than 1e-8 relative, or vsn by more than 1e-6 glog2.
+The DE inputs are the HYE spike-in (`files/demo/spectronaut-hye-mix.tsv`, log2 PG.IBAQ, 4 vs
+4, distinct peptides per protein as the DEqMS count) with and without its missing values, and
+synthetic 300- and 20,000-protein matrices with proteins missing a whole group, proteins with
+one observation, and proteins with no residual df. The DEqMS reference is R DEqMS on the
+proteins that have residual df (see above).
 
-| Input | limma worst error | DEqMS worst error |
-|---|---|---|
-| HYE, 93 proteins, 7 with missing values | 2.2e-13 | 2.2e-13 |
-| HYE, 86 complete proteins | 2.2e-13 | 2.2e-13 |
-| Synthetic, 300 × 6, 20% missing | 2.4e-12 | 3.8e-13 |
-| Synthetic, 20,000 × 12, 15% missing | 5.6e-10 | 1.3e-10 |
-| Synthetic, 20,000 × 6, complete | 1.0e-10 | 1.0e-10 |
-| loess, six cases (n = 40 to 20,000) | 9.3e-13 | |
+| Input | limma | DEqMS | vsn (glog2) |
+|---|---|---|---|
+| HYE, 93 proteins, 7 with missing values | 7.7e-13 | 2.1e-13 | |
+| HYE, 86 complete proteins | 7.7e-13 | 2.2e-13 | |
+| Synthetic, 300 × 6, 20% missing | 1.4e-12 | 4.9e-13 | |
+| Synthetic, 20,000 × 12, 15% missing | 2.9e-9 | 4.9e-13 | 5.2e-9 |
+| Synthetic, 20,000 × 6, complete | 8.5e-11 | 2.2e-13 | 9.2e-11 |
 
-## Moving to sci-comp
+limma's worst case is its prior with missing values (unequal residual df), whose fit is an
+optimizer's optimum; Crux documents the same estimator at 3e-9. vsn is an L-BFGS-B optimum as
+well: on the 93-protein HYE matrix the stopping tolerance alone leaves the wasm and R 4e-3
+glog2 apart, so the check uses the 20,000-protein sets.
 
-- `studentTTwoSided` should replace sci-comp's `distributions.studentTTwoTail`.
-  That function computes `2 * (1 - cdf)`, so it returns exactly 0 for p below about 1e-16
-  (5 of 20,000 genes in the synthetic set) and has a relative error of about 1e-8 elsewhere,
-  which comes from jstat's `ibeta` tolerance.
-- `lgamma` can become `distributions.gammaln`, because jstat's value matches R to 1e-16.
-  The other special functions (digamma, trigamma, tetragamma) are not in sci-comp yet.
-- `adjustBH` belongs next to `multiple-comparison/bonferroni.ts`.
-- `loess.ts` carries the AT&T dloess notice it is derived from.
-  limma is GPL (≥ 2) and DEqMS LGPL. The ports were written from their R sources, so they are
-  GPL-3.0 (`SPDX` headers, `CREDITS.md`) and cannot move into the MIT-licensed sci-comp as
-  they are. Moving them needs a GPL sub-library, or a reimplementation from the papers.
-- The R scripts in `tools/stats-validation/` become the fixture generator for
-  `__tests__/fixtures/*.json`.
+With `SPECTRONAUT_REPORT` and `SPECTRONAUT_CANDIDATES` set, it also recomputes every
+comparison of a Candidates export from its Report. On Cytokinetics' 45-comparison export
+(382,840 tests) the worst p- and q-value is 3.6e-5 relative off, the precision of
+Spectronaut's float32 export.

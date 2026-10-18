@@ -3,9 +3,8 @@
  * are given, or Spectronaut's Welch t-test on linear quantities. Free of `datagrok-api`
  * so a Web Worker can run it.
  */
-import {lmFit, eBayes, topTable} from './limma';
-import {spectraCountEBayes, spectraCountTable} from './deqms';
 import {welchLinearDE, WelchLinearResult} from './welch-linear';
+import {StatsWasm} from './wasm';
 
 /** Input of {@link solveTwoGroupDE}. */
 export interface DESolveInput {
@@ -33,15 +32,13 @@ export interface DESolveResult {
 
 /** Fits group 2 vs group 1 and moderates the variances with limma or DEqMS, or runs
  *  Spectronaut's Welch t-test. */
-export function solveTwoGroupDE(input: DESolveInput): DESolveResult {
+export function solveTwoGroupDE(input: DESolveInput, stats: StatsWasm): DESolveResult {
   const {expr, nSamples, nGroup1, counts} = input;
   if (input.method === 'welch-linear') {
-    const {logFC, pValue, adjPValue, ...welch} = welchLinearDE(expr, nSamples, nGroup1);
+    const {logFC, pValue, adjPValue, ...welch} = welchLinearDE(expr, nSamples, nGroup1, stats);
     return {logFC, pValue, adjPValue, welch};
   }
-  const design = Array.from({length: nSamples}, (_, s) => [1, s < nGroup1 ? 0 : 1]);
-  const lm = lmFit(expr, nSamples, design);
-  const stats = counts ? spectraCountTable(spectraCountEBayes(lm, counts, [1]), 1) : topTable(eBayes(lm, [1]), 1);
-  const logFC = Float64Array.from({length: lm.nGenes}, (_, g) => lm.coefficients[g * 2 + 1]);
-  return {logFC, pValue: stats.pValue, adjPValue: stats.adjPValue};
+  const out = stats.twoGroupDE(expr, nSamples, nGroup1, counts ?? new Float64Array(0));
+  const n = out.length / 3;
+  return {logFC: out.slice(0, n), pValue: out.slice(n, 2 * n), adjPValue: out.slice(2 * n)};
 }

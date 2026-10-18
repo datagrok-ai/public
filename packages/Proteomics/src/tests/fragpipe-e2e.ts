@@ -42,7 +42,7 @@ category('FragPipe E2E', () => {
     imputeMean(df, log2Cols);
     expect(df.getTag('proteomics.imputed'), 'true');
 
-    runDifferentialExpression(df, GROUPS.group1.columns, GROUPS.group2.columns,
+    await runDifferentialExpression(df, GROUPS.group1.columns, GROUPS.group2.columns,
       'Control', 'Treatment', 1.0, 0.05);
     expect(df.getTag('proteomics.de_complete'), 'true');
     expect(df.col('log2FC') !== null, true);

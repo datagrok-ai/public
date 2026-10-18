@@ -6,7 +6,7 @@
  * matches its Pvalue, Degrees Of Freedom, AVG Log2 Ratio and Qvalue to float precision
  * (tools/stats-validation/spectronaut-compare.ts).
  */
-import {studentTTwoSided} from './limma/special-functions';
+import {StatsWasm} from './wasm';
 
 /** Per-protein Welch statistics; NaN where a protein is untested. */
 export interface WelchLinearResult {
@@ -27,15 +27,17 @@ export interface WelchLinearResult {
  *  non-positive value = missing). A protein needs two observations in each group and a
  *  non-zero variance to be tested; with one observation per group it still gets a fold
  *  change. */
-export function welchLinearDE(expr: Float64Array, nSamples: number, nGroup1: number): WelchLinearResult {
+export function welchLinearDE(
+  expr: Float64Array, nSamples: number, nGroup1: number, stats: StatsWasm,
+): WelchLinearResult {
   const nGenes = expr.length / nSamples;
   const logFC = new Float64Array(nGenes).fill(NaN);
-  const pValue = new Float64Array(nGenes).fill(NaN);
+  const t = new Float64Array(nGenes).fill(NaN);
   const df = new Float64Array(nGenes).fill(NaN);
   const mean1 = new Float64Array(nGenes).fill(NaN);
   const mean2 = new Float64Array(nGenes).fill(NaN);
   const observations = new Float64Array(nGenes);
-  const stats = (row: number, from: number, to: number): [number, number, number] => {
+  const groupStats = (row: number, from: number, to: number): [number, number, number] => {
     let n = 0; let sum = 0;
     for (let s = from; s < to; s++) {
       const v = expr[row + s];
@@ -51,8 +53,8 @@ export function welchLinearDE(expr: Float64Array, nSamples: number, nGroup1: num
   };
   for (let g = 0; g < nGenes; g++) {
     const row = g * nSamples;
-    const [n1, m1, v1] = stats(row, 0, nGroup1);
-    const [n2, m2, v2] = stats(row, nGroup1, nSamples);
+    const [n1, m1, v1] = groupStats(row, 0, nGroup1);
+    const [n2, m2, v2] = groupStats(row, nGroup1, nSamples);
     observations[g] = n1 + n2;
     if (n1 > 0) mean1[g] = m1;
     if (n2 > 0) mean2[g] = m2;
@@ -63,8 +65,9 @@ export function welchLinearDE(expr: Float64Array, nSamples: number, nGroup1: num
     const b = v2 / n2;
     if (!(a + b > 0)) continue;
     df[g] = (a + b) * (a + b) / (a * a / (n1 - 1) + b * b / (n2 - 1));
-    pValue[g] = studentTTwoSided((m2 - m1) / Math.sqrt(a + b), df[g]);
+    t[g] = (m2 - m1) / Math.sqrt(a + b);
   }
+  const pValue = stats.studentTTwoSided(t, df);
   return {logFC, pValue, adjPValue: spectronautQValues(pValue), df, mean1, mean2, observations};
 }
 

@@ -4,6 +4,7 @@ import {category, test} from '@datagrok-libraries/test/src/test';
 import {readDEInput, writeDEResults, solveInWorker} from '../analysis/differential-expression';
 import {solveTwoGroupDE} from '../stats/de-solve';
 import {createVolcanoPlot, recomputeVolcano, ensureNegLog10Column, ensureDirectionColumn} from '../viewers/volcano';
+import {loadStats} from '../stats/wasm';
 
 /** n proteins × 12 samples (6 vs 6), 15% missing, with a peptide count column. */
 function syntheticFrame(n: number): DG.DataFrame {
@@ -57,8 +58,9 @@ async function profile(n: number): Promise<string> {
 
   const [input, readMs] = time(() => readDEInput(df, g1, g2));
   out.push(`read ${fmt(readMs)}`);
-  const [, limmaMs] = time(() => solveTwoGroupDE(input));
-  const [, deqmsMs] = time(() => solveTwoGroupDE(readDEInput(df, g1, g2, pep)));
+  const stats = await loadStats();
+  const [, limmaMs] = time(() => solveTwoGroupDE(input, stats));
+  const [, deqmsMs] = time(() => solveTwoGroupDE(readDEInput(df, g1, g2, pep), stats));
   out.push(`main-thread solve limma ${fmt(limmaMs)}, DEqMS ${fmt(deqmsMs)}`);
 
   for (const label of ['worker cold', 'worker warm']) {

@@ -6,6 +6,7 @@ import {medianNormalize} from '../analysis/normalization';
 import {log2TransformColumns, copyAsLog2Columns} from '../parsers/shared-utils';
 import {FDR_METHOD_TAG} from '../analysis/fdr';
 import {DE_COLUMNS} from '../utils/proteomics-types';
+import {loadStats} from '../stats/wasm';
 
 // Five proteins, 3 denominator vs 4 numerator samples, linear; NaN = missing.
 const DEN = [[1000, 1200, 1100], [500, 520, NaN], [800, 810, 790], [300, NaN, NaN], [2000, 2100, 1900]];
@@ -44,7 +45,7 @@ function fixtureFrame(alreadyLog2: boolean): {df: DG.DataFrame; den: string[]; n
 
 category('Spectronaut t-test', () => {
   test('Welch t-test on linear values matches R t.test', async () => {
-    const r = welchLinearDE(matrix((v) => v), 7, 3);
+    const r = welchLinearDE(matrix((v) => v), 7, 3, await loadStats());
     for (let g = 0; g < DEN.length; g++) {
       close(r.logFC[g], R_FC[g], `protein ${g} log2FC`);
       close(r.pValue[g], R_P[g], `protein ${g} p-value`);
@@ -53,7 +54,7 @@ category('Spectronaut t-test', () => {
   });
 
   test('Missing and non-positive values count as missing', async () => {
-    const zeros = welchLinearDE(matrix((v) => Number.isNaN(v) ? 0 : v), 7, 3);
+    const zeros = welchLinearDE(matrix((v) => Number.isNaN(v) ? 0 : v), 7, 3, await loadStats());
     for (let g = 0; g < DEN.length; g++)
       close(zeros.pValue[g], R_P[g], `protein ${g} p-value with zeros for missing`);
   });

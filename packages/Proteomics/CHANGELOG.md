@@ -11,15 +11,16 @@
   that test on every pair of conditions, or every condition against a reference, and opens the
   stacked result like an imported Candidates file, with the multi-comparison volcano and its
   Comparison filter.
-- **limma runs in the browser and is the default DE method.** A TypeScript port of limma's
-  `lmFit` + `eBayes` (validated against R limma 3.68 to ~1e-10, `src/stats/limma/`) replaces
-  both the R limma script and the Welch t-test fallback, so limma results no longer depend on
-  the R environment.
-- **DEqMS runs in the browser too.** A port of `spectraCounteBayes`, with R's interpolating
-  `loess`, replaces the R script (validated against DEqMS 1.30 to ~1e-12). It also fixes an R
-  DEqMS defect: when any protein had zero residual df, R paired the variance trend with the
-  wrong proteins. If DEqMS cannot run, the dialog now says why instead of silently
-  switching to limma.
+- **limma runs in the browser and is the default DE method.** Crux's clean-room MIT
+  implementation of limma's `lmFit` + `eBayes` (WebAssembly, validated against R limma 3.68 to
+  ~3e-9) replaces both the R limma script and the Welch t-test fallback, so limma results no
+  longer depend on the R environment.
+- **DEqMS runs in the browser too.** Crux's clean-room DEqMS replaces the R script (validated
+  against DEqMS 1.30 to ~5e-13). It also fixes an R DEqMS defect: when any protein had zero
+  residual df, R paired the variance trend with the wrong proteins. If DEqMS cannot run, the
+  dialog now says why instead of silently switching to limma.
+- **VSN runs in the browser.** Crux's clean-room vsn (validated against R vsn to ~5e-9 glog2)
+  replaces the package's last R script, so the package needs no R environment.
 - **Multi-comparison volcano names what it shows.** With several comparisons filtered in, the
   title counts the visible ones (it counted every comparison in the file) and the legend names
   the visible numerators against the shared denominator, instead of whichever single
@@ -100,9 +101,6 @@
 - **Dialogs say what blocks OK.** OK stays disabled, with the reason above the buttons, until a
   dialog can finish, instead of a warning after the click. Enrichment's "pick a source" check
   never held before (its OK handler is async), and every dialog now frees its inputs on close.
-- **Licensing:** the in-browser limma and DEqMS statistics are translations of GPL/LGPL R code
-  and are licensed GPL-3.0 (`CREDITS.md`, `LICENSES/GPL-3.0.txt`), so the published plugin is
-  effectively GPL-3.0, as Metabolic Graph already is.
 - SPC dashboard: rebuilding a baseline replaces the chart panels instead of stacking them;
   drill-down opens each run's project at most once and no longer fires while arrow-keying.
 - Menu: items that open no dialog no longer end in "…".

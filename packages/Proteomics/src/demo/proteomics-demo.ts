@@ -64,7 +64,7 @@ export async function runProteomicsDemo(): Promise<void> {
     df.setTag('proteomics.imputed', 'true');
 
     pi.update(60, 'Differential expression (limma)…');
-    runDifferentialExpression(df, groups.group1.columns, groups.group2.columns,
+    await runDifferentialExpression(df, groups.group1.columns, groups.group2.columns,
       groups.group1.name, groups.group2.name);
 
     pi.update(78, 'Building volcano and heatmap…');

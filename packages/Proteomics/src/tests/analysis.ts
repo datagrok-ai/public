@@ -8,7 +8,6 @@ import {runDifferentialExpression, getDefaultComparison}
   from '../analysis/differential-expression';
 import {SEMTYPE} from '../utils/proteomics-types';
 import {floatRaw} from '../utils/raw-buffers';
-import {withTimeout} from '../utils/async';
 
 /** Build a test DataFrame with protein IDs and intensity columns for two groups. */
 function makeTestDf(
@@ -334,58 +333,50 @@ category('Normalization', () => {
     expect(df.col('s2')!.isNone(1), true);
   });
 
-  test('vsnNormalize completes via R or the quantile fallback and rewrites the log2 columns', async () => {
-    const c1 = DG.Column.fromFloat32Array('log2(s1)', new Float32Array([5, 2, 3, 6]));
-    const c2 = DG.Column.fromFloat32Array('log2(s2)', new Float32Array([4, 14, 8, 2]));
-    c1.semType = SEMTYPE.INTENSITY;
-    c2.semType = SEMTYPE.INTENSITY;
-    // Also add raw columns so VSN can find them
-    const r1 = DG.Column.fromFloat32Array('s1', new Float32Array([32, 4, 8, 64]));
-    const r2 = DG.Column.fromFloat32Array('s2', new Float32Array([16, 16384, 256, 4]));
-    const df = DG.DataFrame.fromColumns([
-      DG.Column.fromStrings('id', ['P0', 'P1', 'P2', 'P3']),
-      r1, r2, c1, c2,
-    ]);
-    // R may or may not be configured on the test server; either path must
-    // finish, set the tag, and leave the two columns on a common scale.
-    const before1 = Array.from(c1.getRawData() as Float32Array);
-    // Short timeout keeps the test inside the harness limit when R hangs.
-    await vsnNormalize(df, ['log2(s1)', 'log2(s2)'], 10_000);
+  test('vsnNormalize replaces the log2 columns with vsn glog2 and keeps missing values missing', async () => {
+    // 300 proteins, 4 samples; sample k is scaled by 2^k, which vsn's per-sample calibration removes.
+    const n = 300;
+    let seed = 1;
+    const rand = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const base = Array.from({length: n}, () => Math.pow(2, 10 + 10 * rand()));
+    const cols: DG.Column[] = [];
+    const names: string[] = [];
+    for (let k = 0; k < 4; k++) {
+      const raw = Float32Array.from(base, (b, i) => k === 0 && i === 0 ? 0 : b * Math.pow(2, k) * (0.9 + 0.2 * rand()));
+      cols.push(DG.Column.fromFloat32Array(`s${k}`, raw));
+      const log2 = DG.Column.fromFloat32Array(`log2(s${k})`, raw.map((v) => v > 0 ? Math.log2(v) : DG.FLOAT_NULL));
+      log2.semType = SEMTYPE.INTENSITY;
+      cols.push(log2);
+      names.push(`log2(s${k})`);
+    }
+    const df = DG.DataFrame.fromColumns(cols);
+    await vsnNormalize(df, names);
     expect(df.getTag('proteomics.normalized'), 'true');
-    const after1 = Array.from(df.col('log2(s1)')!.getRawData() as Float32Array);
-    const after2 = Array.from(df.col('log2(s2)')!.getRawData() as Float32Array);
-    expect(after1.every((v) => Number.isFinite(v)), true);
-    expect(after2.every((v) => Number.isFinite(v)), true);
-    // Values were rewritten (VSN glog or quantile), not left as the input.
-    expect(after1.some((v, i) => Math.abs(v - before1[i]) > 1e-6), true);
+    expect(df.col('log2(s0)')!.isNone(0), true);
+    const median = (name: string): number => {
+      const v = Array.from(df.col(name)!.getRawData() as Float32Array)
+        .filter((x) => x !== DG.FLOAT_NULL).sort((a, b) => a - b);
+      return v[v.length >> 1];
+    };
+    // Before vsn the medians are 3 log2 units apart; after it, within a fraction of one.
+    expect(Math.abs(median('log2(s3)') - median('log2(s0)')) < 0.3, true);
   });
 
-  test('vsnNormalize falls back to quantile when R does not answer in time', async () => {
-    const c1 = DG.Column.fromFloat32Array('log2(s1)', new Float32Array([5, 2, 3, 6]));
-    const c2 = DG.Column.fromFloat32Array('log2(s2)', new Float32Array([4, 14, 8, 2]));
+  test('vsnNormalize falls back to quantile when vsn cannot fit', async () => {
+    // Two proteins are far too few for vsn's fit.
+    const c1 = DG.Column.fromFloat32Array('log2(s1)', new Float32Array([5, 2]));
+    const c2 = DG.Column.fromFloat32Array('log2(s2)', new Float32Array([4, 14]));
     const df = DG.DataFrame.fromColumns([
-      DG.Column.fromFloat32Array('s1', new Float32Array([32, 4, 8, 64])),
-      DG.Column.fromFloat32Array('s2', new Float32Array([16, 16384, 256, 4])),
+      DG.Column.fromFloat32Array('s1', new Float32Array([32, 4])),
+      DG.Column.fromFloat32Array('s2', new Float32Array([16, 16384])),
       c1, c2,
     ]);
-    // 1 ms is shorter than any R round trip, so the fallback path always runs.
-    await vsnNormalize(df, ['log2(s1)', 'log2(s2)'], 1);
+    await vsnNormalize(df, ['log2(s1)', 'log2(s2)']);
     expect(df.getTag('proteomics.normalized'), 'true');
     // Quantile normalization leaves both columns with identical sorted values.
     const sorted1 = Array.from(df.col('log2(s1)')!.getRawData() as Float32Array).sort((a, b) => a - b);
     const sorted2 = Array.from(df.col('log2(s2)')!.getRawData() as Float32Array).sort((a, b) => a - b);
     expect(sorted1.every((v, i) => Math.abs(v - sorted2[i]) < 1e-6), true);
-  });
-
-  test('withTimeout rejects a call that never settles, and passes a prompt result through', async () => {
-    let message = '';
-    try {
-      await withTimeout(new Promise<never>(() => {}), 5, 'Proteomics:LimmaDE did not respond within 0 s');
-    } catch (e: any) {
-      message = e.message;
-    }
-    expect(message, 'Proteomics:LimmaDE did not respond within 0 s');
-    expect(await withTimeout(Promise.resolve(42), 1000), 42);
   });
 });
 
@@ -627,7 +618,7 @@ category('Differential Expression', () => {
     const g1Vals = g1Names.map(() => Array.from({length: nProteins}, () => 5.0));
     const g2Vals = g2Names.map(() => Array.from({length: nProteins}, () => 10.0));
     const df = makeTestDf(nProteins, g1Names, g2Names, g1Vals, g2Vals);
-    runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
+    await runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
     const fcCol = df.col('log2FC')!;
     // log2FC = mean(group2) - mean(group1) = 10 - 5 = 5 (positive)
     for (let i = 0; i < nProteins; i++)
@@ -649,7 +640,7 @@ category('Differential Expression', () => {
       [10.1, 9.8, 10.0],
     ];
     const df = makeTestDf(nProteins, g1Names, g2Names, g1Vals, g2Vals);
-    runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
+    await runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
     const pCol = df.col('p-value')!;
     const adjCol = df.col('adj.p-value')!;
     for (let i = 0; i < nProteins; i++) {
@@ -672,7 +663,7 @@ category('Differential Expression', () => {
       DG.Column.fromFloat32Array('treat2', new Float32Array([10.5, 7.1, 5.9])),
       DG.Column.fromFloat32Array('treat3', new Float32Array([9.5, 6.8, 6.0])),
     ]);
-    runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
+    await runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
     const pCol = df.col('p-value')!;
     expect(pCol.isNone(0), true);
     expect(df.col('log2FC')!.isNone(0), true);
@@ -695,7 +686,7 @@ category('Differential Expression', () => {
       DG.Column.fromFloat32Array('treat2', new Float32Array([12.1, 4.8])),
       DG.Column.fromFloat32Array('treat3', new Float32Array([11.9, 5.0])),
     ]);
-    runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment', 1.0, 0.05);
+    await runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment', 1.0, 0.05);
     const sigCol = df.col('significant')!;
     // Protein 0: FC ~ 7, very significant
     expect(sigCol.get(0), true);
@@ -710,7 +701,7 @@ category('Differential Expression', () => {
     const g1Vals = g1Names.map(() => Array.from({length: nProteins}, () => 5.0));
     const g2Vals = g2Names.map(() => Array.from({length: nProteins}, () => 10.0));
     const df = makeTestDf(nProteins, g1Names, g2Names, g1Vals, g2Vals);
-    runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
+    await runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
     expect(df.getTag('proteomics.de_complete'), 'true');
   });
 
@@ -736,12 +727,12 @@ category('Differential Expression', () => {
     // runDifferentialExpression(df, denominatorCols, numeratorCols, ...) and
     // log2FC = mean(numerator) - mean(denominator).
     const dfDeclared = makeTestDf(n, g1, g2, g1v, g2v);
-    runDifferentialExpression(dfDeclared, g2, g1, 'WT', 'DMD');
+    await runDifferentialExpression(dfDeclared, g2, g1, 'WT', 'DMD');
     const declared = dfDeclared.col('log2FC')!.get(0) as number;
 
     // Reversed selection (manual override): numerator = group2 = WT.
     const dfReversed = makeTestDf(n, g1, g2, g1v, g2v);
-    runDifferentialExpression(dfReversed, g1, g2, 'DMD', 'WT');
+    await runDifferentialExpression(dfReversed, g1, g2, 'DMD', 'WT');
     const reversed = dfReversed.col('log2FC')!.get(0) as number;
 
     expect(declared > 0, true); // DMD higher → positive in declared orientation
@@ -756,7 +747,7 @@ category('Differential Expression', () => {
     const g1Vals = g1Names.map(() => Array.from({length: nProteins}, () => 5.0));
     const g2Vals = g2Names.map(() => Array.from({length: nProteins}, () => 10.0));
     const df = makeTestDf(nProteins, g1Names, g2Names, g1Vals, g2Vals);
-    runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
+    await runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
     expect(df.col('log2FC')!.semType, SEMTYPE.LOG2FC);
     expect(df.col('p-value')!.semType, SEMTYPE.P_VALUE);
     expect(df.col('adj.p-value')!.semType, SEMTYPE.P_VALUE);
@@ -790,7 +781,7 @@ category('DEqMS', () => {
 
   test('DEqMS with a peptide count column tags the method and finds the shifted protein', async () => {
     const df = deqmsFrame();
-    runDifferentialExpression(df, g1, g2, 'Control', 'Treatment', 1.0, 0.05, df.col('Peptides')!);
+    await runDifferentialExpression(df, g1, g2, 'Control', 'Treatment', 1.0, 0.05, df.col('Peptides')!);
     expect(df.getTag('proteomics.de_method'), 'deqms');
     expect(df.col('significant')!.get(0), true);
     const p = floatRaw(df.col('p-value')!);
@@ -800,9 +791,9 @@ category('DEqMS', () => {
 
   test('DEqMS p-values differ from limma on the same data', async () => {
     const limmaDf = deqmsFrame();
-    runDifferentialExpression(limmaDf, g1, g2, 'Control', 'Treatment');
+    await runDifferentialExpression(limmaDf, g1, g2, 'Control', 'Treatment');
     const deqmsDf = deqmsFrame();
-    runDifferentialExpression(deqmsDf, g1, g2, 'Control', 'Treatment', 1.0, 0.05, deqmsDf.col('Peptides')!);
+    await runDifferentialExpression(deqmsDf, g1, g2, 'Control', 'Treatment', 1.0, 0.05, deqmsDf.col('Peptides')!);
     expect(limmaDf.getTag('proteomics.de_method'), 'limma');
     const a = floatRaw(limmaDf.col('p-value')!);
     const b = floatRaw(deqmsDf.col('p-value')!);
@@ -816,7 +807,7 @@ category('DEqMS', () => {
     // (R and this port alike) fits it into the trend and gives it p ~ 1.
     const df = deqmsFrame();
     for (const name of [...g1, ...g2]) df.col(name)!.set(3, 21);
-    runDifferentialExpression(df, g1, g2, 'Control', 'Treatment', 1.0, 0.05, df.col('Peptides')!);
+    await runDifferentialExpression(df, g1, g2, 'Control', 'Treatment', 1.0, 0.05, df.col('Peptides')!);
     expect(floatRaw(df.col('p-value')!)[3] > 0.99, true);
   });
 });

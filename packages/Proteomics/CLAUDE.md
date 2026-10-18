@@ -11,9 +11,7 @@ and adds the matching viewers (volcano, heatmap, PCA, QC dashboard, enrichment c
 Exposed in the platform under the top-menu **Proteomics**.
 
 Auth / credentials: none. The package only calls public REST APIs (UniProt, g:Profiler).
-The R script `scripts/vsn_normalize.R` runs server-side
-via `grok.functions.call(...)` and need a configured Datagrok R compute environment; every
-R path has a client-side TypeScript fallback.
+No R or server compute: the statistics run in the browser.
 
 ## Architecture
 
@@ -61,11 +59,15 @@ out.
   `log2-scale.ts` is the exception — a post-import corrective (Analyze | Set Log2 Scale...) that
   rebuilds the `log2(...)` columns from the pristine originals and *clears* the downstream completion
   tags (base data changed → pipeline must re-run).
-- **`src/stats/`** — TypeScript ports of limma (`limma/`: `lmFit`, `squeezeVar`, `eBayes`,
-  `topTable`), DEqMS (`deqms.ts`: `spectraCountEBayes`) and R's interpolating `loess`
-  (`loess.ts`), staged for a move into `@datagrok-libraries/sci-comp`: no `datagrok-api`
-  imports, `Float64Array` + NaN for missing. `runDifferentialExpression` is the only caller.
-  Any change must keep `tools/stats-validation/validate.sh` (R reference) passing.
+- **`src/stats/`** — the statistics, free of `datagrok-api` so the DE Web Worker
+  (`analysis/de-worker.ts`) can run them: `Float64Array` + NaN for missing. limma, DEqMS and
+  vsn are Crux's clean-room MIT crates (`moderated`, `deqms`, `vsn`) compiled to wasm from
+  `wasm-src/` (Rust, a git dependency on the private datagrok-ai/crux-core pinned by rev;
+  `wasm-src/build.sh` rebuilds the committed `wasm/` artefacts, `wasm/NOTICE` carries the
+  third-party notices). `wasm.ts` instantiates it once per thread (`loadStats()`), resolving
+  the binary from the running script's URL. Do not port GPL/LGPL R code into the package:
+  keeping it MIT is why the statistics live in Crux. Any change, including a crux-core rev
+  bump, must keep `tools/stats-validation/validate.sh` (R reference) passing.
   `welch-linear.ts` is Spectronaut's Candidates test (Welch t on LINEAR quantities, log2 ratio
   of arithmetic means, q = min(1, pi0 × BH) with an uncapped pi0 = #{p > 0.5} / 0.5m). It reads
   the original intensity columns, not the `log2(...)` copies, so it ignores normalization and
@@ -139,8 +141,8 @@ Menu paths that open a dialog end with `...`; immediate-action items do not.
 |---|---|---|
 | Intensity column | `DG.Column` with `semType = SEMTYPE.INTENSITY` | One sample's per-protein abundance. Raw or log2-transformed; analysis steps operate on the `log2(...)` variants. |
 | Group assignment | `GroupAssignment` interface (`analysis/experiment-setup.ts`); JSON in `proteomics.groups` tag | Maps two named groups (e.g. Control / Treatment) to the intensity columns belonging to each. Required input for normalization, imputation, DE, PCA, enrichment. |
-| DE result | `log2FC`, `p-value`, `adj.p-value`, `significant` columns added by `runDifferentialExpression` / R scripts | Per-protein output of differential expression. Volcano/heatmap require these — they check `proteomics.de_complete`. |
-| Fallback chain | `try { R } catch { client-side }` in `analysis/` | DE (limma, DEqMS) runs client-side and needs no fallback. VSN -> quantile. R is optional; the package must still function without it. |
+| DE result | `log2FC`, `p-value`, `adj.p-value`, `significant` columns added by `runDifferentialExpression` / `writeDEResults` | Per-protein output of differential expression. Volcano/heatmap require these — they check `proteomics.de_complete`. |
+| Fallback chain | `vsnNormalize` in `analysis/normalization.ts` | VSN falls back to quantile normalization when vsn cannot fit (e.g. fewer than 42 proteins). |
 | Cross-DF link (enrichment) | `enrichDf.onCurrentRowChanged` subscription in `viewers/enrichment-viewers.ts` | Selecting a GO/KEGG term row in the enrichment DataFrame highlights the linked proteins in the protein DataFrame's volcano/heatmap. |
 
 ### DataFrame tags
@@ -304,12 +306,6 @@ directly is overwritten by the docked filter panel.
   These are the single source of truth and are mirrored in `detectors.js`.
 - **Set the matching `proteomics.*` tag** when finishing an analysis step. Downstream
   viewers gate on it. If you add a new step, pick a tag name now and document it here.
-- **Always provide a client-side fallback for R script calls.** Normalization cascades
-  VSN -> quantile.
-  Never assume the platform R environment is configured.
-  Call R scripts through `callRScript` (`src/utils/r-scripts.ts`), never bare
-  `grok.functions.call`: an R environment that fails to build leaves the call pending
-  forever instead of throwing, and the timeout is what turns that into the fallback.
 - **Idempotency on re-run.** DE is guarded by checking `proteomics.de_complete` in the
   menu handler. Normalization/imputation are not currently guarded — if you add a step that
   adds columns, follow the `ensureFreshFloat` pattern in `viewers/qc-computations.ts`
