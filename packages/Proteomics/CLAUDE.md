@@ -263,20 +263,20 @@ cutoffs silently reset on their next filter click.
 The analysis and options dialogs are built on `@datagrok-libraries/u2`: a `Form` of u2 inputs
 (`ChoiceInput`, `NumberInput`, `BoolInput`, `DateTimeInput`, and `columnInput` / `columnsInput`
 from `u2/src/dg`), values read with `input.value.peek()`, opened through `showU2Dialog` in
-`src/utils/u2-dialog.ts`. Build new dialogs the same way. The helper imports the u2 stylesheets,
-hands the form AND every input in it to the dialog, and disposes the dialog on close — a u2
-dialog's `close()` disposes nothing, and an input created outside a scope belongs to no one, so
-an input that never joins the form leaks (u2 issues #4271). Validation goes in the `problem`
-option, a `computed` that answers why OK cannot run (or `null`): it disables OK and shows the
-reason above the buttons. Return `false` from `onOK` only for a check that can run just at OK
-time, and only from a synchronous `onOK` — an async one's Promise is never `false` (#4272), so
-fire the async work after. Every dialog in the
-package is on u2; inputs laid out in a custom grid join the form with `form.add(input, host)`
-(see the SPC baseline dialog). u2 needs `externals: {'datagrok-api/u2core': 'DG.U2'}` in
-`rspack.config.js` (present) and platform 1.27.10+. The library changes often; check its
-CHANGELOG (`libraries/u2/CHANGELOG.md`) when a build breaks after a merge.
+`src/utils/u2-dialog.ts`. Build new dialogs the same way. The dialog takes over the form and every
+u2 input inside it and disposes them when it closes, so create the inputs where the dialog is
+built and put each one in the form (inputs laid out in a custom grid join it with
+`form.add(input, host)`; see the SPC baseline dialog). Read the values in `onOK` before any
+`await`: once the dialog closes they are disposed. Validation goes in the `problem` option, a
+`computed` that answers why OK cannot run (or `null`): it disables OK (`okDisabled`) and shows the
+reason above the buttons (`statusLine`). An `onOK` that returns a promise keeps the dialog open
+and busy until it settles; a rejection keeps it open with the message. Long runs (DE, Enrichment)
+instead close at once and report in the taskbar: `onOK` reads the inputs and fires the work with
+`void`. u2 installs its own stylesheet, so never import `@datagrok-libraries/u2/css/*`.
+u2 needs `externals: {'datagrok-api/u2core': 'DG.U2'}` in `rspack.config.js` (present) and
+platform 1.27.10+. The library changes often; check its CHANGELOG (`libraries/u2/CHANGELOG.md`) when a build breaks after a merge.
 
-## Behavioral tests (`bdd/`)## Behavioral tests (`bdd/`)
+## Behavioral tests (`bdd/`)
 
 Gherkin features under `bdd/features/`, compiled by `@datagrok-libraries/bdd` into Playwright
 specs in `bdd/generated/` (committed, never hand-edited). They drive the real UI on a stand:

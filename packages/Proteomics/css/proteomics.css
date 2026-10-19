@@ -82,13 +82,3 @@
   overflow-y: auto;
 }
 
-.proteomics-dialog-problem {
-  color: var(--red-3);
-  margin: 4px 0;
-  font-size: 12px;
-  max-width: 420px;
-}
-
-.proteomics-dialog-problem:empty {
-  display: none;
-}

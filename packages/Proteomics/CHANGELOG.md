@@ -2,6 +2,10 @@
 
 ## 1.3.1 (WIP)
 
+- **Dialogs on the current u2.** Differential Expression and Enrichment close on OK and run
+  in the taskbar; the other dialogs stay open with a busy OK until they finish, and keep the
+  error if one fails. DEqMS keeps OK disabled until a peptide count column is chosen. The
+  package's own dialog clean-up is gone now that u2 disposes a closed dialog itself.
 - **Spectronaut t-test as a DE method.** Differential Expression offers Spectronaut's own
   Candidates statistics: a Welch t-test on the linear intensities, the log2 ratio of the group
   means, and Storey q-values. It reproduces a Spectronaut Candidates export from the matching

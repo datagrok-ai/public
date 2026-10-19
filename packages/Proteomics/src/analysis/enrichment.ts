@@ -610,40 +610,43 @@ export function showEnrichmentDialog(df: DG.DataFrame): void {
   const problem = computed(() => sourceInputs.some(([, input]) => input.value.value) ?
     null : 'Select at least one enrichment source');
 
-  showU2Dialog('Enrichment Analysis', 'enrichmentAnalysis', form, async () => {
+  // OK closes at once: g:Profiler can take a while, and the run reports in the taskbar. The
+  // inputs are read before the dialog disposes them.
+  showU2Dialog('Enrichment Analysis', 'enrichmentAnalysis', form, () => {
     const selectedSources = sourceInputs.filter(([, input]) => input.value.peek()).map(([src]) => src);
-
-    const pi = DG.TaskBarProgressIndicator.create('Running enrichment analysis...');
-    try {
-      const fc = fcInput.value.peek() ?? DEFAULT_FC_THRESHOLD;
-      const p = pInput.value.peek() ?? DEFAULT_P_THRESHOLD;
-
-      // Resolve organism code from display name
-      const selectedDisplay = organismInput.value.peek();
-      const organism = ORGANISM_LIST.find((o) => o.display === selectedDisplay);
-      const organismCode = organism?.code ?? 'hsapiens';
-      // Persist so the subcellular-location fetch (and next enrichment run)
-      // narrow to the same species.
-      setOrganism(df, organismCode);
-
-      const result = await runEnrichmentPipeline(
-        df, fc, p, organismCode, selectedSources, smartFilterInput.value.peek(),
-        maxTermsInput.value.peek() ?? 15, queryRows);
-
-      // Show mapping stats
-      const pct = result.total > 0 ? (result.mapped / result.total * 100).toFixed(1) : '0.0';
-      grok.shell.info(
-        `${result.mapped}/${result.total} proteins mapped (${pct}%). ${result.unmapped} unmapped.`,
-      );
-
-      // openEnrichmentVisualization creates (or reuses) the enrichment results
-      // view itself — adding one here too spawned a duplicate "Enrichment
-      // Results (2)" tab every run.
-      openEnrichmentVisualization(result.enrichmentDf, df);
-    } catch (e: any) {
-      grok.shell.error(`Enrichment analysis failed: ${e.message}`);
-    } finally {
-      pi.close();
-    }
+    const fc = fcInput.value.peek() ?? DEFAULT_FC_THRESHOLD;
+    const p = pInput.value.peek() ?? DEFAULT_P_THRESHOLD;
+    const organism = ORGANISM_LIST.find((o) => o.display === organismInput.value.peek());
+    void runEnrichment(df, fc, p, organism?.code ?? 'hsapiens', selectedSources,
+      smartFilterInput.value.peek(), maxTermsInput.value.peek() ?? 15, queryRows);
   }, {lead, problem});
+}
+
+async function runEnrichment(
+  df: DG.DataFrame, fc: number, p: number, organismCode: string, sources: string[],
+  smartFilter: boolean, maxTerms: number, queryRows: Int32Array | undefined,
+): Promise<void> {
+  const pi = DG.TaskBarProgressIndicator.create('Running enrichment analysis...');
+  try {
+    // Persist so the subcellular-location fetch (and next enrichment run)
+    // narrow to the same species.
+    setOrganism(df, organismCode);
+
+    const result = await runEnrichmentPipeline(df, fc, p, organismCode, sources, smartFilter, maxTerms, queryRows);
+
+    // Show mapping stats
+    const pct = result.total > 0 ? (result.mapped / result.total * 100).toFixed(1) : '0.0';
+    grok.shell.info(
+      `${result.mapped}/${result.total} proteins mapped (${pct}%). ${result.unmapped} unmapped.`,
+    );
+
+    // openEnrichmentVisualization creates (or reuses) the enrichment results
+    // view itself — adding one here too spawned a duplicate "Enrichment
+    // Results (2)" tab every run.
+    openEnrichmentVisualization(result.enrichmentDf, df);
+  } catch (e: any) {
+    grok.shell.error(`Enrichment analysis failed: ${e.message}`);
+  } finally {
+    pi.close();
+  }
 }

@@ -336,50 +336,46 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
     hintDiv.textContent = hint.value;
   });
 
-  showU2Dialog('Differential Expression', 'differentialExpression', form, async () => {
-    const fc = fcInput.value.peek() ?? DEFAULT_FC_THRESHOLD;
-    const p = pInput.value.peek() ?? DEFAULT_P_THRESHOLD;
-    const method = methodInput.value.peek();
+  const problem = computed(() => methodInput.value.value === 'DEqMS' && !peptideColInput.value.value ?
+    'Select a peptide count column for DEqMS' : null);
 
+  // OK closes at once: a large DE run takes a while and reports in the taskbar.
+  showU2Dialog('Differential Expression', 'differentialExpression', form, () => {
+    const method = methodInput.value.peek()!;
+    const pepName = method === 'DEqMS' ? peptideColInput.value.peek() : null;
     // Determine numerator/denominator from pairs index, not string-splitting,
     // so group names containing " vs " don't break the comparison.
     const reversed = comparisonInput.value.peek() === pairs[1];
-    const numeratorCols = reversed ? g1.columns : g2.columns;
-    const denominatorCols = reversed ? g2.columns : g1.columns;
+    void runDE(df, method, reversed ? g2.columns : g1.columns, reversed ? g1.columns : g2.columns,
+      fcInput.value.peek() ?? DEFAULT_FC_THRESHOLD, pInput.value.peek() ?? DEFAULT_P_THRESHOLD,
+      pepName ? df.col(pepName) ?? undefined : undefined, fdrInput.value.peek()!, onComplete);
+  }, {lead: [infoText], problem});
+}
 
-    const pi = DG.TaskBarProgressIndicator.create(`Running ${method} analysis...`);
-
-    try {
-      let pepCol: DG.Column | undefined;
-      if (method === 'DEqMS') {
-        const pepName = peptideColInput.value.peek();
-        pepCol = pepName ? df.col(pepName) ?? undefined : undefined;
-        if (!pepCol) {
-          grok.shell.error('Please select a peptide count column for DEqMS');
-          return;
-        }
-      }
-      const result = method === SPECTRONAUT_TTEST ?
-        await runSpectronautTTestInWorker(df, denominatorCols, numeratorCols, fc, p) :
-        await runDifferentialExpressionInWorker(df, denominatorCols, numeratorCols, fc, p, pepCol);
-      grok.shell.info(
-        `DE complete (${method}): ${result.tested} proteins tested, ${result.untestable} untestable`,
-      );
-      if (method !== SPECTRONAUT_TTEST && df.getTag('proteomics.de_complete') === 'true') {
-        if (fdrInput.value.peek() === FDR_STOREY) {
-          const pi0 = applyStoreyQValues(df, fc, p);
-          grok.shell.info(`Adjusted p-values are Storey q-values (pi0 = ${pi0.toFixed(2)})`);
-        } else
-          df.setTag(FDR_METHOD_TAG, 'BH');
-      }
-    } catch (e: any) {
-      grok.shell.error(`Differential expression failed: ${e.message ?? e}`);
-      return;
-    } finally {
-      pi.close();
+async function runDE(
+  df: DG.DataFrame, method: string, denominatorCols: string[], numeratorCols: string[],
+  fc: number, p: number, pepCol: DG.Column | undefined, fdr: string, onComplete?: () => void,
+): Promise<void> {
+  const pi = DG.TaskBarProgressIndicator.create(`Running ${method} analysis...`);
+  try {
+    const result = method === SPECTRONAUT_TTEST ?
+      await runSpectronautTTestInWorker(df, denominatorCols, numeratorCols, fc, p) :
+      await runDifferentialExpressionInWorker(df, denominatorCols, numeratorCols, fc, p, pepCol);
+    grok.shell.info(
+      `DE complete (${method}): ${result.tested} proteins tested, ${result.untestable} untestable`,
+    );
+    if (method !== SPECTRONAUT_TTEST && df.getTag('proteomics.de_complete') === 'true') {
+      if (fdr === FDR_STOREY) {
+        const pi0 = applyStoreyQValues(df, fc, p);
+        grok.shell.info(`Adjusted p-values are Storey q-values (pi0 = ${pi0.toFixed(2)})`);
+      } else
+        df.setTag(FDR_METHOD_TAG, 'BH');
     }
-
-    if (onComplete)
-      onComplete();
-  }, {lead: [infoText]});
+  } catch (e: any) {
+    grok.shell.error(`Differential expression failed: ${e.message ?? e}`);
+    return;
+  } finally {
+    pi.close();
+  }
+  onComplete?.();
 }

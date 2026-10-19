@@ -29,12 +29,12 @@ category('U2 dialog', () => {
     try {
       const ok = okButton(dialog.root);
       expect(ok.disabled, true);
-      expect(dialog.root.querySelector('.proteomics-dialog-problem')!.textContent, 'Set k');
+      expect(dialog.root.querySelector('.u2-status-line-text')!.textContent, 'Set k');
       ok.click();
       expect(okCalls, 0);
       value.value.value = 3;
       expect(ok.disabled, false);
-      expect(dialog.root.querySelector('.proteomics-dialog-problem')!.textContent, '');
+      expect(dialog.root.querySelector('.u2-status-line-text')!.textContent, '');
       ok.click();
       expect(okCalls, 1);
     } finally {
@@ -53,7 +53,7 @@ category('U2 dialog', () => {
     showAnnotationDialog(df);
     const root = [...document.querySelectorAll<HTMLElement>('.u2-dialog')][open];
     expect(okButton(root).disabled, true);
-    expect(root.querySelector('.proteomics-dialog-problem')!.textContent, 'Select at least one column per group');
+    expect(root.querySelector('.u2-status-line-text')!.textContent, 'Select at least one column per group');
     button(root, 'CANCEL').click();
     await delay(10);
     expect(Scope.liveCount, before);
