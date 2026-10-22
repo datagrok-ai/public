@@ -10,6 +10,9 @@ Datagrok extension for mass-spectrometry proteomics analysis. Imports search-eng
 and adds the matching viewers (volcano, heatmap, PCA, QC dashboard, enrichment charts).
 Exposed in the platform under the top-menu **Proteomics**.
 
+Minimum platform: **1.28.0** (the QC dashboard's Correlation Plot relies on 1.28's fix:
+computing only the requested columns, and `autoColorRange`). u2 alone needs 1.27.10.
+
 Auth / credentials: none. The package only calls public REST APIs (UniProt, g:Profiler).
 No R or server compute: the statistics run in the browser.
 
@@ -273,8 +276,7 @@ reason above the buttons (`statusLine`). An `onOK` that returns a promise keeps 
 and busy until it settles; a rejection keeps it open with the message. Long runs (DE, Enrichment)
 instead close at once and report in the taskbar: `onOK` reads the inputs and fires the work with
 `void`. u2 installs its own stylesheet, so never import `@datagrok-libraries/u2/css/*`.
-u2 needs `externals: {'datagrok-api/u2core': 'DG.U2'}` in `rspack.config.js` (present) and
-platform 1.27.10+. The library changes often; check its CHANGELOG (`libraries/u2/CHANGELOG.md`) when a build breaks after a merge.
+u2 needs `externals: {'datagrok-api/u2core': 'DG.U2'}` in `rspack.config.js` (present). The library changes often; check its CHANGELOG (`libraries/u2/CHANGELOG.md`) when a build breaks after a merge.
 
 ## Behavioral tests (`bdd/`)
 

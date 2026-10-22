@@ -117,7 +117,7 @@ are disabled on the pre-computed Spectronaut Candidates table).
 - **PCA** — sample-level principal-component scatter (opens in its own view).
 - **Group-Mean Correlation** — group1 vs. group2 mean per protein, with Pearson/Spearman.
 - **QC Dashboard** — MA plot, coefficient-of-variation, sample-by-sample correlation
-  heatmap, missingness matrix and an intensity trend.
+  plot, missingness matrix and an intensity trend.
 - **SPC Dashboard** — longitudinal control charts over instrument metrics
   (median intensity, missingness, replicate correlation, protein count) with Nelson-rule
   flagging and a Pareto of tripped rules.
@@ -169,6 +169,8 @@ it hasn't seen — detectors match on column-name hints and validate sample valu
 - **No credentials required.** The package calls only public REST APIs — UniProt (protein
   annotation) and g:Profiler (enrichment).
 - **No R or server compute.** Normalization and differential expression run in the browser.
+- **Platform 1.28.0 or later.** Earlier versions freeze the QC dashboard's correlation plot
+  on many-sample reports.
 
 ## Configuration
 

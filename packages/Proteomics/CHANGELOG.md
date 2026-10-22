@@ -59,7 +59,7 @@
   Inputs, Volcano Options, Heatmap Options, Import Generic Matrix, Share Analysis for Review and the
   SPC Dashboard and baseline dialogs — every dialog in the package. Same inputs; dialogs that
   are missing a required pick now stay open with a warning instead of closing. The package
-  depends on `@datagrok-libraries/u2` (platform 1.27.10 or later).
+  depends on `@datagrok-libraries/u2`.
 - **Behavioral tests** (`bdd/`): Gherkin scenarios run against a live stand cover the
   multi-comparison volcano, the Visible Proteins counter, the Enrichment dialog's scope and the
   significance metric.
@@ -96,9 +96,10 @@
 - **MA plot direction matches the volcano.** M is now group1 − group2, the default DE contrast;
   it was the reverse, so the direction colors sat on the wrong side of M = 0.
 - **QC dashboard no longer freezes the tab on many-sample reports.** The platform Correlation
-  Plot computed every numeric column of the frame on creation (8 s frozen on 46 samples); the
-  sample correlation is now computed directly (~50 ms) and shown as a heatmap scaled from the
-  lowest r to 1, so replicate and condition structure is visible. QC opens in ~2 s instead of 13 s.
+  Plot computed every numeric column of the frame on creation (8 s frozen on 46 samples). Platform
+  1.28 computes only the requested samples (~150 ms), and the plot uses its Auto Color Range, so
+  the scale runs from the lowest r and replicate and condition structure is visible. Requires
+  platform 1.28.0 or later.
 - **Spectronaut Report imports keep gene names.** `PG.Genes` is carried through both import
   paths (and the duckdb aggregation script), so volcano labels, Display Name and the heatmap
   show gene symbols instead of bare UniProt accessions.

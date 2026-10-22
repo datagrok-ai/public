@@ -1,8 +1,8 @@
+import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
-import {category, test, expect} from '@datagrok-libraries/test/src/test';
+import {category, test, expect, delay} from '@datagrok-libraries/test/src/test';
 import {
   computeMA,
-  computeSampleCorrelation,
   computeCV,
   computeLoessTrend,
   createMissingnessMatrix,
@@ -10,7 +10,8 @@ import {
   computeMissingBarData,
   getIntensityColumns,
 } from '../viewers/qc-computations';
-import {GroupAssignment} from '../analysis/experiment-setup';
+import {GroupAssignment, setGroups} from '../analysis/experiment-setup';
+import {openQcDashboard} from '../viewers/qc-dashboard';
 import {SEMTYPE} from '../utils/proteomics-types';
 
 category('QC Dashboard', () => {
@@ -60,20 +61,28 @@ category('QC Dashboard', () => {
     expect(aCol.isNone(2), true);
   });
 
-  test('sample correlation matrix', async () => {
-    const mk = (name: string, v: number[]) => DG.Column.fromFloat32Array(name, Float32Array.from(v));
-    const df = DG.DataFrame.fromColumns([
-      mk('log2(a)', [1, 2, 3, 4, DG.FLOAT_NULL]),
-      mk('log2(b)', [2, 4, 6, 8, 10]),
-      mk('log2(c)', [4, 3, 2, 1, 0]),
-    ]);
-    const r = computeSampleCorrelation(df, ['log2(a)', 'log2(b)', 'log2(c)']);
-    expect(r.rowCount, 3);
-    expect(r.col('Sample')!.get(1), 'b');
-    expect(Math.abs(r.col('a')!.get(0) - 1) < 1e-6, true);
-    expect(Math.abs(r.col('b')!.get(0) - 1) < 1e-6, true); // a's null row skipped
-    expect(Math.abs(r.col('c')!.get(0) + 1) < 1e-6, true);
-    expect(r.col('c')!.get(1), r.col('b')!.get(2));
+  test('sample correlation plots only the samples, on an auto color range', async () => {
+    const samples = ['log2(a)', 'log2(b)', 'log2(c)', 'log2(d)'];
+    const cols = samples.map((name, k) => {
+      const col = DG.Column.fromFloat32Array(name, Float32Array.from({length: 50}, (_, i) => 20 + i * 0.1 + k));
+      col.semType = SEMTYPE.INTENSITY;
+      return col;
+    });
+    const other = DG.Column.fromFloat32Array('other', Float32Array.from({length: 50}, (_, i) => i));
+    const df = DG.DataFrame.fromColumns([...cols, other]);
+    setGroups(df, {group1: {name: 'A', columns: samples.slice(0, 2)}, group2: {name: 'B', columns: samples.slice(2)}});
+    const tv = grok.shell.addTableView(df);
+    try {
+      openQcDashboard(df);
+      await delay(500);
+      const corr = [...tv.viewers].find((v) => v.type === DG.VIEWER.CORR_PLOT)!;
+      const look = corr.getOptions().look;
+      expect(JSON.stringify(look.xColumnNames), JSON.stringify(samples));
+      expect(JSON.stringify(look.yColumnNames), JSON.stringify(samples));
+      expect(look.autoColorRange, true);
+    } finally {
+      tv.close();
+    }
   });
 
   test('CV computation', async () => {
