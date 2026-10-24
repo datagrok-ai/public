@@ -100,6 +100,9 @@
   1.28 computes only the requested samples (~150 ms), and the plot uses its Auto Color Range, so
   the scale runs from the lowest r and replicate and condition structure is visible. Requires
   platform 1.28.0 or later.
+- **Annotate Experiment picks groups by condition.** On a Spectronaut Report, each group has a
+  Condition picker that fills in the group's name and runs from R.Condition, so a 46-run, 10-condition
+  report no longer means finding 8 columns among 46 by hand. The runs stay editable.
 - **Spectronaut Report imports keep gene names.** `PG.Genes` is carried through both import
   paths (and the duckdb aggregation script), so volcano labels, Display Name and the heatmap
   show gene symbols instead of bare UniProt accessions.

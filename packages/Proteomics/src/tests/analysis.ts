@@ -1,7 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import {category, test, expect} from '@datagrok-libraries/test/src/test';
 import {setGroups, getGroups, GroupAssignment, seedAnnotationDialogInputs,
-  setOrganism, getOrganism, applyAnnotation} from '../analysis/experiment-setup';
+  setOrganism, getOrganism, applyAnnotation, reportConditions} from '../analysis/experiment-setup';
 import {medianNormalize, quantileNormalize, vsnNormalize} from '../analysis/normalization';
 import {imputeMinProb, imputeKnn, imputeZero, imputeMean, imputeMedian} from '../analysis/imputation';
 import {runDifferentialExpression, getDefaultComparison}
@@ -158,6 +158,19 @@ category('Experiment Setup', () => {
     expect(seed.group2Cols.length, 1);
     expect(seed.group1Cols[0].name, 's1');
     expect(seed.group2Cols[0].name, 's3');
+  });
+
+  test('reportConditions groups a Report\'s runs by condition, and nothing else', async () => {
+    const cols = ['log2(A6-EHT_1)', 'log2(V2_EHT_1)', 'log2(A6-EHT_2)', 'log2(V2_EHT_2)', 'log2(2D_1)'];
+    const df = makeTestDf(3, cols, []);
+    expect(reportConditions(df, cols).size, 0);
+    df.setTag('proteomics.source', 'spectronaut');
+    const conditions = reportConditions(df, cols);
+    expect(JSON.stringify([...conditions]), JSON.stringify([
+      ['A6-EHT', ['log2(A6-EHT_1)', 'log2(A6-EHT_2)']],
+      ['V2_EHT', ['log2(V2_EHT_1)', 'log2(V2_EHT_2)']],
+      ['2D', ['log2(2D_1)']],
+    ]));
   });
 
   test('seedAnnotationDialogInputs falls back to defaults when stored names are empty', async () => {

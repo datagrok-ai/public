@@ -1,13 +1,14 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import {TextInput, ChoiceInput, DateTimeInput, Form, computed} from '@datagrok-libraries/u2';
-import {columnsInput} from '@datagrok-libraries/u2/src/dg';
+import {ColumnsInput, columnsInput} from '@datagrok-libraries/u2/src/dg';
 
 import {SEMTYPE} from '../utils/proteomics-types';
 import {RunMeta, setRunMeta, getRunMeta} from './spc';
 import {ORGANISM_LIST, detectOrganismCode, organismDisplayForCode,
   organismCodeForDisplay} from '../utils/organisms';
 import {showU2Dialog} from '../utils/u2-dialog';
+import {sampleCondition} from '../parsers/spectronaut-parser';
 
 /** Describes which intensity columns belong to each experimental group. */
 export interface GroupAssignment {
@@ -90,6 +91,19 @@ export function seedAnnotationDialogInputs(df: DG.DataFrame, available: string[]
   };
 }
 
+/** A Spectronaut Report's conditions in column order, each with its `log2(...)` sample columns
+ *  (the pivot names samples `{R.Condition}_{R.Replicate}`). Empty for every other source. */
+export function reportConditions(df: DG.DataFrame, log2Cols: string[]): Map<string, string[]> {
+  const conditions = new Map<string, string[]>();
+  if (df.getTag('proteomics.source') !== 'spectronaut')
+    return conditions;
+  for (const name of log2Cols) {
+    const condition = sampleCondition(name.slice('log2('.length, -1));
+    conditions.set(condition, [...conditions.get(condition) ?? [], name]);
+  }
+  return conditions;
+}
+
 /** Reads the Phase 16 run-identity seed in priority order:
  *  1. Persisted `proteomics.spc_run_meta` (operator value from a prior dialog OK)
  *  2. Parser-side `proteomics.spc_run_meta_seed` (set by the Spectronaut PG parser)
@@ -116,12 +130,30 @@ export function showAnnotationDialog(df: DG.DataFrame): void {
   const seed = seedAnnotationDialogInputs(df, intensityColNames);
 
   const intensityOnly = (c: DG.Column) => intensityColNames.includes(c.name);
+  // A Report with many conditions: pick each group by condition instead of finding its runs by hand.
+  const conditions = reportConditions(df, intensityColNames);
+  const conditionOf = (cols: string[]): string | null => [...conditions].find(([, c]) =>
+    c.length === cols.length && c.every((name) => cols.includes(name)))?.[0] ?? null;
+  const conditionInput = (label: string, name: TextInput, cols: ColumnsInput) =>
+    new ChoiceInput({
+      label, items: [...conditions.keys()], value: conditionOf(cols.value.peek()), nullable: true,
+      tooltipText: 'Fills the group with the runs of this condition (R.Condition)',
+      onInput: (condition) => {
+        if (condition === null)
+          return;
+        name.value.value = condition;
+        cols.value.value = conditions.get(condition)!;
+      },
+    });
+
   const group1Name = new TextInput({label: 'Group 1 Name', value: seed.group1Name});
-  const group1Cols = columnsInput('Group 1', df,
-    {filter: intensityOnly, value: seed.group1Cols.map((c) => c.name)});
+  const group1Cols = columnsInput('Group 1', df, {filter: intensityOnly, value: seed.group1Cols.map((c) => c.name),
+    onInput: (cols) => {if (group1Condition) group1Condition.value.value = conditionOf(cols);}});
   const group2Name = new TextInput({label: 'Group 2 Name', value: seed.group2Name});
-  const group2Cols = columnsInput('Group 2', df,
-    {filter: intensityOnly, value: seed.group2Cols.map((c) => c.name)});
+  const group2Cols = columnsInput('Group 2', df, {filter: intensityOnly, value: seed.group2Cols.map((c) => c.name),
+    onInput: (cols) => {if (group2Condition) group2Condition.value.value = conditionOf(cols);}});
+  const group1Condition = conditions.size > 0 ? conditionInput('Group 1 Condition', group1Name, group1Cols) : null;
+  const group2Condition = conditions.size > 0 ? conditionInput('Group 2 Condition', group2Name, group2Cols) : null;
   // Phase 16 D-01: two new optional run-identity inputs. Tooltips come VERBATIM from UI-SPEC.
   const instrumentInput = new TextInput({
     label: 'Instrument',
@@ -148,9 +180,13 @@ export function showAnnotationDialog(df: DG.DataFrame): void {
       'lookup. Auto-detected from the data when available.',
   });
 
-  const form = new Form()
-    .add(group1Name).add(group1Cols)
-    .add(group2Name).add(group2Cols)
+  const form = new Form();
+  if (group1Condition)
+    form.add(group1Condition);
+  form.add(group1Name).add(group1Cols);
+  if (group2Condition)
+    form.add(group2Condition);
+  form.add(group2Name).add(group2Cols)
     .add(organismInput).add(instrumentInput).add(datetimeInput);
 
   const problem = computed(() => group1Cols.value.value.length === 0 || group2Cols.value.value.length === 0 ?
