@@ -61,15 +61,8 @@ function isPipelineConfigInitial(c: ConfigInitialTraverseItem): c is PipelineCon
 }
 
 export async function getProcessedConfig(conf: PipelineConfigurationInitial, logger?: DriverLogger): Promise<PipelineConfigurationProcessed> {
-  const ownsCache = funcIOCache == null;
-  funcIOCache ??= new Map();
-  try {
-    const pconf = await configProcessing(conf, new Map(), logger);
-    return pconf as PipelineConfigurationProcessed;
-  } finally {
-    if (ownsCache)
-      funcIOCache = undefined;
-  }
+  const pconf = await configProcessing(conf, new Map(), logger);
+  return pconf as PipelineConfigurationProcessed;
 }
 
 export type PipelineRefStore<T> = Map<string, Map<string | undefined, T>>;
@@ -182,8 +175,10 @@ function processDynamicConfig(conf: PipelineConfigurationDynamicInitial, logger?
 }
 
 async function processStepConfig(conf: PipelineStepConfiguration<never>, logger?: DriverLogger) {
-  const io = getFuncCallIO(conf.nqName);
   const func = DG.Func.byName(conf.nqName);
+  if (!func)
+    throw new Error(`Step '${conf.id}': function '${conf.nqName}' not found, it was removed or renamed`);
+  const io = getFuncCallIO(conf.nqName);
   readTolerances(func, io, logger);
   const allLinks = [
     ...processLinks(conf.links ?? []),
@@ -262,14 +257,13 @@ function readTolerances(func: DG.Func, io: FuncCallIODescription[], logger?: Dri
   }
 }
 
-// io read from annotations, kept for one processing run; the FuncCall prepared to read them is dropped,
+// io read from annotations; the FuncCall prepared to read them is dropped,
 // calls that are run or saved are never taken from here
-let funcIOCache: Map<NqName, FuncCallIODescription[]> | undefined;
+const funcIOCache = new DG.LruCache<NqName, FuncCallIODescription[]>();
 
 function getFuncCallIO(nqName: NqName): FuncCallIODescription[] {
-  const cached = funcIOCache?.get(nqName) ?? readFuncCallIO(nqName);
-  funcIOCache?.set(nqName, cached);
-  return cached.map((io) => ({...io}));
+  return funcIOCache.getOrCreate(nqName, readFuncCallIO)
+    .map((io) => ({...io, ...(io.checks && {checks: {...io.checks}})}));
 }
 
 function readFuncCallIO(nqName: NqName): FuncCallIODescription[] {

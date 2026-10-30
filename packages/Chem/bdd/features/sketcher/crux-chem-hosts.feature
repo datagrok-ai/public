@@ -184,7 +184,7 @@ Feature: Crux in Chem's hosts
     And user clicks on close of "Structure" filter card
     And user picks "Current Value > Use as filter" from the context menu of the "cell 1 of Structure" area of grid
     Then there should be 1 visible "Structure" filter card
-    And the "structure of Structure" reading of filter panel should be the molecule of row 1 of "Structure" column
+    And the "structure of Structure" reading of filter panel should be the molecule in row 1 of "Structure" column
     And 1 row should pass the filter
     When user remembers the "molecule of Structure" reading of filter panel
     And user clicks on the "card Structure" area of filter panel
@@ -302,6 +302,7 @@ Feature: Crux in Chem's hosts
     Then an error balloon containing "Empty molecule cannot be used for similarity search" should have been shown
 
   # HOST-063: the pane writes the scaffold to the column, and the grid draws its structures aligned to it
+  # Cell 2, not cell 1: cell 1's phenyl already lies as the drawn benzene; RDKit 2024.09 turns it, RDKit 2026.03 and Crux leave it
   Scenario: A scaffold drawn in Crux in the column's Rendering pane realigns the structures, and its Clear realigns them back
     Given user opens smiles-50 dataset
     And the context panel is open
@@ -315,11 +316,11 @@ Feature: Crux in Chem's hosts
     When user clicks on crux benzene tool
     And user clicks on crux canvas
     And user clicks on OK button in sketcher dialog
-    Then the "cell 1 of canonical_smiles" area of grid should have repainted
+    Then the "cell 2 of canonical_smiles" area of grid should have repainted
     When user takes a snapshot of grid
     And user hovers over sketcher thumbnail in "Rendering" pane in context panel
     And user clicks on "Clear" button in "Rendering" pane in context panel
-    Then the "cell 1 of canonical_smiles" area of grid should have repainted
+    Then the "cell 2 of canonical_smiles" area of grid should have repainted
     And "Sketch" text in "Rendering" pane in context panel should be visible
 
   # HOST-064: the pane's new fragment is green until another colour is picked

@@ -10,8 +10,8 @@ import {RestrictionType} from '@datagrok-libraries/compute-utils/reactive-tree-d
 import {
   couldBeSaved, findTreeNodeByPath, findTreeNodeParrent, getRelevantGlobalActions, hasAddControls,
   hasSubtreeAnyInconsistencies, hasSubtreeFixableInconsistencies, isDeletable, isDuplicable, isEachDraggable,
-  statesToStatus,
 } from '../utils';
+import {statesToStatus} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/runtime/run-summary';
 import {AugmentedStat} from '../components/TreeWizard/types';
 import {mockDynamicPipeline, mockFuncCall, mockStaticPipeline} from './state-fixtures';
 
@@ -123,6 +123,11 @@ category('TreeWizard: step permissions', () => {
     expectDeepEqual(permissions(inDynamic({configId: 's'}, {isReadonly: true})), [false, false, false],
       {prefix: 'Read-only parent'});
     expectDeepEqual(permissions(inDynamic({configId: 's'})), [true, true, true], {prefix: 'Editable'});
+  });
+
+  test('A read-only item of an editable workflow can be moved and removed but not duplicated', async () => {
+    const parent = mockDynamicPipeline('dyn', [], {stepTypes: [{configId: 's'}]});
+    expectDeepEqual(permissions(stat(mockFuncCall('s', {isReadonly: true}), parent)), [true, true, false]);
   });
 
   test('Each disableUI flag turns off its own action for that step type', async () => {

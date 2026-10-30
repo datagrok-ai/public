@@ -113,6 +113,7 @@
   drill-down opens each run's project at most once and no longer fires while arrow-keying.
 - Menu: items that open no dialog no longer end in "…".
 - Tooling: ESLint config added; spike tests removed from the default suite.
+- core#1146: Publish: no 100 ms waits between adding views and viewers, saving and reopening.
 
 ## 1.3.0 (2026-07-13)
 
