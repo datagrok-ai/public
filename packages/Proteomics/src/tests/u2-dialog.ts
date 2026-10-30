@@ -23,7 +23,7 @@ category('U2 dialog', () => {
 
   test('a problem disables OK and says why until it clears', async () => {
     const value = new NumberInput({label: 'k', value: null});
-    const problem = computed(() => value.value.value === null ? 'Set k' : null);
+    const problem = computed(() => value.value === null ? 'Set k' : null);
     let okCalls = 0;
     const dialog = showU2Dialog('Problem check', 'problemCheck', new Form().add(value), () => {okCalls++;},
       {problem});
@@ -33,7 +33,7 @@ category('U2 dialog', () => {
       expect(dialog.root.querySelector('.u2-status-line-text')!.textContent, 'Set k');
       ok.click();
       expect(okCalls, 0);
-      value.value.value = 3;
+      value.value = 3;
       expect(ok.disabled, false);
       expect(dialog.root.querySelector('.u2-status-line-text')!.textContent, '');
       ok.click();

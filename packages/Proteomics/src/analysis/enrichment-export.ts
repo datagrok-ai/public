@@ -82,14 +82,14 @@ export function showEnrichmentInputExportDialog(df: DG.DataFrame): void {
   const countDiv = ui.divText('');
   const form = new Form().add(fcInput).add(pInput);
   form.effect(() => {
-    const r = countSignificantProteins(df, fcInput.value.value ?? DEFAULT_FC_THRESHOLD,
-      pInput.value.value ?? DEFAULT_P_THRESHOLD, cols.log2fc!, cols.pValue!);
+    const r = countSignificantProteins(df, fcInput.value ?? DEFAULT_FC_THRESHOLD,
+      pInput.value ?? DEFAULT_P_THRESHOLD, cols.log2fc!, cols.pValue!);
     countDiv.textContent = `${r.significant} of ${r.total.toLocaleString()} proteins significant`;
   });
 
   showU2Dialog('Export Enrichment Inputs', 'exportEnrichmentInputs', form, () => {
-    const fc = fcInput.value.peek() ?? DEFAULT_FC_THRESHOLD;
-    const p = pInput.value.peek() ?? DEFAULT_P_THRESHOLD;
+    const fc = fcInput.peek() ?? DEFAULT_FC_THRESHOLD;
+    const p = pInput.peek() ?? DEFAULT_P_THRESHOLD;
     const {csv, counts} = buildEnrichmentInputsCsv(df, fc, p);
     const base = df.name ? `${df.name} — enrichment inputs` : 'enrichment inputs';
     DG.Utils.download(`${base}.csv`, csv, 'text/csv');

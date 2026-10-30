@@ -7,7 +7,7 @@ import {vsnInWorker} from './differential-expression';
 import {SEMTYPE} from '../utils/proteomics-types';
 import {unpivotIntensities} from '../viewers/qc-computations';
 import {ChoiceInput, Form} from '@datagrok-libraries/u2';
-import {columnsInput} from '@datagrok-libraries/u2/src/dg';
+import {columnsInput} from '@datagrok-libraries/u2/dg';
 import {showU2Dialog} from '../utils/u2-dialog';
 import '../../css/proteomics.css';
 
@@ -237,11 +237,11 @@ export function showNormalizationDialog(df: DG.DataFrame): void {
   }
 
   const form = new Form().add(methodInput).add(colsInput).addElement(plotContainer);
-  form.effect(() => updatePreview(methodInput.value.value, colsInput.value.value));
+  form.effect(() => updatePreview(methodInput.value, colsInput.value));
 
   showU2Dialog('Normalize', 'normalize', form, async () => {
-    const selected = colsInput.value.peek();
-    const method = methodInput.value.peek();
+    const selected = colsInput.peek();
+    const method = methodInput.peek();
     if (method === 'Median Centering')
       medianNormalize(df, selected);
     else if (method === 'Quantile')

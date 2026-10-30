@@ -568,7 +568,7 @@ export function showEnrichmentDialog(df: DG.DataFrame): void {
   // Only meaningful when the smart filter is on; greyed out otherwise.
   const maxTermsInput = new NumberInput({
     label: 'Max terms per source', value: 15, mode: 'int', min: 1,
-    enabled: smartFilterInput.value,
+    disabled: computed(() => smartFilterInput.value ? null : 'Applies only with the smart pathway filter on'),
     tooltipText: 'Upper bound on terms kept per enrichment source (top-N by FDR). ' +
       'Applies only when the smart pathway filter is on.',
   });
@@ -600,25 +600,25 @@ export function showEnrichmentDialog(df: DG.DataFrame): void {
     form.add(input);
   form.add(smartFilterInput).add(maxTermsInput);
   form.effect(() => {
-    const fc = fcInput.value.value ?? DEFAULT_FC_THRESHOLD;
-    const p = pInput.value.value ?? DEFAULT_P_THRESHOLD;
+    const fc = fcInput.value ?? DEFAULT_FC_THRESHOLD;
+    const p = pInput.value ?? DEFAULT_P_THRESHOLD;
     const result = countSignificantProteins(df, fc, p, cols.log2fc!, cols.pValue!, queryRows);
     countDiv.textContent = `${result.significant} of ${result.total.toLocaleString()} ` +
       'proteins are significant with these thresholds';
   });
 
-  const problem = computed(() => sourceInputs.some(([, input]) => input.value.value) ?
+  const problem = computed(() => sourceInputs.some(([, input]) => input.value) ?
     null : 'Select at least one enrichment source');
 
   // OK closes at once: g:Profiler can take a while, and the run reports in the taskbar. The
   // inputs are read before the dialog disposes them.
   showU2Dialog('Enrichment Analysis', 'enrichmentAnalysis', form, () => {
-    const selectedSources = sourceInputs.filter(([, input]) => input.value.peek()).map(([src]) => src);
-    const fc = fcInput.value.peek() ?? DEFAULT_FC_THRESHOLD;
-    const p = pInput.value.peek() ?? DEFAULT_P_THRESHOLD;
-    const organism = ORGANISM_LIST.find((o) => o.display === organismInput.value.peek());
+    const selectedSources = sourceInputs.filter(([, input]) => input.peek()).map(([src]) => src);
+    const fc = fcInput.peek() ?? DEFAULT_FC_THRESHOLD;
+    const p = pInput.peek() ?? DEFAULT_P_THRESHOLD;
+    const organism = ORGANISM_LIST.find((o) => o.display === organismInput.peek());
     void runEnrichment(df, fc, p, organism?.code ?? 'hsapiens', selectedSources,
-      smartFilterInput.value.peek(), maxTermsInput.value.peek() ?? 15, queryRows);
+      smartFilterInput.peek(), maxTermsInput.peek() ?? 15, queryRows);
   }, {lead, problem});
 }
 

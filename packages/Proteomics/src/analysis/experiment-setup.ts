@@ -1,7 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import {TextInput, ChoiceInput, DateTimeInput, Form, computed} from '@datagrok-libraries/u2';
-import {ColumnsInput, columnsInput} from '@datagrok-libraries/u2/src/dg';
+import {ColumnsInput, columnsInput} from '@datagrok-libraries/u2/dg';
 
 import {SEMTYPE} from '../utils/proteomics-types';
 import {RunMeta, setRunMeta, getRunMeta} from './spc';
@@ -136,22 +136,22 @@ export function showAnnotationDialog(df: DG.DataFrame): void {
     c.length === cols.length && c.every((name) => cols.includes(name)))?.[0] ?? null;
   const conditionInput = (label: string, name: TextInput, cols: ColumnsInput) =>
     new ChoiceInput({
-      label, items: [...conditions.keys()], value: conditionOf(cols.value.peek()), nullable: true,
+      label, items: [...conditions.keys()], value: conditionOf(cols.peek()), nullable: true,
       tooltipText: 'Fills the group with the runs of this condition (R.Condition)',
       onInput: (condition) => {
         if (condition === null)
           return;
-        name.value.value = condition;
-        cols.value.value = conditions.get(condition)!;
+        name.value = condition;
+        cols.value = conditions.get(condition)!;
       },
     });
 
   const group1Name = new TextInput({label: 'Group 1 Name', value: seed.group1Name});
   const group1Cols = columnsInput('Group 1', df, {filter: intensityOnly, value: seed.group1Cols.map((c) => c.name),
-    onInput: (cols) => {if (group1Condition) group1Condition.value.value = conditionOf(cols);}});
+    onInput: (cols) => {if (group1Condition) group1Condition.value = conditionOf(cols);}});
   const group2Name = new TextInput({label: 'Group 2 Name', value: seed.group2Name});
   const group2Cols = columnsInput('Group 2', df, {filter: intensityOnly, value: seed.group2Cols.map((c) => c.name),
-    onInput: (cols) => {if (group2Condition) group2Condition.value.value = conditionOf(cols);}});
+    onInput: (cols) => {if (group2Condition) group2Condition.value = conditionOf(cols);}});
   const group1Condition = conditions.size > 0 ? conditionInput('Group 1 Condition', group1Name, group1Cols) : null;
   const group2Condition = conditions.size > 0 ? conditionInput('Group 2 Condition', group2Name, group2Cols) : null;
   // Phase 16 D-01: two new optional run-identity inputs. Tooltips come VERBATIM from UI-SPEC.
@@ -189,18 +189,18 @@ export function showAnnotationDialog(df: DG.DataFrame): void {
   form.add(group2Name).add(group2Cols)
     .add(organismInput).add(instrumentInput).add(datetimeInput);
 
-  const problem = computed(() => group1Cols.value.value.length === 0 || group2Cols.value.value.length === 0 ?
+  const problem = computed(() => group1Cols.value.length === 0 || group2Cols.value.length === 0 ?
     'Select at least one column per group' : null);
 
   showU2Dialog('Annotate Experiment', 'annotateExperiment', form, () => {
-    const g1 = group1Cols.value.peek();
-    const g2 = group2Cols.value.peek();
-    const instrumentValue = instrumentInput.value.peek().trim();
-    const isoDatetime = datetimeInput.value.peek()?.toISOString() ?? '';
+    const g1 = group1Cols.peek();
+    const g2 = group2Cols.peek();
+    const instrumentValue = instrumentInput.peek().trim();
+    const isoDatetime = datetimeInput.peek()?.toISOString() ?? '';
     applyAnnotation(df, {
-      group1: {name: group1Name.value.peek(), columns: [...g1]},
-      group2: {name: group2Name.value.peek(), columns: [...g2]},
-      organism: organismCodeForDisplay(organismInput.value.peek() ?? undefined),
+      group1: {name: group1Name.peek(), columns: [...g1]},
+      group2: {name: group2Name.peek(), columns: [...g2]},
+      organism: organismCodeForDisplay(organismInput.peek() ?? undefined),
       runMeta: (instrumentValue.length > 0 || isoDatetime.length > 0) ?
         {instrument_id: instrumentValue, acquisition_datetime: isoDatetime} :
         undefined,

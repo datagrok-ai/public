@@ -5,7 +5,7 @@ import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD, DE_COLUMNS} from '..
 import {floatRaws, setFloatValues} from '../utils/raw-buffers';
 import {applyStoreyQValues, FDR_METHOD_TAG} from './fdr';
 import {ChoiceInput, NumberInput, Form, computed} from '@datagrok-libraries/u2';
-import {columnInput} from '@datagrok-libraries/u2/src/dg';
+import {columnInput} from '@datagrok-libraries/u2/dg';
 import {showU2Dialog} from '../utils/u2-dialog';
 import '../../css/proteomics.css';
 import {getGroups} from './experiment-setup';
@@ -284,7 +284,7 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
   // Dynamic hint text for FC interpretation. Derive direction from pairs index
   // (not string-splitting) so group names containing " vs " stay intact.
   const hint = computed(() => {
-    const isReversed = comparisonInput.value.value === pairs[1];
+    const isReversed = comparisonInput.value === pairs[1];
     const numerator = isReversed ? g1.name : g2.name;
     const denominator = isReversed ? g2.name : g1.name;
     return `Positive log2FC = higher in ${numerator}, Negative log2FC = higher in ${denominator}`;
@@ -309,7 +309,7 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
 
   const peptideColInput = columnInput('Peptide count column', df,
     {filter: (col: DG.Column) => col.type === DG.COLUMN_TYPE.INT || col.type === DG.COLUMN_TYPE.FLOAT});
-  peptideColInput.value.value = defaultPeptideCol?.name ?? null;
+  peptideColInput.value = defaultPeptideCol?.name ?? null;
   peptideColInput.tooltipText = 'Column with peptide/spectra counts per protein';
 
   const fcInput = new NumberInput({label: '|log2FC| threshold', value: DEFAULT_FC_THRESHOLD,
@@ -331,24 +331,24 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
     .add(fcInput).add(pInput).add(fdrInput);
   // The peptide count picker matters only to DEqMS; Spectronaut's test brings its own FDR.
   form.effect(() => {
-    peptideColInput.root.style.display = methodInput.value.value === 'DEqMS' ? '' : 'none';
-    fdrInput.root.style.display = methodInput.value.value === SPECTRONAUT_TTEST ? 'none' : '';
+    peptideColInput.root.style.display = methodInput.value === 'DEqMS' ? '' : 'none';
+    fdrInput.root.style.display = methodInput.value === SPECTRONAUT_TTEST ? 'none' : '';
     hintDiv.textContent = hint.value;
   });
 
-  const problem = computed(() => methodInput.value.value === 'DEqMS' && !peptideColInput.value.value ?
+  const problem = computed(() => methodInput.value === 'DEqMS' && !peptideColInput.value ?
     'Select a peptide count column for DEqMS' : null);
 
   // OK closes at once: a large DE run takes a while and reports in the taskbar.
   showU2Dialog('Differential Expression', 'differentialExpression', form, () => {
-    const method = methodInput.value.peek()!;
-    const pepName = method === 'DEqMS' ? peptideColInput.value.peek() : null;
+    const method = methodInput.peek()!;
+    const pepName = method === 'DEqMS' ? peptideColInput.peek() : null;
     // Determine numerator/denominator from pairs index, not string-splitting,
     // so group names containing " vs " don't break the comparison.
-    const reversed = comparisonInput.value.peek() === pairs[1];
+    const reversed = comparisonInput.peek() === pairs[1];
     void runDE(df, method, reversed ? g2.columns : g1.columns, reversed ? g1.columns : g2.columns,
-      fcInput.value.peek() ?? DEFAULT_FC_THRESHOLD, pInput.value.peek() ?? DEFAULT_P_THRESHOLD,
-      pepName ? df.col(pepName) ?? undefined : undefined, fdrInput.value.peek()!, onComplete);
+      fcInput.peek() ?? DEFAULT_FC_THRESHOLD, pInput.peek() ?? DEFAULT_P_THRESHOLD,
+      pepName ? df.col(pepName) ?? undefined : undefined, fdrInput.peek()!, onComplete);
   }, {lead: [infoText], problem});
 }
 

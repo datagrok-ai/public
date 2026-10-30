@@ -16,7 +16,7 @@ import {
 } from './shared-utils';
 import {resolveGeneLabels} from '../utils/gene-label-resolver';
 import {BoolInput, Form, computed} from '@datagrok-libraries/u2';
-import {columnInput, columnsInput} from '@datagrok-libraries/u2/src/dg';
+import {columnInput, columnsInput} from '@datagrok-libraries/u2/dg';
 import {showU2Dialog} from '../utils/u2-dialog';
 import '../../css/proteomics.css';
 
@@ -54,11 +54,11 @@ function showMappingDialog(df: DG.DataFrame, fileName: string): void {
 
   // Protein ID input -- string columns only
   const proteinIdInput = columnInput('Protein ID', df, {filter: isString});
-  proteinIdInput.value.value = suggestedProtein?.name ?? null;
+  proteinIdInput.value = suggestedProtein?.name ?? null;
 
   // Gene Name input -- optional, string columns only
   const geneNameInput = columnInput('Gene Name (optional)', df, {filter: isString});
-  geneNameInput.value.value = suggestedGene?.name ?? null;
+  geneNameInput.value = suggestedGene?.name ?? null;
 
   // Intensity columns multi-select — show all numeric columns, pre-select keyword matches
   const isNumeric = (c: DG.Column) =>
@@ -114,7 +114,7 @@ function showMappingDialog(df: DG.DataFrame, fileName: string): void {
     }
     const detection = detectLog2Status(df, names);
     hintDiv.textContent = detection.message;
-    log2Toggle.value.value = !detection.isLog2;
+    log2Toggle.value = !detection.isLog2;
   }
 
   const form = new Form()
@@ -129,24 +129,24 @@ function showMappingDialog(df: DG.DataFrame, fileName: string): void {
   // gene pick must not reset a Log2 Transform choice the user made.
   let lastIntensity: readonly string[] | null = null;
   form.effect(() => {
-    const intensityNames = intensityColsInput.value.value;
+    const intensityNames = intensityColsInput.value;
     if (lastIntensity !== null && intensityNames !== lastIntensity)
       updateLog2Detection([...intensityNames]);
     lastIntensity = intensityNames;
-    updatePreview(proteinIdInput.value.value, geneNameInput.value.value, [...intensityNames]);
+    updatePreview(proteinIdInput.value, geneNameInput.value, [...intensityNames]);
   });
 
   const problem = computed(() => {
-    const proteinName = proteinIdInput.value.value;
+    const proteinName = proteinIdInput.value;
     if (!proteinName || !df.col(proteinName))
       return 'Select a Protein ID column';
-    return intensityColsInput.value.value.length === 0 ? 'Select at least one intensity column' : null;
+    return intensityColsInput.value.length === 0 ? 'Select at least one intensity column' : null;
   });
 
   // The import runs after the dialog closes.
   showU2Dialog('Import Generic Matrix', 'importGenericMatrix', form, () => {
-    const proteinCol = df.col(proteinIdInput.value.peek()!)!;
-    importMapped(proteinCol, [...intensityColsInput.value.peek()])
+    const proteinCol = df.col(proteinIdInput.peek()!)!;
+    importMapped(proteinCol, [...intensityColsInput.peek()])
       .catch((e) => grok.shell.error(`Import failed: ${e?.message ?? e}`));
   }, {problem});
 
@@ -154,13 +154,13 @@ function showMappingDialog(df: DG.DataFrame, fileName: string): void {
     // Assign semantic types
     proteinCol.semType = SEMTYPE.PROTEIN_ID;
 
-    const geneName = geneNameInput.value.peek();
+    const geneName = geneNameInput.peek();
     const geneCol = geneName ? df.col(geneName) : null;
     if (geneCol)
       geneCol.semType = SEMTYPE.GENE_SYMBOL;
 
     // Log2 transform or copy
-    if (log2Toggle.value.peek())
+    if (log2Toggle.peek())
       log2TransformColumns(df, intensityNames);
     else
       copyAsLog2Columns(df, intensityNames);

@@ -6,7 +6,7 @@ import {floatRaws} from '../utils/raw-buffers';
 import {SEMTYPE} from '../utils/proteomics-types';
 import {getGroups, GroupAssignment} from './experiment-setup';
 import {ChoiceInput, NumberInput, Form, computed} from '@datagrok-libraries/u2';
-import {columnsInput} from '@datagrok-libraries/u2/src/dg';
+import {columnsInput} from '@datagrok-libraries/u2/dg';
 import {showU2Dialog} from '../utils/u2-dialog';
 import '../../css/proteomics.css';
 
@@ -344,7 +344,7 @@ export function showImputationDialog(df: DG.DataFrame): void {
   const validCounts = groupsForFilter ? countValidPerGroup(df, groupsForFilter) : null;
 
   const filterCount = computed(() => {
-    const threshold = minValidInput.value.value ?? 0;
+    const threshold = minValidInput.value ?? 0;
     if (threshold === 0 || !validCounts)
       return `Will keep all ${df.rowCount} proteins`;
     let kept = 0;
@@ -363,19 +363,19 @@ export function showImputationDialog(df: DG.DataFrame): void {
     .add(minValidInput).addElement(filterCountDiv);
   // Method-specific parameters show only for their method.
   form.effect(() => {
-    const method = methodInput.value.value;
+    const method = methodInput.value;
     downshiftInput.root.style.display = widthInput.root.style.display = method === 'MinProb' ? '' : 'none';
     kInput.root.style.display = method === 'kNN' ? '' : 'none';
     filterCountDiv.textContent = filterCount.value;
   });
 
   showU2Dialog('Impute Missing Values', 'imputeMissingValues', form, async () => {
-    const selected = colsInput.value.peek();
-    const method = methodInput.value.peek();
+    const selected = colsInput.peek();
+    const method = methodInput.peek();
 
     // Apply valid-values filter if threshold > 0 and groups exist. The
     // counts were taken at dialog open; nothing mutates the frame in between.
-    const threshold = minValidInput.value.peek() ?? 0;
+    const threshold = minValidInput.peek() ?? 0;
     if (threshold > 0 && validCounts) {
       const remove = new Uint8Array(df.rowCount);
       let removed = 0;
@@ -400,10 +400,10 @@ export function showImputationDialog(df: DG.DataFrame): void {
     try {
       switch (method) {
       case 'MinProb':
-        count = imputeMinProb(df, selected, downshiftInput.value.peek()!, widthInput.value.peek()!);
+        count = imputeMinProb(df, selected, downshiftInput.peek()!, widthInput.peek()!);
         break;
       case 'kNN':
-        count = await imputeKnn(df, selected, kInput.value.peek()!);
+        count = await imputeKnn(df, selected, kInput.peek()!);
         break;
       case 'Zero':
         count = imputeZero(df, selected);

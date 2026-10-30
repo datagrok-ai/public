@@ -582,7 +582,7 @@ export function showDefineBaselineDialog(
     const out: any = {};
     for (const m of METRIC_KEYS) {
       out[m] = {} as any;
-      for (const rid of ruleIds) out[m][rid] = !!ruleInputs[m][rid].value.value;
+      for (const rid of ruleIds) out[m][rid] = !!ruleInputs[m][rid].value;
     }
     return out as SpcRulesEnabled;
   }
@@ -601,14 +601,14 @@ export function showDefineBaselineDialog(
   form.addElement(ui.divV(gridRows));
   form.addElement(disclosureEl);
 
-  const problem = computed(() => runCheckboxes.filter((c) => c.input.value.value).length < 3 ?
+  const problem = computed(() => runCheckboxes.filter((c) => c.input.value).length < 3 ?
     'Pick at least 3 runs to compute a baseline.' : null);
 
   showU2Dialog(title, 'spcBaseline', form, () => {
-    const checked = runCheckboxes.filter((c) => c.input.value.peek()).map((c) => c.run);
+    const checked = runCheckboxes.filter((c) => c.input.peek()).map((c) => c.run);
     const exclusionUnion = new Set<string>();
     const traceUnion: Array<{iter: number; dropped: string[]}> = [];
-    if (iterateToggle.value.peek()) {
+    if (iterateToggle.peek()) {
       for (const metric of METRIC_KEYS) {
         const series = checked.map((r) => ({run_id: r.run_id, value: r[metric] as number}));
         const res = iterativeOutlierRemoval(series, 2);
@@ -678,7 +678,7 @@ export async function openSpcDashboard(): Promise<void> {
   });
 
   showU2Dialog('SPC Dashboard', 'spcDashboard', new Form().add(picker), async () => {
-    const picked = itemToId.get(String(picker.value.peek())) ?? instruments[0];
+    const picked = itemToId.get(String(picker.peek())) ?? instruments[0];
     // userDataStorage is soft-deprecated; matches v1.3 codebase.
     await grok.dapi.userDataStorage.put(LAST_INSTRUMENT_STORAGE_KEY,
       {instrument_id: picked});

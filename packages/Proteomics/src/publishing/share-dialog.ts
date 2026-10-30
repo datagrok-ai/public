@@ -104,8 +104,8 @@ export async function showShareForReviewDialog(df: DG.DataFrame): Promise<void> 
   };
 
   const updateBannerAndSummary = async (): Promise<void> => {
-    const project = (projectInput.value.peek() ?? '').trim();
-    const groupName = groupInput.value.peek();
+    const project = (projectInput.peek() ?? '').trim();
+    const groupName = groupInput.peek();
     const group = groupName ? groupByName.get(groupName) ?? null : null;
     const slug = project ? slugifyProject(project) : '<no-project>';
     const dateStr = new Date().toISOString().slice(0, 10);
@@ -150,24 +150,24 @@ export async function showShareForReviewDialog(df: DG.DataFrame): Promise<void> 
     .addElement(banner).addElement(summary);
   // Any project or team change re-reads the prior share and redraws the banner and summary.
   form.effect(() => {
-    void projectInput.value.value;
-    void groupInput.value.value;
+    void projectInput.value;
+    void groupInput.value;
     void updateBannerAndSummary();
   });
 
   const groupFor = (teamName: string | null): DG.Group | undefined =>
     teamName ? groupByName.get(teamName) : undefined;
-  const problem = computed(() => !(projectInput.value.value ?? '').trim() ? 'Project is required.' :
-    !groupFor(groupInput.value.value) ? 'Pick a team to share with.' : null);
+  const problem = computed(() => !(projectInput.value ?? '').trim() ? 'Project is required.' :
+    !groupFor(groupInput.value) ? 'Pick a team to share with.' : null);
 
   // The publish runs after the dialog closes.
   showU2Dialog('Share Analysis for Review', 'shareForReview', form, () => {
     void share(df, {
-      project: (projectInput.value.peek() ?? '').trim(),
-      reviewerGroup: groupFor(groupInput.value.peek())!,
-      note: noteInput.value.peek() ?? '',
+      project: (projectInput.peek() ?? '').trim(),
+      reviewerGroup: groupFor(groupInput.peek())!,
+      note: noteInput.peek() ?? '',
       priorVersion,
-      verify: verifyInput.value.peek() ?? true,
+      verify: verifyInput.peek() ?? true,
     });
   }, {problem});
 }

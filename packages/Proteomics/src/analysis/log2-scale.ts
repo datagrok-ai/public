@@ -130,7 +130,7 @@ export function showLog2ScaleDialog(df: DG.DataFrame): void {
 
   const form = new Form().add(alreadyLog2).addElement(hint).addElement(warn);
   showU2Dialog('Set Log2 Scale', 'setLog2Scale', form, () => {
-    const log2 = alreadyLog2.value.peek();
+    const log2 = alreadyLog2.peek();
     // When the applied scale can't be read back (normalized data), only act
     // on an explicit flip — an unchanged checkbox must not rebuild anything.
     if (current === 'unknown' && log2 === seed) {

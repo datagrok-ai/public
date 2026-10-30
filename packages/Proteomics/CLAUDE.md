@@ -265,14 +265,17 @@ cutoffs silently reset on their next filter click.
 
 The analysis and options dialogs are built on `@datagrok-libraries/u2`: a `Form` of u2 inputs
 (`ChoiceInput`, `NumberInput`, `BoolInput`, `DateTimeInput`, and `columnInput` / `columnsInput`
-from `u2/src/dg`), values read with `input.value.peek()`, opened through `showU2Dialog` in
+from `@datagrok-libraries/u2/dg`), values read with `input.peek()` (`input.value` inside a `computed`,
+assigned to set it, `input.signal` to wire it), opened through `showU2Dialog` in
 `src/utils/u2-dialog.ts`. Build new dialogs the same way. The dialog takes over the form and every
 u2 input inside it and disposes them when it closes, so create the inputs where the dialog is
 built and put each one in the form (inputs laid out in a custom grid join it with
 `form.add(input, host)`; see the SPC baseline dialog). Read the values in `onOK` before any
 `await`: once the dialog closes they are disposed. Validation goes in the `problem` option, a
 `computed` that answers why OK cannot run (or `null`): it disables OK (`okDisabled`) and shows the
-reason above the buttons (`statusLine`). An `onOK` that returns a promise keeps the dialog open
+reason above the buttons (`statusLine`). An input's `disabled` likewise takes the reason the user
+reads, never a boolean. u2 needs the platform's u2 engine 1.2 (`DG.U2.version`) or it refuses to
+build its controls. An `onOK` that returns a promise keeps the dialog open
 and busy until it settles; a rejection keeps it open with the message. Long runs (DE, Enrichment)
 instead close at once and report in the taskbar: `onOK` reads the inputs and fires the work with
 `void`. u2 installs its own stylesheet, so never import `@datagrok-libraries/u2/css/*`.

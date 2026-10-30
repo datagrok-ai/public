@@ -714,12 +714,12 @@ export class PackageFunctions {
     const form = new Form().add(metricInput).add(colorInput).add(labelTopNInput)
       .add(xMaxInput).add(yMaxInput);
     showU2Dialog('Volcano Options', 'volcanoOptions', form, async () => {
-      const metric = (metricInput.value.peek() ?? 'adj.p-value') as MetricKind;
-      const colorDim = colorInput.value.peek() === 'location' ? 'location' : 'significance';
+      const metric = (metricInput.peek() ?? 'adj.p-value') as MetricKind;
+      const colorDim = colorInput.peek() === 'location' ? 'location' : 'significance';
 
       // Persist the axis-max overrides before recompute — recomputeVolcano
       // ends with applyVolcanoAxisBounds, which reads these tags back.
-      setVolcanoAxisMax(df, xMaxInput.value.peek(), yMaxInput.value.peek());
+      setVolcanoAxisMax(df, xMaxInput.peek(), yMaxInput.peek());
 
       // First-time path: create the volcano NOW (on OK), so it isn't drawn
       // until the user confirms. topNLabels=0 here — applyTopNLabels below
@@ -781,7 +781,7 @@ export class PackageFunctions {
         await recomputeVolcano(df, sp!, metric, colorDim, fcThreshold, pThreshold, progress);
         // Re-rank labels against the (possibly new) metric, applying the
         // chosen count. Decoupled from selection — leaves the user's rows be.
-        applyTopNLabels(df, sp!, labelTopNInput.value.peek() ?? getVolcanoTopN(df));
+        applyTopNLabels(df, sp!, labelTopNInput.peek() ?? getVolcanoTopN(df));
       } catch (e: any) {
         grok.shell.error(`Volcano update failed: ${e?.message ?? e}`);
       } finally {
@@ -811,7 +811,7 @@ export class PackageFunctions {
       tooltipText: `How many of the most significant proteins (by ${significanceLabel(df)}) to show.`,
     });
     showU2Dialog('Heatmap Options', 'heatmapOptions', new Form().add(topNInput), async () => {
-      const topN = topNInput.value.peek() ?? 50;
+      const topN = topNInput.peek() ?? 50;
       const pi = DG.TaskBarProgressIndicator.create('Creating heatmap...');
       try {
         const grid = await createExpressionHeatmap(df,
@@ -833,7 +833,7 @@ export class PackageFunctions {
       'Run Differential Expression first (Proteomics | Analyze | Differential Expression)')) return;
     const metricInput = significanceMetricInput(df);
     showU2Dialog('Significance Metric', 'significanceMetric', new Form().add(metricInput), async () => {
-      const metric = (metricInput.value.peek() ?? 'adj.p-value') as MetricKind;
+      const metric = (metricInput.peek() ?? 'adj.p-value') as MetricKind;
       const {fcThreshold, pThreshold} = readVolcanoThresholds(df);
       const sp = grok.shell.tv?.viewers.find((v) => v.type === DG.VIEWER.SCATTER_PLOT &&
         (v as DG.ScatterPlotViewer).props.yColumnName === 'negLog10P') as DG.ScatterPlotViewer | undefined;

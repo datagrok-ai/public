@@ -154,7 +154,7 @@ export function showAllComparisonsDialog(df: DG.DataFrame, onComplete: (result: 
     tooltipText: 'Compare every condition against this one, or every pair of conditions',
   });
   const pairs = computed(() =>
-    conditionPairs(conditions, referenceInput.value.value === ALL_PAIRS ? null : referenceInput.value.value));
+    conditionPairs(conditions, referenceInput.value === ALL_PAIRS ? null : referenceInput.value));
   const summary = ui.divText('');
   const form = new Form().add(referenceInput);
   form.effect(() => {
