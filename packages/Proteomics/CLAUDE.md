@@ -11,7 +11,8 @@ and adds the matching viewers (volcano, heatmap, PCA, QC dashboard, enrichment c
 Exposed in the platform under the top-menu **Proteomics**.
 
 Minimum platform: **1.28.0** (the QC dashboard's Correlation Plot relies on 1.28's fix:
-computing only the requested columns, and `autoColorRange`). u2 alone needs 1.27.10.
+computing only the requested columns, and `autoColorRange`) with the u2 engine 1.2 (`DG.U2.version`,
+platform builds from 2026-10-29 on), which u2 v1 requires.
 
 Auth / credentials: none. The package only calls public REST APIs (UniProt, g:Profiler).
 No R or server compute: the statistics run in the browser.

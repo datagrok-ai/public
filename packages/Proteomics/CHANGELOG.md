@@ -1,7 +1,9 @@
 # Proteomics changelog
 
-## 1.3.1 (WIP)
+## 1.4.0 (2026-10-30)
 
+- **Needs a platform with the u2 engine 1.2** (builds from 2026-10-29 on). The dialogs moved to
+  u2 v1; on an older platform they say "update the platform" instead of opening.
 - **Dialogs on the current u2.** Differential Expression and Enrichment close on OK and run
   in the taskbar; the other dialogs stay open with a busy OK until they finish, and keep the
   error if one fails. DEqMS keeps OK disabled until a peptide count column is chosen. The
