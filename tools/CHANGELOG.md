@@ -2,6 +2,7 @@
 
 ## v.next
 
+* [core#1801](https://github.com/datagrok-ai/core/issues/1801): `grok s shares add --access` accepts `Use` (view and use), `Full` and any single permission name
 * `grok claude`: The `scripting` and `full` profiles start the `jkg_python` and `jkg_r` kernel gateways instead of the retired `jupyter_kernel_gateway` image
 * `grok s push --creds`: Fixed a pushed connection getting the login and password as ordinary parameters instead of its credentials
 
