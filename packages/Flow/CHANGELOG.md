@@ -1,6 +1,6 @@
 # Flow changelog
 
-## v.next
+## 1.0.0
 
 * String Input and the other input nodes: Choices commit on Enter or when the field loses focus and update the node's editor and the panel; a function reference (`Package:func()`) is checked and written into the input's header, so the run dialog shows its values as a dropdown, and what can't be used is flagged on the field
 * Added: Run from here in a node's context menu: the node and everything after it, with the other branches read from what earlier runs captured
