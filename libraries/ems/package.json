@@ -8,7 +8,7 @@
     "email": "askalkin@datagrok.ai"
   },
   "fullName": "EMS",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Entity-mapped domain tables: the domain source, the unit of work, and the u2 controls and app shell over them",
   "type": "module",
   "main": "./dist/src/index.js",
