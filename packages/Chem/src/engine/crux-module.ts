@@ -205,6 +205,7 @@ export function noteCruxError(e: unknown): void {
 export function setCruxLoadFailureForTests(error: Error | null): void {
   if (error) {
     failure = error;
+    failedAt = performance.now();
     simulated.add(error);
   } else if (failure && simulated.has(failure))
     failure = null;

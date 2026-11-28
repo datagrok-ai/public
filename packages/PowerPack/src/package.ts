@@ -452,7 +452,7 @@ export class PackageFunctions {
     setupDBQueryCellHandler(); // db-explorer for any query result - lazy without await
     initSearch();
 
-    _properties = _package.settings;
+    _properties = _package.settings ?? {};
     registerDGUserHandler(); // lazy without await
   }
 

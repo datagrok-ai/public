@@ -38,6 +38,12 @@ test('Peptides — Export Mutation Cliffs to a new TableView', async ({page}) =>
   });
   await softStep('Setup (step 2): launch SAR from the Peptides context panel', async () => {
     const setup = await page.evaluate(async () => {
+      const w = window as any;
+      w.__peptidesSarReady = false;
+      const readySub = grok.events.onCustomEvent('peptides-sar-ready').subscribe(() => {
+        w.__peptidesSarReady = true;
+        readySub.unsubscribe();
+      });
       const df = grok.shell.t;
       grok.shell.o = df.col('AlignedSequence');
       let pane: Element | null = null;
@@ -58,10 +64,9 @@ test('Peptides — Export Mutation Cliffs to a new TableView', async ({page}) =>
     });
     expect(setup.paneFound, '[name="pane-Peptides"] context pane not found (waited 30s)').toBe(true);
     expect(setup.launchFound, '[name="button-Launch-SAR"] not found in Peptides pane (waited 30s)').toBe(true);
-    await page.waitForFunction(() => {
-      return Array.from(grok.shell.tableViews).some((v) => v.dataFrame.temp['peptidesModel']);
-    }, {timeout: 60000});
-    await page.waitForTimeout(9000);
+    // MCL clustering docks the Logo Summary Table when it ends; docked while the SAR view is hidden
+    // (the export below makes another view current), it collapses the SAR view's layout to zero width.
+    await page.waitForFunction(() => (window as any).__peptidesSarReady === true, null, {timeout: 180000});
     const svmReady = await page.evaluate(() => {
       const svm = document.querySelector('[name="viewer-Sequence-Variability-Map"]');
       return {svmFound: !!svm, svmHasCanvas: svm ? !!svm.querySelector('canvas') : false};
@@ -146,10 +151,17 @@ test('Peptides — Export Mutation Cliffs to a new TableView', async ({page}) =>
     expect(result.rows, 'exported mutation-cliffs grid is empty').toBeGreaterThan(0);
   });
   await softStep('Scenario 2 (steps 1-4): extra column selection emits paired columns', async () => {
-    await page.evaluate(async () => {
+    await page.evaluate(() => {
       const sarTv = Array.from(grok.shell.tableViews).find((v) => v.dataFrame.temp['peptidesModel']);
-      if (sarTv) { grok.shell.v = sarTv; await new Promise((r) => setTimeout(r, 1000)); }
+      if (sarTv) grok.shell.v = sarTv;
     });
+    await expect.poll(() => page.evaluate(() => {
+      const svm = document.querySelector('[name="viewer-Sequence-Variability-Map"]');
+      return !!svm && Array.from(svm.querySelectorAll('canvas')).some((c) => {
+        const r = c.getBoundingClientRect();
+        return r.width * r.height > 0;
+      });
+    }), {message: 'SVM was not laid out after switching back to the SAR view', timeout: 15000}).toBe(true);
     const dialogTrigger = await page.evaluate(async () => {
       const svm = document.querySelector('[name="viewer-Sequence-Variability-Map"]')!;
       const canvases = Array.from(svm.querySelectorAll('canvas')) as HTMLCanvasElement[];

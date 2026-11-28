@@ -725,8 +725,7 @@ category('Foot-guns: Crux', () => {
   // can make no fresh instance (its last resort) or a start it refused says so; the guard stays, without a block or a
   // balloon, as an engine failure never asks the user for anything. So the test gives the sketcher such a handle: the
   // real one, its lastError and its four getters shadowed (own properties, no Proxy) before the sketcher sees it. It
-  // wraps the loader Chem's sketchers use (given to the hook): this bundle's own copy of Crux Sketch cannot make a
-  // sketcher once package.js's has defined <crux-sketch> (the test timed out after earlier tests had opened sketchers).
+  // wraps the loader Chem's sketchers use (given to the hook).
   test('cell editor: a Crux sketcher started on a failed engine never empties the cell, though no getter throws, ' +
     'and asks for no reload', async () => inCrux(async () => {
     const stopped = Object.freeze({format: 'engine', message: 'Crux Sketch: the engine failed (RuntimeError: ' +

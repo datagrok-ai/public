@@ -923,19 +923,14 @@ category('Reactions: Crux', () => {
 
   test('the Reaction panel lists a route\'s steps', async () => {
     const route = samples.col('reaction')!.toList().find((s: string) => s.includes('>>CC(=O)Cl>>'))!;
-    await inCrux(async () => {
-      const panel = reactionPanel(route);
-      const host = ui.dialog('Reaction panel test').add(panel.root).show();
-      try {
-        await DG.delay(300);
-        const labels = [...panel.root.querySelectorAll('label')].map((l) => l.textContent);
-        expect(labels.filter((l) => l?.startsWith('Step ')).length > 1, true, labels.join(', '));
-        const canvases = [...panel.root.querySelectorAll('canvas')];
-        expect(canvases.every((c) => ink(c) > 100), true, 'every step drawn');
-      } finally {
-        host.close();
-      }
-    });
+    // let go with its dialog: a panel never detached maps its steps after the test, into the next test's mapper
+    await inCrux(() => shownPanel(route, async (panel) => {
+      const labels = () => [...panel.root.querySelectorAll('label')].map((l) => l.textContent);
+      await awaitCheck(() => labels().filter((l) => l?.startsWith('Step ')).length > 1, 'the route\'s steps listed',
+        3000);
+      const canvases = [...panel.root.querySelectorAll('canvas')];
+      await awaitCheck(() => canvases.every((c) => ink(c) > 100), 'every step drawn', 3000);
+    }));
   });
 
   // the same intermediate turned over from step to step, the cards at scales of their own

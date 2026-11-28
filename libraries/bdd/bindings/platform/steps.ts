@@ -1047,16 +1047,52 @@ export const closePanelWatched = When('user closes {element}, watching that noth
   await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 });
 
+/* Typing into the grid's current cell opens its editor with that key; Enter commits the value and gives the keys back
+   to the grid, where ArrowDown makes the next row current. */
+export const editCellsDown = When('user edits {int} cell(s) down the column from the current one', async (page: Page, count: number) => {
+  const column = await page.evaluate(() => {
+    const w = window as any;
+    if (!w.__bddUndoChanges) {
+      w.__bddUndoChanges = {count: 0, start: 0};
+      grok.events.onEvent('d4-undo-changed').subscribe(() => w.__bddUndoChanges.count++);
+    }
+    w.__bddUndoChanges.start = w.__bddUndoChanges.count;
+    return grok.shell.t?.currentCol?.name ?? null;
+  });
+  if (!column)
+    throw new Error('no current cell to edit');
+  for (let i = 1; i <= count; i++) {
+    await page.keyboard.press(String(i % 10));
+    await page.keyboard.press('Enter');
+    await expect.poll(() => page.evaluate(() => {
+      const w = window as any;
+      return `${w.__bddUndoChanges.count - w.__bddUndoChanges.start} ${w.grok_UndoService_Get_UndoName()}`;
+    }), {message: `edit ${i} of ${count}: changes of the undo history since the first, and its last record`}).toBe(`${i} Edit ${column}`);
+    if (i < count)
+      await page.keyboard.press('ArrowDown');
+  }
+}, {description: 'types a digit into each and commits it with Enter; each commit must add one record to the undo history, "Edit <column>"'});
+
+async function collectGarbage(page: Page): Promise<void> {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('HeapProfiler.collectGarbage');
+  await cdp.detach();
+}
+
+export const closedViewerKeptForUndo = Then('the undo history should still keep the closed viewer', async (page: Page) => {
+  await collectGarbage(page);
+  expect(await page.evaluate(() => (window as any).__bddClosedPanel[1].deref() !== undefined),
+    'the closed viewer after a garbage collection, while its Close record is in the undo history').toBe(true);
+}, {description: 'after a garbage collection: the Close record keeps the viewer for Ctrl+Z until newer records push it out of the undo history'});
+
 export const closedPanelReleased = Then('nothing should keep the closed panel', async (page: Page) => {
   const cdp = await page.context().newCDPSession(page);
-  // closing a viewer is undoable, and the undo record holds it for Ctrl+Z: that is the one holder allowed
-  await page.evaluate(() => (window as any).grok_UndoService_Clear());
   await expect.poll(async () => {
     await cdp.send('HeapProfiler.collectGarbage');
     return page.evaluate(() => (window as any).__bddClosedPanel.every((r: WeakRef<Element>) => r.deref() === undefined));
   }, {message: 'the closed panel and its viewer after a garbage collection: something keeps them'}).toBe(true);
   await cdp.detach();
-}, {description: 'after another click, whose mouse event replaces the shell\'s last one; the panel and the viewer in it, once the undo record is dropped'});
+}, {description: 'after another click, whose mouse event replaces the shell\'s last one, and once newer records pushed the Close out of the undo history: the panel and the viewer in it'});
 
 /* --- the second account ------------------------------------------------------------------------
    A sharing feature needs a user other than the one running it: DATAGROK_SHARING_LOGIN — the same

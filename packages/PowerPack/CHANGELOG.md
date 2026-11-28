@@ -1,5 +1,9 @@
 # Power Pack changelog
 
+## v.next
+
+* Spotlight: Fixed "Cannot read properties of null (reading 'showTipOfTheDay')" when the package has no settings loaded; the Formula Lines dialog no longer fails the same way
+
 ## 1.9.0 (2026-11-27)
 
 * Search: a search?q= link to ids now shows their cards once the package with the identifiers has loaded; the ids are tried again only when a package load adds object handlers, and only until they are recognised or the next search
