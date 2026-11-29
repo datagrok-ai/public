@@ -18,11 +18,13 @@ import {saveTrainedModel, TrainedModel} from '../storage/model-store';
 import {recordTrainingRun} from '../storage/training-run-store';
 import {browserSearch} from './browser-search';
 import {defaultFeatures} from './default-features';
+import {QualityReport, qualityReportOf} from './insights';
 import {DEFAULT_SEED, DEFAULT_VALIDATION, TEST_FRACTION_RANGE, ValidationScheme, ValidationSettings} from './k-fold';
 import {bestCandidates, bestSearch, COMBINED_LIMITS, DEFAULT_BUDGET_SECONDS, defaultMetric, defaultUncheckReason,
   exclusionOf, failedSearchMessage, isQuickLimit, NO_PROGRESS, probabilitiesOf, quickEngines, SEARCH_METRICS,
   SEARCH_STRATEGIES, SearchCandidate, SearchChoice, searchableEngines, SearchRecord, searchTitle, TOP_K, tuneSearch}
   from './search';
+import {runQualityOf} from './stored-quality';
 import {checkSelection, hasDataProblems, MAX_SEED, MetricsRecord, prepareTraining, problemMessages,
   SelectionCheck, trainingEngines, TrainingRequest, TrainingResult, TrainingSelection, trainModel}
   from './train-model';
@@ -65,6 +67,7 @@ export interface TrainModelResult {
   skippedRows: number;
   seed: number;
   metrics: MetricsRecord;
+  quality: QualityReport | null;
   /** The search that chose the settings, after `options.search`. */
   search?: SearchRecord;
 }
@@ -224,6 +227,7 @@ async function trainAndSave(selection: TrainingSelection, datasetName: string, s
     return {modelId, runId, name: save?.name ?? null, method: engine.name, task: result.task, target: target.name,
       features: features.map((c) => c.name), rowCount: result.rowCount,
       skippedRows: result.options.missingValues?.skippedRows ?? 0, seed: result.seed, metrics: result.metrics,
+      quality: qualityReportOf(runQualityOf(result.metrics, result.search), target.name),
       ...(result.search === undefined ? {} : {search: result.search})};
   } finally {
     progress?.close();

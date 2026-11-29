@@ -1,12 +1,16 @@
+import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import {category, expect, expectArray, expectExceptionAsync, expectFloat, test}
   from '@datagrok-libraries/test/src/test';
 import {ForgeError} from '../forge-error';
-import {areValuesSimilar, aucOf, aucOfProbabilities, baselineMetrics, BEST_THRESHOLD_METRICS, bestThreshold,
-  CLASS_METRIC_IDS, ClassProbabilities, classificationMetrics, defaultMetricOf, METRIC_DESCRIPTIONS, METRIC_IDS,
-  METRIC_LABELS,
-  metricFindings, MetricId, MetricValues, overfittingOf, probabilityMetrics, probabilityOf, regressionMetrics,
-  underfittingOf, verdictOf} from '../metrics/metrics';
+import {dummyOf, dummyOutOfFold} from '../metrics/dummy';
+import {areValuesSimilar, aucOf, aucOfProbabilities, BEST_THRESHOLD_METRICS, bestThreshold, CLASS_METRIC_IDS,
+  ClassProbabilities, classificationMetrics, defaultMetricOf, measuredRows, METRIC_DESCRIPTIONS, METRIC_IDS,
+  METRIC_LABELS, MetricId, MetricValues, metricsOf, probabilityMetrics, probabilityOf, r2StandardError,
+  regressionMetrics} from '../metrics/metrics';
+import {targetProxyOf} from '../metrics/proxy';
+import {allowanceMargin, metricMargin, percentDown, PrimaryMetric, Quality, QualityContext, qualityFindings,
+  QualityFacts, qualityOf, qualityRows, qualityRowTexts, qualityText, TargetProxy} from '../metrics/quality';
 import {ClassificationReport, classificationReport, curvesOf} from '../metrics/report';
 import {defaultMetric, directionOf, SEARCH_METRICS} from '../training/search';
 import {metricsRecordOf} from '../training/train-model';
@@ -23,6 +27,43 @@ function expectNoMetric(metrics: MetricValues, id: MetricId): void {
   expect(metrics[id] === undefined, true, `Unexpected ${id} ${metrics[id]}`);
 }
 
+interface FactsOptions { dummy?: number; dummyTrain?: number; rows?: number; classRows?: number[]; proxy?: TargetProxy }
+
+/** A new record of the primary [metric]: its train and evaluated values, the dummy's R2 (0 by default, so a
+ * regressor's skill is the value; a classifier's naive value is 1/K whatever is stored) and the rows, split equally
+ * over two classes for a classifier unless [classRows] are given. */
+function factsOf(metric: PrimaryMetric, train: number, evaluated: number | undefined,
+  options: FactsOptions = {}): QualityFacts {
+  const {dummy = 0, dummyTrain = 0, rows = 1000, classRows = [rows / 2, rows / 2], proxy} = options;
+  const value = (v: number | undefined): MetricValues => {
+    const values: MetricValues = {};
+    if (v !== undefined)
+      values[metric] = v;
+    return values;
+  };
+  const perClass = Object.fromEntries(classRows.map((n, k) => [`c${k}`, n]));
+  return {train: value(train), validation: value(evaluated),
+    dummy: {train: value(dummyTrain), validation: value(dummy)}, rows: {train: rows, validation: rows},
+    ...(metric === 'balancedAccuracy' ? {classRows: {train: perClass, validation: perClass}} : {}),
+    ...(proxy === undefined ? {} : {proxy})};
+}
+
+function stateOf(facts: QualityFacts, context: QualityContext = {}): string {
+  const quality = qualityOf(facts, context);
+  return `${quality?.state} ${quality?.rule}`;
+}
+
+function judged(facts: QualityFacts, context: QualityContext = {}): Quality {
+  const quality = qualityOf(facts, context);
+  if (quality === undefined)
+    throw new Error('No quality');
+  return quality;
+}
+
+const named = (name: string, values: number[]) => DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, name, values);
+const repeated = (counts: [string, number][]) => counts.flatMap(([label, n]) => Array<string>(n).fill(label));
+
+// eslint-disable-next-line max-lines-per-function
 category('Metrics', () => {
   test('regression metrics match hand-computed values', async () => {
     const metrics = regressionMetrics(numbers([1, 2, 3, 4]), numbers([1.5, 2, 2.5, 5]));
@@ -110,135 +151,347 @@ category('Metrics', () => {
     expect(areValuesSimilar(10, 30), false);
   });
 
-  test('metricFindings: a train value barely better than the baseline and a validation value far apart', async () => {
-    const low = metricFindings({train: {r2: 0.05, mse: 1}, validation: {r2: 0.05, mse: 1.1}, baseline: {r2: 0}});
-    expect(low.length, 1, JSON.stringify(low));
-    expect(low[0].kind, 'underfitting');
-    expectArray(low[0].splits, ['train']);
-    expect(low[0].text, 'R2 is barely better than predicting the mean on the training rows.');
-    expect(low[0].detail, 'Train 0.050, predicting the mean 0.000.');
-    expect(metricFindings({train: {r2: 0.05}, validation: {r2: 0.05}}).length, 0, 'underfitting without a baseline');
+  test('dummyOf and dummyOutOfFold: the most frequent class with the shares, the mean, fitted per fold', async () => {
+    const target = labels(repeated([['a', 6], ['b', 3], ['c', 1]]));
+    const dummy = dummyOf('classification', target, target.length);
+    expect(dummy.label, 'a');
+    const probabilities = dummy.probabilities;
+    const shares = probabilities?.classes.map((c, k) => `${c} ${probabilities.columns[k].get(0).toFixed(3)}`);
+    expectArray(shares ?? [], ['a 0.600', 'b 0.300', 'c 0.100']);
+    const values = metricsOf('classification', target, dummy.prediction, undefined, dummy.probabilities);
+    expectFloat(values.balancedAccuracy ?? NaN, 1 / 3, 1e-9, 'balancedAccuracy');
+    expectFloat(values.accuracy ?? NaN, 0.6, 1e-9, 'accuracy');
+    expect(values.mcc, 0);
+    expect(dummyOf('classification', labels(['a', 'b']), 2).label, 'a', 'A tie goes to the earlier class');
+    expect(dummyOf('regression', numbers([1, 2, 3, 6]), 4).prediction.get(0), 3);
 
-    const classifier = metricFindings({train: {balancedAccuracy: 0.3, sensitivity: 0.3, accuracy: 0.9},
-      validation: {balancedAccuracy: 0.3, sensitivity: 0.3, accuracy: 0.9},
-      baseline: {balancedAccuracy: 0.25, accuracy: 0.9}});
-    expectArray(classifier.map((f) => `${f.id} ${f.kind}`), ['accuracy underfitting', 'balancedAccuracy underfitting']);
-    expect(classifier[1].text, 'Balanced accuracy is barely better than guessing on the training rows.');
-    expect(classifier[1].detail, 'Train 0.300, guessing 0.250.');
+    const series = numbers([1, 3, 5, 7]);
+    const kFold = dummyOutOfFold('regression', series, Int32Array.from([0, 0, 1, 1]), true).prediction;
+    expectArray(Array.from({length: 4}, (_, i) => kFold.get(i)), [6, 6, 2, 2]);
+    const holdOut = dummyOutOfFold('regression', series, Int32Array.from([-1, -1, 0, 0]), false).prediction;
+    expectArray([holdOut.isNone(0), holdOut.isNone(1), holdOut.get(2), holdOut.get(3)], [true, true, 2, 2]);
 
-    const far = metricFindings({train: {accuracy: 0.9}, validation: {accuracy: 0.4}});
-    expect(far.length, 1, JSON.stringify(far));
-    expect(far[0].kind, 'mismatch');
-    expectArray(far[0].splits, ['validation']);
-    expect(far[0].text, 'The validation Accuracy is far from the training one.');
-    expect(far[0].detail, 'Train 0.900, validation 0.400.');
-
-    expect(metricFindings({train: {accuracy: 0.97, f1: 0.97, auc: 0.99}, validation: {accuracy: 0.95, f1: 0.95,
-      auc: 0.98}, baseline: {accuracy: 0.5, f1: 0.5, auc: 0.5}}).length, 0);
-    expect(metricFindings({train: {auc: 0.52}, validation: {auc: 0.49}}).length, 0, 'no threshold finding');
-    expect(metricFindings({train: {accuracy: 0.4}, validation: {accuracy: 0.9}}).length, 0);
-    const error = metricFindings({train: {rmse: 1}, validation: {rmse: 1.6}});
-    expectArray(error.map((f) => `${f.id} ${f.kind}`), ['rmse mismatch']);
+    const ten = numbers(Array.from({length: 10}, (_, i) => i + 1));
+    const last = dummyOutOfFold('regression', ten, Int32Array.from({length: 10}, (_, i) => i < 8 ? -1 : 0), false);
+    const r2 = metricsOf('regression', ten, last.prediction).r2 ?? NaN;
+    expect(r2 < 0, true, `The dummy's hold-out R2 ${r2}`);
   });
 
-  test('baselineMetrics: the trivial model from the class shares, R2 0 for a regressor', async () => {
-    const shares = (counts: [string, number][]) => DG.Column.fromStrings('t',
-      counts.flatMap(([label, n]) => Array<string>(n).fill(label)));
-    const four = baselineMetrics('classification', shares([['a', 90], ['b', 3], ['c', 3], ['d', 4]]));
-    expectFloat(four.balancedAccuracy ?? NaN, 0.25, 1e-9, 'balancedAccuracy');
-    expectFloat(four.accuracy ?? NaN, 0.9, 1e-9, 'accuracy');
-    expect(four.mcc, 0);
-    expect(four.auc, 0.5);
-    expectFloat(four.averagePrecision ?? NaN, 0.25, 1e-9, 'averagePrecision');
-    expectFloat(four.f1 ?? NaN, 0.25, 1e-9, 'f1');
-    expectFloat(four.logLoss ?? NaN, 0.433973, 1e-6, 'logLoss');
-    expectFloat(four.brier ?? NaN, 0.1866, 1e-9, 'brier');
-
-    const two = baselineMetrics('classification', shares([['yes', 70], ['no', 30]]), 'yes');
-    expectFloat(two.averagePrecision ?? NaN, 0.7, 1e-9, 'two-class averagePrecision');
-    expectFloat(two.f1 ?? NaN, 0.7, 1e-9, 'two-class f1');
-    expectFloat(two.brier ?? NaN, 0.21, 1e-9, 'two-class brier');
-    expectFloat(two.logLoss ?? NaN, 0.610864, 1e-6, 'two-class logLoss');
-
-    const gapped = baselineMetrics('classification', shares([['a', 3], ['', 4], ['b', 1]]));
-    expectFloat(gapped.balancedAccuracy ?? NaN, 0.5, 1e-9, 'the empty category is not a class');
-    expectFloat(gapped.accuracy ?? NaN, 0.75, 1e-9, 'the empty rows are not counted');
-    expect(JSON.stringify(baselineMetrics('regression', numbers([1, 2, 3]))), JSON.stringify({r2: 0}));
+  test('measuredRows: the paired rows and the rows per class', async () => {
+    const rows = measuredRows('classification', labels(['a', 'b', 'a', '', 'a']), labels(['a', 'a', '', 'b', 'b']));
+    expect(rows.rows, 3);
+    expect(JSON.stringify(rows.classRows), JSON.stringify({a: 2, b: 1}));
+    const numeric = measuredRows('regression', numbers([1, null, 3, 4]), numbers([1, 2, null, 4]));
+    expect(`${numeric.rows} ${numeric.classRows}`, '2 undefined');
   });
 
-  test('underfittingOf: the skill below 0.1 on the shown values; the delegated metrics', async () => {
-    const ba = (train: number) => underfittingOf('balancedAccuracy', {balancedAccuracy: train},
-      {balancedAccuracy: 0.25})?.isUnderfitting;
-    expect(ba(0.32), true);
-    expect(ba(0.33), false);
-    expect(ba(0.325), false, 'a skill of exactly 0.100');
-    const logLoss = (train: number) => underfittingOf('logLoss', {logLoss: train}, {logLoss: 0.434})?.isUnderfitting;
-    expect(logLoss(0.40), true);
-    expect(logLoss(0.38), false);
-    const r2 = (train: number) => underfittingOf('r2', {r2: train}, {r2: 0})?.isUnderfitting;
-    expect(r2(0.099), true);
-    expect(r2(0.1), false);
-    const rmse = underfittingOf('rmse', {rmse: 1, r2: 0.05}, {r2: 0});
-    expect(`${rmse?.id} ${rmse?.isUnderfitting}`, 'r2 true');
-    const recall = underfittingOf('sensitivity', {sensitivity: 0.9, balancedAccuracy: 0.6}, {balancedAccuracy: 0.5});
-    expect(`${recall?.id} ${recall?.isUnderfitting}`, 'balancedAccuracy false');
-    expect(underfittingOf('auc', {auc: 0.6}, {}) === undefined, true, 'without a base');
-    expect(underfittingOf('auc', {}, {auc: 0.5}) === undefined, true, 'without a train value');
+  test('targetProxyOf: a copy of the target, a separating feature, a one-to-one category, none on iris', async () => {
+    const y = Array.from({length: 40}, (_, i) => (i * 7) % 13 + i / 10);
+    const noise = Array.from({length: 40}, (_, i) => (i * 5) % 11);
+    const copy = targetProxyOf([named('noise', noise), named('x2', y.map((v) => 2 * v))], named('y', y), undefined, []);
+    expect(`${copy?.feature} ${copy?.skill}`, 'x2 1');
+
+    const twoClasses = labels(repeated([['a', 20], ['b', 20]]));
+    const separating = targetProxyOf([named('x', Array.from({length: 40}, (_, i) => i))], twoClasses, 'a', []);
+    expect(`${separating?.feature} ${separating?.skill}`, 'x 1');
+
+    const classes = repeated([['a', 20], ['b', 20], ['c', 20]]);
+    const category = DG.Column.fromStrings('code', classes.map((c) => `code ${c}`));
+    expect(targetProxyOf([category], labels(classes), undefined, [])?.feature, 'code', 'The one-to-one category');
+    const unique = DG.Column.fromStrings('id', classes.map((_, i) => `id ${i}`));
+    expect(targetProxyOf([unique], labels(classes), undefined, []) === undefined, true, 'A mostly unique category');
+
+    const iris = await grok.data.files.openTable('System:DemoFiles/iris.csv');
+    const measurements = ['Sepal.Length', 'Sepal.Width', 'Petal.Length', 'Petal.Width'].map((c) => iris.getCol(c));
+    expect(targetProxyOf(measurements, iris.getCol('Species'), undefined, []) === undefined, true, 'A proxy on iris');
   });
 
-  test('verdictOf: underfitting, then overfitting, then no overfitting', async () => {
-    const baseline = {balancedAccuracy: 0.25};
-    const statusOf = (train: number, validation: number, base?: MetricValues) => verdictOf({
-      train: {balancedAccuracy: train}, validation: {balancedAccuracy: validation},
-      ...(base === undefined ? {} : {baseline: base})}, 'balancedAccuracy')?.status;
-    expect(statusOf(0.3, 0.1, baseline), 'underfitting', 'an underfitting record that also overfits');
-    expect(statusOf(0.9, 0.6, baseline), 'overfitting');
-    expect(statusOf(0.9, 0.88, baseline), 'noOverfitting');
-    expect(statusOf(0.3, 0.29), 'noOverfitting', 'never underfitting without a baseline');
-    expect(verdictOf({train: {balancedAccuracy: 0.3}, validation: {}}, 'balancedAccuracy') === undefined, true,
-      'no validation value and no baseline');
-    expect(verdictOf({train: {balancedAccuracy: 0.3}, validation: {}, baseline}, 'balancedAccuracy')?.status,
-      'underfitting', 'underfitting without a validation value');
+  test('targetProxyOf finds none for the default targets of demog and winequality', async () => {
+    const demog = await grok.data.files.openTable('System:DemoFiles/demog.csv');
+    const race = targetProxyOf(['AGE', 'HEIGHT', 'WEIGHT', 'SEX'].map((c) => demog.getCol(c)), demog.getCol('RACE'),
+      undefined, []);
+    expect(race === undefined, true, `demog RACE: ${JSON.stringify(race)}`);
+    const wine = await grok.data.files.openTable('System:DemoFiles/winequality.csv');
+    const type = wine.getCol('type');
+    const features = wine.columns.toList().filter((c) => c !== type);
+    const proxy = targetProxyOf(features, type, type.categories[0], []);
+    expect(proxy === undefined, true, `winequality type: ${JSON.stringify(proxy)}`);
   });
 
-  test('overfittingOf: 0.05 for the scores, 0.1 for MCC and R2, 1.5 times for the errors', async () => {
-    const accuracy = overfittingOf('accuracy', 0.96, 0.90);
-    expect(accuracy.isOverfitting, true);
-    expectFloat(accuracy.gap ?? NaN, 0.06, 1e-9);
-    expect(overfittingOf('accuracy', 0.95, 0.91).isOverfitting, false);
-    expect(overfittingOf('auc', 0.90, 0.95).isOverfitting, false);
-    expect(overfittingOf('mcc', 0.9, 0.85).isOverfitting, false);
-    expect(overfittingOf('mcc', 0.9, 0.79).isOverfitting, true);
-    expect(overfittingOf('r2', 0.8, 0.65).isOverfitting, true);
-    const logLoss = overfittingOf('logLoss', 0.1, 0.16);
-    expect(logLoss.isOverfitting, true);
-    expect(`${logLoss.ratio} ${logLoss.gap}`, '1.6 undefined');
-    expect(overfittingOf('logLoss', 0.1, 0.14).isOverfitting, false);
-    expect(overfittingOf('brier', 0, 0).isOverfitting, false);
-    expect(overfittingOf('mse', 0, 0.1).isOverfitting, true);
+  test('r2StandardError: the delta method on the rows\' residuals', async () => {
+    const y = Array.from({length: 10}, (_, i) => i + 1);
+    const errors = [0.5, -0.5, 0.5, -0.5, 0, 0, 1, -1, 0, 0];
+    // var(a) 0.15, cov(a, b) -2/3, var(b) 528/9, R = 0.3 / 8.25 = 2/55, n mean(b)^2 = 680.625.
+    expectFloat(r2StandardError(numbers(y), numbers(y.map((v, i) => v + errors[i]))) ?? NaN,
+      Math.sqrt((0.15 + 8 / 165 + 64 / 825) / 680.625), 1e-9);
+    expect(r2StandardError(numbers(y), numbers(y)), 0, 'A perfect prediction');
+    expect(r2StandardError(numbers([1, 2]), numbers([1, 2])) === undefined, true, 'Two rows');
+    const x = Array.from({length: 100}, (_, i) => i);
+    const outlier = r2StandardError(numbers(x), numbers(x.map((v, i) => i === 50 ? v + 100 : v))) ?? NaN;
+    expect(outlier > 0.770 / Math.sqrt(100), true, `One large outlier: ${outlier}`);
   });
 
-  test('overfittingOf decides on the values rounded to 3 decimals, as shown', async () => {
-    const shown = overfittingOf('accuracy', 0.9734, 0.9466);
-    expect(shown.gap, 0.026);
-    const atLimit = overfittingOf('accuracy', 0.96, 0.91);
-    expect(`${atLimit.gap} ${atLimit.isOverfitting}`, '0.05 false');
-    const roundedDown = overfittingOf('accuracy', 0.95049, 0.9);
-    expect(`${roundedDown.gap} ${roundedDown.isOverfitting}`, '0.05 false');
-    expect(overfittingOf('accuracy', 0.9506, 0.9).isOverfitting, true);
-    expect(overfittingOf('mcc', 0.9, 0.8).isOverfitting, false);
-    const ratioOf = (train: number, validation: number) => {
-      const {kind, ratio, isOverfitting} = overfittingOf('logLoss', train, validation);
-      return `${kind} ${ratio} ${isOverfitting}`;
+  test('qualityOf: every rule of the cascade', async () => {
+    const cases: [QualityFacts, string][] = [
+      [factsOf('r2', 0.8, undefined), 'uncertain notChecked'],
+      [factsOf('r2', 1, 1, {dummy: 1, dummyTrain: 1}), 'uncertain constantTarget'],
+      [{train: {r2: 0.8}, validation: {r2: 0.7}}, 'uncertain rowsUnknown'],
+      [factsOf('r2', 0.8, 0.8, {rows: 30}), 'uncertain fewRows'],
+      [factsOf('r2', 0.7, 0.6, {proxy: {feature: 'x', skill: 1}}), 'suspicious proxy'],
+      [factsOf('r2', 1, 0.999), 'suspicious tooGood'],
+      [factsOf('r2', 0.5, 0.05), 'ineffective noGain'],
+      [factsOf('r2', 0.25, 0.24), 'weak lowTrain'],
+      [factsOf('r2', 1, 0.25), 'unreliable largeGap'],
+      [factsOf('balancedAccuracy', 0.75, 0.65), 'unreliable largeGap'],
+      [factsOf('r2', 0.4, 0.25), 'weak lowLevel'],
+      [factsOf('r2', 1, 0.5), 'overtrained moderateGap'],
+      [factsOf('r2', 0.5, 0.45), 'decent level'],
+      [factsOf('r2', 0.8, 0.78), 'reliable high'],
+      [factsOf('balancedAccuracy', 0.95, 0.9), 'reliable high'],
+    ];
+    for (const [facts, expected] of cases)
+      expect(stateOf(facts), expected, JSON.stringify(facts));
+  });
+
+  test('qualityOf: the boundaries as shown', async () => {
+    expect(stateOf(factsOf('r2', 0.62, 0.6)), 'reliable high', 'skill 0.600');
+    expect(stateOf(factsOf('r2', 0.62, 0.599)), 'decent level', 'skill 0.599');
+    const three = (train: number, validation: number) => factsOf('balancedAccuracy', train, validation,
+      {classRows: [334, 333, 333]});
+    expect(`${stateOf(three(0.63, 0.6))} ${judged(three(0.63, 0.6)).skill}`, 'decent level 0.4', 'skill 0.400');
+    expect(`${stateOf(three(0.63, 0.599))} ${judged(three(0.63, 0.599)).skill}`, 'weak lowLevel 0.399',
+      'skill 0.399');
+    expect(stateOf(factsOf('r2', 0.5, 0.4)), 'overtrained moderateGap', 'gap 0.200, shown');
+    expect(stateOf(factsOf('r2', 0.502, 0.402)), 'decent level', 'gap 0.199');
+    const notShown = judged(factsOf('r2', 0.5, 0.35, {rows: 101}));
+    expect(`${notShown.state} ${notShown.gap} ${notShown.halfWidth} ${notShown.isGapShown}`, 'decent 0.3 0.15 false',
+      'gap 0.3, the skill difference equal to the half-width');
+    expect(stateOf(factsOf('r2', 0.45, 0.27)), 'unreliable largeGap', 'gap 0.400, shown');
+    expect(stateOf(factsOf('r2', 0.451, 0.271)), 'weak lowLevel', 'gap 0.399');
+    const lowNotShown = judged(factsOf('r2', 0.4, 0.2, {rows: 57}));
+    expect(`${lowNotShown.state} ${lowNotShown.rule} ${lowNotShown.gap} ${lowNotShown.halfWidth}`,
+      'weak lowLevel 0.5 0.2', 'gap 0.5, not shown');
+    expect(stateOf(factsOf('r2', 1, 0.6)), 'reliable high', 'A high skill with gap 0.4');
+    expect(qualityText(judged(factsOf('r2', 1, 0.901))),
+      'Performs well on new data, about as well as on its training data.', 'gap 0.099');
+    expect(qualityText(judged(factsOf('r2', 1, 0.9))),
+      'Performs well on new data; it fits its training data more closely.', 'gap 0.100');
+    const better = judged(factsOf('r2', 0.28, 0.32));
+    expect(`${better.state} ${better.rule} ${better.gap} ${better.isGapShown}`, 'decent level undefined false',
+      'Validation better than train');
+    const balanced = (a: number, b: number) => factsOf('balancedAccuracy', 0.9, 0.88, {rows: a + b, classRows: [a, b]});
+    expect(judged(balanced(48, 48)).halfWidth, 0.2);
+    expect(stateOf(balanced(48, 48)), 'reliable high', 'half-width 0.200');
+    expect(judged(balanced(48, 47)).halfWidth, 0.201);
+    expect(stateOf(balanced(48, 47)), 'uncertain fewRows', 'half-width 0.201');
+    expect(stateOf(factsOf('r2', 0.999, 0.999)), 'suspicious tooGood');
+    expect(stateOf(factsOf('r2', 0.999, 0.998)), 'reliable high', 'skill 0.998');
+    expect(judged(factsOf('r2', 0.11, 0.1, {rows: 911})).halfWidth, 0.05);
+    expect(stateOf(factsOf('r2', 0.11, 0.1, {rows: 911})), 'weak lowTrain', 'skill 0.100 with half-width 0.05');
+    expect(stateOf(factsOf('r2', 0.11, 0.099, {rows: 911})), 'ineffective noGain');
+    expect(judged(factsOf('r2', 0.5, 0.15, {rows: 63})).halfWidth, 0.19);
+    expect(stateOf(factsOf('r2', 0.5, 0.15, {rows: 63})), 'ineffective noGain', 'skill 0.15 with half-width 0.19');
+    expect(stateOf(factsOf('r2', 0.3, 0.3)), 'decent level', 'R2 0.3');
+    expect(stateOf(factsOf('r2', 0.299, 0.299)), 'weak lowTrain', 'R2 0.299');
+  });
+
+  test('qualityOf: the spec\'s worked examples', async () => {
+    const ba = (train: number, validation: number, classRows: number[], extra: Partial<QualityFacts> = {}) => {
+      const rows = classRows.reduce((sum, n) => sum + n, 0);
+      return {...factsOf('balancedAccuracy', train, validation, {rows, classRows}), ...extra};
     };
-    expect(ratioOf(0.1, 0.15), 'ratio 1.5 false');
-    expect(ratioOf(0.0996, 0.1497), 'ratio 1.5 false', 'The raw values overfit, the shown ones not');
-    expect(ratioOf(0.1, 0.151), 'ratio 1.51 true');
-    expect(ratioOf(0.123, 0.185), 'ratio 1.5 false', 'The shown ratio is 1.50');
-    expect(ratioOf(0, 0.2), 'ratio undefined true');
-    expect(ratioOf(0, 0), 'ratio undefined false');
-    const {kind, ratio} = overfittingOf('accuracy', 0.9, 0.8);
-    expect(`${kind} ${ratio}`, 'gap undefined');
+    const summary = (facts: QualityFacts, context: QualityContext = {}) => {
+      const q = judged(facts, context);
+      return `${q.state} ${q.rule} ${q.skill} ${q.trainSkill} ${q.gap} ${q.halfWidth}`;
+    };
+    const perClass = (a: number, b: number) => ({c0: a, c1: b});
+    const cases: [QualityFacts, string, QualityContext?][] = [
+      [ba(0.26, 0.252, [5267, 354, 157, 72], {majorityClass: 'Caucasian'}),
+        'ineffective noGain 0.003 0.013 undefined 0.05'],
+      [ba(1, 0.927, [50, 50, 50]), 'reliable high 0.891 1 0.109 0.12'],
+      [ba(0.98, 0.98, [50, 50, 50]), 'reliable high 0.97 0.97 undefined 0.12'],
+      [ba(0.873, 0.81, [2900, 2900]), 'reliable high 0.62 0.746 0.169 0.026'],
+      [ba(0.633, 0.633, [2900, 2900]), 'weak lowTrain 0.266 0.266 undefined 0.026'],
+      [ba(0.926, 0.582, [2900, 2900]), 'unreliable largeGap 0.164 0.852 0.808 0.026'],
+      [factsOf('r2', 0.53, 0.527, {rows: 5850}), 'decent level 0.527 0.53 0.006 0.02'],
+      [factsOf('r2', 0.297, 0.293, {rows: 6497}), 'weak lowTrain 0.293 0.297 0.013 0.019'],
+      [factsOf('r2', 0.209, 0.207, {rows: 5850}), 'weak lowTrain 0.207 0.209 0.01 0.02'],
+      [factsOf('r2', 0.944, 0.444, {rows: 30, dummy: -0.034}), 'uncertain fewRows 0.462 0.944 undefined 0.275'],
+      [ba(0.9, 0.8, [6, 6]), 'uncertain fewRows 0.6 0.8 undefined 0.566'],
+      [ba(1, 0.9, [10, 10, 10]), 'uncertain fewRows 0.85 1 undefined 0.268'],
+      [{train: {balancedAccuracy: 0.8}, validation: {balancedAccuracy: 0.8}, test: {balancedAccuracy: 0.78},
+        rows: {train: 400, validation: 400, test: 100}, classRows: {train: perClass(360, 40),
+          validation: perClass(360, 40), test: perClass(90, 10)}}, 'decent level 0.517 0.6 0.138 0.163',
+      {searchTrials: 20}],
+      [ba(1, 0.973, [50, 50, 50]), 'reliable high 0.899 1 0.101 0.12', {searchTrials: 20}],
+      [ba(0.78, 0.75, [500, 500]), 'decent level 0.5 0.56 0.107 0.062'],
+      [factsOf('r2', 0.93, 0.5, {rows: 1600}), 'overtrained moderateGap 0.5 0.93 0.462 0.038'],
+      [factsOf('r2', 0.36, 0.35, {rows: 1600, dummy: -0.002}), 'decent level 0.351 0.36 0.025 0.038'],
+      [ba(0.74, 0.69, [500, 500]), 'weak lowLevel 0.38 0.48 0.208 0.062'],
+      [ba(0.8, 0.66, [500, 500]), 'unreliable largeGap 0.32 0.6 0.467 0.062'],
+      [ba(0.8, 0.735, [60, 60]), 'decent level 0.47 0.6 0.217 0.179'],
+    ];
+    for (const [i, [facts, expected, context]] of cases.entries())
+      expect(summary(facts, context), expected, `Example ${i + 1}`);
+    expect(stateOf(factsOf('r2', 1, 1, {proxy: {feature: 'price_with_tax', skill: 1}})), 'suspicious proxy',
+      'Example 21');
+    expect(qualityText(judged(cases[1][0])), 'Performs well on new data; it fits its training data more closely.');
+    expect(metricMargin(judged(cases[9][0])), 0.284, 'Example 10: the margin on the R2 scale');
+    expect(metricMargin(judged(cases[11][0])), 0.179, 'Example 12');
+    const searched = judged(cases[12][0], {searchTrials: 20});
+    expect(`${searched.split} ${searched.isTestTooSmall} ${searched.testRows} ${allowanceMargin(searched)}`,
+      'validation true 100 0.042', 'Example 13');
+    expect(allowanceMargin(judged(cases[13][0], {searchTrials: 20})), 0.041, 'Example 14');
+  });
+
+  test('qualityOf: the test split after a search, the fallback to Validation, the search allowance', async () => {
+    const perClass = (a: number, b: number) => ({c0: a, c1: b});
+    const searched = (a: number, b: number): QualityFacts => ({train: {balancedAccuracy: 0.95},
+      validation: {balancedAccuracy: 0.9}, test: {balancedAccuracy: 0.85},
+      rows: {train: 1000, validation: 1000, test: a + b},
+      classRows: {train: perClass(500, 500), validation: perClass(500, 500), test: perClass(a, b)}});
+    const tested = judged(searched(85, 85), {searchTrials: 20});
+    expect(`${tested.split} ${tested.evaluated} ${tested.halfWidth} ${tested.rows} ${tested.allowance}`,
+      'test 0.85 0.15 170 undefined');
+    const small = judged(searched(90, 10), {searchTrials: 20});
+    expect(`${small.split} ${small.isTestTooSmall} ${small.testRows} ${small.halfWidth} ${small.allowance} ` +
+      `${small.skill}`, 'validation true 100 0.062 0.032 0.768');
+    const plain = factsOf('balancedAccuracy', 0.95, 0.9);
+    expect(judged(plain, {searchTrials: 2}).allowance, 0.032, 'Two trials');
+    expect(judged(plain, {searchTrials: 1}).allowance === undefined, true, 'One trial');
+    const perfect = judged(factsOf('balancedAccuracy', 1, 1), {searchTrials: 20});
+    expect(`${perfect.state} ${perfect.rule} ${perfect.skill}`, 'suspicious tooGood 0.968');
+    const unknownTest = judged({...factsOf('r2', 0.95, 0.9), test: {r2: 0.8}}, {searchTrials: 20});
+    expect(`${unknownTest.split} ${unknownTest.isTestTooSmall} ${unknownTest.testRows}`,
+      'validation undefined undefined', 'Test values with unknown test rows are not too few');
+    const fewSearched = judged(factsOf('r2', 0.8, 0.8, {rows: 30}), {searchTrials: 20});
+    expect(`${fewSearched.rule} ${fewSearched.allowance}`, 'fewRows undefined', 'An allowance on an uncertain state');
+    expect(fewSearched.skill, judged(factsOf('r2', 0.8, 0.8, {rows: 30})).skill,
+      'The skill of an uncertain state less an allowance');
+    expect(qualityRows(fewSearched).some((r) => r.caption === 'Search allowance'), false,
+      'A Search allowance row on an uncertain state');
+
+    const regression = {...factsOf('r2', 0.95, 0.9), test: {r2: 0.5}};
+    const quality = judged({...regression, dummy: {train: {r2: 0}, validation: {r2: 0}, test: {r2: -0.01}},
+      rows: {train: 1000, validation: 1000, test: 200}});
+    expect(`${quality.split} ${quality.evaluated} ${quality.rows} ${quality.state}`, 'test 0.5 200 overtrained');
+    expect(judged(factsOf('balancedAccuracy', 0.9, undefined)).state, 'uncertain', 'No validation value');
+    expect(stateOf(factsOf('r2', 1, 1, {dummy: 1, dummyTrain: 1})), 'uncertain constantTarget');
+  });
+
+  test('qualityOf: the naive Balanced accuracy is 1/K on every split', async () => {
+    const stored = {...factsOf('balancedAccuracy', 0.9, 0.8),
+      dummy: {train: {balancedAccuracy: 0.44}, validation: {balancedAccuracy: 0.44}}};
+    const quality = judged(stored);
+    expect(`${quality.dummy} ${quality.dummyTrain} ${quality.skill}`, '0.5 0.5 0.6');
+  });
+
+  test('qualityOf: the regression half-width uses the stored standard error', async () => {
+    const facts = factsOf('r2', 0.8, 0.7, {rows: 200, dummy: -0.01});
+    const measured = judged({...facts, r2Se: {validation: 0.2}});
+    expect(`${measured.halfWidth} ${measured.state} ${measured.rule}`, '0.388 uncertain fewRows');
+    expect(judged(facts).halfWidth, 0.107, 'The formula alone');
+    expect(judged({...facts, r2Se: {validation: 0.01}}).halfWidth, 0.107, 'The formula as the floor');
+  });
+
+  test('qualityOf: a constant float32 or float64 target, measured as a training measures it', async () => {
+    const fold = Int32Array.from({length: 10}, (_, i) => i % 5);
+    const targets: [string, DG.Column][] = [['float32', numbers(Array(10).fill(0.1))],
+      ['float64', DG.Column.fromFloat64Array('y', new Float64Array(10).fill(0.1))]];
+    for (const [storage, target] of targets) {
+      const train = metricsOf('regression', target, dummyOf('regression', target, 10).prediction);
+      const validation = metricsOf('regression', target, dummyOutOfFold('regression', target, fold, true).prediction);
+      expect(`${train.r2} ${validation.r2}`, '1 1', `The dummy's R2 on a ${storage} target`);
+      expect(stateOf({train, validation, dummy: {train, validation}, rows: {train: 10, validation: 10}}),
+        'uncertain constantTarget', storage);
+    }
+  });
+
+  test('qualityOf: old records', async () => {
+    const classes = [{label: 'a', rows: 100}, {label: 'b', rows: 50}];
+    const old = qualityOf({train: {balancedAccuracy: 0.95, accuracy: 0.95}, validation: {balancedAccuracy: 0.93,
+      accuracy: 0.94}, baseline: {balancedAccuracy: 0.5, accuracy: 0.667}, classes}, {rows: {validation: 30}});
+    expect(`${old?.isEstimated} ${JSON.stringify(old?.classRows)} ${old?.dummyTrain} ${old?.dummy}`,
+      `true ${JSON.stringify({a: 20, b: 10})} 0.5 0.5`);
+    expect(`${old?.accuracy?.model} ${old?.accuracy?.dummy}`, '0.94 0.667', 'The baseline\'s accuracy');
+    const equal = qualityOf({train: {balancedAccuracy: 0.95}, validation: {balancedAccuracy: 0.93}},
+      {rows: {validation: 150}, classes: ['a', 'b', 'c', '']});
+    expect(`${JSON.stringify(equal?.classRows)} ${equal?.dummyTrain} ${equal?.halfWidth}`,
+      `${JSON.stringify({a: 50, b: 50, c: 50})} 0.333 0.12`);
+    const tested = qualityOf({train: {r2: 0.8}, validation: {r2: 0.75}, test: {r2: 0.7}},
+      {rows: {validation: 1000, test: 120}});
+    expect(`${tested?.split} ${tested?.rows} ${tested?.testRows}`, 'test 120 120', 'The test rows of the context');
+    const unknown = qualityOf({train: {r2: 0.8}, validation: {r2: 0.7}});
+    expect(`${unknown?.dummyTrain} ${unknown?.halfWidth} ${unknown?.state} ${unknown?.rule}`,
+      '0 undefined uncertain rowsUnknown', 'A 0.1.24 regressor without rows');
+    expect(qualityOf({train: {accuracy: 0.9}, validation: {accuracy: 0.9}}) === undefined, true,
+      'No Balanced accuracy or R2');
+    expect(qualityOf({train: {balancedAccuracy: 0.9}, validation: {balancedAccuracy: 0.9}}) === undefined, true,
+      'A classifier without classes');
+  });
+
+  test('qualityText, qualityRows and qualityFindings', async () => {
+    const texts: [QualityFacts, string][] = [
+      [factsOf('r2', 0.8, 0.78), 'Performs well on new data, about as well as on its training data.'],
+      [factsOf('r2', 1, 0.8), 'Performs well on new data; it fits its training data more closely.'],
+      [factsOf('r2', 0.5, 0.45), 'Works on new data, with room to improve.'],
+      [factsOf('r2', 1, 0.5), 'Works on new data, but noticeably worse than on its training data.'],
+      [factsOf('r2', 1, 0.25), 'Performs much worse on new data than on its training data.'],
+      [factsOf('balancedAccuracy', 0.6, 0.6), 'Makes many errors even on its training data: it misses the patterns.'],
+      [factsOf('r2', 0.25, 0.24), 'Explains little of the variation even on its training data.'],
+      [factsOf('balancedAccuracy', 0.75, 0.68), 'Makes many errors on new data.'],
+      [factsOf('r2', 0.4, 0.25), 'Explains little of the variation on new data.'],
+      [factsOf('r2', 0.5, 0.05), 'No better than always predicting the average.'],
+      [{...factsOf('balancedAccuracy', 0.6, 0.52), majorityClass: 'x'}, 'No better than always answering \'x\'.'],
+      [factsOf('balancedAccuracy', 0.6, 0.52), 'No better than a naive guess.'],
+      [factsOf('r2', 0.7, 0.6, {proxy: {feature: 'x', skill: 1}}),
+        'One feature alone almost gives the target away: check the data for leaks.'],
+      [factsOf('r2', 1, 0.999), 'Almost no errors: check the data for leaks or duplicates.'],
+      [factsOf('r2', 0.8, 0.8, {rows: 30}), 'Too few rows to judge its quality reliably.'],
+      [factsOf('r2', 0.8, undefined), 'Not checked on rows it did not see.'],
+      [factsOf('r2', 1, 1, {dummy: 1, dummyTrain: 1}), 'The target does not vary: there is nothing to judge.'],
+      [{train: {r2: 0.8}, validation: {r2: 0.7}}, 'Not known how many rows it was checked on.'],
+    ];
+    for (const [facts, text] of texts)
+      expect(qualityText(judged(facts)), text, JSON.stringify(facts));
+
+    const rowsOf = (q: Quality) =>
+      qualityRows(q).map((r) => `${r.caption} ${r.value}${r.isJudged ? ' *' : ''}`).join('; ');
+    const overtrained = judged(factsOf('r2', 1, 0.5));
+    expect(rowsOf(overtrained), 'Validation 0.500 *; Train 1.000; Naive guess 0.000; Gain kept on new data 50%');
+    const searched = judged({...factsOf('r2', 0.95, 0.9), test: {r2: 0.88},
+      rows: {train: 1000, validation: 1000, test: 200}});
+    expect(rowsOf(searched), 'Validation 0.900; Test 0.880 *; Train 0.950; Naive guess 0.000', 'Test judged');
+    expect(qualityRowTexts(searched).join('; '), 'Validation 0.900; Test (judged) 0.880; Train 0.950; Naive guess ' +
+      '0.000');
+    const findBest = judged(factsOf('balancedAccuracy', 1, 0.973, {rows: 150, classRows: [50, 50, 50]}),
+      {searchTrials: 20});
+    expect(rowsOf(findBest), 'Validation 0.973 *; Train 1.000; Naive guess 0.333; Search allowance − 0.041; Gain ' +
+      'kept on new data 89%', 'Example 14');
+    const notesOf = (q: Quality) => qualityRows(q).flatMap((r) => r.note === undefined ? [] : [r.note]).join(' ');
+    expect(notesOf(findBest), 'Less 0.041 for the search. Keeps 89% of its gain over a naive guess on new rows.',
+      'Example 14: the notes');
+    const iris = judged(factsOf('balancedAccuracy', 1, 0.927, {rows: 150, classRows: [50, 50, 50]}));
+    expect(rowsOf(iris), 'Validation 0.927 *; Train 1.000; Naive guess 0.333; Gain kept on new data 89%', 'Example 2');
+    const decent = judged(factsOf('r2', 0.5, 0.425));
+    expect(`${decent.state} ${rowsOf(decent)}`, 'decent Validation 0.425 *; Train 0.500; Naive guess 0.000; Gain ' +
+      'kept on new data 85%', 'Kept on a Decent with gap 0.15');
+    expect([0.297, 0.927, 0.7, 0.29, 1].map(percentDown).join(' '), '29 92 70 29 100', 'percentages round down');
+    const irisHoldOut = judged(factsOf('balancedAccuracy', 1, 0.9, {rows: 30, classRows: [10, 10, 10]}));
+    expect(irisHoldOut.halfWidth, 0.268);
+    expect(qualityRowTexts(irisHoldOut).pop(), 'Uncertainty ± 0.179');
+    expect(notesOf(irisHoldOut), 'May be off by up to 0.179.');
+    const proxy = judged(factsOf('r2', 1, 1, {proxy: {feature: 'PL2', skill: 1}}));
+    expect(qualityRowTexts(proxy).pop(), 'Gives it away PL2');
+    expect(notesOf(proxy), '\'PL2\' alone gives it away.');
+
+    expect(qualityFindings(judged(factsOf('r2', 0.8, 0.78))).length, 0, 'A green state has a finding');
+    expect(qualityFindings(undefined).length, 0);
+    const [weak] = qualityFindings(judged(factsOf('r2', 0.25, 0.24)));
+    expect(`${weak.id} ${weak.kind} ${weak.color} ${weak.splits.join()}`, 'r2 weak bad train');
+    expect(weak.detail, 'Validation 0.240, Train 0.250, Naive guess 0.000');
+    const [warn] = qualityFindings(overtrained);
+    expect(`${warn.color} ${warn.splits.join()} ${warn.text}`, `warn validation ${qualityText(overtrained)}`);
   });
 
   test('METRIC_IDS ends with the Crux and the probability ids; every id has a label and a description', async () => {
@@ -260,12 +513,28 @@ category('Metrics', () => {
     expect(metricsRecordOf({train: {}, validation: {}})?.classes === undefined, true, 'classes without any');
   });
 
-  test('metricsRecordOf keeps test and baseline', async () => {
-    const record = metricsRecordOf({train: {r2: 0.9}, validation: {r2: 0.7}, test: {r2: 0.5}, baseline: {r2: 0}});
+  test('metricsRecordOf keeps test, baseline, dummy, rows, classRows, majorityClass and proxy', async () => {
+    const record = metricsRecordOf({train: {r2: 0.9}, validation: {r2: 0.7}, test: {r2: 0.5}, baseline: {r2: 0},
+      dummy: {train: {r2: 0}, validation: {r2: -0.01}, test: {r2: -0.02}},
+      rows: {train: 100, validation: 100, test: 20},
+      classRows: {train: {a: 60, b: 40}, validation: {a: 60, b: 40}}, majorityClass: 'a',
+      proxy: {feature: 'x', skill: 0.995}, r2Se: {validation: 0.05, test: 0.07}});
     expect(record?.test?.r2, 0.5);
     expect(record?.baseline?.r2, 0);
-    expect(metricsRecordOf({train: {}, validation: {}})?.test === undefined, true, 'test without one');
-    expect(metricsRecordOf({train: {}, validation: {}})?.baseline === undefined, true, 'baseline without one');
+    expect(`${record?.dummy?.validation.r2} ${record?.dummy?.test?.r2}`, '-0.01 -0.02');
+    expect(`${record?.rows?.train} ${record?.rows?.validation} ${record?.rows?.test}`, '100 100 20');
+    expect(JSON.stringify(record?.classRows), JSON.stringify({train: {a: 60, b: 40}, validation: {a: 60, b: 40}}));
+    expect(`${record?.majorityClass} ${record?.proxy?.feature} ${record?.proxy?.skill}`, 'a x 0.995');
+    expect(`${record?.r2Se?.validation} ${record?.r2Se?.test}`, '0.05 0.07');
+    expect(metricsRecordOf({train: {}, validation: {}, r2Se: {test: 0.1}})?.r2Se === undefined, true,
+      'r2Se without validation');
+    const empty = metricsRecordOf({train: {}, validation: {}});
+    expect(empty?.test === undefined, true, 'test without one');
+    expect(empty?.baseline === undefined, true, 'baseline without one');
+    expect(empty?.dummy === undefined && empty?.rows === undefined && empty?.proxy === undefined, true,
+      'facts without any');
+    expect(metricsRecordOf({train: {}, validation: {}, dummy: {train: {r2: 0}}})?.dummy === undefined, true,
+      'A dummy without validation');
   });
 
   test('SEARCH_METRICS and the directions', async () => {
@@ -306,13 +575,6 @@ category('Metrics', () => {
     const broken = {classes: ['a', 'b'], columns: [numbers([0.9, 0.1, 0.4, 0.2])]};
     expect(await classificationReport(actual, predicted, 'a', broken) === undefined, true,
       'A failed call gave a report');
-  });
-
-  test('metricFindings: a validation MCC far from the train one is a mismatch', async () => {
-    const findings = metricFindings({train: {mcc: 0.9}, validation: {mcc: 0.2}});
-    expect(findings.length, 1, JSON.stringify(findings));
-    expect(findings[0].kind, 'mismatch');
-    expect(findings[0].text, 'The validation MCC is far from the training one.');
   });
 
   test('aucOfProbabilities: the positive class for two classes, the macro one-vs-rest average for more', async () => {

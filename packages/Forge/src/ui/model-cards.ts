@@ -1,10 +1,13 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {visibleHyperparametersOf} from '../engines/engine';
-import {defaultMetricOf, fixed, METRIC_DESCRIPTIONS, METRIC_IDS, METRIC_LABELS, MetricId, metricOfLabel, roundTo3,
-  trivialModelOf, Verdict, verdictOf, VerdictStatus} from '../metrics/metrics';
+import {defaultMetricOf, fixed, METRIC_DESCRIPTIONS, METRIC_IDS, METRIC_LABELS, MetricId, metricOfLabel, roundTo3}
+  from '../metrics/metrics';
+import {ESTIMATED_COUNTS, Quality, QUALITY_COLORS, QUALITY_LABELS, QualityColor, qualityRows, qualityText}
+  from '../metrics/quality';
 import {ValidationSettings} from '../training/k-fold';
 import {directionOf} from '../training/search';
+import {runQualityOf} from '../training/stored-quality';
 import {CollapsibleGroup} from './collapsible-group';
 import {metricIdsOf, valueColumns} from './metrics-table';
 import {isSameInputs, SessionRun} from './runs-panel';
@@ -17,10 +20,8 @@ const COMPARE_TOOLTIP = 'The metric the cards show, sort and compare by.';
 const SETTINGS_KINDS: Record<TuneStatus, string> = {'Default': 'Default settings',
   'Customized': 'Customized settings', 'Auto-tuned': 'Auto-tuned settings'};
 const AUTO_TUNED_MODEL = 'Auto-tuned model';
-const STATUS_TEXTS: Record<VerdictStatus, string> = {underfitting: 'Underfitting', overfitting: 'Overfitting',
-  noOverfitting: 'No overfitting'};
-const SAME_ON_NEW_DATA = 'Should perform about as well on new data.';
-const WORSE_ON_NEW_DATA = 'May perform worse on new data.';
+const COLOR_CLASSES: Record<QualityColor, string> = {good: 'forge-card-ok', warn: 'forge-card-warn',
+  bad: 'forge-card-bad'};
 
 /** A setting as a card lists it. */
 export interface CardSetting {
@@ -39,7 +40,6 @@ interface Card {
   best: HTMLElement;
   metric: HTMLElement;
   value: HTMLElement;
-  status: HTMLElement;
   metricIds: MetricId[];
   /** The metric the card was last filled with. */
   filled?: MetricId;
@@ -55,12 +55,9 @@ export class ModelCards {
   private key: string | undefined;
   private metric: MetricId | undefined;
   private isMetricChosen = false;
-  /** The {@link metricId} last given to `onMetricChanged`. */
-  private reportedMetric: MetricId | undefined;
 
-  /** [onRestore] gets a clicked pinned card's run, [onMetricChanged] every change of {@link metricId}. */
-  constructor(private readonly onRestore: (run: SessionRun) => void,
-    private readonly onMetricChanged: (metric: MetricId | undefined) => void) {
+  /** [onRestore] gets a clicked pinned card's run. */
+  constructor(private readonly onRestore: (run: SessionRun) => void) {
     this.compareBy = ui.input.choice<string | null>('Compare by', {items: [], value: null, nullable: false,
       tooltipText: COMPARE_TOOLTIP, onValueChanged: (label) => {
         this.metric = metricOfLabel(label);
@@ -78,11 +75,6 @@ export class ModelCards {
   /** The runs of the pinned cards, newest first. */
   get pinned(): SessionRun[] {
     return this.pinnedCards.map((c) => c.run);
-  }
-
-  /** The metric **Compare by** shows; undefined without a shown card. */
-  get metricId(): MetricId | undefined {
-    return this.cards().some((c) => c.key === this.key) ? this.metric : undefined;
   }
 
   /** The data a run or the form trains on: the target, the validation scheme with its folds or test fraction,
@@ -199,32 +191,32 @@ export class ModelCards {
     return table;
   }
 
-  /** The status of [metric] of [run]: underfitting by the metric judged, with its train and trivial values, or the
-   * overfitting of [metric]; null without a verdict. */
-  static statusTooltip(run: SessionRun, metric: MetricId): HTMLElement | null {
-    const verdict = ModelCards.verdictOfRun(run, metric);
-    const underfitting = verdict?.status === 'underfitting' ? verdict.underfitting : undefined;
-    if (underfitting !== undefined) {
-      const trivial = trivialModelOf(underfitting.id);
-      return ModelCards.statusTip(METRIC_LABELS[underfitting.id], [['Train', fixed(underfitting.train)],
-        [`${trivial.charAt(0).toUpperCase()}${trivial.slice(1)}`, fixed(underfitting.baseline)]],
-      `Barely better than ${trivial}, even on the training rows.`);
-    }
-    const overfitting = verdict?.overfitting;
-    if (overfitting === undefined)
+  /** The quality of [run]: the state's mark and word in its colour, its text, the table of its values under the
+   * primary metric's label (the judged split's row bold), the rows' notes, then, in grey, a note when the
+   * counts are estimated; null without a quality. */
+  static statusTooltip(run: SessionRun): HTMLElement | null {
+    const quality = ModelCards.qualityOfRun(run);
+    if (quality === undefined)
       return null;
-    const {kind, gap, ratio, isOverfitting} = overfitting;
-    return ModelCards.statusTip(METRIC_LABELS[metric], [['Train', fixed(run.metrics?.train[metric])],
-      ['Validation', fixed(run.metrics?.validation[metric])],
-      kind === 'gap' ? ['Gap', fixed(gap)] : ['Ratio', ratio === undefined ? '-' : ratio.toFixed(2)]],
-    isOverfitting ? WORSE_ON_NEW_DATA : SAME_ON_NEW_DATA);
+    const all = qualityRows(quality);
+    const rows = all.filter((row) => row.note === undefined);
+    const table = ui.table(rows, (row) => [row.caption, row.value], [METRIC_LABELS[quality.metric], '']);
+    table.classList.add('forge-card-tip-table', 'forge-card-status-tip-table');
+    for (const [i, row] of rows.entries()) {
+      if (row.isJudged)
+        table.rows[i + 1].classList.add('forge-card-tip-selected');
+    }
+    const notes = all.flatMap((row) => row.note === undefined ? [] : [ui.divText(row.note)]);
+    return ui.divV([ui.divH(ModelCards.stateMark(quality),
+      `forge-quality-tip-state ${COLOR_CLASSES[QUALITY_COLORS[quality.state]]}`), ui.divText(qualityText(quality)),
+    table, ...notes, ...(quality.isEstimated ? [ui.divText(ESTIMATED_COUNTS, 'forge-tooltip-minor')] : [])],
+    'forge-tooltip forge-quality-tip');
   }
 
-  /** A status tooltip: `<label>:`, the name-value [rows], then [text]. */
-  private static statusTip(label: string, rows: [string, string][], text: string): HTMLElement {
-    const table = ui.table(rows, (row) => row);
-    table.classList.add('forge-card-tip-table', 'forge-card-status-tip-table');
-    return ui.divV([ui.divText(`${label}:`), table, ui.divText(text)], 'forge-tooltip');
+  /** The state's mark (a check for a green state, else `!`) and its word. */
+  private static stateMark(quality: Quality): HTMLElement[] {
+    return [QUALITY_COLORS[quality.state] === 'good' ? ui.iconFA('check') : ui.span(['!'], 'forge-card-mark'),
+      ui.span([QUALITY_LABELS[quality.state]])];
   }
 
   private cards(): Card[] {
@@ -239,19 +231,8 @@ export class ModelCards {
     card.pin.style.visibility = this.pinnedCards.some((c) => isSameInputs(c.run, card.run)) ? 'hidden' : '';
   }
 
-  /** Shows the cards and reports a changed {@link metricId}. */
+  /** Shows the cards of the form's data, Compare by with their metrics, each card's values, the order and **Best**. */
   private render(): void {
-    this.renderCards();
-    const metric = this.metricId;
-    if (metric === this.reportedMetric)
-      return;
-    this.reportedMetric = metric;
-    this.onMetricChanged(metric);
-  }
-
-  /** Shows the cards of the form's data, Compare by with their metrics, each card's values and status, the order and
-   * **Best**. */
-  private renderCards(): void {
     const visible = this.cards().filter((c) => c.key === this.key);
     for (const card of this.cards())
       ui.setDisplay(card.root, card.key === this.key);
@@ -303,29 +284,30 @@ export class ModelCards {
     });
   }
 
-  /** The card's metric label, validation value and status for [metric]. */
+  /** The card's metric label and validation value for [metric]. */
   private static fill(card: Card, metric: MetricId): void {
     if (card.filled === metric)
       return;
     card.filled = metric;
     card.metric.textContent = METRIC_LABELS[metric];
     card.value.textContent = fixed(card.run.metrics?.validation[metric]);
-    const verdict = ModelCards.verdictOfRun(card.run, metric);
-    ui.setDisplay(card.status, verdict !== undefined);
-    if (verdict === undefined)
-      return;
-    const {status} = verdict;
-    card.status.classList.toggle('forge-card-ok', status === 'noOverfitting');
-    card.status.classList.toggle('forge-card-warn', status === 'overfitting');
-    card.status.classList.toggle('forge-card-bad', status === 'underfitting');
-    ui.empty(card.status);
-    card.status.append(status === 'noOverfitting' ? ui.iconFA('check') : ui.span(['!'], 'forge-card-mark'),
-      ui.span([STATUS_TEXTS[status]]));
   }
 
-  /** The verdict of [metric] on [run]'s metrics ({@link verdictOf}); undefined without metrics or a verdict. */
-  static verdictOfRun({metrics}: Pick<SessionRun, 'metrics'>, metric: MetricId): Verdict | undefined {
-    return metrics === undefined ? undefined : verdictOf(metrics, metric);
+  /** The quality of [run]'s record ({@link runQualityOf}); undefined without metrics or a quality. */
+  static qualityOfRun({metrics, search}: Pick<SessionRun, 'metrics' | 'search'>): Quality | undefined {
+    return runQualityOf(metrics, search);
+  }
+
+  /** [run]'s quality state in its colour; hidden without a quality. */
+  private static statusOf(run: SessionRun): HTMLElement {
+    const quality = ModelCards.qualityOfRun(run);
+    const status = ui.divH(quality === undefined ? [] : ModelCards.stateMark(quality), 'forge-card-status');
+    ui.setDisplay(status, quality !== undefined);
+    if (quality !== undefined) {
+      status.classList.add(COLOR_CLASSES[QUALITY_COLORS[quality.state]]);
+      status.dataset.forgeQuality = quality.state;
+    }
+    return status;
   }
 
   /** A card of [run]; a click on a pinned card, but on its icon, restores its run. */
@@ -342,10 +324,10 @@ export class ModelCards {
     const metric = ui.span([], 'forge-card-metric');
     const value = ui.span([], 'forge-card-value');
     const score = ui.divH([metric, value], 'forge-card-score');
-    const status = ui.divH([], 'forge-card-status');
+    const status = ModelCards.statusOf(run);
     ui.tooltip.bind(metric, () => this.metric === undefined ? null : METRIC_DESCRIPTIONS[this.metric]);
     ui.tooltip.bind(value, () => this.metric === undefined ? null : ModelCards.metricsTooltip(run, this.metric));
-    ui.tooltip.bind(status, () => this.metric === undefined ? null : ModelCards.statusTooltip(run, this.metric));
+    ui.tooltip.bind(status, () => ModelCards.statusTooltip(run));
     const title = ui.divH([ui.span([run.engine.name], 'forge-card-title'), best], 'forge-card-title-row');
     const settings = ModelCards.settingsBlock(ModelCards.kindLine(run), ModelCards.settingsOf(run));
     root.append(ui.divH([ui.divV([title, ...settings], 'forge-card-body'), icon],
@@ -357,7 +339,7 @@ export class ModelCards {
       });
     }
     return {run, key: ModelCards.keyOf(run.targetName, run.validation, run.seed), root,
-      pin: isPinned ? undefined : icon, best, metric, value, status,
+      pin: isPinned ? undefined : icon, best, metric, value,
       metricIds: run.metrics === undefined ? [] : metricIdsOf({metrics: run.metrics})};
   }
 

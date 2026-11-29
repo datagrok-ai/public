@@ -15,7 +15,8 @@ import {runUpdateModel, updateModelInfo} from '../catalog/model-edit';
 import {readModelFile} from '../catalog/model-file';
 import {PANEL_PREDICTED_BY, PREDICTION_TAG} from '../constants';
 import {forgeDb} from '../generated/db';
-import {metricFindings} from '../metrics/metrics';
+import {qualityFindings} from '../metrics/quality';
+import {storedQualityOf} from '../training/stored-quality';
 import {NO_NAME, tagsOf, tagsText} from '../storage/model-fields';
 import {deleteModel, modelsChanged} from '../storage/model-store';
 import {ForgeApp} from '../ui/forge-app';
@@ -58,12 +59,15 @@ function holds(ids: string[]): [boolean, boolean] {
 /** A regressor and a classifier as a comparison reads them. */
 function compareRows(): CompareModelRow[] {
   const created = dayjs('2026-10-06T10:00:00Z');
+  const splitting = {scheme: 'kfold', folds: 5, isStratified: false, isShuffled: true};
   return [{id: 'r', name: 'forge-test-regressor', description: 'Petal length', created_on: created,
     engine_name: 'XGBoost', task: 'regression', target_name: 'Petal.Length', row_count: 150,
-    metrics: {train: {mse: 0.1, rmse: 0.3, mae: 0.2, r2: 0.9}, validation: {mse: 0.2, rmse: 0.4, r2: 0.8}}},
+    metrics: {train: {mse: 0.1, rmse: 0.3, mae: 0.2, r2: 0.9}, validation: {mse: 0.2, rmse: 0.4, r2: 0.8}},
+    splitting, target: {name: 'Petal.Length', type: DG.COLUMN_TYPE.FLOAT}},
   {id: 'c', name: 'forge-test-classifier', created_on: created, engine_name: 'XGBoost',
     task: 'classification', target_name: 'Species', row_count: 140,
-    metrics: {train: {accuracy: 1, f1: 1}, validation: {accuracy: 0.95, f1: 0.94}, positiveClass: 'setosa'}}];
+    metrics: {train: {accuracy: 1, f1: 1}, validation: {accuracy: 0.95, f1: 0.94}, positiveClass: 'setosa'},
+    splitting, target: {name: 'Species', type: DG.COLUMN_TYPE.STRING, categories: ['setosa', 'versicolor']}}];
 }
 
 // eslint-disable-next-line max-lines-per-function
@@ -98,11 +102,12 @@ category('Catalog', () => {
     expect(df.name, 'Compare models');
     expect(df.rowCount, 2);
     expectArray(df.columns.names(), ['Name', 'Description', 'Method', 'Task', 'Target', 'Training rows', 'Created',
-      'MSE (train)', 'MSE (validation)', 'RMSE (train)', 'RMSE (validation)', 'MAE (train)', 'MAE (validation)',
-      'R2 (train)', 'R2 (validation)', 'Accuracy (train)', 'Accuracy (validation)', 'F1 score (train)',
-      'F1 score (validation)']);
+      'Quality', 'MSE (train)', 'MSE (validation)', 'RMSE (train)', 'RMSE (validation)', 'MAE (train)',
+      'MAE (validation)', 'R2 (train)', 'R2 (validation)', 'Accuracy (train)', 'Accuracy (validation)',
+      'F1 score (train)', 'F1 score (validation)']);
     expectArray(df.columns.toList().slice(5).map((c) => c.type), [DG.COLUMN_TYPE.INT, DG.COLUMN_TYPE.DATE_TIME,
-      ...Array<string>(12).fill(DG.COLUMN_TYPE.FLOAT)]);
+      DG.COLUMN_TYPE.STRING, ...Array<string>(12).fill(DG.COLUMN_TYPE.FLOAT)]);
+    expectArray([df.get('Quality', 0), df.getCol('Quality').isNone(1)], ['Reliable', true]);
     expectArray(df.getCol('Name').toList(), ['forge-test-regressor', 'forge-test-classifier']);
     expect(df.get('Training rows', 1), 140);
     expectFloat(df.get('MSE (train)', 0), 0.1, 1e-6);
@@ -110,7 +115,7 @@ category('Catalog', () => {
     expect(df.getCol('MAE (validation)').isNone(0), true, 'The regressor has a validation MAE');
     expectFloat(df.get('Accuracy (validation)', 1), 0.95, 1e-6);
     expect(df.getCol('Accuracy (validation)').isNone(0), true, 'The regressor has an accuracy');
-    expectArray(compareFormFields(df), ['Name', 'Method', 'Task', 'Target', 'Training rows', 'Created',
+    expectArray(compareFormFields(df), ['Name', 'Method', 'Task', 'Target', 'Training rows', 'Created', 'Quality',
       'MSE (validation)', 'RMSE (validation)', 'MAE (validation)', 'R2 (validation)', 'Accuracy (validation)',
       'F1 score (validation)']);
 
@@ -454,8 +459,8 @@ category('Catalog', () => {
     const {id} = shared();
     const df = await runListModels({tags: 'api'});
     expect(df.name, 'Forge models');
-    expectArray(df.columns.names().slice(0, 12), ['Id', 'Name', 'Description', 'Method', 'Task', 'Target',
-      'Features', 'Training rows', 'Data storage', 'Tags', 'Author', 'Created']);
+    expectArray(df.columns.names().slice(0, 13), ['Id', 'Name', 'Description', 'Method', 'Task', 'Target',
+      'Features', 'Training rows', 'Data storage', 'Tags', 'Author', 'Created', 'Quality']);
     expect(df.columns.names().some((name) => name.endsWith(' (train)')), false, df.columns.names().join(', '));
     const row = df.getCol('Id').toList().indexOf(id);
     const stored = metricsRecordOf((await forgeDb.models.get(id)).metrics);
@@ -491,8 +496,9 @@ category('Catalog', () => {
       expectMetrics(details.metrics?.train ?? {}, stored.train, 1e-9);
       expectMetrics(details.metrics?.validation ?? {}, stored.validation, 1e-9);
       expect(details.metrics?.classes?.length, 3);
-      expectFloat(details.metrics?.baseline?.balancedAccuracy ?? NaN, 1 / 3, 1e-9, 'the stored baseline');
-      expectArray(details.findings.map((f) => f.text), metricFindings(stored).map((f) => f.text));
+      expectFloat(details.metrics?.dummy?.validation.balancedAccuracy ?? NaN, 1 / 3, 1e-9, 'the stored dummy');
+      expect(details.quality?.state, storedQualityOf(row)?.state);
+      expectArray(details.findings.map((f) => f.text), qualityFindings(storedQualityOf(row)).map((f) => f.text));
       expect(details.search, null);
       expect(details.storage.mode, 'none');
       expect(details.storage.source === undefined && details.storage.tableId === undefined, true,
@@ -529,6 +535,7 @@ category('Catalog', () => {
       const details = await runGetModel(id, []);
       expect(details.hasModelFile, false);
       expect(details.metrics === null, true, JSON.stringify(details.metrics));
+      expect(details.quality === null, true, JSON.stringify(details.quality));
       expect(details.findings.length, 0);
     } finally {
       await forgeDb.models.delete(id);

@@ -20,7 +20,7 @@ shows only a note and offers no commands.
 | Which methods exist, what settings they take | `Forge:listMethods` |
 | Which methods can learn from my table, which one Forge suggests | `Forge:listMethods` with `table` and `target` |
 | Which models exist, which fit this table, which predict X | `Forge:listModels` (`table`, `target`, `name`, `task`, `method`, `tags`) |
-| Tell me about this model, what does it need, is it any good | `Forge:getModel` (`findings` for what is worth a look) |
+| Tell me about this model, what does it need, is it any good | `Forge:getModel` (`quality` for the verdict, `findings` for its evidence) |
 | Compare models | `Forge:listModels` (validation metrics per row) or two `Forge:getModel` results |
 | Train a model, predict X from Y | `Forge:trainModel`: without `name` it trains and measures only; with `name` it saves, keeping no training data (`storage` `none`) unless the user asks for a copy |
 | Find the best method / model for my table | `Forge:trainModel` with `method: 'auto'`: tries the methods, each with an equal share of the limit (or, with `search.strategy: 'halving'`, successive halving down to the best three, tuned), trains the best one (`result.method`, `search.leaders`, `search.methods`) |
@@ -79,7 +79,8 @@ Forge:listModels(name?: string, target?: string, task?: string, method?: string,
 
 Returns the table **Forge models**, one row per model you can see, newest first: **Id**, **Name**, **Description**,
 **Method**, **Task**, **Target**, **Features** (the feature names), **Training rows**, **Data storage** (`none`,
-`reference` or `copy`), **Tags**, **Author** (a login), **Created**, then `<Metric> (validation)` for every metric a
+`reference` or `copy`), **Tags**, **Author** (a login), **Created**, **Quality** (the model's state word, empty without
+one), then `<Metric> (validation)` for every metric a
 listed model has (a regression model's cells are empty in a classifier's metrics).
 
 Errors: `The task must be regression or classification.`, `The limit must be a whole number of at least 1.`
@@ -103,9 +104,10 @@ Returns one object with what the model's **Details**, **Performance** and **Acti
 | `featureTypes` | `{name: type}` |
 | `hyperparameters` | the method's settings |
 | `preparation` | the recorded preparation |
-| `metrics` | `train`, `validation`, `test` (after a search that held rows out), `baseline` (see below; absent in models saved before it existed), for two classes `positiveClass` and, for a classifier, `classes` (per class: `label`, `rows`, `train` and `validation` values of `precision`, `sensitivity`, `f1`, `auc`, `averagePrecision`); null when none were saved |
+| `metrics` | `train`, `validation`, `test` (after a search that held rows out), `dummy` (the same metrics of a model that ignores the features, per split), `rows` and `classRows` (the rows measured per split and, for a classifier, per class), `majorityClass`, `proxy` (`{feature, skill}`: a feature that alone predicts the target), `r2Se` (a regressor's standard error of R2 per split, `{validation, test?}`; models saved before schema 0.1.27 lack it), `baseline` (only models saved with schema 0.1.25), for two classes `positiveClass` and, for a classifier, `classes` (per class: `label`, `rows`, `train` and `validation` values of `precision`, `sensitivity`, `f1`, `auc`, `averagePrecision`); a model saved before the quality facts existed lacks `dummy`, `rows`, `classRows`, `majorityClass` and `proxy`; null when none were saved |
 | `search` | the search that chose the settings, as `trainModel` returns it; null without one |
-| `findings` | `{text, detail}` for a training value barely better than a trivial model's (underfitting: `<Metric> is barely better than guessing on the training rows.`, for R2 `... than predicting the mean ...`; detail `Train 0.300, guessing 0.250.`) or a validation value worse than the training one by the overfitting rule (0.05 for a 0-1 score, 0.1 for MCC and R2, 1.5 times for an error; `The validation <Metric> is far from the training one.`, detail `Train 0.912, validation 0.405.`) |
+| `quality` | the model's state (see "Quality" below): `state` (`reliable`, `decent`, `overtrained`, `unreliable`, `weak`, `ineffective`, `suspicious`, `uncertain`), `label` (the word shown), `text` (the short text), `sentence` (the Insights & Tips items as one text, without the state word), `insights` (`{text, detail?}` per item: what it says and the numbers behind it, one line per `\n`; the ranking tip included), `metric` (`balancedAccuracy` or `r2`), `split` (`validation` or `test`: the split it was judged on), `evaluated` (the value on that split), `validation`, `test`, `train`, `dummy` (the naive guess on the evaluated split), `skill`, `gap` (numbers or null; `gap` is null when the evaluated skill is not below the training skill), `isGapShown` (the gap is larger than the uncertainty), `allowance` (the skill taken off after a search, or null), `halfWidth` (number or null), `isEstimated` (counts recovered from an older model); null without Balanced accuracy or R2 |
+| `findings` | `{text, detail}`: for an orange or red state, its one piece of evidence (`text` the state's short text, `detail` its numbers, for example `Validation 0.252, Train 0.260, Naive guess 0.250`); empty for a green state |
 | `seed`, `splitting` | how the data was split: the split seed and `{scheme: kfold \| holdout, folds?, trainFraction?, isStratified?, isShuffled?}` |
 | `storage` | `mode`, with a reference its `source`, with a copy its `tableId` |
 | `dataset` | `name`, `rows` and `summary` (the data summary kept instead of the data) |
@@ -128,14 +130,28 @@ better), both computed by Forge, only with probabilities. `auc` (when the report
 mode of Predict probability (before schema 0.1.20) has `auc` and `averagePrecision` of its scores and no `logLoss`
 or `brier`.
 
-`metrics.baseline` holds a trivial model's values on the training rows: for a classifier `balancedAccuracy` (1 / the
-number of classes), `accuracy` (the largest class's share), `mcc` 0, `auc` 0.5, `averagePrecision` and `f1` (the
-positive class's share for two classes, else 1 / the number of classes), `logLoss` and `brier` from the class shares;
-for a regressor `r2` 0. A model is underfitting by a metric when its training value covers less than 0.1 of the way
-from the baseline to a perfect value ((value − baseline) / (perfect − baseline); for an error 1 − value / baseline),
-on the values rounded to 3 decimals; recall, specificity, precision and the negative predictive value are judged by
-`balancedAccuracy`, the regression errors by `r2`. Models saved before the baseline existed have none and are never
-judged underfitting.
+**Quality.** Every model gets one state, judged by Balanced accuracy (classifier) or R2 (regressor) on rows it did not
+see against a naive guess that ignores the features (1/K for Balanced accuracy, the mean-predicting model for R2), as
+the skill `(value - naive) / (1 - naive)`. After a search the test rows are judged when they are enough (the 95% margin
+of their skill at most 0.2), else the validation rows less one standard error for the search (`allowance`: the best of
+many trials is optimistic). In this order: `uncertain` (not checked on new rows, a target that does not vary, the
+evaluated rows not known, or too few rows: the margin above 0.2), `suspicious` (one feature alone predicts the target
+with skill 0.99 or more, or the skill without the allowance is 0.999 or more), `ineffective` (skill under 0.1 or under
+its margin); then the level decides: below the low threshold 0.4 (R2 0.3) `weak`, or `unreliable` when the training
+skill is the low threshold (0.4; R2 0.3) or more and the model keeps 60% or less of it by more than the margin; from
+low (0.4; R2 0.3) to 0.6 `decent`, or `overtrained` when it
+keeps 80% or less by more than the margin; from 0.6 `reliable`. Texts: `reliable` `Performs well on new data, about as well
+as on its training data.` or, losing 10% or more of the training skill, `Performs well on new data; it fits its
+training data more closely.`; `decent` `Works on new data, with room to improve.`; `overtrained` `Works on new data, but
+noticeably worse than on its training data.`; `unreliable` `Performs much worse on new data than on its training
+data.`; `weak` `Makes many errors even on its training data: it misses the patterns.` (regression `Explains little of
+the variation even on its training data.`) or, by the level, `Makes many errors on new data.` (`Explains little of the
+variation on new data.`); `ineffective` `No better than always answering '<class>'.`, without a majority class `No
+better than a naive guess.` (`... always predicting the average.`); `suspicious` `One feature alone almost gives the target away: check the data for leaks.` or `Almost no
+errors: check the data for leaks or duplicates.`; `uncertain` `Too few rows to judge its quality reliably.`, `Not
+checked on rows it did not see.`, `The target does not vary: there is nothing to judge.` or `Not known how many rows
+it was checked on.` Green: reliable, decent; orange: overtrained, suspicious, uncertain; red: unreliable, weak,
+ineffective. Older models are judged on read, their counts recovered from the split (`isEstimated`).
 
 Errors (every function with `model`): `No Forge model 'X' is available to you.`,
 `Several models are named 'X'. Use the model id.`
@@ -197,8 +213,9 @@ Trains as the Predictive model view does, with its defaults (5-fold cross-valida
 Returns `modelId` (null when not saved), `runId`, `name`, `method`, `task`, `target`, `features`, `rowCount` (the
 rows trained on; after a search with a hold out, without the held out rows), `skippedRows`, `seed`, `metrics`
 (`train`, `validation`, `test` (after a search with a hold out: the final model on the held out rows), each with the
-metric keys above (`logLoss` and `brier` for a method with class probabilities), `baseline` (the trivial model's values,
-as `getModel` describes them), for two classes `positiveClass` and, for a classifier, `classes`) and, after a search, `search`: `mode` (`tune`, or `best` with `auto`; `method` is then
+metric keys above (`logLoss` and `brier` for a method with class probabilities), `dummy`, `rows`, `classRows`,
+`majorityClass`, `proxy`, `r2Se` (as `getModel` describes them), for two classes `positiveClass` and, for a classifier,
+`classes`), `quality` (as `getModel` gives it) and, after a search, `search`: `mode` (`tune`, or `best` with `auto`; `method` is then
 the chosen leader's), `metric`,
 `budgetSeconds` or `maxTrials` (the limit; a continued search in the view sums its runs'), `strategy` (`best`:
 `equal` or `halving`), `seed`, `trials`, `completed`, `pruned`, `failed`, `elapsedMs`, `stopped` (`budget`, `cancelled`,
@@ -307,14 +324,16 @@ Returns `id`, `name`, `table` (the evaluated table's name), `target`, `rowCount`
 (the rows with a missing feature value, handled as `applyModel` does; 0 for a model trained with the gaps kept),
 `positiveClass` (for two
 classes), `metrics` (`train` and `validation` as saved, `evaluation` on this data), `classes` (a classifier: the
-evaluation's per-class values, each `label`, `rows`, `values`) and `insights` (each a `text`, with the numbers behind it in `detail` or `items`).
-The quality insights give one verdict by the search's metric when the model came from a search, else Balanced
-accuracy, else R2, else the first metric with a validation value: `The model is underfitting: it is barely better than guessing even on the training rows.` (`...
-than predicting the mean ...` for R2; `items` such as `Balanced accuracy: train 0.300, guessing 0.250`), or `The model
-may be overfitting by <Metric>: train 0.950, validation 0.800.`; other metrics far apart on the training and
-validation rows are listed as items, or, without an overfitting verdict, under `Some metrics are far apart on the
-training and validation rows.`
-Nothing is added to the table and the evaluation is not recorded as an application.
+evaluation's per-class values, each `label`, `rows`, `values`), `insights` (each a `text`, with the numbers behind it
+in `detail` or `items`) and `quality` (the saved model's state, as `getModel` gives it). The insights start with the
+saved model's quality items (`quality.insights`), for example `No better than always answering 'Caucasian'.` (detail
+`Balanced accuracy 0.252 on the validation rows.`, `A naive guess gets 0.250, a perfect model 1.000.`, `Accuracy
+0.900; always answering 'Caucasian' gets 0.900.`) and `This model found no usable signal in these features.`, or
+`Gets 92% of each class right on new rows.` and `Fits its training rows more closely: on new rows it keeps 89% of
+its gain over a naive guess.` (for Ineffective or Weak with a good AUC-ROC, a tip to turn on Predict probability follows); then the neutral
+line `Gets 95% of each class right on the evaluated rows.` (`Explains 80% of the variation on the evaluated rows.` for
+a regressor), then the tips about the predictions. The quality's texts name the model's target, even when `target`
+names another column. Nothing is added to the table and the evaluation is not recorded as an application.
 
 Errors, besides the ones of `applyModel`'s mapping:
 
@@ -401,7 +420,7 @@ const m = await grok.functions.call('Forge:getModel', {model: 'Iris species'});
 return ui.tableFromMap({Name: m.name, Method: m.method, Task: m.task, Target: m.target,
   Features: m.features.join(', '), 'Training rows': m.dataset.rows, Author: m.author, Created: m.created,
   Applications: m.applications, 'Applicable to': m.applicableTo.join(', '),
-  Findings: m.findings.map((f) => f.text).join(' ')});
+  Quality: m.quality?.label ?? '', Why: m.quality?.sentence ?? ''});
 ```
 
 Evaluate and report the evaluation next to the validation, with the insights as the explanation:
@@ -431,7 +450,8 @@ return t.columns.names().filter((name) => name.startsWith('Species (predicted'))
 
 - Never upload data unless the user asks for it: `trainModel` keeps no training data by default; `storage: 'copy'`
   uploads the feature and target columns.
-- Say what the model is fit for from `getModel.findings` and `evaluateModel.insights`, in plain words.
+- Say what the model is fit for from `getModel.quality` (its `label`, `sentence` and `insights`, whose `detail` holds
+  each item's numbers; `findings` the evidence) and `evaluateModel.insights`, in plain words.
 - Prefer the view's defaults (features, method): pass `features` and `method` only when the user names them.
 - Apply a model only after `getModel` (`applicableTo`) or `listModels` with `table` says the table fits. Both accept
   a column of a close name, while `applyModel` and `evaluateModel` take only the same name (ignoring case): when they

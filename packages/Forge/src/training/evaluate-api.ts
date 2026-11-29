@@ -3,15 +3,15 @@ import {apiMapping, APPLY_COLUMNS, loadedModelOf} from '../apply/apply-model';
 import {Engine} from '../engines/engine';
 import {EngineRegistry} from '../engines/engine-registry';
 import {ForgeError} from '../forge-error';
-import {ClassValues, MetricValues, verdictMetricOf} from '../metrics/metrics';
+import {ClassValues, MetricValues} from '../metrics/metrics';
 import {findModelRow} from '../storage/model-store';
 import {evaluateModel, EvaluationResult, storedTrainingTable} from './evaluation';
-import {evaluationInsights, Insight} from './insights';
-import {searchRecordOf} from './search';
+import {evaluationInsights, InsightText, insightText, QualityReport, qualityReportOf} from './insights';
+import {STORED_QUALITY_COLUMNS, storedQualityOf} from './stored-quality';
 import {metricsRecordOf} from './train-model';
 
 /** The `model` columns an evaluation reads (the system columns come with any query). */
-const EVALUATE_COLUMNS = [...APPLY_COLUMNS, 'metrics', 'search', 'dataset_ref', 'dataset_table_id'] as const;
+const EVALUATE_COLUMNS = [...APPLY_COLUMNS, ...STORED_QUALITY_COLUMNS, 'dataset_ref', 'dataset_table_id'] as const;
 
 /** The inputs of `Forge:evaluateModel`; a missing optional input is null or undefined. */
 export interface EvaluateModelInput {
@@ -21,9 +21,6 @@ export interface EvaluateModelInput {
   columnNamesMap?: {[feature: string]: string} | null;
   showProgress?: boolean | null;
 }
-
-/** An insight as text: what it says, the numbers behind it and a list of them. */
-export type InsightText = Omit<Insight, 'panel'>;
 
 export interface EvaluateModelResult {
   id: string;
@@ -40,6 +37,8 @@ export interface EvaluateModelResult {
   /** The evaluation's per-class values (a classifier with EDA's report). */
   classes?: ClassValues[];
   insights: InsightText[];
+  /** The stored model's quality; null without one. */
+  quality: QualityReport | null;
 }
 
 /** The body of `Forge:evaluateModel`: Run Evaluation without the view. The model is measured on [table], by default
@@ -70,16 +69,12 @@ export async function runEvaluateModel(input: EvaluateModelInput, discovered?: E
   } finally {
     progress?.close();
   }
-  const train = stored?.train ?? {};
-  const validation = stored?.validation ?? {};
-  const measured = stored ?? {train, validation};
+  const quality = storedQualityOf(row);
   const {positiveClass} = result;
   return {id: row.id, name: row.name, table: table.name, target: target.name, rowCount: result.rowCount,
     skippedRows: result.skippedRows, ...(positiveClass === undefined ? {} : {positiveClass}),
-    metrics: {train, validation, evaluation: result.values},
+    metrics: {train: stored?.train ?? {}, validation: stored?.validation ?? {}, evaluation: result.values},
     ...(result.classes === undefined ? {} : {classes: result.classes}),
-    insights: evaluationInsights(result, measured, verdictMetricOf(measured, searchRecordOf(row.search)?.metric))
-      .map(insightText)};
+    insights: evaluationInsights(result, quality, row.target_name).map(insightText),
+    quality: qualityReportOf(quality, row.target_name)};
 }
-
-const insightText = ({panel: _, ...text}: Insight): InsightText => text;

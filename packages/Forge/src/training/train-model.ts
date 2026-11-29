@@ -8,8 +8,11 @@ import {apply, CHECK_TIMEOUT_MS, EnginePrediction, isInteractive, LoopProgress, 
   yieldToEventLoop} from '../engines/engine-calls';
 import {ForgeError} from '../forge-error';
 import {ModelTask} from '../generated/db';
-import {baselineMetrics, bestThreshold, BestThresholdMetric, classesOf, classLabelMetrics, ClassMetrics,
-  ClassProbabilities, Curves, METRIC_IDS, MetricValues, metricsOf, probabilityOf, taskOf} from '../metrics/metrics';
+import {dummyFit, dummyOutOfFold, DummyPrediction} from '../metrics/dummy';
+import {bestThreshold, BestThresholdMetric, classesOf, classLabelMetrics, ClassMetrics, ClassProbabilities, Curves,
+  measuredRows, METRIC_IDS, MetricValues, metricsOf, probabilityOf, r2StandardError, taskOf} from '../metrics/metrics';
+import {targetProxyOf} from '../metrics/proxy';
+import {SplitClassRows, SplitCounts, SplitErrors, SplitValues, TargetProxy} from '../metrics/quality';
 import {classMetricsOf, curvesOf, measure, Measured, SCORE_METRIC_IDS} from '../metrics/report';
 import {missingColumnsOf, MissingValuesSettings, missingValuesProblems, prepareMissingValues}
   from '../preparation/missing-values';
@@ -31,8 +34,20 @@ export interface MetricsRecord {
   validation: MetricValues;
   /** The final model on the rows held out before a search. */
   test?: MetricValues;
-  /** A trivial model on the training rows ({@link baselineMetrics}); absent before schema 0.1.25. */
+  /** 0.1.25 only: a trivial model on the training rows; read, never written. */
   baseline?: MetricValues;
+  /** A model that ignores the features, fitted like the model on each split's fit rows. */
+  dummy?: SplitValues;
+  /** The rows each split was measured on. */
+  rows?: SplitCounts;
+  /** A classifier's measured rows per split and class. */
+  classRows?: SplitClassRows;
+  /** A classifier's most frequent class on the training rows. */
+  majorityClass?: string;
+  /** A feature that alone predicts the target. */
+  proxy?: TargetProxy;
+  /** A regressor's standard error of R2 on the validation and test rows, from their residuals. */
+  r2Se?: SplitErrors;
   positiveClass?: string;
   /** A classifier's per-class values, when EDA's report gave them. */
   classes?: ClassMetrics[];
@@ -413,13 +428,17 @@ export async function trainModel(request: TrainingRequest, progress?: LoopProgre
   const positiveClass = classes.length === 2 ? classes[0] : undefined;
   const validationProbabilities = probabilities === undefined ? undefined :
     outOfFoldProbabilities(foldResults, probabilities, fold, position);
+  const validatedTarget = validated(target);
+  const validatedOutOfFold = validated(outOfFold);
   const [onTrain, onValidation, test] = await Promise.all([
     measure(setup.task, target, trainPrediction, positiveClass, probabilities, true),
-    measure(setup.task, validated(target), validated(outOfFold), positiveClass, validationProbabilities === undefined ?
+    measure(setup.task, validatedTarget, validatedOutOfFold, positiveClass, validationProbabilities === undefined ?
       undefined : {...validationProbabilities, columns: validationProbabilities.columns.map(validated)}),
     request.holdOut === undefined ? undefined : testMetrics(engine, request.holdOut, blob, setup.task, positiveClass)]);
   const {record, curves} = recordOf(onTrain, onValidation, positiveClass, test?.values);
-  record.baseline = baselineMetrics(setup.task, target, positiveClass);
+  Object.assign(record, qualityFactsOf(request, setup.task, positiveClass, fold, validated,
+    {train: {actual: target, prediction: trainPrediction},
+      validation: {actual: validatedTarget, prediction: validatedOutOfFold}, test: test?.test}));
   const plain: TrainingResult = {...result, metrics: record, probabilities, curves, actual: request.target,
     outOfFold: {prediction: outOfFold, probabilities: validationProbabilities},
     ...(test === undefined ? {} : {test: test.test})};
@@ -427,6 +446,52 @@ export async function trainModel(request: TrainingRequest, progress?: LoopProgre
   return options.postprocessingInfo.includes(CLASS_PROBABILITIES) ? recutResult(plain, {predictProbability: true,
     threshold: options.binaryClassificationThreshold ?? DEFAULT_THRESHOLD, thresholdMetric: options.thresholdMetric}) :
     plain;
+}
+
+interface SplitPrediction { actual: DG.Column; prediction: DG.Column }
+type QualityRecordFacts = Pick<MetricsRecord, 'dummy' | 'rows' | 'r2Se' | 'classRows' | 'majorityClass' | 'proxy'>;
+
+/** The record's facts the quality reads beyond the metrics: the dummies fitted like the model on each split's fit
+ * rows, the measured rows (a classifier's per class too), a regressor's standard errors of R2, the majority class and
+ * a target proxy. [validated] keeps the rows Validation is measured on; [splits] are the model's predictions. */
+function qualityFactsOf(request: TrainingRequest, task: ModelTask, positiveClass: string | undefined,
+  fold: Int32Array, validated: (col: DG.Column) => DG.Column,
+  splits: {train: SplitPrediction; validation: SplitPrediction; test?: SplitPrediction}): QualityRecordFacts {
+  const {holdOut, engine} = request;
+  const target = splits.train.actual;
+  const dummyMetrics = (actual: DG.Column, dummy: DummyPrediction) =>
+    metricsOf(task, actual, dummy.prediction, positiveClass, dummy.probabilities);
+  const predictDummy = dummyFit(task, target);
+  const trainDummy = predictDummy(target.length);
+  const validationDummy = dummyOutOfFold(task, target, fold, request.validation.scheme === 'kfold');
+  const facts: QualityRecordFacts = {dummy: {train: dummyMetrics(target, trainDummy),
+    validation: dummyMetrics(splits.validation.actual, {prediction: validated(validationDummy.prediction),
+      probabilities: validationDummy.probabilities === undefined ? undefined :
+        {...validationDummy.probabilities, columns: validationDummy.probabilities.columns.map(validated)}}),
+    ...(holdOut === undefined ? {} : {test: dummyMetrics(holdOut.target, predictDummy(holdOut.target.length))})}};
+  const measuredOf = (split: SplitPrediction) => measuredRows(task, split.actual, split.prediction);
+  const measured = {train: measuredOf(splits.train), validation: measuredOf(splits.validation),
+    test: splits.test === undefined ? undefined : measuredOf(splits.test)};
+  facts.rows = {train: measured.train.rows, validation: measured.validation.rows,
+    ...(measured.test === undefined ? {} : {test: measured.test.rows})};
+  if (task === 'regression') {
+    const validationSe = r2StandardError(splits.validation.actual, splits.validation.prediction);
+    const testSe = splits.test === undefined ? undefined : r2StandardError(splits.test.actual, splits.test.prediction);
+    if (validationSe !== undefined)
+      facts.r2Se = {validation: validationSe, ...(testSe === undefined ? {} : {test: testSe})};
+  }
+  const [trainClassRows, validationClassRows] = [measured.train.classRows, measured.validation.classRows];
+  if (trainClassRows !== undefined && validationClassRows !== undefined) {
+    const testClassRows = measured.test?.classRows;
+    facts.classRows = {train: trainClassRows, validation: validationClassRows,
+      ...(testClassRows === undefined ? {} : {test: testClassRows})};
+  }
+  if (trainDummy.label !== undefined)
+    facts.majorityClass = trainDummy.label;
+  const proxy = targetProxyOf(request.features, request.target, positiveClass, featureSemTypesOf(engine));
+  if (proxy !== undefined)
+    facts.proxy = proxy;
+  return facts;
 }
 
 /** The rows of fold [i]'s model: those it fits (the other folds') and those it predicts. */
@@ -610,6 +675,23 @@ export function metricsRecordOf(value: unknown): MetricsRecord | null {
   const baseline = metricValuesOf(value.baseline);
   if (baseline !== null)
     record.baseline = baseline;
+  const dummy = splitRecordOf(value.dummy, metricValuesOf);
+  if (dummy !== undefined)
+    record.dummy = dummy;
+  const rows = splitRecordOf(value.rows, (v) => typeof v === 'number' ? v : null);
+  if (rows !== undefined)
+    record.rows = rows;
+  const classRows = splitRecordOf(value.classRows, classRowsOf);
+  if (classRows !== undefined)
+    record.classRows = classRows;
+  if (typeof value.majorityClass === 'string')
+    record.majorityClass = value.majorityClass;
+  if (isRecord(value.proxy) && typeof value.proxy.feature === 'string' && typeof value.proxy.skill === 'number')
+    record.proxy = {feature: value.proxy.feature, skill: value.proxy.skill};
+  if (isRecord(value.r2Se) && typeof value.r2Se.validation === 'number') {
+    const test = value.r2Se.test;
+    record.r2Se = {validation: value.r2Se.validation, ...(typeof test === 'number' ? {test} : {})};
+  }
   if (typeof value.positiveClass === 'string')
     record.positiveClass = value.positiveClass;
   if (Array.isArray(value.classes)) {
@@ -649,6 +731,26 @@ function classMetricsRecordOf(value: unknown): ClassMetrics | null {
   const train = metricValuesOf(value.train);
   const validation = metricValuesOf(value.validation);
   return train === null || validation === null ? null : {label: value.label, rows: value.rows, train, validation};
+}
+
+/** A stored per-split value read by [read]; undefined without its train or validation part. */
+function splitRecordOf<T>(value: unknown, read: (part: unknown) => T | null):
+  {train: T; validation: T; test?: T} | undefined {
+  if (!isRecord(value))
+    return undefined;
+  const [train, validation, test] = [read(value.train), read(value.validation), read(value.test)];
+  return train === null || validation === null ? undefined : {train, validation, ...(test === null ? {} : {test})};
+}
+
+function classRowsOf(value: unknown): Record<string, number> | null {
+  if (!isRecord(value))
+    return null;
+  const rows: Record<string, number> = {};
+  for (const [label, n] of Object.entries(value)) {
+    if (typeof n === 'number')
+      rows[label] = n;
+  }
+  return rows;
 }
 
 function metricValuesOf(value: unknown): MetricValues | null {

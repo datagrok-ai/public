@@ -96,136 +96,19 @@ export const BEST_THRESHOLD_METRICS =
   ['f1', 'balancedAccuracy', 'mcc', 'accuracy'] as const satisfies readonly MetricId[];
 export type BestThresholdMetric = typeof BEST_THRESHOLD_METRICS[number];
 
-/** A training's two measurements: the final model on its training rows, and the out-of-fold predictions. */
-export type Split = 'train' | 'validation';
-
-/** A training's train and validation values and, since schema 0.1.25, the trivial model's values on its training
- * rows. */
-export interface SplitMetrics { train: MetricValues; validation: MetricValues; baseline?: MetricValues }
-
-/** The metrics judged for underfitting by another one: the shares of one class by Balanced accuracy, the errors of a
- * regressor by R2. */
-const JUDGED_BY: Partial<Record<MetricId, MetricId>> = {sensitivity: 'balancedAccuracy',
-  specificity: 'balancedAccuracy', precision: 'balancedAccuracy', npv: 'balancedAccuracy', mse: 'r2', rmse: 'r2',
-  mae: 'r2'};
-/** The share of the way from the trivial model to a perfect one below which a train value is underfitting. */
-const MIN_SKILL = 0.1;
-
 /** The metrics for which lower is better: the errors. */
 export const MINIMIZED_METRICS: ReadonlySet<MetricId> = new Set<MetricId>(['mse', 'rmse', 'mae', 'logLoss', 'brier']);
-
-const SCORE_GAP_LIMIT = 0.05;
-const CORRELATION_GAP_LIMITS: Partial<Record<MetricId, number>> = {mcc: 0.1, r2: 0.1};
-const ERROR_RATIO_LIMIT = 1.5;
-
-export interface Overfitting {
-  /** `gap` for a score, `ratio` for an error. */
-  kind: 'gap' | 'ratio';
-  /** A score's train − validation: positive is worse; undefined for an error. */
-  gap?: number;
-  /** An error's validation / train, 2 decimals; undefined for a score and for a train value of 0. */
-  ratio?: number;
-  isOverfitting: boolean;
-}
-
-/** The user's overfitting rule, on the values rounded as shown; it replaces the built-in tool's areValuesSimilar. */
-export function overfittingOf(id: MetricId, train: number, validation: number): Overfitting {
-  const [t, v] = [roundTo3(train), roundTo3(validation)];
-  if (!MINIMIZED_METRICS.has(id)) {
-    const gap = roundTo3(t - v);
-    return {kind: 'gap', gap, isOverfitting: gap > (CORRELATION_GAP_LIMITS[id] ?? SCORE_GAP_LIMIT)};
-  }
-  const ratio = t === 0 ? undefined : Number((v / t).toFixed(2));
-  return {kind: 'ratio', ratio, isOverfitting: ratio === undefined ? v > 0 : ratio > ERROR_RATIO_LIMIT};
-}
 
 /** [x] rounded to the 3 decimals the values are shown with. */
 export function roundTo3(x: number): number {
   return Number(x.toFixed(3));
 }
 
-/** The underfitting of a metric: [id] is the metric judged ({@link JUDGED_BY}), [train] and [baseline] its values
- * rounded as shown, [skill] the share of the way from the trivial model to a perfect one. */
-export interface Underfitting { id: MetricId; train: number; baseline: number; skill: number; isUnderfitting: boolean }
-
-/** The trivial model's values on the training rows of [target]: for a classifier from the shares p_k of the K classes
- * with rows (π the share of [positiveClass] for two classes), for a regressor R2 0. */
-export function baselineMetrics(task: ModelTask, target: DG.Column, positiveClass?: string): MetricValues {
-  if (task === 'regression')
-    return {r2: 0};
-  const counts = [...classCounts(target)];
-  const total = counts.reduce((sum, [, n]) => sum + n, 0);
-  const k = counts.length;
-  if (k === 0)
-    return {};
-  const shares = counts.map(([, n]) => n / total);
-  const positive = positiveClass === undefined || k !== 2 ? undefined :
-    (counts.find(([label]) => label === positiveClass)?.[1] ?? 0) / total;
-  const share = positive ?? 1 / k;
-  return {
-    balancedAccuracy: 1 / k,
-    accuracy: Math.max(...shares),
-    mcc: 0,
-    auc: 0.5,
-    averagePrecision: share,
-    f1: share,
-    logLoss: -shares.reduce((sum, p) => sum + p * Math.log(p), 0),
-    brier: positive === undefined ? shares.reduce((sum, p) => sum + p * (1 - p), 0) : positive * (1 - positive),
-  };
-}
-
-/** The underfitting of [id] by the metric it is judged by: its train value against the [baseline] one; undefined
- * without either, or when the baseline is already perfect. */
-export function underfittingOf(id: MetricId, train: MetricValues, baseline: MetricValues): Underfitting | undefined {
-  const judged = JUDGED_BY[id] ?? id;
-  const [trainValue, baseValue] = [train[judged], baseline[judged]];
-  if (trainValue === undefined || baseValue === undefined)
-    return undefined;
-  const [t, b] = [roundTo3(trainValue), roundTo3(baseValue)];
-  const isError = MINIMIZED_METRICS.has(judged);
-  if (isError ? b <= 0 : b >= 1)
-    return undefined;
-  const skill = roundTo3(isError ? 1 - t / b : (t - b) / (1 - b));
-  return {id: judged, train: t, baseline: b, skill, isUnderfitting: skill < MIN_SKILL};
-}
-
-export type VerdictStatus = 'underfitting' | 'overfitting' | 'noOverfitting';
-export interface Verdict { status: VerdictStatus; metric: MetricId; underfitting?: Underfitting;
-  overfitting?: Overfitting }
-
-/** Underfitting first, then overfitting by [metric] itself, then no overfitting; undefined when neither can be
- * judged. */
-export function verdictOf(metrics: SplitMetrics, metric: MetricId): Verdict | undefined {
-  const {train, validation, baseline} = metrics;
-  const underfitting = baseline === undefined ? undefined : underfittingOf(metric, train, baseline);
-  const [t, v] = [train[metric], validation[metric]];
-  const overfitting = t === undefined || v === undefined ? undefined : overfittingOf(metric, t, v);
-  if (underfitting?.isUnderfitting)
-    return {status: 'underfitting', metric, underfitting, overfitting};
-  if (overfitting === undefined)
-    return undefined;
-  return {status: overfitting.isOverfitting ? 'overfitting' : 'noOverfitting', metric, underfitting, overfitting};
-}
-
-/** The metric a model is judged and compared by until the user picks one: [searchMetric] (the one its search
- * optimized), else Balanced accuracy, else R2 (the tasks' default search metrics), else the first of [ids]; only one
- * of [ids]. */
+/** The metric models are compared by until the user picks one: [searchMetric] (the one its search optimized), else
+ * Balanced accuracy, else R2 (the tasks' default search metrics), else the first of [ids]; only one of [ids]. */
 export function defaultMetricOf(ids: readonly MetricId[], searchMetric?: MetricId): MetricId | undefined {
   const candidates: (MetricId | undefined)[] = [searchMetric, 'balancedAccuracy', 'r2'];
   return candidates.find((id): id is MetricId => id !== undefined && ids.includes(id)) ?? ids[0];
-}
-
-/** The verdict metric of one model until the user picks one: the {@link defaultMetricOf} the metrics with a
- * validation or test value, as the model cards pick it. */
-export function verdictMetricOf({validation, test}: {validation: MetricValues; test?: MetricValues},
-  searchMetric?: MetricId): MetricId | undefined {
-  return defaultMetricOf(METRIC_IDS.filter((id) => validation[id] !== undefined || test?.[id] !== undefined),
-    searchMetric);
-}
-
-/** `guessing`, or `predicting the mean` when [id] is judged by R2. */
-export function trivialModelOf(id: MetricId): string {
-  return (JUDGED_BY[id] ?? id) === 'r2' ? 'predicting the mean' : 'guessing';
 }
 
 /** The rows of each class of [col] that has any, empty cells aside, in the column's category order. */
@@ -257,28 +140,12 @@ export function metricOfLabel(label: string | null): MetricId | undefined {
   return METRIC_IDS.find((id) => METRIC_LABELS[id] === label);
 }
 
-/** A metric value worth a word: a train value barely better than the trivial model's ({@link underfittingOf}), or a
- * validation value worse than the train one by the overfitting rule ({@link overfittingOf}). */
-export interface MetricFinding {
-  id: MetricId;
-  kind: 'underfitting' | 'mismatch';
-  /** The splits whose values the finding marks. */
-  splits: Split[];
-  text: string;
-  detail: string;
-  /** The underfitting an `underfitting` finding reports. */
-  underfitting?: Underfitting;
-}
-
 interface ClassCounts { tp: number; fp: number; fn: number }
 
 export function regressionMetrics(actual: DG.Column, predicted: DG.Column): MetricValues {
   const rows = pairedRows(actual, predicted);
   const n = rows.length;
-  let sum = 0;
-  for (const i of rows)
-    sum += actual.getNumber(i);
-  const mean = sum / n;
+  const mean = meanOf(actual, rows);
   let ssRes = 0;
   let ssTot = 0;
   let absSum = 0;
@@ -290,9 +157,44 @@ export function regressionMetrics(actual: DG.Column, predicted: DG.Column): Metr
     ssTot += (y - mean) * (y - mean);
   }
   const mse = ssRes / n;
-  // A constant target has no variance: scikit-learn's convention.
-  const r2 = ssTot === 0 ? (ssRes === 0 ? 1 : 0) : 1 - ssRes / ssTot;
+  // A constant target has no variance: scikit-learn's convention, the predictions compared in the single precision
+  // they are stored in (the summed mean of a float64 target can miss its value by a rounding, so ssTot is not 0).
+  const first = actual.getNumber(rows[0]);
+  const r2 = rows.every((i) => actual.getNumber(i) === first) ?
+    (rows.every((i) => Math.fround(predicted.getNumber(i)) === Math.fround(first)) ? 1 : 0) : 1 - ssRes / ssTot;
   return {mse, rmse: Math.sqrt(mse), mae: absSum / n, r2};
+}
+
+/** The standard error of R2 = 1 - SSE / SST on the rows where both have a value, by the delta method on the
+ * per-row squared error a = (y - ŷ)^2 and squared deviation b = (y - ȳ)^2: (var(a) - 2 R cov(a, b) + R^2 var(b)) /
+ * (n mean(b)^2), R = mean(a) / mean(b), sample (n - 1) variances; undefined under 3 rows or without variance. */
+export function r2StandardError(actual: DG.Column, predicted: DG.Column): number | undefined {
+  const rows = pairedRows(actual, predicted);
+  const n = rows.length;
+  if (n < 3)
+    return undefined;
+  const mean = meanOf(actual, rows);
+  const a = new Float64Array(n);
+  const b = new Float64Array(n);
+  for (const [k, i] of rows.entries()) {
+    const y = actual.getNumber(i);
+    a[k] = (y - predicted.getNumber(i)) ** 2;
+    b[k] = (y - mean) ** 2;
+  }
+  const meanA = a.reduce((s, x) => s + x, 0) / n;
+  const meanB = b.reduce((s, x) => s + x, 0) / n;
+  if (meanB === 0)
+    return undefined;
+  let [varA, varB, cov] = [0, 0, 0];
+  for (let k = 0; k < n; k++) {
+    varA += (a[k] - meanA) ** 2;
+    varB += (b[k] - meanB) ** 2;
+    cov += (a[k] - meanA) * (b[k] - meanB);
+  }
+  [varA, varB, cov] = [varA / (n - 1), varB / (n - 1), cov / (n - 1)];
+  const ratio = meanA / meanB;
+  const variance = (varA - 2 * ratio * cov + ratio * ratio * varB) / (n * meanB * meanB);
+  return Math.sqrt(Math.max(variance, 0));
 }
 
 /** The rows where both have a value, and each label's counts over them (compared as text). */
@@ -549,42 +451,29 @@ export function aucOfProbabilities(actual: DG.Column, probabilities: ClassProbab
 
 /** The built-in tool's closeness of two values: within 0.1 when both are small (their mean magnitude below 1),
  * otherwise within 90% of that mean, so that only values several times apart differ (the statistics insight; the
- * metric findings use overfittingOf and underfittingOf). */
+ * quality works on the skill scale). */
 export function areValuesSimilar(a: number, b: number): boolean {
   const mean = (Math.abs(a) + Math.abs(b)) / 2;
   return mean < 1 ? Math.abs(a - b) <= 0.1 : Math.abs(a - b) / mean <= 0.9;
 }
 
-/** For each metric: a train value barely better than the trivial model's (the metrics with a baseline of their own,
- * {@link underfittingOf}), then a validation value worse than the train one by the overfitting rule
- * ({@link overfittingOf}). */
-export function metricFindings(metrics: SplitMetrics): MetricFinding[] {
-  const findings: MetricFinding[] = [];
-  const {baseline} = metrics;
-  for (const id of METRIC_IDS) {
-    const train = metrics.train[id];
-    const validation = metrics.validation[id];
-    const label = METRIC_LABELS[id];
-    const underfitting = baseline === undefined || JUDGED_BY[id] !== undefined ? undefined :
-      underfittingOf(id, metrics.train, baseline);
-    if (underfitting?.isUnderfitting) {
-      const trivial = trivialModelOf(id);
-      findings.push({id, kind: 'underfitting', splits: ['train'],
-        text: `${label} is barely better than ${trivial} on the training rows.`,
-        detail: `Train ${fixed(underfitting.train)}, ${trivial} ${fixed(underfitting.baseline)}.`, underfitting});
-    }
-    if (train !== undefined && validation !== undefined && overfittingOf(id, train, validation).isOverfitting) {
-      findings.push({id, kind: 'mismatch', splits: ['validation'],
-        detail: `Train ${fixed(train)}, validation ${fixed(validation)}.`,
-        text: `The validation ${label} is far from the training one.`});
-    }
-  }
-  return findings;
-}
-
 /** [value] with 3 decimals, `-` when there is none. */
 export function fixed(value: number | undefined): string {
   return value === undefined ? '-' : value.toFixed(3);
+}
+
+/** The rows where both have a value and, for a classification, those rows per actual class (as text). */
+export function measuredRows(task: ModelTask, actual: DG.Column, predicted: DG.Column):
+  {rows: number; classRows?: Record<string, number>} {
+  const rows = pairedRows(actual, predicted);
+  if (task === 'regression')
+    return {rows: rows.length};
+  const classRows: Record<string, number> = {};
+  for (const i of rows) {
+    const label = String(actual.get(i));
+    classRows[label] = (classRows[label] ?? 0) + 1;
+  }
+  return {rows: rows.length, classRows};
 }
 
 function pairedRows(actual: DG.Column, predicted: DG.Column): number[] {
@@ -596,6 +485,13 @@ function pairedRows(actual: DG.Column, predicted: DG.Column): number[] {
   if (rows.length === 0)
     throw new ForgeError('No row has both an actual and a predicted value, so the quality cannot be measured.');
   return rows;
+}
+
+function meanOf(col: DG.Column, rows: number[]): number {
+  let sum = 0;
+  for (const i of rows)
+    sum += col.getNumber(i);
+  return sum / rows.length;
 }
 
 function f1Of(c: ClassCounts): number {

@@ -1,12 +1,14 @@
 import * as DG from 'datagrok-api/dg';
 import {featureSchemasOf, targetSchemaOf} from '../apply/apply-model';
 import {ApplicationStatus, ModelStorageMode, ModelTask} from '../generated/db';
-import {metricFindings} from '../metrics/metrics';
+import {qualityFindings} from '../metrics/quality';
 import {PreparationOptions, preparationOptionsOf} from '../preparation/preparation-options';
 import {datasetRefCaption, storedDatasetRef} from '../storage/dataset-ref';
 import {tagsOf} from '../storage/model-fields';
 import {findModelRow, ownBlob} from '../storage/model-store';
+import {QualityReport, qualityReportOf} from '../training/insights';
 import {SearchRecord, searchRecordOf} from '../training/search';
+import {storedQualityOf} from '../training/stored-quality';
 import {MetricsRecord, metricsRecordOf} from '../training/train-model';
 import {applicableTables} from './applicable-tables';
 import {loginsOf} from './list-models';
@@ -40,6 +42,8 @@ export interface ModelDetails {
   metrics: MetricsRecord | null;
   /** The search that chose the method and settings; null without one. */
   search: SearchRecord | null;
+  quality: QualityReport | null;
+  /** The quality's evidence when the state is orange or red. */
   findings: {text: string; detail: string}[];
   seed: number | null;
   splitting: {[key: string]: unknown} | null;
@@ -65,6 +69,7 @@ export async function runGetModel(idOrName: string, tables: DG.DataFrame[]): Pro
   const schemas = featureSchemasOf(row.features) ?? [];
   const target = targetSchemaOf(row.target);
   const metrics = metricsRecordOf(row.metrics);
+  const quality = storedQualityOf(row);
   const storage: ModelDetails['storage'] = {mode: row.storage_mode};
   const ref = storedDatasetRef(row.dataset_ref);
   if (ref !== null)
@@ -89,7 +94,8 @@ export async function runGetModel(idOrName: string, tables: DG.DataFrame[]): Pro
     preparation: preparationOptionsOf(row.options),
     metrics,
     search: searchRecordOf(row.search) ?? null,
-    findings: metrics === null ? [] : metricFindings(metrics).map(({text, detail}) => ({text, detail})),
+    quality: qualityReportOf(quality, row.target_name),
+    findings: qualityFindings(quality).map(({text, detail}) => ({text, detail})),
     seed: row.seed ?? null,
     splitting: row.splitting ?? null,
     storage,

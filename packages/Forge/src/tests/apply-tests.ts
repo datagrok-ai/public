@@ -832,6 +832,10 @@ category('Apply', () => {
       expectMetrics(evaluation.metrics.validation, stored.validation, 1e-12);
       expect(Array.isArray(evaluation.insights) && evaluation.insights.every((i) => typeof i.text === 'string' &&
         !('panel' in i)), true, JSON.stringify(evaluation.insights));
+      expect(evaluation.quality?.state !== undefined, true, 'No quality');
+      expect(evaluation.insights[0]?.text, evaluation.quality?.insights[0]?.text);
+      expect(evaluation.insights.some((i) => i.text.endsWith('of each class right on the evaluated rows.')), true,
+        JSON.stringify(evaluation.insights));
       expect(iris.columns.length, columnCount);
       expect(await applicationCount(id), applications);
     }, {timeout: TIMEOUT});

@@ -12,11 +12,12 @@ import {defaultHyperparameters, enabledRules, Engine, hyperparametersOf, isEnabl
   visibleHyperparametersOf} from '../engines/engine';
 import {errorMessage, ForgeError} from '../forge-error';
 import {forgeDb} from '../generated/db';
-import {Curves, METRIC_LABELS, MetricId, verdictMetricOf, VerdictStatus} from '../metrics/metrics';
+import {Curves, METRIC_LABELS} from '../metrics/metrics';
 import {deleteModel} from '../storage/model-store';
-import {evaluationInsights} from '../training/insights';
+import {evaluationInsights, qualityInsights} from '../training/insights';
+import {storedQualityOf} from '../training/stored-quality';
 import {DEFAULT_VALIDATION} from '../training/k-fold';
-import {CandidateRecord, SearchRecord, searchRecordOf, searchSpaceOf} from '../training/search';
+import {CandidateRecord, SearchRecord, searchSpaceOf} from '../training/search';
 import {metricsRecordOf, trainingEngines} from '../training/train-model';
 import {modelLabels} from '../ui/apply-model-dialog';
 import {ButtonGate} from '../ui/button-gate';
@@ -166,6 +167,10 @@ function gridWith(root: HTMLElement, column: string): DG.Grid {
 /** The texts of the bullet lines of the [lists] under [root]. */
 const bulletsOf = (root: HTMLElement, lists = 'ul') =>
   Array.from(root.querySelectorAll(`${lists} > li`), (li) => li.textContent ?? '');
+
+/** The texts of the Insights & Tips items under [root], in order. */
+const insightTexts = (root: HTMLElement) =>
+  Array.from(root.querySelectorAll('.forge-insights .forge-insight'), (item) => item.textContent ?? '');
 
 /** Picks [value] in [select], as the user does. */
 function pick(select: HTMLSelectElement, value: string): void {
@@ -757,6 +762,18 @@ category('UI: Results', () => {
       [['insights', 'metrics']]);
   });
 
+  test('ResultsPane: a lone insight without a bullet, two or more as bullets', async () => {
+    const pane = new ResultsPane();
+    const body = () => pane.root.querySelector('.forge-insights-body');
+    pane.setDataInsights([{text: 'a'}]);
+    expectArray(insightTexts(pane.root), ['a']);
+    expect(body()?.querySelector('ul') === null, true, 'A bullet list for one insight');
+    pane.setDataInsights([{text: 'a'}, {text: 'b', detail: 'c'}]);
+    expectArray(insightTexts(pane.root), ['a', 'b']);
+    expect(body()?.querySelectorAll(':scope > ul').length, 1);
+    expect(body()?.querySelectorAll(':scope > ul > li').length, 2);
+  });
+
   test('resultsLayout: Insights & Tips is always in row 2, Class balance in its template row', async () => {
     const withoutWrong = new Set<PanelKey>(['predictedVsActual', 'confusions', 'insights', 'features', 'correlation',
       'classBalance']);
@@ -1037,13 +1054,9 @@ category('UI: Results', () => {
         if (stored === null)
           throw new Error('The saved model has no metrics');
         const species = iris.getCol('Species');
-        const expected = evaluationInsights({values: stored.train, target: species, prediction: species}, stored,
-          verdictMetricOf(stored, searchRecordOf(model.search)?.metric)).map((i) => i.text);
-        const bullets = bulletsOf(view.resultsPane.root, '.forge-insights > ul');
-        if (expected.length > 0)
-          expectArray(bullets, expected);
-        else
-          expect(bullets.length === 1 && bullets[0].startsWith('Balanced accuracy '), true, bullets.join(' | '));
+        const expected = evaluationInsights({values: stored.train, target: species, prediction: species},
+          storedQualityOf(model), model.target_name).map((i) => i.text);
+        expectArray(insightTexts(view.resultsPane.root), expected);
         const descriptions = () => Array.from(opened.resultsPane.root.querySelectorAll('.d4-viewer-description'),
           (d) => d.textContent?.trim() ?? '');
         await waitUntil(() => descriptions().some((d) => d.includes('On the evaluated rows')),
@@ -1406,36 +1419,42 @@ category('UI: Cards', () => {
       ['Auto-tuned settings', 'Setting 0 0 Setting 1 1', 'Setting 2 2 Setting 3 3', 'Setting 4 4']);
   });
 
-  test('verdictOfRun gives the three statuses', async () => {
-    const statusOf = (train: number, validation: number) => ModelCards.verdictOfRun({metrics: {
+  test('qualityOfRun gives the state of the run\'s record', async () => {
+    const metricsOf = (train: number, validation: number, rows: number) => ({
       train: {balancedAccuracy: train}, validation: {balancedAccuracy: validation},
-      baseline: {balancedAccuracy: 0.25}}}, 'balancedAccuracy')?.status;
-    expectArray([statusOf(0.3, 0.3), statusOf(0.95, 0.8), statusOf(0.95, 0.93)],
-      ['underfitting', 'overfitting', 'noOverfitting']);
-    expect(ModelCards.verdictOfRun({}, 'balancedAccuracy') === undefined, true, 'a verdict without metrics');
+      dummy: {train: {balancedAccuracy: 0.5}, validation: {balancedAccuracy: 0.5}},
+      rows: {train: rows, validation: rows},
+      classRows: {train: {a: rows / 2, b: rows / 2}, validation: {a: rows / 2, b: rows / 2}}});
+    const stateOf = (train: number, validation: number, rows = 1000) =>
+      ModelCards.qualityOfRun({metrics: metricsOf(train, validation, rows)})?.state;
+    expectArray([stateOf(0.97, 0.95), stateOf(1, 0.75, 2000), stateOf(0.6, 0.51)],
+      ['reliable', 'overtrained', 'ineffective']);
+    expect(ModelCards.qualityOfRun({}) === undefined, true, 'a state without metrics');
+    const search: SearchRecord = {mode: 'best', metric: 'balancedAccuracy', seed: 1, trials: 20, completed: 20,
+      pruned: 0, failed: 0, elapsedMs: 1, stopped: 'trials', leaders: []};
+    const searched = ModelCards.qualityOfRun({metrics: metricsOf(0.97, 0.95, 1000), search});
+    expect(`${searched?.split} ${searched?.allowance}`, 'validation 0.032', 'The search allowance of a run');
   });
 
-  test('the current card and Insights & Tips give one verdict, following Compare by', async () => {
+  test('the current card and Insights & Tips give one state, whatever Compare by', async () => {
     const iris = await openIris();
     const view = await openTrainView(iris);
     try {
-      const statusText = () =>
-        view.root.querySelector('.forge-card-current .forge-card-status')?.lastElementChild?.textContent ?? '';
-      const insights = () => bulletsOf(view.resultsPane.root, '.forge-insights > ul');
-      const texts: Record<VerdictStatus, string> = {underfitting: 'Underfitting', overfitting: 'Overfitting',
-        noOverfitting: 'No overfitting'};
-      const expectAgreement = (metric: MetricId) => {
+      const status = () => view.root.querySelector<HTMLElement>('.forge-card-current .forge-card-status');
+      const expectAgreement = (label: string) => {
         const run = view.modelCards.current;
-        const status = run === undefined ? undefined : ModelCards.verdictOfRun(run, metric)?.status;
-        expect(statusText(), status === undefined ? '' : texts[status], `the card's status by ${metric}`);
-        const prefix = `The model may be overfitting by ${METRIC_LABELS[metric]}:`;
-        expect(insights().some((line) => line.startsWith(prefix)), status === 'overfitting', insights().join(' | '));
-        expect(insights().some((line) => line.startsWith('The model is underfitting')), status === 'underfitting',
-          insights().join(' | '));
+        const quality = run === undefined ? undefined : ModelCards.qualityOfRun(run);
+        if (quality === undefined)
+          throw new Error('The current run has no quality');
+        expect(status()?.dataset.forgeQuality, quality.state, `the card's state by ${label}`);
+        const items = qualityInsights(quality, 'Species').map((i) => i.text);
+        const shown = insightTexts(view.resultsPane.root);
+        expectArray(shown.slice(0, items.length), items);
+        return `${quality.state} ${items.join(' ')}`;
       };
-      expectAgreement('balancedAccuracy');
+      const first = expectAgreement('Balanced accuracy');
       view.modelCards.compareBy.value = METRIC_LABELS.logLoss;
-      expectAgreement('logLoss');
+      expect(expectAgreement('Log loss'), first, 'Compare by changed the state');
     } finally {
       await closeTrainView(view, [iris]);
     }

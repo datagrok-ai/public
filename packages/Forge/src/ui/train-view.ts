@@ -10,7 +10,8 @@ import {defaultHyperparameters, enabledRules, EnabledRules, Engine, featureSemTy
   from '../engines/engine';
 import {errorMessage, ForgeError} from '../forge-error';
 import {ModelTask, TrainingRunStatus} from '../generated/db';
-import {BestThresholdMetric, METRIC_LABELS, taskOf, verdictOf} from '../metrics/metrics';
+import {BestThresholdMetric, METRIC_LABELS, taskOf} from '../metrics/metrics';
+import {QUALITY_LABELS} from '../metrics/quality';
 import {_package} from '../package';
 import {missingColumnsOf, MissingValuesSettings} from '../preparation/missing-values';
 import {PreparationSteps, PreparedFeatures, twoClasses} from '../preparation/pipeline';
@@ -24,6 +25,7 @@ import {defaultFeatures} from '../training/default-features';
 import {bestCandidates, bestSearchPlan, canContinue, failedSearchMessage, requestFingerprint,
   runPlanned, SearchChoice, SearchMode, searchableEngines, SearchState, searchTitle, tuneSearchPlan}
   from '../training/search';
+import {runQualityOf} from '../training/stored-quality';
 import {bestThresholdOf, checkSelection, failedCheck, hasDataProblems, MetricsRecord, prepareTraining,
   problemMessages, recutResult, retrainsLive, selectedMissingValues, SelectionCheck, semTypeProblem, trainingEngines,
   TrainingRequest, TrainingResult, TrainingSelection, trainModel, trainPredictionOf, withLateEngines}
@@ -123,8 +125,7 @@ export class TrainView extends DG.ViewBase {
   readonly resultsPane = new ResultsPane(this.resultsStatus, [{block: this.searchPanel.root, height: 320},
     {block: this.runsPanel.root, height: 260}]);
   /** The **Trained models** group under the form: the current model and the pinned ones (same data only). */
-  readonly modelCards = new ModelCards((run) => this.restoreRun(run),
-    (metric) => this.resultsPane.setVerdictMetric(metric));
+  readonly modelCards = new ModelCards((run) => this.restoreRun(run));
   lastTraining: Training | undefined;
   /** The recorded trainings of the current table, newest first; a Table change starts a new list. */
   runs: SessionRun[] = [];
@@ -1167,10 +1168,9 @@ export class TrainView extends DG.ViewBase {
       const run = await this.startTraining(false, {selection: {...selection, engine: winner, hyperparameters},
         request: {...plan.request, engine: winner, hyperparameters, holdOut, search: record}, fingerprint});
       if (mode === 'best' && !isCancelled) {
-        const isUnderfitting = run?.metrics !== undefined &&
-          verdictOf(run.metrics, plan.metric)?.status === 'underfitting';
+        const quality = run === undefined ? undefined : ModelCards.qualityOfRun(run);
         grok.shell.info(`Best model: ${chosen.method} (${METRIC_LABELS[plan.metric]} ${chosen.score.toFixed(3)})` +
-          `${isUnderfitting ? ', underfitting' : ''}.`);
+          `${quality === undefined ? '' : `: ${QUALITY_LABELS[quality.state]}`}.`);
         if (run !== undefined)
           this.modelCards.pin(run);
       }
@@ -1363,7 +1363,8 @@ export class TrainView extends DG.ViewBase {
       skippedRows: result.options.missingValues?.skippedRows ?? 0,
       keepsMissingValues: result.options.missingValues?.mode === 'keep' && featuresHadGaps(fingerprint),
       search: result.search, threshold: result.options.binaryClassificationThreshold,
-      thresholdMetric: result.options.thresholdMetric};
+      thresholdMetric: result.options.thresholdMetric,
+      quality: runQualityOf(result.metrics, result.search)};
     const positiveClass = result.metrics.positiveClass;
     this.results.setAttribute(SHOWN_RUN, runId);
     this.showing++;

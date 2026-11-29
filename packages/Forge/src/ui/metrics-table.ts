@@ -3,13 +3,15 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {textColumn} from '../columns';
 import {ModelRow} from '../generated/db';
-import {ClassValues, METRIC_DESCRIPTIONS, METRIC_IDS, METRIC_LABELS, MetricFinding, metricFindings, MetricId,
-  MetricValues, roundTo3, Split} from '../metrics/metrics';
+import {ClassValues, METRIC_DESCRIPTIONS, METRIC_IDS, METRIC_LABELS, MetricId, MetricValues, roundTo3}
+  from '../metrics/metrics';
+import {MeasuredSplit, MetricFinding, Quality, qualityFindings} from '../metrics/quality';
 import {CLASS_PROBABILITIES, preparationOptionsOf} from '../preparation/preparation-options';
 import {featuresHadGaps} from '../storage/dataset-fingerprint';
 import {heldOutCount} from '../training/k-fold';
 import {cautiousCaption, directionOf, limitCaption, SEARCH_CAPTIONS, SearchRecord, searchRecordOf}
   from '../training/search';
+import {storedQualityOf} from '../training/stored-quality';
 import {MetricsRecord, metricsRecordOf, Splitting, splittingOf} from '../training/train-model';
 import {numberColumn, readOnlyGrid} from './data-grid';
 import {reportError} from './report-error';
@@ -52,9 +54,13 @@ export interface MetricsSummary {
   threshold?: number;
   /** The metric the threshold was optimized for; absent for a threshold set by hand. */
   thresholdMetric?: MetricId;
+  /** The model's quality state, whose evidence the grid marks. */
+  quality?: Quality;
+  /** The model's target, which the quality's texts name; the shown target's name when absent. */
+  targetName?: string;
 }
 
-const SPLIT_COLUMNS: Record<Split, string> = {train: 'Train', validation: 'Validation'};
+const SPLIT_COLUMNS: Record<MeasuredSplit, string> = {train: 'Train', validation: 'Validation', test: 'Test'};
 
 /** The value columns of [summary] with their values: **Train**, **Validation**, after a search with a hold out
  * **Test** and, with an evaluation, **Evaluation**. */
@@ -129,7 +135,7 @@ export class MetricsTable {
     this.ids = metricIdsOf(summary);
     this.hasEvaluation = summary.evaluation !== undefined;
     this.hasTest = summary.metrics.test !== undefined;
-    this.findings = metricFindings(summary.metrics);
+    this.findings = qualityFindings(summary.quality);
     // Read from the current summary.
     const valueTooltip = (column: string) => (row: number) => {
       const value = valueColumns(this.summary).find(([name]) => name === column)?.[1][this.ids[row]];
@@ -145,8 +151,10 @@ export class MetricsTable {
     this.grid.onCellPrepare((cell) => {
       const column = cell.tableColumn;
       const row = cell.tableRowIndex;
-      if (cell.isTableCell && column !== null && row !== null && this.findingsOf(column.name, row).length > 0)
-        cell.style.textColor = DG.Color.failure;
+      const finding = cell.isTableCell && column !== null && row !== null ? this.findingsOf(column.name, row)[0] :
+        undefined;
+      if (finding !== undefined)
+        cell.style.textColor = finding.color === 'bad' ? DG.Color.failure : DG.Color.orange;
     });
     this.root = ui.divV([this.grid.root, this.list]);
     this.fillList();
@@ -161,7 +169,7 @@ export class MetricsTable {
       (summary.metrics.test !== undefined) !== this.hasTest)
       return false;
     this.summary = summary;
-    this.findings = metricFindings(summary.metrics);
+    this.findings = qualityFindings(summary.quality);
     for (const [name, values] of valueColumns(summary))
       this.grid.dataFrame.getCol(name).init((i) => values[ids[i]] ?? null);
     this.fillList();
@@ -250,5 +258,6 @@ export function storedSummary(model: ModelRow): MetricsSummary | null {
     keepsMissingValues: missingValues?.mode === 'keep' && featuresHadGaps(model.dataset_fingerprint),
     splitting: splittingOf(model.splitting), search: searchRecordOf(model.search),
     threshold: options.postprocessingInfo.includes(CLASS_PROBABILITIES) ? options.binaryClassificationThreshold :
-      undefined, thresholdMetric: options.thresholdMetric};
+      undefined, thresholdMetric: options.thresholdMetric, quality: storedQualityOf(model),
+    targetName: model.target_name};
 }

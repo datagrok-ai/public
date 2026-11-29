@@ -1,8 +1,7 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {MetricId, verdictMetricOf} from '../metrics/metrics';
 import {onFrame} from '../preparation/shared-frame';
-import {Insight, metricInsights, resultInsights, summaryInsight} from '../training/insights';
+import {evaluatedLine, Insight, qualityInsights, resultInsights} from '../training/insights';
 import {MetricsSummary, MetricsTable} from './metrics-table';
 import {reportError} from './report-error';
 import {PanelKey, resultKindOf, ResultsRow, resultsLayout} from './results-layout';
@@ -41,7 +40,7 @@ interface BottomRecord {
  * and Runs) follow the rows in the same vertical splitter while they are shown, with or without a result. */
 export class ResultsPane {
   readonly root: HTMLElement;
-  private readonly insightsList = ui.element('ul');
+  private readonly insightsBody = ui.div([], 'forge-insights-body');
   private readonly insightsPanel: HTMLElement;
   private readonly metricsHost = ui.div([], 'forge-results-body');
   private readonly metricsPanel: HTMLElement;
@@ -61,13 +60,8 @@ export class ResultsPane {
   private readonly sizeKeeper = new MutationObserver(() => this.keepSizes());
   private metricsTable: MetricsTable | undefined;
   private dataInsights: Insight[] = [];
-  /** The shown result's {@link resultInsights}, computed once, and its summary, whose {@link metricInsights} follow
-   * the verdict metric. */
-  private shownResult: {insights: Insight[]; summary: MetricsSummary} | undefined;
-  /** The line shown alone when there is no other: the result's {@link summaryInsight}. */
-  private fallbackLine: Insight | undefined;
-  /** The metric of the model cards' **Compare by** (the verdict's); undefined without a shown card. */
-  private verdictMetric: MetricId | undefined;
+  /** The shown result's quality items ({@link resultLines}) and its {@link resultInsights}, computed once. */
+  private shownResult: {lines: Insight[]; insights: Insight[]} | undefined;
   private shown: Shown | undefined;
   /** Counts the shows and hints: a show that a newer call outdated while `visualize` ran mounts nothing. */
   private version = 0;
@@ -85,7 +79,7 @@ export class ResultsPane {
     if (status !== undefined)
       header.append(status);
     this.metricsPanel = ui.divV([header, this.metricsHost], 'forge-results-panel forge-results-metrics');
-    this.insightsPanel = ui.divV([resultsTitle('insights'), this.insightsList], 'forge-results-panel forge-insights');
+    this.insightsPanel = ui.divV([resultsTitle('insights'), this.insightsBody], 'forge-results-panel forge-insights');
     this.hintHost = ui.divV([this.metricsPanel, this.insightsPanel]);
     this.root = ui.divV([this.hintHost, this.rowsHost], 'forge-results');
     this.fillInsights();
@@ -125,18 +119,10 @@ export class ResultsPane {
     return shown === undefined ? [] : [shown.frame, ...(shown.wrong === undefined ? [] : [shown.wrong.frame])];
   }
 
-  /** [insights] of the data, shown above the result ones until the next call. */
+  /** [insights] of the data, shown under the quality's items and above the result ones until the next call. */
   setDataInsights(insights: Insight[]): void {
     this.dataInsights = insights;
     this.fillInsights();
-  }
-
-  /** The verdict of the result insights follows [metric] (the cards' **Compare by**), at once while a result is shown;
-   * undefined: the result's {@link verdictMetricOf}. */
-  setVerdictMetric(metric: MetricId | undefined): void {
-    this.verdictMetric = metric;
-    if (this.shownResult !== undefined)
-      this.fillInsights();
   }
 
   /** [text] in the **Performance** panel instead of the result ('' for nothing); the data insights stay under it. The
@@ -145,7 +131,6 @@ export class ResultsPane {
     this.version++;
     this.unmount();
     this.shownResult = undefined;
-    this.fallbackLine = undefined;
     this.fillInsights();
     this.metricsTable?.root.remove();
     ui.empty(this.metricsHost);
@@ -166,9 +151,8 @@ export class ResultsPane {
       ui.empty(this.metricsHost);
       this.metricsHost.append(this.metricsTable.root);
     }
-    this.shownResult = {insights: resultInsights({values: summary.evaluation?.values ?? summary.metrics.train, target,
-      prediction, positiveClass}), summary};
-    this.fallbackLine = summaryInsight(summary.metrics, summary.evaluation?.values);
+    this.shownResult = {lines: ResultsPane.resultLines(summary, target), insights: resultInsights({values:
+      summary.evaluation?.values ?? summary.metrics.train, target, prediction, positiveClass})};
     this.fillInsights();
     const elements = await this.visualizeElements(data);
     if (version !== this.version) {
@@ -208,29 +192,29 @@ export class ResultsPane {
     this.dropMetricsTable();
   }
 
-  /** The insights, each with a tooltip of its numbers and, last and in grey, a pointer to the mounted panel it is
-   * about; a viewer panel's insights also become the viewer's description. Without any, the one line reading a metric
-   * ({@link fallbackLine}); the panel is hidden only while empty under the hint, never with a result. */
+  /** The insights, the quality's first, each with a tooltip of its numbers and, last and in grey, a pointer to the
+   * mounted panel it is about; a lone one is plain text, more are bullets. A viewer panel's insights also become the
+   * viewer's description. The panel is hidden only while empty under the hint, never with a result. */
   private fillInsights(): void {
-    ui.empty(this.insightsList);
+    ui.empty(this.insightsBody);
     const texts = new Set<string>();
-    const lines = [...this.dataInsights, ...this.resultLines()].filter(({text}) => !texts.has(text) && texts.add(text));
-    const shown = lines.length > 0 || this.fallbackLine === undefined ? lines : [this.fallbackLine];
-    for (const {text, detail, items, panel} of shown) {
-      const li = ui.element('li');
-      li.append(ui.divText(text));
+    const shown = [...(this.shownResult?.lines ?? []), ...this.dataInsights, ...(this.shownResult?.insights ?? [])]
+      .filter(({text}) => !texts.has(text) && texts.add(text));
+    const elements = shown.map(({text, detail, items, panel}) => {
+      const element = ui.divText(text, 'forge-insight');
       const pointer = panel !== undefined && this.mounted.has(panel) ? [`See ${PANEL_TEXTS[panel][0]}.`] : [];
       if (detail !== undefined || items !== undefined || pointer.length > 0) {
-        ui.tooltip.bind(li, () => ui.divV([...(detail ?? '').split('\n').filter((line) => line !== '')
-          .map((line) => ui.divText(line)), ...(items === undefined ? [] : [bulletList(items.map((item) => [item]))]),
+        ui.tooltip.bind(element, () => ui.divV([...(detail ?? '').split('\n').filter((line) => line !== '')
+          .map((line) => ui.divText(line)), ...ResultsPane.listOf(items ?? []),
         ...pointer.map((line) => ui.divText(line, 'forge-tooltip-minor'))]));
       }
-      this.insightsList.append(li);
-    }
+      return element;
+    });
+    this.insightsBody.append(...ResultsPane.listOf(elements));
     ui.setDisplay(this.insightsPanel, shown.length > 0 || this.mounted.has('insights'));
     const result = this.shown;
     for (const [key, viewer] of result?.viewers ?? []) {
-      const texts = shown.filter(({panel}) => panel === key && panel !== 'metrics').map(({text}) => text);
+      const texts = shown.filter(({panel}) => panel === key).map(({text}) => text);
       const description = ResultsPane.descriptionOf(texts,
         result === undefined ? undefined : sourceLineOf(result.sources.get(key), result.rows));
       if ((viewer.props.description ?? '') !== description)
@@ -238,15 +222,17 @@ export class ResultsPane {
     }
   }
 
-  /** The shown result's insights, then its metric insights by the verdict metric: the cards' **Compare by**, else the
-   * result's {@link verdictMetricOf}. */
-  private resultLines(): Insight[] {
-    const result = this.shownResult;
-    if (result === undefined)
-      return [];
-    const {metrics, search} = result.summary;
-    return [...result.insights,
-      ...metricInsights(metrics, this.verdictMetric ?? verdictMetricOf(metrics, search?.metric))];
+  /** A result's quality items (of the model's target) and, for an evaluation, the evaluated line. */
+  private static resultLines(summary: MetricsSummary, target: DG.Column): Insight[] {
+    const line = summary.evaluation === undefined ? undefined : evaluatedLine(summary.evaluation.values, target);
+    return [...qualityInsights(summary.quality, summary.targetName ?? target.name),
+      ...(line === undefined ? [] : [line])];
+  }
+
+  /** One item as it is (a text as a line), two or more as bullets. */
+  private static listOf(items: (string | HTMLElement)[]): HTMLElement[] {
+    return items.length > 1 ? [bulletList(items.map((item) => [item]))] :
+      items.map((item) => typeof item === 'string' ? ui.divText(item) : item);
   }
 
   /** A viewer's description: the insight [texts] about its panel as literal Markdown, joined by a space, then the

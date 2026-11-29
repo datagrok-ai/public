@@ -595,12 +595,16 @@ div.forge-gallery > .forge-gallery-below {
   font-variant-numeric: tabular-nums;
 }
 
-.forge-card-status {
-  margin-left: auto;
+.forge-card-status,
+.forge-quality-tip-state {
   align-items: center;
   gap: 4px;
-  font-size: 14px;
   font-weight: 500;
+}
+
+.forge-card-status {
+  margin-left: auto;
+  font-size: 14px;
 }
 
 .forge-card-ok {
@@ -611,16 +615,13 @@ div.forge-gallery > .forge-gallery-below {
   color: var(--orange-3);
 }
 
-/* The user's colour for Underfitting, not a design token. */
-.forge-cards {
-  --forge-underfitting: #CE2C31;
-}
-
+/* The user's red of the red quality states, not a design token. */
 .forge-card-bad {
-  color: var(--forge-underfitting);
+  color: #CE2C31;
 }
 
-.forge-card-status > .grok-icon {
+.forge-card-status > .grok-icon,
+.forge-quality-tip-state > .grok-icon {
   font-size: inherit;
   color: inherit;
   cursor: default;
@@ -637,8 +638,12 @@ div.forge-gallery > .forge-gallery-below {
   font-variant-numeric: tabular-nums;
 }
 
-.forge-card-tip-table.forge-card-status-tip-table td:not(:first-child) {
-  text-align: left;
+.forge-card-status-tip-table tr:not(.header) > td:first-child {
+  padding-left: 8px;
+}
+
+.forge-card-status-tip-table tr.header > td:first-child {
+  padding-left: 0;
 }
 
 .forge-card-tip-table td:first-child {
@@ -659,8 +664,16 @@ div.forge-gallery > .forge-gallery-below {
   overflow: auto;
 }
 
-.forge-insights > ul {
+.forge-insights-body {
   margin: 0 0 12px;
+}
+
+.forge-insights-body > ul {
+  margin: 0;
+}
+
+.forge-insights-body > .forge-insight {
+  padding: 0 10px;
 }
 
 /* A viewer or a grid fills its panel under the title, whatever size it was given (the platform gives a box in a div
@@ -679,7 +692,7 @@ div.ui-box > div.ui-div.forge-results-panel {
   overflow: hidden !important;
 }
 
-.forge-results-row .forge-insights > ul,
+.forge-results-row .forge-insights > .forge-insights-body,
 .forge-results-row .forge-results-metrics > .forge-results-body {
   flex: 1 1 0;
   min-height: 0;

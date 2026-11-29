@@ -47,7 +47,7 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
            │                    └─> ui/model-actions.ts, ui/model-handler.ts, ui/model-comparison.ts,
            │                        ui/apply-model-dialog.ts, ui/data-grid.ts
            ├─> ui/train-view.ts ──> training/ ──> preparation/, engines/, metrics/, apply/ (evaluation.ts)
-           │                    ├─> ui/results-pane.ts ──> training/insights.ts, metrics/ (verdictMetricOf),
+           │                    ├─> ui/results-pane.ts ──> training/insights.ts (qualityInsights, evaluatedLine),
            │                    │                      │   ui/metrics-table.ts, ui/results-layout.ts,
            │                    │                      │   the method's visualize (preparation/shared-frame.ts)
            │                    │                      └─> ui/results-viewers.ts ──> metrics/, preparation/shared-frame.ts,
@@ -92,7 +92,7 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
            │                                          training/
            ├─> catalog/model-edit.ts (runUpdateModel) ──> storage/ (findModelRow, modelsChanged), generated/db.ts
            ├─> training/evaluate-api.ts (runEvaluateModel) ──> training/ (evaluation.ts, insights.ts, metricsRecordOf,
-           │                                                  search.ts: searchRecordOf), metrics/ (verdictMetricOf),
+           │                                                  stored-quality.ts: storedQualityOf), metrics/,
            │                                                  apply/ (loadedModelOf, apiMapping), engines/,
            │                                                  storage/ (findModelRow, dataset-ref)
            ├─> ui/model-handler.ts ──> ui/rich-tooltip.ts (the tooltip), generated/db.ts (features read once),
@@ -253,10 +253,12 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   (`MetricsSummary.threshold`: the result's `binaryClassificationThreshold` in the view, `storedSummary`'s for a
   model whose options record `class-probabilities`; with `thresholdMetric`, the view's result's
   `options.thresholdMetric`, the optimized variant, see "The threshold in the view") and `Evaluation: <table> (<rows> rows[, <n> skipped
-  (missing values)])` (with an evaluation). The `metricFindings` of the metrics mark their cells: `onCellPrepare` paints a marked value
-  (the finding's `splits`: Train for an underfitting metric, Validation for a mismatch) in `DG.Color.failure`, and its
-  tooltip is the finding's text (`R2 is barely better than predicting the mean on the training rows.`), without
-  the value or the column's phrase (the header keeps that).
+  (missing values)])` (with an evaluation). The `qualityFindings` of `MetricsSummary.quality` (the view's
+  `runQualityOf(result.metrics, result.search)`, `storedSummary`'s `storedQualityOf(model)`) mark one cell for an orange
+  or red state: the primary metric's value on the evaluated split (Validation, or Test after a search when its rows are
+  enough; Train for Weak by the training fit); `onCellPrepare` paints it `DG.Color.failure` for a red state and `DG.Color.orange` for an orange one, and its
+  tooltip is the state's `qualityText` (`No better than always answering 'Caucasian'.`), without the value or the
+  column's phrase (the header keeps that). A green state marks nothing.
 - `CollapsibleGroup` (`ui/collapsible-group.ts`, classes `forge-group*` in `css/forge.css`) is the folding block of
   the Train view groups and of the Apply dialog's **Columns** and **More options**: a header with a chevron, the
   caption and an optional summary (red with `forge-group-invalid`), in Diff Studio's style; the chevron sits in a
@@ -641,8 +643,8 @@ and the column of cards (`root`, `forge-cards`). The cards take the form's width
 **Train** row is held at the pane's bottom edge only while its place is below it, then scrolls away above the group.
 The look follows the user's mockup (2026-11-23) in tokens: a pinned card `color-mix` of `--grey-1` and `--white`, the
 current one `--blue-1` at 8% over `--white` with a `--blue-1` 25% border, **Best** `--green-1` on `--green-3`, the
-status `--green-3` (ok) / `--orange-3` (warn) / `#CE2C31` (bad: the user's colour, not a token, the variable
-`--forge-underfitting` on `.forge-cards` in `css/forge.css`). A card is a plain `div` (`ui.element`).
+status `--green-3` (ok) / `--orange-3` (warn) / `#CE2C31` (bad: the user's colour, not a token, written on
+`.forge-card-bad` in `css/forge.css`). A card is a plain `div` (`ui.element`).
 `addRun` of a completed run calls `setCurrent(run)`: the current card (`forge-card-current`) is built from the same
 `SessionRun` as the Runs row, and the previous current card is removed; a failed or cancelled run leaves it. A card
 is a header (`forge-card-header`): a column (`forge-card-body`) of the title row (`forge-card-title-row`: the method in
@@ -665,33 +667,38 @@ a name or a value shows the setting's description; the kind has no tooltip — a
 a flex row `space-between` / `align-items: center` with no left indent; every card text is 14 px but the **Best** badge, 11 px): at the left
 edge, flush with the title, `forge-card-score` with the metric's label (`forge-card-metric`, `METRIC_LABELS[metric]`, set by `fill` on every Compare by change) and its validation value (`forge-card-value`,
 `fixed`: 3 decimals, `-` without one), both semibold; at the right edge the status
-(`forge-card-status`, hidden without a verdict; `verdictOfRun(run, metric)`, the `verdictOf` of the metric, see
-"Metrics": `forge-card-bad` with a plain-text `!` span (`forge-card-mark`, the status's colour, size and weight; the
-FA exclamation glyph looked like an outlined emoji) and `Underfitting`, `forge-card-warn` with the `!` and
-`Overfitting`, or `forge-card-ok` with `ui.iconFA('check')` and `No overfitting`).
+(`forge-card-status`, built once with the card by `statusOf(run)`, hidden without a quality; `qualityOfRun(run)`,
+`runQualityOf` of the run's record and search, see "Metrics > Quality": one state whatever **Compare by** shows; the
+colour class of
+`COLOR_CLASSES`, `forge-card-ok` for a green state, `forge-card-warn` (orange) or `forge-card-bad` (red), and
+`stateMark(quality)`: `ui.iconFA('check')` for a green state, else a plain-text `!` span (`forge-card-mark`, the
+status's colour, size and weight; the FA exclamation glyph looked like an outlined emoji), then the word
+`QUALITY_LABELS[state]`: `Reliable`, `Decent`, `Overtrained`, `Unreliable`, `Weak`, `Ineffective`, `Suspicious` or
+`Uncertain`; `data-forge-quality` holds the state id).
 The value's tooltip is `metricsTooltip(run, metric)` (a **Metric** / **Train** / **Validation** table of
 `metricIdsOf` over `valueColumns` without its `Test` column, the metric's row `forge-card-tip-selected`), bound on the
 value; the label's is `METRIC_DESCRIPTIONS[metric]`, the Performance grid's Metric tooltip; the status's
-`statusTooltip(run, metric)` (underfitting: `<label of the judged metric>:`, a table of **Train** and **Guessing**
-(**Predicting the mean** for R2) from the verdict's `underfitting`, then `Barely better than guessing, even on the
-training rows.` or `Barely better than predicting the mean, even on the training rows.`; otherwise `<Metric label>:`,
-a table with no colouring of Train, Validation and, from the verdict's `overfitting` (one source for the numbers and
-the decision), **Gap** for a score (the difference of the shown values, 3 decimals) or **Ratio** for an error
-(`ratio`, 2 decimals, `-` for a train value of 0), then `Should perform about as well on new data.` or `May perform
-worse on new data.`; null without a verdict); all bound with
-`ui.tooltip.bind`, hover only. The tooltips' plain `ui.table`s (`forge-card-tip-table`, `align-self: flex-start` and
-`width: auto`, not stretched; the values right-aligned, but left-aligned in the status tooltip's,
-`forge-card-status-tip-table`) and the settings table are the exceptions to "tables of data are grids" (the user's
-decisions of 2026-11-05 and 2026-11-23).
+`statusTooltip(run)` (`forge-tooltip forge-quality-tip`): the state line (`forge-quality-tip-state`: `stateMark` in
+the state's colour class, weight 500), the state's `qualityText`, the table of the `qualityRows` without a `note`
+under a header row of the primary metric's label (no colon, flush left with the text above; **Validation**, **Test** after a search with a hold out,
+**Train**, **Naive guess**, indented 8 px under the header; the judged split's row `forge-card-tip-selected`, the
+header being `table.rows[0]`), then one plain line per note of the other rows, in their order:
+`Less <a> for the search.` after a search judged on Validation, `Keeps <k>% of its gain over a naive guess on new rows.` for
+a gap of 0.1 or more, `May be off by up to <margin>.` for too few rows, `'<feature>' alone gives it away.` for a target
+proxy (the card's value stays the Validation one), then, for a record whose counts were recovered or whose split has
+no stored dummy (`isEstimated`), the grey `ESTIMATED_COUNTS` (`Row counts estimated from the saved model.`,
+`forge-tooltip-minor`); null without a quality; all bound with `ui.tooltip.bind`, hover only. The tooltips' plain
+`ui.table`s (`forge-card-tip-table`, `align-self: flex-start` and `width: auto`, not stretched; the values
+right-aligned) and the settings table are the exceptions to "tables of data are grids" (the user's decisions of
+2026-11-05 and 2026-11-23).
 Every mutator (`setCurrent`, `pin`, `unpin`, `update`, `clear`) ends with `render()`: the cards of the form's key are
 shown, the others hidden; **Compare by** lists the `METRIC_IDS` a shown card has by their `METRIC_LABELS` (no
 direction mark; `directionOf` still orders the cards and **Best**; each `option`'s `title` its
 `METRIC_DESCRIPTIONS` through `TuneSettings.describeMetricOptions`, a pick read back with `metricOfLabel`); unless the user picked a metric that is still
 listed (`isMetricChosen`), the metric is `defaultMetricOf` (`metrics/metrics.ts`) the current card when it is shown,
-else the first shown card (its `search.metric`, else Balanced accuracy, else R2, else the first listed); `metricId` is
-undefined while no card is shown (a pick survives that). `render()` ends by giving a changed `metricId` (a pick, a
-default after `setCurrent`, a key change, `clear`) to the constructor's second callback `onMetricChanged`, which the
-Train view wires to `resultsPane.setVerdictMetric`: the card and Insights & Tips give one verdict. `showCompareBy` sets the items and the value with `notify` off (`TuneSettings.silently`), so
+else the first shown card (its `search.metric`, else Balanced accuracy, else R2, else the first listed; a pick
+survives a moment without a shown card). **Compare by** never changes a state: the card and Insights
+& Tips read the same `qualityOf`. `showCompareBy` sets the items and the value with `notify` off (`TuneSettings.silently`), so
 a programmatic set is never the user's pick, and sets the value only when it differs (a set while the input fires its
 own change throws on the platform). Each shown card is filled for the metric (skipped when it already shows it), the
 pinned cards are ranked by one key, `directionOf(metric)` times the validation value as shown
@@ -1270,8 +1277,8 @@ leaves Auto), `lastTuned` and `startTraining` with `engine:
 winner` in both the selection and the request (what `trainModel` trains and `trainingRunOf` records). `startTraining`
 resolves to the run `addRun` put first when the training completed (undefined when it was superseded, cancelled or
 failed, or the table changed); after it, unless the search was cancelled, the balloon `Best model: <Method> (<Metric>
-0.000).`, or `Best model: <Method> (<Metric> 0.000), underfitting.` when that run's `verdictOf(run.metrics,
-plan.metric)` is `underfitting` (the plain text without a run), and `modelCards.pin(run)`: the winner is pinned
+0.000): <State>.` with the word of that run's `ModelCards.qualityOfRun(run)` (with the search allowance; `Best model: XGBoost (Balanced accuracy
+0.252): Ineffective.`; the plain text ending `0.000).` without a run or a quality), and `modelCards.pin(run)`: the winner is pinned
 (its `isSameInputs` guard keeps a continued search's same winner from a second pin; a Tune winner is not pinned). The
 form then shows Find's `skip` / `impute` under **Missing values**, also for a winner that handles gaps (only the
 search's hold out has no input). The pinned winner's card is a second card of the run next to the current one, as a
@@ -1431,7 +1438,8 @@ keeps the prediction's type and name and is compacted (no stray empty category).
 "Negative Predicted Value"), values are shown with 3 decimals.
 
 - Regression: `mse` = mean of squared errors, `rmse` = its root, `mae` = mean of absolute errors (new),
-  `r2` ("R2") = 1 - SSres / SStot; for a constant target 1 if the predictions are exact, else 0.
+  `r2` ("R2") = 1 - SSres / SStot; for a constant target (every paired value equal) 1 if the predictions
+  equal it in single precision, else 0.
 - Classification: labels compare as text (a boolean `true` equals the label `'true'`). `accuracy` = correct / n.
   When at most two labels occur, the shares are computed for the positive class, the target's first category:
   `sensitivity` = TP / (TP + FN), `specificity` = TN / (TN + FP), `precision` = TP / (TP + FP),
@@ -1495,87 +1503,125 @@ Parity rule: the TS ids other than `auc` stay the source of their values (balanc
 `Metrics` tests compare them with the report's at 1e-9. Without EDA's function (version skew), or when it fails, Forge
 measures the TS ids only (no average precision), with no per-class values and no curve panels.
 
-**Findings.** `metricFindings(metrics: SplitMetrics)` (`{train, validation, baseline?}`) lists the values worth a
-word, per metric in `METRIC_IDS` order (a `MetricFinding`: `id`, `kind`, the `splits` it marks, `text`, `detail`, 3
-decimals, `-` for a missing value; an `underfitting` one also carries its `Underfitting`):
-
-- `underfitting`: a metric with a base of its own (below; not one judged by another) whose train value
-  `underfittingOf` flags, marking the train value: `<label> is barely better than guessing on the training rows.`
-  (`R2 is barely better than predicting the mean on the training rows.`), detail `Train 0.300, guessing 0.250.`
-  (`Train 0.050, predicting the mean 0.000.`); none without a `baseline` (models and runs saved before schema 0.1.25).
-  It replaced the built-in tool's thresholds (`R2` below 0.3, `AUC-ROC` below 0.5, accuracy below 0.2).
-- `mismatch`: a validation value worse than the train one by `overfittingOf(id, train, validation)` (on the shown, rounded values),
-  marking the validation value: `The validation <label> is far from the training one.`, detail `Train 0.912,
-  validation 0.405.` (the verdict word is the card's and the Insights' only, see "One verdict" below).
-
-**Underfitting.** `baselineMetrics(task, target, positiveClass?)` is a trivial model's values on the training rows
-(`trainModel` stores them as `metrics.baseline` from the prepared target the train values are measured on; a re-cut
-keeps them). K is the number of classes with rows, p_k their shares over the non-empty target rows (`classCounts`), p
-the largest, π the share of `positiveClass` when K = 2:
-
-| Task | Metric | Base | Perfect |
-|---|---|---|---|
-| classification | `balancedAccuracy` | 1/K | 1 |
-| | `accuracy` | p | 1 |
-| | `mcc` | 0 | 1 |
-| | `auc` | 0.5 | 1 |
-| | `averagePrecision`, `f1` | π with two classes and a positive class, else 1/K | 1 |
-| | `logLoss` | −Σ p_k ln p_k | 0 |
-| | `brier` | π(1 − π) with two classes and a positive class, else Σ p_k(1 − p_k) (Forge's two Brier forms) | 0 |
-| | `sensitivity`, `specificity`, `precision`, `npv` | none: judged by `balancedAccuracy` | |
-| regression | `r2` | 0 | 1 |
-| | `mse`, `rmse`, `mae` | none: judged by `r2` | |
-
-`underfittingOf(id, train, baseline)` judges the metric `JUDGED_BY[id] ?? id` on its train value `t` and base `b`,
-both rounded to 3 decimals: the skill `(t − b) / (1 − b)` for a score, `1 − t / b` for an error, rounded too; under
-`MIN_SKILL` (0.1) is underfitting, so a shown skill of exactly 0.100 is not flagged. Undefined without either value or
-when the base is already perfect. `trivialModelOf(id)` names the trivial model in the texts: `guessing`, or
-`predicting the mean` for the metrics judged by R2.
-
-**One verdict.** `verdictOf(metrics, metric)` is the one judgement the model card and Insights & Tips both show:
-`underfitting` when `underfittingOf(metric, ...)` flags it, else `overfitting` / `noOverfitting` by
-`overfittingOf(metric, train, validation)` of the metric itself (overfitting never delegates), undefined when neither
-can be judged; the `Verdict` carries both parts it computed. The caller resolves the metric: the card's **Compare
-by**, or, without a card, `verdictMetricOf(metrics, searchMetric?)` of `metrics/metrics.ts`, which is
-`defaultMetricOf(ids, searchMetric?)` (the search's metric, else Balanced accuracy, else R2, else the first of `ids`)
-over the metrics with a validation or test value, the ids a card lists (`metricIdsOf`), so the fallback and a lone
-card pick the same metric.
-
-`overfittingOf` gives `{kind, gap, ratio, isOverfitting}`: an error (`MINIMIZED_METRICS`, which also gives
-`directionOf` -1) is judged by its `ratio` (no `gap`), any other metric by its `gap` (no `ratio`), positive when
-validation is worse:
-
-| Metrics | Kind | Value | Overfitting when |
-|---|---|---|---|
-| `balancedAccuracy`, `accuracy`, `f1`, `sensitivity`, `specificity`, `precision`, `npv`, `auc`, `averagePrecision` | `gap` | train − validation | gap > 0.05 |
-| `mcc`, `r2` | `gap` | train − validation | gap > 0.1 |
-| `mse`, `rmse`, `mae`, `logLoss`, `brier` | `ratio` | validation / train | ratio > 1.5 (train 0: validation > 0) |
-
-Both values are rounded to 3 decimals first (the exported `roundTo3`, as every value is shown; `bestMarks`, the cards'
-sort and `tinyValueText` use it too) and the gap is the rounded difference, so a shown gap of exactly the limit is not
-flagged and the tooltips' Gap is the difference of the shown values; an error's `ratio` is validation / train of the
-rounded values to the 2 decimals the card tooltip shows (undefined for a train value of 0), and the rule compares
-that shown ratio, so a shown 1.50 is not flagged. The rule is directional: a
-validation value better than the train one is never flagged. The Performance grid's red
-value, the metric insights, `getModel`'s `findings` and the model cards' status all use it.
-
-`areValuesSimilar(a, b)` is the built-in tool's closeness: within 0.1 when the mean magnitude of the two is below 1,
-otherwise a relative difference (to that mean) of at most 0.9, so only values several times apart differ. It is used
-by the statistics insight only; the findings' two-way use of it was replaced by the user's directional rule
-(2026-11-23).
-
 **Statistics** (`metrics/statistics.ts`). `statisticsOf(actual, predicted)` gives a `StatisticRow` per id of
 `STATISTIC_IDS` (`min, max, med, avg, stdev, variance, skew, kurt, q1, q2, q3`, the built-in tool's order; `q2` is the
 median again) from `DG.Stats` of each column; the ids are shown as they are, `STATISTIC_DESCRIPTIONS` holds the
 platform's texts of the statistics. `residualsOf(target, prediction)` is a float column `residuals`, prediction minus target per
 row, empty where either is.
 
+### Quality
+
+Every trained or saved model gets one of eight states, decided in one place and only shown elsewhere (the model card,
+Insights & Tips, the Performance grid's marked value, the Find balloon, the API's `quality`, the **Quality** column).
+The method and its sources: [MODEL-QUALITY.md](MODEL-QUALITY.md). Code: `metrics/quality.ts` (the types, the
+constants, `qualityOf`, the texts and the evidence), `metrics/dummy.ts`, `metrics/proxy.ts`,
+`training/stored-quality.ts`; no DOM.
+
+**The record's facts** (`trainModel`, since schema 0.1.26; `recutResult` keeps them through its spread):
+
+- `dummy` (`SplitValues`: `train`, `validation`, `test?`): `metricsOf` of a model that ignores the features, fitted
+  with the model's protocol: one `dummyFit(task, target)` on every training row predicts Train and, after a search,
+  the search rows for Test (`dummyOf(task, target, rows)` is one such prediction); `dummyOutOfFold(task, target, fold, isKFold)` for Validation, one dummy per fold on the same
+  `fold` array the model used (k-fold: the other folds' rows, from the totals less the fold's, O(n K); a hold out: the
+  rows of fold -1). A classifier's dummy answers its fit rows' most frequent class (a tie to the earlier class of
+  `classesOf`) with their class shares as probabilities (scikit-learn's `prior`), a regressor's their mean (`mean`).
+- `rows` and `classRows` (`measuredRows(task, actual, predicted)`: the paired rows, per actual class as text) per split;
+  `majorityClass` (the train dummy's label); `proxy` (`targetProxyOf(features, target, positiveClass, semTypes)`: the
+  feature with the highest single-feature skill when it reaches `PROXY_SKILL`: Pearson r² for a numerical feature and
+  target, `|2 AUC - 1|` for a numerical feature and two classes, the in-sample skill of each category's majority class
+  or eta² for a text or yes/no feature with fewer categories than a tenth of the rows; three or more classes skip a
+  numerical feature, a method's semantic types are skipped; about 10-60 ms on demog and winequality).
+- `r2Se` (`SplitErrors`: `validation`, `test?`; a regressor, since 0.1.27): `r2StandardError(actual, predicted)` of the
+  validation and test rows, the standard error of R2 by the delta method on the per-row squared error and squared
+  deviation (sample variances; undefined under 3 rows or without variance; the key only with a validation value).
+- `baseline` (0.1.25 only) is still read, never written.
+
+**The state.** `qualityOf(facts, context?)` reads a `MetricsRecord` (or any `QualityFacts`); `QualityContext` holds
+what an old record lacks and what the record does not carry: `rows` (`validation?`, `test?`: the evaluated rows),
+`classes` (the target's) and `searchTrials` (the completed trials of the search that chose the model). Every value is
+rounded with `roundTo3` before it is compared, so a shown value at a threshold is judged as shown:
+
+- the primary metric (`PrimaryMetric`): `balancedAccuracy` when the train values have it, else `r2`, else no state;
+- the naive value: for Balanced accuracy `1/K` on every split, whatever dummy is stored (a measured dummy on
+  unstratified folds is below 1/K; K: the classes of `classRows.train`, else `classes`, else the target's categories;
+  no state for fewer than two classes); for R2 `dTrain` from `dummy.train`, else `baseline`, else 0, and `d` per split
+  from `dummy.<split>`, else 0;
+- per split (validation, test) the value, the rows (`rows.<split>`, else the context's), the class rows
+  (`classRows.<split>`, else scaled or equal, see "Old records") and
+  the half-width of the skill's 95% interval: `1.96 / (2 (K - 1)) * sqrt(sum 1 / m_k)` over the training classes'
+  evaluated rows `m_k` (the worst case, recall 0.5; Infinity for a class without one), for a regression `max(1.96 * se /
+  (1 - d), 1.96 * sqrt(16 / 27) / sqrt(n))` with `se` the stored `r2Se` of the split (the formula, the normal-residuals
+  maximum, alone without it); unknown rows give none;
+- the evaluated split: `test` when it has the metric and its half-width is within `HALF_WIDTH_LIMIT`, else
+  `validation` (`isTestTooSmall` when Test values were rejected for a known half-width over the limit; with the test
+  rows unknown it is not set);
+- `raw = (v - d) / (1 - d)`; on Validation after a search of two or more completed trials the allowance `halfWidth /
+  1.96` (one standard error) is taken off: `skill = raw - allowance`; the training skill likewise without one;
+  `gap = 1 - skill / trainSkill` (when the training skill is above 0 and the skill below it; never negative), shown
+  (`isGapShown`) when `trainSkill - skill` exceeds the half-width.
+
+The half-width limit 0.2 is one band of the scale (the bands are 0.2 apart; the interval, twice it, spans two). `LOW`
+0.4 is about AUC-ROC 0.77 and `HIGH` 0.6 about 0.88 under the binormal model; R2 0.3 and 0.6 correspond to a two-class
+skill of about 0.37 and 0.56 for a latent normal score. The first rule that fires:
+
+| Rule (`QualityRule`) | State | Colour | Fires when |
+|---|---|---|---|
+| `notChecked` | `uncertain` | warn | no evaluated value |
+| `constantTarget` | `uncertain` | warn | R2 with a perfect dummy (`d >= 1` or `dTrain >= 1`; `regressionMetrics` gives a target of one value R2 1 when every prediction equals it in single precision, so a float64 target whose summed mean misses the value by a rounding still fires) |
+| `rowsUnknown` | `uncertain` | warn | the evaluated rows are unknown (no half-width) |
+| `fewRows` | `uncertain` | warn | half-width > `HALF_WIDTH_LIMIT` (0.2) |
+| `proxy` | `suspicious` | warn | `proxy.skill >= PROXY_SKILL` (0.99) |
+| `tooGood` | `suspicious` | warn | `raw` (without the allowance) >= `TOO_GOOD` (0.999) |
+| `noGain` | `ineffective` | bad | skill < max(`MIN_GAIN` 0.1, half-width) |
+| `lowTrain` | `weak` | bad | skill < `LOW` (0.4; R2 0.3) and training skill < `LOW` |
+| `largeGap` | `unreliable` | bad | skill < `LOW`, gap >= `GAP_HIGH` (0.4), shown |
+| `lowLevel` | `weak` | bad | skill < `LOW`, the rest |
+| `moderateGap` | `overtrained` | warn | skill < `HIGH` (0.6), gap >= `GAP_MID` (0.2), shown |
+| `level` | `decent` | good | skill < `HIGH`, the rest |
+| `high` | `reliable` | good | the rest |
+
+So the level decides the colour band; the gap only chooses inside a band. `QUALITY_LABELS` gives the words,
+`QUALITY_COLORS` the colours. The `Quality` also carries the numbers the texts show (`evaluated`, `validation`, `test`,
+`train`, `dummy`, `dummyTrain`, `skill` (less the allowance when `allowance` is set), `trainSkill`, `gap`,
+`isGapShown`, `allowance` (when above 0 and the state is not `uncertain`: a `rowsUnknown` or `fewRows` skill is the raw
+one), `halfWidth`,
+`rows`, `classRows`, `testRows`, `isTestTooSmall`, `majorityClass`, `proxy`, `accuracy` and `rmse` with the dummy's,
+`auc` with a positive class) and `isEstimated` (no stored dummy or row count for the evaluated split).
+
+**Old records.** `storedQualityOf(row)` (a model or run row) gives `qualityOf(metricsRecordOf(row.metrics), context)`
+with the missing facts recovered from the row: `rows.validation` the held-out count of `row_count` and `trainFraction`
+(a hold out) or `row_count` (k-fold), `rows.test` the search's `holdOut.rows`, `searchTrials` the search's
+`completed`, and the target's categories; the class rows are `classes[].rows` scaled to the evaluated rows, else an
+equal split; a record without `r2Se` gets the formula alone; it reads the columns `STORED_QUALITY_COLUMNS`
+(`StoredQualityRow`), which the catalog's, `listModels`' and `evaluateModel`'s column lists include. Nothing is
+migrated. The in-session callers use `runQualityOf(metrics, search)` (the record with the search's completed trials):
+`ModelCards.qualityOfRun`, the Train view's results and Find balloon, `Forge:trainModel`.
+
+**Texts and evidence.** `qualityText(q)` is the state's short text (the card's tooltip, the API's `text`; Reliable has
+two by `isFitCloser`, a gap of `FIT_GAP` 0.1 or more; Weak and Suspicious one per rule); `metricMargin(q)` the
+half-width on the metric's own scale, `halfWidth * (1 - dummy)`, and `allowanceMargin(q)` the allowance likewise;
+`qualityRows(q)` the `QualityRow`s (`caption`, `value`, `isJudged`, `note`) the card's tooltip shows: `Validation`,
+`Test` (when the record has it), `Train`, `Naive guess`, the judged split's row marked, then `Search allowance − <a>`,
+`Gain kept on new data <k>%` (a gap of `FIT_GAP` or more, whatever the state), `Uncertainty ± <margin>` (`fewRows`) or
+`Gives it away <feature>` (`proxy`); each of these four carries the `note` the card's tooltip shows under the table
+instead of the row: `Less <a> for the search.`, `Keeps <k>% of its gain over a naive guess on new rows.`, `May be off by up to
+<margin>.`, `'<feature>' alone gives it away.`; `ESTIMATED_COUNTS` is the note `Row counts estimated from the saved
+model.`; `qualityRowTexts(q)` the rows as `<caption> <value>` text, the judged caption as `<caption> (judged)` when
+both Validation and Test are listed (the finding's detail).
+`qualityFindings(q)` is the one `MetricFinding` (`id`, `kind`: the state, `color`, `splits`, `text`, `detail`) of an
+orange or red state: the primary metric's evaluated value (Train for `lowTrain`); none for a green state.
+
+`areValuesSimilar(a, b)` is the built-in tool's closeness: within 0.1 when the mean magnitude of the two is below 1,
+otherwise a relative difference (to that mean) of at most 0.9, so only values several times apart differ. It is used
+by the statistics insight only; the quality works on the skill scale.
+
 ## Insights
 
 `training/insights.ts`, the built-in tool's tips; an `Insight` is `{text, detail?, items?, panel?}`: the detail holds
 the numbers (one line per `\n`), `items` a list of them, `panel` (`InsightPanel`: `classBalance`, `statistics`,
-`correlation`, `residuals`, `confusions`, `metrics`) the results panel that shows what it says. No DOM: the UI shows
-them.
+`correlation`, `residuals`, `confusions`) the results panel that shows what it says; an insight with none of the three
+has no tooltip. `InsightText` is an insight without its panel (`insightText`), as the API returns it. No DOM: the UI
+shows them.
 
 `dataInsights(columns, target)` runs on the columns a method gets and the selection's target (`SelectionCheck.insights`;
 with Predict probability that is the text target, not the 0/1 one, so its classes are checked too):
@@ -1602,31 +1648,49 @@ kept rows), `values` being its metrics:
   is not finite is skipped): `The predictions' statistics deviate significantly from the actual ones.`, `items`
   `variance: predicted 0.214, actual 0.762` per such statistic, panel `statistics`.
 
-(The built-in tool's accuracy check, `Only 15% of the rows are predicted correctly.`, is gone: the underfitting rule
-replaced it.) The metric findings are not part of `resultInsights`: `metricInsights(stored, metric)` of the stored
-metrics follows them (`evaluationInsights(result, stored, metric)` joins both for `Forge:evaluateModel`; the Results
-pane joins its kept `resultInsights` with them), by the verdict of the metric the caller resolved (`verdictOf`;
-undefined: no verdict), in this order, panel `metrics`:
+(The built-in tool's accuracy check, `Only 15% of the rows are predicted correctly.`, is gone: the quality replaced
+it.) The quality is not part of `resultInsights`: `qualityInsights(quality, targetName)` (`targetName` the model's
+target) gives the quality as a few short items, one thought each, no state word and no panel (so no `See ...`
+pointer), the numbers in each item's `detail`; an action item has no detail and so no tooltip:
 
-1. verdict `underfitting`: `The model is underfitting: it is barely better than guessing even on the training rows.`
-   (`... than predicting the mean even ...` when the judged metric is R2); `items` the judged metric first, then every
-   other metric with its own `underfitting` finding, `<label>: train 0.300, guessing 0.250` (`R2: train 0.050,
-   predicting the mean 0.000`);
-2. verdict `overfitting`: `The model may be overfitting by <label>: train 0.950, validation 0.800.`; `items` the other
-   metrics with a `mismatch` finding, `<label>: train 0.912, validation 0.405`;
-3. otherwise (no overfitting verdict) and any `mismatch` finding: `Some metrics are far apart on the training and
-   validation rows.` with every such metric as an item.
+1. the items of the rule (`ruleItems`), a classification and a regression variant each: the level on new rows (`Gets
+   92% of each class right on new rows.` / `Explains 72% of the variation on new rows.`, `only` for `largeGap` and
+   `lowLevel`, `none of the variation` for a regression share of 0 or less; detail `Balanced accuracy 0.927 on the
+   validation rows.`, then `The 100 test rows are too few to judge, so the validation rows are used.` when the test
+   rows were rejected, `Less 0.041 for the search: the best of many trials looks better on the rows it was chosen by.`
+   with a search allowance, and `A naive guess gets 0.333, a perfect model 1.000.` / `Always predicting the average
+   gets 0.000, a perfect model 1.000.`), then the rule's own items: for example `Fits its training rows more closely:
+   on new rows it keeps 89% of its gain over a naive guess.` (detail `Balanced accuracy: train 1.000, validation
+   0.927.` and `Skill over a naive guess (0 is a naive guess, 1 a perfect model): train 1.000, validation 0.891 (89%
+   kept).`: `trainSkill` and `skill`, the evaluated one less the search allowance, so the kept share is exactly their
+   ratio for both tasks), `Its typical error on new rows is 4.100.` (a Reliable regressor with RMSE), `No better than always
+   answering 'Caucasian'.` (`Not clearly better than ...` when the skill is at least `MIN_GAIN`; detail the value, the
+   naive model's, the accuracies) and `This model found no usable signal in these features.` (left out when the
+   ranking tip follows), `'PL2' alone almost gives Petal.Length away.` and `Check the data for leaks: ...`, `Checked
+   on only 30 rows, too few to judge.` (detail the five smallest classes `10 of 'setosa', ...`, equal ones by name,
+   `, ...` past five, the test rows too few as well, `Row counts estimated from the saved model.`
+   (`ESTIMATED_COUNTS`) for recovered counts), `Balanced accuracy 0.933 may be off by up to 0.179.` (`may be far off:
+   a class has no validation rows.` for an infinite half-width) and `Use more rows or k-fold cross-validation.`;
+   every rule's items and their details: `ruleItems` in `src/training/insights.ts` and the `Training`
+   test `qualityInsights: the items of every state and rule` (MODEL-QUALITY.md lists the states' texts and the card
+   tooltip);
+2. for Ineffective or Weak with an evaluated AUC-ROC whose skill `2 AUC - 1` is at least 0.4, the ranking tip `The
+   model ranks the classes well: turn on Predict probability and optimize the threshold.` (detail `AUC-ROC 0.750 on
+   the validation rows.`).
 
-So the card's status and Insights never disagree (a test checks it for every metric). The grid's cell tooltips keep
-each finding's own text per metric.
-
-`summaryInsight(stored, evaluation?)` is the one line the Results pane shows when there is no other: Balanced accuracy
-for a classifier, R2 for a regressor (`METRIC_LABELS`), read from `evaluation` (`on the evaluated rows`, Run
-Evaluation), else from the stored validation values when they have either metric (`on the validation rows`), else
-from the train ones (`on the training rows`): `Balanced accuracy 0.850 on the validation rows: on average 85% of each
-class is predicted correctly.`, `R2 0.800 on the training rows: the model explains 80% of the target's variation.`
-(a negative R2: `the model predicts worse than the target's mean.`); the metric's `METRIC_DESCRIPTIONS` entry is its
-detail, panel `metrics`. Without either metric (only an old model's stored record) it is `undefined`.
+`evaluatedLine(values, target)` is the evaluation's neutral item: `Gets 85% of each class right on the evaluated
+rows.` (detail `Balanced accuracy 0.850 on the evaluated rows.` and `A naive guess gets 0.333, a perfect model
+1.000.`, 1/K over the classes of `target` with rows) or `Explains 80% of the variation on the evaluated rows.` (detail
+`R2 0.800 on the evaluated rows.` and `Always predicting the average gets 0.000, a perfect model 1.000.`); no panel;
+undefined without either metric. `evaluationInsights(result, quality, targetName)` joins the stored quality's items
+(of the model's target, even when the evaluated column is named otherwise), the evaluated line and
+`resultInsights(result)`, in this order, for `Forge:evaluateModel`; the Results pane builds the same list.
+`qualityReportOf(quality, targetName)` is the API's `quality` object (`QualityReport`: `state`, `label`, `text`,
+`sentence` (the items' texts joined by a space), `insights` (the items as `InsightText`s, `detail` only when set; the
+ranking tip included), `metric`, `split`, `evaluated`, `validation`, `test`, `train`, `dummy`, `skill`, `gap`,
+`isGapShown`, `allowance` (on the skill scale), `halfWidth`, `isEstimated`; a missing or infinite number is null,
+`dummy` is always a number; null without a quality; `targetName` is the model's target, also in
+`Forge:evaluateModel`).
 
 ## Results
 
@@ -1637,14 +1701,17 @@ refilled and given back by `ui/results-viewers.ts` (`buildShown` with `perClassP
 `releaseShown`, `releaseLinkedFrame`; the panel titles `PANEL_TEXTS`, `resultsTitle`, `resultsPanel`). Its constructor takes the element shown next to the **Performance** title (the Train view's loader host;
 the evaluation passes none). Two panels are built once and never rebuilt: the **Performance** panel
 (`forge-results-panel forge-results-metrics`: its title with the status, then the metrics host `forge-results-body`
-with a hint text or the `MetricsTable` root) and **Insights & Tips** (`forge-insights`: one `li` per insight, its text
-only; its tooltip the detail lines, the `items` as a bulleted list and, last, `See <panel title>.` in grey
-(`forge-tooltip-minor`) when the insight's `panel` is mounted; repeated texts once; hidden only while empty in the
-hint state; with a result never (the `summaryInsight` line of `training/insights.ts` when there is no other, the
-metric's description as its detail; nothing when it is `undefined`)). Each viewer of `Shown.viewers` gets one
-`description` (`descriptionVisibilityMode: 'Always'`), refreshed with the list: `ResultsPane.descriptionOf(texts,
-line)`, the texts of the insights about its panel (every `InsightPanel` but `metrics`, whose grid marks its own
-findings) joined by a space and escaped as literal Markdown, then, as the next paragraph (`\n\n`), the panel's
+with a hint text or the `MetricsTable` root) and **Insights & Tips** (`forge-insights`: its title, then the body
+`forge-insights-body` with one `div.forge-insight` per insight, its text only: a lone one directly in the body,
+aligned with the title's text, two or more each in an `li` of one `ul` (`bulletList`); the tooltip, bound on the
+`.forge-insight` only when there is something to show, holds the detail lines, the `items` (one item as plain text,
+two or more as a bulleted list) and,
+last, `See <panel title>.` in grey (`forge-tooltip-minor`) when the insight's `panel` is mounted (the quality's items
+and the evaluated line have no panel, so no pointer); repeated texts once; hidden only while empty in the hint state;
+with a result never (the quality's items are always there when the result has a state)). Each viewer of
+`Shown.viewers` gets one `description` (`descriptionVisibilityMode: 'Always'`), refreshed with the list:
+`ResultsPane.descriptionOf(texts, line)`, the texts of the insights about its panel joined by a space and escaped as
+literal Markdown, then, as the next paragraph (`\n\n`), the panel's
 `sourceLineOf(source, rows)` (`results-viewers.ts`, no DOM), which says whose predictions it shows: `source` is the
 panel's `PanelSource` (`prediction` or `validation`, kept in `Shown.sources`; none for a panel without one), `rows`
 is `ResultsData.rows` (`PredictedRows`: `training` from the Train view, `evaluation` from the Evaluation view):
@@ -1665,7 +1732,7 @@ panel shows, the span's tooltip (the span takes the mouse, `d4-dialog-title` let
 host (the two panels while there is no result) and the rows host (`forge-results-rows`).
 
 - `setDataInsights(insights)`: the check's `SelectionCheck.insights`, set after every check (also when a problem or a
-  hint follows), shown first until the next call.
+  hint follows), shown after the quality's items until the next call.
 - `show(data: ResultsData)`: `engine`, `table`, `columns` (what the method saw), `target` (the selection's), `prediction`
   (labels or values; the Train view passes `trainPredictionOf(result)`), `score` (only the Run Evaluation of a model
   of the former regression step, `binary-classification`; the Train view passes none),
@@ -1674,11 +1741,13 @@ host (the two panels while there is no result) and the rows host (`forge-results
   `positiveClass`, `threshold` (Predict probability: the Train view's `binaryClassificationThreshold` of the result, the
   evaluation's of the model, circled as the current **Classification threshold**), `blob`, `summary`, `rows` (whose
   predictions `prediction` holds, `PredictedRows`: the source line under each panel). The grid is the `MetricsTable` in place at once (see "Components");
-  the result insights are `resultInsights` of `summary.evaluation?.values ?? summary.metrics.train`, computed once and
-  kept with the summary (`shownResult`, dropped by `showHint`), followed in `fillInsights` by `metricInsights` of
-  `summary.metrics` by the verdict metric (`setVerdictMetric`'s, else `verdictMetricOf(summary.metrics,
-  summary.search?.metric)`), the fallback line `summaryInsight(summary.metrics, summary.evaluation?.values)` (cleared by
-  `showHint`); **Insights & Tips** is always one of the mounted panels. A `multiclass` result gets the **Per-class** parallel coordinates plot, built with the other viewers (`buildShown`)
+  the result insights are `resultInsights` of `summary.evaluation?.values ?? summary.metrics.train`; both they and
+  the quality lines are computed once per show (`shownResult`, dropped by `showHint`). `fillInsights` shows, in this
+  order, `resultLines(summary, target)` (`qualityInsights(summary.quality, summary.targetName ?? target.name)`: `MetricsSummary.targetName`
+  is the model's target, set by `storedSummary`, so an evaluated column named otherwise does not rename it; with
+  `summary.evaluation`, then `evaluatedLine` of its values), the data insights and the result insights: the
+  Evaluation view shows the stored model's quality items, then the line; a model without stored metrics only the line
+  (the states: [MODEL-QUALITY.md](MODEL-QUALITY.md)). **Insights & Tips** is always one of the mounted panels. A `multiclass` result gets the **Per-class** parallel coordinates plot, built with the other viewers (`buildShown`)
   and refilled with them (see "Keeping the viewers").
   Then the method's `visualize` is awaited, and the rows are mounted in one step: the previous rows stay until the
   whole result is ready, and a show that a newer show or hint outdated (a `version` counter) detaches the views it got
@@ -1689,10 +1758,6 @@ host (the two panels while there is no result) and the rows host (`forge-results
   and the metrics host shows the text (`''` for nothing). The grid is detached, not disposed: the next result with the
   same metric rows shows it again. `clear()`: everything goes, the grid disposed. The view calls it on a Table change
   and in `detach()`.
-- `setVerdictMetric(metric)`: the model cards' **Compare by** (`onMetricChanged`; undefined without a shown card),
-  kept through hints and `clear()`; it only stores the metric and, while a result is shown, refills the list (the kept
-  result insights, the metric insights by the new metric) and the viewer descriptions at once, without touching the
-  rows (the Evaluation view never calls it).
 - `frames`: the shared frames of the shown result (tests); kept until `clear()`, a hint or a result of other data.
 
 `ui/results-layout.ts` (no DOM): `resultsLayout(kind, available, visualizeCount)` gives the rows, each a height, its
@@ -2122,8 +2187,10 @@ without the view (`runTrainModel` in `training/train-api.ts`; the view and the f
    saved, so the caller gets no `modelId` for it (the model is found by its name).
 
 It returns `TrainModelResult` (`modelId` or null, `runId`, `name`, `method`, `task`, `target`, `features`, `rowCount`,
-`skippedRows`, `seed`, `metrics` with, for a classifier, `classes`, and `test` after a search with a hold out, and
-`search` after a search) and adds nothing to the table. Errors are rethrown unchanged (`trainAndSave` records
+`skippedRows`, `seed`, `metrics` with the quality's facts (`dummy`, `rows`, `classRows`, `majorityClass`, `proxy`,
+`r2Se`), for a classifier `classes`, and `test` after a search with a hold out, `quality`
+(`qualityReportOf(qualityOf(metrics, {searchTrials}), target)` with `sentence` and `insights`, see "Insights"; null
+without a state), and `search` after a search) and adds nothing to the table. Errors are rethrown unchanged (`trainAndSave` records
 a failed or cancelled run first): `ForgeError` texts reach the caller as they are.
 
 ## `Forge:deleteModel`
@@ -2177,7 +2244,9 @@ needed); the body treats a missing `table` or an empty `target` as not given.
    of them, ignoring case; `table` keeps the models that fit it (`applicableTables`; nothing is uploaded).
 4. The authors' logins come from `loginsOf`, one `grok.dapi.getEntities` read (a deleted user gives an empty cell). The columns:
    Id, Name, Description, Method, Task, Target, Features (the feature names, comma-separated), Training rows, Data
-   storage (`none`, `reference`, `copy`), Tags (the normalized text, `tagsText`), Author, Created, then `<Metric> (validation)` for
+   storage (`none`, `reference`, `copy`), Tags (the normalized text, `tagsText`), Author, Created, Quality (the word of
+   `storedQualityOf`, `qualityColumn` of `catalog/compare-models.ts`; empty without a state; `LIST_COLUMNS` reads
+   `splitting`, `search` and `target` for it), then `<Metric> (validation)` for
    every metric a listed model has (`metricColumns` of `catalog/compare-models.ts`, which the Compare view uses for
    both splits).
 
@@ -2190,10 +2259,11 @@ author (`loginsOf`; a deleted or unknown user gives an empty `author`) together.
 `description`, `tags` (a list, `tagsOf`), `method`, `package` (the engine's namespace), `task`, `target`, `targetType`
 and `classes` (`targetSchemaOf`; null without them), `features` (in training order) and `featureTypes` (`{name: type}`)
 from one `featureSchemasOf`, `applicableTo` (the names of the open tables that fit, `applicableTables`), `hyperparameters`,
-`preparation` (`preparationOptionsOf` of `options`), `metrics` (`metricsRecordOf` with `classes`, `test` and
-`baseline`, null without them), `search` (`searchRecordOf`, null without one), `findings`
-(`{text, detail}` of `metricFindings`: the `underfitting` and `mismatch` findings, see "Metrics"; none without
-metrics), `seed`, `splitting`, `storage` (`mode`, with a reference
+`preparation` (`preparationOptionsOf` of `options`), `metrics` (`metricsRecordOf` with `classes`, `test`, the
+quality's facts and an old record's `baseline`, null without them), `search` (`searchRecordOf`, null without one),
+`quality` (`qualityReportOf(storedQualityOf(row), target)` with `sentence` and `insights`, null without a state),
+`findings` (`{text, detail}` of
+`qualityFindings`: the one evidence of an orange or red state, see "Metrics > Quality"; none otherwise), `seed`, `splitting`, `storage` (`mode`, with a reference
 its `source`, `datasetRefCaption`, with a copy its `tableId`), `dataset` (`name`, `rows`, `summary`: the stored
 fingerprint), `hasModelFile` (`ownBlob`), `keepsTrainingRows`, `author` (login), `created` and `updated` (ISO texts),
 `lastRun` (`{when, status}` of the newest application, null when never applied) and `applications` (the count). The
@@ -2217,7 +2287,7 @@ version}` after the write. `Forge:deleteModel` fires it too: the panel showing t
 `training/evaluate-api.ts`) is Run Evaluation without the view:
 
 1. `findModelRow` reads the `EVALUATE_COLUMNS` (`APPLY_COLUMNS` plus `metrics`, `search`, `dataset_ref`,
-   `dataset_table_id`),
+   `dataset_table_id`, `target`, `splitting`, `row_count`),
    `loadedModelOf` loads it (its refusals as for `applyModel`) with the discovered methods, or with a test's stubs
    passed as `runEvaluateModel(input, discovered)`.
 2. The table: the given one, else `storedTrainingTable` (the reference, else the copy; not added to the workspace),
@@ -2233,12 +2303,11 @@ version}` after the write. `Forge:deleteModel` fires it too: the panel showing t
 It returns `EvaluateModelResult`: `id`, `name`, `table` (the evaluated table's name), `target`, `rowCount`,
 `skippedRows`, `positiveClass` (when there is one), `metrics` (`train` and `validation` from the stored record, `{}`
 each without one, and `evaluation`), `classes` (the evaluation's per-class values, a classifier with EDA's report)
-and `insights`: `evaluationInsights` of the evaluation and the whole
-stored record (its `baseline` too) by the verdict metric `verdictMetricOf` gives with the stored search's metric
-(`searchRecordOf(row.search)?.metric`), as the Evaluation view's Insights & Tips without its `summaryInsight`
-fallback line, as
-`{text, detail?, items?}` (no `panel`; empty when there is nothing to say). No column is
-added and no application is recorded.
+`insights`: `evaluationInsights` of the evaluation, the stored model's `storedQualityOf(row)` and the model's target
+`row.target_name` (the quality's items and the ranking tip, the evaluated line `Gets 100% of each class right on the
+evaluated rows.`, then the result insights), as the Evaluation view's Insights & Tips, as `{text, detail?, items?}`
+(no `panel`), and `quality` (`qualityReportOf` of the stored model's state with `sentence` and `insights`, null
+without one). No column is added and no application is recorded.
 
 ## `Forge:shareModel`
 
@@ -2345,11 +2414,13 @@ check failed, else `X cannot learn from this selection; Y is chosen for now.`.
   `MAX_ACTIVITY_ROWS` (100), the full `count` (the list's length below the cap, a count query at it), and `lastRun`,
   the newest application of any status (`when`, `status`), undefined for a model never applied.
 - `compareModels(rows)` (`compare-models.ts`): the table "Compare models", one row per model in the given order, with
-  the columns Name, Description, Method, Task, Target, Training rows, Created, then `<metric> (train)` and `<metric>
+  the columns Name, Description, Method, Task, Target, Training rows, Created, Quality (`qualityColumn`: the word of
+  each row's `storedQualityOf`, empty without a state), then `<metric> (train)` and `<metric>
   (validation)` (labels of `METRIC_LABELS`) for every metric of `METRIC_IDS` at least one of the models has; a metric
   a model lacks is empty (stored metrics are read with `metricsRecordOf` of `training/train-model.ts`); `metricColumns(rows,
   splits)` builds those columns, shared with `Forge:listModels` (validation only).
-  `COMPARE_COLUMNS` are the `model` columns it reads. Fewer than two models: "Select at least two models to compare."
+  `COMPARE_COLUMNS` are the `model` columns it reads (with `splitting`, `search` and `target` for the quality). Fewer
+  than two models: "Select at least two models to compare."
 - `readModelFile(row)` (`model-file.ts`): the bytes of a model's blob in Forge's own storage (`ownBlob`), named
   `<model name>.bin` with `\ / : * ? " < > |` replaced by `_`; for any other blob: "The model 'X' has no model file in
   Forge's storage, so there is nothing to download."
@@ -2420,7 +2491,7 @@ count from `feature_count`, and the card and the tooltip read `features` and `op
 | Pane | Content |
 |---|---|
 | **Details** (open) | The description, then **Author**, **Created**, **Updated**, **Table** (`<table> (<rows> rows)`), **Data storage** (`None` / `Reference` / `Copy`), **Data source** (a reference: its `path`, else its query `name`, else `a script`), **Data copy** (a copy: `ui.render` of the uploaded `TableInfo`, `missing` when `grok.dapi.tables.find` gives none), **Last run** (the newest application's time, with ` (failed)` / ` (cancelled)` when it did not complete; `Never` when none), **Applications** (the count), **Features**, **Target**, **Method**, **Task**, **Applicable to** (the open tables it fits; left out when none), then **Tags**: every change is written with `writeModelInfo` (`ui/save-model-dialog.ts`, shared with Edit model; tags only), one write at a time, each against the version the previous one returned, so quick changes are no conflict; a model changed elsewhere meanwhile asks with the platform's conflict dialog to reload (Details is rebuilt from a fresh read) or overwrite |
-| **Performance** | `MetricsTable` of the stored metrics (`storedSummary`; the Train view's grid: Metric / Train / Validation, the findings marked in red, and its bullet list of rows, validation, seed with the copy icon, positive class); "No metrics were recorded for this model." without metrics; then the button **Run Evaluation** (`runEvaluation`, see "Run Evaluation"; tooltip `Apply the model to its training data, or to an open table, and show how well it predicts.`) when the model's blob is Forge's own (`ownBlob`), so a row made by hand has none |
+| **Performance** | `MetricsTable` of the stored metrics (`storedSummary`; the Train view's grid: Metric / Train / Validation, the evidence of an orange or red quality state marked in its colour, and its bullet list of rows, validation, seed with the copy icon, positive class); "No metrics were recorded for this model." without metrics; then the button **Run Evaluation** (`runEvaluation`, see "Run Evaluation"; tooltip `Apply the model to its training data, or to an open table, and show how well it predicts.`) when the model's blob is Forge's own (`ownBlob`), so a row made by hand has none |
 | **Activity** | `N application(s)` and a grid of the newest applications (up to 100): **When**, **Who** (login, the authors read with one `grok.dapi.getEntities`, `loginsOf`; empty for a deleted user), **Table**, **Rows**, **Prediction column**, **Status**, **Source**, **Duration (ms)**, with a tooltip per header, the time with seconds on **When**, the meaning on **Status** (`Completed: the column was added.`, `Failed: <error>`, `Cancelled: stopped before the last batch finished, no column added.`) and on **Source** (`The Apply dialog or the catalog.`, `A script, through Forge:applyModel.`); "Not applied yet." without one |
 | **Sharing** | The groups the model was shared with (**Can view**, **Can edit**) or "Not shared yet. Only its author and administrators can see this model.", the button **Share...** (`DG.DomainObjectHandler.shareRow`: the platform's sharing dialog; its one `try/catch` reports a refusal before the dialog opens), and "Sharing a model needs the Share permission on this model; ask an administrator." for a user without Share on the row (`~can_share`; only for such a user is a refused read of the shares expected, and it leaves the groups out) |
 | **History** | The platform's audit pane (`DG.DomainObjectHandler.auditPane`): one line per change of the row (user, time, `insert` / `promote` / `update`), newest first |
@@ -2474,7 +2545,7 @@ claims it by its `kind` (not its class: the test bundle has its own copy), capti
 `comparisonForms`. The context panel shows no caption of its own, so `comparisonForms` starts with the title
 `Compare N models` and the model icon, as the platform's accordion title (`d4-accordion-title`, the look of the model
 panel's title); then PowerGrid's viewer `DG.Viewer.fromType('Forms', ...)` over `compareModels` with every row selected,
-the fields `compareFormFields` (Name, Method, Task, Target, Training rows, Created and the `(validation)` metric
+the fields `compareFormFields` (Name, Method, Task, Target, Training rows, Created, Quality and the `(validation)` metric
 columns; the viewer shows at most 20), at an inline width of 100% (the panel's width) and height of 160 px per model up
 to four. The viewer lays its forms out once, when attached: the root follows a later panel resize, the forms inside do
 not (the library viewer has no resize handling). Without PowerGrid (`hasFormsViewer`: no `PowerGrid:formsViewer`)
@@ -2612,8 +2683,9 @@ application, and names the prediction column with Forge's own `<target> (predict
 
 The catalog stays a grid (with **Applicable to** filtering open tables in the browser instead of uploading one), the
 card shows in the Domains view. The model's activity comes from its application records, not from log events, and
-"Last run" from the newest of them. Performance shows the stored metrics, with the values below a threshold or far
-from the training one in red as in the Train view (the built-in tool marked them only in its preview). Run Evaluation
+"Last run" from the newest of them. Performance shows the stored metrics, with the evidence of an orange or red
+quality state marked as in the Train view (the built-in tool marked values below its thresholds, only in its
+preview). Run Evaluation
 opens the model's reference or copy, or asks for an open table, shows the stored metrics with an **Evaluation**
 column and the plots in a view of its own, and records nothing. The card has five lines of one height, **Applicable to** an icon on its first line, and the
 model's tooltip is a compact rich one with the full information (the built-in cards had three to six lines). The
@@ -2643,8 +2715,9 @@ matches and shows the completed result of only makes it current; a difference of
 threshold re-cuts). The model cards
 are the built-in tool's compare cards (the current model, "+" to pin, hidden while the current model is pinned, a
 trash to remove, a click on a pinned card setting its inputs again), redesigned after the user's mockup (2026-11-23):
-the **Trained models** group with **Compare by**, one metric per card with its validation value and its verdict
-(Underfitting, Overfitting or No overfitting, the one Insights & Tips give), the current card first, how the settings
+the **Trained models** group with **Compare by**, one metric per card with its validation value and its quality state
+(one of eight words judged against a naive guess, the one Insights & Tips give, whatever metric is compared), the
+current card first, how the settings
 were chosen over a settings table, the pinned cards sorted by the metric (the best one first), the Find best model winner pinned, and the
 same-data rule: a card is shown only on the target and validation it was trained with (the core cleared every card on
 a data change).
@@ -2707,7 +2780,7 @@ The views publish their state in the DOM, so a test waits on what a view says in
   its number is the newest. Each change or click advances the number by one. A reload is thus a load number above the
   one remembered with `aria-busy` not true; every open catalog, hidden ones too, reloads on `modelsChanged`.
 - The model cards: the group's header label is `Trained models` (`ModelCards.group`, `style.display` `none` while no
-  card is shown); Compare by is the input captioned `Compare by` (`ModelCards.compareBy`; `metricId` the chosen id).
+  card is shown); Compare by is the input captioned `Compare by` (`ModelCards.compareBy`).
   The cards are in `.forge-cards`: each card is a `.forge-card` with `data-forge-run="<number>"` (the
   run's number in the view; a pinned card has its run's number), the current one also `forge-card-current`; a card
   of other data has `style.display` `none`. `.forge-card-title` is the method, `.forge-card-best` the badge
@@ -2717,9 +2790,12 @@ The views publish their state in the DOM, so a test waits on what a view says in
   `<kind>` alone) and `.forge-card-settings-table` (one `.d4-item-table`, two or four cells a row); both absent for a method without settings. Then
   `.forge-card-score` with `.forge-card-metric` (the Compare by label) and `.forge-card-value`, and `.forge-card-status` with
   `forge-card-ok`, `forge-card-warn` or `forge-card-bad` (the last two with a `.forge-card-mark` `!`), its last span
-  the status text (`No overfitting`, `Overfitting`, `Underfitting`). The current card comes first, then the pinned
+  the state's word (`Reliable`, `Decent`, `Overtrained`, `Unreliable`, `Weak`, `Ineffective`, `Suspicious`, `Uncertain`)
+  and `data-forge-quality` the state id (`reliable`, ...). The current card comes first, then the pinned
   cards ranked by the metric (best first). No `.forge-card-train`, no tabs, no
   `.forge-card-more`.
+- Insights & Tips: `.forge-insights .forge-insight` per item, in order (the quality's items first); a lone item sits
+  directly in `.forge-insights-body`, without a `ul`.
 - **Search** (`.forge-search`): `SearchPanel.grid` (the leaderboard) and `SearchPanel.chart` (the bar chart, null
   without a leader), each in a `.forge-panel-fill` box of one `.ui-split-h`; the chart's frame is the grid's
   (`chart.dataFrame === grid.dataFrame`), its widget status has a hit area `bar <Method>` per bar. Search and Runs
@@ -2784,13 +2860,14 @@ user flows, the tooltips and the layout are the BDD features'. `test()` takes `s
 
 ## EMS schema `forge`
 
-Manifest: `databases/forge/schema.json`, version `0.1.25` (0.1.17 added the `search` json column to `model` and
+Manifest: `databases/forge/schema.json`, version `0.1.27` (0.1.17 added the `search` json column to `model` and
 `training_run`; 0.1.18 describes the current `splitting` shape, 0.1.19 the `space` of a Tune `search`, 0.1.20 the
 `postprocessingInfo` ids of `options` (`class-probabilities`), the `metrics` ids `logLoss` and `brier` and the
 `search` score "by the chosen validation", and 0.1.21 the `methods` of a Find best model `search` and its `test`
 (listed ahead of the Test setting that will write it), 0.1.22 the `eliminatedRound` of those `methods`, 0.1.23 the `strategy`, 0.1.24 the `chosen` of Find best model by
-the best score - se, 0.1.25 the `baseline` of `metrics`, description changes that need only the bump; a description stays under
-the 1024 characters of its column). `grok publish` deploys it; a debug publish applies
+the best score - se, 0.1.25 the `baseline` of `metrics`, 0.1.26 the dummy, rows, classRows, majorityClass and proxy
+of metrics, 0.1.27 the r2Se of metrics, description changes that need only the bump; a description stays under the 1024 characters of its
+column: a longer one fails the publish with `value too long for type character varying(1024)`). `grok publish` deploys it; a debug publish applies
 destructive changes without migration scripts, except a `promotion` change on a row table, which is always refused
 (`[promotion-change]`). To change it, publish a manifest with only a placeholder table, then the real one, bumping
 `version` both times; the first publish drops the tables with their data and their rows' entities and permissions,
@@ -2824,7 +2901,7 @@ EMS `json` columns hold objects only; a list is wrapped in an object. TS types: 
 | `model.features`, `training_run.features` | `FeaturesSchema` | `{columns: [{name, type, semType?}]}`, in training order |
 | `options` | `PreparationOptions` | Preparation replay, see below and "Preparation"; Forge writes `{preprocessingInfo, postprocessingInfo, missingValues: {mode, neighbors?, distance?, skippedRows}, skippedColumns?: [names], oneHotCategories?: {<column>: [categories]}}`; with Predict probability `postprocessingInfo` holds `class-probabilities` and, for two classes, `positiveClass`, `negativeClass`, `binaryClassificationThreshold` are set; models of the former regression mode (before 0.1.20) hold `binary-classification` with the same keys and `targetType` |
 | `hyperparameters` | `Hyperparameters` | `{<train function input>: value}` |
-| `metrics` | `MetricsRecord` | `{train: {<metric id>: number}, validation: {<metric id>: number}, test?: {<metric id>: number} (the final model on the rows held out before a search), baseline?: {<metric id>: number} (a trivial model on the training rows, `baselineMetrics`: `balancedAccuracy`, `accuracy`, `mcc`, `auc`, `averagePrecision`, `f1`, `logLoss`, `brier` from the class shares of a classifier, `r2` 0 for a regressor; since 0.1.25, absent in older rows, which get no underfitting verdict), positiveClass?, classes?: [{label, rows, train, validation}]}`; ids `mse`, `rmse`, `mae`, `r2`, `accuracy`, `f1`, `sensitivity`, `specificity`, `precision`, `npv`, `auc`, `balancedAccuracy`, `mcc`, `averagePrecision`, `logLoss`, `brier` (`auc`, `averagePrecision`, `logLoss` and `brier` for classifiers whose method returns probabilities; a model of the former regression mode has `auc` and `averagePrecision` of its scores; `balancedAccuracy` and `mcc` for every classifier; `classes` from Crux through `Eda:classificationReport`); class ids `precision`, `sensitivity`, `f1`, `auc`, `averagePrecision` |
+| `metrics` | `MetricsRecord` | `{train: {<metric id>: number}, validation: {<metric id>: number}, test?: {<metric id>: number} (the final model on the rows held out before a search), dummy?: {train, validation, test?: {<metric id>: number}} (a model that ignores the features, fitted like the model on each split's fit rows, `dummyOf` / `dummyOutOfFold`; since 0.1.26), rows?: {train, validation, test?} (the rows each split was measured on), classRows?: {train, validation, test?: {<class>: rows}}, majorityClass? (the training rows' most frequent class), proxy?: {feature, skill} (a feature that alone predicts the target, `targetProxyOf`; the four since 0.1.26), r2Se?: {validation, test?} (a regressor's standard error of R2 on those rows, from their residuals, `r2StandardError`; since 0.1.27), baseline?: {<metric id>: number} (0.1.25 only: a trivial model on the training rows; read for an old record's quality, never written), positiveClass?, classes?: [{label, rows, train, validation}]}`; ids `mse`, `rmse`, `mae`, `r2`, `accuracy`, `f1`, `sensitivity`, `specificity`, `precision`, `npv`, `auc`, `balancedAccuracy`, `mcc`, `averagePrecision`, `logLoss`, `brier` (`auc`, `averagePrecision`, `logLoss` and `brier` for classifiers whose method returns probabilities; a model of the former regression mode has `auc` and `averagePrecision` of its scores; `balancedAccuracy` and `mcc` for every classifier; `classes` from Crux through `Eda:classificationReport`); class ids `precision`, `sensitivity`, `f1`, `auc`, `averagePrecision` |
 | `splitting` | `Splitting` | `{scheme: none \| kfold \| holdout, folds?, trainFraction?, isStratified?, isShuffled?}` (`folds` for kfold, `trainFraction` for holdout; `isStratified` when the split kept each class's share; `isShuffled` false for a split in row order, absent in older models: shuffled; read by `splittingOf`); `none` only in older models |
 | `search` (`model`, `training_run`) | `SearchRecord` | `{mode: tune \| best, metric, budgetSeconds?, maxTrials? (the limit; a continued one sums its runs'), strategy?: equal \| halving (best), seed, trials, completed, pruned, failed, elapsedMs, stopped: budget \| cancelled \| exhausted \| trials \| failed, holdOut?: {rows, fraction}, space?: {searched: [{name, type, low?, high?, log?, step?, choices?, simpler?}], pinned: [names]}, methods?: [{method, trials, outcome: complete \| failed \| abandoned \| unstarted, note?, eliminatedRound?}], leaders: [{method, hyperparameters, score, se, foldScores, trials, chosen, note?}]}`; absent without a search (`mode` `best` is Find best model, `methods` its candidates in cost order, `eliminatedRound` the round of successive halving one was dropped after); `space` (Tune) is in the schema's description since 0.1.19, `methods` and `test?: auto \| off \| <fraction>` (not written yet) since 0.1.21, `eliminatedRound` since 0.1.22, strategy and the one limit (budgetSeconds or maxTrials) since 0.1.23, chosen by the best score − se (score + se if minimized) for Find since 0.1.24 |
 | `model.dataset_ref` | `DatasetRef` | Reference mode: `{kind: file \| query \| script, script, path?, id?, name?}`, see "Storage modes" |

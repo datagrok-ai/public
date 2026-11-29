@@ -85,7 +85,10 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
 - User-facing text says "method", never "engine". Every schema column declares a `friendlyName`. Never edit generated
   code: `src/package.g.ts`, `src/package-api.ts`, `src/generated/`.
 - Schema change: bump `version`, `grok publish local` (destructive diffs applied; a `promotion` change is refused:
-  publish a placeholder-only manifest first, which drops the data). `json` columns hold objects only; deletes are soft.
+  publish a placeholder-only manifest first, which drops the data; a column `description` over 1024 characters fails
+  the publish). `json` columns hold objects only; deletes are soft.
+- Quality is one state per model from `metrics/quality.ts` (`qualityOf`; `storedQualityOf` and, for a session run, `runQualityOf` in `training/stored-quality.ts`); the card,
+  Insights, the grid, the balloon and the API only show it ([MODEL-QUALITY.md](MODEL-QUALITY.md)).
 - `model` and `training_run` are eager: every insert (tests too) creates an entity, which a delete leaves with its
   grants (EMS bug); since the 2026-10-20 build the entities API no longer returns a newly deleted model's entity.
 - `model.tags` is comma-separated text (EMS refuses a list in a single-row write): convert through `tagsText`/`tagsOf`.

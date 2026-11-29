@@ -85,7 +85,7 @@ export async function applyModel(model: string, table: DG.DataFrame, columnNames
 //input: string tags {optional: true; description: Comma-separated tags of the saved model}
 //input: string storage = 'none' {optional: true; choices: ["none", "reference", "copy"]; description: What the saved model keeps of its training data. none keeps a summary, reference a link to the table's source (the table must have one), copy uploads the feature and target columns to the server}
 //input: bool showProgress = true {optional: true; description: Shows a cancellable progress in the task bar}
-//output: object result {description: modelId (null when not saved), runId, name, method, task, target, features, rowCount, skippedRows, seed and metrics with train, validation, test (after a search with enough rows), each with logLoss and brier for a method with class probabilities, baseline (a trivial model's values on the training rows),positiveClass and, for a classifier, classes (per-class values), and search (mode tune or best, the metric, the budget, the trials, the leaders per method with the chosen one, and for best every method tried with its outcome and the round of successive halving it was eliminated in) after a search}
+//output: object result {description: modelId (null when not saved), runId, name, method, task, target, features, rowCount, skippedRows, seed and metrics with train, validation, test (after a search with enough rows), each with logLoss and brier for a method with class probabilities, dummy (a model that ignores the features, per split), rows and classRows (the rows measured per split and class), majorityClass, proxy (a feature that alone predicts the target), r2Se (a regressor's standard error of R2 per split), positiveClass and, for a classifier, classes (per-class values), quality (state, label, text, sentence, insights, metric, split, evaluated, validation, test, train, dummy, skill, gap, isGapShown, allowance, halfWidth, isEstimated), and search (mode tune or best, the metric, the budget, the trials, the leaders per method with the chosen one, and for best every method tried with its outcome and the round of successive halving it was eliminated in) after a search}
 export async function trainModel(table: DG.DataFrame, target: string, features: string[] | null, method: string | null,
   hyperparameters: {[name: string]: unknown} | null, options: {[name: string]: unknown} | null, name: string | null,
   description: string | null, tags: string | null, storage: string | null,
@@ -120,7 +120,7 @@ export async function listMethods(table: DG.DataFrame | null, target: string | n
 //input: string tags {optional: true; description: Comma-separated tags. A model is listed when it has every one of them}
 //input: dataframe table {optional: true; description: Only the models whose features all have a column of the same or a close name in this table. Checked in the browser, nothing is uploaded}
 //input: int limit = 100 {optional: true; description: At most this many models, newest first}
-//output: dataframe result {description: One row per model, Id, Name, Description, Method, Task, Target, Features, Training rows, Data storage, Tags, Author, Created and a <Metric> (validation) column for every metric a listed model has}
+//output: dataframe result {description: One row per model, Id, Name, Description, Method, Task, Target, Features, Training rows, Data storage, Tags, Author, Created, Quality and a <Metric> (validation) column for every metric a listed model has}
 export async function listModels(name: string | null, target: string | null, task: string | null,
   method: string | null, tags: string | null, table: DG.DataFrame | null, limit: number | null): Promise<DG.DataFrame> {
   return runListModels({name, target, task, method, tags, table, limit});
@@ -129,7 +129,7 @@ export async function listModels(name: string | null, target: string | null, tas
 //name: getModel
 //description: Everything Forge keeps about a saved model, as one object. Use it to explain a model, to check what a table needs before applying it, and to compare models
 //input: string model {description: Model id, or a name that only one model you can see has}
-//output: object result {description: id, version, name, description, tags, method, package, task, target, targetType, classes, features, featureTypes, hyperparameters, preparation, metrics (train, validation, test, baseline, positiveClass, classes), search (the search that chose the method, or null), findings, seed, splitting, storage (mode, source, tableId), dataset (name, rows, summary), hasModelFile, keepsTrainingRows, author, created, updated, lastRun (when, status) or null, applications and applicableTo (the open tables that fit, a column of a close name counts)}
+//output: object result {description: id, version, name, description, tags, method, package, task, target, targetType, classes, features, featureTypes, hyperparameters, preparation, metrics (train, validation, test, dummy, rows, classRows, majorityClass, proxy, r2Se, baseline (0.1.25 only), positiveClass, classes), search (the search that chose the method, or null), quality (state, label, text, sentence, insights, metric, split, evaluated, validation, test, train, dummy, skill, gap, isGapShown, allowance, halfWidth, isEstimated), findings (the quality's evidence when the state is orange or red), seed, splitting, storage (mode, source, tableId), dataset (name, rows, summary), hasModelFile, keepsTrainingRows, author, created, updated, lastRun (when, status) or null, applications and applicableTo (the open tables that fit, a column of a close name counts)}
 export async function getModel(model: string): Promise<ModelDetails> {
   return runGetModel(model, grok.shell.tables);
 }
@@ -153,7 +153,7 @@ export async function updateModel(model: string, name: string | null, descriptio
 //input: string target {optional: true; description: The column with the actual values. By default the column named as the model's target}
 //input: map columnNamesMap {optional: true; description: Model feature name -> table column name, for columns named differently}
 //input: bool showProgress = true {optional: true; description: Shows a cancellable progress Evaluating <model> in the task bar}
-//output: object result {description: id, name, table, target, rowCount, skippedRows, positiveClass, metrics with train, validation and evaluation, classes (the evaluation's per-class values) and insights}
+//output: object result {description: id, name, table, target, rowCount, skippedRows, positiveClass, metrics with train, validation and evaluation, classes (the evaluation's per-class values), insights and quality (the stored model's: state, label, text, sentence, insights, metric, split, evaluated, validation, test, train, dummy, skill, gap, isGapShown, allowance, halfWidth, isEstimated)}
 export async function evaluateModel(model: string, table: DG.DataFrame | null, target: string | null,
   columnNamesMap: {[feature: string]: string} | null, showProgress: boolean | null): Promise<EvaluateModelResult> {
   return runEvaluateModel({model, table, target, columnNamesMap, showProgress});

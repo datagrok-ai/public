@@ -6,15 +6,16 @@ import {MAX_MODELS} from '../constants';
 import {ForgeError} from '../forge-error';
 import {forgeDb, ModelRow, ModelTask} from '../generated/db';
 import {tagsOf, tagsText} from '../storage/model-fields';
+import {STORED_QUALITY_COLUMNS} from '../training/stored-quality';
 import {applicableTables} from './applicable-tables';
-import {metricColumns} from './compare-models';
+import {metricColumns, qualityColumn} from './compare-models';
 
 const DEFAULT_LIMIT = 100;
 const TASKS: readonly ModelTask[] = ['regression', 'classification'];
 
 /** The `model` columns `Forge:listModels` reads (the system columns come with any query). */
 const LIST_COLUMNS = ['name', 'description', 'engine_name', 'task', 'target_name', 'features', 'options',
-  'row_count', 'storage_mode', 'tags', 'metrics'] as const;
+  'storage_mode', 'tags', ...STORED_QUALITY_COLUMNS] as const;
 type ListModelRow = Pick<ModelRow, typeof LIST_COLUMNS[number] | 'id' | 'author_id' | 'created_on'>;
 
 /** The inputs of `Forge:listModels`; a missing optional input is null or undefined. */
@@ -76,8 +77,8 @@ export async function loginsOf(ids: string[]): Promise<Map<string, string>> {
 }
 
 /** **Forge models**: one row per model with **Id**, **Name**, **Description**, **Method**, **Task**, **Target**,
- * **Features**, **Training rows**, **Data storage**, **Tags**, **Author**, **Created**, then `<metric> (validation)`
- * for every metric a listed model has. */
+ * **Features**, **Training rows**, **Data storage**, **Tags**, **Author**, **Created**, **Quality**, then
+ * `<metric> (validation)` for every metric a listed model has. */
 function modelsFrame(rows: ListModelRow[], logins: Map<string, string>): DG.DataFrame {
   const df = DG.DataFrame.fromColumns([
     textColumn('Id', rows.map((r) => r.id)),
@@ -92,6 +93,7 @@ function modelsFrame(rows: ListModelRow[], logins: Map<string, string>): DG.Data
     textColumn('Tags', rows.map((r) => tagsText(tagsOf(r.tags)))),
     textColumn('Author', rows.map((r) => logins.get(r.author_id))),
     DG.Column.fromList(DG.COLUMN_TYPE.DATE_TIME, 'Created', rows.map((r) => r.created_on)),
+    qualityColumn(rows),
     ...metricColumns(rows, ['validation']),
   ]);
   df.name = 'Forge models';

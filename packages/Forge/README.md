@@ -22,6 +22,8 @@ pane open Forge; without it the platform offers no predictive modeling tool. For
   * Validation: k-fold cross-validation or a hold-out split
   * Class probabilities and a threshold for classifiers that give them
   * **Trained models** cards to compare the trainings of the session
+  * Quality: one word per model (Reliable, Decent, Overtrained, Unreliable, Weak, Ineffective, Suspicious or Uncertain),
+    judged against a naive guess on rows the model did not see
 * Saving: a model keeps only a summary of its training data, a link to its source or an uploaded copy. Training data
   never leaves the browser unless you choose the copy or train with a method that runs on the server
 * Applying (**ML | Models | Apply Model...**, a model's **Apply...**, the table's **Models** pane): the model's

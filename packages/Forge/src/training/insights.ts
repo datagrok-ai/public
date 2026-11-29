@@ -1,13 +1,16 @@
 import * as DG from 'datagrok-api/dg';
-import {areValuesSimilar, classCounts, fixed, METRIC_DESCRIPTIONS, METRIC_LABELS, metricFindings, MetricId,
-  MetricValues, Split, SplitMetrics, trivialModelOf, Underfitting, verdictOf} from '../metrics/metrics';
+import {areValuesSimilar, classCounts, fixed, METRIC_LABELS, MetricValues, roundTo3} from '../metrics/metrics';
+import {allowanceMargin, ESTIMATED_COUNTS, EvaluatedSplit, finiteHalfWidth, isFitCloser, keptPercent, metricMargin,
+  MIN_GAIN, percentDown, PrimaryMetric, Quality, QUALITY_LABELS, QualityState, qualityText, TargetProxy}
+  from '../metrics/quality';
 import {residualsOf, statisticsOf} from '../metrics/statistics';
 
 /** The panel of the results an insight is about. */
-type InsightPanel = 'classBalance' | 'statistics' | 'correlation' | 'residuals' | 'confusions' | 'metrics';
+type InsightPanel = 'classBalance' | 'statistics' | 'correlation' | 'residuals' | 'confusions';
 
 /** One line of Insights & Tips: [detail] holds the numbers behind it (one line per `\n`), [items] a list of them;
- * [panel] is the panel of the results that shows what it says. */
+ * [panel] is the panel of the results that shows what it says. An item without [detail], [items] and [panel] has no
+ * tooltip. */
 export interface Insight { text: string; detail?: string; items?: string[]; panel?: InsightPanel }
 
 const NUMERICAL = DG.COLUMN_TYPE_FILTER.NUMERICAL_NO_DATE_TIME;
@@ -20,6 +23,8 @@ const MAX_CORRELATED_COLUMNS = 99;
 const UNIQUE_SHARE = 0.8;
 const LOW_RATIO = 0.6;
 const TAIL_FACTOR = 4;
+const RANKING_SKILL = 0.4;
+const MAX_COUNTED = 5;
 
 /** The built-in tool's data checks on [columns] and [target]: unbalanced classes (the target's first), highly
  * correlated numerical columns, text columns whose values are almost all different. */
@@ -53,66 +58,236 @@ export function resultInsights(input: {values: MetricValues; target: DG.Column; 
   return insights;
 }
 
-/** The insights about **Performance** by the verdict of [metric] ({@link verdictOf}; the caller resolves it with
- * `verdictMetricOf` or the cards' **Compare by**; undefined: no verdict): an underfitting model, listing every metric
- * barely better than the trivial model's, the verdict's first; a model overfitting by [metric], listing the other
- * metrics far apart; else the metrics far apart, without the verdict word. */
-export function metricInsights(metrics: SplitMetrics, metric: MetricId | undefined): Insight[] {
-  const verdict = metric === undefined ? undefined : verdictOf(metrics, metric);
-  const findings = metricFindings(metrics);
-  const mismatches = findings.filter((f) => f.kind === 'mismatch').map((f) => f.id);
-  const insights: Insight[] = [];
-  const underfitting = verdict?.status === 'underfitting' ? verdict.underfitting : undefined;
-  if (underfitting !== undefined) {
-    const others = findings.flatMap((f) => f.underfitting !== undefined && f.id !== underfitting.id ?
-      [f.underfitting] : []);
-    insights.push({text: `The model is underfitting: it is barely better than ${trivialModelOf(underfitting.id)} ` +
-      'even on the training rows.', panel: 'metrics', items: [underfitting, ...others].map(underfittingItem)});
-  }
-  const splitItem = (id: MetricId) => `${METRIC_LABELS[id]}: train ${fixed(metrics.train[id])}, ` +
-    `validation ${fixed(metrics.validation[id])}`;
-  if (verdict?.status === 'overfitting') {
-    const others = mismatches.filter((id) => id !== verdict.metric);
-    insights.push({text: `The model may be overfitting by ${splitItem(verdict.metric)}.`,
-      panel: 'metrics', ...(others.length === 0 ? {} : {items: others.map(splitItem)})});
-  } else if (mismatches.length > 0) {
-    insights.push({text: 'Some metrics are far apart on the training and validation rows.', panel: 'metrics',
-      items: mismatches.map(splitItem)});
+/** The quality's items: one thought each, the numbers behind it as its detail, no panel; then the ranking tip (the
+ * no-signal item is then left out); none without a quality. [targetName] is the model's target. */
+export function qualityInsights(quality: Quality | undefined, targetName: string): Insight[] {
+  if (quality === undefined)
+    return [];
+  const insights = ruleItems(quality, targetName);
+  if (hasRankingTip(quality)) {
+    insights.push(itemOf('The model ranks the classes well: turn on Predict probability and optimize the threshold.',
+      [valueLine('AUC-ROC', quality.auc, judgedRowsOf(quality))]));
   }
   return insights;
 }
 
-/** `<Metric>: train <t>, guessing <b>` (`predicting the mean` for R2). */
-function underfittingItem({id, train, baseline}: Underfitting): string {
-  return `${METRIC_LABELS[id]}: train ${fixed(train)}, ${trivialModelOf(id)} ${fixed(baseline)}`;
+function hasRankingTip({auc, state}: Quality): boolean {
+  return (state === 'ineffective' || state === 'weak') && auc !== undefined &&
+    roundTo3(2 * roundTo3(auc) - 1) >= RANKING_SKILL;
 }
 
-/** The insights of a trained or evaluated model: the {@link resultInsights} of [result], then the
- * {@link metricInsights} of the [stored] metrics by [metric]. */
-export function evaluationInsights(result: Parameters<typeof resultInsights>[0], stored: SplitMetrics,
-  metric: MetricId | undefined): Insight[] {
-  return [...resultInsights(result), ...metricInsights(stored, metric)];
+function itemOf(text: string, lines: string[] = []): Insight {
+  return lines.length === 0 ? {text} : {text, detail: lines.join('\n')};
 }
 
-/** One line reading the model's quality when nothing else is worth a tip: Balanced accuracy for a classifier, R2 for a
- * regressor, on the evaluated rows ([evaluation]), else the validation rows, else the training rows; undefined without
- * either metric. */
-export function summaryInsight(stored: Record<Split, MetricValues>, evaluation?: MetricValues): Insight | undefined {
-  const metricOf = (values: MetricValues): 'balancedAccuracy' | 'r2' | undefined =>
-    values.balancedAccuracy !== undefined ? 'balancedAccuracy' : values.r2 !== undefined ? 'r2' : undefined;
-  const [values, where]: [MetricValues, string] = evaluation !== undefined ? [evaluation, 'on the evaluated rows'] :
-    metricOf(stored.validation) !== undefined ? [stored.validation, 'on the validation rows'] :
-      [stored.train, 'on the training rows'];
-  const id = metricOf(values);
-  const v = id === undefined ? undefined : values[id];
-  if (id === undefined || v === undefined)
-    return undefined;
-  const reading = id === 'balancedAccuracy' ?
-    `on average ${Math.round(100 * v)}% of each class is predicted correctly.` :
-    v < 0 ? 'the model predicts worse than the target\'s mean.' :
-      `the model explains ${Math.round(100 * v)}% of the target's variation.`;
-  return {text: `${METRIC_LABELS[id]} ${v.toFixed(3)} ${where}: ${reading}`, detail: METRIC_DESCRIPTIONS[id],
-    panel: 'metrics'};
+/** `the validation rows` or `the test rows`: the rows the state was judged on. */
+function judgedRowsOf(q: Quality): string {
+  return `the ${q.split} rows`;
+}
+
+/** `<label> <value> on <rows>.` */
+function valueLine(label: string, value: number | undefined, rows: string): string {
+  return `${label} ${fixed(value)} on ${rows}.`;
+}
+
+/** `<test rows> ` or '' when their count is unknown. */
+function testRowsPrefix(q: Quality): string {
+  return q.testRows === undefined ? '' : `${q.testRows} `;
+}
+
+/** `gets <p>% of each class right` or `explains <p>% of the variation` for [value], with `only` when [isOnly]; a
+ * regression's share of 0 or less is `none of the variation`. */
+function levelPhrase(isRegression: boolean, value: number | undefined, isOnly: boolean): string {
+  const percent = percentDown(value ?? 0);
+  const only = isOnly ? 'only ' : '';
+  if (!isRegression)
+    return `gets ${only}${percent}% of each class right`;
+  return percent <= 0 ? 'explains none of the variation' : `explains ${only}${percent}% of the variation`;
+}
+
+const capitalized = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
+
+/** A naive model's value [dummy] and a perfect model's. */
+function naiveLine(isRegression: boolean, dummy: number | undefined): string {
+  return `${isRegression ? 'Always predicting the average' : 'A naive guess'} gets ${fixed(dummy)}, a perfect model ` +
+    '1.000.';
+}
+
+/** Why the judged value is what it is: the test rows too few to judge and, with [withAllowance], the search
+ * allowance; each when it applies. */
+function searchLines(q: Quality, withAllowance: boolean): string[] {
+  const lines: string[] = [];
+  if (q.isTestTooSmall)
+    lines.push(`The ${testRowsPrefix(q)}test rows are too few to judge, so the validation rows are used.`);
+  const allowance = allowanceMargin(q);
+  if (withAllowance && allowance !== undefined) {
+    lines.push(`Less ${fixed(allowance)} for the search: the best of many trials looks better on the rows it was ` +
+      'chosen by.');
+  }
+  return lines;
+}
+
+/** `<metric>: train <t>, <split> <v>.` */
+function trainLine(q: Quality): string {
+  return `${METRIC_LABELS[q.metric]}: train ${fixed(q.train)}, ${q.split} ${fixed(q.evaluated)}.`;
+}
+
+/** The gap's numbers: the metric on each split, then the skill on each (on the evaluated split less the search
+ * allowance, as the gap is) and the kept share, which is their ratio. */
+function gapDetail(q: Quality): string[] {
+  return [trainLine(q), `Skill over a naive guess (0 is a naive guess, 1 a perfect model): train ` +
+    `${fixed(q.trainSkill)}, ${q.split} ${fixed(q.skill)} (${keptPercent(q)}% kept).`];
+}
+
+/** `<Level> on <rows>.` for the [metric]'s [value], with [lines] and the naive model's [dummy] as the detail. */
+function levelInsight(metric: PrimaryMetric, value: number | undefined, isOnly: boolean, rows: string, lines: string[],
+  dummy: number | undefined): Insight {
+  const isRegression = metric === 'r2';
+  return itemOf(`${capitalized(levelPhrase(isRegression, value, isOnly))} on ${rows}.`,
+    [...lines, naiveLine(isRegression, dummy)]);
+}
+
+/** The level on new rows, its value, why it is judged so and the naive model's. */
+function levelItem(q: Quality, isOnly: boolean): Insight {
+  return levelInsight(q.metric, q.evaluated, isOnly, 'new rows',
+    [valueLine(METRIC_LABELS[q.metric], q.evaluated, judgedRowsOf(q)), ...searchLines(q, true)], q.dummy);
+}
+
+/** `<rows>` per class for the five smallest classes (equal ones by name), `, ...` past them; none without classes. */
+function classCountsLine(classRows: Record<string, number> | undefined): string[] {
+  const classes = Object.entries(classRows ?? {}).sort((a, b) => a[1] - b[1] || a[0].localeCompare(b[0]));
+  const listed = classes.slice(0, MAX_COUNTED).map(([c, n]) => `${Math.round(n)} of '${c}'`).join(', ');
+  return classes.length === 0 ? [] : [`${listed}${classes.length > MAX_COUNTED ? ', ...' : '.'}`];
+}
+
+/** `On the training rows '<feature>' alone predicts <target> with skill <skill>.` */
+function proxyLineOf(proxy: TargetProxy, targetName: string): string {
+  return `On the training rows '${proxy.feature}' alone predicts ${targetName} with skill ${fixed(proxy.skill)}.`;
+}
+
+/** The items of the quality's rule: the state in plain units, the numbers behind it and what to do next. */
+function ruleItems(q: Quality, targetName: string): Insight[] {
+  const label = METRIC_LABELS[q.metric];
+  const isRegression = q.metric === 'r2';
+  const judged = valueLine(label, q.evaluated, judgedRowsOf(q));
+  const kept = keptPercent(q);
+  const improve = itemOf('Add informative features or try another method.');
+  switch (q.rule) {
+  case 'high': {
+    const fit = isFitCloser(q) ?
+      itemOf(`Fits its training rows more closely: on new rows it keeps ${kept}% of its gain over a naive guess.`,
+        gapDetail(q)) :
+      itemOf('Does about as well as on its training rows.', [trainLine(q)]);
+    const error = !isRegression || q.rmse === undefined ? [] : [itemOf(`Its typical error on new rows is ` +
+      `${fixed(q.rmse.model)}.`, [`RMSE on ${judgedRowsOf(q)}, in the units of ${targetName}.`,
+      `Always predicting the average: ${fixed(q.rmse.dummy)}.`])];
+    return [levelItem(q, false), fit, ...error];
+  }
+  case 'level':
+    return [levelItem(q, false), ...(isFitCloser(q) ?
+      [itemOf(`On new rows it keeps ${kept}% of its gain over a naive guess.`, gapDetail(q))] : []),
+    itemOf('To improve: try Find best model or more informative features.')];
+  case 'moderateGap':
+    return [levelItem(q, false), itemOf(`On new rows it keeps ${kept}% of its gain over a naive guess: it may be ` +
+      'overfitting.', gapDetail(q)), itemOf('Try Tune or simpler settings.')];
+  case 'largeGap':
+    return [levelItem(q, true), itemOf(`On new rows it keeps only ${kept}% of its gain over a naive guess: it fits ` +
+      'its training rows far better.', gapDetail(q)), itemOf('Try Tune, simpler settings or more rows.')];
+  case 'lowTrain':
+    return [itemOf(`Even on its training rows ${levelPhrase(isRegression, q.train, true)}.`,
+      [valueLine(label, q.train, 'the training rows'), naiveLine(isRegression, q.dummyTrain)]), improve];
+  case 'lowLevel':
+    return [levelItem(q, true), improve];
+  case 'noGain': {
+    const isUnclear = (q.skill ?? 0) >= MIN_GAIN;
+    const answer = q.majorityClass === undefined ? 'a naive guess' : `always answering '${q.majorityClass}'`;
+    const guess = isRegression ? 'always predicting the average' : answer;
+    const accuracy = isRegression || q.accuracy === undefined ? [] :
+      [`Accuracy ${fixed(q.accuracy.model)}; ${answer} gets ${fixed(q.accuracy.dummy)}.`];
+    const lines = [judged, ...searchLines(q, true), naiveLine(isRegression, q.dummy), ...accuracy,
+      ...(isUnclear ? ['Its gain over the naive guess is within the uncertainty of the measurement.'] : [])];
+    return [itemOf(`${isUnclear ? 'Not clearly' : 'No'} better than ${guess}.`, lines),
+      ...(hasRankingTip(q) ? [] : [itemOf('This model found no usable signal in these features.')])];
+  }
+  case 'proxy':
+    return q.proxy === undefined ? [] : [itemOf(`'${q.proxy.feature}' alone almost gives ${targetName} away.`,
+      [proxyLineOf(q.proxy, targetName), 'Skill: 0 is a naive guess, 1 a perfect prediction.']), itemOf('Check the ' +
+      'data for leaks: a copy of the target, an id ordered by it, or a value recorded afterwards.')];
+  case 'tooGood':
+    return [itemOf(isRegression ? 'Is almost perfect on new rows.' : 'Makes almost no errors on new rows.',
+      [judged, ...searchLines(q, false)]),
+    itemOf('Check that no feature gives the target away and that rows are not duplicated.')];
+  case 'fewRows': {
+    const rows = Math.round(q.rows ?? Object.values(q.classRows ?? {}).reduce((sum, n) => sum + n, 0));
+    const margin = metricMargin(q);
+    const value = `${label} ${fixed(q.evaluated)}`;
+    return [itemOf(`Checked on only ${rows} rows, too few to judge.`, [...classCountsLine(q.classRows),
+      ...(q.isTestTooSmall ? [`The ${testRowsPrefix(q)}test rows are too few as well.`] : []),
+      ...(q.isEstimated ? [ESTIMATED_COUNTS] : [])]),
+    itemOf(margin === undefined ? `${value} may be far off: a class has no ${q.split} rows.` :
+      `${value} may be off by up to ${fixed(margin)}.`),
+    itemOf('Use more rows or k-fold cross-validation.'),
+    ...(q.proxy === undefined ? [] : [itemOf(`'${q.proxy.feature}' alone almost gives ${targetName} away: check it ` +
+      'for leaks.', [proxyLineOf(q.proxy, targetName)])])];
+  }
+  case 'notChecked':
+    return [itemOf('Not checked on rows it did not see.'),
+      itemOf('Train it with k-fold cross-validation or a hold out.')];
+  case 'constantTarget':
+    return [itemOf(`${targetName} does not vary, so there is nothing to judge.`)];
+  case 'rowsUnknown':
+    return [itemOf('Its quality cannot be judged: the saved model does not record how many rows it was checked on.'),
+      itemOf('Train it again to get a state.')];
+  }
+}
+
+/** `Gets <p>% of each class right on the evaluated rows.` (detail: Balanced accuracy and a naive guess 1/K, K the
+ * classes of [target] with rows) or `Explains <p>% of the variation on the evaluated rows.` (R2 and always predicting
+ * the average); undefined without either metric. */
+export function evaluatedLine(values: MetricValues, target: DG.Column): Insight | undefined {
+  const {balancedAccuracy, r2} = values;
+  const rows = 'the evaluated rows';
+  const line = (metric: PrimaryMetric, value: number, dummy: number | undefined) =>
+    levelInsight(metric, value, false, rows, [valueLine(METRIC_LABELS[metric], value, rows)], dummy);
+  if (balancedAccuracy !== undefined) {
+    const k = classCounts(target).size;
+    return line('balancedAccuracy', balancedAccuracy, k === 0 ? undefined : 1 / k);
+  }
+  return r2 === undefined ? undefined : line('r2', r2, 0);
+}
+
+/** An evaluation's insights: the stored quality's (of the model's [targetName]), the evaluated line, then
+ * resultInsights. */
+export function evaluationInsights(result: Parameters<typeof resultInsights>[0], quality: Quality | undefined,
+  targetName: string): Insight[] {
+  const line = evaluatedLine(result.values, result.target);
+  return [...qualityInsights(quality, targetName), ...(line === undefined ? [] : [line]), ...resultInsights(result)];
+}
+
+/** An insight as text: what it says, the numbers behind it and a list of them. */
+export type InsightText = Omit<Insight, 'panel'>;
+
+/** [insight] without its panel. */
+export const insightText = ({panel: _, ...text}: Insight): InsightText => text;
+
+export interface QualityReport { state: QualityState; label: string; text: string; sentence: string;
+  insights: InsightText[]; metric: PrimaryMetric; split: EvaluatedSplit; evaluated: number | null;
+  validation: number | null; test: number | null; train: number; dummy: number; skill: number | null;
+  gap: number | null; isGapShown: boolean; allowance: number | null; halfWidth: number | null; isEstimated: boolean }
+
+/** The quality as the API returns it: [sentence] the texts of {@link qualityInsights} joined, [insights] the items
+ * themselves; null without one (an infinite or unknown half-width is null). */
+export function qualityReportOf(quality: Quality | undefined, targetName: string): QualityReport | null {
+  if (quality === undefined)
+    return null;
+  const {state, metric, split} = quality;
+  const insights = qualityInsights(quality, targetName).map(insightText);
+  return {state, label: QUALITY_LABELS[state], text: qualityText(quality),
+    sentence: insights.map((i) => i.text).join(' '), insights, metric, split, evaluated: quality.evaluated ?? null,
+    validation: quality.validation ?? null, test: quality.test ?? null, train: quality.train,
+    dummy: quality.dummy, skill: quality.skill ?? null, gap: quality.gap ?? null,
+    isGapShown: quality.isGapShown ?? false, allowance: quality.allowance ?? null,
+    halfWidth: finiteHalfWidth(quality) ?? null, isEstimated: quality.isEstimated};
 }
 
 /** A class far from the average count makes its column unbalanced (a feature with a semantic type is not checked);

@@ -2,24 +2,34 @@ import * as DG from 'datagrok-api/dg';
 import {textColumn} from '../columns';
 import {ForgeError} from '../forge-error';
 import {ModelRow} from '../generated/db';
-import {METRIC_IDS, METRIC_LABELS, Split} from '../metrics/metrics';
+import {METRIC_IDS, METRIC_LABELS} from '../metrics/metrics';
+import {MeasuredSplit, QUALITY_LABELS} from '../metrics/quality';
+import {STORED_QUALITY_COLUMNS, storedQualityOf, StoredQualityRow} from '../training/stored-quality';
 import {metricsRecordOf} from '../training/train-model';
 
 /** The `model` columns a comparison reads (the system columns come with any query). */
-export const COMPARE_COLUMNS = ['name', 'description', 'engine_name', 'task', 'target_name', 'row_count',
-  'metrics'] as const;
+export const COMPARE_COLUMNS = ['name', 'description', 'engine_name', 'task', 'target_name',
+  ...STORED_QUALITY_COLUMNS] as const;
 export type CompareModelRow = Pick<ModelRow, typeof COMPARE_COLUMNS[number] | 'id' | 'created_on'>;
 
 const SPLITS = ['train', 'validation'] as const;
-const FORM_SUMMARY = ['Name', 'Method', 'Task', 'Target', 'Training rows', 'Created'];
+const FORM_SUMMARY = ['Name', 'Method', 'Task', 'Target', 'Training rows', 'Created', 'Quality'];
+
+/** **Quality**: each row's state word, empty without one. */
+export function qualityColumn(rows: StoredQualityRow[]): DG.Column {
+  return textColumn('Quality', rows.map((r) => {
+    const quality = storedQualityOf(r);
+    return quality === undefined ? '' : QUALITY_LABELS[quality.state];
+  }));
+}
 
 /** `<metric> (<split>)` for each of [splits], for every metric at least one of the rows' stored metrics has in any of
  * them; a metric a row lacks is empty. */
-export function metricColumns(rows: {metrics?: unknown}[], splits: readonly Split[]): DG.Column[] {
+export function metricColumns(rows: {metrics?: unknown}[], splits: readonly MeasuredSplit[]): DG.Column[] {
   const metrics = rows.map((row) => metricsRecordOf(row.metrics));
   const columns: DG.Column[] = [];
   for (const id of METRIC_IDS) {
-    const values = splits.map((split) => metrics.map((m) => m?.[split][id] ?? null));
+    const values = splits.map((split) => metrics.map((m) => m?.[split]?.[id] ?? null));
     if (values.some((list) => list.some((v) => v !== null))) {
       for (const [i, split] of splits.entries())
         columns.push(DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, `${METRIC_LABELS[id]} (${split})`, values[i]));
@@ -41,6 +51,7 @@ export function compareModels(rows: CompareModelRow[]): DG.DataFrame {
     textColumn('Target', rows.map((r) => r.target_name)),
     DG.Column.fromList(DG.COLUMN_TYPE.INT, 'Training rows', rows.map((r) => r.row_count ?? null)),
     DG.Column.fromList(DG.COLUMN_TYPE.DATE_TIME, 'Created', rows.map((r) => r.created_on)),
+    qualityColumn(rows),
     ...metricColumns(rows, SPLITS),
   ]);
   df.name = 'Compare models';
