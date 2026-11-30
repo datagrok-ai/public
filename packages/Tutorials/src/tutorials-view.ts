@@ -1,3 +1,4 @@
+import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {Track} from '@datagrok-libraries/tutorials/src/track';
@@ -14,6 +15,16 @@ export function tutorialsView(tracks: Track[], track?: Track): DG.View {
   view.path = track ? trackPath(track) : Tutorial.APP_PATH;
   view.append(ui.div((track ? [track] : tracks).map((t) => new TutorialRunner(t).root), 'tutorials-view-tracks'));
   return view;
+}
+
+/** Switches to the open view of [track], or opens one. */
+export function openTutorialsView(tracks: Track[], track: Track): void {
+  const open = Array.from(grok.shell.views).find((v) =>
+    v.root.classList.contains(Tutorial.VIEW_CLASS) && v.path === trackPath(track));
+  if (open)
+    grok.shell.v = open;
+  else
+    grok.shell.addView(tutorialsView(tracks, track));
 }
 
 /** The Browse preview of a tutorial: what it teaches and whether it is done; only Start runs it. */
