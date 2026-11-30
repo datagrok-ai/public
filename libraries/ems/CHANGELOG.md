@@ -1,6 +1,8 @@
 # EMS changelog
 
-## v.next
+## 1.0.1 (2026-11-30)
+
+* Fixed the npm package: 1.0.0 was published with unresolved `workspace:` and `catalog:` dependency versions
 
 * [core#611](https://github.com/datagrok-ai/core/issues/611): Domain schemas: a named error code for an unknown group on grants — the binding dialog reads `unknown-group` instead of matching the message
 * History: Fixed "Show older" turning off with no reason while it loads; it now says "Loading older entries…"
