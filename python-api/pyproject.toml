@@ -40,12 +40,7 @@ exclude = [
 ]
 
 [project.optional-dependencies]
-test = [
-    "pytest",
-    "pytest-xml",
-    "pytest-item-dict",
-    "data_to_xml",
-]
+test = ["pytest"]
 
 [project.urls]
 Homepage = "https://github.com/datagrok-ai/public"
