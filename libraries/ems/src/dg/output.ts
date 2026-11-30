@@ -114,7 +114,7 @@ export function domainOutput(source: DomainSource, table: DomainTable, exclude: 
         const row = found.get(String(result.get(path, i))) ?? {};
         for (const a of list) {
           const value = result.get(outputKey(a), i);
-          const mixed = result.get('#units', i) > 1 && a.aggregation !== DG.AGG.FIRST;
+          const mixed = measured.includes(a) && result.get('#units', i) > 1 && a.aggregation !== DG.AGG.FIRST;
           row[outputKey(a)] = !measured.includes(a) ? value : mixed ? 'mixed units' :
             IN_UNIT.includes(a.aggregation) ? `${DomainDataTable.number(value)} ${result.get('#unit', i)}` : value;
         }
