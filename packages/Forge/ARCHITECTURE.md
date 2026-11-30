@@ -36,6 +36,8 @@ an EMS schema owned by Forge, and the UI on top.
 - **Missing values reach only a method that handles them.** Rows with gaps are skipped or the gaps are imputed before
   the engine is called, unless the method has `meta.mlnativenans` (see "Missing values"); dates and very large whole
   numbers (bigint) are not numerical features.
+- **A card keeps its trained model in the browser session, within a memory budget** (see "Kept models"); nothing of it
+  reaches the server or survives a reload.
 - **Later:** more engines, MLflow models and the migration of existing models.
 
 ## Components and data flow
@@ -59,7 +61,9 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
            │                    ├─> ui/model-cards.ts ──> ui/metrics-table.ts (metricIdsOf, valueColumns), ui/runs-panel.ts,
            │                    │                        ui/tune-settings.ts (TuneSettings, TuneStatus), ui/collapsible-group.ts,
            │                    │                        training/search.ts (directionOf), metrics/, engines/,
-           │                    │                        training/k-fold.ts (types)
+           │                    │                        training/k-fold.ts, training/kept-models.ts (types)
+           │                    ├─> training/kept-models.ts (KeptModels: the cards' trained models, trainingBytes,
+           │                    │                           isMemoryError)
            │                    ├─> ui/preparation-inputs.ts ──> preparation/, ui/missing-values-inputs.ts
            │                    │                               (ui/tune-settings.ts: TuneSettings.silently),
            │                    │                               ui/collapsible-group.ts
@@ -210,7 +214,9 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   Table change rebuilds the form; the groups'
   subscriptions (`formSubs`) are dropped then and in `detach()`, the hyperparameter inputs' (`methodSubs`) on every
   Method change too. The view keeps the latest training in `lastTraining`: `result`, `runId`, the method, the table and the user's feature and target
-  columns, the `datasetName` and `fingerprint` taken at training time, and `isSaved`; any change drops it at once.
+  columns, the `datasetName` and `fingerprint` taken at training time, `isSaved`, the `run` it was recorded as and the
+  `sourceVersions` of the user's columns (each `Column.version` when the data was prepared); any change drops it at once. The same object is
+  what a card keeps (`TrainView.keptModels`, see "Kept models"): a restore of a kept card makes it `lastTraining` again.
   **Save** is disabled until a training result exists, while a training runs, and once that result is saved: OK in
   `ui/save-model-dialog.ts` (Name, prefilled, Description, Tags and **Data storage**, see "Saving") calls
   `saveModelAs(info, choice)`, which marks the training saved before it writes (`saveTrainedModel`, see "Saving"), so
@@ -621,19 +627,35 @@ table no longer has warns `The table no longer has the columns of this run: <nam
 inputs equal the form's (`isSameInputs` of `ui/runs-panel.ts` over `runInputsOf` of the current selection: method, target, features,
 hyperparameters, missing values, preparation steps but Predict probability, the threshold and its metric, the
 validation and the split seed, the same values a run keeps)
-while the view shows the completed result of those inputs (`lastTraining`, which any change but those drops) trains
+while the view shows the completed result of the same model (`lastTraining`, which any change but those drops, whose
+`run` is `isSameModel` with the clicked one: the same inputs and the same search hold out, so a search's winner and a
+training of its inputs on all rows are two models) on the data it was trained on (no user column's `version` changed
+since its `sourceVersions`) trains
 nothing: it sets the run's Predict probability when it differs and its threshold with `restoreThreshold` (with the
-run's metric, else as a hand edit), then re-cuts the shown result; after a
-cancelled or failed
-training there is no such result, so the click sets the same inputs and trains; otherwise it stores the run's hyperparameters for its
+run's metric, else as a hand edit), then re-cuts the shown result. Otherwise `setRunInputs` sets the form with
+`isRestoring` on, so no input requests a check (`requestCheck` returns at once; a platform input fires on an equal
+value too): it stores the run's hyperparameters for its
 method, makes that method the user's choice and the current method (its inputs rebuilt with those values), sets
 **Target** and **Features**, then `PreparationInputs.restore`
 (Missing values with the impute settings, then Skip unique categories, One-hot encoding), then `OutputInputs.restore`
 (Predict probability and the threshold with its metric), each only while shown (a hidden input keeps its default),
 then `ValidationInputs.restore` (the run's
-validation and split seed) and requests a check: the view retrains as after any change, and the new training is a new
-first row. While the form is locked (`locked`: a **Train** training or a search, see "Search") `restoreRun` and `restoreLeader`
-set nothing.
+validation and split seed). A run whose model is kept (`TrainView.keptModels.get(run)`, see "Kept models") on the data it
+was trained on (`isSourceEdited` false: no user column's `version` changed since its `sourceVersions`; a value edit,
+added or removed rows bump it, so do a few non-value changes such as a text column's sort order, which only train
+again) is shown at once: that training becomes
+`lastTraining` (`isTrained`), `requestCheck(true)` runs one check that keeps it, `modelCards.setCurrent(run)` and
+`runsPanel.setCurrent(run)` (the run's row current, restoring nothing) make it the current card and Runs row, and
+`recut()` shows it with the run's Predict probability and threshold; nothing trains, no run row or `training_run` row is
+written, and **Save** writes that training (one training, at most one model, as before). A shown or kept model of data
+changed since is not shown: the run's kept entry is released, `Retraining: the table changed since this model was
+trained.` shows (once, `oneTimeKey`), and the run trains again as below. Any other
+run requests a check and waits in `pendingRestore` (any later change clears it): `applyCheck` without a problem calls
+`trainRestored(run)` instead of a live training or the not-interactive hint, which trains it at once under the form
+lock, as **Train** does, live method or not: a search's winner through `reproducedSearch(run)` (see "Find best model in
+the view"), any other with `startTraining(false)`; the new training is a new first row. A check of a selection whose
+`lastTraining` is set (after a kept restore) trains nothing outside Auto either. While the form is locked (`locked`: a
+**Train** training or a search, see "Search") `restoreRun` and `restoreLeader` set nothing.
 
 **Model cards.** `ModelCards` (`ui/model-cards.ts`, `TrainView.modelCards`) owns the `CollapsibleGroup` **Trained
 models** (`group`, expanded, hidden while no card is shown) at the end of the `ui.form`, after the **Train** row
@@ -709,14 +731,59 @@ none for fewer than two shown cards or when no shown card has the value. The cur
 ranked pinned ones, so the best pinned card heads them (the user's decision of 2026-11-26); the cards are re-appended
 only when the order changed; `update` with the same key does nothing.
 The current card's "+" (`forge-card-pin`, tooltip `Add the model to the comparison`) calls `pin(run)`, with a trash (`forge-card-unpin`) on the pinned card
-calling `unpin(run)` (the pinned card of that `SessionRun`); a pin whose inputs a pinned card has (`isSameInputs`)
+calling `unpin(run)` (the pinned card of that `SessionRun`); a pin whose model a pinned card has (`isSameModel`)
 adds nothing. `refreshPin` hides the current card's "+" (`visibility: hidden`, so the header keeps its height) while a
-pinned card has its inputs, as the core did; the current card has no trash, and `unpin` of that pinned card shows "+"
-again. A click on a pinned card outside its icon calls `restoreRun` (its guards apply). Each card has a key
+pinned card has its model, as the core did for its inputs; the current card has no trash, and `unpin` of that pinned
+card shows "+" again. A click on a pinned card outside its icon calls `restoreRun` (its guards apply). Each card has a key
 (`ModelCards.keyOf`: the target, the scheme, the folds or the test fraction, stratified, shuffle and the seed when
 shuffled); `updateControls` calls `update(key)` with the form's key (undefined while there is no form or target).
 `clear()` runs in `createForm` before `ui.empty(formPane)` and in `detach`. Nothing is written: the cards, the pins
 and the Compare by pick live with the view.
+A card keeps its run's trained model (see "Kept models"): `ModelCards` takes the store's view of it (`CardModels`:
+`status(run)` and `onDropped(...runs)`) and is the owner of its runs' keys (`KeptOwner`): `isProtected(run)` holds for
+the current card's run and the runs of the shown cards **Best** marks (`bestRuns`, refilled by every `render()`).
+`onDropped` (the view releases the keys in one `release`) is called when a run loses its last card (`dropIfCardless`):
+`setCurrent` for the previous current run when it is not pinned, `unpin` and `replacePinned` for a run that is not the
+current card's, `clear()` once for every run that had a card. `replacePinned(previous, run)` builds the pinned card of `previous` again for `run` in its
+place (its number, values, quality, settings and `data-forge-kept`), so a pinned card always shows the latest run of
+its model; `render()` then sorts and marks **Best** as for any card. A card carries `data-forge-kept` (`true` while its run's model is kept), set when it is built and by
+`refreshKept()`, which the view calls on the store's `changed`. A pinned card that will train again has no sign of its
+own (the user's decision of 2026-11-30).
+
+**Kept models.** `KeptModels<K, V>` (`training/kept-models.ts`, no DOM) keeps values under keys within limits; the
+view's one store for the browser tab is `TrainView.keptModels` (static, `KeptModels<SessionRun, Training>`, limits
+`keptLimits(navigator.deviceMemory)`; tests replace it), shared by every open Train view, each view's `ModelCards` the
+owner of its keys. A completed training of the current selection is offered as its run's (`keepTraining`, after
+`addRun`): `keep(run, training, {bytes: () => trainingBytes(...), costMs: durationMs}, modelCards)`, `durationMs` the time
+from the start of the preparation to the result, the one the `training_run` row records. Whether or not it is
+kept, the pinned card of every pinned run of the same model (`isSameModel`) whose own is not kept (quick, large,
+released, or released as stale) is rebuilt for the new run (`modelCards.replacePinned`; the old run loses its card and
+its key), so a pinned card always shows the latest run of its model, at once on the next click when that run is kept;
+the current card's "+" stays hidden. `detach` releases the view's keys (`clear()`, then `releaseOwner`). Nothing of it is written or survives a reload.
+- **Limits** (`keptLimits(deviceMemoryGiB?)`): a budget of 32 MiB per GiB the browser reports, at least 128 and at most
+  512 MiB, 256 MiB where it reports none (`navigator.deviceMemory` exists only in Chromium); one value at most half the
+  budget (`maxEntryBytes`); at most 20 values (`maxCount`); a value that took under 1 s (`quickMs`) is not kept.
+- **Admission** (`keep`): under `quickMs` the key's status is `quick` (its size is never measured: `bytes` is a
+  function), over `maxEntryBytes` `large`, neither stored; else the value is stored with the priority `inflation + costMs` and the store evicts.
+- **Eviction** (GreedyDual): one entry per key (a `Map` in insertion order); while over the budget or the count, the
+  unprotected value of the lowest priority goes (of equal ones the first kept), `inflation` becomes its priority and its
+  key reads `released`. A hit (`get`) sets the priority to `inflation + costMs` again, so a model clicked lately
+  outlives a cheaper idle one. A value is protected while its key is (`KeptOwner.isProtected`: the current card's and
+  the **Best** cards' runs); with only protected values left the store stays over the budget.
+- **Sizes** (`trainingBytes(result, request, table)`): the model file, each column reachable from the result and the
+  request once (by its Dart column) but the columns of the table (the user's own, shared), each its raw buffer and, for
+  text, twice the length of its categories (a bigint column counts 0: it has no raw buffer), plus the kept rows' bits.
+- **Statuses** (`status(key)`): `kept`, `quick`, `large`, `released`, undefined for a key never offered or released by
+  its owner (`release(...keys)`, `releaseOwner`). `changed` fires once per call that stored, evicted or forgot a
+  value; a `quick` or `large` refusal of a new key, or forgetting a key without a value, changes nothing kept and fires
+  nothing.
+- **Memory errors** (`isMemoryError`): a `RangeError` of an allocation or an array length, or any error or text of out
+  of memory or an allocation size overflow (not a stack overflow). A training, or a **Tune** or **Find** search, that
+  fails with one (`releaseOnMemoryError`) releases every unprotected value (`releaseUnprotected`) and, when one went,
+  warns once `The browser ran low on memory: the kept models were released. Their cards train again when clicked.`
+  (`oneTimeKey`); the error is reported as any. A trial that fails with one is marked `Trial.isMemoryFailure` (in
+  memory only, never in the search record; only its message is kept, as for any failed trial); after a completed search with such a trial
+  they are released the same way, once.
 
 The result (`TrainingResult`) carries the blob, the task, the metrics, the target and feature schemas, the
 preparation options, the splitting, the seed, the hyperparameters, the row count (the prepared rows the model
@@ -1156,7 +1223,9 @@ hides go back to their defaults silently), **Missing values** set to the search 
 (`preparation.restoreMissingValues(this.shownSearchMissingValues)`, silent), so no check runs and the
 winner's training is the last one and `lastTraining`; `lastTuned` of the method = the form's values with the search's table, target and features (the status
 then reads `Auto-tuned`), the balloon (`Optimal settings for <Method> found.` or
-`Search cancelled; the best so far is trained.`) and `startTraining(false, {selection, request, fingerprint})`: the
+`Search cancelled; the best so far is trained.`) and `startTraining(false, {selection, prepare})` (a
+`TrainingOverride`, built by `searchWinner`, as the restore of a winner's card: `prepare` resolves to `{request, fingerprint}` and runs inside the queue, so a reproduction's
+preparation is cancelled and superseded as a training's): the
 override skips `prepareTraining`, records the fingerprint of all the selection's rows (as the API) and trains the search request with the chosen hyperparameters, `holdOut` and `search`, with the
 search's seed and split, so the model's Validation equals the leader's score. `trainModel` measures `metrics.test` on
 the hold out and returns `search`; the run record, the `SessionRun` (`Found by Tune: <N> trials` in the Runs Method
@@ -1279,11 +1348,16 @@ resolves to the run `addRun` put first when the training completed (undefined wh
 failed, or the table changed); after it, unless the search was cancelled, the balloon `Best model: <Method> (<Metric>
 0.000): <State>.` with the word of that run's `ModelCards.qualityOfRun(run)` (with the search allowance; `Best model: XGBoost (Balanced accuracy
 0.252): Ineffective.`; the plain text ending `0.000).` without a run or a quality), and `modelCards.pin(run)`: the winner is pinned
-(its `isSameInputs` guard keeps a continued search's same winner from a second pin; a Tune winner is not pinned). The
+(its `isSameModel` guard keeps a continued search's same winner from a second pin; a Tune winner is not pinned). The
 form then shows Find's `skip` / `impute` under **Missing values**, also for a winner that handles gaps (only the
 search's hold out has no input). The pinned winner's card is a second card of the run next to the current one, as a
-"+" click gives; a click on it goes through `restoreRun`, which only re-cuts while the form holds the winner's inputs
-and otherwise retrains on the form's rows. A **Search** row click (`restoreLeader`) restores the row's method, its
+"+" click gives; a click on it goes through `restoreRun`, which only re-cuts while the view shows the winner's model
+(not a training of its inputs on all rows: `isSameModel`), shows its kept model at once, and otherwise trains it again
+exactly (`trainRestored`): `reproducedSearch(run)` is the form's selection with the run's method, settings and
+missing values (through `searchWinner`), whose `prepare` runs `prepareTraining`, splits the search's hold out off it again with
+`holdOutSplit(request, run.seed)` (deterministic in the seed) and trains `{...search, engine, hyperparameters,
+holdOut, search: run.search}` with the fingerprint of all the rows, as `startSearch` did, so its Rows, Validation and
+Test equal the card's; the pinned card then shows the new run (`replacePinned`). A **Search** row click (`restoreLeader`) restores the row's method, its
 settings and the missing values the shown search ran on (`shownSearchMissingValues`, set with
 `searchPanel.update({...})` and cleared with `searchPanel.update(undefined)`).
 
@@ -2782,10 +2856,11 @@ The views publish their state in the DOM, so a test waits on what a view says in
 - The model cards: the group's header label is `Trained models` (`ModelCards.group`, `style.display` `none` while no
   card is shown); Compare by is the input captioned `Compare by` (`ModelCards.compareBy`).
   The cards are in `.forge-cards`: each card is a `.forge-card` with `data-forge-run="<number>"` (the
-  run's number in the view; a pinned card has its run's number), the current one also `forge-card-current`; a card
+  run's number in the view; a pinned card has its run's number) and `data-forge-kept="true|false"` (its run's trained
+  model is kept: a click shows it without training), the current one also `forge-card-current`; a card
   of other data has `style.display` `none`. `.forge-card-title` is the method, `.forge-card-best` the badge
   (`style.display` `none` when not best). The current card has `.forge-card-pin` ("+") only, with `style.visibility`
-  `hidden` while a pinned card has its inputs; a pinned card has `.forge-card-unpin` (its trash) only; each icon
+  `hidden` while a pinned card has its model; a pinned card has `.forge-card-unpin` (its trash) only; each icon
   carries its tooltip as `aria-label`. Then `.forge-card-settings` (the italic `.forge-card-kind` inside,
   `<kind>` alone) and `.forge-card-settings-table` (one `.d4-item-table`, two or four cells a row); both absent for a method without settings. Then
   `.forge-card-score` with `.forge-card-metric` (the Compare by label) and `.forge-card-value`, and `.forge-card-status` with

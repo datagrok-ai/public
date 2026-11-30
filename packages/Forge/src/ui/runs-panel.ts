@@ -62,10 +62,31 @@ export type RunInputs = Pick<SessionRun, 'engine' | 'targetName' | 'featureNames
 /** Whether [a] and [b] train the same model: every input but Predict probability, the threshold and its metric, which
  * only re-cut a result. */
 export function isSameInputs(a: RunInputs, b: RunInputs): boolean {
-  const text = (x: RunInputs) => JSON.stringify([x.engine.name, x.targetName, x.featureNames, x.hyperparameters,
-    x.missingValues, {...x.steps, predictProbability: undefined, threshold: undefined, thresholdMetric: undefined},
-    x.validation, x.seed]);
-  return text(a) === text(b);
+  return inputsKey(a) === inputsKey(b);
+}
+
+function inputsKey(x: RunInputs): string {
+  return JSON.stringify([x.engine.name, x.targetName, x.featureNames, x.hyperparameters, x.missingValues,
+    {...x.steps, predictProbability: undefined, threshold: undefined, thresholdMetric: undefined}, x.validation,
+    x.seed]);
+}
+
+/** The model key of each run compared so far: a run never changes after it is recorded. */
+const modelKeys = new WeakMap<SessionRun, string>();
+
+/** Whether [a] and [b] are the same model: the same inputs ({@link isSameInputs}) and the same search hold out, so a
+ * search's winner and a training of its inputs on all rows are two models. */
+export function isSameModel(a: SessionRun, b: SessionRun): boolean {
+  return modelKeyOf(a) === modelKeyOf(b);
+}
+
+function modelKeyOf(run: SessionRun): string {
+  let key = modelKeys.get(run);
+  if (key === undefined) {
+    key = JSON.stringify([inputsKey(run), run.search === undefined, run.search?.holdOut ?? null]);
+    modelKeys.set(run, key);
+  }
+  return key;
 }
 
 /** **Runs**: the trainings of a Train view in a grid, newest first, the newest current; a click on a row hands its
@@ -75,6 +96,7 @@ export class RunsPanel {
   private readonly host = ui.div([], 'forge-panel-fill');
   private currentGrid: DG.Grid | null = null;
   private sub: rxjs.Subscription | null = null;
+  private runs: SessionRun[] = [];
 
   constructor(private readonly onRestore: (run: SessionRun) => void) {
     this.root = ui.divV([resultsTitle('runs'), this.host], 'forge-results-panel forge-runs');
@@ -93,9 +115,10 @@ export class RunsPanel {
     // Kills the replaced grid too (the platform's widget disposal).
     ui.empty(this.host);
     ui.setDisplay(this.root, list.length > 0);
-    if (list.length === 0)
-      return;
     const runs = [...list];
+    this.runs = runs;
+    if (runs.length === 0)
+      return;
     const metricIds = METRIC_IDS.filter((id) => runs.some((run) => run.metrics?.validation[id] !== undefined));
     const frame = DG.DataFrame.fromColumns([
       DG.Column.fromList(DG.COLUMN_TYPE.INT, '#', runs.map((run) => run.number)),
@@ -134,6 +157,13 @@ export class RunsPanel {
     });
     this.currentGrid = grid;
     this.host.append(grid.root);
+  }
+
+  /** Makes the row of [run] current, restoring nothing. */
+  setCurrent(run: SessionRun): void {
+    const row = this.runs.indexOf(run);
+    if (row >= 0 && this.currentGrid !== null)
+      this.currentGrid.dataFrame.currentRowIdx = row;
   }
 
   /** `keep missing values` (only when the features had gaps) or `impute (<neighbors> neighbors, <distance>)`,

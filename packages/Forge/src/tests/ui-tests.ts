@@ -17,6 +17,7 @@ import {deleteModel} from '../storage/model-store';
 import {evaluationInsights, qualityInsights} from '../training/insights';
 import {storedQualityOf} from '../training/stored-quality';
 import {DEFAULT_VALIDATION} from '../training/k-fold';
+import {KeptLimits, keptLimits, KeptModels, KeptStatus} from '../training/kept-models';
 import {CandidateRecord, SearchRecord, searchSpaceOf} from '../training/search';
 import {metricsRecordOf, trainingEngines} from '../training/train-model';
 import {modelLabels} from '../ui/apply-model-dialog';
@@ -27,7 +28,7 @@ import {ForgeApp} from '../ui/forge-app';
 import {TIME, TRIALS} from '../ui/limit-inputs';
 import {MetricsSummary, MetricsTable, tinyValueText} from '../ui/metrics-table';
 import {ModelCards} from '../ui/model-cards';
-import {isSameInputs, RunInputs} from '../ui/runs-panel';
+import {isSameInputs, isSameModel, RunInputs, SessionRun} from '../ui/runs-panel';
 import {ForgeModelHandler} from '../ui/model-handler';
 import {PreparationInputs} from '../ui/preparation-inputs';
 import {PanelKey, ResultKind, resultsLayout} from '../ui/results-layout';
@@ -1179,6 +1180,13 @@ category('UI: Runs', () => {
       ];
       for (const [name, change] of recuts)
         expect(isSameInputs(run, {...run, ...change}), true, name);
+
+      const session = (search?: SearchRecord): SessionRun => ({...run, number: 1, status: 'completed',
+        featureGaps: false, rowCount: 100, settingsStatus: 'Default', search});
+      const all = session();
+      const heldOut = session(searchRecord({rows: 120, fraction: 0.2}));
+      expectArray([isSameModel(all, all), isSameModel(heldOut, {...heldOut}), isSameModel(all, heldOut),
+        isSameModel(heldOut, session(searchRecord()))], [true, true, false, false]);
     });
 
   test('restoreRun of a run whose inputs differ sets them and trains once; of the form\'s own inputs sets nothing',
@@ -1368,6 +1376,34 @@ category('UI: Search', () => {
 const tableRows = (table: HTMLElement) =>
   Array.from(table.querySelectorAll('tr'), (row) => Array.from(row.cells, (cell) => cell.textContent ?? ''));
 
+/** Runs [body] with a store of kept models of the default limits but [limits] in place of the tab's, put back after. */
+async function withKeptModels(limits: Partial<KeptLimits>, body: () => Promise<void>): Promise<void> {
+  const previous = TrainView.keptModels;
+  TrainView.keptModels = new KeptModels<SessionRun, Training>({...keptLimits(), ...limits});
+  try {
+    await body();
+  } finally {
+    TrainView.keptModels = previous;
+  }
+}
+
+const keptStatus = (run: SessionRun) => `${TrainView.keptModels.status(run)}`;
+
+/** The pinned card of [run] in [view]. */
+const pinnedCard = (view: TrainView, run: SessionRun) => view.modelCards.root
+  .querySelector<HTMLElement>(`.forge-card:not(.forge-card-current)[data-forge-run="${run.number}"]`);
+
+/** [engine] whose fits throw a memory error while [failing] is on. */
+function memoryFailing(engine: Engine, failing: {isOn: boolean}): Engine {
+  const train = engine.functions.train;
+  if (train === undefined)
+    throw new Error(`${engine.name} has no train`);
+  const stub: DG.Func = Object.create(train);
+  stub.apply = (params) => failing.isOn ? Promise.reject(new RangeError('Array buffer allocation failed')) :
+    train.apply(params);
+  return {...engine, functions: {...engine.functions, train: stub}};
+}
+
 category('UI: Cards', () => {
   testStorageHooks();
 
@@ -1419,6 +1455,44 @@ category('UI: Cards', () => {
       ['Auto-tuned settings', 'Setting 0 0 Setting 1 1', 'Setting 2 2 Setting 3 3', 'Setting 4 4']);
   });
 
+  test('ModelCards: a run loses its kept model with its last card; the current and Best are protected', async () => {
+    const run = (number: number, accuracy: number): SessionRun => ({number, status: 'completed',
+      engine: emptyEngine('forge-test-a'), targetName: 'label', featureNames: ['a', 'b'],
+      hyperparameters: {iterations: number}, missingValues: {mode: 'skip'}, steps: NO_PREPARATION_STEPS,
+      twoClasses: true, featureGaps: false, rowCount: 100, validation: DEFAULT_VALIDATION, seed: 42,
+      metrics: {train: {accuracy}, validation: {accuracy}}, settingsStatus: 'Default'});
+    const dropped: number[] = [];
+    const statuses = new Map<SessionRun, KeptStatus>();
+    const cards = new ModelCards(() => {}, {status: (r) => statuses.get(r),
+      onDropped: (...runs) => dropped.push(...runs.map((r) => r.number))});
+    cards.update(ModelCards.keyOf('label', DEFAULT_VALIDATION, 42));
+    const [r1, r2, r3] = [run(1, 0.9), run(2, 0.8), run(3, 0.7)];
+    cards.setCurrent(r1);
+    cards.pin(r1);
+    cards.setCurrent(r2);
+    cards.setCurrent(r3);
+    expectArray(dropped, [2]);
+    expectArray([r1, r2, r3].map((r) => cards.isProtected(r)), [true, false, true]);
+
+    statuses.set(r1, 'quick');
+    statuses.set(r3, 'kept');
+    cards.refreshKept();
+    const kept = () => Array.from(cards.root.querySelectorAll<HTMLElement>('.forge-card'),
+      (card) => `${card.dataset.forgeRun} ${card.dataset.forgeKept}`);
+    expectArray(kept(), ['3 true', '1 false']);
+    statuses.set(r1, 'kept');
+    cards.refreshKept();
+    expectArray(kept(), ['3 true', '1 true']);
+
+    cards.pin(r3);
+    cards.unpin(r3);
+    cards.unpin(r1);
+    expectArray(dropped, [2, 1]);
+    cards.pin(r3);
+    cards.clear();
+    expectArray(dropped, [2, 1, 3]);
+  });
+
   test('qualityOfRun gives the state of the run\'s record', async () => {
     const metricsOf = (train: number, validation: number, rows: number) => ({
       train: {balancedAccuracy: train}, validation: {balancedAccuracy: validation},
@@ -1459,6 +1533,213 @@ category('UI: Cards', () => {
       await closeTrainView(view, [iris]);
     }
   }, {timeout: TIMEOUT});
+
+  test('a pinned card whose model is kept shows it at once as the current card and Runs row; nothing trains',
+    async () => withKeptModels({quickMs: 0}, async () => {
+      const table = twoClassTable(100);
+      const view = await openTrainView(table, [instantEngine()]);
+      try {
+        const first = view.runs[0];
+        const training = view.lastTraining;
+        view.modelCards.pin(first);
+        expect(pinnedCard(view, first)?.dataset.forgeKept, 'true');
+        await retrain(view, () => setHyperparameter(view, 'iterations', 30));
+        const count = view.runs.length;
+        view.restoreRun(first);
+        expect(view.lastTraining === training, true, 'the kept training is not the last one');
+        expect(view.hyperparameterInputs.get('iterations')?.value, 20, 'The run\'s inputs are not set');
+        await waitUntil(() => isSettled(view) && shownRun(view) === training?.runId,
+          () => `The kept model is not shown: ${trainState(view)}`, WAIT_MS);
+        expect(view.lastTraining === training && view.runs.length === count, true, 'the restore trained');
+        expect(view.modelCards.current === first, true, 'the restored run is not the current card');
+        expect(runsGrid(view).dataFrame.currentRowIdx, view.runs.indexOf(first));
+        expect(isDisabled(view.saveButton), false, 'Save is disabled');
+      } finally {
+        await closeTrainView(view, [table]);
+      }
+    }), {timeout: TIMEOUT});
+
+  test('a pinned card of a quick model trains again once, to the same values', async () =>
+    withKeptModels({quickMs: Number.MAX_SAFE_INTEGER}, async () => {
+      const table = twoClassTable(100);
+      const view = await openTrainView(table, [instantEngine()]);
+      try {
+        const first = view.runs[0];
+        view.modelCards.pin(first);
+        expect(`${keptStatus(first)} ${pinnedCard(view, first)?.dataset.forgeKept}`, 'quick false');
+        await retrain(view, () => setHyperparameter(view, 'iterations', 30));
+        const count = view.runs.length;
+        await retrain(view, () => view.restoreRun(first));
+        expect(view.runs.length, count + 1);
+        expectJson(view.runs[0].metrics?.validation, first.metrics?.validation);
+      } finally {
+        await closeTrainView(view, [table]);
+      }
+    }), {timeout: TIMEOUT});
+
+  test('a pinned card whose model was released to stay within the budget trains again', async () =>
+    withKeptModels({quickMs: 0, budgetBytes: 1}, async () => {
+      const table = twoClassTable(100);
+      const view = await openTrainView(table, [instantEngine()]);
+      try {
+        await retrain(view, () => view.featuresInput.value = [table.getCol('b')]);
+        const weak = view.runs[0];
+        view.modelCards.pin(weak);
+        await retrain(view, () => view.featuresInput.value = columnsOf(table, ['a', 'b']));
+        expectArray([keptStatus(weak), keptStatus(view.runs[0])], ['released', 'kept']);
+        expect(pinnedCard(view, weak)?.dataset.forgeKept, 'false');
+        const count = view.runs.length;
+        await retrain(view, () => view.restoreRun(weak));
+        expect(view.runs.length, count + 1);
+      } finally {
+        await closeTrainView(view, [table]);
+      }
+    }), {timeout: TIMEOUT});
+
+  test('a kept model of a table changed since trains again', async () => withKeptModels({quickMs: 0}, async () => {
+    const table = twoClassTable(100);
+    const view = await openTrainView(table, [instantEngine()]);
+    try {
+      const first = view.runs[0];
+      view.modelCards.pin(first);
+      await retrain(view, () => setHyperparameter(view, 'iterations', 30));
+      table.getCol('a').set(0, 5.5);
+      await waitUntil(() => isSettled(view), () => `The view stays busy: ${trainState(view)}`, WAIT_MS);
+      const count = view.runs.length;
+      await retrain(view, () => view.restoreRun(first));
+      expect(view.runs.length, count + 1);
+    } finally {
+      await closeTrainView(view, [table]);
+    }
+  }), {timeout: TIMEOUT});
+
+  test('the pinned card of the shown model on a table changed since trains again and then shows the new run',
+    async () => withKeptModels({quickMs: 0}, async () => {
+      const table = twoClassTable(100);
+      const view = await openTrainView(table, [instantEngine()]);
+      try {
+        const first = view.runs[0];
+        view.modelCards.pin(first);
+        table.getCol('a').set(0, 5.5);
+        await waitUntil(() => isSettled(view), () => `The view stays busy: ${trainState(view)}`, WAIT_MS);
+        const [count, shown] = [view.runs.length, shownRun(view)];
+        await retrain(view, () => view.restoreRun(first));
+        expect(view.runs.length, count + 1);
+        expect(shownRun(view) !== shown, true, 'the shown run did not change');
+        const again = view.runs[0];
+        const {pinned} = view.modelCards;
+        expect(pinned.length === 1 && pinned[0] === again, true, 'the pinned card does not show the new run');
+        expect(pinnedCard(view, first) === null, true, 'the old run\'s pinned card stays');
+        const value = (card: Element | null) => card?.querySelector('.forge-card-value')?.textContent;
+        expect(`${pinnedCard(view, again)?.dataset.forgeKept} ${value(pinnedCard(view, again))}`,
+          `true ${value(view.modelCards.root.querySelector('.forge-card-current'))}`);
+        expect(view.modelCards.isProtected(again), true, 'the new run is not protected');
+
+        table.getCol('a').set(1, 6.5);
+        await retrain(view, () => view.restoreRun(again));
+        expect(view.runs.length, count + 2);
+        expect(view.modelCards.pinned.length === 1 && view.modelCards.pinned[0] === view.runs[0], true,
+          'the pinned card does not show the newest run');
+      } finally {
+        await closeTrainView(view, [table]);
+      }
+    }), {timeout: TIMEOUT});
+
+  test('the pinned card of a model that is not kept shows the run of its model that trained last', async () =>
+    withKeptModels({quickMs: Number.MAX_SAFE_INTEGER}, async () => {
+      const table = twoClassTable(100);
+      const view = await openTrainView(table, [instantEngine()]);
+      try {
+        const first = view.runs[0];
+        view.modelCards.pin(first);
+        table.getCol('a').set(0, 5.5);
+        await waitUntil(() => isSettled(view), () => `The view stays busy: ${trainState(view)}`, WAIT_MS);
+        const count = view.runs.length;
+        await retrain(view, () => view.restoreRun(first));
+        expect(view.runs.length, count + 1);
+        const again = view.runs[0];
+        const {pinned} = view.modelCards;
+        expect(pinned.length === 1 && pinned[0] === again, true, 'the pinned card does not show the new run');
+        expect(pinnedCard(view, first) === null, true, 'the old run\'s pinned card stays');
+        const value = (card: Element | null) => card?.querySelector('.forge-card-value')?.textContent;
+        expect(`${pinnedCard(view, again)?.dataset.forgeKept} ${value(pinnedCard(view, again))}`,
+          `false ${value(view.modelCards.root.querySelector('.forge-card-current'))}`);
+      } finally {
+        await closeTrainView(view, [table]);
+      }
+    }), {timeout: TIMEOUT});
+
+  test('an unpinned model, the models of a Table change and of a closed view are released', async () =>
+    withKeptModels({quickMs: 0}, async () => {
+      const store = TrainView.keptModels;
+      const tables = [grok.shell.addTable(twoClassTable(100)), grok.shell.addTable(twoClassTable(100))];
+      const view = await openTrainView(tables[0], [instantEngine()]);
+      try {
+        const first = view.runs[0];
+        view.modelCards.pin(first);
+        await retrain(view, () => setHyperparameter(view, 'iterations', 30));
+        const second = view.runs[0];
+        view.modelCards.unpin(first);
+        expect(store.status(first) === undefined, true, 'an unpinned model is kept');
+        const [before, features] = [view.lastTraining, view.featuresInput];
+        view.tableInput.value = tables[1];
+        await waitUntil(() => view.featuresInput !== features, 'The form was not rebuilt', WAIT_MS);
+        expect(store.status(second) === undefined, true, 'a Table change kept the models of the table before');
+        await awaitTrained(view, before);
+      } finally {
+        await closeTrainView(view, tables);
+        for (const table of tables)
+          grok.shell.closeTable(table);
+      }
+      expect(store.totalBytes, 0);
+    }), {timeout: TIMEOUT});
+
+  test('a memory error releases the kept models but the current and the Best', async () =>
+    withKeptModels({quickMs: 0}, async () => {
+      const table = twoClassTable(100);
+      const failing = {isOn: false};
+      const view = await openTrainView(table, [memoryFailing(instantEngine(), failing)]);
+      try {
+        await retrain(view, () => view.featuresInput.value = [table.getCol('b')]);
+        const weak = view.runs[0];
+        view.modelCards.pin(weak);
+        await retrain(view, () => view.featuresInput.value = columnsOf(table, ['a', 'b']));
+        const current = view.runs[0];
+        expectArray([keptStatus(weak), keptStatus(current)], ['kept', 'kept']);
+        failing.isOn = true;
+        setHyperparameter(view, 'iterations', 30);
+        await waitUntil(() => view.runs[0].status === 'failed' && isSettled(view),
+          () => `The training does not fail: ${trainState(view)}`, WAIT_MS);
+        expectArray([keptStatus(weak), keptStatus(current)], ['released', 'kept']);
+      } finally {
+        await closeTrainView(view, [table]);
+      }
+    }), {timeout: TIMEOUT});
+
+  test('a memory error in a search trial releases the kept models but the current and the Best', async () =>
+    withKeptModels({quickMs: 0}, async () => {
+      const table = twoClassTable(100);
+      const failing = {isOn: false};
+      const engine = memoryFailing(instantEngine(), failing);
+      const view = await openTrainView(table, [engine]);
+      try {
+        await retrain(view, () => view.featuresInput.value = [table.getCol('b')]);
+        const weak = view.runs[0];
+        view.modelCards.pin(weak);
+        await retrain(view, () => view.featuresInput.value = columnsOf(table, ['a', 'b']));
+        const current = view.runs[0];
+        expectArray([keptStatus(weak), keptStatus(current)], ['kept', 'kept']);
+        failing.isOn = true;
+        view.tuneSettings.setMode(AUTO_TUNE);
+        const {metric, space} = view.tuneSettings.choice();
+        await view.startSearch('tune', {metric, space, maxTrials: 2});
+        await waitUntil(() => isSettled(view), () => `The results stay busy: ${trainState(view)}`, WAIT_MS);
+        expectArray([keptStatus(weak), keptStatus(current)], ['released', 'kept']);
+      } finally {
+        await closeTrainView(view, [table]);
+        grok.userSettings.delete(TuneSettings.storage, engine.name);
+      }
+    }), {timeout: TIMEOUT});
 });
 
 /** A Find best model block outside a view. */
@@ -1631,6 +1912,42 @@ category('UI: Find best', () => {
       await closeTrainView(view, [table]);
     }
   }, {timeout: TIMEOUT * 2});
+
+  test('a pinned winner whose model is not kept trains again on its search rows to the same values, then is kept',
+    async () => withKeptModels({quickMs: 0}, async () => {
+      const table = twoClassTable(600);
+      const view = await openTrainView(table);
+      try {
+        await findBest(view, ['Decision Tree']);
+        const winner = view.runs[0];
+        expect(winner.search?.holdOut !== undefined && winner.metrics?.test !== undefined, true,
+          'the winner has no hold out');
+        TrainView.keptModels.release(winner);
+        await retrain(view, () => {
+          view.featuresInput.value = [table.getCol('a')];
+        });
+        const count = view.runs.length;
+        await retrain(view, () => view.restoreRun(winner));
+        expect(view.runs.length, count + 1);
+        const again = view.runs[0];
+        expectJson([again.search, again.rowCount, again.metrics?.validation, again.metrics?.test],
+          [winner.search, winner.rowCount, winner.metrics?.validation, winner.metrics?.test]);
+        expect(view.modelCards.pinned.length === 1 && view.modelCards.pinned[0] === again, true,
+          'the pinned card does not show the new training');
+        expect(keptStatus(again), 'kept');
+
+        await retrain(view, () => {
+          view.featuresInput.value = [table.getCol('a')];
+        });
+        const [trained, shown] = [view.runs.length, view.lastTraining];
+        view.restoreRun(again);
+        await waitUntil(() => isSettled(view) && view.lastTraining !== shown,
+          () => `The kept winner is not shown: ${trainState(view)}`, WAIT_MS);
+        expect(view.runs.length, trained, 'the kept winner trained');
+      } finally {
+        await closeTrainView(view, [table]);
+      }
+    }), {timeout: TIMEOUT * 2});
 
   test('Find best model with Impute of other neighbors trains only its winner, which keeps them', async () => {
     const table = gappedTable(true);

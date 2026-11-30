@@ -136,6 +136,10 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   already hold; a programmatic set reached from `setWinner` / `fillMethod` must check that the value differs, or it
   requests a check (Find's winner was trained twice). A set that must never check (the Missing values reset and
   `restore`) runs with the input's `notify` off (`TuneSettings.silently`).
+- A card keeps its run's `Training` in `TrainView.keptModels` (`training/kept-models.ts`, one store per tab). A restore
+  sets the form under `isRestoring` (no input requests a check), then `requestCheck(true)`; `applyCheck` trains nothing
+  while `lastTraining` is set, and trains `pendingRestore` at once. A test that needs kept models replaces
+  `TrainView.keptModels` and puts it back (the default `quickMs` of 1 s keeps no stub model).
 - The view continues a search only through its kept `SearchState` (`searches`, per mode, Tune per method) while
   `searchInputs` match; a repeated `startSearch` in a test continues the earlier one (the limit adds up). It starts
   nothing while Tune's or Find's problem holds (an invalid limit included), whatever `choice` it is given.

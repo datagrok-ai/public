@@ -6,6 +6,7 @@ import {classesOf, ClassProbabilities, METRIC_LABELS, metricsOf, taskOf} from '.
 import {isScoreMetric} from '../metrics/report';
 import {replayPostprocessing} from '../preparation/pipeline';
 import {validationFolds} from './k-fold';
+import {isMemoryError} from './kept-models';
 import {ExecutorState, Halving, MAX_DUPLICATES, MAX_FAILED_WITHOUT_COMPLETE, PRUNE_AFTER_FOLDS, PRUNE_MIN_TRIALS,
   SearchExecutor, SearchOutcome, SearchPlan, SearchSpace, SearchStop, searchTitle, Trial, trialPoints} from './search';
 import {foldMasks, foldPrediction, outOfFoldColumn, outOfFoldProbabilities, positionsOf} from './train-model';
@@ -337,7 +338,7 @@ export class BrowserSearchExecutor implements SearchExecutor {
       } catch (e) {
         const foldScores = scores.filter(() => true);
         settle(e === CANCELLED ? {state: 'abandoned', foldScores} : {state: 'failed', foldScores,
-          error: errorMessage(e)});
+          error: errorMessage(e), isMemoryFailure: isMemoryError(e)});
       } finally {
         pass();
         inFlight[candidate].delete(number);

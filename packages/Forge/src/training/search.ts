@@ -60,6 +60,8 @@ export interface Trial {
   foldScores: number[];
   fitMs: number;
   error?: string;
+  /** A failed trial ran out of memory; in memory only, never in the search record. */
+  isMemoryFailure?: boolean;
 }
 /** Successive halving of Find best model: the round under way (round r gives each candidate of [pool] 2^r trials),
  * each pool member's trials of the round (abandoned ones not counted), the round each candidate was eliminated in

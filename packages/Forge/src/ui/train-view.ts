@@ -22,8 +22,9 @@ import {saveTrainedModel} from '../storage/model-store';
 import {recordTrainingRun} from '../storage/training-run-store';
 import {browserSearch} from '../training/browser-search';
 import {defaultFeatures} from '../training/default-features';
-import {bestCandidates, bestSearchPlan, canContinue, failedSearchMessage, requestFingerprint,
-  runPlanned, SearchChoice, SearchMode, searchableEngines, SearchState, searchTitle, tuneSearchPlan}
+import {isMemoryError, keptLimits, KeptModels, trainingBytes} from '../training/kept-models';
+import {bestCandidates, bestSearchPlan, canContinue, failedSearchMessage, holdOutSplit, requestFingerprint,
+  runPlanned, SearchChoice, SearchMode, searchableEngines, SearchRecord, SearchState, searchTitle, tuneSearchPlan}
   from '../training/search';
 import {runQualityOf} from '../training/stored-quality';
 import {bestThresholdOf, checkSelection, failedCheck, hasDataProblems, MetricsRecord, prepareTraining,
@@ -42,7 +43,7 @@ import {OutputInputs} from './output-inputs';
 import {PreparationInputs} from './preparation-inputs';
 import {reportError} from './report-error';
 import {ResultsPane} from './results-pane';
-import {isSameInputs, RunInputs, RunsPanel, SessionRun} from './runs-panel';
+import {isSameInputs, isSameModel, RunInputs, RunsPanel, SessionRun} from './runs-panel';
 import {saveModelDialog} from './save-model-dialog';
 import {Restored, SearchPanel} from './search-panel';
 import {MANUAL, TuneContext, TuneSettings, TuneStatus} from './tune-settings';
@@ -70,6 +71,9 @@ const TRAINED = 'The model is trained on this selection. Change an input to trai
 const CANCELLED = 'Training was cancelled.';
 const NO_TARGET = 'Choose a target.';
 const TARGET_TOOLTIP = 'The column the model learns to predict.';
+const STALE = 'Retraining: the table changed since this model was trained.';
+const MEMORY_RELEASED = 'The browser ran low on memory: the kept models were released. Their cards train again ' +
+  'when clicked.';
 /** The id of the `training_run` row whose result the results show; absent while they show a hint. */
 export const SHOWN_RUN = 'data-forge-run-id';
 
@@ -104,9 +108,22 @@ export interface Training {
   datasetName: string;
   fingerprint: DatasetFingerprint;
   isSaved: boolean;
+  /** The run the training was recorded as in **Runs**. */
+  run?: SessionRun;
+  /** The `Column.version` of each of [columns] when the data was prepared: a restore of edited data trains again. */
+  sourceVersions: number[];
+}
+
+/** A training a search chose: its selection, and its request with the fingerprint of all the selection's rows,
+ * prepared when the training starts. */
+interface TrainingOverride {
+  selection: TrainingSelection;
+  prepare: () => Promise<{request: TrainingRequest; fingerprint: DatasetFingerprint}>;
 }
 
 export class TrainView extends DG.ViewBase {
+  /** The trained models the cards of every Train view of the browser tab keep; tests replace it. */
+  static keptModels = new KeptModels<SessionRun, Training>(keptLimits(TrainView.deviceMemory()));
   /** **Train** right under the inputs, kept in view while the form scrolls: shown only for a method that does not
    * retrain live. */
   readonly trainButton: HTMLButtonElement;
@@ -125,7 +142,8 @@ export class TrainView extends DG.ViewBase {
   readonly resultsPane = new ResultsPane(this.resultsStatus, [{block: this.searchPanel.root, height: 320},
     {block: this.runsPanel.root, height: 260}]);
   /** The **Trained models** group under the form: the current model and the pinned ones (same data only). */
-  readonly modelCards = new ModelCards((run) => this.restoreRun(run));
+  readonly modelCards = new ModelCards((run) => this.restoreRun(run), {
+    status: (run) => TrainView.keptModels.status(run), onDropped: (...runs) => TrainView.keptModels.release(...runs)});
   lastTraining: Training | undefined;
   /** The recorded trainings of the current table, newest first; a Table change starts a new list. */
   runs: SessionRun[] = [];
@@ -186,6 +204,10 @@ export class TrainView extends DG.ViewBase {
   /** While a **Train** training or a search and its winner's training run: each form input's own enabled state, given
    * back at the end. */
   private locked: Map<DG.InputBase, boolean> | null = null;
+  /** A restore is setting the form: its inputs request no check. */
+  private isRestoring = false;
+  /** The run a restore trains again once the check finds no problem; any change drops it. */
+  private pendingRestore: SessionRun | undefined;
 
   private constructor(table: DG.DataFrame, engines: Engine[], engine: Engine, method: string | null) {
     super();
@@ -214,6 +236,7 @@ export class TrainView extends DG.ViewBase {
       } else
         this.recut();
     }));
+    this.subs.push(TrainView.keptModels.changed.subscribe(() => this.modelCards.refreshKept()));
     this.form = this.createForm(table);
     const left = ui.box(this.formPane);
     left.style.width = `${FORM_WIDTH}px`;
@@ -235,6 +258,7 @@ export class TrainView extends DG.ViewBase {
     this.shownSearchMissingValues = undefined;
     this.runsPanel.update([]);
     this.modelCards.clear();
+    TrainView.keptModels.releaseOwner(this.modelCards);
     super.detach();
   }
 
@@ -624,6 +648,9 @@ export class TrainView extends DG.ViewBase {
   /** Every change: the training of the old selection stops, its result goes unless [keepsResult] (choosing Auto keeps
    * the selection), and the selection is checked again [CHECK_DELAY_MS] after the last change. */
   private requestCheck(keepsResult = false): void {
+    if (this.isRestoring)
+      return;
+    this.pendingRestore = undefined;
     this.checkNumber++;
     this.isCheckRequested = true;
     this.check = undefined;
@@ -720,13 +747,19 @@ export class TrainView extends DG.ViewBase {
       void this.joinLate(late, check.prepared, checkNumber);
     if (this.problem() !== null)
       this.showHint(this.waitingFor() ?? (TrainView.dataProblems(check).length === 0 ? FIX_SETTINGS : RESULTS_HINT));
-    else if (this.isAutoMethod) {
+    else if (this.pendingRestore !== undefined) {
+      const run = this.pendingRestore;
+      this.pendingRestore = undefined;
+      await this.trainRestored(run);
+    } else if (this.isAutoMethod) {
       if (this.lastTraining === undefined)
         this.showHint(AUTO_HINT);
-    } else if (check.isInteractive)
-      await this.startTraining(true);
-    else
-      this.showHint(this.notInteractiveHint());
+    } else if (this.lastTraining === undefined) {
+      if (check.isInteractive)
+        await this.startTraining(true);
+      else
+        this.showHint(this.notInteractiveHint());
+    }
   }
 
   private failCheck(e: unknown, checkNumber: number): void {
@@ -934,13 +967,12 @@ export class TrainView extends DG.ViewBase {
   }
 
   /** Trains the current selection through the queue (a newer training supersedes it) with a task-bar progress; records
-   * a completed, failed or cancelled run (a superseded one is not recorded) and shows the result. [override] is the
-   * winner of a search: its selection, its request (the search rows, the hold out and the search record) and the
-   * fingerprint of all the selection's rows. Resolves to the run put first in **Runs** when the training completed;
-   * undefined when it was superseded, cancelled or failed, or the table changed. */
-  private async startTraining(isLive: boolean,
-    override?: {selection: TrainingSelection; request: TrainingRequest; fingerprint: DatasetFingerprint}):
-    Promise<SessionRun | undefined> {
+   * a completed, failed or cancelled run (a superseded one is not recorded), offers a completed one to the kept models
+   * and shows the result. [override] is the winner of a search: its selection, and its request (the search rows, the
+   * hold out and the search record) with the fingerprint of all the selection's rows, prepared in the queue. Resolves
+   * to the run put first in **Runs** when the training completed; undefined when it was superseded, cancelled or
+   * failed, or the table changed. */
+  private async startTraining(isLive: boolean, override?: TrainingOverride): Promise<SessionRun | undefined> {
     const selection = override?.selection ?? this.selection();
     if (selection === null)
       return undefined;
@@ -961,27 +993,30 @@ export class TrainView extends DG.ViewBase {
       this.updateControls();
       const queued = await this.queue.run(async (loop) => {
         run.startedOn = Date.now();
-        const request = override?.request ?? await prepareTraining(selection);
+        const prepared = override === undefined ? undefined : await override.prepare();
+        const request = prepared?.request ?? await prepareTraining(selection);
         run.request = request;
-        run.fingerprint = override?.fingerprint ?? datasetFingerprint(request.features, request.target);
+        run.fingerprint = prepared?.fingerprint ?? datasetFingerprint(request.features, request.target);
+        const sourceVersions = [...features, target].map((c) => c.version);
         run.record = trainingRunOf({request, datasetName, fingerprint: run.fingerprint, status: 'completed',
           source: 'ui', startedOn: new Date(run.startedOn).toISOString(), durationMs: 0});
-        return await trainModel(request, loop);
+        return {result: await trainModel(request, loop), sourceVersions};
       }, () => {
         run.progress = DG.TaskBarProgressIndicator.create(`Training ${engine.name} model`, {cancelable: true});
         return run.progress;
       });
       if (queued.outcome === 'superseded')
         return undefined;
+      const durationMs = Date.now() - (run.startedOn ?? Date.now());
       const record = async (status: TrainingRunStatus, metrics?: MetricsRecord, message?: string) =>
         run.record === undefined ? '' : recordTrainingRun({...run.record, status, metrics, error: message,
-          duration_ms: Date.now() - (run.startedOn ?? Date.now())});
+          duration_ms: durationMs});
       const isCurrent = () => checkNumber === this.checkNumber;
       const addRun = (status: TrainingRunStatus, outcome: {metrics?: MetricsRecord; error?: string},
         steps = selection.steps) => runs === this.runs ?
         this.addRun({...selection, steps}, run.record, status, outcome, settingsStatus) : undefined;
       if (queued.outcome === 'completed') {
-        const {result} = queued;
+        const {result, sourceVersions} = queued.result;
         const {binaryClassificationThreshold, thresholdMetric} = result.options;
         if (run.record !== undefined)
           run.record.options = result.options;
@@ -989,10 +1024,14 @@ export class TrainView extends DG.ViewBase {
         const added = addRun('completed', {metrics: result.metrics}, {...selection.steps,
           threshold: binaryClassificationThreshold ?? selection.steps.threshold, thresholdMetric});
         if (isCurrent() && run.fingerprint !== undefined && run.request !== undefined) {
-          this.lastTraining = {result, request: run.request, runId, engine, table, columns: [...features, target],
-            datasetName, fingerprint: run.fingerprint, isSaved: false};
+          const training: Training = {result, request: run.request, runId, engine, table,
+            columns: [...features, target], datasetName, fingerprint: run.fingerprint, isSaved: false, run: added,
+            sourceVersions};
+          this.lastTraining = training;
           this.isTrained = true;
           this.isFailed = false;
+          if (added !== undefined)
+            this.keepTraining(added, training, durationMs);
           // Predict probability or the threshold may have changed while the model trained.
           this.recut();
         }
@@ -1006,6 +1045,7 @@ export class TrainView extends DG.ViewBase {
           this.idleHint();
         }
       } else {
+        TrainView.releaseOnMemoryError(isMemoryError(queued.error));
         const error = errorMessage(queued.error);
         await record('failed', undefined, error);
         addRun('failed', {error});
@@ -1043,11 +1083,24 @@ export class TrainView extends DG.ViewBase {
     return run;
   }
 
+  /** Offers [training], which took [durationMs], to the kept models as [run]'s; a pinned card of the same model whose
+   * own is not kept shows [run] instead. */
+  private keepTraining(run: SessionRun, training: Training, durationMs: number): void {
+    const store = TrainView.keptModels;
+    store.keep(run, training, {bytes: () => trainingBytes(training.result, training.request, training.table),
+      costMs: durationMs}, this.modelCards);
+    for (const pinned of this.modelCards.pinned) {
+      if (pinned !== run && store.status(pinned) !== 'kept' && isSameModel(pinned, run))
+        this.modelCards.replacePinned(pinned, run);
+    }
+  }
+
   /** Sets the target, the features, the preparation, the validation, the method and its hyperparameters of [run]
-   * again; the view then checks and trains as after any change. A run whose columns the table no longer has sets
-   * nothing with a warning; a run whose inputs the form has and shows the completed result of sets nothing, or only
-   * its Predict probability and threshold, which re-cut that result. The settings switch to Manual. Nothing is set
-   * while the form is locked. */
+   * again, without a check of each input. A run whose columns the table no longer has sets nothing with a warning; a
+   * run whose model the form shows, on the data it was trained on, sets nothing, or only its Predict probability and
+   * threshold, which re-cut that result. A run whose model is kept, on the data it was trained on, is shown at once as
+   * the current card and Runs row, nothing trained; any other trains again once checked, a search's winner on its
+   * search rows. The settings switch to Manual. Nothing is set while the form is locked. */
   restoreRun(run: SessionRun): void {
     if (this.locked !== null)
       return;
@@ -1062,7 +1115,17 @@ export class TrainView extends DG.ViewBase {
     // Any change but Predict probability and the threshold drops lastTraining: while it is there, it is the result of
     // the form's inputs.
     const current = this.selection();
-    if (this.lastTraining !== undefined && current !== null && isSameInputs(run, TrainView.runInputsOf(current))) {
+    const shownRun = this.lastTraining?.run;
+    const isShown = shownRun !== undefined && isSameModel(shownRun, run) && current !== null &&
+      isSameInputs(run, TrainView.runInputsOf(current));
+    const store = TrainView.keptModels;
+    let kept = isShown ? this.lastTraining : store.get(run);
+    if (kept !== undefined && TrainView.isSourceEdited(kept)) {
+      store.release(run);
+      kept = undefined;
+      grok.shell.info(STALE, {oneTimeKey: 'forge-kept-stale'});
+    }
+    if (isShown && kept !== undefined) {
       const {output} = this.form;
       if (output.predictProbability.value !== run.steps.predictProbability)
         output.predictProbability.value = run.steps.predictProbability;
@@ -1070,13 +1133,75 @@ export class TrainView extends DG.ViewBase {
       this.requestRecut();
       return;
     }
-    this.setMethod(run.engine, run.hyperparameters);
-    this.form.target.value = target;
-    this.form.features.value = run.featureNames.map((name) => table.getCol(name));
-    this.form.preparation.restore(run.steps, run.missingValues);
-    this.form.output.restore(run.steps);
-    this.form.validation.restore(run.validation, run.seed);
-    this.requestCheck();
+    this.setRunInputs(run, table, target);
+    if (kept === undefined) {
+      this.requestCheck();
+      this.pendingRestore = run;
+      return;
+    }
+    this.lastTraining = kept;
+    this.isTrained = true;
+    this.isFailed = false;
+    this.requestCheck(true);
+    this.modelCards.setCurrent(run);
+    this.runsPanel.setCurrent(run);
+    this.recut();
+  }
+
+  /** Sets the form to [run]'s inputs with the checks off: the caller requests the one check. */
+  private setRunInputs(run: SessionRun, table: DG.DataFrame, target: DG.Column): void {
+    this.isRestoring = true;
+    try {
+      this.setMethod(run.engine, run.hyperparameters);
+      this.form.target.value = target;
+      this.form.features.value = run.featureNames.map((name) => table.getCol(name));
+      this.form.preparation.restore(run.steps, run.missingValues);
+      this.form.output.restore(run.steps);
+      this.form.validation.restore(run.validation, run.seed);
+    } finally {
+      this.isRestoring = false;
+    }
+  }
+
+  /** Trains [run] again under the form lock, as **Train** does: a search's winner on its search rows with its hold out
+   * ({@link reproducedSearch}). */
+  private async trainRestored(run: SessionRun): Promise<void> {
+    if (this.locked !== null)
+      return;
+    this.lockForm();
+    try {
+      await this.startTraining(false, run.search === undefined ? undefined : this.reproducedSearch(run));
+    } finally {
+      this.unlockForm();
+    }
+  }
+
+  /** The training of a search's winner [run] again, as the search trained it: the selection's rows prepared, the
+   * search's hold out split off them by the run's seed, the fingerprint of all the rows; undefined without a target. */
+  private reproducedSearch(run: SessionRun): TrainingOverride | undefined {
+    const base = this.selection();
+    if (base === null)
+      return undefined;
+    return TrainView.searchWinner({...base, missingValues: run.missingValues}, run.engine, run.hyperparameters,
+      run.search, async (selection) => {
+        const request = await prepareTraining(selection);
+        const split = holdOutSplit(request, run.seed);
+        return {request: split.search, holdOut: split.holdOut,
+          fingerprint: datasetFingerprint(request.features, request.target)};
+      });
+  }
+
+  /** The training of a search's winner: [selection] with [engine] and [hyperparameters]; its request the search rows
+   * [split] gives for that selection, with its hold out, [engine], [hyperparameters] and [search]. */
+  private static searchWinner(selection: TrainingSelection, engine: Engine, hyperparameters: Hyperparameters,
+    search: SearchRecord | undefined, split: (selection: TrainingSelection) =>
+      Promise<{request: TrainingRequest; holdOut: TrainingRequest['holdOut']; fingerprint: DatasetFingerprint}>):
+    TrainingOverride {
+    const chosen: TrainingSelection = {...selection, engine, hyperparameters: {...hyperparameters}};
+    return {selection: chosen, prepare: async () => {
+      const {request, holdOut, fingerprint} = await split(chosen);
+      return {request: {...request, engine, hyperparameters: {...hyperparameters}, holdOut, search}, fingerprint};
+    }};
   }
 
   /** Searches on the selection as [choice] asks, through the queue with a task-bar progress: [mode] `tune` the current
@@ -1135,12 +1260,14 @@ export class TrainView extends DG.ViewBase {
         return;
       const isCurrent = checkNumber === this.checkNumber;
       if (queued.outcome !== 'completed') {
+        TrainView.releaseOnMemoryError(isMemoryError(queued.error));
         if (isCurrent)
           this.idleHint();
         reportError(queued.error);
         return;
       }
       const {plan, holdOut, outcome, leaders, chosen, record, fingerprint, state} = queued.result;
+      TrainView.releaseOnMemoryError(outcome.trials.some((t) => t.isMemoryFailure));
       if (!isCurrent)
         return;
       this.searches.set(key, {state, inputs});
@@ -1164,9 +1291,8 @@ export class TrainView extends DG.ViewBase {
         grok.shell.warning('Search cancelled; the best so far is trained.');
       else if (mode === 'tune')
         grok.shell.info(`Optimal settings for ${chosen.method} found.`);
-      const hyperparameters = {...chosen.hyperparameters};
-      const run = await this.startTraining(false, {selection: {...selection, engine: winner, hyperparameters},
-        request: {...plan.request, engine: winner, hyperparameters, holdOut, search: record}, fingerprint});
+      const run = await this.startTraining(false, TrainView.searchWinner(selection, winner, chosen.hyperparameters,
+        record, async () => ({request: plan.request, holdOut, fingerprint})));
       if (mode === 'best' && !isCancelled) {
         const quality = run === undefined ? undefined : ModelCards.qualityOfRun(run);
         grok.shell.info(`Best model: ${chosen.method} (${METRIC_LABELS[plan.metric]} ${chosen.score.toFixed(3)})` +
@@ -1396,6 +1522,24 @@ export class TrainView extends DG.ViewBase {
     return {engine, targetName: target.name, featureNames: features.map((c) => c.name), hyperparameters,
       missingValues: selectedMissingValues(selection), steps, twoClasses: twoClasses(target) !== null, validation,
       seed};
+  }
+
+  /** The device memory the browser reports, in GiB; undefined where it reports none. */
+  private static deviceMemory(): number | undefined {
+    const memory: unknown = Reflect.get(navigator, 'deviceMemory');
+    return typeof memory === 'number' ? memory : undefined;
+  }
+
+  /** Whether a column [training] learned from changed since its data was prepared. */
+  private static isSourceEdited({columns, sourceVersions}: Training): boolean {
+    return columns.some((column, i) => column.version !== sourceVersions[i]);
+  }
+
+  /** After a failed training, or a search that failed or had a failed trial: when [isMemoryFailure] (the browser ran
+   * out of memory), releases the kept models no card protects, with a one-time warning when there were any. */
+  private static releaseOnMemoryError(isMemoryFailure: boolean): void {
+    if (isMemoryFailure && TrainView.keptModels.releaseUnprotected() > 0)
+      grok.shell.warning(MEMORY_RELEASED, {oneTimeKey: 'forge-kept-released'});
   }
 
   private static valuesOf(inputs: ReadonlyMap<string, DG.InputBase>): Hyperparameters {

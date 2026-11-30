@@ -2,6 +2,7 @@
 
 ## v.next
 
+* GROK-20932: Train view: Trained models cards keep their trained models in the session: a click shows the model at once; a card or Runs row without a kept model trains at once for every method (before: Click Train for a method that does not retrain live); a Find or Tune winner that trains again reproduces its search's hold out; a search winner and a hand-trained model of the same inputs are two cards; a pinned card shows the latest run of its model; a memory error in a training, Tune or Find releases the kept models but the current and the Best ones
 * GROK-20932: Results: Replaced Underfitting and Overfitting by eight quality states judged against a naive model by the level on new data, the gap only inside a band; after a search the test rows when large enough, else the validation rows less one standard error (the card, Insights & Tips, Performance, the Find balloon, the API's quality key and the Quality column); Insights & Tips shows the quality first, as short items with their numbers in tooltips, and the API's quality has them as insights
 * GROK-20932: Find best model: Fixed the winner being trained again with the form's settings on tables with text features; the form shows the missing-values handling the winner was trained with
 * GROK-20932: Tune: Fixed a second training after the tuned model on tables with text features

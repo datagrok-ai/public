@@ -5,12 +5,13 @@ import {defaultMetricOf, fixed, METRIC_DESCRIPTIONS, METRIC_IDS, METRIC_LABELS, 
   from '../metrics/metrics';
 import {ESTIMATED_COUNTS, Quality, QUALITY_COLORS, QUALITY_LABELS, QualityColor, qualityRows, qualityText}
   from '../metrics/quality';
+import {KeptOwner, KeptStatus} from '../training/kept-models';
 import {ValidationSettings} from '../training/k-fold';
 import {directionOf} from '../training/search';
 import {runQualityOf} from '../training/stored-quality';
 import {CollapsibleGroup} from './collapsible-group';
 import {metricIdsOf, valueColumns} from './metrics-table';
-import {isSameInputs, SessionRun} from './runs-panel';
+import {isSameModel, SessionRun} from './runs-panel';
 import {TuneSettings, TuneStatus} from './tune-settings';
 
 const GROUP = 'Trained models';
@@ -45,8 +46,15 @@ interface Card {
   filled?: MetricId;
 }
 
-/** The **Trained models** group: Compare by and the cards of the form's data, sorted by the chosen metric. */
-export class ModelCards {
+/** The kept models of the cards' runs: a run's status, and [onDropped] when runs lose their last card. */
+export interface CardModels {
+  status(run: SessionRun): KeptStatus | undefined;
+  onDropped(...runs: SessionRun[]): void;
+}
+
+/** The **Trained models** group: Compare by and the cards of the form's data, sorted by the chosen metric. The owner of
+ * the cards' kept models: the current card's and the **Best** ones' are protected. */
+export class ModelCards implements KeptOwner<SessionRun> {
   readonly root = ui.divV([], 'forge-cards');
   readonly compareBy: DG.ChoiceInput<string | null>;
   readonly group: CollapsibleGroup;
@@ -55,9 +63,11 @@ export class ModelCards {
   private key: string | undefined;
   private metric: MetricId | undefined;
   private isMetricChosen = false;
+  /** The runs of the shown cards **Best** marks. */
+  private readonly bestRuns = new Set<SessionRun>();
 
   /** [onRestore] gets a clicked pinned card's run. */
-  constructor(private readonly onRestore: (run: SessionRun) => void) {
+  constructor(private readonly onRestore: (run: SessionRun) => void, private readonly kept: CardModels) {
     this.compareBy = ui.input.choice<string | null>('Compare by', {items: [], value: null, nullable: false,
       tooltipText: COMPARE_TOOLTIP, onValueChanged: (label) => {
         this.metric = metricOfLabel(label);
@@ -88,17 +98,20 @@ export class ModelCards {
   /** Shows [run] as the current card, in place of the previous one. */
   setCurrent(run: SessionRun): void {
     const card = this.build(run, false);
+    const previous = this.currentCard?.run;
     if (this.currentCard !== undefined)
       ui.remove(this.currentCard.root);
     this.root.prepend(card.root);
     this.currentCard = card;
     this.refreshPin();
     this.render();
+    if (previous !== undefined)
+      this.dropIfCardless(previous);
   }
 
-  /** Pins [run]; nothing while a pinned card has its inputs. */
+  /** Pins [run]; nothing while a pinned card has its model. */
   pin(run: SessionRun): void {
-    if (this.pinnedCards.some((c) => isSameInputs(c.run, run)))
+    if (this.pinnedCards.some((c) => isSameModel(c.run, run)))
       return;
     this.pinnedCards.unshift(this.build(run, true));
     this.refreshPin();
@@ -114,6 +127,31 @@ export class ModelCards {
     this.pinnedCards.splice(index, 1);
     this.refreshPin();
     this.render();
+    this.dropIfCardless(run);
+  }
+
+  /** Shows [run] on the pinned card of [previous], in its place: the card follows the model it holds. */
+  replacePinned(previous: SessionRun, run: SessionRun): void {
+    const index = this.pinnedCards.findIndex((c) => c.run === previous);
+    if (index < 0)
+      return;
+    const card = this.build(run, true);
+    this.pinnedCards[index].root.replaceWith(card.root);
+    this.pinnedCards[index] = card;
+    this.refreshPin();
+    this.render();
+    this.dropIfCardless(previous);
+  }
+
+  /** The run of the current card or of a shown card **Best** marks. */
+  isProtected(run: SessionRun): boolean {
+    return this.currentCard?.run === run || this.bestRuns.has(run);
+  }
+
+  /** Marks each card whether its run's model is kept (`data-forge-kept`). */
+  refreshKept(): void {
+    for (const card of this.cards())
+      ModelCards.markKept(card.root, this.kept.status(card.run));
   }
 
   /** Shows the cards trained on [key], the form's data ({@link keyOf}), and hides the others; undefined hides all. */
@@ -126,11 +164,13 @@ export class ModelCards {
 
   /** Removes every card: a Table change starts a new list. */
   clear(): void {
-    for (const card of this.cards())
+    const cards = this.cards();
+    for (const card of cards)
       ui.remove(card.root);
     this.currentCard = undefined;
     this.pinnedCards = [];
     this.render();
+    this.kept.onDropped(...new Set(cards.map((c) => c.run)));
   }
 
   /** For each of [values] (undefined for a card without the value), whether it is at the best value as shown
@@ -223,16 +263,26 @@ export class ModelCards {
     return [...(this.currentCard === undefined ? [] : [this.currentCard]), ...this.pinnedCards];
   }
 
+  private dropIfCardless(run: SessionRun): void {
+    if (!this.cards().some((c) => c.run === run))
+      this.kept.onDropped(run);
+  }
+
+  private static markKept(root: HTMLElement, status: KeptStatus | undefined): void {
+    root.dataset.forgeKept = String(status === 'kept');
+  }
+
   private refreshPin(): void {
     const card = this.currentCard;
     if (card?.pin === undefined)
       return;
     // Hidden, not removed: the header keeps the icon's height.
-    card.pin.style.visibility = this.pinnedCards.some((c) => isSameInputs(c.run, card.run)) ? 'hidden' : '';
+    card.pin.style.visibility = this.pinnedCards.some((c) => isSameModel(c.run, card.run)) ? 'hidden' : '';
   }
 
   /** Shows the cards of the form's data, Compare by with their metrics, each card's values, the order and **Best**. */
   private render(): void {
+    this.bestRuns.clear();
     const visible = this.cards().filter((c) => c.key === this.key);
     for (const card of this.cards())
       ui.setDisplay(card.root, card.key === this.key);
@@ -265,8 +315,11 @@ export class ModelCards {
       this.root.append(...ordered.map((c) => c.root));
     const shown = ordered.filter((c) => c.key === this.key);
     const marks = ModelCards.bestMarks(shown.map((c) => rounded.get(c)), direction);
-    for (const [i, card] of shown.entries())
+    for (const [i, card] of shown.entries()) {
       ui.setDisplay(card.best, marks[i]);
+      if (marks[i])
+        this.bestRuns.add(card.run);
+    }
   }
 
   /** Lists [ids] in **Compare by** with the chosen metric, without counting it as the user's pick. */
@@ -316,6 +369,7 @@ export class ModelCards {
     if (!isPinned)
       root.classList.add('forge-card-current');
     root.dataset.forgeRun = `${run.number}`;
+    ModelCards.markKept(root, this.kept.status(run));
     const icon = isPinned ? ui.icons.delete(() => this.unpin(run), UNPIN_TOOLTIP) :
       ui.icons.add(() => this.pin(run), PIN_TOOLTIP);
     icon.classList.add('forge-card-icon', isPinned ? 'forge-card-unpin' : 'forge-card-pin');

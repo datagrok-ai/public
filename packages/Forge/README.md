@@ -21,7 +21,7 @@ pane open Forge; without it the platform offers no predictive modeling tool. For
   * Preparation: one-hot encoding, skipping unique categories, skipping or imputing missing values
   * Validation: k-fold cross-validation or a hold-out split
   * Class probabilities and a threshold for classifiers that give them
-  * **Trained models** cards to compare the trainings of the session
+  * **Trained models** cards to compare and pin the trainings of the session; a pinned model shows again at once when the session kept it, else it trains again
   * Quality: one word per model (Reliable, Decent, Overtrained, Unreliable, Weak, Ineffective, Suspicious or Uncertain),
     judged against a naive guess on rows the model did not see
 * Saving: a model keeps only a summary of its training data, a link to its source or an uploaded copy. Training data

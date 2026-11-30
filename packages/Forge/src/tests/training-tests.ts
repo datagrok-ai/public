@@ -21,6 +21,7 @@ import {forgeDb} from '../generated/db';
 import {deleteModel} from '../storage/model-store';
 import {datasetFingerprint} from '../storage/dataset-fingerprint';
 import {dataInsights, evaluatedLine, evaluationInsights, qualityInsights, resultInsights} from '../training/insights';
+import {isMemoryError, KeptLimits, keptLimits, KeptModels, KeptOwner, trainingBytes} from '../training/kept-models';
 import {holdOutSplit, quickEngines, searchableEngines, searchRecordOf} from '../training/search';
 import {storedQualityOf} from '../training/stored-quality';
 import {autoEngines, runTrainModel, TrainModelInput} from '../training/train-api';
@@ -152,6 +153,17 @@ function moleculeData(): {features: DG.Column[]; y: DG.Column} {
 }
 
 const MOLECULE_PROBLEM = 'XGBoost cannot learn from Molecule features. Uncheck: smiles.';
+
+interface KeptKey { name: string }
+
+const keptOwner = (protectedKeys: Set<KeptKey> = new Set()): KeptOwner<KeptKey> =>
+  ({isProtected: (key) => protectedKeys.has(key)});
+
+/** A store of 100 bytes and 3 values that keeps a value of 10 ms or more and 60 bytes at most. */
+const keptStore = (limits: Partial<KeptLimits> = {}) => new KeptModels<KeptKey, object>({budgetBytes: 100,
+  maxEntryBytes: 60, maxCount: 3, quickMs: 10, ...limits});
+
+const keptKeys = (...names: string[]): KeptKey[] => names.map((name) => ({name}));
 
 // eslint-disable-next-line max-lines-per-function
 category('Training', () => {
@@ -2067,5 +2079,118 @@ category('Training', () => {
     const check = await checkSelection(selectionOf(features, y, SKIP, stub), [xgboost(), stub]);
     expect(problemMessages(check.problems).length, 0, problemMessages(check.problems).join(' '));
     expectArray(check.engines.map((e) => e.name), ['forge-test-mol']);
+  });
+
+  test('KeptModels: a quick or a large value is not kept, the others are', async () => {
+    const store = keptStore();
+    const owner = keptOwner();
+    const [quick, large, kept, other] = keptKeys('quick', 'large', 'kept', 'other');
+    const quickBytes = () => {
+      throw new Error('A quick value was measured');
+    };
+    expectArray([store.keep(quick, {}, {bytes: quickBytes, costMs: 9}, owner),
+      store.keep(large, {}, {bytes: () => 61, costMs: 50}, owner),
+      store.keep(kept, {}, {bytes: () => 60, costMs: 10}, owner)], ['quick', 'large', 'kept']);
+    expect(store.totalBytes, 60);
+    expect(store.get(quick) === undefined && store.get(large) === undefined && store.get(kept) !== undefined, true,
+      'the values kept');
+    expect(store.status(other) === undefined, true, 'a key never offered has a status');
+  });
+
+  test('KeptModels: past the budget the cheapest value goes, a recent hit counting; of equal ones the oldest',
+    async () => {
+      const owner = keptOwner();
+      const aged = keptStore();
+      const [a, b, c, d] = keptKeys('a', 'b', 'c', 'd');
+      const keep = (key: KeptKey, costMs: number) => aged.keep(key, {}, {bytes: () => 40, costMs}, owner);
+      keep(a, 30);
+      keep(b, 20);
+      expect(keep(c, 25), 'kept');
+      expectArray([a, b, c].map((k) => aged.status(k)), ['kept', 'released', 'kept']);
+      aged.get(c);
+      keep(d, 15);
+      expectArray([a, c, d].map((k) => aged.status(k)), ['released', 'kept', 'kept']);
+      expect(aged.totalBytes, 80);
+
+      const tied = keptStore();
+      const [e, f, g] = keptKeys('e', 'f', 'g');
+      for (const [key, costMs] of [[e, 10], [f, 10], [g, 50]] as const)
+        tied.keep(key, {}, {bytes: () => 40, costMs}, owner);
+      expectArray([e, f, g].map((k) => tied.status(k)), ['released', 'kept', 'kept']);
+    });
+
+  test('KeptModels: a protected value stays over the budget; at most maxCount values', async () => {
+    const [p1, p2] = keptKeys('p1', 'p2');
+    const guarded = keptStore();
+    const owner = keptOwner(new Set([p1, p2]));
+    guarded.keep(p1, {}, {bytes: () => 60, costMs: 10}, owner);
+    guarded.keep(p2, {}, {bytes: () => 60, costMs: 10}, owner);
+    expectArray([guarded.status(p1), guarded.status(p2)], ['kept', 'kept']);
+    expect(guarded.totalBytes, 120);
+
+    const counted = keptStore();
+    const keys = keptKeys('k1', 'k2', 'k3', 'k4');
+    for (const [i, key] of keys.entries())
+      counted.keep(key, {}, {bytes: () => 1, costMs: 10 * (i + 1)}, keptOwner());
+    expectArray(keys.map((k) => counted.status(k)), ['released', 'kept', 'kept', 'kept']);
+  });
+
+  test('KeptModels: release, releaseOwner and releaseUnprotected; changed fires', async () => {
+    const store = keptStore({budgetBytes: 1000, maxCount: 10});
+    const protectedKeys = new Set<KeptKey>();
+    const mine = keptOwner(protectedKeys);
+    const other = keptOwner();
+    const [a, b, c, q] = keptKeys('a', 'b', 'c', 'q');
+    let changes = 0;
+    const sub = store.changed.subscribe(() => changes++);
+    try {
+      store.keep(a, {}, {bytes: () => 10, costMs: 10}, mine);
+      store.keep(b, {}, {bytes: () => 10, costMs: 10}, mine);
+      store.keep(q, {}, {bytes: () => 10, costMs: 1}, mine);
+      expect(changes, 2, 'a quick value changed what is kept');
+      store.keep(c, {}, {bytes: () => 10, costMs: 10}, other);
+      protectedKeys.add(a);
+      expect(store.releaseUnprotected(), 2);
+      expectArray([a, b, c, q].map((k) => `${store.status(k)}`), ['kept', 'released', 'released', 'quick']);
+      store.releaseOwner(mine);
+      expectArray([a, b, c, q].map((k) => `${store.status(k)}`), ['undefined', 'undefined', 'released', 'undefined']);
+      expect(store.totalBytes, 0);
+      store.release(c);
+      expect(store.status(c) === undefined, true, 'release left the status');
+      expect(changes, 5);
+    } finally {
+      sub.unsubscribe();
+    }
+  });
+
+  test('keptLimits: 32 MiB per GiB within 128-512 MiB, 256 MiB when unknown', async () => {
+    const mib = 2 ** 20;
+    expectArray([keptLimits(), keptLimits(2), keptLimits(8), keptLimits(32)].map((l) => l.budgetBytes / mib),
+      [256, 128, 256, 512]);
+    const {maxEntryBytes, maxCount, quickMs} = keptLimits();
+    expect(`${maxEntryBytes / mib} ${maxCount} ${quickMs}`, '128 20 1000');
+  });
+
+  test('trainingBytes: the model file, each column once but the table\'s own, the kept rows', async () => {
+    const x = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'x', [1, 2, 3, 4]);
+    const y = DG.Column.fromStrings('y', ['a', 'b', 'a', 'b']);
+    const table = DG.DataFrame.fromColumns([x, y]);
+    const prediction = DG.Column.fromStrings('Prediction', ['a', 'b', 'b', 'b']);
+    const result: TrainingResult = {task: 'classification',
+      target: {name: 'y', type: 'string', categories: ['a', 'b']}, features: {columns: []}, options: NO_OPTIONS,
+      splitting: {scheme: 'kfold', folds: 5}, blob: new Uint8Array(7), prediction,
+      metrics: {train: {}, validation: {}}, seed: 1, hyperparameters: {}, rowCount: 4, actual: y,
+      outOfFold: {prediction}};
+    const request: TrainingRequest = {engine: xgboost(), features: [x], target: y, keptRows: DG.BitSet.create(16),
+      prepared: {columns: [x], target: y, options: NO_OPTIONS}, hyperparameters: {}, seed: 1,
+      validation: DEFAULT_VALIDATION};
+    expect(trainingBytes(result, request, table), 7 + prediction.getRawData().byteLength + 2 * 2 + 2);
+  });
+
+  test('isMemoryError: allocation failures and out of memory, not a stack overflow', async () => {
+    expectArray([new RangeError('Array buffer allocation failed'), new RangeError('Invalid typed array length: 9'),
+      new Error('Out of memory'), 'wasm: out of memory', new Error('allocation size overflow'),
+      new RangeError('Maximum call stack size exceeded'), new ForgeError('Training was cancelled.')].map(isMemoryError),
+    [true, true, true, true, true, false, false]);
   });
 });
