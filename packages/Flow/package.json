@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/flow",
   "friendlyName": "Flow",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Flow package",
   "author": {
     "name": "Davit Rizhinashvili",

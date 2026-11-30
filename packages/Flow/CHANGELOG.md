@@ -1,5 +1,9 @@
 # Flow changelog
 
+## 1.0.1 (2026-11-30)
+
+* Fixed the npm package: 1.0.0 was published with unresolved `workspace:` and `catalog:` dependency versions
+
 ## 1.0.0
 
 * String Input and the other input nodes: Choices commit on Enter or when the field loses focus and update the node's editor and the panel; a function reference (`Package:func()`) is checked and written into the input's header, so the run dialog shows its values as a dropdown, and what can't be used is flagged on the field
