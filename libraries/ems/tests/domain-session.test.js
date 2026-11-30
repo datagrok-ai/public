@@ -665,7 +665,7 @@ scoped('a refused parent key fixed in the parent enables Save again', async () =
   assert.equal(await session.save(), false);
   assert.match(issues.summary.value, /already belongs to Datagrok/, 'the child carries the refusal too');
   assert.equal(projects.error.value.reported, true, 'said once: the platform ballooned it');
-  assert.match(session.validity.value, /already belongs/, 'the same batch would be refused again: Save waits');
+  assert.equal(session.validity.value, null, 'a refusal on server state keeps Save on');
   projects.rows.byKey('p1').key = 'GRIT';
   await flush();
   assert.deepEqual([projects.error.value, issues.error.value, session.validity.value], [undefined, undefined, null]);
@@ -674,6 +674,21 @@ scoped('a refused parent key fixed in the parent enables Save again', async () =
   assert.equal(session.validity.value, null, 'a server out of reach keeps Save on');
   offline = false;
   assert.equal(await session.save(), true);
+  projects.dispose();
+  issues.dispose();
+});
+
+scoped('EQ-033: a refusal whose cause another session removed lands on the next Save, with no edit', async () => {
+  let taken = true;
+  const out = refusing((edits) => taken && holds(edits, 'p1', (r) => r.key === 'QX') && refusal('Key QX already belongs to Datagrok'));
+  const session = new SharedSession();
+  const {projects, issues} = await pair(session);
+  projects.rows.byKey('p1').key = 'QX';
+  assert.equal(await session.save(), false);
+  assert.equal(session.validity.value, null, 'Save stays on');
+  taken = false;
+  assert.equal(await session.save(), true, 'the same batch lands once the key is free');
+  assert.equal(out.sent, 2);
   projects.dispose();
   issues.dispose();
 });

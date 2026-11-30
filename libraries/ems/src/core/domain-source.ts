@@ -260,7 +260,9 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
           return problem.value;
       }
       const refusal = this.refusal.value;
-      if (DomainSource.DETERMINISTIC.has(errorCode(refusal)) || errorCode(refusal) === 'forbidden' && this.pending()
+      // a refusal that hangs on server state (a key taken, a deleted parent) is not held: what another session
+      // changes since can make the same batch land
+      if (errorCode(refusal) === 'forbidden' && this.pending()
         .some((row) => denied.value[row[Rows.STATE] === 'new' ? 'insert' : row[Rows.STATE] === 'modified' ? 'edit' :
           'delete'] === false))
         return DomainSource._message(refusal);
@@ -1281,8 +1283,6 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
     const rebound = copy(query) as FilterGroup;
     return hit ? rebound : query;
   }
-
-  private static readonly DETERMINISTIC = new Set(['validation', 'restrict', 'not-found', 'bad-ref', 'unique']);
 
   private static _message(error: unknown): string {
     return error === undefined ? '' : error instanceof Error ? error.message : String(error);
