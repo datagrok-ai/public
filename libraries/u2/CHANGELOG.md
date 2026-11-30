@@ -1,5 +1,10 @@
 # U2 changelog
 
+## v.next
+
+* core#1806: Overlay: A popup that grows after it opens (suggestions arriving) is re-placed in the next frame, so flipping it no longer raises "ResizeObserver loop completed with undelivered notifications"
+* core#1806: Message input: Mention suggestions are keyed by the entity id, so two users with the same name no longer log a duplicate key warning
+
 ## 1.0.0 (2026-11-27)
 
 * Spaces: `spaceSaveRow()` and `spaceSaveRowFor()` take `SpaceSaveRowOptions` (`placeholder`, `tooltip`) for the empty space box
