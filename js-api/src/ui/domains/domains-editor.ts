@@ -1409,7 +1409,7 @@ export class DomainFrameEditor implements IFrameEditor {
       parentId?: string};
     let parent = (table ?? 'row').replace(/_/g, ' ');
     let message = `${this._captionOf(column)} refers to a deleted ${parent}: restore that ${parent} first`;
-    if (failing.op.op !== 'restore' && table !== undefined) {
+    if (table !== undefined) {
       let name = '';
       try {
         const info = await registry.tableInfo(`${schema}.${table}`);
@@ -1424,7 +1424,7 @@ export class DomainFrameEditor implements IFrameEditor {
       }
       const child = this._displayOf(failing.row);
       message = `${this._captionOf(column)}${name === '' ? '' : ` "${name}"`}${child == null ? '' : ` of "${child}"`}`
-        + ` was deleted: pick another ${parent}`;
+        + (failing.op.op === 'restore' ? ` is deleted: restore that ${parent} first` : ` was deleted: pick another ${parent}`);
     }
     if (this._df.columns.contains(column)) {
       this._setError(failing.row, column, {message: message, kind: 'refused'});
