@@ -1,5 +1,9 @@
 # Samples changelog
 
+## v.next
+
+* [public#4716](https://github.com/datagrok-ai/public/issues/4716): Removed the Solar System OpenData sample: its API now requires a bearer token
+
 ## 1.6.0 (2026-11-27)
 
 * [public#4636](https://github.com/datagrok-ai/public/issues/4636): Fixed the MySQL and MariaDB sample queries having no inputs and failing with an SQL syntax error
