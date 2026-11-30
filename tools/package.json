@@ -21,7 +21,7 @@
     "archiver": "^7.0.1",
     "datagrok-api": "workspace:^",
     "estraverse": "^5.3.0",
-    "glob": "^13.0.6",
+    "glob": "^13.0.7",
     "ignore-walk": "^6.0.5",
     "inquirer": "^8.2.7",
     "js-yaml": "^4.2.0",
