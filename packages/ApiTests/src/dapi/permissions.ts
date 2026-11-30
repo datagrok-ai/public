@@ -362,14 +362,17 @@ category('Dapi: permissions', () => {
   });
 
   test('an access request: approved with options, the grant is the wider one; a denied one grants nothing', async () => {
+    // the shared query does not outlive the space of an earlier test
+    const other = await grok.dapi.scripts.save(DG.Script.create(
+      `//name: ApiTestsPerm${DG.Utils.randomString(6)}\n//language: javascript\nlet x = 1;`));
     const wider = await asGrantee(() => grok.dapi.permissions.requestAccess(script, 'View'));
-    const denied = await asGrantee(() => grok.dapi.permissions.requestAccess(query, 'View'));
+    const denied = await asGrantee(() => grok.dapi.permissions.requestAccess(other, 'View'));
     try {
       const approved = await grok.dapi.permissions.approveRequest(wider.id, {permissions: ['View', 'Edit']});
       expect((approved?.granted?.permissions ?? []).join(), 'View,Edit');
       expect((await held(script)).join(), 'View,Edit');
       expect((await grok.dapi.permissions.denyRequest(denied.id))?.approved, false, 'the request is not denied');
-      expect((await held(query, ['View'])).join(), '', 'a denied request granted the permission');
+      expect((await held(other, ['View'])).join(), '', 'a denied request granted the permission');
       expect((await grok.dapi.permissions.listRequests()).permissionRequests
         .some((r) => r.id === wider.id || r.id === denied.id), false, 'a resolved request is still pending');
     }
@@ -377,6 +380,7 @@ category('Dapi: permissions', () => {
       await grok.dapi.permissions.denyRequest(wider.id).catch(() => {});
       await grok.dapi.permissions.denyRequest(denied.id).catch(() => {});
       await grok.dapi.permissions.revoke(script, grantee.group);
+      await grok.dapi.scripts.delete(other);
     }
   });
 
