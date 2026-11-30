@@ -70,6 +70,8 @@ export interface IDartApi {
   grok_View_Set_Path(v: any, s: String): any;
   grok_View_Get_BasePath(v: any): any;
   grok_View_Set_BasePath(v: any, s: String): any;
+  grok_View_Get_SaveToProject(v: any): any;
+  grok_View_Set_SaveToProject(v: any, x: Bool): any;
   grok_View_Get_Description(v: any): any;
   grok_View_Set_Description(v: any, s: String): any;
   grok_View_Get_Type(v: any): any;
@@ -369,6 +371,7 @@ export interface IDartApi {
   grok_Viewer_Filters(t: any, json: String): any;
   grok_Viewer_ScatterPlot(t: any, json: String): any;
   grok_Viewer_LineChart(t: any, json: String): any;
+  grok_Viewer_SetMarkerOpacity(v: any, opacity: Num): any;
   grok_Viewer_GetInfo(v: any): any;
   grok_Viewer_Get_Look(v: any): any;
   grok_Viewer_Get_ImmediateRendering(v: any): any;
@@ -462,6 +465,7 @@ export interface IDartApi {
   grok_FormulaLineHelper_SetDefaultParams(formulaItem: any): any;
   grok_FormulaLineHelper_GetMeta(formulaItem: any): any;
   grok_FormulaLineHelper_GetMetaByFormula(formula: String, type: String): any;
+  grok_AnnotationRegion_GetFillColor(region: any): any;
   grok_CanvasViewer_RunPostponedComputations(v: any): any;
   grok_CanvasViewportViewer_Get_Viewport(s: any): any;
   grok_CanvasViewportViewer_SetViewport(s: any, x: Num, y: Num, width: Num, height: Num): any;
@@ -642,8 +646,8 @@ export interface IDartApi {
   grok_Project_Close(p: any): any;
   grok_Shell_Get_Projects(): any;
   grok_Project_AddTableView(p: any, t: any): any;
-  grok_ColorPicker(color: Num, onChanged: any, colorDiv: any, onOk: any, onCancel: any): any;
-  grok_ColorPicker_Show(color: Num, onChanged: any, onOk: any, onCancel: any): any;
+  grok_ColorPicker(color: Num, onChanged: any, colorDiv: any, onOk: any, onCancel: any, useAlphaChannel?: Bool): any;
+  grok_ColorPicker_Show(color: Num, onChanged: any, onOk: any, onCancel: any, useAlphaChannel?: Bool): any;
   grok_CodeEditor(script: String, mode: String, placeholder: String, root: any): any;
   grok_TaskBarProgressIndicator_Create(name: String, cancelable: Bool, pausable: Bool, spinner: Bool): any;
   grok_TaskBarProgressIndicator_Close(pi: any): any;
@@ -753,6 +757,7 @@ export interface IDartApi {
   grok_ColumnsInput_SetAdditionalColumnProperties(input: any, props: any): any;
   grok_ColumnsInput_SetShowSelectedColsOnTop(input: any, x: Bool): any;
   grok_ColorInput_SetShowOnlyColorBox(input: any, x: Bool): any;
+  grok_ColorInput_SetUseAlphaChannel(input: any, x: Bool): any;
   grok_FilesInput_Set_AcceptExtensions(input: any, x: any): any;
   grok_PropertyGrid(): any;
   grok_PropertyGrid_Update(propGrid: any, src: any, props: any, table?: any): any;
@@ -849,6 +854,7 @@ export interface IDartApi {
   grok_Meta_RenderCard(meta: any, x: any, context?: any): any;
   grok_Meta_RenderProperties(meta: any, x: any): any;
   grok_Meta_RenderView(meta: any, x: any): any;
+  grok_Meta_RunDefaultAction(x: any): any;
   grok_Meta_RenderGrid(meta: any, grid: any, items: any): any;
   grok_Meta_RenderListItem(meta: any, x: any, context?: any): any;
   grok_Meta_RenderInput(meta: any, x: any): any;
@@ -942,7 +948,7 @@ export interface IDartApi {
   grok_UI_Wait(jsugetElement: any): any;
   grok_UI_WaitBox(jsugetElement: any): any;
   grok_UI_ShowPopup(element: any, anchor: any, vertical: Bool, dx: Num, dy: Num, smart: Bool): any;
-  grok_UI_Markdown(x: String): any;
+  grok_UI_Markdown(x: String, sanitize?: Bool): any;
   grok_UI_Tags(x: any): any;
   grok_UI_Context_Actions(x: any): any;
   grok_UI_Star(id: String): any;
@@ -1168,6 +1174,7 @@ export interface IDartApi {
   grok_Dapi_RecentProjects(): any;
   grok_Dapi_Notebooks(): any;
   grok_Dapi_Models(): any;
+  grok_Dapi_Models_GetBlob(modelId: String): Promise<any>;
   grok_Dapi_Packages(): any;
   grok_Dapi_Layouts(): any;
   grok_Dapi_Views(): any;
@@ -1510,7 +1517,6 @@ export interface IDartApi {
   grok_Column_Get_Name(c: any): any;
   grok_Column_Set_Name(c: any, name: String): any;
   grok_Column_Get_Version(c: any): any;
-  grok_Column_GetRawDataDartium(c: any): any;
   grok_Column_GetRawData(c: any): any;
   grok_Column_SetRawData(c: any, rawData: any, notify?: Bool): any;
   grok_Column_AsDoubleList(c: any): any;
@@ -1807,6 +1813,8 @@ export interface IDartApi {
   grok_ColumnInfo_Get_SemType(ci: any): any;
   grok_ColumnInfo_Get_LayoutColumnId(ci: any): any;
   grok_ColumnInfo_Get_Tags(ci: any): any;
+  grok_Model_Get_Inputs(m: any): any;
+  grok_Model_Get_Outputs(m: any): any;
   grok_HistoryEntry_Get_Object(e: any): any;
   grok_HistoryEntry_Get_Time(e: any): any;
   grok_Entity_Get_Id(p: any): any;
@@ -1941,6 +1949,7 @@ export interface IDartApi {
   grok_ParseCsv(s: String, options: any): any;
   grok_TestData(s: String, rows: Num, columns: Num): any;
   grok_LinkTables(t1: any, t2: any, keys1: any, keys2: any, linkTypes: any, initialSync: Bool, filterAllOnNoRowsSelected: Bool): any;
+  grok_DataFrameLink_Detach(link: any): any;
   grok_JoinTables(t1: any, t2: any, keys1: any, keys2: any, values1: any, values2: any, joinType: String, inPlace: Bool): any;
   grok_Subscription_Cancel(sub: any): any;
   grok_CallQuery(queryName: String, queryParameters: any, adHoc: Bool): Promise<any>;

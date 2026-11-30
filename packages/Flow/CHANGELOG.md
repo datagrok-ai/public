@@ -1,7 +1,26 @@
 # Flow changelog
 
-## v.next
+## 1.0.1 (2026-11-30)
 
+* Fixed the npm package: 1.0.0 was published with unresolved `workspace:` and `catalog:` dependency versions
+
+## 1.0.0
+
+* String Input and the other input nodes: Choices commit on Enter or when the field loses focus and update the node's editor and the panel; a function reference (`Package:func()`) is checked and written into the input's header, so the run dialog shows its values as a dropdown, and what can't be used is flagged on the field
+* Added: Run from here in a node's context menu: the node and everything after it, with the other branches read from what earlier runs captured
+* Added: An input annotated `{editor: Package:func}` is edited in the node's panel with the input that function returns, fed with the node's tables; a flow input wired into it is edited there and keeps the value, while the run dialog keeps the plain input
+* Added: An input node feeding a function input that has its own editor shows that editor on its card, in a resizable box, and in its panel, the same as the function's panel
+* Table links: A link made in a flow joins the tables its outputs and previews show, and a rerun of the link node replaces its link instead of adding one; deleting the node or closing the flow removes it
+* Toolbox: The function sections' chevrons lead their headers, as in the files tree
+* [#4675](https://github.com/datagrok-ai/public/issues/4675): Fixed publishing a flow "As a new dashboard" taking the tables of the dashboard it had published before, which then failed to open; a cancelled Save project dialog also no longer makes the flow forget that dashboard
+* [#4676](https://github.com/datagrok-ai/public/issues/4676): Fixed a dashboard published while its flow is saved into a space opening without data until the page was reloaded
+* [#4677](https://github.com/datagrok-ai/public/issues/4677): Closing a flow with unsaved changes asks and offers to save them, as do New…, Open from platform…, Import .flow…, Import from a table's history…, a template and a recent flow opened over it. A flow opened and left as it was asks nothing
+* [#4677](https://github.com/datagrok-ai/public/issues/4677): Fixed a template, or a script imported from a table's history, opened over a saved flow and then saved overwriting that flow; New… no longer keeps the name and description of the flow it replaces
+* [#4680](https://github.com/datagrok-ai/public/issues/4680): Fixed a live node fed by another live node not rerunning on a change with autorun off
+* [#4681](https://github.com/datagrok-ai/public/issues/4681): Check for problems reports an input or output named after a reserved word (`class`, `default`, …), which stopped the flow from running without a word; a step or a SetVar named after one no longer breaks the script, and a run whose script cannot start says why
+* [#4682](https://github.com/datagrok-ai/public/issues/4682): Guides: Fixed a highlighted dialog losing its background
+* Context panel: Fixed opening a node's panel storing the function's own description as the node's
+* [core#239](https://github.com/datagrok-ai/core/issues/239): Projects: A Flow view (a saved flow or an unsaved one) is saved with the project and reopens in its place in the dock layout
 * Auto-pin: Fixed an interaction while the flow view was not the current one disarming the auto-pin for good
 * [core#411](https://github.com/datagrok-ai/core/issues/411): Extract Rows, Delete Columns, Tag Columns, Aggregate and Unpivot: Accept their columns as a column list, which is what the platform passes for `column_list`
 * [core#1146](https://github.com/datagrok-ai/core/issues/1146): Function editor: the dialog is taken when it is shown instead of polled every 100 ms
@@ -9,6 +28,8 @@
 * Added: Functions that output a view support the in-node preview (⊞ toggle), like viewer, widget and graphics outputs
 * Fixed: With autorun on, a node dropped ready to run (all inputs defaulted — e.g. Gasteiger Partial Charges) did not run until it was edited; it now runs at once
 * Fixed: A run popped the bottom output panel open for the selected node even when its in-node preview already shows the result
+* Fixed: A molecule sketched in the Sketcher Input node never reached the saved script's `//input:` default: the node keeps the molfile (it keeps the drawing) and the header gets the molecule as SMILES
+* Fixed: A function node made from a script that shares its name with a saved script (e.g. a flow in a space) took the saved script's inputs and outputs
 * Fixed: The mouse wheel over an on-node editor (the sketcher, the HELM box, any inline value input) zoomed the canvas instead of going to the editor — the node's editor host now keeps the wheel, like the in-node preview already did
 * Added: To Semantic Value utility node — wraps any value into a `DG.SemanticValue` of a configurable semantic type (default Molecule) via `DG.SemanticValue.fromValueType`
 * Improved: An input node whose Choices qualifier is a reference (a `Pkg:func()` call or a `query("…")` — e.g. the organism input of Biologics' Assays by Organism query) now resolves it into the real item list in the value editor, node body and panel alike; a Property Input adopting such a parameter keeps the reference (and, for query references, the owning query's connection) instead of dropping it — including when the platform hands the reference JSON-escaped — and references never leak into the emitted `//input:` header
@@ -35,7 +56,7 @@
 * Improved: A failed node's card now shows the error's first sentence ("Error — Condition ... is not a true/false expression"), not just the word "Error"; the full text stays in the tooltip and the Execution pane
 * Improved: Removed the success balloons ("Flow execution completed" after every 30 ms run, "Added OpenFile node for: …" on drop) — the green node states, edge counts, and the node itself already say it
 * Fixed: A successful Open File run no longer overwrites a user-renamed node title — only machine-stamped titles ("Open File: <file>") restamp from the path
-* Improved: "Import from a table's history" now asks for confirmation before replacing a non-empty flow (the import is not undoable)
+* Improved: "Import from a table's history" now asks before replacing unsaved changes (the import is not undoable)
 * Improved: Context panel header — node kind and function chips merged into one line with vertical separators, user-facing kind words ("Function", not "func"), the package never named twice, a placeholder and a visible resting border on Description, and the Sheet Name row only shown for .xlsx paths
 * Improved: A collapsed errored node gets a red edge accent (its info line is folded away); viewer nodes' auto-caption reads "Displays a scatter plot" instead of "Runs a function"
 * Improved: Pass-through output rows are labeled after the input they forward ("Table →") instead of an anonymous arrow, so chaining tables past a node's declared outputs no longer takes guesswork

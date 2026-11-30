@@ -179,8 +179,8 @@ export class Dapi {
   }
 
   /** Predictive Models API endpoint */
-  get models(): HttpDataSource<Model> {
-    return new HttpDataSource(api.grok_Dapi_Models());
+  get models(): ModelsDataSource {
+    return new ModelsDataSource(api.grok_Dapi_Models());
   }
 
   /** Packages API endpoint */
@@ -817,8 +817,9 @@ export interface ServerMetrics {
     bySource: {[source: string]: number},
     top: ServerMetricsError[],
   },
-  /** `func_calls` by status: `queued` are waiting, `running` are executing. */
-  queue: {queued: number, running: number},
+  /** The messages of every RabbitMQ queue: `ready` are waiting for a worker, `unacknowledged` are taken and not
+   *  finished yet. Null when the server runs without a queue or the broker does not answer. */
+  queue: {messages: number, ready: number, unacknowledged: number} | null,
   /** Platform database statistics. */
   database: {
     /** `pg_database_size` of the platform database. */
@@ -2114,7 +2115,7 @@ export class DomainTableClient<TRow = any, TInsert = DomainRowInsert<TRow>,
    * root first — what a breadcrumb renders in front of the row. The row ITSELF is not in the
    * list, so a root resolves to `[]`. Every level passes the View predicate, so a chain through
    * an ancestor the caller cannot see is TRUNCATED (the visible tail, no hole and no leak), and
-   * a non-hierarchy table rejects with a {@link DomainFilterError}. Depth is capped at 64. */
+   * a non-hierarchy table rejects with a {@link DomainUnsupportedError}. Depth is capped at 64. */
   pathTo(id: string): Promise<{id: string; name: string}[]> {
     return domainCall(api.grok_Dapi_Domains_PathTo(this.dart, this.schema, this.table, id));
   }
@@ -2468,6 +2469,20 @@ export interface DockerStatus {
   /** No recent connection failure: the server's last poll of Grok Spawner succeeded. This is not a live probe.
    * Absent when the status could not be read. */
   isActive?: boolean,
+}
+
+/** Functionality to work with predictive models. */
+export class ModelsDataSource extends HttpDataSource<Model> {
+
+  constructor(s: any) {
+    super(s);
+  }
+
+  /** Returns the file of the model. Rejects when the caller may not view the model,
+   * or when the server has no file for it. */
+  getBlob(modelId: string): Promise<Uint8Array> {
+    return api.grok_Dapi_Models_GetBlob(modelId);
+  }
 }
 
 /** Functionality to work with Docker images. See also {@link DockerContainersDataSource}. */

@@ -9,7 +9,7 @@ import {categoricalColor, CAT, dgTypeToSlotType, isStringListType} from '../../t
 import {InputValueControl} from './input-value-control';
 import {isInputOptional, getParamDefault, getParamDescription} from '../../utils/dart-proxy-utils';
 import {isLiteralChoiceList, isChoicesRefString, isChoiceQueryRef} from '../../utils/choice-refs';
-import {propertyNameToFriendly} from '../../utils/naming';
+import {isReservedName, propertyNameToFriendly} from '../../utils/naming';
 
 const COLOR_INPUT = categoricalColor(CAT.green);
 
@@ -116,7 +116,9 @@ export class DynamicInputNode extends InputBase {
 }
 
 export class StringListInputNode extends InputBase {
-  constructor() { super('String List Input', 'items', 'string_list', 'value'); }
+  constructor() {
+    super('String List Input', 'items', 'string_list', 'value', {nullable: false, caption: ''});
+  }
 }
 
 export class BlobInputNode extends InputBase {
@@ -151,7 +153,8 @@ const QUALIFIERS_BY_TYPE: Record<string, readonly string[]> = {
   column: ['typeFilter', 'semTypeFilter'],
   column_list: ['typeFilter', 'semTypeFilter'],
   dataframe: [],
-  string_list: [],
+  // nullable: an empty pick is a value (a `list<string> {nullable: true}` parameter)
+  string_list: ['nullable', 'caption'],
 };
 const ALL_QUALIFIER_KEYS = ['nullable', 'caption', 'choices', 'semType', 'min', 'max',
   'showSlider', 'typeFilter', 'semTypeFilter'] as const;
@@ -191,7 +194,8 @@ export function adoptInputProperty(node: FlowNode, prop: DG.Property, func?: DG.
     }
   };
   let t = String(read(() => prop.propertyType) ?? 'dynamic');
-  if (isStringListType(t)) t = 'string_list';
+  // A `list<string>` parameter reports `list` with the element type apart.
+  if (isStringListType(t) || (t === 'list' && read(() => prop.propertySubType) === 'string')) t = 'string_list';
   else if (t === 'num') t = 'double'; // no `num` editor/resolver — mimic as double
   const prevType = String(node.properties['propertyType'] ?? '');
   node.properties['propertyType'] = t;
@@ -243,7 +247,7 @@ export function adoptInputProperty(node: FlowNode, prop: DG.Property, func?: DG.
 
   const prev = String(node.properties['mimicParam'] ?? '');
   const autoTitle = (p: string): string => `${propertyNameToFriendly(p)} Input`;
-  if (String(node.properties['paramName'] ?? '') === (prev || 'value'))
+  if (String(node.properties['paramName'] ?? '') === (prev || 'value') && !isReservedName(name))
     node.properties['paramName'] = name;
   if (node.label === (prev ? autoTitle(prev) : 'Property Input')) node.label = autoTitle(name);
   if (!node.description) node.description = getParamDescription(prop);

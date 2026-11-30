@@ -266,6 +266,14 @@ jobs:
           commit_sha=$(echo ${{ github.sha }} | cut -c1-8)
           echo "commit_sha=$commit_sha" >> $GITHUB_OUTPUT
 
+      # The ChEMBL database image and the volume Docker copies from it fill the runner's disk:
+      # the container fails to start with "no space left on device" and its tests fail.
+      - name: Free disk space
+        if: matrix.package == 'Chembl' && matrix.test == 'test'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Get docker image version
         if: matrix.docker != '' && (matrix.test == 'test' || matrix.build_docker == 'true')
         id: docker_name_ver
@@ -374,7 +382,6 @@ jobs:
           # fi
           export DATAGROK_VERSION
           export GROK_SPAWNER_VERSION="$DATAGROK_VERSION"
-          export GROK_JUPYTER_KERNEL_GATEWAY_VERSION="$DATAGROK_VERSION"
 
           # Skip initial setup in CI
           sed -i '/"dbServer": "database"/a\ \ \ \ \ \ \ \ \ \ "initialSetupCompleted": true,' docker/localhost.docker-compose.yaml
