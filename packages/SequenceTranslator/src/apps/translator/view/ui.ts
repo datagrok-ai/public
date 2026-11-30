@@ -387,10 +387,9 @@ class TableInputManager {
 
   private handleTableRemoved(eventData: any): void {
     const removedTable = this.getTableFromEventData(eventData);
-    this.availableTables = this.availableTables.filter((table: DG.DataFrame) => table.name !== removedTable.name);
-
-    const table = this.availableTables[0];
-    this.eventBus.selectTable(table ? table : null);
+    this.availableTables = this.availableTables.filter((table: DG.DataFrame) =>
+      table.name !== removedTable.name && this.isTableDisplayed(table));
+    this.eventBus.selectTable(this.availableTables[0] ?? null);
     this.refreshTableInput();
   }
 

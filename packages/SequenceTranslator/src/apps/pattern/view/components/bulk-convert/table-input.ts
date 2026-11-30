@@ -4,6 +4,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 
 import $ from 'cash-dom';
+import {Subscription} from 'rxjs';
 import '../../style.css';
 
 import {EventBus} from '../../../model/event-bus';
@@ -12,7 +13,7 @@ export class TableInputManager {
   private availableTables: DG.DataFrame[] = [];
   private tableInputContainer: HTMLDivElement = ui.div([]);
 
-  constructor(private eventBus: EventBus) {
+  constructor(private eventBus: EventBus, private subs: Subscription[]) {
     this.subscribeToTableEvents();
     this.refreshTableInput();
   }
@@ -22,8 +23,9 @@ export class TableInputManager {
   }
 
   private subscribeToTableEvents(): void {
-    grok.events.onTableAdded.subscribe((eventData) => this.handleTableAdded(eventData));
-    grok.events.onTableRemoved.subscribe((eventData) => this.handleTableRemoved(eventData));
+    this.subs.push(
+      grok.events.onTableAdded.subscribe((eventData) => this.handleTableAdded(eventData)),
+      grok.events.onTableRemoved.subscribe((eventData) => this.handleTableRemoved(eventData)));
     this.eventBus.tableSelectionChanged$.subscribe(() => this.handleTableChoice());
   }
 
@@ -47,10 +49,9 @@ export class TableInputManager {
 
   private handleTableRemoved(eventData: any): void {
     const removedTable = this.getTableFromEventData(eventData);
-    this.availableTables = this.availableTables.filter((table: DG.DataFrame) => table.name !== removedTable.name);
-
-    const table = this.availableTables[0];
-    this.eventBus.selectTable(table ? table : null);
+    this.availableTables = this.availableTables.filter((table: DG.DataFrame) =>
+      table.name !== removedTable.name && this.isTableDisplayed(table));
+    this.eventBus.selectTable(this.availableTables[0] ?? null);
     this.refreshTableInput();
   }
 

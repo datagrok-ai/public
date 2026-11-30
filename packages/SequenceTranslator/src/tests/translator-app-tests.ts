@@ -7,7 +7,7 @@ import {after, waitUntil, category, expect, test} from '@datagrok-libraries/test
 import {DEFAULT_FORMATS} from '../apps/common/model/const';
 import {DEFAULT_AXOLABS_INPUT} from '../apps/common/view/const';
 import {_package} from '../package-test';
-import {getHelm} from './utils';
+import {getHelm, orphanATableAndCloseAnother} from './utils';
 
 /** The `<select>` of the input captioned [caption] in [root]. */
 function selectOf(root: HTMLElement, caption: string): HTMLSelectElement {
@@ -104,6 +104,11 @@ category('Oligo Translator', () => {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     const offered = Array.from(selectOf(root, 'Table').options).map((o) => o.text);
     expect(offered.includes('bulk-after-close'), false);
+  });
+
+  test('Closing a table does not reopen a table that left the workspace', async () => {
+    await openTranslator();
+    orphanATableAndCloseAnother('bulk-orphan');
   });
 
   // In the Oligo Toolkit the Translator is a tab of the toolkit's view: the shell removes that one, not the

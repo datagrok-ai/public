@@ -1,4 +1,5 @@
 import * as ui from 'datagrok-api/ui';
+import {Subscription} from 'rxjs';
 import '../../style.css';
 
 import {EventBus} from '../../../model/event-bus';
@@ -10,8 +11,8 @@ export class TableControlsManager {
   private tableInputManager: TableInputManager;
   private columnInputManager: ColumnInputManager;
 
-  constructor(private eventBus: EventBus) {
-    this.tableInputManager = new TableInputManager(eventBus);
+  constructor(private eventBus: EventBus, subs: Subscription[]) {
+    this.tableInputManager = new TableInputManager(eventBus, subs);
     this.columnInputManager = new ColumnInputManager(eventBus);
   }
 

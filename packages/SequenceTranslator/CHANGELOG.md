@@ -1,5 +1,9 @@
 # Sequence Translator changelog
 
+## v.next
+
+* [core#1893](https://github.com/datagrok-ai/core/issues/1893): Oligo Pattern, Oligo Translator: Fixed closing a table reopening a table that was no longer open, and the "Cannot read properties of null (reading 'dart')" error this raised when no view was current
+
 ## 1.12.0 (2026-11-27)
 
 * Oligo Translator: Each Translator keeps its own bulk choices (table, sequence column, Input format, Output format): they lived in one EventBus for the whole page, so a Translator showing Nucleotides converted to the format, or from the table, another Translator had picked; a closed Translator, alone or in the Oligo Toolkit, no longer follows the tables opened after it (its subscriptions ended with neither view)

@@ -1,4 +1,5 @@
 import * as ui from 'datagrok-api/ui';
+import {Subscription} from 'rxjs';
 
 import {APP_NAME} from '../../common/view/const';
 import {IsolatedAppUIBase} from '../../common/view/isolated-app-ui';
@@ -19,12 +20,12 @@ export class OligoPatternUI extends IsolatedAppUIBase {
   }
 
   protected getContent(): Promise<HTMLDivElement> {
-    return getContent();
+    return getContent(this.view.subs);
   }
 }
 
 
-async function getContent(): Promise<HTMLDivElement> {
+async function getContent(subs: Subscription[]): Promise<HTMLDivElement> {
   const dataManager = await DataManager.getInstance();
   const urlRouter = new URLRouter();
 
@@ -32,7 +33,7 @@ async function getContent(): Promise<HTMLDivElement> {
   const eventBus = new EventBus(dataManager, initialPatternRecord);
   urlRouter.subscribeToObservables(eventBus);
 
-  const leftSection = new PatternAppLeftSection(eventBus, dataManager).getLayout();
+  const leftSection = new PatternAppLeftSection(eventBus, dataManager, subs).getLayout();
   const rightSection = new PatternAppRightSection(eventBus, dataManager).getLayout();
 
   const isResizeable = true;

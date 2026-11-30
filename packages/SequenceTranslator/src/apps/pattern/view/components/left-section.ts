@@ -1,6 +1,7 @@
 import * as ui from 'datagrok-api/ui';
 
 import $ from 'cash-dom';
+import {Subscription} from 'rxjs';
 
 import {DataManager} from '../../model/data-manager';
 import {EventBus} from '../../model/event-bus';
@@ -11,14 +12,15 @@ import {PatternLoadControlsManager} from './load-block-controls';
 export class PatternAppLeftSection {
   constructor(
     private eventBus: EventBus,
-    private dataManager: DataManager
+    private dataManager: DataManager,
+    private subs: Subscription[]
   ) { };
 
   getLayout(): HTMLDivElement {
     const loadControlsManager = new PatternLoadControlsManager(this.eventBus, this.dataManager);
 
     const editControlsManager = new PatternEditControlsManager(this.eventBus, this.dataManager);
-    const tableControlsManager = new TableControlsManager(this.eventBus);
+    const tableControlsManager = new TableControlsManager(this.eventBus, this.subs);
 
     const loadControls = loadControlsManager.createControls();
     const editControls = editControlsManager.createControls();
