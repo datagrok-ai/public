@@ -1,5 +1,9 @@
 # Notebooks changelog
 
+## 1.8.0 (2026-11-30)
+
+* The npm package no longer includes the `bdd` test folder
+
 ## 1.7.0 (2026-11-27)
 
 * Added the `@DATAGROK_API_URL` placeholder for the server API URL
