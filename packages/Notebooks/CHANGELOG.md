@@ -1,5 +1,9 @@
 # Notebooks changelog
 
+## 1.8.1 (2026-11-30)
+
+* Fixed old notebooks failing with `AttributeError` on `api.download_table` and other pre-0.1.0 `datagrok-api` calls
+
 ## 1.8.0 (2026-11-30)
 
 * The npm package no longer includes the `bdd` test folder
