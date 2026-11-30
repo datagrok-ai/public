@@ -362,7 +362,7 @@ category('Dapi: permissions', () => {
   });
 
   test('an access request: approved with options, the grant is the wider one; a denied one grants nothing', async () => {
-    // the shared query does not outlive the space of an earlier test
+    // a second entity of the test's own: the shared query is deleted with the space of an earlier test
     const other = await grok.dapi.scripts.save(DG.Script.create(
       `//name: ApiTestsPerm${DG.Utils.randomString(6)}\n//language: javascript\nlet x = 1;`));
     const wider = await asGrantee(() => grok.dapi.permissions.requestAccess(script, 'View'));

@@ -1207,6 +1207,20 @@ export interface AccessRequest {
   granted?: AccessRequestApproval;
 }
 
+/** A request of a group (usually a user's personal one) for membership in a group or role. */
+export interface MembershipRequest {
+  id: string;
+  /** The requester. */
+  author?: {id: string};
+  /** The group that asks to be included. */
+  from?: {id: string};
+  /** The group or role to join. */
+  to?: {id: string};
+  createdOn?: string;
+  /** Absent while the request is pending. */
+  approved?: boolean;
+}
+
 /** How to approve an {@link AccessRequest} other than by granting exactly what was asked. */
 export interface AccessRequestApproval {
   /** Grant on a space that contains the requested entity instead of the entity. */
@@ -1276,7 +1290,7 @@ export class PermissionsDataSource {
 
   /** The pending requests the current user can resolve: for permissions, and for memberships in the groups
    * the user administers. */
-  async listRequests(): Promise<{permissionRequests: AccessRequest[], membershipRequests: any[]}> {
+  async listRequests(): Promise<{permissionRequests: AccessRequest[], membershipRequests: MembershipRequest[]}> {
     const pending = await api.grok_Dapi_Permissions_ListRequests();
     return {permissionRequests: pending.permissionRequests ?? [], membershipRequests: pending.membershipRequests ?? []};
   }
