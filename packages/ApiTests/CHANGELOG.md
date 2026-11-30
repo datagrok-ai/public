@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Permissions: Added `Dapi: permissions` 'an access request: the grantee asks, the owner approves, and the grantee gets the permission' and 'an access request: approved with options, the grant is the wider one; a denied one grants nothing'
 * Connections, containers: Added `Widgets: containers` 'empty takes out text and comments, and kills the elements' and `Dapi: connection` 'getCatalogs lists the databases of the server, the connection's own among them' (development only, skipped)
 * Viewers: Added `AI: Viewers: Shared rules` (a column rename followed by every viewer's settings, and by a viewer's Filter formula, core#1213) and a test moved from BDD: `AI: Viewers: PcPlot Extras` 'a layout with Line Width 0 and density on draws and takes a hover without an error (core#967)'
 * Viewers: Added a test moved from BDD: `AI: Viewers: BoxPlot extras` 'a pointer over a box plot shrunk under Auto Layout logs no error (core#960)'

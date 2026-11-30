@@ -1185,8 +1185,41 @@ export class ViewsDataSource extends HttpDataSource<ViewInfo> {
   }
 }
 
-/** Permissions API: checking, granting and revoking permissions on entities, and checking the
- * global ones (`grok.dapi.permissions`). */
+/** A request for a permission on an entity, for a global permission (no `entityId`), or, with neither, for help
+ * with a denial that came with a message only. */
+export interface AccessRequest {
+  id: string;
+  /** The requester. */
+  author?: {id: string};
+  /** The requester's personal group. */
+  from?: {id: string};
+  entityId?: string;
+  /** Name and type of the entity, when the current user can view it. */
+  entityName?: string;
+  entityType?: string;
+  permission?: string;
+  message?: string;
+  createdOn?: string;
+  /** Absent while the request is pending. */
+  approved?: boolean;
+  /** What the approver granted. */
+  granted?: AccessRequestApproval;
+}
+
+/** How to approve an {@link AccessRequest} other than by granting exactly what was asked. */
+export interface AccessRequestApproval {
+  /** Grant on a space that contains the requested entity instead of the entity. */
+  entityId?: string;
+  /** Grant these permissions instead of the requested one. */
+  permissions?: string[];
+  /** Grant to a group or role the requester belongs to instead of the requester. */
+  groupId?: string;
+  /** Add the requester to this group or role; nothing is granted directly unless another option is set. */
+  addToGroupId?: string;
+}
+
+/** Permissions API: checking, granting and revoking permissions on entities, checking the
+ * global ones, and requesting access (`grok.dapi.permissions`). */
 export class PermissionsDataSource {
   constructor() {
   };
@@ -1229,6 +1262,35 @@ export class PermissionsDataSource {
     // Both orders reach here; when both arguments are groups the legacy (group, entity) reading wins.
     const [e, g] = b instanceof Group && !(a instanceof Group) ? [a, b] : [b, a];
     return api.grok_Dapi_Delete_Permission(e.dart, g.dart);
+  }
+
+  /** Asks those who can grant it for a permission the current user lacks. A request that is already pending is
+   * returned as it is; the call fails when the user already has the permission.
+   * @param entity - the entity to get access to; null for a global permission or a free-text request
+   * @param permission - `View`, `Edit`, a privilege of the entity's type, or a global permission
+   * @param message - a note for the approver; the request itself when there is no permission */
+  requestAccess(entity: Entity | null, permission?: string, message?: string): Promise<AccessRequest> {
+    return api.grok_Dapi_Permissions_RequestAccess(entity?.dart ?? null, permission ?? null, message ?? null);
+  }
+
+  /** The pending requests the current user can resolve: for permissions, and for memberships in the groups
+   * the user administers. */
+  async listRequests(): Promise<{permissionRequests: AccessRequest[], membershipRequests: any[]}> {
+    const pending = await api.grok_Dapi_Permissions_ListRequests();
+    return {permissionRequests: pending.permissionRequests ?? [], membershipRequests: pending.membershipRequests ?? []};
+  }
+
+  /** Approves a permission request: grants what was asked, or what `options` say. The server checks that the
+   * current user may grant it.
+   * @returns the resolved request, or null when it does not exist or is not the user's to resolve */
+  approveRequest(id: string, options?: AccessRequestApproval): Promise<AccessRequest | null> {
+    return api.grok_Dapi_Permissions_ApproveRequest(id, options ?? {});
+  }
+
+  /** Denies a permission request.
+   * @returns the resolved request, or null when it does not exist or is not the user's to resolve */
+  denyRequest(id: string): Promise<AccessRequest | null> {
+    return api.grok_Dapi_Permissions_DenyRequest(id);
   }
 }
 

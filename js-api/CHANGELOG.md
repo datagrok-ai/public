@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Permissions: Added `grok.dapi.permissions.requestAccess(entity, permission, message)`, `listRequests()`, `approveRequest(id, options)` and `denyRequest(id)`: asking for a permission on an entity or a global one, and resolving the requests the current user can grant, optionally on a containing space, with more permissions, to a group, or by adding the requester to a group
 * Connections: Added `grok.dapi.connections.getCatalogs(connection)`: the names of the catalogs (databases) of the connection's server, in one request
 * Startup: Fixed `window.grok`, `ui`, `$`, `dayjs` and `wu` being set only on DOM-ready: when a package's bundle was evaluated before `DOMContentLoaded` (a warm cache and slow stylesheets), every package failed to initialize with "grok is not defined"
 * UI: Fixed `ui.empty` throwing on an element with a text or comment child (`NoSuchMethodError: 'iterator'`)
