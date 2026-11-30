@@ -158,6 +158,8 @@ export class SavedSearches {
   }
 
   static historyButton(source: DomainSource): HTMLButtonElement {
+    // the menu is built on click from what is loaded: load with the page, not on the first click
+    untracked(() => SavedSearches.saved(source.table));
     return iconButton('history', () => void SavedSearches._fresh(source.table),
       {tooltip: 'Saved and recent searches', menu: () => SavedSearches._history(source)});
   }

@@ -435,3 +435,19 @@ scoped('saved searches are written one by one: what another tab deleted stays de
   await SavedSearches.reload('grit.issue');
   assert.deepEqual([...SavedSearches.saved('grit.issue').keys()], ['Beta']);
 });
+
+scoped('EQ-061: the history menu lists the saved searches on its first open after a page load', async () => {
+  dapi.userDataStorage.values = {'ems-searches|grit.issue': {Alpha: '{"q":"","search":"alpha","sort":""}'}};
+  SavedSearches._saved.delete('grit.issue');
+  const src = await issues();
+  const button = testOwner().build(() => SavedSearches.historyButton(src));
+  document.body.append(button);
+  await flush();
+  button.click();
+  await flush();
+  assert.ok([...document.body.querySelectorAll('.u2-menu, [role=menu]')].some((m) => m.textContent.includes('Alpha')),
+    'the saved search is in the menu');
+  button.click();
+  button.remove();
+  src.dispose();
+});
