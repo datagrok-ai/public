@@ -1,6 +1,6 @@
 # ChEMBL changelog
 
-## v.next
+## 37.1.0 (2026-11-30)
 
 * Tests: The tests of the ChEMBL database are skipped, with the reason, when the connection points at the container and the server reports Grok Spawner switched off or unreachable, instead of each query hanging until its test times out
 * [core#860](https://github.com/datagrok-ai/core/issues/860): DB Explorer: Fixed an error when expanding the Links pane for a ChEMBL entry whose query columns carry no DbColumn tags
