@@ -21,6 +21,8 @@ pane open Forge; without it the platform offers no predictive modeling tool. For
   * Preparation: one-hot encoding, skipping unique categories, skipping or imputing missing values
   * Validation: k-fold cross-validation or a hold-out split
   * Class probabilities and a threshold for classifiers that give them
+  * The context panel shows the view's **Training runs** (click one to bring its settings back) and a classifier's
+    **Wrong predictions**
   * **Trained models** cards to compare and pin the trainings of the session; a pinned model shows again at once when the session kept it, else it trains again
   * Quality: one word per model (Reliable, Decent, Overtrained, Unreliable, Weak, Ineffective, Suspicious or Uncertain),
     judged against a naive guess on rows the model did not see

@@ -1,12 +1,14 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
+import * as rxjs from 'rxjs';
 import {onFrame} from '../preparation/shared-frame';
 import {evaluatedLine, Insight, qualityInsights, resultInsights} from '../training/insights';
 import {MetricsSummary, MetricsTable} from './metrics-table';
 import {reportError} from './report-error';
 import {PanelKey, resultKindOf, ResultsRow, resultsLayout} from './results-layout';
 import {buildShown, markCurves, Mismatches, PANEL_TEXTS, refillShown, releaseLinkedFrame, releaseShown, ResultsData,
-  resultsPanel, resultsTitle, Shown, sourceLineOf, updateWrongPredictions} from './results-viewers';
+  resultsPanel, resultsTitle, Shown, sourceLineOf, updateWrongPredictions, WrongPredictionsState}
+  from './results-viewers';
 import {bulletList} from './rich-tooltip';
 import '../../css/forge.css';
 
@@ -36,10 +38,14 @@ interface BottomRecord {
  * the two panels among them (**Insights & Tips** never hidden); the metrics grid kept in place while the metric rows
  * stay; the viewers of `results-viewers.ts` over one frame of the user's columns and Forge's own (no copies), linked
  * to the table by the hovered row. A result of the same data keeps the viewers and refills the model's columns; a row
- * whose panels stay the same keeps the sizes the user gave it. The blocks given for the bottom (the Train view's Search
- * and Runs) follow the rows in the same vertical splitter while they are shown, with or without a result. */
+ * whose panels stay the same keeps the sizes the user gave it. The blocks given for the bottom (the Train view's
+ * Search) follow the rows in the same vertical splitter while they are shown, with or without a result. With
+ * `wrongPredictionsAside` **Wrong predictions** gets no panel: its data is {@link wrongPredictions}. */
 export class ResultsPane {
   readonly root: HTMLElement;
+  /** Fires after every hint and clear, which drop the shown result; a show tells its caller by resolving instead. */
+  readonly wrongChanged = new rxjs.Subject<void>();
+  private readonly isWrongAside: boolean;
   private readonly insightsBody = ui.div([], 'forge-insights-body');
   private readonly insightsPanel: HTMLElement;
   private readonly metricsHost = ui.div([], 'forge-results-body');
@@ -67,8 +73,11 @@ export class ResultsPane {
   private version = 0;
 
   /** [status] is shown next to the **Performance** title (the Train view's loader); [bottom] are the blocks under the
-   * rows with their initial heights in px, mounted while shown ({@link layout}). */
-  constructor(status?: HTMLElement, bottom: {block: HTMLElement; height: number}[] = []) {
+   * rows with their initial heights in px, mounted while shown ({@link layout}); [wrongPredictionsAside]: the Wrong
+   * predictions are shown elsewhere (the Train view's context panel). */
+  constructor(status?: HTMLElement, bottom: {block: HTMLElement; height: number}[] = [],
+    {wrongPredictionsAside = false}: {wrongPredictionsAside?: boolean} = {}) {
+    this.isWrongAside = wrongPredictionsAside;
     this.bottom = bottom.map(({block, height}) => {
       const root = ui.box(block);
       root.style.height = `${height}px`;
@@ -119,6 +128,16 @@ export class ResultsPane {
     return shown === undefined ? [] : [shown.frame, ...(shown.wrong === undefined ? [] : [shown.wrong.frame])];
   }
 
+  /** What **Wrong predictions** of the shown result has to show. */
+  get wrongPredictions(): WrongPredictionsState {
+    const shown = this.shown;
+    if (shown === undefined)
+      return {kind: 'none'};
+    if (shown.kind === 'regression')
+      return {kind: 'regression'};
+    return shown.wrong === undefined ? {kind: 'allRight'} : {kind: 'rows', mismatches: shown.wrong};
+  }
+
   /** [insights] of the data, shown under the quality's items and above the result ones until the next call. */
   setDataInsights(insights: Insight[]): void {
     this.dataInsights = insights;
@@ -139,8 +158,9 @@ export class ResultsPane {
   }
 
   /** Shows [data]: the metrics grid at once (the same one while the metric rows stay) and the result insights; the
-   * rows of panels once the method's own views are ready, mounted together. */
-  async show(data: ResultsData): Promise<void> {
+   * rows of panels once the method's own views are ready, mounted together. Resolves to false when a newer show or
+   * hint outdated it while the method's views were built (nothing mounted), else true. */
+  async show(data: ResultsData): Promise<boolean> {
     const version = ++this.version;
     const {summary, target, prediction, positiveClass} = data;
     if (this.metricsTable === undefined || !this.metricsTable.update(summary)) {
@@ -157,7 +177,7 @@ export class ResultsPane {
     const elements = await this.visualizeElements(data);
     if (version !== this.version) {
       ui.empty(ui.div(elements));
-      return;
+      return false;
     }
     const kind = resultKindOf(target);
     const old = this.shown;
@@ -166,7 +186,7 @@ export class ResultsPane {
     let dropped: Mismatches | undefined;
     try {
       markCurves(shown, data);
-      dropped = updateWrongPredictions(shown);
+      dropped = updateWrongPredictions(shown, !this.isWrongAside);
     } catch (e) {
       if (!isRefilled)
         releaseShown(shown);
@@ -183,6 +203,7 @@ export class ResultsPane {
       releaseShown(old);
     this.shown = shown;
     this.fillInsights();
+    return true;
   }
 
   /** Everything out: the rows, their frames and subscriptions, the grid, the insights. */
@@ -266,6 +287,7 @@ export class ResultsPane {
     if (this.shown !== undefined)
       releaseShown(this.shown);
     this.shown = undefined;
+    this.wrongChanged.next();
   }
 
   /** The content of [slot] removed: the two kept panels go back under the hint, the [kept] ones are detached for

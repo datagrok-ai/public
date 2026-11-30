@@ -49,7 +49,7 @@ export class SearchPanel {
   }
 
   /** Shows the leaders of [search], the chosen one current, then its methods without a completed trial; hides the
-   * panel with fewer than two rows (a Tune, a Find of one method), which Performance and Runs describe. */
+   * panel with fewer than two rows (a Tune, a Find of one method), which Performance and Training runs describe. */
   update(search: ShownSearch | undefined): void {
     for (const sub of this.subs)
       sub.unsubscribe();

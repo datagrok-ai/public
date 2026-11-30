@@ -253,9 +253,10 @@ export class ModelCards implements KeptOwner<SessionRun> {
     'forge-tooltip forge-quality-tip');
   }
 
-  /** The state's mark (a check for a green state, else `!`) and its word. */
+  /** The state's mark (a check for a green state, else `!`) in a slot of one width, so the word starts at one place
+   * whatever the mark, and its word. */
   private static stateMark(quality: Quality): HTMLElement[] {
-    return [QUALITY_COLORS[quality.state] === 'good' ? ui.iconFA('check') : ui.span(['!'], 'forge-card-mark'),
+    return [ui.div([QUALITY_COLORS[quality.state] === 'good' ? ui.iconFA('check') : ui.span(['!'])], 'forge-card-mark'),
       ui.span([QUALITY_LABELS[quality.state]])];
   }
 
@@ -351,9 +352,8 @@ export class ModelCards implements KeptOwner<SessionRun> {
     return runQualityOf(metrics, search);
   }
 
-  /** [run]'s quality state in its colour; hidden without a quality. */
-  private static statusOf(run: SessionRun): HTMLElement {
-    const quality = ModelCards.qualityOfRun(run);
+  /** A run's quality state ([quality], its {@link qualityOfRun}) in its colour; hidden without a quality. */
+  static statusOf(quality: Quality | undefined): HTMLElement {
     const status = ui.divH(quality === undefined ? [] : ModelCards.stateMark(quality), 'forge-card-status');
     ui.setDisplay(status, quality !== undefined);
     if (quality !== undefined) {
@@ -378,7 +378,7 @@ export class ModelCards implements KeptOwner<SessionRun> {
     const metric = ui.span([], 'forge-card-metric');
     const value = ui.span([], 'forge-card-value');
     const score = ui.divH([metric, value], 'forge-card-score');
-    const status = ModelCards.statusOf(run);
+    const status = ModelCards.statusOf(ModelCards.qualityOfRun(run));
     ui.tooltip.bind(metric, () => this.metric === undefined ? null : METRIC_DESCRIPTIONS[this.metric]);
     ui.tooltip.bind(value, () => this.metric === undefined ? null : ModelCards.metricsTooltip(run, this.metric));
     ui.tooltip.bind(status, () => ModelCards.statusTooltip(run));

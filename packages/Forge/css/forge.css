@@ -52,6 +52,15 @@ div.forge-gallery > .forge-gallery-below {
   width: 100%;
 }
 
+.forge-train-status {
+  margin: 8px 0;
+  gap: 4px;
+}
+
+.forge-train-status-text {
+  white-space: normal;
+}
+
 .forge-apply-rows {
   overflow-y: auto;
 }
@@ -603,8 +612,11 @@ div.forge-gallery > .forge-gallery-below {
 }
 
 .forge-card-status {
-  margin-left: auto;
   font-size: 14px;
+}
+
+.forge-card-main > .forge-card-status {
+  margin-left: auto;
 }
 
 .forge-card-ok {
@@ -620,11 +632,24 @@ div.forge-gallery > .forge-gallery-below {
   color: #CE2C31;
 }
 
-.forge-card-status > .grok-icon,
-.forge-quality-tip-state > .grok-icon {
+.forge-card-mark {
+  display: flex;
+  flex: none;
+  width: 1em;
+}
+
+.forge-card-mark > .grok-icon {
   font-size: inherit;
   color: inherit;
   cursor: default;
+}
+
+/* In an accordion's title area (the Train view panes) the platform shifts every icon 16 px left and widens it
+   (accordion.css: .d4-accordion-title ... .grok-icon); the mark keeps its slot. */
+.d4-accordion-title .forge-card-status .forge-card-mark > .grok-icon.grok-icon {
+  margin: 0;
+  width: auto;
+  height: auto;
 }
 
 .forge-card-tip-table {

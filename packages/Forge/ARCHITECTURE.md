@@ -127,23 +127,29 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   `Browse > Apps`; see "Models view"), `forgeModels` (opens or focuses the view; no menu), `forgeTrain` and `forgeApply` (no menu of their own: the core's `ML | Models
   | Train Model...` and `Apply Model...` call them, see "Core entry points"), the API functions `applyModel`, `trainModel`, `deleteModel`, `listMethods`, `listModels`, `getModel`,
   `updateModel`, `evaluateModel` and `shareModel`, the autostart `_initForge` (registers
-  the model handler with the model commands and the context panel's follower, and the comparison handler),
+  the model handler with the model commands and the context panel's follower, the comparison handler and the Train
+  view handler),
   `isPredictionColumn`, the column panel
   **Predicted by** (function `predictedByPanel`) and the table panel **Models** (function `tableModelsPanel`).
   They delegate to `ForgeApp`, `TrainView`, `openApplyDialog`, `runApplyModel`, `runTrainModel`, `runDeleteModel`,
   `runListMethods`, `runListModels`, `runGetModel` (with `grok.shell.tables`), `runUpdateModel`, `runEvaluateModel`,
   `openShareDialog`, `ForgeModelHandler.registerOnce`, `registerModelActions`, `ForgeModelHandler.followChanges`,
-  `ModelComparisonHandler.registerOnce`, `isForgePrediction`, `predictedByPane` and `tableModelsPane`. `_initForge` reads the registered handlers' names once
+  `ModelComparisonHandler.registerOnce`, `TrainPanesHandler.registerOnce`, `isForgePrediction`, `predictedByPane` and `tableModelsPane`. `_initForge` reads the registered handlers' names once
   (`DG.ObjectHandler.list()`) and every `registerOnce` call skips a handler already there, so a second `_initForge` (or
   the test bundle) registers nothing twice; the model commands and the follower are set up only with a newly
   registered handler.
 - Every table of data in the UI but the model cards' tooltips and their settings table (plain `ui.table` by the
-  user's decisions of 2026-11-05 and 2026-11-23, see "Model cards") is `readOnlyGrid` (`ui/data-grid.ts`): `DG.Viewer.grid` without editing, row header,
-  current-row indicator and new-row icon, as wide as its host and as tall as its rows (up to 15 by default,
-  then it scrolls: an inline height of the header plus `rows * rowHeight + 2` px, the header one row high until the
-  grid draws, then `colHeaderHeight` after each `onAfterDrawContent` (a header whose names wrap, as the Runs metric
-  columns', is taller), never less than a row), with tooltips from `{headers, cells}` (by column name; the cells
-  as functions of the row) through `bindTooltips` (`onCellTooltip`; `gridTooltip` reads them: a cell function's `''`
+  user's decisions of 2026-11-05 and 2026-11-23, see "Model cards") is `readOnlyGrid` (`ui/data-grid.ts`):
+  `DG.Viewer.grid` without editing, row header, current-row indicator and new-row icon, as wide as its host and as tall
+  as the rows its filter leaves, up to `maxRows` (15 by default, 10 for **Training runs**, 5 for the **Wrong
+  predictions** pane), then it scrolls: an inline height of the header plus `rows * rowHeight` px plus the horizontal
+  scroll bar's `offsetHeight` (0 while hidden; the grid takes it off the rows' height, so exactly `rows` full rows show
+  and no vertical bar for a short table), the header one row high until the grid draws, then `colHeaderHeight` (20 px,
+  less than a row: taking the larger of the two showed a sliver of a sixth row), checked after each
+  `onAfterDrawContent` and set only when the filtered rows, the header, the row height or the bar (its inline
+  `display`; its height read once it is laid out) changed, so a filter or row change refits it (a header whose names wrap, as the Training runs metric
+  columns', is taller). Tooltips come from `{headers, cells}` (by column name; the cells as functions of the row)
+  through `bindTooltips` (`onCellTooltip`; `gridTooltip` reads them: a cell function's `''`
   or none shows the cell's value, `null` no tooltip at all, as the metric values without a finding).
   `numberColumn` builds the grids' float columns (format `0.000`); `textColumn` and `boolColumn` (`columns.ts`, not UI,
   also used by `catalog/`, `engines/method-list.ts` and `training/train-api.ts` for the API lists) their string and bool columns.
@@ -365,7 +371,7 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   are split`, `Seed for random splitting`, ...).
   `settings()` is the `ValidationSettings` (`training/k-fold.ts`; Hold-out is stratified, which a regression ignores),
   `seedValue` the split seed, `usedInputs` the inputs `problem()` checks (Folds or Test fraction, the seed while
-  shuffled), `restore(validation, seed)` sets them as a user would (a **Runs** row). A Table change builds a new form
+  shuffled), `restore(validation, seed)` sets them as a user would (a **Training runs** row). A Table change builds a new form
   whose `ValidationInputs` takes the old one's values (`createForm(table, previous)`).
 - **Settings the method ignores** (`meta.mlenabled`, see "Engine contract"). `applyRules(form)` runs at the end of
   `fillMethod`, on every hyperparameter change and on every Target change (`formSubs`): it
@@ -407,14 +413,14 @@ at least 10.").
 **Missing values in the view.** **Missing values** (see Components) is the first input of **Preparation** and follows
 the checked features; `fillMethod`, which every method change goes through, hides it for a method that handles
 missing values (`PreparationInputs.setKeepsMissingValues`), and every training of it records `keep`, with or without
-gaps, unless a search's winner, a **Search** row or a **Runs** row set `Skip rows` / `Impute` (see "Search"); the next
+gaps, unless a search's winner, a **Search** row or a **Training runs** row set `Skip rows` / `Impute` (see "Search"); the next
 method change hides it again. The **Target** tooltip adds "<target>: N rows without a value are skipped." ("1 row without a value is
 skipped.") when the target has gaps; it is information, not a problem. After a training with skipped rows,
 **Performance** lists `Rows: N used, M skipped (missing values)` first in the bullet list under the metrics grid;
 after a training under `keep` whose features had gaps, `Missing values: kept (the method handles them)` comes before
 it (`keepsMissingValues` of the summary: the recorded mode and `featuresHadGaps` of the training's fingerprint, the
 feature columns' `missingCount`; a saved model's Performance pane, `storedSummary`, reads the same from
-`options.missingValues` and `dataset_fingerprint`). The Runs cell says `keep missing values` likewise only when the
+`options.missingValues` and `dataset_fingerprint`). The Training runs cell says `keep missing values` likewise only when the
 features had gaps (`SessionRun.featureGaps`, from `missingColumnsOf` of the selection: a run that failed before
 its data was prepared has no fingerprint).
 
@@ -599,18 +605,17 @@ with the metrics, `cancelled` (the yellow `Training was cancelled.`), `failed` w
 training writes nothing, and neither does a failure before the data was prepared (too few rows left). `model_id` is set by
 `linkTrainingRun` when the model is saved; deleting the model keeps the run (`setnull`).
 
-**Runs.** Each settled training that is not superseded also becomes a `SessionRun` (`ui/runs-panel.ts`) put first in
+**Training runs.** Each settled training that is not superseded also becomes a `SessionRun` (`ui/runs-panel.ts`) put first in
 `TrainView.runs`: its number in the view, the status, the method (the `Engine`), the target and feature names, the hyperparameters, the missing-values settings, the preparation steps, the
 record's row count (0 when nothing was recorded), the validation settings and the split seed, the settings status
 (`settingsStatus`: `form.tune.status` read when `startTraining` starts, so a search's winner is `Auto-tuned`), and the
 metrics or the error. A training of a table the view has left adds nothing
-(`createForm` replaces the list, the training compares it). `RunsPanel` shows them under the results
-(`ui.panel([resultsPane.root, searchPanel.root, runsPanel.root], 'forge-train-results')`, the **Search** panel of
-"Search" between them; the panel's own root is `forge-runs`, 12 px under the rows): the core's title `Runs` with its tooltip
-(`PANEL_TEXTS.runs`, `resultsTitle`), hidden while the list is empty (`detach()` empties it, which drops the grid's
-click subscription), and a `readOnlyGrid` with the current-row
-indicator on, built again on every `update` over a copy of the list (a new frame, a new grid of the new height; the
-replaced grid goes with `ui.empty`, the platform's widget disposal): **#**, **Method**, **Target**,
+(`createForm` replaces the list, the training compares it). `RunsPanel` holds them as data for the context pane
+**Training runs** (see "Train view context panes"): `update` builds a new `frame` over a copy of the list (null for an
+empty list; `detach()` empties it) with the header and cell tooltips, and `grid()` builds a new `readOnlyGrid` over that
+frame for every render of the pane, with the current-row indicator on and `allowChangeCurrentObject` false (a header
+click keeps the panes current), its click subscription on the grid (`grid.sub`), so it dies with the grid; the
+current row lives in the frame, so every grid shows it. The columns: **#**, **Method**, **Target**,
 **Features** (the count), **Preparation** (`impute (<n> neighbors, <distance>)`, `one-hot`, `skip unique
 categories`, `probability (threshold <t>, best <metric>)` for two classes (`SessionRun.twoClasses`, from
 `twoClasses(target)` in `runInputsOf`) of a completed run whose steps carry `thresholdMetric`, `probability (threshold
@@ -645,7 +650,8 @@ was trained on (`isSourceEdited` false: no user column's `version` changed since
 added or removed rows bump it, so do a few non-value changes such as a text column's sort order, which only train
 again) is shown at once: that training becomes
 `lastTraining` (`isTrained`), `requestCheck(true)` runs one check that keeps it, `modelCards.setCurrent(run)` and
-`runsPanel.setCurrent(run)` (the run's row current, restoring nothing) make it the current card and Runs row, and
+`runsPanel.setCurrent(run)` (the frame's current row, restoring nothing) make it the current card and Training runs
+row, and
 `recut()` shows it with the run's Predict probability and threshold; nothing trains, no run row or `training_run` row is
 written, and **Save** writes that training (one training, at most one model, as before). A shown or kept model of data
 changed since is not shown: the run's kept entry is released, `Retraining: the table changed since this model was
@@ -668,7 +674,7 @@ current one `--blue-1` at 8% over `--white` with a `--blue-1` 25% border, **Best
 status `--green-3` (ok) / `--orange-3` (warn) / `#CE2C31` (bad: the user's colour, not a token, written on
 `.forge-card-bad` in `css/forge.css`). A card is a plain `div` (`ui.element`).
 `addRun` of a completed run calls `setCurrent(run)`: the current card (`forge-card-current`) is built from the same
-`SessionRun` as the Runs row, and the previous current card is removed; a failed or cancelled run leaves it. A card
+`SessionRun` as the Training runs row, and the previous current card is removed; a failed or cancelled run leaves it. A card
 is a header (`forge-card-header`): a column (`forge-card-body`) of the title row (`forge-card-title-row`: the method in
 a bold `forge-card-title`, the `forge-card-best` badge) and `settingsBlock(run)`, then its icon (the current card's
 "+", a pinned card's trash) in a column of its own, so neither the title nor the settings run under it. The settings
@@ -689,12 +695,14 @@ a name or a value shows the setting's description; the kind has no tooltip — a
 a flex row `space-between` / `align-items: center` with no left indent; every card text is 14 px but the **Best** badge, 11 px): at the left
 edge, flush with the title, `forge-card-score` with the metric's label (`forge-card-metric`, `METRIC_LABELS[metric]`, set by `fill` on every Compare by change) and its validation value (`forge-card-value`,
 `fixed`: 3 decimals, `-` without one), both semibold; at the right edge the status
-(`forge-card-status`, built once with the card by `statusOf(run)`, hidden without a quality; `qualityOfRun(run)`,
+(`forge-card-status`, built once with the card by `statusOf(qualityOfRun(run))`, hidden without a quality, pushed
+to the right of `forge-card-main`; `qualityOfRun(run)`,
 `runQualityOf` of the run's record and search, see "Metrics > Quality": one state whatever **Compare by** shows; the
 colour class of
 `COLOR_CLASSES`, `forge-card-ok` for a green state, `forge-card-warn` (orange) or `forge-card-bad` (red), and
-`stateMark(quality)`: `ui.iconFA('check')` for a green state, else a plain-text `!` span (`forge-card-mark`, the
-status's colour, size and weight; the FA exclamation glyph looked like an outlined emoji), then the word
+`stateMark(quality)`: `ui.iconFA('check')` for a green state, else a plain-text `!` span (the status's colour, size
+and weight; the FA exclamation glyph looked like an outlined emoji), either in a `forge-card-mark` slot 1em wide, so
+the word starts at one place for every state (the check is 12.3 px wide, the `!` 3.8 px), then the word
 `QUALITY_LABELS[state]`: `Reliable`, `Decent`, `Overtrained`, `Unreliable`, `Weak`, `Ineffective`, `Suspicious` or
 `Uncertain`; `data-forge-quality` holds the state id).
 The value's tooltip is `metricsTooltip(run, metric)` (a **Metric** / **Train** / **Validation** table of
@@ -1081,7 +1089,7 @@ preparation and the validation are not part of it) -> `Auto-tuned`, unless the v
 defaults; the reset button follows `isDefault`, not the status. The status's tooltip (`statusTooltip`) is its
 `STATUS_TOOLTIPS` entry (`Default`: `The method's recommended settings`, `Auto-tuned`: `Found by the search`,
 `Customized`: `Changed by you`, `Not searched`: `Click Find to search`; no search lines are appended, those stay in
-the Runs and Search panels), except for the tuned values on other data: `Tuned for <target> on <table name>; tune again for
+**Training runs** and the Search panel), except for the tuned values on other data: `Tuned for <target> on <table name>; tune again for
 this data`. Each hyperparameter change calls `updateStatus` from the settings' own `onChanged` subscription, a Target or
 Features change from the view's form subscription (a Table change builds new settings)
 (the status read once: text, the reset button's `aria-disabled` and label, the same as its tooltip: `<Method> settings
@@ -1209,7 +1217,7 @@ Validation inputs, Method and the hyperparameters) in `locked` and disables it, 
 disables Settings and every Search options control (`controls`: the reset button, the fields,
 choices, values and pins, Metric; and the limit's inputs; not the toggle, which only shows and hides, as the group headers) until
 `setLocked(false)` (`fillMethod` under the lock locks the new settings too), **Train** and **Tune** wait as during a
-training, `restoreRun` / `restoreLeader` (the **Runs** and **Search** row clicks) set nothing, and `applyRules` under
+training, `restoreRun` / `restoreLeader` (the **Training runs** and **Search** row clicks) set nothing, and `applyRules` under
 the lock records a rebuilt input's state (`setWinner`) instead of enabling it; `unlockForm()` in the `finally` gives
 every input its state back and applies the rules again, whatever the end (completed, failed, cancelled, an error).
 Cancel stays in the task bar. `train()` (the **Train** button) takes the same lock around its `startTraining(false)`
@@ -1228,15 +1236,15 @@ then reads `Auto-tuned`), the balloon (`Optimal settings for <Method> found.` or
 preparation is cancelled and superseded as a training's): the
 override skips `prepareTraining`, records the fingerprint of all the selection's rows (as the API) and trains the search request with the chosen hyperparameters, `holdOut` and `search`, with the
 search's seed and split, so the model's Validation equals the leader's score. `trainModel` measures `metrics.test` on
-the hold out and returns `search`; the run record, the `SessionRun` (`Found by Tune: <N> trials` in the Runs Method
+the hold out and returns `search`; the run record, the `SessionRun` (`Found by Tune: <N> trials` in the Training runs Method
 tooltip), the Performance bullets and the saved model carry it. `SearchPanel` (`forge-results-panel forge-search`,
 a bottom block of the results pane, see below; its title's tooltip `Each method's best settings, ranked by <Metric> −
 SE.` once a search is shown, through `resultsTitle`'s `tooltip`) shows only a search of two rows or more, so never
-after Tune or a Find of one method (`update` hides it; Performance and the Runs tooltip describe such a search). It is
+after Tune or a Find of one method (`update` hides it; Performance and the Training runs tooltip describe such a search). It is
 a `readOnlyGrid`, its leaders sorted by `isRankedBefore`, as
 the chart sorts its bars (the bar chart ignores a column's category order, measured 2026-11-10), so the chosen one is
 the first row and the top bar; its own copy:
-`result.search.leaders` keeps its order for the record, Runs and the cards), of
+`result.search.leaders` keeps its order for the record, Training runs and the cards), of
 `#` (header `Rank by <Metric> − SE.`), `Method`, `<Metric> (CV)` (`<Metric>
 (hold-out)` when the search request's validation is a hold out), `SE`, `<Metric> − SE` (`cautiousScore`, so
 `<Metric> + SE` for a minimized metric, empty without a score; header `<Metric> minus its standard error over the
@@ -1267,12 +1275,12 @@ value, best first (`desc`, `asc` for a minimized metric), the value labels on, n
 A click calls `restoreLeader` (`onRestore` takes `Pick<Leader, 'method' | 'hyperparameters'>`:
 a candidate row passes its `start`; `setMethod`: the method and its values set, **Settings** to Manual, then a check,
 as after any change; a `restoreRun` switches to Manual first, whatever it then sets). `createForm` (a Table change)
-and `detach` hide it. **Search** and **Runs** (`forge-results-panel`, their grid hosts `forge-panel-fill`) are the
-`ResultsPane`'s bottom blocks (its constructor's `bottom`, each in its own box, 320 / 260 px at first): `layout()`
-mounts the result rows and the shown bottom blocks in ONE `ui.splitV` (a single box as is), rebuilt only when the
-sequence of boxes changes; the view calls it after every `searchPanel.update` / `runsPanel.update`. A hidden block's
-box is taken out before the old splitter is emptied, so it leaves no pane or divider and keeps its widgets; the size
-keeper notes and restores the bottom boxes' heights as the rows'.
+and `detach` hide it. **Search** (`forge-results-panel`, its grid host `forge-panel-fill`) is the `ResultsPane`'s only
+bottom block (its constructor's `bottom`, in its own box, 320 px at first): `layout()` mounts the result rows and the
+shown bottom block in ONE `ui.splitV` (a single box as is), rebuilt only when the sequence of boxes changes; the view
+calls it after every `searchPanel.update`. A hidden block's box is taken out before the old splitter is emptied, so it
+leaves no pane or divider and keeps its widgets; the size keeper notes and restores the bottom box's height as the
+rows'.
 
 **Find best model in the view.** `AUTO` (`Auto`) is the first **Method** item (`createForm`, `showMethods`);
 `userChoice` holds it while chosen (`isAutoMethod`), and `this.engine` stays a real method, the suggestion (`methodOf`
@@ -1405,9 +1413,9 @@ features (and target) to use, `keptRows` (the input rows kept, or `null` when ev
   explicit `skip` or `impute` (the API's `missingValues` option) is still honoured for such a method; `keep` for any
   other method is refused ("<Method> needs rows without missing values. Choose Skip rows or Impute.",
   `needsRowsWithoutGaps`). The Train view hides **Missing values** for such a method, unless a search's winner, a
-  **Search** row or a **Runs** row set `Skip rows` / `Impute`; a method change (`fillMethod`) gives the default back. Only when the training features
+  **Search** row or a **Training runs** row set `Skip rows` / `Impute`; a method change (`fillMethod`) gives the default back. Only when the training features
   had gaps do the Performance list (after training and of a saved model) say `Missing values: kept (the method
-  handles them)` and the Runs cell `keep missing values` (see "Missing values in the view").
+  handles them)` and the Training runs cell `keep missing values` (see "Missing values in the view").
 
 A model is applied (the Apply dialog, `Forge:applyModel`) and evaluated (Run Evaluation, `Forge:evaluateModel`) in the
 mode it was trained with, `missingValuesOf(model)` in `apply/apply-model.ts`: the recorded `skip`, `keep`, or `impute`
@@ -1773,7 +1781,10 @@ Evaluation"). The pane holds the insights, the hint and the rows; the viewers an
 refilled and given back by `ui/results-viewers.ts` (`buildShown` with `perClassPanel`, `refillShown`, `markCurves`,
 `updateWrongPredictions`,
 `releaseShown`, `releaseLinkedFrame`; the panel titles `PANEL_TEXTS`, `resultsTitle`, `resultsPanel`). Its constructor takes the element shown next to the **Performance** title (the Train view's loader host;
-the evaluation passes none). Two panels are built once and never rebuilt: the **Performance** panel
+the evaluation passes none), the bottom blocks (the Train view's **Search**) and the option `wrongPredictionsAside`
+(the Train view passes `true`: `updateWrongPredictions(shown, false)` keeps the frame, its filter, refill and links but
+builds no grid and no panel, so the rows never get a **Wrong predictions** row; the Evaluation view keeps the default,
+the row). Two panels are built once and never rebuilt: the **Performance** panel
 (`forge-results-panel forge-results-metrics`: its title with the status, then the metrics host `forge-results-body`
 with a hint text or the `MetricsTable` root) and **Insights & Tips** (`forge-insights`: its title, then the body
 `forge-insights-body` with one `div.forge-insight` per insight, its text only: a lone one directly in the body,
@@ -1833,6 +1844,11 @@ host (the two panels while there is no result) and the rows host (`forge-results
   same metric rows shows it again. `clear()`: everything goes, the grid disposed. The view calls it on a Table change
   and in `detach()`.
 - `frames`: the shared frames of the shown result (tests); kept until `clear()`, a hint or a result of other data.
+- `wrongPredictions` (`WrongPredictionsState` of `results-viewers.ts`): `none` without a shown result, `regression`,
+  `allRight` (a classifier with no wrong row) or `rows` with the `Mismatches` (the frame, the scattered prediction).
+  `show()` resolves to `true` once it mounted the result, `false` when a newer show or hint outdated it while the
+  method's views were built; `wrongChanged` (an rxjs `Subject`) fires at the end of every unmount (a hint, `clear()`),
+  after the frames are given back, in both modes. The Train view refreshes its panes on both.
 
 `ui/results-layout.ts` (no DOM): `resultsLayout(kind, available, visualizeCount)` gives the rows, each a height, its
 panel keys and their weights (the initial shares of the row's width). `kind` (`resultKindOf(target)`) is `regression` for a numerical target,
@@ -1848,8 +1864,8 @@ where none is given:
 | `regression` | `predictedVsActual`, `residuals`, `distributions` | `insights`, `metrics` (1.5), `statistics` (1.5) | `features`, `correlation` |
 
 Then `visualize:0`, `visualize:1`, ... in rows of at most `VISUALIZE_PER_ROW` (3), `VISUALIZE_ROW_HEIGHT` (350 px),
-then `wrongPredictions` alone as the last row (`WRONG_ROW_HEIGHT`, 300 px; in no template), right above the Train
-view's **Runs**.
+then `wrongPredictions` alone as the last row (`WRONG_ROW_HEIGHT`, 300 px; in no template), in the Evaluation view
+only: the Train view's pane has no such panel (`wrongPredictionsAside`).
 
 `mountRows(layout, panels)`: a row is a `ui.splitH(slots, null, true)` (`forge-results-row`, inline `height`) of slots,
 `ui.box(panel)` each, so the splitter's dividers bind the slots themselves. A row whose signature (the keys and the
@@ -1899,7 +1915,7 @@ saw them (no row skipped, no preparation step) and Forge's own columns: the pred
 | | **Per-class** (more than two classes, with `metrics.classes` or an evaluation's `classes`) | `perClassPanel(shown, summary)` in `buildShown`: `DG.Viewer.pcPlot` over Forge's own frame (`Shown.perClass`) of **Class** and a column per `PER_CLASS_AXES` id with a value (`precision`, `sensitivity`, `f1`, `auc`, named by `PER_CLASS_NAMES`: `Precision`, `Recall`, `F1 score`, `AUC-ROC`; an all-missing axis left out, so a method without class probabilities gets three) of the shown split (`perClassValues`: the evaluation's when there is one, else the validation's; labels: the union, the evaluation's first); **Class** colored with the target's row colors (`classColors`: `DG.Color.getRowColor` of each class's first row, a user color coding kept, `setCategorical`; a class the rows lack gets `getCategoricalColor`), `colorColumnName` **Class**, the plot's own per-axis ranges (`normalizeEachColumn` default), `showCurrentLine: false` (a click on a line draws nothing extra), `showFilters: false`, `showColorSelector: false`, `legendPosition: 'Top'`, `legendVisibility` `Always` when the class names plus `LEGEND_ITEM_CHARS` (3) per class come to at most `MAX_TOP_LEGEND_CHARS` (40) characters - one line in a third of the pane - else `Never`; in `viewers` like **Features** |
 | | **Predicted <target> vs Actual** | `scatterPlot` of the first two numerical columns, colored by the target, markers by `correctness` (two or more numerical columns) |
 | | **Confusions** | `confusionMatrix`: target by prediction (fewer than 10 classes) |
-| | **Wrong predictions** | when a row is wrong: a `readOnlyGrid` of a second shared frame, every column of the table and the prediction spread over its rows (`scatteredColumn`; the same column when no row was skipped), filtered to the wrong rows, with the row header (the table's row numbers); header tooltip `The model's prediction for the row.` |
+| | **Wrong predictions** (the Evaluation view; the Train view shows the same grid in its context pane, see "Train view context panes") | when a row is wrong: `wrongPredictionsGrid`, a `readOnlyGrid` of a second shared frame, every column of the table and the prediction spread over its rows (`scatteredColumn`; the same column when no row was skipped), filtered to the wrong rows, with the row header (the table's row numbers); header tooltip `The model's prediction for the row.` |
 | | **Class balance** | `barChart` of the same frame: split and stacked by the target, the row count (`count`), so one bar per class in the class's own color (the target column's colors), the Stack, Category and Value selectors hidden; the kept rows only, as every viewer of the frame; no predicted bars |
 | both | **Features** | `pcPlot` of the numerical columns (and, for a numerical target, the target and the prediction), colored by the target (3 to 20 numerical columns) |
 | | **Features correlation** | `correlationPlot` of the numerical columns (3 to 20, as **Features**) |
@@ -1939,6 +1955,63 @@ only the rows it is in. A mount disposes the viewers it no longer shows with `ui
 dropped and its shared frames given back (`releaseFrame`); a hint and `clear` do the same for the shown result. A
 viewer or the **Wrong predictions** grid that fails to build gives its frame and hover links back before the error
 goes on (the shown result stays).
+
+## Train view context panes
+
+`ui/train-panes.ts`. While a Train view is in front, the context panel shows its `TrainPanes` (`TrainView.panes`), a
+plain object of kind `forge.train.panes` that knows the view only through a source (`title`, `runsPanel`,
+`wrongPredictions`, `shownRun`: the Training runs row of the view's `shownModel`, which `showResults` sets with the
+method once `resultsPane.show` resolved to `true` (mounted, not outdated) and then refreshes the panes; a hint clears
+it, a failed show keeps the model before), rendered by `TrainPanesHandler` (`DG.ObjectHandler`, "Forge Train view
+handler", registered once by `_initForge`; `isApplicable` checks the kind `forge.train.panes` (module-local) and a
+`render` function, not the class, since the package-test bundle builds panes of its own copy; `getCaption` is
+`caption()`, `renderProperties` is `render()`). `close()` drops the source, so a closed view's panes keep nothing of
+it; `isClosed` reads that.
+
+- **When it is current.** `TrainView.showPanes()` sets it with `setCurrentObject(panes, false, true)` (forced: a pane
+  expanded within 2 s would drop a plain set) unless it is current already: `grok.events.onCurrentViewChanged` when
+  the Train view becomes current (it fires during `addView`, so `openFor` needs no call of its own; a hidden context
+  panel stays hidden, decision 3 (b): the panes are there when the user opens it; switching to another view changes
+  no current object), and a `mousedown` in the view. Anything the user makes current afterwards replaces the panes; leaving the
+  view leaves them in the panel. `detach()` first calls `panes.close()` (a later render, as from the panel's back
+  button, says `The Train view is closed.`) and, when the panes are current, sets the current object to null.
+- **The accordion.** `ui.accordion('forge.train.panes')` (its key keeps each pane's expanded state per user). Its title
+  area (`addTitle`, so the platform's title style and indent: an 18 px grey label) holds the model icon and
+  `<Method>: <table>` (`<table>` while no model is shown) and, under it, the shown run's quality as its model card
+  shows it: `ModelCards.statusOf(quality)` (the state's check or `!` and word in the state's
+  `forge-card-ok|warn|bad` colour) and `qualityText` (the card status tooltip's text), the quality taken once by
+  `ModelCards.qualityOfRun(run)` as the card does, and rebuilt only when the shown run changes; no quality (no model, no
+  Training runs row, no state), no lines. The structure follows NCA's context panel
+  (`packages/NCA/src/views/nca-mapping-pane.ts`: the title and a status host in one `addTitle(ui.divV(...))`, the
+  host's margin `8px 0`), hence `forge-train-status` (that margin, a 4 px gap; the card
+  status keeps its place at the start, as only `forge-card-main` pushes it right) and `forge-train-status-text`
+  (wrapping). The title area's platform rule
+  shifts every `.grok-icon` 16 px left and makes it 16 px wide (`accordion.css`, `.d4-accordion-title ... .grok-icon`),
+  which put the check at the title icon's x and the word past the text's edge; a `forge.css` rule resets it inside
+  `forge-card-mark`, so the mark starts at the text's left edge and the word 1em + 4 px after it for every state.
+  Then **Wrong predictions** and **Training runs** (titles and header tooltips: `PANEL_TEXTS.wrongPredictions` and the
+  module's `RUNS_TEXTS` pair), both expanded the first time, `allowDragOut: false` (a dragged-out copy
+  would never be refreshed), lazy, each filling a new `forge-pane-fill` host. Header tooltips: `The rows whose
+  predicted class differs from the actual one.` and `The trainings of this view, newest first; click one to set its
+  inputs again.`
+- **Grids per render.** The context panel kills every widget it holds on each change of the current object, so the
+  panes keep data only (the runs frame in `RunsPanel`, the mismatches frame in `ResultsPane`) and every render builds
+  new grids (the public `runsGrid` / `wrongGrid`): **Training runs** is `runsPanel.grid()` (up to 10 rows high; null
+  without a run) or `No trainings yet.`; **Wrong predictions** is hidden for a regression (`regression`: its pane's
+  root `display: none`, so it comes back in place, first, for a classifier; `hasWrongPane` reads it; with no model
+  shown it stays, with its line) and else is one line (`TrainPanes.wrongLineOf(state)`), for `rows` under
+  `wrongPredictionsGrid` (up to 5 rows high) with `allowChangeCurrentObject` false: `No model is shown.` (`none`), `No
+  wrong predictions on the training rows.` (`allRight`), `<k> wrong predictions on the training rows.` (`rows`, `1
+  wrong prediction` for one; `<k>` is the frame's filtered count).
+  Every line of both panes is a plain `ui.divText`, as the comparison handler's line under its title (no Forge class).
+  A hover in that grid reaches the table through the frame's links.
+- **Refresh in place.** The newest render's title and hosts are remembered (`reset(rendered)`, shared by `render()`
+  and `close()`); one `refresh()` (after every run the view adds, after a Table change, after a show that mounted,
+  and on `resultsPane.wrongChanged`: a hint, a clear) sets the title and the quality and refills a pane in the document
+  only when its grid is not over the frame it should show (`isOver`, by the frames' `dart`: the runs frame, the
+  mismatches frame, or none); a mismatches frame that refills in place keeps its grid (it refits its height) and only
+  the line is set again. A failure is reported once at this boundary (`reportError`) and never reaches
+  `ResultsPane.show`.
 
 ## Run Evaluation
 
@@ -2527,7 +2600,8 @@ on the box, as the platform's text inputs do.
 renders model rows wherever the platform shows them: the catalog's context panel, the Domains view, the Browse tree
 and the **Predicted by** pane (which reads only the card's columns). The autostart function `_initForge` registers it
 once (`ForgeModelHandler.registerOnce`), together with the model commands and the context panel's follower
-(`followChanges`, below). Its members read only the row's values; a
+(`followChanges`, below); the two other handlers it registers are `ModelComparisonHandler` ("Model comparison") and
+`TrainPanesHandler` ("Train view context panes"). Its members read only the row's values; a
 row made from catalog values (`ForgeModelHandler.rowOf`, through the platform's `rowFrom`, with the system dates as
 text) carries the catalog columns only. The Domains view's rows come without the json columns: the card takes the
 count from `feature_count`, and the card and the tooltip read `features` and `options` once per model and session
@@ -2770,7 +2844,9 @@ kept with their viewers while a retrain keeps the data (the built-in previews we
 target's classes (the built-in tool's stacked target and prediction chart was never shown); an insight about a panel
 points to it and is that viewer's description, the unbalanced classes are one line with the shares, and the deviating
 prediction statistics are one line instead of one per statistic (the built-in tool listed each); the threshold is tested on both splits (the built-in tool tested the train value), and **Wrong predictions** shows the
-table's own columns and the prediction (the built-in tool cloned the target and the prediction). The panel
+table's own columns and the prediction (the built-in tool cloned the target and the prediction); in the Train view it
+is a context pane, next to the run history **Training runs** (the built-in Train view put nothing in the context
+panel). The panel
 has no Chats pane. Two or more selected models show in the panel as forms (the built-in tool compared them only as a
 command). Tags are a column of the model, not entity tags. The model file downloads as `<name>.bin` instead
 of a zip.
@@ -2782,7 +2858,8 @@ icon (`model-run`) is **Run prediction** as in the built-in pane, the model's me
 commands (the built-in menu had **Run** and the model's commands), the tooltip has no **Links** row, and the empty
 list says `No model fits this table.` above **Train**. The catalog view's `aiDescription` is Forge's own text.
 
-The view's history is the **Runs** grid and the model cards. **Runs** has one row per training that was not
+The view's history is the context pane **Training runs** and the model cards. **Training runs** has one row per
+training that was not
 superseded (a cancelled or failed one too, also a failure before any run was recorded), every row side by side; a
 click on a row whose inputs differ from the form's sets them again and trains (a click on a row the form already
 matches and shows the completed result of only makes it current; a difference of only Predict probability and the
@@ -2864,7 +2941,8 @@ The views publish their state in the DOM, so a test waits on what a view says in
   carries its tooltip as `aria-label`. Then `.forge-card-settings` (the italic `.forge-card-kind` inside,
   `<kind>` alone) and `.forge-card-settings-table` (one `.d4-item-table`, two or four cells a row); both absent for a method without settings. Then
   `.forge-card-score` with `.forge-card-metric` (the Compare by label) and `.forge-card-value`, and `.forge-card-status` with
-  `forge-card-ok`, `forge-card-warn` or `forge-card-bad` (the last two with a `.forge-card-mark` `!`), its last span
+  `forge-card-ok`, `forge-card-warn` or `forge-card-bad`, its first child the `.forge-card-mark` slot (a check icon, or
+  a `!` for the last two), its last span
   the state's word (`Reliable`, `Decent`, `Overtrained`, `Unreliable`, `Weak`, `Ineffective`, `Suspicious`, `Uncertain`)
   and `data-forge-quality` the state id (`reliable`, ...). The current card comes first, then the pinned
   cards ranked by the metric (best first). No `.forge-card-train`, no tabs, no
@@ -2873,8 +2951,11 @@ The views publish their state in the DOM, so a test waits on what a view says in
   directly in `.forge-insights-body`, without a `ul`.
 - **Search** (`.forge-search`): `SearchPanel.grid` (the leaderboard) and `SearchPanel.chart` (the bar chart, null
   without a leader), each in a `.forge-panel-fill` box of one `.ui-split-h`; the chart's frame is the grid's
-  (`chart.dataFrame === grid.dataFrame`), its widget status has a hit area `bar <Method>` per bar. Search and Runs
-  sit with the result rows in the results pane's `.ui-split-v`.
+  (`chart.dataFrame === grid.dataFrame`), its widget status has a hit area `bar <Method>` per bar. Search sits
+  with the result rows in the results pane's `.ui-split-v`.
+- Train view context panes: `[name="pane-Wrong-predictions"]` and `[name="pane-Training-runs"]` in the context panel
+  (the platform's pane names); `TrainView.panes` (`runsGrid`, `wrongGrid` of the newest render), `RunsPanel.frame`,
+  `ResultsPane.wrongPredictions`. The results' readiness attributes are unchanged.
 - Output's probability inputs (`TrainView.outputInputs`, the group captioned `Output`): the captions **Predict
   probability** (disabled, `enabled` false, for a method
   without class probabilities), **Classification threshold** (its editor's text has 3 significant digits, its `value`
@@ -3111,7 +3192,7 @@ the input on: Forge always trains such a method with its class probabilities, an
 a regression, as EDA's SVM does; unchanged without one) and `visibleHyperparametersOf(engine)` (`hyperparametersOf` without the
 input: the form, `TuneSettings`, the cards' settings table (`ModelCards.settingsOf`), the API's `hyperparametersFor`, `methodColumns`,
 `Forge:listMethods` and `searchSpaceOf`'s default, so a space naming the input is refused
-by the view and the API alike) and `visibleValuesOf(engine, values)` (the values without the input: the **Runs** Method
+by the view and the API alike) and `visibleValuesOf(engine, values)` (the values without the input: the **Training runs** Method
 tooltip). `hyperparametersOf` and `defaultHyperparameters` keep the input (the contract).
 The optional `mlsemtypes` lists, comma-separated, the semantic types of the feature columns the method takes as they
 are (`Molecule`; compared ignoring case and surrounding spaces): such a non-numerical column passes every preparation step

@@ -41,7 +41,7 @@ const TEMPLATES: {[kind in ResultKind]: Template[]} = {
 
 /** The rows of panels for [kind]: its template rows filtered to [available] (`metrics` and `insights` are always
  * available), an empty row dropped, then the [visualizeCount] method panels in rows of at most
- * {@link VISUALIZE_PER_ROW}, then **Wrong predictions** alone as the last row (above the Train view's Runs). */
+ * {@link VISUALIZE_PER_ROW}, then **Wrong predictions** alone as the last row. */
 export function resultsLayout(kind: ResultKind, available: ReadonlySet<PanelKey>, visualizeCount: number):
   ResultsRow[] {
   const templates = TEMPLATES[kind].map((template) =>

@@ -13,7 +13,7 @@ export interface GridTooltips {
   cells?: {[column: string]: (row: number) => string | null};
 }
 
-/** The platform grid over [df] for a pane or a section: read-only, no row header, as tall as its rows up to
+/** The platform grid over [df] for a pane or a section: read-only, no row header, as tall as its filtered rows up to
  * [maxRows] (then it scrolls), as wide as its host, with [tooltips] on the headers and the cells. */
 export function readOnlyGrid(df: DG.DataFrame, tooltips: GridTooltips = {},
   maxRows = MAX_VISIBLE_ROWS): DG.Grid {
@@ -22,14 +22,26 @@ export function readOnlyGrid(df: DG.DataFrame, tooltips: GridTooltips = {},
   grid.props.showRowHeader = false;
   grid.props.showCurrentRowIndicator = false;
   grid.props.showAddNewRowIcon = false;
-  // Inline, computed: the header (one row until it is drawn, then as tall as its wrapped names) and the rows, so a
-  // short table shows no scroll bar.
+  // Inline, computed after each draw: the header (one row until it is drawn, then as tall as its wrapped names), the
+  // rows the filter leaves and the horizontal scroll bar while it is shown (the grid takes it off the rows' height),
+  // so exactly those rows show and a short table shows no vertical scroll bar.
   grid.root.style.width = '100%';
-  const rows = Math.min(df.rowCount, maxRows) * grid.props.rowHeight + 2;
+  const scrollBar = grid.horzScroll.root;
+  // The grid hides the bar with an inline `display: none`; its height is read once it is laid out, not on every draw.
+  let barHeight = 0;
+  let fitted = '';
   const fit = (header: number) => {
-    const height = `${Math.max(header, grid.props.rowHeight) + rows}px`;
-    if (grid.root.style.height !== height)
-      grid.root.style.height = height;
+    const isBarShown = scrollBar.style.display !== 'none';
+    if (isBarShown && barHeight === 0)
+      barHeight = scrollBar.offsetHeight;
+    const rows = Math.min(grid.dataFrame.filter.trueCount, maxRows);
+    const rowHeight = grid.props.rowHeight;
+    const key = `${rows} ${header} ${rowHeight} ${isBarShown ? barHeight : 0}`;
+    if (key === fitted)
+      return;
+    fitted = key;
+    grid.root.style.height = `${(header > 0 ? header : rowHeight) + rows * rowHeight +
+      (isBarShown ? barHeight : 0)}px`;
   };
   fit(grid.props.rowHeight);
   grid.sub(grid.onAfterDrawContent.subscribe(() => fit(grid.colHeaderHeight)));

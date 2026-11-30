@@ -6,7 +6,7 @@ claim.
 
 | Feature | Scenarios | What it walks |
 |---|---|---|
-| `train/train-iris.feature` | 2.1, 6.2 (1-3), 2.5, 5.1, 5.2 (1-2), 5.13 (1-2), 2.2, 2.3, 2.8, 4.7 (1), 5.5, 5.6, 5.7 | the view on iris and its first training, the Runs grid and a restored run, a feature the method cannot use, the methods of a regression and an invalid setting, every method and the user's choice, a classifier's results and its wrong predictions, the Save dialog's Name checks, Save without data and what reached the server, the catalog row and its Details, Reference and Copy, SVM's training rows, the two balloons' links |
+| `train/train-iris.feature` | 2.1, 6.2 (1-3), 2.5, 5.1, 5.2 (1-2), 5.13 (1-2), 2.2, 2.3, 2.8, 4.7 (1), 5.5, 5.6, 5.7 | the view on iris and its first training, the Runs grid and a restored run (stale: now the context pane Training runs), a feature the method cannot use, the methods of a regression and an invalid setting, every method and the user's choice, a classifier's results and its wrong predictions, the Save dialog's Name checks, Save without data and what reached the server, the catalog row and its Details, Reference and Copy, SVM's training rows, the two balloons' links |
 | `train/train-winequality.feature` | 2.4, 5.2 (4), 5.3, 5.12 (1-3, 5) | the type classifier's panels, the quality regressor and the Target/Features conflict, every regression method on 6497 rows, a change that supersedes a training, a regressor's results, a hovered point as the table's row |
 | `train/train-iris-gaps.feature` | 3.11, 3.12, 5.11 (1-3), 5.13 (3) | iris with cleared cells, on SVM (XGBoost's keep claimed once): the Preparation group and its Missing values, Skip rows counted and recorded, Impute with its settings and an invalid one, a feature unchecked and checked again, a cell cleared later counted at the next change, a hovered point as the table's row with the same values |
 | `train/train-demog.feature` | 3.14 (1), 3.15 (1), 5.8, 5.9, 5.10, 5.14, 5.4 | demog in the Train view: a date feature and a date target flagged, one-hot on and off, a saved one-hot model replayed on a second demog with an unseen category, an id column left out and not asked for at Apply, Predict probability and its cutoff re-cutting without a training, the saved probability model predicting labels, the ROC curve's AUC and marked point, SVM on a 50000-row demo table on Train only, cancelled and recorded |
@@ -177,7 +177,8 @@ named after its table).
   entries` (with every text each showed): their count, the end of such an entry (it has left the page, whatever it
   shows by then), a text it showed or never showed (`Rows 1-1 of 6497`), its cancel (the cross of the counted entry
   that showed the text: a running job replaces it with its progress) and a change while a training runs, no balloon of
-  any colour, the balloons closed, an element scrolled into view, the clipboard and a Runs cell against the shown seed,
+  any colour, the balloons closed, an element scrolled into view, the clipboard and a Runs cell against the shown seed
+  (stale: Runs is the context pane **Training runs** now; the features are not updated while BDD is paused),
   two readings against each other (both read until they agree), the catalog row of a model (listed, clicked, reopened:
   another row shown first, since the context panel is built again only for a model it does not show) and the context
   panel showing it (the current object and the panel's title) or not, a balloon's link by its model, the sizes of the
@@ -244,9 +245,11 @@ Steps that another package could use carry a `LIB-PROMOTE:` comment.
   names its run, and "should be invalid" waits for the problem it found; the groups publish `aria-expanded`.
   `aria-busy` is also true while a chosen server method waits for its check.
 - The scatter plot reports `hovered row` (1-based) and `marker of row <n>` areas; the grids of the results report
-  `row order` and their cells by table row (`text of cell 71 of Sepal.Length` in Wrong predictions).
+  `row order` and their cells by table row (`text of cell 71 of Sepal.Length` in Wrong predictions; stale: in the
+  Train view Wrong predictions is a context pane now, and the features are not updated while BDD is paused).
 - Every grid of the results reports its cells (`text of cell 1 of Metric`), the scatter, bar and PC plots their rows,
-  bars and axes; the Runs grid its `cell <r> of #` areas, clicked after the panel is scrolled into view.
+  bars and axes; the Runs grid its `cell <r> of #` areas, clicked after the panel is scrolled into view (stale: the
+  grid is in the context pane **Training runs** now; the features are not updated while BDD is paused).
 - A red columns input marks its editor (`d4-invalid` on the `<div>` editor and the label, no `aria-invalid`), so the
   claim is `editor of Features input should be invalid`.
 - The "Select columns..." dialog's grid reports only the rows it draws: a column below them is typed into its Search

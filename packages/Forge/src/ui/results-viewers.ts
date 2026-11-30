@@ -18,7 +18,7 @@ const MIN_PC_COLUMNS = 3;
 const MAX_PC_COLUMNS = 20;
 
 type PanelText = Exclude<PanelKey, 'predictedVsActual' | `visualize:${number}`> | 'regressionVsActual' |
-  'classifierVsActual' | 'visualize' | 'runs' | 'search';
+  'classifierVsActual' | 'visualize' | 'search';
 
 /** Each panel's title (`<name>` is the target's or the method's name) and what it shows, the title's tooltip. */
 export const PANEL_TEXTS: {[key in PanelText]: [title: string, tooltip: string]} = {
@@ -45,7 +45,6 @@ export const PANEL_TEXTS: {[key in PanelText]: [title: string, tooltip: string]}
   correlation: ['Features correlation', 'How strongly each pair of features moves together.'],
   classBalance: ['Class balance', 'How many rows each class has.'],
   visualize: ['<name>', 'The method\'s own view of the model.'],
-  runs: ['Runs', 'The trainings of this view, newest first; click one to set its inputs again.'],
   search: ['Search', 'Each method\'s best settings, ranked by the metric minus its standard error.'],
 };
 /** Whose predictions the panels show: the final model's of its training rows (the Train view), or the saved model's
@@ -108,6 +107,11 @@ export interface Mismatches {
   predicted: DG.Column;
   subs: rxjs.Subscription[];
 }
+
+/** What **Wrong predictions** has to show: no result, a regression, a classifier that gets every row right, or the
+ * wrong rows. */
+export type WrongPredictionsState = {kind: 'none'} | {kind: 'regression'} | {kind: 'allRight'} |
+  {kind: 'rows'; mismatches: Mismatches};
 
 /** The viewers of the shown result and the data under them. They stay while the data does (the same table, kind,
  * columns, target and kept rows): a new result of the same data only refills the model's columns. */
@@ -257,9 +261,9 @@ function linkRows(shown: Shown, frame: DG.DataFrame, kept: Int32Array | null, to
 }
 
 /** **Wrong predictions** of [shown]: built when the model gets a row wrong, refilled while it does; when it gets
- * none, the panel goes and its frame is returned, to be given back once the rows are mounted. A grid that fails to
- * build gives its frame and links back. */
-export function updateWrongPredictions(shown: Shown): Mismatches | undefined {
+ * none, the panel goes and its frame is returned, to be given back once the rows are mounted. The grid and its panel
+ * are added only when [hasGrid]. A grid that fails to build gives its frame and links back. */
+export function updateWrongPredictions(shown: Shown, hasGrid: boolean): Mismatches | undefined {
   const {table, prediction, marks, keptRows, kept, toFrame} = shown;
   const old = shown.wrong;
   const wrong = shown.kind === 'regression' ? null : DG.BitSet.create(marks.length, (i) => !marks.get(i));
@@ -287,15 +291,21 @@ export function updateWrongPredictions(shown: Shown): Mismatches | undefined {
   try {
     mismatches.frame.filter.init((i) => isWrongRow[i] === 1);
     linkRows(shown, mismatches.frame, null, null, mismatches.subs);
-    const grid = readOnlyGrid(mismatches.frame, {headers: {[predicted.name]: 'The model\'s prediction for the row.'}});
-    grid.props.showRowHeader = true;
-    addViewer(shown, 'wrongPredictions', grid, {source: 'prediction'});
+    if (hasGrid)
+      addViewer(shown, 'wrongPredictions', wrongPredictionsGrid(mismatches), {source: 'prediction'});
   } catch (e) {
     releaseLinkedFrame(mismatches);
     throw e;
   }
   shown.wrong = mismatches;
   return undefined;
+}
+
+/** The grid of **Wrong predictions** over [mismatches], with the row header, as tall as its rows up to [maxRows]. */
+export function wrongPredictionsGrid({frame, predicted}: Mismatches, maxRows?: number): DG.Grid {
+  const grid = readOnlyGrid(frame, {headers: {[predicted.name]: 'The model\'s prediction for the row.'}}, maxRows);
+  grid.props.showRowHeader = true;
+  return grid;
 }
 
 /** [data] holds the rows and the values [shown] was built on, and a result of the same kind. */
@@ -411,7 +421,7 @@ export function resultsPanel(key: PanelText, content: HTMLElement, name = ''): H
 }
 
 /** The viewer panels' titles: **Predicted <name> vs Actual** of either kind is the panel `predictedVsActual`. */
-type ViewerTitle = Exclude<PanelText, 'metrics' | 'insights' | 'visualize' | 'runs' | 'search'>;
+type ViewerTitle = Exclude<PanelText, 'metrics' | 'insights' | 'visualize' | 'search'>;
 
 /** The panel of [viewer] titled [title] in [shown] ([name] in place of `<name>`, [span] the title's text): a panel with
  * a [source] gets its description at the bottom and the {@link sourceLineOf} line. */

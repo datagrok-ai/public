@@ -1,6 +1,4 @@
-import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import * as rxjs from 'rxjs';
 import {textColumn} from '../columns';
 import {Engine, Hyperparameters, visibleValuesOf} from '../engines/engine';
 import {TrainingRunStatus} from '../generated/db';
@@ -10,12 +8,12 @@ import {PreparationSteps} from '../preparation/pipeline';
 import {ValidationSettings} from '../training/k-fold';
 import {SEARCH_CAPTIONS, SearchRecord} from '../training/search';
 import {MetricsRecord} from '../training/train-model';
-import {numberColumn, readOnlyGrid} from './data-grid';
+import {GridTooltips, numberColumn, readOnlyGrid} from './data-grid';
 import {tinyValueText} from './metrics-table';
-import {resultsTitle} from './results-viewers';
 import {TuneStatus} from './tune-settings';
 
 const CANCELLED_TOOLTIP = 'Stopped from the task bar.';
+const MAX_RUN_ROWS = 10;
 const HEADERS: {[column: string]: string} = {
   '#': 'The order of the trainings of this view.',
   'Method': 'The method and, in the cell\'s tooltip, its settings.',
@@ -89,34 +87,22 @@ function modelKeyOf(run: SessionRun): string {
   return key;
 }
 
-/** **Runs**: the trainings of a Train view in a grid, newest first, the newest current; a click on a row hands its
- * run to [onRestore]. Hidden while there is no run. */
+/** The runs of a Train view as a frame for the **Training runs** pane, newest first, the newest current; a click on a
+ * row of a {@link grid} hands its run to [onRestore]. */
 export class RunsPanel {
-  readonly root: HTMLElement;
-  private readonly host = ui.div([], 'forge-panel-fill');
-  private currentGrid: DG.Grid | null = null;
-  private sub: rxjs.Subscription | null = null;
+  /** The runs' frame; null while there is no run. */
+  frame: DG.DataFrame | null = null;
   private runs: SessionRun[] = [];
+  private tooltips: GridTooltips = {};
 
-  constructor(private readonly onRestore: (run: SessionRun) => void) {
-    this.root = ui.divV([resultsTitle('runs'), this.host], 'forge-results-panel forge-runs');
-    ui.setDisplay(this.root, false);
-  }
+  constructor(private readonly onRestore: (run: SessionRun) => void) {}
 
-  get grid(): DG.Grid | null {
-    return this.currentGrid;
-  }
-
-  /** Shows [list], newest first, the first one current. */
+  /** Takes [list], newest first, the first one current. */
   update(list: SessionRun[]): void {
-    this.sub?.unsubscribe();
-    this.sub = null;
-    this.currentGrid = null;
-    // Kills the replaced grid too (the platform's widget disposal).
-    ui.empty(this.host);
-    ui.setDisplay(this.root, list.length > 0);
     const runs = [...list];
     this.runs = runs;
+    this.frame = null;
+    this.tooltips = {};
     if (runs.length === 0)
       return;
     const metricIds = METRIC_IDS.filter((id) => runs.some((run) => run.metrics?.validation[id] !== undefined));
@@ -146,24 +132,34 @@ export class RunsPanel {
       headers[RunsPanel.metricColumn(id)] = METRIC_DESCRIPTIONS[id];
       cells[RunsPanel.metricColumn(id)] = (row) => RunsPanel.metricTooltip(runs[row].metrics, id);
     }
-    const grid = readOnlyGrid(frame, {headers, cells});
-    grid.props.showCurrentRowIndicator = true;
     frame.currentRowIdx = 0;
-    // A click, the current row too; keys and code that move the current row restore nothing.
-    this.sub = grid.onCellClick.subscribe((cell) => {
+    this.frame = frame;
+    this.tooltips = {headers, cells};
+  }
+
+  /** A new grid over {@link frame} with the tooltips, as tall as up to 10 rows; a click on a row, the current one too,
+   * restores its run (keys and code that move the current row restore nothing); a header click changes no current
+   * object; null while there is no run. */
+  grid(): DG.Grid | null {
+    const {frame, runs} = this;
+    if (frame === null)
+      return null;
+    const grid = readOnlyGrid(frame, this.tooltips, MAX_RUN_ROWS);
+    grid.props.showCurrentRowIndicator = true;
+    grid.props.allowChangeCurrentObject = false;
+    grid.sub(grid.onCellClick.subscribe((cell) => {
       const row = cell.isTableCell ? cell.tableRowIndex : null;
       if (row !== null && row >= 0)
         this.onRestore(runs[row]);
-    });
-    this.currentGrid = grid;
-    this.host.append(grid.root);
+    }));
+    return grid;
   }
 
   /** Makes the row of [run] current, restoring nothing. */
   setCurrent(run: SessionRun): void {
     const row = this.runs.indexOf(run);
-    if (row >= 0 && this.currentGrid !== null)
-      this.currentGrid.dataFrame.currentRowIdx = row;
+    if (row >= 0 && this.frame !== null)
+      this.frame.currentRowIdx = row;
   }
 
   /** `keep missing values` (only when the features had gaps) or `impute (<neighbors> neighbors, <distance>)`,

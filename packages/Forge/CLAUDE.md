@@ -13,8 +13,8 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   `get-model.ts`, `model-edit.ts`), `evaluateModel` (`training/evaluate-api.ts`), `shareModel` (`openShareDialog` in
   `ui/model-actions.ts`), `_initForge` (autostart), the column panel
   **Predicted by** and the table panel **Models** (`ui/table-models-panel.ts`).
-- `src/ui/`: `train-view.ts` (+ `runs-panel.ts`, `tune-settings.ts`: Settings and Search options, `find-settings.ts`:
-  the Find best model block of Method Auto, built from Tune's static builders (status line, Metric row) plus the
+- `src/ui/`: `train-view.ts` (+ `runs-panel.ts`, `train-panes.ts`: the Train view's context panes, `tune-settings.ts`:
+  Settings and Search options, `find-settings.ts`: the Find best model block of Method Auto, built from Tune's static builders (status line, Metric row) plus the
   platform radio Search (Default: the defaults; Custom: Metric, the limit and the multi-choice Candidates; no Strategy,
   always an equal split), `limit-inputs.ts`: both blocks' Limit
   and Max time / Max trials rows (platform int inputs with `min`/`max`, the platform's validation) and the
@@ -147,8 +147,11 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   (`onClick: 'Select'`) and the panel restores on a one-row selection of the shared frame. `ui.box` returns a viewer's
   root itself (it is a box), and ui.css `div.ui-div > div.ui-box` is 400 x 300 px: a fill rule must be more specific
   (`div.ui-div.forge-panel-fill > div.ui-box`); a grid keeps its own inline height unless a flex column sizes it.
-- Search and Runs are bottom blocks of `ResultsPane` (one `splitV` with the result rows): after showing or hiding one,
-  call `resultsPane.layout()`; never `ui.empty` the rows host without taking those boxes out first.
+- Search is the only bottom block of `ResultsPane` (one `splitV` with the result rows): call `resultsPane.layout()`
+  after showing or hiding it; never `ui.empty` the rows host without taking its box out first.
+- The context panel kills every widget it holds on each change of the current object: `TrainPanes` keeps data only and
+  builds its grids per render, refreshing the newest render's hosts while `isConnected`; set it with
+  `setCurrentObject(panes, false, true)`; a pane grid has `allowChangeCurrentObject` false.
 - A method's `meta.mlsemtypes` (`featureSemTypesOf`) makes columns of that semType pass every preparation step as they
   are (`isSemTypeFeature`; the `semTypes` parameters default to `[]` = today's behavior); `checkSelection` asks only the
   methods that take every such feature and gives the selection's method rule 7c; the Train view computes its

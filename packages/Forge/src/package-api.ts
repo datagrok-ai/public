@@ -9,7 +9,7 @@ import * as DG from 'datagrok-api/dg';
 
 export namespace funcs {
   /**
-   * Registers the Forge model handler, the model commands and the model comparison handler
+   * Registers the Forge model handler, the model commands, the model comparison handler and the Train view handler
    */
   export async function initForge(): Promise<void> {
     return await grok.functions.call('Forge:InitForge', {});

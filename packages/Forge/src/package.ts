@@ -17,13 +17,14 @@ import {ModelComparisonHandler} from './ui/model-comparison';
 import {ForgeModelHandler} from './ui/model-handler';
 import {isForgePrediction, predictedByPane} from './ui/prediction-column-panel';
 import {tableModelsPane} from './ui/table-models-panel';
+import {TrainPanesHandler} from './ui/train-panes';
 import {TrainView} from './ui/train-view';
 export * from './package.g';
 
 export const _package = new DG.Package();
 
 //name: _initForge
-//description: Registers the Forge model handler, the model commands and the model comparison handler
+//description: Registers the Forge model handler, the model commands, the model comparison handler and the Train view handler
 //tags: autostart
 //meta.autostartImmediate: true
 export function _initForge(): void {
@@ -33,6 +34,7 @@ export function _initForge(): void {
     ForgeModelHandler.followChanges();
   }
   ModelComparisonHandler.registerOnce(registered);
+  TrainPanesHandler.registerOnce(registered);
 }
 
 //name: forgeApp

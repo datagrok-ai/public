@@ -13,6 +13,7 @@ import {defaultHyperparameters, enabledRules, Engine, hyperparametersOf, isEnabl
 import {errorMessage, ForgeError} from '../forge-error';
 import {forgeDb} from '../generated/db';
 import {Curves, METRIC_LABELS} from '../metrics/metrics';
+import {qualityText} from '../metrics/quality';
 import {deleteModel} from '../storage/model-store';
 import {evaluationInsights, qualityInsights} from '../training/insights';
 import {storedQualityOf} from '../training/stored-quality';
@@ -28,13 +29,14 @@ import {ForgeApp} from '../ui/forge-app';
 import {TIME, TRIALS} from '../ui/limit-inputs';
 import {MetricsSummary, MetricsTable, tinyValueText} from '../ui/metrics-table';
 import {ModelCards} from '../ui/model-cards';
-import {isSameInputs, isSameModel, RunInputs, SessionRun} from '../ui/runs-panel';
+import {isSameInputs, isSameModel, RunInputs, RunsPanel, SessionRun} from '../ui/runs-panel';
 import {ForgeModelHandler} from '../ui/model-handler';
 import {PreparationInputs} from '../ui/preparation-inputs';
 import {PanelKey, ResultKind, resultsLayout} from '../ui/results-layout';
 import {ResultsPane} from '../ui/results-pane';
-import {buildShown, markCurves, PanelSource, refillShown, releaseShown, ResultsData, sourceLineOf}
-  from '../ui/results-viewers';
+import {buildShown, markCurves, PanelSource, refillShown, releaseShown, ResultsData, sourceLineOf,
+  WrongPredictionsState} from '../ui/results-viewers';
+import {TrainPanes} from '../ui/train-panes';
 import {SHOWN_RUN, TrainView} from '../ui/train-view';
 import {AUTO_TUNE, MANUAL, TuneSettings} from '../ui/tune-settings';
 import {ValidationInputs} from '../ui/validation-inputs';
@@ -102,6 +104,22 @@ async function closeTrainView(view: TrainView, tables: DG.DataFrame[]): Promise<
   view.close();
   await waitUntil(() => !view.isTraining, 'A training outlives the view', TIMEOUT);
   await deleteRunsOf(tables);
+}
+
+/** What **Wrong predictions** of [view]'s classifier shows; a regression fails the test. */
+function wrongPaneState(view: TrainView): Parameters<typeof TrainPanes.wrongLineOf>[0] {
+  const state = view.resultsPane.wrongPredictions;
+  if (state.kind === 'regression')
+    throw new Error('A regression has no Wrong predictions');
+  return state;
+}
+
+/** The title of [panes] names [run]'s method and [table], and its quality is the one [run]'s card shows. */
+function expectHeader(panes: TrainPanes, run: SessionRun, table: DG.DataFrame): void {
+  const quality = ModelCards.qualityOfRun(run);
+  expect(panes.titleText, `${run.engine.name}: ${table.name}`);
+  expect(panes.statusState, quality?.state ?? null);
+  expect(panes.statusText, quality === undefined ? null : qualityText(quality));
 }
 
 const isDisabled = (button: HTMLElement) => button.classList.contains('d4-disabled');
@@ -311,6 +329,25 @@ category('UI', () => {
 
 category('UI: Train', () => {
   testStorageHooks();
+
+  test('openFor leaves a hidden context panel hidden', async () => {
+    const table = grok.shell.addTable(twoClassTable(100));
+    const wasShown = grok.shell.windows.showContextPanel;
+    grok.shell.windows.showContextPanel = false;
+    let view: TrainView | undefined;
+    try {
+      view = await TrainView.openFor(table, null, [instantEngine()]);
+      if (view === undefined)
+        throw new Error('The Train view did not open');
+      await awaitTrained(view);
+      expect(grok.shell.windows.showContextPanel, false, 'The Train view opened the context panel');
+    } finally {
+      if (view !== undefined)
+        await closeTrainView(view, [table]);
+      grok.shell.closeTable(table);
+      grok.shell.windows.showContextPanel = wasShown;
+    }
+  }, {timeout: TIMEOUT});
 
   test('Forge Check: checking a molecule feature switches Method to the method that takes it', async () => {
     const table = await openSolubility();
@@ -689,8 +726,34 @@ function shownDataOf(table: DG.DataFrame, columns: string[], wrongRows: number[]
     rows: 'training'};
 }
 
-/** A viewer that throws while it is built, then the Wrong predictions grid: each time the frames go back and no result
- * is shown. */
+/** 30 rows of the floats `a` to `d` and the target `label` of x, y, z, for {@link shownDataOf}. */
+function labelTable(): DG.DataFrame {
+  const rows = 30;
+  const table = DG.DataFrame.fromColumns([
+    ...['a', 'b', 'c', 'd'].map((name, k) =>
+      DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, name, valuesOf(rows, (i) => (i * (k + 3)) % 7))),
+    DG.Column.fromStrings('label', Array.from({length: rows}, (_, i) => ['x', 'y', 'z'][i % 3]))]);
+  table.name = `forge-test-results-${Date.now()}`;
+  return table;
+}
+
+/** A new {@link ResultsPane} with [options] in a view of its own, given to [action]; cleared and closed after it. */
+async function withHostedPane(action: (pane: ResultsPane) => Promise<void>,
+  options?: ConstructorParameters<typeof ResultsPane>[2]): Promise<void> {
+  const pane = new ResultsPane(undefined, [], options);
+  const host = DG.View.create();
+  host.append(pane.root);
+  grok.shell.addView(host);
+  try {
+    await action(pane);
+  } finally {
+    pane.clear();
+    host.close();
+  }
+}
+
+/** A viewer of the Train view that throws while it is built, then the Wrong predictions grid of a bare
+ * {@link ResultsPane}: each time the frames go back and no result is shown. */
 async function expectFailedBuildReleased(): Promise<void> {
   // One iteration of depth 1 gets rows wrong.
   const unbalanced = await unbalancedIris();
@@ -714,21 +777,21 @@ async function expectFailedBuildReleased(): Promise<void> {
     expectReleased(built);
 
     DG.Viewer.confusionMatrix = confusionMatrix;
-    // Only the frame of Wrong predictions, every column of the table and the prediction, gets a grid with both.
+    // A classifier's only grid over a frame with the prediction is the one of Wrong predictions.
     DG.Viewer.grid = (df, options) => {
-      if (df.col('Species') !== null && df.col('Predicted Species') !== null)
+      if (df.col('Predicted label') !== null)
         throw new ForgeError(gridFailure);
       return grid(df, options);
     };
-    const trainView = view;
-    const [, rebuilt] = await framesSharing(unbalanced.columns.toList(), async () => {
-      setHyperparameter(trainView, 'iterations', 1);
-      setHyperparameter(trainView, 'maxDepth', 1);
-      await waitUntil(() => balloonWith(gridFailure) !== null && !trainView.isTraining,
-        () => `The failing grid was not reported: ${trainState(trainView)}`, TIMEOUT);
+    const table = labelTable();
+    await withHostedPane(async (pane) => {
+      const data = shownDataOf(table, ['a', 'b', 'c', 'd'], [1, 4]);
+      const [error, rebuilt] = await framesSharing(table.columns.toList(),
+        () => pane.show(data).then(() => null, (e: unknown) => e));
+      expect(errorMessage(error), gridFailure);
+      expect(pane.frames.length, 0, 'A result was shown without Wrong predictions');
+      expectReleased(rebuilt);
     });
-    expect(view.resultsPane.frames.length, 0, 'A result was shown without Wrong predictions');
-    expectReleased(rebuilt);
   } finally {
     DG.Viewer.confusionMatrix = confusionMatrix;
     DG.Viewer.grid = grid;
@@ -810,12 +873,7 @@ category('UI: Results', () => {
   test('ResultsPane: a result of the same data keeps the grid, the rows and the viewers, and gives Wrong ' +
     'predictions\' frame back when it goes; other columns rebuild the viewers; a hint releases the frames and keeps ' +
     'the grid', async () => {
-    const rows = 30;
-    const table = DG.DataFrame.fromColumns([
-      ...['a', 'b', 'c', 'd'].map((name, k) =>
-        DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, name, valuesOf(rows, (i) => (i * (k + 3)) % 7))),
-      DG.Column.fromStrings('label', Array.from({length: rows}, (_, i) => ['x', 'y', 'z'][i % 3]))]);
-    table.name = `forge-test-results-${Date.now()}`;
+    const table = labelTable();
     const all = ['a', 'b', 'c', 'd'];
     const pane = new ResultsPane();
     const results = {resultsPane: pane};
@@ -879,6 +937,45 @@ category('UI: Results', () => {
 
   test('a viewer or the Wrong predictions grid that fails to build gives its frame back', expectFailedBuildReleased,
     {timeout: TIMEOUT});
+
+  test('ResultsPane with Wrong predictions aside: no Wrong predictions panel; its state follows the shows and hints',
+    async () => withHostedPane(async (pane) => {
+      const table = labelTable();
+      const all = ['a', 'b', 'c', 'd'];
+      let changes = 0;
+      const sub = pane.wrongChanged.subscribe(() => changes++);
+      const hasWrongPanel = () => rowTitles({resultsPane: pane}).flat().includes('Wrong predictions');
+      try {
+        expect(await pane.show(shownDataOf(table, all, [])), true, 'A show outdated by nothing reads outdated');
+        expect(pane.wrongPredictions.kind, 'allRight');
+        expect(hasWrongPanel(), false, 'A result without wrong rows has a Wrong predictions panel');
+        await pane.show(shownDataOf(table, all, [1, 4]));
+        const wrong = pane.wrongPredictions;
+        if (wrong.kind !== 'rows')
+          throw new Error(`Wrong rows read ${wrong.kind}`);
+        expect(wrong.mismatches.frame.filter.trueCount, 2);
+        expect(hasWrongPanel(), false, 'Wrong predictions has a panel');
+        await pane.show(shownDataOf(table, all, [1, 4, 7]));
+        const more = pane.wrongPredictions;
+        expect(more.kind === 'rows' && more.mismatches.frame === wrong.mismatches.frame, true,
+          'A result of the same data built another frame');
+        expect(wrong.mismatches.frame.filter.trueCount, 3);
+        pane.showHint('');
+        expect(pane.wrongPredictions.kind, 'none');
+        const target = table.getCol('d');
+        const regression: ResultsData = {...resultsDataOf(table, target, {metrics: {train: {rmse: 0.1},
+          validation: {rmse: 0.2}}, rowCount: table.rowCount, skippedRows: 0}),
+        prediction: DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'prediction', target.toList())};
+        await pane.show(regression);
+        expect(pane.wrongPredictions.kind, 'regression');
+        expect(changes, 1, 'Not one change per hint, none per show');
+        const outdated = pane.show(shownDataOf(table, all, []));
+        pane.showHint('');
+        expect(await outdated, false, 'A show outdated by a hint reads shown');
+      } finally {
+        sub.unsubscribe();
+      }
+    }, {wrongPredictionsAside: true}));
 
   test('buildShown: ROC Curve and PR Curve over frames of their own; markCurves moves only their circles; a refill ' +
     'gives them new frames', async () => {
@@ -1140,15 +1237,15 @@ category('UI: Table panel', () => {
   }, {timeout: TIMEOUT});
 });
 
-/** The **Runs** grid of [view]; fails without one. */
-function runsGrid(view: TrainView): DG.Grid {
-  const grid = view.runsPanel.grid;
-  if (grid === null)
-    throw new Error('No Runs grid');
-  return grid;
+/** The frame of the **Training runs** of [view]; fails without one. */
+function runsFrame(view: TrainView): DG.DataFrame {
+  const frame = view.runsPanel.frame;
+  if (frame === null)
+    throw new Error('No runs frame');
+  return frame;
 }
 
-const runsColumn = (view: TrainView, name: string) => runsGrid(view).dataFrame.getCol(name).toList();
+const runsColumn = (view: TrainView, name: string) => runsFrame(view).getCol(name).toList();
 
 category('UI: Runs', () => {
   testStorageHooks();
@@ -1189,6 +1286,40 @@ category('UI: Runs', () => {
         isSameModel(heldOut, session(searchRecord()))], [true, true, false, false]);
     });
 
+  test('RunsPanel.grid: a new grid over the runs frame each call, the frame\'s current row, no current-object change ' +
+    'from a header', async () => {
+    const inputs: RunInputs = {engine: emptyEngine('forge-test-a'), targetName: 'label', featureNames: ['a', 'b'],
+      hyperparameters: {iterations: 20}, missingValues: {mode: 'skip'}, steps: NO_PREPARATION_STEPS, twoClasses: true,
+      validation: DEFAULT_VALIDATION, seed: 42};
+    const runOf = (number: number): SessionRun => ({...inputs, number, status: 'completed', rowCount: 100,
+      featureGaps: false, settingsStatus: 'Default'});
+    const [newest, older] = [runOf(2), runOf(1)];
+    const panel = new RunsPanel(() => {});
+    panel.update([newest, older]);
+    const frame = panel.frame;
+    if (frame === null)
+      throw new Error('No runs frame');
+    const grids = [panel.grid(), panel.grid()].filter((grid): grid is DG.Grid => grid !== null);
+    try {
+      expect(grids.length, 2, 'No grid over the runs');
+      expect(grids[0] !== grids[1], true, 'The same grid twice');
+      for (const grid of grids) {
+        expect(grid.dataFrame.dart === frame.dart, true, 'A grid over another frame');
+        expect(grid.props.allowChangeCurrentObject, false);
+        expect(grid.props.showCurrentRowIndicator, true);
+      }
+      expect(frame.currentRowIdx, 0);
+      panel.setCurrent(older);
+      expect(frame.currentRowIdx, 1);
+      panel.update([]);
+      expect(panel.frame === null, true, 'A frame without runs');
+      expect(panel.grid() === null, true, 'A grid without runs');
+    } finally {
+      for (const grid of grids)
+        grid.detach();
+    }
+  });
+
   test('restoreRun of a run whose inputs differ sets them and trains once; of the form\'s own inputs sets nothing',
     async () => {
       const table = twoClassTable(100);
@@ -1200,7 +1331,7 @@ category('UI: Runs', () => {
           expect(view.hyperparameterInputs.get('iterations')?.value, 20, 'The run\'s inputs are not set');
         });
         expectArray(runsColumn(view, '#'), [3, 2, 1]);
-        expect(runsGrid(view).dataFrame.currentRowIdx, 0);
+        expect(runsFrame(view).currentRowIdx, 0);
 
         // A run of other inputs drops the result at once: it stays only when nothing is set.
         const third = view.lastTraining;
@@ -1271,6 +1402,90 @@ category('UI: Runs', () => {
       await closeTrainView(view, [iris]);
     }
   }, {timeout: TIMEOUT});
+
+  test('TrainPanes: Wrong predictions and Training runs, both open; a training and a Table change refill them in ' +
+    'place; the handler renders them', async () => {
+    const tables = [grok.shell.addTable(twoClassTable(100)), grok.shell.addTable(twoClassTable(100))];
+    const view = await openTrainView(tables[0], [instantEngine()]);
+    const {panes} = view;
+    const host = DG.View.create();
+    try {
+      expect(DG.ObjectHandler.forEntity(panes)?.name, 'Forge Train view handler');
+      const root = panes.render();
+      host.append(root);
+      grok.shell.addView(host);
+      // The user may have folded a pane: the accordion keeps its panes' state.
+      const accordion: unknown = DG.toJs(DG.Widget.find(root));
+      if (!(accordion instanceof DG.Accordion))
+        throw new Error('The panes are not an accordion');
+      for (const pane of accordion.panes)
+        pane.expanded = true;
+      expectArray(Array.from(root.querySelectorAll('.d4-accordion-pane-header'), (h) => (h.textContent ?? '').trim()),
+        ['Wrong predictions', 'Training runs']);
+      expect(panes.runsGrid?.dataFrame.rowCount, view.runs.length);
+      expect(panes.wrongGrid !== null, view.resultsPane.wrongPredictions.kind === 'rows');
+      expectHeader(panes, view.runs[0], tables[0]);
+      expect(panes.hasWrongPane, true, 'A classifier has no Wrong predictions');
+      expect(panes.wrongText, TrainPanes.wrongLineOf(wrongPaneState(view)));
+
+      const count = view.runs.length;
+      await retrain(view, () => setHyperparameter(view, 'iterations', 30));
+      await waitUntil(() => panes.runsGrid?.dataFrame.rowCount === count + 1,
+        () => `Training runs holds ${panes.runsGrid?.dataFrame.rowCount} rows`, WAIT_MS);
+      expect(root.isConnected, true, 'A training replaced the panes');
+      expect(panes.wrongGrid !== null, view.resultsPane.wrongPredictions.kind === 'rows');
+      expect(panes.wrongText, TrainPanes.wrongLineOf(wrongPaneState(view)));
+      expectHeader(panes, view.runs[0], tables[0]);
+
+      view.tableInput.value = tables[1];
+      expect(panes.runsGrid === null, true, 'A Table change kept the runs');
+      await awaitTrained(view);
+      await waitUntil(() => panes.runsGrid?.dataFrame.rowCount === 1,
+        () => `Training runs holds ${panes.runsGrid?.dataFrame.rowCount} rows on the new table`, WAIT_MS);
+      expectHeader(panes, view.runs[0], tables[1]);
+    } finally {
+      host.close();
+      await closeTrainView(view, tables);
+      for (const table of tables)
+        grok.shell.closeTable(table);
+    }
+    expect(panes.isClosed, true);
+    expect(panes.render().textContent, 'The Train view is closed.');
+  }, {timeout: TIMEOUT});
+
+  test('TrainPanes: without a shown model the title is the table, with no quality under it', async () => {
+    const panes = new TrainPanes({title: () => 'iris', runsPanel: new RunsPanel(() => {}),
+      wrongPredictions: () => ({kind: 'none'}), shownRun: () => undefined});
+    panes.render();
+    expectArray([panes.titleText, panes.statusState, panes.statusText], ['iris', null, null]);
+    expect(panes.hasWrongPane, true, 'No Wrong predictions without a model');
+  });
+
+  test('TrainPanes: a regression has no Wrong predictions pane; it comes back in place for a classifier', async () => {
+    let state: WrongPredictionsState = {kind: 'regression'};
+    const panes = new TrainPanes({title: () => 'iris', runsPanel: new RunsPanel(() => {}),
+      wrongPredictions: () => state, shownRun: () => undefined});
+    panes.render();
+    expect(panes.hasWrongPane, false, 'A regression has Wrong predictions');
+    state = {kind: 'allRight'};
+    panes.refresh();
+    expect(panes.hasWrongPane, true, 'A classifier has no Wrong predictions');
+    state = {kind: 'regression'};
+    panes.refresh();
+    expect(panes.hasWrongPane, false, 'A regression after a classifier has Wrong predictions');
+  });
+
+  test('TrainPanes: the Wrong predictions line counts the wrong rows', async () => {
+    const frame = DG.DataFrame.fromColumns([DG.Column.fromList(DG.COLUMN_TYPE.INT, 'x',
+      Array.from({length: 30}, (_, i) => i))]);
+    const rows: WrongPredictionsState = {kind: 'rows', mismatches: {frame, predicted: frame.getCol('x'), subs: []}};
+    expectArray([TrainPanes.wrongLineOf({kind: 'none'}), TrainPanes.wrongLineOf({kind: 'allRight'})],
+      ['No model is shown.', 'No wrong predictions on the training rows.']);
+    frame.filter.init((i) => i < 7);
+    expect(TrainPanes.wrongLineOf(rows), '7 wrong predictions on the training rows.');
+    frame.filter.init((i) => i === 4);
+    expect(TrainPanes.wrongLineOf(rows), '1 wrong prediction on the training rows.');
+  });
 });
 
 const searchRecord = (holdOut?: {rows: number; fraction: number}): SearchRecord => ({mode: 'tune',
@@ -1552,7 +1767,7 @@ category('UI: Cards', () => {
           () => `The kept model is not shown: ${trainState(view)}`, WAIT_MS);
         expect(view.lastTraining === training && view.runs.length === count, true, 'the restore trained');
         expect(view.modelCards.current === first, true, 'the restored run is not the current card');
-        expect(runsGrid(view).dataFrame.currentRowIdx, view.runs.indexOf(first));
+        expect(runsFrame(view).currentRowIdx, view.runs.indexOf(first));
         expect(isDisabled(view.saveButton), false, 'Save is disabled');
       } finally {
         await closeTrainView(view, [table]);
