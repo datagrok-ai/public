@@ -496,7 +496,7 @@ category('Dapi: domain frame editor', () => {
     }
   });
 
-  test('duplicate refusal on the UPDATE path names the row already holding the key', async () => {
+  test('duplicate refusal on the UPDATE path names the key already in use', async () => {
     const prefix = `fe-dup-${stamp()}`;
     const tags = () => grok.dapi.domains.table('apitests.tag');
     const names = [`${prefix}-a`, `${prefix}-b`];
@@ -508,9 +508,8 @@ category('Dapi: domain frame editor', () => {
       editor.setValue(0, 'name', taken);
       expect(await editor.save(), false, 'a duplicate business key was accepted');
       // the server's 409 carries the id of the row being SAVED, so the owner is looked up by the key
-      const message = `${editor.errorOf(0, 'name')?.message}`;
-      expect(message.includes(taken), true, `the refusal does not name the key: ${message}`);
-      expect(message.includes('already belongs to'), true, `the refusal does not name the owner: ${message}`);
+      // the owner's caption is the key itself, so naming it again would read "X already belongs to X"
+      expect(editor.errorOf(0, 'name')?.message, `Name ${taken} is already used`);
       editor.detach();
     } finally {
       try {
