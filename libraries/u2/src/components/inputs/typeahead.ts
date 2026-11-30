@@ -239,71 +239,71 @@ export class TypeAhead<T> extends Control {
   private _send(ev: TypeAheadEvent): void {
     const state = this._machine.peek();
     switch (ev.type) {
-    case 'focus':
-      if (state === 'idle')
-        this._machine.value = 'focused';
+      case 'focus':
+        if (state === 'idle')
+          this._machine.value = 'focused';
         // the first candidates, not the held item's name as a query
-      if (this._openOnFocus) {
-        if (this._source && this.selected.peek() !== null)
-          this._source.query('');
-        else
-          this._refresh();
+        if (this._openOnFocus) {
+          if (this._source && this.selected.peek() !== null)
+            this._source.query('');
+          else
+            this._refresh();
+          this._openPopup();
+        }
+        break;
+      case 'blur':
+        this._dismiss();
+        this._machine.value = 'idle';
+        // text that is not a pick never survives a blur; a host that restores a pick of its own
+        // (its blur listener runs after this one) has had its say by then
+        queueMicrotask(() => {
+          if (!this.scope.isDisposed && !this._pendingPick && this.selected.peek() === null && this._text.peek() !== '')
+            this.resync();
+        });
+        break;
+      case 'input':
+        this._refresh();
         this._openPopup();
-      }
-      break;
-    case 'blur':
-      this._dismiss();
-      this._machine.value = 'idle';
-      // text that is not a pick never survives a blur; a host that restores a pick of its own
-      // (its blur listener runs after this one) has had its say by then
-      queueMicrotask(() => {
-        if (!this.scope.isDisposed && !this._pendingPick && this.selected.peek() === null && this._text.peek() !== '')
-          this.resync();
-      });
-      break;
-    case 'input':
-      this._refresh();
-      this._openPopup();
-      break;
-    case 'arrowDown':
-      if (state === 'open') {
-        this._moved = true;
-        this._list.move(1);
         break;
-      }
-      this._refresh();
-      this._openPopup();
-      break;
-    case 'arrowUp':
-      if (state === 'open') {
-        this._moved = true;
-        this._list.move(-1);
-      }
-      break;
-    case 'enter':
-      if (state !== 'open')
+      case 'arrowDown':
+        if (state === 'open') {
+          this._moved = true;
+          this._list.move(1);
+          break;
+        }
+        this._refresh();
+        this._openPopup();
         break;
-      if (this.selected.peek() !== null && this._list.activeIndex.peek() < 0)
+      case 'arrowUp':
+        if (state === 'open') {
+          this._moved = true;
+          this._list.move(-1);
+        }
+        break;
+      case 'enter':
+        if (state !== 'open')
+          break;
+        if (this.selected.peek() !== null && this._list.activeIndex.peek() < 0)
+          this._dismiss();
+        else if (this._view.peek().kind === 'ready') {
+          this._commit(this.explicitEnter && !this._moved ? this._lone(this._items.peek()) :
+            this._list.activeIndex.peek());
+        } else if (this._view.peek().kind === 'loading' || this._view.peek().kind === 'idle')
+          this._pendingPick = true;
+        break;
+      case 'escape':
+        if (state === 'open')
+          this._dismiss();
+        else
+          this._clear();
+        break;
+      case 'tab':
+      case 'dismiss':
         this._dismiss();
-      else if (this._view.peek().kind === 'ready') {
-        this._commit(this.explicitEnter && !this._moved ? this._lone(this._items.peek()) :
-          this._list.activeIndex.peek());
-      } else if (this._view.peek().kind === 'loading' || this._view.peek().kind === 'idle')
-        this._pendingPick = true;
-      break;
-    case 'escape':
-      if (state === 'open')
-        this._dismiss();
-      else
-        this._clear();
-      break;
-    case 'tab':
-    case 'dismiss':
-      this._dismiss();
-      break;
-    case 'select':
-      this._commit(ev.index);
-      break;
+        break;
+      case 'select':
+        this._commit(ev.index);
+        break;
     }
   }
 
