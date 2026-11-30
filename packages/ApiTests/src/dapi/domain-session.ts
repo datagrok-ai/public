@@ -407,6 +407,23 @@ category('Dapi: domain session', () => {
     }
   });
 
+  test('a delete of a row deleted elsewhere lands, and the rest of the batch is sent', async () => {
+    const prefix = `ds-gone-${stamp()}`;
+    const [gone, other] = (await items().insert([{sku: `${prefix}-0`, name: 'Gone'}, {sku: `${prefix}-1`, name: 'Other'}]))
+      .map((r) => r.id);
+    const editor = await itemsEditor(prefix);
+    try {
+      editor.markDeleted([0, 1]);
+      await items().delete(gone);
+      expect(await new DG.DomainSession([editor]).save(), true, 'the batch was refused');
+      expect(editor.dataFrame.rowCount, 0, 'a deleted row stayed in the frame');
+      expect((await items().get(other, {deleted: 'include'}))['~is_deleted'], true, 'the other delete was not sent');
+    } finally {
+      editor.detach();
+      await cleanup(prefix);
+    }
+  });
+
   test('a draft deleted before save produces no op; unmarkDeleted restores new', async () => {
     const prefix = `ds-drop-${stamp()}`;
     const editor = await itemsEditor(prefix);

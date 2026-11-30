@@ -597,6 +597,7 @@ category('Dapi: domain frame editor', () => {
       await items().update(id, {name: 'Server again'});
       expect(await editor.save(), false, 'a dismissed conflict reported success');
       expect(editor.errorOf(0, 'name')?.kind, 'conflict', 'the dismissed conflict left no marker');
+      expect(editor.errorOf(0, 'name')?.message.endsWith(' changed since you read it'), true, 'the marker does not say why');
       expect(editor.isDirty, true, 'the dismissed conflict dropped the edit');
       expect((await items().get(id)).name, 'Server again', 'a dismissed conflict wrote anyway');
       editor.detach();
@@ -627,6 +628,28 @@ category('Dapi: domain frame editor', () => {
       expect(editor.stateOf(0), '', 'reload kept the restore staged');
       expect(editor.dataFrame.get('version', 0), trashed, 'reload did not read the trashed row');
       expect(editor.dataFrame.get(DG.DOMAIN_DELETED_COLUMN, 0), true, 'the reloaded row left the trash');
+      editor.detach();
+    } finally {
+      (DG.DomainObjectHandler as any).showConflictDialog = original;
+      await cleanup(prefix);
+    }
+  });
+
+  test('a stale delete, RELOAD of a row deleted elsewhere: the row leaves the frame', async () => {
+    const prefix = `fe-409-gone-${stamp()}`;
+    const [id] = await seed(prefix, 1);
+    const original = (DG.DomainObjectHandler as any).showConflictDialog;
+    (DG.DomainObjectHandler as any).showConflictDialog = async () => 'reload';
+    try {
+      const editor = await editorFor(prefix);
+      editor.markDeleted(0);
+      const failing = editor.buildOps()[0];
+      await items().delete(id);
+      const conflict = new DG.DomainVersionConflictError('Version conflict', 409,
+        {error: 'version-conflict', id, expectedVersion: failing.op.expectedVersion, opIndex: 0});
+      expect(await editor.resolveConflict(conflict, failing), true, 'reload did not resolve the delete conflict');
+      expect(editor.dataFrame.rowCount, 0, 'the deleted row is shown again as a live one');
+      expect(editor.changeCount, 0, 'the resolved delete still counts as a change');
       editor.detach();
     } finally {
       (DG.DomainObjectHandler as any).showConflictDialog = original;
