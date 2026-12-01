@@ -158,7 +158,7 @@ Notation enum (used by `convertMolNotation`, `convertMoleculeNotation`,
 | `isSmiles(s: string)` / `isSmarts(s: string)` / `validateMolecule(s: string)` | — | RDKit-based validators. `validateMolecule` returns the RDKit error string or `null` if OK. |
 | `detectSmiles(col: column, min: int)` | — | Heuristic — tags the column as `SMILES` / `Molecule` if enough cells parse. |
 | `getMolFileHandler(molString)` | — | Returns a low-level molfile parser handler. |
-| `getRdKitModule()` | — | Returns the raw RDKit-JS module (for advanced calls like `mol.get_descriptors()`). |
+| `getChemModule()` | — | Returns the module of the chemical engine in effect (Crux by default, RDKit in RDKit mode), RDKit-JS's shape, for advanced calls like `mol.get_descriptors()`. |
 | `chemCellRenderer` / `rdKitCellRenderer` / `rdKitReactionRenderer` / `rdKitMixtureRenderer` | — | Cell renderers — call only via the grid system, not directly. |
 | `editMoleculeCell(cell)` | — | Pops a sketcher dialog bound to a grid cell. |
 | `openChemLibSketcher()` | — | Returns the OCL sketcher widget. |
