@@ -2,17 +2,18 @@
 sub_features_covered: [notebooks.entity.link, notebooks.entity.is-applicable, notebooks.entity.get-applicable-cases, notebooks.entity.from-json, notebooks.entity.generate-file-name, notebooks.api.find, notebooks.api.list, notebooks.api.save, notebooks.api.filter, notebooks.repository.save, notebooks.repository.find, notebooks.repository.delete, notebooks.repository.delete-tables-relations, notebooks.repository.by-tag, notebooks.repository.audit-hooks, notebooks.routes.save, notebooks.routes.get, notebooks.routes.delete, notebooks.routes.list, notebooks.service.save-notebook, notebooks.service.get-notebook, notebooks.service.delete-notebook, notebooks.service.get-notebooks-filtered, notebooks.service.get-notebooks-count, notebooks.meta.open-tables-in-notebook, notebooks.meta.new-notebook]
 --- */
 // Pure JS-API apitest for the Notebooks CRUD lifecycle via grok.dapi.notebooks.
-// Seeds a server notebook with CmdNewNotebook (no JS-API Notebook factory exists),
-// then round-trips it: find (name + .ipynb body intact), list/count/order, rename
-// via friendlyName + save, and delete (verifying removal and that a new notebook
-// can still be created). All work is grok.dapi.notebooks / DG.Func.apply() in
+// Seeds a server notebook linked to an open demog table with CmdOpenInNotebook (no JS-API
+// Notebook factory exists), then round-trips it: find (name + .ipynb body intact, the demog
+// download line), list/count/order, rename via friendlyName + save, and delete (verifying removal
+// and that a new notebook can still be created). All work is grok.dapi / DG.Func.apply() in
 // page.evaluate — no DOM driving of the app.
-// Scope-reduced: table-link / tag / filter semantics have no enumerable JS surface,
-// so they're covered via the create→find→delete round-trip and the order()+list()
-// path here, and asserted directly server-side. delete requires the entity (not an
-// id string), so steps resolve via find(id) first.
+// The notebook's linked TableInfo list (Notebook.tables) has no JS getter; the link is checked
+// through the download line Notebook.template writes for each linked table.
 import {test, expect} from '@playwright/test';
 import {loginToDatagrok, specTestOptions, softStep, stepErrors} from '@datagrok-libraries/test/src/playwright/spec-login';
+
+declare const grok: any;
+declare const DG: any;
 
 test.use(specTestOptions);
 
@@ -20,207 +21,147 @@ test('Notebooks Lifecycle (apitest) — linked-table source class CRUD round-tri
   test.setTimeout(300_000);
   stepErrors.length = 0;
 
-  await loginToDatagrok(page);
+  const postedTables: {id: string, notebook?: string}[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && /\/api\/tables\?/.test(r.url())) {
+      const body = JSON.parse(r.postData() ?? '{}');
+      postedTables.push({id: body.id, notebook: body.metaParams?.notebook});
+    }
+  });
 
+  await loginToDatagrok(page);
   await page.evaluate(() => {
     document.body.classList.add('selenium');
     grok.shell.windows.simpleMode = true;
     grok.shell.closeAll();
   });
 
-  // Hoisted so later steps + the final cleanup can key find()/delete() on the
-  // seeded id. Unique target name so the spec never collides with shared
-  // Demog/Cars notebooks on dev and is order-independent.
-  let seededId: string | null = null;
+  let seededId = null as string | null;
+  let dfId = null as string | null;
+  let recreatedId = null as string | null;
   const renameTarget = `automator-lifecycle-${Date.now()}`;
 
   try {
-    await softStep('S1: Seed a server notebook via CmdNewNotebook (new-notebook / api.save / service.save / repository.save)', async () => {
+    await softStep('S1: Seed a demog-linked notebook via CmdOpenInNotebook (open-tables-in-notebook / api.save / service.save / repository.save)', async () => {
       const out = await page.evaluate(async () => {
-        const result: any = {seeded: false, applyErr: null, seedId: null, friendlyName: null, kernelspec: null, err: null};
-        try {
-          const cmd = (window as any).DG.Func.find({name: 'CmdNewNotebook'})[0];
-          if (!cmd) throw new Error('CmdNewNotebook command function not registered (Notebooks plugin not installed?)');
-          // The command makes the new notebook the current object of this page. Taking the newest one on
-          // the server instead picks up notebooks the other specs create in parallel workers.
-          const prevId = grok.shell.o?.id;
-          try { await cmd.apply(); } catch (e: any) { result.applyErr = String(e?.message ?? e).slice(0, 300); }
-          let fresh: any = null;
-          for (let i = 0; i < 40 && !fresh; i++) {
-            await new Promise((r) => setTimeout(r, 500));
-            const id = grok.shell.o?.id;
-            if (id && id !== prevId) fresh = await grok.dapi.notebooks.find(id).catch(() => null);
-          }
-          if (fresh) {
-            result.seeded = true;
-            result.seedId = fresh.id;
-            result.friendlyName = fresh.friendlyName ?? fresh.name;
-            result.kernelspec = fresh.notebook?.metadata?.kernelspec?.name ?? null;
-          }
-        } catch (e: any) { result.err = String(e?.message ?? e).slice(0, 400); }
-        return result;
+        const df = await grok.dapi.files.readCsv('System:DemoFiles/demog.csv');
+        grok.shell.addTableView(df);
+        const prevId = grok.shell.o?.id;
+        await (window as any).DG.Func.find({name: 'CmdOpenInNotebook'})[0].apply();
+        for (let i = 0; i < 80; i++) {
+          const id = grok.shell.o?.id;
+          if (id && id !== prevId)
+            return {id: id as string, dfId: df.id as string};
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        throw new Error('CmdOpenInNotebook did not make a new notebook current within 20 s');
       });
-      expect(out.seeded, `CmdNewNotebook.apply() should persist a server notebook (applyErr: ${out.applyErr ?? ''}; err: ${out.err ?? ''})`).toBe(true);
-      expect(out.seedId, 'seeded notebook has a server-assigned id').toBeTruthy();
-      // Newly created template notebook defaults to the Python 3 kernelspec.
-      expect(out.kernelspec, `new notebook kernelspec.name === 'python3' (observed: ${out.kernelspec})`).toBe('python3');
-      seededId = out.seedId;
+      seededId = out.id;
+      dfId = out.dfId;
     });
 
-    await softStep('S2: Round-trip find (api.find / routes.get / service.get-notebook / repository.find) — name + .ipynb body intact', async () => {
-      const out = await page.evaluate(async (id: string | null) => {
-        const result: any = {fetched: false, name: null, notebookPresent: false, cellsIsArray: false, kernelspec: null, err: null};
-        try {
-          if (!id) throw new Error('seed failed upstream — no id');
-          const ent: any = await grok.dapi.notebooks.find(id);
-          result.fetched = ent != null && !!ent.id;
-          if (ent) {
-            result.name = ent.friendlyName ?? ent.name;
-            result.notebookPresent = ent.notebook != null;
-            result.cellsIsArray = Array.isArray(ent.notebook?.cells);
-            result.kernelspec = ent.notebook?.metadata?.kernelspec?.name ?? null;
-          }
-        } catch (e: any) { result.err = String(e?.message ?? e).slice(0, 400); }
-        return result;
+    await softStep('S2: Round-trip find (api.find / routes.get / service.get-notebook / repository.find) — name, .ipynb body and demog link intact', async () => {
+      const out = await page.evaluate(async (id) => {
+        const ent: any = await grok.dapi.notebooks.find(id);
+        return {
+          id: ent?.id ?? null,
+          friendlyName: ent?.friendlyName ?? null,
+          cells: Array.isArray(ent?.notebook?.cells) ? ent.notebook.cells.length : -1,
+          kernelspec: ent?.notebook?.metadata?.kernelspec?.name ?? null,
+          source: ent ? (ent.notebook.cells[0].source as string[]).join('') : '',
+        };
       }, seededId);
-      expect(out.fetched, `find(seedId) returns the persisted entity; err: ${out.err ?? ''}`).toBe(true);
-      expect(out.notebookPresent, 'fetched entity carries its raw .ipynb JSON body').toBe(true);
-      expect(out.cellsIsArray, 'fetched .ipynb has a cells array (well-formed nbformat)').toBe(true);
-      // metadata.kernelspec survives the round-trip (notebooks.entity defaults).
-      expect(out.kernelspec, `round-trip kernelspec.name === 'python3' (observed: ${out.kernelspec})`).toBe('python3');
+      expect(out.id, 'find(seedId) returns the persisted entity').toBe(seededId);
+      expect(out.friendlyName, 'the notebook is named after the open table').toBe('Table');
+      expect(out.cells, 'Notebook.template writes one code cell').toBe(1);
+      expect(out.kernelspec).toBe('python3');
+      expect(out.source.match(/api\.tables\.download\('[^']+'\)/g), 'tables the notebook downloads')
+        .toEqual([`api.tables.download('${dfId}')`]);
     });
 
     await softStep('S3: List / count / order (api.list / routes.list / service.get-notebooks-filtered / service.get-notebooks-count)', async () => {
-      const out = await page.evaluate(async (id: string | null) => {
-        const result: any = {
-          listOk: false, listCount: 0, seedInTop: false,
-          countIsNumber: false, countVal: -1,
-          orderDistinct: false, ascFirst: null, descFirst: null,
-          firstOk: false, err: null,
+      const out = await page.evaluate(async (id) => {
+        const top = await grok.dapi.notebooks.order('createdOn', true).list({pageSize: 10});
+        const asc = await grok.dapi.notebooks.order('name').list({pageSize: 1});
+        const desc = await grok.dapi.notebooks.order('name', true).list({pageSize: 1});
+        return {
+          seedInTop: top.some((n: any) => n.id === id),
+          countById: await grok.dapi.notebooks.filter(`id = "${id}"`).count(),
+          listById: (await grok.dapi.notebooks.filter(`id = "${id}"`).list()).map((n: any) => n.id),
+          ascFirst: (asc[0]?.name ?? '') as string,
+          descFirst: (desc[0]?.name ?? '') as string,
         };
-        try {
-          // newest-first list — the freshly-seeded notebook is the newest, so it
-          // appears in the top-10 (cheap, ~0.1-2.2s, vs a full pageSize:500 scan).
-          const top = await grok.dapi.notebooks.order('createdOn', true).list({pageSize: 10});
-          result.listOk = Array.isArray(top);
-          result.listCount = top.length;
-          result.seedInTop = id != null && top.some((n: any) => n.id === id);
-          // count() — getNotebooksCount service method.
-          const c = await grok.dapi.notebooks.count();
-          result.countIsNumber = typeof c === 'number';
-          result.countVal = c;
-          // order() asc vs desc by name should differ (deterministic ordering).
-          const asc = await grok.dapi.notebooks.order('name').list({pageSize: 2});
-          const desc = await grok.dapi.notebooks.order('name', true).list({pageSize: 2});
-          result.ascFirst = asc[0]?.name ?? null;
-          result.descFirst = desc[0]?.name ?? null;
-          result.orderDistinct = asc[0]?.id != null && desc[0]?.id != null && asc[0].id !== desc[0].id;
-          // first() — convenience over the ordered list.
-          const fst = await grok.dapi.notebooks.order('createdOn', true).first();
-          result.firstOk = fst != null && !!fst.id;
-        } catch (e: any) { result.err = String(e?.message ?? e).slice(0, 400); }
-        return result;
       }, seededId);
-      expect(out.listOk, `order('createdOn',desc).list returns an array; err: ${out.err ?? ''}`).toBe(true);
-      expect(out.seedInTop, 'the freshly-seeded notebook surfaces in the newest-first top-10').toBe(true);
-      expect(out.countIsNumber, `count() returns a number (observed: ${out.countVal})`).toBe(true);
-      expect(out.countVal, 'count() >= 1 (at least the seeded notebook exists)').toBeGreaterThanOrEqual(1);
-      expect(out.orderDistinct, `asc vs desc name order differ (asc[0]=${out.ascFirst}, desc[0]=${out.descFirst})`).toBe(true);
-      expect(out.firstOk, 'first() resolves a single notebook entity').toBe(true);
+      expect(out.seedInTop, 'the freshly-seeded notebook is in the newest-first top-10').toBe(true);
+      expect(out.countById, 'count() filtered by the seed id').toBe(1);
+      expect(out.listById, 'list() filtered by the seed id').toEqual([seededId]);
+      expect(out.ascFirst.localeCompare(out.descFirst, undefined, {sensitivity: 'base'}),
+        `the first name ascending (${out.ascFirst}) sorts before the first name descending (${out.descFirst})`).toBeLessThan(0);
     });
 
-    await softStep('S4: Rename via friendlyName + save (rename_notebook — source-agnostic; api.save / repository.save)', async () => {
-      const out = await page.evaluate(async (args: {id: string | null; name: string}) => {
-        const result: any = {saveOk: false, persisted: false, value: null, resaves: 0, pollMs: 0, err: null};
-        try {
-          if (!args.id) throw new Error('seed failed upstream — no id');
-          const ent: any = await grok.dapi.notebooks.find(args.id);
-          ent.friendlyName = args.name;
-          await grok.dapi.notebooks.save(ent);
-          result.saveOk = true;
-          // Re-fetch and confirm the rename persisted. A cold server can lag the
-          // first save after a CmdNewNotebook seed, so poll up to 30s with an
-          // idempotent re-save at the 10s/20s marks in case the save was dropped.
-          const tPoll = Date.now();
-          for (let i = 0; i < 30 && !result.persisted; i++) {
-            const re: any = await grok.dapi.notebooks.find(args.id).catch(() => null);
-            const cur = re ? (re.friendlyName || re.name) : null;
-            result.value = cur;
-            if (cur === args.name) { result.persisted = true; break; }
-            // Idempotent re-save at the 10s and 20s marks if still not persisted.
-            if ((i === 10 || i === 20) && re && re.id) {
-              try { re.friendlyName = args.name; await grok.dapi.notebooks.save(re); result.resaves++; } catch (_) { /* re-save best-effort */ }
-            }
-            await new Promise((r) => setTimeout(r, 1000));
-          }
-          result.pollMs = Date.now() - tPoll;
-        } catch (e: any) { result.err = String(e?.message ?? e).slice(0, 400); }
-        return result;
+    await softStep('S4: Rename via friendlyName + save (rename_notebook — api.save / repository.save)', async () => {
+      const value = await page.evaluate(async (args) => {
+        const ent: any = await grok.dapi.notebooks.find(args.id);
+        ent.friendlyName = args.name;
+        await grok.dapi.notebooks.save(ent);
+        return (await grok.dapi.notebooks.find(args.id)).friendlyName;
       }, {id: seededId, name: renameTarget});
-      expect(out.saveOk, `friendlyName + save() succeeds; err: ${out.err ?? ''}`).toBe(true);
-      expect(out.persisted, `rename persists through find round-trip within the cold-commit budget (observed friendlyName: ${out.value}; pollMs: ${out.pollMs}; re-saves: ${out.resaves})`).toBe(true);
+      expect(value, 'friendlyName after save and find').toBe(renameTarget);
     });
 
     await softStep('S5: Delete (delete_notebook — api.delete / routes.delete / service.delete / repository.delete + delete-tables-relations) and verify removal', async () => {
-      const out = await page.evaluate(async (id: string | null) => {
-        const result: any = {deleted: false, findAfter: 'NOT_TESTED', recreatable: false, err: null};
-        try {
-          if (!id) throw new Error('seed failed upstream — no id');
-          // delete requires the entity, not an id string.
-          const ent: any = await grok.dapi.notebooks.find(id);
-          if (!ent || !ent.id) throw new Error('entity not found before delete');
-          await grok.dapi.notebooks.delete(ent);
-          result.deleted = true;
-          // Verify removal: find(id) resolves to `undefined` once deleted.
-          let gone = false;
-          for (let i = 0; i < 30 && !gone; i++) {
-            const after: any = await grok.dapi.notebooks.find(id).catch(() => undefined);
-            if (after === undefined || !after || !after.id) gone = true;
-            else await new Promise((r) => setTimeout(r, 500));
-          }
-          result.findAfter = gone ? 'undefined/empty' : 'still-present';
-          // The notebooks_tables join + tags are cleared server-side by
-          // repository.delete -> delete-tables-relations (no FK left dangling); a
-          // subsequent seed must still succeed (no FK conflict from the removed row).
-          const prevId = grok.shell.o?.id;
-          const cmd = (window as any).DG.Func.find({name: 'CmdNewNotebook'})[0];
-          if (cmd) {
-            await cmd.apply().catch(() => {});
-            let fresh2: any = null;
-            for (let i = 0; i < 30 && !fresh2; i++) {
-              await new Promise((r) => setTimeout(r, 500));
-              const id = grok.shell.o?.id;
-              if (id && id !== prevId) fresh2 = await grok.dapi.notebooks.find(id).catch(() => null);
-            }
-            result.recreatable = fresh2 != null;
-            // Clean up this verification notebook immediately.
-            if (fresh2) {
-              const e2: any = await grok.dapi.notebooks.find(fresh2.id).catch(() => null);
-              if (e2 && e2.id) await grok.dapi.notebooks.delete(e2).catch(() => {});
-            }
-          }
-        } catch (e: any) { result.err = String(e?.message ?? e).slice(0, 400); }
-        return result;
+      const after = await page.evaluate(async (id) => {
+        await grok.dapi.notebooks.delete(await grok.dapi.notebooks.find(id));
+        return (await grok.dapi.notebooks.find(id))?.id ?? null;
       }, seededId);
-      expect(out.deleted, `delete(entity) succeeds; err: ${out.err ?? ''}`).toBe(true);
-      expect(out.findAfter, 'find(seedId) resolves to undefined/empty after delete (not-found signal)').toBe('undefined/empty');
-      expect(out.recreatable, 'a new notebook can be created after delete (join rows cleared — no FK conflict)').toBe(true);
-      // The seeded notebook is gone — clear the cleanup handle so the finally
-      // block does not attempt a redundant delete.
-      seededId = null;
+      expect(after, 'find(seedId) after delete').toBeNull();
+
+      // repository.delete clears the notebooks_tables rows; a new notebook must still save.
+      recreatedId = await page.evaluate(async () => {
+        const prevId = grok.shell.o?.id;
+        await (window as any).DG.Func.find({name: 'CmdNewNotebook'})[0].apply();
+        for (let i = 0; i < 80; i++) {
+          const id = grok.shell.o?.id;
+          if (id && id !== prevId)
+            return id as string;
+          await new Promise((r) => setTimeout(r, 250));
+        }
+        throw new Error('CmdNewNotebook did not make a new notebook current within 20 s');
+      });
+      expect(await page.evaluate(async (id) => (await grok.dapi.notebooks.find(id))?.id ?? null, recreatedId),
+        'a new notebook can be created after delete').toBe(recreatedId);
     });
-  } finally {
-    // Best-effort cleanup: if any step failed mid-flight and left the seeded
-    // notebook on the shared server, remove it by entity (delete needs the entity,
-    // not an id string). Keyed on the captured id via find() — no full list scan.
-    await page.evaluate(async (id: string | null) => {
-      if (!id) return;
-      try {
-        const ent: any = await grok.dapi.notebooks.find(id).catch(() => null);
-        if (ent && ent.id) await grok.dapi.notebooks.delete(ent).catch(() => {});
-      } catch (_) { /* best-effort teardown must not throw */ }
-    }, seededId);
-    await page.evaluate(() => { try { grok.shell.closeAll(); } catch (_) { /* ignore */ } });
+  }
+  finally {
+    // Notebook.template saves a placeholder TableInfo and uploads the open table; deleting the notebook keeps both.
+    const placeholderIds = postedTables.filter((t) => seededId && t.notebook === seededId).map((t) => t.id);
+    const left = await page.evaluate(async (args) => {
+      const problems: string[] = [];
+      for (const id of args.notebooks) {
+        try {
+          const nb = await grok.dapi.notebooks.find(id);
+          if (nb)
+            await grok.dapi.notebooks.delete(nb);
+          if (await grok.dapi.notebooks.find(id))
+            problems.push(`notebook ${id} still on the server`);
+        }
+        catch (e) { problems.push(`notebook ${id}: ${e}`); }
+      }
+      for (const id of args.tables) {
+        try {
+          const ti = await grok.dapi.tables.find(id);
+          if (ti)
+            await grok.dapi.tables.delete(ti);
+          if (await grok.dapi.tables.find(id))
+            problems.push(`table ${id} still on the server`);
+        }
+        catch (e) { problems.push(`table ${id}: ${e}`); }
+      }
+      grok.shell.closeAll();
+      return problems;
+    }, {notebooks: [seededId, recreatedId].filter((x): x is string => !!x),
+      tables: [seededId ? dfId : null, ...placeholderIds].filter((x): x is string => !!x)});
+    expect(left, 'server leftovers after cleanup').toEqual([]);
   }
 
   if (stepErrors.length > 0) {

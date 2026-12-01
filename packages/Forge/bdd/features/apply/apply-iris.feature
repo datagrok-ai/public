@@ -1,43 +1,36 @@
 @journey @serial
-Feature: Applying an iris classifier: the Apply dialog, column matching, missing values and the API
-  ML | Models | Apply Model..., the catalog's Apply model icon and Forge:applyModel over iris opened from the demo files, with
-  an iris classifier the Background trains and saves through Forge:trainModel (XGBoost, no data stored) in place of
-  the manual's Train view and Save (train-iris.feature walks those). It is trained with Missing values Skip rows:
-  XGBoost handles missing values and keeps them by default, and the Apply dialog of such a model hides Missing values,
-  which 3.13 and 3.14 claim. Translated from the manual scenarios 3.1 (steps
-  3-5), 3.3, 3.4, 3.5 (steps 1-2), 3.7 (steps 1, 2, 4), 3.8, 3.9, 3.13, 3.14 (steps 2-5) and 4.10 of
-  core/docs/features/platform/predictive-modeling/forge/manual-checks.md. The predictions are claimed against the
-  training: the share of rows where Species and its prediction agree (an empty prediction fails it) equals the stored
-  train Accuracy. An application's end is its task bar entry gone (followed as an element: the entry shows the
-  progress instead of "Predicting Species" while it runs), and each scenario counts the entries it caused. Every
-  application is counted on the server for this feature's model, so a count is exact; 3.13's Impute is claimed by
-  what it predicts (copies of the features imputed with Eda:knnImpute and the dialog's settings, predicted with the
-  same model through Forge:applyModel), a check that records one more application after 3.13's counts, so the counts
-  of the later scenarios include it. The second iris copy (3.3), the copy with empty cells (3.13) and demog (3.8, 3.14)
-  are opened by their scenario and closed by it.
+Feature: Applying an iris classifier: the Apply dialog, column matching, missing values and the model's menu
+  ML | Models | Apply Model... and the Models view's Apply... over iris opened from the demo files, with an iris
+  classifier the Background trains and saves through Forge:trainModel (XGBoost, no data stored) in place of the
+  manual's Train view and Save (train-iris.feature walks those). It is trained with Missing values Skip rows: XGBoost
+  handles missing values and keeps them by default, and the Apply dialog of such a model hides Missing values, which
+  3.13 and 3.14 claim. Translated from the manual scenarios 3.1 (steps 3-5), 3.3, 3.4, 3.5 (steps 1-2), 3.7 (steps 1,
+  2, 4), 3.9, 3.13, 3.14 (steps 2-5) and 4.10 of
+  core/docs/features/platform/predictive-modeling/forge/manual-checks.md. An application's end is its task bar entry
+  gone (followed as an element: the entry shows the progress instead of "Predicting Species" while it runs), and each
+  scenario counts the entries it caused; what it added is claimed in the table (the column, its gaps) and the balloon.
+  The second iris copy (3.3), the copy with empty cells (3.13) and demog (3.14) are opened by their scenario and
+  closed by it.
 
-  Not claimed here: 3.1 steps 1-2 (the Background trains through the API: the model the view would save) and "the
-  other columns' values unchanged" (the package's Apply tests); 3.3 step 2's "listed below the fitting models" (the
-  model is chosen by name, and the order of the stand's other models is not the feature's); 3.5 step 2's "the previous
-  row is scenario 3.3's" (the newest application is claimed after each scenario's own application instead) and step 3
-  (the Domains grid); 3.7 step 1 (the row is made with grok s, not through the Domains view's New model...) and step 3
-  (catalog.feature deletes its own hand-made row); 3.8's console output and "no dialog opens" (the refusal is the
-  call's own error); 3.9's "no Predicted By entry in the tags table" (a text claim is case-insensitive, so Forge's
-  Predicted by would match it); 3.13's tooltip of the Sepal.Width row beyond its missing-values sentence, Impute's
-  other settings, and the values Impute filled in: the two rows' predicted classes do not depend on them (the check
-  with 1 neighbour instead of 4 passes as well), so here the check proves only that Impute predicted those rows as the
-  imputed copy does (apply-demog.feature's regressor tells the imputations apart); 3.14 step 1 (the Train view on demog, M1c) and "newest first" in step 2 (the model is chosen by
-  name); 4.10 step 1's card lines beyond the target, the method and the name, and the tags table; 4.10's "no Predicted
-  by pane" on Species is read once the panel's title is Species (no signal says the panel has added its last pane).
-  The reason the disabled OK gives on hover (3.3 step 4, 3.7 step 2, 3.14 steps 2 and 4): the platform shows no tooltip
-  of a disabled button inside a dialog (a regression, train-iris.feature's @known-failure scenario); OK is claimed
+  Not claimed here: 3.1 steps 1-2 (the Background trains through the API: the model the view would save), the
+  predictions against the stored Accuracy, "the other columns' values unchanged" and what an application records on
+  the server (the package's apply tests: applyModel, the application rows); 3.3 step 2's "listed below the fitting
+  models" (the model is chosen by name, and the order of the stand's other models is not the feature's); 3.5 (the
+  application records: the package's apply tests; the model's Activity is catalog.feature's); 3.7 step 1 (the row is
+  made with grok s, not through the Domains view's New model...) and step 3 (catalog.feature deletes its own hand-made
+  row); 3.8, Forge:applyModel from a script and its refusal (an API call: the package's apply tests); 3.9's "no
+  Predicted By entry in the tags table" (a text claim is case-insensitive, so Forge's Predicted by would match it);
+  3.13's tooltip of the Sepal.Width row beyond its missing-values sentence, Impute's other settings and the values it
+  filled in (the package's apply tests; apply-demog.feature's regressor tells the imputations apart); 3.14 step 1 (the
+  Train view on demog) and "newest first" in step 2 (the model is chosen by name); 4.10's card lines beyond the target
+  and the method, and the tags table; 4.10's "no Predicted by pane" on Species is read once the panel's title is
+  Species (no signal says the panel has added its last pane). The reason the disabled OK gives on hover (3.3 step 4,
+  3.7 step 2, 3.14 steps 2 and 4): the platform shows no tooltip of a disabled button (MISSING.md); OK is claimed
   disabled and the reason is claimed on the input it concerns.
 
-  Where the product moved on from the manual text: ML | Models opens Forge, and the catalog has no menu item: the
-  feature opens it with Forge:forgeModels (it focuses an open catalog);
-  3.4's Apply model icon presets the table the model fits, so no table is chosen by hand. 3.8 step 2's refusal is
-  claimed on demog, not winequality: any table without the model's columns is refused with the same message, and
-  demog is the table the feature opens anyway (3.14).
+  Where the product moved on from the manual text: the catalog is the Models view, and the Apply model icon is the
+  Apply... item of the model's menu (a right-click on its card), which presets the table the model fits, so no table
+  is chosen by hand; Delete model is in that menu too.
 
   Background:
     Given user is logged in
@@ -51,7 +44,7 @@ Feature: Applying an iris classifier: the Apply dialog, column matching, missing
     Then no balloon of any colour should have been shown
     And no errors should have been logged
 
-  Scenario: The newest fitting model is preset; the predictions agree with the training as its Accuracy says (3.1, 3.5)
+  Scenario: The newest fitting model is preset; OK adds the prediction column (3.1)
     Given user counts the task bar entries
     When user picks "ML > Models > Apply Model..." from the top menu
     Then there should be 1 visible "Apply predictive model" dialog
@@ -78,30 +71,17 @@ Feature: Applying an iris classifier: the Apply dialog, column matching, missing
     And "Species (predicted)" column should have no missing values
     And an info balloon containing 'Added the column "Species (predicted)" to forge-test-iris-{time}.' should have been shown
     And the table should have the columns "col 1, Sepal.Length, Sepal.Width, Petal.Length, Petal.Width, Species, Species (predicted)"
-    And the share of rows where "Species" and "Species (predicted)" columns of the table "forge-test-iris-{time}" agree should equal the Train Accuracy of the Forge model "forge-test-apply-iris-{time}" within 0.001
-    And the model "forge-test-apply-iris-{time}" should have 1 application on the server
-    And the newest application of the model "forge-test-apply-iris-{time}" should have:
-      | table_name   | forge-test-iris-{time} |
-      | row_count    | 150                    |
-      | skipped_rows | 0                      |
-      | column_name  | Species (predicted)    |
-      | source       | ui                     |
-      | status       | completed              |
-      | duration_ms  | number                 |
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
-  Scenario: The catalog's Apply model icon applies under a new name; the column points at its model (3.4, 4.10)
+  Scenario: Apply... in the model's menu applies under a new name; the column points at its model (3.4, 4.10)
     Given user counts the task bar entries
+    And the Models view starts with cards sorted by Created, newest first
     When user calls "Forge:forgeModels" function
-    Then the "Forge" view should be current
-    And "Apply model" icon in forge app should be disabled
+    Then the "Models" view should be current
     Given the context panel is open
-    When user clicks on the Forge model "forge-test-apply-iris-{time}" in second grid viewer
-    Then "Apply model" icon in forge app should be enabled
-    When user hovers over "Apply model" icon in forge app
-    Then tooltip should contain text "Apply model"
-    When user clicks on "Apply model" icon in forge app
+    When user right-clicks on "forge-test-apply-iris-{time}" catalog card
+    And user picks "Apply..." from the open menu
     Then there should be 1 visible "Apply predictive model" dialog
     And Model input in "Apply predictive model" dialog should have value "forge-test-apply-iris-{time}"
     And Table input in "Apply predictive model" dialog should have value "forge-test-iris-{time}"
@@ -114,7 +94,6 @@ Feature: Applying an iris classifier: the Apply dialog, column matching, missing
     And an info balloon containing 'Added the column "Species (predicted 2)" to forge-test-iris-{time}.' should have been shown
     And the "Species (predicted 2)" column should be tagged with the id of the Forge model "forge-test-apply-iris-{time}"
     And the "Species (predicted 2)" column should not have the tag "forge.model"
-    And the model "forge-test-apply-iris-{time}" should have 2 applications on the server
     Given the "Species (predicted 2)" column is the current object
     Then the context panel title should be "Species (predicted 2)"
     When user expands "Predicted by" pane in context panel
@@ -122,7 +101,7 @@ Feature: Applying an iris classifier: the Apply dialog, column matching, missing
     And "Predicted by" pane in context panel should contain text "Predict Species"
     And "Predicted by" pane in context panel should contain text "using XGBoost"
     When user hovers over "Predict Species" label in "Predicted by" pane in context panel
-    Then tooltip should contain text "Predicts Species from 4 features with XGBoost"
+    Then tooltip should contain text "Predicts Species with XGBoost from Sepal.Length, Sepal.Width, Petal.Length"
     Given the "Species" column is the current object
     Then the context panel title should be "Species"
     And "Predicted by" pane in context panel should be absent
@@ -173,11 +152,6 @@ Feature: Applying an iris classifier: the Apply dialog, column matching, missing
     And the task bar should have shown 1 entry "Predicting Species"
     And a new column "Species (predicted)" should have been added
     And the table should have the columns "col 1, Sepal.Length, sepal width, Petal.Length, Species, Species (predicted)"
-    And the model "forge-test-apply-iris-{time}" should have 3 applications on the server
-    And the newest application of the model "forge-test-apply-iris-{time}" should have:
-      | table_name  | forge-test-iris2-{time} |
-      | column_name | Species (predicted)     |
-      | status      | completed               |
     When user closes the current view
     Then no error or warning balloon should have been shown
     And no errors should have been logged
@@ -212,13 +186,6 @@ Feature: Applying an iris classifier: the Apply dialog, column matching, missing
     And the value of "Species (predicted)" column in row 3 should be ""
     And the value of "Species (predicted)" column in row 10 should be ""
     And the value of "Species (predicted)" column in row 20 should match "^(setosa|versicolor|virginica)$"
-    And the model "forge-test-apply-iris-{time}" should have 4 applications on the server
-    And the newest application of the model "forge-test-apply-iris-{time}" should have:
-      | table_name   | forge-test-irisgaps-{time} |
-      | row_count    | 150                        |
-      | skipped_rows | 2                          |
-      | column_name  | Species (predicted)        |
-      | status       | completed                  |
     When user picks "ML > Models > Apply Model..." from the top menu
     Then there should be 1 visible "Apply predictive model" dialog
     When user selects "Impute" in "Missing values" input in "Apply predictive model" dialog
@@ -236,13 +203,6 @@ Feature: Applying an iris classifier: the Apply dialog, column matching, missing
     And "Sepal.Width" column should have missing values
     And the value of "Sepal.Width" column in row 3 should be ""
     And the value of "Sepal.Width" column in row 10 should be ""
-    And the model "forge-test-apply-iris-{time}" should have 5 applications on the server
-    And the newest application of the model "forge-test-apply-iris-{time}" should have:
-      | table_name   | forge-test-irisgaps-{time} |
-      | skipped_rows | 0                          |
-      | column_name  | Species (predicted 2)      |
-      | status       | completed                  |
-    And the "Species (predicted 2)" column should hold the predictions of the Forge model "forge-test-apply-iris-{time}" on "Sepal.Length, Sepal.Width, Petal.Length, Petal.Width" imputed with 4 neighbors and "Euclidean" distance
     When user closes the current view
     Then no error or warning balloon should have been shown
     And no errors should have been logged
@@ -261,31 +221,11 @@ Feature: Applying an iris classifier: the Apply dialog, column matching, missing
     Then tooltip should contain text "The model 'forge-test-apply-hand-{time}' has no model file, so it cannot be applied."
     When user clicks on CANCEL button in "Apply predictive model" dialog
     Then the "Apply predictive model" dialog should close
-    And the model "forge-test-apply-hand-{time}" should have 0 applications on the server
-    And no error or warning balloon should have been shown
-    And no errors should have been logged
-
-  Scenario: A script applies a model through Forge:applyModel; a table without the features is refused (3.8)
-    Given user counts the task bar entries
-    And user switches to the "forge-test-iris-{time}" table view
-    When user applies the Forge model "forge-test-apply-iris-{time}" to the current table through the API
-    Then the task bar entry that showed "Predicting Species" should have ended
-    And the task bar should have shown 1 entry "Predicting Species"
-    And the table should have a column "Species (predicted 3)"
-    And the newest application of the model "forge-test-apply-iris-{time}" should have:
-      | table_name  | forge-test-iris-{time} |
-      | column_name | Species (predicted 3)  |
-      | source      | api                    |
-      | status      | completed              |
-    Given user opens the demo file "demog.csv" as "forge-test-demog-{time}"
-    Then applying the Forge model "forge-test-apply-iris-{time}" to the table "forge-test-demog-{time}" through the API should fail with "The table has no columns 'Sepal.Length', 'Sepal.Width', 'Petal.Length', 'Petal.Width' the model needs. Map them in columnNamesMap."
-    And the table "forge-test-demog-{time}" should have no column matching "\(predicted"
-    And the model "forge-test-apply-iris-{time}" should have 7 applications on the server
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
   Scenario: Every problem of the mapping marks its row with a plain text and keeps OK disabled (3.14)
-    Given user switches to the "forge-test-demog-{time}" table view
+    Given user opens the demo file "demog.csv" as "forge-test-demog-{time}"
     When user picks "ML > Models > Apply Model..." from the top menu
     Then there should be 1 visible "Apply predictive model" dialog
     When user selects "forge-test-apply-iris-{time}" in Model input in "Apply predictive model" dialog
@@ -354,26 +294,25 @@ Feature: Applying an iris classifier: the Apply dialog, column matching, missing
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
-  Scenario: Deleted with the trash icon, the model is gone and its prediction column says so (4.10)
+  Scenario: Deleted from its menu, the model is gone and its prediction column says so (4.10)
     When user calls "Forge:forgeModels" function
-    Then the "Forge" view should be current
+    Then the "Models" view should be current
     When user remembers the catalog loads
-    And user clicks on "Refresh" icon in forge app
+    And user clicks on "Refresh" icon in model catalog
     Then the shown catalog should have reloaded
-    When user clicks on the Forge model "forge-test-apply-hand-{time}" in second grid viewer
-    Then the context panel should show the Forge model "forge-test-apply-hand-{time}"
-    When user clicks on the Forge model "forge-test-apply-iris-{time}" in second grid viewer
+    And the catalog should show exactly "forge-test-apply-hand-{time}, forge-test-apply-iris-{time}" among the models ending in "-{time}"
+    When user clicks on "forge-test-apply-iris-{time}" catalog card
     Then the context panel should show the Forge model "forge-test-apply-iris-{time}"
-    When user remembers the catalog loads
-    And user clicks on "Delete model" icon in forge app
+    When user right-clicks on "forge-test-apply-iris-{time}" catalog card
+    And user remembers the catalog loads
+    And user picks "Delete model" from the open menu
     Then there should be 1 visible "Delete model" dialog
     And "Delete model" dialog should contain text 'Delete the model "forge-test-apply-iris-{time}"?'
     When user clicks on OK button in "Delete model" dialog
     Then every catalog should have reloaded
-    And second grid viewer should not list the Forge model "forge-test-apply-iris-{time}"
+    And the catalog should show exactly "forge-test-apply-hand-{time}" among the models ending in "-{time}"
     And the context panel should not show the Forge model "forge-test-apply-iris-{time}"
     And 0 Forge models named "forge-test-apply-iris-{time}" should be on the server
-    And the model "forge-test-apply-iris-{time}" should have 0 applications on the server
     Given user switches to the "forge-test-iris-{time}" table view
     And the "Species (predicted)" column is the current object
     Then the context panel title should be "Species (predicted)"

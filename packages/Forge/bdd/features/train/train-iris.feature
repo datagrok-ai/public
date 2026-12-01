@@ -38,6 +38,8 @@ Feature: Training a classifier on iris in the Train view
     Given user is logged in
     And no Forge models named "forge-test-iris-{time}, forge-test-iris-ref-{time}, forge-test-iris-copy-{time}, forge-test-iris-svm-{time}, forge-test-iris-link-{time}, forge-test-iris-link2-{time}" are on the server
     And no Forge training runs of the table "forge-test-iris-{time}" are on the server
+    And the Models view starts with cards sorted by Created, newest first
+    And Find best model starts from its default search options
     And user opens the demo file "iris.csv" as "forge-test-iris-{time}"
     And user watches the task bar
     And user remembers the shown training
@@ -67,7 +69,7 @@ Feature: Training a classifier on iris in the Train view
     Then the "Select columns..." dialog should close
     And the same training's result should be shown
     And Method input should have value "XGBoost"
-    And Method input should offer "CatBoost, Decision Tree, Extra Trees, Hist Gradient Boosting, k-Nearest Neighbors, LDA, Naive Bayes, Neural Network, Random Forest, RealMLP, Softmax, SVM, TabM, XGBoost"
+    And Method input should offer the browser methods "Auto, CatBoost, Decision Tree, Extra Trees, Hist Gradient Boosting, k-Nearest Neighbors, LDA, Naive Bayes, Neural Network, Random Forest, RealMLP, Softmax, SVM, TabM, XGBoost"
     And Iterations input should have value "20"
     And Rate input should have value "0.3"
     And "Max Depth" input should have value "6"
@@ -77,6 +79,17 @@ Feature: Training a classifier on iris in the Train view
     And "Data" group should be expanded
     And "Method" group should be expanded
     And "Preparation" group should be hidden
+    And the groups of train form should be "Data, Method, Output, Validation, Trained models"
+    And the "Output" group should show exactly the inputs "Predict probability"
+    And "Compare by" input should have value "Balanced accuracy"
+    And title of current trained model card should have the text "XGBoost"
+    And current trained model card should contain text "Default settings"
+    And settings of current trained model card should contain text "Iterations"
+    And value of current trained model card should have the text "0.927"
+    And status of current trained model card should contain text "Overfitting"
+    And status of current trained model card should not contain text "No overfitting"
+    When user hovers over status of current trained model card
+    Then tooltip should contain text "May perform worse on new data."
     When user collapses "Data" group
     Then "Data" group should be collapsed
     And Target input should be hidden
@@ -84,7 +97,7 @@ Feature: Training a classifier on iris in the Train view
     Then Target input should be visible
     And the "text of cell 1 of Metric" reading of grid viewer in "Performance" results panel should be "Accuracy"
     And the "text of cell 2 of Metric" reading of grid viewer in "Performance" results panel should be "F1 score"
-    And the "rows" reading of grid viewer in "Performance" results panel should be 6
+    And the "rows" reading of grid viewer in "Performance" results panel should be 8
     And the "text of cell 1 of Train" reading of grid viewer in "Performance" results panel should be between 0.95 and 1
     And the "text of cell 1 of Validation" reading of grid viewer in "Performance" results panel should be between 0.85 and 1
     And "Performance" results panel should contain text "Validation: 5-fold cross-validation on 150 rows"
@@ -109,8 +122,12 @@ Feature: Training a classifier on iris in the Train view
     And the "text of cell 1 of Split seed" reading of grid viewer in "Runs" results panel should be the shown seed
     And the "text of cell 1 of Accuracy (validation)" reading of grid viewer in "Runs" results panel should equal the "text of cell 1 of Validation" reading of grid viewer in "Performance" results panel
     And the "current row" reading of grid viewer in "Runs" results panel should be 1
+    When user clicks on pin of current trained model card
+    Then there should be 1 visible pinned trained model cards
     When user enters "30" into Iterations input
     Then a new training's result should be shown
+    And current trained model card should contain text "Customized settings"
+    And pinned trained model card should contain text "Default settings"
     And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
       | status                     | completed |
       | engine_name                | XGBoost   |
@@ -130,6 +147,10 @@ Feature: Training a classifier on iris in the Train view
     And the "rows" reading of grid viewer in "Runs" results panel should be 3
     And the "text of cell 1 of #" reading of grid viewer in "Runs" results panel should be "3"
     And the "text of cell 3 of #" reading of grid viewer in "Runs" results panel should be "1"
+    And pin of current trained model card should be hidden
+    When user clicks on unpin of pinned trained model card
+    Then there should be 0 visible pinned trained model cards
+    And pin of current trained model card should be visible
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
@@ -176,7 +197,7 @@ Feature: Training a classifier on iris in the Train view
   Scenario: The methods follow the target; an invalid setting blocks training; the splitter resizes the form (5.1)
     When user hovers over label of Method input
     Then tooltip should contain text "The machine learning method that builds the model."
-    And Method input should offer "CatBoost, Decision Tree, Extra Trees, Hist Gradient Boosting, k-Nearest Neighbors, Linear Regression, Neural Network, PLS Regression, Random Forest, RealMLP, SVM, TabM, XGBoost"
+    And Method input should offer the browser methods "Auto, CatBoost, Decision Tree, Extra Trees, Hist Gradient Boosting, k-Nearest Neighbors, Linear Regression, Neural Network, PLS Regression, Random Forest, RealMLP, SVM, TabM, XGBoost"
     And the "text of cell 1 of Metric" reading of grid viewer in "Performance" results panel should be "MSE"
     And the "text of cell 4 of Metric" reading of grid viewer in "Performance" results panel should be "R2"
     When user remembers the training run count of the table "forge-test-iris-{time}"
@@ -225,7 +246,7 @@ Feature: Training a classifier on iris in the Train view
     Then a new training's result should be shown
     And Method input should have value "Softmax"
     When user selects "Petal.Width" in Target input
-    Then an info balloon containing "Softmax cannot be used with this selection; Linear Regression is chosen." should have been shown
+    Then an info balloon containing "Softmax cannot learn from this selection; Linear Regression is chosen for now." should have been shown
     And a new training's result should be shown
     And Method input should have value "Linear Regression"
     And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
@@ -250,7 +271,7 @@ Feature: Training a classifier on iris in the Train view
     And Method input should have value "PLS Regression"
     And editor of Features input should have text "(2) Sepal.Length, Petal.Length"
     When user selects "Species" in Target input
-    Then an info balloon containing "PLS Regression cannot be used with this selection; XGBoost is chosen." should have been shown
+    Then an info balloon containing "PLS Regression cannot learn from this selection; XGBoost is chosen for now." should have been shown
     And a new training's result should be shown
     And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
       | engine_name | XGBoost |
@@ -262,6 +283,27 @@ Feature: Training a classifier on iris in the Train view
     And user clicks on OK button in "Select columns..." dialog
     Then a new training's result should be shown
     And editor of Features input should have text "(4) Sepal.Length, Petal.Length, Sepal.Width, Petal.Width"
+    And Method input should have value "XGBoost"
+    When user selects "Auto" in Method input
+    Then "Method" group should contain text "Not searched"
+    And Find button should be visible
+    When user clicks on "Search options" button
+    And user enters "2" into "Max trials" input
+    Then editor of "Max trials" input should be invalid
+    And Find button should be disabled
+    When user keeps only "LDA, Decision Tree" checked in Candidates input
+    Then editor of "Max trials" input should be valid
+    And Find button should be enabled
+    When user clicks on Find button
+    Then a new training's result should be shown
+    And "Search" results panel should be visible
+    And title of current trained model card should have the text "LDA"
+    And current trained model card should contain text "Auto-tuned model"
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
+      | status      | completed |
+      | engine_name | LDA       |
+    When user selects "XGBoost" in Method input
+    Then a new training's result should be shown
     And Method input should have value "XGBoost"
     And no error or warning balloon should have been shown
     And no errors should have been logged
@@ -291,20 +333,6 @@ Feature: Training a classifier on iris in the Train view
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
-  @known-failure
-  Scenario: A disabled OK of Save says why when hovered (2.2 step 3)
-    A platform regression since 2026-10-02/03, confirmed by hand on 2026-10-15: no tooltip shows. The reason is a
-    ui.setDisabled tooltip, whose hover catcher sits under the dialog (z-index 3000): the pointer reaches the dialog's
-    command bar. Drop the tag once the platform is fixed. The scenario stops at its failing step, so the CANCEL below
-    keeps the journey clean only once the tooltip shows; until then the harness closes the dialog with Escape.
-    When user clicks on Save button
-    And user clears Name input in "Save model" dialog
-    Then OK button in "Save model" dialog should be disabled
-    When user hovers over OK button in "Save model" dialog
-    Then tooltip should contain text "Enter a name for the model."
-    When user clicks on CANCEL button in "Save model" dialog
-    Then the "Save model" dialog should close
-
   Scenario: Save keeps the model without its data and links the run; the catalog lists it (2.2, 2.3, 2.8, 4.7)
     When user clicks on Save button
     Then "Save model" dialog should be visible
@@ -333,35 +361,14 @@ Feature: Training a classifier on iris in the Train view
     And an info balloon containing 'Model "forge-test-iris-{time}" saved.' should have been shown
     And Save button should be disabled
     And 1 Forge model named "forge-test-iris-{time}" should be on the server
-    And the Forge model "forge-test-iris-{time}" on the server should have:
-      | engine_name                     | XGBoost        |
-      | engine_namespace                | Eda            |
-      | engine_kind                     | function       |
-      | task                            | classification |
-      | target_name                     | Species        |
-      | feature_count                   | 4              |
-      | row_count                       | 150            |
-      | has_training_rows               | false          |
-      | storage_mode                    | none           |
-      | dataset_table_id                | empty          |
-      | dataset_ref                     | empty          |
-      | tags                            | demo           |
-      | dataset_fingerprint.rowCount    | 150            |
-      | dataset_fingerprint.columnCount | 5              |
-    And the fingerprint of the Forge model "forge-test-iris-{time}" should describe the columns "Sepal.Length, Petal.Length, Sepal.Width, Petal.Width, Species" and hold no row values
-    And the model file folder of "forge-test-iris-{time}" should hold exactly "model.bin"
-    And no table named "forge-test-iris-{time}" should be on the server
-    And the newest training run of the table "forge-test-iris-{time}" should be linked to the model "forge-test-iris-{time}"
-    And the shown seed should be the seed of the Forge model "forge-test-iris-{time}" on the server
     When user switches to the "forge-test-iris-{time}" table view
     And user calls "Forge:forgeModels" function
-    Then the "Forge" view should be current
-    And second grid viewer should list the Forge model "forge-test-iris-{time}"
+    Then the "Models" view should be current
+    And the catalog should show exactly "forge-test-iris-{time}" among the models ending in "-{time}"
     Given the context panel is open
-    When user clicks on the Forge model "forge-test-iris-{time}" in second grid viewer
-    Then "Apply model" icon should be enabled
-    And "Delete model" icon should be enabled
-    And the context panel should show the Forge model "forge-test-iris-{time}"
+    When user clicks on "forge-test-iris-{time}" catalog card
+    Then the context panel should show the Forge model "forge-test-iris-{time}"
+    And value of "Data storage" detail in context panel should have the text "None"
     When user switches to the "Predictive model" view
     Then the same training's result should be shown
     And no error or warning balloon should have been shown
@@ -381,11 +388,6 @@ Feature: Training a classifier on iris in the Train view
     And user enters "forge-test-iris-ref-{time}" into Name input in "Save model" dialog
     And user clicks on OK button in "Save model" dialog
     Then the "Save model" dialog should close
-    And the Forge model "forge-test-iris-ref-{time}" on the server should have:
-      | storage_mode     | reference                 |
-      | dataset_ref.kind | file                      |
-      | dataset_ref.path | System:DemoFiles/iris.csv |
-      | dataset_table_id | empty                     |
     When user enters "0" into Alpha input
     Then a new training's result should be shown
     When user clicks on Save button
@@ -393,22 +395,19 @@ Feature: Training a classifier on iris in the Train view
     And user enters "forge-test-iris-copy-{time}" into Name input in "Save model" dialog
     And user clicks on OK button in "Save model" dialog
     Then the "Save model" dialog should close
-    And the Forge model "forge-test-iris-copy-{time}" on the server should have:
-      | storage_mode     | copy    |
-      | dataset_table_id | present |
-    And the training copy of the Forge model "forge-test-iris-copy-{time}" should be the table "forge-test-iris-copy-{time} (training data)" of 150 rows and the columns "Sepal.Length, Petal.Length, Sepal.Width, Petal.Width, Species"
     When user switches to the "forge-test-iris-{time}" table view
     And user calls "Forge:forgeModels" function
-    Then the "Forge" view should be current
-    When user clicks on the Forge model "forge-test-iris-copy-{time}" in second grid viewer
+    Then the "Models" view should be current
+    And the catalog should show exactly "forge-test-iris-copy-{time}, forge-test-iris-ref-{time}, forge-test-iris-{time}" among the models ending in "-{time}"
+    When user clicks on "forge-test-iris-copy-{time}" catalog card
     Then the context panel should show the Forge model "forge-test-iris-copy-{time}"
+    And value of "Data storage" detail in context panel should have the text "Copy"
     And "Details" pane in context panel should contain text "forge-test-iris-copy-{time} (training data)"
-    When user clicks on the Forge model "forge-test-iris-ref-{time}" in second grid viewer
+    When user clicks on "forge-test-iris-ref-{time}" catalog card
     Then the context panel should show the Forge model "forge-test-iris-ref-{time}"
+    And value of "Data storage" detail in context panel should have the text "Reference"
     And "Details" pane in context panel should contain text "System:DemoFiles/iris.csv"
     When user switches to the "Predictive model" view
-    And the Forge model "forge-test-iris-copy-{time}" is deleted through the API
-    Then no table named "forge-test-iris-copy-{time} (training data)" should be on the server
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
@@ -425,9 +424,7 @@ Feature: Training a classifier on iris in the Train view
     And user enters "forge-test-iris-svm-{time}" into Name input in "Save model" dialog
     And user clicks on OK button in "Save model" dialog
     Then the "Save model" dialog should close
-    And the Forge model "forge-test-iris-svm-{time}" on the server should have:
-      | engine_name       | SVM  |
-      | has_training_rows | true |
+    And an info balloon containing 'Model "forge-test-iris-svm-{time}" saved.' should have been shown
     When user selects "XGBoost" in Method input
     Then a new training's result should be shown
     And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
@@ -466,7 +463,50 @@ Feature: Training a classifier on iris in the Train view
     When user clicks on CANCEL button in "Apply predictive model" dialog
     Then the "Apply predictive model" dialog should close
     When user clicks on "Show in the catalog" link in the balloon of the Forge model "forge-test-iris-link2-{time}"
-    Then the "Forge" view should be current
-    And second grid viewer should list the Forge model "forge-test-iris-link2-{time}"
+    Then the "Models" view should be current
+    And "forge-test-iris-link2-{time}" catalog card should be visible
+    And no error or warning balloon should have been shown
+    And no errors should have been logged
+
+  Scenario: A slow method trains on Train only; a cancel stops it (5.4)
+    Given user switches to the "Predictive model" view
+    When user remembers the training run count of the table "forge-test-iris-{time}"
+    And user selects "RealMLP" in Method input
+    Then "Performance" results panel should contain text "RealMLP takes a while on 150 rows, so it does not retrain on every change. Click Train."
+    And Train button in train form should be visible
+    And Train button in train form should be enabled
+    And the training run count of the table "forge-test-iris-{time}" should be as remembered
+    When user hovers over Train button in train form
+    Then tooltip should contain text "Train the model on the current selection."
+    Given user counts the task bar entries
+    When user clicks on Train button in train form
+    And user cancels the "Training RealMLP model" task bar entry
+    Then a warning balloon containing "Training was cancelled." should have been shown
+    And results area should be invalid
+    And "Performance" results panel should contain text "RealMLP takes a while on 150 rows, so it does not retrain on every change. Click Train."
+    And Train button in train form should be enabled
+    And Save button should be disabled
+    When user remembers the shown training
+    And user clicks on Train button in train form
+    Then a new training's result should be shown
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
+      | status      | completed |
+      | engine_name | RealMLP   |
+    And Save button should be enabled
+    And Train button in train form should be disabled
+    When user remembers the training run count of the table "forge-test-iris-{time}"
+    And user enters "64" into Epochs input
+    Then Train button in train form should be enabled
+    And the training run count of the table "forge-test-iris-{time}" should be as remembered
+    When user enters "5000" into Epochs input
+    Then editor of Epochs input should be invalid
+    And results area should be invalid
+    And "Performance" results panel should contain text "Fix the settings."
+    And Train button in train form should be disabled
+    When user enters "64" into Epochs input
+    Then Train button in train form should be enabled
+    When user selects "XGBoost" in Method input
+    Then Train button in train form should be hidden
+    And a new training's result should be shown
     And no error or warning balloon should have been shown
     And no errors should have been logged

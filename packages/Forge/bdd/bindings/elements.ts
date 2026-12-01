@@ -46,7 +46,35 @@ element('tags box', {selector: 'input.d4-tags-selector-input',
 element('tag chips', {selector: '.d4-tags-selector-tags-container > *',
   description: 'the chips of a Tags input, one per tag'});
 
-element('forge app', {selector: '.forge-app', description: 'the Forge view: Methods and the model catalog'});
+/* The cards of the Train view's Trained models group (`model-cards.ts`): the current training's first, then the pinned
+   ones; both kinds may show the same method, so they are told apart by their place, not by the title. */
+const CARD_PARTS = {title: '.forge-card-title', best: '.forge-card-best', settings: '.forge-card-settings-table',
+  metric: '.forge-card-metric', value: '.forge-card-value', status: '.forge-card-status', pin: '.forge-card-pin',
+  unpin: '.forge-card-unpin'};
+element('current trained model card', {selector: '.forge-card.forge-card-current', parts: CARD_PARTS,
+  description: 'the card of the training the Train view shows, first in Trained models'});
+element('pinned trained model card', {selector: '.forge-card:not(.forge-card-current)', aliases: ['pinned trained model cards'],
+  parts: CARD_PARTS, description: 'a card pinned to Trained models (its unpin icon), shown while it fits the form\'s data'});
+
+element('model catalog', {selector: '.forge-app',
+  description: 'the Models view (/models): the catalog toolbar, Applicable to and its cards, list or table'});
+
+element('catalog search', {selector: '.forge-catalog .d4-search-bar input',
+  description: 'the search box of the Models view: text over the name, target, method and task, #words over the tags'});
+
+/* The catalog's items by the model's name: a card in the cards mode (the default), a line in the list mode
+   (`gallery.ts`); the table mode is the platform grid. `d4-current` marks the current and the selected ones. */
+kind('catalog card', {
+  selector: '.forge-catalog .grok-gallery-grid > .grok-gallery-grid-item-wrapper',
+  match: ['label'],
+  labelSelector: '.grok-gallery-grid-item-title',
+  description: 'the card of a model in the Models view, by its name',
+});
+kind('catalog line', {
+  selector: '.forge-catalog .grok-gallery-grid > label.d4-link-label',
+  match: ['text'],
+  description: 'the line of a model in the list mode of the Models view, by its name',
+});
 
 /* LIB-PROMOTE: a line of the table pane Models (`table-models-panel.ts`) has the shape of the built-in Models
    pane's rows (`d4-entity-markup-row`): the run icon, the name as a link, the menu arrow of `ui.contextActions`. */

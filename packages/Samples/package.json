@@ -13,9 +13,9 @@
     "directory": "packages/Samples"
   },
   "dependencies": {
+    "@datagrok-libraries/test": "workspace:^",
     "datagrok-api": "workspace:^",
-    "rxjs": "catalog:",
-    "@datagrok-libraries/test": "workspace:^"
+    "rxjs": "catalog:"
   },
   "scripts": {
     "build": "grok build",
@@ -35,5 +35,9 @@
       "@datagrok/api-tests",
       "@datagrok/dendrogram"
     ]
-  }
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0"
+  },
+  "playwrightTests": "playwright"
 }

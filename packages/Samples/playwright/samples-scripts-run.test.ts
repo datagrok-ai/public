@@ -1,0 +1,186 @@
+/* ---
+sub_features_covered: [samples.scripts.run, scripting.r, scripting.python, scripting.julia, scripting.octave, scripting.nodejs, scripting.pyodide, scripting.javascript, scripting.grok]
+--- */
+// Runs every script the Samples package ships, the way its header describes it: a dataframe input
+// gets the script's #sample table from System:DemoFiles, a column input the first column of that
+// table its {columns: ...} filter allows (each input its own column), a column list every such
+// column, a scalar its default. INPUTS below gives what a header cannot say. A run must finish
+// without an error and fill every output. Server-side languages need their containers on the stand,
+// so a missing one fails here by name instead of on a user.
+import {test, expect, Page} from '@playwright/test';
+import {loginToDatagrok, specTestOptions} from '@datagrok-libraries/test/src/playwright/spec-login';
+
+test.use(specTestOptions);
+
+// The scripts the Samples package ships (packages/Samples/scripts), as the server names them.
+const SCRIPTS = [
+  'ACF', 'ANOVA', 'ARIMAForecasting', 'BMI', 'BSA', 'Cars', 'CellImagingSegmentation', 'ColumnStats',
+  'ColumnSummary', 'ContourPlot', 'DatawigTest', 'EXIF', 'FinancialChart', 'FittingDRC', 'FunctionInput',
+  'GlomEnvTest', 'GlomEnvTestGlobal', 'GlomEnvTestInplace', 'IIRFilter', 'ImageClassification', 'InputChoice',
+  'JSDup', 'JuliaDup', 'KNNR', 'KSTest', 'KilogramsToPounds', 'LDA', 'LMER', 'LinearRegression', 'ListPackages',
+  'MANOVA', 'MarkupButtonDemo', 'MarkupDemo', 'MissingValues', 'OctaveScript2', 'PCAR', 'PLS',
+  'PredictiveModelSVM', 'PythonDup', 'PythonLibs', 'RDup', 'RenvSpellingExample', 'ScalogramPython', 'ScalogramR',
+  'ScatterPlotJulia', 'ScatterPlotPython', 'ScatterPlotR', 'ScottishHillsContourPlot', 'ScottishHillsDemo',
+  'ScottishHillsRidgePlot', 'SentimentClassification', 'Spectrogram', 'SurfacePlot', 'TTestJulia', 'TTestPython',
+  'TTestR', 'TernaryPlot', 'TimeSeriesDecomposition', 'Ulmo', 'UserInput', 'ValidateEmail',
+];
+
+// What a header cannot say. A string value of a dataframe input is a file in System:DemoFiles, of a
+// column input the column's name; `file:` is a file in System:DemoFiles; `user:` the session's user.
+const INPUTS: {[script: string]: {[input: string]: any}} = {
+  BMI: {height: 1.8, weight: 75},
+  BSA: {height: 180, weight: 75},
+  Cars: {model: 'Mazda RX4', mpg: 21, cyl: 6, disp: 160, hp: 110, drat: 3.9, wt: 2.62, qsec: 16.46},
+  CellImagingSegmentation: {file: 'file:images/cells/cells1.jpeg'},
+  EXIF: {file: 'file:images/cats/cat1.jpg'},
+  ImageClassification: {file: 'file:images/cats/cat1.jpg'},
+  FunctionInput: {orders: 'cars.csv'},
+  JSDup: {s: 'abc'}, JuliaDup: {s: 'abc'}, PythonDup: {s: 'abc'}, RDup: {s: 'abc'},
+  ValidateEmail: {email: 'not-an-email'},
+  UserInput: {u: 'user:'},
+  KilogramsToPounds: {x: 'cell:cars.csv:price:0'},
+  ColumnSummary: {table: 'cars.csv'},
+  MarkupButtonDemo: {table: 'cars.csv'},
+  MarkupDemo: {col: 'cars.csv:price'},
+  ScatterPlotJulia: {t: 'cars.csv'}, ScatterPlotPython: {t: 'cars.csv'},
+  ScatterPlotR: {t: 'cars.csv', xColumnName: 'horsepower', yColumnName: 'price', colorColumnName: 'city.mpg'},
+  KNNR: {columns: ['AGE', 'HEIGHT', 'WEIGHT']},
+  LDA: {predict: 'quality', features: ['alcohol', 'pH', 'density']},
+  LMER: {predict: 'quality', random: 'type', features: ['alcohol', 'pH']},
+  PLS: {predict: 'price', features: ['horsepower', 'city.mpg', 'eng.size']},
+  PCAR: {columns: ['wheel.base', 'length', 'width', 'height']},
+  PredictiveModelSVM: {datasetPredict: 'demog.csv', dataset: 'demog.csv', predict: 'CONTROL', columns: ['AGE', 'HEIGHT', 'WEIGHT']},
+  ScalogramPython: {signal: 'EcgWaveform'}, ScalogramR: {signal: 'EcgWaveform'}, Spectrogram: {signal: 'EcgWaveform'},
+  IIRFilter: {signal: 'EcgWaveform'},
+  ACF: {columns: ['Open', 'Close']},
+  ContourPlot: {columns: ['V1', 'V2', 'V3']},
+};
+
+// A markup panel's output reaches the panel, not the call.
+const NO_OUTPUT_VALUE = ['UserInput'];
+
+// These build a conda environment on their first run on a stand, which takes minutes.
+const BUILDS_ENVIRONMENT = ['DatawigTest', 'GlomEnvTest', 'GlomEnvTestGlobal', 'GlomEnvTestInplace', 'Ulmo'];
+
+type Outcome = {error?: string, bound?: {[k: string]: string}, outputs?: {[k: string]: string}, ms?: number};
+
+async function runScript(page: Page, name: string, given: {[k: string]: any}): Promise<Outcome> {
+  return page.evaluate(async ({name, given}) => {
+    const grok = (window as any).grok;
+      const found = (await grok.dapi.scripts.list({pageSize: 2000}))
+      .filter((s: any) => s.nqName === `Samples:${name}`);
+    if (found.length !== 1)
+      return {error: `expected one script Samples:${name} on the server, found ${found.length}`};
+    const script = await grok.dapi.scripts.find(found[0].id);
+    const tables: {[file: string]: any} = {};
+    const table = async (file: string) => tables[file] ??= await grok.dapi.files.readCsv(`System:DemoFiles/${file}`);
+    const fits = (col: any, filter: string | undefined) => {
+      const t = col.type;
+      switch ((filter ?? '').toLowerCase()) {
+      case 'numerical': return ['int', 'double', 'bigint', 'qnum'].includes(t);
+      case 'categorical': return t === 'string' || t === 'bool';
+      case 'datetime': return t === 'datetime';
+      case 'text': return t === 'string';
+      default: return true;
+      }
+    };
+    const call = script.prepare();
+    const used = new Set<string>();
+    let df: any = null;
+    const bound: {[k: string]: string} = {};
+    try {
+      for (const p of script.inputs) {
+        const v = given[p.name];
+        const filter = p.options?.columns;
+        if (p.propertyType === 'dataframe') {
+          df = await table(v ?? script.sample);
+          call.inputs[p.name] = df;
+          bound[p.name] = `${v ?? script.sample} (${df.rowCount} rows)`;
+        }
+        else if (p.propertyType === 'column') {
+          const [file, colName] = typeof v === 'string' && v.includes(':') ? v.split(':') : [null, v];
+          const source = file ? await table(file) : df;
+          const col = colName ? source.col(colName) : source.columns.toList().find((c: any) => fits(c, filter) && !used.has(c.name));
+          if (!col)
+            throw new Error(`no column for ${p.name} (${filter ?? 'any'}): ${source.columns.names().join(', ')}`);
+          used.add(col.name);
+          call.inputs[p.name] = col;
+          bound[p.name] = col.name;
+        }
+        else if (p.propertyType === 'column_list') {
+          const cols = (v ?? df.columns.toList().filter((c: any) => fits(c, filter)).map((c: any) => c.name).slice(0, 4))
+            .map((n: string) => df.col(n));
+          if (cols.length === 0 || cols.some((c: any) => !c))
+            throw new Error(`no columns for ${p.name}: ${df.columns.names().join(', ')}`);
+          call.inputs[p.name] = cols;
+          bound[p.name] = cols.map((c: any) => c.name).join(',');
+        }
+        else if (typeof v === 'string' && v.startsWith('file:')) {
+          const path = v.slice(5);
+          const dir = path.slice(0, path.lastIndexOf('/'));
+          const file = (await grok.dapi.files.list(`System:DemoFiles/${dir}`)).find((f: any) => f.fileName === path.slice(dir.length + 1));
+          if (!file)
+            throw new Error(`no file System:DemoFiles/${path}`);
+          call.inputs[p.name] = file;
+          bound[p.name] = path;
+        }
+        else if (v === 'user:') {
+          call.inputs[p.name] = grok.shell.user;
+          bound[p.name] = grok.shell.user.login;
+        }
+        else if (typeof v === 'string' && v.startsWith('cell:')) {
+          const [, file, colName, row] = v.split(':');
+          call.inputs[p.name] = (await table(file)).cell(Number(row), colName);
+          bound[p.name] = v;
+        }
+        else if (v !== undefined) {
+          call.inputs[p.name] = v;
+          bound[p.name] = String(v);
+        }
+        else if (p.defaultValue != null || p.options?.default != null) {
+          const value = p.defaultValue ?? JSON.parse(p.options.default);
+          call.inputs[p.name] = value;
+          bound[p.name] = String(value);
+        }
+      }
+    }
+    catch (e: any) {
+      return {error: `binding: ${e?.message ?? e}`, bound};
+    }
+    const t0 = Date.now();
+    try {
+      await call.call();
+    }
+    catch (e: any) {
+      return {error: String(e?.message ?? e).slice(0, 1500), bound, ms: Date.now() - t0};
+    }
+    const outputs: {[k: string]: string} = {};
+    for (const p of script.outputs) {
+      const v = call.outputs[p.name];
+      outputs[p.name] = v == null || v === '' ? 'EMPTY' :
+        v.rowCount !== undefined ? `${v.rowCount} rows` : typeof v === 'object' ? 'object' : String(v).slice(0, 40);
+    }
+    return {bound, outputs, ms: Date.now() - t0};
+  }, {name, given});
+}
+
+test('Samples / Scripts: the server holds exactly the sample scripts this spec runs', async ({page}) => {
+  await loginToDatagrok(page);
+  const names: string[] = await page.evaluate(async () =>
+    (await (window as any).grok.dapi.scripts.list({pageSize: 2000}))
+      .filter((s: any) => (s.nqName ?? '').startsWith('Samples:')).map((s: any) => s.name).sort());
+  expect(names, 'a new or removed sample script needs a line in SCRIPTS').toEqual([...SCRIPTS].sort());
+});
+
+for (const name of SCRIPTS) {
+  test(`Samples / Scripts: ${name} runs and fills every output`, async ({page}) => {
+    // A cold R, Python or Julia container takes minutes to answer its first call.
+    test.setTimeout(BUILDS_ENVIRONMENT.includes(name) ? 900_000 : 420_000);
+    await loginToDatagrok(page);
+    const outcome = await runScript(page, name, INPUTS[name] ?? {});
+    console.log(`${name}: ${JSON.stringify(outcome)}`);
+    expect(outcome.error, `${name} with ${JSON.stringify(outcome.bound)}`).toBeUndefined();
+    const empty = NO_OUTPUT_VALUE.includes(name) ? [] : Object.entries(outcome.outputs!).filter(([, v]) => v === 'EMPTY' || v === '0 rows').map(([k]) => k);
+    expect(empty, `${name}: outputs left empty`).toEqual([]);
+  });
+}
