@@ -257,7 +257,9 @@ M  END
 
   test('rgroups.cancel.recovery', async () => {
     const svc = await chemCommonRdKit.getRdKitService();
-    await svc.restartWorker(0); // kill + reload worker 0 — what a cancel does
+    // kill + reload RDKit worker 0 — what a cancel does in RDKit mode (in Crux mode the decomposition below runs on a
+    // Crux worker, not on it)
+    await svc.restartWorker(0);
     const res = await rGroupsMinilib(sampleTable.col('smiles')!, 'c1ccccc1', false, 0, rGroupOpts);
     expect(res.rGroups.length > 0, true, 'R-Group works after its worker is restarted');
   }, {timeout: 60000});

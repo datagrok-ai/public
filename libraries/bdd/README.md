@@ -539,7 +539,7 @@ a toolbar shows as a `tool <name>` area, by Crux's name for it (`tool ring.benze
 gestures settle on its `isRenderPending` and `onRendered`), Crux's controls by their test ids (`crux canvas`, `crux single bond tool`, `crux benzene tool`,
 `crux nitrogen tool`, `crux R-group tool`, `crux R1 button`, `crux clear button`, …), `the "<reading>" reading of
 <widget> should be the molecule "<SMILES>"` and `… the molecule in row N of "<column>" column`, `the molecule in row N
-of "<column>" column should be "<SMILES>"` (each read by RDKit, any notation), and `the semantic types of the current
+of "<column>" column should be "<SMILES>"` (each read by Chem's engine in effect, `Chem:getChemModule`; any notation), and `the semantic types of the current
 table are detected`. It needs Chem on the stand, so a package other than Chem gates on it (`Given the "Chem" package
 is installed`); a feature that draws on Crux pins it (`the molecule sketcher is "Crux"`) and is `@sketcher-controls`.
 

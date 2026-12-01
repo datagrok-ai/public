@@ -3,7 +3,6 @@ import * as DG from 'datagrok-api/dg';
 import * as OCL from 'openchemlib/full';
 import {oclMol, renderDescription} from '../utils/chem-common-ocl';
 import {_convertMolNotation} from '../utils/convert-notation-utils';
-import {PackageFunctions} from '../package';
 import {OCLService} from '../open-chem/ocl-service';
 import {ChemicalEngine, byEngineAsync, engineInEffect} from '../engine/chem-engine';
 import {ChemWasm, cruxModuleSync} from '../engine/crux-module';
@@ -103,11 +102,10 @@ export function assessDruglikeness(molString: string): [number, OCL.IParameteriz
 }
 
 export function drugLikenessWidget(molString: DG.SemanticValue): DG.Widget {
-  const rdKitModule = PackageFunctions.getRdKitModule();
   let convertedMolstring: string = '';
   try {
     convertedMolstring = _convertMolNotation(molString.value,
-      DG.chem.Notation.Unknown, DG.chem.Notation.Smiles, rdKitModule);
+      DG.chem.Notation.Unknown, DG.chem.Notation.Smiles);
   } catch (e) {
     return new DG.Widget(ui.divText('Molecule is possibly malformed'));
   }

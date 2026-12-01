@@ -11,6 +11,7 @@ import './tests/pmpo-tests';
 import './tests/pareto-tests';
 import './tests/model-serialization-tests';
 import './tests/mva-project-tests';
+import './tests/mva-predict-tests';
 import './tests/legacy-models-tests';
 import './tests/crux-bridge-tests';
 import './tests/crux-pool-tests';

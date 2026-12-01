@@ -1,5 +1,10 @@
 # Sequence Translator changelog
 
+## 1.12.1 (2026-12-01)
+
+* PolyTool: Convert with reaction rules (the monomers made from the rules) runs on Chem's engine in effect (`Chem:getChemModule`: Crux, or RDKit in RDKit mode) instead of RDKit.js in both modes. Tests: the PolyTool: Convert and toAtomicLevel tests read molecules by the engine in effect, and take InChIKeys from Chem's `InChI Keys` (`Chem:getInchiKeys`; Crux's module has no InChI of its own)
+* Markush Enumerator (Enumerate Chem): Runs on Crux in both of Chem's chemical engines (`Chem:getCruxModule`, `Chem:convertNotationByCrux`, which Chem has from 2.1.0; with an older Chem it does not open): the core read from a cell or a sketcher, the module that reads, checks and joins the molecules (cores and R-groups, single-atom R-groups; the dialog, the app, the defaults editor in the package settings, the Markush AI tools), the canonical SMILES of the results. In RDKit mode Chem's RDKit.js dropped the E/Z of a double bond whose neighbours are all R-labels, so a core such as `[*:1]/C([*:2])=C(\[*:3])[*:4]` opened from a cell gave every product without its geometry (1,035 molecules where there are 1,701). Tests: `PolyTool: ChemEnum: engine`; `Chem calls before Crux loads` (the module waits for Crux)
+
 ## 1.12.0 (2026-11-27)
 
 * Oligo Translator: Each Translator keeps its own bulk choices (table, sequence column, Input format, Output format): they lived in one EventBus for the whole page, so a Translator showing Nucleotides converted to the format, or from the table, another Translator had picked; a closed Translator, alone or in the Oligo Toolkit, no longer follows the tables opened after it (its subscriptions ended with neither view)

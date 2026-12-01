@@ -3,9 +3,9 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 
 import {before, category, expect, expectArray, test} from '@datagrok-libraries/test/src/test';
-import {getRdKitModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
 import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 
+import {canonicalSmiles, cellSmiles, enumeratorModule} from '../polytool/pt-chem-enum-engine';
 import {
   addRGroupsFromSmiles,
   assembleMolecule,
@@ -15,6 +15,7 @@ import {
   copyRGroupList,
   countForCore,
   enumerate,
+  enumerateRaw,
   extractRNumbers,
   invalidTemplateSmiles,
   makeCore,
@@ -34,7 +35,8 @@ import {parseChemEnumDefaults, serializeChemEnumState} from '../polytool/pt-chem
 
 import {_package} from '../package-test';
 
-/** Parses canonical SMILES via RDKit so two syntactically different SMILES can be compared structurally. */
+/** Canonical SMILES by `rdkit`, the enumerator's module (Crux's), so two syntactically different SMILES can be compared
+ * structurally. */
 function canon(smi: string, rdkit: RDModule): string {
   const mol = rdkit.get_mol(smi);
   try {
@@ -284,7 +286,7 @@ function enumeratedVsUnique(
 category('PolyTool: ChemEnum: dedup reduces count', () => {
   let rdkit: RDModule;
 
-  before(async () => { rdkit = await getRdKitModule(); });
+  before(async () => {rdkit = await enumeratorModule();});
 
   test('duplicate cores: 6 enumerated collapse to 3 unique', async () => {
     // Two byte-identical cores mean every product is generated twice over.
@@ -310,12 +312,12 @@ category('PolyTool: ChemEnum: dedup reduces count', () => {
   });
 });
 
-// ─── Assembly + full enumeration — needs RDKit ──────────────────────────────
+// ─── Assembly + full enumeration — needs the enumerator's module (Crux's) ───
 
 category('PolyTool: ChemEnum: assembly', () => {
   let rdkit: RDModule;
 
-  before(async () => { rdkit = await getRdKitModule(); });
+  before(async () => {rdkit = await enumeratorModule();});
 
   test('single R-group: joins correctly', async () => {
     const res = assembleMolecule('C[*:1]', new Map([[1, 'O[*:1]']]), rdkit);
@@ -394,7 +396,7 @@ category('PolyTool: ChemEnum: assembly', () => {
 category('PolyTool: ChemEnum: enumerate', () => {
   let rdkit: RDModule;
 
-  before(async () => { rdkit = await getRdKitModule(); });
+  before(async () => {rdkit = await enumeratorModule();});
 
   test('cartesian across two cores with different R-sets', async () => {
     const cA = makeCore('C[*:1]', 'A');
@@ -447,7 +449,7 @@ category('PolyTool: ChemEnum: enumerate', () => {
 category('PolyTool: ChemEnum: CSV fixtures', () => {
   let rdkit: RDModule;
 
-  before(async () => { rdkit = await getRdKitModule(); });
+  before(async () => {rdkit = await enumeratorModule();});
 
   async function loadCsv(relPath: string): Promise<DG.DataFrame> {
     const txt = await _package.files.readAsText(relPath);
@@ -522,11 +524,62 @@ category('PolyTool: ChemEnum: CSV fixtures', () => {
   });
 });
 
+// ─── The enumerator's engine: a stereo core from a cell, in both of Chem's engine modes ──────────────────────────────
+
+/** The core a molecule cell preloads (the dialog opened from the cell's context menu), read as the dialog reads it. */
+async function coreFromCell(smiles: string, rdkit: RDModule): Promise<ReturnType<typeof makeCore>> {
+  const df = DG.DataFrame.fromColumns([DG.Column.fromStrings('Core', [smiles])]);
+  await grok.data.detectSemanticTypes(df);
+  expect(df.col('Core')!.semType, DG.SEMTYPE.MOLECULE, 'the Core column is a molecule column');
+  const smi = await cellSmiles(df.cell(0, 'Core'), rdkit);
+  expect(smi != null, true, `no SMILES from the cell ${smiles}`);
+  const core = makeCore(smi!, 'cell', rdkit);
+  expect(core.error ?? null, null, `the core ${smi} read from the cell`);
+  return core;
+}
+
+// The enumerator's chemistry (pt-chem-enum-engine.ts) runs on Crux in both of Chem's engine modes (2026-12-01): Chem's
+// RDKit.js (2024.09) wrote this core, read from a cell, as C(=C([*:3])[*:4])([*:1])[*:2], the E/Z of a double bond whose
+// neighbours are all R-labels dropped, so in RDKit mode every product lost its geometry (UsageAnalysis'
+// markush-enumerator-templates: 1,035 rows for 1,701). Run it in both modes (Chem/misc/crux/engine-setting.sh).
+category('PolyTool: ChemEnum: engine', () => {
+  let rdkit: RDModule;
+
+  before(async () => {rdkit = await enumeratorModule();});
+
+  test('a stereo alkene core preloaded from a cell keeps its E/Z', async () => {
+    const core = await coreFromCell(STEREO_ALKENE, rdkit);
+    const res = assembleMolecule(core.smiles,
+      new Map([[1, 'C[*:1]'], [2, 'CC[*:2]'], [3, 'CCC[*:3]'], [4, 'CCCC[*:4]']]), rdkit);
+    expect(res, canon('C/C(CC)=C(\\CCC)CCCC', rdkit), `the core from the cell: ${core.smiles}`);
+  });
+
+  test('its four R-groups from the first template: 6,561 molecules, 1,701 unique, each geometry kept', async () => {
+    const core = await coreFromCell(STEREO_ALKENE, rdkit);
+    const templates = parseRGroupTemplates(
+      await _package.files.readAsText('enumeration/r-group-templates/r-group-templates.json'));
+    const template = templates.find((t) => t.name === 'Hydrogen and Alkyl (C1-C8)');
+    expect(template?.items.length, 9, 'the template\'s substituents');
+    const rGroups = new Map<number, ReturnType<typeof makeRGroup>[]>();
+    for (const n of [1, 2, 3, 4]) // Employ templates on R1 to R4, as the dialog adds them
+      addRGroupsFromSmiles(rGroups, template!.items.map((it) => it.smiles), n, 'append', rdkit);
+    const results = enumerateRaw({cores: [core], rGroups, mode: ChemEnumModes.Cartesian})!;
+    expect(results.length, 6561, 'enumerated');
+    const molecules = DG.Column.fromStrings('Enumerated', results.map((r) => r.smiles));
+    molecules.semType = DG.SEMTYPE.MOLECULE;
+    const canonical = await canonicalSmiles(DG.DataFrame.fromColumns([molecules]), molecules);
+    expect(canonical.filter((s) => !s || s === 'MALFORMED_INPUT_VALUE').length, 0, 'every molecule canonicalized');
+    expect(uniqueKeepMask(canonical).trueCount, 1701, `unique, from the core ${core.smiles}`);
+    for (const pentene of ['C/C=C/CC', 'C/C=C\\CC']) // (E)- and (Z)-pent-2-ene: the BDD's rows 63 and 47
+      expect(canonical.includes(canon(pentene, rdkit)), true, `${pentene} among the molecules`);
+  });
+});
+
 // ─── Copy R-group list to another slot ──────────────────────────────────────
 
 category('PolyTool: ChemEnum: copy R-group list', () => {
   let rdkit: RDModule;
-  before(async () => { rdkit = await getRdKitModule(); });
+  before(async () => {rdkit = await enumeratorModule();});
 
   const rg = (smi: string, n: number) => makeRGroup(smi, n, '', rdkit);
 

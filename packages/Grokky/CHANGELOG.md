@@ -1,5 +1,9 @@
 # Grokky changelog
 
+## 1.1.1 (WIP)
+
+* Chem toolkit skill: Lists `getChemModule()`, the module of Chem's engine in effect (Crux, or RDKit in RDKit mode), instead of the RDKit-only module getter; names the chemical engine in effect where it said RDKit (the validators, cLogP, descriptors, the substructure search and filter, the chemical properties)
+
 ## 1.1.0 (2026-11-27)
 
 * [public#4667](https://github.com/datagrok-ai/public/issues/4667): A wand suggestion opens in its own tab (Help, Execute or Query) without asking the model which one fits

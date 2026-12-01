@@ -3,8 +3,6 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
-import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
-import {getRdKitModule} from '../chem-common-rdkit';
 import {drawReactionPreview} from './reaction-drawing';
 import {resolveReactionVariables, runTransformationReaction, runTwoComponentReaction} from './reactions';
 import {footerSlot} from '../footguns/footer-slot';
@@ -165,7 +163,7 @@ function twoComponentProductsTable(reactionName: string, result: TwoComponentRea
 // ==========================================
 
 function buildTransformationComponents(
-  rdkit: RDModule, table?: DG.DataFrame | null, column?: DG.Column | null,
+  table?: DG.DataFrame | null, column?: DG.Column | null,
 ): TransformationComponents {
   table = table ?? grok.shell.t ?? null;
   column = column ?? table?.columns?.bySemType(DG.SEMTYPE.MOLECULE) ?? null;
@@ -195,7 +193,7 @@ function buildTransformationComponents(
     (input) => columnInput = input);
 
   // ---- Browser ----
-  const browser = new ReactionBrowser(rdkit, {
+  const browser = new ReactionBrowser({
     modeFilter: 'transformation',
     showDetails: true,
     allowAdd: true,
@@ -229,7 +227,7 @@ function buildTransformationComponents(
     if (col) {
       const examples = col.categories.slice(0, 10).filter((s: string) => !!s);
       if (examples.length > 0) {
-        runTransformationReaction(rdkit, smarts, examples, {removeSaltsAndWater: saltsInput.value}).then((result) => {
+        runTransformationReaction(smarts, examples, {removeSaltsAndWater: saltsInput.value}).then((result) => {
           updateExampleGrid(exampleGrid, [['Input', examples], ['Product', result.products]], 230);
         }).catch(() => {/* silently fail preview */});
       }
@@ -244,7 +242,7 @@ function buildTransformationComponents(
   });
 
   const newReactionButton = ui.button('+ New Reaction', () => {
-    openReactionEditor(rdkit, {
+    openReactionEditor({
       onSave: async () => {await browser.reload();},
     });
   }, 'Create a new custom reaction');
@@ -260,7 +258,7 @@ function buildTransformationComponents(
     const smarts = getResolvedSmarts()!;
     const pg = DG.TaskBarProgressIndicator.create('Running reaction...');
     try {
-      const result = await runTransformationReaction(rdkit, smarts, col.toList(), {
+      const result = await runTransformationReaction(smarts, col.toList(), {
         removeSaltsAndWater: saltsInput.value,
         showInfo: true,
       });
@@ -284,7 +282,7 @@ function buildTransformationComponents(
     const pg = DG.TaskBarProgressIndicator.create('Running reaction...');
     try {
       const inputs = col.toList();
-      const result = await runTransformationReaction(rdkit, smarts, inputs, {
+      const result = await runTransformationReaction(smarts, inputs, {
         removeSaltsAndWater: saltsInput.value,
         showInfo: true,
       });
@@ -316,7 +314,7 @@ function buildTransformationComponents(
 // ==========================================
 
 function buildTwoComponentComponents(
-  rdkit: RDModule, table?: DG.DataFrame | null,
+  table?: DG.DataFrame | null,
 ): TwoComponentComponents {
   table = table ?? grok.shell.t ?? null;
   const molColumns = table?.columns?.toList().filter((c: DG.Column) => c.semType === DG.SEMTYPE.MOLECULE) ?? [];
@@ -353,7 +351,7 @@ function buildTwoComponentComponents(
   ui.tooltip.bind(saltsInput.input, 'Remove common salts and water before reacting');
 
   // ---- Browser ----
-  const browser = new ReactionBrowser(rdkit, {
+  const browser = new ReactionBrowser({
     modeFilter: 'two-component',
     showDetails: true,
     allowAdd: true,
@@ -389,7 +387,7 @@ function buildTwoComponentComponents(
       const examples2 = col2.categories.slice(0, 10).filter((s: string) => !!s);
       const len = Math.min(examples1.length, examples2.length);
       if (len > 0) {
-        runTwoComponentReaction(rdkit, smarts, examples1.slice(0, len), examples2.slice(0, len), {
+        runTwoComponentReaction(smarts, examples1.slice(0, len), examples2.slice(0, len), {
           mode: 'pairwise',
           removeSaltsAndWater: saltsInput.value,
         }).then((result) => {
@@ -407,7 +405,7 @@ function buildTwoComponentComponents(
   });
 
   const newReactionButton = ui.button('+ New Reaction', () => {
-    openReactionEditor(rdkit, {
+    openReactionEditor({
       defaultMode: 'two-component',
       onSave: async () => {await browser.reload();},
     });
@@ -424,7 +422,7 @@ function buildTwoComponentComponents(
 
     const pg = DG.TaskBarProgressIndicator.create('Running two-component reaction...');
     try {
-      const result = await runTwoComponentReaction(rdkit, reaction.reactionSmarts, col1.toList(), col2.toList(), {
+      const result = await runTwoComponentReaction(reaction.reactionSmarts, col1.toList(), col2.toList(), {
         mode: modeInput.value as 'pairwise' | 'matrix',
         removeSaltsAndWater: saltsInput.value,
         showInfo: true,
@@ -452,7 +450,7 @@ function buildTwoComponentComponents(
 
     const pg = DG.TaskBarProgressIndicator.create('Running two-component reaction...');
     try {
-      const result = await runTwoComponentReaction(rdkit, reaction.reactionSmarts, col1.toList(), col2.toList(), {
+      const result = await runTwoComponentReaction(reaction.reactionSmarts, col1.toList(), col2.toList(), {
         mode: modeInput.value as 'pairwise' | 'matrix',
         removeSaltsAndWater: saltsInput.value,
         showInfo: true,
@@ -485,7 +483,6 @@ function buildTwoComponentComponents(
 
 /** Main entry point for the single-column transformation reaction dialog. */
 export async function transformationReactionsUI(table?: DG.DataFrame, column?: DG.Column | null): Promise<void> {
-  const rdkit = getRdKitModule();
   table ??= grok.shell.t;
   column ??= table?.columns?.bySemType(DG.SEMTYPE.MOLECULE);
 
@@ -494,7 +491,7 @@ export async function transformationReactionsUI(table?: DG.DataFrame, column?: D
     return;
   }
 
-  const c = buildTransformationComponents(rdkit, table, column);
+  const c = buildTransformationComponents(table, column);
   showReactionDialog('Run Reaction', c, 1, [
     ui.divH([c.tableInput.root, c.columnContainer], {style: {gap: '8px'}}),
     ui.divH([c.outputNameInput.root, c.saltsInput.root], {style: {gap: '8px'}}),
@@ -507,7 +504,6 @@ export async function transformationReactionsUI(table?: DG.DataFrame, column?: D
 
 /** Main entry point for the two-component reaction dialog. */
 export async function twoComponentReactionUI(table?: DG.DataFrame): Promise<void> {
-  const rdkit = getRdKitModule();
   table ??= grok.shell.t;
 
   if (!table) {
@@ -515,7 +511,7 @@ export async function twoComponentReactionUI(table?: DG.DataFrame): Promise<void
     return;
   }
 
-  const c = buildTwoComponentComponents(rdkit, table);
+  const c = buildTwoComponentComponents(table);
   showReactionDialog('Two-Component Reaction', c, 2, [
     ui.divH([c.table1Input.root, c.col1Container], {style: {gap: '8px'}}),
     ui.divH([c.table2Input.root, c.col2Container], {style: {gap: '8px'}}),
@@ -576,11 +572,10 @@ inputRows: HTMLElement[]): void {
 export async function transformationReactionsView(
   table?: DG.DataFrame, column?: DG.Column | null,
 ): Promise<DG.ViewBase> {
-  const rdkit = getRdKitModule();
   table ??= grok.shell.t;
   column ??= table?.columns?.bySemType(DG.SEMTYPE.MOLECULE);
 
-  const c = buildTransformationComponents(rdkit, table, column);
+  const c = buildTransformationComponents(table, column);
   c.outputNameInput.input.style.width = '60%';
   return reactionsView('Transformation Reactions', c, [
     ui.divH([c.tableInput.root, c.columnContainer], {style: {gap: '8px', flexWrap: 'wrap'}}),
@@ -595,10 +590,9 @@ export async function transformationReactionsView(
 /** Returns a DG.ViewBase with splitH layout for two-component reactions.
  *  Left: reaction browser with filters. Right: inputs, preview, example grid, run button. */
 export async function twoComponentReactionsView(table?: DG.DataFrame): Promise<DG.ViewBase> {
-  const rdkit = getRdKitModule();
   table ??= grok.shell.t;
 
-  const c = buildTwoComponentComponents(rdkit, table);
+  const c = buildTwoComponentComponents(table);
   return reactionsView('Two-Component Reactions', c, [
     ui.divH([c.table1Input.root, c.col1Container], {style: {gap: '8px', flexWrap: 'wrap'}}),
     ui.divH([c.table2Input.root, c.col2Container], {style: {gap: '8px', flexWrap: 'wrap'}}),

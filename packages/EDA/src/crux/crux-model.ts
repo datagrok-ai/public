@@ -105,8 +105,11 @@ function hasProbabilities(manifest: CruxManifest): boolean {
     new Set(classes.map((c) => c.toLowerCase())).size === classes.length;
 }
 
-/** Applies a crux-model-v1 blob or a pre-Crux EDA model; features are matched by the names saved at training */
-export async function cruxPredict(df: DG.DataFrame, bytes: Uint8Array): Promise<DG.DataFrame> {
+/** Applies a crux-model-v1 blob or a pre-Crux EDA model; features are matched by the names saved at training.
+ * Without [probabilities], a classifier returns the prediction column alone (the platform's built-in Predictive model
+ * tool takes the last column of the result as the prediction). */
+export async function cruxPredict(df: DG.DataFrame, bytes: Uint8Array,
+  probabilities: boolean = true): Promise<DG.DataFrame> {
   if (!isCruxModel(bytes))
     return legacyPredict(df, bytes);
   const manifest = readCruxManifest(bytes);
@@ -118,12 +121,12 @@ export async function cruxPredict(df: DG.DataFrame, bytes: Uint8Array): Promise<
     return DG.DataFrame.fromColumns([floatColumn(out, 'value', PREDICTION)]);
 
   const classes = manifest.classes ?? [];
-  const probabilities = hasProbabilities(manifest) ?
+  const probaColumns = probabilities && hasProbabilities(manifest) ?
     listColumns(out, 'probas', classes.map((c) => `${PROBA_PREFIX}${c}`)) : [];
   const labels = stringValues(out, 'class');
   const all = (type: string) => classes.length > 0 && classes.every((c) => typeof c === type);
   const result = (type: DG.ColumnType, values: any[]) =>
-    DG.DataFrame.fromColumns([DG.Column.fromList(type, PREDICTION, values), ...probabilities]);
+    DG.DataFrame.fromColumns([DG.Column.fromList(type, PREDICTION, values), ...probaColumns]);
   if (all('boolean'))
     return result(DG.COLUMN_TYPE.BOOL, labels.map((v) => v === 'true'));
   if (all('number')) {

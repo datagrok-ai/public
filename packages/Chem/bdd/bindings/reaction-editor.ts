@@ -12,8 +12,8 @@ declare const grok: any;
 declare const DG: any;
 
 element('reaction editor dialog', {selector: '.d4-dialog:has(.chem-reaction-cell-editor)',
-  description: 'the reaction cell editor: the dialog a double-click on a reaction cell opens (Crux mode: Crux\'s sketcher on ' +
-    'the cell\'s reaction; RDKit mode: its text)'});
+  description: 'the reaction cell editor: the dialog a double-click on a reaction cell opens (Crux\'s sketcher on ' +
+    'the cell\'s reaction, in both modes)'});
 
 export const editorArrows = Then('the reaction editor should draw {int} reaction arrow(s)', async (page: Page, n: number) => {
   await expect.poll(() => page.evaluate(() => {

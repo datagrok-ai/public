@@ -4,8 +4,8 @@
  * - Cell value is HELM (under the hood). The renderer parses once per
  *   distinct value (cached by reference) and draws a duplex view.
  * - No image cache: drawing is cheap; reparses only when the value changes.
- * - Tooltip on hover shows monomer details + an async-loaded RDKit
- *   structure for the hovered monomer.
+ * - Tooltip on hover shows monomer details + an async-loaded structure
+ *   (Chem's drawMolecule) for the hovered monomer.
  *
  * Self-contained: does not require `_package.initLibData()` to draw.
  * The library is consulted lazily inside the tooltip for structure rendering.

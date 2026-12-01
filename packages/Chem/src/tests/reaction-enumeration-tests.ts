@@ -18,7 +18,7 @@ import * as chemCommonRdKit from '../utils/chem-common-rdkit';
 import {getRdKitModule} from '../utils/chem-common-rdkit';
 import {parseMultiStepReaction} from '../rendering/rdkit-reaction-renderer';
 import {ChemicalEngine} from '../engine/chem-engine';
-import {expectFallback, expectNoFallback, inBothEngines, inEngine} from './engine-utils';
+import {expectNoFallback, inBothEngines, inEngine} from './engine-utils';
 import {lastReactionEngine, setCruxUnreadableReactantsForTests} from '../utils/reactions/reaction-engine';
 import {loadCrux} from '../engine/crux-module';
 
@@ -91,7 +91,6 @@ async function runFullSetup(opts?: {
   maxComponents?: number; maxCombos?: number;
   useExclusion?: boolean; firstNTemplates?: number;
 }) {
-  const rdkit = getRdKitModule();
   const templatesDf = await loadCsv('enumerations/reactions.csv');
   const bbsDf = await loadCsv('enumerations/bb.csv');
   const exclusionDf = await loadCsv('enumerations/ex_smarts.csv');
@@ -117,7 +116,7 @@ async function runFullSetup(opts?: {
   const config = cloneConfig(DEFAULT_CONFIG);
   config.max_num_components = opts?.maxComponents ?? 4;
   config.max_num_combinations_per_template = opts?.maxCombos ?? 50;
-  return {rdkit, templates, buildingBlocks, exclusionSmarts, config};
+  return {templates, buildingBlocks, exclusionSmarts, config};
 }
 
 function probeRdkit(rdkit: any, label: string): void {
@@ -281,9 +280,8 @@ category('Reaction Enumeration', () => {
   };
 
   test('result filters: one histogram per step, over columns hidden in the grid', async () => {
-    const rdkit = getRdKitModule();
     // Butane-1,2,3-triol: three OH sites, so the branch count falls 3 -> 2 -> 1 along the route.
-    const {rows} = await enumerate({rdkit, config: polyolConfig(3), templates: [O_METHYLATION],
+    const {rows} = await enumerate({config: polyolConfig(3), templates: [O_METHYLATION],
       buildingBlocks: ['CC(O)C(O)CO'], exclusionSmarts: []});
     const df = buildResultDataFrame(rows);
 
@@ -342,7 +340,7 @@ category('Reaction Enumeration', () => {
   const runPropagated = async (config: EnumeratorConfig, tDf: DG.DataFrame, bDf: DG.DataFrame,
     rDf: DG.DataFrame | null = null) => {
     const snapshot = snapshotPropagation(config, tDf, bDf, rDf);
-    const {rows} = await enumerate({rdkit: getRdKitModule(), config, ...buildInputs(config, tDf, bDf, null, rDf)});
+    const {rows} = await enumerate({config, ...buildInputs(config, tDf, bDf, null, rDf)});
     return {rows, snapshot, df: buildResultDataFrame(rows, propagatedColumns(rows, snapshot))};
   };
 
@@ -431,12 +429,11 @@ category('Reaction Enumeration', () => {
   });
 
   test('per-step limit: a step over the cap is dropped whole, not trimmed to the cap', async () => {
-    const rdkit = getRdKitModule();
     const bb = ['CC(O)C(O)CO'];
     const run = async (cap?: number) => {
       const cfg = polyolConfig(1);
       if (cap !== undefined) cfg.max_num_products_per_step = cap;
-      return enumerate({rdkit, config: cfg, templates: [O_METHYLATION],
+      return enumerate({config: cfg, templates: [O_METHYLATION],
         buildingBlocks: bb, exclusionSmarts: []});
     };
 
@@ -450,11 +447,10 @@ category('Reaction Enumeration', () => {
   });
 
   test('per-step limit: the cap counts every product formed, including ones the filters reject', async () => {
-    const rdkit = getRdKitModule();
     const run = async (cap: number, exclusionSmarts: string[]) => {
       const cfg = polyolConfig(1);
       cfg.max_num_products_per_step = cap;
-      return enumerate({rdkit, config: cfg, templates: [O_METHYLATION],
+      return enumerate({config: cfg, templates: [O_METHYLATION],
         buildingBlocks: ['CC(O)C(O)CO'], exclusionSmarts});
     };
     // Rejects the triol's two secondary ethers: the flask still makes all three.
@@ -530,8 +526,7 @@ category('Reaction Enumeration', () => {
   };
 
   test('repeat: Max cycles is how many times the template runs, and the step ends on the end product', async () => {
-    const rdkit = getRdKitModule();
-    const run = async (cycles?: number) => enumerate({rdkit, config: cyclesConfig(1, cycles),
+    const run = async (cycles?: number) => enumerate({config: cyclesConfig(1, cycles),
       templates: [ALKENE_REDUCTION], buildingBlocks: [TRIENE], exclusionSmarts: []});
     const off = await run();
 
@@ -560,8 +555,7 @@ category('Reaction Enumeration', () => {
   const DIENE = 'C=CCC=CC';
 
   test('repeat: a template that undoes itself gives the same row whatever the cycles', async () => {
-    const rdkit = getRdKitModule();
-    const run = async (cycles?: number) => enumerate({rdkit, config: cyclesConfig(1, cycles),
+    const run = async (cycles?: number) => enumerate({config: cyclesConfig(1, cycles),
       templates: [ALKENE_SHIFT], buildingBlocks: ['C=CCCCC'], exclusionSmarts: []});
     const off = await run();
 
@@ -576,13 +570,12 @@ category('Reaction Enumeration', () => {
   });
 
   test('repeat: one cycle keeps every product, and warns that some could still react', async () => {
-    const rdkit = getRdKitModule();
     const hydrolysis: TemplateInput = {
       smarts: '[C:1](=[O:2])[O:3][#6]>>[C:1](=[O:2])[O:3]', blockingSmartsList: [], reactionName: 'Ester hydrolysis',
     };
     const args = {templates: [hydrolysis], buildingBlocks: ['CC(O)C(=O)OC(C)C(=O)OC(C)C(=O)O'], exclusionSmarts: []};
-    const off = await enumerate({rdkit, config: cyclesConfig(1), ...args});
-    const once = await enumerate({rdkit, config: cyclesConfig(1, 1), ...args});
+    const off = await enumerate({config: cyclesConfig(1), ...args});
+    const once = await enumerate({config: cyclesConfig(1, 1), ...args});
 
     expectSameRows(once.rows, off.rows, 'one run gives the rows the setting off gives');
     expect(once.warnings.some((w) => w.includes('not fully reacted')), true,
@@ -590,11 +583,10 @@ category('Reaction Enumeration', () => {
   });
 
   test('repeat: a product RDKit cannot read back ends the cascade, not the combination', async () => {
-    const rdkit = getRdKitModule();
     const nMethylation: TemplateInput = {
       smarts: '[NX3:1]>>[N:1]C', blockingSmartsList: [], reactionName: 'N-methylation',
     };
-    const run = async (cycles?: number) => enumerate({rdkit, config: cyclesConfig(1, cycles),
+    const run = async (cycles?: number) => enumerate({config: cyclesConfig(1, cycles),
       templates: [nMethylation], buildingBlocks: ['C1CCNCC1'], exclusionSmarts: []});
     const off = await run();
 
@@ -604,18 +596,17 @@ category('Reaction Enumeration', () => {
       expect(on.warnings.some((w) => w.includes('not fully reacted')), false,
         `piperidine at ${cycles} cycle(s): nothing readable is left to react`);
     }
-    const enone = async (cycles?: number) => enumerate({rdkit, config: cyclesConfig(1, cycles),
+    const enone = async (cycles?: number) => enumerate({config: cyclesConfig(1, cycles),
       templates: [ALKENE_SHIFT], buildingBlocks: ['CC=CC(C)=O'], exclusionSmarts: []});
     expectSameRows((await enone(5)).rows, (await enone()).rows, 'pent-3-en-2-one keeps its readable first product');
   });
 
   test('repeat: a template writing explicit hydrogens still converges', async () => {
-    const rdkit = getRdKitModule();
     const ketoneReduction: TemplateInput = {
       smarts: '[C:1]=[O:2]>>[C:1]([H])[O:2][H]', blockingSmartsList: [],
       reactionName: 'Ketone reduction',
     };
-    const run = async (bb: string) => enumerate({rdkit, config: cyclesConfig(1, 5), templates: [ketoneReduction],
+    const run = async (bb: string) => enumerate({config: cyclesConfig(1, 5), templates: [ketoneReduction],
       buildingBlocks: [bb], exclusionSmarts: []});
     const {rows} = await run('CCC(=O)CCC(=O)C');
 
@@ -626,8 +617,7 @@ category('Reaction Enumeration', () => {
   });
 
   test('repeat: a wide cascade ends on its last whole cycle under the product limit, and says so', async () => {
-    const rdkit = getRdKitModule();
-    const run = async (cycles: number, template = O_METHYLATION) => enumerate({rdkit,
+    const run = async (cycles: number, template = O_METHYLATION) => enumerate({
       config: cyclesConfig(1, cycles), templates: [template],
       buildingBlocks: ['OCC(O)C(O)C(O)C(O)C(O)C(O)C(O)C(O)CO'], exclusionSmarts: []});
     const {rows, warnings} = await run(5);
@@ -643,12 +633,11 @@ category('Reaction Enumeration', () => {
   });
 
   test('repeat: the product limit counts every molecule a cycle would end on, and allows exactly 100', async () => {
-    const rdkit = getRdKitModule();
     const run = async (smiles: string) => {
       const cfg = cyclesConfig(1, 2);
       cfg.products_specs.max_num_hetero_atoms = -1;
       cfg.products_specs.max_num_carbon_atoms = -1;
-      return enumerate({rdkit, config: cfg, templates: [{...O_METHYLATION, blockingSmartsList: ['[CH2]O[CH3]']}],
+      return enumerate({config: cfg, templates: [{...O_METHYLATION, blockingSmartsList: ['[CH2]O[CH3]']}],
         buildingBlocks: [smiles], exclusionSmarts: []});
     };
     const primary = 'C(CO)'.repeat(10);
@@ -664,11 +653,10 @@ category('Reaction Enumeration', () => {
   });
 
   test('repeat: a multi-reactant template is left alone, without a warning on every run', async () => {
-    const rdkit = getRdKitModule();
     const args = {templates: [ESTERIFICATION, ALKENE_REDUCTION],
       buildingBlocks: [TRIENE, 'OC(=O)CCCCCCC', 'OCCCCCCCC'], exclusionSmarts: []};
-    const off = await enumerate({rdkit, config: cyclesConfig(1), ...args});
-    const {rows, warnings} = await enumerate({rdkit, config: cyclesConfig(1, 5), ...args});
+    const off = await enumerate({config: cyclesConfig(1), ...args});
+    const {rows, warnings} = await enumerate({config: cyclesConfig(1, 5), ...args});
 
     expect(warnings.some((w) => w.includes('had no effect')), false,
       'a library where only some templates take two reactants is the norm, and says nothing');
@@ -678,7 +666,7 @@ category('Reaction Enumeration', () => {
     const esters = (list: OutputRow[]) => list.filter((r) => r.steps[0]?.reactionName === 'Esterification');
     expect(esters(rows).length > 0, true, 'and the skipped template still produces its own products');
     expectSameRows(esters(rows), esters(off.rows), 'the same ester rows as with the setting off');
-    const twoReactantOnly = await enumerate({rdkit, config: cyclesConfig(1, 5), ...args, templates: [ESTERIFICATION]});
+    const twoReactantOnly = await enumerate({config: cyclesConfig(1, 5), ...args, templates: [ESTERIFICATION]});
     expect(twoReactantOnly.warnings.some((w) => w.includes('had no effect')), true,
       'but a library of two-reactant templates only is told the setting did nothing');
   });
@@ -701,10 +689,9 @@ category('Reaction Enumeration', () => {
   });
 
   test('repeat: filters apply to the product that leaves the step, not to intermediates', async () => {
-    const rdkit = getRdKitModule();
     const cfg = cyclesConfig(1, 5);
     cfg.products_specs.min_num_carbon_atoms = 7;
-    const {rows} = await enumerate({rdkit, config: cfg, templates: [O_METHYLATION],
+    const {rows} = await enumerate({config: cfg, templates: [O_METHYLATION],
       buildingBlocks: ['CC(O)C(O)CO'], exclusionSmarts: []});
 
     expect(rows.length, 1, 'the cascade reached a product the filter accepts');
@@ -712,7 +699,7 @@ category('Reaction Enumeration', () => {
       'filtering intermediates would have killed the chain at the first mono-ether');
     const strict = cyclesConfig(1, 5);
     strict.products_specs.max_num_carbon_atoms = 6;
-    const none = await enumerate({rdkit, config: strict, templates: [O_METHYLATION],
+    const none = await enumerate({config: strict, templates: [O_METHYLATION],
       buildingBlocks: ['CC(O)C(O)CO'], exclusionSmarts: []});
     expect(none.rows.length, 0,
       'and the product that leaves the step is still filtered: its seven carbons are over six');
@@ -848,20 +835,22 @@ category('Reaction Enumeration', () => {
     expect(cruxMode.warnings.filter((w) => !footgun(w)).join('\n'), rdkitMode.warnings.join('\n'), 'the warnings');
   }, {timeout: 120000});
 
-  test('Crux mode: a building block only RDKit reads gives RDKit mode\'s rows, by RDKit', async () => {
-    // Crux would skip a building block it cannot read that RDKit mode uses (fewer rows, nothing logged): enumerate
-    // checks the inputs on both modules first and runs on RDKit, the fallback counted
+  test('Crux mode: a building block only RDKit reads is skipped on Crux, no fallback', async () => {
+    // D5 (2026-11-30): enumerate checked the inputs on both modules first and ran on RDKit where Crux read one
+    // otherwise; the parity run found no such input in Chem's shipped data but RDKit 2024.09-vs-2026.03 differences, so
+    // the check went: Crux skips the building block it cannot read, as RDKit mode skips one RDKit cannot read
     const setup = await runFullSetup();
     const run = () => enumerate({...setup, config: cloneConfig(setup.config)});
-    const rdkitMode = await inEngine(ChemicalEngine.RDKit, run);
     await inEngine(ChemicalEngine.Crux, async () => {
+      const all = await run();
       setCruxUnreadableReactantsForTests([setup.buildingBlocks[0]]);
       try {
-        // the run went to RDKit, once (kept off the platform's log: this fallback is the test's own; it was the
-        // session's one "Crux fallback: reaction enumeration" event, read as one of the end-to-end tests' below)
-        const {result: cruxMode, reason} = await expectFallback('reaction enumeration', run);
-        expectSameRows(cruxMode.rows, rdkitMode.rows, `Crux mode, ${setup.buildingBlocks[0]} unreadable by Crux`);
-        expect(reason, `Crux reads an input otherwise than RDKit: molecule ${setup.buildingBlocks[0]}`, 'why');
+        const cruxMode = await expectNoFallback(['reaction enumeration'], run);
+        expect(lastReactionEngine(), ChemicalEngine.Crux, 'run on Crux');
+        // (the row count is no measure: without the building block the per-template caps let other rows in)
+        expect(all.rows.length > 0 && cruxMode.rows.length > 0, true, 'rows with it and without it');
+        expect(cruxMode.warnings.some((w) => /^Skipped \d+ invalid .* SMILES: /.test(w) &&
+          w.includes(setup.buildingBlocks[0])), true, `the skip is said: ${cruxMode.warnings.join(' | ')}`);
       } finally {
         setCruxUnreadableReactantsForTests(null);
       }
@@ -869,7 +858,6 @@ category('Reaction Enumeration', () => {
   }, {timeout: 120000});
 
   test('end-to-end: one-round depth-first over bundled demo data produces rows', async () => {
-    const rdkit = getRdKitModule();
     const templatesDf = await loadCsv('enumerations/reactions.csv');
     const bbsDf = await loadCsv('enumerations/bb.csv');
     const exclusionDf = await loadCsv('enumerations/ex_smarts.csv');
@@ -898,7 +886,7 @@ category('Reaction Enumeration', () => {
     config.products_specs.only_these_atoms_allowed = [];
     config.max_num_combinations_per_template = 100000;
 
-    const {rows, warnings} = await enumerate({rdkit, config, templates, buildingBlocks, exclusionSmarts});
+    const {rows, warnings} = await enumerate({config, templates, buildingBlocks, exclusionSmarts});
     expect(rows.length > 0, true,
       `Expected at least one product row. Warnings (${warnings.length}): ${warnings.slice(0, 5).join(' | ')}`);
     for (const row of rows.slice(0, 5)) {
@@ -909,7 +897,6 @@ category('Reaction Enumeration', () => {
   }, {timeout: 120000});
 
   test('end-to-end: amino-acid bb file + peptide/disulfide reactions produce expected coupling products', async () => {
-    const rdkit = getRdKitModule();
     const bbsDf = await loadCsv('enumerations/aa_bb.csv');
     const rxnsDf = await loadCsv('enumerations/aa_reactions.csv');
 
@@ -937,7 +924,7 @@ category('Reaction Enumeration', () => {
     config.max_num_combinations_per_template = 10000;
 
     const {rows, warnings} = await enumerate({
-      rdkit, config, templates, buildingBlocks, exclusionSmarts: [],
+      config, templates, buildingBlocks, exclusionSmarts: [],
     });
     if (rows.length === 0)
       console.warn('aa enum: no rows. Warnings:', warnings.slice(0, 10));
@@ -999,7 +986,7 @@ category('Reaction Enumeration', () => {
     config.max_num_combinations_per_template = 30;
 
     const {rows, warnings} = await enumerate({
-      rdkit, config, templates, buildingBlocks: rawBBs, exclusionSmarts: [],
+      config, templates, buildingBlocks: rawBBs, exclusionSmarts: [],
     });
     expect(rows.length > 0, true,
       `Expected products. Warnings (${warnings.length}): ${warnings.slice(0, 5).join(' | ')}`);
@@ -1082,7 +1069,7 @@ category('Reaction Enumeration', () => {
     config.max_num_combinations_per_template = 50;
 
     const {rows, warnings} = await enumerate({
-      rdkit, config, templates, buildingBlocks: rawBBs, exclusionSmarts: [],
+      config, templates, buildingBlocks: rawBBs, exclusionSmarts: [],
     });
     expect(rows.length > 0, true,
       `Expected products. Warnings (${warnings.length}): ${warnings.slice(0, 5).join(' | ')}`);
@@ -1112,7 +1099,6 @@ category('Reaction Enumeration', () => {
   }, {timeout: 600000});
 
   test('end-to-end: tied (parenthesized) reactant group of two fragments', async () => {
-    const rdkit = getRdKitModule();
     const tiedTemplate: TemplateInput = {
       smarts: '([N;H2;X3;!$(N=*):1].[O;H1;X2;!$(O=*);!$(O~C=O):2]).[#6:3][C:4](=[O:5])[OH,O-]>>[N:1][C:4](=[O:5])[#6:3]',
       blockingSmartsList: [],
@@ -1129,14 +1115,13 @@ category('Reaction Enumeration', () => {
     config.products_specs.only_these_atoms_allowed = [];
 
     const {rows, warnings} = await enumerate({
-      rdkit, config, templates: [tiedTemplate], buildingBlocks, exclusionSmarts: [],
+      config, templates: [tiedTemplate], buildingBlocks, exclusionSmarts: [],
     });
     expect(rows.length > 0, true,
       `Expected at least one product. Warnings (${warnings.length}): ${warnings.slice(0, 5).join(' | ')}`);
   }, {timeout: 60000});
 
   test('end-to-end: outer parens around a single-fragment slot do not break parsing', async () => {
-    const rdkit = getRdKitModule();
     const template: TemplateInput = {
       smarts: '([N;H2;X3:1]).[#6:3][C:4](=[O:5])[OH,O-]>>[N:1][C:4](=[O:5])[#6:3]',
       blockingSmartsList: [],
@@ -1154,7 +1139,7 @@ category('Reaction Enumeration', () => {
 
     // on Crux in Crux mode, RDKit doing none of it: Crux reads CCN and the template's slots as RDKit does
     const {rows, warnings} = await inEngine(ChemicalEngine.Crux, () => expectNoFallback(['reaction enumeration'],
-      () => enumerate({rdkit, config, templates: [template], buildingBlocks, exclusionSmarts: []})));
+      () => enumerate({config, templates: [template], buildingBlocks, exclusionSmarts: []})));
     expect(lastReactionEngine(), ChemicalEngine.Crux, 'the enumeration\'s engine');
     expect(rows.length > 0, true,
       `Expected at least one product. Warnings (${warnings.length}): ${warnings.slice(0, 5).join(' | ')}`);
@@ -1162,31 +1147,31 @@ category('Reaction Enumeration', () => {
 
   test('end-to-end: rdkit module remains usable — max_components=2, no exclusion', async () => {
     const setup = await runFullSetup({maxComponents: 2, maxCombos: 50, useExclusion: false});
-    probeRdkit(setup.rdkit, 'before');
+    probeRdkit(getRdKitModule(), 'before');
     const {rows} = await enumerate(setup);
-    probeRdkit(setup.rdkit, 'after');
+    probeRdkit(getRdKitModule(), 'after');
     expect(rows.length > 0, true, 'No rows produced');
   }, {timeout: 300000});
 
   test('end-to-end: rdkit module remains usable — max_components=2, with exclusion', async () => {
     const setup = await runFullSetup({maxComponents: 2, maxCombos: 50, useExclusion: true});
-    probeRdkit(setup.rdkit, 'before');
+    probeRdkit(getRdKitModule(), 'before');
     const {rows} = await enumerate(setup);
-    probeRdkit(setup.rdkit, 'after');
+    probeRdkit(getRdKitModule(), 'after');
     expect(rows.length > 0, true, 'No rows produced');
   }, {timeout: 300000});
 
   test('end-to-end: rdkit module remains usable — max_components=4, no exclusion', async () => {
     const setup = await runFullSetup({maxComponents: 4, maxCombos: 50, useExclusion: false});
-    probeRdkit(setup.rdkit, 'before');
+    probeRdkit(getRdKitModule(), 'before');
     const {rows} = await enumerate(setup);
-    probeRdkit(setup.rdkit, 'after');
+    probeRdkit(getRdKitModule(), 'after');
     expect(rows.length > 0, true, 'No rows produced');
   }, {timeout: 300000});
 
   test('end-to-end: rdkit module remains usable — max_components=4, with exclusion (user scenario)', async () => {
     const setup = await runFullSetup({maxComponents: 4, maxCombos: 50, useExclusion: true});
-    probeRdkit(setup.rdkit, 'before');
+    probeRdkit(getRdKitModule(), 'before');
 
     const captured: string[] = [];
     const origWarn = console.warn;
@@ -1204,7 +1189,7 @@ category('Reaction Enumeration', () => {
       console.warn = origWarn;
     }
 
-    probeRdkit(setup.rdkit, 'after');
+    probeRdkit(getRdKitModule(), 'after');
 
     const nullFn = captured.filter((s) => /null function|delete failed/.test(s));
     expect(nullFn.length, 0,
@@ -1276,7 +1261,7 @@ category('Reaction Enumeration', () => {
     config.enumeration.num_rounds = 1;
 
     const {rows, warnings} = await enumerate({
-      rdkit, config, templates: [peptideTemplate],
+      config, templates: [peptideTemplate],
       buildingBlocks: bbs, reagents, exclusionSmarts: [],
     });
     expect(rows.length > 0, true,
@@ -1320,7 +1305,7 @@ category('Reaction Enumeration', () => {
     config.max_num_combinations_per_template = 200;
 
     const {rows, warnings} = await enumerate({
-      rdkit, config, templates: [peptideTemplate],
+      config, templates: [peptideTemplate],
       buildingBlocks: bbs, reagents, exclusionSmarts: [],
     });
     expect(rows.length > 0, true,
@@ -1360,7 +1345,6 @@ category('Reaction Enumeration', () => {
     // keep working without surprises. Compare a baseline run (reagents field omitted entirely)
     // against the same run with reagents explicitly set to an empty array — both must produce
     // identical product sets.
-    const rdkit = getRdKitModule();
     const bbsDf = await loadCsv('enumerations/aa_bb.csv');
     const rxnsDf = await loadCsv('enumerations/aa_reactions.csv');
     const bbs = colAsStrings(bbsDf, 'SMILES').filter((s) => s.trim().length > 0).slice(0, 6);
@@ -1376,11 +1360,11 @@ category('Reaction Enumeration', () => {
     baseConfig.enumeration.num_rounds = 1;
 
     const baseline = await enumerate({
-      rdkit, config: baseConfig, templates: [peptideTemplate],
+      config: baseConfig, templates: [peptideTemplate],
       buildingBlocks: bbs, exclusionSmarts: [],
     });
     const withEmptyReagents = await enumerate({
-      rdkit, config: baseConfig, templates: [peptideTemplate],
+      config: baseConfig, templates: [peptideTemplate],
       buildingBlocks: bbs, reagents: [], exclusionSmarts: [],
     });
 
@@ -1406,7 +1390,7 @@ category('Reaction Enumeration', () => {
     config.enumeration.num_rounds = 1;
 
     const {rows} = await enumerate({
-      rdkit, config, templates: [peptideTemplate],
+      config, templates: [peptideTemplate],
       buildingBlocks: bbs, reagents, exclusionSmarts: [],
     });
     expect(rows.length > 0, true, 'Expected products');
@@ -1437,7 +1421,7 @@ category('Reaction Enumeration', () => {
     config.max_num_combinations_per_template = 200;
 
     const {rows} = await enumerate({
-      rdkit, config, templates: [peptideTemplate],
+      config, templates: [peptideTemplate],
       buildingBlocks: bbs, reagents, exclusionSmarts: [],
     });
     expect(rows.length > 0, true, 'Expected products');
@@ -1472,7 +1456,7 @@ category('Reaction Enumeration', () => {
 
   // ── per-step (per-round) subsets ─────────────────────────────────────────
   test('per-step: undefined ≡ empty-object overrides (global fallback)', async () => {
-    const {rdkit, templates, buildingBlocks, exclusionSmarts, config} = await runFullSetup();
+    const {templates, buildingBlocks, exclusionSmarts, config} = await runFullSetup();
     config.enumeration.num_rounds = 1;
     config.enumeration.depth_first = true;
     config.products_specs.min_num_carbon_atoms = -1;
@@ -1481,16 +1465,15 @@ category('Reaction Enumeration', () => {
     config.products_specs.only_these_atoms_allowed = [];
     config.max_num_combinations_per_template = 100000;
 
-    const base = await enumerate({rdkit, config, templates, buildingBlocks, exclusionSmarts});
+    const base = await enumerate({config, templates, buildingBlocks, exclusionSmarts});
     expect(base.rows.length > 0, true, 'Expected products from the global run');
     // An all-empty override array must behave exactly like passing no overrides at all.
-    const withEmpty = await enumerate({rdkit, config, templates, buildingBlocks, exclusionSmarts,
+    const withEmpty = await enumerate({config, templates, buildingBlocks, exclusionSmarts,
       perRoundOverrides: [{}]});
     expectSameRows(base.rows, withEmpty.rows, 'empty-override fallback');
   }, {timeout: 120000});
 
   test('per-step: round-1 template subset ≡ global templates narrowed', async () => {
-    const rdkit = getRdKitModule();
     const bbsDf = await loadCsv('enumerations/aa_bb.csv');
     const rxnsDf = await loadCsv('enumerations/aa_reactions.csv');
     const buildingBlocks = colAsStrings(bbsDf, 'SMILES').filter((s) => s.trim().length > 0);
@@ -1515,11 +1498,11 @@ category('Reaction Enumeration', () => {
 
     const only = [templates[0]];
     // Override the global two-template run to use only template[0] in round 1 …
-    const viaOverride = await enumerate({rdkit, config, templates, buildingBlocks, exclusionSmarts: [],
+    const viaOverride = await enumerate({config, templates, buildingBlocks, exclusionSmarts: [],
       perRoundOverrides: [{templates: only}]});
     // … must match running globally with just template[0].
-    const viaGlobal = await enumerate({rdkit, config, templates: only, buildingBlocks, exclusionSmarts: []});
-    const full = await enumerate({rdkit, config, templates, buildingBlocks, exclusionSmarts: []});
+    const viaGlobal = await enumerate({config, templates: only, buildingBlocks, exclusionSmarts: []});
+    const full = await enumerate({config, templates, buildingBlocks, exclusionSmarts: []});
 
     expect(viaOverride.rows.length > 0, true, 'Expected products from the single-template round');
     expectSameRows(viaOverride.rows, viaGlobal.rows, 'template subset');
@@ -1530,7 +1513,8 @@ category('Reaction Enumeration', () => {
 
   test('per-step: keep_building_blocks_in_final_output respects a round-1 BB override', async () => {
     // A BB excluded by the round-1 override must not reappear as an unreacted round-0 row.
-    const {rdkit, templates, buildingBlocks, exclusionSmarts, config} = await runFullSetup();
+    const {templates, buildingBlocks, exclusionSmarts, config} = await runFullSetup();
+    const rdkit = getRdKitModule();
     config.enumeration.num_rounds = 1;
     config.enumeration.depth_first = true;
     config.keep_building_blocks_in_final_output = true;
@@ -1544,7 +1528,7 @@ category('Reaction Enumeration', () => {
     const half = buildingBlocks.slice(0, Math.max(2, Math.floor(buildingBlocks.length / 2)));
     expect(half.length < buildingBlocks.length, true, 'Expected at least one excluded BB to test against');
 
-    const {rows} = await enumerate({rdkit, config, templates, buildingBlocks, exclusionSmarts,
+    const {rows} = await enumerate({config, templates, buildingBlocks, exclusionSmarts,
       perRoundOverrides: [{buildingBlocks: half}]});
 
     const canon = (s: string): string => {
@@ -1566,7 +1550,8 @@ category('Reaction Enumeration', () => {
   test('per-step: breadth-first round-1 BB override has zero effect — round 0 AND round 1 stay full', async () => {
     // Breadth-first mode: `eligibleSmiles` never reads `activeBBs`, so a round-1 BB override must
     // have zero effect — override and no-override runs must produce IDENTICAL rows, round 0 and 1 alike.
-    const {rdkit, templates, buildingBlocks, exclusionSmarts, config} = await runFullSetup();
+    const {templates, buildingBlocks, exclusionSmarts, config} = await runFullSetup();
+    const rdkit = getRdKitModule();
     config.enumeration.num_rounds = 1;
     config.enumeration.depth_first = false;
     config.keep_building_blocks_in_final_output = true;
@@ -1580,9 +1565,9 @@ category('Reaction Enumeration', () => {
     const half = buildingBlocks.slice(0, Math.max(2, Math.floor(buildingBlocks.length / 2)));
     expect(half.length < buildingBlocks.length, true, 'Expected at least one excluded BB to test against');
 
-    const withOverride = await enumerate({rdkit, config, templates, buildingBlocks, exclusionSmarts,
+    const withOverride = await enumerate({config, templates, buildingBlocks, exclusionSmarts,
       perRoundOverrides: [{buildingBlocks: half}]});
-    const withoutOverride = await enumerate({rdkit, config, templates, buildingBlocks, exclusionSmarts});
+    const withoutOverride = await enumerate({config, templates, buildingBlocks, exclusionSmarts});
 
     // Locks the allPriorPool leak shut: if round 1 (or round 0) were still being narrowed by the
     // override, this equality would fail the moment any BB outside `half` stopped contributing a
@@ -1607,7 +1592,7 @@ category('Reaction Enumeration', () => {
   }, {timeout: 300000});
 
   test('per-step: round-1 building-block subset ≡ global BBs narrowed (depth-first)', async () => {
-    const {rdkit, templates, buildingBlocks, exclusionSmarts, config} = await runFullSetup();
+    const {templates, buildingBlocks, exclusionSmarts, config} = await runFullSetup();
     config.enumeration.num_rounds = 1;
     config.enumeration.depth_first = true;
     config.products_specs.min_num_carbon_atoms = -1;
@@ -1619,10 +1604,10 @@ category('Reaction Enumeration', () => {
     expect(buildingBlocks.length >= 4, true, 'Need ≥ 4 BBs to form a meaningful subset');
     const half = buildingBlocks.slice(0, Math.max(2, Math.floor(buildingBlocks.length / 2)));
 
-    const viaOverride = await enumerate({rdkit, config, templates, buildingBlocks, exclusionSmarts,
+    const viaOverride = await enumerate({config, templates, buildingBlocks, exclusionSmarts,
       perRoundOverrides: [{buildingBlocks: half}]});
-    const viaGlobal = await enumerate({rdkit, config, templates, buildingBlocks: half, exclusionSmarts});
-    const full = await enumerate({rdkit, config, templates, buildingBlocks, exclusionSmarts});
+    const viaGlobal = await enumerate({config, templates, buildingBlocks: half, exclusionSmarts});
+    const full = await enumerate({config, templates, buildingBlocks, exclusionSmarts});
 
     expectSameRows(viaOverride.rows, viaGlobal.rows, 'BB subset');
     expect(full.rows.length >= viaOverride.rows.length, true,
@@ -1634,7 +1619,7 @@ category('Reaction Enumeration', () => {
     // products, never from the per-round BB override). A silent no-op here is easy for a user to
     // miss after switching strategy without revisiting the step tab, so the engine must surface
     // it as a warning.
-    const {rdkit, templates, buildingBlocks, exclusionSmarts, config} = await runFullSetup();
+    const {templates, buildingBlocks, exclusionSmarts, config} = await runFullSetup();
     config.enumeration.num_rounds = 1;
     config.enumeration.depth_first = false;
     config.products_specs.min_num_carbon_atoms = -1;
@@ -1646,7 +1631,7 @@ category('Reaction Enumeration', () => {
     expect(buildingBlocks.length >= 2, true, 'Need ≥ 2 BBs for a meaningful subset');
     const half = buildingBlocks.slice(0, Math.max(1, Math.floor(buildingBlocks.length / 2)));
 
-    const {warnings} = await enumerate({rdkit, config, templates, buildingBlocks, exclusionSmarts,
+    const {warnings} = await enumerate({config, templates, buildingBlocks, exclusionSmarts,
       perRoundOverrides: [{buildingBlocks: half}]});
     const hasNoEffectWarning = warnings.some((w) =>
       w.includes('building-block override has no effect in breadth-first mode'));
@@ -1671,7 +1656,7 @@ category('Reaction Enumeration', () => {
     expect(half.length < bbs.length, true, 'Expected at least one excluded BB to test against');
     const canonHalf = new Set(half.map(canon));
 
-    const common = {rdkit, config, templates: [peptideTemplate], buildingBlocks: bbs, exclusionSmarts: []};
+    const common = {config, templates: [peptideTemplate], buildingBlocks: bbs, exclusionSmarts: []};
     const base = await enumerate(common);
     const withOverride = await enumerate({...common, perRoundOverrides: [{}, {buildingBlocks: half}]});
 
@@ -1708,7 +1693,7 @@ category('Reaction Enumeration', () => {
     const half = reagents.slice(0, Math.max(2, Math.floor(reagents.length / 2)));
     expect(half.length < reagents.length, true, 'Expected at least one excluded reagent to test against');
 
-    const common = {rdkit, config, templates: [peptideTemplate], buildingBlocks: bbs, exclusionSmarts: []};
+    const common = {config, templates: [peptideTemplate], buildingBlocks: bbs, exclusionSmarts: []};
     const viaOverride = await enumerate({...common, reagents, perRoundOverrides: [{reagents: half}]});
     const viaGlobal = await enumerate({...common, reagents: half});
     const full = await enumerate({...common, reagents});
@@ -1728,7 +1713,7 @@ category('Reaction Enumeration', () => {
 
     // No `reagents` field, so reagents mode never engages and the override can't be read.
     const {warnings} = await enumerate({
-      rdkit, config, templates: [peptideTemplate], buildingBlocks: bbs, exclusionSmarts: [],
+      config, templates: [peptideTemplate], buildingBlocks: bbs, exclusionSmarts: [],
       perRoundOverrides: [{reagents: reagents.slice(0, 2)}],
     });
     expect(warnings.some((w) => w.includes('reagent override has no effect outside reagents mode')), true,
@@ -1746,7 +1731,7 @@ category('Reaction Enumeration', () => {
 
     const plain: TemplateInput = {...peptideTemplate, blockingSmartsList: []};
     const blocked: TemplateInput = {...peptideTemplate, blockingSmartsList: ['[#16]']};
-    const common = {rdkit, config, buildingBlocks: bbs, exclusionSmarts: []};
+    const common = {config, buildingBlocks: bbs, exclusionSmarts: []};
 
     const plainOnly = await enumerate({...common, templates: [plain]});
     const blockedOnly = await enumerate({...common, templates: [blocked]});
@@ -1771,7 +1756,7 @@ category('Reaction Enumeration', () => {
     const unknown: TemplateInput = {
       smarts: '[C:1][OH:2]>>[C:1][O:2]C', blockingSmartsList: [], reactionName: 'Not in the global set',
     };
-    const common = {rdkit, config, templates: [peptideTemplate], buildingBlocks: bbs, exclusionSmarts: []};
+    const common = {config, templates: [peptideTemplate], buildingBlocks: bbs, exclusionSmarts: []};
     const viaOverride = await enumerate({...common, perRoundOverrides: [{templates: [unknown]}]});
     const base = await enumerate(common);
 

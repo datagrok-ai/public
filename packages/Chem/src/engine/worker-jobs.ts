@@ -58,7 +58,7 @@ export function fingerprintsKey(engine: ChemicalEngine): string {
 }
 
 /**
- * `RdKitService.getFingerprints(type, molecules, smiles, options)` by the engine in effect (by RDKit when `engine` says
+ * `RdKitService.getFingerprints(type, molecules, smiles, options)` by the setting's engine (by RDKit when `engine` says
  * so: the RDKit substructure search's own fingerprints), and the engine that answered. FCFP and chirality
  * (`options.useFeatures`, `options.useChirality`) are Crux's in both modes, with no RDKit behind them: Chem's RDKit.js
  * has neither (utils/fingerprint-options.ts `needsCrux`). In Crux mode the RDKit pool computes the molecules Crux
@@ -100,7 +100,7 @@ export async function fingerprintsByEngine(type: Fingerprint, molecules: string[
 }
 
 /**
- * `RdKitService.convertMolNotation(molecules, targetNotation, kekulize)` by the engine in effect: in Crux mode RDKit.js
+ * `RdKitService.convertMolNotation(molecules, targetNotation, kekulize)` by the setting's engine: in Crux mode RDKit.js
  * 2026.03.6's strings (the RDKit Crux reproduces), the RDKit pool's for the rows Crux leaves unconverted (a SMILES over
  * Chem's length limit is no one's).
  */
@@ -120,7 +120,19 @@ export async function convertMolNotationByEngine(molecules: string[], targetNota
 }
 
 /**
- * `RdKitService.getInchis(molecules)` (`getInchiKeys` when `keys`) by the engine in effect: in Crux mode InChI's input
+ * The molecules in `targetNotation` by Crux in both engines (`Chem:convertNotationByCrux`: the Crux workers, as
+ * {@link convertMolNotationByEngine}'s Crux side), for what runs on Crux whatever the setting (the Markush Enumerator's
+ * canonical SMILES; `cruxModule` in chem-engine.ts says why). A row Crux leaves unconverted holds what the RDKit pool
+ * gives a molecule it cannot read (`MALFORMED_INPUT_VALUE`, the malformed MOL block); no RDKit behind it: it throws
+ * when Crux does not load.
+ */
+export async function convertMolNotationByCrux(molecules: string[], targetNotation: DG.chem.Notation,
+  kekulize: boolean): Promise<string[]> {
+  return (await (await getCruxService()).convertMolNotation(molecules, targetNotation, kekulize)).results;
+}
+
+/**
+ * `RdKitService.getInchis(molecules)` (`getInchiKeys` when `keys`) by the setting's engine: in Crux mode InChI's input
  * by the Crux workers and the library by crux-sketch's InChI module (crux/crux-inchi.ts), the RDKit pool for a molecule
  * Crux cannot read.
  */
@@ -140,7 +152,7 @@ export async function inchisByEngine(molecules: string[], keys: boolean): Promis
 }
 
 /**
- * `RdKitService.getStructuralAlerts(alerts, molecules)` by the engine in effect. In Crux mode the RDKit pool matches
+ * `RdKitService.getStructuralAlerts(alerts, molecules)` by the setting's engine. In Crux mode the RDKit pool matches
  * the molecules Crux cannot read and a SMARTS Crux reads nothing from (on the molecules no other SMARTS of its rule
  * matched).
  */
@@ -174,5 +186,5 @@ export async function structuralAlertsByEngine(alerts: {[rule in RuleId]?: strin
   }, rdkit);
 }
 
-/** What structural alerts and pharmacophore features detect with: the engine in effect, RDKit behind it. */
+/** What structural alerts and pharmacophore features detect with: the setting's engine, RDKit behind it. */
 export const alertsByEngine = {getStructuralAlerts: structuralAlertsByEngine};

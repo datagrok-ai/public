@@ -6,7 +6,6 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 
-import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {Mol3DHoverEventArgs} from '@datagrok-libraries/chem-meta/src/types';
 
 import {mapAtomIndices2Dto3DByEngine, AtomIndexMapping} from '../utils/atom-index-mapper';
@@ -15,11 +14,11 @@ interface CellTopology {
   bondAtoms: Map<number, [number, number]>;
 }
 
-/** Subset of RDKitCellRenderer needed by the handler. Shape is identical to
- *  the renderer's private members so `this as unknown as Mol3DHoverRendererDeps`
- *  is a safe cast. Avoids a circular import on the full renderer class. */
+/** Subset of AtomPickerController (atom-picker-controller.ts) needed by the handler. Shape is identical to
+ *  the controller's members (its `_getCellAtomPositions` proxies the renderer's) so the controller's
+ *  `this as unknown as Mol3DHoverRendererDeps` is a safe cast. Avoids a circular import on the full controller
+ *  class. */
 export interface Mol3DHoverRendererDeps {
-  rdKitModule: RDModule;
   _previewFrom3D: boolean;
   _getLinkedMol3DColName(col: DG.Column): string | null;
   _removePreviewAtom(): void;
@@ -94,7 +93,7 @@ export function handleMol3DHoverEvent(
 
   let mapping: AtomIndexMapping | null;
   try {
-    mapping = mapAtomIndices2Dto3DByEngine(renderer.rdKitModule, smiles2D, pose3D);
+    mapping = mapAtomIndices2Dto3DByEngine(smiles2D, pose3D);
   } catch {
     return;
   }

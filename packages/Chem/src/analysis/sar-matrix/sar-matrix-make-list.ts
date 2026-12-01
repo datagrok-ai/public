@@ -141,7 +141,8 @@ export class MakeListPanel {
       // Decided over the whole list: a batch of named fragments followed by drawn ones is one column.
       for (const name of [MAKELIST_STRUCTURE, 'Core', 'Substituent']) {
         const col = this.makeList.col(name)!;
-        // Through the panel's own memo: isStructure parses with RDKit, and its shared cache is smaller than the list.
+        // Through the panel's own memo: isStructure parses on the engine's module, and its shared cache is smaller
+        // than the list.
         col.semType = col.categories.every((value) => !value || this.structureOf(value)) ? DG.SEMTYPE.MOLECULE : '';
       }
       for (const c of fresh)
@@ -341,7 +342,7 @@ export class MakeListPanel {
     return ui.divH([ui.divText(label, 'chem-sar-cp-rl'), v], 'chem-sar-cp-row');
   }
   /** The cell's structure, drawn to the panel's actual width and redrawn on resize past a few pixels
-   *  (each redraw is an RDKit render). */
+   *  (each redraw is a render by the engine in effect). */
   private cpStructure(smiles: string): HTMLElement {
     const box = ui.div([], 'chem-sar-cp-structbox');
     let drawnAt = 0;

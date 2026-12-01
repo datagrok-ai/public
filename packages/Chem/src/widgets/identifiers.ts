@@ -2,7 +2,8 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {Observable, Subject} from 'rxjs';
-import {getRdKitModule, getRdKitWebRoot, readsAsMolecule} from '../utils/chem-common-rdkit';
+import {getRdKitWebRoot, readsAsMolecule} from '../utils/chem-common-rdkit';
+import {identifiersByRdKit} from '../engine/rdkit-side';
 import {byEngineModule} from '../engine/chem-engine';
 import {_convertMolNotation} from '../utils/convert-notation-utils';
 import {getMolSafe} from '../utils/mol-creation_rdkit';
@@ -145,7 +146,6 @@ export async function identifiersWidget(molfile: string): Promise<DG.Widget> {
 }
 
 export async function getIdentifiersSingle(molfile: string): Promise<object | null> {
-  const rdKitModule = getRdKitModule();
   const crux = await cruxInchi(molfile); // "Chemical Engine" (engine/README.md): Crux's in Crux mode
   let fullIdentifiersPanel = true;
   let inchi: string;
@@ -155,7 +155,7 @@ export async function getIdentifiersSingle(molfile: string): Promise<object | nu
     // module, Crux's
     inchi = crux.inchi;
     inchiKey = crux.inchiKey;
-    const mw = byEngineModule('identifiers', rdKitModule, (module) => {
+    const mw = byEngineModule('identifiers', (module) => {
       const mol = getMolSafe(molfile, {}, module).mol;
       try {
         return mol ? JSON.parse(mol.get_descriptors())[MW_DESC] as number : null;
@@ -166,13 +166,11 @@ export async function getIdentifiersSingle(molfile: string): Promise<object | nu
     if (mw !== null && mw > MAX_MW_FOR_IDENTIFIERS)
       fullIdentifiersPanel = false;
   } else {
-    const mol = getMolSafe(molfile, {}, rdKitModule);
-    if (!mol.mol) return null;
-    inchi = mol.mol.get_inchi();
-    inchiKey = rdKitModule.get_inchikey_for_inchi(inchi);
-    if (JSON.parse(mol.mol.get_descriptors())[MW_DESC] > MAX_MW_FOR_IDENTIFIERS)
+    const rdkit = identifiersByRdKit(molfile, MW_DESC);
+    if (!rdkit) return null;
+    ({inchi, inchiKey} = rdkit);
+    if (rdkit.mw > MAX_MW_FOR_IDENTIFIERS)
       fullIdentifiersPanel = false;
-    mol.mol.delete();
   }
 
   let idMap: {[k: string]: any} | null = null;
@@ -188,7 +186,7 @@ export async function getIdentifiersSingle(molfile: string): Promise<object | nu
 function createIdentifiersMap(molfile: string, inchi: string, inchiKey: string,
   idMap: {[k: string]: any} | null, fullIdentifiersPanel: boolean): {[k: string]: any} {
   const map: {[k: string]: any} = {};
-  const smiles = _convertMolNotation(molfile, DG.chem.Notation.MolBlock, DG.chem.Notation.Smiles, getRdKitModule());
+  const smiles = _convertMolNotation(molfile, DG.chem.Notation.MolBlock, DG.chem.Notation.Smiles);
   if (fullIdentifiersPanel)
     addNameField(map, smiles);
   map['Smiles'] = smiles;

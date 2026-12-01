@@ -15,25 +15,25 @@ declare const DG: any;
 // Source-derived, not live-observed — every name below follows the documented
 // caption→`[name="input-<Caption>"]` / title→`[name="dialog-<Title>"]` convention):
 //   [name="dialog-BitBIRCH-Clustering"] — the top-menu dialog of `Chem | Calculate | BitBIRCH
-//     Clustering...` (package.g.ts:345-354). Inputs: [name="input-host-Molecules"] (column, no
+//     Clustering...` (package.g.ts, its BitBIRCH Clustering entry). Inputs: [name="input-host-Molecules"] (column, no
 //     caption — host named after the `molecules` input), [name="input-host-Threshold"] (double,
 //     registered default 0.55), [name="input-host-Fingerprint-type"] (choice, default 'Morgan').
 //   [name="dialog-Cluster-MCS"] — top-menu dialog of `Chem | Calculate | Cluster MCS...`
-//     (package.g.ts:356-364). Inputs: [name="input-host-Molecules"] (caption Molecules) and
+//     (package.g.ts clusterMCSTopMenu). Inputs: [name="input-host-Molecules"] (caption Molecules) and
 //     [name="input-host-Cluster"] (caption Cluster, `nullable: false` — required, so the platform
 //     pre-selects the first column passing the input's filter). That filter is `type: 'categorical'`
-//     (package.ts:833), which resolves to `Column.isCategorical` (column_filter.dart:56) — true only
+//     (package.ts clusterMCSTopMenu), which resolves to `Column.isCategorical` (column_filter.dart:56) — true only
 //     for string and bool columns (string_column.dart:23, bool_column.dart:13; int_column.dart:17
 //     defaults it to false and nothing sets it). The BitBIRCH cluster-id column of S1 is an int
-//     column (bitbirch-clustering.ts:37,58), so it is NOT offered here. In smiles.csv the only
-//     categorical column is `canonical_smiles` itself — see the S3.4 note on what that implies.
+//     column (bitbirch-clustering.ts: `DG.Column.int`, `fromInt32Array`), so it is NOT offered here. In smiles.csv
+//     the only categorical column is `canonical_smiles` itself — see the S3.4 note on what that implies.
 //   [name="dialog-Similarity-Matrix"] — top-menu dialog of `Chem | Calculate | Similarity
-//     Matrix...` (package.g.ts:235-243). Inputs: [name="input-host-Molecules"],
+//     Matrix...` (package.g.ts, its Similarity Matrix entry). Inputs: [name="input-host-Molecules"],
 //     [name="input-host-Symbols"], [name="input-host-Fingerprint-type"].
 //   Column value inside a column-selector host is read from `.d4-column-selector-column`, the same
 //     shape chem.md documents for the Descriptors / Chemical Properties dialogs.
 //   Result-table name of Similarity Matrix is `<molecule column name> similarity matrix` — it is
-//     built from the COLUMN name, not the table name (package.ts:603).
+//     built from the COLUMN name, not the table name (utils/similarity-utils.ts similarityMatrix).
 
 test.use(specTestOptions);
 
@@ -182,16 +182,17 @@ test('Chem: Calculate — BitBIRCH Clustering, Cluster MCS, Similarity Matrix', 
       `largest cluster ${probe.largestCluster} member(s)`);
     // SCOPE REDUCTION SR-01 (see the scenario's scope_reductions). Nothing asserted here is about a
     // computed maximum common substructure. The Cluster input only accepts categorical columns
-    // (package.ts:833 -> Column.isCategorical), and smiles.csv's only categorical column is
-    // `canonical_smiles` itself, whose 1000 values are all distinct — so every cluster is a singleton
-    // and the multi-member MCS branch (rdkit-service.ts:633-648) never runs. `canonicalized` is not a
-    // discriminator either: a singleton takes `mols[0]` (rdkit-service.ts:632) but every entry is then
-    // re-parsed and re-emitted through `get_smiles()` (rdkit-service.ts:659-669), so a passed-through
-    // molecule comes back RDKit-canonicalized and differs from the source whenever the source spelling
-    // was not already canonical. It is logged as evidence of the round-trip, never asserted on.
-    // What the count below does discriminate: the failure paths that leave entries empty — the
-    // pre-filled '' array (rdkit-service.ts:618), the 45s worker-timeout restart (:634-645), the
-    // per-worker catch (:643-645), and a get_smiles() parse failure (:667).
+    // (package.ts clusterMCSTopMenu's `type: 'categorical'` -> Column.isCategorical), and smiles.csv's only
+    // categorical column is `canonical_smiles` itself, whose 1000 values are all distinct — so every cluster is a
+    // singleton and the multi-member MCS branch (engine/analysis-jobs.ts clusterMcsByEngine: the Crux workers in Crux
+    // mode, RdKitService.clusterMCS in RDKit mode) never runs. `canonicalized` is not a discriminator either: a
+    // singleton is its own MCS, but every entry is then re-parsed and re-emitted through `get_smiles()`
+    // (mol-creation_rdkit.ts clusterMcsSmiles, on the engine's module), so a passed-through molecule comes back
+    // canonicalized by the engine and differs from the source whenever the source spelling was not already
+    // canonical. It is logged as evidence of the round-trip, never asserted on.
+    // What the count below does discriminate: the failure paths that leave entries empty — the '' a cluster starts
+    // with, a cluster past its time limit (the RDKit pool's 45 s restart, RdKitService.processClusterQueue; the Crux
+    // pool's per-cluster limit), a failed worker call, and a get_smiles() parse failure (clusterMcsSmiles).
     // The premise of SR-01, asserted rather than merely logged: a reduction whose premise can quietly
     // stop holding is a silent false-green in the documentation layer.
     expect(probe.largestCluster,
@@ -206,7 +207,7 @@ test('Chem: Calculate — BitBIRCH Clustering, Cluster MCS, Similarity Matrix', 
       'every row of the MCS column must carry a non-empty structure string — the product pre-fills the ' +
       'per-cluster result with empty strings and leaves them empty on worker timeout, worker error, or a ' +
       'failed RDKit re-parse, so any empty cell is one of those failure paths').toBe(probe.rowCount);
-    // semType is set only on the success path (package.ts:860); the failure handler returns the column
+    // semType is set only on the success path (package.ts performClusterMCS); the failure handler returns the column
     // untouched, so a null semType is the observable of a swallowed 'Cluster MCS Error'
     expect(probe.semType,
       'the appended MCS column must carry semType Molecule — the product tags it only after the scaffold ' +
@@ -269,8 +270,8 @@ test('Chem: Calculate — BitBIRCH Clustering, Cluster MCS, Similarity Matrix', 
       'the matrix must cover more than one molecule, otherwise a 1x1 diagonal proves nothing').toBeGreaterThan(1);
     expect(probe.floatColCount,
       'the matrix must carry exactly one similarity column per molecule — otherwise column i is not molecule i and the cells read below are not the diagonal').toBe(probe.rowCount);
-    // the product writes the diagonal as the literal 1 (package.ts:609), never as a computed
-    // self-similarity, so this guards the row/column alignment of the result, not the metric
+    // the product writes the diagonal as the literal 1 (utils/similarity-utils.ts similarityMatrix), never as a
+    // computed self-similarity, so this guards the row/column alignment of the result, not the metric
     expect(probe.diagAllOne,
       'cell [i][i] of the matrix must read 1.0 — the diagonal is written as a literal, so a value off 1.0 ' +
       'means column i is not molecule i and every cell read by row/column index is misaligned').toBe(true);

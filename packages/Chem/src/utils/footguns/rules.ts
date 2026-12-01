@@ -32,8 +32,9 @@ export type Level = 'block' | 'warn' | 'note';
 /** Below this confidence an atom mapping is flagged. */
 export const MAPPING_CONFIDENCE_LIMIT = 0.5;
 /** The deepest nesting of recursive SMARTS (`$(` in `$(`) Crux's reader takes (found by reading deeper and deeper
- * nestings). */
-export const CRUX_RECURSION_LIMIT = 8;
+ * nestings): 64 since crux-core b4f98886b (rxn-smarts-parity; 8 before), RDKit's has none (its parser's stack gives out
+ * between 3,000 and 5,000). */
+export const CRUX_RECURSION_LIMIT = 64;
 /** The atoms a V2000 molblock holds at most (its counts line has three digits). */
 export const V2000_MAX_ATOMS = 999;
 

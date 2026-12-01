@@ -13,7 +13,6 @@ import {defaultMorganFpLength, defaultMorganFpRadius, Fingerprint,
 import {renderMolecule} from '../rendering/render-molecule';
 import {ChemSearchBaseViewer, DIVERSITY} from './chem-search-base-viewer';
 import {malformedDataWarning} from '../utils/malformed-data-utils';
-import {PackageFunctions} from '../package';
 import {getMolSafe} from '../utils/mol-creation_rdkit';
 import {byEngineModule} from '../engine/chem-engine';
 
@@ -125,11 +124,10 @@ export async function chemDiversitySearch(
     randomIndexes = size < 1000 ? Array.from({length: size}, (_, i) => i) : Array.from(new Set(Array.from({length: size}, () => Math.floor(Math.random() * moleculeColumn.categories.length))));
     size = randomIndexes.length;
     fingerprintArray = new Array<BitArray | null>(size).fill(null);
-    const rdkit = PackageFunctions.getRdKitModule();
     for (let i = 0; i < randomIndexes.length; ++i) {
       // "Chemical engine": by the main thread's module (Crux's in Crux mode: the same Morgan bits), RDKit's where Crux
       // reads none or throws
-      fingerprintArray[i] = byEngineModule('diversity tooltip', rdkit, (module, crux) => {
+      fingerprintArray[i] = byEngineModule('diversity tooltip', (module, crux) => {
         const mol = getMolSafe(moleculeColumn.categories[randomIndexes![i]], {}, module).mol;
         if (!mol)
           return null;

@@ -1,5 +1,9 @@
 # BDD library changelog
 
+## 1.0.2 (2026-12-01)
+
+* Steps: The molecule steps (a reading or a cell `should be the molecule ...`) compare canonical SMILES by Chem's engine in effect (`Chem:getChemModule`: Crux, or RDKit in RDKit mode) instead of RDKit.js in both modes
+
 ## 1.0.0 (2026-11-28)
 
 * Steps: Added `the "X" view should span the "A" and "B" views`: a view docked under two side-by-side views starts at the first one's left edge and ends at the second one's right edge

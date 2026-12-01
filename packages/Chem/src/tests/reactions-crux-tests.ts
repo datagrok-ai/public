@@ -40,7 +40,7 @@ import {ReactionBrowser} from '../utils/reactions/reaction-browser';
 import {openReactionEditor} from '../utils/reactions/reaction-editor';
 import {transformationReactionsUI, twoComponentReactionUI} from '../utils/reactions/ui';
 import {NamedReaction} from '../utils/reactions/types';
-import {setDefaultReactionsForTests} from '../utils/reactions/reaction-storage';
+import {setDefaultReactionsForTests, validateReactionSmarts} from '../utils/reactions/reaction-storage';
 
 /** The cell the grid gives a reaction column by default (CSS px). */
 const [CELL_W, CELL_H] = [600, 150];
@@ -190,11 +190,37 @@ category('Reactions: Crux', () => {
 
   after(async () => view?.close());
 
+  test('the reaction editor\'s check reads by the engine: Crux in Crux mode, RDKit behind it', async () => {
+    // D4 (2026-11-30): Crux reads every reaction Chem ships as RDKit does; a reaction only RDKit reads (a dative bond
+    // in a reaction SMARTS, a Crux gap the rxn-smarts-parity port closes) is checked by RDKit, a fallback
+    const amide = '[C:1](=[O:2])[OH].[NH2:3]>>[C:1](=[O:2])[NH:3]';
+    await inEngine(ChemicalEngine.Crux, async () => {
+      const check = await expectNoFallback(['reaction check (editor)'], async () => validateReactionSmarts(amide));
+      expect(`${check.valid} ${check.numReactants} ${check.numProducts}`, 'true 2 1', 'Crux reads it');
+      const dative = '[N:1]->[B:2]>>[N:1].[B:2]';
+      const cruxReads = (() => {
+        try {
+          const rxn = cruxModuleSync()!.get_rxn(dative);
+          rxn?.delete();
+          return !!rxn;
+        } catch {
+          return false;
+        }
+      })();
+      if (!cruxReads) { // until the port is vendored
+        const {result} = await expectFallback('reaction check (editor)', async () => validateReactionSmarts(dative));
+        expect(result.valid, true, 'RDKit reads what Crux does not');
+      }
+    });
+    await inEngine(ChemicalEngine.RDKit, async () =>
+      expect(validateReactionSmarts(amide).valid, true, 'RDKit mode'));
+  });
+
   test('every cell of the corpus and the samples draws through Crux', async () => {
     const grid = view.grid;
     expect(grid.col('reaction')!.cellType, 'ChemicalReaction');
     await inCrux(async () => {
-      const renderer = new RDKitReactionRenderer(getRdKitModule());
+      const renderer = new RDKitReactionRenderer();
       const before = {...cruxReactionCounts};
       for (let row = 0; row < view.dataFrame.rowCount; row++) {
         const canvas = drawCell(renderer, grid, 'reaction', row);
@@ -213,7 +239,7 @@ category('Reactions: Crux', () => {
     const route = view.dataFrame.col('reaction')!.toList().find((s: string) => s.split('>>').length > 2)!;
     const row = view.dataFrame.col('reaction')!.toList().indexOf(route);
     await inCrux(async () => {
-      const renderer = new RDKitReactionRenderer(getRdKitModule());
+      const renderer = new RDKitReactionRenderer();
       for (const r of [0, row]) {
         const first = drawCell(renderer, view.grid, 'reaction', r);
         const drawn = cruxReactionCounts.drawn;
@@ -235,7 +261,7 @@ category('Reactions: Crux', () => {
     col.semType = DG.SEMTYPE.CHEMICAL_REACTION;
     const grid = table.plot.grid();
     await inCrux(async () => {
-      const renderer = new RDKitReactionRenderer(getRdKitModule());
+      const renderer = new RDKitReactionRenderer();
       const stereo = renderingValue(UNSPECIFIED_STEREO_IS_UNKNOWN, col) === 'true';
       const sent = await sentOptions(async () => {
         drawCell(renderer, grid, 'reaction', 0);
@@ -323,7 +349,7 @@ category('Reactions: Crux', () => {
     const routes = [...new Set(reactions.filter((s) => s.split('>>').length > 2))];
     expect(routes.length > 10, true, 'routes in the table');
     await inCrux(async () => {
-      const renderer = new RDKitReactionRenderer(getRdKitModule());
+      const renderer = new RDKitReactionRenderer();
       for (const route of routes) {
         const steps = new Set(parseMultiStepReaction(route).flat()).size;
         const before = cruxReactionCounts.drawn;
@@ -339,7 +365,7 @@ category('Reactions: Crux', () => {
 
   test('a value Crux reads no reaction from is written as text, not a cross', async () => {
     await inCrux(async () => {
-      const renderer = new RDKitReactionRenderer(getRdKitModule());
+      const renderer = new RDKitReactionRenderer();
       const table = DG.DataFrame.fromColumns([DG.Column.fromStrings('reaction', ['CC(=O)O.OCC>>CC(=O)OCC('])]);
       table.col('reaction')!.semType = DG.SEMTYPE.CHEMICAL_REACTION;
       const before = cruxReactionCounts.asText;
@@ -355,7 +381,7 @@ category('Reactions: Crux', () => {
 
   test('RDKit mode draws reactions with RDKit, as before', async () => {
     await inEngine(ChemicalEngine.RDKit, async () => {
-      const renderer = new RDKitReactionRenderer(getRdKitModule());
+      const renderer = new RDKitReactionRenderer();
       const before = cruxReactionCounts.drawn;
       const canvas = drawCell(renderer, view.grid, 'reaction', 0);
       expect(ink(canvas) > 200, true);
@@ -1136,7 +1162,7 @@ category('Reactions: Crux', () => {
       expect(notes.length > 0, true, 'Crux has notes for the template (ChemReactionScheme.get_notes)');
       expect(cruxReactionNotes('CC(=O)O.OCC>>CC(=O)OCC').length, 0, 'notes of a plain reaction');
       const sent = await sentOptions(async () => {
-        drawCell(new RDKitReactionRenderer(getRdKitModule()), grid, 'reaction', 0);
+        drawCell(new RDKitReactionRenderer(), grid, 'reaction', 0);
       });
       expect(sent.length > 0 && sent.every((o) => o.footnotes === false), true,
         `the cell's options: ${JSON.stringify(sent.map((o) => o.footnotes))}`);
@@ -1198,7 +1224,7 @@ category('Reactions: Crux', () => {
     async () => withLibrary(async (library) => {
       // every card of the library (and the user's own reactions), each template with its variables' defaults
       const cards = async (): Promise<HTMLCanvasElement[]> => {
-        const browser = new ReactionBrowser(getRdKitModule(), {allowAdd: false, allowEdit: false});
+        const browser = new ReactionBrowser({allowAdd: false, allowEdit: false});
         await awaitCheck(() => browser.root.querySelectorAll('canvas').length >= library.length,
           `fewer cards than the library's ${library.length} reactions`, 15000);
         return [...browser.root.querySelectorAll('canvas')] as HTMLCanvasElement[];
@@ -1223,7 +1249,7 @@ category('Reactions: Crux', () => {
       const preset: NamedReaction = {id: 'test-preview', name: 'Preview test', category: 'Test', mode: 'two-component',
         reactionSmarts: '[C:1](=[O:2])[OH].[NH2:3]>>[C:1](=[O:2])[NH:3]'};
       const preview = async (): Promise<HTMLCanvasElement> => {
-        await openReactionEditor(getRdKitModule(), {preset});
+        await openReactionEditor({preset});
         const dialog = await dialogTitled('Edit Reaction');
         try {
           const canvas = dialog.root.querySelector('canvas') as HTMLCanvasElement | null;

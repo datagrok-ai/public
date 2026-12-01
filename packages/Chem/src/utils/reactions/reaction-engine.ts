@@ -3,10 +3,12 @@
  * on the main thread, `get_rxn`, `run_reactants` and the molecules they read and write run on it (RDKit.js's calls;
  * the same products as RDKit on Chem's reactions, reaction files and enumeration demo: crux-core's decision
  * chem-wasm-ports), with RDKit behind them; on RDKit's module otherwise. Reaction drawing follows the engine in effect
- * too: the cells (rendering/rdkit-reaction-renderer.ts) and the dialogs' previews (reaction-drawing.ts).
+ * too: the cells (rendering/rdkit-reaction-renderer.ts) and the dialogs' previews (reaction-drawing.ts). No entry point
+ * takes a module: the engine layer supplies both, Crux's here and RDKit's through `rdkitModule()`, read only when the
+ * RDKit side runs (RDKit mode, Crux's fallback).
  */
 import {RDModule, RDReaction} from '@datagrok-libraries/chem-meta/src/rdkit-api';
-import {ChemicalEngine, engineInEffect} from '../../engine/chem-engine';
+import {ChemicalEngine, engineInEffect, rdkitModule} from '../../engine/chem-engine';
 import {cruxLoadFailed, cruxModuleSync, noteCruxError} from '../../engine/crux-module';
 import {cruxOrRdKitAsync, warnCruxFallback} from '../../engine/fallback';
 
@@ -25,7 +27,7 @@ export function setCruxUnreadableReactantsForTests(smiles: string[] | null): voi
   unreadableForTests = smiles ? new Set(smiles) : null;
 }
 
-/** The Crux module reactions run on in Crux mode (null: RDKit's, `rdkit`). */
+/** The Crux module reactions run on in Crux mode (null: RDKit's, {@link rdkitModule}). */
 function cruxReactionModule(): RDModule | null {
   const crux = engineInEffect() === ChemicalEngine.Crux ? cruxModuleSync() : null;
   lastEngine = crux ? ChemicalEngine.Crux : ChemicalEngine.RDKit;
@@ -36,11 +38,12 @@ function cruxReactionModule(): RDModule | null {
     unknown as RDModule;
 }
 
-/** `run(module)` on the engine's module: Crux's in Crux mode, and RDKit's (`rdkit`) when that fails. */
-export async function onReactionEngine<T>(call: string, rdkit: RDModule, run: (module: RDModule) => Promise<T>):
+/** `run(module, crux)` on the engine's module: Crux's in Crux mode (`crux` true), and RDKit's when that fails. */
+export async function onReactionEngine<T>(call: string, run: (module: RDModule, crux: boolean) => Promise<T>):
   Promise<T> {
   const crux = cruxReactionModule();
-  return crux ? cruxOrRdKitAsync(call, () => run(crux), () => run(rdkit)) : run(rdkit);
+  return crux ? cruxOrRdKitAsync(call, () => run(crux, true), () => run(rdkitModule(), false)) :
+    run(rdkitModule(), false);
 }
 
 /** `module.get_rxn(smarts)`, or null where it gives none or throws. */
@@ -61,23 +64,24 @@ function getRxn(module: RDModule, smarts: string): RDReaction | null {
 export class EngineReaction {
   private rdkitRxn: RDReaction | null = null;
 
-  private constructor(private readonly call: string, private readonly rdkit: RDModule, private readonly smarts: string,
+  private constructor(private readonly call: string, private readonly smarts: string,
     private readonly crux: {module: RDModule, rxn: RDReaction} | null) {}
 
   /** The reaction of `smarts`, or null where RDKit reads none either (the callers' "invalid reaction"). */
-  static create(call: string, rdkit: RDModule, smarts: string): EngineReaction | null {
+  static create(call: string, smarts: string): EngineReaction | null {
     const module = cruxReactionModule();
     const rxn = module ? getRxn(module, smarts) : null;
     if (module && !rxn) {
       warnCruxFallback(call, `Crux reads no reaction from ${smarts}`);
       lastEngine = ChemicalEngine.RDKit;
     }
-    const reaction = new EngineReaction(call, rdkit, smarts, rxn ? {module: module!, rxn} : null);
+    const reaction = new EngineReaction(call, smarts, rxn ? {module: module!, rxn} : null);
     return reaction.crux || reaction.rdkitReaction() ? reaction : null;
   }
 
+  // RDKit's reaction (on rdkitModule()), read once, when the RDKit side first runs
   private rdkitReaction(): RDReaction | null {
-    this.rdkitRxn ??= this.rdkit.get_rxn(this.smarts) ?? null;
+    this.rdkitRxn ??= rdkitModule().get_rxn(this.smarts) ?? null;
     return this.rdkitRxn;
   }
 
@@ -95,7 +99,7 @@ export class EngineReaction {
       const rxn = this.rdkitReaction();
       if (!rxn)
         throw new Error(`Invalid reaction SMARTS: "${this.smarts}".`);
-      return react(this.rdkit, rxn);
+      return react(rdkitModule(), rxn);
     };
     const crux = this.crux;
     if (!crux || cruxLoadFailed())

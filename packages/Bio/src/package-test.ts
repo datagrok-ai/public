@@ -49,6 +49,7 @@ import './tests/scoring';
 import './tests/projects-tests';
 import './tests/antibody-numbering-tests';
 import './tests/liability-scanner-tests';
+import './tests/before-crux-tests';
 
 
 export const _package = new DG.Package();

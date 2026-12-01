@@ -7,7 +7,8 @@ import {openChemMenuItemFast, waitForChemMenuRoot} from './chem-fast-helpers';
 
 test.use(specTestOptions);
 
-// The decomposition itself runs in the RDKit web workers, and on the CI node — four Playwright
+// The decomposition itself runs in a web worker (a Crux worker in Crux mode, RDKit's in RDKit mode), and on the
+// CI node — four Playwright
 // workers deep, no warm client — it has been measured to land well after the 30 s the dev run
 // needs: build 394 reported B4 timed out and then B5 found B4's trellis already there. The cap
 // is the wait, not the assertion: nothing below is relaxed.

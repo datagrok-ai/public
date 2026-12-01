@@ -1,21 +1,21 @@
 import * as DG from 'datagrok-api/dg';
 import BitArray from '@datagrok-libraries/utils/src/bit-array';
 import {tanimotoSimilarity} from '@datagrok-libraries/ml/src/distance-metrics-methods';
-import {getRdKitModule} from '../utils/chem-common-rdkit';
 import {Fingerprint} from '../utils/chem-common';
 import {SubstructureSearchType, getSearchQueryAndType} from '../constants';
 import {CruxSegment, hashStrings} from './crux-service';
 import {getCruxService, runCruxSearch} from './crux-searches';
 import {SearchTypeKeys, SegmentSearchResult, searchTypeHits} from './jobs/search-types';
+import {rdkitModule} from '../engine/chem-engine';
 
 /** A search call's time per row of its segment (the first builds the segment's keys: two SMILES and a pattern
  * fingerprint per molecule, ~0.3 ms on Crux). */
 const MS_PER_ROW = 2;
 
-/** What the main thread keeps of a segment whose keys a worker holds: the rows Crux reads no molecule from (or whose
- * CXSMILES extension it does not read), which RDKit answers for, and their keys on RDKit (no RDKit objects); the
- * column version they were checked at and the hash of the values they were built from, extensions included (the
- * index's segments leave them out: an edit of an extension alone keeps the segment). */
+/** What the main thread keeps of a segment whose keys a worker holds: the rows Crux reads no molecule from, which
+ * RDKit answers for, and their keys on RDKit (no RDKit objects); the column version they were checked at and the hash
+ * of the values they were built from, extensions included (the index's segments leave them out: an edit of an
+ * extension alone keeps the segment). */
 interface SegmentState {
   unread: number[];
   rdkitKeys: SearchTypeKeys;
@@ -97,7 +97,7 @@ export async function cruxSearchByType(col: DG.Column, molString: string, molBlo
 function rdkitAnswer(keys: SearchTypeKeys, molString: string, molBlockFailover: string,
   searchType: SubstructureSearchType): number[] {
   try {
-    return searchTypeHits(getRdKitModule(), keys, molString, molBlockFailover, searchType);
+    return searchTypeHits(rdkitModule(), keys, molString, molBlockFailover, searchType);
   } catch (e: any) {
     console.warn(`Chem | RDKit reads no ${searchType} query from ${molString}: no hits among the rows Crux cannot ` +
       `read (${e?.message ?? e})`);
@@ -113,7 +113,7 @@ function setHits(result: BitArray, start: number, hits: Uint32Array, includeMask
 }
 
 /**
- * Crux mode's Similar: the rows whose fingerprint of type `fp` (`fingerprints`: the column's, by the engine in effect,
+ * Crux mode's Similar: the rows whose fingerprint of type `fp` (`fingerprints`: the column's, by the setting's engine,
  * cached per engine) has a Tanimoto similarity of at least `cutoff` to the query's (`queryFingerprint`), as RDKit's
  * search computes it (the same Tanimoto, no index); with the contract of chemSubstructureSearchLibrary
  * (crux-searches.ts runCruxSearch), RDKit's search for a search that fails.

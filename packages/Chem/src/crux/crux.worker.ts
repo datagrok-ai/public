@@ -8,9 +8,10 @@
  * The module recovers from a trap inside the call (crux-recover.ts: a fresh instance, the objects rebuilt, the call
  * tried once more; a second trap refuses that call alone, a plain error the job reports as a refusal), so the worker
  * goes on. The search collections keep no journal (their molecules are many): a build the engine was renewed in is made
- * again, the molecule that trapped twice a row Crux could not read (the main thread's RDKit asks about it, as about any
- * such row); a collection made before a renewal is lost, and a search of it says so ({@link INDEX_LOST}): the service
- * drops that column's index and indexes it again at the next search.
+ * again, the molecule that trapped twice a row Crux could not read (the main thread decides it, as any such row:
+ * crux-searches.ts `rowMatcher`); a collection made before a renewal is lost, and a search of it says so
+ * ({@link INDEX_LOST}): that search fails (RDKit answers it, and the service starts its workers anew, as for any failed
+ * search), and the next search indexes the column again.
  */
 import initChemWasm, * as chemWasm from '../../vendor/chem-wasm/chem_wasm.js';
 import type {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
@@ -87,8 +88,9 @@ const JOBS = jobTable(CALCULATION_JOBS, BATCH_JOBS, MOLECULE_JOBS, ANALYSIS_JOBS
 
 /**
  * Builds the collection of one index segment from its SMILES and MOL blocks (a MOL block read as Chem's getMolSafe
- * reads it, its H atoms kept); returns the (segment-local) rows Crux could not read: the search asks RDKit on the main
- * thread about them (a MOL block with query features, say).
+ * reads it, its H atoms kept); returns the (segment-local) rows Crux could not read: the search decides them on the
+ * main thread (a MOL block with query features, say), by Crux's module, RDKit's where it reads none
+ * (crux-searches.ts `rowMatcher`).
  */
 function build(key: string, molecules: string[]): Uint32Array {
   const fresh = () => {

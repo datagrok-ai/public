@@ -7,7 +7,7 @@ import {locate} from '@datagrok-libraries/bdd/runtime';
 
 declare const grok: any;
 
-/** Helm initializes on its first call (RDKit, the monomer library, the helper); the platform holds
+/** Helm initializes on its first call (Chem's engine module, the monomer library, the helper); the platform holds
  * the package's calls until then, so a service getter awaited here is that init made visible. */
 export const helmInitialized = Given('the Helm package is initialized', async (page: Page) => {
   await page.evaluate(async () => { await grok.functions.call('Helm:getHelmHelper', {}); });

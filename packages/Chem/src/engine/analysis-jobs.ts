@@ -8,7 +8,7 @@
 import type {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import type {IMmpFragmentsResult, IRGroupAnalysisResult} from '../rdkit-service/rdkit-service-worker-substructure';
 import type {CruxUnread, RGroupCluster} from '../crux/crux-analysis-jobs';
-import {clusterMcsSmiles, getMolSafe} from '../utils/mol-creation_rdkit';
+import {clusterMcsSmiles} from '../utils/mol-creation_rdkit';
 import {getRdKitModule, getRdKitService} from '../utils/chem-common-rdkit';
 import {getCruxService} from '../crux/crux-searches';
 import {byEngineAsync} from './chem-engine';
@@ -16,7 +16,7 @@ import {cruxModuleSync} from './crux-module';
 import {rdkitForRows} from './fallback';
 import {forCrux} from './worker-jobs';
 
-/** `RdKitService.mmpGetFragments(molecules)` (MMPA's single cuts) by the engine in effect. */
+/** `RdKitService.mmpGetFragments(molecules)` (MMPA's single cuts) by the setting's engine. */
 export async function mmpFragmentsByEngine(molecules: string[]): Promise<IMmpFragmentsResult> {
   const rdkit = async () => (await getRdKitService()).mmpGetFragments(molecules);
   return byEngineAsync('MMPA fragments', async () => {
@@ -37,25 +37,20 @@ function isUnread<R>(answer: R | CruxUnread): answer is CruxUnread {
 }
 
 /**
- * A Crux job over whole `molecules` whose result skips a row the engine reads no molecule from, as the RDKit worker's
- * code does (MCS leaves it out, R-groups give it none): `job(input)` on the molecules as the Crux workers get them
- * ({@link forCrux}); where Crux reads none from some rows and RDKit reads none of them either, the job once more with
- * them empty, so that Crux's result is RDKit mode's (a column with a malformed row stays Crux's). It throws (the call
- * goes to RDKit, a fallback) where RDKit reads one of those rows: RDKit mode would use it.
+ * A Crux job over whole `molecules` whose result skips a row Crux reads no molecule from, as the RDKit worker's code
+ * skips one RDKit reads none from (MCS leaves it out, R-groups give it none): `job(input)` on the molecules as the Crux
+ * workers get them ({@link forCrux}); where Crux reads none from some rows, the job once more with them empty, so that
+ * a column with a malformed row stays Crux's. D6 (2026-11-30): no RDKit probe of those rows any more (it sent the whole
+ * call to RDKit where RDKit read one); the parity census of 2.53M cells found none RDKit.js reads and Crux does not but
+ * RDKit 2024.09-vs-2026.03 differences (5 `[Fe@..]` cells 2026.03 refuses too). It throws (the call goes to RDKit, a
+ * fallback) only where Crux fails or reads none from the rows it was given.
  */
-async function skippingRowsNeitherReads<R>(molecules: string[], job: (input: string[]) => Promise<R | CruxUnread>):
+async function skippingUnreadRows<R>(molecules: string[], job: (input: string[]) => Promise<R | CruxUnread>):
   Promise<R> {
   const input = forCrux(molecules);
   const first = await job(input);
   if (!isUnread(first))
     return first;
-  const rdkitReads = first.unread.find((i) => {
-    const read = getMolSafe(molecules[i], {}, getRdKitModule());
-    read.mol?.delete();
-    return read.mol !== null;
-  });
-  if (rdkitReads !== undefined)
-    throw new Error(`Crux reads no molecule from a row RDKit reads: ${molecules[rdkitReads]}`);
   const unread = new Set(first.unread);
   const second = await job(input.map((m, i) => unread.has(i) ? '' : m));
   if (isUnread(second))
@@ -63,29 +58,29 @@ async function skippingRowsNeitherReads<R>(molecules: string[], job: (input: str
   return second;
 }
 
-/** `RdKitService.getRGroups` (one R-group decomposition) by the engine in effect; the caller holds the Chem critical
- * section, as there. A row neither engine reads gets no R groups in both modes. */
+/** `RdKitService.getRGroups` (one R-group decomposition) by the setting's engine; the caller holds the Chem critical
+ * section, as there. A row the engine reads no molecule from gets no R groups. */
 export async function rGroupsByEngine(molecules: string[], core: string, coreIsQMol: boolean, options?: string):
   Promise<IRGroupAnalysisResult> {
   const rdkit = async () => (await getRdKitService()).getRGroups(molecules, core, coreIsQMol, options);
   return byEngineAsync('R-group decomposition', async () => {
     const service = await getCruxService();
-    return skippingRowsNeitherReads(molecules, (input) => service.rGroupAnalysis(input, core, coreIsQMol, options));
+    return skippingUnreadRows(molecules, (input) => service.rGroupAnalysis(input, core, coreIsQMol, options));
   }, rdkit);
 }
 
-/** `RdKitService.getMCS` (FMCS's SMARTS of the molecules) by the engine in effect. A row neither engine reads is left
- * out in both modes. */
+/** `RdKitService.getMCS` (FMCS's SMARTS of the molecules) by the setting's engine. A row the engine reads no molecule
+ * from is left out. */
 export async function mcsByEngine(molecules: string[], exactAtoms: boolean, exactBonds: boolean): Promise<string> {
   const rdkit = async () => (await getRdKitService()).getMCS(molecules, exactAtoms, exactBonds);
   return byEngineAsync('MCS', async () => {
     const service = await getCruxService();
-    return skippingRowsNeitherReads(molecules, (input) => service.mostCommonStructure(input, exactAtoms, exactBonds));
+    return skippingUnreadRows(molecules, (input) => service.mostCommonStructure(input, exactAtoms, exactBonds));
   }, rdkit);
 }
 
 /**
- * `RdKitService.clusterMCS` (each cluster's MCS: SMILES, or FMCS's SMARTS with `rawSmarts`) by the engine in effect; in
+ * `RdKitService.clusterMCS` (each cluster's MCS: SMILES, or FMCS's SMARTS with `rawSmarts`) by the setting's engine; in
  * Crux mode the SMILES are written by the Crux module, by RDKit's for an MCS (a one-molecule cluster's molecule) Crux
  * does not read.
  */
@@ -119,7 +114,7 @@ export async function clusterMcsByEngine(clusters: string[][], exactAtoms: boole
   }, rdkit);
 }
 
-/** `RdKitService.clusterRGroups` (each cluster's R-group decomposition, null for none) by the engine in effect. */
+/** `RdKitService.clusterRGroups` (each cluster's R-group decomposition, null for none) by the setting's engine. */
 export async function clusterRGroupsByEngine(clusters: RGroupCluster[]): Promise<(IRGroupAnalysisResult | null)[]> {
   const rdkit = async (some: RGroupCluster[]) => (await getRdKitService()).clusterRGroups(some);
   return byEngineAsync('cluster R-groups', async () => {
@@ -135,7 +130,7 @@ export async function clusterRGroupsByEngine(clusters: RGroupCluster[]): Promise
 
 /**
  * `RdKitService.linkRGroupFragments` (each row's core joined with its fragments, canonical SMILES, '' for none) by the
- * engine in effect: in Crux mode by RDKit's molzip, the RDKit pool's string assembly for a row molzip does not join.
+ * setting's engine: in Crux mode by RDKit's molzip, the RDKit pool's string assembly for a row molzip does not join.
  */
 export async function linkRGroupFragmentsByEngine(cores: string[], fragmentColumns: string[][],
   attachIdx: (number | number[])[]): Promise<string[]> {
@@ -152,7 +147,7 @@ export async function linkRGroupFragmentsByEngine(cores: string[], fragmentColum
 
 /**
  * `RdKitService.mmpLinkFragments` (each core joined with its fragment at `[*:1]`, canonical SMILES, '' for none: the
- * MMP viewer's generations) by the engine in effect: in Crux mode the RDKit worker's
+ * MMP viewer's generations) by the setting's engine: in Crux mode the RDKit worker's
  * code on the Crux workers, the RDKit pool for a row Crux does not join.
  */
 export async function mmpLinkFragmentsByEngine(cores: string[], fragments: string[]): Promise<string[]> {

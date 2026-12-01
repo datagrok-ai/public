@@ -250,11 +250,12 @@ export async function trainLinearRegression(df: DG.DataFrame, predictColumn: DG.
 //description: Predict the target for a table using a trained linear regression model.
 //input: dataframe df 
 //input: dynamic model { description: Trained linear regression model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: Linear Regression
 //meta.mlrole: apply
-export async function applyLinearRegression(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applyLinearRegression(df, model);
+export async function applyLinearRegression(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applyLinearRegression(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -294,11 +295,12 @@ export async function trainSoftmax(df: DG.DataFrame, predictColumn: DG.Column, i
 //description: Classify the rows of a table using a trained softmax (multinomial logistic regression) model.
 //input: dataframe df 
 //input: dynamic model { description: Trained softmax classifier model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: Softmax
 //meta.mlrole: apply
-export async function applySoftmax(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applySoftmax(df, model);
+export async function applySoftmax(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applySoftmax(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -335,11 +337,12 @@ export async function trainPLSRegression(df: DG.DataFrame, predictColumn: DG.Col
 //description: Predict the target for a table using a trained partial least squares (PLS) regression model.
 //input: dataframe df 
 //input: dynamic model { description: Trained PLS regression model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: PLS Regression
 //meta.mlrole: apply
-export async function applyPLSRegression(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applyPLSRegression(df, model);
+export async function applyPLSRegression(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applyPLSRegression(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -397,11 +400,12 @@ export async function trainXGBooster(df: DG.DataFrame, predictColumn: DG.Column,
 //description: Predict the target for a table using a trained XGBoost gradient-boosting model.
 //input: dataframe df 
 //input: dynamic model { description: Trained XGBoost model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: XGBoost
 //meta.mlrole: apply
-export async function applyXGBooster(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applyXGBooster(df, model);
+export async function applyXGBooster(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applyXGBooster(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -448,11 +452,12 @@ export async function trainSVM(df: DG.DataFrame, predictColumn: DG.Column, kerne
 //description: Predict the target for a table using a trained support vector machine (SVM) model.
 //input: dataframe df 
 //input: dynamic model { description: Trained SVM model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: SVM
 //meta.mlrole: apply
-export async function applySVM(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applySVM(df, model);
+export async function applySVM(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applySVM(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -495,11 +500,12 @@ export async function trainRandomForest(df: DG.DataFrame, predictColumn: DG.Colu
 //description: Predict the target for a table using a trained random forest model.
 //input: dataframe df 
 //input: dynamic model { description: Trained random forest model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: Random Forest
 //meta.mlrole: apply
-export async function applyRandomForest(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applyRandomForest(df, model);
+export async function applyRandomForest(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applyRandomForest(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -542,11 +548,12 @@ export async function trainExtraTrees(df: DG.DataFrame, predictColumn: DG.Column
 //description: Predict the target for a table using a trained extra trees model.
 //input: dataframe df 
 //input: dynamic model { description: Trained extra trees model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: Extra Trees
 //meta.mlrole: apply
-export async function applyExtraTrees(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applyExtraTrees(df, model);
+export async function applyExtraTrees(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applyExtraTrees(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -591,11 +598,12 @@ export async function trainHistGradientBoosting(df: DG.DataFrame, predictColumn:
 //description: Predict the target for a table using a trained histogram gradient boosting model.
 //input: dataframe df 
 //input: dynamic model { description: Trained histogram gradient boosting model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: Hist Gradient Boosting
 //meta.mlrole: apply
-export async function applyHistGradientBoosting(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applyHistGradientBoosting(df, model);
+export async function applyHistGradientBoosting(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applyHistGradientBoosting(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -638,11 +646,12 @@ export async function trainCatBoost(df: DG.DataFrame, predictColumn: DG.Column, 
 //description: Predict the target for a table using a trained CatBoost gradient-boosting model.
 //input: dataframe df 
 //input: dynamic model { description: Trained CatBoost model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: CatBoost
 //meta.mlrole: apply
-export async function applyCatBoost(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applyCatBoost(df, model);
+export async function applyCatBoost(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applyCatBoost(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -683,11 +692,12 @@ export async function trainDecisionTree(df: DG.DataFrame, predictColumn: DG.Colu
 //description: Predict the target for a table using a trained decision tree model.
 //input: dataframe df 
 //input: dynamic model { description: Trained decision tree model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: Decision Tree
 //meta.mlrole: apply
-export async function applyDecisionTree(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applyDecisionTree(df, model);
+export async function applyDecisionTree(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applyDecisionTree(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -727,11 +737,12 @@ export async function trainKnn(df: DG.DataFrame, predictColumn: DG.Column, neigh
 //description: Predict the target for a table using a trained k-nearest neighbors model.
 //input: dataframe df 
 //input: dynamic model { description: Trained k-nearest neighbors model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: k-Nearest Neighbors
 //meta.mlrole: apply
-export async function applyKnn(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applyKnn(df, model);
+export async function applyKnn(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applyKnn(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -767,11 +778,12 @@ export async function trainNaiveBayes(df: DG.DataFrame, predictColumn: DG.Column
 //description: Classify the rows of a table using a trained Gaussian naive Bayes model.
 //input: dataframe df 
 //input: dynamic model { description: Trained naive Bayes classifier model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: Naive Bayes
 //meta.mlrole: apply
-export async function applyNaiveBayes(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applyNaiveBayes(df, model);
+export async function applyNaiveBayes(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applyNaiveBayes(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -809,11 +821,12 @@ export async function trainLda(df: DG.DataFrame, predictColumn: DG.Column, shrin
 //description: Classify the rows of a table using a trained linear discriminant analysis (LDA) model.
 //input: dataframe df 
 //input: dynamic model { description: Trained LDA classifier model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: LDA
 //meta.mlrole: apply
-export async function applyLda(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applyLda(df, model);
+export async function applyLda(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applyLda(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -836,7 +849,7 @@ export function isInteractiveLda(df: DG.DataFrame, predictColumn: DG.Column) : b
 
 //input: dataframe df 
 //input: column predictColumn 
-//input: string hiddenLayers = 100 { caption: Hidden layers; description: Comma-separated sizes of the hidden layers, e.g. 100 or 64,32. }
+//input: string hiddenLayers = '100' { caption: Hidden layers; description: Comma-separated sizes of the hidden layers, e.g. 100 or 64,32. }
 //input: string activation = 'ReLU' { caption: Activation; choices: ["ReLU","Tanh","Logistic","Identity"]; description: Activation function of the hidden layers. }
 //input: int iterations = 200 { caption: Iterations; min: 1; max: 2000; description: Largest number of training epochs. }
 //input: double learningRate = 0.001 { caption: Learning rate; min: 0.00001; max: 1; description: Step size of the weight updates. }
@@ -856,11 +869,12 @@ export async function trainMlp(df: DG.DataFrame, predictColumn: DG.Column, hidde
 //description: Predict the target for a table using a trained neural network (multilayer perceptron) model.
 //input: dataframe df 
 //input: dynamic model { description: Trained neural network model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: Neural Network
 //meta.mlrole: apply
-export async function applyMlp(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applyMlp(df, model);
+export async function applyMlp(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applyMlp(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -885,7 +899,7 @@ export function isInteractiveMlp(df: DG.DataFrame, predictColumn: DG.Column) : b
 //input: column predictColumn 
 //input: string variant = 'TD' { caption: Variant; choices: ["TD","TD-S"]; description: TD: the tuned defaults (numerical embeddings, parametric activations, dropout, weight decay). TD-S: the simplified variant. }
 //input: int epochs = 128 { caption: Epochs; min: 1; max: 2000; description: Training epochs. The best epoch on the early-stopping rows is kept. }
-//input: string hiddenLayers = 256,256,256 { caption: Hidden layers; description: Comma-separated sizes of the hidden layers, e.g. 256,256,256 or 128,128. }
+//input: string hiddenLayers = '256,256,256' { caption: Hidden layers; description: Comma-separated sizes of the hidden layers, e.g. 256,256,256 or 128,128. }
 //input: double learningRate = 0 { caption: Learning rate; min: 0; max: 1; description: Base learning rate. 0 keeps the RealMLP default (0.04 for classification, 0.2 for regression). }
 //input: int batchSize = 256 { caption: Batch size; min: 1; max: 4096; description: Rows per optimizer step. }
 //input: double validationFraction = 0.2 { caption: Early stopping fraction; min: 0.05; max: 0.5; description: Rows held out for early stopping. }
@@ -904,11 +918,12 @@ export async function trainRealMlp(df: DG.DataFrame, predictColumn: DG.Column, v
 //description: Predict the target for a table using a trained RealMLP (tuned-default tabular MLP) model.
 //input: dataframe df 
 //input: dynamic model { description: Trained RealMLP model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: RealMLP
 //meta.mlrole: apply
-export async function applyRealMlp(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applyRealMlp(df, model);
+export async function applyRealMlp(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applyRealMlp(df, model, namesKeys);
 }
 
 //input: dataframe df 
@@ -955,11 +970,12 @@ export async function trainTabm(df: DG.DataFrame, predictColumn: DG.Column, ense
 //description: Predict the target for a table using a trained TabM (ensemble tabular MLP) model.
 //input: dataframe df 
 //input: dynamic model { description: Trained TabM model to apply. }
+//input: string namesKeys { optional: true; description: Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities. }
 //output: dataframe result
 //meta.mlname: TabM
 //meta.mlrole: apply
-export async function applyTabm(df: DG.DataFrame, model: any) : Promise<any> {
-  return await PackageFunctions.applyTabm(df, model);
+export async function applyTabm(df: DG.DataFrame, model: any, namesKeys: string) : Promise<any> {
+  return await PackageFunctions.applyTabm(df, model, namesKeys);
 }
 
 //input: dataframe df 

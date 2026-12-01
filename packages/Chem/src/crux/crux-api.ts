@@ -36,14 +36,15 @@ export function isWasmTrap(e: unknown): e is Error {
     (e instanceof RangeError || e.name === 'InternalError') && /call stack|too much recursion/i.test(e.message));
 }
 
-/** How a worker's search of a collection lost to a renewal of its engine starts (crux.worker.ts): no trap's words, so
- * the service keeps its workers (crux-service.ts `isTrap`) and drops the indexes on that worker; no engine's name (a
- * user may see it). */
+/** How a worker's search of a collection lost to a renewal of its engine starts (crux.worker.ts): no trap's words
+ * (crux-service.ts `isTrap`), no engine's name (a user may see it). The service drops the indexes on that worker
+ * (crux-service.ts `search`); the search fails, so RDKit answers it and the service starts its workers anew, as for any
+ * failed search (crux-searches.ts `runCruxSearch`). */
 export const INDEX_LOST = 'The search index was lost:';
 
 /** Rethrows a wasm trap ({@link isWasmTrap}), which a job must not turn into "no result": the call fails, so the
- * service replaces the worker (its instance may be broken) and RDKit does the work. Other errors are the job's to
- * handle. */
+ * service replaces the worker, or restarts its whole pool for a job run through crux-service.ts `job` (its instance may
+ * be broken), and RDKit does the work. Other errors are the job's to handle. */
 export function throwIfTrap(e: unknown): void {
   if (isWasmTrap(e))
     throw e;

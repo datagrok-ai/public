@@ -26,8 +26,8 @@ dictionary to patch (that mechanism, `rewriteLibraries` and the
 
 1. Authenticate to Datagrok as the test user.
 2. Helm package `@init` (`initHelm`) has completed: the new SVG HELM editor is
-   loaded, the monomer library is wired through Bio, and the RDKit module is
-   loaded from Chem.
+   loaded, the monomer library is wired through Bio, and the module of Chem's engine in
+   effect is taken from Chem.
 3. Acquire the `IHelmHelper` singleton:
    `const hh = await grok.functions.call('Helm:getHelmHelper');`
 4. Acquire a Datagrok `IMonomerLib` reference:

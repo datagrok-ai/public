@@ -70,7 +70,7 @@ category('Reactions', () => {
   test('transformation: ester hydrolysis', async () => {
     const df = await readDataframe('smiles.csv');
     const molecules = df.col('canonical_smiles')!.toList();
-    const res = await runTransformationReaction(rdkit, smartsOf('Ester Hydrolysis (Saponification)'), molecules);
+    const res = await runTransformationReaction(smartsOf('Ester Hydrolysis (Saponification)'), molecules);
     const desalted = canonical(await removeWaterAndSalts(molecules));
     const products = canonical(res.products);
     expect(changedRows(products, desalted).length, 244);
@@ -83,7 +83,7 @@ category('Reactions', () => {
       'OC(=O)c1ccc(Cl)cc1', 'OC(=O)Cc1ccccc1', 'OC(=O)c1cccnc1', 'OC(=O)c1ccco1', 'Cc1ccccc1', 'OC(=O)c1ccccc1'];
     const amines = ['Nc1ccccc1', 'NCc1ccccc1', 'NC1CCCCC1', 'CCCCN', 'Cc1ccc(N)cc1', 'Nc1ccc(Cl)cc1', 'NCCc1ccccc1',
       'Nc1cccnc1', 'CCN', 'COc1ccc(N)cc1', 'Nc1ccccc1', 'COc1ccccc1'];
-    const res = await runTwoComponentReaction(rdkit, smartsOf('Amide Coupling'), acids, amines, {mode: 'pairwise'});
+    const res = await runTwoComponentReaction(smartsOf('Amide Coupling'), acids, amines, {mode: 'pairwise'});
     expectArray(canonical(res.products), [
       'O=C(Nc1ccccc1)c1ccccc1', 'CC(=O)NCc1ccccc1', 'CCC(=O)NC1CCCCC1', 'CCCCNC(=O)CCC',
       'Cc1ccc(NC(=O)C2CCCCC2)cc1', 'Cc1ccc(C(=O)Nc2ccc(Cl)cc2)cc1', 'O=C(NCCc1ccccc1)c1ccc(Cl)cc1',
@@ -102,14 +102,14 @@ category('Reactions', () => {
     const fmoc = DG.Column.fromStrings('smiles', ['O=C(O)CNC(=O)OCC1c2ccccc2-c2ccccc21',
       'O=C(O)C1CCCN1C(=O)OCC1c2ccccc2-c2ccccc21', 'CC(C)C(N)C(=O)O', 'C1CC(']);
     const run = async (engine: ChemicalEngine) => {
-      const hydrolysis = await runTransformationReaction(rdkit, smartsOf('Ester Hydrolysis (Saponification)'),
+      const hydrolysis = await runTransformationReaction(smartsOf('Ester Hydrolysis (Saponification)'),
         molecules);
       expect(lastReactionEngine(), engine, 'the transformation\'s engine');
-      const coupling = await runTwoComponentReaction(rdkit, smartsOf('Amide Coupling'), acids, amines,
+      const coupling = await runTwoComponentReaction(smartsOf('Amide Coupling'), acids, amines,
         {mode: 'matrix'});
       expect(lastReactionEngine(), engine, 'the two-component reaction\'s engine');
       const deprotected = (await addDeprotectedColumn(DG.DataFrame.fromColumns([fmoc.clone()]),
-        fmoc, defaultFragment, rdkit))!.toList();
+        fmoc, defaultFragment))!.toList();
       expect(lastReactionEngine(), engine, 'the deprotection\'s engine');
       return {hydrolysis: canonical(hydrolysis.products), errors: hydrolysis.errors,
         coupling: canonical(coupling.products), deprotected: canonical(deprotected.slice(0, 3)).concat(deprotected[3])};
@@ -124,7 +124,7 @@ category('Reactions', () => {
     expectArray(cruxMode.deprotected, canonical(['NCC(=O)O', 'O=C(O)C1CCCN1', 'CC(C)C(N)C(=O)O']).concat('C1CC('));
     // a molecule Crux cannot read gets RDKit's product, the fallback counted
     const esters = ['CCOC(C)=O', 'CC(=O)OC'];
-    const hydrolysis = async () => canonical((await runTransformationReaction(rdkit,
+    const hydrolysis = async () => canonical((await runTransformationReaction(
       smartsOf('Ester Hydrolysis (Saponification)'), esters)).products);
     const rdkitProducts = await inEngine(ChemicalEngine.RDKit, hydrolysis);
     await inEngine(ChemicalEngine.Crux, async () => {
@@ -146,7 +146,7 @@ category('Reactions', () => {
       const amide = smartsOf('Amide Coupling');
       const acids = ['OC(=O)c1ccccc1', 'CC(=O)O'];
       const amines = ['Nc1ccccc1', 'CCN'];
-      const couple = async () => canonical((await runTwoComponentReaction(rdkit, amide, acids, amines,
+      const couple = async () => canonical((await runTwoComponentReaction(amide, acids, amines,
         {mode: 'pairwise'})).products);
       const rdkitProducts = await inEngine(ChemicalEngine.RDKit, couple);
       // the two-component reaction: a reactant Crux reads none from is RDKit's, the fallback naming it
@@ -164,8 +164,8 @@ category('Reactions', () => {
       // failing it too was counted as one)
       const hydrolysis = smartsOf('Ester Hydrolysis (Saponification)');
       const run = async () => {
-        const one = await runTransformationReaction(rdkit, hydrolysis, ['CCOC(C)=O', 'C1CC(']);
-        const two = await runTwoComponentReaction(rdkit, amide, ['CC(=O)O', 'C1CC('], ['CCN', 'CCN'],
+        const one = await runTransformationReaction(hydrolysis, ['CCOC(C)=O', 'C1CC(']);
+        const two = await runTwoComponentReaction(amide, ['CC(=O)O', 'C1CC('], ['CCN', 'CCN'],
           {mode: 'pairwise'});
         return {hydrolysed: canonical(one.products.slice(0, 1)), two: canonical(two.products), errors: two.errors};
       };
@@ -180,7 +180,7 @@ category('Reactions', () => {
     // Crux trapped there, which sent the rest of the session to RDKit (the 100K comparison, 2026-10-23): now it throws,
     // and RDKit writes that molecule's product
     const molecules = ['O[C@@H]1CC[C@H](c2ccccc2)CC1', 'c1ccncc1'];
-    const brominate = async () => (await runTransformationReaction(rdkit, '[cH:1]>>[c:1]Br', molecules)).products;
+    const brominate = async () => (await runTransformationReaction('[cH:1]>>[c:1]Br', molecules)).products;
     try {
       const {rdkit: rdkitProducts, crux: cruxProducts} = await inBothEngines(brominate);
       expect(cruxLoadFailed(), false, 'the Crux module did not trap');
@@ -194,13 +194,13 @@ category('Reactions', () => {
   test('reaction editor: a reaction with agents opens and is accepted', async () => {
     // reactants>agents>products, as the grid draws it; the editor refused it ("must contain exactly one >>")
     const esterification = 'CC(=O)O.OCC>OS(=O)(=O)O>CC(=O)OCC.O';
-    const check = validateReactionSmarts(rdkit, esterification);
+    const check = validateReactionSmarts(esterification);
     expect(check.valid, true, check.error);
     expect(check.numReactants, 2);
     expect(check.numProducts, 2);
-    expect(validateReactionSmarts(rdkit, 'CCO>>CC=O>>CC(=O)O').valid, false, 'a route is not one named reaction');
+    expect(validateReactionSmarts('CCO>>CC=O>>CC(=O)O').valid, false, 'a route is not one named reaction');
 
-    await openReactionEditor(rdkit, {preset: {id: 'test-agents', name: 'Fischer esterification',
+    await openReactionEditor({preset: {id: 'test-agents', name: 'Fischer esterification',
       reactionSmarts: esterification, mode: 'two-component', category: 'Test'}});
     const dialog = DG.Dialog.getOpenDialogs().find((d) => d.title === 'Edit Reaction')!;
     try {
@@ -217,7 +217,7 @@ category('Reactions', () => {
     const df = DG.DataFrame.fromColumns([DG.Column.fromStrings('smiles', [
       'O=C(O)CNC(=O)OCC1c2ccccc2-c2ccccc21', 'CC(NC(=O)OCC1c2ccccc2-c2ccccc21)C(=O)O',
       'O=C(O)C1CCCN1C(=O)OCC1c2ccccc2-c2ccccc21', 'CC(C)C(N)C(=O)O'])]);
-    const deprotected = (await addDeprotectedColumn(df, df.col('smiles')!, defaultFragment, rdkit))!;
+    const deprotected = (await addDeprotectedColumn(df, df.col('smiles')!, defaultFragment))!;
     expectArray(canonical(deprotected.toList()),
       canonical(['NCC(=O)O', 'CC(N)C(=O)O', 'O=C(O)C1CCCN1', 'CC(C)C(N)C(=O)O']));
   });

@@ -48,24 +48,22 @@ const cxWithoutCoordsJSON = JSON.stringify({CX_ALL_BUT_COORDS: true});
  * 'molblock' (corresponding to Molfile V2000) and 'V3KMolBlock' (corresponding to
  * Molfile V3000)
  * @param {string} targetNotation  possible values: same as for sourceNotation
- * @param {RDModule} rdKitModule
  * @param {boolean} addHs
  * @return {string} the converted representation
  *
  * In Crux mode ("Chemical Engine", engine/README.md) the Crux module converts (RDKit.js 2026.03.6's strings; a
- * CXSMILES with query features too), and `rdKitModule` what Crux cannot read or refuses.
+ * CXSMILES with query features too), and RDKit's what Crux cannot read or refuses (`byEngineModule`).
  */
 export function _convertMolNotation(
   moleculeString: string,
   sourceNotation: DG.chem.Notation,
   targetNotation: DG.chem.Notation,
-  rdKitModule: RDModule,
   addHs: boolean = false,
 ): string {
   if (sourceNotation === targetNotation)
     throw new Error(`Convert molecule notation: source and target notations must differ: "${sourceNotation}"`);
   const none = notConverted(targetNotation);
-  return byEngineModule('convertMolNotation', rdKitModule, (module, crux) => {
+  return byEngineModule('convertMolNotation', (module, crux) => {
     const converted = convertWith(moleculeString, sourceNotation, targetNotation, module, addHs, crux);
     return crux || converted !== none ? converted : null; // (RDKit's `none` is no result: no fallback is logged)
   }, `RDKit converted a molecule Crux cannot read: ${moleculeString}`) ?? none;
@@ -77,18 +75,9 @@ function notConverted(targetNotation: DG.chem.Notation): string {
     (targetNotation === MolNotation.V3KMolBlock) ? MALFORMED_MOL_V3000 : 'MALFORMED_INPUT_VALUE';
 }
 
-/** {@link _convertMolNotation} by RDKit in both modes: for code whose next step is RDKit's (reaction drawing, the
- * substructure filter's query names). */
-export function _convertMolNotationByRdKit(moleculeString: string, sourceNotation: DG.chem.Notation,
-  targetNotation: DG.chem.Notation, rdKitModule: RDModule, addHs: boolean = false): string {
-  if (sourceNotation === targetNotation)
-    throw new Error(`Convert molecule notation: source and target notations must differ: "${sourceNotation}"`);
-  return convertWith(moleculeString, sourceNotation, targetNotation, rdKitModule, addHs, false)!;
-}
-
-/** {@link _convertMolNotation} by one module. Under Crux (`crux`): null for a molecule it cannot read, and what it
- * throws thrown, so that RDKit converts the molecule. */
-function convertWith(moleculeString: string, sourceNotation: DG.chem.Notation, targetNotation: DG.chem.Notation,
+/** {@link _convertMolNotation} by one module (engine/rdkit-side.ts `convertMolNotationByRdKit` gives it RDKit's). Under
+ * Crux (`crux`): null for a molecule it cannot read, and what it throws thrown, so that RDKit converts the molecule. */
+export function convertWith(moleculeString: string, sourceNotation: DG.chem.Notation, targetNotation: DG.chem.Notation,
   module: RDModule, addHs: boolean, crux: boolean): string | null {
   let result = notConverted(targetNotation);
   let mol: RDMol | null = null;
@@ -139,20 +128,21 @@ function convertWith(moleculeString: string, sourceNotation: DG.chem.Notation, t
   return result;
 }
 
-export function molToMolblock(molStr: string, module: RDModule): string {
+export function molToMolblock(molStr: string): string {
   return DG.chem.isMolBlock(molStr) ?
-    molStr : _convertMolNotation(molStr, MolNotation.Unknown, MolNotation.MolBlock, module);
+    molStr : _convertMolNotation(molStr, MolNotation.Unknown, MolNotation.MolBlock);
 }
 
-export function molToSmiles(molStr: string, module: RDModule): string {
-  return _convertMolNotation(molStr, MolNotation.Unknown, MolNotation.Smiles, module);
+export function molToSmiles(molStr: string): string {
+  return _convertMolNotation(molStr, MolNotation.Unknown, MolNotation.Smiles);
 }
 
 /** A molecule string as SMILES, as Copy SMILES gives it: the string itself when it is written in SMILES syntax alone, else
- * RDKit's SMILES of it (a molblock, a SMARTS, a CXSMILES, whose extension a SMILES does not carry: one was copied as it
- * stood unless SMARTS syntax was read in its extension, `&1` or `$Q_e$`). */
-export function asSmiles(molStr: string, module: RDModule): string {
-  return isSmilesSyntax(molStr) ? molStr : molToSmiles(molStr, module);
+ * the engine's SMILES of it ({@link _convertMolNotation}: Crux's in Crux mode) (a molblock, a SMARTS, a CXSMILES, whose
+ * extension a SMILES does not carry: one was copied as it stood unless SMARTS syntax was read in its extension, `&1`
+ * or `$Q_e$`). */
+export function asSmiles(molStr: string): string {
+  return isSmilesSyntax(molStr) ? molStr : molToSmiles(molStr);
 }
 
 export async function convertNotationForColumn(molecules: DG.Column<string>, targetNotation: MolNotation, kekulize = false): Promise<string[]> {

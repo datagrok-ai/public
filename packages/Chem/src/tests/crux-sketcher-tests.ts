@@ -711,7 +711,7 @@ category('Crux sketcher', () => {
     try {
       await expectOneChange(s, () => s.host.setSmarts(SMARTS));
       expect(await s.host.getSmarts(), SMARTS, 'explicitMol');
-      // the substructure filter searches with the SMARTS that RDKit makes of the V2000 the sketcher writes
+      // the substructure filter searches with the SMARTS that the engine makes of the V2000 the sketcher writes
       const smarts = DG.chem.convert(s.host.getMolFile(), DG.chem.Notation.MolBlock, DG.chem.Notation.Smarts);
       expect(matchSets(SMARTS_TARGET, smarts), matchSets(SMARTS_TARGET, SMARTS), 'query V2000 written by Crux');
       // plain atoms and aromatic bonds: Crux writes the SMILES RDKit writes of the same molecule
@@ -1208,7 +1208,8 @@ category('Crux sketcher', () => {
   for (const typed of [null, 'C1CCCCC1']) {
     test(typed === null ? 'the cell editor\'s OK without an edit leaves the cell\'s SMILES as it was' :
       'the cell editor\'s OK writes a SMILES entered while Crux loads', async () => {
-      // the cell editor converts the cell's SMILES with Chem's RDKit, this bundle's own module
+      // the cell editor converts the cell's SMILES by the engine in effect (convertMolNotation): this bundle's own
+      // RDKit module where Crux is not in effect, and behind it
       if (!chemCommonRdKit.moduleInitialized) {
         chemCommonRdKit.setRdKitWebRoot(_package.webRoot);
         await chemCommonRdKit.initRdKitModuleLocal();
@@ -1583,7 +1584,8 @@ category('Crux sketcher', () => {
   // bonds, topology, lists, generics, the Query properties and Atom Properties' fields, a custom query), put on Crux's
   // canvas as the tool leaves it in Crux's model (read from the SMARTS, the CXSMILES label or the molfile field Crux writes
   // for it), goes the filter's own way: Crux's molblock (V2000, or V3000 with SMARTSQ groups where V2000 holds none),
-  // Chem's alias translation, RDKit's query and the search. The rows it passes are the rows its intended SMARTS matches.
+  // Chem's alias translation, the engine's query and the search. The rows it passes are the rows its intended SMARTS
+  // matches.
   // None fails, so none is turned off there (the filter's Crux turns off no query element).
   test('every query tool in the substructure filter passes the rows of its intended SMARTS', async () => {
     const probes = ['CO', 'C=O', 'CC=O', 'CCO', 'OCCO', 'c1ccncc1', 'C1CCNCC1', 'CN', 'C=N', 'CC#N', 'CCF', 'CCCl', 'CBr',
@@ -1631,7 +1633,8 @@ category('Crux sketcher', () => {
       ['connectivity', '[#6;X4]-[#6]', '[#6;X4]-[#6]'],
       ['custom query', '[#6;$([#6]=[#8])]', '[#6;$([#6]=[#8])]'],
     ];
-    // the filter searches with Chem's own RDKit module, as Chem's filter tests start it
+    // Chem's own RDKit module, as Chem's filter tests start it: the filter's RDKit side (RDKit mode's search, Crux's
+    // fallback)
     if (!chemCommonRdKit.moduleInitialized) {
       chemCommonRdKit.setRdKitWebRoot(_package.webRoot);
       await chemCommonRdKit.initRdKitModuleLocal();

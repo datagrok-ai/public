@@ -5,7 +5,6 @@ import {oclMol} from '../utils/chem-common-ocl';
 import {div} from 'datagrok-api/ui';
 import $ from 'cash-dom';
 import {_convertMolNotation} from '../utils/convert-notation-utils';
-import {getRdKitModule} from '../utils/chem-common-rdkit';
 import {addCopyIcon} from '../utils/ui-utils';
 import {IChemProperty, OCLService, CHEM_PROP_MAP as PROP_MAP} from '../open-chem/ocl-service';
 import {ChemicalEngine, byEngineAsync, engineInEffect} from '../engine/chem-engine';
@@ -78,11 +77,10 @@ export function getChemPropertyFunc(name: string) : null | ((smiles: string) => 
 }
 
 export function propertiesWidget(semValue: DG.SemanticValue<string>): DG.Widget {
-  const rdKitModule = getRdKitModule();
   let smiles: string;
   try {
     smiles = _convertMolNotation(semValue.value, DG.chem.Notation.Unknown,
-      DG.chem.Notation.Smiles, rdKitModule);
+      DG.chem.Notation.Smiles);
   } catch (e) {
     return new DG.Widget(ui.divText('Molecule is possibly malformed'));
   }

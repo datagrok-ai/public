@@ -270,8 +270,12 @@ category('Foot-guns: Crux', () => {
     expectFlag('TPL-10 an agent', tpl('[C:1](=[O:2])[OH].[NH2:3].CN(C)C=O>>[C:1](=[O:2])[NH:3]'), 'warn',
       ['3 reactants', 'no mapped atom']);
     expectFlag('TPL-14 no reactant', tpl('>>[C:1](=[O:2])O'), 'warn', ['no', 'reactant']);
-    expectFlag('TPL-15', tpl('[C;$(C[$(C[$(C[$(C[$(C[$(C[$(C[$(C[$(C)])])])])])])])]):1]>>[C:1]O'), 'block',
-      ['recursive', '8']);
+    // recursive SMARTS nested n deep: Crux reads 64 levels (crux-core b4f98886b; 8 before), and refuses 65
+    const nested = (n: number) =>
+      `[C;$(${Array.from({length: n - 1}).reduce<string>((s) => `C[$(${s})]`, 'C')}):1]>>[C:1]O`;
+    expectFlag('TPL-15', tpl(nested(65)), 'block', ['recursive', '65', '64']);
+    expectNone('TPL-15 64 deep', tpl(nested(64)), ['block']);
+    expectNone('TPL-15 9 deep, a block before b4f98886b', tpl(nested(9)), ['block']);
     expectFlag('TPL-17', tpl('CN(C)C.CI>>C[N+](C)(C)C.[I-] |f:7.9|'), 'block', ['f:']);
     expectNone('TPL-17 fixed', tpl('CN(C)C.CI>>C[N+](C)(C)C.[I-] |f:2.3|'), ['block']);
     for (const t of ['[c:1][Br].[#5]([OH])([OH])[c:2]>>[c:1][c:2]',
@@ -356,7 +360,7 @@ category('Foot-guns: Crux', () => {
   }));
 
   test('rules: the enumerator\'s filters (TRF-05, TRF-06 block; TRF-07 warns)', async () => inCrux((m) => {
-    const rdkit = getRdKitModule();
+    const rdkit = null; // as the enumerator's form checks since D5: with Crux's reading alone, the reader of its run
     expectFlag('TRF-05', enumeratorFlags(m, rdkit, {templates: [{blockingSmartsList: ['[N;H2']}],
       buildingBlocks: ['CC(=O)O', 'NCCN', 'CCN'], exclusionSmarts: []}), 'block', ['[N;H2', 'cannot be read']);
     expectNone('TRF-05 fixed', enumeratorFlags(m, rdkit, {templates: [{blockingSmartsList: ['[N;H2]']}],
@@ -868,7 +872,7 @@ category('Foot-guns: Crux', () => {
     const urea = reactions.find((r) => r.id === 'urea-formation')!;
     expect(urea !== undefined, true, 'the template is there');
     expectNone('its reactant count', reactantCountFlags(urea.reactionSmarts, 2), ['warn']);
-    const result = await runTwoComponentReaction(getRdKitModule(), urea.reactionSmarts, ['CCN'], ['CN'],
+    const result = await runTwoComponentReaction(urea.reactionSmarts, ['CCN'], ['CN'],
       {mode: 'pairwise', removeSaltsAndWater: false});
     expect(result.products.length, 1, 'one pair');
     const rdkit = getRdKitModule();
@@ -969,14 +973,14 @@ category('Foot-guns: Crux', () => {
         }
       };
       const template = (smarts: string, name: string) => ({smarts, blockingSmartsList: [], reactionName: name});
-      const route = await enumerate({rdkit, config, buildingBlocks: ['CC(=O)O', 'CCN'], exclusionSmarts: [],
+      const route = await enumerate({config, buildingBlocks: ['CC(=O)O', 'CCN'], exclusionSmarts: [],
         templates: [template('[C:1](=[O:2])[OH].[NH2:3]>>[C:1](=[O:2])[NH:3]>>[C:1](=[O:2])[N:3]C', 'route'),
           template('[C:1](=[O:2])[OH].[N;H2:3]>>[C:1](=[O:2])[N:3]', 'amide')]});
       expect(route.rows.some((r) => r.product === canon('CCNC(C)=O')), true,
         `TPL-06: the amide made; rows: ${route.rows.map((r) => r.product).join(', ')}`);
       expect(route.warnings.some((w) => w.includes('Template 1') && /route/i.test(w)), true,
         `TPL-06: template 1 named as a route; warnings: ${route.warnings.join(' | ')}`);
-      const agents = await enumerate({rdkit, config, buildingBlocks: ['CC(=O)O', 'CCN'], exclusionSmarts: [],
+      const agents = await enumerate({config, buildingBlocks: ['CC(=O)O', 'CCN'], exclusionSmarts: [],
         templates: [template('[C:1](=[O:2])[OH].[NH2:3]>CN(C)C=O>[C:1](=[O:2])[NH:3]', 'agents')]});
       expect(agents.warnings.some((w) => w.includes('Template 1') && /agents over the arrow/i.test(w)), true,
         `TPL-11: template 1 named for its agents; warnings: ${agents.warnings.join(' | ')}`);
@@ -988,7 +992,7 @@ category('Foot-guns: Crux', () => {
       // gives no rows at all): off here, so the list decides
       const nitroConfig = cloneConfig(config);
       nitroConfig.products_specs.remove_charged_species = false;
-      const nitroRun = (exclusionSmarts: string[]) => enumerate({rdkit, config: nitroConfig, exclusionSmarts,
+      const nitroRun = (exclusionSmarts: string[]) => enumerate({config: nitroConfig, exclusionSmarts,
         buildingBlocks: ['O=C(O)c1ccc([N+](=O)[O-])cc1', 'CCN'],
         templates: [template('[C:1](=[O:2])[OH].[N;H2:3]>>[C:1](=[O:2])[N:3]', 'amide')]});
       const nitroProduct = canon('CCNC(=O)c1ccc([N+](=O)[O-])cc1');

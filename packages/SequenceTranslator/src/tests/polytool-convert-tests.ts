@@ -12,7 +12,7 @@ import {
 } from '@datagrok-libraries/bio/src/monomer-works/lib-settings';
 import {NOTATION} from '@datagrok-libraries/bio/src/utils/macromolecule';
 import {getSeqHelper, ISeqHelper} from '@datagrok-libraries/bio/src/utils/seq-helper';
-import {getRdKitModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
+import {getChemModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
 import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {getHelmHelper, IHelmHelper} from '@datagrok-libraries/bio/src/helm/helm-helper';
 
@@ -23,6 +23,7 @@ import {polyToolConvert} from '../polytool/pt-dialog';
 
 
 import {_package} from '../package-test';
+import {inchiKeyOf} from './utils';
 
 category('PolyTool: Convert', () => {
   let helmHelper: IHelmHelper;
@@ -32,7 +33,7 @@ category('PolyTool: Convert', () => {
   let userLibSettings: UserLibSettings; //backup
 
   before(async () => {
-    rdKitModule = await getRdKitModule();
+    rdKitModule = await getChemModule(); // Chem's engine in effect: Crux, or RDKit in RDKit mode
     helmHelper = await getHelmHelper();
     seqHelper = await getSeqHelper();
     monomerLibHelper = await getMonomerLibHelper();
@@ -122,12 +123,10 @@ category('PolyTool: Convert', () => {
       expect(talRes.molCol != null, true, '.molCol is not null');
       const k = 11;
       const molfile = talRes.molCol!.get(0)!;
+      const inchiKey = await inchiKeyOf(molfile);
       const mol = rdKitModule.get_mol(molfile);
       try {
-        const resMol = {
-          atomCount: mol.get_num_atoms(), bondCount: mol.get_num_bonds(),
-          inchiKey: rdKitModule.get_inchikey_for_inchi(mol.get_inchi())
-        };
+        const resMol = {atomCount: mol.get_num_atoms(), bondCount: mol.get_num_bonds(), inchiKey};
         expectObject(resMol, testData.tgt.mol);
       } finally {
         mol.delete();

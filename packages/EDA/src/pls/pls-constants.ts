@@ -167,3 +167,8 @@ export const DEMO_RESULTS = [
   },
 ];
 
+
+/** Likely regression targets, normalized as in `predict-names.ts`, by priority; built from the demo tables */
+export const PREDICT_NAMES = ['price', 'yield', 'quality', 'survived', 'switch', 'crmrte', 'rgr', 'weight', 'life exp',
+  'life expectancy at birth', 'petal width', 'close', 'adjusted', 'calories', 'abv', 'births', 'earnings',
+  'prize money', 'logd', 'value'];

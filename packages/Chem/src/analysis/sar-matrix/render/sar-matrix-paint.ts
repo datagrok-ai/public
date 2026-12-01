@@ -60,7 +60,7 @@ export interface PaintHost {
 export class MatrixPainter {
   constructor(private readonly host: PaintHost) {}
 
-  /** Potency tint composited over white and returned opaque, for a depiction background: RDKit
+  /** Potency tint composited over white and returned opaque, for a depiction background: the drawing
    *  anti-aliases bonds against the draw's background, so a translucent tint leaves a pale fringe. */
   private flatTint(matrix: SarMatrix, value: number, alpha: number): number {
     const c = this.tint(matrix, value, alpha);

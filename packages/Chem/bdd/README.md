@@ -3,8 +3,8 @@
 Gherkin features under `features/`, compiled by `@datagrok-libraries/bdd` (`public/libraries/bdd`)
 into the Playwright specs under `generated/` — committed, never edited by hand. They translate the
 TestTrack Chem section (`packages/UsageAnalysis/files/TestTrack/Chem/`), one feature per case or
-group of cases, each saying in its description what it claims and what it leaves out. 33 features,
-all but one `@journey` (the data opened once, the scenarios in order as soft steps).
+group of cases, each saying in its description what it claims and what it leaves out. 101 features,
+47 of them `@journey` (the data opened once, the scenarios in order as soft steps).
 
 | Folder           | Features | What it claims |
 |------------------|----------|----------------|
@@ -22,23 +22,28 @@ all but one `@journey` (the data opened once, the scenarios in order as soft ste
 | `search/`        | similarity, diversity, substructure from the menu | the viewers' properties (metric, fingerprint, limit, size, row source) against the cards they show (`search-results` and `chem-search` readings) |
 | `sketcher/`      | cell editor, Crux as a choice, Crux in the hosts, Crux in Chem's hosts, the Sketcher app | Apps \| Chem \| Sketcher (`sketcher-app`): opened from Apps and from a link (a fresh page load too), Crux in query mode filling the view at three window sizes with no scrollbar, the drawing the current object, the address rewritten as the drawing's link, and every Export format in both styles saved and read from the downloaded file (`bindings/sketcher-app.ts`); the sketcher opened from a molecule cell; Crux, Chem's own sketcher, picked in the sketcher's options menu and kept after a reload, and Crux in the cell editor, the substructure filter and the host's field: OK without an edit, geometry-only edits, the preview under the pointer, OK right after a stroke, the current object, Copy as and paste back (read through Crux's status, `bindings/crux.ts`); and Crux in Chem's other hosts (`crux-chem-hosts`), drawn on: Recent and Favorites, a molblock cell, a molecule's Sketch, the filter card (drawn, cleared, reset, kept through Clone View, a layout, a project; `molecule of <column>` is the string it filters by), the top menu's search, the column popup, the Scaffold Tree's check, Similarity Search's reference, the Rendering and Highlight panes, R-Groups Analysis and Deprotect |
 | `transform/`     | notation, convert notation once, names to smiles, reactions | the conversions and the columns they add (the molecules in them are Chem's package tests) |
+| `footguns/`      | corrections, detection notes, engine poison, enumeration filters, flags footer, reaction editor, reactions panel, sketcher block, sketcher warn, templates | the foot-gun checks: what the molecule and reaction cell editors, reaction cells and the Reaction panel, templates and the enumerator's filters block or warn about, where the flags show, the detector's notes |
+| `leaks/`         | leaks and speed | what repeated use and pathological input must never do (Crux mode) |
 
 One scenario is `@known-failure` (GROK-20956, RDKit's own molblock round trip; it goes with an
 RDKit_minimal upgrade); the library's [known-failure audit](../../../libraries/bdd/KNOWN_FAILURES.md)
 names the step it stops at and the two defects fixed on 2026-09-23.
-Not here: what runs a server-side Python script or container (Curate, Mutate, Butina, Generate
-Conformers, Descriptors, Map Identifiers, Synthon Search, the 3D Structure and Gasteiger panes) and
+Not here: what runs a server-side Python script or container in RDKit mode (Curate, Mutate, Butina,
+Generate Conformers, Descriptors, Map Identifiers, Synthon Search, the 3D Structure and Gasteiger panes;
+in Crux mode, the default, Crux runs them in the browser, with the script or container behind it) and
 the Identifiers pane's outside lookups — the library's `CLAUDE.md`, "What never becomes a feature".
 
 **Features that draw or type a molecule pin the sketcher** (`the molecule sketcher is
-"OpenChemLib"`, the platform's default): the choice is the account's, kept on the server, and an
-account that picked Ketcher elsewhere would otherwise change what those features see. The account's
-own choice comes back when the feature ends. `BDD_MOLECULE_SKETCHER=Crux npx grok-bdd run generated`
-runs the whole suite with another sketcher pinned instead; `filters/ketcher-sketch.feature`, which
-drives Ketcher's own template toolbar, is tagged `@sketcher-controls` and skips under it.
+"OpenChemLib"`, or `"Crux"`, the platform's default, for those that draw in Crux): the choice is the
+account's, kept on the server, and an account that picked Ketcher elsewhere would otherwise change what
+those features see. The account's own choice comes back when the feature ends.
+`BDD_MOLECULE_SKETCHER=Crux npx grok-bdd run generated` runs the whole suite with another sketcher
+pinned instead; `filters/ketcher-sketch.feature`, which drives Ketcher's own template toolbar, is tagged
+`@sketcher-controls` and skips under it.
 
 What the stand needs: Chem published from the same checkout (the viewers' readings are in its
-source), Python scripting (the Scaffold Tree generates its tree with a script), the ChEMBL database
+source), Python scripting in RDKit mode (the Scaffold Tree generates its tree with a script there; in
+Crux mode, the default, a Crux worker builds it), the ChEMBL database
 and the Chembl package for Names To Smiles, and EDA for the pMPO training set
 (`System:AppData/Eda/drugs-props-train.csv`). The datasets are the package's own files under
 `System:AppData/Chem/` and the demo files under `System:DemoFiles/chem/` (`bindings/datasets.ts`).

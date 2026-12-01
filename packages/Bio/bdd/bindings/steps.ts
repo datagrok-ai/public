@@ -6,11 +6,11 @@ import {expect, silent, viewers} from '@datagrok-libraries/bdd/runtime';
 
 declare const grok: any;
 
-/** Bio initializes on its first call (RDKit, the monomer libraries, the sequence helper — about
+/** Bio initializes on its first call (Chem and its engine, the monomer libraries, the sequence helper — about
  * eight seconds on a fresh page) and the platform holds every call of the package until then;
  * a service getter is that hold made visible, so a feature's first command is not the one that
  * pays for it. Free once the package is up — provided the helper stays in the page: returned to
- * Node it is the RDKit module's 16 MB heap serialized to base64, ten seconds per call. */
+ * Node it is serialized whole (when it held the RDKit module, its 16 MB heap in base64: ten seconds a call). */
 export const bioInitialized = Given('the Bio package is initialized', async (page: Page) => {
   silent(page);
   await page.evaluate(async () => { await grok.functions.call('Bio:getSeqHelper', {}); });

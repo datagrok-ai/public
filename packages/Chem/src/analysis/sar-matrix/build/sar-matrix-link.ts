@@ -14,7 +14,7 @@ export interface FragmentLinks {
   fills: PositionFills;
   /** The numbers most of a position's fragments carry: what a row key leaves open for the axis. */
   sites: PositionFills;
-  /** Values RDKit could read. Anything else is a label and never joins. */
+  /** Values the engine could read (`standardizeFragment`). Anything else is a label and never joins. */
   structures: Set<string>;
   covered: Set<number>;
   parsed: Map<string, {numbers: number[], repeats: boolean}>;

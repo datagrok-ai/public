@@ -883,7 +883,7 @@ export interface IDartApi {
   grok_DomainRowEditor_OpenClone(row: any): Promise<any>;
   grok_DomainRowPicker_Pick(schemaName: String, tableName: String): Promise<any>;
   grok_DomainRowPicker_PickPopup(schemaName: String, tableName: String, anchor: any): Promise<any>;
-  grok_DomainConflictDialog_Show(subject: String): Promise<any>;
+  grok_DomainConflictDialog_Show(subject: String, op?: String): Promise<any>;
   grok_DomainMeta_ConfirmDelete(row: any): Promise<any>;
   grok_DomainMeta_ShareRow(row: any): Promise<any>;
   grok_DomainMeta_ShowHistory(row: any): any;
@@ -1347,6 +1347,8 @@ export interface IDartApi {
   grok_DomainTable_Get_SecurityMode(t: any): any;
   grok_DomainTable_Get_BusinessKey(t: any): any;
   grok_DomainTable_Get_Audit(t: any): any;
+  grok_DomainTable_Get_Origin(t: any): any;
+  grok_DomainTable_Get_UserColumns(t: any): any;
   grok_DomainRow_Get_SchemaName(r: any): any;
   grok_DomainRow_Get_TableName(r: any): any;
   grok_DomainRow_Get_TypeName(r: any): any;

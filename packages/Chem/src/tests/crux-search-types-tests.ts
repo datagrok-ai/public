@@ -89,7 +89,8 @@ category('crux substructure search: search types', () => {
   });
 
   test('rowsCruxDoesNotReadByRdkit', async () => {
-    // a CXSMILES whose extension Crux does not read (an atom value): RDKit answers for its row; empty cells match none
+    // a CXSMILES with an atom value (`$_AV:`): RDKit answered for its row until Crux read every field of the extension
+    // (crux-core e881b8e98), Crux does now; empty cells match none
     const col = DG.Column.fromStrings('smiles', ['CCO |$_AV:1;;$|', 'CCO', '', 'c1ccccc1O', 'CCN']);
     col.semType = DG.SEMTYPE.MOLECULE;
     DG.DataFrame.fromColumns([col]);

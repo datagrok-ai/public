@@ -152,7 +152,7 @@ function mcsSample(smiles: string[]): string[] {
  * The key's marks are cut points rather than atoms, so they come off and the ring system underneath
  * is the anchor. Leaving them in would make the anchor demand a substituent at each site and drop
  * every molecule carrying a hydrogen there. What remains is re-parsed: removing a mark can leave a
- * fragment RDKit will not read, and an anchor it cannot parse is worse than none.
+ * fragment the engine will not read, and an anchor it cannot parse is worse than none.
  */
 function siteKeyAnchor(siteKey: string): string | null {
   if (!siteKey)
@@ -292,7 +292,7 @@ async function decomposeWithAnchors(clusterMembers: number[][], molecules: strin
 
   // Phase 2 — MCS pass. Atoms compare by element (2nd arg), not generically: interchangeable atoms
   // are what make this search explode, and by element a benzene anchors a benzene, not any 6-ring.
-  // `rawSmarts` (last arg) keeps RDKit's SMARTS, which a SMILES round-trip would not survive intact.
+  // `rawSmarts` (last arg) keeps FMCS's SMARTS, which a SMILES round-trip would not survive intact.
   if (wholeMolMcs.length > 0) {
     const t = performance.now();
     const mcs = await clusterMcsByEngine(wholeMolMcs.map((q) => q.input), true, true, true);

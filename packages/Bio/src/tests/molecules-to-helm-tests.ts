@@ -9,7 +9,7 @@ import {getUserLibSettings, setUserLibSettings} from '@datagrok-libraries/bio/sr
 import {UserLibSettings} from '@datagrok-libraries/bio/src/monomer-works/types';
 import {NOTATION} from '@datagrok-libraries/bio/src/utils/macromolecule';
 import {getSeqHelper, ISeqHelper} from '@datagrok-libraries/bio/src/utils/seq-helper';
-import {getRdKitModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
+import {getChemModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
 import {getMacromoleculeAssembler} from '@datagrok-libraries/bio/src/monomer-works/assembler';
 import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {IMacromoleculeAssembler} from '@datagrok-libraries/chem-meta/src/macromolecule-assembler';
@@ -34,7 +34,7 @@ category('moleculesToHelm', () => {
 
   before(async () => {
     seqHelper = await getSeqHelper();
-    rdKit = await getRdKitModule();
+    rdKit = await getChemModule(); // Chem's engine in effect: Crux, or RDKit in RDKit mode
     monomerLibHelper = await getMonomerLibHelper();
     userLibSettings = await getUserLibSettings();
     await monomerLibHelper.loadMonomerLibForTests(); // HELMCoreLibrary.json + polytool-lib.json

@@ -27,7 +27,6 @@ import {ITSNEOptions, IUMAPOptions} from '@datagrok-libraries/ml/src/multi-colum
 import {generateLongSequence, generateLongSequence2} from '@datagrok-libraries/bio/src/utils/generator';
 import {getUserLibSettings, setUserLibSettings} from '@datagrok-libraries/bio/src/monomer-works/lib-settings';
 import {ISeqHelper, ToAtomicLevelRes} from '@datagrok-libraries/bio/src/utils/seq-helper';
-import {getRdKitModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
 import {ISeqHandler, SeqTemps} from '@datagrok-libraries/bio/src/utils/macromolecule/seq-handler';
 import {MmcrTemps} from '@datagrok-libraries/bio/src/utils/cell-renderer-consts';
 
@@ -1869,11 +1868,11 @@ async function initBioInt() {
   _package.logger.debug(`${logPrefix}, start`);
   const t1: number = window.performance.now();
   // very important that loading should happen in correct order!
-  // first make sure chem and rdkit module are loaded. The conversions no longer use RDKit (they run on Chem's
-  // macromolecule assembler); what still needs this call: Chem initialised before the monomer libraries load
-  // (inline-SMILES monomers call grok.chem.convert, tooltips grok.chem.canvasMol).
-  // TODO(Bio on Crux §9): replace with a Chem init that does not load RDKit.
-  await getRdKitModule();
+  // first make sure Chem is initialised and its engine settled: the conversions run on Chem's macromolecule assembler,
+  // and the monomer libraries loaded next call Chem synchronously (inline-SMILES monomers: grok.chem.convert), which
+  // gives RDKit's strings while Crux is still loading. Chem:getChemModule runs Chem's init and, in Crux mode, waits for
+  // Crux to load; the module is not used here.
+  await grok.functions.call('Chem:getChemModule', {});
   // then load package settings
   const bioPkgProps = new BioPackageProperties(_package.settings ?? {});
   _package.properties = bioPkgProps;

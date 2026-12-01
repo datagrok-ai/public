@@ -1,11 +1,11 @@
 /**
  * Tests for the reverse 3D→2D atom-highlighting bridge.
  *
- * The feature: BiostructureViewer's Molstar viewer fires `CHEM_MOL3D_HOVER_EVENT`
- * when the user hovers a ligand atom in the 3D pose. `RDKitCellRenderer`'s
- * `_onMol3DHoverEvent` handler reverses the 3D serial → 2D atom index mapping
- * and routes it through the same preview / paint / erase storage used by the
- * 2D mouse-hover path.
+ * The feature: BiostructureViewer's Molstar viewer fires `CHEM_MOL3D_SELECTION_EVENT`
+ * when the user hovers a ligand atom in the 3D pose. The `_onMol3DHoverEvent` handler of
+ * `RDKitCellRenderer`'s atom picker (`AtomPickerController`, rendering/atom-picker-controller.ts)
+ * reverses the 3D serial → 2D atom index mapping and routes it through the same preview / paint / erase
+ * storage used by the 2D mouse-hover path.
  *
  * All tests here drive the handler synthetically by firing the event via
  * `grok.events.fireCustomEvent` — no live Molstar viewer required.
@@ -13,10 +13,10 @@
  * Preconditions set up in `before`:
  *  - A DataFrame with a SMILES column (semType=MOLECULE) and a Molecule3D
  *    column (semType=MOLECULE3D) is opened as a table view.
- *  - The SMILES column's `CHEM_ATOM_PICKER_LINKED_COL` tag is set to the
+ *  - The SMILES column's `CHEM_ATOM_PICKER_LINKED_3D_COL_TAG` tag is set to the
  *    Molecule3D column name, activating the picker.
- *  - The renderer has been through at least one render pass so its document
- *    listeners (including the CHEM_MOL3D_HOVER_EVENT subscriber) are attached.
+ *  - The renderer has been through at least one render pass so its atom picker's
+ *    CHEM_MOL3D_SELECTION_EVENT subscriber (grok.events, `ensureGlobalListeners`) is attached.
  */
 
 import {after, before, category, expect, test, waitUntil} from '@datagrok-libraries/test/src/test';
@@ -32,7 +32,7 @@ import {awaitGrid} from './utils';
 // Minimal inline pose3D data — a 3-atom PDB block for ethanol (CCO).
 // Atom serials: 1=C, 2=C, 3=O. Heavy atoms only, no hydrogens.
 // The SMILES 'CCO' has: 2D atom 0=C, 1=C, 2=O.
-// RDKit substruct mapping maps 2D-O (idx 2) → PDB serial 3.
+// The substruct mapping (mapAtomIndices2Dto3DByEngine) maps 2D-O (idx 2) → PDB serial 3.
 // ---------------------------------------------------------------------------
 const POSE_ETHANOL_PDB = [
   'HETATM    1  C1  LIG     1       0.000   0.000   0.000  1.00  0.00           C  ',
@@ -71,8 +71,8 @@ category('atom picker: 3D hover', () => {
     view = grok.shell.addTableView(df);
     df.currentRowIdx = 0;
 
-    // Force a render pass so the cell renderer attaches its document-level
-    // CHEM_MOL3D_HOVER_EVENT subscriber.
+    // Force a render pass so the cell renderer attaches its atom picker's
+    // CHEM_MOL3D_SELECTION_EVENT subscriber.
     await awaitGrid(view.grid);
   });
 
@@ -82,9 +82,9 @@ category('atom picker: 3D hover', () => {
     view?.close();
   });
 
-  /** Fires `CHEM_MOL3D_HOVER_EVENT` with defaults (`mol3DCol.name`, row 0,
+  /** Fires `CHEM_MOL3D_SELECTION_EVENT` with defaults (`mol3DCol.name`, row 0,
    *  `preview` mode) merged with `overrides`, then waits until the event
-   *  has reached the handler in `RDKitCellRenderer` (see `delivered`). */
+   *  has reached the handler of `RDKitCellRenderer`'s atom picker (see `delivered`). */
   async function fire3DHover(overrides: {
     mol3DColumnName?: string, rowIdx?: number,
     atom3DSerial?: number | null, mode?: 'preview' | 'paint' | 'erase',

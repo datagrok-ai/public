@@ -135,8 +135,8 @@ function buildAlsLine(atom: number, negate: boolean, atoms: string[]): string {
  * RDKit silently downgrades to dummy atoms. Returns the original molblock when
  * input is not a V2000 molblock or no known aliases are present.
  *
- * Recognized aliases (see QUERY_ALIASES): ACY/Acyclic, CYC/Cyclic, Alkyl, Aryl,
- * Heterocyclyl, Heteroaryl, Heteroatom (the generics RDKit reads itself are left as they are). Sources checked:
+ * Recognized aliases (see QUERY_ALIASES): Ketcher's ACY, CYC/CYH, ABC/ABH, AHC, CBC/CBH, CHC/CHH, CXX/CXH and
+ * Marvin's Heterocyclyl (the generics RDKit reads itself are left as they are). Sources checked:
  *   - the atom-symbol field at columns 32-34 of each atom line, and
  *   - the CTfile alias block `A  <atomIdx>\n<aliasText>` after the bond block.
  *

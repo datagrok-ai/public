@@ -7,6 +7,8 @@ import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {AtomPickerProvider, CHEM_ATOM_SELECTION_EVENT, CHEM_ATOM_PICKER_LINKED_3D_COL_TAG}
   from '@datagrok-libraries/chem-meta/src/types';
 import {ChemSelectionEvent, RDKitCellRenderer} from '../rendering/rdkit-cell-renderer';
+import * as chemCommonRdKit from '../utils/chem-common-rdkit';
+import {_package} from '../package-test';
 
 const PROVIDERS_KEY = ChemTemps.SUBSTRUCT_PROVIDERS;
 
@@ -52,6 +54,10 @@ category('atom picker: escape', () => {
 
   before(async () => {
     rdkitModule = await grok.functions.call('Chem:getRdKitModule') as RDModule;
+    if (!chemCommonRdKit.moduleInitialized) { // the renderers read this bundle's RDKit (engine/chem-engine.ts rdkitModule)
+      chemCommonRdKit.setRdKitWebRoot(_package.webRoot);
+      await chemCommonRdKit.initRdKitModuleLocal();
+    }
   });
 
   test('Escape — clears atom-picker providers', async () => {
@@ -61,7 +67,7 @@ category('atom picker: escape', () => {
     plantProvider(smilesCol, 1, [2]);
     expect(getPickerProviders(smilesCol).length, 2);
 
-    const renderer = new RDKitCellRenderer(rdkitModule) as unknown as RDKitCellRendererInternals;
+    const renderer = new RDKitCellRenderer() as unknown as RDKitCellRendererInternals;
 
     const view = grok.shell.addTableView(df);
     try {
@@ -77,7 +83,7 @@ category('atom picker: escape', () => {
     const {df, smilesCol} = makeLinkedDF();
     plantProvider(smilesCol, 0, [0, 1, 2]);
 
-    const renderer = new RDKitCellRenderer(rdkitModule) as unknown as RDKitCellRendererInternals;
+    const renderer = new RDKitCellRenderer() as unknown as RDKitCellRendererInternals;
 
     let received: ChemSelectionEvent | null = null;
     const sub = grok.events.onCustomEvent(CHEM_ATOM_SELECTION_EVENT)
@@ -103,7 +109,7 @@ category('atom picker: escape', () => {
     const {df, smilesCol} = makeLinkedDF();
     plantProvider(smilesCol, 0, [0]);
 
-    const renderer = new RDKitCellRenderer(rdkitModule) as unknown as RDKitCellRendererInternals;
+    const renderer = new RDKitCellRenderer() as unknown as RDKitCellRendererInternals;
 
     const view = grok.shell.addTableView(df);
     try {
@@ -122,7 +128,7 @@ category('atom picker: escape', () => {
     const col = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'value', [1.0, 2.0]);
     const df = DG.DataFrame.fromColumns([col]);
 
-    const renderer = new RDKitCellRenderer(rdkitModule) as unknown as RDKitCellRendererInternals;
+    const renderer = new RDKitCellRenderer() as unknown as RDKitCellRendererInternals;
 
     const view = grok.shell.addTableView(df);
     try {
@@ -139,7 +145,7 @@ category('atom picker: escape', () => {
     const {df, smilesCol} = makeLinkedDF();
     plantProvider(smilesCol, 0, [0]);
 
-    const r = new RDKitCellRenderer(rdkitModule) as unknown as RDKitCellRendererInternals;
+    const r = new RDKitCellRenderer() as unknown as RDKitCellRendererInternals;
 
     r._previewAtomIdx = 3;
     r._previewFrom3D = true;

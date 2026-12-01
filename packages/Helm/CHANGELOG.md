@@ -1,5 +1,9 @@
 # Helm changelog
 
+## 3.1.1 (2026-12-01)
+
+* HELM editor: The monomer structure pictures (hover tooltips, palette tiles, the RNA and monomer builders, the bond-properties dialog) are drawn by Chem's engine in effect (`Chem:getChemModule`: Crux, or RDKit in RDKit mode), which hwe is given at init and keeps for the session (a change of the Chemical Engine setting applies after a reload, as does Crux loaded on Chem's retry after a failed first load: RDKit's module stays), instead of RDKit.js in both modes
+
 ## 3.1.0 (2026-11-27)
 
 * Renderer: Reports where it drew a monomer in a cell (`getMonomerPoint(gridCell, position)` of the renderer back, the inverse of its hover hit test), so a test or a filmed demo can point at one monomer

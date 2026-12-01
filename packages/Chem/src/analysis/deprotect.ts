@@ -1,5 +1,4 @@
 /* eslint-disable max-len */
-import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
@@ -145,13 +144,13 @@ export class DeprotectEditor extends DG.FuncCallEditor {
   }
 }
 
-/** In Crux mode the reaction runs on the Crux module, the column on the Crux workers, and on RDKit's (`rdModule`) per
- * molecule Crux cannot do. */
-export async function addDeprotectedColumn(table: DG.DataFrame, molColumn: DG.Column, fragment: string, rdModule: RDModule): Promise<DG.Column | null> {
+/** In Crux mode the reaction runs on the Crux module, the column on the Crux workers, and on RDKit's per molecule Crux
+ * cannot do (utils/reactions/reaction-engine.ts: the engine layer supplies both modules). */
+export async function addDeprotectedColumn(table: DG.DataFrame, molColumn: DG.Column, fragment: string): Promise<DG.Column | null> {
   try {
     // "Chemical engine": the fragment by the main thread's module (Crux's in Crux mode, which runs the reaction), RDKit's
     // where Crux reads none
-    const hFragmentSmiles = byEngineModule('deprotection fragment', rdModule, (module) => {
+    const hFragmentSmiles = byEngineModule('deprotection fragment', (module) => {
       const fragmentMol = module.get_mol(fragment);
       if (!fragmentMol)
         return null;
@@ -168,7 +167,7 @@ export async function addDeprotectedColumn(table: DG.DataFrame, molColumn: DG.Co
     if (!hFragmentSmiles)
       throw new Error('Invalid fragment molecule after adding hydrogens');
     const reactionSmirks = `${hFragmentSmiles}>>[*:1]`;
-    const reaction = EngineReaction.create('deprotection', rdModule, reactionSmirks);
+    const reaction = EngineReaction.create('deprotection', reactionSmirks);
     if (!reaction)
       throw new Error('Failed to create reaction from fragment');
     const molList = molColumn.toList();
