@@ -1,6 +1,6 @@
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
-import {EthicsFacts, ethicsText} from '../ethics-text';
+import {EthicsFacts, ethicsText} from '../documents/ethics-text';
 
 const arm = (name: string, n: number | null, power = '80%', effect = 'TGI 60%') =>
   ({name, therapy: 'chemotherapy', effect, n, power});

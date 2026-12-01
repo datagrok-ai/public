@@ -2,19 +2,19 @@ import {category, delay, expect, test} from '@datagrok-libraries/test/src/test';
 import * as grok from 'datagrok-api/grok';
 
 import {exampleStudy} from './example-study';
-import {PLAN_TAG} from '../plan-file';
-import {cruxCalls} from '../crux';
-import {placeOf} from '../stages';
+import {PLAN_TAG} from '../plan/plan-file';
+import {cruxCalls} from '../engine/crux';
+import {placeOf} from '../hub/stages';
 import {PackageFunctions} from '../package';
-import {PICK_WIDTH, ctdOfStudy, demoDated, demoStart, hubView, libraryWidths} from '../hub-view';
-import {INDEX_VERSION, LibraryFiles, entryOf, indexPath, libraryReader, myLibrary} from '../library';
+import {PICK_WIDTH, ctdOfStudy, demoDated, demoStart, hubView, libraryWidths} from '../hub/hub-view';
+import {INDEX_VERSION, LibraryFiles, entryOf, indexPath, libraryReader, myLibrary} from '../hub/library';
 import * as DG from 'datagrok-api/dg';
-import {bring, fileText, readFile, suggestedStage} from '../open-study';
-import {mergedInWorkbook, mergedNames, mergedWarning, sheetCells} from '../xlsx-raw';
+import {bring, fileText, readFile, suggestedStage} from '../hub/open-study';
+import {mergedInWorkbook, mergedNames, mergedWarning, sheetCells} from '../data/xlsx-raw';
 import {ANIMALS_007_AND_7, GROUPS_01_AND_1, GROUPS_1_2_3} from './xlsx-fixtures';
-import {VOLUME_TAG, parseStudy, studyOf, tableOf} from '../study-file';
-import {studySummary} from '../study-reader';
-import {gpu} from '../gpu';
+import {VOLUME_TAG, parseStudy, studyOf, tableOf} from '../data/study-file';
+import {studySummary} from '../data/study-reader';
+import {gpu} from '../engine/gpu';
 
 const CSV = 'Mouse ID,Arm,Day,Volume (mm3),Body weight\n' +
   'm1,Vehicle,0,100,20\nm1,Vehicle,3,180,20.4\nm1,Vehicle,12,900,21\n' +
@@ -95,6 +95,16 @@ category('Hub', () => {
     expect(suggestedStage({plan}), 'plan');
   });
 
+  test('a followed study wins over a table, whichever came first, and says so (QA 0.1.4 CHAOS-15)', async () => {
+    const [table, plan, study] = (['table', 'plan', 'study'] as const).map((kind) => ({kind, file: kind}) as any);
+    expect(Object.keys(bring({table, plan}, [study]).brought).join(), 'study');
+    expect(Object.keys(bring({study}, [table]).brought).join(), 'study');
+    expect(bring({table, plan}, [study]).replaced.join(), '"table", "plan" set aside for "study": a followed study ' +
+      'holds its own table and plan.');
+    expect(bring({table}, [{...table, file: 'b.csv'}]).replaced.join(), '"b.csv" replaces "table".');
+    expect(Object.keys(bring({table}, [plan]).brought).join(), 'table,plan');
+  });
+
   test('what is not a study file is set aside, by name', async () => {
     const {brought, bad} = bring({}, [readFile('notes.docx', 'x'), readFile('broken.pmxplan', '{'),
       readFile('empty.csv', ''), readFile('cut.pmxstudy', '{"format": "pmx-study", "version": 1, "rows": [')]);
@@ -132,7 +142,10 @@ category('Hub', () => {
   });
 
   test('the home: three stages, each open', async () => {
-    const root = (await hubView()).root;
+    const view = await hubView();
+    const root = view.root;
+    // whole, in the platform's case: from the Apps icon too a reload stays (QA 0.1.4 verify4 V4-1)
+    expect(view.path, '/apps/Pmxstudio');
     const cards = [...root.querySelectorAll<HTMLElement>('.pmx-card')];
     expect(cards.map((c) => c.dataset.stage).join(), 'plan,monitor,analyze');
     // each card: the stage's button and its demo's, apart (no button inside a button)

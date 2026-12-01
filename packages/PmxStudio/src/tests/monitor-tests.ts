@@ -1,32 +1,38 @@
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import {awaitCheck, category, delay, expect, expectArray, test} from '@datagrok-libraries/test/src/test';
-import {Scope} from '@datagrok-libraries/u2';
+import {Scope, computed, signal} from '@datagrok-libraries/u2';
 import {ViewHost} from '@datagrok-libraries/u2/dg';
 
 import {exampleStudy} from './example-study';
 import {allocateGroups, balanceNote, checkChance, futureDays, latestReadings, likelyTypo, mm3Text, monitorFrames,
   MonitorInputs, outsideBand, parseLooks, naturalCompare, notYetMeasured, PENDING, planControl, promptsByChance,
   reasonsOf,
-  shortOfAnimals, weightMissing, weightReasons} from '../monitor';
-import {PLAN_TAG, parsePlan, randomizedGroups} from '../plan-file';
-import {planSummary} from '../file-preview';
+  shortOfAnimals, weightMissing, weightReasons, overLimitsNow, isRecheck, groupBegun} from '../monitor/monitor';
+import {PLAN_TAG, parsePlan, randomizedGroups} from '../plan/plan-file';
+import {planSummary} from '../data/file-preview';
+import {dayOfText} from '../utils/format';
 import {LIMITS_TAG, LOOKS_TAG, REVEALED, WEIGHT_TAG, addLog, logOf, newStudyTable, parseStudy, planFieldsOf, studyOf,
-  tableOf}
-  from '../study-file';
-import {panelTabs} from '../panels';
-import {EmptyState, NoControl} from '../crux';
+  studyNameOf, tableOf}
+  from '../data/study-file';
+import {panelTabs} from '../utils/panels';
+import {EmptyState, NoControl} from '../engine/crux';
 import {offPlanAsk, chanceWords, entryStep, followedFrom, localTime, monitorView, takeOverFollowed}
-  from '../monitor-view';
-import {animalIds, dayZeroAsk, nextMeasurement, whyAndStatus} from '../monitor';
-import {farDayZero} from '../study-meta';
+  from '../monitor/monitor-view';
+import {animalIds, dayZeroAsk, nextMeasurement, onPlanDay, removedInNotes, whyAndStatus}
+  from '../monitor/monitor';
+import {farDayZero} from '../data/study-meta';
 import {decisionEntry, dosingDays, emptyMeta, impossibleDate, metaOf, parseMeta, setMetaOn, stopsOf,
   weightChangeText}
-  from '../study-meta';
-import {groupsByAnimal} from '../animal-group';
-import {blindColumn, mark, openStudyTable, tagStudy} from '../study-table';
-import {analysisDeclarationOf} from '../analyze';
+  from '../data/study-meta';
+import {groupsByAnimal} from '../monitor/animal-group';
+import {blindColumn, mark, openStudyTable, tagStudy} from '../data/study-table';
+import {analysisDeclarationOf} from '../analyze/analyze';
 import {_package} from '../package';
+import {rowOfTable, setRowOn} from '../hub/store';
+import {renameStudy} from '../hub/native';
+import {studyHeader} from '../monitor/study-header';
+import type {StudyMeta} from '../data/study-meta';
 
 /** The example study up to `today`, as a follower has it. */
 async function upTo(today: number): Promise<DG.DataFrame> {
@@ -183,6 +189,16 @@ category('Monitor', () => {
     // a running study's session may still be under way: not measured yet, not removed
     expect(reasonsOf({p_limit_next: 0.01, last_flag: 0}, 10, 2000, 7, 500, 7, PENDING)[0],
       'Not measured yet on day 10');
+    // removed in the day's entry: off the study, its latest such day (QA 0.1.4 DIR-9)
+    const gone = removedInNotes([{day: 8, animal: 'M17', text: 'Not measured: removed (humane endpoint)'},
+      {day: 8, animal: 'M3', text: 'Not measured: missed'}, {day: 4, animal: 'M5', text: 'Not measured: dead'}]);
+    expect([...gone].map(([a, d]) => `${a}:${d}`).join(), 'M17:8,M5:4');
+    // a re-check on a day the plan does not measure (Mon, Wed, Fri from a Monday day 0): off-plan (DIR-10)
+    const plan = {inputs: {measurementDays: 'Mon, Wed, Fri', startWeekday: 'Monday'}} as any;
+    const mon = '2026-11-30';
+    expect([onPlanDay(7, plan, mon), onPlanDay(8, plan, mon), onPlanDay(8, null, mon)].join(), 'true,false,true');
+    // no start date: never off-plan by the plan's default weekday; the plan's end of study is a plan day
+    expect([onPlanDay(8, plan, null), onPlanDay(8, {...plan, predicted: {studyEnd: 8}}, mon)].join(), 'true,true');
   });
 
   test('a running study: an animal not reached yet today stays in Welfare\'s counts', async () => {
@@ -373,6 +389,9 @@ category('Monitor', () => {
     expect(preview[2], `${arm.name}: TGI ${arm.effect}% expected, ${arm.n ?? 'over 40'} analyzable animals`);
     const old = planSummary({...plan, created: undefined as any});
     expect(old[old.length - 1].startsWith('Saved'), true, 'a plan without its date');
+    // its date as every date is shown (V3-4: it was ISO)
+    const dated = planSummary({...plan, created: '2026-12-01T12:00:00Z', author: 'admin'});
+    expect(dated[dated.length - 1], `Saved on ${dayOfText(new Date('2026-12-01T12:00:00Z'))} by admin`);
     const df = await upTo(5);
     df.name = 'S';
     df.setTag(LOOKS_TAG, '7, 10');
@@ -600,7 +619,104 @@ category('Monitor', () => {
     expect(dayZeroAsk('2026-11-28', sat), null);
     expect(dayZeroAsk(null, sat), null);
   });
+
+  test('a saved study renamed in Study details keeps its ID and row; the header names it', async () => {
+    const df = await upTo(14);
+    setMetaOn(df, {...emptyMeta(), id: 'PMX-RENAME-1'});
+    setRowOn(df, {id: 'rename-row', version: 3});
+    const {view, close} = await viewOf(df);
+    try {
+      const head = () => view.root.querySelector<HTMLElement>('.pmx-head-name');
+      await awaitCheck(() => !!head()?.textContent, 'no header', 60000);
+      await renameInDetails(head()!, 'Renamed study');
+      expect(head()!.textContent, 'Renamed study');
+      expect(studyNameOf(df), 'Renamed study');
+      expect(parsePlan(df.getTag(PLAN_TAG)!).name, 'Renamed study', 'its plan renamed with it');
+      expect(metaOf(df)?.id, 'PMX-RENAME-1');
+      expect(JSON.stringify(rowOfTable(df)), JSON.stringify({id: 'rename-row', version: 3}));
+    } finally {
+      closeDetails();
+      close();
+      // (renamed and not saved: a leave question asked is answered Discard, the test row never written)
+      closeDetails('discard');
+    }
+  });
+
+  test('the header names the study as Save as renamed it, once its details are set (Analyze kept the old name)',
+    async () => {
+      // Save as renames the table, then sets its details (saveStudyAs): a header drawn from a result alone never read
+      // the new name (QA 0.1.4 verify6 V6-2); one that follows the details' setter, as Monitor's and now Analyze's, does
+      const df = await upTo(14);
+      renameStudy(df, 'Before');
+      const version = signal(0);
+      const setMeta = (m: StudyMeta) => {
+        setMetaOn(df, m);
+        version.value++;
+      };
+      const root = Scope.root('header test');
+      const draw = (follow: boolean) => studyHeader(root, 'analyze', computed(() => {
+        if (follow)
+          void version.value;
+        return {name: studyNameOf(df), groups: []};
+      }), () => {});
+      try {
+        const [followed, stale] = [draw(true), draw(false)];
+        const name = (h: typeof followed) => h.row.querySelector('.pmx-head-name')!.textContent;
+        expect([name(followed), name(stale)].join('|'), 'Before|Before');
+        renameStudy(df, 'After');
+        setMeta({...metaOf(df) ?? emptyMeta(), id: ''});
+        await awaitCheck(() => name(followed) === 'After', 'the header kept the old name', 2000);
+        expect(name(stale), 'Before');
+      } finally {
+        root.dispose();
+      }
+    });
+
+  test('Study details refuses an empty name: Save waits, the reason under the field', async () => {
+    const df = await upTo(14);
+    const {view, close} = await viewOf(df);
+    try {
+      const head = () => view.root.querySelector<HTMLElement>('.pmx-head-name');
+      await awaitCheck(() => !!head()?.textContent, 'no header', 60000);
+      const was = studyNameOf(df);
+      head()!.click();
+      await awaitCheck(() => !!detailsName(), 'no Name field', 5000);
+      typeName('  ');
+      await awaitCheck(() => saveButton()?.disabled === true, 'Save not disabled', 3000);
+      expect([...document.querySelectorAll('.d4-dialog .pmx-details-hint')]
+        .some((e) => e.textContent!.includes('Give the study a name')), true);
+      expect(studyNameOf(df), was);
+    } finally {
+      closeDetails();
+      close();
+    }
+  });
 });
+
+// Study details, as the header's name opens it: its Name field, typed into, and its Save
+const detailsName = () => document.querySelector<HTMLInputElement>('.d4-dialog .pmx-details-fields input');
+const saveButton = () => [...document.querySelectorAll<HTMLButtonElement>('.d4-dialog button')]
+  .find((b) => b.textContent?.trim().toLowerCase() === 'save');
+const typeName = (name: string) => {
+  const box = detailsName()!;
+  box.value = name;
+  box.dispatchEvent(new Event('input', {bubbles: true}));
+  box.dispatchEvent(new Event('change', {bubbles: true}));
+};
+/** Renames the study from its header's name: Study details, Name typed, Save (Plan's tests too). */
+export async function renameInDetails(head: HTMLElement, name: string): Promise<void> {
+  head.click();
+  await awaitCheck(() => !!detailsName(), 'no Name field in Study details', 5000);
+  typeName(name);
+  await awaitCheck(() => saveButton()?.disabled === false, 'Save stays disabled', 3000);
+  saveButton()!.click();
+  await awaitCheck(() => head.textContent === name, `the header did not take the name: ${head.textContent}`, 5000);
+}
+/** A dialog a test left open, closed by its `button` (the details: Cancel). */
+export function closeDetails(button = 'cancel'): void {
+  [...document.querySelectorAll<HTMLElement>('.d4-dialog button, .d4-dialog .ui-btn')]
+    .find((b) => b.textContent?.trim().toLowerCase() === button)?.click();
+}
 
 category('Monitor: a day under way, welfare and typos (QA 0.1.3)', () => {
   const inputs = (df: DG.DataFrame, humane: number, looks = ''): MonitorInputs => ({study: df,
@@ -624,7 +740,7 @@ category('Monitor: a day under way, welfare and typos (QA 0.1.3)', () => {
     // a continue undone is no stop
     expect(Object.keys(stopsOf([{what: decisionEntry('A', 7, 'continue undone')}])).length, 0);
     expect(localTime('not a time'), 'not a time');
-    expect(/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(localTime('2026-11-27T13:05:00.000Z')), true);
+    expect(/^2[78] Nov 2026, \d\d:\d\d$/.test(localTime('2026-11-27T13:05:00.000Z')), true);
   });
 
   test('a day under way: its groups in one line, the alerts as of their last session, the review waits',
@@ -645,8 +761,39 @@ category('Monitor: a day under way, welfare and typos (QA 0.1.3)', () => {
         expect(String(r.animals.get('attention', i) ?? '').includes('Not measured yet'), false);
     }, {timeout: 120000});
 
+  test('a day under way with two controls measured: every animal keeps its next expected value, the end its ' +
+    'complete days (QA dev 11-30)', async () => {
+    const whole = await exampleStudy();
+    const [prev, last] = days(whole).slice(3, 5);
+    const control = whole.get('group', 0);
+    let taken = 0;
+    const df = whole.clone(DG.BitSet.create(whole.rowCount, (i) => whole.get('day', i) < last ||
+      (whole.get('day', i) === last && whole.get('group', i) === control && taken++ < 2)));
+    df.setTag(PLAN_TAG, whole.getTag(PLAN_TAG)!);
+    const before = whole.clone(DG.BitSet.create(whole.rowCount, (i) => whole.get('day', i) <= prev));
+    before.setTag(PLAN_TAG, whole.getTag(PLAN_TAG)!);
+    const [r, complete] = [await monitorFrames(inputs(df, 2000)), await monitorFrames(inputs(before, 2000))];
+    // (an animal off the study before, as at its humane endpoint, has none on either: only the others are asked)
+    const hadNext = new Set<string>();
+    for (let i = 0; i < complete.animals.rowCount; i++) {
+      if (!complete.animals.col('next_median')!.isNone(i))
+        hadNext.add(String(complete.animals.get('animal', i)));
+    }
+    expect(hadNext.size >= r.animals.rowCount / 2, true, `${hadNext.size} animals with a next value on the complete day`);
+    for (let i = 0; i < r.animals.rowCount; i++) {
+      if (hadNext.has(String(r.animals.get('animal', i))))
+        expect(r.animals.col('next_median')!.isNone(i), false, `${r.animals.get('animal', i)}: no next expected value ` +
+          `(group ${r.animals.get('group', i)}, last day ${r.animals.get('last_day', i)}, ` +
+          `${r.animals.get('last_volume', i)} mm³, waiting ${r.animals.get('waiting', i)}; days ${prev}/${last})`);
+    }
+    expect(r.status.get('end_day', 0), prev);
+    expect(r.status.get('end_median', 0), complete.status.get('end_median', 0));
+  }, {timeout: 120000});
+
   test('QA 0.1.3 round 4: a followed plan by its ID, its settings, the animals it randomizes', async () => {
     const plan = parsePlan(await _package.files.readAsText('demo/ct26-trametinib-antipd1.pmxplan'));
+    // (QA 0.1.4 PMX-6: the demo shows the 0.1.4 default)
+    expect(plan.inputs.correction, 'dunnett-welch');
     const withId = {...plan, study: {...plan.study ?? emptyMeta(), id: 'PMX-2026-0906'}};
     const study = newStudyTable(withId);
     // D1: the plan edited since (another endpoint) still finds its study; another plan's ID does not
@@ -666,7 +813,7 @@ category('Monitor: a day under way, welfare and typos (QA 0.1.3)', () => {
   });
 
   test('an animal removed early over the weight limit stays listed while the next day is partly entered', async () => {
-    // the demo's T3-07: -22% on day 7, not measured on day 9; then day 11 entered for the vehicle group only
+    // the demo's T3-04: -22% on day 7, not measured on day 9; then day 11 entered for the vehicle group only
     const df = DG.DataFrame.fromCsv(await _package.files.readAsText('demo/ct26-trametinib-antipd1-running-day9.csv'));
     const at9 = df.rowCount;
     for (let i = 0; i < at9; i++) {
@@ -683,12 +830,12 @@ category('Monitor: a day under way, welfare and typos (QA 0.1.3)', () => {
       const r = await monitorFrames({...inputs(study, 1500), line: 'CT26', control: 'Vehicle',
         bodyWeight: study.col('body_weight'), weightLimit: 20});
       const row = Array.from({length: r.animals.rowCount}, (_, i) => i)
-        .find((i) => r.animals.get('animal', i) === 'T3-07');
+        .find((i) => r.animals.get('animal', i) === 'T3-04');
       expect(String(r.animals.get('attention', row!) ?? '').includes('weight-loss limit'), true,
-        `T3-07 with ${study.rowCount} rows: ${r.animals.get('attention', row!)}`);
-      // the planted ×10 typo (T1-08, 2,893 mm³): checked first, the humane limit not claimed on it
+        `T3-04 with ${study.rowCount} rows: ${r.animals.get('attention', row!)}`);
+      // the planted ×10 typo (T1-08, 1,961 mm³): checked first, the humane limit not claimed on it
       const typo = String(r.animals.get('attention', r.animals.col('animal')!.toList().indexOf('T1-08')));
-      expect(typo.startsWith('Likely a typo: 2,893 mm³'), true, typo);
+      expect(typo.startsWith('Likely a typo: 1,961 mm³'), true, typo);
       expect(typo.includes('mm³ limit'), false, typo);
     }
   }, {timeout: 120000});
@@ -710,4 +857,22 @@ category('Monitor: a day under way, welfare and typos (QA 0.1.3)', () => {
     expect(row !== undefined, true, 'the excluded animal is still on the list');
     expect(String(r.animals.get('attention', row!)).startsWith('Over the'), true);
   }, {timeout: 120000});
+});
+
+category('Monitor: QA 0.1.4 (the CRO)', () => {
+  test('the welfare limits are read with no tumor model (CRO-3)', async () => {
+    const rows = [{animal: '105', day: 0, volume: 100, weight: 20}, {animal: '105', day: 21, volume: 1612, weight: 19},
+      {animal: '106', day: 0, volume: 100, weight: 20}, {animal: '106', day: 21, volume: 900, weight: 15.6},
+      {animal: '107', day: 21, volume: 800, weight: null}];
+    expect(overLimitsNow(rows, 1500, 20).join('; '), `105 (${mm3Text(1612)} mm³ on day 21); ` +
+      '106 (22% of its body weight lost on day 21)');
+  });
+});
+
+category('Monitor: a session moved off the plan\'s days (review of batch 7)', () => {
+  test('a re-check only when fewer than half the animals are measured', async () => {
+    expect([isRecheck(false, 2, 32), isRecheck(false, 30, 32), isRecheck(true, 2, 32)].join(), 'true,false,false');
+    // a group begun with 2 of 8 waits for the rest; 3 of 8 is under way (verify VER-N2)
+    expect([groupBegun(0, 8), groupBegun(2, 8), groupBegun(3, 8)].join(), 'true,true,false');
+  });
 });

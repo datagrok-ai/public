@@ -1,24 +1,28 @@
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
+import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 
-import {slopeSide} from '../analyze';
+import {slopeSide} from '../analyze/analyze';
 import {chartRows, compareFooter, compareRows, controlCheck, controlGrowth, controlVsAtlas, doseGroups, driftSentence,
   growthFrame, rangeText, sideText, compareSection, compareSentence, compareTexts, compareView, hintRows,
   humansToOpen, modelWarning, studyLabels, withHumans, compareColors, STUDY_MARKS, measured,
-  tgiSource}
-  from '../compare-view';
-import {entryOf} from '../library';
-import {EXPOSURE_TAG} from '../study-file';
-import {emptyMeta, setMetaOn} from '../study-meta';
-import {shownMultiple} from '../exposure';
+  tgiSource, resultText}
+  from '../compare/compare-view';
+import {gradedActivity} from '../analyze/analyze';
+import {entryOf} from '../hub/library';
+import {appTable} from '../hub/native';
+import {CONTROL_COLOR, armColor} from '../utils/colors';
+import {EXPOSURE_TAG} from '../data/study-file';
+import {emptyMeta, setMetaOn} from '../data/study-meta';
+import {shownMultiple} from '../analyze/exposure';
 import {Exposure, HumanExposure, NcaByArm, ReferenceRow, exposureJson, exposureRange, fromReference, patientsRange}
-  from '../exposure';
-import {ExposureSection, GroupDetails, detailsElement, exposureSection, groupDetails} from '../translation-report';
-import type {PreviousStudy} from '../study-effect';
-import {drugKey, plainArm} from '../arm-name';
-import {animalPanel, animalReadings} from '../study-table';
-import {sig} from '../sheet';
+  from '../analyze/exposure';
+import {ExposureSection, GroupDetails, detailsElement, exposureSection, groupDetails} from '../analyze/translation-report';
+import type {PreviousStudy} from '../analyze/study-effect';
+import {drugKey, plainArm} from '../data/arm-name';
+import {animalPanel, animalReadings} from '../data/study-table';
+import {sig} from '../data/sheet';
 
 const x = (dose: number, aucInf: number): Exposure => ({auc: aucInf * 0.9, aucCv: null, aucUnit: 'mg/L·h',
   cmax: null, cmaxCv: null, cmaxUnit: 'mg/L', aucInf, aucInfUnit: 'mg/L·h', dose: `${dose} mg/kg`, route: 'PO',
@@ -43,6 +47,14 @@ category('Compare: studies against the patients\' exposure', () => {
   // a reference drug without mouse PK: in the table by dose, not on the chart
   const c = study('CRC-019', [['Paclitaxel 20 mg/kg', 450]], [patients('Paclitaxel', {source: 'measured'})]);
   const rows = [...compareRows(a, 'HCT116'), ...compareRows(b, 'HCT116'), ...compareRows(c, 'HCT116')];
+
+  // QA 0.1.4 verify3 V3-2: the CSV and Copy wrote "Slows growth" where the table graded it
+  test('a group\'s result in the exports graded as on screen and in Analyze', async () => {
+    expect([resultText({result: 'Slows growth', tgi: 80, analyzed: true}) === gradedActivity('Slows growth', 80),
+      resultText({result: 'Slows growth', tgi: 80, analyzed: true}) !== 'Slows growth',
+      resultText({result: 'Slows growth', tgi: 80, analyzed: false}),
+      resultText({result: null, tgi: 80, analyzed: true})].join('|'), 'true|true|Slows growth|');
+  });
 
   test('each treated group with its TGI against its own control', async () => {
     expect(rows.length, 5);
@@ -181,6 +193,20 @@ category('Compare: studies against the patients\' exposure', () => {
     } finally {
       w.close();
     }
+    // opened and left as it was, Compare clears the platform's "Leave site?" (QA dev 11-30): unless a table of the
+    // user's own is open, which keeps it
+    const shell = grok.shell as any;
+    let cleared = 0;
+    shell.clearDirtyFlag = () => cleared++;
+    const q = await compareView(entries, read);
+    try {
+      grok.shell.addView(q);
+      await new Promise((r) => setTimeout(r, 700));
+      expect(cleared > 0, grok.shell.tables.every(appTable));
+    } finally {
+      delete shell.clearDirtyFlag;
+      q.close();
+    }
   });
 
   test('the patients\' exposure added in Compare reaches the study open now', async () => {
@@ -306,6 +332,12 @@ category('Compare: growth, doses and controls against the atlas', () => {
     expect(colors.length, 48);
     expect(new Set(colors).size, 48, colors.join());
     expect(colors.every((c) => /^#[0-9a-f]{6}$/.test(c)), true, colors.join());
+    // two studies: the treated groups in the app's group palette, each its own hue, the controls in the control's
+    // slate (not shades of one blue and one purple, QA dev 11-30)
+    const two = compareColors(eight.slice(0, 2));
+    expect(two[0]['Vehicle'], CONTROL_COLOR);
+    const treated = two.flatMap((c) => Object.entries(c).filter(([g]) => g !== 'Vehicle').map(([, v]) => v)).sort();
+    expect(treated.join(), Array.from({length: 10}, (_, i) => armColor(i).toLowerCase()).sort().join());
     expect(new Set(STUDY_MARKS.map((m) => m[0])).size, 8);
     const base = study('S', [], [], null, null);
     const spiked: PreviousStudy = {...base, rows: [...base.rows,
@@ -474,7 +506,7 @@ category('Analyze: a group\'s translation details', () => {
       expect(facts.includes(s), true, `${s} in ${facts}`);
     // the answer before the facts, in the groups table's words, with its p-value
     const verdict = el.querySelector('.pmx-object-verdict');
-    expect(verdict?.firstChild?.textContent, 'Slows growth: TGI 108% on day 6');
+    expect(verdict?.firstChild?.textContent, 'Strong slowing: TGI 108% on day 6');
     expect(verdict?.textContent?.includes('grows 4.1%/day slower (95% CI 2.0–6.3%), ' +
       'p < 0.001'), true, verdict?.textContent ?? '');
     expect(facts.includes('95–121'), false, 'no TGI interval');

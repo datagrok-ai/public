@@ -1,6 +1,91 @@
 # PmxStudio changelog
 
-## 0.1.3 (unreleased)
+## 0.1.4 (2026-12-01)
+
+### New
+
+* **Growth phases**: Analyze tells, for each treated group, when its effect starts and whether it lasts (slower than
+  the control from day 10, sustained; or growing like control tumors of the same size again from day 18), one line
+  under the group's result and in a Growth phases panel. Monitor shows them so far, as a description, never a stopping
+  rule; a group whose effect is lost is said under Decisions. Each animal is read against its group's phases (with
+  its twin when the model has one), and each control against the other controls.
+* Growth phase settings are kept with the study: a saved study reopens with the settings it was read with.
+* Two new multiplicity methods: **Dunnett** (one variance for every group) and **Dunnett-Welch** (each group its own
+  variance), both with simultaneous intervals against the control. Dunnett-Welch is the default for new plans and
+  studies. Studies saved before 0.1.4 with no method keep Bonferroni.
+* The **PDF report** is a printed document: one type scale, tables across the page, † for welfare limits, and each
+  page signed with the PMX Studio version, the study and the date, page X of Y. Log times are in your time zone,
+  named in the column.
+* The twin comparison shows a progress bar that fills as the twins are computed; a click on it cancels the comparison
+  and leaves the analysis shown. Large studies (thousands of animals) are compared in parts instead of running out of
+  memory.
+* Opening a plan or study file again: a new one keeps its ID; the same one opens the saved one, even re-exported; a
+  different version asks **Replace** or **Keep both**, the same way from Files, the Open dialog or a drop on the
+  Overview. A colleague's re-imported study gets an ID of its own. A study opens in the view it was exported from.
+* Study details renames the study (Name, above ID), keeping its ID, data, history, notes and colours.
+* With Blinded entry on, Study details warns when the animal IDs show the groups: a prefix per group (V-01, T3-02)
+  or a hundred per group (101–108, 201–208).
+* Group names in CRO style are understood: "mpk" is mg/kg, and a leading "G1 ", "Group 3:" or "Arm 4 -" is a label,
+  not part of the drug ("G1 Vehicle" is the control).
+* A Comment or Notes column that records deaths or euthanasia is offered as the removal reason; a reason written on a
+  row without a measurement counts for that animal.
+* Monitor without a tumor model lists the animals over a welfare limit on their latest measurement.
+* Analyze grades a group that slows growth by its TGI: **Strong slowing** (60% or more), **Moderate slowing** (30 to
+  60%) or **Slight slowing** (under 30%), in the groups table, the results in words and the statistics CSV. The
+  headline card names the grades: "3 of 5 (2 strong, 1 slight)".
+* A headline card **Best TGI within welfare limits**: the best group whose animals stay within the welfare limits, as
+  Tolerability reads them. When the best group overall is over them, a line under the cards says so ("Trametinib
+  3 mg/kg: largest TGI, but 2 of 10 dead or removed for weight loss").
+* Import says the order it read the dates in ("Dates read month first: 10/26/2026 is 2026-10-26").
+* Compare draws a dose-and-effect chart per dose unit: µg and mg/kg are never on one axis.
+
+### Changed
+
+* Consistent words and patterns across the app: errors say in plain words what could not be done; one rule for
+  notices (a missing step, input to fix, a failed operation); one sentence per save, copy and mark ("Study saved",
+  "Excluded", "Removed on day 12 (…)"); every date as "26 Nov 2026"; p-values as "p = 0.03" or "p < 0.001" and growth
+  in %/day everywhere, the CTD too; the outlier rules and growth phase settings share one dialog and one meaning of
+  "Use the lab's"; File › Share… in Plan, Monitor and Analyze; Compare exports CSV and Copy; growth phase settings
+  reachable from Monitor, which says when a value marked Likely a typo is read as entered.
+* A group's result dot says direction by colour and size by intensity: green for slowing, full, lighter and lightest
+  for Strong, Moderate and Slight (grades by TGI on hover); amber for no clear effect; red for faster growth, in
+  Analyze, Compare and Plan vs observed alike, each with the graded word.
+* While the groups are hidden, Monitor's Growth phases panel stays hidden until someone reveals them, like every other
+  panel. Turning blinding off asks as Reveal does.
+* A day partly entered keeps every animal's next expected value, and the expected end waits for the controls' day to
+  be complete. Monitor's header and growth chart say both days in the same words (latest data: day 9 · today: day 7).
+* Analyze and its report read a late day measured in a few animals as a day under way: those not measured yet are not
+  counted as removed early, and the note says how many were measured on it.
+* ARRIVE says blinding as the log records it: met only when every day measured was entered blind, otherwise from
+  which day. Animals that left early are listed under item 3, and the animals analyzed are the same count as
+  Analyze's header.
+* Two groups named as untreated controls (Vehicle and Control) are asked about in Analyze, the other analyzed as a
+  treatment once one is picked.
+* Plan's smallest detectable effect now arrives with the plan, in the same table: no separate wait.
+* Compare draws each treated group in its own colour, the controls in grey, each study keeping its mark.
+* Analyze's results: a combination's result reads on its row with its clarification under it; Best TGI shows the
+  figure large, the group and the day.
+* A dashed line in a growth chart (the combination expected if the two drugs simply add up) has a dashed key.
+* The study calendar export (.ics) works in more calendar apps.
+* The PDF header no longer carries notes meant for you (a strain not recorded); the checklists still ask for it.
+* Enter today's values accepts numbers like 1e9, says how many values are impossible, and keeps typed values as a
+  draft when the day changes, with a link to bring them to the new day.
+
+### Fixed
+
+* Compare and the Overview, opened and left as they were, no longer make the browser ask Leave site?
+* Enter today's values keeps its columns still when a note (likely a typo) appears.
+* A page layout saved by an older version leaves no gap.
+* A failed twin leaves the analysis shown; CSV exports open in Excel with the right characters.
+* Save and exports wait until the growth phases are read with the model.
+* Dropping a study file and a plan together: the study wins, and the toast says which file was set aside.
+* The twin's progress bar fills by the parts done on every run, and stays short of 100% until the analysis is done.
+* Growth phases read before the tumor model is applied are dimmed and say they are provisional until it is.
+* The Analyze report no longer opens with the data-check line (measurements, values to check), kept on screen.
+* Reloading the page keeps PMX Studio open on the view shown, also when it was opened from the Apps icon.
+* A refused save says what could not be saved and why ("The plan could not be saved: …").
+
+## 0.1.3 (2026-11-30)
 
 * Analyze: one test, one interval. Each treated group's result and its uncertainty come only from the growth rates:
   **Growth rate vs control: grows 4.1%/day slower (95% CI 2.0–6.3%), p = 0.003** (the interval adjusted as the
@@ -48,7 +133,7 @@
   a copy is, a user too (or, for someone else's file brought in, the name the file gives); day 0 is a date and the
   study days whole numbers. Study details' Owner is now **Run by**, free text, empty unless you fill it in. Project is
   gone: Datagrok has no way to put a saved row in a Space, and an earlier project is kept as a tag. Rows saved with
-  0.1.2 are converted when the package is deployed (`databases/pmx/0001_schema_1_5_0.sql`).
+  0.1.2 are still read.
 
 ## 0.1.2 (2026-11-26)
 

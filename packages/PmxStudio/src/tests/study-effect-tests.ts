@@ -2,21 +2,19 @@ import * as DG from 'datagrok-api/dg';
 import {category, delay, expect, test} from '@datagrok-libraries/test/src/test';
 import {Scope, signal} from '@datagrok-libraries/u2';
 
-import {Arm, ArmsInput, NAME_EXAMPLES, armsFrame, armsOf} from '../arms-input';
-import {parseArmName} from '../arm-name';
-import {DrugPk, drugPkOf, proportionalOf} from '../exposure';
-import {declarationOf} from '../frames';
-import {armColors, groupColors} from '../colors';
-import {PLAN_TAG, parsePlan} from '../plan-file';
+import {Arm, ArmsInput, NAME_EXAMPLES, armsFrame, armsOf} from '../plan/arms-input';
+import {parseArmName} from '../data/arm-name';
+import {DrugPk, drugPkOf, proportionalOf} from '../analyze/exposure';
+import {declarationOf} from '../data/frames';
+import {armColors, groupColors} from '../utils/colors';
+import {PLAN_TAG, parsePlan} from '../plan/plan-file';
 import {Anchor, FromStudy, assumedText, PreviousStudy, anchorsIn, controlOf, effectFromStudy, effectText,
   linkedScenarios, nearestAnchor, noPkText, offerText, plainReason, silence, SIMPLIFIED, sizingEffect, undosedIn,
   undosedText}
-  from '../study-effect';
-import {emptyMeta} from '../study-meta';
-import {isOwnStudy} from '../previous-studies';
-import {exampleStudy} from './example-study';
-
-const same = (a: unknown, b: unknown, msg?: string) => expect(JSON.stringify(a), JSON.stringify(b), msg);
+  from '../analyze/study-effect';
+import {emptyMeta} from '../data/study-meta';
+import {isOwnStudy} from '../hub/previous-studies';
+import {exampleStudy, same} from './example-study';
 
 /** An invented earlier study: a vehicle and two doses of Cpd-X, 4 animals each, measured on days 0, 7, 14 and 21;
  *  the treated tumors half the control's size on the last day (at 10 mg/kg). `ids`: the animals numbered 1..4 in

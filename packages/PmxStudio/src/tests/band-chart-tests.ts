@@ -3,8 +3,8 @@ import {Scope, signal} from '@datagrok-libraries/u2';
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
 import {BandChart, axisTitle, collectBands, lineSeries, niceCeil, niceFloor, niceStep, refLines, tooltip}
-  from '../band-chart';
-import {animalsByDay, animalsByDayFrame, lostLine} from '../analyze-view';
+  from '../viewers/band-chart';
+import {animalsByDay, animalsByDayFrame, lostLine} from '../analyze/analyze-view';
 
 // The Plan and Analyze views' band chart: its bands by category and X, the table's reference lines, the axis titles,
 // and the chart drawn over a table signal and its Log switch.

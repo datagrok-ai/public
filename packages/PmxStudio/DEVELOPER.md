@@ -9,7 +9,7 @@ functions, files and formats.
 > [Crux](https://github.com/datagrok-ai/crux): `stats.tumor_study_design`, `stats.tgi`, `stats.tumor_twin` and
 > `stats.tumor_body_weight` (crate tgi), with every other calculation also a Crux call. The package holds the user interface (U2, `libraries/u2`), the cell lines'
 > priors and the therapies' archetypes, and turns Crux's results into Datagrok tables. Its growth and weight
-> charts are a band chart of its own (`src/band-chart.ts`, on echarts): the platform's line chart cannot shade the
+> charts are a band chart of its own (`src/viewers/band-chart.ts`, on echarts): the platform's line chart cannot shade the
 > area between two columns.
 
 ## What the engine computes
@@ -51,32 +51,32 @@ priors file).
 
 | File | Role |
 |---|---|
-| `engine.ts` | translates a declaration into Crux `stats.tumor_study_design` calls (one per arm, the same seed) and combines them: the study's n is the largest arm's |
-| `archetypes.ts` | the treated arm per kind of therapy (onset, between-animal spread of the kill rate), estimated from the atlas's treated arms |
-| `priors.ts` | the priors file and the MAP prior through Crux |
-| `crux.ts` | Crux's wasm modules in the browser (leaf ABI) |
-| `frames.ts` | the design as Datagrok tables (units and reference lines included) |
-| `plan-view.ts`, `arms-input.ts` | the Plan view and its arms and multiple-comparisons editors |
-| `analyze.ts` | translates a study into Crux `stats.tgi`, `stats.contrast`, `stats.tumor_twin` and `stats.tumor_body_weight` calls and combines them |
-| `analyze-view.ts` | the Analyze view |
-| `compare-view.ts` | the Compare view: studies side by side, each control against the atlas |
-| `handlers.ts`, `pmx-objects.ts` | animals, groups and figures as Datagrok objects: their handlers and actions |
-| `tolerability.ts` | its Tolerability tab |
-| `plan-file.ts` | the saved plan (`.pmxplan`): built from Plan's call and outputs, checked when read, saved to Home or downloaded |
-| `ui.ts` | what the views share: formats, blocks, notes, the volume axis, a stage's two panes and the recompute on every change (no Run) |
-| `stages.ts` | moving between the home and the stages' views |
-| `hub-view.ts`, `css/hub.css` | the home and its Open a study dialog |
-| `open-study.ts` | what a file brought to the home holds and the stage it opens in |
-| `monitor.ts`, `monitor-view.ts` | a running study through Crux `stats.tumor_monitor` and `stats.tumor_allocate`, and the Monitor view |
-| `study-file.ts`, `study-meta.ts` | the followed study (`.pmxstudy`) and the study's details (ID, owner, day 0, what each group receives, notes) |
-| `study-table.ts`, `outlier-rules.ts`, `detectors.js` | the study's own table view: the marks (Excluded, Flagged), the outlier rules, paste, the context menu |
-| `study-header.ts`, `panels.ts` | the study's header and stage steps; a stage's panels, tabs and layout editor |
-| `library.ts` | the Overview's list of studies |
-| `calendar.ts`, `sheet.ts`, `report.ts`, `arrive.ts` | the study calendar and its `.ics`, the randomization sheet, the report and exports, the ARRIVE checklist |
-| `docx.ts`, `ethics-documents.ts` | Word files written by hand (a zip of XML parts); the ethics application documents (study plan after the ARRIVE study plan, EU non-technical summary) |
-| `survival.ts`, `km-chart.ts`, `spider-chart.ts`, `synergy.ts`, `explore.ts` | days to the endpoint (Kaplan-Meier, projection, Fine-Gray), each animal's plots, combination synergy, the study as tables |
-| `plan-vs-observed.ts`, `plan-checks.ts` | the study against its plan, and the plan's predictive ranges |
-| `line-input.ts`, `band-chart.ts`, `gpu.ts` | the tumor model picker, the band chart, the WebGPU device |
+| `engine/engine.ts` | translates a declaration into Crux `stats.tumor_study_design` calls (one per arm, the same seed) and combines them: the study's n is the largest arm's |
+| `plan/archetypes.ts` | the treated arm per kind of therapy (onset, between-animal spread of the kill rate), estimated from the atlas's treated arms |
+| `plan/priors.ts` | the priors file and the MAP prior through Crux |
+| `engine/crux.ts` | Crux's wasm modules in the browser (leaf ABI) |
+| `data/frames.ts` | the design as Datagrok tables (units and reference lines included) |
+| `plan/plan-view.ts`, `plan/arms-input.ts` | the Plan view and its arms and multiple-comparisons editors |
+| `analyze/analyze.ts` | translates a study into Crux `stats.tgi`, `stats.contrast`, `stats.tumor_twin` and `stats.tumor_body_weight` calls and combines them |
+| `analyze/analyze-view.ts` | the Analyze view |
+| `compare/compare-view.ts` | the Compare view: studies side by side, each control against the atlas |
+| `hub/handlers.ts`, `hub/pmx-objects.ts` | animals, groups and figures as Datagrok objects: their handlers and actions |
+| `analyze/tolerability.ts` | its Tolerability tab |
+| `plan/plan-file.ts` | the saved plan (`.pmxplan`): built from Plan's call and outputs, checked when read, saved to Home or downloaded |
+| `utils/ui.ts` | what the views share: formats, blocks, notes, the volume axis, a stage's two panes and the recompute on every change (no Run) |
+| `hub/stages.ts`, `hub/app-route.ts` | moving between the home and the stages' views; where the app's URL, a deep link, a file from Files and the Browse tree lead (`package.ts` only delegates) |
+| `hub/hub-view.ts`, `css/hub.css` | the home and its Open a study dialog |
+| `hub/open-study.ts` | what a file brought to the home holds and the stage it opens in |
+| `monitor/monitor.ts`, `monitor/monitor-view.ts` | a running study through Crux `stats.tumor_monitor` and `stats.tumor_allocate`, and the Monitor view |
+| `data/study-file.ts`, `data/study-meta.ts` | the followed study (`.pmxstudy`) and the study's details (ID, owner, day 0, what each group receives, notes) |
+| `data/study-table.ts`, `analyze/outlier-rules.ts`, `detectors.js` | the study's own table view: the marks (Excluded, Flagged), the outlier rules, paste, the context menu |
+| `monitor/study-header.ts`, `utils/panels.ts` | the study's header and stage steps; a stage's panels, tabs and layout editor |
+| `hub/library.ts` | the Overview's list of studies |
+| `plan/calendar.ts`, `data/sheet.ts`, `documents/report.ts`, `documents/arrive.ts` | the study calendar and its `.ics`, the randomization sheet, the report and exports, the ARRIVE checklist |
+| `documents/docx.ts`, `documents/ethics-documents.ts` | Word files written by hand (a zip of XML parts); the ethics application documents (study plan after the ARRIVE study plan, EU non-technical summary) |
+| `analyze/survival.ts`, `viewers/km-chart.ts`, `viewers/spider-chart.ts`, `analyze/synergy.ts`, `analyze/explore.ts` | days to the endpoint (Kaplan-Meier, projection, Fine-Gray), each animal's plots, combination synergy, the study as tables |
+| `analyze/plan-vs-observed.ts`, `plan/plan-checks.ts` | the study against its plan, and the plan's predictive ranges |
+| `plan/line-input.ts`, `viewers/band-chart.ts`, `engine/gpu.ts` | the tumor model picker, the band chart, the WebGPU device |
 
 ## Opening a study
 
@@ -89,7 +89,7 @@ belongs to, and the dialog says so. Once read, the dialog shows the study as a s
 it came from), what was read and how, and a warning for anything it could not read; the main button opens it where the
 dates say it belongs, the others in the other stages it may open in.
 
-Every dialog opens once: a second click while it is open brings the open one to the front (`ui.ts` `modal`).
+Every dialog opens once: a second click while it is open brings the open one to the front (`utils/ui.ts` `modal`).
 
 Opening PMX Studio leaves Datagrok's Browse tree, toolbox and help as they were. Pin the PMX Studio view to give it
 the whole screen: Browse closes while the pinned view is current (about a second after you pin it) and comes back as
@@ -166,7 +166,7 @@ With a **Body weight** column (grams, weighed with the tumor, on the rows of the
   the reason given replaces the one read.
 - **NCI limits** for a treatment in mice (Plowman et al. 1997, in Teicher (ed.) *Anticancer Drug Development
   Guide*): a group's mean loss at the nadir over 20% as weighed, or more than 10% of its animals dead or removed for
-  their weight (`NCI` in `analyze.ts`; Crux `toxic_nadir`, `toxic_deaths`; some labs use 20% deaths, Corbett et al.
+  their weight (`NCI` in `analyze/analyze.ts`; Crux `toxic_nadir`, `toxic_deaths`; some labs use 20% deaths, Corbett et al.
   1996). Shown per group, the vehicle included; a descriptive reading of an efficacy study, not a safety assessment
   (no NOAEL or MTD), and no animal is excluded from the efficacy analysis for it.
 - Doses held are not read yet: a study table has no column for them.
@@ -183,7 +183,7 @@ The panel is hidden while there is nothing to draw. Given the patients' exposure
 typed in Compare or in the panel), the groups table gains a **× patients' exposure** column: the group's mouse AUC as
 a multiple of the patients', its tooltip saying which AUC was used, whether it was corrected for protein binding, and
 where the patients' figure came from. Exposures, AUCs, Cmax, concentrations, doses and multiples are shown to 2–3
-significant figures (`sig` in `sheet.ts`), with thousands separators.
+significant figures (`sig` in `data/sheet.ts`), with thousands separators.
 
 **Animals by day**: the growth chart's tooltip gives each point's animals ("8 of 10 animals"), and a stretch where
 fewer than 3 remain is dashed (a median of one or two animals is no group's). Under the chart, one line names the
@@ -212,7 +212,7 @@ in panels laid out as a stage's (**View > Layout…**):
   time (its animals' mean growth rate of log volume), the atlas range, and whether it is within it or how many times
   faster or slower. A control outside the range gets one plain sentence. Studies record no passage, so there is no
   passage column.
-- **Treated groups**: study, model, group, TGI (1 − ΔT/ΔC: the analysis's, or the same from the rows, study-effect.ts growthTgi), day, ×
+- **Treated groups**: study, model, group, TGI (1 − ΔT/ΔC: the analysis's, or the same from the rows, analyze/study-effect.ts growthTgi), day, ×
   patients' exposure, the analysis's result when the study kept it, and where the patients' exposure came from.
 
 **Report (PDF)…** prints the page with the exposure section.
@@ -227,8 +227,8 @@ and the calendar (`.ics`).
 
 ## Right-click and the context panel
 
-Animals, groups and figures are Datagrok objects (`handlers.ts`: a `DG.ObjectHandler` for each of `PmxAnimal`,
-`PmxGroup` and `PmxFigure`, in `pmx-objects.ts`). Their actions are registered once, with `registerParamFunc`, so a
+Animals, groups and figures are Datagrok objects (`hub/handlers.ts`: a `DG.ObjectHandler` for each of `PmxAnimal`,
+`PmxGroup` and `PmxFigure`, in `hub/pmx-objects.ts`). Their actions are registered once, with `registerParamFunc`, so a
 right click on one and the context panel's **Actions** pane offer the same ones, and an action shows only where it
 applies:
 
@@ -248,7 +248,7 @@ swatch's Change color… is also the group's).
 ## Where plans and studies are saved
 
 Plans and studies are saved in PMX Studio itself, as rows of its domain tables (`databases/pmx/schema.json`,
-`src/store.ts`): Save (or Ctrl+S) updates the row, the Overview lists them (Delete, Show deleted), Browse lists Plans
+`src/hub/store.ts`): Save (or Ctrl+S) updates the row, the Overview lists them (Delete, Show deleted), Browse lists Plans
 and Studies under the app, and `/monitor?study=<id>` or `/plan?plan=<id>` opens one. Plans and studies saved as files
 before are brought in once with **Bring your files in** on the Overview; the files are left where they are, and
 .pmxplan / .pmxstudy files still open, drop and export as before. A study is yours until you share it.
@@ -266,10 +266,9 @@ before are brought in once with **Bring your files in** on the Overview; the fil
   in as a copy; `run_by` is Study details' free-text Run by; `start` is day 0 (`datetime`, midnight UTC: EMS has no
   date type) and `end_day` / `last_day` / `next_day` whole days (`int`, rounded on write). There is no project:
   EMS links no row to a Space (a project in an older document is read as a tag).
-- Schema changes go with a migration: 1.4.1 → 1.5.0 changes column types, which the platform does not do on its own,
-  so `databases/pmx/0001_schema_1_5_0.sql` (and `down/`) does it, on the pattern of Chem's mpo and Grit's. Its
-  `ems-migration` header needs the snapshot hashes from the platform's schema snapshot tool before the package is
-  deployed where 1.4.1 rows exist. The app also reads a row as 1.4.1 wrote it (text document and day 0).
+- No migration ships with 1.5.0: the schema was never released, so `schema.json` alone defines it (a later released
+  change that registration cannot converge would go in `databases/pmx/NNNN_*.sql`, on the pattern of Chem's mpo and
+  Grit's). The app still reads a row as 1.4.1 wrote it (text document and day 0).
 - A lab that needs several people editing one study should switch the `domainStorage` setting (**Save in
   Datagrok**) off and use shared files. Export (download) the plans and studies first: with it off, the Overview
   lists files only, and says how many are kept in Datagrok storage.

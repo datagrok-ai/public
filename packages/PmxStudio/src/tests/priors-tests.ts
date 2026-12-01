@@ -1,7 +1,7 @@
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
 import {_package} from '../package';
-import {PRIORS_FILE, enginePriors} from '../priors';
+import {PRIORS_FILE, enginePriors} from '../plan/priors';
 
 category('Priors', () => {
   test('every line has a prior', async () => {

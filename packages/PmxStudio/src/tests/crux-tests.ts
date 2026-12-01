@@ -1,7 +1,7 @@
 import {category, delay, expect, test} from '@datagrok-libraries/test/src/test';
 
-import {cruxPool} from '../crux';
-import type {CruxModules, CruxResult} from '../crux';
+import {cruxPool} from '../engine/crux';
+import type {CruxModules, CruxResult} from '../engine/crux';
 
 /** Sets of workers that answer when told: `go()` resolves a set's pending calls; `ended` counts its terminations,
  *  `loads` the modules the pool had it load. From the `failFrom`-th set on, opening fails. `loaded` answers the
@@ -166,5 +166,25 @@ category('Crux pool', () => {
     await pool.call('f', {}).catch(() => failed = true); // a new set is tried (and fails here), not the dead one
     expect(failed, true);
     expect(pool.sets(), 0);
+  });
+
+  test('stop: the set running a matching call is terminated and its call rejects; the others run on', async () => {
+    const {made, open} = fakeSets();
+    const pool = cruxPool(open, 4, 60000);
+    const twin = pool.call('twin', {});
+    const other = pool.call('other', {});
+    await delay(0);
+    pool.stop((n) => n === 'twin');
+    expect(await twin.then(() => 'resolved', () => 'rejected'), 'rejected');
+    await delay(0);
+    expect(made[0].ended, 1, 'the twin\'s set was not terminated');
+    expect(made[1].ended, 0, 'the other call\'s set was terminated');
+    expect(pool.sets(), 1);
+    made[1].go();
+    await other;
+    const next = pool.call('twin', {}); // runs on the set left, nothing stopped
+    await delay(0);
+    made[1].go();
+    await next;
   });
 });

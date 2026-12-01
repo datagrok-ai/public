@@ -1,30 +1,30 @@
 import * as DG from 'datagrok-api/dg';
-import {PmxDay} from '../pmx-objects';
+import {PmxDay} from '../hub/pmx-objects';
 import * as grok from 'datagrok-api/grok';
 import {category, delay, expect, test} from '@datagrok-libraries/test/src/test';
 
-import {DEFAULT_RULES, findOutliers, rulesProblem, StudyColumns} from '../outlier-rules';
+import {DEFAULT_RULES, findOutliers, rulesProblem, StudyColumns} from '../analyze/outlier-rules';
 import {AnimalSelection, animalMarks, appendPasted, caliperVolume, emptyStudy, exclusionsOf, mark, mirrorSelection,
-  dayFormat, findingsOf, pastedNumber, studyDataLine, withoutExcluded} from '../study-table';
+  dayFormat, findingsOf, pastedNumber, studyDataLine, withoutExcluded} from '../data/study-table';
 import {EXCLUDED, FINISHED_TAG, FLAGGED, LINE_TAG, MARK_REASON, REVEALED, STUDY_TAG, WEIGHT_TAG, addLog, groupsShown,
   lineOf, logOf, freeName, parseStudy, roleColumns, studyOf, tableOf, analysisFieldsOf, setAnalysisOn}
-  from '../study-file';
-import {PLAN_TAG, parsePlan} from '../plan-file';
+  from '../data/study-file';
+import {PLAN_TAG, parsePlan} from '../plan/plan-file';
 import {exampleStudy} from './example-study';
-import {filePreview, studySummary} from '../file-preview';
-import {EXAMPLE, isBodyWeight} from '../ui';
+import {filePreview, studySummary} from '../data/file-preview';
+import {EXAMPLE, isBodyWeight} from '../utils/ui';
 import {_package} from '../package';
 import {armDoses, armParts, dateOf, dosingDays, emptyMeta, metaOf, parseLine, parseMeta, setMetaOn, startFrom,
   weekdayOf, fromName, withGroups, withException, withGiven, doseForTotal, renamedDetails, StudyMeta, treatmentOf, compoundsOf,
   onlyGroups}
-  from '../study-meta';
-import {parseArmName} from '../arm-name';
-import {dosedDays, dosesPerDay, excepted, groupWeights, readSchedule} from '../schedule';
-import {entryOf, libraryOf, matches} from '../library';
-import {animalOf, spiderLines} from '../spider-chart';
-import {dayActions, dayToday, icsOf, startMismatch, weeksGrid} from '../calendar';
+  from '../data/study-meta';
+import {parseArmName} from '../data/arm-name';
+import {dosedDays, dosesPerDay, excepted, groupWeights, readSchedule} from '../plan/schedule';
+import {entryOf, libraryOf, matches} from '../hub/library';
+import {animalOf, spiderLines} from '../viewers/spider-chart';
+import {dayActions, dayToday, folded, icsOf, startMismatch, weeksGrid} from '../plan/calendar';
 import {Scope} from '@datagrok-libraries/u2';
-import {sheetHtml, sheetRows} from '../sheet';
+import {sheetHtml, sheetRows} from '../data/sheet';
 
 /** Six animals of one group on days 0, 3 and 7; M4's day 7 a caliper typo (2400 for ~240), M1 losing weight. */
 function study(): StudyColumns {
@@ -319,10 +319,23 @@ category('Study table', () => {
     // past the expected end an event says it is conditional; its UID stays the same, so a later export updates it
     const past = icsOf('S', {...emptyMeta(), start: '2026-11-09', groups: [g('A', 'QD×2')]}, 3, [[0, 'Randomize']],
       0);
-    expect(past.includes('SUMMARY:S: Dose: A (day 1)\\, only if the study runs past its expected end (day 0)'), true);
+    // (lines over 75 octets folded, RFC 5545: read unfolded)
+    const unfolded = (s: string) => s.replace(/\r\n /g, '');
+    expect(unfolded(past).includes('SUMMARY:S: Dose: A (day 1)\\, only if the study runs past its expected end ' +
+      '(day 0)'), true);
     expect(past.includes('SUMMARY:S: Dose: A (day 0)\r\n'), true, 'the expected end\'s own day is not conditional');
     expect(past.split('\r\n').filter((l) => l.startsWith('UID:')).join(),
       ics.split('\r\n').filter((l) => l.startsWith('UID:')).join(), 'the same UIDs');
+    // (QA dev 11-30) long arm names: no line over 75 octets, folded inside no character; a short UID each
+    const long = 'Trametinib 3 mg/kg p.o. QD×14 + anti-PD-1 10 mg/kg i.p. Q3D×4 — ß';
+    const lab = icsOf('Ünïcode study', {...emptyMeta(), start: '2026-11-09', groups: [g(long, 'QD×2'),
+      g(`${long} bis`, 'QD×2')]}, 3, []);
+    const bytes = (s: string) => new TextEncoder().encode(s).length;
+    expect(lab.split('\r\n').every((l) => bytes(l) <= 75), true, lab);
+    expect(unfolded(lab).includes(`${long} bis`), true, 'folded and read back whole');
+    const uids = unfolded(lab).split('\r\n').filter((l) => l.startsWith('UID:'));
+    expect(uids.every((u) => u.length < 40) && new Set(uids).size === uids.length, true, uids.join());
+    expect(folded('x'.repeat(150)).split('\r\n').map((l) => l.length).join(), '75,75,2');
     const notes = parseMeta({notes: [{day: 3, kind: 'Incident', animal: 'M4', text: 'ulcerated', who: 'x', when: ''},
       {day: 'x', text: 'no day'}, {day: 5, kind: 'Party', text: 'odd kind'}]})!.notes;
     expect(notes.length, 2, 'a note without a day is dropped');

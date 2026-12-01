@@ -3,13 +3,13 @@ import * as grok from 'datagrok-api/grok';
 import {category, delay, expect, test} from '@datagrok-libraries/test/src/test';
 
 import {GROUP_ACTIONS, PmxAnimal, PmxFigure, PmxGroup, actionsOf, figurePanel, registerHandlers, withActions}
-  from '../handlers';
-import {animalMarks, mark} from '../study-table';
+  from '../hub/handlers';
+import {animalMarks, mark} from '../data/study-table';
 import {AnimalPanels, AnimalView, growthFrame, liveAnimalCharts, ordinal, placeWords, rankOf, weightFrame}
-  from '../animal-panel';
-import {userSetting, setUserSetting, sized} from '../ui';
-import {EXCLUDED} from '../study-file';
-import type {StudyInputs} from '../explore';
+  from '../monitor/animal-panel';
+import {userSetting, setUserSetting, sized} from '../utils/ui';
+import {EXCLUDED} from '../data/study-file';
+import type {StudyInputs} from '../analyze/explore';
 
 // Animals, groups and figures as the platform's objects: the handlers take them, each action offered when it
 // applies, and the actions do what the old menus did (a mark cleared is the same mark cleared).
@@ -212,7 +212,7 @@ category('Right-click: animals, groups and figures', () => {
     expect(['A1', 'A3', 'A9', 'A10', 'x'].map((a) => placeWords(ten, a)).join('|'),
       'the smallest of 10|3rd smallest of 10|2nd largest of 10|the largest of 10|');
     // its weight in words: the worst loss and its day; one that rounds to 0% is none
-    expect(weightFrame([[0, 20], [2, 18.8], [4, 19.5]], undefined)!.summary, 'Lost at most 6.0% (day 2); day 4: −2%');
+    expect(weightFrame([[0, 20], [2, 18.8], [4, 19.5]], undefined)!.summary, 'Lost at most 6% (day 2); day 4: −3%');
     // to the tenth as the tables, with the limit (designer round 3 #4: "−20% at most" beside a table's 19.6%)
     expect(weightFrame([[0, 20], [9, 16.08]], undefined, 20)!.summary, 'Lost at most 19.6% (day 9, limit 20%)');
     expect(weightFrame([[0, 20], [2, 19.95]], undefined)!.summary, 'No loss');

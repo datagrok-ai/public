@@ -2,21 +2,22 @@ import * as grok from 'datagrok-api/grok';
 import {category, delay, expect, expectExceptionAsync, test} from '@datagrok-libraries/test/src/test';
 import * as ui from 'datagrok-api/ui';
 import {ViewHost} from '@datagrok-libraries/u2/dg';
-import {armedGates, holdTable, leaveAsks, letGoTables, saveGate, savedTables, studyPickList} from '../native';
-import {applyKept, forgetForm, keptOf, recallForm, rememberForm} from '../form-memory';
+import {armedGates, holdTable, leaveAsks, letGoTables, saveGate, savedTables, studyPickList} from '../hub/native';
+import {applyKept, forgetForm, keptOf, recallForm, rememberForm} from '../utils/form-memory';
 
 import {exampleStudy} from './example-study';
-import {PLAN_TAG, SavedPlan, parsePlan, planKey, planOfStudy, sameAsked} from '../plan-file';
-import {sameJson} from '../format';
-import {SavedStudy, newStudyTable, ownName, parseStudy, studyNameOf, studyOf} from '../study-file';
-import {DEMO_OWNER, detailsForm, emptyMeta, metaOf, parseMeta} from '../study-meta';
+import {PLAN_TAG, SavedPlan, parsePlan, planKey, planOfStudy, sameAsked} from '../plan/plan-file';
+import {sameJson} from '../utils/format';
+import {SavedStudy, newStudyTable, ownName, parseStudy, studyNameOf, studyOf, studyViewOf} from '../data/study-file';
+import {DEMO_OWNER, detailsForm, emptyMeta, idsShowGroups, metaOf, parseMeta} from '../data/study-meta';
 import * as DG from 'datagrok-api/dg';
-import {entryOf, libraryOf, limited, matches} from '../library';
-import {storageOnFrom} from '../storage-setting';
+import {entryOf, libraryOf, limited, matches} from '../hub/library';
+import {storageOnFrom} from '../hub/storage-setting';
 import {ROW_TAG, dayOf, docText, domainStorageOn, entryText, firstOpen, firstOpenNotice, importFile, importFolders,
   isReadOnly, keptRows, keptRowsLine, newRowNote, rowsOf, saveCopy,
-  linkedRow, list, memoryTables, nextCode, open, remove,
-  restore, rowOfPlan, rowOfTable, save, saveError, savedPlans, setRowOn, tableOfRow, withCode} from '../store';
+  linkedRow, list, memoryTables, nextCode, open, reimportChoice, reimportFile, reimportStudy, remove,
+  restore, rowOfPlan, rowOfTable, save, saveError, savedPlans, setRowOn, tableOfRow, withCode} from '../hub/store';
+import {StudyRead, readFile, suggestedStage} from '../hub/open-study';
 
 /** The example's plan and its study, both under one study ID (as Plan and Monitor save them). */
 async function example(): Promise<{plan: ReturnType<typeof parsePlan>, study: SavedStudy}> {
@@ -283,9 +284,14 @@ category('Store', () => {
       await importFile('plan', JSON.stringify(plan), t);
       await importFile('plan', JSON.stringify(plan), t);
       expect((await t.plan.query({})).length, 1);
-      // another file of a study ID already there (other text): a new row under a new ID, the first untouched
+      // the same record in another file (compact, a plan stamped anew): its saved row, nothing written (V2-2)
+      const compact = await importFile('study', JSON.stringify(study), t);
+      const planAgain = await importFile('plan', JSON.stringify({...plan, created: '2030-01-01T00:00:00Z'}), t);
+      expect([compact.imported, compact.saved.id === first.saved.id, planAgain.imported,
+        (await t.plan.query({})).length].join(), 'false,true,false,1');
+      // another file of a study ID already there (other content): a new row under a new ID, the first untouched
       const before = docText((await t.study.get(first.saved.id))!.document);
-      const second = await importFile('study', JSON.stringify(study), t);
+      const second = await importFile('study', JSON.stringify({...study, name: 'Other content'}), t);
       const row2 = (await t.study.get(second.saved.id))!;
       expect([second.imported, second.renumbered, second.saved.id !== first.saved.id,
         row2.code !== study.meta!.id].join(), 'true,true,true,true');
@@ -381,7 +387,8 @@ category('Store: bringing the files in', () => {
     const {plan, study} = await example();
     const files: {[path: string]: string} = {
       'plans/a.pmxplan': JSON.stringify(plan), 'plans/bad.pmxplan': '{"format": "pmx-plan"',
-      'studies/s.pmxstudy': JSON.stringify(study), 'studies/s copy.pmxstudy': JSON.stringify(study, null, 1)};
+      'studies/s.pmxstudy': JSON.stringify(study), 'studies/s copy.pmxstudy': JSON.stringify(study, null, 1),
+      'studies/s renamed.pmxstudy': JSON.stringify({...study, name: `${study.name} renamed`})};
     const info = (path: string) => ({fileName: path.split('/')[1], path} as unknown as DG.FileInfo);
     const fake = {
       list: async (folder: string) => Object.keys(files)
@@ -389,11 +396,13 @@ category('Store: bringing the files in', () => {
       readAsText: async (f: DG.FileInfo) => files[(f as unknown as {path: string}).path],
     };
     const first = await importFolders(t, fake);
-    expect(JSON.stringify(first), JSON.stringify({imported: 3, already: 0, renumbered: ['s copy.pmxstudy'],
+    // the same study written out again (only its spacing differs: an export of the saved row) answers that row; the
+    // same ID with other content (a renamed copy) is saved under a new ID (QA 0.1.4 verify2 V2-2)
+    expect(JSON.stringify(first), JSON.stringify({imported: 3, already: 1, renumbered: ['s renamed.pmxstudy'],
       damaged: ['bad.pmxplan']}));
     const again = await importFolders(t, fake);
-    expect([again.imported, again.already].join(), '0,3');
-    expect((await list('', 1000, t)).length, 2, 'the plan and its study: one study; the second file: another');
+    expect([again.imported, again.already].join(), '0,4');
+    expect((await list('', 1000, t)).length, 2, 'the plan and its study: one study; the renamed file: another');
   });
 });
 
@@ -645,6 +654,12 @@ category('Store: the views\' side', () => {
       const row = (await t.plan.get(p.id))!;
       expect([p.copyOf === undefined, p.meta?.copyOf === undefined, p.meta?.owner, row.copy_file_owner ?? '',
         row.code !== 'CT26-DEMO'].join('|'), 'true|true|ben.ruiz||true');
+      // the demo's own ID replaced is no clash to tell of; one Plan already took from the counter is kept (V3-1)
+      const stamped = await nextCode(t);
+      const q = await save('plan', {...demo, name: 'Renamed', study: {...demo.study, id: stamped}}, null,
+        {fileOwner: DEMO_OWNER}, t, 'ben.ruiz');
+      expect([p.code === undefined, q.code === undefined, (await t.plan.get(q.id))!.code === stamped, q.meta?.owner]
+        .join('|'), 'true|true|true|ben.ruiz');
       // one saved before (its document says "copy of demo") reads as no copy; a colleague's still does
       expect(parseMeta({copyOf: 'demo'})!.copyOf === undefined, true);
       expect(parseMeta({copyOf: 'ana.lopez'})!.copyOf, 'ana.lopez');
@@ -717,6 +732,22 @@ category('Store: the views\' side', () => {
       .querySelectorAll<HTMLElement>('.pmx-details-hint')].some((e) =>
       e.textContent!.includes('can still see the groups') && e.style.display !== 'none');
     expect([domainStorageOn(), shown(true), shown(false)].join('|'), 'true|true|false');
+  });
+
+  test('blinding warns of animal IDs written by group (QA dev 11-30)', async () => {
+    const ids = (xs: string[][]) => xs.flatMap(([group, ...animals]) => animals.map((animal) => ({animal, group})));
+    const byGroup = ids([['Vehicle', 'V-01', 'V-02'], ['Trametinib 3', 'T3-01', 'T3-02']]);
+    expect(idsShowGroups(byGroup), true);
+    expect(idsShowGroups(ids([['Vehicle', 'M1', 'M3'], ['Trametinib 3', 'M2', 'M4']])), false, 'one prefix');
+    expect(idsShowGroups(ids([['Vehicle', '1', '3'], ['Trametinib 3', '2', '4']])), false, 'numbers only');
+    // CRO numbering by hundreds: 101–108 for G1, 201–208 for G2 (QA 0.1.4 CRO-2); mixed hundreds are not
+    expect(idsShowGroups(ids([['G1 Vehicle', '101', '102'], ['G2 CMPD-123', '201', '202']])), true, 'hundreds');
+    expect(idsShowGroups(ids([['G1 Vehicle', '101', '202'], ['G2 CMPD-123', '102', '201']])), false, 'hundreds mixed');
+    expect(idsShowGroups(ids([['Vehicle', 'A1', 'B2'], ['Trametinib 3', 'C1', 'D2']])), false, 'mixed');
+    const form = (blinded: boolean) => detailsForm({...emptyMeta(), blinded}, [], false, null, null, byGroup);
+    const warned = (blinded: boolean) => [...form(blinded).root.querySelectorAll<HTMLElement>('.pmx-details-hint')]
+      .some((e) => e.textContent!.includes('animal IDs show the groups') && e.style.display !== 'none');
+    expect([warned(true), warned(false)].join('|'), 'true|false');
   });
 
   test('a study table keeps the row it came from; a plan opened from a row saves back to it', async () => {
@@ -816,5 +847,129 @@ category('Store: the views\' side', () => {
     }
     const planBack = await importFile('plan', JSON.stringify(planDoc), t2);
     expect(sameJson((await open('plan', planBack.saved.id, t2)).doc, planDoc), true);
+  });
+
+  test('a study file opened again: the decision on the rows of its ID', async () => {
+    const row = (id: string, same: boolean, canEdit: boolean) => ({saved: {id, version: 1}, same, canEdit});
+    const said = (rows: Parameters<typeof reimportChoice>[0]) => JSON.stringify(reimportChoice(rows));
+    // 1. no row of its ID: brought in
+    expect(said([]), '{"action":"import"}');
+    // 2. a row with the same content: that one opened, nothing asked
+    expect(said([row('a', false, true), row('b', true, false)]), '{"action":"open","row":{"id":"b","version":1}}');
+    // 3. other content: asked about the one the user may change, Replace offered
+    expect(said([row('a', false, false), row('b', false, true)]),
+      '{"action":"ask","row":{"id":"b","version":1},"canReplace":true}');
+    // 4. only someone else's, shared to read: asked, Keep both alone
+    expect(said([row('a', false, false)]), '{"action":"ask","row":{"id":"a","version":1},"canReplace":false}');
+  });
+
+  test('a study file opens in the view it was exported from; an older file where it did before', async () => {
+    const {study: old} = await example();
+    const study = old;
+    expect([studyViewOf({...study, exportedFrom: 'analyze'}), studyViewOf({...study, exportedFrom: 'monitor'}),
+      studyViewOf(old), studyViewOf({exportedFrom: 'plan'})].join(), 'analyze,monitor,,');
+    const brought = (s: object) => ({study: readFile('s.pmxstudy', JSON.stringify(s)) as StudyRead});
+    expect([suggestedStage(brought({...old, exportedFrom: 'analyze'})), suggestedStage(brought(old)),
+      suggestedStage(brought({...old, finished: true}))].join(), 'analyze,monitor,monitor');
+  });
+
+  test('a study file opened again: brought in, opened, kept as a copy or replaced', async () => {
+    const t = memoryTables();
+    const {study} = await example();
+    const code = study.meta!.id;
+    const asked: string[] = [];
+    const answer = (a: 'keep' | 'replace' | null) => async (c: string, canReplace: boolean) => {
+      asked.push(`${c}:${canReplace}`);
+      return a;
+    };
+    // 1. its ID in no row: brought in under it, silently; the view it was exported from is the file's alone
+    const first = await reimportStudy(JSON.stringify({...study, exportedFrom: 'analyze'}), answer('keep'), t);
+    const saved = (await t.study.get(first!.saved.id))!;
+    expect([first!.how, saved.code, 'exportedFrom' in (saved.document as object), asked.length].join(),
+      `imported,${code},false,0`);
+    // 2. the same content (pretty-printed, another view, another app stamped): the saved one opened, nothing asked
+    const again = await reimportStudy(JSON.stringify({...study, exportedFrom: 'monitor',
+      provenance: {...study.provenance, app: 'PmxStudio 9.9.9'}}, null, 2), answer('keep'), t);
+    expect([again!.how, again!.saved.id === first!.saved.id, asked.length].join(), 'opened,true,0');
+    // re-exported after Analyze recomputed its effect (V3-3): still the saved one
+    const recomputed = await reimportStudy(JSON.stringify({...study, exposure: {...study.exposure,
+      effect: {day: 21, tgi: {recomputed: 50}}}}), answer('keep'), t);
+    expect([recomputed!.how, recomputed!.saved.id === first!.saved.id, asked.length].join(), 'opened,true,0');
+    // 3. other content: asked; Cancel writes nothing
+    const changed = JSON.stringify({...study, rows: study.rows.slice(1)});
+    expect(await reimportStudy(changed, answer(null), t), null);
+    expect([asked.join(), (await t.study.query({})).length].join('|'), `${code}:true|1`);
+    // Keep both: a new row under a new ID, a copy of the saved one; the saved one untouched
+    const kept = await reimportStudy(changed, answer('keep'), t);
+    const copy = (await open('study', kept!.saved.id, t)).doc;
+    const copyRow = (await t.study.get(kept!.saved.id))!;
+    expect([kept!.how, copy.meta!.id !== code, copy.meta!.copyOf, copy.log.at(-1)!.what, copyRow.copy_of ===
+      first!.saved.id, copyRow.copy_file_owner, copy.rows.length].join('|'),
+    `kept|true|${code}|Copied from ${code}|true|${code}|${study.rows.length - 1}`);
+    expect((await t.study.get(first!.saved.id))!.version, 1);
+    // Replace: the saved one, its ID kept, the replacement in its log
+    const replaced = await reimportStudy(changed, answer('replace'), t);
+    const now = (await open('study', first!.saved.id, t)).doc;
+    expect([replaced!.how, replaced!.saved.id === first!.saved.id, replaced!.saved.version, now.meta!.id,
+      now.rows.length, now.log.at(-1)!.what].join('|'),
+    `replaced|true|2|${code}|${study.rows.length - 1}|Replaced from a file`);
+    // 4. the saved one is someone else's, shared to read: only Keep both (a Replace answered keeps both)
+    const readOnly = {...t, study: {...t.study, query: async (spec: Parameters<typeof t.study.query>[0]) =>
+      (await t.study.query(spec)).map((r) => ({...r, '~can_edit': false}))}};
+    asked.length = 0;
+    const theirs = await reimportStudy(JSON.stringify({...study, name: 'Changed again'}), answer('replace'),
+      readOnly);
+    expect([asked.join(), theirs!.how, (await open('study', first!.saved.id, t)).doc.rows.length].join('|'),
+      `${code}:false|kept|${study.rows.length - 1}`);
+    // 1, a colleague's file: the user's copy, with an ID of its own (theirs may exist unshared: never two with one ID)
+    const anas = {...study, meta: {...study.meta!, id: 'PMX-2026-0050', owner: 'ana.lopez'}};
+    const brought = await reimportStudy(JSON.stringify(anas), answer('keep'), t, 'ben.ruiz');
+    const anasRow = (await t.study.get(brought!.saved.id))!;
+    expect([brought!.how, anasRow.code === 'PMX-2026-0050', anasRow.copy_file_owner].join('|'),
+      'imported|false|ana.lopez');
+  });
+
+  test('a plan file opened again: as a study file, opened, kept as a copy or replaced', async () => {
+    const t = memoryTables();
+    const {plan} = await example();
+    const code = plan.study!.id;
+    const asked: string[] = [];
+    const answer = (a: 'keep' | 'replace' | null) => async (c: string, canReplace: boolean) => {
+      asked.push(`${c}:${canReplace}`);
+      return a;
+    };
+    const first = await reimportFile('plan', JSON.stringify(plan), answer('keep'), t);
+    const again = await reimportFile('plan', JSON.stringify(plan, null, 2), answer('keep'), t);
+    expect([first!.how, (await t.plan.get(first!.saved.id))!.code, again!.how,
+      again!.saved.id === first!.saved.id, asked.length].join('|'), `imported|${code}|opened|true|0`);
+    // re-exported after reopening (V3-3): its outputs recomputed, stamped anew by another app and user: still opened
+    const reexported = await reimportFile('plan', JSON.stringify({...plan, created: '2030-01-01T00:00:00Z',
+      author: 'someone.else', provenance: {atlas: 'other', app: '9.9.9'}, predicted: {...plan.predicted,
+        studyEnd: plan.predicted.studyEnd + 1, shown: {frames: {plan: 'recomputed'}, asked: '{}', declared: {},
+          engine: 'other'}}}), answer('keep'), t);
+    expect([reexported!.how, reexported!.saved.id === first!.saved.id, asked.length].join('|'), 'opened|true|0');
+    // other content: asked; Cancel writes nothing
+    const changed = JSON.stringify({...plan, name: 'Changed plan'});
+    expect(await reimportFile('plan', changed, answer(null), t), null);
+    expect([asked.join(), (await t.plan.query({})).length].join('|'), `${code}:true|1`);
+    // Keep both: a new row under a new ID, a copy of the saved one; the saved one untouched
+    const kept = await reimportFile('plan', changed, answer('keep'), t);
+    const copyRow = (await t.plan.get(kept!.saved.id))!;
+    expect([kept!.how, copyRow.code !== code, kept!.copyOf, copyRow.copy_of === first!.saved.id,
+      copyRow.copy_file_owner, (await t.plan.get(first!.saved.id))!.version].join('|'),
+    `kept|true|${code}|true|${code}|1`);
+    // Replace: the saved one, its ID kept
+    const replaced = await reimportFile('plan', changed, answer('replace'), t);
+    const now = (await t.plan.get(first!.saved.id))!;
+    expect([replaced!.how, replaced!.saved.id === first!.saved.id, replaced!.saved.version, now.code, now.name]
+      .join('|'), `replaced|true|2|${code}|Changed plan`);
+    // someone else's, shared to read: only Keep both (a Replace answered keeps both)
+    const readOnly = {...t, plan: {...t.plan, query: async (spec: Parameters<typeof t.plan.query>[0]) =>
+      (await t.plan.query(spec)).map((r) => ({...r, '~can_edit': false}))}};
+    asked.length = 0;
+    const theirs = await reimportFile('plan', JSON.stringify({...plan, name: 'Changed again'}), answer('replace'),
+      readOnly);
+    expect([asked.join(), theirs!.how, (await t.plan.get(first!.saved.id))!.name].join('|'),
+      `${code}:false|kept|Changed plan`);
   });
 });

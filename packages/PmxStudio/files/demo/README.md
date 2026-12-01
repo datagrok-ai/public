@@ -27,8 +27,9 @@ All are synthetic (made by seeded models: not real animals, not real PK), except
 - `ct26-trametinib-antipd1-finished.csv`: CT26, 6 groups × 10 mice (vehicle; trametinib 0.3, 1, 3 mg/kg p.o. QD;
   anti-PD-1 10 mg/kg i.p. BIW; trametinib 1 + anti-PD-1), days 0–21, body and tumor weight, removal reasons. The
   3 mg/kg group crosses the welfare limits on purpose.
-- `ct26-trametinib-antipd1-running-day9.csv`: the same design measured to day 9, with planted cases: an animal over
-  the 1500 mm³ limit, one growing fast, two losing weight, a caliper typo ×10, a missed measurement.
+- `ct26-trametinib-antipd1-running-day9.csv`: the same study while it ran, its rows to day 9 (the same animals and
+  values), with: an animal over the 1500 mm³ limit, one growing fast, two losing weight, a caliper typo ×10, a missed
+  measurement.
 - `ct26-trametinib-antipd1.pmxplan`, `ct26-running-day9.pmxstudy`, `PDX-SYN-01 pilot plan.pmxplan`: saved by PMX Studio
   from these files.
 - `ct26-trametinib-pk-mouse.csv`, `mc38-trametinib-pk-mouse.csv`: mouse plasma PK after the first dose (day 0), 4 animals per

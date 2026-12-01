@@ -2,16 +2,16 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import {awaitCheck, category, delay, expect, test} from '@datagrok-libraries/test/src/test';
 
-import {historyHooked, openStage, placeAt, placeOf, routed, samePlace, showStage, startRouter, withRowOf}
-  from '../stages';
-import type {Place} from '../stages';
-import {hubView, openBrought, demoBrought} from '../hub-view';
-import {monitorView} from '../monitor-view';
-import {PLAN_TAG} from '../plan-file';
+import {historyHooked, openStage, pathOfView, placeAt, placeOf, routed, samePlace, showStage, startRouter, withRowOf}
+  from '../hub/stages';
+import type {Place} from '../hub/stages';
+import {hubView, openBrought, demoBrought} from '../hub/hub-view';
+import {monitorView} from '../monitor/monitor-view';
+import {PLAN_TAG} from '../plan/plan-file';
 import {exampleStudy} from './example-study';
 import {PackageFunctions} from '../package';
-import {modal, modalOf} from '../ui';
-import {appIsOpen} from '../app-open';
+import {modal, modalOf} from '../utils/ui';
+import {appIsOpen} from '../hub/app-open';
 
 const pmxViews = () => [...grok.shell.views].filter((v) => placeOf(v));
 const here = () => placeAt(location.pathname + location.search)?.place;
@@ -51,8 +51,17 @@ category('Browser history (one view)', () => {
       '/apps/PmxStudio/monitor?browse=apps&study=Y', 'its row added, the platform\'s own kept');
     expect(withRowOf('/apps/PmxStudio/analyze?study=CT26', page('analyze')), '/apps/PmxStudio/analyze',
       'a study not saved carries no other\'s');
-    expect(withRowOf('/', page('plan', 'plan=P')), '/apps/PmxStudio/plan?plan=P', 'Datagrok\'s home: the page\'s own');
+    expect(withRowOf('/', page('plan', 'plan=P')), '/apps/Pmxstudio/plan?plan=P', 'Datagrok\'s home: the page\'s own');
     expect(withRowOf('/apps/PmxStudio/plan?plan=Q', page('plan', 'plan=P')), '/apps/PmxStudio/plan?plan=P');
+  });
+
+  // (QA 0.1.4 verify5: Plan from a saved study's stage bar named no row, and a reload showed a blank Plan)
+  test('Plan showing a saved study\'s plan names the study, and stays Plan', async () => {
+    const plan = {root: {dataset: {pmxStage: 'plan', pmxRowOf: 'study=S'}}} as unknown as DG.ViewBase;
+    expect(pathOfView(plan), '/apps/Pmxstudio/plan?study=S');
+    expect(JSON.stringify(placeAt('/apps/Pmxstudio/plan?study=S')), JSON.stringify({place: 'plan', row: 'study=S'}));
+    expect(samePlace('/apps/Pmxstudio/plan?study=S', '/apps/Pmxstudio/monitor?study=S'), false,
+      'not the study\'s Monitor');
   });
 
   test('Back and Forward walk the stages inside the app', async () => {

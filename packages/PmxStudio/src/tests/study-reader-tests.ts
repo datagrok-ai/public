@@ -3,9 +3,12 @@ import {category, expect, test} from '@datagrok-libraries/test/src/test';
 import {FORMULAS, type SheetFrame, type TableRead, type VolumeFormula, animalProblem, cellsOfFrame, csvOf,
   dateOrder, deduceFormula,
   readStudy, roleOf, sheetProblem, studySheets, studySummary,
-  volumeSourceOf, waiting} from '../study-reader';
-import {cellsOf, separatorOf} from '../wide-table';
-import {maxOf, mean, median, minOf} from '../format';
+  volumeSourceOf, waiting} from '../data/study-reader';
+import {cellsOf, separatorOf} from '../data/wide-table';
+import {MARK_WORDS, csvText, dateText, dayDateLabel, dayOfText, lossText, maxOf, mean, median, minOf, pSaid, pValue,
+  removedText, savedText, weightChangeText, whenText} from '../utils/format';
+import {settingsRefusedText, settingsSavedText} from '../utils/ui';
+import {newRowNote} from '../hub/store';
 
 const read = (csv: string, answers = {}) => readStudy(cellsOf(csv), answers);
 const lines = (r: TableRead, blinded = false) => studySummary(r, blinded).join(' | ');
@@ -34,6 +37,17 @@ category('Study reader', () => {
     const r = read('animal,group,day,volume\n' + rows.join('\n'));
     expect(r.rows.length, 200000);
     expect(lines(r).includes('days 0–99'), true, lines(r));
+  });
+  test('a removal note on a row with no measurement is kept, its text in Comment (QA 0.1.4 CRO-6)', async () => {
+    const r = read('animal,group,day,volume,Comment\n103,V,0,100,\n103,V,7,300,\n103,V,9,,Euthanized - tumor burden\n' +
+      '104,V,0,100,\n104,V,7,200,\n104,V,9,,');
+    expect(r.rows.map((x) => `${x.animal}:${x.day}`).join(), '103:0,103:7,103:9,104:0,104:7');
+    expect(r.extra.find(([n]) => n === 'Comment')![1].join('|'), '||Euthanized - tumor burden||');
+  });
+  test('days before 0 are said to be read as before randomization (QA 0.1.4 CHAOS-13)', async () => {
+    const r = read('animal,group,day,volume\nm1,V,-7,50\nm1,V,0,80\nm2,C,-7,50\nm2,C,0,70');
+    expect(lines(r).includes('Days −7 to −1 are read as before randomization (day 0).'), true, lines(r));
+    expect(lines(read('animal,group,day,volume\nm1,V,0,80\nm2,C,0,70')).includes('randomization'), false);
   });
   test('a table before randomization (no groups yet) says how to form them', async () => {
     const tables = ['Animal,Day,Volume\nm1,0,100\nm2,0,110\n', 'Animal,Group,Day,Volume\nm1,,0,100\nm2,,0,110\n'];
@@ -157,6 +171,8 @@ category('Study reader', () => {
       'Month first: 02/03/2026 is February 3, 2026');
     expect(read(unsure, {dates: 'dmy'}).rows.map((x) => x.day).join(), '0,3');
     expect(read(unsure, {dates: 'mdy'}).rows.map((x) => x.day).join(), '0,89');
+    // the order assumed, said (QA 0.1.4 CRO-7)
+    expect(lines(read(unsure, {dates: 'mdy'})).includes('Dates read month first: 02/03/2026 is 2026-02-03.'), true);
   });
 
   test('day 0 from a randomization date column, per animal, against the first measurement', async () => {
@@ -207,7 +223,8 @@ category('Study reader', () => {
     expect(r.error, null);
     expect(r.ignored.join('|'), 'row 4, with no animal|1 cell that is not a plain number (D3)|column E, with no ' +
       'heading');
-    expect(r.rows.length, 2);
+    // (m1's day 3 "dead" stays as a row: a removal note on a row with no measurement, CRO-6)
+    expect(r.rows.length, 3);
     expect(read('Animal,Group,Day,Volume\nm1,V,0,100\nm1,V,0,110\n').error, 'Not read: rows 2 and 3 are one animal ' +
       'on one day (m1, day 0); keep one row per animal and day.');
     expect(read('Animal,Group,Day,Volume\nm1,V,x,100\n').error!.startsWith('Not read: column C ("Day") holds ' +
@@ -459,5 +476,52 @@ category('Excel sheets', () => {
     expect(studySheets([{name: 'Notes', cells: notes}]).length, 0);
     expect(studySheets([{name: 'Notes', cells: notes}, {name: 'Data', cells: study}]).join(), 'Data');
     expect(studySheets([{name: 'A', cells: study}, {name: 'B', cells: study}]).join(), 'A,B');
+  });
+});
+
+// one pattern per concept: the shared words and formats every view says them in (QA 0.1.4 UX coherence)
+category('Shared words', () => {
+  test('p-values, saves, marks, removals and day labels in one wording', async () => {
+    expect([pValue(0.0004), pValue(0.0123), pValue(0.5), pValue(NaN)].join('|'), '< 0.001|0.012|0.5|—');
+    expect([pSaid(0.0004), pSaid(0.031)].join('|'), 'p < 0.001|p = 0.031');
+    expect(savedText('Study'), 'Study saved');
+    expect(savedText('Plan', 'Files › plans'), 'Plan saved: Files › plans');
+    expect([MARK_WORDS.excluded, MARK_WORDS.partly, MARK_WORDS.flagged].join('|'),
+      'Excluded|Some values excluded|Flagged');
+    expect(removedText(12, 'humane endpoint'), 'Removed on day 12 (humane endpoint)');
+    expect(removedText(7), 'Removed on day 7');
+    expect(dayDateLabel(0), 'Day 0 (date)');
+    expect(csvText([{a: 0.30000001192092896, b: 'x, y'}]), 'a,b\n0.3,"x, y"\n');
+  });
+
+  test('dates: one unambiguous format, the weekday and the time as asked', async () => {
+    const d = new Date('2026-11-26T00:00:00Z');
+    expect(dateText(d), '26 Nov');
+    expect(dateText(d, true), '26 Nov 2026');
+    expect(dateText(d, true, true), 'Thu 26 Nov 2026');
+    expect(dayOfText(new Date(2026, 10, 26, 23, 30)), '26 Nov 2026');
+    expect(whenText(new Date(2026, 10, 26, 9, 5)), '26 Nov 2026, 09:05');
+  });
+
+  test('weight change: one formatter, whole percents, a tenth only near the limit', async () => {
+    expect(lossText(6, null), '6');
+    expect(weightChangeText(-19.6, 20), '−19.6%');
+    expect(weightChangeText(-2.4, 20), '−2%');
+    expect(weightChangeText(3.6), '+4%');
+  });
+
+  test('settings dialogs and copies say the same sentence whichever is saved', async () => {
+    expect(settingsSavedText('mine', 'outlier rules'), 'Your outlier rules are saved');
+    expect(settingsSavedText('lab', 'growth phase settings'),
+      'The lab’s growth phase settings are saved: everyone without their own follows them');
+    expect(settingsSavedText('study', 'growth phase settings'),
+      'This study’s own growth phase settings are saved: its protocol says so');
+    expect(settingsRefusedText('Window: from 2 to 28.'), 'Not saved until valid. Window: from 2 to 28.');
+    expect(newRowNote('study', {code: 'PMX-2026-0011', copyOf: 'PMX-2026-0002'}, undefined, true),
+      'Saved as a new study, PMX-2026-0011, a copy of PMX-2026-0002: both are kept.');
+    expect(newRowNote('plan', {code: 'PMX-2026-0012'}, 'PMX-2026-0003'),
+      'Saved as a new plan, PMX-2026-0012: one with the ID PMX-2026-0003 already exists.');
+    expect(newRowNote('study', {}), 'Saved as a new study: one with its ID already exists.');
+    expect(newRowNote('study', {copyOf: 'ana.lopez'}), 'Saved as your copy of ana.lopez\'s study.');
   });
 });

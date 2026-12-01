@@ -3,21 +3,22 @@ import * as DG from 'datagrok-api/dg';
 import {awaitCheck, category, delay, expect, test} from '@datagrok-libraries/test/src/test';
 
 import {endpointProblem, labMarkText, perGroupText, planCallOf, planFileOf, planSaveOf, planView, plansMadeCount,
-  reviewDays} from '../plan-view';
-import {historyProblem} from '../history-dialog';
-import {inWords} from '../ui';
-import {OPENED_AS, linkRow, openStage, pathOfView} from '../stages';
-import {cruxCallsOf} from '../crux';
-import {PmxDay} from '../pmx-objects';
-import {LAB_SENSITIVE} from '../engine';
-import {emptyMeta} from '../study-meta';
-import {Arm, armName, armsOf, convertedEffect, saidAs} from '../arms-input';
-import {PLAN_TAG, framesOf, parsePlan, shownOf} from '../plan-file';
-import {newStudyTable} from '../study-file';
+  reviewDays, reviewsOffMeasurement} from '../plan/plan-view';
+import {historyProblem} from '../plan/history-dialog';
+import {inWords, staleWords} from '../utils/ui';
+import {OPENED_AS, linkRow, openStage, pathOfView} from '../hub/stages';
+import {cruxCallsOf} from '../engine/crux';
+import {PmxDay} from '../hub/pmx-objects';
+import {LAB_SENSITIVE} from '../engine/engine';
+import {emptyMeta} from '../data/study-meta';
+import {Arm, armName, armsOf, convertedEffect, saidAs} from '../plan/arms-input';
+import {PLAN_TAG, framesOf, parsePlan, shownOf} from '../plan/plan-file';
+import {newStudyTable} from '../data/study-file';
 import {exampleStudy} from './example-study';
-import {linkedRow, memoryTables, open, save} from '../store';
-import {tumorModels} from '../priors';
-import {registerHistory} from '../history-models';
+import {linkedRow, memoryTables, open, save} from '../hub/store';
+import {tumorModels} from '../plan/priors';
+import {registerHistory} from '../plan/history-models';
+import {closeDetails, renameInDetails} from './monitor-tests';
 
 // the animals per group and the end of study are no longer form fields: set from their cards, they decide how many
 // animals a study uses, so these tests click the cards and read the call the next plan takes
@@ -180,6 +181,25 @@ category('Plan view', () => {
     }
   }, {timeout: 120000});
 
+  test('a saved plan renamed in Study details keeps its ID and row; the header names it', async () => {
+    hintCount = grok.userSettings.getValue('PmxStudio', HINT);
+    const view = await planView({name: 'Before rename', study: {...emptyMeta(), id: 'PMX-RENAME-2'},
+      row: {id: 'rename-plan-row', version: 2}, inputs: {line: 'MC38', endpoint: 1000, arms, power: 80,
+        correction: 'holm'}});
+    grok.shell.addView(view);
+    try {
+      const head = () => view.root.querySelector<HTMLElement>('.pmx-head-name');
+      await awaitCheck(() => head()?.textContent === 'Before rename', 'no header', 60000);
+      await renameInDetails(head()!, 'After rename');
+      expect(view.root.querySelector('.pmx-head-id')?.textContent, 'PMX-RENAME-2');
+      expect(pathOfView(view).endsWith('?plan=rename-plan-row'), true, pathOfView(view));
+      expect((await planFileOf(view, 'After rename')).study?.id, 'PMX-RENAME-2');
+    } finally {
+      closeDetails();
+      closed(view);
+    }
+  }, {timeout: 120000});
+
   test('each arm’s swatch is its colour in the charts, after an arm is added and after one is renamed', async () => {
     const view = await opened({arms: [...arms, {name: 'Cpd-B', therapy: 'small_molecule', metric: 'TGI', effect: 50}]});
     // the charts' colour of a group: the result's swatches (colorsIn, the one source the charts are painted from)
@@ -221,10 +241,11 @@ category('Plan view', () => {
         const day = Number(/^Day ([0-9]+)/.exec(cell.getAttribute('aria-label')!)![1]);
         const title = new RegExp(`^Day ${day}(?![0-9])`);
         const shown = () => grok.shell.o instanceof PmxDay ? grok.shell.o.details().textContent ?? '' : '';
-        // (the platform takes no new current object for a moment after the last one: clicked again until it does)
+        // (the platform takes no new current object for a moment after the last one: clicked again until it does;
+        // each click waits up to 600 ms for its panel, not always the 600)
         for (let i = 0; i < 10 && !title.test(shown()); i++) {
           cell.click();
-          await delay(600);
+          await awaitCheck(() => title.test(shown()), '', 600).catch(() => {});
         }
         expect(title.test(shown()), true, `day ${day}: no panel`);
         const text = shown();
@@ -297,16 +318,19 @@ category('Plan view', () => {
     }
   }, {timeout: 240000});
 
-  test('a plan of every model saves as a row and reads back, its controls reaching the endpoint or not', async () => {
-    // (2000 mm³: slow models, Panc02 among them, never reach it in the study, and their end has no median; a model
-    // of the user's own history, synthetic, too)
+  test('a plan of each kind of model saves as a row and reads back, its controls reaching the endpoint or not', async () => {
+    // (2000 mm³: MC38 reaches it; Panc02, slow, never does in the study and its end has no median; PDX-PDAC has
+    // several fits and the lab mark; a model of the user's own history, synthetic. One of each kind, not all 12:
+    // the whole atlas took 4 min in CI)
     const rows = [0, 3, 7, 10, 14, 17, 21].flatMap((day) => [0, 1, 2, 3].map((a) =>
       ({animal: `A${a}`, day, volume: 120 * Math.exp((0.08 + 0.005 * a) * day)})));
     const own = registerHistory({name: 'PDX-SAVE-TEST', rows, take: null, source: {sameLab: 'yes', sameHost: 'yes',
       passage: 'later', frozen: false, meansOnly: false, animalsPerGroup: null}});
     const t = memoryTables();
     const failed: string[] = [];
-    for (const line of [...Object.keys(await tumorModels()), own]) {
+    const models = Object.keys(await tumorModels());
+    expect(['MC38', 'Panc02', 'PDX-PDAC'].filter((m) => !models.includes(m)).join(), '');
+    for (const line of ['MC38', 'Panc02', 'PDX-PDAC', own]) {
       const view = await opened({line, endpoint: 2000});
       try {
         // (once the page is done with the plan: a save waits for it)
@@ -363,10 +387,22 @@ category('Plan checks (QA 0.1.3)', () => {
     expect(endpointProblem(1000, 100), null, 'above V0');
     expect(endpointProblem(null, 100), null, 'empty: the required check says so');
   });
+  test('a field missing or invalid is named in the note over the plan (QA 0.1.4 CHAOS-12)', async () => {
+    expect(staleWords(['Target power'], ['Arms'], 'the plan shown is for the last complete inputs',
+      (f) => f === 'Arms' ? 'Arm 2: the expected effect is from 1 to 100%' : null),
+      'Target power is missing; Arms: Arm 2: the expected effect is from 1 to 100%: the plan shown is for the last ' +
+      'complete inputs');
+    expect(staleWords([], ['Endpoint'], 'x'), 'Endpoint is invalid: x');
+    expect(staleWords([], [], 'x'), 'A field is missing or invalid: x');
+  });
 
   test('planned reviews: whole study days, once each', async () => {
     expect(JSON.stringify(reviewDays('14, 7')), JSON.stringify({days: [7, 14]}), 'sorted');
     expect(JSON.stringify(reviewDays('')), JSON.stringify({days: []}), 'none');
+    // a review on no measurement day says which values it reads and the next day (QA 0.1.4 DIR-7)
+    expect(reviewsOffMeasurement([7, 10], new Set([0, 2, 4, 7, 9, 11])), 'Day 10 has no measurement: its review ' +
+      'reads day 9\'s values; move it to day 11 to review on new ones.');
+    expect(reviewsOffMeasurement([7], new Set([0, 7])), '');
     expect(JSON.stringify(reviewDays(null)), JSON.stringify({days: []}), 'no text');
     for (const bad of ['7, 7', '-1', '10.5', 'abc', '0', '121'])
       expect('problem' in reviewDays(bad), true, bad);
@@ -412,13 +448,20 @@ category('Plan checks (QA 0.1.3)', () => {
     const view = {root, path: ''} as unknown as DG.ViewBase;
     root.dataset.pmxStage = 'plan';
     linkRow(view, 'plan', 'abc');
-    expect(view.path, '/plan?plan=abc', 'the app\'s own view: relative');
+    expect(view.path, '/apps/Pmxstudio/plan?plan=abc', 'whole, in the platform\'s case');
     expect(root.dataset[OPENED_AS], 'abc', 'the Overview row brings it up');
     root.dataset.pmxAdded = 'true';
-    expect(pathOfView(view), '/apps/PmxStudio/plan?plan=abc', 'a view the app added: whole');
+    expect(pathOfView(view), '/apps/Pmxstudio/plan?plan=abc', 'a view the app added: the same');
     linkRow(view, 'plan', null);
-    expect(view.path, '/apps/PmxStudio/plan', 'a table not saved: no row');
+    expect(view.path, '/apps/Pmxstudio/plan', 'a table not saved: no row');
     expect(root.dataset[OPENED_AS] === undefined, true, 'let go');
     expect(linkedRow('?plan=abc') === null || linkedRow('?plan=abc')!.id === 'abc', true, 'read back on reload');
+  });
+
+  test('the home\'s path is the app\'s root, whole and in the platform\'s case', async () => {
+    // relative, the Apps icon left it `/` (a reload: Datagrok's home, QA 0.1.4 verify4 V4-1); in another case, the
+    // platform put its root before it (verify3 V3-5)
+    const home = {root: document.createElement('div'), path: ''} as unknown as DG.ViewBase;
+    expect(pathOfView(home, 'home'), '/apps/Pmxstudio');
   });
 });

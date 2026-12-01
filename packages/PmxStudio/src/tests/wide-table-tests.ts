@@ -1,9 +1,9 @@
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
-import {SHAPES, cellsOf, dayOf, readWide, separatorOf, unplaced, wideSummary, type WideRead} from '../wide-table';
-import {readFile} from '../open-study';
-import {readStudy, studySummary} from '../study-reader';
-import {EXAMPLE} from '../ui';
+import {SHAPES, cellsOf, dayOf, readWide, separatorOf, unplaced, wideSummary, type WideRead} from '../data/wide-table';
+import {readFile} from '../hub/open-study';
+import {readStudy, studySummary} from '../data/study-reader';
+import {EXAMPLE} from '../utils/ui';
 import {_package} from '../package';
 
 /** The pattern our own extractor broke on: each group's name over its first animal only (merged cells, blanks to

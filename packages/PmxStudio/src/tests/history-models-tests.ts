@@ -1,17 +1,18 @@
 import * as DG from 'datagrok-api/dg';
 import {awaitCheck, category, expect, test} from '@datagrok-libraries/test/src/test';
 
-import {crux, rows as tableRows} from '../crux';
-import {HUMANE, LAB_WEEKDAYS, designStudy} from '../engine';
+import {crux, rows as tableRows} from '../engine/crux';
+import {HUMANE, LAB_WEEKDAYS, designStudy} from '../engine/engine';
 import {SavedHistory, historyFit, historyKey, historyNotesOf, historyOf, registerHistory, savedHistory} from
-  '../history-models';
-import {controlRows, defaultName, historyDialog, takeOk} from '../history-dialog';
-import {powerText} from '../plan-view';
-import {HISTORY_LOG_BETA, historyNotes, otherLab} from '../model-history';
-import {parsePlan} from '../plan-file';
-import {bandFactors, historyModelName, hostClassOf, linePrior, modelName} from '../priors';
-import {lackingImmunity, therapyFor} from '../arms-input';
-import {HISTORY_TAG, registerHistoryOf, setHistoryOn} from '../study-file';
+  '../plan/history-models';
+import {controlRows, defaultName, historyDialog, takeOk} from '../plan/history-dialog';
+import {powerText} from '../plan/plan-view';
+import {HISTORY_LOG_BETA, historyNotes, otherLab} from '../plan/model-history';
+import {parsePlan} from '../plan/plan-file';
+import {bandFactors, historyModelName, hostClassOf, linePrior, modelName} from '../plan/priors';
+import {lackingImmunity, therapyFor} from '../plan/arms-input';
+import {HISTORY_TAG, registerHistoryOf, setHistoryOn} from '../data/study-file';
+import {analyze} from './example-study';
 
 // synthetic histories only: no provider's data in tests
 const DAYS = [0, 3, 7, 10, 14, 17, 21];
@@ -239,12 +240,7 @@ category('Tumor models: own history in the app', () => {
     // the history travels with the study, as Monitor puts it there: the function runs in the package's own bundle,
     // whose models this test's registration does not reach
     study.setTag(HISTORY_TAG, JSON.stringify(OWN));
-    const fc =DG.Func.find({package: 'PmxStudio', name: 'pmxAnalyzeStudy'})[0].prepare({study,
-      animal: study.col('animal'), group: study.col('group'), day: study.col('day'), volume: study.col('volume'),
-      line: key, endpoint: 1500, correction: 'holm'});
-    await fc.call();
-    const analysis = fc.outputs['analysis'] as DG.DataFrame;
-    const twins = fc.outputs['twins'] as DG.DataFrame;
+    const {analysis, twins} = await analyze(study, {line: key});
     expect(analysis.get('twinned', 0), true);
     expect(twins.rowCount > 0, true, 'the twin gave its bands');
     for (let i = 0; i < twins.rowCount; i++) {

@@ -2,13 +2,48 @@ import * as DG from 'datagrok-api/dg';
 import {category, delay, expect, test} from '@datagrok-libraries/test/src/test';
 import {Scope, signal} from '@datagrok-libraries/u2';
 
-import {combinationHint, describeArm, findCombinations, noBidi, parseArmName, readProblem, regimenDifferences,
-  shortName, therapyOf} from '../arm-name';
-import {ArmsInput, armsFrame, armsOf, convertedEffect, independentEffect} from '../arms-input';
-import {tcOfTgi} from '../engine';
+import {combinationHint, controlByName, describeArm, findCombinations, noBidi, parseArmName,
+  readProblem, regimenDifferences, shortName, therapyOf, untreatedControls} from '../data/arm-name';
+import {ArmsInput, armsFrame, armsOf, convertedEffect, independentEffect} from '../plan/arms-input';
+import {tcOfTgi} from '../engine/engine';
+import {twoControls} from '../analyze/analyze';
+import {declaredControl} from '../analyze/study-effect';
 
 // invented names only: the curated labels the parser was measured on stay on the machine that holds them
 category('Arm names', () => {
+  test('a CRO\'s group label and "mpk" (QA 0.1.4 CRO-8)', async () => {
+    const [p] = parseArmName('G2 CMPD-123 10 mpk PO QD');
+    expect([p.drug, p.dose?.value, p.dose?.unit, p.route].join('|'), 'CMPD-123|10|mg/kg|p.o.');
+    expect(parseArmName('G1 Vehicle').length, 0);
+    expect(untreatedControls(['G1 Vehicle', 'G2 CMPD-123 10 mpk PO QD']).join(), 'G1 Vehicle');
+    expect(parseArmName('Group 3: Docetaxel 10 mpk IV Q7D')[0].drug, 'Docetaxel');
+    // a name that is only a label stays one
+    expect(parseArmName('G12')[0].drug, 'G12');
+    expect(parseArmName('Gr2 X 10 mpk')[0].drug, 'X');
+    expect(parseArmName('Arm 4 - Cpd-B')[0].drug, 'Cpd-B');
+    // a letter glued to the digits is a name, not a label
+    expect(parseArmName('G12C inhibitor 10 mpk')[0].drug, 'G12C inhibitor');
+    expect(parseArmName('G12D inhibitor')[0].drug, 'G12D inhibitor');
+    expect(parseArmName('Group A')[0].drug, 'Group A');
+  });
+
+  test('two untreated controls are asked about; a treated "control" is not one (QA 0.1.4 CHAOS-3)', async () => {
+    expect(untreatedControls(['Vehicle', 'Control', 'Drug A']).join('|'), 'Vehicle|Control');
+    expect(untreatedControls(['Vehicle control', 'Untreated']).join('|'), 'Vehicle control|Untreated');
+    // a treatment, an isotype or a positive control read from the name: Vehicle, and nothing asked
+    for (const other of ['Isotype control', 'Vehicle + anti-PD-1', 'Positive control', 'Rat IgG2a control']) {
+      expect(untreatedControls(['Vehicle', other, 'Drug A']).join('|'), 'Vehicle', other);
+      expect(controlByName(['Vehicle', other, 'Drug A']), 'Vehicle', other);
+    }
+    // the one a study's details declare wins, whatever the names (a saved study never asks)
+    expect(declaredControl(['Vehicle', 'Control'], {groups: [{group: 'Control', compound: 'PBS'}]} as any), 'Control');
+    expect(declaredControl(['Vehicle', 'Control', 'Drug A'], null, ['Drug A', 'Control']), 'Vehicle');
+    // a plan whose arms are not all the study's groups says nothing (review of batch 7)
+    expect(declaredControl(['Vehicle', 'Control', 'Drug A'], null, ['Drug A', 'Drug B']) === undefined, true);
+    expect(twoControls(['Vehicle', 'Control']), '2 groups are named as controls (Vehicle, Control): pick the ' +
+      'control in Control group; the others are then analyzed as treatments.');
+  });
+
   test('a short name: each drug cut after its dose, a part without one kept whole', async () => {
     expect(shortName('Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW'), 'Trametinib 1 + anti-PD-1 10');
     expect(shortName('Vehicle'), 'Vehicle');

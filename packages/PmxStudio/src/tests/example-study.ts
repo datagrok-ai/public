@@ -1,13 +1,14 @@
 /* A study for the package's tests only, not in the app: MC38 (or any line) run as Plan designs it, with its plan in
  * the pmx.plan tag. Moved from analyze.ts as it was (same numbers, same seed) when the app's examples were removed. */
 import * as DG from 'datagrok-api/dg';
+import {expect} from '@datagrok-libraries/test/src/test';
 
-import {crux, rows} from '../crux';
-import {ENDPOINT, EffectMetric, HUMANE, LAB_WEEKDAYS, SEED, designStudy, lineModel} from '../engine';
-import type {Therapy} from '../archetypes';
-import {tumourDensity} from '../priors';
-import {PLAN_TAG, savedPlan} from '../plan-file';
-import {planChecks} from '../plan-checks';
+import {crux, rows} from '../engine/crux';
+import {ENDPOINT, EffectMetric, HUMANE, LAB_WEEKDAYS, SEED, designStudy, lineModel} from '../engine/engine';
+import type {Therapy} from '../plan/archetypes';
+import {tumourDensity} from '../plan/priors';
+import {PLAN_TAG, savedPlan} from '../plan/plan-file';
+import {planChecks} from '../plan/plan-checks';
 
 /** The example's body weight, an illustrative shape (Crux stats.tumor_body_weight_simulate; the atlas has no body
  *  weights): per group its median loss at the nadir (%), the stronger arm losing more. */
@@ -15,7 +16,7 @@ const EXAMPLE_NADIR = [0, 4, 10];
 
 /** An example's study: its tumor model and treated arms (the control is the vehicle), and the atlas lab drawn
  *  (`seed`, else the package's); `name` names its table and plan. */
-export interface ExampleSpec {
+interface ExampleSpec {
   line: string;
   arms: {name: string, therapy: Therapy, metric: EffectMetric, effect: number}[];
   seed?: number;
@@ -24,16 +25,16 @@ export interface ExampleSpec {
 
 /** MC38, a vehicle and Cpd-A at 10 and 30 mg/kg (small molecule, TGI 40% and 70%): the example Monitor and Analyze
  *  offer, and the Overview's demo study. */
-export const MC38_EXAMPLE: ExampleSpec = {line: 'MC38', arms: [[10, 40], [30, 70]].map(([dose, effect]) =>
+const MC38_EXAMPLE: ExampleSpec = {line: 'MC38', arms: [[10, 40], [30, 70]].map(([dose, effect]) =>
   ({name: `Cpd-A ${dose} mg/kg`, therapy: 'small_molecule' as const, metric: 'TGI' as const, effect}))};
 
 /** Plan's form for an example: what Plan reopens it with, and what its study's plan carries. */
-export const exampleInputs = (spec: ExampleSpec) => ({line: spec.line, endpoint: ENDPOINT, arms: spec.arms, power: 80,
+const exampleInputs = (spec: ExampleSpec) => ({line: spec.line, endpoint: ENDPOINT, arms: spec.arms, power: 80,
   correction: 'holm', n: null, vRand: 100, measurementDays: 'Mon, Wed, Fri', startWeekday: 'Monday',
   humane: HUMANE, alpha: 0.05, preLoss: 0, postLoss: 0});
 
 /** An example's design, as Plan makes it from exampleInputs (its end, its animals per arm). */
-export const exampleDesign = (spec: ExampleSpec) => designStudy({line: spec.line, vRand: 100, endpoint: ENDPOINT,
+const exampleDesign = (spec: ExampleSpec) => designStudy({line: spec.line, vRand: 100, endpoint: ENDPOINT,
   power: 0.8, alpha: 0.05, correction: 'holm', n: null, arms: spec.arms, preLoss: 0, postLoss: 0,
   lossRule: 'confident', confidence: 0.9, weekdays: LAB_WEEKDAYS, startWeekday: 0, humane: HUMANE, schedules: false,
   lastDay: null});
@@ -120,4 +121,20 @@ export async function exampleStudy(spec: ExampleSpec = MC38_EXAMPLE): Promise<DG
   df.col('tumor_weight')!.meta.units = 'g';
   df.col('tumor_weight')!.meta.format = '0.00';
   return df;
+}
+
+/** Two values equal as JSON text (key order counts). */
+export const same = (a: unknown, b: unknown, msg?: string) => expect(JSON.stringify(a), JSON.stringify(b), msg);
+
+const OUTPUTS = ['analysis', 'comparisons', 'animals', 'volumes', 'twins', 'effects', 'checks', 'versusPlan',
+  'predicted', 'tolerability', 'weights', 'phases', 'phaseDays', 'phaseWindows', 'animalPhases'];
+
+/** pmxAnalyzeStudy as the Analyze view calls it: the outputs by name. */
+export async function analyze(study: DG.DataFrame, params: {[k: string]: any} = {}):
+  Promise<{[k: string]: DG.DataFrame}> {
+  const fc = DG.Func.find({package: 'PmxStudio', name: 'pmxAnalyzeStudy'})[0].prepare({study,
+    animal: study.col('animal'), group: study.col('group'), day: study.col('day'), volume: study.col('volume'),
+    line: 'MC38', endpoint: 1500, correction: 'holm', ...params});
+  await fc.call();
+  return Object.fromEntries(OUTPUTS.map((o) => [o, fc.outputs[o] as DG.DataFrame]));
 }

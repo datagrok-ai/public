@@ -3,63 +3,63 @@ import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
 import {AnalysisFrames, NO_CONTROL, OBSERVED, PREDICTED, REANCHOR, TOO_FEW, activityOf, analysisDeclarationOf,
   armKey, controlsTo, doublingOf, endRange, endVerdict, growthRateWords, growthVsControl, intervalWords, oneDecimal,
-  intervalLevel, MIN_TESTED, armLevels, comparisonsMade, evaluationDay, groupsGone}
-  from '../analyze';
-import {mismatchWords, nearestName} from '../plan-vs-observed';
-import {HUMANE, LAB_WEEKDAYS, correctionOf, cruxCorrection, designStudy} from '../engine';
-import {monitorEnd, planChecks, widenedEnd} from '../plan-checks';
-import {bandFactors, humanReference} from '../priors';
-import {drugKey} from '../arm-name';
-import {exampleStudy} from './example-study';
-import {PLAN_TAG, parsePlan, powerAt} from '../plan-file';
-import {noEffectNote} from '../plan-vs-observed';
-import {competingOf, projectedRows} from '../survival';
-import {EXAMPLE, pct, percentRange, plainError, signed, tgiText, unadjustedP} from '../ui';
-import {cellsOf} from '../wide-table';
-import {readStudy} from '../study-reader';
+  intervalLevel, MIN_TESTED, armLevels, comparisonsMade, evaluationDay, groupsGone, phaseWord, lostDay, growthPhases,
+  phaseBandLevel, phaseBandWords, phaseRowsKept, twinOnGpu, partialLastDay, carriedRemovals,
+  lateDayNote, gradedActivity, gradesCount, effectDot, effectDotLook, GRADES_TIP, tolerabilityFrames}
+  from '../analyze/analyze';
+import {readFile} from '../hub/open-study';
+import type {Phase} from '../analyze/analyze';
+import {phaseSentence, phasesSummary, sizeTip, soFarWords, windowTip} from '../analyze/growth-phases';
+import {DEFAULT_PHASES, parsePhases, phaseParams, phasesFor, phasesProblem, phasesProtocol, samePhases, settingsFoot,
+  phaseReferenceWords} from '../analyze/phase-settings';
+import {mismatchWords, nearestName} from '../analyze/plan-vs-observed';
+import {HUMANE, LAB_WEEKDAYS, correctionOf, correctionOver, cruxCorrection, cruxTest, designStudy, isMissingFunction,
+  testName} from '../engine/engine';
+import {monitorEnd, planChecks, widenedEnd} from '../plan/plan-checks';
+import {bandFactors, humanReference} from '../plan/priors';
+import {drugKey} from '../data/arm-name';
+import {analyze, exampleStudy} from './example-study';
+import {PLAN_TAG, parsePlan, powerAt} from '../plan/plan-file';
+import {activityBadge, noEffectNote} from '../analyze/plan-vs-observed';
+import {competingOf, projectedRows} from '../analyze/survival';
+import {EXAMPLE, isoDay, namedColumn, pct, percentRange, plainError, signed, tgiText, unadjustedP} from '../utils/ui';
+import {cellsOf} from '../data/wide-table';
+import {readStudy} from '../data/study-reader';
+import {tagStudy} from '../data/study-table';
 import {_package} from '../package';
-import {EngineError, NoControl, crux, rows as cruxRows} from '../crux';
+import {EngineError, NoControl, crux, rows as cruxRows} from '../engine/crux';
 import {bandWords, combinationStep, independenceBand, notCombined, stepWords, synergyAlpha, synergyOf, synergyVerdict,
-  synergyWords} from '../synergy';
-import {arriveItems, receivesLine} from '../arrive';
-import {ctdRows, ctdStudyOf, groupCompounds, sexOf} from '../ctd';
-import {prepareItems} from '../prepare';
-import {tumorModels} from '../priors';
+  synergyWords} from '../analyze/synergy';
+import {arriveItems, blindingSays, receivesLine} from '../documents/arrive';
+import {ctdBlocks, ctdRows, ctdStudyOf, groupCompounds, ibParagraphs, sexOf} from '../documents/ctd';
+import type {CtdGroup, CtdStudy} from '../documents/ctd';
+import {prepareItems} from '../documents/prepare';
+import {tumorModels} from '../plan/priors';
 import {ArmExposure, CurveRow, DrugPk, Exposure, HumanExposure, NcaByArm, Proportional, ReadoutGroup, ReferenceRow,
   aucFactor, concentrationFactor, concentrationMapping, curveSilence, dosesPerDay, drugMultiples, exposureAxis,
   exposureByArm, exposureByDrug, ncaByArm,
   exposureCurve, exposureHint, exposureJson, exposureRange, fromReference, humanMultiple, humansInto,
   multipleText, ncaInstalled, parseExposure, patientsDose, patientsDoseOf, readout, referenceKept,
   referenceLine, referenceRow, renamedExposure, runNca, sourceText}
-  from '../exposure';
-import {MISSING, dayOk, doseOk, groupStatus, idMapCsv, modellingCsv, modellingDataset, noConcentrations,
-  typedProblem, undosedGroups} from '../modelling-dataset';
-import {doseCount, readSchedule} from '../schedule';
-import {EXCLUDED, EXPOSURE_TAG, FLAGGED, exposureOfTag, parseStudy, studyOf as studyFileOf, tableOf}
-  from '../study-file';
+  from '../analyze/exposure';
+import {MISSING, compartmentLines, dayOk, doseOk, groupStatus, idMapCsv, modellingCsv, modellingDataset,
+  noConcentrations, typedProblem, undosedGroups} from '../data/modelling-dataset';
+import {doseCount, readSchedule} from '../plan/schedule';
+import {EXCLUDED, EXPOSURE_TAG, FLAGGED, exposureOfTag, parseStudy, studyAnalysisOf, studyOf as studyFileOf,
+  tableOf} from '../data/study-file';
 import {armParts, detailsName, emptyMeta, ofGroups, parseMeta, renamedDetails, renamedGroups, withGroups}
-  from '../study-meta';
-import {groupDetails} from '../translation-report';
-import type {StudyInputs} from '../explore';
+  from '../data/study-meta';
+import {groupDetails} from '../analyze/translation-report';
+import type {StudyInputs} from '../analyze/explore';
 import {ANALYZE_TABS, CURVE, csvText, effectWords, exposureFrame, exposurePointsOf, keptEffect, readsAsStudy,
-  statisticsRows, tableCsv, analyzedText, bestTgi} from '../analyze-view';
-import {pageOf, panelGrid, undoKey} from '../panels';
-import {entered, sig} from '../sheet';
-import {compareRows} from '../compare-view';
-import {Scope} from '@datagrok-libraries/u2';
+  statisticsRows, tableCsv, analyzedText, bestTgi, bestTgiLabel, oneLine, resultStack,
+  OPTIONAL_COLUMNS, removalText, tellsRemovals, bestWithinLimits} from '../analyze/analyze-view';
+import {nciReadings, overWelfareLimits} from '../analyze/tolerability';
+import {Slot, pageOf, panelGrid, readLayout, undoKey} from '../utils/panels';
+import {entered, sig} from '../data/sheet';
+import {compareRows} from '../compare/compare-view';
+import {dot, Scope} from '@datagrok-libraries/u2';
 import * as grok from 'datagrok-api/grok';
-
-const OUTPUTS = ['analysis', 'comparisons', 'animals', 'volumes', 'twins', 'effects', 'checks', 'versusPlan',
-  'predicted', 'tolerability', 'weights'];
-
-/** pmxAnalyzeStudy as the Analyze view calls it: the outputs by name. */
-async function analyze(study: DG.DataFrame, params: {[k: string]: any} = {}): Promise<{[k: string]: DG.DataFrame}> {
-  const fc = DG.Func.find({package: 'PmxStudio', name: 'pmxAnalyzeStudy'})[0].prepare({study,
-    animal: study.col('animal'), group: study.col('group'), day: study.col('day'), volume: study.col('volume'),
-    line: 'MC38', endpoint: 1500, correction: 'holm', ...params});
-  await fc.call();
-  return Object.fromEntries(OUTPUTS.map((o) => [o, fc.outputs[o] as DG.DataFrame]));
-}
 
 /** Each arm's p, interval and verdict agree: the interval excludes 0, and a verdict is given, exactly when the
  *  adjusted p is below α (0.05). */
@@ -78,11 +78,13 @@ const levelsAre = (got: number[], want: number[]) => expect(got.length === want.
 /** A study of 8 animals a group from 100 mm³, each growing exponentially at its rate (ln V per day): the control's
  *  RATES, each treated group's shifted by its offset; measured on days 0, 3, 7, 10, 14 to 0.1 mm³. */
 const RATES = [0.13, 0.14, 0.15, 0.16, 0.17, 0.12, 0.18, 0.15];
-function ratesStudy(groups: {name: string, id: string, offset: number}[]): DG.DataFrame {
+/** `spread`: the group's rates spread that many times RATES' around their mean 0.15 (none: RATES themselves). */
+function ratesStudy(groups: {name: string, id: string, offset: number, spread?: number}[]): DG.DataFrame {
   const rows: {[k: string]: unknown}[] = [];
   for (const g of groups) {
+    const rate = (r: number) => (g.spread === undefined ? r : 0.15 + g.spread * (r - 0.15)) + g.offset;
     RATES.forEach((r, a) => [0, 3, 7, 10, 14].forEach((day) => rows.push({animal: `${g.id}-${a + 1}`, group: g.name,
-      day, volume: Math.round(1000 * Math.exp((r + g.offset) * day)) / 10})));
+      day, volume: Math.round(1000 * Math.exp(rate(r) * day)) / 10})));
   }
   return DG.DataFrame.fromObjects(rows)!;
 }
@@ -249,6 +251,176 @@ category('Analyze', () => {
       expect(none.comparisons.col('p_value')!.toList().join(), mc38.comparisons.col('p_value')!.toList().join());
     }, {timeout: 300000});
 
+  test('growth phases: the label, the sentence, the folded summary, the day an effect was lost (0.1.4)', async () => {
+    const p = (label: string, starts: number | null, lost: number | null = null, heldTo: number | null = null,
+      group = 'Drug A'): Phase => ({group, label, starts, lost, held_to: heldTo});
+    expect(phaseWord(p('transient', 3, 12)), 'Transient');
+    expect(phaseWord(p('unclear_end', 3, null, 12)), 'Unclear end');
+    expect(phaseWord(p('none', null)), 'No clear difference');
+    expect(phaseWord(undefined), null);
+    // the Result cell's "Effect lost ~day N": Transient and Rebound only
+    expect(lostDay(p('transient', 3, 11.5)), 12);
+    expect(lostDay(p('rebound', 3, 9)), 9);
+    expect(lostDay(p('sustained', 3)), null);
+    expect(lostDay(p('unclear_end', 3, null, 12)), null);
+    expect(phaseSentence(p('sustained', 3)), 'Slower than control from day 3 to the end.');
+    expect(phaseSentence(p('delayed', 12)), 'Slower than control only from day 12, late in the study.');
+    // Monitor, a study under way: no "late in the study" on day 4 (DIR-13)
+    expect(soFarWords(phaseSentence(p('delayed', 4)), 8), 'So far, slower than control only from day 4.');
+    expect(phaseSentence(p('transient', 3, 12)),
+      'Slower than control from day 3; growing like control again from about day 12.');
+    expect(phaseSentence(p('rebound', 3, 9)), 'Shrank from day 3; growing like control again from about day 9.');
+    // the label plus "held at least to day X"
+    expect(phaseSentence(p('unclear_end', 3, null, 12)),
+      'Slower than control from day 3; held at least to day 12, too few animals after that.');
+    // an arm that only slows and is never 20% smaller has no start: None
+    expect(phaseSentence(p('none', null)),
+      'Never clearly smaller than control (the phases look for slowing, not faster growth).');
+    // a window not clearly smaller yet, its speed interval clear of 0: each said for what it is (QA 0.1.4 CHAOS-2)
+    expect(windowTip({from: 0, to: 7, phase: 'none', speed_diff: Math.log(0.904), lower: Math.log(0.853),
+      upper: Math.log(0.957)}, 'A', 'control'), 'Days 0–7: not clearly smaller than control yet; growth ' +
+      '−9.6%/day against control (−14.7 to −4.3).');
+    // a size point's hover: a negative "smaller" reads as larger (QA 0.1.4 verify2 V2-7)
+    const tip = sizeTip('control');
+    expect([tip({x: 2, y: -2.2, lo: -23, hi: 16}), tip({x: 9, y: 46, lo: 31, hi: 58}),
+      tip({x: 1, y: -9, lo: -20, hi: -3})].join(' | '), 'Day 2: 2% larger than control (23% larger to 16% smaller). | ' +
+      'Day 9: 46% smaller than control (31 to 58% smaller). | Day 1: 9% larger than control (3 to 20% larger).');
+    expect(phaseSentence(p('too_few', null)), 'Fewer than 3 animals: too few to compare over time.');
+    // arm against arm: the picked arm's name for "control"
+    expect(phaseSentence(p('sustained', 6), 'Drug A 10 mg/kg'), 'Slower than Drug A 10 mg/kg from day 6 to the end.');
+    expect(phasesSummary([p('transient', 3, 12, null, 'Drug B'), p('sustained', 3)]),
+      'Drug B lost its effect about day 12');
+    expect(phasesSummary([p('transient', 3, 12), p('rebound', 3, 9, null, 'Drug C')]), '2 groups lost their effect');
+    expect(phasesSummary([p('unclear_end', 3, null, 12, 'Drug D'), p('sustained', 3)]),
+      'Drug D: held at least to day 12');
+    expect(phasesSummary([p('sustained', 3), p('delayed', 9)]), 'every effect held to the end');
+    expect(phasesSummary([p('none', null)]), 'no group clearly differs from the control over time');
+    expect(phasesSummary([]), '');
+  });
+
+  test('growth phase settings: defaults, limits, a study\'s own, the protocol\'s words (0.1.4)', async () => {
+    expect(phasesProblem(DEFAULT_PHASES), null);
+    const wrong = phasesProblem({...DEFAULT_PHASES, margin: 81, window: 2.5})!;
+    expect(wrong.includes('Smallest effect that counts: a whole number from 0 to 80'), true, wrong);
+    expect(wrong.includes('Window for the growth speed: a whole number from 3 to 14'), true, wrong);
+    // stored settings: each missing value from the defaults, nothing out of range taken
+    expect(parsePhases('{"margin": 30}')?.margin, 30);
+    expect(parsePhases('{"margin": 30}')?.window, 5);
+    expect(parsePhases('{"margin": 300}'), null);
+    expect(parsePhases('not json'), null);
+    expect(parsePhases(''), null);
+    // a study's own ("This study only") comes first, and travels with the study
+    expect(phasesFor('{"margin": 30}').from, 'study');
+    expect(phasesFor('{"margin": 30}').settings.margin, 30);
+    expect(studyAnalysisOf({phaseSettings: '{"margin":30}'})?.phaseSettings, '{"margin":30}');
+    expect(studyAnalysisOf({phaseSettings: '{"margin":300}'}) === undefined, true);
+    // with none of its own, a saved study reopens read with what it was saved read with (USER 11-30), whoever's
+    const read = JSON.stringify({settings: {...DEFAULT_PHASES, margin: 25}, from: 'lab'});
+    expect([phasesFor(null, read).from, phasesFor(null, read).settings.margin].join(), 'lab,25');
+    expect(phasesFor('{"margin": 30}', read).from, 'study', 'its own first');
+    expect(phasesFor(null, '{"settings": {"margin": 300}, "from": "lab"}').settings.margin === 300, false);
+    expect(studyAnalysisOf({phasesRead: read})?.phasesRead, read);
+    expect(studyAnalysisOf({phaseSettings: '{"margin":30}', phasesRead: read})?.phasesRead === undefined, true,
+      'its own replaces what it was read with');
+    expect(samePhases(DEFAULT_PHASES, {...DEFAULT_PHASES}), true);
+    expect(samePhases(DEFAULT_PHASES, {...DEFAULT_PHASES, late: 40}), false);
+    // Crux's parameters: fractions, the default Delayed at the validated third
+    const cx = phaseParams(DEFAULT_PHASES);
+    expect([cx.margin, cx.window, cx.speed, cx.recovered].join(), '0.2,5,0.5,0.5');
+    expect(Math.abs(cx.late - 1 / 3) < 1e-12, true);
+    expect(settingsFoot({settings: DEFAULT_PHASES, from: 'lab'}), 'settings: the lab\'s');
+    expect(settingsFoot({settings: {...DEFAULT_PHASES, window: 7}, from: 'user'}),
+      'settings: yours — 7-day windows (default 5)');
+    // the protocol states a value that differs, whose it is and the default, and a study's own
+    // the reference as the panel's foot says it, from what Crux used (QA 0.1.4 PMX-4)
+    const own = phasesProtocol({settings: {...DEFAULT_PHASES, margin: 30}, from: 'study'},
+      phaseReferenceWords('control', 'CT26'), '95% CI');
+    expect(own.includes('at least 30% smaller (this study only; PMX Studio\'s default 20%)'), true, own);
+    expect(own.includes('Set for this study only.'), true, own);
+    expect(own.includes('as this study\'s control at the same size, having'), true, own);
+    expect(phaseReferenceWords('model', 'CT26'), 'the CT26 model\'s control growth at the same size');
+    expect(phaseReferenceWords('fallback', 'CT26').includes('grow unlike the CT26 model'), true);
+    // no group's effect started: no reference used, said so (PMX-7)
+    expect(phaseReferenceWords('unused', 'CT26').includes('not needed: no group\'s effect started'), true);
+    const lab = phasesProtocol({settings: {...DEFAULT_PHASES, speed: 60}, from: 'lab'},
+      phaseReferenceWords(null, null), '95% CI');
+    expect(lab.includes('at least 60% as fast (the lab\'s setting; PMX Studio\'s default 50%)'), true, lab);
+    expect(lab.includes('no tumor model chosen'), true, lab);
+    expect(lab.includes('this study only'), false, lab);
+  });
+
+  test('growth phases on a study: labels, this study\'s own margin, arm against arm, the files (0.1.4)', async () => {
+    const study = armsStudy([-0.08, 0]);
+    const base = {control: 'Vehicle', withTwin: false, correction: 'bonferroni'};
+    const r = await analyze(study, base);
+    const rowOf = (df: DG.DataFrame, col: string, arm: string) => [...Array(df.rowCount).keys()]
+      .find((i) => df.get(col, i) === arm)!;
+    const c = r.comparisons;
+    // a clearly slower arm holds to the end; one that grows as the control reads None
+    const one = c.get('growth_phase', rowOf(c, 'arm', 'Drug 1'));
+    expect(['Sustained', 'Delayed'].includes(one), true, one);
+    expect(c.get('growth_phase', rowOf(c, 'arm', 'Drug 2')), 'No clear difference');
+    expect(Number.isFinite(c.get('effect_starts_day', rowOf(c, 'arm', 'Drug 1'))), true);
+    expect(r.phases.rowCount, 2);
+    expect(r.phaseDays.rowCount > 0 && r.phaseWindows.rowCount > 0, true);
+    // the bands follow the study's multiplicity: each group at its comparison's level (Bonferroni over 2)
+    expect(Math.abs(r.phases.get('level', 0) - 0.975) < 1e-6, true, `level ${r.phases.get('level', 0)}`);
+    // this study's own settings: a stricter margin starts no earlier, and the analysis says whose they are
+    const strict = await analyze(study, {...base, phaseSettings: JSON.stringify({...DEFAULT_PHASES, margin: 80})});
+    expect(strict.analysis.get('phase_settings_from', 0), 'study');
+    expect(strict.analysis.get('phase_margin_pct', 0), 80);
+    const [s20, s80] = [r, strict].map((x) => x.phases.get('starts', rowOf(x.phases, 'group', 'Drug 1')));
+    expect(s80 === null || !Number.isFinite(s80) || s80 >= s20, true, `day ${s20} at 20%, ${s80} at 80%`);
+    // arm against arm: the other treated group against Drug 1 (it grows faster, never slower: None)
+    const d = analysisDeclarationOf({study, animal: study.col('animal')!, group: study.col('group')!,
+      day: study.col('day')!, volume: study.col('volume')!, line: null, control: 'Vehicle', endpoint: 1500,
+      correction: 'bonferroni'});
+    const p = await growthPhases(d, [], false, [], 'Drug 1');
+    expect(p!.against, 'Drug 1');
+    expect(p!.phases.map((x) => `${x.group}:${x.label}`).join(), 'Drug 2:none');
+    // the statistics file: the phase, its days and the settings it was read with
+    const st = statisticsRows(r as unknown as AnalysisFrames, () => null).find((x) => x.group === 'Drug 1')!;
+    expect(['sustained', 'delayed'].includes(st.growth_phase as string), true, String(st.growth_phase));
+    expect([st.phase_margin_pct, st.phase_window_days, st.phase_speed_pct].join(), [20, 5, 50].join());
+    expect(st.phase_reference, 'control');
+    // Compare keeps each group's phases with the effect
+    const kept = keptEffect(r as unknown as AnalysisFrames, null, null);
+    expect(['sustained', 'delayed'].includes(kept.phases?.['Drug 1']?.label ?? ''), true);
+  }, {timeout: 300000});
+
+  test('growth phases in the regulatory table: a footnote mark and one IB sentence (0.1.4)', async () => {
+    const g = (name: string, phase?: CtdGroup['phase']): CtdGroup => ({name, control: false, given: name,
+      route: 'p.o.', n: 8, rate: '−3.0 (−5.2 to −0.9)', p: 0.004, nadir: null, lost: null, ...phase ? {phase} : {}});
+    const s: CtdStudy = {id: 'S1', name: 'S1', compounds: ['A'], animals: '', line: 'CT26', endpointDay: 21,
+      correction: '', groups: [{name: 'Vehicle', control: true, given: '', route: '', n: 8, nadir: null, lost: null},
+        g('Drug B', {lost: 12}), g('Drug C', {delayed: 12}), g('Drug D')]};
+    const growth = (name: string) => String(ctdRows([s]).find((r) => r.includes(name))![7]);
+    expect(growth('Drug B'), '−3.0 (−5.2 to −0.9); p = 0.004ᵃ');
+    expect(growth('Drug C').endsWith('ᵇ'), true);
+    expect(growth('Drug D'), '−3.0 (−5.2 to −0.9); p = 0.004');
+    const notes = ctdBlocks([s], {sub: ''}).map((b: any) => typeof b.p === 'string' ? b.p : '');
+    expect(notes.includes('ᵃ Effect lost from about day 12: the tumors grew like control tumors of the same size ' +
+      'again.'), true, notes.join('\n'));
+    expect(notes.includes('ᵇ Slower than control only from day 12.'), true);
+    const ib = ibParagraphs([s]).join(' ');
+    expect(ib.includes('Drug B in CT26: the effect was lost from about day 12'), true, ib);
+    expect(ib.includes('Drug C in CT26: slower than control only from day 12'), true, ib);
+  });
+
+  test('growth phases with the twin: the end state against the model, each animal against its twin (0.1.4)',
+    async () => {
+      const r = await analyze(armsStudy([-0.08, 0]), {control: 'Vehicle', correction: 'bonferroni'});
+      expect(['model', 'fallback'].includes(r.analysis.get('phase_reference', 0)), true,
+        String(r.analysis.get('phase_reference', 0)));
+      expect(r.animalPhases.rowCount > 0, true, 'each treated animal against its twin');
+      const classes = new Set(r.animalPhases.col('class')!.toList());
+      expect([...classes].every((x) => ['kept_slower', 'shrank_held', 'regrew', 'never_slower', 'too_short']
+        .includes(x)), true, [...classes].join());
+      const p = r.phases;
+      const i = [...Array(p.rowCount).keys()].find((k) => p.get('group', k) === 'Drug 1')!;
+      expect(p.get('animals_with_twin', i) > 0, true);
+    }, {timeout: 300000});
+
   test('doubling time from the growth rate; growth delay against the control', async () => {
     expect(Math.abs(doublingOf(Math.LN2 / 4)! - 4) < 1e-12, true);
     expect([doublingOf(0), doublingOf(-0.1), doublingOf(null)].join('|'), '||', 'no doubling unless it grows');
@@ -374,6 +546,128 @@ category('Analyze', () => {
     expect(cruxCorrection('bh'), 'bonferroni');
     expect(cruxCorrection('holm'), 'holm');
   });
+
+  test('Dunnett: its words, levels and Crux names; a file that names it keeps it, an old one opens', async () => {
+    expect(correctionOf('dunnett'), 'dunnett');
+    expect(studyAnalysisOf({correction: 'dunnett'})?.correction, 'dunnett');
+    expect(studyAnalysisOf({correction: 'tukey'})?.correction === undefined, true, 'an unknown method is not kept');
+    // Crux sizes and monitors Dunnett with the pooled test (it has no Welch-Dunnett); the others with Welch's
+    expect(cruxCorrection('dunnett'), 'dunnett');
+    expect(cruxTest('dunnett'), 'pooled');
+    expect(cruxTest('bonferroni'), 'welch');
+    // its intervals simultaneous at 1 − α, whatever k
+    levelsAre(armLevels([0.03, 0.2, 0.5], [0.06, 0.3, 0.6], 0.05, 'dunnett'), [0.95, 0.95, 0.95]);
+    expect(intervalLevel(0.05, 'dunnett', 4), 0.95);
+    const w = intervalWords(0.95, 'dunnett', 4);
+    expect(w.p, 'p (Dunnett)');
+    expect(w.header, '95% CI simultaneous, Dunnett over 4 groups');
+    expect(w.tip.includes('one variance for every group'), true, w.tip);
+    expect(correctionOver('dunnett', 3), 'Dunnett over 3 comparisons (one variance for every group)');
+    expect(testName('dunnett').startsWith('Dunnett'), true);
+    expect(testName('holm').startsWith('Welch'), true);
+  });
+
+  test('Dunnett in a study: one variance, simultaneous intervals, and p, interval and verdict agree', async () => {
+    const study = holmVsBonferroni();
+    const o = await analyze(study, {correction: 'dunnett', withTwin: false});
+    const c = o.comparisons;
+    expect(c.rowCount, 2);
+    agrees(c, 'dunnett');
+    expect(o.analysis.get('correction', 0), 'dunnett');
+    expect(String(o.analysis.get('compared', 0)).includes('Dunnett'), true);
+    for (let i = 0; i < c.rowCount; i++) {
+      levelsAre([c.get('slope_difference_confidence', i)], [0.95]);
+      // the test is the common-variance one: its p is the one saved as such
+      expect(Math.abs(c.get('p_value', i) - c.get('p_common_variance', i)) < 1e-9, true);
+      expect(c.get('p_raw', i) <= c.get('p_value', i) + 1e-12, true, `arm ${i}`);
+    }
+    // a little less strict than Bonferroni on the same (pooled) comparisons: never above twice the raw p at k = 2
+    for (let i = 0; i < c.rowCount; i++)
+      expect(c.get('p_value', i) <= Math.min(1, 2 * c.get('p_raw', i)) + 1e-3, true, `arm ${i}`); // (QMC's error)
+  }, {timeout: 300000});
+
+  test('Dunnett in Plan: each arm sized between α/k and α (Dunnett\'s critical value)', async () => {
+    const arm = (name: string) => ({name, therapy: 'small_molecule' as const, metric: 'TGI' as const, effect: 60});
+    const of = (correction: 'dunnett' | 'bonferroni') => designStudy({line: 'MC38', vRand: 100, endpoint: 1500,
+      power: 0.8, alpha: 0.05, correction, n: null, arms: [arm('a'), arm('b'), arm('c')], preLoss: 0, postLoss: 0,
+      lossRule: 'confident', confidence: 0.9, weekdays: LAB_WEEKDAYS, startWeekday: 0, humane: HUMANE,
+      schedules: false, lastDay: null});
+    const [dunnett, bonferroni] = [await of('dunnett'), await of('bonferroni')];
+    expect(dunnett.alphaArm > bonferroni.alphaArm && dunnett.alphaArm < 0.05, true,
+      `Dunnett ${dunnett.alphaArm}, Bonferroni ${bonferroni.alphaArm}`);
+  }, {timeout: 600000});
+
+  test('Dunnett-Welch: its words and Crux names; a file that names it keeps it', async () => {
+    expect(correctionOf('dunnett-welch'), 'dunnett-welch');
+    expect(studyAnalysisOf({correction: 'dunnett-welch'})?.correction, 'dunnett-welch');
+    // Crux sizes and monitors it as Welch's test with Dunnett's correction (Welch-Dunnett)
+    expect(cruxCorrection('dunnett-welch'), 'dunnett');
+    expect(cruxTest('dunnett-welch'), 'welch');
+    levelsAre(armLevels([0.03, 0.2], [0.05, 0.3], 0.05, 'dunnett-welch'), [0.95, 0.95]);
+    expect(intervalLevel(0.05, 'dunnett-welch', 3), 0.95);
+    const w = intervalWords(0.95, 'dunnett-welch', 3);
+    expect(w.p, 'p (Dunnett-Welch)');
+    expect(w.header, '95% CI simultaneous, Dunnett-Welch over 3 groups');
+    expect(w.tip.includes('each group its own variance'), true, w.tip);
+    expect(correctionOver('dunnett-welch', 2), 'Dunnett-Welch over 2 comparisons (each group its own variance)');
+    expect(testName('dunnett-welch').startsWith('Welch'), true);
+    // the phase bands under either Dunnett: simultaneous against the control (Crux adjust dunnett); arm against arm,
+    // its Bonferroni bound 1 − α/k
+    // (one name for either method, the variances Crux's band uses: QA 0.1.4 PMX-4)
+    expect(phaseBandWords('dunnett-welch', 0.05, 3), '95% CI simultaneous over 3 groups against the control ' +
+      '(Dunnett-type, each group its own variance)');
+    expect(phaseBandWords('dunnett', 0.05, 3), phaseBandWords('dunnett-welch', 0.05, 3));
+    // the sentences say simultaneous as the header does (PMX-11)
+    const sd = growthRateWords(Math.log(0.959), Math.log(0.937), Math.log(0.98), 0.003, 0.95, 'dunnett-welch');
+    expect(sd, 'Tumors grew 4.1%/day slower than in the control (95% CI simultaneous, Dunnett-Welch, 2.0 to ' +
+      '6.3% slower; p = 0.003)');
+    expect(phaseBandWords('dunnett-welch', 0.05, 2, false).includes('simultaneous'), false);
+    expect(phaseBandLevel('dunnett-welch', 0.05, 2, 0.95), 0.975);
+    // the phases read to the evaluation day, as the tests do: no later day, no unmeasured or pre-randomization row
+    // (QA 0.1.4 PMX-1/2)
+    expect(phaseRowsKept([-2, 0, 7, 16, 18, 21], [50, 100, NaN, 300, 400, 500], 16).join(),
+      'false,true,false,true,false,false');
+    // the twin of a large study split across 4+ worker sets, not one WebGPU call (QA 0.1.4 HEAD-P2)
+    expect([twinOnGpu(54, 15), twinOnGpu(1000, 15), twinOnGpu(1000, 2), twinOnGpu(2000, 2)].join(),
+      'true,false,true,false');
+    expect(phaseBandLevel('holm', 0.05, 2, 0.95), 0.95);
+  });
+
+  test('Dunnett-Welch in a study: p, interval and verdict agree; equal spreads: near Dunnett', async () => {
+    const study = holmVsBonferroni();
+    const [wd, d] = [await analyze(study, {correction: 'dunnett-welch', withTwin: false}),
+      await analyze(study, {correction: 'dunnett', withTwin: false})];
+    const c = wd.comparisons;
+    expect(c.rowCount, 2);
+    agrees(c, 'dunnett-welch');
+    expect(wd.analysis.get('correction', 0), 'dunnett-welch');
+    for (let i = 0; i < c.rowCount; i++) {
+      levelsAre([c.get('slope_difference_confidence', i)], [0.95]);
+      expect(c.get('p_raw', i) <= c.get('p_value', i) + 1e-9, true, `arm ${i}`);
+      // the same spreads and sizes: the same difference and standard error, only the df differ (Welch's 14 per
+      // comparison, the pooled 21), so a slightly wider interval and a slightly larger p
+      const half = (t: DG.DataFrame) => (t.get('slope_difference_upper', i) - t.get('slope_difference_lower', i)) / 2;
+      expect(Math.abs(c.get('slope_difference', i) - d.comparisons.get('slope_difference', i)) < 1e-9, true);
+      const ratio = half(c) / half(d.comparisons);
+      expect(ratio >= 1 - 1e-6 && ratio < 1.1, true, `arm ${i}: interval ratio ${ratio}`);
+      expect(c.get('p_value', i) >= d.comparisons.get('p_value', i) - 1e-4, true, `arm ${i}`);
+    }
+  }, {timeout: 300000});
+
+  test('Dunnett-Welch with unequal spreads: the tight arm gains on one variance, the wide arm loses', async () => {
+    // a control and an arm as RATES spread; a second arm five times as spread inflates the one common variance
+    const study = ratesStudy([{name: 'Vehicle', id: 'V', offset: 0}, {name: 'Tight', id: 'T', offset: -0.02},
+      {name: 'Wide', id: 'W', offset: -0.06, spread: 5}]);
+    const of = async (correction: string) => {
+      const t = (await analyze(study, {correction, withTwin: false})).comparisons;
+      const arm = (name: string) => (t.col('arm')!.toList() as string[]).indexOf(name);
+      agrees(t, correction);
+      return {tight: t.get('p_value', arm('Tight')) as number, wide: t.get('p_value', arm('Wide')) as number};
+    };
+    const [wd, d] = [await of('dunnett-welch'), await of('dunnett')];
+    expect(wd.tight < d.tight, true, `tight arm: Dunnett-Welch ${wd.tight}, Dunnett ${d.tight}`);
+    expect(wd.wide > d.wide, true, `wide arm: Dunnett-Welch ${wd.wide}, Dunnett ${d.wide}`);
+  }, {timeout: 300000});
 
   test('plan vs observed: the example against its own plan, and without one against the atlas', async () => {
     const study = await exampleStudy();
@@ -1591,13 +1885,13 @@ category('Analyze: what the result and its numbers say together', () => {
     // ln V per day: d = ln(0.959) is 4.1%/day slower; its interval [ln(0.937), ln(0.98)] 2.0–6.3% slower
     const [d, lo, hi] = [Math.log(0.959), Math.log(0.937), Math.log(0.98)];
     // (round 4, analyst W2: the interval's smaller end first, its side named, as the cell's sign says it)
-    expect(growthRateWords(d, lo, hi, 0.003, 0.95), 'Tumors grew 4.1% per day slower than in the control (95% CI ' +
+    expect(growthRateWords(d, lo, hi, 0.003, 0.95), 'Tumors grew 4.1%/day slower than in the control (95% CI ' +
       '2.0 to 6.3% slower; p = 0.003)');
-    expect(growthRateWords(-d, -hi, -lo, 0.0004, 0.95), 'Tumors grew 4.3% per day faster than in the control (95% CI ' +
+    expect(growthRateWords(-d, -hi, -lo, 0.0004, 0.95), 'Tumors grew 4.3%/day faster than in the control (95% CI ' +
       '2.0 to 6.7% faster; p < 0.001)');
     // an interval across no difference names each end's side: no clear effect
     expect(growthRateWords(Math.log(0.99), Math.log(0.97), Math.log(1.01), 0.4, 0.95),
-      'Tumors grew 1.0% per day slower than in the control (95% CI 3.0% slower to 1.0% faster; p = 0.4)');
+      'Tumors grew 1.0%/day slower than in the control (95% CI 3.0% slower to 1.0% faster; p = 0.4)');
     // the adjusted interval says its own level (Bonferroni over 3: 1 − 0.05/3)
     expect(growthRateWords(d, lo, hi, 0.003, 1 - 0.05 / 3)!.includes('(98.3% CI '), true);
     expect(growthRateWords(NaN, NaN, NaN, NaN, NaN), null, 'no test: no words');
@@ -1689,7 +1983,7 @@ category('Analyze: what the result and its numbers say together', () => {
 
   test('exposure has its own panel on Results, after growth and time to endpoint', async () => {
     const ids = ANALYZE_TABS[0].layout.map((s) => s.id);
-    expect(ids.join(), 'groups,growth,km,exposure,rates,notes');
+    expect(ids.join(), 'groups,growth,phases,km,exposure,rates,notes');
     expect(ANALYZE_TABS.flatMap((t) => t.layout).filter((s) => s.id === 'exposure').length, 1);
   });
 
@@ -1708,6 +2002,18 @@ category('Analyze: what the result and its numbers say together', () => {
       owner.dispose();
       grok.userSettings.delete('PmxStudio', `layout-${stage}`);
     }
+  });
+
+  test('a layout stored with a panel no longer there leaves no hole (QA dev 11-30)', async () => {
+    const defaults: Slot[] = ['a', 'b', 'c', 'd'].map((id) => ({id, span: 12}));
+    const read = (x: object[]) => readLayout(JSON.stringify(x), defaults)!.map((s) => `${s.id}:${s.span}`).join();
+    // 0.1.2's 'explore' beside a panel at two thirds: that panel takes the row, the others keep theirs
+    expect(read([{id: 'a', span: 8}, {id: 'explore', span: 4}, {id: 'b', span: 6}, {id: 'c', span: 6},
+      {id: 'd', span: 12}]), 'a:12,b:6,c:6,d:12');
+    // nothing dropped: the user's own layout as it is
+    expect(read([{id: 'a', span: 8}, {id: 'b', span: 6}, {id: 'c', span: 6}, {id: 'd', span: 12}]),
+      'a:8,b:6,c:6,d:12');
+    expect(defaults.every((s) => s.span === 12), true, 'the stage\'s own layout untouched');
   });
 
   test('Ctrl+Z while customizing is the page\'s, not a field\'s nor Ctrl+Shift+Z', async () => {
@@ -1786,6 +2092,13 @@ category('Analyze: QA 0.1.3 (the analyst)', () => {
     const csv = modellingCsv({rows: [], ids: [{id: 1, animal: 'V-01', group: 1, groupName: 'Vehicle'}],
       lines: [], notes: [], held: []} as any);
     expect(csv.trimEnd().split('\n').slice(-2).join('|'), '@ ID,ANIMAL,GROUP,GROUP_NAME|@ 1,V-01,1,Vehicle');
+    // each compartment's drug and the concentrations' unit in the header (QA 0.1.4 PMX-10); none without a drug
+    expect(compartmentLines({compartments: [{drug: 'Trametinib', cmt: 2}, {drug: 'anti-PD-1', cmt: 3}],
+      concentrationUnit: 'ng/mL'}).join(), '@ CMT 2: Trametinib; CMT 3: anti-PD-1. Concentrations (DV with EVID 0 ' +
+      'outside CMT 1) in ng/mL.');
+    expect(compartmentLines({compartments: []}).length, 0);
+    // a report's date is the user's own day, not UTC's (PMX-14)
+    expect(isoDay(new Date(2026, 11, 1, 0, 30)), '2026-12-01');
     expect([dayOk('0'), dayOk('3'), dayOk('-5'), dayOk('abc'), dayOk(''), dayOk('1.5'), dayOk('1e9')].join(),
       'true,true,false,false,false,false,false');
     // within the study's days (A5)
@@ -1829,7 +2142,7 @@ category('Analyze: QA 0.1.3 (the analyst)', () => {
     const ofCrux = await Promise.all(arms.map((anchor) => crux('stats.tumor_effect_from_study', table,
       {anchor, control: 'Vehicle', first_dose_day: 0, dose_prev: 1, dose_new: 1, pk_proportional: 'yes', boot: 5})
       .then((o) => cruxRows(o.main)[0]?.tgi_anchor as number, (e) => {
-        if (/unknown function/.test(String(e?.message ?? e)))
+        if (isMissingFunction(e))
           return undefined;
         throw e;
       })));
@@ -1976,6 +2289,29 @@ category('Analyze: QA 0.1.3 (the analyst)', () => {
       expect(bestTgi(c)?.arm, 'B', 'an untested group is not the best TGI');
     });
 
+  test('Best TGI: the figure alone at its size, the group on one line under it, then the day (dev QA, user 4)',
+    async () => {
+      expect(bestTgiLabel(16), 'Best TGI · day 16');
+      expect(bestTgiLabel(undefined), 'Best TGI');
+      const name = {value: 'Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW'};
+      const line = oneLine(name, {effect: (f) => f()});
+      expect(line.textContent, name.value);
+      expect(line.classList.contains('pmx-stat-sub'), true);
+      expect([line.style.whiteSpace, line.style.overflow, line.style.textOverflow].join(), 'nowrap,hidden,ellipsis');
+    });
+
+  test('a result\'s clarification under its conclusion, smaller (dev QA, user 2)', async () => {
+    const conclusion = document.createElement('span');
+    conclusion.textContent = 'Slows growth';
+    expect(resultStack(conclusion, []) === conclusion, true, 'nothing to clarify: the conclusion alone');
+    const sub = document.createElement('span');
+    sub.textContent = 'Better than each drug alone';
+    const cell = resultStack(conclusion, [sub]);
+    expect([...cell.children].map((c) => c.textContent).join(' | '), 'Slows growth | Better than each drug alone');
+    expect(sub.classList.contains('pmx-result-sub') && sub.style.fontSize !== '', true);
+    expect(cell.style.alignItems, 'flex-start');
+  });
+
   test('the CTD\'s PK rows: the group\'s own drug, the sex recorded (round 4, analyst A5)', async () => {
     const s = {id: 'PMX-1', name: 'S', compounds: ['Trametinib', 'anti-PD-1'], animals: 'mouse, BALB/c, female',
       line: 'CT26', endpointDay: 16, correction: '', groups: []};
@@ -1984,5 +2320,184 @@ category('Analyze: QA 0.1.3 (the analyst)', () => {
     expect(groupCompounds(s, g).join(), 'Trametinib');
     expect(sexOf(s), 'female');
     expect(sexOf({...s, animals: 'mouse, BALB/c'}), '');
+  });
+});
+
+category('Analyze: QA 0.1.4 (the CRO)', () => {
+  test('a late day of 2 of 32 is a day under way, not 30 removals (CRO-4)', async () => {
+    const rows: {animal: string, group: string, day: number}[] = [];
+    for (let a = 0; a < 32; a++) {
+      for (const day of [0, 7, 14, 21])
+        rows.push({animal: `A${a}`, group: `G${a % 4}`, day});
+    }
+    rows.push({animal: 'A0', group: 'G0', day: 57}, {animal: 'A1', group: 'G1', day: 57});
+    const data = {animal: rows.map((r) => r.animal), group: rows.map((r) => r.group), day: rows.map((r) => r.day),
+      volume: rows.map(() => 100), weight: null};
+    expect(JSON.stringify(partialLastDay(data)), '{"day":57,"measured":2,"of":32}');
+    expect(lateDayNote(data)[0].startsWith('Day 57 measured in 2 of 32 animals'), true);
+    // a full last day, and a group's last survivors measured, are not
+    const full = {...data, animal: data.animal.slice(0, -2), group: data.group.slice(0, -2),
+      day: data.day.slice(0, -2), volume: data.volume.slice(0, -2)};
+    expect(partialLastDay(full) === null, true);
+    expect(lateDayNote(full).length, 0);
+    // a removal recorded on that day: a real last day, its weights kept (review of batch 7)
+    expect(partialLastDay({...data, removal: data.day.map((t, i) => t === 57 && i === data.day.length - 1 ?
+      'Found dead' : '')}) === null, true);
+  });
+
+  test('a removal note on a row with no measurement is read on the animal\'s last measured row (CRO-6)', async () => {
+    const data = {animal: ['103', '103', '103', '104'], day: [0, 7, 10, 10], volume: [100, 200, NaN, 150],
+      weight: [20, 19, null, 21]};
+    expect(carriedRemovals(data, ['', '', 'Euthanized - tumor burden', '']).join('|'),
+      '|Euthanized - tumor burden|Euthanized - tumor burden|');
+    // a measured row's own reason stays
+    expect(carriedRemovals(data, ['', 'Found dead', 'Euthanized', '']).join('|'), '|Found dead|Euthanized|');
+    // a note on a day before the last measurement is not where the animal left: not carried
+    expect(carriedRemovals({...data, day: [0, 7, 5, 10]}, ['', '', 'Euthanized', '']).join('|'), '||Euthanized|');
+    // a CRO's Comment column is the removal reason when its values tell one
+    const comment = DG.Column.fromStrings('Comment', ['', 'Euthanized - tumor burden']);
+    const other = DG.Column.fromStrings('Comment', ['', 'dosed late']);
+    expect([OPTIONAL_COLUMNS.removalReason('Comment', comment), OPTIONAL_COLUMNS.removalReason('Comment', other),
+      OPTIONAL_COLUMNS.removalReason('Comment'), OPTIONAL_COLUMNS.removalReason('Fate')].join(),
+    'true,false,false,true');
+    // words, not negations nor the planned end (review of batch 7)
+    expect(['Euthanized - tumor burden', 'Found dead', 'not removed', 'bandage removed', 'sacrificed at study end',
+      'terminal sacrifice', 'scheduled euthanasia', 'deadline missed', 'removed from study: ulceration']
+      .map((s) => removalText(s) ? 1 : 0).join(''), '110000001');
+    // in a study: a note on the last day is a removal too ("Euthanized - tumor burden" is no planned end), the words decide
+    const study = (notes: string[]) => {
+      const df = DG.DataFrame.fromColumns([DG.Column.fromStrings('animal', ['1', '1', '2', '2']),
+        DG.Column.fromStrings('group', ['V', 'V', 'A', 'A']), DG.Column.fromList('int', 'day', [0, 21, 0, 21]),
+        DG.Column.fromList('double', 'volume', [100, 900, 100, 400]), DG.Column.fromStrings('Comment', notes)]);
+      tagStudy({study: df, animal: 'animal', group: 'group', day: 'day', volume: 'volume', bodyWeight: null});
+      return tellsRemovals(df.col('Comment')!);
+    };
+    expect([study(['', 'Euthanized', '', '']), study(['Euthanized', '', '', '']),
+      study(['', 'Euthanized', '', 'Found dead'])].join(), 'true,true,true');
+  });
+
+  test('a CRO CSV\'s Comment column is the removal reason, and tumor burden a removal for the tumor (FIN-2)', async () => {
+    // the CSV as opened: the euthanasia row has no volume nor weight, its reason in Comment
+    const rows = ['Animal,Group,Day,Volume,Body weight,Comment'];
+    for (const [g, ids, k] of [['G1 Vehicle', [101, 102, 103], 1.6], ['G2 CMPD 10 mpk', [201, 202, 203], 1.2]] as
+      [string, number[], number][]) {
+      for (const id of ids) {
+        for (const [i, day] of [0, 4, 7, 11, 14].entries()) {
+          if (id === 103 && day > 7)
+            continue;
+          rows.push(`${id},${g},${day},${(90 + id % 10 * 5) * k ** i},${20 - i * 0.1},`);
+        }
+      }
+    }
+    rows.push('103,G1 Vehicle,9,,,Euthanized - tumor burden');
+    const read = readFile('cro.csv', rows.join('\n'));
+    expect(read.kind, 'table');
+    const df = (read as {df: DG.DataFrame}).df;
+    // picked as the form picks it, from the frame (none held, or u2's nearest name held)
+    expect([namedColumn(df, null, OPTIONAL_COLUMNS.removalReason),
+      namedColumn(df, 'Group', OPTIONAL_COLUMNS.removalReason)].join(), 'Comment,Comment');
+    const d = analysisDeclarationOf({study: df, animal: df.col('animal')!, group: df.col('group')!,
+      day: df.col('day')!, volume: df.col('volume')!, bodyWeight: df.col('body_weight'), line: '', control: '',
+      endpoint: 1500, correction: 'holm', removalReason: df.col(namedColumn(df, null, OPTIONAL_COLUMNS.removalReason)!)});
+    // the reason carried onto 103's last measured row (day 7)
+    const last = d.data.animal.findIndex((a, i) => a === '103' && d.data.day[i] === 7);
+    expect(d.data.removal![last], 'Euthanized - tumor burden');
+    // and read as a removal for the tumor, not "an unrecorded reason"
+    const t = (await tolerabilityFrames(d)).tolerability;
+    const v = Array.from({length: t.rowCount}, (_, i) => i)
+      .find((i) => t.get('group', i) === 'G1 Vehicle' && t.get('basis', i) === 'Measured')!;
+    expect(`${t.get('removed_volume', v)},${t.get('removed_other', v)}`, '1,0');
+  }, {timeout: 120000});
+
+  test('ARRIVE says blinding as the log records it (CRO-5)', async () => {
+    const log = (xs: string[]) => xs.map((what) => ({what}));
+    // turned on after the data were in, two values typed blind
+    const late = blindingSays(log(['Imported', 'Blinded entry on', 'Day 57: 2 values entered']), [0, 7, 14, 57]);
+    expect(late.met, false);
+    expect(late.says.startsWith('Blinded entry from day 57: 1 of 4 days'), true);
+    // on from the start, every day entered blind
+    const all = blindingSays(log(['Blinded entry on', 'Day 0: 32 values entered', 'Day 7: 32 values entered']),
+      [0, 7]);
+    expect(all.met, true);
+    // a day entered after the reveal is not blind
+    expect(blindingSays(log(['Blinded entry on', 'Day 0: 32 values entered', 'Groups revealed',
+      'Day 7: 32 values entered']), [0, 7]).met, false);
+    // removals are not "no animal excluded"; the analyzed count is the one given
+    const items = arriveItems({control: 'C', arms: ['A'], plan: null, exclusions: null, meta: null, randomized: false,
+      endpoint: 1500, evaluationDay: 21, protocol: 'x', analyzed: [{group: 'C', n: 7}, {group: 'A', n: 8}],
+      leftEarly: '103 (day 17, tumor)'});
+    expect(items[2].says, '1 animal left early: 103 (day 17, tumor)');
+    expect(items[2].detail, 'Left early: 103 (day 17, tumor)');
+    expect(items[9].says, '15 animals analyzed in 2 groups');
+    expect(arriveItems({control: 'C', arms: ['A'], plan: null, exclusions: null, meta: null, randomized: false,
+      endpoint: 1500, evaluationDay: 21, protocol: 'x', analyzed: [],
+      leftEarly: '103 (day 17, tumor), 105 (day 12, dead)'})[2].says.startsWith('2 animals left early: 103'), true);
+  });
+});
+
+category('Analyze: results graded by size (QA 0.1.4 HEAD-1, HEAD-2)', () => {
+  test('a group that slows growth is graded by its TGI; the count names the grades', async () => {
+    expect([gradedActivity('Slows growth', 90), gradedActivity('Slows growth', 45), gradedActivity('Slows growth', 12),
+      gradedActivity('Slows growth', 60), gradedActivity('No clear effect', 80), gradedActivity('Slows growth', null)]
+      .join('|'), 'Strong slowing|Moderate slowing|Slight slowing|Strong slowing|No clear effect|Slows growth');
+    expect(gradesCount(['Strong slowing', 'No clear effect', 'Slight slowing', 'Strong slowing']), '2 strong, 1 slight');
+    expect(gradesCount(['No clear effect']), '');
+  });
+
+  test('the result dot: hue by direction, intensity by grade, the grade in its tooltip', async () => {
+    const look = (a: string, t: number | null) => {
+      const l = effectDotLook(a, t);
+      return `${l.variant} ${l.opacity}`;
+    };
+    expect([look('Slows growth', 90), look('Slows growth', 45), look('Slows growth', 12), look('Slows growth', null),
+      look('No clear effect', 80), look('Grows faster', -40), look(TOO_FEW, null)].join('|'),
+    'success 1|success 0.7|success 0.45|success 1|warning 1|error 1|default 1');
+    expect(effectDotLook('Slows growth', 45).tip, `Moderate slowing. ${GRADES_TIP}`);
+    expect(GRADES_TIP, 'Grades by TGI: Strong ≥ 60% · Moderate 30–60% · Slight < 30%');
+    expect(effectDotLook('Grows faster', -40).tip, 'Grows faster');
+    const el = effectDot('Slows growth', 12);
+    expect([...dot('success').classList].every((c) => el.classList.contains(c)) && el.style.opacity === '0.45', true);
+    // Plan vs observed's badge takes the dot's hue: no clear effect amber there too (V2-4); built under an owner, as
+    // planTab builds it (inside form.effect): its u2 tooltip needs one
+    const owner = Scope.root('test activity badge');
+    try {
+      const hue = (a: string) => [...owner.build(() => activityBadge(a, 0.3, 12)).classList]
+        .find((c) => /^u2-badge-/.test(c));
+      expect(['No clear effect', 'Slows growth', 'Grows faster', TOO_FEW].map(hue).join(),
+        'u2-badge-warning,u2-badge-success,u2-badge-error,u2-badge-default');
+    } finally {
+      owner.dispose();
+    }
+  });
+
+  test('the best TGI within the welfare limits, and the best overall over them said', async () => {
+    const c = DG.DataFrame.fromObjects([
+      {arm: 'Trametinib 3 mg/kg', tgi: 90, n_day: 8, activity: 'Slows growth'},
+      {arm: 'Trametinib 1 mg/kg', tgi: 70, n_day: 10, activity: 'Slows growth'},
+      {arm: 'anti-PD-1', tgi: 24, n_day: 10, activity: 'Slows growth'}])!;
+    // Tolerability's rows as Crux gives them: 3 mg/kg over as weighed (2 of 10 removed for weight), 1 mg/kg over only
+    // in the tumor-corrected reading (never "over": the limits are read as weighed)
+    const row = (group: string, basis: string, toxic: boolean, removed = 0) => ({group, basis, n: 10,
+      mean_nadir: -8, removed_death: 0, removed_weight: removed, removed_other: 0, grade_3: 0, over_nadir: false,
+      over_deaths: toxic, toxic});
+    const tolerability = DG.DataFrame.fromObjects([row('Vehicle', 'Measured', false),
+      row('Trametinib 3 mg/kg', 'Measured', true, 2), row('Trametinib 1 mg/kg', 'Measured', false),
+      row('Trametinib 1 mg/kg', 'Tumor-corrected', true), row('anti-PD-1', 'Measured', false)])!;
+    const analysis = DG.DataFrame.fromObjects([{control: 'Vehicle'}])!;
+    const readings = nciReadings({analysis, tolerability} as any);
+    const over = (arm: string) => overWelfareLimits(readings.get(arm));
+    const b = bestWithinLimits(c, over);
+    expect(`${b.within?.arm} ${b.within?.tgi}`, 'Trametinib 1 mg/kg 70');
+    // the card's words are the table "!"'s (its criteria), one rule for both
+    expect(b.note, 'Trametinib 3 mg/kg: largest TGI, but 2 of 10 animals (20%) died or were removed for weight loss; ' +
+      'the limit is 1 in 10');
+    expect(over('Trametinib 3 mg/kg'), readings.get('Trametinib 3 mg/kg')!.criteria);
+    expect(['Vehicle', 'Trametinib 1 mg/kg', 'anti-PD-1'].map(over).every((x) => x === null), true);
+    // the best within the limits: no note
+    expect(bestWithinLimits(c, () => null).note, '');
+    // no body weight: no reading, so no place says over (no "!", no card note)
+    const none = nciReadings({analysis, tolerability: DG.DataFrame.create(0)} as any);
+    expect([none.size, overWelfareLimits(none.get('Trametinib 3 mg/kg')), bestWithinLimits(c, (a) =>
+      overWelfareLimits(none.get(a))).note].join('|'), '0||');
   });
 });

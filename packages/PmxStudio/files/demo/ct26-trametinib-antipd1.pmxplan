@@ -134,7 +134,7 @@
       }
     ],
     "power": 80,
-    "correction": "bonferroni",
+    "correction": "dunnett-welch",
     "n": 10,
     "lastDay": null,
     "tgiScenarios": null,

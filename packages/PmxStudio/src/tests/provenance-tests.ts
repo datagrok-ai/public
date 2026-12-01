@@ -1,15 +1,13 @@
 import * as DG from 'datagrok-api/dg';
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
-import {armsFrame} from '../arms-input';
-import {exampleStudy} from './example-study';
+import {armsFrame} from '../plan/arms-input';
+import {exampleStudy, same} from './example-study';
 import {FROZEN_ATLAS_NOTE, PLAN_ATLAS_NOTE, PLAN_TAG, atlasHashOf, atlasNote, parsePlan, planOf, provenance, sha256Hex}
-  from '../plan-file';
-import {reportHtml} from '../report';
-import {PlanFrames} from '../frames';
-import {parseStudy, stamped, studyOf} from '../study-file';
-
-const same = (a: unknown, b: unknown, msg?: string) => expect(JSON.stringify(a), JSON.stringify(b), msg);
+  from '../plan/plan-file';
+import {forPaper, reportHtml} from '../documents/report';
+import {PlanFrames} from '../data/frames';
+import {parseStudy, stamped, studyOf} from '../data/study-file';
 
 category('Provenance', () => {
   test('sha256 of a known string', async () => {
@@ -59,6 +57,38 @@ category('Provenance', () => {
     expect(html.includes('Body weight as weighed, tumor included. On day 16 the tumor weighs 1 g.'), true, html);
     expect(html.includes('Each animal.'), true, html);
   });
+
+  test('the report is a document: no controls, figures as a table, † for the welfare limits (dev QA, user 1)',
+    async () => {
+      const page = document.createElement('div');
+      page.innerHTML = '<div class="u2-input-root"><span>Tumor-corrected</span><span role="switch"></span></div>' +
+        '<p>See <a href="#">the protocol</a> first.</p><button>Add…</button>' +
+        '<div class="grid"><div class="u2-stat-card"><div class="u2-stat-value">90%</div>' +
+        '<div class="pmx-stat-sub">A + B</div><span class="u2-stat-label">Best TGI · day 16</span>' +
+        '<div class="u2-stat-delta">+5%</div></div></div>' +
+        '<table><tr><td>A + B</td><td>Slows growth<span class="pmx-nci-mark" role="button" data-group="A + B" ' +
+        'data-criteria="weight loss over 20%">!</span></td></tr></table>';
+      forPaper(page);
+      const text = page.textContent ?? '';
+      expect(text.includes('Tumor-corrected') || text.includes('Add…') || text.includes('+5%'), false, text);
+      expect(page.querySelector('a, [role], .u2-stat-card, .grid'), null, page.innerHTML);
+      expect(text.includes('See the protocol first.'), true, text);
+      const figures = page.querySelector('table.pmx-r-figures')!;
+      expect([...figures.querySelectorAll('td')].map((td) => td.textContent).join(' | '),
+        'Best TGI · day 16 | 90%A + B');
+      expect(page.querySelector('.pmx-r-flag')?.textContent, '†');
+      expect(text.includes('† Over the welfare limits: A + B, weight loss over 20%.'), true, text);
+    });
+
+  test('the report signs its pages, not the browser: PMX Studio, its version, the study, the date, the page',
+    async () => {
+      const html = await reportHtml({title: 'Study X', stage: 'Analyze', meta: null,
+        content: document.createElement('div')});
+      const app = (await provenance()).app;
+      expect(html.includes(`@bottom-left{content:"PMX Studio ${app} · Study X · `), true);
+      expect(html.includes('counter(page) " of " counter(pages)'), true);
+      expect(html.includes('@top-left{content:""}'), true, 'the browser\'s header off');
+    });
 
   const study = (extra: object) => JSON.stringify({format: 'pmx-study', version: 1, name: 's', plan: null, looks: '',
     humane: null, rows: [], log: [], ...extra});

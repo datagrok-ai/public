@@ -13,8 +13,8 @@
    "thread": "worker",
    "compute": "pmx/compute.json",
    "hash": {
-    "js": "00d3fd077a9d0706",
-    "wasm": "367af3e48ec5d4c5"
+    "js": "a09222bd7bfa0302",
+    "wasm": "b7a132058ce327e3"
    }
   }
  },
@@ -32,6 +32,7 @@
   "stats.f_oneway": "pmx",
   "stats.fdr": "pmx",
   "stats.fisher_exact": "pmx",
+  "stats.growth_phases": "pmx",
   "stats.joint_tests": "pmx",
   "stats.kruskal": "pmx",
   "stats.mannwhitneyu": "pmx",
@@ -62,6 +63,7 @@
   "stats.tumor_twin_fit": "pmx",
   "stats.tumor_twin_loglik": "pmx",
   "stats.tumor_twin_loo_parts": "pmx",
+  "stats.tumor_welch_dunnett": "pmx",
   "stats.variance_test": "pmx",
   "stats.wilcoxon": "pmx",
   "survival.fine_gray": "pmx",

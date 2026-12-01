@@ -3,11 +3,10 @@ import * as grok from 'datagrok-api/grok';
 import {category, delay, expect, test} from '@datagrok-libraries/test/src/test';
 
 import {CONTROL_COLOR, StudyLink, armColors, follow, groupColors, hasOwnColors, linkStudy, paint, recolorOf,
-  resetColors, slotsAfter, treatedColors} from '../colors';
-import {StudyMeta, emptyMeta, f32, parseMeta, renamedDetails} from '../study-meta';
-import {openStudyTable, tagStudy} from '../study-table';
-
-const same = (a: unknown, b: unknown, what: string) => expect(JSON.stringify(a), JSON.stringify(b), what);
+  resetColors, slotsAfter, treatedColors} from '../utils/colors';
+import {StudyMeta, emptyMeta, f32, parseMeta, renamedDetails} from '../data/study-meta';
+import {openStudyTable, tagStudy} from '../data/study-table';
+import {same} from './example-study';
 
 /** A stage open on a study: its details kept in memory, its groups `groups` with `control`. */
 function stage(id: string, groups: string[], control: string, colors: {[g: string]: string} = {}):

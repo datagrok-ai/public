@@ -1,22 +1,22 @@
 import * as DG from 'datagrok-api/dg';
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
-import {anchorSource, armEffectProblem, armsFrame} from '../arms-input';
-import {scheduleText} from '../schedule';
-import {fixedValue} from '../ui';
+import {anchorSource, armEffectProblem, armsFrame} from '../plan/arms-input';
+import {scheduleText} from '../plan/schedule';
+import {fixedValue} from '../utils/ui';
 import {ENDPOINT, HUMANE, LAB_WEEKDAYS, MIN_GROUP, StudyDeclaration, calibrated, combinationFailed, combinationN,
   combinationNote, combinationsOf, synergyClause, designCombination, designStudy, finite, LAB_FACTOR_HIGH,
-  labSpreadGroup, endpointCandidates, TGI_ABOVE_100, tcOfTgi, tgiMax, tgiOfTc, tgiProblem,
-  unreachedEffect} from '../engine';
-import {cruxCalls} from '../crux';
-import {declarationOf, tgisOf} from '../frames';
-import {bandCalibration, enginePriors} from '../priors';
-import {badValues} from '../plan-file';
-import {combinationDrugs, demoStudies} from '../plan-view';
-import {anchorOrder, findAnchor, previousOfTable, withSaved} from '../previous-studies';
-import {FINISHED_TAG} from '../study-file';
-import {DEMO_PLAN_ID} from '../hub-view';
-import {parseArmName} from '../arm-name';
+  labSpreadGroup, endpointCandidates, mergeShards, TGI_ABOVE_100, tcOfTgi, tgiMax, tgiOfTc, tgiProblem,
+  unreachedEffect} from '../engine/engine';
+import {MAX_SETS, cruxCalls, cruxCallsOf} from '../engine/crux';
+import {declarationOf, tgisOf} from '../data/frames';
+import {bandCalibration, enginePriors} from '../plan/priors';
+import {badValues} from '../plan/plan-file';
+import {combinationDrugs, demoStudies} from '../plan/plan-view';
+import {anchorOrder, findAnchor, previousOfTable, withSaved} from '../hub/previous-studies';
+import {FINISHED_TAG} from '../data/study-file';
+import {DEMO_PLAN_ID} from '../hub/hub-view';
+import {parseArmName} from '../data/arm-name';
 
 /** pmxPlanStudy as the Plan view calls it: the outputs by name. */
 async function plan(params: {[k: string]: any}): Promise<{[k: string]: DG.DataFrame}> {
@@ -479,9 +479,43 @@ category('Plan', () => {
     expect(unreachedEffect('with 50 % responders and onset day 3, the effect reaches at most TGI 62 % by day 14: ' +
       'lower the effect or change the archetype')!.startsWith('This effect is stronger than the model allows'), true);
     expect(unreachedEffect('something else'), null);
+    // growth vs control (%/day): the same sentence, nearer 0 to try (0.1.4)
+    expect(unreachedEffect('with 50 % responders and onset day 3, the effect reaches at most growth vs control -3 ' +
+      '%/day by day 14: lower the effect or change the archetype'), 'This effect is stronger than the model allows ' +
+      '(at most growth vs control -3%/day for this kind of treatment); try a growth vs control nearer 0');
+    // past complete regression: Crux's own words, from the bound on
+    const past = 'TGI must be below 111.1 %: that is complete regression (every treated tumour gone) from 100 to ' +
+      '1000 mm³; above 100 % the treated tumours shrink below their start';
+    expect(unreachedEffect(`stats.tumor_study_design: ${past}`), past);
   });
 
-  test('a TGI of 110% plans (sent to Crux as its T/C), or says the model\'s "try a lower TGI"', async () => {
+  test('a TGI past complete regression: Crux refuses it in its own words, said to the user (0.1.4)', async () => {
+    const d: StudyDeclaration = {line: 'MC38', vRand: 100, endpoint: 1000, humane: HUMANE, lastDay: null,
+      weekdays: LAB_WEEKDAYS, startWeekday: 0, power: 0.8, alpha: 0.05, correction: 'holm', n: null,
+      arms: [arm('Cpd-A', 112)], preLoss: 0, postLoss: 0, confidence: 0.9, lossRule: 'confident', schedules: false};
+    let e: any = null;
+    try {
+      await designStudy(d);
+    } catch (x) {
+      e = x;
+    }
+    expect(e?.constructor === Error, true, `a plain message, not an engine failure: ${e}`);
+    expect(String(e?.message).startsWith('Cpd-A: TGI must be below 111.1 %: that is complete regression'), true,
+      String(e?.message));
+  }, {timeout: 300000});
+
+  test('Welch with Dunnett: sent to Crux as is, each arm sized (0.1.4)', async () => {
+    const d: StudyDeclaration = {line: 'MC38', vRand: 100, endpoint: 1000, humane: HUMANE, lastDay: null,
+      weekdays: LAB_WEEKDAYS, startWeekday: 0, power: 0.8, alpha: 0.05, correction: 'dunnett-welch', n: null,
+      arms: [arm('Cpd-A', 70), arm('Cpd-B', 80)], preLoss: 0, postLoss: 0, confidence: 0.9, lossRule: 'confident',
+      schedules: false, fits: false};
+    const s = await designStudy(d);
+    expect(s.arms.length, 2);
+    for (const a of s.arms)
+      expect(a.n !== null && a.n >= MIN_GROUP, true, `${a.declaration.name}: n ${a.n}`);
+  }, {timeout: 300000});
+
+  test('a TGI of 110% plans natively in Crux, or says the model\'s "try a lower TGI"', async () => {
     const arms = armsFrame([arm('Cpd-A', 110)]);
     let message = '';
     let out: {[k: string]: DG.DataFrame} | null = null;
@@ -496,7 +530,7 @@ category('Plan', () => {
       const r = out.armResults;
       expect(r.get('metric', 0), 'TGI');
       expect(r.get('effect', 0), 110);
-      // the effect Crux gave said back as the TGI it was declared in, not a T/C
+      // the effect Crux gave, in the TGI it was declared in
       expect(Math.abs(r.get('effect_realised', 0) - 110) < 5, true, String(r.get('effect_realised', 0)));
     }
   }, {timeout: 300000});
@@ -525,7 +559,7 @@ category('Plan', () => {
     const lean = await plan({...one, detectableEffect: false});
     expect(typeof all.armResults.get('mde', 0), 'number');
     expect(lean.armResults.col('mde')!.isNone(0), true);
-    // without it the design runs in shards (engine.ts): the same sums in another order, equal to rounding
+    // both in shards (engine.ts): the same sums, equal to rounding
     const rounded = (df: DG.DataFrame) => df.toCsv().replace(/\d+\.\d+/g, (x) => Number(x).toFixed(10));
     expect(rounded(lean.plan), rounded(all.plan));
     expect(rounded(lean.powerCurve), rounded(all.powerCurve));
@@ -634,6 +668,28 @@ category('Plan', () => {
     expect(combinationFailed('A + B'), 'A + B: Plan could not work out how many animals it needs to show it beats ' +
       'the arms it is made of');
   });
+
+  test('the smallest detectable effect: shard 0\'s, from the plan\'s own calls, no second call (0.1.4)', async () => {
+    // the merge: shard 0's mde, never another shard's null nor an average
+    const shard = (mde: number | null) => ({plan: {mde, alpha_arm: 0.05}, power: [{n: 8, alpha: 0.05}],
+      duration: [], schedules: [], arms: [], partials: [{part: 'assurance', key: null, n: 8, sum: 4, count: 5}]});
+    const merged = mergeShards([shard(56.5), shard(null), shard(null)], 0.8, 8);
+    expect(merged.plan['mde'], 56.5);
+    expect(Math.abs(merged.plan['assurance_at_n'] - 0.8) < 1e-12, true, 'the assurance still summed');
+    expect(mergeShards([shard(null), shard(70)], 0.8, 8).plan['mde'], null, 'shard 0 out of reach: out of reach');
+    // the plan's declaration asks it at a fixed n (Plan no longer turns it off), and the design asks it in its shards:
+    // as many calls as the shards, none unsharded after
+    expect(declarationOf({line: 'MC38', endpoint: 1000, arms: null, power: 80, correction: 'holm', n: 8}).mde, true);
+    const d: StudyDeclaration = {line: 'MC38', vRand: 100, endpoint: 1000, humane: HUMANE, lastDay: null,
+      weekdays: LAB_WEEKDAYS, startWeekday: 0, power: 0.8, alpha: 0.05, correction: 'holm', n: 8,
+      arms: [arm('Cpd-1'), arm('Cpd-2', 40)], preLoss: 0.2, postLoss: 0.1, confidence: 0.9, lossRule: 'confident',
+      schedules: false, mde: true, fits: false};
+    const before = cruxCallsOf('stats.tumor_study_design');
+    const s = await designStudy(d);
+    expect(cruxCallsOf('stats.tumor_study_design') - before, 2 * Math.max(1, Math.floor(MAX_SETS / 2)),
+      'the shards only');
+    expect(s.arms.every((a) => finite(a.mde) !== null), true, s.arms.map((a) => a.mde).join());
+  }, {timeout: 300000});
 
   test('the combinations of a study, by the names of its arms', async () => {
     const d = (names: string[], no = -1) => ({arms: names.map((name, i) => ({...arm(name, 50),

@@ -1,8 +1,8 @@
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
-import {SavedPlan} from '../plan-file';
-import {StudyHolds, planOnStudy} from '../plan-vs-observed';
-import {StudyMeta, emptyMeta} from '../study-meta';
+import {SavedPlan} from '../plan/plan-file';
+import {StudyHolds, planOnStudy} from '../analyze/plan-vs-observed';
+import {StudyMeta, emptyMeta} from '../data/study-meta';
 
 // a plan with two arms and its study's details, as Plan saves them
 const plan = (study: Partial<StudyMeta> = {}, inputs: {[k: string]: unknown} = {}): SavedPlan => ({

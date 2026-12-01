@@ -3,31 +3,31 @@ import {category, delay, expect, test} from '@datagrok-libraries/test/src/test';
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 
-import {ADDED, applyPanels, quietPanels} from '../stages';
-import type {Panel} from '../stages';
-import {ncaInstalled} from '../exposure';
+import {ADDED, applyPanels, quietPanels} from '../hub/stages';
+import type {Panel} from '../hub/stages';
+import {ncaInstalled} from '../analyze/exposure';
 import {DEMO_TAG, demoBrought, demoStudies, hubView, openBrought, openDemo, openStudyDialog, savedStudyPanel,
   showOpened}
-  from '../hub-view';
-import {helpPage, modal, modalOf, modalsHeld, preparing, showOnce, stageOf} from '../ui';
+  from '../hub/hub-view';
+import {helpPage, modal, modalOf, modalsHeld, preparing, showOnce, stageOf} from '../utils/ui';
 import {Dialog} from '@datagrok-libraries/u2';
 import {ViewHost} from '@datagrok-libraries/u2/dg';
-import {ONE_CLICK_MS, clickItem} from '../report';
-import {readFile, routedNote, suggestedStage} from '../open-study';
-import type {Brought, PlanRead} from '../open-study';
+import {ONE_CLICK_MS, runItem} from '../documents/report';
+import {fileComingIn, readFile, routedNote, suggestedStage} from '../hub/open-study';
+import type {Brought, PlanRead} from '../hub/open-study';
 import {_package} from '../package';
-import {fileEntries, reasonOf, relabel, stageToolbox} from '../report';
-import {crumb, headBar, ribbonEnd, steps} from '../study-header';
-import {pageIndex, pageOf, panelGrid} from '../panels';
-import {fitSpan, insertionIndex, snapSpan, stepSpan} from '../layout-motion';
-import {openStage} from '../stages';
-import {analyzeView} from '../analyze-view';
-import {monitorView} from '../monitor-view';
-import {newStudyTable} from '../study-file';
-import type {SavedStudy} from '../study-file';
-import {parsePlan} from '../plan-file';
-import {emptyMeta} from '../study-meta';
-import {appTable} from '../native';
+import {fileEntries, reasonOf, relabel, stageToolbox} from '../documents/report';
+import {crumb, headBar, ribbonEnd, steps} from '../monitor/study-header';
+import {pageIndex, pageOf, panelGrid} from '../utils/panels';
+import {fitSpan, insertionIndex, snapSpan, stepSpan} from '../utils/layout-motion';
+import {openStage} from '../hub/stages';
+import {analyzeView} from '../analyze/analyze-view';
+import {monitorView} from '../monitor/monitor-view';
+import {newStudyTable} from '../data/study-file';
+import type {SavedStudy} from '../data/study-file';
+import {parsePlan} from '../plan/plan-file';
+import {emptyMeta} from '../data/study-meta';
+import {appTable} from '../hub/native';
 
 const CSV = 'Mouse ID,Arm,Day,Volume (mm3)\nm1,Vehicle,0,100\nm1,Vehicle,12,900\nm2,Cpd-1,0,105\nm2,Cpd-1,12,300\n';
 
@@ -153,13 +153,13 @@ category('Hub: opening', () => {
   test('an export clicked three times fast runs once (one download)', async () => {
     let runs = 0;
     const item: [string, () => void] = ['Test export', () => void runs++];
-    clickItem(item);
-    clickItem(item);
-    clickItem(item);
+    runItem(item);
+    runItem(item);
+    runItem(item);
     await delay(50);
     expect(runs, 1);
     await delay(ONE_CLICK_MS + 50);
-    clickItem(item);
+    runItem(item);
     await delay(50);
     expect(runs, 2);
   });
@@ -190,6 +190,19 @@ category('Hub: opening', () => {
     expect(routedNote(b, 'plan', 'analyze'), 'A table of measurements opens in Analyze, not in Plan.');
     expect(routedNote(b, 'monitor', 'analyze')!.startsWith('Without its plan'), true);
     expect(routedNote({}, 'analyze', 'plan'), 'A plan opens in Plan, not in Analyze.');
+  });
+
+  test('a plan or study file dropped or browsed comes in as one from Files (QA 0.1.4 verify3)', async () => {
+    const plan = {kind: 'plan', text: 'p'} as PlanRead;
+    const study = {kind: 'study', text: 's'} as Brought['study'];
+    const table = readFile('study.csv', CSV);
+    const t: Brought = table.kind === 'table' ? {table} : {};
+    // a plan alone in Plan and a study alone in Monitor or Analyze: the Files path (reimport.ts openFileText)
+    expect([fileComingIn({plan}, 'plan')?.text, fileComingIn({study}, 'monitor')?.text,
+      fileComingIn({study}, 'analyze')?.text].join(), 'p,s,s');
+    // a plan followed in Monitor, a table with its plan, a plan with a study: opened from the files
+    expect([fileComingIn({plan}, 'monitor'), fileComingIn({...t, plan}, 'plan'), fileComingIn({...t, plan}, 'analyze'),
+      fileComingIn({plan, study}, 'plan')].every((x) => x === null), true);
   });
 
   test('a plan under a .csv name opens as a plan; a converted volume is not also "as given" (QA round 4)', async () => {

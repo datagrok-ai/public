@@ -2,21 +2,16 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
-import {AnalysisFrames} from '../analyze';
-import {exampleStudy} from './example-study';
-import {armColors} from '../colors';
-import {COL, RESPONSE, StudyInputs, animalsTable, explore} from '../explore';
-
-const OUTPUTS = ['analysis', 'comparisons', 'animals', 'volumes', 'twins', 'effects', 'checks', 'versusPlan',
-  'predicted', 'tolerability', 'weights'];
+import {AnalysisFrames} from '../analyze/analyze';
+import {analyze, exampleStudy} from './example-study';
+import {armColors} from '../utils/colors';
+import {COL, RESPONSE, StudyInputs, animalsTable, explore} from '../analyze/explore';
 
 async function example(): Promise<{r: AnalysisFrames, s: StudyInputs, colors: {[g: string]: string}}> {
   const study = await exampleStudy();
-  const fc = DG.Func.find({package: 'PmxStudio', name: 'pmxAnalyzeStudy'})[0].prepare({study,
-    animal: study.col('animal'), group: study.col('group'), day: study.col('day'), volume: study.col('volume'),
-    line: 'MC38', endpoint: 1500, correction: 'holm'});
-  await fc.call();
-  const r = Object.fromEntries(OUTPUTS.map((o) => [o, fc.outputs[o]])) as unknown as AnalysisFrames;
+  // (without the growth phases, as this test has always read the animals)
+  const {phases: _p, phaseDays: _d, phaseWindows: _w, animalPhases: _a, ...all} = await analyze(study);
+  const r = all as unknown as AnalysisFrames;
   const colors = armColors(r.comparisons.col('arm')!.toList());
   colors[r.analysis.get('control', 0)] = colors['Control'];
   return {r, colors, s: {study, animal: 'animal', group: 'group', day: 'day', volume: 'volume', bodyWeight: null}};

@@ -1,8 +1,8 @@
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
-import type {HistoryAnchor, LinePrior} from '../priors';
+import type {HistoryAnchor, LinePrior} from '../plan/priors';
 import {HistorySource, curveRate, historyNotes, historyPrior, historyStudy, otherLab,
-  weighHistory} from '../model-history';
+  weighHistory} from '../plan/model-history';
 
 // synthetic answers only: no provider's data in tests
 const OWN: HistorySource = {sameLab: 'yes', sameHost: 'yes', passage: 'later', frozen: false, meansOnly: false,

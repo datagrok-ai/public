@@ -2,18 +2,19 @@ import * as DG from 'datagrok-api/dg';
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
 import {EntryAnimal, enterDayDialog, entrySummary, loadDraft, pastedRows, readDay, removeDay, rowChecks, saveDraft,
-  stagedVolume, summaryText,
-  valuesOfDay, writeDay} from '../day-entry';
-import {modalOf} from '../ui';
-import {checkReading, monitorFrames, outsideBand, removedAnimals, twoReadings} from '../monitor';
-import {analysisDeclarationOf} from '../analyze';
-import {NOT_A_NUMBER, checkTyped} from '../reading-check';
-import {pastedNumber} from '../wide-table';
+  stagedVolume, summaryText, typedNumber, typedOnly, bringable,
+  valuesOfDay, writeDay} from '../monitor/day-entry';
+import {modalOf} from '../utils/ui';
+import {checkReading, monitorFrames, outsideBand, removedAnimals, twoReadings} from '../monitor/monitor';
+import {analysisDeclarationOf} from '../analyze/analyze';
+import {NOT_A_NUMBER, checkTyped} from '../monitor/reading-check';
+import {pastedNumber} from '../data/wide-table';
 import {animalMarks, correctValues, lastReadingRow, mark, readingColumns, tagStudy, withoutExcluded}
-  from '../study-table';
-import {logOf, roleColumns} from '../study-file';
-import {emptyMeta, setMetaOn, metaOf} from '../study-meta';
+  from '../data/study-table';
+import {logOf, roleColumns} from '../data/study-file';
+import {emptyMeta, setMetaOn, metaOf} from '../data/study-meta';
 import {exampleStudy} from './example-study';
+import {blindingSays} from '../documents/arrive';
 
 /** Two animals measured on day 0, a body weight column. */
 function study(): DG.DataFrame {
@@ -40,6 +41,13 @@ category('Monitor: entering a day', () => {
     // a tumor gone is a value, not an impossible one; a body weight of 0 is impossible
     expect(checkReading(0, {})?.kind, 'ok');
     expect(checkReading(0, {weight: true})?.kind, 'impossible');
+    // the welfare limits as typed (QA 0.1.4 DIR-8): over a limit wins over a likely typo; a weight against day 0's
+    expect(checkReading(1615, {before: 1100, humane: 1500})?.kind, 'limit');
+    expect(checkReading(1490, {before: 1100, humane: 1500})?.kind, 'ok');
+    expect(checkReading(15000, {before: 1100, humane: 1500})?.kind, 'limit');
+    const lost = checkReading(15.1, {weight: true, before: 19, baseline: 20.1, weightLimit: 20})!;
+    expect([lost.kind, lost.why.startsWith('Lost 25% of body weight')].join(), 'limit,true');
+    expect(checkReading(17, {weight: true, before: 19, baseline: 20.1, weightLimit: 20})?.kind, 'ok');
     expect(checkReading(null, {}), null);
     // Monitor's "measure again" list reads the same rule
     expect(outsideBand([{animal: 'a', day: 3, volume: 400}], 3, new Map([['a', {check_lower: 50,
@@ -74,6 +82,21 @@ category('Monitor: entering a day', () => {
       [...list, off].filter((a) => !a.gone).length), '1 of 3 entered');
   });
 
+  test('day entry: 12,5 and 1e9 read as numbers; what to fix said; typed values found (QA 0.1.4)', async () => {
+    // CHAOS-18: 12,5 as the importer reads it; 1e9 is too large, not "not a number"
+    expect(typedNumber('12,5'), 12.5);
+    expect(typedNumber('1e9'), 1e9);
+    expect(checkTyped(typedNumber('1e9'), {})?.why, '1,000,000,000 mm³ is not a possible tumor volume');
+    expect(Number.isNaN(typedNumber('abc')), true);
+    // CHAOS-11: Save day off with impossible values says why at the footer
+    expect(summaryText({entered: 4, toCheck: 0, impossible: 3}, 4),
+      '4 of 4 entered · 3 impossible: correct them to save the day');
+    // CHAOS-10: only the rows typed or changed since the day opened move with it
+    expect(Object.keys(typedOnly({a1: {volume: '100'}, a2: {volume: '90'}}, {a1: {volume: '100'}})).join(), 'a2');
+    // brought to another day only where that day has nothing: its own values are never written over (QA 0.1.4)
+    expect(Object.keys(bringable({a1: {volume: '120'}, a2: {volume: '90'}}, {a1: {volume: '100'}})).join(), 'a2');
+  });
+
   test('a day typed: whole days from 0, a day far past the study asked first', async () => {
     const o = {last: 9, end: 21};
     expect(readDay('7', o).day, 7);
@@ -87,6 +110,21 @@ category('Monitor: entering a day', () => {
     const t = {...o, today: 12};
     expect([readDay('12', t).ask, readDay('13', t).ask?.startsWith('Day 13 is tomorrow (today is day 12)')].join(),
       ',true');
+  });
+
+  test('ARRIVE reads the day lines this entry writes, over several blind periods (review of batch 7)', async () => {
+    const df = study();
+    const c = columnsOf(df);
+    const list = [animal('a1', 'Vehicle', 100), animal('a2', 'Drug', 120)];
+    const line = writeDay(df, c, 3, list, {a1: {volume: '150'}, a2: {volume: '170'}});
+    expect(line, 'Day 3: 2 values entered');
+    const log = (xs: string[]) => xs.map((what) => ({what}));
+    // on, revealed, on again: day 3 blind, day 7 not, day 10 blind again
+    const periods = log(['Blinded entry on', line, 'Groups revealed', 'Day 7: 2 values entered', 'Blinded entry on',
+      'Day 10: 2 values entered']);
+    expect(blindingSays(periods, [3, 10]).met, true);
+    expect(blindingSays(periods, [3, 7, 10]).met, false);
+    expect(blindingSays(periods, [3, 7, 10]).says.startsWith('Blinded entry from day 3: 2 of 3 days'), true);
   });
 
   test('a saved day can be taken back: a value erased, or the whole day, the old values in the log', async () => {

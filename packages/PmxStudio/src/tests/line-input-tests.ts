@@ -1,8 +1,8 @@
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 import {Scope} from '@datagrok-libraries/u2';
 
-import {tumorModels} from '../priors';
-import {FIT_NOTES, LineInput, modelsFound, tumorsOf} from '../line-input';
+import {tumorModels} from '../plan/priors';
+import {FIT_NOTES, LineInput, modelsFound, tumorsOf} from '../plan/line-input';
 
 category('Tumor models', () => {
   test('the atlas’s models are found by class, name, tumor type or organ', async () => {

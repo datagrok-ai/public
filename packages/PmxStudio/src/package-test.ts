@@ -6,6 +6,7 @@ import './tests/priors-tests';
 import './tests/plan-tests';
 import './tests/provenance-tests';
 import './tests/analyze-tests';
+import './tests/animal-phases-tests';
 import './tests/band-chart-tests';
 import './tests/monitor-tests';
 import './tests/day-entry-tests';
@@ -31,6 +32,7 @@ import './tests/open-tests';
 import './tests/history-tests';
 import './tests/handlers-tests';
 import './tests/plan-meta-tests';
+import './tests/content-key-tests';
 
 // the platform initialises the _package this bundle exports: the same object priors.ts and crux.ts read
 export {_package};
@@ -46,13 +48,6 @@ export async function test(category: string, test: string, testContext: TestCont
   excludeNodeTests?: boolean): Promise<DG.DataFrame> {
   const data = await runTests({category, test, testContext, excludeNodeTests});
   return DG.DataFrame.fromObjects(data)!;
-}
-
-/** Headless entry for the `grok test` Node pass — runs only tests marked {node: true}. */
-export async function testNode(pkg: DG.Package,
-  options: {category?: string, test?: string, stressTest?: boolean, verbose?: boolean}): Promise<any[]> {
-  return await runTests({category: options.category, test: options.test, stressTest: options.stressTest,
-    verbose: options.verbose, nodeOnly: true, nodeOptions: {package: pkg}});
 }
 
 //name: initAutoTests

@@ -1,16 +1,16 @@
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
-import {crc32, docx, fill} from '../docx';
-import {unzip} from '../xlsx-raw';
-import {PlanDocFacts, formBlocks, formItems, ntsForm, studyPlanForm} from '../ethics-documents';
-import {emptyMeta} from '../study-meta';
+import {crc32, docx, fill} from '../documents/docx';
+import {unzip} from '../data/xlsx-raw';
+import {PlanDocFacts, formBlocks, formItems, ntsForm, studyPlanForm} from '../documents/ethics-documents';
+import {emptyMeta} from '../data/study-meta';
 import {CTD_TITLE, CtdStudy, commonDrug, ctdBlocks, ctdItems, ctdOfSaved, ctdRows, m4sOrder, minimalEfficacious,
   overviewRows, combinationRows, ibParagraphs,
-  summaryItems} from '../ctd';
-import {renamedExposure} from '../exposure';
-import {ARRIVE_CREDIT, arriveItems, checklistBlocks, receivesLine} from '../arrive';
-import {PREPARE_CREDIT, prepareItems} from '../prepare';
-import type {SavedStudy} from '../study-file';
+  summaryItems} from '../documents/ctd';
+import {renamedExposure} from '../analyze/exposure';
+import {ARRIVE_CREDIT, arriveItems, checklistBlocks, receivesLine} from '../documents/arrive';
+import {PREPARE_CREDIT, prepareItems} from '../documents/prepare';
+import type {SavedStudy} from '../data/study-file';
 
 const facts: PlanDocFacts = {title: 'MC38 plan', meta: null, line: 'MC38',
   protocol: {'Design': 'MC38; 2 groups', 'Animals': '13 to implant', 'Randomization': 'At 100 mm³, balanced',
@@ -84,6 +84,13 @@ category('Submissions', () => {
     const named = [{group: 'Cpd-X 10 mg/kg PO QD', compound: 'Cpd-X', dose: 10, unit: 'mg/kg', route: 'PO',
       schedule: 'QD'}, {group: 'B', compound: 'Cpd-Y', dose: 5, unit: 'mg/kg', route: 'IP', schedule: 'QW'}];
     expect(receivesLine(named)!.detail, 'Cpd-X 10 mg/kg PO QD\nB: Cpd-Y 5 mg/kg IP QW');
+    // weekends off: the regimen as dosed (QA 0.1.4 DIR-5)
+    expect(receivesLine(named, true)!.detail,
+      'Cpd-X 10 mg/kg PO QD: Cpd-X 10 mg/kg PO QD, weekdays only\nB: Cpd-Y 5 mg/kg IP QW, weekdays only');
+    // who runs the study is personnel, not the project lead (DIR-6)
+    const ran = formItems(studyPlanForm({...facts, meta: {...meta, runBy: 'Lab tech'}}));
+    expect(ran[0].detail?.includes('Lab tech') ?? false, false, ran[0].detail);
+    expect(ran.some((i) => i.item === 'Personnel' && i.says.includes('Lab tech')), true);
     // the document: one table per section, the user's fields grey in brackets
     const blocks = formBlocks({title: 'Study plan', sub: 'From the plan', sections: studyPlanForm(facts),
       credit: 'Credit'});
@@ -272,13 +279,13 @@ category('Submissions: combinations and IB', () => {
     const rows = combinationRows([study]);
     expect(rows.length, 2);
     expect(rows[1].join(' | '), 'PMX-2 | CT26 | Cpd-X 10 mg/kg QD + Cpd-Y 5 mg/kg Q3D: TGI 75%, ' +
-      'p <0.001 | Cpd-X 10 mg/kg QD: TGI 40%, p 0.010 | Cpd-Y 5 mg/kg Q3D: TGI 30%, p 0.040 | Better than each ' +
+      'p < 0.001 | Cpd-X 10 mg/kg QD: TGI 40%, p = 0.01 | Cpd-Y 5 mg/kg Q3D: TGI 30%, p = 0.04 | Better than each ' +
       'drug alone');
     // with the test: its numbers in the table, the sentence left to the prose (round 3)
     const worded = {...study, groups: study.groups.map((x, i) => i === 1 ? {...x, growth: G,
       rate: '−4.1 (−6.3 to −2.0)'} : x)};
-    expect(combinationRows([worded])[1][3], 'Cpd-X 10 mg/kg QD: TGI 40%, growth vs control −4.1 (−6.3 to −2.0) ' +
-      '%/day, p 0.010');
+    expect(combinationRows([worded])[1][3], 'Cpd-X 10 mg/kg QD: TGI 40%, growth vs control (%/day) ' +
+      '−4.1 (−6.3 to −2.0), p = 0.01');
     expect(combinationRows([{...study, combinations: [{ab: 3, a: 1, b: 2}]}])[1][5], '—', 'not decided');
     expect(combinationRows([{...study, combinations: undefined}]).length, 1, 'kept before: no rows');
     const items = ctdItems(study);
@@ -291,7 +298,7 @@ category('Submissions: combinations and IB', () => {
     expect(p.length, 3, 'no NCA: no exposure sentence');
     expect(p[0], 'The in vivo antitumor activity of Cpd-X and Cpd-Y was studied in 1 study in 1 tumor model ' +
       '(CT26) in the mouse. Against the control: Cpd-X 10 mg/kg QD PO in CT26: TGI 40% on day 18, ' +
-      'p 0.010; Cpd-Y 5 mg/kg Q3D PO in CT26: TGI 30% on day 18, p 0.040.');
+      'p = 0.01; Cpd-Y 5 mg/kg Q3D PO in CT26: TGI 30% on day 18, p = 0.04.');
     expect(p[1].startsWith('In combination: Cpd-X 10 mg/kg QD + Cpd-Y 5 mg/kg Q3D in CT26: TGI 75%') &&
       p[1].endsWith('; better than each drug alone.'), true);
     expect(p[2], 'The lowest mean body-weight change from day 0 in a treated group was −9.0% (Cpd-X 10 mg/kg QD + ' +

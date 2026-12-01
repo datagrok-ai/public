@@ -2,11 +2,11 @@ import * as DG from 'datagrok-api/dg';
 import {Scope} from '@datagrok-libraries/u2';
 import {category, delay, expect, test} from '@datagrok-libraries/test/src/test';
 
-import {Arm, ArmsInput, MAX_ARMS, armsFrame} from '../arms-input';
-import {MAX_ARMS as ENGINE_MAX, designStudy, tooManyArms} from '../engine';
-import {declarationOf} from '../frames';
-import {CONTROL_COLOR, armColors} from '../colors';
-import {Band, MANY_BANDS, MAX_LEGEND_LINES, chartOption, legendLayout, legendLines} from '../band-chart';
+import {Arm, ArmsInput, MAX_ARMS, armsFrame} from '../plan/arms-input';
+import {MAX_ARMS as ENGINE_MAX, designStudy, tooManyArms} from '../engine/engine';
+import {declarationOf} from '../data/frames';
+import {CONTROL_COLOR, armColors} from '../utils/colors';
+import {Band, DASHED_ICON, MANY_BANDS, MAX_LEGEND_LINES, chartOption, legendLayout, legendLines} from '../viewers/band-chart';
 
 const arms = (k: number): Arm[] => Array.from({length: k}, (_, i) =>
   ({name: `Cpd-${i + 1}`, therapy: 'small_molecule', metric: 'TGI', effect: 50 + 2 * i}));
@@ -83,6 +83,10 @@ category('Fifteen arms', () => {
     expect(legendLines(names, 1100) <= MAX_LEGEND_LINES, true, String(legendLines(names, 1100)));
     // past a few lines (12 studies in Compare): one scrolled line, the plot never pushed away (chaos round 3 #22)
     expect(JSON.stringify(legendLayout(names, 200)), JSON.stringify({lines: 1, type: 'scroll'}));
+    // a dashed line (the combination's "expected if the two drugs simply add up") keyed as a dashed line (QA dev 11-30)
+    const keyed = chartOption(few, few.map(() => '#1f77b4'), [], {...look(null), legend: true, dashed: [few[1].name]});
+    expect((keyed.legend as any).data.map((d: any) => typeof d === 'string' ? 'solid' : d.icon === DASHED_ICON ?
+      'dashed' : '?').slice(0, 3).join(), 'solid,dashed,solid');
   });
 
   test('15 treated arms planned end to end: every arm sized, in the tables and the curves', async () => {

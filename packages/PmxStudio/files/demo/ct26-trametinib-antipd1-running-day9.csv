@@ -1,299 +1,298 @@
 animal,group,day,volume,body_weight
-V-01,Vehicle,0,84.3,16.39
-V-01,Vehicle,2,129.2,16.51
-V-01,Vehicle,4,176.1,16.59
-V-01,Vehicle,7,316.2,17.09
-V-01,Vehicle,9,420.1,16.72
-V-02,Vehicle,0,86.6,19.06
-V-02,Vehicle,2,148.9,19.38
-V-02,Vehicle,4,240.4,19.64
-V-02,Vehicle,7,491.9,19.91
-V-02,Vehicle,9,812.7,19.86
-V-03,Vehicle,0,111.7,18.54
-V-03,Vehicle,2,235.2,18.52
-V-03,Vehicle,4,366.4,19.13
-V-03,Vehicle,7,1059.3,19.23
-V-03,Vehicle,9,1912.7,19.27
-V-04,Vehicle,0,92.7,17.54
-V-04,Vehicle,2,139.8,17.84
-V-04,Vehicle,4,227.7,18.49
-V-04,Vehicle,7,377.5,18.45
-V-04,Vehicle,9,586.4,18.59
-V-05,Vehicle,0,113.9,18.86
-V-05,Vehicle,2,170.4,19.11
-V-05,Vehicle,4,264.7,19.68
-V-05,Vehicle,7,429.9,19.76
-V-05,Vehicle,9,677.3,20.03
-V-06,Vehicle,0,70.8,19.68
-V-06,Vehicle,2,100.3,19.91
-V-06,Vehicle,4,154.3,20.06
-V-06,Vehicle,7,327.6,20.89
-V-06,Vehicle,9,400.3,21.09
-V-07,Vehicle,0,86.4,20.16
-V-07,Vehicle,2,146.3,20.17
-V-07,Vehicle,4,256.8,20.24
-V-07,Vehicle,7,577.7,20.77
-V-07,Vehicle,9,1078.7,21.1
-V-08,Vehicle,0,117.7,18.46
-V-08,Vehicle,2,184.6,18.54
-V-08,Vehicle,4,255,18.8
-V-08,Vehicle,7,408.3,19.33
-V-08,Vehicle,9,617.7,19.55
-V-09,Vehicle,0,103.5,18.96
-V-09,Vehicle,2,178.5,19.08
-V-09,Vehicle,4,250.6,19.3
-V-09,Vehicle,7,365.5,19.5
-V-09,Vehicle,9,504.7,19.75
-V-10,Vehicle,0,81.7,18.67
-V-10,Vehicle,2,128.1,19.07
-V-10,Vehicle,4,188.8,19.02
-V-10,Vehicle,7,343.5,19.42
-V-10,Vehicle,9,522.9,19.84
-T03-01,Trametinib 0.3 mg/kg p.o. QD,0,82.5,17.31
-T03-01,Trametinib 0.3 mg/kg p.o. QD,2,97.5,17.31
-T03-01,Trametinib 0.3 mg/kg p.o. QD,4,143.7,17.65
-T03-01,Trametinib 0.3 mg/kg p.o. QD,7,220.7,18
-T03-01,Trametinib 0.3 mg/kg p.o. QD,9,266.4,17.99
-T03-02,Trametinib 0.3 mg/kg p.o. QD,0,91.9,20.39
-T03-02,Trametinib 0.3 mg/kg p.o. QD,2,113,20.32
-T03-02,Trametinib 0.3 mg/kg p.o. QD,4,140.6,20.25
-T03-02,Trametinib 0.3 mg/kg p.o. QD,7,208.9,20.38
-T03-02,Trametinib 0.3 mg/kg p.o. QD,9,267.7,21
-T03-03,Trametinib 0.3 mg/kg p.o. QD,0,87.7,19.66
-T03-03,Trametinib 0.3 mg/kg p.o. QD,2,115.3,19.81
-T03-03,Trametinib 0.3 mg/kg p.o. QD,4,198.8,19.49
-T03-03,Trametinib 0.3 mg/kg p.o. QD,7,276.3,19.81
-T03-03,Trametinib 0.3 mg/kg p.o. QD,9,365,19.75
-T03-04,Trametinib 0.3 mg/kg p.o. QD,0,141.4,19.59
-T03-04,Trametinib 0.3 mg/kg p.o. QD,2,172.7,20.17
-T03-04,Trametinib 0.3 mg/kg p.o. QD,4,331.5,20.17
-T03-04,Trametinib 0.3 mg/kg p.o. QD,7,356.6,20.01
-T03-04,Trametinib 0.3 mg/kg p.o. QD,9,546.5,20.3
-T03-05,Trametinib 0.3 mg/kg p.o. QD,0,103.6,19.22
-T03-05,Trametinib 0.3 mg/kg p.o. QD,2,108.4,19.62
-T03-05,Trametinib 0.3 mg/kg p.o. QD,4,136.2,19.37
-T03-05,Trametinib 0.3 mg/kg p.o. QD,7,206.1,19.48
-T03-05,Trametinib 0.3 mg/kg p.o. QD,9,256.9,19.71
-T03-06,Trametinib 0.3 mg/kg p.o. QD,0,78.5,19.81
-T03-06,Trametinib 0.3 mg/kg p.o. QD,2,126.1,20
-T03-06,Trametinib 0.3 mg/kg p.o. QD,4,175.7,20.05
-T03-06,Trametinib 0.3 mg/kg p.o. QD,7,233.5,20.04
-T03-06,Trametinib 0.3 mg/kg p.o. QD,9,320.9,20.1
-T03-07,Trametinib 0.3 mg/kg p.o. QD,0,126.5,18.82
-T03-07,Trametinib 0.3 mg/kg p.o. QD,2,169.1,18.4
-T03-07,Trametinib 0.3 mg/kg p.o. QD,4,226.6,18.36
-T03-07,Trametinib 0.3 mg/kg p.o. QD,7,283.8,18.56
-T03-07,Trametinib 0.3 mg/kg p.o. QD,9,447.5,19.06
-T03-08,Trametinib 0.3 mg/kg p.o. QD,0,75.8,17.74
-T03-08,Trametinib 0.3 mg/kg p.o. QD,2,111.9,17.67
-T03-08,Trametinib 0.3 mg/kg p.o. QD,4,157.4,17.63
-T03-08,Trametinib 0.3 mg/kg p.o. QD,7,360.2,17.46
-T03-08,Trametinib 0.3 mg/kg p.o. QD,9,471.1,17.87
-T03-09,Trametinib 0.3 mg/kg p.o. QD,0,97.1,22.17
-T03-09,Trametinib 0.3 mg/kg p.o. QD,2,128.5,21.92
-T03-09,Trametinib 0.3 mg/kg p.o. QD,4,154,22.21
-T03-09,Trametinib 0.3 mg/kg p.o. QD,7,224.4,22.63
-T03-09,Trametinib 0.3 mg/kg p.o. QD,9,273.3,22.66
-T03-10,Trametinib 0.3 mg/kg p.o. QD,0,117.9,19.88
-T03-10,Trametinib 0.3 mg/kg p.o. QD,2,147.7,19.73
-T03-10,Trametinib 0.3 mg/kg p.o. QD,4,213,19.55
-T03-10,Trametinib 0.3 mg/kg p.o. QD,7,289.3,19.77
-T03-10,Trametinib 0.3 mg/kg p.o. QD,9,355.4,20.2
-T1-01,Trametinib 1 mg/kg p.o. QD,0,92.9,18.44
-T1-01,Trametinib 1 mg/kg p.o. QD,2,121.3,18.66
-T1-01,Trametinib 1 mg/kg p.o. QD,4,138.9,18.93
-T1-01,Trametinib 1 mg/kg p.o. QD,7,168,18.48
-T1-01,Trametinib 1 mg/kg p.o. QD,9,211.1,18.59
-T1-02,Trametinib 1 mg/kg p.o. QD,0,103.2,17.79
-T1-02,Trametinib 1 mg/kg p.o. QD,2,125.7,18.03
-T1-02,Trametinib 1 mg/kg p.o. QD,4,165.7,18
-T1-02,Trametinib 1 mg/kg p.o. QD,7,263.2,17.87
-T1-02,Trametinib 1 mg/kg p.o. QD,9,246.3,17.86
-T1-03,Trametinib 1 mg/kg p.o. QD,0,74.3,16.56
-T1-03,Trametinib 1 mg/kg p.o. QD,2,82.4,16.41
-T1-03,Trametinib 1 mg/kg p.o. QD,4,113.9,16.22
-T1-03,Trametinib 1 mg/kg p.o. QD,7,141.3,16.39
-T1-03,Trametinib 1 mg/kg p.o. QD,9,176.4,16.37
-T1-04,Trametinib 1 mg/kg p.o. QD,0,71.1,20.22
-T1-04,Trametinib 1 mg/kg p.o. QD,2,74.3,19.63
-T1-04,Trametinib 1 mg/kg p.o. QD,4,104.8,19.82
-T1-04,Trametinib 1 mg/kg p.o. QD,7,141.3,19.93
-T1-04,Trametinib 1 mg/kg p.o. QD,9,167,19.66
-T1-05,Trametinib 1 mg/kg p.o. QD,0,115.4,21.17
-T1-05,Trametinib 1 mg/kg p.o. QD,2,132.4,20.36
-T1-05,Trametinib 1 mg/kg p.o. QD,4,156.2,20.89
-T1-05,Trametinib 1 mg/kg p.o. QD,7,208.1,20.61
-T1-05,Trametinib 1 mg/kg p.o. QD,9,248.5,20.72
-T1-06,Trametinib 1 mg/kg p.o. QD,0,106.7,18.93
-T1-06,Trametinib 1 mg/kg p.o. QD,2,124.2,18.69
-T1-06,Trametinib 1 mg/kg p.o. QD,4,152.7,18.8
-T1-06,Trametinib 1 mg/kg p.o. QD,7,179.7,18.4
-T1-06,Trametinib 1 mg/kg p.o. QD,9,266.5,18.5
-T1-07,Trametinib 1 mg/kg p.o. QD,0,109.4,18.68
-T1-07,Trametinib 1 mg/kg p.o. QD,2,123.8,18.61
-T1-07,Trametinib 1 mg/kg p.o. QD,4,173.8,18.59
-T1-07,Trametinib 1 mg/kg p.o. QD,7,213.2,18.43
-T1-07,Trametinib 1 mg/kg p.o. QD,9,248,18.49
-T1-08,Trametinib 1 mg/kg p.o. QD,0,117.4,20.31
-T1-08,Trametinib 1 mg/kg p.o. QD,2,146.1,19.89
-T1-08,Trametinib 1 mg/kg p.o. QD,4,178,20.38
-T1-08,Trametinib 1 mg/kg p.o. QD,7,215.4,20.37
-T1-08,Trametinib 1 mg/kg p.o. QD,9,2893.1,20.48
-T1-09,Trametinib 1 mg/kg p.o. QD,0,74.1,18.39
-T1-09,Trametinib 1 mg/kg p.o. QD,2,108,18.59
-T1-09,Trametinib 1 mg/kg p.o. QD,4,120.6,18.45
-T1-09,Trametinib 1 mg/kg p.o. QD,7,199.9,18.44
-T1-09,Trametinib 1 mg/kg p.o. QD,9,258.8,18.71
-T1-10,Trametinib 1 mg/kg p.o. QD,0,82.1,21.24
-T1-10,Trametinib 1 mg/kg p.o. QD,2,89.6,21.25
-T1-10,Trametinib 1 mg/kg p.o. QD,4,99.8,21.22
-T1-10,Trametinib 1 mg/kg p.o. QD,7,147.4,21.65
-T1-10,Trametinib 1 mg/kg p.o. QD,9,152.5,21.45
-T3-01,Trametinib 3 mg/kg p.o. QD,0,108.4,18.55
-T3-01,Trametinib 3 mg/kg p.o. QD,2,109.9,18.28
-T3-01,Trametinib 3 mg/kg p.o. QD,4,119.7,17.2
-T3-01,Trametinib 3 mg/kg p.o. QD,7,130.2,16.23
-T3-01,Trametinib 3 mg/kg p.o. QD,9,156.9,16.09
-T3-02,Trametinib 3 mg/kg p.o. QD,0,84.3,19.67
-T3-02,Trametinib 3 mg/kg p.o. QD,2,96.6,18.85
-T3-02,Trametinib 3 mg/kg p.o. QD,4,103.2,17.72
-T3-02,Trametinib 3 mg/kg p.o. QD,7,125.9,16.33
-T3-02,Trametinib 3 mg/kg p.o. QD,9,167.4,15.82
-T3-03,Trametinib 3 mg/kg p.o. QD,0,126.9,18.77
-T3-03,Trametinib 3 mg/kg p.o. QD,2,113.5,18.34
-T3-03,Trametinib 3 mg/kg p.o. QD,4,137.9,18.44
-T3-03,Trametinib 3 mg/kg p.o. QD,7,172.3,17.76
-T3-03,Trametinib 3 mg/kg p.o. QD,9,185.8,18.2
-T3-04,Trametinib 3 mg/kg p.o. QD,0,95.8,17.81
-T3-04,Trametinib 3 mg/kg p.o. QD,2,109,17.55
-T3-04,Trametinib 3 mg/kg p.o. QD,4,107.9,17.56
-T3-04,Trametinib 3 mg/kg p.o. QD,7,127.5,17.49
-T3-04,Trametinib 3 mg/kg p.o. QD,9,151.1,17.96
-T3-05,Trametinib 3 mg/kg p.o. QD,0,133.9,17.95
-T3-05,Trametinib 3 mg/kg p.o. QD,2,128.3,17.37
-T3-05,Trametinib 3 mg/kg p.o. QD,4,136.5,16.83
-T3-05,Trametinib 3 mg/kg p.o. QD,7,172.1,15.96
-T3-05,Trametinib 3 mg/kg p.o. QD,9,196.9,16.05
-T3-06,Trametinib 3 mg/kg p.o. QD,0,94.3,17.84
-T3-06,Trametinib 3 mg/kg p.o. QD,2,110.4,17.17
-T3-06,Trametinib 3 mg/kg p.o. QD,4,123.2,16.85
-T3-06,Trametinib 3 mg/kg p.o. QD,7,155.8,16.21
-T3-06,Trametinib 3 mg/kg p.o. QD,9,170.5,15.68
-T3-07,Trametinib 3 mg/kg p.o. QD,0,96.9,18.45
-T3-07,Trametinib 3 mg/kg p.o. QD,2,103.8,16.89
-T3-07,Trametinib 3 mg/kg p.o. QD,4,129.1,16.25
-T3-07,Trametinib 3 mg/kg p.o. QD,7,143.1,14.41
-T3-08,Trametinib 3 mg/kg p.o. QD,0,98.4,18.28
-T3-08,Trametinib 3 mg/kg p.o. QD,2,135.1,17.18
-T3-08,Trametinib 3 mg/kg p.o. QD,4,126.3,17.33
-T3-08,Trametinib 3 mg/kg p.o. QD,7,173.9,15.98
-T3-08,Trametinib 3 mg/kg p.o. QD,9,208.7,16.79
-T3-09,Trametinib 3 mg/kg p.o. QD,0,105.3,17.24
-T3-09,Trametinib 3 mg/kg p.o. QD,2,122.3,16.75
-T3-09,Trametinib 3 mg/kg p.o. QD,4,137.2,15.6
-T3-09,Trametinib 3 mg/kg p.o. QD,7,169.5,14.99
-T3-09,Trametinib 3 mg/kg p.o. QD,9,157.6,14.98
-T3-10,Trametinib 3 mg/kg p.o. QD,0,96.2,20.29
-T3-10,Trametinib 3 mg/kg p.o. QD,2,117.3,19.02
-T3-10,Trametinib 3 mg/kg p.o. QD,4,137.4,18.34
-T3-10,Trametinib 3 mg/kg p.o. QD,7,188.7,17.15
-T3-10,Trametinib 3 mg/kg p.o. QD,9,210.1,17.31
-P-01,anti-PD-1 10 mg/kg i.p. BIW,0,111,17.56
-P-01,anti-PD-1 10 mg/kg i.p. BIW,2,184.8,18.11
-P-01,anti-PD-1 10 mg/kg i.p. BIW,4,229.2,18.04
-P-01,anti-PD-1 10 mg/kg i.p. BIW,7,319.4,17.99
-P-01,anti-PD-1 10 mg/kg i.p. BIW,9,424,18.26
-P-02,anti-PD-1 10 mg/kg i.p. BIW,0,84.8,18.97
-P-02,anti-PD-1 10 mg/kg i.p. BIW,2,101.3,18.75
-P-02,anti-PD-1 10 mg/kg i.p. BIW,4,147.4,18.78
-P-02,anti-PD-1 10 mg/kg i.p. BIW,7,240.3,19.28
-P-02,anti-PD-1 10 mg/kg i.p. BIW,9,300,19.23
-P-03,anti-PD-1 10 mg/kg i.p. BIW,0,85.3,18.4
-P-03,anti-PD-1 10 mg/kg i.p. BIW,2,101,18.27
-P-03,anti-PD-1 10 mg/kg i.p. BIW,4,151.3,18.98
-P-03,anti-PD-1 10 mg/kg i.p. BIW,7,232.3,18.82
-P-03,anti-PD-1 10 mg/kg i.p. BIW,9,286,18.88
-P-04,anti-PD-1 10 mg/kg i.p. BIW,0,116,18.47
-P-04,anti-PD-1 10 mg/kg i.p. BIW,2,137.4,18.92
-P-04,anti-PD-1 10 mg/kg i.p. BIW,4,159,18.9
-P-04,anti-PD-1 10 mg/kg i.p. BIW,7,231.6,19.2
-P-05,anti-PD-1 10 mg/kg i.p. BIW,0,93.9,18.02
-P-05,anti-PD-1 10 mg/kg i.p. BIW,2,135.8,18.2
-P-05,anti-PD-1 10 mg/kg i.p. BIW,4,159,18.35
-P-05,anti-PD-1 10 mg/kg i.p. BIW,7,236.3,18.41
-P-05,anti-PD-1 10 mg/kg i.p. BIW,9,271.6,18.64
-P-06,anti-PD-1 10 mg/kg i.p. BIW,0,91.8,18.52
-P-06,anti-PD-1 10 mg/kg i.p. BIW,2,137,18.57
-P-06,anti-PD-1 10 mg/kg i.p. BIW,4,168.8,18.35
-P-06,anti-PD-1 10 mg/kg i.p. BIW,7,263,18.69
-P-06,anti-PD-1 10 mg/kg i.p. BIW,9,337.3,18.78
-P-07,anti-PD-1 10 mg/kg i.p. BIW,0,95.2,17.71
-P-07,anti-PD-1 10 mg/kg i.p. BIW,2,132.5,17.75
-P-07,anti-PD-1 10 mg/kg i.p. BIW,4,163.4,17.78
-P-07,anti-PD-1 10 mg/kg i.p. BIW,7,245.2,17.93
-P-07,anti-PD-1 10 mg/kg i.p. BIW,9,391.2,18.25
-P-08,anti-PD-1 10 mg/kg i.p. BIW,0,104.8,19.1
-P-08,anti-PD-1 10 mg/kg i.p. BIW,2,134.9,19.45
-P-08,anti-PD-1 10 mg/kg i.p. BIW,4,171.9,19.08
-P-08,anti-PD-1 10 mg/kg i.p. BIW,7,340.2,19.58
-P-08,anti-PD-1 10 mg/kg i.p. BIW,9,442,19.81
-P-09,anti-PD-1 10 mg/kg i.p. BIW,0,97.8,18.65
-P-09,anti-PD-1 10 mg/kg i.p. BIW,2,170.3,19.39
-P-09,anti-PD-1 10 mg/kg i.p. BIW,4,212.5,19.29
-P-09,anti-PD-1 10 mg/kg i.p. BIW,7,339.9,19.4
-P-09,anti-PD-1 10 mg/kg i.p. BIW,9,506.1,19.71
-P-10,anti-PD-1 10 mg/kg i.p. BIW,0,102,16.97
-P-10,anti-PD-1 10 mg/kg i.p. BIW,2,125.9,16.67
-P-10,anti-PD-1 10 mg/kg i.p. BIW,4,176.8,17.13
-P-10,anti-PD-1 10 mg/kg i.p. BIW,7,240.3,17.27
-P-10,anti-PD-1 10 mg/kg i.p. BIW,9,339,17.53
-C-01,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,100.5,20.74
-C-01,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,109.4,19.97
-C-01,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,129.8,19.81
-C-01,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,117.1,19.46
-C-01,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,123.7,19.71
-C-02,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,79.8,18.31
-C-02,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,84.4,18.55
-C-02,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,95.5,18.68
-C-02,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,113.2,18.26
-C-02,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,138.6,18.85
-C-03,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,146.9,17.57
-C-03,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,148.2,17.34
-C-03,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,166.4,17.28
-C-03,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,195.4,17.28
-C-03,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,195,17.49
-C-04,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,74.2,18.53
-C-04,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,82.5,18.24
-C-04,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,94.8,18.59
-C-04,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,95,18.54
-C-04,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,98.1,18.67
-C-05,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,85.2,19.12
-C-05,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,92.5,18.95
-C-05,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,90.8,18.77
-C-05,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,104.6,18.35
-C-05,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,121.4,18.31
-C-06,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,59.6,19.09
-C-06,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,64.1,19.5
-C-06,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,71.6,19.27
-C-06,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,73.3,20.02
-C-06,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,77,19.33
-C-07,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,126.5,17.77
-C-07,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,124.7,17.9
-C-07,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,129.1,17.53
-C-07,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,150.3,17.29
-C-07,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,145,17.32
-C-08,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,138.2,20.07
-C-08,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,148.2,19.84
-C-08,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,152.6,19.88
-C-08,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,192.8,19.78
-C-08,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,215.2,19.92
-C-09,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,120.9,20.89
-C-09,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,149.7,20.8
-C-09,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,164.4,20.97
-C-09,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,168,21.17
-C-09,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,179.7,21.49
-C-10,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,105.8,19.44
-C-10,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,103.7,18.61
-C-10,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,126.6,17.82
-C-10,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,117.9,17.82
-C-10,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,146.4,18.21
+V-01,Vehicle,0,141.3,19.26
+V-01,Vehicle,2,214.9,19.05
+V-01,Vehicle,4,402.2,19.11
+V-01,Vehicle,7,1102,19.62
+V-01,Vehicle,9,1605.1,20.1
+V-02,Vehicle,0,83,18.24
+V-02,Vehicle,2,132.5,18.37
+V-02,Vehicle,4,218,18.21
+V-02,Vehicle,7,254.6,18.67
+V-02,Vehicle,9,361.3,18.9
+V-03,Vehicle,0,94.6,21.25
+V-03,Vehicle,2,133.7,20.97
+V-03,Vehicle,4,169.7,21.74
+V-03,Vehicle,7,363.6,21.9
+V-03,Vehicle,9,452.5,21.87
+V-04,Vehicle,0,145.4,19.83
+V-04,Vehicle,2,217.2,20.46
+V-04,Vehicle,4,355,20.49
+V-04,Vehicle,7,673.4,21.08
+V-04,Vehicle,9,1077.5,20.75
+V-05,Vehicle,0,69.3,20.41
+V-05,Vehicle,2,88,20.19
+V-05,Vehicle,4,115.2,20.7
+V-05,Vehicle,7,155.6,20.95
+V-05,Vehicle,9,200.6,21.07
+V-06,Vehicle,0,97.1,17.03
+V-06,Vehicle,2,117.4,17.25
+V-06,Vehicle,4,168.6,17.54
+V-06,Vehicle,7,266.7,17.92
+V-06,Vehicle,9,428.8,17.81
+V-07,Vehicle,0,97,21.31
+V-07,Vehicle,2,138.1,21.37
+V-07,Vehicle,4,168,21.66
+V-07,Vehicle,7,276.3,22.24
+V-07,Vehicle,9,357.6,22.43
+V-08,Vehicle,0,110.5,19.66
+V-08,Vehicle,2,123,19.86
+V-08,Vehicle,4,164.5,20.16
+V-08,Vehicle,7,232.9,20.33
+V-08,Vehicle,9,375.9,21.06
+V-09,Vehicle,0,119.1,18.05
+V-09,Vehicle,2,162.5,18.25
+V-09,Vehicle,4,250,17.93
+V-09,Vehicle,7,457.4,18.5
+V-09,Vehicle,9,681.1,18.76
+V-10,Vehicle,0,111.8,18.81
+V-10,Vehicle,2,166.9,19.29
+V-10,Vehicle,4,220.5,19.05
+V-10,Vehicle,7,331.8,19.77
+V-10,Vehicle,9,373,19.65
+T03-01,Trametinib 0.3 mg/kg p.o. QD,0,104.9,16.22
+T03-01,Trametinib 0.3 mg/kg p.o. QD,2,120.6,16.86
+T03-01,Trametinib 0.3 mg/kg p.o. QD,4,170.3,16.56
+T03-01,Trametinib 0.3 mg/kg p.o. QD,7,284.7,16.63
+T03-01,Trametinib 0.3 mg/kg p.o. QD,9,398.9,17.06
+T03-02,Trametinib 0.3 mg/kg p.o. QD,0,90.6,20.21
+T03-02,Trametinib 0.3 mg/kg p.o. QD,2,120.2,20.21
+T03-02,Trametinib 0.3 mg/kg p.o. QD,4,202.9,20.26
+T03-02,Trametinib 0.3 mg/kg p.o. QD,7,336.2,20.26
+T03-02,Trametinib 0.3 mg/kg p.o. QD,9,431.8,20.32
+T03-03,Trametinib 0.3 mg/kg p.o. QD,0,80,17.94
+T03-03,Trametinib 0.3 mg/kg p.o. QD,2,117.7,18.26
+T03-03,Trametinib 0.3 mg/kg p.o. QD,4,136.5,18.15
+T03-03,Trametinib 0.3 mg/kg p.o. QD,7,202.6,18.65
+T03-03,Trametinib 0.3 mg/kg p.o. QD,9,255.3,18.52
+T03-04,Trametinib 0.3 mg/kg p.o. QD,0,76,18.81
+T03-04,Trametinib 0.3 mg/kg p.o. QD,2,97.6,19.53
+T03-04,Trametinib 0.3 mg/kg p.o. QD,4,144.5,19.2
+T03-04,Trametinib 0.3 mg/kg p.o. QD,7,190.8,19.25
+T03-04,Trametinib 0.3 mg/kg p.o. QD,9,251.2,19.93
+T03-05,Trametinib 0.3 mg/kg p.o. QD,0,104.6,18.72
+T03-05,Trametinib 0.3 mg/kg p.o. QD,2,107.9,18.86
+T03-05,Trametinib 0.3 mg/kg p.o. QD,4,197.4,18.99
+T03-05,Trametinib 0.3 mg/kg p.o. QD,7,299.1,18.92
+T03-05,Trametinib 0.3 mg/kg p.o. QD,9,344.3,18.83
+T03-06,Trametinib 0.3 mg/kg p.o. QD,0,73.3,19.76
+T03-06,Trametinib 0.3 mg/kg p.o. QD,2,103.4,19.69
+T03-06,Trametinib 0.3 mg/kg p.o. QD,4,119.2,20.19
+T03-06,Trametinib 0.3 mg/kg p.o. QD,7,186.7,20.3
+T03-06,Trametinib 0.3 mg/kg p.o. QD,9,236.4,20.17
+T03-07,Trametinib 0.3 mg/kg p.o. QD,0,83.8,18.42
+T03-07,Trametinib 0.3 mg/kg p.o. QD,2,106.8,18.65
+T03-07,Trametinib 0.3 mg/kg p.o. QD,4,159.2,18.84
+T03-07,Trametinib 0.3 mg/kg p.o. QD,7,239.1,18.92
+T03-07,Trametinib 0.3 mg/kg p.o. QD,9,319.8,19.12
+T03-08,Trametinib 0.3 mg/kg p.o. QD,0,102.5,19.16
+T03-08,Trametinib 0.3 mg/kg p.o. QD,2,135.6,19.25
+T03-08,Trametinib 0.3 mg/kg p.o. QD,4,183,18.95
+T03-08,Trametinib 0.3 mg/kg p.o. QD,7,312.6,19.16
+T03-08,Trametinib 0.3 mg/kg p.o. QD,9,471.7,19.31
+T03-09,Trametinib 0.3 mg/kg p.o. QD,0,121.9,20.59
+T03-09,Trametinib 0.3 mg/kg p.o. QD,2,171,21.11
+T03-09,Trametinib 0.3 mg/kg p.o. QD,4,233.9,20.96
+T03-09,Trametinib 0.3 mg/kg p.o. QD,7,369.2,21.4
+T03-09,Trametinib 0.3 mg/kg p.o. QD,9,547.7,21.84
+T03-10,Trametinib 0.3 mg/kg p.o. QD,0,86.9,18.32
+T03-10,Trametinib 0.3 mg/kg p.o. QD,2,90.3,18.28
+T03-10,Trametinib 0.3 mg/kg p.o. QD,4,130.5,18.15
+T03-10,Trametinib 0.3 mg/kg p.o. QD,7,194.3,18.72
+T03-10,Trametinib 0.3 mg/kg p.o. QD,9,220,18.83
+T1-01,Trametinib 1 mg/kg p.o. QD,0,81.3,21.32
+T1-01,Trametinib 1 mg/kg p.o. QD,2,101.4,21.49
+T1-01,Trametinib 1 mg/kg p.o. QD,4,123.5,21.66
+T1-01,Trametinib 1 mg/kg p.o. QD,7,162.7,21.24
+T1-01,Trametinib 1 mg/kg p.o. QD,9,211.2,21.52
+T1-02,Trametinib 1 mg/kg p.o. QD,0,66.9,19.13
+T1-02,Trametinib 1 mg/kg p.o. QD,2,84.1,18.85
+T1-02,Trametinib 1 mg/kg p.o. QD,4,82.5,18.66
+T1-02,Trametinib 1 mg/kg p.o. QD,7,106.9,18.72
+T1-02,Trametinib 1 mg/kg p.o. QD,9,123.6,18.93
+T1-03,Trametinib 1 mg/kg p.o. QD,0,98.1,19.82
+T1-03,Trametinib 1 mg/kg p.o. QD,2,113,19.76
+T1-03,Trametinib 1 mg/kg p.o. QD,4,148,19.75
+T1-03,Trametinib 1 mg/kg p.o. QD,7,144.3,19.99
+T1-03,Trametinib 1 mg/kg p.o. QD,9,201.7,20.62
+T1-04,Trametinib 1 mg/kg p.o. QD,0,140.1,19.48
+T1-04,Trametinib 1 mg/kg p.o. QD,2,164.9,19.3
+T1-04,Trametinib 1 mg/kg p.o. QD,4,201.3,19.18
+T1-04,Trametinib 1 mg/kg p.o. QD,7,250.4,18.98
+T1-04,Trametinib 1 mg/kg p.o. QD,9,321.6,19.4
+T1-05,Trametinib 1 mg/kg p.o. QD,0,105.4,17.66
+T1-05,Trametinib 1 mg/kg p.o. QD,2,132.8,17.5
+T1-05,Trametinib 1 mg/kg p.o. QD,4,142.4,17.3
+T1-05,Trametinib 1 mg/kg p.o. QD,7,194.5,17.44
+T1-05,Trametinib 1 mg/kg p.o. QD,9,254.2,17.74
+T1-06,Trametinib 1 mg/kg p.o. QD,0,109.2,21.76
+T1-06,Trametinib 1 mg/kg p.o. QD,2,129,21.54
+T1-06,Trametinib 1 mg/kg p.o. QD,4,161,21.21
+T1-06,Trametinib 1 mg/kg p.o. QD,7,205.2,21.18
+T1-06,Trametinib 1 mg/kg p.o. QD,9,222.9,21.45
+T1-07,Trametinib 1 mg/kg p.o. QD,0,116,17.82
+T1-07,Trametinib 1 mg/kg p.o. QD,2,162.8,17.69
+T1-07,Trametinib 1 mg/kg p.o. QD,4,148.7,17.72
+T1-07,Trametinib 1 mg/kg p.o. QD,7,238.2,18.1
+T1-07,Trametinib 1 mg/kg p.o. QD,9,286.6,18.55
+T1-08,Trametinib 1 mg/kg p.o. QD,0,97.9,20.28
+T1-08,Trametinib 1 mg/kg p.o. QD,2,126.6,20.42
+T1-08,Trametinib 1 mg/kg p.o. QD,4,130.8,20.28
+T1-08,Trametinib 1 mg/kg p.o. QD,7,192.9,20.13
+T1-08,Trametinib 1 mg/kg p.o. QD,9,1961,19.88
+T1-09,Trametinib 1 mg/kg p.o. QD,0,169.7,17.53
+T1-09,Trametinib 1 mg/kg p.o. QD,2,164.7,17.34
+T1-09,Trametinib 1 mg/kg p.o. QD,4,252.8,17.45
+T1-09,Trametinib 1 mg/kg p.o. QD,7,301.3,16.99
+T1-09,Trametinib 1 mg/kg p.o. QD,9,497.6,17.31
+T1-10,Trametinib 1 mg/kg p.o. QD,0,105.5,18.82
+T1-10,Trametinib 1 mg/kg p.o. QD,2,105.1,18.66
+T1-10,Trametinib 1 mg/kg p.o. QD,4,138,18.46
+T1-10,Trametinib 1 mg/kg p.o. QD,7,152.6,18.09
+T1-10,Trametinib 1 mg/kg p.o. QD,9,208.4,18.41
+T3-01,Trametinib 3 mg/kg p.o. QD,0,95.9,18.34
+T3-01,Trametinib 3 mg/kg p.o. QD,2,107,17.6
+T3-01,Trametinib 3 mg/kg p.o. QD,4,136,16.96
+T3-01,Trametinib 3 mg/kg p.o. QD,7,131.7,16.19
+T3-01,Trametinib 3 mg/kg p.o. QD,9,171,16.55
+T3-02,Trametinib 3 mg/kg p.o. QD,0,93.4,19.34
+T3-02,Trametinib 3 mg/kg p.o. QD,2,120,19.19
+T3-02,Trametinib 3 mg/kg p.o. QD,4,140.1,18.56
+T3-02,Trametinib 3 mg/kg p.o. QD,7,126.1,18
+T3-02,Trametinib 3 mg/kg p.o. QD,9,141.6,18.11
+T3-03,Trametinib 3 mg/kg p.o. QD,0,74.9,21.12
+T3-03,Trametinib 3 mg/kg p.o. QD,2,77.2,20.49
+T3-03,Trametinib 3 mg/kg p.o. QD,4,87.6,20.25
+T3-03,Trametinib 3 mg/kg p.o. QD,7,115.3,19.07
+T3-03,Trametinib 3 mg/kg p.o. QD,9,113,19.71
+T3-04,Trametinib 3 mg/kg p.o. QD,0,121.3,20.02
+T3-04,Trametinib 3 mg/kg p.o. QD,2,139.5,18.47
+T3-04,Trametinib 3 mg/kg p.o. QD,4,158,17.66
+T3-04,Trametinib 3 mg/kg p.o. QD,7,177.7,15.69
+T3-05,Trametinib 3 mg/kg p.o. QD,0,79.6,18.09
+T3-05,Trametinib 3 mg/kg p.o. QD,2,95.7,18.17
+T3-05,Trametinib 3 mg/kg p.o. QD,4,114.7,17.64
+T3-05,Trametinib 3 mg/kg p.o. QD,7,130.8,17.13
+T3-05,Trametinib 3 mg/kg p.o. QD,9,151.8,17.84
+T3-06,Trametinib 3 mg/kg p.o. QD,0,100.9,20.42
+T3-06,Trametinib 3 mg/kg p.o. QD,2,102,19.32
+T3-06,Trametinib 3 mg/kg p.o. QD,4,115.5,18.71
+T3-06,Trametinib 3 mg/kg p.o. QD,7,142.1,16.99
+T3-06,Trametinib 3 mg/kg p.o. QD,9,172.9,17.25
+T3-07,Trametinib 3 mg/kg p.o. QD,0,77.9,19.69
+T3-07,Trametinib 3 mg/kg p.o. QD,2,104,18.31
+T3-07,Trametinib 3 mg/kg p.o. QD,4,125.7,17.53
+T3-07,Trametinib 3 mg/kg p.o. QD,7,131.8,15.83
+T3-08,Trametinib 3 mg/kg p.o. QD,0,95.9,18.81
+T3-08,Trametinib 3 mg/kg p.o. QD,2,96.2,18.16
+T3-08,Trametinib 3 mg/kg p.o. QD,4,119.6,17.22
+T3-08,Trametinib 3 mg/kg p.o. QD,7,158.2,16.76
+T3-08,Trametinib 3 mg/kg p.o. QD,9,150.6,17.13
+T3-09,Trametinib 3 mg/kg p.o. QD,0,86.8,17.17
+T3-09,Trametinib 3 mg/kg p.o. QD,2,99.9,16.81
+T3-09,Trametinib 3 mg/kg p.o. QD,4,129.1,16.77
+T3-09,Trametinib 3 mg/kg p.o. QD,7,127.2,15.59
+T3-09,Trametinib 3 mg/kg p.o. QD,9,144.1,16.23
+T3-10,Trametinib 3 mg/kg p.o. QD,0,98.7,19.08
+T3-10,Trametinib 3 mg/kg p.o. QD,2,113.6,18.72
+T3-10,Trametinib 3 mg/kg p.o. QD,4,157,18.67
+T3-10,Trametinib 3 mg/kg p.o. QD,7,138.4,17.8
+T3-10,Trametinib 3 mg/kg p.o. QD,9,164.6,18.08
+P-01,anti-PD-1 10 mg/kg i.p. BIW,0,101.4,19.4
+P-01,anti-PD-1 10 mg/kg i.p. BIW,2,149.7,19.89
+P-01,anti-PD-1 10 mg/kg i.p. BIW,4,208.7,19.85
+P-01,anti-PD-1 10 mg/kg i.p. BIW,7,265.3,19.87
+P-01,anti-PD-1 10 mg/kg i.p. BIW,9,370.7,20.06
+P-02,anti-PD-1 10 mg/kg i.p. BIW,0,77.7,20.31
+P-02,anti-PD-1 10 mg/kg i.p. BIW,2,122.9,20.6
+P-02,anti-PD-1 10 mg/kg i.p. BIW,4,138.3,20.65
+P-02,anti-PD-1 10 mg/kg i.p. BIW,7,220.5,20.44
+P-02,anti-PD-1 10 mg/kg i.p. BIW,9,291.2,21.01
+P-03,anti-PD-1 10 mg/kg i.p. BIW,0,123.5,20.46
+P-03,anti-PD-1 10 mg/kg i.p. BIW,2,155.9,20.6
+P-03,anti-PD-1 10 mg/kg i.p. BIW,4,189.1,20.61
+P-03,anti-PD-1 10 mg/kg i.p. BIW,7,323.6,20.81
+P-03,anti-PD-1 10 mg/kg i.p. BIW,9,431.2,21.47
+P-04,anti-PD-1 10 mg/kg i.p. BIW,0,91.3,18.11
+P-04,anti-PD-1 10 mg/kg i.p. BIW,2,116,17.86
+P-04,anti-PD-1 10 mg/kg i.p. BIW,4,176.7,17.92
+P-04,anti-PD-1 10 mg/kg i.p. BIW,7,214.1,18
+P-05,anti-PD-1 10 mg/kg i.p. BIW,0,102.5,17.6
+P-05,anti-PD-1 10 mg/kg i.p. BIW,2,129.2,17.57
+P-05,anti-PD-1 10 mg/kg i.p. BIW,4,184.4,17.95
+P-05,anti-PD-1 10 mg/kg i.p. BIW,7,266.9,18.25
+P-05,anti-PD-1 10 mg/kg i.p. BIW,9,331.7,18.33
+P-06,anti-PD-1 10 mg/kg i.p. BIW,0,90.8,18.45
+P-06,anti-PD-1 10 mg/kg i.p. BIW,2,113,18.79
+P-06,anti-PD-1 10 mg/kg i.p. BIW,4,124.7,18.13
+P-06,anti-PD-1 10 mg/kg i.p. BIW,7,186.1,18.44
+P-06,anti-PD-1 10 mg/kg i.p. BIW,9,217.8,18.85
+P-07,anti-PD-1 10 mg/kg i.p. BIW,0,112.5,19.74
+P-07,anti-PD-1 10 mg/kg i.p. BIW,2,141.1,19.88
+P-07,anti-PD-1 10 mg/kg i.p. BIW,4,260.2,20.16
+P-07,anti-PD-1 10 mg/kg i.p. BIW,7,363.3,20.84
+P-07,anti-PD-1 10 mg/kg i.p. BIW,9,540.1,20.6
+P-08,anti-PD-1 10 mg/kg i.p. BIW,0,87.8,20.57
+P-08,anti-PD-1 10 mg/kg i.p. BIW,2,110.2,20.93
+P-08,anti-PD-1 10 mg/kg i.p. BIW,4,138,20.84
+P-08,anti-PD-1 10 mg/kg i.p. BIW,7,173.5,20.84
+P-08,anti-PD-1 10 mg/kg i.p. BIW,9,239.4,21.65
+P-09,anti-PD-1 10 mg/kg i.p. BIW,0,90.7,20.01
+P-09,anti-PD-1 10 mg/kg i.p. BIW,2,126.2,20.02
+P-09,anti-PD-1 10 mg/kg i.p. BIW,4,154.6,20.4
+P-09,anti-PD-1 10 mg/kg i.p. BIW,7,232.4,20.53
+P-09,anti-PD-1 10 mg/kg i.p. BIW,9,281.4,20.36
+P-10,anti-PD-1 10 mg/kg i.p. BIW,0,83.9,19.27
+P-10,anti-PD-1 10 mg/kg i.p. BIW,2,153.3,19.67
+P-10,anti-PD-1 10 mg/kg i.p. BIW,4,176.2,19.99
+P-10,anti-PD-1 10 mg/kg i.p. BIW,7,278.9,19.68
+P-10,anti-PD-1 10 mg/kg i.p. BIW,9,366.9,20.16
+C-01,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,104.6,23.57
+C-01,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,114.7,23.36
+C-01,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,131.7,22.9
+C-01,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,128.4,22.72
+C-01,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,153.5,23.27
+C-02,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,78.5,19.7
+C-02,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,67.8,19.85
+C-02,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,92.6,19.48
+C-02,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,112.8,19.05
+C-02,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,117.5,19.4
+C-03,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,115,19.27
+C-03,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,112.4,19.27
+C-03,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,111.3,19.8
+C-03,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,145.8,19.14
+C-03,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,146.3,19.6
+C-04,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,99.9,17.55
+C-04,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,113.1,17.28
+C-04,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,124.6,17.09
+C-04,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,132.1,16.89
+C-04,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,150.5,17.07
+C-05,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,106.4,19.15
+C-05,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,110.3,19.45
+C-05,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,143.6,19.69
+C-05,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,134.3,19.95
+C-05,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,150.8,19.93
+C-06,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,72.8,21.01
+C-06,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,91,20.73
+C-06,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,81.3,20.45
+C-06,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,97,20.25
+C-06,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,104.9,20.36
+C-07,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,110.7,18.28
+C-07,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,134.7,17.84
+C-07,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,138.4,18.16
+C-07,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,148.7,17.65
+C-07,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,203.5,17.63
+C-08,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,94,18.46
+C-08,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,90.9,18.5
+C-08,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,113,18.41
+C-08,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,120.8,18.55
+C-08,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,125,18.66
+C-09,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,87.9,21.3
+C-09,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,117.6,21
+C-09,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,107,20.63
+C-09,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,130.7,20.78
+C-09,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,160.8,20.97
+C-10,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,0,70.3,20.95
+C-10,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,2,89.3,21.16
+C-10,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,4,106.1,20.88
+C-10,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,7,117.5,20.86
+C-10,Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW,9,115.1,21.12
