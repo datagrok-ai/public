@@ -1259,7 +1259,8 @@ export interface IDartApi {
   grok_Dapi_Check_Global_Permission(permission: String): Promise<any>;
   grok_Dapi_Set_Permission(e: any, g: any, edit: Bool): Promise<any>;
   grok_Dapi_Delete_Permission(e: any, g: any): Promise<any>;
-  grok_Dapi_Permissions_RequestAccess(e: any, permission: String, message: String): Promise<any>;
+  grok_Dapi_Permissions_RequestAccess(e: any, options: any): Promise<any>;
+  grok_Dapi_Permissions_GetRequestable(entityId: String): Promise<any>;
   grok_Dapi_Permissions_ListRequests(): Promise<any>;
   grok_Dapi_Permissions_ApproveRequest(id: String, options: any): Promise<any>;
   grok_Dapi_Permissions_DenyRequest(id: String): Promise<any>;

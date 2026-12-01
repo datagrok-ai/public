@@ -1206,7 +1206,15 @@ export interface AccessRequest {
   /** Name and type of the entity, when the current user can view it. */
   entityName?: string;
   entityType?: string;
+  /** The global permission asked for; for an entity, the first of `permissions`. */
   permission?: string;
+  /** The permissions asked for on the entity. For a `fullAccess` request, what it stands for, when the current
+   * user can view the entity. */
+  permissions?: string[];
+  /** The named set the request asks for instead of a list: `use` ("View and use") or `full` ("Full access"). */
+  bundle?: 'use' | 'full';
+  /** The request asks for every permission of the entity: `bundle` is `full`. */
+  fullAccess?: boolean;
   message?: string;
   createdOn?: string;
   /** Absent while the request is pending. */
@@ -1229,6 +1237,18 @@ export interface MembershipRequest {
   createdOn?: string;
   /** Absent while the request is pending. */
   approved?: boolean;
+}
+
+/** What the current user may ask for on an entity they view. */
+export interface RequestablePermissions {
+  /** The permissions that apply to the entity. */
+  permissions: string[];
+  /** The ones the user holds already. */
+  held: string[];
+  /** The named sets of them, `use` then `full`, as they apply to the entity. */
+  bundles: {name: 'use' | 'full', friendlyName: string, permissions: string[]}[];
+  /** The user's pending request for the entity, if there is one. */
+  pending?: AccessRequest;
 }
 
 /** How to approve an {@link AccessRequest} other than by granting exactly what was asked. */
@@ -1289,13 +1309,28 @@ export class PermissionsDataSource {
     return api.grok_Dapi_Delete_Permission(e.dart, g.dart);
   }
 
-  /** Asks those who can grant it for a permission the current user lacks. A request that is already pending is
-   * returned as it is; the call fails when the user already has the permission.
+  /** Asks those who can grant them for permissions the current user lacks. An entity has one pending request:
+   * asking for more extends it, asking for the same returns it as it is. The call fails when the user already has
+   * everything asked for.
    * @param entity - the entity to get access to; null for a global permission or a free-text request
-   * @param permission - `View`, `Edit`, a privilege of the entity's type, or a global permission
-   * @param message - a note for the approver; the request itself when there is no permission */
-  requestAccess(entity: Entity | null, permission?: string, message?: string): Promise<AccessRequest> {
-    return api.grok_Dapi_Permissions_RequestAccess(entity?.dart ?? null, permission ?? null, message ?? null);
+   * @param permission - `View`, `Edit`, a privilege of the entity's type, or several of them; or one global permission
+   * @param message - a note for the approver; the request itself when there is no permission
+   * @param options - `bundle` asks for a named set of the entity's permissions, with no `permission`: `use` (view
+   * and use it) or `full` (every permission; `full: true` is the same). Besides `View`, a bundle is the only request
+   * for an entity the user cannot view */
+  requestAccess(entity: Entity | null, permission?: string | string[], message?: string,
+    options?: {bundle?: 'use' | 'full', full?: boolean}): Promise<AccessRequest> {
+    return api.grok_Dapi_Permissions_RequestAccess(entity?.dart ?? null, {
+      permission: typeof permission === 'string' ? permission : null,
+      permissions: Array.isArray(permission) ? permission : null,
+      message: message ?? null, bundle: options?.bundle ?? null, full: options?.full ? true : null});
+  }
+
+  /** What the current user may ask for on an entity: the permissions that apply to it, the ones held already, and
+   * the user's pending request for it.
+   * @returns null for an entity the user cannot view, or one that does not exist */
+  getRequestable(entityId: string): Promise<RequestablePermissions | null> {
+    return api.grok_Dapi_Permissions_GetRequestable(entityId);
   }
 
   /** The pending requests the current user can resolve: for permissions, and for memberships in the groups
