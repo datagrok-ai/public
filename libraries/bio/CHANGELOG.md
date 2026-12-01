@@ -1,6 +1,6 @@
 # bio changelog
 
-## 6.1.1 (2026-12-1)
+## 6.2.0 (2026-12-1)
 
 * `chem/rdkit-module.ts`: Added `getChemModule()`, the module of Chem's chemical engine in effect (`Chem:getChemModule`: Crux, or RDKit in RDKit mode), which Bio, Helm and SequenceTranslator now use; `getRdKitModule()` (RDKit's module in both modes) is deprecated and no longer called in this repository
 
