@@ -3,10 +3,10 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
 import {ChemTemps} from '@datagrok-libraries/chem-meta/src/consts';
-import {PackageFunctions} from '../package';
 import {getMCS} from '../utils/most-common-subs';
 import {IRGroupAnalysisResult} from '../rdkit-service/rdkit-service-worker-substructure';
-import {_rdKitService, cancelChemOp} from '../utils/chem-common-rdkit';
+import {cancelChemOp} from '../utils/chem-common-rdkit';
+import {rdkitCoreMolblock, rdkitPoolStarted} from '../engine/rdkit-side';
 import {rGroupsByEngine} from '../engine/analysis-jobs';
 import {byEngineModule, isCruxRequested} from '../engine/chem-engine';
 import {coreMolblocksByCrux} from '../engine/molecule-jobs';
@@ -108,7 +108,7 @@ export function rGroupAnalysis(col: DG.Column): void {
       if (mcsSmarts !== null) {
         ui.setUpdateIndicator(sketcher.root, false);
         // "Chemical engine": the MCS query's MOL block by the main thread's module (Crux's in Crux mode)
-        const molBlock = byEngineModule('R-group MCS', PackageFunctions.getRdKitModule(), (module) => {
+        const molBlock = byEngineModule('R-group MCS', (module) => {
           const mol = getQueryMolSafe(mcsSmarts, '', module);
           try {
             return mol ? mol.get_molblock() : null;
@@ -257,8 +257,7 @@ export async function rGroupDecomp(col: DG.Column, params: RGroupParams): Promis
   try {
     const coreSmarts = core;
     // "Chemical engine": the core's MOL block by the engine (Crux's in Crux mode, which decomposes on it)
-    core = _convertMolNotation(core, DG.chem.Notation.Smarts, DG.chem.Notation.MolBlock,
-      PackageFunctions.getRdKitModule());
+    core = _convertMolNotation(core, DG.chem.Notation.Smarts, DG.chem.Notation.MolBlock);
     const labelledRGroups = !!MolfileHandler.getInstance(core)
       .atomTypes.filter((it) => it.startsWith('R')).length;
     if (!labelledRGroups && params.onlyMatchAtRGroups) {
@@ -281,7 +280,7 @@ export async function rGroupDecomp(col: DG.Column, params: RGroupParams): Promis
     // the one actually running there; the operation then unwinds on its own in the background.
     cancelSub = progressBar.onCanceled.subscribe(() => {
       canceled = true;
-      if (!crux || (_rdKitService?.timesInitialized ?? 0) > 0)
+      if (!crux || rdkitPoolStarted())
         cancelChemOp(opId, [0]).catch(() => {});
       cancelCrux();
       progressBar?.close();
@@ -379,31 +378,13 @@ export async function rGroupDecomp(col: DG.Column, params: RGroupParams): Promis
  */
 async function coreMolblocks(cores: string[]): Promise<string[]> {
   const crux = await coreMolblocksByCrux(cores);
-  const rdkit = PackageFunctions.getRdKitModule();
   const blocks = new Array<string>(cores.length);
   cores.forEach((core, i) => {
-    const block = crux && crux[i] !== undefined ? crux[i] || null : rdkitCoreMolblock(rdkit, core);
+    const block = crux && crux[i] !== undefined ? crux[i] || null : rdkitCoreMolblock(core);
     if (block !== null)
       blocks[i] = block;
   });
   return blocks;
-}
-
-/** A core's MOL block for the Core column by RDKit's module; null for none. */
-function rdkitCoreMolblock(rdkit: RDModule, molStr: string): string | null {
-  if (!molStr || (!hasNewLines(molStr) && molStr.length > MAX_SMILES_LENGTH))
-    return null; // do not attempt to parse very long SMILES, will cause MOB.
-  let mol: RDMol | null = null;
-  try {
-    mol = rdkit.get_mol(molStr); //try to get mol. In case fail - try to get qmol
-    if (!mol)
-      mol = rdkit.get_qmol(molStr);
-    return mol ? mol.get_molblock().replace('ISO', 'RGP') : null;
-  } catch {
-    return null; // empty for invalid molecules
-  } finally {
-    mol?.delete();
-  }
 }
 
 // Section-protected entry — safe for any caller.

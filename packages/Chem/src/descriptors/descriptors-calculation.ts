@@ -2,7 +2,6 @@ import * as ui from 'datagrok-api/ui';
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import {Observable, Subject} from 'rxjs';
-import {getRdKitModule} from '../utils/chem-common-rdkit';
 import {_convertMolNotation} from '../utils/convert-notation-utils';
 import {addCopyIcon} from '../utils/ui-utils';
 import {MESSAGE_MALFORMED} from '../constants';
@@ -128,8 +127,7 @@ export function addDescriptorsColsToDf(table: DG.DataFrame, colsArr: DG.Column[]
 
 /** Calculates descriptors for single entry*/
 export function getDescriptorsSingle(smiles: string): DG.Widget {
-  const rdKitModule = getRdKitModule();
-  smiles = _convertMolNotation(smiles, DG.chem.Notation.Unknown, DG.chem.Notation.Smiles, rdKitModule);
+  smiles = _convertMolNotation(smiles, DG.chem.Notation.Unknown, DG.chem.Notation.Smiles);
   if (smiles === MESSAGE_MALFORMED)
     return new DG.Widget(ui.divText('Molecule is possibly malformed'));
   const widget = new DG.Widget(ui.div());

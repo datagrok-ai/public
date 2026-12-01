@@ -108,7 +108,8 @@ The `ChemicalEngine` package property ("Chemical Engine": `RDKit` default, `Crux
 chemistry; `src/engine/` is the one place that reads it (`chem-engine.ts`). Crux is one wasm file, `vendor/chem-wasm/`
 (crux-core's `crates/chem-wasm`; `VERSION.chem-wasm` names its revision and build, `NOTICE.chem-wasm` its licences,
 both emitted to `dist/`), answering RDKit.js's calls: fetched and compiled once, on first use (`crux-module.ts`; RDKit
-mode fetches it only for `molzip`, the macromolecule assembler and FCFP or chiral fingerprints, Crux's in both modes), instantiated on the main
+mode fetches it only for `molzip`, the macromolecule assembler, FCFP or chiral fingerprints and `getCruxModule` /
+`convertNotationByCrux` (the Markush Enumerator's), Crux's in both modes), instantiated on the main
 thread for one molecule's work and handed to the Crux workers (`src/crux/`) for a column's. In Crux mode nearly all of
 Chem's chemistry runs on Crux (drawing, conversions, every search type, fingerprints, descriptors, properties, alerts,
 MMPA, R-groups, MCS, reactions, 3D, InChI, the scaffold tree, synthon search, the Python scripts), each with its RDKit,
@@ -116,8 +117,12 @@ script or container path behind it per molecule or per call (`fallback.ts`, logg
 branch is at a feature's entry, through `cruxOrRdKit` / `cruxOrRdKitAsync` or the main-thread helpers
 (`byEngineModule`, `renderingModule`), so removing RDKit means deleting those branches. What runs where, feature by
 feature, and how a feature moves behind the setting: [`src/engine/README.md`](src/engine/README.md). Other packages get
-RDKit objects in both modes (`getRdKitModule`, `getRdKitService`); in Crux mode the moved functions' pictures and values
-come from Crux. Tests: `chemical engine` (and its `: column jobs`, `: python scripts`), `crux analyses`, `crux
+the engine in effect's module from `getChemModule` (async: waits for Crux in Crux mode) and `getChemModuleSync` (the
+module in effect now), RDKit's from `getRdKitModule` in both modes, Crux's from `getCruxModule` in both modes (and
+`convertNotationByCrux` for a column: SequenceTranslator's Markush Enumerator); in Crux mode the moved functions' pictures and values
+come from Crux. Code outside the engine layer (`src/engine/`, `src/rdkit-service/`, `src/rdkit.worker.ts`, RDKit's
+loader in `utils/chem-common-rdkit.ts`) reaches RDKit only through it (`byEngineModule`, `rdkitModule()`,
+`engine/rdkit-side.ts`): removing RDKit means deleting that layer's RDKit parts. Tests: `chemical engine` (and its `: column jobs`, `: python scripts`), `crux analyses`, `crux
 substructure search` (and `: search types`), `crux: biopolymer`. Whole suites in Crux mode on a stand: `misc/crux/engine-setting.sh set
 Crux` (the package settings on the server), `restore` after.
 
@@ -148,7 +153,9 @@ search: search types`. A molblock column's molecules are read by the crux worker
 them (H atoms kept), so a crux search starts no RDKit worker; the RDKit pool starts only for a query that falls back to
 RDKit or a failed search. crux reads
 molecules like Chem's RDKit, including its `kekulize: false` retry (`setLenient(true)` in `crux.worker.ts`); rows it
-still cannot parse are matched by RDKit on the main thread. Crux searches do not queue on the chem critical section,
+still cannot parse are matched on the main thread by Crux's module, read as `getMolSafe` reads a cell (a molecule, else
+the query it is), by RDKit's only where Crux reads none (D9, 2026-11-30; before, by RDKit, which throws on such a cell
+for queries with H counts, X, R or charges). Crux searches do not queue on the chem critical section,
 so a filter search replaced by a newer one on the column stops itself (the RDKit path drops it when it gets the
 section). If a crux search fails (a worker out of memory, say), crux restarts, freeing its memory, and the search runs
 on RDKit. In Crux mode the substructure filter does not start the RDKit worker pool; the first thing that needs it
@@ -238,7 +245,7 @@ ChemProp ML: `trainChemprop`, `applyChemprop`, `trainModelChemprop`, `applyModel
 `getChempropError`
 
 Conversion / utilities: `convertMolNotation`, `convertNotation`, `recalculateCoords`,
-`getRdKitModule`, `getMolFileHandler`, `canvasMol`, `drawMolecule`, `getCLogP`,
+`getRdKitModule`, `getChemModule`, `getChemModuleSync`, `getCruxModule`, `convertNotationByCrux`, `getMolFileHandler`, `canvasMol`, `drawMolecule`, `getCLogP`,
 `getMolecularFormula`, `addInchisTopMenu`, `addInchisKeysTopMenu`, `freeTextToSmiles`,
 `namesToSmiles`, `removeDuplicates`, `removeWaterAndSaltsTopMenu`, `validateMolecule`,
 `saveAsSdf` (file exporter)

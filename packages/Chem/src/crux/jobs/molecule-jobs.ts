@@ -9,7 +9,7 @@
 import type {RDMol} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {getMolSafe, validationMessage, validationText, VALIDATION_LOG} from '../../utils/mol-creation_rdkit';
 import {hasNewLines} from '../../utils/chem-common';
-import {MAX_SMILES_LENGTH} from '../../utils/chem-constants';
+import {MAX_SMILES_LENGTH, pastCruxLimit} from '../../utils/chem-constants';
 import {V2000_ATOM_NAME_LEN, V2000_ATOM_NAME_POS} from '../../constants';
 import {isV3000Block, v3000Atoms} from '../../utils/molblock-atoms';
 import {notConverted} from '../../rdkit-service/rdkit-service-worker-substructure';
@@ -187,15 +187,15 @@ export const MOLECULE_JOBS: {[op: string]: WorkerJob} = {
   },
   /**
    * The SAR matrix's heavy-atom counts (analysis/sar-matrix `cachedAtomCount`): a valid molecule's atoms; `rest`, the
-   * structures Crux reads none from (counted 0 by RDKit too where it reads none).
+   * structures Crux reads none from (counted 0 by RDKit too where it reads none). A SMILES past Crux's read limit (D8,
+   * utils/chem-constants.ts `CRUX_ATOM_LIMITS`) is counted 0 here, by no engine (RDKit.js is slower to read it and
+   * traps on the calls after).
    */
   atomCounts: ({module}, structures: string[]): MoleculeJobResult<number> => {
     const rest: number[] = [];
     const results = structures.map((s, row) => {
-      if (s && !hasNewLines(s) && s.length > MAX_SMILES_LENGTH) { // (the wasm could run out of memory): RDKit's
-        rest.push(row);
+      if (pastCruxLimit(s, 'read')) // no engine (D8): counted 0, as a structure no engine reads
         return 0;
-      }
       let mol: RDMol | null = null;
       try {
         mol = module.get_mol(s);

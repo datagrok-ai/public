@@ -6,7 +6,7 @@ import {byEngineModule} from '../../../engine/chem-engine';
 
 
 export async function getInverseSubstructuresAndAlign(cores: string[],
-  from: string[], to: string[], module: RDModule):
+  from: string[], to: string[]):
   Promise<{
     inverse1: (ISubstruct | null)[],
     inverse2: (ISubstruct | null)[],
@@ -17,10 +17,10 @@ export async function getInverseSubstructuresAndAlign(cores: string[],
   const res1 = new Array<(ISubstruct | null)>(from.length);
   const res2 = new Array<(ISubstruct | null)>(from.length);
 
-  // "Chemical Engine": in Crux mode each pair on Crux, on `module` (RDKit's) where Crux fails (engine/README.md)
+  // "Chemical Engine": in Crux mode each pair on Crux, on RDKit's module where Crux fails (engine/README.md)
   for (let i = 0; i < from.length; i++) {
     [fromAligned[i], toAligned[i], res1[i], res2[i]] =
-      byEngineModule('mmpAlign', module, (m, crux) => alignPair(cores[i], from[i], to[i], m, crux))!;
+      byEngineModule('mmpAlign', (m, crux) => alignPair(cores[i], from[i], to[i], m, crux))!;
   }
 
   return {inverse1: res1, inverse2: res2, fromAligned: fromAligned, toAligned: toAligned};

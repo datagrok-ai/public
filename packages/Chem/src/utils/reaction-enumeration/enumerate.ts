@@ -79,8 +79,6 @@ export interface PerRoundOverride {
 }
 
 export interface EnumerateOptions {
-  /** RDKit's module: the run's in RDKit mode, and behind Crux's in Crux mode ({@link enumerate}). */
-  rdkit: RDModule;
   config: EnumeratorConfig;
   templates: TemplateInput[];
   buildingBlocks: string[];
@@ -492,51 +490,6 @@ async function runCascade(
   return {products: terminal, outOfCycles, outOfRoom: capped};
 }
 
-/** Whether `module` reads the molecule. */
-function readsMol(module: RDModule, smiles: string): boolean {
-  const mol = tryGetMol(module, smiles);
-  mol?.delete();
-  return !!mol;
-}
-
-/** Whether `module` reads the query. */
-function readsQmol(module: RDModule, smarts: string): boolean {
-  const query = tryGetQmol(module, smarts.trim());
-  query?.delete();
-  return !!query;
-}
-
-/** How a template reads on `module`: -1 when it is skipped, else the number of its blocking SMARTS read. */
-function templateReading(module: RDModule, t: TemplateInput, i: number): number {
-  const parsed = parseTemplate(module, t, i, []);
-  if (!parsed)
-    return -1;
-  const blocking = parsed.blockingQmols.length;
-  disposeTemplate(parsed);
-  return blocking;
-}
-
-/**
- * The first input of the run Crux reads otherwise than RDKit (a template, its reactant or blocking SMARTS, an
- * exclusion SMARTS, a building block or reagent RDKit reads and Crux does not), or null: Crux would skip what RDKit
- * mode runs.
- */
-function readOtherwise(crux: RDModule, rdkit: RDModule, opts: EnumerateOptions): string | null {
-  const overrides = opts.perRoundOverrides ?? [];
-  const templates = [...opts.templates, ...overrides.flatMap((o) => o.templates ?? [])];
-  for (let i = 0; i < templates.length; i++) {
-    if (templateReading(crux, templates[i], i) !== templateReading(rdkit, templates[i], i))
-      return `template ${templates[i].smarts}`;
-  }
-  const molecules = [...opts.buildingBlocks, ...(opts.reagents ?? []),
-    ...overrides.flatMap((o) => [...(o.buildingBlocks ?? []), ...(o.reagents ?? [])])];
-  const molecule = molecules.find((s) => !readsMol(crux, s) && readsMol(rdkit, s));
-  if (molecule !== undefined)
-    return `molecule ${molecule}`;
-  const exclusion = opts.exclusionSmarts.find((s) => s.trim() && !readsQmol(crux, s) && readsQmol(rdkit, s));
-  return exclusion !== undefined ? `exclusion SMARTS ${exclusion}` : null;
-}
-
 /** Whether any of `qmols` matches `mol` (a template's blocking SMARTS). */
 function matchesAny(mol: RDMol, qmols: RDMol[]): boolean {
   for (const q of qmols) if (hasSubstructMatch(mol, q)) return true;
@@ -640,17 +593,16 @@ async function slotConfigsOf(t: ParsedTemplate, eligible: string[], reagents: st
 }
 
 /**
- * The enumeration's rows and warnings. `opts.rdkit` is RDKit's module: in Crux mode the run is on the Crux module
- * (utils/reactions/reaction-engine.ts: the same rows on Chem's enumeration demo), on RDKit's when Crux fails or reads
- * one of the inputs otherwise than RDKit (it would skip what RDKit mode runs).
+ * The enumeration's rows and warnings, by the engine in effect: in Crux mode the run is on the Crux module
+ * (utils/reactions/reaction-engine.ts: the same rows on Chem's enumeration demo), on RDKit's (the engine layer's
+ * `rdkitModule()`) when Crux fails. D5 (2026-11-30): no pre-check of the inputs on both modules any more
+ * (`readOtherwise` ran every template, molecule and SMARTS on RDKit too, and sent the run to RDKit where Crux read one
+ * otherwise); the parity run found none in Chem's shipped templates, 2.06M molecules and 3,469 SMARTS but RDKit
+ * 2024.09-vs-2026.03 differences. An input Crux does not read is skipped with a warning, as RDKit mode skips one RDKit
+ * does not read.
  */
 export async function enumerate(opts: EnumerateOptions): Promise<{rows: OutputRow[]; warnings: string[]}> {
-  return onReactionEngine('reaction enumeration', opts.rdkit, async (module) => {
-    const otherwise = module === opts.rdkit ? null : readOtherwise(module, opts.rdkit, opts);
-    if (otherwise)
-      throw new Error(`Crux reads an input otherwise than RDKit: ${otherwise}`);
-    return enumerateOn(module, opts);
-  });
+  return onReactionEngine('reaction enumeration', (module) => enumerateOn(module, opts));
 }
 
 /** The enumeration on one engine's `module`. */

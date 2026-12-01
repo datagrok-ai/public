@@ -3,7 +3,6 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
-import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {drawReactionPreview} from './reaction-drawing';
 import {NamedReaction, ReactionMode} from './types';
 import {getReactionCategories} from './consts';
@@ -14,10 +13,10 @@ import {checkReaction, checksModule} from '../footguns/checks';
 
 /**
  * Opens a dialog for creating or editing a named reaction.
- * Supports pasting SMARTS directly or using molecule sketchers.
+ * Supports pasting SMARTS directly or using molecule sketchers. Its test run is by the engine in effect
+ * (runTransformationReaction).
  */
 export async function openReactionEditor(
-  rdkit: RDModule,
   options: {
     /** Existing reaction to edit (null = create new) */
     preset?: NamedReaction;
@@ -122,7 +121,7 @@ export async function openReactionEditor(
       return;
     }
 
-    validationState = validateReactionSmarts(rdkit, smarts) as typeof validationState;
+    validationState = validateReactionSmarts(smarts) as typeof validationState;
     if (validationState.valid) {
       try {
         drawReactionPreview(previewCanvas, smarts);
@@ -178,7 +177,7 @@ export async function openReactionEditor(
       return;
     }
     try {
-      const result = await runTransformationReaction(rdkit, smarts, [testSmiles], {removeSaltsAndWater: false});
+      const result = await runTransformationReaction(smarts, [testSmiles], {removeSaltsAndWater: false});
       testResultDiv.innerHTML = '';
       if (result.products[0] && result.products[0] !== testSmiles) {
         const mol = grok.chem.drawMolecule(result.products[0], 200, 80);

@@ -17,7 +17,7 @@ import {runTransformationReaction, setReactionYieldEvery50ForTests} from '../uti
 import {NamedReaction} from '../utils/reactions/types';
 import {addDeprotectedColumn, defaultFragment, setDeprotectOnWorkersForTests} from '../analysis/deprotect';
 import * as chemCommonRdKit from '../utils/chem-common-rdkit';
-import {ChemicalEngine} from '../engine/chem-engine';
+import {ChemicalEngine, byEngineModule, withMol} from '../engine/chem-engine';
 import {compileCrux, cruxModuleSync, cruxWasmUrl} from '../engine/crux-module';
 import {getCruxService, resetCruxServiceForTests} from '../crux/crux-searches';
 import {chemFindSimilar, chemGetFingerprints, chemGetDiversities, chemSubstructureSearchLibrary}
@@ -49,6 +49,9 @@ import {loadCruxSketch} from '../crux/crux-sketcher';
 import {inchiToInchiKey, inchiToSmiles, smilesToInchi, smilesToInchiKey} from '../python-free';
 import {OWNER_PROPANE_QUERY, inEngine} from './engine-utils';
 import {readDataframe} from './utils';
+import {CRUX_ATOM_LIMITS, CruxSizeKind, pastCruxLimit} from '../utils/chem-constants';
+import {withEngineMol} from '../analysis/sar-matrix/sar-matrix-engine';
+import {atomCountsByEngine} from '../engine/molecule-jobs';
 
 const ENGINES = [ChemicalEngine.Crux, ChemicalEngine.RDKit];
 const REPS = 3;
@@ -534,7 +537,6 @@ category('chem speed', () => {
       (m) => m ?? '');
     const reactions: NamedReaction[] = JSON.parse(await _package.files.readAsText('reactions/default-reactions.json'));
     const hydrolysis = reactions.find((r) => r.name === 'Ester Hydrolysis (Saponification)')!.reactionSmarts;
-    const rdkit = PackageFunctions.getRdKitModule();
     const products: {[leg: string]: string} = {};
     const legs: {[label: string]: () => Promise<void>} = {};
     for (const engine of ENGINES) {
@@ -543,7 +545,7 @@ category('chem speed', () => {
         legs[label] = () => inEngine(engine, async () => {
           setReactionYieldEvery50ForTests(every50);
           try {
-            products[label] = JSON.stringify((await runTransformationReaction(rdkit, hydrolysis, molecules)).products);
+            products[label] = JSON.stringify((await runTransformationReaction(hydrolysis, molecules)).products);
           } finally {
             setReactionYieldEvery50ForTests(false);
           }
@@ -560,7 +562,7 @@ category('chem speed', () => {
       async () => {
         setDeprotectOnWorkersForTests(workers);
         try {
-          const col = await addDeprotectedColumn(df, df.col('smiles')!, defaultFragment, rdkit);
+          const col = await addDeprotectedColumn(df, df.col('smiles')!, defaultFragment);
           deprotected[label] = JSON.stringify(col!.toList());
           df.columns.remove(col!.name);
         } finally {
@@ -693,6 +695,51 @@ category('chem speed', () => {
       'demo pairs': pairs.length, 'demo rules identical': fill.before === fill.now, 'rules': mmpRules.rules.length,
       'pairs': mmpRules.rules.reduce((n, r) => n + r.pairs.length, 0), 'rules identical': rules.before === rules.now,
       'occasions identical': occasions.before === occasions.now});
+  }, {benchmark: true, timeout: 900000});
+});
+
+// D8's long-SMILES limits (utils/chem-constants.ts `pastCruxLimit`, kept in both modes: the user's M2, 2026-12-01):
+// the check alone over ChEMBL 100k for each kind (a text no longer than the limit costs one length comparison); the
+// SAR matrix's per-row canonical SMILES through it (`withEngineMol`) against the same calls without it, 10k rows, by
+// engine; and the SAR atom counts on the Crux workers, each row checked there.
+category('chem speed: long-SMILES limits', () => {
+  before(async () => {
+    if (!DG.Test.isInBenchmark)
+      return;
+    if (!chemCommonRdKit.moduleInitialized) {
+      chemCommonRdKit.setRdKitWebRoot(_package.webRoot);
+      await chemCommonRdKit.initRdKitModuleLocal();
+    }
+  });
+
+  test('long-SMILES limits: the check against the calls it guards', async () => {
+    if (!DG.Test.isInBenchmark)
+      return;
+    const smiles = (await molTable(await largeCsv())).col('smiles')!.toList().filter((s) => !!s);
+    const sample = smiles.slice(0, 10000);
+    const kinds = Object.keys(CRUX_ATOM_LIMITS) as CruxSizeKind[];
+    let past = 0;
+    const check = await interleaved(Object.fromEntries(kinds.map((kind) => [`check ${kind}, ${smiles.length} rows`,
+      () => {
+        for (const s of smiles)
+          past += pastCruxLimit(s, kind) ? 1 : 0;
+      }])));
+    const flow = await interleaved(byEngine({
+      [`SAR canonical SMILES ${sample.length}, through the check`]: () => {
+        for (const s of sample)
+          withEngineMol('SAR canonical SMILES', s, (mol) => mol.get_smiles());
+      },
+      [`SAR canonical SMILES ${sample.length}, the same calls without it`]: () => {
+        for (const s of sample) {
+          byEngineModule('SAR canonical SMILES', (module, crux) =>
+            withMol(module, crux, s, (mol) => mol.is_valid() ? mol.get_smiles() : null));
+        }
+      },
+    }));
+    const workers = await interleaved({[`SAR atom counts ${smiles.length}, Crux workers`]: () =>
+      inEngine(ChemicalEngine.Crux, () => atomCountsByEngine(smiles, () => 0))});
+    return JSON.stringify({'rows': smiles.length, 'source': largeSource, 'rows past a limit (all kinds)': past / REPS,
+      ...check, ...flow, ...workers});
   }, {benchmark: true, timeout: 900000});
 });
 

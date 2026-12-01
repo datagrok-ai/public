@@ -116,7 +116,7 @@ category('chemical engine: edge cases', () => {
       out['InChI'] = await inchisByEngine(molecules(), false);
       out['Morgan null'] = (await fingerprintsByEngine(Fingerprint.Morgan, molecules(), false)).fps.map((f) => f === null);
       out['Pattern null'] = (await fingerprintsByEngine(Fingerprint.Pattern, molecules(), false)).fps.map((f) => f === null);
-      const renderer = new RDKitCellRenderer(chemCommonRdKit.getRdKitModule());
+      const renderer = new RDKitCellRenderer();
       out['drawn'] = molecules().map((m) => m === '' ? null : renderer._fetchMol(m, [], false, false, {}, false).molCtx.mol !== null);
       out['isSmiles'] = molecules().map((m) => PackageFunctions.isSmiles(m));
       out['isSmarts'] = molecules().map((m) => PackageFunctions.isSmarts(m));
@@ -187,7 +187,7 @@ category('chemical engine: edge cases', () => {
   test('a blank cell is no molecule in either engine: crossed out, not converted', async () => {
     const blanks = [' ', '\t\n', '\r\n', '   '];
     const runs = await inBothEngines(async () => {
-      const renderer = new RDKitCellRenderer(chemCommonRdKit.getRdKitModule());
+      const renderer = new RDKitCellRenderer();
       return {
         drawn: blanks.map((m) => renderer._fetchMol(m, [], false, false, {}, false).molCtx.mol !== null).join(','),
         smiles: (await convertMolNotationByEngine(blanks, DG.chem.Notation.Smiles, false)).join(','),
@@ -268,5 +268,34 @@ category('chemical engine: edge cases', () => {
     expect(hits.crux, 'N: CN(C)(C)CC(=O)O CCN ## CN: CN(C)(C)CC(=O)O CCN ## CC: CN(C)(C)CC(=O)O C(C)(C)(C)(C)C CC(=O)O CCN ## ' +
       'C(=O)O: CN(C)(C)CC(=O)O CC(=O)O', 'Crux mode');
     expect(hits.rdkit, 'N: CN(C)(C)CC(=O)O CCN ## CN: CCN ## CC: CC(=O)O CCN ## C(=O)O: CC(=O)O', 'RDKit mode');
+  });
+
+  test('Crux mode: a cell read only as a query is matched by Crux, for queries RDKit.js throws on there', async () => {
+    // D9 (2026-11-30): the rows the Crux index cannot parse are matched on the main thread's Crux module, RDKit's only
+    // where Crux reads none; RDKit.js throws on such a cell for a query with H counts, X, R or a charge (the run's parity
+    // census), which sent the whole search to RDKit and could leave its heap broken
+    const cells = ['CN(C)(C)CC(=O)O', 'C(C)(C)(C)(C)C', 'CC(=O)O', 'CCN'];
+    const col = DG.Column.fromStrings('molecules', cells);
+    col.semType = DG.SEMTYPE.MOLECULE;
+    const warn = console.warn;
+    const warnings: string[] = [];
+    console.warn = (...args: any[]) => {
+      warnings.push(args.join(' '));
+      warn(...args);
+    };
+    try {
+      const hits = await inEngine(ChemicalEngine.Crux, async () => {
+        const out: string[] = [];
+        for (const query of ['[CX4]', '[NH2]', '[OH]']) {
+          const found = await chemSubstructureSearchLibrary(col, query, '');
+          out.push(`${query}: ${cells.filter((_, i) => found.getBit(i)).join(' ')}`);
+        }
+        return out.join(' ## ');
+      });
+      expect(hits, '[CX4]: CC(=O)O CCN ## [NH2]: CCN ## [OH]: CC(=O)O', 'Crux mode');
+      expect(warnings.filter((w) => w.includes('searching with RDKit')).join('\n'), '', 'no search went to RDKit');
+    } finally {
+      console.warn = warn;
+    }
   });
 });

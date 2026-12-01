@@ -8,7 +8,7 @@ import * as chemCommonRdKit from '../utils/chem-common-rdkit';
 import {readDataframe} from './utils';
 import {CruxAlone, inBothEngines, inEngine, withCruxUnreadable} from './engine-utils';
 import {ChemicalEngine} from '../engine/chem-engine';
-import {cruxFallbackCount, cruxFallbackReason} from '../engine/fallback';
+import {cruxFallbackCount} from '../engine/fallback';
 import {mcsByEngine, rGroupsByEngine} from '../engine/analysis-jobs';
 import {getCruxService} from '../crux/crux-searches';
 import {getMmpFrags} from '../analysis/molecular-matched-pairs/mmp-analysis/mmpa-fragments';
@@ -183,22 +183,27 @@ category('crux analyses', () => {
       expect(graph(crux.mcs), graph(rdkit.mcs), 'RDKit mode\'s MCS');
     });
 
-  test('MCS and R-groups: RDKit does the call where it reads a row Crux does not', async () => {
+  // D6 (2026-11-30): a row only RDKit reads sent the whole call to RDKit ("Crux reads no molecule from a row RDKit
+  // reads"); the parity census of 2.53M cells found no such row but RDKit 2024.09-vs-2026.03 differences, so the probe
+  // went: Crux leaves the row out, as it leaves out a row neither engine reads
+  test('MCS and R-groups: a row only RDKit reads is left out on Crux, no fallback', async () => {
     const sar = (await readDataframe('tests/sar-small_test.csv')).col('smiles')!.toList() as string[];
     const options = JSON.stringify({matchingStrategy: 'Greedy', includeTargetMolInResults: true,
       onlyMatchAtRGroups: false});
-    const run = async () => ({mcs: await mcsByEngine(sar, true, true),
-      rGroups: JSON.stringify((await rGroupsByEngine(sar, MCS_R26.sar[0], true, options)).smiles)});
-    const rdkit = await inEngine(ChemicalEngine.RDKit, run);
-    await inEngine(ChemicalEngine.Crux, () => withCruxUnreadable([sar[1]], async () => {
-      const before = cruxFallbackCount('MCS');
-      const beforeRGroups = cruxFallbackCount('R-group decomposition');
-      const crux = await run();
-      expect(cruxFallbackCount('MCS'), before + 1, 'the MCS by RDKit');
-      expect(cruxFallbackCount('R-group decomposition'), beforeRGroups + 1, 'the R groups by RDKit');
-      expect(cruxFallbackReason('MCS'), `Crux reads no molecule from a row RDKit reads: ${sar[1]}`, 'why');
-      expect(JSON.stringify(crux), JSON.stringify(rdkit), 'RDKit mode\'s MCS and R groups');
-    }));
+    const run = async (molecules: string[]) => ({mcs: await mcsByEngine(molecules, true, true),
+      rGroups: (await rGroupsByEngine(molecules, MCS_R26.sar[0], true, options)).smiles});
+    await inEngine(ChemicalEngine.Crux, async () => {
+      const without = await run(sar.filter((_, i) => i !== 1));
+      await withCruxUnreadable([sar[1]], async () => {
+        const before = cruxFallbackCount('MCS');
+        const beforeRGroups = cruxFallbackCount('R-group decomposition');
+        const crux = await run(sar);
+        expect(cruxFallbackCount('MCS'), before, 'no MCS by RDKit');
+        expect(cruxFallbackCount('R-group decomposition'), beforeRGroups, 'no R groups by RDKit');
+        expect(crux.mcs, without.mcs, 'the MCS of the other rows');
+        expect(JSON.stringify((crux.rGroups as any)[0][1] ?? ''), '""', 'the row Crux does not read: no R groups');
+      });
+    });
   });
 
   test('cluster MCS: on the Crux workers, RDKit for a cluster Crux cannot read', async () => {

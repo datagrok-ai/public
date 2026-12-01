@@ -32,7 +32,7 @@ import {createRenderingOpts, drawErrorCross, drawMarkingUnknownStereo, drawRdKit
   from '../utils/chem-common-rdkit';
 import {renderingOptions} from './rendering-settings';
 import {IMolContext, getMolSafe, getQueryMolSafe} from '../utils/mol-creation_rdkit';
-import {ChemicalEngine, engineGeneration, renderingModule} from '../engine/chem-engine';
+import {ChemicalEngine, engineGeneration, rdkitModule, renderingModule} from '../engine/chem-engine';
 import {cruxModuleSync, noteCruxError} from '../engine/crux-module';
 import {cruxOrRdKit, warnCruxFallback} from '../engine/fallback';
 import {getGridCellColTemp} from '../utils/ui-utils';
@@ -170,8 +170,6 @@ export class RDKitCellRenderer extends DG.GridCellRenderer {
   0  0  0  0  0  0  0  0  0  0999 V2000
 M  END
 `;
-  /** RDKit's module: RDKit mode's, and Crux mode's fallback per molecule. */
-  rdKitModule: RDModule;
   molCache: DG.LruCache<String, IMolRenderingInfo> = new DG.LruCache<String, IMolRenderingInfo>();
   rendersCache: DG.LruCache<String, ImageData> = new DG.LruCache<String, ImageData>();
   sortedScaffoldsCache: DG.LruCache<String, IColoredScaffold[]> = new DG.LruCache<String, IColoredScaffold[]>();
@@ -184,13 +182,16 @@ M  END
   /** Interactive 2D↔3D atom-picker state and event handling. */
   picker: AtomPickerController;
 
-  constructor(rdKitModule: RDModule) {
+  /** RDKit's module: RDKit mode's, and Crux mode's fallback per molecule (the engine layer's, read when drawn). */
+  get rdKitModule(): RDModule {
+    return rdkitModule();
+  }
+
+  constructor() {
     super();
-    this.rdKitModule = rdKitModule;
     this.canvasReused = new OffscreenCanvas(this.defaultWidth, this.defaultHeight);
     this.molCache.onItemEvicted = (info: IMolRenderingInfo) => this._freeMol(info);
     this.picker = new AtomPickerController({
-      rdKitModule: this.rdKitModule,
       _getCellAtomPositions: this._getCellAtomPositions.bind(this),
     });
   }
@@ -286,7 +287,7 @@ M  END
     details: object = {}, alignByFirstSubstr: boolean, engine: ChemicalEngine = ChemicalEngine.RDKit,
   ): IMolRenderingInfo {
     const crux = engine === ChemicalEngine.Crux;
-    const module: RDModule = crux ? cruxModuleSync()! : this.rdKitModule;
+    const module: RDModule = crux ? cruxModuleSync()! : rdkitModule();
     let molCtx: IMolContext;
     let mol = null;
     let substruct: ISubstruct = {};
@@ -500,7 +501,7 @@ M  END
     this._syncEngine();
     const fetch = (engine: ChemicalEngine) => this._fetchMol(molString, scaffolds, molRegenerateCoords,
       scaffoldRegenerateCoords, details, alignByFirstSubstructure, engine);
-    if (renderingModule(this.rdKitModule).engine !== ChemicalEngine.Crux)
+    if (renderingModule().engine !== ChemicalEngine.Crux)
       return fetch(ChemicalEngine.RDKit);
     // (a CXSMILES with query features, the molecule's or a scaffold's, is Crux's too)
     const crux = fetch(ChemicalEngine.Crux);

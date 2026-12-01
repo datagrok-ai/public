@@ -90,6 +90,11 @@ export async function initRdKitService(): Promise<void> {
   await _rdKitService!.init(_webRoot!, _rdKitWasm!);
 }
 
+/** Whether RDKit's main-thread module is loaded (Chem's init loads it). */
+export function rdkitModuleLoaded(): boolean {
+  return moduleInitialized;
+}
+
 export function getRdKitModule(): RDModule {
   if (!moduleInitialized)
     throw new Error('RdKit Module is not initialized');
@@ -258,7 +263,7 @@ export function drawMoleculeToCanvas(x: number, y: number, w: number, h: number,
 
   // in Crux mode ("Chemical engine") Crux draws (a CXSMILES with query features too), and RDKit whatever Crux cannot
   // read or refuses
-  byEngineModule('canvasMol', getRdKitModule(), (module, crux) => {
+  byEngineModule('canvasMol', (module, crux) => {
     const drawn = drawMoleculeWith(module, crux, x, y, w, h, nW, nH, onscreenCanvas, molString, isMol,
       scaffoldMolString, scaffoldStruct, renderingOptions);
     return drawn || !crux ? true : null;
@@ -338,14 +343,14 @@ export function canonicalWith(module: RDModule, crux: boolean, molecule: string)
 /** Whether `molecule` reads as a molecule ({@link checkMoleculeValid}'s check) by the main thread's module: "Chemical
  * engine", Crux's in Crux mode, RDKit's where Crux reads none. */
 export function readsAsMolecule(molecule: string): boolean {
-  return byEngineModule('molecule check', getRdKitModule(),
+  return byEngineModule('molecule check',
     (module, crux) => canonicalWith(module, crux, molecule) !== null ? true : null) ?? false;
 }
 
 /** Whether two molecule strings are one molecule (the same canonical SMILES) by the main thread's module: "Chemical
  * engine", Crux's in Crux mode, RDKit's where Crux reads either none. A string that does not read is no match. */
 export function sameMolecule(molecule1: string, molecule2: string): boolean {
-  return byEngineModule('molecule compare', getRdKitModule(), (module, crux) => {
+  return byEngineModule('molecule compare', (module, crux) => {
     const smiles1 = canonicalWith(module, crux, molecule1);
     const smiles2 = smiles1 === null ? null : canonicalWith(module, crux, molecule2);
     return smiles2 === null ? null : smiles1 === smiles2;

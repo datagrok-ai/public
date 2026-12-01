@@ -3,7 +3,6 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
-import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {drawReactionPreview} from './reaction-drawing';
 import {NamedReaction, ReactionMode} from './types';
 import {getReactionCategories} from './consts';
@@ -39,7 +38,6 @@ export class ReactionBrowser {
   readonly onReactionsChanged = new Subject<void>();
 
   constructor(
-    private rdkit: RDModule,
     options: {
       /** Pre-filter to only show one mode */
       modeFilter?: ReactionMode | 'all';
@@ -294,7 +292,7 @@ export class ReactionBrowser {
 
   // The reaction editor (`preset`: the reaction to edit; else a new one); a save reloads the browser.
   private openEditor(options: {preset?: NamedReaction, defaultMode?: ReactionMode}): void {
-    openReactionEditor(this.rdkit, {
+    openReactionEditor({
       ...options,
       onSave: async () => {
         invalidateReactionsCache();

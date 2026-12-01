@@ -2,10 +2,11 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 
-import {RDModule, RDReaction} from '@datagrok-libraries/chem-meta/src/rdkit-api';
+import {RDReaction} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {NamedReaction} from './types';
 import {REACTIONS_STORAGE_PATH, DEFAULT_REACTIONS_FILE, USER_REACTIONS_SUFFIX} from './consts';
 import {_package} from '../../package';
+import {byEngineModule} from '../../engine/chem-engine';
 
 let _cachedReactions: NamedReaction[] | null = null;
 let _cachedDefaults: NamedReaction[] | null = null;
@@ -107,11 +108,12 @@ export async function deleteUserReaction(reactionId: string): Promise<boolean> {
   return true;
 }
 
-/** Validate a reaction SMARTS/SMIRKS string using RDKit, in both modes: a reaction saved to the library runs and is
- * drawn in either mode. The preview it gates is drawn by the engine in effect (reaction-drawing.ts
- * `drawReactionPreview`), and a run reads the reaction on Crux in Crux mode, with RDKit behind it. */
+/** Validate a reaction SMARTS/SMIRKS string by the engine in effect (D4): Crux's `get_rxn` in Crux mode, which reads
+ * every reaction Chem ships as RDKit does (run-2026-11-30 parity: the library, the enumerator's templates, Deprotect's),
+ * RDKit's where Crux reads none (a fallback, logged); RDKit's in RDKit mode. The preview it gates is drawn by the
+ * engine in effect (reaction-drawing.ts `drawReactionPreview`), and a run reads the reaction on the same engine. */
 export function validateReactionSmarts(
-  rdkit: RDModule, smarts: string,
+  smarts: string,
 ): {valid: boolean; error?: string; numReactants?: number; numProducts?: number} {
   // basic format check first: reactants>agents>products, the agents empty in reactants>>products (a `>` after `-` is
   // a dative bond, as the renderer splits); a route (A>>B>>C) is not one reaction
@@ -119,19 +121,26 @@ export function validateReactionSmarts(
   if (sides.length !== 3)
     return {valid: false, error: 'Reaction SMARTS must be reactants>>products or reactants>agents>products.'};
 
-  let rxn: RDReaction | null = null;
-  try {
-    rxn = rdkit.get_rxn(smarts);
-    if (!rxn)
-      return {valid: false, error: 'RDKit could not parse the reaction SMARTS.'};
-    const reactantCount = sides[0].split('.').length;
-    const productCount = sides[2].split('.').length;
-    return {valid: true, numReactants: reactantCount, numProducts: productCount};
-  } catch (e: any) {
-    return {valid: false, error: e?.message ?? 'Invalid reaction SMARTS.'};
-  } finally {
-    try {rxn?.delete();} catch (_) {/* noop */}
-  }
+  let error: string | null = null;
+  const reads = byEngineModule('reaction check (editor)', (module, crux) => {
+    let rxn: RDReaction | null = null;
+    try {
+      rxn = module.get_rxn(smarts);
+      return rxn ? true : null;
+    } catch (e: any) {
+      if (crux)
+        throw e; // RDKit checks it
+      error = e?.message ?? 'Invalid reaction SMARTS.';
+      return null;
+    } finally {
+      try {rxn?.delete();} catch (_) {/* noop */}
+    }
+  });
+  if (!reads)
+    return {valid: false, error: error ?? 'RDKit could not parse the reaction SMARTS.'};
+  const reactantCount = sides[0].split('.').length;
+  const productCount = sides[2].split('.').length;
+  return {valid: true, numReactants: reactantCount, numProducts: productCount};
 }
 
 /** Export a list of reactions to a JSON string for sharing. */
@@ -141,7 +150,7 @@ export function exportReactions(reactions: NamedReaction[]): string {
 }
 
 /** Import reactions from a JSON string. Validates each one. Returns only valid reactions. */
-export function importReactions(rdkit: RDModule, json: string): {valid: NamedReaction[]; errors: string[]} {
+export function importReactions(json: string): {valid: NamedReaction[]; errors: string[]} {
   const errors: string[] = [];
   let parsed: any[];
   try {
@@ -159,7 +168,7 @@ export function importReactions(rdkit: RDModule, json: string): {valid: NamedRea
       errors.push(`Reaction at index ${i} is missing required fields (id, name, reactionSmarts, mode, category).`);
       continue;
     }
-    const validation = validateReactionSmarts(rdkit, r.reactionSmarts);
+    const validation = validateReactionSmarts(r.reactionSmarts);
     if (!validation.valid) {
       errors.push(`Reaction "${r.name}" (index ${i}): ${validation.error}`);
       continue;

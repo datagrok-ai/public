@@ -1,13 +1,15 @@
 /**
  * The reaction cell renderer and reaction drawing: in Crux mode the cells are drawn by Crux (crux-reaction-drawing.ts),
  * in RDKit mode by RDKit. The reaction previews follow the engine in effect the same way
- * (utils/reactions/reaction-drawing.ts); `renderReactionToCanvas` is their RDKit side. Its `rdKitModule` is RDKit's.
+ * (utils/reactions/reaction-drawing.ts); `renderReactionToCanvas` is their RDKit side. RDKit is reached through the
+ * engine layer (engine/chem-engine.ts `rdkitModule`, engine/rdkit-side.ts).
  */
 import * as DG from 'datagrok-api/dg';
 import {RDModule, RDReaction} from '@datagrok-libraries/chem-meta/src/rdkit-api';
-import {drawErrorCross, drawRdKitReactionToOffscreenCanvas} from '../utils/chem-common-rdkit';
+import {drawErrorCross} from '../utils/chem-common-rdkit';
+import {rdkitModule} from '../engine/chem-engine';
+import {convertMolNotationByRdKit, drawReactionByRdKit, readReactionByRdKit} from '../engine/rdkit-side';
 import {USE_RDKIT_REACTION_RENDERER} from '../utils/reactions/consts';
-import {_convertMolNotationByRdKit} from '../utils/convert-notation-utils';
 import {MESSAGE_MALFORMED} from '../constants';
 import {prepareReactionDepiction} from './reaction-depiction';
 import {CDXML_UNITS, drawCdxmlCell} from './cdxml-reaction-cells';
@@ -96,7 +98,6 @@ export class PictureCache implements PictureStore {
 }
 
 export class RDKitReactionRenderer extends DG.GridCellRenderer {
-  rdKitModule: RDModule;
   canvasCounter: number;
   reactionCache: DG.LruCache<string, RDReaction | null> = new DG.LruCache<string, RDReaction | null>();
   /** RDKit's pictures (RDKit mode), by size and text: within the same count and byte budget as Crux's, since a picture
@@ -107,9 +108,8 @@ export class RDKitReactionRenderer extends DG.GridCellRenderer {
   cruxRendersCache: PictureStore = new PictureCache();
   canvasReused: OffscreenCanvas;
 
-  constructor(rdKitModule: RDModule) {
+  constructor() {
     super();
-    this.rdKitModule = rdKitModule;
     this.canvasCounter = 0;
     this.canvasReused = new OffscreenCanvas(this.defaultWidth, this.defaultHeight);
     this.reactionCache.onItemEvicted = function(obj: any) {
@@ -128,14 +128,13 @@ export class RDKitReactionRenderer extends DG.GridCellRenderer {
   get defaultWidth() {return 600;}
   get defaultHeight() {return 150;}
 
+  /** RDKit's module: the RDKit side's (RDKit mode's cells, the previews' fallback), from the engine layer. */
+  get rdKitModule(): RDModule {
+    return rdkitModule();
+  }
+
   _fetchRxnGetOrCreate(reactionString: string, details: object = {}): RDReaction | null {
-    let rxn: RDReaction | null = null;
-    try {
-      rxn = this.rdKitModule.get_rxn(reactionString, JSON.stringify(details));
-    } catch { }
-    if (!rxn)
-      console.error('Chem | RDKit could not parse reaction: `' + reactionString + '`');
-    return rxn;
+    return readReactionByRdKit(reactionString, details);
   }
 
   _fetchRxn(reactionString: string, details: object = {}): RDReaction | null {
@@ -152,7 +151,7 @@ export class RDKitReactionRenderer extends DG.GridCellRenderer {
     ctx.clearRect(0, 0, width, height);
     this.canvasCounter++;
     if (rdkitRxn != null)
-      drawRdKitReactionToOffscreenCanvas(rdkitRxn, width, height, canvas);
+      drawReactionByRdKit(rdkitRxn, width, height, canvas);
     else
       drawErrorCross(ctx, width, height);
 
@@ -171,7 +170,7 @@ export class RDKitReactionRenderer extends DG.GridCellRenderer {
     return this._depictionsCache.getOrCreate(steps.join(BRANCH_DELIMITER), () => {
       const molblocks = new Map<string, string>();
       return {
-        steps: steps.map((s) => prepareReactionDepiction(this.rdKitModule, s, molblocks) ?? this._reactionToSmarts(s)),
+        steps: steps.map((s) => prepareReactionDepiction(rdkitModule(), s, molblocks) ?? this._reactionToSmarts(s)),
         molblocks,
       };
     }).steps;
@@ -183,8 +182,7 @@ export class RDKitReactionRenderer extends DG.GridCellRenderer {
     return rxnString.split(/(?<!-)>/).map((part) => {
       if (!part || part.includes('#') || part.includes('$'))
         return part;
-      const res = _convertMolNotationByRdKit(part, DG.chem.Notation.Unknown, DG.chem.Notation.Smarts, this.rdKitModule,
-        false);
+      const res = convertMolNotationByRdKit(part, DG.chem.Notation.Unknown, DG.chem.Notation.Smarts, false);
       return res && res !== MESSAGE_MALFORMED ? res : part;
     }).join('>');
   }
@@ -347,7 +345,7 @@ let _sharedRenderer: RDKitReactionRenderer | null = null;
 
 /** Draw a single reaction or a route in the same layout used by the grid. */
 export function renderReactionToCanvas(
-  rdkit: RDModule, canvas: HTMLCanvasElement, smarts: string, w?: number, h?: number,
+  canvas: HTMLCanvasElement, smarts: string, w?: number, h?: number,
 ): boolean {
   if (!smarts) return false;
   const width = w ?? canvas.width;
@@ -355,14 +353,13 @@ export function renderReactionToCanvas(
   const steps = parseMultiStepReaction(smarts).flat();
 
   if (USE_RDKIT_REACTION_RENDERER || steps.length > 1) {
-    if (!_sharedRenderer || _sharedRenderer.rdKitModule !== rdkit)
-      _sharedRenderer = new RDKitReactionRenderer(rdkit);
+    _sharedRenderer ??= new RDKitReactionRenderer();
     return _sharedRenderer.renderToCanvas(canvas, smarts, width, height);
   }
 
   let rxn: RDReaction | null = null;
   try {
-    rxn = rdkit.get_rxn(steps[0]);
+    rxn = rdkitModule().get_rxn(steps[0]);
     if (!rxn) return false;
     rxn.draw_to_canvas(canvas, width, height);
     return true;

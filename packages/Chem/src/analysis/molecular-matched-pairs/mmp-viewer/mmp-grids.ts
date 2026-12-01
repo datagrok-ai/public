@@ -3,9 +3,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
 import {FRAGMENTS_GRID_HEADER_DESCRIPTIONS, MMP_NAMES, PAIRS_GRID_HEADER_DESCRIPTIONS} from './mmp-constants';
-import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {MMPA} from '../mmp-analysis/mmpa';
-import {getRdKitModule} from '../../../utils/chem-common-rdkit';
 import {createColWithDescription} from './mmp-generations';
 import {MmpInput} from './mmp-viewer';
 import {Subject, Subscription} from 'rxjs';
@@ -45,7 +43,6 @@ export class MmpPairedGrids {
   pairsMaskCliffsTab: DG.BitSet;
 
   /** RDKit's module: the pairs' highlights and the pair panel run by engine, with it behind Crux's. */
-  rdkit: RDModule;
 
   showErrorEvent: Subject<boolean> = new Subject();
   showEmptyPairsWarningEvent: Subject<boolean> = new Subject();
@@ -62,13 +59,12 @@ export class MmpPairedGrids {
 
   constructor(subs: Subscription[], mmpInput: MmpInput, mmpa: MMPA, activityMeanNames: string[],
     activityColors: PaletteCodes) {
-    this.rdkit = getRdKitModule();
     this.mmpa = mmpa;
     this.activityColors = activityColors;
     this.parentTable = mmpInput.table;
     this.molColName = mmpInput.molecules.name;
     this.fpGrid = getFragmetsPairsGrid(activityMeanNames, mmpa, this.activityColors, subs);
-    this.mmpGridTrans = getMatchedPairsGrid(mmpa, this.rdkit);
+    this.mmpGridTrans = getMatchedPairsGrid(mmpa);
     this.mmpMaskTransSelection = DG.BitSet.create(this.mmpGridTrans.dataFrame.rowCount);
     this.parentTableFragSelection = DG.BitSet.create(this.parentTable.rowCount);
     this.parentTableTransSelection = DG.BitSet.create(this.parentTable.rowCount);
@@ -262,7 +258,7 @@ export class MmpPairedGrids {
           if ((this.mmpGridTrans.table.currentRowIdx ?? -1) === -1)
             return;
           const pairInfo = fillPairInfo(this.mmpa!, this.mmpGridTrans.table.currentRowIdx,
-            this.mmpGridTrans.table, this.parentTable!, this.rdkit, this.molColName);
+            this.mmpGridTrans.table, this.parentTable!, this.molColName);
           this.moleculePairsContextPanelDiv.classList.remove('mmpa-hide-context-panel');
           ui.empty(this.moleculePairsContextPanelDiv);
           this.moleculePairsContextPanelDiv.append(pairInfo);
@@ -553,7 +549,7 @@ function getFragmetsPairsGrid(activityMeanNames: string[], mmpa: MMPA, activityC
   return fpGrid;
 }
 
-function getMatchedPairsGrid(mmpa: MMPA, rdkit: RDModule) : DG.Grid {
+function getMatchedPairsGrid(mmpa: MMPA) : DG.Grid {
   const pairsFromCol = createColWithDescription('string', MMP_NAMES.FROM,
     mmpa.allCasesBased.molFrom, PAIRS_GRID_HEADER_DESCRIPTIONS, '', DG.SEMTYPE.MOLECULE);
   const pairsToCol = createColWithDescription('string', MMP_NAMES.TO, mmpa.allCasesBased.molTo,
@@ -592,11 +588,11 @@ function getMatchedPairsGrid(mmpa: MMPA, rdkit: RDModule) : DG.Grid {
   const pairedTransformations = DG.DataFrame.fromColumns(allTransformationsCols);
 
   const substructProviderFrom = new MMPSubstructProvider(mmpa.frags.idToName,
-    pairedTransformations, MMP_NAMES.FROM, rdkit, '#bc131f');
+    pairedTransformations, MMP_NAMES.FROM, '#bc131f');
   addSubstructProvider(pairsFromCol.temp, substructProviderFrom);
 
   const substructProviderTo = new MMPSubstructProvider(mmpa.frags.idToName,
-    pairedTransformations, MMP_NAMES.TO, rdkit, '#49bead');
+    pairedTransformations, MMP_NAMES.TO, '#49bead');
   addSubstructProvider(pairsToCol.temp, substructProviderTo);
 
   pairedTransformations.name = MMP_NAMES.PAIRS_GRID;

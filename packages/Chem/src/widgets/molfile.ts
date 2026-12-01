@@ -4,7 +4,6 @@ import $ from 'cash-dom';
 import {_convertMolNotation} from '../utils/convert-notation-utils';
 import {oclMol} from '../utils/chem-common-ocl';
 import '../../css/chem.css';
-import {getRdKitModule} from '../utils/chem-common-rdkit';
 
 export function getPanelElements(molStr: string): [HTMLButtonElement, HTMLButtonElement, DG.InputBase] {
   const molfileStr = DG.chem.isMolBlock(molStr) ? molStr : oclMol(molStr).toMolfile();
@@ -32,9 +31,8 @@ export function getPanelElements(molStr: string): [HTMLButtonElement, HTMLButton
 }
 
 export function molfileWidget(molStr: string): DG.Widget {
-  const rdKitModule = getRdKitModule();
   try {
-    molStr = _convertMolNotation(molStr, DG.chem.Notation.Unknown, DG.chem.Notation.MolBlock, rdKitModule);
+    molStr = _convertMolNotation(molStr, DG.chem.Notation.Unknown, DG.chem.Notation.MolBlock);
   } catch (e) {
     return new DG.Widget(ui.divText('Molecule is possibly malformed'));
   }

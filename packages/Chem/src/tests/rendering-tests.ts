@@ -5,6 +5,8 @@ import {readDataframe} from './utils';
 import {scrollTable} from '../utils/demo-utils';
 import * as DG from 'datagrok-api/dg';
 import {RDKitCellRenderer} from '../rendering/rdkit-cell-renderer';
+import * as chemCommonRdKit from '../utils/chem-common-rdkit';
+import {_package} from '../package-test';
 import {showEnlargedMolecule} from '../rendering/render-molecule';
 import {FILTER_SCAFFOLD_TAG, HIGHLIGHT_BY_SCAFFOLD_TAG, SCAFFOLD_TREE_HIGHLIGHT} from '../constants';
 import {_convertMolNotation} from '../utils/convert-notation-utils';
@@ -16,6 +18,10 @@ category('rendering', () => {
 
   before(async () => {
     rdkitModule = await grok.functions.call('Chem:getRdKitModule');
+    if (!chemCommonRdKit.moduleInitialized) { // the renderers read this bundle's RDKit (engine/chem-engine.ts rdkitModule)
+      chemCommonRdKit.setRdKitWebRoot(_package.webRoot);
+      await chemCommonRdKit.initRdKitModuleLocal();
+    }
   });
 
   test('visual rendering', async () => {
@@ -89,17 +95,17 @@ category('rendering', () => {
     let start = performance.now();
 
     col.temp[FILTER_SCAFFOLD_TAG] = JSON.stringify([{
-      molecule: _convertMolNotation('c1ccccc1', DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock, rdkitModule),
+      molecule: _convertMolNotation('c1ccccc1', DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock),
       isSuperstructure: false,
     }]);
     col.setTag(HIGHLIGHT_BY_SCAFFOLD_TAG, '[{"color":"#00FF00","molecule":"C1CCCCC1"}]');
     const scaffoldTag = JSON.stringify([
       {
-        molecule: _convertMolNotation('Cc1ccccc1', DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock, rdkitModule),
+        molecule: _convertMolNotation('Cc1ccccc1', DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock),
         color: '#ffbb78',
       },
       {
-        molecule: _convertMolNotation('Cc1ccccc1C', DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock, rdkitModule),
+        molecule: _convertMolNotation('Cc1ccccc1C', DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock),
         color: '#2ca02c',
       },
     ]);

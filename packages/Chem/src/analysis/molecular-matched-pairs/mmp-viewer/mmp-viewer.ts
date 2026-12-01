@@ -1,8 +1,6 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {getRdKitModule} from '../../../utils/chem-common-rdkit';
-import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {Subject} from 'rxjs/internal/Subject';
 import $ from 'cash-dom';
 import {ILineSeries, MouseOverLineEvent, ScatterPlotLinesRenderer}
@@ -104,7 +102,6 @@ export class MatchedMolecularPairsViewer extends DG.JsViewer {
   generationsGridDiv = ui.div();
 
   /** RDKit's module: the pair panel and tooltips run by engine, with it behind Crux's. */
-  rdkitModule: RDModule | null = null;
   currentTab = '';
   mmpFilters: MmpFilters | null = null;
 
@@ -295,7 +292,7 @@ export class MatchedMolecularPairsViewer extends DG.JsViewer {
           setTimeout(() => {
             grok.shell.windows.showContextPanel = true;
             grok.shell.o = fillPairInfo(this.mmpa!, this.pairedGrids!.mmpGridTrans.dataFrame.currentRowIdx,
-              this.pairedGrids!.mmpGridTrans.dataFrame, this.parentTable!, this.rdkitModule!,
+              this.pairedGrids!.mmpGridTrans.dataFrame, this.parentTable!,
               this.moleculesCol!.name);
           }, 500);
         }
@@ -608,8 +605,7 @@ export class MatchedMolecularPairsViewer extends DG.JsViewer {
     }));
 
     const [linesEditor, chemSpaceParams] = runMmpChemSpace(this.parentTable!, this.moleculesCol!, this.sp, lines,
-      linesIdxs, linesActivityCorrespondance, this.pairedGrids!.mmpGridTrans.dataFrame, this.mmpa!, this.rdkitModule!,
-      this.spAxesNames);
+      linesIdxs, linesActivityCorrespondance, this.pairedGrids!.mmpGridTrans.dataFrame, this.mmpa!, this.spAxesNames);
 
     const progressBarSpace = DG.TaskBarProgressIndicator.create(`Running Chemical space...`);
     this.mmpa!.chemSpace(chemSpaceParams).then((res) => {
@@ -1026,7 +1022,6 @@ export class MatchedMolecularPairsViewer extends DG.JsViewer {
 
   fillAll(mmpInput: MmpInput, palette: PaletteCodes, mmpa: MMPA, diffs: Array<Float32Array>,
     pairedGrids: MmpPairedGrids, activityMeanNames: string[]): void {
-    this.rdkitModule = getRdKitModule();
     this.activityMeanNames = activityMeanNames;
     this.parentTable = mmpInput.table;
     this.diffs = diffs;

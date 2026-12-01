@@ -253,6 +253,20 @@ export interface CruxColumnIndex {
   released: CruxSegment[];
   /** Forgotten by a {@link CruxService.restart}: the searches still running on it fail. */
   lost?: boolean;
+  /** Run once when the index is let go (released, or forgotten by a restart): what the main thread keeps for it (the
+   * Crux readings of the cells it could not add, crux-searches.ts `rowMatcher`) is freed. */
+  onRelease?: (() => void)[];
+}
+
+/** Runs the index's {@link CruxColumnIndex.onRelease} hooks, once. */
+function releaseHooks(index: CruxColumnIndex): void {
+  for (const hook of index.onRelease?.splice(0) ?? []) {
+    try {
+      hook();
+    } catch (e) {
+      console.warn('Chem | freeing what was kept for a crux index failed:', e);
+    }
+  }
 }
 
 /**
@@ -311,8 +325,10 @@ export class CruxService {
     this.generation++;
     for (const worker of this.workers)
       worker.terminate();
-    for (const index of this.indexes.values())
+    for (const index of this.indexes.values()) {
       index.lost = true;
+      releaseHooks(index);
+    }
     this.indexes.clear();
     // a failed worker init is logged by the worker client
     this.startWorkers().catch(() => {});
@@ -1209,6 +1225,7 @@ export class CruxService {
   }
 
   private release(index: CruxColumnIndex): void {
+    releaseHooks(index);
     const keys: string[][] = this.workers.map(() => []);
     for (const segment of index.released.splice(0)) {
       if (segment.built || segment.keyed)

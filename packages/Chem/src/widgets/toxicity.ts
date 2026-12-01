@@ -3,7 +3,6 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import * as OCL from 'openchemlib/full';
 import {oclMol} from '../utils/chem-common-ocl';
-import {getRdKitModule} from '../utils/chem-common-rdkit';
 import {_convertMolNotation} from '../utils/convert-notation-utils';
 import {OCLService, riskLevels, riskTypes} from '../open-chem/ocl-service';
 import {ChemicalEngine, engineInEffect, isCruxRequested, requestedEngine} from '../engine/chem-engine';
@@ -179,10 +178,9 @@ export async function getToxicityRisksColumns(col: DG.Column,
 }
 
 export function toxicityWidget(molSemValue: DG.SemanticValue): DG.Widget {
-  const rdKitModule = getRdKitModule();
   let molStr: string = molSemValue.value;
   try {
-    molStr = _convertMolNotation(molStr, DG.chem.Notation.Unknown, DG.chem.Notation.Smiles, rdKitModule);
+    molStr = _convertMolNotation(molStr, DG.chem.Notation.Unknown, DG.chem.Notation.Smiles);
   } catch (e) {
     return new DG.Widget(ui.divText('Molecule is possibly malformed'));
   }

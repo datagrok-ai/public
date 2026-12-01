@@ -5,26 +5,27 @@
  * 2. Call dataFrame.rows.requestFilter when filtering criteria changes.
  * It searches by the "Chemical engine" (`chemSubstructureSearchLibrary`: Crux's workers in Crux mode, the RDKit pool in
  * RDKit mode) and names its query by the same engine's module ({@link SubstructureFilter.moleculeToSmarts}); the RDKit-only
- * parts are the RDKit pool's start in the constructor and `_convertMolNotationByRdKit`, the query name's last resort.
+ * parts are the RDKit pool's start in the constructor and `convertMolNotationByRdKit`, the query name's last resort
+ * (both in engine/rdkit-side.ts).
  * */
 
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import {FILTER_TYPES, chemSubstructureSearchLibrary} from '../chem-searches';
-import {initRdKitService} from '../utils/chem-common-rdkit';
 import {SubstructureSearchEngine, getSubstructureSearchEngine} from '../crux/crux-searches';
-import {ChemicalEngine, byEngineModule, renderingModule} from '../engine/chem-engine';
+import {ChemicalEngine, byEngineModule, rdkitModule, renderingModule} from '../engine/chem-engine';
+import {convertMolNotationByRdKit, startRdKitPool} from '../engine/rdkit-side';
 import {cruxOrRdKit} from '../engine/fallback';
 import {Subject, Subscription, timer} from 'rxjs';
 import {filter} from 'rxjs/operators';
 import wu from 'wu';
 import {TaskBarProgressIndicator, chem} from 'datagrok-api/dg';
-import {_convertMolNotation, _convertMolNotationByRdKit} from '../utils/convert-notation-utils';
+import {_convertMolNotation} from '../utils/convert-notation-utils';
 import {getMolSafe, querySmarts} from '../utils/mol-creation_rdkit';
 import type {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {translateQueryAliasesV2000} from '../utils/query-alias-translator';
-import {_package, PackageFunctions} from '../package';
+import {_package} from '../package';
 import {AVAILABLE_FPS, CHEM_APPLY_FILTER_SYNC, FILTER_SCAFFOLD_TAG, MAX_SUBSTRUCTURE_SEARCH_ROW_COUNT,
   SubstructureSearchType, getSearchProgressEventName, getSearchQueryAndType, getTerminateEventName,
   getValuesChangedEventName} from '../constants';
@@ -198,9 +199,8 @@ export class SubstructureFilter extends DG.Filter {
   moleculeToSmarts(molecule: string): string {
     if (!DG.chem.isMolBlock(molecule))
       return molecule;
-    const rdkit = PackageFunctions.getRdKitModule();
-    return byEngineModule('querySmarts', rdkit, (module) => querySmarts(molecule, module)) ??
-      _convertMolNotationByRdKit(molecule, DG.chem.Notation.MolBlock, DG.chem.Notation.Smarts, rdkit);
+    return byEngineModule('querySmarts', (module) => querySmarts(molecule, module)) ??
+      convertMolNotationByRdKit(molecule, DG.chem.Notation.MolBlock, DG.chem.Notation.Smarts);
   }
 
   get isFiltering(): boolean {
@@ -221,7 +221,7 @@ export class SubstructureFilter extends DG.Filter {
     super();
     // crux runs Contains / Not contains without the RDKit workers; they start with the first search that needs them
     if (getSubstructureSearchEngine() !== SubstructureSearchEngine.Crux)
-      initRdKitService(); // No await
+      startRdKitPool(); // No await
     this.filterId = chemFilterid++;
     this.root = ui.divV([]);
     this.calculating = false;
@@ -493,7 +493,7 @@ export class SubstructureFilter extends DG.Filter {
     panel.addStatusProvider(`chem-filter-${this.filterId}`, () => {
       const mol = this.currentMolecule;
       const structure = this.isEmptyMolecule(mol) ? '' : !DG.chem.isMolBlock(mol) ? mol :
-        _convertMolNotation(mol, DG.chem.Notation.MolBlock, DG.chem.Notation.Smiles, PackageFunctions.getRdKitModule());
+        _convertMolNotation(mol, DG.chem.Notation.MolBlock, DG.chem.Notation.Smiles);
       const col = this.columnName;
       return {values: {
         [`structure of ${col}`]: structure,
@@ -820,12 +820,11 @@ export class SubstructureFilter extends DG.Filter {
    * ring bond count leaves the SMILES as it was. Both read by the engine's module (Crux's in Crux mode, RDKit's where
    * it throws). */
   isUnchanged(molblock: string, molecule: string): boolean {
-    const rdkit = PackageFunctions.getRdKitModule();
-    const {module, engine} = renderingModule(rdkit);
+    const {module, engine} = renderingModule();
     if (engine !== ChemicalEngine.Crux)
-      return this.isUnchangedBy(rdkit, false, molblock, molecule);
+      return this.isUnchangedBy(module, false, molblock, molecule);
     return cruxOrRdKit('isUnchanged', () => this.isUnchangedBy(module, true, molblock, molecule),
-      () => this.isUnchangedBy(rdkit, false, molblock, molecule));
+      () => this.isUnchangedBy(rdkitModule(), false, molblock, molecule));
   }
 
   private isUnchangedBy(module: RDModule, crux: boolean, molblock: string, molecule: string): boolean {
