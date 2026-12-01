@@ -55,6 +55,7 @@ export class DomainTable extends Entity {
   /** Whether writes leave an in-transaction audit trail. */
   get audit(): boolean { return api.grok_DomainTable_Get_Audit(this.dart); }
 
+  /** Who declared the table; undefined from a server that does not say. */
   get origin(): DomainOrigin | undefined { return api.grok_DomainTable_Get_Origin(this.dart) ?? undefined; }
 
   /** Needs `.include('tables.columns.property')`. */

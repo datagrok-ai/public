@@ -916,10 +916,13 @@ export interface DomainAccess {
   support: DomainSupport;
 }
 
+/** What deleting a parent row does to its children. */
 export type DomainOnDelete = 'cascade' | 'setnull' | 'restrict';
 
+/** Who declared a table or column: a package manifest, or a user through Edit properties. */
 export type DomainOrigin = 'package' | 'user';
 
+/** The op a conflict dialog asks about when it is not an edit. */
 export type DomainConflictOp = 'delete' | 'restore';
 
 /** FK-inverted reference to a child (detail) table — drives detail-table links
@@ -934,6 +937,7 @@ export interface DomainChildTableRef {
   /** Friendly label of the FK column ('issue_id' → 'Issue') — disambiguates
    * children referencing the same parent through several columns. */
   label: string;
+  /** What deleting a row of this table does to the child rows. */
   onDelete: DomainOnDelete;
 }
 
@@ -998,6 +1002,7 @@ export interface DomainBatchRowResult {
 
 /** Base of all structured /domains failures; [body] is the server's error envelope. */
 export class DomainError extends Error {
+  /** Stays readable in minified bundles, where the class name does not. */
   name = 'DomainError';
   constructor(message: string, public readonly status: number,
               public readonly body: {[key: string]: any}) {
@@ -1014,6 +1019,7 @@ export class DomainError extends Error {
 }
 
 export class DomainValidationError extends DomainError {          // code 'validation'
+  /** Stays readable in minified bundles, where the class name does not. */
   name = 'DomainValidationError';
   get rows(): DomainRowErrors[] { return this.body['rows'] ?? []; }
   /** True when the failure is a business-key/idempotency uniqueness conflict
@@ -1023,6 +1029,7 @@ export class DomainValidationError extends DomainError {          // code 'valid
   }
 }
 export class DomainVersionConflictError extends DomainError {     // code 'version-conflict'
+  /** Stays readable in minified bundles, where the class name does not. */
   name = 'DomainVersionConflictError';
   get id(): string { return this.body['id']; }
   /** The row's version as the server holds it; a schema apply's conflict carries the schema's
@@ -1043,11 +1050,24 @@ export class DomainVersionConflictError extends DomainError {     // code 'versi
    * they may have moved again. */
   get current(): {[column: string]: unknown} | undefined { return this.body['current']; }
 }
-export class DomainRestrictError extends DomainError { name = 'DomainRestrictError'; }  // code 'restrict'
-export class DomainFilterError extends DomainError { name = 'DomainFilterError'; }  // code 'filter'
-export class DomainForbiddenError extends DomainError { name = 'DomainForbiddenError'; }  // code 'forbidden'
-export class DomainNotFoundError extends DomainError { name = 'DomainNotFoundError'; }  // code 'not-found'
+export class DomainRestrictError extends DomainError {  // code 'restrict'
+  /** Stays readable in minified bundles, where the class name does not. */
+  name = 'DomainRestrictError';
+}
+export class DomainFilterError extends DomainError {  // code 'filter'
+  /** Stays readable in minified bundles, where the class name does not. */
+  name = 'DomainFilterError';
+}
+export class DomainForbiddenError extends DomainError {  // code 'forbidden'
+  /** Stays readable in minified bundles, where the class name does not. */
+  name = 'DomainForbiddenError';
+}
+export class DomainNotFoundError extends DomainError {  // code 'not-found'
+  /** Stays readable in minified bundles, where the class name does not. */
+  name = 'DomainNotFoundError';
+}
 export class DomainManifestValidationError extends DomainError {  // code 'manifest-validation'
+  /** Stays readable in minified bundles, where the class name does not. */
   name = 'DomainManifestValidationError';
   /** The issues by manifest path ({@link DomainManifestIssue}). */
   get errors(): DomainManifestIssue[] { return this.body['errors'] ?? []; }
@@ -1057,6 +1077,7 @@ export class DomainManifestValidationError extends DomainError {  // code 'manif
  * ({@link DomainForbiddenError}): no grant makes it succeed. {@link DomainAccess.support}
  * says the same thing BEFORE the call, so a client should never see this one. */
 export class DomainUnsupportedError extends DomainError {         // code 'unsupported'
+  /** Stays readable in minified bundles, where the class name does not. */
   name = 'DomainUnsupportedError';
   /** The operation the table cannot do ('ancestors', 'batch', …). */
   get op(): string { return `${this.body['op'] ?? ''}`; }

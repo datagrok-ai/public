@@ -61,6 +61,7 @@ export interface DomainSessionRefusal {
   editor: DomainFrameEditor | null;
   /** The transaction-wide index of the failing op, where the server named one. */
   opIndex?: number;
+  /** The server's refusal code ({@link DomainError.code}), where the refusal came from the server. */
   code?: string;
 }
 

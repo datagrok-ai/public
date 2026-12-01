@@ -987,6 +987,7 @@ export class DomainFrameEditor implements IFrameEditor {
     return guard;
   }
 
+  /** Ids of the rows added and not yet saved, deleted ones excluded. */
   draftIds(): Set<string> {
     const ids = new Set<string>();
     for (let row = 0; row < this._df.rowCount; row++) {
