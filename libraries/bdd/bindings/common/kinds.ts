@@ -366,12 +366,12 @@ kind('project table', {
   match: ['dart'],
   dartNames: ['project-table-{q}'],
 });
-// a row of Browse > Platform > Access requests (access_requests_view.dart): who asks, and for what
+// a card of Browse > Platform > Access requests or My stuff > My requests (permission_request_meta.dart): who asks, and for what
 kind('access request', {
-  selector: '.grok-requests .grok-obs-row',
+  selector: '.grok-requests .grok-request-card',
   match: ['label'],
-  labelSelector: '.grok-obs-row-title .d4-link-label label',
-  description: 'a pending request of the Access requests view, by the entity it asks for or by who asks; its Approve, Deny and "Approve with changes..." are buttons in it',
+  labelSelector: '.grok-request-title .d4-link-label label',
+  description: 'a request card of the Access requests view (or of My requests), by the entity it asks for or by who asks; its Approve, Deny, "Approve with changes..." (or Withdraw) are buttons in it',
 });
 kind('view', {
   selector: '.d4-view-handle, [name^="view-handle: "]',

@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Permissions: Added `Dapi: permissions` 'an access request: its author lists it with its status and can withdraw it while it is pending'
 * Permissions: Added `Dapi: permissions` 'an access request: the grantee asks, the owner approves, and the grantee gets the permission' and 'an access request: approved with options, the grant is the wider one; a denied one grants nothing'
 
 ## 1.11.0 (2026-11-27)

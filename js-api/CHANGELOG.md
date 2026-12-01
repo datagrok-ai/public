@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Permissions: Added `grok.dapi.permissions.myRequests()`: every permission and group membership request the current user made, each with its `kind` and `status` (pending, approved, denied, withdrawn), and `cancelRequest(id)`, which withdraws a pending one
 * Permissions: Added `grok.dapi.permissions.requestAccess(entity, permission, message)`, `listRequests()`, `approveRequest(id, options)` and `denyRequest(id)`: asking for a permission on an entity or a global one, and resolving the requests the current user can grant, optionally on a containing space, with more permissions, to a group, or by adding the requester to a group
 * Spaces: `ui.spaceSaveRow()` takes `{placeholder, tooltip}` as its fourth argument, the empty space box's text and its tooltip, for a dialog that saves something other than a project
 * Models: Added `grok.dapi.models.getBlob(modelId)`: the file of a model the caller may view, as bytes

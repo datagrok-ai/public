@@ -1190,10 +1190,18 @@ export class ViewsDataSource extends HttpDataSource<ViewInfo> {
  * with a denial that came with a message only. */
 export interface AccessRequest {
   id: string;
+  /** `membership` for a request to join the group `groupId`; such a row comes from {@link PermissionsDataSource.myRequests} only. */
+  kind?: 'permission' | 'membership';
+  /** Set on the rows of {@link PermissionsDataSource.myRequests}; `withdrawn` is a request its author cancelled. */
+  status?: 'pending' | 'approved' | 'denied' | 'withdrawn';
   /** The requester. */
   author?: {id: string};
   /** The requester's personal group. */
   from?: {id: string};
+  /** The group or role a membership request asks to join. */
+  groupId?: string;
+  groupName?: string;
+  groupIsRole?: boolean;
   entityId?: string;
   /** Name and type of the entity, when the current user can view it. */
   entityName?: string;
@@ -1203,6 +1211,8 @@ export interface AccessRequest {
   createdOn?: string;
   /** Absent while the request is pending. */
   approved?: boolean;
+  resolvedBy?: {id: string, friendlyName?: string};
+  resolutionDate?: string;
   /** What the approver granted. */
   granted?: AccessRequestApproval;
 }
@@ -1306,6 +1316,18 @@ export class PermissionsDataSource {
    * @returns the resolved request, or null when it does not exist or is not the user's to resolve */
   denyRequest(id: string): Promise<AccessRequest | null> {
     return api.grok_Dapi_Permissions_DenyRequest(id);
+  }
+
+  /** Every request the current user made, newest first: for permissions and for group memberships (`kind`),
+   * pending or resolved (`status`). */
+  myRequests(): Promise<AccessRequest[]> {
+    return api.grok_Dapi_Permissions_MyRequests();
+  }
+
+  /** Withdraws a pending request the current user made, of either kind; fails when it is already resolved.
+   * @returns the request, or null when it does not exist or is not the user's */
+  cancelRequest(id: string): Promise<AccessRequest | null> {
+    return api.grok_Dapi_Permissions_CancelRequest(id);
   }
 }
 

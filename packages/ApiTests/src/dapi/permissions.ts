@@ -384,6 +384,29 @@ category('Dapi: permissions', () => {
     }
   });
 
+  test('an access request: its author lists it with its status and can withdraw it while it is pending', async () => {
+    const request = await asGrantee(() => grok.dapi.permissions.requestAccess(script, 'View'));
+    try {
+      const mine = () => asGrantee(() => grok.dapi.permissions.myRequests());
+      const listed = (await mine()).find((r) => r.id === request.id);
+      expect(listed?.status, 'pending');
+      expect(listed?.kind, 'permission');
+      expect((await grok.dapi.permissions.myRequests()).some((r) => r.id === request.id), false,
+        'the request is listed as the owner\'s own');
+      expect(await grok.dapi.permissions.cancelRequest(request.id) == null, true, 'the owner withdrew a request of the grantee');
+      expect((await asGrantee(() => grok.dapi.permissions.cancelRequest(request.id)))?.approved, false, 'the request is not withdrawn');
+      expect((await mine()).find((r) => r.id === request.id)?.status, 'withdrawn');
+      expect((await grok.dapi.permissions.listRequests()).permissionRequests.some((r) => r.id === request.id), false,
+        'a withdrawn request is still to resolve');
+      expect(await asGrantee(() => thrown(() => grok.dapi.permissions.cancelRequest(request.id))) != null, true,
+        'a resolved request was withdrawn again');
+      expect((await held(script)).join(), '', 'a withdrawn request granted the permission');
+    }
+    finally {
+      await grok.dapi.permissions.denyRequest(request.id).catch(() => {});
+    }
+  });
+
   test('a share with notifications reaches the grantee; without them it does not', async () => {
     const viewId = (await (await fetch(`${grok.dapi.root}/privileges/types/Project/permissions`)).json())
       .find((p: any) => p.name === 'View').id;

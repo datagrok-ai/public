@@ -1263,6 +1263,8 @@ export interface IDartApi {
   grok_Dapi_Permissions_ListRequests(): Promise<any>;
   grok_Dapi_Permissions_ApproveRequest(id: String, options: any): Promise<any>;
   grok_Dapi_Permissions_DenyRequest(id: String): Promise<any>;
+  grok_Dapi_Permissions_MyRequests(): Promise<any>;
+  grok_Dapi_Permissions_CancelRequest(id: String): Promise<any>;
   grok_LayoutsDataSource_Applicable(s: any, t: any): Promise<any>;
   grok_DataSource_By(s: any, i: Num): any;
   grok_DataSource_AllPackageVersions(s: any): any;
