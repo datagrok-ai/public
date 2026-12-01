@@ -1,3 +1,4 @@
+import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import {KetSerializer, MolSerializer, Struct} from 'ketcher-core';
 
@@ -320,17 +321,42 @@ export function withoutSmartsq(v3000: string): string | null {
 
 // ---------------------------------------------------------------- Ketcher's structures
 
-/** Chem's RDKit module, as `DG.chem.convert` reaches it: Chem's function, called synchronously. */
-let rdkit: any = null;
+/** The module of Chem's engine in effect as `Chem:getChemModule` gave it once it had waited for Crux (Crux mode), kept
+ * for {@link rdkitSmarts}; null until that wait has ended. */
+let awaitedModule: any = null;
+let awaiting: Promise<void> | null = null;
 
-/** RDKit's SMARTS of a query molblock, read as a substructure search reads one (`get_qmol`). */
+/** Waits, once per page, for the module of Chem's engine in effect (`Chem:getChemModule`: in Crux mode it waits for
+ * Crux to load; RDKit's in RDKit mode or when Crux fails to load) and keeps it: the sketcher's init awaits this, so the
+ * query SMARTS are Crux's from the first drawing, not RDKit's while Crux is still loading. Never rejects: on a failure
+ * the next init tries again, and {@link rdkitSmarts} meanwhile asks synchronously. Like Helm's module, it does not
+ * follow a switch of the engine setting later in the session (a reload does). */
+export function awaitChemModule(): Promise<void> {
+  return awaiting ??= (grok.functions.call('Chem:getChemModule') as Promise<any>).then((module) => {
+    awaitedModule = module;
+  }, (e) => {
+    console.error(e);
+    awaiting = null;
+  });
+}
+
+/** Chem's function that gives the module of its engine in effect now, called synchronously as `DG.chem.convert`
+ * reaches Chem (`Chem:getChemModuleSync`: Crux's, or RDKit's in RDKit mode or while Crux is still loading). */
+let syncModuleFunc: DG.Func | null = null;
+
+/** The module of Chem's engine in effect now (`Chem:getChemModuleSync`): the fallback of {@link rdkitSmarts} for a
+ * query written before {@link awaitChemModule} has ended, which is RDKit's while Crux is still loading. */
+export function syncChemModule(): any {
+  syncModuleFunc ??= DG.Func.find({package: 'Chem', name: 'getChemModuleSync'})[0];
+  const call = syncModuleFunc.prepare();
+  call.callSync();
+  return call.getOutputParamValue();
+}
+
+/** The SMARTS of a query molblock by Chem's engine in effect, read as a substructure search reads one (`get_qmol`):
+ * by the module {@link awaitChemModule} kept, else (a query written before it) by {@link syncChemModule}'s. */
 export function rdkitSmarts(molblock: string): string {
-  if (rdkit === null) {
-    const call = DG.Func.find({package: 'Chem', name: 'getRdKitModule'})[0].prepare();
-    call.callSync();
-    rdkit = call.getOutputParamValue();
-  }
-  const mol = rdkit.get_qmol(molblock);
+  const mol = (awaitedModule ?? syncChemModule()).get_qmol(molblock);
   try {
     return mol.get_smarts();
   } finally {
