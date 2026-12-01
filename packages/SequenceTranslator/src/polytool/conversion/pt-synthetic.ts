@@ -1,5 +1,5 @@
 /* eslint-disable max-len */
-import {getRdKitModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
+import {getChemModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
 import {Rules, RuleReaction, getMonomerPairs} from './pt-rules';
 import {InvalidReactionError, MonomerNotFoundError} from '../types';
 import {errInfo} from '@datagrok-libraries/bio/src/utils/err-info';
@@ -17,7 +17,7 @@ export async function getOverriddenLibrary(rules: Rules): Promise<IMonomerLibBas
   const monomerLibHelper = await getMonomerLibHelper();
   const systemMonomerLib = monomerLibHelper.getMonomerLib();
 
-  const rdkit = await getRdKitModule();
+  const rdkit = await getChemModule(); // Chem's engine in effect: Crux, or RDKit in RDKit mode
   const argLib: { [symbol: string]: Monomer } = {};
 
   let names: (string | null) [] = [];

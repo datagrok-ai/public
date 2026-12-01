@@ -67,11 +67,11 @@ async function readCardState(page: Page, molCol: string): Promise<CardState> {
   }, molCol);
 }
 
-// Re-derives the substructure predicate row by row with RDKit and reports it against the
+// Re-derives the substructure predicate row by row with Chem's engine in effect and reports it against the
 // filter's own partition, so a row count can be checked for being the RIGHT rows.
 async function substructurePartition(page: Page, molCol: string, query: string): Promise<Partition> {
   return page.evaluate(async ({col, q}) => {
-    const rdkit = await grok.functions.call('Chem:getRdKitModule');
+    const rdkit = await grok.functions.call('Chem:getChemModule'); // Chem's engine in effect
     const df = grok.shell.t;
     const molecules = df.col(col);
     const bitset = df.filter;
@@ -105,7 +105,7 @@ async function substructurePartition(page: Page, molCol: string, query: string):
 // into the sketcher be told apart from one appended to a field that was never cleared.
 async function cardQueryContains(page: Page, molBlock: string, smarts: string): Promise<boolean> {
   return page.evaluate(async ({mb, q}) => {
-    const rdkit = await grok.functions.call('Chem:getRdKitModule');
+    const rdkit = await grok.functions.call('Chem:getChemModule'); // Chem's engine in effect
     const mol = rdkit.get_mol(mb);
     const pattern = rdkit.get_qmol(q);
     try {

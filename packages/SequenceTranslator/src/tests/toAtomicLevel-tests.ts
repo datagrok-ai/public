@@ -12,12 +12,13 @@ import {UserLibSettings} from '@datagrok-libraries/bio/src/monomer-works/types';
 import {getUserLibSettings, setUserLibSettings} from '@datagrok-libraries/bio/src/monomer-works/lib-settings';
 import {getMonomerLibHelper, IMonomerLibHelper} from '@datagrok-libraries/bio/src/types/monomer-library';
 import {NOTATION} from '@datagrok-libraries/bio/src/utils/macromolecule';
-import {getRdKitModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
+import {getChemModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
 import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 
 import {_package} from '../package-test';
 import {getNewMonomers} from '../polytool/conversion/pt-synthetic';
 import {getRules, RuleReaction} from '../polytool/conversion/pt-rules';
+import {inchiKeyOf} from './utils';
 
 category('toAtomicLevel', () => {
   let userLibSettings: UserLibSettings;
@@ -27,7 +28,7 @@ category('toAtomicLevel', () => {
   before(async () => {
     monomerLibHelper = await getMonomerLibHelper();
     userLibSettings = await getUserLibSettings();
-    rdKitModule = await getRdKitModule();
+    rdKitModule = await getChemModule(); // Chem's engine in effect: Crux, or RDKit in RDKit mode
 
     await monomerLibHelper.loadMonomerLibForTests();
   });
@@ -59,11 +60,9 @@ category('toAtomicLevel', () => {
     const molfile = talRes.molCol!.get(0)!;
     expect(!!molfile, true, 'Molfile is empty');
 
+    const molInchiKey = await inchiKeyOf(molfile);
     const mol = rdKitModule.get_mol(molfile);
     try {
-      const molInchi = mol.get_inchi();
-      const molInchiKey = rdKitModule.get_inchikey_for_inchi(molInchi);
-
       expect(mol.get_num_bonds(), 103);
       expect(mol.get_num_atoms(), 98);
       expect(molInchiKey, 'XPQUTLNSNIMERR-WKBTUBAPSA-N');
@@ -73,7 +72,7 @@ category('toAtomicLevel', () => {
   });
 
   test('getNewMonomer', async () => {
-    const rdKitModule = await getRdKitModule();
+    const rdKitModule = await getChemModule();
     const systemMonomerLib = monomerLibHelper.getMonomerLib();
 
     const rules = await getRules(['rules_example.json']);
@@ -83,11 +82,9 @@ category('toAtomicLevel', () => {
     expect(newSymbols?.[0], 'azG_GGaz');
     const mol = rdKitModule.get_mol(newMonomers[0]!.molfile);
     try {
-      const molInchi = mol.get_inchi();
-      const molInchiKey = rdKitModule.get_inchikey_for_inchi(molInchi);
       expect(mol.get_num_bonds(), 7);
       expect(mol.get_num_atoms(), 8);
-      // TODO: Check inchi key for the new monomer molfile
+      // TODO: Check inchi key for the new monomer molfile (`inchiKeyOf(newMonomers[0]!.molfile)`)
       // expect(molInchiKey, 'V2H10N2O3S-UHFFFAOYSA-N');
     } finally {
       mol.delete();

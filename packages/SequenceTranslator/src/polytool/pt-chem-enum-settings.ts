@@ -6,8 +6,8 @@ import * as DG from 'datagrok-api/dg';
 import {_package} from '../package';
 
 import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
-import {getRdKitModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
 
+import {enumeratorModule} from './pt-chem-enum-engine';
 import {
   applyHistoryEntry,
   buildChemEnumPanel,
@@ -69,9 +69,9 @@ export async function markushSettingsEditorWidget(propList: DG.Property[]): Prom
     const editButton = ui.button('Edit defaults', async () => {
       let rdkit: RDModule;
       try {
-        rdkit = await getRdKitModule();
+        rdkit = await enumeratorModule(); // pt-chem-enum-engine.ts
       } catch (e) {
-        grok.shell.error('Cannot open the editor — RDKit is unavailable. Check console for more details');
+        grok.shell.error('Cannot open the editor — the chemical engine is unavailable. Check console for more details');
         console.error(e);
         return;
       }

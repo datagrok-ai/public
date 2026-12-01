@@ -6,8 +6,8 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
 import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
-import {getRdKitModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
 
+import {canonicalSmiles, cellSmiles, enumeratorModule, molblockSmiles} from './pt-chem-enum-engine';
 import {
   addRGroupsFromSmiles,
   buildExportColumns,
@@ -190,16 +190,7 @@ async function smilesFromSketcher(sk: DG.chem.Sketcher, rdkit: RDModule): Promis
   const mol = sk.getMolFile();
   if (!mol || mol.trim() === '') return null;
   if (!DG.chem.isMolBlock(mol)) return mol.trim();
-  try {
-    const smi = await grok.functions.call('Chem:convertMolNotation', {
-      molecule: mol,
-      sourceNotation: DG.chem.Notation.MolBlock,
-      targetNotation: DG.chem.Notation.Smiles,
-    });
-    return (smi ?? '').toString().trim() || null;
-  } catch {
-    return null;
-  }
+  return molblockSmiles(mol, rdkit);
 }
 
 /**
@@ -898,44 +889,20 @@ async function preloadFromFiles(state: ChemEnumDialogState, rdkit: RDModule): Pr
   }
 }
 
-/** Extracts a molfile string from a cell whose column is of MOLECULE semtype. */
-async function cellToMolfile(cell: DG.Cell): Promise<string | null> {
-  try {
-    if (!cell || cell.rowIndex < 0 || cell.column?.semType !== DG.SEMTYPE.MOLECULE) return null;
-    const raw = cell.value;
-    if (!raw) return null;
-    if (DG.chem.isMolBlock(raw)) return raw;
-    return (await grok.functions.call('Chem:convertMolNotation', {
-      molecule: raw,
-      sourceNotation: cell.column.getTag(DG.TAGS.UNITS) ?? DG.chem.Notation.Unknown,
-      targetNotation: DG.chem.Notation.MolBlock,
-    })) ?? null;
-  } catch {
-    return null;
-  }
-}
-
 export async function polyToolEnumerateChemUI(cell?: DG.Cell): Promise<void> {
   await _package.initPromise;
 
   try {
-    const rdkit = await getRdKitModule();
+    const rdkit = await enumeratorModule(); // pt-chem-enum-engine.ts
 
     // If launched from a molecule cell context menu, preload that molecule as the first core.
     let preloadCore: ChemEnumCore | null = null;
     if (cell) {
-      const mol = await cellToMolfile(cell);
-      if (mol) {
-        const smi = (await grok.functions.call('Chem:convertMolNotation', {
-          molecule: mol,
-          sourceNotation: DG.chem.Notation.MolBlock,
-          targetNotation: DG.chem.Notation.Smiles,
-        })) as string;
-        if (smi) {
-          const c = makeCore(smi, '', rdkit);
-          if (!c.error) preloadCore = c;
-          else grok.shell.info('Selected molecule has no R-group — add at least one R-label to use it as a core.');
-        }
+      const smi = await cellSmiles(cell, rdkit);
+      if (smi) {
+        const c = makeCore(smi, '', rdkit);
+        if (!c.error) preloadCore = c;
+        else grok.shell.info('Selected molecule has no R-group — add at least one R-label to use it as a core.');
       }
     }
 
@@ -969,7 +936,7 @@ export async function polyToolEnumerateChemUI(cell?: DG.Cell): Promise<void> {
 export async function polyToolEnumerateChemApp(): Promise<DG.View | null> {
   await _package.initPromise;
   try {
-    const rdkit = await getRdKitModule();
+    const rdkit = await enumeratorModule(); // pt-chem-enum-engine.ts
     const panel = buildChemEnumPanel(rdkit, null, 'app');
 
     // Seed the panel so it never opens to an empty screen, in precedence order — the user's
@@ -1683,16 +1650,8 @@ async function executeEnumeration(state: ChemEnumDialogState, _rdkit: RDModule):
     pi.update(40, `Canonicalizing ${results.length.toLocaleString()} molecule(s)...`);
     let canonical: string[] | null = null;
     try {
-      const res: DG.Column = await grok.functions.call('Chem:convertNotation', {
-        data: df,
-        molecules: smilesCol,
-        targetNotation: DG.chem.Notation.Smiles,
-        overwrite: false,
-        join: false,
-        kekulize: false,
-      });
-      // in older version of the chem, overwrite is super slow, it has been updated but we can do it like this here
-      const resArr = res.toList();
+      // pt-chem-enum-engine.ts; in older version of the chem, overwrite is super slow, so the column is set here
+      const resArr = await canonicalSmiles(df, smilesCol);
       smilesCol.init((i) => resArr[i]);
       smilesCol.meta.units = DG.chem.Notation.Smiles;
       canonical = resArr;
