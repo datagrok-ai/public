@@ -1990,6 +1990,25 @@ export const openScriptLink = When('user opens the link of the script {string}',
   }, null, {timeout: pollMs(30000), polling: 100});
 }, {tier: 'api', description: 'follows the script\'s link (/e/<id>) inside the running app, as a link someone sent does (grok.shell.route) — whoever is signed in, with or without access to it; done when the link is answered, by another view or by a balloon'});
 
+/* The owner's side of a request while the page is the requester's: the No access view turns into the object when
+   the approval reaches it, and only an approval from outside the page shows that. */
+export const ownerApprovesScriptRequest = When('the running account approves the access request for the script {string} through the API', async (page: Page, script: string) => {
+  const id = placedScripts.get(page)?.get(script);
+  const own = ownSessions.get(page);
+  if (!id)
+    throw new Error(`the script "${script}" was not placed by this feature: "the script "${script}" is in the space …" comes first`);
+  if (!own)
+    throw new Error('the feature has not signed in as another account: the running account approves in the Access requests view');
+  const api = await serverRequests(page, own.token);
+  let request = '';
+  await expect.poll(async () => {
+    const pending = await api.get<{permissionRequests?: {id: string; entityId?: string}[]}>('/privileges/requests');
+    request = (pending.permissionRequests ?? []).find((r) => r.entityId === id)?.id ?? '';
+    return request !== '';
+  }, {message: `a pending access request for the script "${script}" among those the running account can resolve`, timeout: pollMs(15000)}).toBe(true);
+  await api.post(`/privileges/requests/${request}/approve`, {});
+}, {tier: 'api', description: 'the request another account filed for a script this feature placed, approved as asked with the session of the account the feature started with, while the other account stays signed in on the page'});
+
 export const scriptInSpace = Given('the script {string} is in the space {string}', async (page: Page, script: string, space: string) => {
   const spaceId = madeSpaces.get(page)?.get(space);
   if (!spaceId)
