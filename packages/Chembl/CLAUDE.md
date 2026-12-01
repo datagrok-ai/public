@@ -28,7 +28,7 @@ The package version tracks the ChEMBL release it ships: the container's base ima
   function, the `chemblIdToSmilesTs` converter (regexp `(CHEMBL[0-9]+)` → `Molecule`), and the
   `Database Queries` demo. Also exports two free functions used by the widgets:
   `chemblSubstructureSearch` and `chemblSimilaritySearch`, both of which round-trip through
-  `Chem:getRdKitModule` to canonicalise input before calling the cartridge queries
+  `Chem:convertMolNotation` (Chem's engine in effect) to canonicalise input before calling the cartridge queries
   `patternSubstructureSearch` / `patternSimilaritySearch`.
 - **`src/handlers.ts`** — `registerChemblIdHandler()` boots a `DBExplorer` from `explorerConfig` and
   attaches a custom renderer that draws SMILES cells as molecules. Called once from `init`.
@@ -103,7 +103,7 @@ A few SQL conventions worth knowing:
   prefix), and a default value for every `--input`. Match the connection convention above.
 - Multi-statement SQL (e.g. `SET LOCAL`, `set_config`) must use `--meta.batchMode: true` and a
   `--batch` line between statements; otherwise the provider rejects it.
-- Substructure / similarity TS code must canonicalise the input via `Chem:getRdKitModule` before
+- Substructure / similarity TS code must canonicalise the input via `Chem:convertMolNotation` before
   hitting the cartridge — see `chemblSubstructureSearch` / `chemblSimilaritySearch` in `package.ts`.
   Mirror that pattern instead of passing user input straight to the SQL.
 - The `Chem` package is a **devDependency only** — it's available at runtime on every server that

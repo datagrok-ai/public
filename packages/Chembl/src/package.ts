@@ -130,6 +130,8 @@ export class PackageFunctions {
     @grok.decorators.param({options: {caption: 'Molecules', semType: 'Molecule'}}) molecules: DG.Column): Promise<DG.DataFrame> {
     const name = table.columns.getUnusedName('CHEMBL molregno');
     table.columns.addNewInt(name);
+    // grok.chem.convert below is synchronous: in Crux mode it is RDKit's until Crux has loaded, so wait for it here
+    await grok.functions.call('Chem:getChemModule');
     for (let i = 0; i < molecules.length; i++) {
       const smile = molecules.get(i);
       if (!smile) {
@@ -178,13 +180,13 @@ async function chemblPatternSearch(molecule: string, mode: 'substructure' | 'sim
   try {
     if (!grok.chem.isMolBlock(molecule) && molecule?.length > 5000)
       throw new Error('SMILES string longer than 5000 characters not supported');
-    const mol = (await grok.functions.call('Chem:getRdKitModule')).get_mol(molecule);
-    let pattern: string;
-    try {
-      pattern = mode === 'substructure' ? mol.get_smarts() : mol.get_smiles();
-    } finally {
-      mol?.delete();
-    }
+    // Chem converts with the engine in effect (Crux, or RDKit in RDKit mode), once Crux has loaded (Crux mode)
+    await grok.functions.call('Chem:getChemModule');
+    const pattern: string = await grok.functions.call('Chem:convertMolNotation', {molecule,
+      sourceNotation: DG.chem.Notation.Unknown,
+      targetNotation: mode === 'substructure' ? DG.chem.Notation.Smarts : DG.chem.Notation.Smiles});
+    if (!pattern || pattern === 'MALFORMED_INPUT_VALUE')
+      throw new Error(`Cannot read the molecule: ${molecule}`);
     const query = mode === 'substructure' ? 'patternSubstructureSearch' : 'patternSimilaritySearch';
     return await grok.data.query(`${_package.name}:${query}`, {'pattern': pattern, 'maxRows': 100});
   } catch (e: any) {

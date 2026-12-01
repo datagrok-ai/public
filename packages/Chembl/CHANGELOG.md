@@ -1,5 +1,10 @@
 # ChEMBL changelog
 
+## 37.1.1 (2026-12-01)
+
+* Substructure Search (Internal) and Similarity Search (Internal) panels: The query's SMARTS or SMILES is written by Chem's engine in effect (`Chem:convertMolNotation`: Crux, or RDKit in RDKit mode) instead of RDKit.js through Chem's RDKit module, in both modes, after waiting for the engine to load (`Chem:getChemModule`); a molecule that cannot be read raises an error naming it
+* Chembl molregno: Waits for Chem's engine (`Chem:getChemModule`) before converting the molecules to canonical SMILES: the conversion is synchronous, and gave RDKit's SMILES while Crux was still loading
+
 ## 37.1.0 (2026-11-30)
 
 * Tests: The tests of the ChEMBL database are skipped, with the reason, when the connection points at the container and the server reports Grok Spawner switched off or unreachable, instead of each query hanging until its test times out
