@@ -84,6 +84,13 @@ export interface GuideStep {
   dialog?: {inputs: number};
   /** Where a note goes when the feature pins it (`the video says "…" at the top`); else the renderer places it. */
   noteAt?: 'top' | 'bottom';
+  /** Who is acting in the step (`persona`): the video keeps the name in a badge, the frame in the name's colour,
+   * until another one takes over. */
+  persona?: string;
+  /** The act the step belongs to (`persona`): the video opens it with a card. */
+  act?: string;
+  /** The account signed in when the step ended, as the platform shows it: an act's card names it. */
+  account?: string;
 }
 
 export interface GuideManifest {
@@ -117,6 +124,10 @@ interface Recording {
   /** The open step is a line of text for the video (`say`), pinned to the top or the bottom when the feature says. */
   note?: string;
   noteAt?: 'top' | 'bottom';
+  /** Who the video shows as acting from now on (`persona`), until another name or the scenario's end, and the act
+   * that name opened. */
+  persona?: string;
+  act?: string;
   /** A note was the last step shown since the last action: a hover's tooltip is no part of what follows it. */
   afterNote?: boolean;
   /** The step aimed at a hit area (`locatedArea`): finer than the viewer a later read of it locates. */
@@ -756,6 +767,30 @@ export function say(page: Page, text: string, at?: 'top' | 'bottom'): void {
   }
 }
 
+/** From the open step on the video names who is acting — a scenario played by several accounts ("User 1 · requester")
+ * — in a badge and in the colour of the whole frame, until another name takes over; an empty name takes both away.
+ * With `act` the video opens what follows with a card ("User 1 asks for access"). The step itself is no part of
+ * the video. */
+export function persona(page: Page, name: string, act?: string): void {
+  const r = recordings.get(page);
+  if (r?.open) {
+    r.persona = name.trim() || undefined;
+    r.act = r.persona ? act?.trim() || undefined : undefined;
+    r.silent = true;
+  }
+}
+
+/** The video starts with the step after the open one: whatever the scenario did before it (the Background's
+ * fixtures, a page arranged for the first gesture) is set-up no viewer watches. */
+export function startHere(page: Page): void {
+  const r = recordings.get(page);
+  if (r?.open) {
+    for (const step of r.manifest.steps)
+      step.kind = 'setup';
+    r.silent = true;
+  }
+}
+
 function sameFile(dir: string, a: string, b: string): boolean {
   try {
     return readFileSync(join(dir, a)).equals(readFileSync(join(dir, b)));
@@ -840,6 +875,8 @@ export async function end(page: Page | undefined): Promise<void> {
   const after = await shot(page, r.dir, `${stem}-after.png`);
   const view = await page.evaluate(() => (window as any).grok?.shell?.v?.name as string | undefined).catch(() => undefined);
   const inputs = await newDialogInputs(page);
+  const account = r.persona === undefined ? undefined :
+    await page.evaluate(() => (window as any).grok?.shell?.user?.friendlyName as string | undefined).catch(() => undefined);
   let target = r.target ?? undefined;
   if (!target && r.located)
     target = await r.located.first().boundingBox({timeout: 200}).catch(() => null) ?? undefined;
@@ -868,7 +905,8 @@ export async function end(page: Page | undefined): Promise<void> {
     before: open.before, after, target, legs: r.legs, keys: r.keys, typed: r.typed,
     ...(r.pressed.length > 0 ? {pressed: r.pressed} : {}), ms: Date.now() - open.started,
     ...(view ? {view} : {}), ...(inputs !== undefined ? {dialog: {inputs}} : {}),
-    ...(r.noteAt ? {noteAt: r.noteAt} : {})});
+    ...(r.noteAt ? {noteAt: r.noteAt} : {}), ...(r.persona ? {persona: r.persona} : {}),
+    ...(r.persona && r.act ? {act: r.act} : {}), ...(account ? {account} : {})});
   writeFileSync(join(r.dir, 'steps.json'), JSON.stringify(r.manifest, null, 2));
 }
 

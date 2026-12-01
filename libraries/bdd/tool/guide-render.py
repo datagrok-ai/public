@@ -64,6 +64,10 @@ BEAT_S = 0.15   # how long a picture taken in the middle of a step (typing, a wh
 DEMO_W, DEMO_H = 1920, 1080   # a demo clip, whatever window it was filmed in
 DEMO_KICKER = (110, 180, 235)
 NOTE_BOX = (16, 20, 28)
+# who is acting (a step's `persona`): the colour of the first name, the second, and so on — of its badge, of the
+# border round the frame, of the strip's tint and of the card that opens its act
+PERSONAS = [(242, 140, 40), (58, 134, 232), (46, 160, 67), (187, 107, 217)]
+ACT_S = 2.0   # how long the card that opens an act is held
 
 
 def find_ffmpeg(explicit):
@@ -250,6 +254,15 @@ class Renderer:
                 kind = s['keyword']
             s['type'] = kind
         self.steps = [s for s in self.manifest['steps'] if self.shown(s)]
+        # the names acting in the scenario, in the order they come up: each keeps its colour
+        self.personas = {}
+        for s in self.steps:
+            if s.get('persona'):
+                self.personas.setdefault(s['persona'], PERSONAS[len(self.personas) % len(PERSONAS)])
+        self.persona = None
+        self.badges = {}
+        # the steps and the frames each name had, its cards included: printed with the video's length
+        self.acted = {}
         first_name = self.steps[0]['before'] if self.steps else self.manifest['steps'][0]['before']
         # a demo is drawn at the video's size: each picture is shrunk once, as it is read, and every point
         # and box with it
@@ -415,12 +428,76 @@ class Renderer:
                                               width=max(3, round(3 * self.s)))
         return out.convert('RGB')
 
+    def persona_badge(self, name, font):
+        """Who is acting, as a pill: a dot in the name's colour and the name. It stays up from step to step, so a
+        scenario two accounts play reads as two people."""
+        if name not in self.badges:
+            probe = ImageDraw.Draw(Image.new('RGBA', (1, 1)))
+            h = round(font.size * 2.1) & ~1
+            dot = font.size * 0.42
+            w = round(h * 0.55 + dot * 2 + font.size * 0.5 + probe.textlength(name, font=font) + h * 0.5)
+            badge = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+            d = ImageDraw.Draw(badge)
+            d.rounded_rectangle((0, 0, w - 1, h - 1), radius=h // 2, fill=(44, 50, 62, 240), outline=self.personas[name] + (255,),
+                                width=max(2, round(font.size / 9)))
+            cx = h * 0.55
+            d.ellipse((cx - dot, h / 2 - dot, cx + dot, h / 2 + dot), fill=self.personas[name] + (255,))
+            d.text((cx + dot + font.size * 0.5, h / 2), name, font=font, fill=(255, 255, 255, 255), anchor='lm')
+            self.badges[name] = badge
+        return self.badges[name]
+
+    def strip_colour(self, name):
+        """The caption strip's colour: the bar's own, tinted with the colour of who is acting."""
+        if not name:
+            return BAR
+        c = self.personas[name]
+        return tuple(round(BAR[i] * 0.62 + c[i] * 0.38) for i in range(3)) + (BAR[3],)
+
+    def bordered(self, canvas):
+        """A frame of the video in the colour of who is acting: a border round the whole of it, so no frame of an
+        act is mistaken for another's."""
+        if not self.persona:
+            return canvas
+        width = max(4, round(canvas.width / 230))
+        ImageDraw.Draw(canvas).rectangle((0, 0, canvas.width - 1, canvas.height - 1), outline=self.personas[self.persona], width=width)
+        return canvas
+
+    def act_frames(self, step):
+        """The card that opens an act: the act, who plays it and the account signed in, on the name's colour."""
+        colour = self.personas[step['persona']]
+        card = Image.new('RGB', self.video, tuple(round(c * 0.78 + 12) for c in colour))
+        d = ImageDraw.Draw(card)
+        w, h = self.video
+        edge = max(4, round(w / 230)) * 3
+        d.rectangle((edge, edge, w - edge - 1, h - edge - 1), outline=(255, 255, 255), width=max(2, edge // 6))
+        big, title = fit_text(d, step['act'], round(h / 11), round(h / 20), w * 0.8, 3, bold=True)
+        who = step['persona'] + (f" — signed in as {step['account']}" if step.get('account') else '')
+        small, sub = fit_text(d, who, round(h / 24), round(h / 36), w * 0.8, 2)
+        big_lead, small_lead, gap = big.size * 1.25, small.size * 1.3, big.size * 0.6
+        y = h * 0.48 - (len(title) * big_lead + gap + len(sub) * small_lead) / 2
+        for line in title:
+            d.text((w / 2, y + big_lead / 2), line, font=big, fill=(255, 255, 255), anchor='mm')
+            y += big_lead
+        y += gap
+        for line in sub:
+            d.text((w / 2, y + small_lead / 2), line, font=small, fill=(255, 255, 255), anchor='mm')
+            y += small_lead
+        for _ in range(int(ACT_S * self.fps)):
+            self.frame_no += 1
+            yield card
+
     def caption_layer(self, step, index, total):
         if self.bar_h == 0:
             return None
-        layer = Image.new('RGBA', (self.w, self.bar_h), BAR)
+        layer = Image.new('RGBA', (self.w, self.bar_h), self.strip_colour(step.get('persona')))
         d = ImageDraw.Draw(layer)
         pad = self.bar_h // 3
+        # the badge has the strip's right end, and the caption the rest: nothing of the page is covered
+        right = self.w
+        if step.get('persona'):
+            badge = self.persona_badge(step['persona'], self.font)
+            right = self.w - pad - badge.width
+            layer.alpha_composite(badge, (right, (self.bar_h - badge.height) // 2))
         counter = f'{index} / {total}'
         d.text((pad, self.bar_h / 2), counter, font=self.small, fill=(170, 178, 190, 255), anchor='lm')
         x = pad + d.textlength(counter, font=self.small) + pad
@@ -433,7 +510,7 @@ class Renderer:
         # the keys the page's keyboard pressed, else the ones the step pressed some other way (Escape on a dialog)
         labels = [key.replace('ControlOrMeta', 'Ctrl') for key in (step.get('keys') or step.get('pressed') or [])[:4]]
         keys_w = sum(d.textlength(label, font=self.small) + 22 for label in labels)
-        font, lines = self.fit_caption(d, text, self.w - x - pad - keys_w)
+        font, lines = self.fit_caption(d, text, right - x - pad - keys_w)
         gap = font.size * 0.62 if len(lines) > 1 else 0
         for i, line in enumerate(lines):
             y = self.bar_h / 2 + (2 * i - len(lines) + 1) * gap
@@ -507,17 +584,22 @@ class Renderer:
         if zoom > 1.001 and anchor:
             x0, y0, x1, y1 = self.zoom_box(zoom, anchor)
             frame = frame.crop((x0, y0, x1, y1)).resize((self.w, self.h), Image.BILINEAR)
+        # with no strip (a demo, a help GIF) the badge sits in the page's bottom right corner, over the status bar
+        if self.bar_h == 0 and self.persona:
+            badge = self.persona_badge(self.persona, load_font(max(16, self.h // 45)))
+            edge = badge.height // 2
+            frame.paste(badge, (self.w - badge.width - edge, self.h - badge.height - edge), badge)
         if self.demo:
             if frame.size == self.video:
-                return frame
+                return self.bordered(frame)
             canvas = Image.new('RGB', self.video, NOTE_BOX)
             canvas.paste(frame, self.pad)
-            return canvas
-        canvas = Image.new('RGB', (self.w, self.out_h), BAR[:3])
+            return self.bordered(canvas)
+        canvas = Image.new('RGB', (self.w, self.out_h), self.strip_colour(self.persona)[:3])
         canvas.paste(frame, (0, self.bar_h))
         if caption is not None:
             canvas.paste(caption, (0, 0), caption)
-        return canvas if canvas.size == self.video else canvas.resize(self.video, Image.LANCZOS)
+        return self.bordered(canvas if canvas.size == self.video else canvas.resize(self.video, Image.LANCZOS))
 
     def zoom_box(self, zoom, anchor):
         cw, ch = self.w / zoom, self.h / zoom
@@ -913,6 +995,7 @@ class Renderer:
     def step_frames(self, step, index, total):
         fps = self.fps
         after = self._image(step['after'])
+        self.persona = step.get('persona')
         caption = self.caption_layer(step, index, total)
         legs = step.get('legs', [])
         still_path = os.path.join(self.folder, f'step-{index:02d}.png')
@@ -1076,14 +1159,31 @@ class Renderer:
         else:
             yield from self.title_frames(first)
         total = len(self.steps)
+        act = None
         for i, step in enumerate(self.steps, 1):
+            started = self.frame_no
+            # another name, or the same one in another act: its card comes first
+            if step.get('act') and (step.get('persona'), step['act']) != act:
+                self.marks.append((self.frame_no, f"act: {step['act']}"))
+                yield from self.act_frames(step)
+            act = (step.get('persona'), step.get('act'))
             self.marks.append((self.frame_no, f"{i}. {step['caption']}"))
             yield from self.step_frames(step, i, total)
+            if step.get('persona'):
+                had = self.acted.setdefault(step['persona'], [0, 0])
+                had[0] += 1
+                had[1] += self.frame_no - started
         self.marks.append((self.frame_no, 'end'))
         last = self.steps[-1]
         # a note still being read keeps the last picture up until it is
         rest = (self.note['total'] - self.note['shown']) / self.fps if self.note else 0
-        yield from self.hold_frames(max(end_hold, rest), self._image(last.get('settled') or last['after']), self.cur)
+        # the strip is empty over the last page, but for who was acting
+        ended = None
+        if self.bar_h and last.get('persona'):
+            badge = self.persona_badge(last['persona'], self.font)
+            ended = Image.new('RGBA', (self.w, self.bar_h), self.strip_colour(last['persona']))
+            ended.alpha_composite(badge, (self.w - self.bar_h // 3 - badge.width, (self.bar_h - badge.height) // 2))
+        yield from self.hold_frames(max(end_hold, rest), self._image(last.get('settled') or last['after']), self.cur, caption=ended)
         # a demo ends in the dark its next clip starts from
         if self.demo:
             self.marks.append((self.frame_no, 'fade'))
@@ -1501,6 +1601,8 @@ def main(argv):
     astray = [p for p in report if p['inside'] is False]
     if not quiet:
         print(f'{count} frames, {count / fps:.1f} s: ' + ', '.join(outputs))
+        if renderer.acted:
+            print('acting: ' + '; '.join(f'{name}: {steps} steps, {frames / fps:.1f} s' for name, (steps, frames) in renderer.acted.items()))
         print(f"audit: {len(report)} presses, {len(off)} marked or pointed away from the press, "
               f"{len(astray)} off the element lit for them — audit.png")
     for p in off + astray:
