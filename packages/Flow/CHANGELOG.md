@@ -1,5 +1,9 @@
 # Flow changelog
 
+## 1.0.2 (WIP)
+
+* Tests: `Chem:getChemModule` and `Chem:getChemModuleSync`, which return a chemistry module, are checked to stay off the Flow node catalog, beside Chem's RDKit module
+
 ## 1.0.1 (2026-11-30)
 
 * Fixed the npm package: 1.0.0 was published with unresolved `workspace:` and `catalog:` dependency versions
