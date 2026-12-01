@@ -21,8 +21,9 @@ async function inchiOf(sketch: typeof CruxSketch, input: Uint8Array | '', key: b
 }
 
 /**
- * In Crux mode, a molecule's InChI and InChIKey: InChI's input from the main thread's Crux module, the library by
- * crux-sketch's InChI module (a CXSMILES with query features too). Null otherwise, and for a molecule Crux cannot read
+ * With Crux in effect (Crux mode, once its module is ready), a molecule's InChI and InChIKey: InChI's input from the
+ * main thread's Crux module, the library by crux-sketch's InChI module (a CXSMILES with query features too). Null
+ * otherwise (RDKit mode, Crux still loading or failed), and for a molecule Crux cannot read
  * (RDKit writes it then); a throw (RDKit's own, e.g. a molecule it cannot kekulize) leaves it to RDKit too.
  */
 export async function cruxInchi(molecule: string): Promise<{inchi: string, inchiKey: string} | null> {

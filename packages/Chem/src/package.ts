@@ -217,8 +217,8 @@ export let renderer: GridCellRendererProxy;
 
 /** The one molecule renderer for every drawing: the platform's Molecule cells, `Chem:rdKitCellRenderer`
  *  (`drawMolecule`, the panels and dialogs), the SAR Matrix viewer: one set of caches and one subscription. Made by
- *  `initChemInt`, or on first use where the package's init has not run (the test bundle); RDKit's module must be
- *  ready. */
+ *  `initChemInt`, or on first use where the package's init has not run (the test bundle); making it reads no module,
+ *  but its RDKit side draws only once RDKit's is loaded (engine/chem-engine.ts `rdkitModule`). */
 export function getMoleculeRenderer(): RDKitCellRenderer {
   return _rdRenderer ??= new RDKitCellRenderer();
 }
@@ -300,7 +300,8 @@ export class PackageFunctions {
 
   /**
    * The synchronous twin of `getChemModule`, for callers that cannot wait (`DG.Func...prepare().callSync()`): the
-   * module in effect now, so RDKit's in Crux mode until Crux has loaded (Chem's init starts that load). Ask again
+   * module in effect now, so RDKit's in Crux mode until Crux has loaded (Chem's init starts that load). Before Chem's
+   * init has loaded RDKit's module, a call that would give it throws ('RdKit Module is not initialized'). Ask again
    * rather than keep the result from before Crux was ready.
    */
   @grok.decorators.func({outputs: [{type: 'object', name: 'module'}]})
@@ -357,7 +358,7 @@ export class PackageFunctions {
 
   @grok.decorators.func({
     'top-menu': 'Chem | Transform | Recalculate Coordinates...', 'name': 'Recalculate Coordinates',
-    'description': 'Recalculates 2D coordinates for molecules in the column using RDKit CoordGen or Open Chem Lib',
+    'description': 'Recalculates 2D coordinates for molecules in the column using CoordGen (by the Chemical Engine setting: Crux or RDKit) or Open Chem Lib',
     'meta': {'role': 'transform'},
   })
   static async recalculateCoords(@grok.decorators.param({}) table: DG.DataFrame,
@@ -393,7 +394,7 @@ export class PackageFunctions {
 
   @grok.decorators.func({
     name: 'Substructure Filter',
-    description: 'RDKit-based substructure filter',
+    description: 'Substructure filter, searching by the Chemical Engine setting (Crux, or RDKit)',
     meta: {semType: 'Molecule', primaryFilter: 'true', allowMultipleFiltersForColumn: 'false', role: 'filter'},
     outputs: [{name: 'result', type: 'filter'}],
   })
@@ -796,7 +797,7 @@ export class PackageFunctions {
   @grok.decorators.func({
     'top-menu': 'Chem | Calculate | Descriptors (RDKit)...',
     'name': 'Chemical Descriptors',
-    'description': 'Calculates molecular descriptors for the molecules column using RDKit',
+    'description': 'Calculates RDKit\'s molecular descriptors for the molecules column: by Crux with the Chemical Engine setting on Crux, by RDKit in the chem-chem container with RDKit or where Crux fails',
     'editor': 'Chem:DescriptorsEditor',
   })
   static async descriptorsDocker(
@@ -1950,7 +1951,7 @@ export class PackageFunctions {
     return moleculePanel(molecule, () => structure3dWidget(molecule));
   }
 
-  @grok.decorators.func({description: 'A molecule with 3D coordinates (a MOL block), by the Chemical Engine in effect'})
+  @grok.decorators.func({description: 'A molecule with 3D coordinates (a MOL block), by the Chemical Engine setting'})
   static async embed3d(@grok.decorators.param({options: {semType: 'Molecule'}}) molecule: string): Promise<string> {
     return embed3d(molecule);
   }
@@ -1978,7 +1979,7 @@ export class PackageFunctions {
 
   @grok.decorators.panel({
     name: 'Databases | Synthon Search | Substructure Search',
-    description: 'Substructure search in synthon chemical space using RDKit SynthonSpaceSearch',
+    description: 'Substructure search in synthon chemical space using RDKit SynthonSpaceSearch (in Crux mode on Crux)',
     meta: {role: 'widgets', domain: 'chem'},
   })
   static async synthonSubstructureSearchWidget(
@@ -1988,7 +1989,7 @@ export class PackageFunctions {
 
   @grok.decorators.panel({
     name: 'Databases | Synthon Search | Similarity Search',
-    description: 'Fingerprint similarity search in synthon chemical space using RDKit SynthonSpaceSearch',
+    description: 'Fingerprint similarity search in synthon chemical space using RDKit SynthonSpaceSearch (in Crux mode on Crux)',
     meta: {role: 'widgets', domain: 'chem'},
   })
   static async synthonSimilaritySearchWidget(
@@ -2096,7 +2097,7 @@ export class PackageFunctions {
 
   @grok.decorators.func({
     name: 'convertMolNotation',
-    description: 'RDKit-based conversion for SMILES SMARTS InChi Molfile V2000 and Molfile V3000',
+    description: 'Conversion between SMILES, CXSMILES, SMARTS, CXSMARTS, Molfile V2000 and Molfile V3000 by the chemical engine in effect (Crux in Crux mode once loaded, RDKit for a molecule Crux cannot read; RDKit in RDKit mode)',
     outputs: [{name: 'result', type: 'string', options: {semType: 'Molecule'}}],
     meta: {role: 'unitConverter'},
   })
@@ -2592,7 +2593,8 @@ export class PackageFunctions {
   static isSmiles(
     @grok.decorators.param({type: 'string'}) s: string): boolean {
     // "Chemical Engine" (engine/README.md): read by the main thread's module (Crux's in Crux mode, RDKit's where Crux
-    // reads no molecule)
+    // reads no molecule); before Chem's init has loaded RDKit's module, its side throws ('RdKit Module is not
+    // initialized')
     return byEngineModule('isSmiles', (module, crux) => {
       const mol = getMolSafe(s, {}, module, true, crux ? noteCruxError : undefined).mol;
       mol?.delete();
@@ -2602,15 +2604,16 @@ export class PackageFunctions {
 
   /** Whether a molecule string is SMARTS (the platform's sketcher sets it as SMARTS, `DG.chem.Sketcher.setMolecule`): no
    * molblock; SMARTS syntax outside a CXSMILES extension (a CXSMILES with atom labels or an AND group is a molecule), or a
-   * text RDKit reads as a query and not as a molecule (Daylight's [NX3][CX3]=[OX1]: set as SMILES, no sketcher could show
-   * it, and the query entered came back empty). RDKit is asked only about a text outside SMILES syntax: every string a
-   * sketcher is set with comes here, and a SMILES, read by RDKit each time, cost a parse for an answer its syntax gives. */
+   * text the engine reads as a query and not as a molecule (Daylight's [NX3][CX3]=[OX1]: set as SMILES, no sketcher
+   * could show it, and the query entered came back empty). The engine is asked only about a text outside SMILES syntax,
+   * and only once a module is loaded (`engineLoaded`): every string a sketcher is set with comes here, and a SMILES,
+   * read each time, cost a parse for an answer its syntax gives. */
   @grok.decorators.func()
   static isSmarts(s: string): boolean {
     if (/M  END|V2000|V3000/.test(s))
       return false;
     // "Chemical engine": the reading by the main thread's module (Crux's in Crux mode; RDKit's where Crux reads s as
-    // neither a molecule nor a query)
+    // neither a molecule nor a query, which throws while Crux is in effect and RDKit's module not loaded yet)
     return _isSmarts(s) || (!isSmilesSyntax(withoutCxExtension(s)) && engineLoaded() &&
       (byEngineModule('isSmarts', (module) => readsAsQuery(s, module)) ?? false));
   }
@@ -4080,7 +4083,7 @@ export class PackageFunctions {
 
   @grok.decorators.func({
     'name': 'Generate Conformers',
-    'description': 'Generates multiple conformers for a molecule using RDKit',
+    'description': 'Generates multiple conformers for a molecule using RDKit (in Crux mode on Crux)',
     'help-url': 'https://datagrok.ai/help/domains/chem/functions/conformers',
     'top-menu': 'Chem | Calculate | Generate Conformers...',
     'meta': {domain: 'chem'},

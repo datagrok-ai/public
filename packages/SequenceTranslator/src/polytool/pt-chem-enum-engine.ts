@@ -12,9 +12,10 @@ import {getChemModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
  * `Chem:getCruxModule` and `Chem:convertNotationByCrux`, as Chem's `molzip` is. Chem's RDKit.js (2024.09) writes a
  * double bond whose neighbours are all R-labels without its E/Z (`[*:1]/C([*:2])=C(\[*:3])[*:4]`, read from a cell,
  * came back as `C(=C([*:3])[*:4])([*:1])[*:2]`), so in RDKit mode every product of such a core lost its geometry.
- * A Chem without those functions (older than 2026-12-01) gives the engine in effect, as before: `getChemModule`,
- * `Chem:convertMolNotation`, `Chem:convertNotation`. To follow the Chemical Engine setting again, make
- * {@link cruxInChem} return false.
+ * A Chem without those functions (before 2.1.0) has no `Chem:getChemModule` either: {@link enumeratorModule} then
+ * throws, and the enumerator does not open. To follow the Chemical Engine setting again, make {@link cruxInChem}
+ * return false: the module, the SMILES and the canonical SMILES are then the engine's in effect (`getChemModule`,
+ * `Chem:convertMolNotation`, `Chem:convertNotation`).
  */
 
 /** Whether Chem has Crux in both modes for other packages (`Chem:getCruxModule`, `Chem:convertNotationByCrux`). */

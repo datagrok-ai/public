@@ -92,7 +92,7 @@ category(CAT, () => {
    * has loaded: it waits for Crux, never giving the module in effect meanwhile, so the core keeps its E/Z. */
   test('the Markush Enumerator\'s module waits for Crux', async () => {
     if (DG.Func.find({package: 'Chem', name: 'getCruxModule'}).length === 0)
-      return; // a Chem without Crux in both modes: the enumerator takes the engine in effect
+      return; // a Chem without Crux in both modes (before 2.1.0) has no getChemModule either: the enumerator throws
     await grok.functions.call(`Chem:${HOLD}`, {held: true});
     let pending: Promise<RDModule> | null = null;
     let settled = false;

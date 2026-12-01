@@ -269,7 +269,7 @@ export class KetcherSketcher extends grok.chem.SketcherBase {
       return;
     }
     // what ketcher-core's V2000 leaves out of a query, its SMARTS-only atom properties and its custom bond queries, put
-    // back where RDKit reads them: V3000 with SMARTSQ groups where an atom has one (query-molfile.ts)
+    // back where Chem's search reads them: V3000 with SMARTSQ groups where an atom has one (query-molfile.ts)
     try {
       molV2000 = withQueries(drawn, molV2000);
     } catch (e) {

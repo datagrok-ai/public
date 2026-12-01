@@ -40,7 +40,9 @@ export class HelmHelper implements IHelmHelper {
     // The module of Chem's engine in effect (from `getChemModule()`: Crux, or RDKit
     // in RDKit mode; RDKit.js's shape), forwarded to hwe so the editor can render
     // monomer structures (atom / palette / RNA-builder tooltips and the bond-props
-    // dialog). hwe consumes only `get_mol(...).get_svg(...)` and `delete()`.
+    // dialog). hwe consumes only `get_mol(...).get_svg(...)` and `delete()`. Kept for the
+    // session: a later switch of the engine setting, or Crux loaded on Chem's retry after
+    // a failed first load (this is RDKit's module then), takes effect after a reload.
     private readonly chemModule?: RDModule,
   ) {
     // Watchdog for singleton

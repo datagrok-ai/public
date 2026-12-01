@@ -34,8 +34,10 @@ const MOL_COL = 'Structure';
 // rather than bounded below: a fixture that degraded to one Molecule column would take the
 // no-picker branch and silently drop the preselection assertions while a `> 0` guard stayed green.
 const MOL_COL_COUNT = 7;
-// Scaffold Tree Generate is disabled at or above this many DISTINCT molecules — the icon gains
-// `inactive` and a capture-phase blocker swallows the click (widgets/scaffold-tree.ts#L2340, #L86).
+// Scaffold Tree Generate was disabled at or above this many DISTINCT molecules (the icon `inactive`, a
+// capture-phase blocker swallowing the click). It no longer is: a larger column is generated from a sample of
+// SCAFFOLD_TREE_MAX_MOLECULES (750), and Generate is disabled only without a molecule column
+// (widgets/scaffold-tree.ts generateBlockedReason, updateIcons). The fixture's limit is kept.
 const MAX_DISTINCT_MOLECULES = 500;
 
 const roundtripProject = 'ChemStateRoundtripAuto' + Date.now();
@@ -182,8 +184,9 @@ async function generateTreeViaMagicWand(page: any, expectedRows: number) {
   }, {rows: expectedRows, limit: MAX_DISTINCT_MOLECULES, cap: 60_000});
 }
 
-// Reaching a row count is not the claim — HOLDING it is. The substructure leg restores through an
-// RDKit worker, so the count can pass through a value on its way somewhere else. Once it hits, dwell:
+// Reaching a row count is not the claim — HOLDING it is. The substructure leg restores through the
+// engine's workers (Crux's in Crux mode, RDKit's in RDKit mode), so the count can pass through a value on its way
+// somewhere else. Once it hits, dwell:
 // require the armed onRowsFiltered counter and the count itself to be unchanged `dwell` ms later,
 // otherwise keep waiting. Never reaching it burns the cap and fails on the caller's assertion, which
 // is what should happen.
@@ -407,8 +410,8 @@ async function closeAllAndReopen(page: any, name: string) {
     // the gap, not the round-trip. Race the dataframe's own event against a cap and record which
     // of the two ended the wait, so a silent never-fires is distinguishable from a slow apply.
     // Count the recomputes instead of waiting for the first one. The substructure filter restores
-    // ASYNCHRONOUSLY: applyState starts an RDKit worker search and the bitset is applied only when
-    // it returns (Chem/src/widgets/chem-substructure-filter.ts:576). A layout restore fires
+    // ASYNCHRONOUSLY: applyState starts a search on the engine's workers and the bitset is applied only when
+    // it returns (Chem/src/widgets/chem-substructure-filter.ts applyState). A layout restore fires
     // onRowsFiltered well before that, so reading at the first event measures the gap, not the
     // round-trip. The settle wait lives in the step; this only arms the counter.
     if (df) {
@@ -456,10 +459,10 @@ test('Chem: project save and reopen with Chem state (GROK-17595)', async ({page}
 
       // With a single Molecule column the command goes straight to the filter sketcher; with
       // several it first opens a column picker that has no SMILES input at all
-      // (Chem/src/package.ts:744-766, branch on bySemTypeAll length). spgi-100 carries seven —
-      // Structure plus the Core/R* R-group columns — so the picker step is not optional here.
+      // (Chem/src/package.ts searchSubstructureEditor, branch on the Molecule columns' count). spgi-100 carries
+      // seven — Structure plus the Core/R* R-group columns — so the picker step is not optional here.
       // Whether the picker appears is decided by the product, not by us: the command branches on
-      // the Molecule-column count (Chem/src/package.ts:744-766). Read that count from the data and
+      // the Molecule-column count (Chem/src/package.ts searchSubstructureEditor). Read that count from the data and
       // require the matching dialog, rather than probing for a selector and skipping when it does
       // not match — a mistyped selector would then silently no-op instead of failing.
       const molCount = await page.evaluate(() =>

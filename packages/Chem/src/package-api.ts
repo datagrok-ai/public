@@ -291,7 +291,7 @@ export namespace funcs {
   }
 
   /**
-   * Recalculates 2D coordinates for molecules in the column using RDKit CoordGen or Open Chem Lib
+   * Recalculates 2D coordinates for molecules in the column using CoordGen (by the Chemical Engine setting: Crux or RDKit) or Open Chem Lib
    * @param {DG.Column} molecules
    *   semType: Molecule
    * @param {string} method
@@ -306,7 +306,7 @@ export namespace funcs {
   }
 
   /**
-   * RDKit-based substructure filter
+   * Substructure filter, searching by the Chemical Engine setting (Crux, or RDKit)
    */
   export async function substructureFilter(): Promise<any> {
     return await grok.functions.call('Chem:SubstructureFilter', {});
@@ -525,7 +525,7 @@ export namespace funcs {
   }
 
   /**
-   * Calculates molecular descriptors for the molecules column using RDKit
+   * Calculates RDKit's molecular descriptors for the molecules column: by Crux with the Chemical Engine setting on Crux, by RDKit in the chem-chem container with RDKit or where Crux fails
    * @param {DG.DataFrame} table - Input data table
    * @param {DG.Column} molecules
    *   semType: Molecule
@@ -979,7 +979,7 @@ export namespace funcs {
   }
 
   /**
-   * A molecule with 3D coordinates (a MOL block), by the Chemical Engine in effect
+   * A molecule with 3D coordinates (a MOL block), by the Chemical Engine setting
    * @param {string} molecule
    *   semType: Molecule
    */
@@ -1006,7 +1006,7 @@ export namespace funcs {
   }
 
   /**
-   * Substructure search in synthon chemical space using RDKit SynthonSpaceSearch
+   * Substructure search in synthon chemical space using RDKit SynthonSpaceSearch (in Crux mode on Crux)
    * @param {string} molecule
    *   semType: Molecule
    */
@@ -1015,7 +1015,7 @@ export namespace funcs {
   }
 
   /**
-   * Fingerprint similarity search in synthon chemical space using RDKit SynthonSpaceSearch
+   * Fingerprint similarity search in synthon chemical space using RDKit SynthonSpaceSearch (in Crux mode on Crux)
    * @param {string} molecule
    *   semType: Molecule
    */
@@ -1063,7 +1063,7 @@ export namespace funcs {
   }
 
   /**
-   * RDKit-based conversion for SMILES SMARTS InChi Molfile V2000 and Molfile V3000
+   * Conversion between SMILES, CXSMILES, SMARTS, CXSMARTS, Molfile V2000 and Molfile V3000 by the chemical engine in effect (Crux in Crux mode once loaded, RDKit for a molecule Crux cannot read; RDKit in RDKit mode)
    * @param {string} molecule
    *   semType: Molecule
    * @param {string} sourceNotation
@@ -1838,7 +1838,7 @@ export namespace funcs {
   }
 
   /**
-   * Generates multiple conformers for a molecule using RDKit
+   * Generates multiple conformers for a molecule using RDKit (in Crux mode on Crux)
    * @param {string} molecule
    *   semType: Molecule
    * @param {number} num_conformers - Number of conformers to generate

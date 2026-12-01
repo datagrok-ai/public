@@ -156,8 +156,8 @@ category('crux analyses', () => {
   }, {timeout: 60000});
 
   // a column with a malformed row went to RDKit whole in Crux mode ("Crux reads not every molecule"), RDKit leaving
-  // that row out as well: now a row neither engine reads is left out on Crux too, and RDKit does the call only where
-  // it reads a row Crux does not
+  // that row out as well: now a row neither engine reads is left out on Crux too (and, since D6 below, a row only
+  // RDKit reads)
   test('MCS and R-groups: a row neither engine reads is left out on Crux, RDKit mode\'s answer, no fallback',
     async () => {
       // top menu r-groups' malformed SAR table: two rows neither engine reads (an unclosed branch, a stray `|`)

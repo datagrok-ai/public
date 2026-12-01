@@ -270,14 +270,17 @@ export async function rGroupDecomp(col: DG.Column, params: RGroupParams): Promis
     const opId = newChemOpId('rgroup');
     progressBar = DG.TaskBarProgressIndicator.create('R-Group analysis running...', {cancelable: true});
     // In Crux mode ("Chemical engine") the decomposition runs on a Crux worker: a cancel ends the operation at once
-    // (the worker finishes the call and its result is dropped); the RDKit worker restarts as below where the RDKit
-    // pool was started (the decomposition may have fallen back to it), never starting it for a cancel.
+    // (the race below; the worker finishes the call and its result is dropped). cancelChemOp is called there only
+    // where the RDKit pool has started, so a cancel never starts it.
     const crux = isCruxRequested();
     let cancelCrux = () => {};
     const cruxCanceled = new Promise<undefined>((resolve) => cancelCrux = () => resolve(undefined));
     // Close the bar at once on cancel so it disappears immediately — even if this operation is queued behind
-    // another one that's still holding the worker. cancelChemOp restarts the worker only if THIS operation is
-    // the one actually running there; the operation then unwinds on its own in the background.
+    // another one that's still holding the worker. cancelChemOp restarts RDKit worker 0 only while THIS operation
+    // holds Chem's critical section (a queued one bails on its own canceled check): in RDKit mode, the operation
+    // running there. It does not know which worker the call is on: in Crux mode it restarts RDKit worker 0 if the
+    // operation still holds the section when it checks, whether the call is on a Crux worker or fell back to RDKit's.
+    // The operation then unwinds on its own in the background.
     cancelSub = progressBar.onCanceled.subscribe(() => {
       canceled = true;
       if (!crux || rdkitPoolStarted())

@@ -22,7 +22,8 @@ export function rdkitPool(): Promise<RdKitService> {
   return getRdKitService();
 }
 
-/** Starts RDKit's worker pool, not waiting for it (a warm-up: RDKit mode's first search, the SAR matrix). */
+/** Starts RDKit's worker pool, not waiting for it (a warm-up: the substructure filter's, in RDKit mode; the SAR matrix
+ * warms up through {@link rdkitPool}). */
 export function startRdKitPool(): Promise<void> {
   return initRdKitService();
 }

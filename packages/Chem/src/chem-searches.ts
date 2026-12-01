@@ -88,7 +88,6 @@ function _chemFindSimilar(molStringsColumn: DG.Column, fingerprints: (BitArray |
   return DG.DataFrame.fromColumns([sortedMolStrings, sortedScores, sortedMolInd]);
 }
 
-// Only this function receives {sorted} in settings
 export function _chemGetSimilarities(queryMolString: string, fingerprints: (BitArray | null)[]): number[] {
   const distances = new Array(fingerprints.length).fill(0.0);
   try {
@@ -294,7 +293,7 @@ async function getUint8ArrayFingerprints(
     if (molCol.semType !== DG.SEMTYPE.MOLECULE && molCol.dataFrame)
       await molCol.dataFrame.meta.detectSemanticTypes();
 
-    // the cached columns of the engine in effect ("Chemical engine"; src/engine/worker-jobs.ts; FCFP and chirality:
+    // the cached columns of the setting's engine ("Chemical engine"; src/engine/worker-jobs.ts; FCFP and chirality:
     // Crux's in both modes) and of the options (none in the name for the defaults: `~smiles.Morgan`, as before)
     const options = fingerprintOptions(fingerprintsType, fpOptions);
     const engine = isCruxRequested() || needsCrux(options) ? ChemicalEngine.Crux : ChemicalEngine.RDKit;
@@ -397,7 +396,7 @@ export async function chemSubstructureSearchLibrary(
     const isSuperseded = () => currentSearchSmiles[filterType][searchKey] !== currentSearch;
     const rdkit = (result: BitArray) => rdkitSubstructureSearch(molStringsColumn, molString, molBlockFailover,
       filterType, columnIsCanonicalSmiles, awaitAll, searchType, similarityCutOff, fp, includeMask, result);
-    if (searchType === SubstructureSearchType.IS_SIMILAR) { // the fingerprints by the engine in effect, Chem's Tanimoto
+    if (searchType === SubstructureSearchType.IS_SIMILAR) { // the fingerprints by the setting's engine, Chem's Tanimoto
       return cruxSimilaritySearch(molStringsColumn, molString, molBlockFailover, awaitAll, similarityCutOff, fp,
         isSuperseded, rdkit, () => chemGetFingerprints(molStringsColumn, fp, false),
         () => chemGetFingerprint(molString, fp));

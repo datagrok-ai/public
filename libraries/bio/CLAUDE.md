@@ -301,7 +301,7 @@ Macromolecule grid cell rendering uses a layered async architecture:
 | Sequence column input (`Macromolecule`-only) | `src/utils/sequence-column-input.ts` |
 | Substructure filter framework | `src/substructure-filter/bio-substructure-filter-types.ts` |
 | Nucleotide sequence library (fast) | `src/ntseq/ntseq.js` |
-| RDKit module accessor | `src/chem/rdkit-module.ts` |
+| Chem engine module accessor (`getChemModule`) | `src/chem/rdkit-module.ts` |
 | Test data generation | `src/utils/generator.ts` |
 | Error handling utilities | `src/utils/err-info.ts` |
 | Docker container polling | `src/utils/docker.ts` |

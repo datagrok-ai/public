@@ -16,7 +16,7 @@ import {cruxModuleSync} from './crux-module';
 import {rdkitForRows} from './fallback';
 import {forCrux} from './worker-jobs';
 
-/** `RdKitService.mmpGetFragments(molecules)` (MMPA's single cuts) by the engine in effect. */
+/** `RdKitService.mmpGetFragments(molecules)` (MMPA's single cuts) by the setting's engine. */
 export async function mmpFragmentsByEngine(molecules: string[]): Promise<IMmpFragmentsResult> {
   const rdkit = async () => (await getRdKitService()).mmpGetFragments(molecules);
   return byEngineAsync('MMPA fragments', async () => {
@@ -58,7 +58,7 @@ async function skippingUnreadRows<R>(molecules: string[], job: (input: string[])
   return second;
 }
 
-/** `RdKitService.getRGroups` (one R-group decomposition) by the engine in effect; the caller holds the Chem critical
+/** `RdKitService.getRGroups` (one R-group decomposition) by the setting's engine; the caller holds the Chem critical
  * section, as there. A row the engine reads no molecule from gets no R groups. */
 export async function rGroupsByEngine(molecules: string[], core: string, coreIsQMol: boolean, options?: string):
   Promise<IRGroupAnalysisResult> {
@@ -69,7 +69,7 @@ export async function rGroupsByEngine(molecules: string[], core: string, coreIsQ
   }, rdkit);
 }
 
-/** `RdKitService.getMCS` (FMCS's SMARTS of the molecules) by the engine in effect. A row the engine reads no molecule
+/** `RdKitService.getMCS` (FMCS's SMARTS of the molecules) by the setting's engine. A row the engine reads no molecule
  * from is left out. */
 export async function mcsByEngine(molecules: string[], exactAtoms: boolean, exactBonds: boolean): Promise<string> {
   const rdkit = async () => (await getRdKitService()).getMCS(molecules, exactAtoms, exactBonds);
@@ -80,7 +80,7 @@ export async function mcsByEngine(molecules: string[], exactAtoms: boolean, exac
 }
 
 /**
- * `RdKitService.clusterMCS` (each cluster's MCS: SMILES, or FMCS's SMARTS with `rawSmarts`) by the engine in effect; in
+ * `RdKitService.clusterMCS` (each cluster's MCS: SMILES, or FMCS's SMARTS with `rawSmarts`) by the setting's engine; in
  * Crux mode the SMILES are written by the Crux module, by RDKit's for an MCS (a one-molecule cluster's molecule) Crux
  * does not read.
  */
@@ -114,7 +114,7 @@ export async function clusterMcsByEngine(clusters: string[][], exactAtoms: boole
   }, rdkit);
 }
 
-/** `RdKitService.clusterRGroups` (each cluster's R-group decomposition, null for none) by the engine in effect. */
+/** `RdKitService.clusterRGroups` (each cluster's R-group decomposition, null for none) by the setting's engine. */
 export async function clusterRGroupsByEngine(clusters: RGroupCluster[]): Promise<(IRGroupAnalysisResult | null)[]> {
   const rdkit = async (some: RGroupCluster[]) => (await getRdKitService()).clusterRGroups(some);
   return byEngineAsync('cluster R-groups', async () => {
@@ -130,7 +130,7 @@ export async function clusterRGroupsByEngine(clusters: RGroupCluster[]): Promise
 
 /**
  * `RdKitService.linkRGroupFragments` (each row's core joined with its fragments, canonical SMILES, '' for none) by the
- * engine in effect: in Crux mode by RDKit's molzip, the RDKit pool's string assembly for a row molzip does not join.
+ * setting's engine: in Crux mode by RDKit's molzip, the RDKit pool's string assembly for a row molzip does not join.
  */
 export async function linkRGroupFragmentsByEngine(cores: string[], fragmentColumns: string[][],
   attachIdx: (number | number[])[]): Promise<string[]> {
@@ -147,7 +147,7 @@ export async function linkRGroupFragmentsByEngine(cores: string[], fragmentColum
 
 /**
  * `RdKitService.mmpLinkFragments` (each core joined with its fragment at `[*:1]`, canonical SMILES, '' for none: the
- * MMP viewer's generations) by the engine in effect: in Crux mode the RDKit worker's
+ * MMP viewer's generations) by the setting's engine: in Crux mode the RDKit worker's
  * code on the Crux workers, the RDKit pool for a row Crux does not join.
  */
 export async function mmpLinkFragmentsByEngine(cores: string[], fragments: string[]): Promise<string[]> {

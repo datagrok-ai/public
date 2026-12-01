@@ -1,9 +1,8 @@
-// This file will be used from Web Workers
-// There should be no imports from Datagrok or OCL
+// Main-thread code: no worker imports it (it imports the engine layer and the R-group analysis, which reach Datagrok).
 // RDKit-only (it goes with RDKit.js, engine/README.md "Removing RDKit"): RDKit's main-thread module and pool
-// (`initRdKitModuleLocal`, `initRdKitService`, `getRdKitModule`, `getRdKitService`, `cancelChemOp`),
-// `checkMoleculeValid` and reaction drawing (`drawRdKitReactionToOffscreenCanvas`). The rest takes the module or
-// branches by engine, and stays.
+// (`initRdKitModuleLocal`, `initRdKitService`, `rdkitModuleLoaded`, `getRdKitModule`, `getRdKitService`,
+// `cancelChemOp`), `checkMoleculeValid` and reaction drawing (`drawRdKitReactionToOffscreenCanvas`). The rest is
+// engine-neutral, takes the module or branches by engine, and stays.
 import {RdKitService} from '../rdkit-service/rdkit-service';
 import {convertToRDKit} from '../analysis/r-group-analysis';
 //@ts-ignore
@@ -108,8 +107,10 @@ export async function getRdKitService(): Promise<RdKitService> {
   return _rdKitService;
 }
 
-// Cancels operation `opId` if it's the running one, by restarting the worker(s) it uses (rejecting its
-// in-flight call). No-op for a queued operation — that bails on its own canceled check after taking the section.
+// Cancels operation `opId` if it's the running one (it holds Chem's critical section), by restarting the RDKit pool's
+// workers `workers` (rejecting a call in flight there), whichever engine the operation runs on; getRdKitService starts
+// the pool first where it has not started. No-op for a queued operation — that bails on its own canceled check after
+// taking the section.
 export async function cancelChemOp(opId: string, workers: number[]): Promise<void> {
   if (!isChemOpRunning(opId))
     return;

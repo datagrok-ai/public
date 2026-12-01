@@ -2,7 +2,7 @@
 
 ## 1.2.1 (WIP)
 
-* Substructure and similarity search: The query's SMARTS or SMILES is written by Chem's engine in effect (`Chem:convertMolNotation`: Crux, or RDKit in RDKit mode) instead of RDKit.js through Chem's RDKit module, in both modes, after waiting for the engine to load (`Chem:getChemModule`); a molecule that cannot be read raises an error naming it
+* Substructure and similarity search: The query's SMARTS or SMILES is written by Chem's engine in effect (`Chem:convertMolNotation`: Crux, or RDKit in RDKit mode) instead of RDKit.js through Chem's RDKit module, in both modes, after waiting for the engine to load (`Chem:getChemModule`); the query is read as Chem reads a molecule of unknown notation: one `get_mol` does not read (a SMARTS with query features) is read as a query (`get_qmol`), where the search failed before, and one read neither way raises an error naming it
 
 ## 1.2.0 (2026-11-27)
 

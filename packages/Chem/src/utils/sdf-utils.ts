@@ -83,7 +83,7 @@ export async function getSdfString(
       true : gridCol.visible; // this is needed because of how pinned columns are implemented now
   }) : selectedCols).map((col) => maskedTable.col(col.name)!);
 
-  // precompute the molecules conversions in the workers of the Chemical Engine in effect (much faster)
+  // precompute the molecules conversions in the workers of the "Chemical engine" setting's engine (much faster)
   const maskedStructureCol = maskedTable.getCol(structureColumn.name);
   if (maskedStructureCol == null)
     throw new Error(`Column ${structureColumn.name} not found`);

@@ -1,6 +1,7 @@
 // Reactions in Crux mode, for the demo clips of features/demos/reactions-crux.feature: the showcase table opened from
-// the project's fixtures (nothing written to the server), the Reaction pane's atom mapping waited for, the engine in
-// effect read after a switch in Chem's settings (the Reaction pane is widgets/reaction-panel.ts; its template notes
+// the project's fixtures (nothing written to the server), the Reaction pane's atom mapping waited for, the engine the
+// setting asks for (Chem:chemicalEngine) read after a switch in Chem's settings (the Reaction pane is
+// widgets/reaction-panel.ts; its template notes
 // are an element of elements.ts). What Crux draws is Chem's package tests ('Reactions: Crux').
 import {readFileSync} from 'node:fs';
 import {basename, resolve} from 'node:path';
@@ -71,4 +72,4 @@ export const engineInEffect = Then('the Chemical Engine should be {string}', asy
   await expect.poll(() => page.evaluate(() => grok.functions.call('Chem:chemicalEngine')),
     {message: 'the Chemical Engine this page runs', timeout: pollMs(30000)}).toBe(engine);
   await page.waitForFunction(() => !grok.shell.tv?.grid?.isRenderPending, null, {timeout: pollMs(30000)});
-}, {description: 'Chem in this page runs the engine (its setting, read again within a second of a save), and the grid has repainted'});
+}, {description: 'Chem in this page asks for the engine (its setting, read again within a second of a save), and the grid has repainted'});

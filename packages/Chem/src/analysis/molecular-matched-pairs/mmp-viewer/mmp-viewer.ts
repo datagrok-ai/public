@@ -101,7 +101,6 @@ export class MatchedMolecularPairsViewer extends DG.JsViewer {
   corrGrid: DG.Grid | null = null;
   generationsGridDiv = ui.div();
 
-  /** RDKit's module: the pair panel and tooltips run by engine, with it behind Crux's. */
   currentTab = '';
   mmpFilters: MmpFilters | null = null;
 

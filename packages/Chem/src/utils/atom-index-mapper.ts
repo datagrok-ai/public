@@ -154,11 +154,12 @@ export interface AtomIndexMapping {
 }
 
 /**
- * Maps 2D heavy-atom indices to 3D heavy-atom indices using RDKit's
+ * Maps 2D heavy-atom indices to 3D heavy-atom indices using the module's
  * substructure matching. Falls back through progressively looser
  * matching strategies if strict matching fails.
  *
- * @param rdkit      The RDKit module instance.
+ * @param rdkit      The module (RDKit.js's shape: Crux's or RDKit's, as
+ *                   {@link mapAtomIndices2Dto3DByEngine} passes it).
  * @param smiles2D   The 2D molecule (SMILES or molblock) — typically
  *                   from the grid cell the user picked atoms in.
  * @param mol3DStr   The 3D molecule (PDB, PDBQT converted to PDB, or

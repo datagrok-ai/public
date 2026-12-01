@@ -260,7 +260,7 @@ category('Leaks: Crux', () => {
   before(async () => {
     keptDocument = window.localStorage.getItem(DOCUMENT_KEY);
     keptPanels = [grok.shell.windows.showContextPanel, grok.shell.windows.showHelp];
-    if (!chemCommonRdKit.moduleInitialized) { // the reaction renderer is made with RDKit's module (its RDKit mode)
+    if (!chemCommonRdKit.moduleInitialized) { // the reaction renderer's RDKit side (RDKit mode) reads RDKit's module
       chemCommonRdKit.setRdKitWebRoot(_package.webRoot);
       await chemCommonRdKit.initRdKitModuleLocal();
     }

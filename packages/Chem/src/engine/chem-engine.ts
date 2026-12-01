@@ -138,9 +138,10 @@ export function byEngineAsync<T>(call: string, crux: () => Promise<T>, rdkit: ()
 
 /**
  * RDKit's main-thread module, for the RDKit side of a feature: RDKit mode's path and Crux's fallback (the renderers'
- * per-molecule fallback, an RDKit-only check). Read when that side runs, never before: in Crux mode nothing asks for it
- * until a fallback does. Code outside `engine/` reaches RDKit only through this and the helpers below; when RDKit goes,
- * this goes, and the compiler names every RDKit side left.
+ * per-molecule fallback, an RDKit-only check). Read when that side runs, never before: in Crux mode a fallback asks for
+ * it, as do what runs before Crux has loaded (the engine in effect is RDKit then) and `Chem:getRdKitModule`. It throws
+ * ('RdKit Module is not initialized') before Chem's init has loaded it. Code outside `engine/` reaches RDKit only
+ * through this and the helpers below; when RDKit goes, this goes, and the compiler names every RDKit side left.
  */
 export function rdkitModule(): RDModule {
   return getRdKitModule();
@@ -218,9 +219,9 @@ export async function cruxReady(): Promise<boolean> {
 
 /**
  * The module of the engine in effect now, RDKit.js's shape (`Chem:getChemModuleSync`): Crux's main-thread module in
- * Crux mode once it is ready, else RDKit's (RDKit mode, Crux still loading, Crux failed). Crux's is the recovering
- * module (crux/crux-recover.ts): after a wasm trap the objects made from it are rebuilt on a fresh instance, wherever
- * they are held, so it may leave Chem.
+ * Crux mode once it is ready, else RDKit's (RDKit mode, Crux still loading, Crux failed; it throws before Chem's init
+ * has loaded RDKit's). Crux's is the recovering module (crux/crux-recover.ts): after a wasm trap the objects made from
+ * it are rebuilt on a fresh instance, wherever they are held, so it may leave Chem.
  */
 export function engineModuleSync(): RDModule {
   return engineInEffect() === ChemicalEngine.Crux ? cruxModuleSync()! : getRdKitModule();

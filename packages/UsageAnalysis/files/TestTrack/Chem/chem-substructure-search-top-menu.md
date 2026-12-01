@@ -195,7 +195,8 @@ ambient and are excluded by name; any other console error is a failure of this p
   re-derivation showing that no molecule contains the query fragment.
 - **Row-level substructure check:** `grok.functions.call('Chem:getChemModule')` returns the
   module of Chem's engine in effect in-page (Crux, or RDKit in RDKit mode); `get_qmol(query)` plus `get_mol(smiles).get_substruct_match(pattern)`
-  per row re-derives the predicate independently of the filter. Over the 1000 rows of
+  per row re-derives the predicate apart from the filter's own search, though by the same engine (Crux in Crux
+  mode, RDKit in RDKit mode): it checks the rows the filter kept, not the engine's matching. Over the 1000 rows of
   smiles.csv it takes ~300 ms, so it is affordable on every query rather than only as a
   sample. Delete each mol after use, and count unparseable molecules and assert that count is
   zero — otherwise the row-level result silently covers fewer rows than it claims.

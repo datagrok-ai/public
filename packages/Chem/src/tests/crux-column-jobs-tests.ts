@@ -330,7 +330,8 @@ category('chemical engine: column jobs', () => {
 
   test('validateMolecules: each row\'s validateMolecule text, in both engines, across chunks', async () => {
     // valid SMILES, V2000 and V3000 blocks, every kind of message, empty and blank cells, an over-long SMILES, a CXSMILES
-    // query (RDKit's in both modes), SMARTS; 2,500 rows, so the Crux workers' chunks and the RDKit pool's segments cut
+    // query (Crux's in Crux mode since crux-core e881b8e98), SMARTS; 2,500 rows, so the Crux workers' chunks and the
+    // RDKit pool's segments cut
     // between them
     const valid = (await readDataframe('smiles.csv')).col('canonical_smiles')!.toList().filter((m) => m) as string[];
     const blocks = [...(await readDataframe('mol1K.csv')).col('molecule')!.toList().slice(0, 40),

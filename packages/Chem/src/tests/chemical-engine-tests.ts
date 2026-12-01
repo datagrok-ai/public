@@ -1,12 +1,12 @@
 /* eslint-disable max-len, max-lines-per-function */
 /**
- * The "Chemical engine" setting (src/engine/README.md): RDKit mode never fetches the Crux file; switching both ways and
+ * The "Chemical engine" setting (src/engine/README.md): RDKit mode draws without the Crux file; switching both ways and
  * while the file loads; a failed load (simulated, and a missing file) and a failed worker job fall back; the renderer,
  * `canvasMol`, `drawMolecule` and the SVG export in both engines, the renderer's caches per engine, the Crux heap over
  * thousands of renders, the evicted molecules freed; descriptors and the scaffold tree from Crux against the chem-chem
  * container and the Python script; the substructure search's Crux engine against RDKit; fingerprints, their caches,
- * structural alerts and pharmacophore features from Crux against the RDKit pool. The tests of the switch itself call
- * `setChemicalEngine`; the others switch through ./engine-utils.
+ * structural alerts and pharmacophore features from Crux against the RDKit pool. The tests of the switch itself and of
+ * a failed or stalled load call `setChemicalEngine`; the others switch through ./engine-utils.
  */
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
@@ -1440,7 +1440,7 @@ category('chemical engine', () => {
   test('InChI: Crux mode writes RDKit\'s InChIs and keys, the panel\'s and the column\'s', async () => {
     // the split (crux-core decision chem-wasm-inchi): Crux fills InChI's input, crux-sketch's InChI module runs the
     // library; RDKit.js 2026.03.6's strings, which Chem's RDKit 2024.09 writes too on these molecules (200 SMILES, 50
-    // MOL blocks of SPGI and 50 of mol1K; compare100k.mjs compares 100,000)
+    // MOL blocks of SPGI and 50 of mol1K)
     const all = (await jobMolecules()).filter((m) => m);
     const molecules = [...all.slice(0, 200), ...all.slice(1000, 1050), ...all.slice(1100, 1150), '', 'C1CC(', '*CC',
       'C[Na]', 'c1cccc1', '[2H]C([2H])O', 'C/C=C/C', 'C[C@H](N)O |&1:1|'];

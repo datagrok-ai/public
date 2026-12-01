@@ -2,7 +2,7 @@
 
 ## Summary
 
-The Chem package (`@datagrok/chem`, v1.17.6) is the primary cheminformatics extension for Datagrok.
+The Chem package (`@datagrok/chem`, v2.1.0) is the primary cheminformatics extension for Datagrok.
 It provides molecule rendering, substructure/similarity search, fingerprint computation, property
 calculation, R-group analysis, scaffold trees, activity cliffs, matched molecular pair analysis,
 multi-parameter optimization (MPO), reaction enumeration and transformation, BitBIRCH/MCS
@@ -24,7 +24,7 @@ User documentation: [Cheminformatics](../../../help/datagrok/solutions/domains/c
 | `src/scripts-api.ts`                                     | Namespace wrapper for calling package functions        |
 | `src/demo/demo.ts`                                       | Demo entry points (overview, MMPA, similarity, scaffold, etc.) |
 | `src/demo/sar-matrix-tour.ts`                            | The guided tour of the two SAR Matrix demos: its cards, their texts and anchors |
-| `src/rendering/rdkit-cell-renderer.ts`                   | RDKit-based grid cell renderer with LRU caching        |
+| `src/rendering/rdkit-cell-renderer.ts`                   | Molecule grid cell renderer (by the chemical engine in effect) with LRU caching |
 | `src/rendering/rdkit-reaction-renderer.ts`               | Reaction rendering — multi-step routes, branched/convergent paths via `BRANCH_DELIMITER` and `parseMultiStepReaction` |
 | `src/rendering/render-molecule.ts`                       | High-level molecule rendering helper                   |
 | `src/rendering/mixture-cell-renderer.ts`                 | Cell renderer for chemical mixtures                    |
@@ -81,7 +81,7 @@ User documentation: [Cheminformatics](../../../help/datagrok/solutions/domains/c
 | `src/utils/chem-common.ts`                               | Cross-module common helpers                            |
 | `src/utils/chem-common-ocl.ts`                           | OpenChemLib common helpers                             |
 | `src/utils/convert-notation-utils.ts`                    | SMILES/SMARTS/MolBlock conversion                      |
-| `src/utils/mol-creation_rdkit.ts`                        | Molecule creation via RDKit (handles malformed input)  |
+| `src/utils/mol-creation_rdkit.ts`                        | Molecule creation on either engine's module (handles malformed input) |
 | `src/utils/sdf-utils.ts`                                 | SDF file handling                                      |
 | `src/utils/most-common-subs.ts`                          | Maximum Common Substructure (MCS)                      |
 | `src/utils/elemental-analysis-utils.ts`                  | Elemental analysis utilities                           |
@@ -104,16 +104,18 @@ with termination signals. The RDKit wasm is fetched and compiled once on the mai
 
 ### Chemical engine (RDKit | Crux)
 
-The `ChemicalEngine` package property ("Chemical Engine": `RDKit` default, `Crux`) picks the engine behind Chem's own
+The `ChemicalEngine` package property ("Chemical Engine": `Crux` default, `RDKit`) picks the engine behind Chem's own
 chemistry; `src/engine/` is the one place that reads it (`chem-engine.ts`). Crux is one wasm file, `vendor/chem-wasm/`
 (crux-core's `crates/chem-wasm`; `VERSION.chem-wasm` names its revision and build, `NOTICE.chem-wasm` its licences,
 both emitted to `dist/`), answering RDKit.js's calls: fetched and compiled once, on first use (`crux-module.ts`; RDKit
 mode fetches it only for `molzip`, the macromolecule assembler, FCFP or chiral fingerprints and `getCruxModule` /
-`convertNotationByCrux` (the Markush Enumerator's), Crux's in both modes), instantiated on the main
+`convertNotationByCrux` (the Markush Enumerator's), Crux's in both modes, and for the reaction editor, Export
+reaction..., the Reaction Sketcher app and the Sketcher app's link of a query), instantiated on the main
 thread for one molecule's work and handed to the Crux workers (`src/crux/`) for a column's. In Crux mode nearly all of
 Chem's chemistry runs on Crux (drawing, conversions, every search type, fingerprints, descriptors, properties, alerts,
 MMPA, R-groups, MCS, reactions, 3D, InChI, the scaffold tree, synthon search, the Python scripts), each with its RDKit,
-script or container path behind it per molecule or per call (`fallback.ts`, logged once per call name). Every engine
+script or container path behind it per molecule or per call (most through `fallback.ts`, logged once per call name;
+`src/engine/README.md`, "Removing RDKit", names those the platform's log does not get). Every engine
 branch is at a feature's entry, through `cruxOrRdKit` / `cruxOrRdKitAsync` or the main-thread helpers
 (`byEngineModule`, `renderingModule`), so removing RDKit means deleting those branches. What runs where, feature by
 feature, and how a feature moves behind the setting: [`src/engine/README.md`](src/engine/README.md). Other packages get
@@ -168,7 +170,9 @@ in [`misc/crux/README.md`](misc/crux/README.md); parity with RDKit, dataset by d
 
 ### Crux sketcher
 
-`Crux` is a molecule sketcher (`meta.role: moleculeSketcher`), a choice of the Sketcher setting, never the default.
+`Crux` is a molecule sketcher (`meta.role: moleculeSketcher`), the Sketcher setting's default (`DEFAULT_CHEM_SKETCHER`
+in `src/package.ts`, as the API's `DG.chem.DEFAULT_SKETCHER`): a user who never picked a sketcher gets it, unless
+their groups' Sketcher setting names another.
 `src/crux/crux-sketcher.ts` is `CruxSketcher`, a `SketcherBase` over Crux Sketch's `createSketcher()`; it opens in query
 mode where the host is the substructure filter (`isSubstructureFilter`). Crux Sketch is vendored in
 `vendor/crux-sketch/`: the files of crux-sketch's `packages/sketch/dist/` as they are (its `VERSION` names the crux-sketch
@@ -209,7 +213,7 @@ The `dg.chem` namespace (`public/js-api/src/chem.ts`) exposes:
 | `chem.mcs(df, col)`               | Maximum Common Substructure                            |
 | `chem.descriptors(df, col, desc)` | Chemical descriptor calculation                        |
 | `chem.svgMol(smiles, w, h)`       | Render molecule to SVG                                 |
-| `chem.canvasMol(...)`             | Render molecule to canvas via RDKit                    |
+| `chem.canvasMol(...)`             | Render molecule to canvas via Chem's engine in effect (Crux, or RDKit) |
 | `chem.drawMolecule(mol, w, h)`    | Create molecule visualization element                  |
 | `chem.convert(s, from, to)`       | Convert between SMILES/SMARTS/MolBlock                 |
 | `chem.checkSmiles(s)`             | Validate SMILES string                                 |
@@ -236,8 +240,8 @@ Analysis & viewers: `rGroupsAnalysisMenu`, `chemSpaceTopMenu`, `scaffoldTreeView
 `elementalAnalysis`, `deprotect`
 
 Apps (`#app` role, browseable in Browse tree): `reactionEnumeratorApp` (Reaction Enumerator,
-"Chem | Reactions"), `transformationReactionsApp`, `twoComponentReactionsApp`, `mpoProfilesApp`,
-`demoChemOverview` and other demo entries
+"Chem | Reactions"), `transformationReactionsApp`, `twoComponentReactionsApp`, `mpoProfilesApp`; the demos
+(`demoChemicalSpace` and the other `demo...` functions, `meta.demoPath`)
 
 MPO: `mpoCalculate`, `mpoWidget`, `mpoProfileEditor`, `mpoTransformFunction`, `checkJsonMpoProfile`
 
@@ -257,7 +261,8 @@ Editors: `SearchSubstructureEditor`, `ActivityCliffsEditor`, `ChemSpaceEditor`, 
 
 Fingerprint types: Morgan (2048 bits, radius 2), RDKit, MACCS, AtomPair, TopologicalTorsion, Pattern
 
-Substructure filter modes: Exact Match, Contains, Included In, Is Similar, Not Contains, Not Included In
+Substructure filter modes (`SubstructureSearchType`): Exact, Stereo agnostic, Contains, Included in, Similar, Not
+contains, Not included in
 
 Column tags: `.%scaffold-col`, `.%chem-scaffold-align`, `.%chem-scaffold-highlight`,
 `chem-apply-filter-sync`, `.%chem-space-embedding-col`
@@ -273,12 +278,13 @@ Column tags: `.%scaffold-col`, `.%chem-scaffold-align`, `.%chem-scaffold-highlig
 | `@datagrok-libraries/utils`      | BitArray, caching                                            |
 | `@datagrok-libraries/gridext`    | Grid extensions used by chem viewers                         |
 | `@datagrok-libraries/tutorials` | Tutorial framework integration                               |
-| `openchemlib` (^7.2.3)           | Alternative renderer & sketcher                              |
-| `ngl` (^2.4.0)                   | 3D structure visualization                                   |
+| `openchemlib` (catalog: 8.21.0)  | Alternative renderer & sketcher (the platform's global `OCL`) |
+| `ngl` (catalog: 2.5.0)           | 3D structure visualization (the platform's global `NGL`)     |
 | `js-yaml` (^4.1.1)               | YAML config parse/serialize (Reaction Enumerator)            |
 | `pako` / `jszip`                 | Gzip + zip handling for Docker payloads and bundled assets   |
 | `typescript-lru-cache`           | LRU caches in cell renderers                                 |
-| RDKit WASM                       | Core cheminformatics engine (loaded via chem-meta + worker)  |
+| RDKit WASM                       | RDKit mode's engine and Crux's fallback (`src/RDKit_minimal.js`, its wasm; main thread + workers) |
+| Crux WASM (`vendor/chem-wasm/`)  | The default chemical engine (main thread + workers)          |
 
 ### File format support
 
@@ -308,7 +314,7 @@ const molblock = grok.chem.convert('CCO', DG.chem.Notation.Smiles, DG.chem.Notat
 
 ## Tests
 
-Test files are in `src/tests/` (~55 files). Coverage includes: rendering, substructure/similarity
+Test files are in `src/tests/` (~75 files). Coverage includes: rendering, substructure/similarity
 search and filters, MMPA, SDF / MOL2 importers, notation conversion, scaffold tree (incl. node
 reordering), reaction enumeration, atom picker (2D + 3D hover, escape), pharmacophore features,
 synthon search, ChemProp, vector functions, save-as-SDF, sketcher, projects/clone-layout, and
@@ -344,8 +350,9 @@ Key concepts:
   Breadth-first allows any combo from rounds 0..R-1 (convergent routes possible).
 - **Route format**: every step is emitted as its own `reactants>>product` segment, joined by
   `BRANCH_DELIMITER` (`--**--`) defined in `src/rendering/rdkit-reaction-renderer.ts`. The renderer's
-  `parseMultiStepReaction(string): string[][]` consumes this format and the cell renderer draws each
+  `parseMultiStepReaction(string): string[][]` consumes this format. In RDKit mode the cell renderer draws each
   step in a numbered panel, with separators between panels and width-aware row wrapping. Retained
   substrates are aligned using RDKit; molblocks and coordinate-bearing CXSMARTS are cached per route.
+  In Crux mode Crux draws the route (`src/rendering/crux-reaction-drawing.ts`).
 - Tests: `src/tests/reaction-enumeration-tests.ts` — covers parsing helpers, route formatting,
   cross-round route reconstruction, depth-first linear-extension constraint, AA library end-to-end.

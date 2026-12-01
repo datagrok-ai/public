@@ -64,7 +64,7 @@ The reason for it is that this fork ships customer-specific things.
 
 In a method
 [_drawMolecule]( https://github.com/datagrok-ai/public/blob/ad9bbbfc10347a1947a67762c19c96f4b1a0735f/packages/Chem/src/rendering/rdkit-cell-renderer.ts#L173)
-(part of `Chem/src/rdkit-cell-renderer.ts`) an `offscreenCanvas` is used first to draw a
+(part of `Chem/src/rendering/rdkit-cell-renderer.ts`) an `offscreenCanvas` is used first to draw a
 molecule, and only then this canvas contents are brought to the actual canvas
 `onscreenCanvas`, which users actually see. There is a reason to such inefficiency.
 
@@ -91,25 +91,10 @@ Rendering of both is possible, but will generally look differently for the same 
 
 ### The testbed
 
-The folder `Chem/testbed` offers a standalone web-page for testing RdKit.
-This page doesn't require Datagrok in place. This testbed is useful when certain
-issues of the RdKit library are identified and a bug report needs to be produced.
-
-To run the testbed:
-
-1. Go to `/testbed` folder, install `npm install http-server'
-
-2. Run `run-server.bat` and go to one of the locations from the console output.
-Typically it is `https://localhost:81`
-
-Testbed needs to run through the web server, as it serves WebAssembly.
-
-If you test a new version of RdKit, just replace the locations in the
-`GettingStartedJS.html` to the new ones and commit these changes along
-with the RdKit library version being tested.
-
-The test code is forked from RdKit's original testbed and adopted to our use case:
-[link](https://github.com/ptosco/rdkit/tree/master/Code/MinimalLib#live-demos)
+The folder `Chem/testbed`, a standalone web-page for testing RdKit without Datagrok, is no longer in
+the repository (removed in 2022, #724). Its test code was forked from RdKit's original testbed, which
+serves the same purpose when certain issues of the RdKit library are identified and a bug report needs
+to be produced: [link](https://github.com/ptosco/rdkit/tree/master/Code/MinimalLib#live-demos)
 
 ## File formats in RdKit
 
@@ -203,6 +188,10 @@ Easy to check in RdKit MinimalLib.
 On the other hand to the above.
 
 There will be an exception. Use `.get_mol()` instead for MolBlock patterns.
+
+(That was MinimalLib 2022.03's. Chem's RDKit.js, `RDKit_minimal_1.2.23`, and Crux read a query MolBlock with
+`.get_qmol()`, as `getQueryMolSafe` in `src/utils/mol-creation_rdkit.ts` does; it takes `.get_mol()` only for one
+with explicit H, an H count query or an uncharged pentavalent N.)
 
 #### SMILES from a SMARTS-based `qmol` can be constructed
 

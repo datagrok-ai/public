@@ -19,7 +19,7 @@ category('save as sdf', async () => {
   let fileWithSavedMolblock: string;
 
   before(async () => {
-    // saveAsSdf employs RDKit for conversion
+    // saveAsSdf converts by the engine (convertMolNotationByEngine): RDKit's in RDKit mode and behind Crux
     if (!chemCommonRdKit.moduleInitialized) {
       chemCommonRdKit.setRdKitWebRoot(_package.webRoot);
       await chemCommonRdKit.initRdKitModuleLocal();

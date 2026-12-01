@@ -47,7 +47,7 @@ function applyCxLabels(text: string): string {
 /**
  * A core or R-group as canonical SMILES with its attachment points written `[*:n]`, whatever notation
  * it came in: SMILES or CXSMILES labels, a molblock with `R#` atoms, or an isotope-labelled dummy.
- * Text RDKit cannot read is a label and comes back as written.
+ * Text no engine reads (`engineSmiles`) is a label and comes back as written.
  */
 export function standardizeFragment(text: string): {value: string, structure: boolean} {
   const molblock = isMolBlock(text);

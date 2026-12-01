@@ -35,7 +35,8 @@ import {parseChemEnumDefaults, serializeChemEnumState} from '../polytool/pt-chem
 
 import {_package} from '../package-test';
 
-/** Parses canonical SMILES via RDKit so two syntactically different SMILES can be compared structurally. */
+/** Canonical SMILES by `rdkit`, the enumerator's module (Crux's), so two syntactically different SMILES can be compared
+ * structurally. */
 function canon(smi: string, rdkit: RDModule): string {
   const mol = rdkit.get_mol(smi);
   try {
@@ -311,7 +312,7 @@ category('PolyTool: ChemEnum: dedup reduces count', () => {
   });
 });
 
-// ─── Assembly + full enumeration — needs RDKit ──────────────────────────────
+// ─── Assembly + full enumeration — needs the enumerator's module (Crux's) ───
 
 category('PolyTool: ChemEnum: assembly', () => {
   let rdkit: RDModule;

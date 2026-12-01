@@ -2,7 +2,7 @@
 
 ## 1.1.1 (WIP)
 
-* Chem toolkit skill: Lists `getChemModule()`, the module of Chem's engine in effect (Crux, or RDKit in RDKit mode), instead of the RDKit-only module getter
+* Chem toolkit skill: Lists `getChemModule()`, the module of Chem's engine in effect (Crux, or RDKit in RDKit mode), instead of the RDKit-only module getter; names the chemical engine in effect where it said RDKit (the validators, cLogP, descriptors, the substructure search and filter, the chemical properties)
 
 ## 1.1.0 (2026-11-27)
 

@@ -48,7 +48,7 @@ const CONSOLE_SETTLE_MS = 4000;
 //   panel. Bind via DG.SemanticValue.fromTableCell(...) — see chem.md.
 const CHEM_PANEL_FUNCS = ['mixtureWidget', 'mixtureTreeWidget', 'ChemistryGasteigerPartialCharges'];
 
-// The skip gate asks ONLY whether Chem/RDKit is usable on this build. It must not ask whether
+// The skip gate asks ONLY whether Chem and its engine are usable on this build. It must not ask whether
 // the mixture panel functions are registered: a Chemistry-group leaf is offered if and only if
 // its panel function is registered, so gating on the registrations turned the exact failing
 // state of `headers.includes('Mixture')` into a silent skip labelled environmental. The

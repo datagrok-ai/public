@@ -12,10 +12,10 @@ import {rdkitModule} from '../engine/chem-engine';
  * fingerprint per molecule, ~0.3 ms on Crux). */
 const MS_PER_ROW = 2;
 
-/** What the main thread keeps of a segment whose keys a worker holds: the rows Crux reads no molecule from (or whose
- * CXSMILES extension it does not read), which RDKit answers for, and their keys on RDKit (no RDKit objects); the
- * column version they were checked at and the hash of the values they were built from, extensions included (the
- * index's segments leave them out: an edit of an extension alone keeps the segment). */
+/** What the main thread keeps of a segment whose keys a worker holds: the rows Crux reads no molecule from, which
+ * RDKit answers for, and their keys on RDKit (no RDKit objects); the column version they were checked at and the hash
+ * of the values they were built from, extensions included (the index's segments leave them out: an edit of an
+ * extension alone keeps the segment). */
 interface SegmentState {
   unread: number[];
   rdkitKeys: SearchTypeKeys;
@@ -113,7 +113,7 @@ function setHits(result: BitArray, start: number, hits: Uint32Array, includeMask
 }
 
 /**
- * Crux mode's Similar: the rows whose fingerprint of type `fp` (`fingerprints`: the column's, by the engine in effect,
+ * Crux mode's Similar: the rows whose fingerprint of type `fp` (`fingerprints`: the column's, by the setting's engine,
  * cached per engine) has a Tanimoto similarity of at least `cutoff` to the query's (`queryFingerprint`), as RDKit's
  * search computes it (the same Tanimoto, no index); with the contract of chemSubstructureSearchLibrary
  * (crux-searches.ts runCruxSearch), RDKit's search for a search that fails.

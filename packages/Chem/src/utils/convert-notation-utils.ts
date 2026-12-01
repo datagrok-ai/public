@@ -138,8 +138,9 @@ export function molToSmiles(molStr: string): string {
 }
 
 /** A molecule string as SMILES, as Copy SMILES gives it: the string itself when it is written in SMILES syntax alone, else
- * RDKit's SMILES of it (a molblock, a SMARTS, a CXSMILES, whose extension a SMILES does not carry: one was copied as it
- * stood unless SMARTS syntax was read in its extension, `&1` or `$Q_e$`). */
+ * the engine's SMILES of it ({@link _convertMolNotation}: Crux's in Crux mode) (a molblock, a SMARTS, a CXSMILES, whose
+ * extension a SMILES does not carry: one was copied as it stood unless SMARTS syntax was read in its extension, `&1`
+ * or `$Q_e$`). */
 export function asSmiles(molStr: string): string {
   return isSmilesSyntax(molStr) ? molStr : molToSmiles(molStr);
 }

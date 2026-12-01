@@ -77,7 +77,8 @@ const short = (s: string | null | undefined) => s === null || s === undefined ? 
  * - Crux writes RDKit 2026.03's strings where Chem's RDKit.js 2024.09 wrote others: the dative SMILES' bracket atoms,
  *   and SMARTS of molecules without their atoms' H counts (`[#7]` for `[nH]`; RDKit 2026.03.6's MolToSmarts, Python's
  *   too);
- * - the search's RDKit side for the rows Crux does not index (crux-searches.ts `rdkitMatcher`) matches a cell RDKit
+ * - the search's verdict on the rows Crux does not index (crux-searches.ts `rowMatcher`: the main thread's Crux module
+ *   since D9, 2026-11-30, RDKit's `rdkitMatcher` before and where Crux reads none) matches a cell RDKit
  *   reads only as a query (an uncharged quaternary N, a pentavalent C, a SMARTS such as `NaN` or `C[Xx]`) as the query
  *   it is; RDKit mode prescreens by that query's pattern fingerprint, which keeps some of them and drops others with no
  *   rule a fallback could follow (it finds `NaN` for `N` but not for `*`, the quaternary N for `N` but not for `CN`).

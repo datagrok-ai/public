@@ -151,9 +151,9 @@ async function typeQueryIntoOpenSketcher(
       return zero ? (c === 0 && settled) : (c !== base && settled);
     },
     {base: baseline, zero: opts.expectZero === true},
-    // The first substructure query over the whole column builds the RDKit search library in the
-    // web workers; on a cold, loaded stand that lands well past the 20 s this used to allow
-    // (CI 401 timed out at 20 s and CI 423 at 90 s, while dev does the same step in 10 s). The
+    // The first substructure query over the whole column builds the search index in the
+    // web workers (Crux's, or RDKit's in RDKit mode); on a cold, loaded stand that lands well past the
+    // 20 s this used to allow (CI 401 timed out at 20 s and CI 423 at 90 s, while dev does the same step in 10 s). The
     // test's own budget is 360 s, so the wait is what varies, never the assertion.
     {timeout: 180_000, polling: 400},
   );
@@ -286,7 +286,7 @@ test('Chem: Substructure Search via top menu — match / no-match / re-invoke re
     console.log(`[probe] S1S4 gold: trueCount=${zeroCount} rowCount=${rowCount}/${total} ` +
       `patternValid=${p.patternValid} excluded=${p.excluded} excludedHits=${p.excludedHits} ` +
       `unparseable=${p.unparseable}`);
-    // A query RDKit failed to parse matches nothing, so excludedHits would be zero for a reason
+    // A query the engine failed to parse matches nothing, so excludedHits would be zero for a reason
     // that has nothing to do with the data.
     expect(p.patternValid, 'the [Au] query must parse into a valid RDKit query molecule, or the zero hit count below holds vacuously').toBe(true);
     expect(p.unparseable, 'every molecule must parse, or the row-level check below is measuring gaps').toBe(0);

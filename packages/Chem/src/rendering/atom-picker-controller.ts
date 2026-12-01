@@ -243,8 +243,8 @@ export class AtomPickerController {
   }
 
   // Cast is safe: Mol3DHoverRendererDeps mirrors this controller's members by
-  // name, plus `_getCellAtomPositions` / `rdKitModule`
-  // exposed via the renderer's shims (the controller's `deps` proxies them).
+  // name, plus `_getCellAtomPositions`
+  // exposed via the renderer's shims (the controller's `deps` proxies it).
   _onMol3DHoverEvent(args: unknown): void {
     handleMol3DHoverEvent(this as unknown as Mol3DHoverRendererDeps, args);
   }
@@ -426,7 +426,7 @@ export class AtomPickerController {
 
   // -- Mol3DHoverRendererDeps shape -----------------------------------------
   // `handleMol3DHoverEvent` expects the controller-owned hover state plus the
-  // three renderer-owned hooks below; we proxy them so `this as unknown as
+  // renderer-owned hook below; we proxy it so `this as unknown as
   // Mol3DHoverRendererDeps` is sound without forcing a wider deps interface.
 
   _getCellAtomPositions(molString: string, cssWidth: number, cssHeight: number):

@@ -2,7 +2,7 @@
 
 ## 3.1.0 (2026-12-01)
 
-* Init: Waits for Chem's init and its chemical engine (`Chem:getChemModule`: in Crux mode, until Crux has loaded) instead of fetching Chem's RDKit module only to have Chem initialised: Bio no longer reaches RDKit.js at start-up, and the monomer libraries, loaded next, convert their inline SMILES by the engine in effect rather than by RDKit while Crux is still loading
+* Init: Waits for Chem's init and its chemical engine (`Chem:getChemModule`: in Crux mode, until Crux has loaded) instead of fetching Chem's RDKit module only to have Chem initialised: Bio's own code no longer asks for RDKit.js's module at start-up (Chem's init, which Bio's runs, still loads RDKit.js in both modes), and the monomer libraries, loaded next, convert their inline SMILES by the engine in effect rather than by RDKit while Crux is still loading
 * Tests: `moleculesToHelm` compares molecules by Chem's engine in effect (`Chem:getChemModule`: Crux, or RDKit in RDKit mode) instead of RDKit.js
 
 ## 3.0.0 (2026-11-27)

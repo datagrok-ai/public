@@ -267,7 +267,7 @@ async function openRGroupSketchDialog(rdkit: RDModule, initialSmiles?: string, i
       currentSmiles = await smilesFromSketcher(sk, rdkit);
       detectedRs = currentSmiles ? extractRNumbers(currentSmiles) : [];
       // Probe single-atom mode only when there's no R-label — keeps the
-      // common labeled path free of an extra RDKit parse.
+      // common labeled path free of an extra parse by the module.
       isSingleAtom = false;
       if (currentSmiles && detectedRs.length === 0) {
         const probe = makeRGroup(currentSmiles, rNumberInput.value ?? 1, '', rdkit);

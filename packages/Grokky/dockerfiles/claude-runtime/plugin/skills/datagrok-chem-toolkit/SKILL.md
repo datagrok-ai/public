@@ -43,7 +43,7 @@ catalog function exists — call the function.
 | Get InChI / InChI key | `Chem:getInchis`, `Chem:getInchiKeys` | Chem |
 | Molecular formula | `Chem:getMolecularFormula` | Chem |
 | Canonical SMILES | `Chem:canonicalize` | Chem |
-| Validate SMILES (RDKit) | `Chem:validateMolecule`, `Chem:isSmiles`, `Chem:isSmarts` | Chem |
+| Validate SMILES (the chemical engine) | `Chem:validateMolecule`, `Chem:isSmiles`, `Chem:isSmarts` | Chem |
 | Basic properties (MW, LogP, HBA, HBD, PSA, ...) | `Chem:addChemPropertiesColumns` or `Chem:getProperties` | Chem |
 | Single-molecule cLogP only | `Chem:getCLogP` | Chem |
 | Chemical descriptors (RDKit set) | `Chem:getDescriptors` / `Chem:chemDescriptors` | Chem |
@@ -108,10 +108,12 @@ works for SMILES, SMARTS, molblock, and V3K molblock inputs.
 
 ---
 
-## Chem package — RDKit/OpenChemLib core (`Chem:...`)
+## Chem package — Crux/RDKit/OpenChemLib core (`Chem:...`)
 
-The flagship cheminformatics package. RDKit is the engine; OpenChemLib provides
-fallback rendering and a few descriptors (logP, logS, drug-likeness, toxicity).
+The flagship cheminformatics package. The engine is the Chemical Engine setting's: Crux by default
+(a Rust port of RDKit's algorithms, compiled to WebAssembly), RDKit.js in RDKit mode. OpenChemLib
+gives `getMolecularFormula` and the toxicity risks, and in RDKit mode the chemical properties
+(logP, logS, ...) and drug-likeness.
 
 ### Four pitfalls to avoid
 
@@ -155,7 +157,7 @@ Notation enum (used by `convertMolNotation`, `convertMoleculeNotation`,
 | `getInchis(molecules: column<Molecule>)` / `getInchiKeys(molecules: column<Molecule>)` | `vectorFunc` | Vector InChI / InChI key. |
 | `addInchisTopMenu(table: dataframe, molecules: column<Molecule>)` / `addInchisKeysTopMenu(table: dataframe, molecules: column<Molecule>)` | `topMenu` | Append as a new column. Top menu: Chem → Calculate → To InchI / To InchI Keys. |
 | `getMolecularFormula(molecule: string)` | — | Hill formula string (via OCL). |
-| `isSmiles(s: string)` / `isSmarts(s: string)` / `validateMolecule(s: string)` | — | RDKit-based validators. `validateMolecule` returns the RDKit error string or `null` if OK. |
+| `isSmiles(s: string)` / `isSmarts(s: string)` / `validateMolecule(s: string)` | — | Validators by the chemical engine in effect. `validateMolecule` returns the engine's error messages (each line starting with its time), or an empty string if OK. |
 | `detectSmiles(col: column, min: int)` | — | Heuristic — tags the column as `SMILES` / `Molecule` if enough cells parse. |
 | `getMolFileHandler(molString)` | — | Returns a low-level molfile parser handler. |
 | `getChemModule()` | — | Returns the module of the chemical engine in effect (Crux by default, RDKit in RDKit mode), RDKit-JS's shape, for advanced calls like `mol.get_descriptors()`. |
@@ -181,11 +183,11 @@ on `addChemPropertiesColumns`: `'MW' | 'HBA' | 'HBD' | 'LogP' | 'LogS' | 'PSA' |
 
 | Function | Tags | What it does |
 |---|---|---|
-| `addChemPropertiesColumns(table: dataframe, molecules: column<Molecule>, MW?: bool = true, HBA?: bool = false, HBD?: bool = false, logP?: bool = false, logS?: bool = false, PSA?: bool = false, rotatableBonds?: bool = false, stereoCenters?: bool = false, moleculeCharge?: bool = false)` | `topMenu` | OCL-based properties → appended as columns. Top menu: Chem → Calculate → Chemical Properties. |
+| `addChemPropertiesColumns(table: dataframe, molecules: column<Molecule>, MW?: bool = true, HBA?: bool = false, HBD?: bool = false, logP?: bool = false, logS?: bool = false, PSA?: bool = false, rotatableBonds?: bool = false, stereoCenters?: bool = false, moleculeCharge?: bool = false)` | `topMenu` | Properties (RDKit's definitions by Crux; OpenChemLib's in RDKit mode) → appended as columns. Top menu: Chem → Calculate → Chemical Properties. |
 | `getProperties(molecules: column<Molecule>, selected?: list<string>)` | `vectorFunc` | Vector form. `selected` is a subset of the property names above; omit/empty for all. Returns a standalone DataFrame — NOT auto-joined; append its columns to your table yourself. |
-| `getCLogP(smiles: string)` | — | Single-mol Crippen logP (RDKit). |
+| `getCLogP(smiles: string)` | — | Single-mol Crippen logP (RDKit's, by the chemical engine in effect). |
 | `getChemPropertyFunction(name: string)` | — | Returns a `(smiles) => any` closure for one property — useful for `column.applyFormula`. |
-| `getDescriptors(molecules: column<Molecule>, selected?: list<string>)` | `vectorFunc` | RDKit descriptor set (via Chem docker). Returns a standalone DataFrame — NOT auto-joined; append its columns yourself. Use `chemDescriptorsTree()` for the legal `selected` names. |
+| `getDescriptors(molecules: column<Molecule>, selected?: list<string>)` | `vectorFunc` | RDKit descriptor set (by Crux's workers; the Chem docker container in RDKit mode). Returns a standalone DataFrame — NOT auto-joined; append its columns yourself. Use `chemDescriptorsTree()` for the legal `selected` names. |
 | `chemDescriptors(table: dataframe, molecules: column<Molecule>, descriptors: list<string>)` | `topMenu` | Same, appended to `table`. |
 | `chemDescriptorsTree()` | — | Returns the tree of available descriptor groups (for UI). |
 | `descriptorsDocker()` | `topMenu` | Opens the descriptors picker dialog. Top menu: Chem → Calculate → Descriptors. |
@@ -212,7 +214,7 @@ on `addChemPropertiesColumns`: `'MW' | 'HBA' | 'HBD' | 'LogP' | 'LogS' | 'PSA' |
 | `getDiversities(molStringsColumn: column<Molecule>, limit: int)` | — | DataFrame of the most-diverse molecules. |
 | `callChemDiversitySearch(col: column<Molecule>, metricName: <metric>, fingerprint: <fp>, limit: int)` | — | Returns indices of diverse picks. |
 | `similarityMatrixTopMenu(table: dataframe, molecules: column<Molecule>, symbols: column, fingerprintType: <fp> = 'Morgan')` | `topMenu` | Full pairwise Tanimoto matrix → opens as a new table. Top menu: Chem → Calculate → Similarity Matrix. |
-| `searchSubstructure(molStringsColumn: column<Molecule>, molString: string, molBlockFailover: string)` | — | RDKit substructure search → returns a Column wrapping a BitSet of matches. |
+| `searchSubstructure(molStringsColumn: column<Molecule>, molString: string, molBlockFailover: string)` | — | Substructure search by the chemical engine in effect → returns a Column wrapping a BitSet of matches. |
 | `SubstructureSearchTopMenu(molecules: column<Molecule>)` | `topMenu` | Opens the filter sketcher. Top menu: Chem → Search → Substructure Search. |
 | `similaritySearchViewer()` / `diversitySearchViewer()` | — | Returns a `ChemSimilarityViewer` / `ChemDiversityViewer`. Add via `view.addViewer('Chem Similarity Search')`. |
 | `similaritySearchTopMenu()` / `diversitySearchTopMenu()` | `topMenu` | Top menu shortcuts. Top menu: Chem → Search. |
@@ -243,7 +245,7 @@ on `addChemPropertiesColumns`: `'MW' | 'HBA' | 'HBD' | 'LogP' | 'LogS' | 'PSA' |
 | `scaffoldTreeViewer()` | — | Returns `ScaffoldTreeViewer` for manual use. |
 | `scaffoldTreeFilter()` | — | Returns `ScaffoldTreeFilter`. |
 | `getScaffoldTree(data: dataframe, ringCutoff: int = 10, dischargeAndDeradicalize: bool = false)` | — | Returns the scaffold tree as a JSON string. |
-| `substructureFilter()` | — | Returns an RDKit-based `SubstructureFilter`. |
+| `substructureFilter()` | — | Returns a `SubstructureFilter` (searches by the chemical engine in effect). |
 | `bitbirchClusteringTopMenu(table: dataframe, molecules: column<Molecule>, threshold: float = 0.65, fingerprintType: 'Morgan' \| 'RDKit' \| 'Pattern' \| 'AtomPair' \| 'MACCS' \| 'TopologicalTorsion' = 'Morgan')` | `topMenu` | O(N) BitBIRCH clustering → cluster ID column. Top menu: Chem → Calculate → BitBIRCH Clustering. |
 | `clusterMCSTopMenu(table: dataframe, molCol: column<Molecule>, clusterCol: column)` | `topMenu` | Most-common substructure per cluster → appends MCS column. Top menu: Chem → Calculate → Cluster MCS. |
 | `performClusterMCS(molCol: column<Molecule>, clusterCol: column)` | `vectorFunc` | Vector form. |

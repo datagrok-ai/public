@@ -42,8 +42,6 @@ export class MmpPairedGrids {
   pairsGridCliffsTabMessage: HTMLElement = ui.div('', 'chem-mmp-grid-info-message');
   pairsMaskCliffsTab: DG.BitSet;
 
-  /** RDKit's module: the pairs' highlights and the pair panel run by engine, with it behind Crux's. */
-
   showErrorEvent: Subject<boolean> = new Subject();
   showEmptyPairsWarningEvent: Subject<boolean> = new Subject();
   filters: DG.FilterGroup | null = null;

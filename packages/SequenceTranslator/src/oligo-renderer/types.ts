@@ -3,7 +3,7 @@
  *
  * The renderer is intentionally self-contained — it does NOT depend on
  * `_package.initLibData()` having completed, so the grid can render oligo
- * cells before any app has opened. Only the tooltip's RDKit structure
+ * cells before any app has opened. Only the tooltip's structure drawing
  * depends on the monomer library (which is loaded async there).
  */
 

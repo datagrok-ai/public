@@ -182,7 +182,8 @@ M  END
   /** Interactive 2D↔3D atom-picker state and event handling. */
   picker: AtomPickerController;
 
-  /** RDKit's module: RDKit mode's, and Crux mode's fallback per molecule (the engine layer's, read when drawn). */
+  /** RDKit's module in both modes (engine/chem-engine.ts `rdkitModule`, read when asked). Nothing in Chem calls it: the
+   * drawing reads `renderingModule()`, and `rdkitModule()` for its RDKit side. */
   get rdKitModule(): RDModule {
     return rdkitModule();
   }

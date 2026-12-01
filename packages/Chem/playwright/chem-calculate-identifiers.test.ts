@@ -42,7 +42,7 @@ const MAP_IDENTIFIERS_NEEDS = 'resolution runs through the external UniChem/ChEM
 // it is canonical under RDKit, so the output `smiles` column reads back verbatim.
 const MOLECULE = 'CCCCC';
 
-// technical: CHEM_PROP_MAP names (Chem/src/open-chem/ocl-service/calculations.ts:4); getUnusedName may add " (2)".
+// technical: CHEM_PROP_MAP names (Chem/src/open-chem/ocl-service/calculations.ts:5); getUnusedName may add " (2)".
 const OCL_PROPERTY_NAMES = ['MW', 'HBA', 'HBD', 'LogP', 'LogS', 'PSA',
   'Rotatable bonds', 'Stereo centers', 'Molecule charge'];
 

@@ -184,8 +184,8 @@ export async function runCruxSearch(col: DG.Column, searchKey: string, awaitAll:
 
 /**
  * Crux counterpart of chemSubstructureSearchLibrary (Contains / Not contains) with the same contract
- * ({@link runCruxSearch}): the column's index searched segment by segment, the molecules crux cannot parse given the
- * verdict of the RDKit search.
+ * ({@link runCruxSearch}): the column's index searched segment by segment, the molecules the index could not add given
+ * the main thread's verdict ({@link rowMatcher}: Crux's module, the RDKit search's where it reads neither).
  */
 export async function cruxSubstructureSearch(col: DG.Column, molString: string,
   molBlockFailover: string, awaitAll: boolean, searchType: SubstructureSearchType,
@@ -213,8 +213,10 @@ export async function cruxSubstructureSearch(col: DG.Column, molString: string,
   });
 }
 
-/** The Crux readings of the cells an index could not add (D9), kept with the index: read once, not once per search;
- * deleted when the index is let go (crux-service.ts `onRelease`). */
+/** The Crux readings of the cells an index could not add (D9), kept with the index only until its `onRelease` hook
+ * runs (crux-service.ts `release`): when the first search or build that set it up (the filter's pre-search is one)
+ * ends with no other running on the index, or earlier where the index is dropped or a restart forgets it. They are
+ * deleted then and `released` stays set: every later search on the index reads such a cell per row, deleted after. */
 interface KeptReadings {
   readings: Map<string, RDMol | null>;
   released: boolean;
@@ -245,9 +247,9 @@ function keptFor(index: CruxColumnIndex): KeptReadings {
 
 /**
  * The verdict on a row the index could not parse (D9, 2026-11-30): the main thread's Crux module reads it as Chem's
- * `getMolSafe` reads a cell (a molecule, else the query it is: an uncharged quaternary N, a pentavalent C), once per
- * index ({@link keptFor}), and matches the query on it; RDKit's matcher (engine/rdkit-side.ts `rdkitMatcher`) only where
- * Crux reads neither (null: no molecule); `free` deletes the queries.
+ * `getMolSafe` reads a cell (a molecule, else the query it is: an uncharged quaternary N, a pentavalent C), once while
+ * the index keeps readings ({@link KeptReadings}), else per row, and matches the query on it; RDKit's matcher
+ * (engine/rdkit-side.ts `rdkitMatcher`) only where Crux reads neither (null: no molecule); `free` deletes the queries.
  */
 function rowMatcher(molString: string, molBlockFailover: string, index: CruxColumnIndex):
   {match: (molecule: string) => boolean | null, free: () => void} {

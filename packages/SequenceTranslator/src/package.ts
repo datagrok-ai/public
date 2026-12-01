@@ -421,7 +421,7 @@ export class PackageFunctions {
 
   /** Double-click cell editor: opens a full-screen modal with a nicely-rendered
    * canvas view of the duplex. Hover interactions (monomer/linkage tooltip
-   * with cached RDKit structures) mirror what works in the grid cell. Editing
+   * with cached structure drawings) mirror what works in the grid cell. Editing
    * the HELM itself happens through the separate `Open HELM Editor` action. */
   @grok.decorators.func({
     name: 'editOligoNucleotideCell',

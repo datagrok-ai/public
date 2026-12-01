@@ -86,7 +86,7 @@ function drawMolecules(params: ITooltipAndPanelParams, hosts: HTMLElement[], mol
 }
 
 /** The atoms and bonds of `molecule` outside FMCS's SMARTS `mcs`, by the engine's module ("Chemical engine": Crux's in
- * Crux mode, RDKit's where Crux reads neither). */
+ * Crux mode, RDKit's where Crux reads no molecule or throws). */
 function outsideMcs(molecule: string, mcs: string): ISubstruct | null {
   return byEngineModule('activity cliffs highlight', (module) => {
     let mcsMol: RDMol | null = null;

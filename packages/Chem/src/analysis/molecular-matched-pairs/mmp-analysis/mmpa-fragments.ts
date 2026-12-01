@@ -8,7 +8,7 @@ import {MMP_CONSTRICTIONS, MMP_ERRORS, MmpFragments, MmpRules, MolecularPair} fr
 
 /**
 * Runs parallel fragmentation for molecules (on the Crux workers in Crux mode, "Chemical engine")
-* @param {DG.Column} molecules column with molecules
+* @param {string[]} molecules the molecules
 */
 export async function getMmpFrags(molecules: string[]): Promise<[MmpFragments, string[]]> {
   const res = await mmpFragmentsByEngine(molecules);

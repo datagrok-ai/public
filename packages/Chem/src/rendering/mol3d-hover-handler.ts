@@ -14,9 +14,10 @@ interface CellTopology {
   bondAtoms: Map<number, [number, number]>;
 }
 
-/** Subset of RDKitCellRenderer needed by the handler. Shape is identical to
- *  the renderer's private members so `this as unknown as Mol3DHoverRendererDeps`
- *  is a safe cast. Avoids a circular import on the full renderer class. */
+/** Subset of AtomPickerController (atom-picker-controller.ts) needed by the handler. Shape is identical to
+ *  the controller's members (its `_getCellAtomPositions` proxies the renderer's) so the controller's
+ *  `this as unknown as Mol3DHoverRendererDeps` is a safe cast. Avoids a circular import on the full controller
+ *  class. */
 export interface Mol3DHoverRendererDeps {
   _previewFrom3D: boolean;
   _getLinkedMol3DColName(col: DG.Column): string | null;

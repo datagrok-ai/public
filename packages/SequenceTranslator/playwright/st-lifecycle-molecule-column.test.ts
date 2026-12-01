@@ -146,7 +146,7 @@ async function importRGroupsFromTable(page: Page, tableName: string, colName: st
 // correct (it passes against the full dev server), but the enumeration compute isn't available on the
 // minimal CI stack. Un-skip once the feature ships and the CI stack can run it.
 test.skip('SequenceTranslator — Molecule column lifecycle: Markush Enumeration top-menu and context-menu dialog', async ({page}) => {
-  // RDKit module load + several Cartesian/Zip Markush enumerations (chem-heavy); 5 min cap.
+  // Chem's and Crux's module loads + several Cartesian/Zip Markush enumerations (chem-heavy); 5 min cap.
   test.setTimeout(300_000);
   stepErrors.length = 0;
   await loginToDatagrok(page);

@@ -50,7 +50,7 @@ export function alignToTemplate(molStr: string, templateMolblock: string): strin
   if (cached !== undefined)
     return cached;
   // "Chemical engine": aligned by the main thread's module (Crux's in Crux mode, which draws the cells), RDKit's where
-  // Crux reads neither or throws
+  // Crux reads no molecule or no template, or throws
   const result = withEngineMol('SAR alignment', molStr, (mol, module) => {
     const template = module.get_mol(templateMolblock);
     try {
@@ -89,7 +89,7 @@ function starNonColumnSites(molblock: string, columnOrdinal: number): string {
   let seen = 0;
   for (let i = 0; i < atomCount; i++) {
     const line = lines[4 + i] ?? '';
-    // Columns 31-33 of a V2000 atom line hold the element symbol; RDKit writes a dummy there as `R`.
+    // Columns 31-33 of a V2000 atom line hold the element symbol; RDKit and Crux write a dummy there as `R`.
     if (line.slice(31, 34).trim() !== 'R')
       continue;
     if (seen !== columnOrdinal)

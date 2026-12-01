@@ -1,6 +1,7 @@
 /**
  * How Chem's tests run the two chemical engines (src/engine/README.md). Every engine switch of a test goes through
- * these helpers, so that removing RDKit is a deletion in the tests too:
+ * these helpers (but chemical-engine-tests.ts' tests of the switch itself and of a failed or stalled load, which call
+ * `setChemicalEngine`), so that removing RDKit is a deletion in the tests too:
  * - `inEngine(ChemicalEngine.Crux, ...)`: a Crux leg, checked against pinned values (RDKit 2026.03's, a script's, the
  *   container's). It stays.
  * - `inEngine(ChemicalEngine.RDKit, ...)`: an RDKit leg (RDKit mode's own path, or the reference a Crux leg is

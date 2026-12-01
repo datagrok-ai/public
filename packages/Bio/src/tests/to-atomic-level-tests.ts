@@ -618,8 +618,8 @@ category('toAtomicLevelHelmRna', async () => {
   }
 
   /** Guard against the exact failure mode this suite was extended to fix:
-   * NaN / Infinity atom coordinates. RDKit rejects such a molfile on the OCL
-   * step, but we assert it directly on the produced molblock so the failure
+   * NaN / Infinity atom coordinates. RDKit rejected such a molfile on the OCL
+   * step of the old JavaScript path, but we assert it directly on the produced molblock so the failure
    * message points at the layout bug rather than a downstream parse error.
    * Scans the raw V30 atom block for any non-finite coordinate token. */
   function expectNoNaN(molfile: string): void {
@@ -921,8 +921,8 @@ category('toAtomicLevelHelmRna', async () => {
   test('rna-helm-3p-terminal-galnac-oxygen-count', async () => {
     const {molfile} = await helmRnaLinear(`RNA1{[lna](T)[GalNAc]}$$$$V2.0`);
     withMol(molfile, (mol) => {
-      // Heavy oxygen atom count — RDKit doesn't double-count ring closures
-      // or atoms inside brackets.
+      // Heavy oxygen atom count on the molblock graph — no double-counted ring closures
+      // or atoms inside brackets, as a SMILES text count would give.
       expect(countAtoms(mol, 8), 11,
         'expected exactly 11 oxygen atoms in lna(T)GalNAc (3\'-O-glycoside kept, no stray OH)');
       // No phosphate (GalNAc replaces the trailing P slot).
@@ -972,7 +972,7 @@ category('toAtomicLevelHelmRna', async () => {
   test('rna-helm-sp-bridging-o-preserved', async () => {
     const {molfile} = await helmRnaLinear(`RNA1{m(A)[sp].r(A)[sp]}$$$$V2.0`);
     withMol(molfile, (mol) => {
-      // Element counts via RDKit (no SMILES regex).
+      // Element counts on the molblock graph (no SMILES regex).
       expect(countAtoms(mol, 15), 2, 'expected exactly 2 phosphorus atoms');
       expect(countAtoms(mol, 16), 2, 'expected exactly 2 sulfur atoms');
       // Each P carries its own sulfur (not floating somewhere else).

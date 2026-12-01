@@ -128,7 +128,8 @@ export class RDKitReactionRenderer extends DG.GridCellRenderer {
   get defaultWidth() {return 600;}
   get defaultHeight() {return 150;}
 
-  /** RDKit's module: the RDKit side's (RDKit mode's cells, the previews' fallback), from the engine layer. */
+  /** RDKit's module in both modes (engine/chem-engine.ts `rdkitModule`, read when asked). Nothing in Chem calls it: the
+   * RDKit side reads `rdkitModule()` and engine/rdkit-side.ts itself. */
   get rdKitModule(): RDModule {
     return rdkitModule();
   }

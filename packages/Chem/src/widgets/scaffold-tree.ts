@@ -120,7 +120,8 @@ function readableMolecule(molecule: string): boolean {
 }
 
 /** In Crux mode ("Chemical engine": Crux builds the tree) the SMILES of the V3000 molecules by the Crux workers, by
- * index; none for a molecule they convert none from, and none in RDKit mode ({@link v3000SmilesByRdKit} does those). */
+ * index (`convertMolNotationByEngine`: the RDKit pool for a molecule they leave); none for a molecule neither
+ * converts, and none in RDKit mode ({@link v3000SmilesByRdKit} does those). */
 async function v3000SmilesByCrux(molecules: string[]): Promise<Map<number, string>> {
   const smiles = new Map<number, string>();
   const v3000 = !isCruxRequested() ? [] : molecules.flatMap((m, n) => m?.includes('V3000') ? [n] : []);
@@ -1660,7 +1661,8 @@ export class ScaffoldTreeViewer extends DG.JsViewer {
       const isParentColorOn = nodeData.parentColor && !nodeData.colorOn;
 
       try {
-        // "Chemical engine": the node's query read by the main thread's module (Crux's in Crux mode); a throw skips it
+        // "Chemical engine": the node's query read by the main thread's module (Crux's in Crux mode, RDKit's where Crux
+        // reads none or throws); RDKit's throw skips it
         molArom = byEngineModule('scaffold tree node', (module) => module.get_qmol(processUnits(molStr)));
         if (isChosenColorOn) {
           removeElementByMolecule(this.colorCodedScaffolds, molStr);
