@@ -162,6 +162,7 @@
   "sources": [
     "common/openchemlib-full.js"
   ],
+  "playwrightTests": "playwright",
   "grok": {
     "testDependencies": [
       "@datagrok/charts",

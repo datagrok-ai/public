@@ -137,6 +137,7 @@
       }
     }
   },
+  "playwrightTests": "playwright",
   "grok": {
     "testDependencies": [
       "@datagrok/chem",
