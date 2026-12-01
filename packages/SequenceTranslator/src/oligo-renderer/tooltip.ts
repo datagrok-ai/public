@@ -1,8 +1,8 @@
 /**
  * Hover tooltip for OligoNucleotide cells.
  *
- * Shows monomer details synchronously, then async-loads RDKit structures
- * for whatever was hovered:
+ * Shows monomer details synchronously, then async-loads structures (Chem's
+ * drawMolecule: the chemical engine in effect) for whatever was hovered:
  *   - Nucleotide chip → sugar + base + 3'-phosphate (3 small structures)
  *   - PS / phosphate-mod linkage in the gap → just the phosphate structure
  *   - Conjugate pill → that conjugate's structure
@@ -205,7 +205,7 @@ function makeStructureCell(label: string): { root: HTMLElement; body: HTMLDivEle
  * We cache the actual element returned by grok.chem.drawMolecule and reuse
  * the same instance across tooltips. We deliberately do NOT clone — when
  * `drawMolecule` returns a canvas, its bitmap is painted asynchronously
- * (RDKit init etc.), so a clone taken right after the call ends up blank.
+ * (Chem's engine loading etc.), so a clone taken right after the call ends up blank.
  * Since only one tooltip is visible at a time, moving the cached node
  * between tooltip hosts via `appendChild` is safe: the previous host is
  * being torn down. */

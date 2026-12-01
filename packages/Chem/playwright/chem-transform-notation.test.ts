@@ -26,9 +26,9 @@ const NAMES_TO_SMILES_NEEDS = 'resolution is the ChEMBL package query ChEMBL:Nam
 // row-for-row claims are checked over the first 30 valid rows rather than all 1000.
 const CANONICAL_SAMPLE = 30;
 // The Chem converters signal a parse failure by RETURNING a placeholder, not by throwing:
-// _convertMolNotation pre-seeds its result with one of these and returns it from the finally
-// block (Chem/src/utils/convert-notation-utils.ts:28-32, :60-62; the SMILES-side string is also
-// Chem/src/constants.ts:30 MESSAGE_MALFORMED). Both placeholders are non-empty, and the molblock
+// _convertMolNotation's convertWith starts its result from one of these and returns it when nothing
+// converted (Chem/src/utils/convert-notation-utils.ts MALFORMED_MOL_V2000, notConverted; the SMILES-side string is
+// also Chem/src/constants.ts MESSAGE_MALFORMED). Both placeholders are non-empty, and the molblock
 // one even carries the "V2000" and "M  END" markers — so every shape test below needs a guard
 // through a different platform function.
 const MALFORMED_MOL_V2000 = '\nMalformed\n\n  0  0  0  0  0  0  0  0  0  0999 V2000\nM  END';
@@ -88,8 +88,8 @@ async function canonicalMatchCount(page: Page, colA: string, colB: string, sampl
     const n = Math.min(sampleN, t.rowCount);
     // Chem:canonicalize is _convertMolNotation(mol, Unknown, Smiles), which returns
     // MALFORMED_INPUT_VALUE instead of throwing — so both sides of the equality below collapse to
-    // the same sentinel on a build where RDKit parses nothing, and the row-for-row claim would
-    // hold without a single molecule being compared. Chem:isSmiles reaches RDKit's own parser
+    // the same sentinel on a build where the engine parses nothing, and the row-for-row claim would
+    // hold without a single molecule being compared. Chem:isSmiles reaches the engine's own reader
     // through a different platform function, so one value cannot satisfy both.
     const isStructure = (s: any) => {
       if (typeof s !== 'string' || s === '' || s === malformed) return false;
@@ -184,7 +184,7 @@ test('Chem: Transform notation roundtrip — Convert Notation, Recalculate Coord
       // MALFORMED_MOL_V2000 carries "V2000" and "M  END", holds newlines and differs from the
       // source SMILES, so it satisfies every text-shape counter above. A real molblock declares
       // at least one atom in its counts line (the placeholder declares zero) and parses through
-      // Chem:isSmiles, which reaches RDKit's own parser rather than Chem:convertMolNotation.
+      // Chem:isSmiles, which reaches the engine's own reader rather than Chem:convertMolNotation.
       for (let i = 0; i < n; i++) {
         const v = mb.get(i); const o = orig.get(i);
         if (o == null || o === '') continue;
@@ -234,9 +234,9 @@ test('Chem: Transform notation roundtrip — Convert Notation, Recalculate Coord
     await page.locator('[name="dialog-Convert-Notation"] [name="button-OK"]').click();
     const added = await waitForAddedColumn(page, before, 60000);
     expect(added, 'a roundtrip smiles column must be appended').not.toBeNull();
-    // 'smiles' is the registered default of Target Notation (Chem/src/package.ts:1870), so reading
+    // 'smiles' is the registered default of Target Notation (Chem/src/package.ts convertNotation), so reading
     // the input back cannot tell a working setter from a dead one. The product names the output
-    // `${molecules.name}_${targetNotation}` (package.ts:1881), so the added column's name is the
+    // `${molecules.name}_${targetNotation}` (package.ts convertNotation), so the added column's name is the
     // one signal that carries BOTH chosen inputs.
     expect(added!.startsWith(`${molblockCol}_smiles`),
       `the appended column must be named after the chosen inputs — expected ` +
@@ -420,9 +420,9 @@ test('Chem: Transform notation roundtrip — Convert Notation, Recalculate Coord
         if (v != null && v !== '') {
           resolved++;
           if (blank) blankNamesResolved++;
-          // Chem:canonicalize returns MALFORMED_INPUT_VALUE instead of throwing when RDKit cannot
+          // Chem:canonicalize returns MALFORMED_INPUT_VALUE instead of throwing when the engine cannot
           // parse the value, and that return is non-empty — so a non-empty test counts any garbage
-          // as parseable. Chem:isSmiles goes through RDKit's own parser instead.
+          // as parseable. Chem:isSmiles goes through the engine's own reader instead.
           let canon: any = null;
           try { canon = await grok.functions.call('Chem:canonicalize', {molecule: v}); } catch (e) {}
           let isStructure = false;

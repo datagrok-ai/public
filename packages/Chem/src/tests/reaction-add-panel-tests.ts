@@ -14,7 +14,6 @@ import {ADD_REFUSED_CLASS, ADD_SLOTS, AddPanel, AddRole, NAMES_NOT_KNOWN, REAGEN
 import {readsAs} from '../utils/reactions/reactions-app';
 import {DOCUMENT_KEY, forgetDocument, lastProduct, sameReactionText} from '../utils/reactions/reaction-document';
 import {loadCrux} from '../engine/crux-module';
-import {loadCruxSketch} from '../crux/crux-sketcher';
 import {PackageFunctions} from '../package';
 import {shellPanelsKept} from './reactions-app-tests';
 
@@ -116,20 +115,9 @@ async function datagrokInputs(): Promise<void> {
   }
 }
 
-/**
- * The app's view, made by the bundle whose Crux Sketch defined <crux-sketch> on this page. The package tests run in
- * package-test.js beside package.js, each with its own copy of Crux Sketch, and the copy that defines the element first
- * is the only one that makes sketchers on the page: the other's createSketcher throws "Crux Sketch: <crux-sketch> is
- * defined by another script". Run alone, this category's Draw... test opens Chem's molecule sketcher (package.js)
- * before the app tests, so the test bundle's app never started its sketcher ("the sketcher did not start", in a run of
- * this category alone). A user has one bundle: the app opened cold starts its sketcher in 0.6 s, after a molecule
- * sketcher too (as measured in a browser). Importing this bundle's copy defines the element when no copy has; else the
- * app is opened through the platform, as a person opens it. The view is on the shell.
- */
+/** The app's view, on the shell. */
 async function openSketcherApp(): Promise<DG.View> {
-  const ours = (await loadCruxSketch()).CruxSketchElement;
-  const view = (customElements.get('crux-sketch') === ours ? await PackageFunctions.reactionsApp() :
-    await grok.functions.call('Chem:reactionsApp')) as DG.View;
+  const view = await PackageFunctions.reactionsApp() as DG.View;
   if (!Array.from(grok.shell.views).some((v) => v.root === view.root))
     grok.shell.addView(view);
   return view;

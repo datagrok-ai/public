@@ -3,12 +3,13 @@
  * descriptors, the scaffold tree): fetched and compiled once, on the first use; instantiated on the main thread on the
  * first use there (rendering, the search's query check); the compiled Module is what the Crux workers instantiate.
  * In RDKit mode only what runs on Crux in both modes loads it (molzip, the macromolecule assembler; FCFP and
- * chirality fingerprints). A load not done within a minute of its fetch's start (a stalled fetch) has failed; a failed
- * load is tried once more a minute later (a network hiccup), then it is final for the session. The callers take their
- * RDKit paths meanwhile. A wasm trap on the main thread is not final, as a user should never be asked to reload: the
- * module recovers inside the call (crux/crux-recover.ts: a fresh instance, the
- * objects rebuilt, the call tried once more; a second trap refuses that call alone). Crux is off for the session only
- * when no fresh instance can be made.
+ * chirality fingerprints; `Chem:getCruxModule`, `Chem:convertNotationByCrux`; the reaction cell editor, the Export
+ * panel and the Reaction Sketcher app; the Sketcher app's link of a query). A load not done within a minute of
+ * its fetch's start (a stalled fetch) has failed; a failed load is tried once more a minute later (a network
+ * hiccup), then it is final for the session. The callers take their RDKit paths meanwhile. A wasm trap on the main
+ * thread is not final, as a user should never be asked to reload: the module recovers inside the call
+ * (crux/crux-recover.ts: a fresh instance, the objects rebuilt, the call tried once more; a second trap refuses that
+ * call alone). Crux is off for the session only when no fresh instance can be made.
  */
 import * as DG from 'datagrok-api/dg';
 import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
@@ -205,6 +206,7 @@ export function noteCruxError(e: unknown): void {
 export function setCruxLoadFailureForTests(error: Error | null): void {
   if (error) {
     failure = error;
+    failedAt = performance.now();
     simulated.add(error);
   } else if (failure && simulated.has(failure))
     failure = null;

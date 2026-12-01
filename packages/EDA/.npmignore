@@ -34,3 +34,4 @@ test-console-output.log
 playwright/
 # Crux modules ship from dist/crux/
 /crux/
+bdd/

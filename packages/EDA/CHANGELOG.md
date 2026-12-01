@@ -1,5 +1,12 @@
 # EDA changelog
 
+## v.next
+
+* ML methods: Fixed classifiers in the built-in Predictive model tool: no class probability columns there
+* [#4728](https://github.com/datagrok-ai/public/issues/4728): RealMLP: Fixed empty Hidden layers in the built-in Train Model tool
+* [#4729](https://github.com/datagrok-ai/public/issues/4729): Neural Network: Fixed "e.replace is not a function" in the built-in Train Model tool
+* [#4733](https://github.com/datagrok-ai/public/issues/4733): Multivariate Analysis: Predict defaults to a likely target by column name; PLS outputs are left out of the defaults
+
 ## 1.10.0 (2026-11-27)
 
 * Reduce Dimensionality: UMAP's Random Seed applies with Use WebGPU too: the same seed gives the same coordinates (on the same GPU). Test: `Dimensionality reduction: UMAP random seed`

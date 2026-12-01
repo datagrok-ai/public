@@ -13,7 +13,14 @@
 // with --child), one thread; times are warm: each child first runs the call on a few items (excluded) after loading and
 // compiling its module (excluded).
 //
-// OUT        output folder (default <tmpdir>/chem-compare100k): results.json, results.md, raw/ (each child's outputs)
+// Out of date since Chem's b91a3f5bbd (2026-12-01, "Cut out explicit rdkit calls"): STUB_FILES below stub the engine
+// layer as it was before. Their `byEngineModule(call, rdkit, job, fallback)` and `renderingModule(rdkit)` take an RDKit
+// module Chem's code no longer passes, and they export neither `rdkitModule` (engine/chem-engine.ts) nor what
+// engine/rdkit-side.ts imports from utils/chem-common-rdkit.ts. So a run does not measure `reactions`: its children
+// fail to import (utils/reactions/reaction-engine.ts; analysis/deprotect.ts through crux/crux-searches.ts and
+// engine/rdkit-side.ts). The code is kept as it was until the stubs are brought up to date.
+//
+// OUT       output folder (default <tmpdir>/chem-compare100k): results.json, results.md, raw/ (each child's outputs)
 // DATASET    SMILES csv (default <reddata>/data/demo/chem/chembl/chembl-100k.csv)
 // PYTHON     a Python with RDKit 2026.3.6 (default <crux-core>/.venv/bin/python)
 // SG_PYTHON  a Python with ScaffoldGraphDG 1.1.8, networkx, pandas and RDKit (the scaffold tree's oracle; without it the
@@ -453,7 +460,8 @@ class Resumable {
   /** A fresh process from here when the engine's heap has grown past HEAP_RESTART_BYTES (exits). */
   restartIfHeapHigh(next) {
     const heap = heapBytes();
-    // a Crux panic leaves its instance in an unknown state (Chem drops the module; here the rest of the unit ran on,
+    // a Crux panic leaves its instance in an unknown state (Chem's recovering module goes on on a fresh instance,
+    // crux/crux-recover.ts; here the rest of the unit ran on,
     // the next unit gets a fresh process)
     const panicked = PANICS.length > 0 || ENGINE_EXCEPTIONS.length > 0;
     if ((heap <= HEAP_RESTART_BYTES && !panicked) || !this.doneHere) // a fresh process does one unit at least
@@ -954,8 +962,9 @@ RUN.properties = async (engine, rows) => {
 // reactions (utils/reactions/reactions.ts, analysis/deprotect.ts, utils/reaction-enumeration/enumerate.ts) on the
 // engine's module through Chem's EngineReaction: Crux mode on the Crux module with RDKit behind it per molecule, RDKit
 // mode on Chem's RDKit, the reference with RDKit.js 2026.03.6 as the module. The canonical SMILES Chem reacts
-// (RdKitService.convertMolNotation, RDKit in both modes) are computed once beforehand by Chem's RDKit worker
-// (inputs/reaction-inputs.json), outside the engines' times.
+// (convertMolNotationByEngine: the Crux workers in Crux mode, the RDKit pool in RDKit mode) are computed once
+// beforehand by Chem's RDKit worker (inputs/reaction-inputs.json), outside the engines' times, and given to every
+// engine (the engine/worker-jobs.ts stub).
 const DEFAULT_REACTIONS = () => readJson(join(CHEM_DIR, 'files', 'reactions', 'default-reactions.json'));
 const reactantCount = (smarts) => smarts.split('>>')[0].split('.').length;
 const variablesOf = (r) => Object.fromEntries(Object.entries(r.variables ?? {}).map(([k, v]) => [k, v.defaultValue]));
@@ -1946,7 +1955,8 @@ async function prepareInputs(rows) {
   if (!existsSync(inputs(`molzip-inputs-${rows}.json`)))
     writeJson(inputs(`molzip-inputs-${rows}.json`), readJson(join(subsetDir, 'molzip-inputs.json')));
   if (!existsSync(inputs(`reaction-inputs-${rows}.json`))) {
-    // RdKitService.convertMolNotation(mols, Smiles) on Chem's RDKit worker (both modes), then the salts removed
+    // RdKitService.convertMolNotation(mols, Smiles) on Chem's RDKit worker (Chem: convertMolNotationByEngine, the Crux
+    // workers in Crux mode), then the salts removed
     const worker = new RdKitServiceWorker(rdkit, '');
     const t0 = performance.now();
     const canonical = await worker.convertMolNotation(mols, 'smiles');
@@ -2069,8 +2079,11 @@ function engineStats(engine, raw, n, extra = {}) {
     counts: raw?.counts ?? null, fallbacks: Array.isArray(raw?.fallbacks) ? raw.fallbacks.length : raw?.fallbacks ?? null,
     ...(raw?.traps?.length ? {traps: raw.traps.length} : {}), ...extra};
 }
-/** What Chem does on a Crux trap: on the main thread (drawing, reactions) crux-module.ts noteCruxError leaves RDKit for
- * the session; in a Crux worker the pool restarts and the call falls back to RDKit (molzip: the call fails). */
+/** What Chem did on a Crux trap when this note was written: on the main thread (drawing, reactions) crux-module.ts
+ * noteCruxError left RDKit for the session; in a Crux worker the pool restarted and the call fell back to RDKit
+ * (molzip: the call failed). Since crux/crux-recover.ts, a trap is recovered inside the call on a fresh instance (a
+ * second trap refuses that call alone, which RDKit then does) and Crux stays on; `consequence` below still says the
+ * former. */
 function trapNote(raw, where) {
   const traps = raw?.traps?.length ?? 0;
   if (!traps && !raw?.panics?.count)

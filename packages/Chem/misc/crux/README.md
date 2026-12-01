@@ -31,15 +31,15 @@ The vendored build is named in `vendor/chem-wasm/VERSION.chem-wasm`. The Chem wo
 
 ## Setting up crux on a machine
 
-- Crux lives in its own GitHub repos. Clone the umbrella `datagrok-ai/crux` and run `bash bootstrap.sh` in it
-  (needs GitHub auth: `gh auth login`, `gh auth setup-git`); it clones `crux-core`, `crux-js`, `crux-bench`, … as
-  siblings inside it.
-- Work in `crux-core` there. It is its own clone (own `.git` and remote), not a submodule — the umbrella ignores
-  it — so its `git status` / `diff` show your changes and nothing leaves the machine until you push. Keep the
-  sibling layout: crux-js builds from `../crux-core`, crux-core's tools read `../crux-bench/datasets`.
-- Open the Claude Code session in `crux-core` itself: its `CLAUDE.md` defines the workflow (`/spike <slug>` →
-  branch `spike/<slug>` in a worktree beside the umbrella, `crux-spikes/<slug>`; `/accept` merges it into the local
-  `main` and never pushes) and the rule that chemistry fixes are ports of RDKit's C++ (vendored in the repo), not
+- Crux lives in its own GitHub repos. Clone the umbrella `datagrok-ai/crux` with its submodules (needs GitHub auth:
+  `gh auth login`, `gh auth setup-git`): `git clone --recurse-submodules`, then `git -C crux submodule foreach
+  'git switch main'`; `crux-core`, `crux-bench`, … are its submodules (crux-js lives in `crux-core/cartridges/`).
+- Work in `crux-core` there. It is a submodule with its own `.git` and remote, so its `git status` / `diff` show your
+  changes and nothing leaves the machine until it is pushed. Keep the layout: crux-core's tools read the main
+  checkout's sibling `crux-bench`.
+- Open the Claude Code session in `crux-core` itself: its `CLAUDE.md` defines the workflow (`/crux-spike <slug>` →
+  a worktree `crux-spikes/<slug>` beside the umbrella; `/crux-ready` hands it to the lander, which alone commits to
+  `main` and pushes) and the rule that chemistry fixes are ports of RDKit's C++ (pinned in `upstreams/`), not
   rewrites. A spike worktree has no RDKit venv of its own: point `CRUX_RDKIT_PYTHON` at `crux-core/.venv/bin/python`.
 - Rust: `rustup` with the toolchain `crux-core/rust-toolchain.toml` pins (1.95.0) and the `wasm32-unknown-unknown`
   target: `rustup-init -y --default-toolchain 1.95.0 --profile minimal -t wasm32-unknown-unknown`. On Windows it
@@ -137,7 +137,8 @@ Done in this round (details in `PARITY.md`):
   elements through Og, RDKit's SMARTS element tokens and whitespace handling, Kekulize aromatic flags, valence lists,
   and a lenient read — RDKit's sanitization without Kekulize, as Chem's `kekulize: false` retry — that the Chem worker
   turns on with `setLenient(true)`. The census's 67 unreadable molecules and 270 of 277 misread ones are gone;
-  `rdkitMatch` in `crux-searches.ts` now matters only for rows neither engine reads.
+  the RDKit verdict on the rows the index cannot parse (now `rowMatcher` in `crux-searches.ts`, Crux's main-thread
+  module first since D9, 2026-11-30) matters only for rows neither engine reads.
 - crux-wasm memory: 981 → ~375 bytes per molecule landed in crux-core main; `MAX_INDEXED_ROWS` stays 3M (~1.1 GB
   over the workers) — not raised, for browsers with less memory.
 - Typed radical queries (`[OH]`, `[CH3]`, `[F]`, `[N+]`, `c1cc[n+]cc1`): both engines read them as SMARTS

@@ -11,7 +11,8 @@ import {RDModule, RDMol} from '@datagrok-libraries/chem-meta/src/rdkit-api';
  *     (`[1*]`, `[*:1]`, `[R1]`, `[R:1]`, `[*1]`, including multi-digit R numbers).
  *   • Validate cores (≥1 R-label) and R-groups (exactly one R-label).
  *   • Join a core SMILES with one R-group per R-number via SMILES-concatenation
- *     using shared ring-closure digits, then canonicalize through RDKit.
+ *     using shared ring-closure digits, then canonicalize through the module (RDKit.js's shape: the enumerator's is
+ *     Crux's in both engine modes, pt-chem-enum-engine.ts).
  *   • Enumerate across multiple cores and R-group lists in Zip or Cartesian mode.
  *   • Enforce a hard result cap.
  *
@@ -181,7 +182,7 @@ export function makeRGroup(
   const rNumbers = extractRNumbers(normalized);
 
   if (rNumbers.length === 0) {
-    // Single-atom mode: a no-R-label SMILES is acceptable iff RDKit confirms
+    // Single-atom mode: a no-R-label SMILES is acceptable iff the module confirms
     // exactly one heavy atom. The atom is then substituted into the core's
     // `[*:N]` slot by `buildJoinedSmiles` instead of ring-closure-joined.
     if (rdkit) {
@@ -483,8 +484,8 @@ const HYDROGEN_R_GROUP = /^(?:\[\*:\d+\]-?(\[\d*H\])|(\[\d*H\])-?\[\*:\d+\])$/;
 /**
  * Pure-string join: core + one R-group per R-number share ring-closure digits
  * across a disconnected SMILES. Returns a SMILES that RDKit can parse, but
- * **not canonicalized** — call `Chem:convertNotation` or {@link assembleMolecule}
- * for canonical output. No RDKit calls — safe to run on millions of rows without
+ * **not canonicalized** — call `Chem:convertNotationByCrux` (pt-chem-enum-engine.ts `canonicalSmiles`) or
+ * {@link assembleMolecule} for canonical output. No module calls — safe to run on millions of rows without
  * blocking the main thread.
  *
  *   core: `C[*:1]N[*:2]`, R1=`O[*:1]`, R2=`S[*:2]`
@@ -550,9 +551,9 @@ export function substituteRLabelWithAtom(smi: string, n: number, atom: string): 
 }
 
 /**
- * Joins a core with one R-group per R-number and canonicalizes via RDKit.
- * Per-molecule sync RDKit call — **do not use in bulk**; prefer {@link buildJoinedSmiles}
- * + a batched `Chem:convertNotation` over the whole column.
+ * Joins a core with one R-group per R-number and canonicalizes via the module.
+ * Per-molecule sync module call — **do not use in bulk**; prefer {@link buildJoinedSmiles}
+ * + a batched `Chem:convertNotationByCrux` over the whole column.
  */
 export function assembleMolecule(
   coreSmiles: string,
@@ -788,8 +789,8 @@ export function enumerateSample(
 /**
  * No-RDKit enumeration — returns *uncanonical* joined SMILES per assignment.
  * Intended as the first stage of a bulk pipeline: collect these into a column
- * and canonicalize with one parallel `Chem:convertNotation` call instead of
- * per-row sync RDKit work.
+ * and canonicalize with one parallel `Chem:convertNotationByCrux` call instead of
+ * per-row sync module work.
  */
 export function enumerateRaw(params: ChemEnumParams): ChemEnumResult[] | null {
   const v = validateParams(params);

@@ -852,7 +852,7 @@ category('SAR Matrix: R-group columns', () => {
     }), 4), null, 'the bond a macrocycle closes is one the linker never makes');
   });
 
-  // Text RDKit cannot sanitize re-parses as SMARTS on the way back, and a piece carrying one point
+  // Text the engine cannot sanitize re-parses as SMARTS on the way back, and a piece carrying one point
   // twice closes on itself — both join into something that reads as a real proposed compound.
   test('unreadable input is never recombined', async () => {
     const smarts = spec('[*:1]c1ccc([*:2])cc1', {

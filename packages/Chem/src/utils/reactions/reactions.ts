@@ -161,10 +161,10 @@ async function yieldIfNeeded(i: number, batchSize: number = 50): Promise<void> {
 /**
  * Run a transformation reaction on a list of molecules.
  * The reaction SMARTS should have exactly one reactant.
- * In Crux mode it runs on the Crux module, RDKit's (`rdkit`) per molecule Crux cannot do (reaction-engine.ts).
+ * In Crux mode it runs on the Crux module, RDKit's per molecule Crux cannot do (reaction-engine.ts: the engine layer
+ * supplies both modules).
  */
 export async function runTransformationReaction(
-  rdkit: RDModule,
   reactionSmarts: string,
   mols: string[],
   options: {
@@ -179,7 +179,7 @@ export async function runTransformationReaction(
   if (resolvedVariables)
     resolvedSmarts = resolveReactionVariables(resolvedSmarts, resolvedVariables);
 
-  const rxn = EngineReaction.create('transformation reaction', rdkit, resolvedSmarts);
+  const rxn = EngineReaction.create('transformation reaction', resolvedSmarts);
   if (!rxn)
     throw new Error(`Invalid reaction SMARTS: "${resolvedSmarts}".`);
 
@@ -237,10 +237,10 @@ export async function runTransformationReaction(
  * Modes:
  *  - 'pairwise': react row i from list 1 with row i from list 2 (uses shorter length)
  *  - 'matrix': react every combination (N*M products)
- * In Crux mode it runs on the Crux module, RDKit's (`rdkit`) per pair Crux cannot do (reaction-engine.ts).
+ * In Crux mode it runs on the Crux module, RDKit's per pair Crux cannot do (reaction-engine.ts: the engine layer
+ * supplies both modules).
  */
 export async function runTwoComponentReaction(
-  rdkit: RDModule,
   reactionSmarts: string,
   reactants1: string[],
   reactants2: string[],
@@ -258,7 +258,7 @@ export async function runTwoComponentReaction(
   if (resolvedVariables)
     resolvedSmarts = resolveReactionVariables(resolvedSmarts, resolvedVariables);
 
-  const rxn = EngineReaction.create('two-component reaction', rdkit, resolvedSmarts);
+  const rxn = EngineReaction.create('two-component reaction', resolvedSmarts);
   if (!rxn)
     throw new Error(`Invalid reaction SMARTS: "${resolvedSmarts}".`);
 

@@ -326,10 +326,10 @@ test('Chem: Molecule cell Copy-as / Export / Sort-by-similarity actions', async 
     console.log(`[cell-actions] canonical clipboard = ${JSON.stringify(canonClip)}, ` +
       `canonical cell = ${JSON.stringify(canonCell)}`);
     // technical: _convertMolNotation swallows a parse failure and RETURNS a sentinel instead of
-    // throwing (convert-notation-utils.ts#L60-62 picks 'MALFORMED_INPUT_VALUE' for a SMILES target
-    // and MALFORMED_MOL_V2000 / MALFORMED_MOL_V3000 for a molblock target; #L97-100 returns it from
-    // the finally block) — with RDKit degraded both sides collapse to the same sentinel and the
-    // equality below would hold no matter what Copy as SMILES put on the clipboard
+    // throwing (convert-notation-utils.ts notConverted picks 'MALFORMED_INPUT_VALUE' for a SMILES target
+    // and MALFORMED_MOL_V2000 / MALFORMED_MOL_V3000 for a molblock target; convertWith starts from it and
+    // returns it when no conversion is made) — with the engine degraded both sides collapse to the same sentinel
+    // and the equality below would hold no matter what Copy as SMILES put on the clipboard
     for (const [what, canon] of [['clipboard', canonClip], ['cell', canonCell]] as [string, string][]) {
       expect(canon.length,
         `canonicalizing the ${what} SMILES yielded an empty string — the round-trip never ran`)
@@ -447,7 +447,8 @@ test('Chem: Molecule cell Copy-as / Export / Sort-by-similarity actions', async 
 
     await clickCellMenuItem(page, queryRow, 'Sort by similarity');
 
-    // technical: barrier on the last effect sortBySimilarity writes (package.ts#L2129-2130)
+    // technical: barrier on the last effect sortBySimilarity writes (package.ts sortBySimilarity:
+    // grid.props.pinnedRowValues)
     await page.waitForFunction(() => {
       const pinned = grok.shell.tv.grid.props.pinnedRowValues;
       return pinned != null && pinned.length > 0;

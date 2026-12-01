@@ -19,7 +19,7 @@ import {cruxFallbackCount, cruxFallbackReason, quietFallbacksForTests, setFallba
 import {atomCountsByEngine, atomsColumnByEngine, beautifyMolsByEngine, coordGenCoordsByEngine, coreMolblocksByCrux,
   flattenMoleculesByEngine, validationTextsByEngine} from '../engine/molecule-jobs';
 import {validationText} from '../utils/mol-creation_rdkit';
-import {MAX_SMILES_LENGTH} from '../utils/chem-constants';
+import {MAX_SMILES_LENGTH, pastCruxLimit, smilesAtomCount} from '../utils/chem-constants';
 import {canonicalSmiles, standardizeFragment} from '../analysis/sar-matrix/build/sar-matrix-columns';
 import {cachedAtomCount} from '../analysis/sar-matrix/build/sar-matrix-decompose';
 import {getAtomsColumn} from '../utils/elemental-analysis-utils';
@@ -191,9 +191,68 @@ category('chemical engine: column jobs', () => {
       'ATOM      2  C2  LIG     1       1.230   0.000   0.000  1.00  0.00           C  ',
       'ATOM      3  C1  LIG     1       0.000   0.000   0.000  1.00  0.00           C  ',
     ].join('\n');
-    const mapped = await inBothEngines(async () => JSON.stringify(mapAtomIndices2Dto3DByEngine(rdkit, 'CCO', pdb)),
+    const mapped = await inBothEngines(async () => JSON.stringify(mapAtomIndices2Dto3DByEngine('CCO', pdb)),
       {noFallback: ['atom index mapping']});
     expect(mapped.crux, mapped.rdkit);
+  });
+
+  test('D8: a long SMILES within Crux\'s limits is Crux\'s: the SAR atom counts and keys, the 2D→3D mapping', async () => {
+    // 6,002 characters, 2,002 atoms: past MAX_SMILES_LENGTH, which sent it to RDKit (slower to read it, and it traps on
+    // the calls after); within Crux's read (20,000 atoms) and layout (10,000) limits (utils/chem-constants.ts)
+    const peptide = 'N' + '[C@@H](C)C(=O)N'.repeat(400) + 'C';
+    expect(peptide.length > MAX_SMILES_LENGTH, true, 'past the old length cap');
+    expect(smilesAtomCount(peptide), 2002, 'its atoms by the text');
+    await inEngine(ChemicalEngine.Crux, async () => {
+      const mol = cruxModuleSync()!.get_mol(peptide)!;
+      mol.set_new_coords();
+      const block = mol.get_molblock();
+      mol.delete();
+      const got = await expectNoFallback(['SAR atom count', 'SAR canonical SMILES', 'atom index mapping', 'atom counts'],
+        async () => ({count: cachedAtomCount(peptide), smiles: canonicalSmiles(peptide),
+          mapping: mapAtomIndices2Dto3DByEngine(peptide, block),
+          workers: await atomCountsByEngine([peptide, 'CCO'], (s) => cachedAtomCount(s))}));
+      expect(got.count, 2002, 'the SAR atom count, by Crux');
+      expect(got.smiles.length > MAX_SMILES_LENGTH, true, `Crux's canonical SMILES: ${got.smiles.slice(0, 40)}...`);
+      expect(got.mapping !== null, true, 'the 2D→3D mapping, by Crux');
+      expect(got.workers.join(','), '2002,3', 'the Crux workers\' counts');
+    });
+  });
+
+  test('D8: a SMILES past Crux\'s limits goes to no engine, in both modes, at once', async () => {
+    // T2 = A (2026-11-30): past a call's measured limit no engine is asked (RDKit.js fails sooner on each): the answer
+    // is empty, as for a structure no engine reads. 25,000 atoms: past the read limit (20,000)
+    const {rdkit: rdkitMode, crux: cruxMode} = await inBothEngines(async (engine) => {
+      const chain = 'C'.repeat(engine === ChemicalEngine.Crux ? 25001 : 25000); // (not the other mode's cache)
+      const start = performance.now();
+      const answers = {count: cachedAtomCount(chain), smiles: canonicalSmiles(chain),
+        mapping: mapAtomIndices2Dto3DByEngine(chain, chain),
+        workers: engine === ChemicalEngine.Crux ? await atomCountsByEngine([chain, 'CCO'], (s) => cachedAtomCount(s)) :
+          [0, 3]};
+      return {...answers, ms: performance.now() - start};
+    }, {noFallback: ['SAR atom count', 'SAR canonical SMILES', 'atom index mapping', 'atom counts']});
+    for (const [mode, got] of [['RDKit', rdkitMode], ['Crux', cruxMode]] as const) {
+      expect(`${got.count} '${got.smiles}' ${got.mapping}`, '0 \'\' null', `${mode} mode: empty answers`);
+      expect(got.ms < 2000, true, `${mode} mode: no engine read it (${got.ms.toFixed(0)} ms)`);
+    }
+    expect(cruxMode.workers.join(','), '0,3', 'the Crux workers count it 0, by no engine');
+    expect(pastCruxLimit('C'.repeat(25000), 'read'), true);
+    expect(pastCruxLimit('C'.repeat(20000), 'read'), false, 'at the limit: read');
+    expect(pastCruxLimit(`${'C'.repeat(25000)}\n`, 'read'), false, 'a molblock is never past it');
+  });
+
+  test('D8: the atoms of a SMILES by its text are its parsed atoms (smiles-50)', async () => {
+    const smiles = (await readDataframe('tests/smiles-50.csv')).col('canonical_smiles')!.toList()
+      .filter((s) => s) as string[];
+    const differ = smiles.flatMap((s) => {
+      const mol = rdkit.get_mol(s);
+      try {
+        return smilesAtomCount(s) === mol.get_num_atoms() ? [] : [`${s}: ${smilesAtomCount(s)} vs ${mol.get_num_atoms()}`];
+      } finally {
+        mol.delete();
+      }
+    });
+    expect(smiles.length, 50);
+    expect(differ.join('\n'), '', 'the text\'s count against get_num_atoms');
   });
 
   test('a CXSMILES query row: Crux draws it and gives its properties and QED, as RDKit', async () => {
@@ -201,7 +260,7 @@ category('chemical engine: column jobs', () => {
     // (rb:, m:, ...) no longer send the row to RDKit's drawing or leave Crux's properties and QED empty
     const queries = ['C1CCCCC1 |rb:0:2|', '*c1ccccc1 |m:0:1.2.3|'];
     await inEngine(ChemicalEngine.Crux, () => expectNoFallback(['rendering', 'properties', 'drugLikeness'], async () => {
-      const renderer = new RDKitCellRenderer(rdkit) as any;
+      const renderer = new RDKitCellRenderer() as any;
       for (const query of queries) {
         const drawn = renderer._fetchMol(query, [], false, false, {}, false);
         expect(drawn.engine, ChemicalEngine.Crux, `drawn: ${query}`);
@@ -271,7 +330,8 @@ category('chemical engine: column jobs', () => {
 
   test('validateMolecules: each row\'s validateMolecule text, in both engines, across chunks', async () => {
     // valid SMILES, V2000 and V3000 blocks, every kind of message, empty and blank cells, an over-long SMILES, a CXSMILES
-    // query (RDKit's in both modes), SMARTS; 2,500 rows, so the Crux workers' chunks and the RDKit pool's segments cut
+    // query (Crux's in Crux mode since crux-core e881b8e98), SMARTS; 2,500 rows, so the Crux workers' chunks and the
+    // RDKit pool's segments cut
     // between them
     const valid = (await readDataframe('smiles.csv')).col('canonical_smiles')!.toList().filter((m) => m) as string[];
     const blocks = [...(await readDataframe('mol1K.csv')).col('molecule')!.toList().slice(0, 40),

@@ -13,7 +13,9 @@ Regarding the performance, our goal is to be able to open chemical datasets of u
 in the browser, and interactively perform commonly used operations such as substructure and similarity search
 without having to rely on a server. In order to hit these goals, we are using a couple of techniques. First of all,
 we are leveraging Datagrok's capability to [efficiently work with relational data](https://datagrok.ai/help/develop/under-the-hood/performance).
-For cheminformatics, we are relying on the [RDKit library compiled to WebAssembly](http://rdkit.blogspot.com/2019/11/introducing-new-rdkit-javascript.html).
+For cheminformatics, we are relying on Crux, a Rust port of RDKit, and the
+[RDKit library](http://rdkit.blogspot.com/2019/11/introducing-new-rdkit-javascript.html), both compiled to WebAssembly
+(see [Chemical engine](#chemical-engine)).
 This not only gives us the ability to execute C++ code at the native speed, but also take full advantage of the
 modern multicore CPUs by running computations in multiple threads.
 
@@ -34,9 +36,11 @@ Here are some of the features:
 
 The following features are still in the core, but we plan to move them out to this package:
 
-* Property calculators (server-side)
-* 3D: coordinate calculation using RDKit, rendering using [NGL Viewer](http://nglviewer.org/)
 * "Sketch-to-predict": run predictive models as you sketch the molecule
+
+Property calculators (descriptors and properties: by Crux in the browser in Crux mode; in RDKit mode descriptors by
+the server's chem-chem container, properties by OpenChemLib) and 3D (coordinates by `embed3d`, rendering using
+[NGL Viewer](http://nglviewer.org/)) have moved to this package.
 
 ## Sketcher
 
@@ -53,17 +57,19 @@ You can set the default Sketcher in the package property so that new users won't
 
 ## Chemical engine
 
-Chem runs on [RDKit](https://www.rdkit.org) compiled to WebAssembly, and gradually moves to Crux, a Rust port of
-RDKit compiled to one WebAssembly file (`vendor/chem-wasm`). Two package settings pick the engine (**Manage >
+Chem runs on Crux, a Rust port of RDKit compiled to one WebAssembly file (`vendor/chem-wasm`), or on
+[RDKit](https://www.rdkit.org) compiled to WebAssembly. A package setting picks the engine (**Manage >
 Packages > Chem > Settings**, as above):
 
-* **Chemical Engine** (Crux by default): with **Crux**, molecules are drawn, descriptors, fingerprints and structural
-  alerts calculated and the scaffold tree built by Crux, in the browser (descriptors and the scaffold tree otherwise run
-  on the server); RDKit does the rest, and whatever Crux cannot handle. Other packages get RDKit objects from Chem in
-  both modes (`getRdKitModule`, `getRdKitService`); in Crux mode the pictures and values of the moved functions come
-  from Crux. Contains / Not contains searches follow it too: Crux indexes a column once and searches it many times
-  faster, with the same hits as RDKit (every query feature, as RDKit matches it); a query Crux cannot read runs on
-  RDKit.
+* **Chemical Engine** (Crux by default): with **Crux**, nearly all of Chem's chemistry runs on Crux, in the browser:
+  molecules are drawn, searched and converted, descriptors, fingerprints, properties and structural alerts
+  calculated, the analyses and reactions run, the scaffold tree built and most of Chem's Python scripts replaced
+  by Crux (descriptors, the scaffold tree and those scripts otherwise run on the server); RDKit does whatever Crux
+  cannot handle. Other packages get the engine in effect's module from Chem (`getChemModule`, `getChemModuleSync`),
+  Crux's in both modes (`getCruxModule`) and RDKit's in both modes (`getRdKitModule`); in Crux mode the pictures and
+  values of Chem's functions come from Crux. Contains / Not contains searches follow it too: Crux indexes a column
+  once and searches it many times faster, with the same hits as RDKit (every query feature, as RDKit matches it); a
+  query Crux cannot read runs on RDKit.
 
 ## Favorite and recent structures
 
@@ -101,7 +107,8 @@ where d.chembl_id = @id
 ![molecule queries](help/molecule-queries.gif)
 
 A molecule query does not have to be a database query, any [function](https://datagrok.ai/help/datagrok/concepts/functions)
-will do. For instance, InChi query is implemented as a Python script.
+will do. For instance, the InChi query is a package function, `InchiToMol` (by Crux in Crux mode, by a Python
+script in RDKit mode).
 
 ## Elemental analysis
 
@@ -255,7 +262,8 @@ In addition, we updated and improved the existing functionality:
 ## R Group analysis
 
 R-group analysis decomposes a set of molecules into a core and R-groups (ligands at certain attachment positions), and visualizes the results. The query molecule consists of the scaffold and ligand attachment points represented by R-groups.
-R-group analysis runs directly in browser using RDKit JS library.
+R-group analysis runs directly in browser on the [chemical engine](#chemical-engine) (Crux by default, the RDKit JS
+library in RDKit mode).
 
 To run R-Group analysis:
 

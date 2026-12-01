@@ -49,6 +49,8 @@ export interface TestOptions {
   tags?: string[];
   /** Test needs no browser: it uses only Node-available API and can run headless under the js-api Node runtime. */
   node?: boolean;
+  /** False keeps the views open after a passed test when the next test is false too, so the two share a view. */
+  closeAll?: boolean;
 }
 
 export interface TestResult {
@@ -369,7 +371,7 @@ export async function initAutoTests(package_: _DG.Package, module?: any) {
       cat = fullName.join(': ');
       if (moduleTests[cat] === undefined)
         moduleTests[cat] = { tests: [], clear: true };
-      moduleTests[cat].tests.push(new Test(cat, name, f.test, { isAggregated: false, timeout: f.options?.timeout ?? STANDART_TIMEOUT, skipReason: f.options?.skipReason, owner: f.options?.owner, benchmark: f.options?.benchmark ?? false }));
+      moduleTests[cat].tests.push(new Test(cat, name, f.test, { isAggregated: false, timeout: f.options?.timeout ?? STANDART_TIMEOUT, skipReason: f.options?.skipReason, owner: f.options?.owner, benchmark: f.options?.benchmark ?? false, closeAll: f.options?.closeAll }));
     }
   }
   const moduleAutoTests = [];
@@ -592,7 +594,10 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
         }
         // res.push({ ...testRun, memoryDelta: (window?.performance as any)?.memory?.usedJSHeapSize - memoryUsageBefore, widgetsDelta: getWidgetsCountSafe() - widgetsBefore });
 
-        if (!options.nodeOptions && options.testContext?.closeAll !== false) {
+        const next = t[i + 1];
+        const sharesViews = !options.test && testRun?.success && !testRun.skipped && test.options?.closeAll === false &&
+          next?.options?.closeAll === false && !next.options.skipReason;
+        if (!options.nodeOptions && options.testContext?.closeAll !== false && !sharesViews) {
           grok.shell.closeAll();
           DG.Balloon.closeAll();
         }

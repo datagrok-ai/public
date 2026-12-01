@@ -96,7 +96,9 @@ Feature: A pane dragged out of the context panel becomes a viewer of the current
     Then "Properties" dock panel should contain the text "C27H35NO3"
     And no errors should have been logged
 
-  Scenario: Closing it ends it, and nothing keeps it
+  Scenario: Closing it ends it, and nothing keeps it once Ctrl+Z can no longer bring it back
+    The Close record keeps the viewer for Ctrl+Z while it is among the last 20 records of the undo history.
+
     When user hovers over the text "Molecular formula" in "Properties" dock panel
     And user closes "Properties" dock panel, watching that nothing keeps it
     Then info panel viewer should be absent
@@ -104,5 +106,10 @@ Feature: A pane dragged out of the context panel becomes a viewer of the current
     Then row 5 should be current
     And the context panel should show the current cell
     And info panel viewer should be absent
-    And nothing should keep the closed panel
+    When user clicks on the "cell 1 of NumSaturatedHeterocycles" area of grid
+    Then row 1 should be current
+    When user edits 19 cells down the column from the current one
+    Then the undo history should still keep the closed viewer
+    When user edits 1 cell down the column from the current one
+    Then nothing should keep the closed panel
     And no errors should have been logged

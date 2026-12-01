@@ -9,7 +9,8 @@
 // CRUX_BENCH  crux-bench checkout, for its query sets
 // CRUX_WASM   a chem-wasm build's out dir to test instead of the build vendored in Chem (the search builds the query
 //             with getQueryMolSafe on it: a search-only crux-wasm build has no get_qmol)
-// PURE=1      leave out the RDKit verdict Chem gives the molecules crux cannot parse (shows crux's own results)
+// PURE=1      leave out the RDKit verdict this script gives the molecules crux cannot parse (shows crux's own results;
+//             Chem gives them its main-thread Crux module's verdict first since D9, 2026-11-30: see below)
 // VERBOSE=1   print every query, not only fallbacks and differences
 import {existsSync, readFileSync} from 'fs';
 import {join} from 'path';
@@ -84,7 +85,9 @@ function rdkitSearch(query) {
 }
 
 // Chem's crux engine: the index over the column (CXSMILES extensions cut), the query getQueryMolSafe builds on the
-// crux module (CruxService.readsQuery, the worker's search), and the RDKit verdict for the molecules crux cannot parse
+// crux module (CruxService.readsQuery, the worker's search), and the RDKit verdict for the molecules crux cannot parse.
+// Since D9 (2026-11-30) Chem gives those molecules the main-thread Crux module's verdict, RDKit's only where it reads
+// none (crux/crux-searches.ts rowMatcher); this script still gives them RDKit's.
 t = performance.now();
 const builder = new crux.CollectionBuilder(true);
 builder.setLenient?.(true);

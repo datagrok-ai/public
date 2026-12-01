@@ -5,6 +5,8 @@ import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 
 import {CHEM_ATOM_PICKER_LINKED_3D_COL_TAG} from '@datagrok-libraries/chem-meta/src/types';
 import {RDKitCellRenderer} from '../rendering/rdkit-cell-renderer';
+import * as chemCommonRdKit from '../utils/chem-common-rdkit';
+import {_package} from '../package-test';
 
 /** Test-only structural alias for private hover state on RDKitCellRenderer.
  *  Uses `as unknown as` (not intersection) because TypeScript collapses an
@@ -24,6 +26,10 @@ category('renderer hover', () => {
 
   before(async () => {
     rdkitModule = await grok.functions.call('Chem:getRdKitModule') as RDModule;
+    if (!chemCommonRdKit.moduleInitialized) { // the renderers read this bundle's RDKit (engine/chem-engine.ts rdkitModule)
+      chemCommonRdKit.setRdKitWebRoot(_package.webRoot);
+      await chemCommonRdKit.initRdKitModuleLocal();
+    }
   });
 
   // onMouseLeave reads `gridCell.tableColumn`. We build a minimal fake that
@@ -34,7 +40,7 @@ category('renderer hover', () => {
   // entirely — preview survives.
 
   test('onMouseLeave — clears 2D preview, keeps 3D preview', async () => {
-    const r = new RDKitCellRenderer(rdkitModule) as unknown as RDKitCellRendererInternals;
+    const r = new RDKitCellRenderer() as unknown as RDKitCellRendererInternals;
 
     const col = DG.Column.fromStrings('smiles', ['CCO']);
     col.semType = DG.SEMTYPE.MOLECULE;
@@ -61,7 +67,7 @@ category('renderer hover', () => {
   // identical args (including erase) returns true = "same, skip".
 
   test('trackHoveredAtom — dedup across erase flag', async () => {
-    const r = new RDKitCellRenderer(rdkitModule) as unknown as RDKitCellRendererInternals;
+    const r = new RDKitCellRenderer() as unknown as RDKitCellRendererInternals;
     const track = (col: string, row: number, atom: number, erase?: boolean) =>
       r._trackHoveredAtom(col, row, atom, erase);
 

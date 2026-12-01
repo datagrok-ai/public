@@ -22,9 +22,9 @@ declare const DG: any;
 //   .d4-dialog "Delete profile" + [name="button-OK"] — delete-confirmation dialog; observed 2026-08-19. Not in chem.md.
 //   .d4-ribbon-name .ui-breadcrumbs-text-element — breadcrumb segments in the profile editor's ribbon
 //     (Home / MPO Profiles / <name>). Source-verified, not MCP-observed: ui.breadcrumbs builds each segment as
-//     ui.link(..., 'ui-breadcrumbs-text-element') (js-api/src/widgets/specialized.ts:44) and setupMpoBreadcrumbs
-//     injects the root into .d4-ribbon-name (Chem/src/mpo/utils.ts:323); clicking the "MPO Profiles" segment sets
-//     grok.shell.v to the already-open list view (utils.ts:310). Not in chem.md.
+//     ui.link(..., 'ui-breadcrumbs-text-element') (js-api/src/widgets/specialized.ts:60) and setupMpoBreadcrumbs
+//     injects the root into .d4-ribbon-name (Chem/src/mpo/utils.ts:294); clicking the "MPO Profiles" segment sets
+//     grok.shell.v to the already-open list view (utils.ts:284). Not in chem.md.
 
 const SYNC_PROFILE = 'SyncTest-Profile';
 const SCORE_PROFILE = 'ScoreTest-Profile';
@@ -32,7 +32,7 @@ const SCORE_COLUMN = 'HeavyAtomCount';
 
 // The profiles table is rendered only when the store holds something: on an empty store the view
 // puts up "No MPO profiles yet" and tells the reader to run Chem:seedMpoProfiles
-// (mpo-profiles-view.ts:92-96). A freshly built stand — every CI stand — is exactly that, so an
+// (mpo-profiles-view.ts:95-97). A freshly built stand — every CI stand — is exactly that, so an
 // empty store is seeded with the shipped defaults first. A populated stand is left alone: the seed
 // is idempotent but it would still add defaults an operator had deliberately removed.
 async function openMpoProfilesApp(page: Page): Promise<void> {
@@ -114,9 +114,9 @@ async function uploadProfile(page: Page, profile: Record<string, unknown>): Prom
 
 // Expanding is a Setup concern and happens exactly once, here. It is separated from the
 // read because assigning `expanded` can re-invoke Chem's tree-browser handler, whose
-// refresh() drops every item and repopulates from MpoProfileManager.ensureLoaded() — the
-// in-memory cache (Chem/src/package.ts:3170-3175). The UI delete empties that cache one
-// line BEFORE it fires its event (mpo-profile-manager.ts:69-72), so a read that re-expands
+// refresh() drops every item and repopulates from mpoProfileStore.ensureLoaded() — the
+// in-memory cache (Chem/src/package.ts mpoProfilesAppTreeBrowser). The UI delete empties that cache one
+// line BEFORE it fires its event (mpo/mpo-profile-store.ts delete), so a read that re-expands
 // would rebuild the list from an already-emptied cache and satisfy the Step-10 guard even
 // if the event never fired. Priming once and reading read-only removes that branch
 // entirely: after this call no assertion path ever touches `expanded` again.
@@ -187,8 +187,8 @@ function assertTreeRead(tree: string[]): void {
     'Browse-tree read came back empty — an absence check against nothing proves nothing').toBeGreaterThan(0);
 }
 
-// The 6 s is a deadline, not a grace. MpoProfileManager fires the event only on a SUCCEEDED
-// save/delete (mpo-profile-manager.ts:146 and :72; both catch paths return without firing),
+// The 6 s is a deadline, not a grace. mpoProfileStore fires the event only on a SUCCEEDED
+// save/delete (mpo/mpo-profile-store.ts save and delete: a failed database call throws before it),
 // so resolving on the timer means the event-driven propagation that IS the sync contract did
 // not happen — and a settle that swallows which branch won cannot tell the two apart. The
 // listener is installed in its own awaited round-trip so it is provably armed before the
@@ -246,7 +246,7 @@ test('Chem: MPO profile CRUD and Browse tree sync (GROK-19624)', async ({page}) 
     const propInput = page.locator('.chem-profile-editor-container .statistics-mpo-property-cell input.ui-input-editor').first();
     await propInput.waitFor({timeout: 10_000, state: 'attached'});
     // Same actuation class as the header below: this editor is a Dart-backed ui.input.string
-    // (mpo-profile-editor.ts:304 -> InputBase.forInputType, js-api/ui.ts:1100/:1051), and a
+    // (libraries/statistics mpo-profile-editor.ts:298 -> InputBase.forInputType, js-api/ui.ts:1147/:1090), and a
     // synthesized value write does not reach the model (chem.md § Actuating Chem inputs).
     // Click, select the pre-filled default, then type with real keystrokes.
     await propInput.click();
@@ -318,7 +318,7 @@ test('Chem: MPO profile CRUD and Browse tree sync (GROK-19624)', async ({page}) 
     // Chem:mpoProfilesApp call re-reads from disk, which is a stronger reset than the page
     // reload this anchor excludes, and it would hide the very failure the step is for — a
     // list that never picks up the saved profile. The editor's own breadcrumb switches to
-    // the already-open list view instead (setupMpoBreadcrumbs, Chem/src/mpo/utils.ts:302).
+    // the already-open list view instead (setupMpoBreadcrumbs, Chem/src/mpo/utils.ts:281-285).
     await page.locator('.d4-ribbon-name .ui-breadcrumbs-text-element', {hasText: 'MPO Profiles'})
       .first().click();
     await page.locator('.chem-mpo-profiles-table').waitFor({timeout: 30_000, state: 'attached'});

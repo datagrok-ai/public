@@ -5,6 +5,7 @@ import {_package} from '../../../package';
 import {hasNewLines, isMolBlock} from '../../../utils/chem-common';
 import {MAX_SMILES_LENGTH} from '../../../utils/chem-constants';
 import {withEngineMol} from '../sar-matrix-engine';
+import {ChemicalEngine, engineInEffect} from '../../../engine/chem-engine';
 import {linkStaged, MAX_MATRIX_CELLS, MAX_MATRIX_COLS, MAX_MATRIX_ROWS, rankByFrequency}
   from './sar-matrix-assemble';
 import {ClusterDecomposition, PositionRecord} from './sar-matrix-decompose';
@@ -46,7 +47,7 @@ function applyCxLabels(text: string): string {
 /**
  * A core or R-group as canonical SMILES with its attachment points written `[*:n]`, whatever notation
  * it came in: SMILES or CXSMILES labels, a molblock with `R#` atoms, or an isotope-labelled dummy.
- * Text RDKit cannot read is a label and comes back as written.
+ * Text no engine reads (`engineSmiles`) is a label and comes back as written.
  */
 export function standardizeFragment(text: string): {value: string, structure: boolean} {
   const molblock = isMolBlock(text);
@@ -312,9 +313,10 @@ export function decomposeByColumns(spec: SarFragmentColumns, series: (string | n
 const CHECK_SAMPLE = 300;
 
 /** A structure's canonical SMILES by the "Chemical engine" (Crux's in Crux mode, as the build's other structures;
- *  RDKit's where Crux reads none), null where none reads it or it is a SMILES over Chem's length limit. */
+ *  RDKit's where Crux reads none), null where none reads it. A SMILES over Chem's length limit is null on RDKit, as it
+ *  always was; on Crux it goes by Crux's read limit in atoms (D8: `withEngineMol`). */
 function engineSmiles(molecule: string): string | null {
-  if (!hasNewLines(molecule) && molecule?.length > MAX_SMILES_LENGTH)
+  if (engineInEffect() !== ChemicalEngine.Crux && !hasNewLines(molecule) && molecule?.length > MAX_SMILES_LENGTH)
     return null;
   return withEngineMol('SAR canonical SMILES', molecule, (mol) => mol.get_smiles());
 }

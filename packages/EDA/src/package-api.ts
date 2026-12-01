@@ -198,9 +198,10 @@ export namespace funcs {
   /**
    * Predict the target for a table using a trained linear regression model.
    * @param {any} model - Trained linear regression model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applyLinearRegression(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyLinearRegression', { df, model });
+  export async function applyLinearRegression(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyLinearRegression', { df, model, namesKeys });
   }
 
   export async function isApplicableLinearRegression(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -223,9 +224,10 @@ export namespace funcs {
   /**
    * Classify the rows of a table using a trained softmax (multinomial logistic regression) model.
    * @param {any} model - Trained softmax classifier model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applySoftmax(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplySoftmax', { df, model });
+  export async function applySoftmax(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplySoftmax', { df, model, namesKeys });
   }
 
   export async function isApplicableSoftmax(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -246,9 +248,10 @@ export namespace funcs {
   /**
    * Predict the target for a table using a trained partial least squares (PLS) regression model.
    * @param {any} model - Trained PLS regression model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applyPLSRegression(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyPLSRegression', { df, model });
+  export async function applyPLSRegression(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyPLSRegression', { df, model, namesKeys });
   }
 
   export async function isApplicablePLSRegression(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -280,9 +283,10 @@ export namespace funcs {
   /**
    * Predict the target for a table using a trained XGBoost gradient-boosting model.
    * @param {any} model - Trained XGBoost model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applyXGBooster(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyXGBooster', { df, model });
+  export async function applyXGBooster(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyXGBooster', { df, model, namesKeys });
   }
 
   export async function isInteractiveXGBooster(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -311,9 +315,10 @@ export namespace funcs {
   /**
    * Predict the target for a table using a trained support vector machine (SVM) model.
    * @param {any} model - Trained SVM model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applySVM(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplySVM', { df, model });
+  export async function applySVM(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplySVM', { df, model, namesKeys });
   }
 
   export async function isApplicableSVM(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -339,9 +344,10 @@ export namespace funcs {
   /**
    * Predict the target for a table using a trained random forest model.
    * @param {any} model - Trained random forest model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applyRandomForest(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyRandomForest', { df, model });
+  export async function applyRandomForest(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyRandomForest', { df, model, namesKeys });
   }
 
   export async function isApplicableRandomForest(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -367,9 +373,10 @@ export namespace funcs {
   /**
    * Predict the target for a table using a trained extra trees model.
    * @param {any} model - Trained extra trees model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applyExtraTrees(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyExtraTrees', { df, model });
+  export async function applyExtraTrees(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyExtraTrees', { df, model, namesKeys });
   }
 
   export async function isApplicableExtraTrees(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -396,9 +403,10 @@ export namespace funcs {
   /**
    * Predict the target for a table using a trained histogram gradient boosting model.
    * @param {any} model - Trained histogram gradient boosting model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applyHistGradientBoosting(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyHistGradientBoosting', { df, model });
+  export async function applyHistGradientBoosting(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyHistGradientBoosting', { df, model, namesKeys });
   }
 
   export async function isApplicableHistGradientBoosting(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -423,9 +431,10 @@ export namespace funcs {
   /**
    * Predict the target for a table using a trained CatBoost gradient-boosting model.
    * @param {any} model - Trained CatBoost model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applyCatBoost(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyCatBoost', { df, model });
+  export async function applyCatBoost(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyCatBoost', { df, model, namesKeys });
   }
 
   export async function isApplicableCatBoost(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -448,9 +457,10 @@ export namespace funcs {
   /**
    * Predict the target for a table using a trained decision tree model.
    * @param {any} model - Trained decision tree model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applyDecisionTree(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyDecisionTree', { df, model });
+  export async function applyDecisionTree(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyDecisionTree', { df, model, namesKeys });
   }
 
   export async function isApplicableDecisionTree(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -473,9 +483,10 @@ export namespace funcs {
   /**
    * Predict the target for a table using a trained k-nearest neighbors model.
    * @param {any} model - Trained k-nearest neighbors model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applyKnn(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyKnn', { df, model });
+  export async function applyKnn(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyKnn', { df, model, namesKeys });
   }
 
   export async function isApplicableKnn(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -493,9 +504,10 @@ export namespace funcs {
   /**
    * Classify the rows of a table using a trained Gaussian naive Bayes model.
    * @param {any} model - Trained naive Bayes classifier model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applyNaiveBayes(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyNaiveBayes', { df, model });
+  export async function applyNaiveBayes(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyNaiveBayes', { df, model, namesKeys });
   }
 
   export async function isApplicableNaiveBayes(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -516,9 +528,10 @@ export namespace funcs {
   /**
    * Classify the rows of a table using a trained linear discriminant analysis (LDA) model.
    * @param {any} model - Trained LDA classifier model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applyLda(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyLda', { df, model });
+  export async function applyLda(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyLda', { df, model, namesKeys });
   }
 
   export async function isApplicableLda(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -545,9 +558,10 @@ export namespace funcs {
   /**
    * Predict the target for a table using a trained neural network (multilayer perceptron) model.
    * @param {any} model - Trained neural network model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applyMlp(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyMlp', { df, model });
+  export async function applyMlp(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyMlp', { df, model, namesKeys });
   }
 
   export async function isApplicableMlp(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -575,9 +589,10 @@ export namespace funcs {
   /**
    * Predict the target for a table using a trained RealMLP (tuned-default tabular MLP) model.
    * @param {any} model - Trained RealMLP model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applyRealMlp(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyRealMlp', { df, model });
+  export async function applyRealMlp(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyRealMlp', { df, model, namesKeys });
   }
 
   export async function isApplicableRealMlp(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -607,9 +622,10 @@ export namespace funcs {
   /**
    * Predict the target for a table using a trained TabM (ensemble tabular MLP) model.
    * @param {any} model - Trained TabM model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
    */
-  export async function applyTabm(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyTabm', { df, model });
+  export async function applyTabm(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyTabm', { df, model, namesKeys });
   }
 
   export async function isApplicableTabm(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {

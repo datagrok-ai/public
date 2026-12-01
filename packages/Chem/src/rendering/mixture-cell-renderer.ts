@@ -3,7 +3,6 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {RDKitCellRenderer} from './rdkit-cell-renderer';
 import {tableFromMap} from 'datagrok-api/ui';
-import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {addStructureFields, Mixfile, MixfileComponent, STRUCTURE_FIELDS} from '../utils/mixfile';
 import * as TextUtils from '@datagrok-libraries/gridext/src/utils/TextUtils';
 
@@ -24,8 +23,8 @@ export class MixtureCellRenderer extends RDKitCellRenderer {
   get name() {return 'Mixture cell renderer';}
   get cellType() {return 'ChemicalMixture';}
 
-  constructor(rdKitModule: RDModule) {
-    super(rdKitModule);
+  constructor() {
+    super();
   }
 
   private _cellKey(gridCell: DG.GridCell): string {

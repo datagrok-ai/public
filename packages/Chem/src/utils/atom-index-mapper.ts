@@ -18,7 +18,7 @@
 
 import {RDModule, RDMol} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {byEngineModule} from '../engine/chem-engine';
-import {MAX_SMILES_LENGTH} from './chem-constants';
+import {pastCruxLimit} from './chem-constants';
 
 // -- PDB/PDBQT → Molblock converter -----------------------------------------
 
@@ -154,11 +154,12 @@ export interface AtomIndexMapping {
 }
 
 /**
- * Maps 2D heavy-atom indices to 3D heavy-atom indices using RDKit's
+ * Maps 2D heavy-atom indices to 3D heavy-atom indices using the module's
  * substructure matching. Falls back through progressively looser
  * matching strategies if strict matching fails.
  *
- * @param rdkit      The RDKit module instance.
+ * @param rdkit      The module (RDKit.js's shape: Crux's or RDKit's, as
+ *                   {@link mapAtomIndices2Dto3DByEngine} passes it).
  * @param smiles2D   The 2D molecule (SMILES or molblock) — typically
  *                   from the grid cell the user picked atoms in.
  * @param mol3DStr   The 3D molecule (PDB, PDBQT converted to PDB, or
@@ -329,14 +330,13 @@ export function mapAtomIndices2Dto3D(
 }
 
 /** {@link mapAtomIndices2Dto3D} by the "Chemical engine": in Crux mode on the main thread's Crux module (which draws
- * the 2D molecule the atoms are picked in), on `rdkit` where it maps nothing (a molecule Crux does not read) or
- * throws. */
-export function mapAtomIndices2Dto3DByEngine(rdkit: RDModule, smiles2D: string, mol3DStr: string):
+ * the 2D molecule the atoms are picked in), on RDKit's where it maps nothing (a molecule Crux does not read) or
+ * throws. A SMILES past Crux's layout limit (D8, utils/chem-constants.ts `CRUX_ATOM_LIMITS`) maps on no engine. */
+export function mapAtomIndices2Dto3DByEngine(smiles2D: string, mol3DStr: string):
   AtomIndexMapping | null {
-  return byEngineModule('atom index mapping', rdkit, (module, crux) =>
-    // (a SMILES over Chem's length limit could run Crux's wasm out of memory): RDKit's, as before
-    crux && !smiles2D.includes('\n') && smiles2D.length > MAX_SMILES_LENGTH ? null :
-      mapAtomIndices2Dto3D(module, smiles2D, mol3DStr));
+  if (pastCruxLimit(smiles2D, 'layout'))
+    return null; // no engine: past Crux's practical limit (it lays the 2D molecule out), RDKit.js fails sooner (D8)
+  return byEngineModule('atom index mapping', (module) => mapAtomIndices2Dto3D(module, smiles2D, mol3DStr));
 }
 
 /**

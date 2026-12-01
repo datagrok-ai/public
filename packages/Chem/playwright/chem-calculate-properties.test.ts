@@ -16,12 +16,12 @@ declare const grok: any;
 //     a navigator of every `function_family: biochem-calculator` function plus the selected one's
 //     own editor. "Chemical Properties (OCL)" is the former top-menu function, now a calculator in it.
 //   Its checkbox inputs follow the caption→`[name="input-<Caption>"]` convention, captions taken
-//     verbatim from the //input: lines at package.g.ts:1060-1068 — input-MW, input-HBA, input-HBD,
+//     verbatim from the //input: lines of package.g.ts addChemPropertiesColumns — input-MW, input-HBA, input-HBD,
 //     input-Log-P, input-Log-S, input-PSA, input-Rotatable-bonds, input-Stereo-centers,
-//     input-Molecule-charge. Registered defaults: MW = true, the other eight false.
+//     input-Molecule-charge, input-Molecular-formula. Registered defaults: MW = true, the other nine false.
 //   [name="dialog-Toxicity-Risks"] — title "Toxicity Risks", top-menu editor dialog of
-//     `Chem | Calculate | Toxicity Risks...` (package.g.ts:1088-1100).
-//   Its checkbox inputs, captions from package.g.ts:1093-1096 — input-Mutagenicity,
+//     `Chem | Calculate | Toxicity Risks...` (package.g.ts addChemRisksColumns).
+//   Its checkbox inputs, captions from package.g.ts addChemRisksColumns — input-Mutagenicity,
 //     input-Tumorigenicity, input-Irritating-effects, input-Reproductive-effects. Registered
 //     defaults: mutagenicity = true, the other three false.
 //   [name="input-host-Molecules"] .d4-column-selector-column (both dialogs) — the molecule-column

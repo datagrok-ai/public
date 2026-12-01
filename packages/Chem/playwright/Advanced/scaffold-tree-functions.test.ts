@@ -70,7 +70,7 @@ test('Chem: Scaffold Tree add + generate + node-click filter + toolbox + propert
     // runner). Close any lingering menu overlay first.
     await page.keyboard.press('Escape').catch(() => {});
     await page.locator('[name="viewer-Scaffold-Tree"] [aria-label="Generate"]').first().click({timeout: 15000});
-    // Generation can take 30-90s (cold RDKit / server load); poll from the
+    // Generation can take 30-90s (cold engine: Crux's workers, or RDKit mode's script / server load); poll from the
     // Playwright side (short evaluates) rather than one long-running in-page loop —
     // a single 120s page.evaluate blocking the main thread starves the async
     // generation work and the tree never fills. Count molecule nodes (each a

@@ -420,10 +420,10 @@ test('Chem: Import/Export Formats (SDF/mol import, Save as SDF round-trip, InChI
         try { smiles = col ? grok.chem.convert(col.get(0), DG.chem.Notation.Unknown, DG.chem.Notation.Smiles) : null; }
         catch (e) { convertError = String(e); }
         // convert() does not throw on a parse failure: _convertMolNotation pre-seeds its result
-        // with 'MALFORMED_INPUT_VALUE' and returns that (Chem/src/utils/convert-notation-utils.ts:60),
+        // with 'MALFORMED_INPUT_VALUE' and returns that (Chem/src/utils/convert-notation-utils.ts notConverted),
         // which is a non-empty string free of "V30" — so the assertions on the value above are all
         // satisfied by a total V3000 parse failure. Same guard the round-trip step uses:
-        // checkSmiles runs through Chem:isSmiles (RDKit get_mol, package.ts:2289), a different
+        // checkSmiles runs through Chem:isSmiles (the engine's get_mol, package.ts isSmiles), a different
         // platform function from Chem:convertMolNotation, so it cannot degenerate along with it.
         const smilesIsStructure = (() => {
           try { return typeof smiles === 'string' && smiles.length > 0 && !!grok.chem.checkSmiles(smiles); }
@@ -465,7 +465,7 @@ test('Chem: Import/Export Formats (SDF/mol import, Save as SDF round-trip, InChI
     // Declared gap: this step makes no structure-versus-raw-text claim about the drawn cell.
     // The colour-spread discriminator the SDF and .mol steps use cannot apply here — v3000.mol
     // is a pure hydrocarbon (M V30 COUNTS 19 19, every atom C) and Chem's atom palette paints
-    // carbon and hydrogen black (chem-common-rdkit.ts:34), so a correctly drawn structure scores
+    // carbon and hydrogen black (chem-common-rdkit.ts RDKIT_COMMON_RENDER_OPTS), so a correctly drawn structure scores
     // zero coloured pixels and the reading is a constant rather than a discriminator. The
     // fixture is pinned by the scenario, and every threshold-free substitute (ink extent against
     // this grid's text control, a two-state contrast against a forced text fallback) rests on
@@ -505,7 +505,7 @@ test('Chem: Import/Export Formats (SDF/mol import, Save as SDF round-trip, InChI
     // The Step 4 anchor names four formats; mol2 had no assertion. adrenalin.mol2 carries
     // exactly one @<TRIPOS>MOLECULE block, so the expected record count is derived from the
     // fixture rather than assumed. Routed through OpenFile so importMol2
-    // (Chem/src/package.ts:2069, ext: 'mol2') is the handler under test.
+    // (Chem/src/package.ts importMol2, ext: 'mol2') is the handler under test.
     const MOL2_PATH = 'System:DemoFiles/bio/ngl-formats/adrenalin.mol2';
     const mol2 = await page.evaluate(async (path) => {
       const present = await grok.dapi.files.exists(path)
@@ -534,7 +534,7 @@ test('Chem: Import/Export Formats (SDF/mol import, Save as SDF round-trip, InChI
   await softStep('Scenario 1 Step 7: .smi (SMILES) file — write a temporary fixture, open it through the .smi handler, assert three rows + Molecule semType, then delete it', async () => {
     // No .smi ships with the platform, so the fixture is created here and removed
     // in the same step. It must be opened as a FILE: `.smi` has its own importer
-    // (Chem/src/package.ts:2055, ext: 'smi'); asserting on smiles.csv instead
+    // (Chem/src/package.ts importSmi, ext: 'smi'); asserting on smiles.csv instead
     // would run the ordinary CSV parser and miss any regression in importSmi.
     const SMI_PATH = 'System:AppData/Chem/tmp-import-check.smi';
     await beginErrorCapture(page);
@@ -572,11 +572,11 @@ test('Chem: Import/Export Formats (SDF/mol import, Save as SDF round-trip, InChI
     // the renderer binding, a grid that actually painted, and this step's own error buffer.
     // The colour-spread ink helper the SDF and .mol steps use is NOT usable here, on two
     // independently checked facts: _importSmi builds the table by prepending a single "SMILES"
-    // header and parsing the result as CSV (Chem/src/file-importers/smi-importer.ts:4-12), so the
+    // header and parsing the result as CSV (Chem/src/file-importers/smi-importer.ts _importSmi), so the
     // table has exactly one column and the helper's control search finds no non-Molecule data
     // column, falling through to the row-number-gutter branch the recon note at the top of this
     // file records as never exercised; and the middle fixture line c1ccccc1 is all carbon, which
-    // Chem paints [0,0,0] (chem-common-rdkit.ts:34-37) — the same constant-discriminator trap
+    // Chem paints [0,0,0] (chem-common-rdkit.ts RDKIT_COMMON_RENDER_OPTS) — the same constant-discriminator trap
     // SR-06 documents. What the triple does and does not cover is declared in SR-08.
     const view = await moleculeColumnFacts(page);
     console.log(`[smi-render] view table="${view.table}" molCol="${view.molCol}" cellRenderer="${view.cellRenderer}"`);
@@ -621,7 +621,7 @@ test('Chem: Import/Export Formats (SDF/mol import, Save as SDF round-trip, InChI
   await softStep('Scenario 2 Step 3: confirm the export (OK) — the dialog closes, the SDF artefact is written, and no error notification appears', async () => {
     const dlg = page.locator('.d4-dialog:has([name="input-host-Molecules"])');
     // There is no grok.shell.warnings collection — shell.warning() only raises a balloon
-    // (js-api/src/shell.ts:176), so the earlier read of that property could never be anything
+    // (js-api/src/shell.ts:206), so the earlier read of that property could never be anything
     // but absent. The probe raises a warning carrying its own token, waits for THAT balloon
     // through a DOM subscription and dismisses it with a click rather than waiting out the 5 s
     // auto-hide. It is raised INSIDE the window the export is judged in: arming disconnects the
@@ -629,7 +629,7 @@ test('Chem: Import/Export Formats (SDF/mol import, Save as SDF round-trip, InChI
     // own balloon carries a marker the absence reads filter out.
     await armBalloonRecorderProved(page, 'chem-import-export-formats export');
 
-    // The exporter's last act is DG.Utils.download (Chem/src/utils/sdf-utils.ts:154),
+    // The exporter's last act is DG.Utils.download (Chem/src/utils/sdf-utils.ts:144),
     // so the artefact leaves through the browser download channel. Reading it here is
     // what makes the round-trip below a check of the file the product wrote rather
     // than of a second in-memory conversion, which a broken writer would survive.
@@ -665,9 +665,9 @@ test('Chem: Import/Export Formats (SDF/mol import, Save as SDF round-trip, InChI
       const canon = (s: string) => grok.chem.convert(s, DG.chem.Notation.Unknown, DG.chem.Notation.Smiles);
       // Both sides of the equality below come from `canon`, so a uniformly degenerate
       // conversion channel would make them equal without any structure being compared.
-      // checkSmiles runs through a different platform function (Chem:isSmiles, RDKit
+      // checkSmiles runs through a different platform function (Chem:isSmiles, the engine's
       // get_mol) than convert (Chem:convertMolNotation), so it cannot degenerate with it;
-      // the length test covers RDKit accepting '' as an empty molecule.
+      // the length test covers the engine accepting '' as an empty molecule.
       const isStructure = (s: any) => {
         try { return typeof s === 'string' && s.length > 0 && !!grok.chem.checkSmiles(s); }
         catch (e) { return false; }

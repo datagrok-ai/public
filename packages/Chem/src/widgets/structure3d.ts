@@ -1,7 +1,6 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {Chem} from '../scripts-api';
-import {getRdKitModule} from '../utils/chem-common-rdkit';
 import {_convertMolNotation} from '../utils/convert-notation-utils';
 import {MolfileHandler} from '@datagrok-libraries/chem-meta/src/parsing-utils/molfile-handler';
 import {cruxReady, isCruxRequested} from '../engine/chem-engine';
@@ -73,10 +72,9 @@ export async function embed3d(molecule: string): Promise<string> {
 }
 
 export async function structure3dWidget(molecule: string): Promise<DG.Widget> {
-  const rdKitModule = getRdKitModule();
   try {
     if (!DG.chem.isMolBlock(molecule))
-      molecule = _convertMolNotation(molecule, DG.chem.Notation.Unknown, DG.chem.Notation.MolBlock, rdKitModule);
+      molecule = _convertMolNotation(molecule, DG.chem.Notation.Unknown, DG.chem.Notation.MolBlock);
   } catch (e) {
     return new DG.Widget(ui.divText('Molecule is possibly malformed'));
   }

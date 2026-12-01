@@ -1,9 +1,8 @@
-// This file will be used from Web Workers
-// There should be no imports from Datagrok or OCL
+// Main-thread code: no worker imports it (it imports the engine layer and the R-group analysis, which reach Datagrok).
 // RDKit-only (it goes with RDKit.js, engine/README.md "Removing RDKit"): RDKit's main-thread module and pool
-// (`initRdKitModuleLocal`, `initRdKitService`, `getRdKitModule`, `getRdKitService`, `cancelChemOp`),
-// `checkMoleculeValid` and reaction drawing (`drawRdKitReactionToOffscreenCanvas`). The rest takes the module or
-// branches by engine, and stays.
+// (`initRdKitModuleLocal`, `initRdKitService`, `rdkitModuleLoaded`, `getRdKitModule`, `getRdKitService`,
+// `cancelChemOp`), `checkMoleculeValid` and reaction drawing (`drawRdKitReactionToOffscreenCanvas`). The rest is
+// engine-neutral, takes the module or branches by engine, and stays.
 import {RdKitService} from '../rdkit-service/rdkit-service';
 import {convertToRDKit} from '../analysis/r-group-analysis';
 //@ts-ignore
@@ -90,6 +89,11 @@ export async function initRdKitService(): Promise<void> {
   await _rdKitService!.init(_webRoot!, _rdKitWasm!);
 }
 
+/** Whether RDKit's main-thread module is loaded (Chem's init loads it). */
+export function rdkitModuleLoaded(): boolean {
+  return moduleInitialized;
+}
+
 export function getRdKitModule(): RDModule {
   if (!moduleInitialized)
     throw new Error('RdKit Module is not initialized');
@@ -103,8 +107,10 @@ export async function getRdKitService(): Promise<RdKitService> {
   return _rdKitService;
 }
 
-// Cancels operation `opId` if it's the running one, by restarting the worker(s) it uses (rejecting its
-// in-flight call). No-op for a queued operation — that bails on its own canceled check after taking the section.
+// Cancels operation `opId` if it's the running one (it holds Chem's critical section), by restarting the RDKit pool's
+// workers `workers` (rejecting a call in flight there), whichever engine the operation runs on; getRdKitService starts
+// the pool first where it has not started. No-op for a queued operation — that bails on its own canceled check after
+// taking the section.
 export async function cancelChemOp(opId: string, workers: number[]): Promise<void> {
   if (!isChemOpRunning(opId))
     return;
@@ -258,7 +264,7 @@ export function drawMoleculeToCanvas(x: number, y: number, w: number, h: number,
 
   // in Crux mode ("Chemical engine") Crux draws (a CXSMILES with query features too), and RDKit whatever Crux cannot
   // read or refuses
-  byEngineModule('canvasMol', getRdKitModule(), (module, crux) => {
+  byEngineModule('canvasMol', (module, crux) => {
     const drawn = drawMoleculeWith(module, crux, x, y, w, h, nW, nH, onscreenCanvas, molString, isMol,
       scaffoldMolString, scaffoldStruct, renderingOptions);
     return drawn || !crux ? true : null;
@@ -338,14 +344,14 @@ export function canonicalWith(module: RDModule, crux: boolean, molecule: string)
 /** Whether `molecule` reads as a molecule ({@link checkMoleculeValid}'s check) by the main thread's module: "Chemical
  * engine", Crux's in Crux mode, RDKit's where Crux reads none. */
 export function readsAsMolecule(molecule: string): boolean {
-  return byEngineModule('molecule check', getRdKitModule(),
+  return byEngineModule('molecule check',
     (module, crux) => canonicalWith(module, crux, molecule) !== null ? true : null) ?? false;
 }
 
 /** Whether two molecule strings are one molecule (the same canonical SMILES) by the main thread's module: "Chemical
  * engine", Crux's in Crux mode, RDKit's where Crux reads either none. A string that does not read is no match. */
 export function sameMolecule(molecule1: string, molecule2: string): boolean {
-  return byEngineModule('molecule compare', getRdKitModule(), (module, crux) => {
+  return byEngineModule('molecule compare', (module, crux) => {
     const smiles1 = canonicalWith(module, crux, molecule1);
     const smiles2 = smiles1 === null ? null : canonicalWith(module, crux, molecule2);
     return smiles2 === null ? null : smiles1 === smiles2;

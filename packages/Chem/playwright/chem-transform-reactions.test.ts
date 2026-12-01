@@ -28,8 +28,9 @@ const PAIR_ROWS = 10;
 const FMOC_FILE = 'System:AppData/Chem/tests/deprotect_fmoc.csv';
 const FMOC_COL = 'smiles';
 const FMOC_PROTECTED_ROWS = 5;
-// The Deprotect dialog's shipped default fragment, mirrored from `defaultFragment` in
-// Chem/src/analysis/deprotect.ts — Fmoc (fluorenylmethyl carbamate).
+// The Deprotect dialog's shipped default fragment until 2026-10-13, mirrored from `defaultFragment` in
+// Chem/src/analysis/deprotect.ts — Fmoc (fluorenylmethyl carbamate). The default has had no carbamate N
+// since (`O=C([*:1])OCC1c2ccccc2-c2ccccc21`); this mirror still holds it.
 const FMOC_FRAGMENT = 'O=C(N[*:1])OCC1c2ccccc2-c2ccccc21';
 // RDKit matches a dummy atom only against another dummy atom, so the attachment point has to be
 // dropped before the fragment can be used as a substructure query (with [*:1] left in place the
@@ -46,9 +47,9 @@ const ESTER_SMARTS = '[C:1](=[O:2])[O:3][C:4]>>[C:1](=[O:2])[O:3]';
 // expectation rather than re-deriving the feature's own fragment table.
 const SALT_FRAGMENTS = ['O', 'Cl', 'Br', 'I', 'F', 'O=S(=O)(O)O'];
 // _convertMolNotation swallows a parse failure and RETURNS a sentinel instead of throwing
-// (Chem/src/utils/convert-notation-utils.ts#L62 picks 'MALFORMED_INPUT_VALUE' for a SMILES target,
-// #L28-36 the blank MALFORMED_MOL_V2000/V3000 molblocks whose title line reads `Malformed`). Both
-// are non-empty and differ from every reactant, so with RDKit degraded a whole column of sentinels
+// (Chem/src/utils/convert-notation-utils.ts notConverted picks 'MALFORMED_INPUT_VALUE' for a SMILES target,
+// MALFORMED_MOL_V2000/V3000 beside it the blank molblocks whose title line reads `Malformed`). Both
+// are non-empty and differ from every reactant, so with the engine degraded a whole column of sentinels
 // satisfies every "non-empty and different" comparison in this spec. Every place a converted or
 // produced molecule is compared or accepted must reject these two forms first.
 const MALFORMED_SMILES_SENTINEL = 'MALFORMED_INPUT_VALUE';
@@ -64,9 +65,10 @@ const FIXTURE_ROWS = PAIR_ROWS + CONTROL_ROWS;
 // assumed from a count.
 const ACID_QUERY = 'C(=O)[OH]';
 // Written with the `;` low-precedence AND rather than as `[NH2]`: _isSmarts
-// (Chem/src/utils/mol-creation_rdkit.ts#L21-26) only calls a string SMARTS when it carries one of
-// `[.?#\d`, `$`, `&`, `;`, `,`, `!`, and `[NH2]` carries none of them — getQueryMolSafe then takes
-// the plain-SMILES branch and the query becomes a molecule that matches no amine at all.
+// (Chem/src/utils/mol-creation_rdkit.ts _isSmarts) only calls a string SMARTS when it carries one of
+// `[.?#\d`, `$`, `&`, `;`, `,`, `!`, `~`, and `[NH2]` carries none of them — getQueryMolSafe once took
+// the plain-SMILES branch and the query became a molecule that matched no amine at all (it keeps the
+// SMARTS reading now, as the SMILES reading of `[NH2]` is a radical: hasRadicals).
 const AMINE_QUERY = '[NX3;H2]';
 // Single-molecule positive controls for the two substructure channels below: a carboxylic acid the
 // acid query must find and only it, a primary amine the amine query must find and only it.
@@ -113,7 +115,7 @@ async function openTable(page: Page, file: string): Promise<void> {
 
 // A newly created reaction reaches the card list only after saveUserReaction has written
 // AppData/Chem/reactions/<user>-reactions.json and the browser has reloaded from it
-// (reaction-storage.ts:76-87), so both the card and the selection it sets are polled rather
+// (reaction-storage.ts saveUserReaction), so both the card and the selection it sets are polled rather
 // than read in the same tick as the gesture.
 async function selectReactionCard(page: Page, dialogSel: string, name: string): Promise<string | null> {
   return page.evaluate(async ({dialogSel, name}) => {
@@ -233,7 +235,7 @@ test('Chem: Transform Reactions — Remove Water and Salts, Transformation, Depr
     expect(probe.emptyOnValid,
       'no valid-input row may produce an empty Desalted cell').toBe(0);
 
-    // Both ends of this comparison come out of the same RDKit conversion path, so a degraded RDKit
+    // Both ends of this comparison come out of the same conversion path, so a degraded engine
     // collapses them onto the same failure sentinel and the equality holds no matter what Remove
     // Water and Salts wrote. Reject the sentinel on each end before comparing.
     const passthrough = await page.evaluate(async ({desaltCol, origCol, rows, sentinels}) => {

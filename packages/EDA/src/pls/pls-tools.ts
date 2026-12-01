@@ -15,6 +15,7 @@ import {checkDimensionReducerInputs, checkColumnType, checkMissingVals, describe
 import {flatList, toArrowIpc} from '../crux/crux-bridge';
 import {runCrux} from '../crux/crux-model';
 import {carsDataframe, carsMvaResults} from '../data-generators';
+import {defaultMvaInputs} from './predict-names';
 
 const min = Math.min;
 
@@ -627,10 +628,12 @@ export async function runMVA(analysisType: PLS_ANALYSIS): Promise<void> {
     return componentsInput.value! <= n;
   };
 
+  const {predict, features} = defaultMvaInputs(numCols);
+
   // response (to predict)
   const predictInput = ui.input.column(TITLE.PREDICT, {
     table: table,
-    value: numCols[numCols.length - 1],
+    value: predict,
     nullable: false,
     onValueChanged: (_) => {
       updateInputStyles();
@@ -643,7 +646,7 @@ export async function runMVA(analysisType: PLS_ANALYSIS): Promise<void> {
   const featuresInput = ui.input.columns(TITLE.USING, {
     table: table,
     available: numColNames,
-    value: numCols.slice(0, numCols.length - 1),
+    value: features,
     onValueChanged: (_) => {
       updateInputStyles();
     },

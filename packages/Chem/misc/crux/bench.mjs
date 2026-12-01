@@ -9,7 +9,8 @@
 //            pub serve port (default http://localhost:8888)
 // DEV_KEY    developer key (default admin)
 // CHROME     a Chrome executable to run instead of Playwright's own browser
-// It sets the user's Substructure Search Engine package property and leaves it on Crux, the default.
+// It sets the Chemical Engine package setting (for the user's group: the search follows it) and puts back at the end
+// the engine it found (RDKit where none was set).
 import {writeFileSync} from 'fs';
 import {loadRdkit, requireFromChem} from './node-env.mjs';
 

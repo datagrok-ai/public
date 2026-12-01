@@ -36,7 +36,7 @@ export function buildAlignmentTemplate(coreSmiles: string): string | null {
   const template = withEngineMol('SAR template', coreSmiles.replace(/\[\*:\d+\]/g, '[H]'), (mol) => {
     mol.set_new_coords();
     return mol.get_molblock();
-  });
+  }, false, 'layout');
   if (templateCache.size >= TEMPLATE_CACHE_MAX)
     templateCache.clear();
   templateCache.set(coreSmiles, template);
@@ -50,7 +50,7 @@ export function alignToTemplate(molStr: string, templateMolblock: string): strin
   if (cached !== undefined)
     return cached;
   // "Chemical engine": aligned by the main thread's module (Crux's in Crux mode, which draws the cells), RDKit's where
-  // Crux reads neither or throws
+  // Crux reads no molecule or no template, or throws
   const result = withEngineMol('SAR alignment', molStr, (mol, module) => {
     const template = module.get_mol(templateMolblock);
     try {
@@ -61,7 +61,7 @@ export function alignToTemplate(molStr: string, templateMolblock: string): strin
     } finally {
       template?.delete();
     }
-  }) ?? molStr;
+  }, false, 'layout') ?? molStr;
   if (alignCache.size >= ALIGN_CACHE_MAX)
     alignCache.clear();
   alignCache.set(key, result);
@@ -89,7 +89,7 @@ function starNonColumnSites(molblock: string, columnOrdinal: number): string {
   let seen = 0;
   for (let i = 0; i < atomCount; i++) {
     const line = lines[4 + i] ?? '';
-    // Columns 31-33 of a V2000 atom line hold the element symbol; RDKit writes a dummy there as `R`.
+    // Columns 31-33 of a V2000 atom line hold the element symbol; RDKit and Crux write a dummy there as `R`.
     if (line.slice(31, 34).trim() !== 'R')
       continue;
     if (seen !== columnOrdinal)
@@ -110,7 +110,7 @@ export function coreDepictionBlock(smiles: string, columnOrdinal: number): strin
     (mol) => {
       mol.set_new_coords();
       return starNonColumnSites(mol.get_molblock() || smiles, columnOrdinal);
-    }) ?? smiles);
+    }, false, 'layout') ?? smiles);
 }
 
 /**

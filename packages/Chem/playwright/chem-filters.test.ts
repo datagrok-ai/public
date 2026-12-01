@@ -13,7 +13,7 @@ declare const DG: any;
 // Selector recon-notes (class-2: source-verified, not in the grok-browser reference):
 //   .chem-mol-box > .mol-host — a rendered scaffold node inside a Scaffold Tree card.
 //     Built by ui.divH([ui.div(moleculeHost, 'mol-host')], 'chem-mol-box')
-//     (Chem/src/widgets/scaffold-tree.ts:641, second site :2176; styled in Chem/css/chem.css:342).
+//     (Chem/src/widgets/scaffold-tree.ts:711, second site :2320; styled in Chem/css/chem.css:342).
 //     chem.md documents the node canvas as canvas.chem-canvas inside .chem-mol-box but does not
 //     name the host div, which is the element that accepts the node click.
 
@@ -1263,7 +1263,7 @@ test('Filter panel — Chem package filters', async ({page}) => {
         && document.querySelectorAll('[name="viewer-Filters"] .d4-filter .chem-filter').length === cols.length;
     }, {cols: molColumns, type: SUBSTRUCTURE_FILTER}, {timeout: 60_000, polling: 250})
       .catch(() => undefined);
-    // Every rebuilt card runs applyState twice per mount (Chem/src/widgets/chem-substructure-filter.ts:491)
+    // Every rebuilt card runs applyState twice per mount (Chem/src/widgets/chem-substructure-filter.ts applyState)
     // and the cards mount one after another, so until the whole panel has settled the Structure state
     // still reads the molblock the removed card held. Hold until it stops changing — a structure that
     // is genuinely inherited is still there when it settles.
@@ -1755,7 +1755,7 @@ test('Filter panel — Chem package filters', async ({page}) => {
       'proves nothing about the row set').toBeGreaterThan(0);
     // The dismissal point is CHOSEN, not computed: half the viewport to the right of the popup is
     // the Filter Panel, and a click anywhere on the armed substructure card's mini-sketcher opens
-    // an untitled ui.dialog() (js-api/src/chem.ts:540 extSketcherDiv.onclick). That dialog then
+    // an untitled ui.dialog() (js-api/src/chem.ts:658 extSketcherDiv.onclick). That dialog then
     // sits over the panel and intercepts every pointer action of the following steps.
     const away = await page.evaluate((sel) => {
       const r = document.querySelector(sel)!.getBoundingClientRect();

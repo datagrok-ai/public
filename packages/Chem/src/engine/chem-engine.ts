@@ -1,13 +1,16 @@
 /**
  * The "Chemical engine" package setting (RDKit | Crux) and the one place that reads it. See `README.md` beside this
- * file: in Crux mode, what has moved to Crux runs on Crux, with RDKit behind every Crux path; other packages get RDKit
- * objects from Chem in both modes (`getRdKitModule`, `getRdKitService`).
+ * file: in Crux mode, what has moved to Crux runs on Crux, with RDKit behind every Crux path; other packages get the
+ * engine in effect's module (`getChemModule`, `getChemModuleSync`: {@link engineModule}, {@link engineModuleSync}), or
+ * RDKit's in both modes (`getRdKitModule`). With `engine/rdkit-side.ts`, it is how code outside the engine layer reaches
+ * RDKit ({@link rdkitModule}, {@link byEngineModule}, {@link renderingModule}).
  */
 import * as DG from 'datagrok-api/dg';
 import {RDModule, RDMol} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {_package} from '../package';
 import {cruxModuleSync, cruxLoadFailed, loadCrux} from './crux-module';
 import {cruxOrRdKit, cruxOrRdKitAsync, warnCruxFallback} from './fallback';
+import {getRdKitModule, rdkitModuleLoaded} from '../utils/chem-common-rdkit';
 
 export enum ChemicalEngine {
   RDKit = 'RDKit',
@@ -133,24 +136,42 @@ export function byEngineAsync<T>(call: string, crux: () => Promise<T>, rdkit: ()
   return isCruxRequested() ? cruxOrRdKitAsync(call, crux, rdkit) : rdkit();
 }
 
+/**
+ * RDKit's main-thread module, for the RDKit side of a feature: RDKit mode's path and Crux's fallback (the renderers'
+ * per-molecule fallback, an RDKit-only check). Read when that side runs, never before: in Crux mode a fallback asks for
+ * it, as do what runs before Crux has loaded (the engine in effect is RDKit then) and `Chem:getRdKitModule`. It throws
+ * ('RdKit Module is not initialized') before Chem's init has loaded it. Code outside `engine/` reaches RDKit only
+ * through this and the helpers below; when RDKit goes, this goes, and the compiler names every RDKit side left.
+ */
+export function rdkitModule(): RDModule {
+  return getRdKitModule();
+}
+
+/** Whether a main-thread molecule job can run: RDKit's module is loaded (it is from Chem's init on), or Crux's is in
+ * effect. */
+export function engineLoaded(): boolean {
+  return rdkitModuleLoaded() || engineInEffect() === ChemicalEngine.Crux;
+}
+
 /** The module drawing is done with: Crux's (RDKit.js-shaped) in Crux mode once it is ready, else RDKit's. */
-export function renderingModule(rdKitModule: RDModule): {module: RDModule, engine: ChemicalEngine} {
+export function renderingModule(): {module: RDModule, engine: ChemicalEngine} {
   if (engineInEffect() === ChemicalEngine.Crux)
     return {module: cruxModuleSync()!, engine: ChemicalEngine.Crux};
-  return {module: rdKitModule, engine: ChemicalEngine.RDKit};
+  return {module: rdkitModule(), engine: ChemicalEngine.RDKit};
 }
 
 /**
  * A one-molecule job on the main thread (a context panel's, a drawing) by the engine in effect: in Crux mode, once Crux
- * is ready, `job(Crux's module, true)`, and `job(rdKitModule, false)` where it gives null (a molecule Crux cannot read)
- * or throws, logged as a fallback (`fallback`: the log's message, when RDKit gave a result); in RDKit mode on
- * `rdKitModule`. A cache `job` fills holds one map per module: objects of one module never reach the other.
+ * is ready, `job(Crux's module, true)`, and `job(RDKit's module, false)` where it gives null (a molecule Crux cannot
+ * read) or throws, logged as a fallback (`fallback`: the log's message, when RDKit gave a result); in RDKit mode on
+ * RDKit's module ({@link rdkitModule}, read only when that side runs). A cache `job` fills holds one map per module:
+ * objects of one module never reach the other.
  */
-export function byEngineModule<T>(call: string, rdKitModule: RDModule,
-  job: (module: RDModule, crux: boolean) => T | null, fallback?: string): T | null {
-  const {module, engine} = renderingModule(rdKitModule);
-  if (engine !== ChemicalEngine.Crux)
-    return job(rdKitModule, false);
+export function byEngineModule<T>(call: string, job: (module: RDModule, crux: boolean) => T | null,
+  fallback?: string): T | null {
+  if (engineInEffect() !== ChemicalEngine.Crux)
+    return job(rdkitModule(), false);
+  const module = cruxModuleSync()!;
   let threw = false; // (cruxOrRdKit logs a throw)
   const crux = cruxOrRdKit(call, () => job(module, true), () => {
     threw = true;
@@ -158,7 +179,7 @@ export function byEngineModule<T>(call: string, rdKitModule: RDModule,
   });
   if (crux !== null)
     return crux;
-  const rdkit = job(rdKitModule, false);
+  const rdkit = job(rdkitModule(), false);
   if (!threw && rdkit !== null)
     warnCruxFallback(call, fallback ?? 'Crux read no molecule, RDKit was asked');
   return rdkit;
@@ -194,4 +215,32 @@ export async function cruxReady(): Promise<boolean> {
     // logged by the loader; RDKit for the session
   }
   return engineInEffect() === ChemicalEngine.Crux;
+}
+
+/**
+ * The module of the engine in effect now, RDKit.js's shape (`Chem:getChemModuleSync`): Crux's main-thread module in
+ * Crux mode once it is ready, else RDKit's (RDKit mode, Crux still loading, Crux failed; it throws before Chem's init
+ * has loaded RDKit's). Crux's is the recovering module (crux/crux-recover.ts): after a wasm trap the objects made from
+ * it are rebuilt on a fresh instance, wherever they are held, so it may leave Chem.
+ */
+export function engineModuleSync(): RDModule {
+  return engineInEffect() === ChemicalEngine.Crux ? cruxModuleSync()! : getRdKitModule();
+}
+
+/** {@link engineModuleSync} once the engine is settled (`Chem:getChemModule`): in Crux mode it waits for the Crux
+ * module to load (RDKit's when it fails to). */
+export async function engineModule(): Promise<RDModule> {
+  await cruxReady();
+  return engineModuleSync();
+}
+
+/**
+ * Crux's main-thread module in both engines (`Chem:getCruxModule`), RDKit.js's shape, for what runs on Crux whatever
+ * the setting, as molzip and the macromolecule assembler do: the Markush Enumerator (SequenceTranslator; the user's
+ * M4, 2026-12-01: Chem's RDKit.js 2024.09 drops the E/Z of a double bond whose neighbours are all R-labels, which every
+ * product of such a core lost in RDKit mode). RDKit mode loads Crux for it; it waits for the load and throws when Crux
+ * does not load (no RDKit behind it). The recovering module, as {@link engineModule}'s.
+ */
+export async function cruxModule(): Promise<RDModule> {
+  return await loadCrux('crux module') as unknown as RDModule;
 }

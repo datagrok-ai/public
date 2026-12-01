@@ -1,5 +1,9 @@
 # Tutorials changelog
 
+## v.next
+
+* [public#4702](https://github.com/datagrok-ai/public/issues/4702): Widget: Clicking a track on Home opens its view as the current tab, and a track already open is switched to instead of opened again
+
 ## 1.12.0 (2026-11-27)
 
 * core#440: Fixed the progress ring running one step ahead; a finished tutorial shows a green check

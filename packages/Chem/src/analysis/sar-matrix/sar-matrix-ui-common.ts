@@ -141,7 +141,7 @@ function argbToRgba(argb: number): [number, number, number, number] {
   return [DG.Color.r(argb) / 255, DG.Color.g(argb) / 255, DG.Color.b(argb) / 255, DG.Color.a(argb) / 255];
 }
 
-/** Draw a molecule with the ARGB background baked into the RDKit draw call — a colour applied
+/** Draw a molecule with the ARGB background baked into the engine's draw call — a colour applied
  *  afterwards would leave a pale anti-aliasing fringe around every bond. */
 export function paintMoleculeOnColor(canvas: HTMLCanvasElement, smiles: string, w: number, h: number,
   argb: number): void {

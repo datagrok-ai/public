@@ -8,7 +8,7 @@ import {
   cloneConfig, configFromYaml, configToYaml, DEFAULT_CONFIG, EnumeratorConfig, PropagatedColumns,
 } from './config';
 import {buildCombinationLimitFields, buildProductFilterFields, fixNullableIntStepper} from './config-form';
-import {getRdKitModule} from '../chem-common-rdkit';
+
 import {byEngineModule} from '../../engine/chem-engine';
 import {tryGetRxn} from './enumerate';
 import {MountedViewerRegistry} from './viewer-mount';
@@ -106,7 +106,7 @@ function cachedSampleValid(col: DG.Column, isValid: (s: string) => boolean): boo
 /** "Chemical engine": a reaction the engine's module reads (Crux's in Crux mode, which runs the enumeration; RDKit's
  * where Crux reads none). */
 function isValidReactionSmarts(s: string): boolean {
-  return byEngineModule('reaction check', getRdKitModule(), (module) => {
+  return byEngineModule('reaction check', (module) => {
     const rxn = tryGetRxn(module, s);
     rxn?.delete();
     return rxn ? true : null;
@@ -619,8 +619,8 @@ export class EnumeratorConfigForm {
     if (!crux || !tDf || !bDf)
       return [];
     try {
-      return enumeratorFlags(crux, getRdKitModule(),
-        buildInputs(this.config, tDf, bDf, this.exclusionInput.value, null));
+      // Crux's reading alone (D5): a SMARTS Crux does not read is dropped from the Crux run, RDKit no longer runs it
+      return enumeratorFlags(crux, null, buildInputs(this.config, tDf, bDf, this.exclusionInput.value, null));
     } catch {
       return [];
     }

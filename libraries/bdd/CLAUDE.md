@@ -53,8 +53,8 @@ bindings/tiers/viewers/ opt-in: steps (properties, menus, areas, pixels, legend,
                         per-viewer steps, the grid, docking and tabbed panels), formula-lines (the Formula Lines dialog and
                         what a viewer draws of its lines), filter-panel
 bindings/tiers/molecules/ opt-in: crux (Chem's Crux sketcher wherever a host opens it: its widget, its controls by test
-                        id), molecules (a reading or a cell read as a molecule through Chem's RDKit, a table's semantic
-                        types detected) — for the suites whose features draw or read molecules, Chem's and the hosts'
+                        id), molecules (a reading or a cell read as a molecule through Chem's engine in effect, a
+                        table's semantic types detected) — for the suites whose features draw or read molecules, Chem's and the hosts'
 tests/                  node:test via tsx: nouns, compile, project, init, failure, vocabulary (drift, coverage, compat), audit;
                         locate, addressing, u2-state, layout (Chromium over a static page)
 playwright.config.ts    the one config every project runs with (BDD_ROOT → testDir/outputDir/storageState; 4 workers);
@@ -213,8 +213,8 @@ ruling, 2026-10-06). A feature spends its time on the gestures it tests:
   menus, `ui.tooltip.hide`, notices removed, `closeAll`, the context panes' expanded state
   (`Accordion:*` in `localStorage`) and the galleries' view modes (`card-view-render-mode-*`) cleared, the Browse tree's groups collapsed, Home current), `afterAll` runs all the feature's `atFeatureEnd` cleanups and fails if any fails. Never open several
   Datagrok pages in one browser. The renderer keeps what every feature left (closed views and their
-  viewers stay reachable, ~60 MB a feature; a Chem feature starts RDKit's pool of a worker per core
-  but two, ~1.2 GB on 32 cores), so after `BDD_PAGE_MAX_FEATURES` features (25) or once the renderer,
+  viewers stay reachable, ~60 MB a feature; a Chem feature starts Chem's worker pool, Crux's or RDKit's by
+  the engine setting, of a worker per core but two, at most 16), so after `BDD_PAGE_MAX_FEATURES` features (25) or once the renderer,
   workers included, holds more than `BDD_PAGE_MAX_MB` (3000, read from the OS every third feature at
   ~0.2 s a reading; 0 turns either off) the page is closed
   and the next feature opens a new one in the same context (a new renderer process; the storage

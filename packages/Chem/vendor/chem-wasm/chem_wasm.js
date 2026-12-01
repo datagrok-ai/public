@@ -4189,6 +4189,22 @@ export function use_legacy_stereo_perception(value) {
 }
 
 /**
+ * Crux's own (not in RDKit-js) `use_rdkit_ring_stereo_writer(value)`: `true` writes every
+ * canonical SMILES / CXSMILES with the pinned RDKit's ring-stereo adjustment exactly as it is, also
+ * where that text is another stereoisomer than the molecule read (an open ring stereo group under
+ * the new stereo perception: 1-substituted adamantanes, inositols, cubane; rdkit/rdkit#9701; and a
+ * first atom whose H is implicit, as in a cage read from a MOL block); `false` (the default) keeps
+ * Crux's departure BD-04, which writes the molecule read there (decision
+ * `sketch-stereo-perception`). Process-wide; the value it had.
+ * @param {boolean} value
+ * @returns {boolean}
+ */
+export function use_rdkit_ring_stereo_writer(value) {
+    const ret = wasm.use_rdkit_ring_stereo_writer(value);
+    return ret !== 0;
+}
+
+/**
  * Crux extension: `validateSmiles(smiles)` — a JSON array of the messages.
  * @param {string} smiles
  * @returns {string}
@@ -5094,6 +5110,7 @@ similarityMapWeights = __cruxCounted(similarityMapWeights);
 standardize_smiles = __cruxCounted(standardize_smiles);
 start = __cruxCounted(start);
 use_legacy_stereo_perception = __cruxCounted(use_legacy_stereo_perception);
+use_rdkit_ring_stereo_writer = __cruxCounted(use_rdkit_ring_stereo_writer);
 validate_smiles = __cruxCounted(validate_smiles);
 version = __cruxCounted(version);
 

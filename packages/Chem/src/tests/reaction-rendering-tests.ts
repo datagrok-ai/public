@@ -4,10 +4,18 @@ import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {before, category, expect, expectFloat, test} from '@datagrok-libraries/test/src/test';
 import {prepareReactionDepiction} from '../rendering/reaction-depiction';
 import {BRANCH_DELIMITER, RDKitReactionRenderer} from '../rendering/rdkit-reaction-renderer';
+import * as chemCommonRdKit from '../utils/chem-common-rdkit';
+import {_package} from '../package-test';
 
 category('Reaction rendering', () => {
   let rdkit: RDModule;
-  before(async () => {rdkit = await grok.functions.call('Chem:getRdKitModule');});
+  before(async () => {
+    rdkit = await grok.functions.call('Chem:getRdKitModule');
+    if (!chemCommonRdKit.moduleInitialized) { // the renderers read this bundle's RDKit (engine/chem-engine.ts rdkitModule)
+      chemCommonRdKit.setRdKitWebRoot(_package.webRoot);
+      await chemCommonRdKit.initRdKitModuleLocal();
+    }
+  });
 
   function expectAligned(molblocks: Map<string, string>, scaffold: string, product: string): void {
     const reference = rdkit.get_mol(scaffold);
@@ -76,7 +84,7 @@ category('Reaction rendering', () => {
       const input = `${block}>>${block}`;
       expect(prepareReactionDepiction(rdkit, input, molblocks) !== null, true);
       expect(molblocks.get(mol.get_smiles()), block);
-      const renderer = new RDKitReactionRenderer(rdkit);
+      const renderer = new RDKitReactionRenderer();
       expect(renderer.renderToCanvas(ui.canvas(600, 150), input), true);
     } finally {
       mol.delete();
@@ -97,7 +105,7 @@ category('Reaction rendering', () => {
   });
 
   test('reuses reaction images on repaint and coordinates on resize', async () => {
-    const renderer = new RDKitReactionRenderer(rdkit);
+    const renderer = new RDKitReactionRenderer();
     const canvas = ui.canvas(900, 240);
     const route = 'CC(=O)O.CCO>>CCOC(C)=O>>CC(=O)O';
     expect(renderer.renderToCanvas(canvas, route), true);
@@ -109,7 +117,7 @@ category('Reaction rendering', () => {
   });
 
   test('wrapped steps stay inside their panel at high DPI and preserve the canvas transform', async () => {
-    const renderer = new RDKitReactionRenderer(rdkit);
+    const renderer = new RDKitReactionRenderer();
     const canvas = ui.canvas(1500, 800);
     const ctx = canvas.getContext('2d')!;
     ctx.scale(2, 2);

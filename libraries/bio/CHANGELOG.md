@@ -1,5 +1,9 @@
 # bio changelog
 
+## 6.2.0 (2026-12-1)
+
+* `chem/rdkit-module.ts`: Added `getChemModule()`, the module of Chem's chemical engine in effect (`Chem:getChemModule`: Crux, or RDKit in RDKit mode), which Bio, Helm and SequenceTranslator now use; `getRdKitModule()` (RDKit's module in both modes) is deprecated and no longer called in this repository
+
 ## 6.1.0 (2026-11-27)
 
 * `monomer-works/lib-settings.ts`: `setUserLibSettings` sends the settings to the server at once (`grok.userSettings.flush()`, on platforms that have it) instead of leaving them to the 10-second sync, which a session closed sooner never ran: a Bio test category that put the user's libraries back at its end left the test libraries on the server, and the next start loaded every library

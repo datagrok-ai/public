@@ -12,7 +12,7 @@
     "access": "public"
   },
   "friendlyName": "Datagrok bio library",
-  "version": "6.1.0",
+  "version": "6.2.0",
   "description": "Bio utilities, types supporting Macromolecule, Molecule3D data",
   "dependencies": {
     "@datagrok-libraries/chem-meta": "workspace:^",

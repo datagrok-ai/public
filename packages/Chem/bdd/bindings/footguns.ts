@@ -1010,7 +1010,8 @@ async function reactionEditorReady(page: Page): Promise<{[name: string]: any}> {
   return r!;
 }
 
-/** In Crux mode, waits for the reaction editor to be ready; in RDKit mode (a text dialog), for its dialog. */
+/** In Crux mode, waits for the reaction editor to be ready; in RDKit mode (the same Crux Sketch editor), only for its
+ * dialog. */
 async function reactionEditorOpen(page: Page): Promise<void> {
   await expect(page.locator(REACTION_EDITOR).last(), 'the reaction editor').toBeVisible({timeout: pollMs(30000)});
   if (await engineOf(page) === 'Crux')

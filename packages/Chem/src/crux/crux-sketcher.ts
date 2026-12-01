@@ -21,26 +21,29 @@ const DG_NOTATION: {[n in Notation]: DG.chem.Notation} = {
   smarts: DG.chem.Notation.Smarts,
 };
 
-/** Crux Sketch (`vendor/crux-sketch/`), bundled with Chem like any dependency: a chunk of its own, loaded the first
- * time a Crux sketcher opens, its WebAssembly emitted beside Chem's chunks. */
-export function loadCruxSketch(): Promise<typeof CruxSketch> {
-  return import('../../vendor/crux-sketch/crux-sketch.js');
-}
-
 /** What the Crux sketchers share on the page, kept on the page, not in this module: Chem's package tests run in a
  * bundle of their own (package-test.js) beside package.js, whose functions make the sketchers the platform opens, and a
  * test's setter reaches those sketchers only so. With one bundle (production) it is this module's state. `loader`
  * (tests): what the sketchers load Crux Sketch with instead (null: {@link loadCruxSketch}), to hand a sketcher a handle
- * as an engine that has stopped gives one; it is given the sketchers' own loader, as the test bundle's copy of Crux
- * Sketch cannot make a sketcher once package.js's has defined its element. */
+ * as an engine that has stopped gives one. */
 interface PageState {
   loader: CruxSketchLoaderForTests | null;
+  /** Crux Sketch as the first bundle on the page loaded it ({@link loadCruxSketch}). */
+  module?: Promise<typeof CruxSketch>;
   /** The hosts whose Crux opens in query mode ({@link openCruxInQueryMode}); made on first use. */
   queryHosts?: WeakSet<DG.chem.Sketcher>;
 }
 const PAGE_STATE = Symbol.for('datagrok.chem.crux-sketcher.page');
 const pageState: PageState = (globalThis as unknown as {[key: symbol]: PageState | undefined})[PAGE_STATE] ??=
   {loader: null};
+
+/** Crux Sketch (`vendor/crux-sketch/`), bundled with Chem like any dependency: a chunk of its own, loaded the first
+ * time a Crux sketcher opens, its WebAssembly emitted beside Chem's chunks. One copy per page: the module defines
+ * <crux-sketch> as it loads, and a copy from another bundle (package-test.js beside package.js) can make no sketcher
+ * once that element is defined, so every bundle takes the module the first one loaded. */
+export function loadCruxSketch(): Promise<typeof CruxSketch> {
+  return pageState.module ??= import('../../vendor/crux-sketch/crux-sketch.js');
+}
 
 /** Makes the Crux sketcher `host` brings up open in query mode, its query tools offered from the start, as the
  * substructure filter's does (Apps | Chem | Sketcher: the platform's sketcher host has no say in a sketcher's mode).

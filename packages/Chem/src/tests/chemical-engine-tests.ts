@@ -1,12 +1,12 @@
 /* eslint-disable max-len, max-lines-per-function */
 /**
- * The "Chemical engine" setting (src/engine/README.md): RDKit mode never fetches the Crux file; switching both ways and
+ * The "Chemical engine" setting (src/engine/README.md): RDKit mode draws without the Crux file; switching both ways and
  * while the file loads; a failed load (simulated, and a missing file) and a failed worker job fall back; the renderer,
  * `canvasMol`, `drawMolecule` and the SVG export in both engines, the renderer's caches per engine, the Crux heap over
  * thousands of renders, the evicted molecules freed; descriptors and the scaffold tree from Crux against the chem-chem
  * container and the Python script; the substructure search's Crux engine against RDKit; fingerprints, their caches,
- * structural alerts and pharmacophore features from Crux against the RDKit pool. The tests of the switch itself call
- * `setChemicalEngine`; the others switch through ./engine-utils.
+ * structural alerts and pharmacophore features from Crux against the RDKit pool. The tests of the switch itself and of
+ * a failed or stalled load call `setChemicalEngine`; the others switch through ./engine-utils.
  */
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
@@ -17,8 +17,8 @@ import {_package} from '../package-test';
 import {PackageFunctions, _package as chemPackage} from '../package';
 import {RDKitCellRenderer} from '../rendering/rdkit-cell-renderer';
 import * as chemCommonRdKit from '../utils/chem-common-rdkit';
-import {ChemicalEngine, chemSetting, cruxReady, engineInEffect, isCruxRequested, onEngineSwitch, requestedEngine,
-  setChemicalEngine} from '../engine/chem-engine';
+import {ChemicalEngine, chemSetting, cruxReady, engineGeneration, engineInEffect, isCruxRequested, onEngineSwitch,
+  requestedEngine, setChemicalEngine} from '../engine/chem-engine';
 import {CRUX_WASM_FILE, armCruxTrapForTests, cruxHeapBytes, cruxLoadFailed, cruxLoadRequests, cruxWasmUrl,
   holdCruxForTests, noteCruxError, onCruxRecover, resetCruxLoaderForTests, setCruxFetchForTests,
   loadCrux, setCruxLoadFailureForTests, cruxModuleSync} from '../engine/crux-module';
@@ -39,8 +39,8 @@ import {CONTAINER_TIMEOUT, loadFileAsText, readDataframe} from './utils';
 import {compareValidation, CRUX_DEPARTURES} from './validation-parity';
 import {validationTextsByEngine} from '../engine/molecule-jobs';
 import {getMolSafe, validationText} from '../utils/mol-creation_rdkit';
-import {MOL1K_ROW_444, OWNER_PROPANE_QUERY, expectNoFallback, inBothEngines, inEngine, withCruxUnreadable}
-  from './engine-utils';
+import {MOL1K_ROW_444, OWNER_PROPANE_QUERY, expectNoFallback, inBothEngines, inEngine, whileCruxLoads,
+  withCruxUnreadable} from './engine-utils';
 import {isNoneValue} from '../crux/crux-api';
 import {ALIGN_BY_SCAFFOLD_LAYOUT_PERSISTED_TAG, FILTER_SCAFFOLD_TAG, SubstructureSearchType} from '../constants';
 import {calculatorMethodInfo} from '../widgets/biochem-properties-widget';
@@ -71,7 +71,7 @@ interface RendererInternals {
 }
 
 function newRenderer(): RendererInternals {
-  return new RDKitCellRenderer(chemCommonRdKit.getRdKitModule()) as unknown as RendererInternals;
+  return new RDKitCellRenderer() as unknown as RendererInternals;
 }
 
 /** Pixels with any ink (the renderer draws on a transparent background). */
@@ -642,7 +642,7 @@ category('chemical engine', () => {
       const col = df.col('canonical_smiles')!;
       col.semType = DG.SEMTYPE.MOLECULE;
       const grid = DG.Viewer.grid(df);
-      const renderer = new RDKitCellRenderer(chemCommonRdKit.getRdKitModule());
+      const renderer = new RDKitCellRenderer();
       const r = window.devicePixelRatio;
       const canvas = document.createElement('canvas');
       canvas.width = 200 * r;
@@ -696,7 +696,7 @@ category('chemical engine', () => {
       const col = df.col('smiles')!;
       col.semType = DG.SEMTYPE.MOLECULE;
       const cell = DG.Viewer.grid(df).cell('smiles', 0);
-      const renderer = new RDKitCellRenderer(chemCommonRdKit.getRdKitModule());
+      const renderer = new RDKitCellRenderer();
       const internals = renderer as unknown as RendererInternals;
       /** The row as the grid draws it under the filter's tag: its engine and the atoms highlighted. */
       const drawn = (align: boolean) => {
@@ -1440,7 +1440,7 @@ category('chemical engine', () => {
   test('InChI: Crux mode writes RDKit\'s InChIs and keys, the panel\'s and the column\'s', async () => {
     // the split (crux-core decision chem-wasm-inchi): Crux fills InChI's input, crux-sketch's InChI module runs the
     // library; RDKit.js 2026.03.6's strings, which Chem's RDKit 2024.09 writes too on these molecules (200 SMILES, 50
-    // MOL blocks of SPGI and 50 of mol1K; compare100k.mjs compares 100,000)
+    // MOL blocks of SPGI and 50 of mol1K)
     const all = (await jobMolecules()).filter((m) => m);
     const molecules = [...all.slice(0, 200), ...all.slice(1000, 1050), ...all.slice(1100, 1150), '', 'C1CC(', '*CC',
       'C[Na]', 'c1cccc1', '[2H]C([2H])O', 'C/C=C/C', 'C[C@H](N)O |&1:1|'];
@@ -1695,8 +1695,7 @@ category('chemical engine', () => {
     const cores = ['c1ccc(cc1)[*:1]', 'O=C(N[*:1])c1ccccc1', 'C1CCN(CC1)[*:1]', ''];
     const fragments = ['[*:1]C(F)(F)F', '[*:1]CCO', '[*:1]c1ccncc1', '[*:1]C'];
     const run = async () => ({linked: await mmpLinkFragmentsByEngine(cores, fragments),
-      pair: await getInverseSubstructuresAndAlign(['c1ccc(cc1)[*:1]'], ['Cc1ccccc1'], ['Oc1ccccc1'],
-        chemCommonRdKit.getRdKitModule())});
+      pair: await getInverseSubstructuresAndAlign(['c1ccc(cc1)[*:1]'], ['Cc1ccccc1'], ['Oc1ccccc1'])});
     // Crux did them
     const {rdkit, crux} = await inBothEngines(run, {noFallback: ['mmpLinkFragments', 'mmpAlign']});
     expect(JSON.stringify(crux.linked.map((s) => s && rdkitCanonical(s))),
@@ -1737,3 +1736,91 @@ function firstDifference(a: any, b: any, path: string): string {
   }
   return '';
 }
+
+// The window every Crux-mode session has between Chem's init (RDKit loaded first, D3) and the Crux module's load: a
+// sync caller (KetcherSketcher's `getChemModuleSync`, `grok.chem.convert`, a detector, a panel's condition, a cell)
+// gets RDKit's answer through the engine layer, never a throw or a null because Crux is not there yet, and what was
+// cached then is dropped when Crux arrives (2026-11-30)
+category('chemical engine: before Crux loads', () => {
+  test('the sync paths answer by RDKit while Crux loads, by Crux once it has, with no fallback', async () => {
+    const calls = ['convertMolNotation', 'isSmiles', 'isSmarts', 'validateMolecule', 'getCLogP', 'fingerprints'];
+    const answers = () => ({
+      molblock: PackageFunctions.convertMolNotation('Oc1ccccc1', DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock)
+        .includes('V2000'),
+      canonical: PackageFunctions.canonicalize('OC1=CC=CC=C1'),
+      isSmiles: PackageFunctions.isSmiles('CCO'),
+      isSmarts: PackageFunctions.isSmarts('[#6]-[#8]'),
+      valid: !PackageFunctions.validateMolecule('CCO'),
+      invalid: !!PackageFunctions.validateMolecule('C1CC'),
+      logP: Math.round(PackageFunctions.getCLogP('CCO') * 100) / 100,
+      fp: PackageFunctions.getMorganFingerprint('CCO').trueCount,
+      drawn: PackageFunctions.drawMolecule('CCO', 100, 80) instanceof HTMLElement,
+    });
+    const renderer = newRenderer();
+    let generation = -1;
+    const before = await whileCruxLoads(async () => {
+      expect(engineInEffect(), ChemicalEngine.RDKit, 'RDKit in effect while Crux loads');
+      expect(PackageFunctions.getChemModuleSync() === chemCommonRdKit.getRdKitModule(), true,
+        'getChemModuleSync: RDKit\'s module');
+      expect(renderer._fetchMol(ASPIRIN, [], false, false, {}, false).engine, ChemicalEngine.RDKit, 'a cell');
+      generation = engineGeneration();
+      return expectNoFallback(calls, async () => answers());
+    });
+    // the hold has ended, Crux is in effect
+    await inEngine(ChemicalEngine.Crux, async () => {
+      expect(PackageFunctions.getChemModuleSync() === cruxModuleSync(), true, 'getChemModuleSync: Crux\'s now');
+      expect(engineGeneration() !== generation, true, 'the engine generation changed: the caches empty themselves');
+      expect(renderer._fetchMol(ASPIRIN, [], false, false, {}, false).engine, ChemicalEngine.Crux,
+        'the cell drawn by RDKit before is Crux\'s now');
+      const after = await expectNoFallback(calls, async () => answers());
+      expect(JSON.stringify(after), JSON.stringify(before), 'the same answers by Crux');
+    });
+    expect(JSON.stringify(before), JSON.stringify({molblock: true, canonical: 'Oc1ccccc1', isSmiles: true,
+      isSmarts: true, valid: true, invalid: true, logP: before.logP, fp: before.fp, drawn: true}), 'RDKit\'s answers');
+  });
+
+  test('Chem:setCruxLoadHeldForTests holds the window for other packages\' tests', async () => {
+    await inEngine(ChemicalEngine.Crux, async () => {
+      PackageFunctions.setCruxLoadHeldForTests(true);
+      let pending: Promise<unknown> | null = null;
+      try {
+        expect(engineInEffect(), ChemicalEngine.RDKit, 'held');
+        expect(PackageFunctions.getChemModuleSync() === chemCommonRdKit.getRdKitModule(), true, 'RDKit\'s module');
+        pending = PackageFunctions.getChemModule(); // waits for Crux (still in Crux mode when it resolves)
+      } finally {
+        PackageFunctions.setCruxLoadHeldForTests(false);
+      }
+      expect((await pending) === cruxModuleSync(), true, 'getChemModule waited for Crux');
+      expect(await cruxReady(), true, 'Crux once released');
+      expect(PackageFunctions.getChemModuleSync() === cruxModuleSync(), true, 'Crux\'s module');
+    });
+  });
+});
+
+// What runs on Crux whatever the setting, for other packages (the Markush Enumerator's, SequenceTranslator; 2026-12-01):
+// `getCruxModule` and `convertNotationByCrux` give Crux in RDKit mode too. Chem's RDKit.js (2024.09) drops the E/Z of a
+// double bond whose neighbours are all R-labels (an R-group core's); Crux keeps it.
+category('chemical engine: crux in both modes', () => {
+  test('getCruxModule and convertNotationByCrux are Crux\'s in both engines', async () => {
+    const core = '[*:1]/C([*:2])=C(\\[*:3])[*:4]'; // R1 cis to R3
+    const coreByCrux = 'C(=C(/[*:3])[*:4])(/[*:1])[*:2]';
+    for (const engine of [ChemicalEngine.RDKit, ChemicalEngine.Crux]) {
+      await inEngine(engine, async () => {
+        const module = await PackageFunctions.getCruxModule();
+        expect(module === cruxModuleSync(), true, `${engine} mode: Crux's module`);
+        const mol = module.get_mol(core);
+        try {
+          expect(mol.get_smiles(), coreByCrux, `${engine} mode: the core's SMILES`);
+        } finally {
+          mol.delete();
+        }
+        const molecules = DG.Column.fromStrings('molecules', [core, 'CC/C=C\\C', 'not a molecule', '']);
+        const converted = await PackageFunctions.convertNotationByCrux(molecules, DG.chem.Notation.Smiles);
+        expect(JSON.stringify(Array.from({length: converted.length}, (_, i) => converted.get(i))),
+          JSON.stringify([coreByCrux, 'C/C=C\\CC', 'MALFORMED_INPUT_VALUE', '']), `${engine} mode: the column`);
+        expect(converted.semType, DG.SEMTYPE.MOLECULE, `${engine} mode: a molecule column`);
+        expect(converted.meta.units, DG.UNITS.Molecule.SMILES, `${engine} mode: its units`);
+      });
+    }
+  });
+});

@@ -1,9 +1,10 @@
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import BitArray from '@datagrok-libraries/utils/src/bit-array';
-import {RDMol} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {_package} from '../package';
-import {getRdKitModule} from '../utils/chem-common-rdkit';
+import {RDMol} from '@datagrok-libraries/chem-meta/src/rdkit-api';
+import {rdkitMatcher} from '../engine/rdkit-side';
+import {cruxModuleSync, noteCruxError} from '../engine/crux-module';
 import {getMolSafe, getQueryMolSafe} from '../utils/mol-creation_rdkit';
 import {Fingerprint} from '../utils/chem-common';
 import {SubstructureSearchType, getSearchProgressEventName, getSearchQueryAndType,
@@ -183,8 +184,8 @@ export async function runCruxSearch(col: DG.Column, searchKey: string, awaitAll:
 
 /**
  * Crux counterpart of chemSubstructureSearchLibrary (Contains / Not contains) with the same contract
- * ({@link runCruxSearch}): the column's index searched segment by segment, the molecules crux cannot parse given the
- * verdict of the RDKit search.
+ * ({@link runCruxSearch}): the column's index searched segment by segment, the molecules the index could not add given
+ * the main thread's verdict ({@link rowMatcher}: Crux's module, the RDKit search's where it reads neither).
  */
 export async function cruxSubstructureSearch(col: DG.Column, molString: string,
   molBlockFailover: string, awaitAll: boolean, searchType: SubstructureSearchType,
@@ -193,12 +194,11 @@ export async function cruxSubstructureSearch(col: DG.Column, molString: string,
   const searchKey = getSearchQueryAndType(molBlockFailover, searchType, Fingerprint.Morgan, 0);
   // the pre-search on filter attach (an empty query): every row matches, the index gets built in the background
   const preSearch = molString === '';
-  const rdkit = rdkitMatcher(molString, molBlockFailover);
-
   return runCruxSearch(col, searchKey, awaitAll, preSearch, isSuperseded, rdkitSearch, async (run) => {
     const service = await getCruxService();
     run.useService(service);
     const index = await service.getIndex(col);
+    const rdkit = rowMatcher(molString, molBlockFailover, index);
     const cleanup = rdkit.free;
     const done = () => reportUnparsed(index, col);
     if (preSearch)
@@ -213,24 +213,84 @@ export async function cruxSubstructureSearch(col: DG.Column, molString: string,
   });
 }
 
+/** The Crux readings of the cells an index could not add (D9), kept with the index only until its `onRelease` hook
+ * runs (crux-service.ts `release`): when the first search or build that set it up (the filter's pre-search is one)
+ * ends with no other running on the index, or earlier where the index is dropped or a restart forgets it. They are
+ * deleted then and `released` stays set: every later search on the index reads such a cell per row, deleted after. */
+interface KeptReadings {
+  readings: Map<string, RDMol | null>;
+  released: boolean;
+}
+const keptReadings = new WeakMap<CruxColumnIndex, KeptReadings>();
+/** At most this many readings kept per index (a column of such cells beyond it is read per search, as before). */
+const MAX_KEPT_READINGS = 10000;
+
+function keptFor(index: CruxColumnIndex): KeptReadings {
+  let kept = keptReadings.get(index);
+  if (!kept) {
+    const fresh: KeptReadings = {readings: new Map(), released: false};
+    keptReadings.set(index, kept = fresh);
+    (index.onRelease ??= []).push(() => {
+      fresh.released = true;
+      for (const mol of fresh.readings.values()) {
+        try {
+          mol?.delete();
+        } catch {
+          // a module no fresh instance could replace: nothing left to free
+        }
+      }
+      fresh.readings.clear();
+    });
+  }
+  return kept;
+}
+
 /**
- * The RDKit side of Contains / Not contains: the verdict of the RDKit search, which parses more leniently, on a
- * molecule Crux cannot parse (null: RDKit reads none from it either); `free` deletes its query.
+ * The verdict on a row the index could not parse (D9, 2026-11-30): the main thread's Crux module reads it as Chem's
+ * `getMolSafe` reads a cell (a molecule, else the query it is: an uncharged quaternary N, a pentavalent C), once while
+ * the index keeps readings ({@link KeptReadings}), else per row, and matches the query on it; RDKit's matcher
+ * (engine/rdkit-side.ts `rdkitMatcher`) only where Crux reads neither (null: no molecule); `free` deletes the queries.
  */
-function rdkitMatcher(molString: string, molBlockFailover: string):
+function rowMatcher(molString: string, molBlockFailover: string, index: CruxColumnIndex):
   {match: (molecule: string) => boolean | null, free: () => void} {
+  const rdkit = rdkitMatcher(molString, molBlockFailover);
+  const module = cruxModuleSync();
+  if (!module)
+    return rdkit;
+  const kept = keptFor(index);
   let query: RDMol | null | undefined;
   return {
     match: (molecule) => {
-      const mol = molecule ? getMolSafe(molecule, {}, getRdKitModule()).mol : null;
+      let mol: RDMol | null = null;
+      let own = false; // a reading not kept: deleted after the match
       try {
-        query ??= mol ? getQueryMolSafe(molString, molBlockFailover, getRdKitModule()) : undefined;
-        return mol ? !!query && mol.get_substruct_match(query) !== '{}' : null;
+        if (kept.readings.has(molecule))
+          mol = kept.readings.get(molecule)!;
+        else {
+          mol = molecule ? getMolSafe(molecule, {}, module).mol : null;
+          if (!kept.released && kept.readings.size < MAX_KEPT_READINGS)
+            kept.readings.set(molecule, mol);
+          else
+            own = true;
+        }
+        if (mol) {
+          if (query === undefined) // (once: null where the module reads no query)
+            query = getQueryMolSafe(molString, molBlockFailover, module);
+          if (query)
+            return mol.get_substruct_match(query) !== '{}';
+        }
+      } catch (e) {
+        noteCruxError(e); // a trap the module could not recover from: RDKit for the session
       } finally {
-        mol?.delete();
+        if (own)
+          mol?.delete();
       }
+      return rdkit.match(molecule);
     },
-    free: () => query?.delete(),
+    free: () => {
+      query?.delete();
+      rdkit.free();
+    },
   };
 }
 
@@ -256,14 +316,15 @@ function setMatches(result: BitArray, segment: CruxSegment, hits: Uint32Array, s
 
 const reportedIndexes = new WeakSet<CruxColumnIndex>();
 
-/** Tells once per column index which molecules crux could not parse (RDKit decides for them). */
+/** Tells once per column index which molecules crux could not parse (the main thread decides for them: Crux's module,
+ * RDKit's where it reads none). */
 function reportUnparsed(index: CruxColumnIndex, col: DG.Column): void {
   if (reportedIndexes.has(index) || index.segments.some((s) => !s.unparsed))
     return;
   reportedIndexes.add(index);
   const unparsed = index.segments.flatMap((s) => s.unparsed!).filter((m) => m !== '');
   if (unparsed.length > 0) {
-    console.info(`Chem | crux could not parse ${unparsed.length} molecules of ${col.name}, RDKit decides for them: ` +
+    console.info(`Chem | crux could not parse ${unparsed.length} molecules of ${col.name}, the main thread decides: ` +
       unparsed.slice(0, 5).join(' '));
   }
 }

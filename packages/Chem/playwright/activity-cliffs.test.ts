@@ -76,7 +76,7 @@ async function okAndWaitForScatter(page: Page, label: string, previousParams = '
 async function toggleShowOnlyCliffs(page: Page, label: string) {
   await softStep(`[${label}] Toggle Show only cliffs → cliffs filter applied`, async () => {
     // The switch does not touch a viewer option — it tags the dataframe `filterCliffs` and narrows
-    // df.filter to the cliff pairs (libraries/ml/src/viewers/activity-cliffs.ts:198). Assert that.
+    // df.filter to the cliff pairs (libraries/ml/src/viewers/activity-cliffs.ts:204-206). Assert that.
     const before = await page.evaluate(() => ({
       trueCount: grok.shell.t.filter.trueCount,
       tag: grok.shell.t.getTag('filterCliffs') ?? '',

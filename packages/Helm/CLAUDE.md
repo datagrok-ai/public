@@ -26,7 +26,7 @@ Every editor / parse / render / calculation path routes through the self-contain
 ### Entry Point — `src/package.ts`
 
 Imports `@datagrok-libraries/hwe/styles.css`. `PackageFunctions` class registers all platform-visible functions via `@grok.decorators`:
-- `initHelm` — `@init`: loads the RDKit module, `SeqHelper`, `MonomerLibHelper`; creates the `HelmHelper` singleton (passing `seqHelper`, logger, `rdKitModule`); then `_package.completeInit(helmHelper, libHelper)`. No Dojo/editor bootstrapping or Pistoia monomer patching.
+- `initHelm` — `@init`: takes the module of Chem's engine in effect (`getChemModule()`: Crux's once it has loaded, RDKit's in RDKit mode or when Crux fails to load; kept for the session, so a change of the engine setting, or Crux loading on Chem's retry after a failed first load, applies after a reload), `SeqHelper`, `MonomerLibHelper`; creates the `HelmHelper` singleton (passing `seqHelper`, logger, `chemModule`); then `_package.completeInit(helmHelper, libHelper)`. No Dojo/editor bootstrapping or Pistoia monomer patching.
 - `helmCellRenderer` — `@func` (role: `cellRenderer`): returns `HelmGridCellRenderer` for columns with `quality=Macromolecule, units=helm`
 - `editMoleculeCell` — `@func` (role: `cellEditor`): opens the full-screen HELM editor app dialog for cell editing (`openWebEditor`)
 - `openEditor` (`Edit Helm...`) — `@func` (action): context-menu editor for Macromolecule columns; converts non-HELM notations to HELM first, then writes the edited value back in the column's original notation
@@ -58,7 +58,7 @@ The legacy Dojo/JSDraw2 loader (`initHELMWebEditor`, `initHelmLoadAndPatchDojo`)
 
 ### HELM Helper — `src/helm-helper.ts`
 
-`HelmHelper` (implements `IHelmHelper`) — singleton. Every editor / parse / calculation path runs through hwe via a lazily-built `HelmHelperAdapter` over a `HelmService` (the `editorAdapter` getter). The service is constructed with `bridgeMonomerLib(monomerLib)`, the RDKit module (for monomer-structure rendering), and an `extraPanes` map providing the editor's package-contributed tabs:
+`HelmHelper` (implements `IHelmHelper`) — singleton. Every editor / parse / calculation path runs through hwe via a lazily-built `HelmHelperAdapter` over a `HelmService` (the `editorAdapter` getter). The service is constructed with `bridgeMonomerLib(monomerLib)`, the module of Chem's engine taken at init (for monomer-structure rendering: hwe calls only `get_mol(...).get_svg(...)` and `delete()`), and an `extraPanes` map providing the editor's package-contributed tabs:
 
 | Pane | Source |
 |---|---|
@@ -119,7 +119,7 @@ Test entry point: `src/package-test.ts` — imports all test files, exports `tes
 ## Initialization Flow
 
 1. `detectors.js` `autostart` runs first — registers the `ui.input.helmAsync` polyfill
-2. `initHelm()` on package init → loads the RDKit module, `SeqHelper`, `MonomerLibHelper`; creates `HelmHelper(seqHelper, logger, rdKitModule)`
+2. `initHelm()` on package init → takes the module of Chem's engine in effect (`getChemModule()`, kept for the session), `SeqHelper`, `MonomerLibHelper`; creates `HelmHelper(seqHelper, logger, chemModule)`
 3. `completeInit(helmHelper, libHelper)` → wires the helpers and subscribes to monomer-library changes
 4. The hwe `HelmHelperAdapter` / `HelmService` is built **lazily** on first editor / parse / calculation use (after the library is available), reading Bio's monomer library via `bridgeMonomerLib`
 

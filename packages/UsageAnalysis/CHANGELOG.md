@@ -1,5 +1,9 @@
 # Usage Analysis changelog
 
+## 2.8.1 (WIP)
+
+* BDD and TestTrack: The Hit Design campaign step, the substructure-filter step and the specs `chem-panels-chemistry-mixture` and `chem-substructure-search-top-menu` read molecules by Chem's engine in effect (`Chem:getChemModule`: Crux, or RDKit in RDKit mode) instead of RDKit.js; `st-lifecycle-molecule-column` waits for `Chem:getChemModule`
+
 ## 2.8.0 (2026-11-27)
 
 * Reports widget: Report descriptions use the full width of the card, cut with an ellipsis instead of at 30 characters, with the full text in the tooltip

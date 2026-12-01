@@ -156,9 +156,10 @@ async function typeQueryIntoOpenSketcher(
       return zero ? (c === 0 && settled) : (c !== base && settled);
     },
     {base: baseline, zero: opts.expectZero === true},
-    // The first substructure query over the whole column builds the RDKit search library in the
-    // web workers; on a cold, loaded stand that lands well past the 20 s this used to allow
-    // (CI 401 timed out at 20 s and CI 423 at 90 s, while dev does the same step in 10 s). The
+    // The first substructure query over the whole column builds the search's library in the
+    // web workers (Crux's index in Crux mode, RDKit's fingerprints in RDKit mode); on a cold, loaded stand that
+    // lands well past the 20 s this used to allow (CI 401 timed out at 20 s and CI 423 at 90 s, while dev does the
+    // same step in 10 s). The
     // test's own budget is 360 s, so the wait is what varies, never the assertion.
     {timeout: 180_000, polling: 400},
   );

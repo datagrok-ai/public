@@ -36,7 +36,7 @@ Other packages depend on these implementations: **Helm**, **Peptides**, **Biostr
 `PackageFunctions` class registers all platform-visible functions via `@grok.decorators`:
 
 **Initialization:**
-- `initBio` — `@init`: loads RDKit module, package properties, monomer library (via `MonomerLibManager`), monomer sets, creates `SeqHelper` singleton
+- `initBio` — `@init`: waits for Chem's init and its engine (`Chem:getChemModule`: in Crux mode until Crux has loaded), package properties, monomer library (via `MonomerLibManager`), monomer sets, creates `SeqHelper` singleton
 
 **Registered Functions (Top Menu `Bio | ...`):**
 
@@ -56,7 +56,7 @@ Other packages depend on these implementations: **Helm**, **Peptides**, **Biostr
 | `Bio \| Calculate \| Similarity...` | `sequenceSimilarityScoring` | Sum of monomer fingerprint similarities vs reference |
 | `Bio \| Search \| Similarity Search` | `similaritySearchTopMenu` | K-nearest neighbor sequence search |
 | `Bio \| Search \| Diversity Search` | `diversitySearchTopMenu` | Maximally diverse subset selection |
-| `Bio \| Search \| Subsequence Search ...` | `SubsequenceSearchTopMenu` | Substructure filter (regex or RDKit) |
+| `Bio \| Search \| Subsequence Search ...` | `SubsequenceSearchTopMenu` | Substructure filter (regex for FASTA/separator, `Chem:searchSubstructure` by Chem's engine in effect for HELM) |
 | `Bio \| Manage \| Monomer Libraries` | `manageLibrariesView` | Full monomer library management UI |
 | `Bio \| Manage \| Monomers` | `manageMonomersView` | Individual monomer CRUD editor |
 | `Bio \| Manage \| Match with Monomer Library...` | `matchWithMonomerLibrary` | Matches molecules to library monomers |
@@ -354,7 +354,7 @@ Existing engines:
 
 | File | Purpose |
 |---|---|
-| `substructure-search.ts` | `SubstructureSearchDialog` — UI for subsequence/substructure search. `linearSearch()` — regex match on FASTA/separator. `helmSearch()` — converts to monomer-level pseudo-molfiles, delegates to `Chem:searchSubstructure`. `invalidateMols()` — caches monomeric molfile column. |
+| `substructure-search.ts` | `SubstructureSearchDialog` — UI for subsequence/substructure search. `linearSubstructureSearch()` — regex match on FASTA/separator. `helmSubstructureSearch()` — converts to monomer-level pseudo-molfiles, delegates to `Chem:searchSubstructure`. `invalidateMols()` — caches monomeric molfile column. |
 
 #### Calculations — `src/calculations/`
 
@@ -451,7 +451,7 @@ Test entry point: `src/package-test.ts` — imports all test files, exports `tes
 | `pepsea-tests.ts` | PepSeA Docker MSA |
 | `antibody-numbering-tests.ts` | Immunum antibody numbering worker + DataFrame shape (IMGT/Kabat, heavy/light, empty-input handling) |
 | `liability-scanner-tests.ts` | Scan Liabilities rules: hits and their positions, the annotation and summary count columns |
-| `to-atomic-level-tests.ts` | Sequence → molfile conversion (goldens marked TODO(goldens): regenerate from Crux), HELM RNA chemistry checked on the molblock graph, hover maps |
+| `to-atomic-level-tests.ts` | Sequence → molfile conversion (goldens regenerated from Crux, 2026-11-02), HELM RNA chemistry checked on the molblock graph, hover maps |
 | `to-atomic-level-ui-tests.ts` | `sequenceToMolfile` linear/non-linear heavy-atom and bond counts |
 | `to-atomic-level-crux-tests.ts` | Category `toAtomicLevelCrux`: reproducing tests of the bugs the assembler fixes (connections ≥ 100, mixed types, annotated chains, siRNA pairs, per-row errors, R10, X caps, sugar stereo, wedge-shift monomers, dehydro double bonds, gap map, multi-chain linear, fixed repeats) |
 | `utils/molblock-graph.ts` | Engine-free chemistry checks on molblocks (atom/bond graph, SSSR, the SMARTS features the tests count), `canonicalSmiles()` through `Chem:convertMolNotation` |
@@ -482,7 +482,7 @@ Test entry point: `src/package-test.ts` — imports all test files, exports `tes
 
 1. Platform loads `detectors.js` → `detectMacromolecule()` classifies string columns as `Macromolecule` (synchronous, ~714 lines)
 2. `initBio()` called on package init:
-   a. Loads RDKit WebAssembly module
+   a. Waits for Chem's init and its engine (`Chem:getChemModule`; Chem's init loads RDKit's WebAssembly module, and in Crux mode the call waits for Crux)
    b. Loads package properties (`BioPackageProperties`)
    c. Creates `MonomerLibManager` singleton → discovers library providers → loads/merges monomer libraries from `System:AppData/Bio/` files
    d. Loads monomer sets (async, non-blocking)

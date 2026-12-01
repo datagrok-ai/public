@@ -43,5 +43,12 @@
   "devDependencies": {
     "@playwright/test": "^1.48.0"
   },
+  "grok": {
+    "testDependencies": [
+      "@datagrok/bio",
+      "@datagrok/chem",
+      "@datagrok/helm"
+    ]
+  },
   "playwrightTests": "playwright"
 }

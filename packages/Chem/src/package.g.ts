@@ -6,6 +6,27 @@ export function getRdKitModule() : any {
   return PackageFunctions.getRdKitModule();
 }
 
+//output: object module
+export async function getChemModule() : Promise<any> {
+  return await PackageFunctions.getChemModule();
+}
+
+//output: object module
+export function getChemModuleSync() : any {
+  return PackageFunctions.getChemModuleSync();
+}
+
+//output: object module
+export async function getCruxModule() : Promise<any> {
+  return await PackageFunctions.getCruxModule();
+}
+
+//description: Tests: holds (true) or ends (false) the window before Chem's Crux module has loaded
+//input: bool held 
+export function setCruxLoadHeldForTests(held: boolean) : void {
+  PackageFunctions.setCruxLoadHeldForTests(held);
+}
+
 //input: string molString 
 //output: object handler
 export function getMolFileHandler(molString: string) : any {
@@ -23,7 +44,7 @@ export async function initChemAutostart() : Promise<void> {
 }
 
 //name: Recalculate Coordinates
-//description: Recalculates 2D coordinates for molecules in the column using RDKit CoordGen or Open Chem Lib
+//description: Recalculates 2D coordinates for molecules in the column using CoordGen (by the Chemical Engine setting: Crux or RDKit) or Open Chem Lib
 //input: dataframe table 
 //input: column molecules { semType: Molecule }
 //input: string method { choices: ["OCL","CoordGen"] }
@@ -44,7 +65,7 @@ export function scaffoldTreeViewer() : any {
 }
 
 //name: Substructure Filter
-//description: RDKit-based substructure filter
+//description: Substructure filter, searching by the Chemical Engine setting (Crux, or RDKit)
 //output: filter result
 //meta.semType: Molecule
 //meta.primaryFilter: true
@@ -312,7 +333,7 @@ export async function similarityMatrixTopMenu(table: DG.DataFrame, molecules: DG
 }
 
 //name: Chemical Descriptors
-//description: Calculates molecular descriptors for the molecules column using RDKit
+//description: Calculates RDKit's molecular descriptors for the molecules column: by Crux with the Chemical Engine setting on Crux, by RDKit in the chem-chem container with RDKit or where Crux fails
 //input: dataframe table { description: Input data table }
 //input: column molecules { semType: Molecule }
 //input: list<string> selected { caption: Descriptors }
@@ -850,7 +871,7 @@ export async function structure3D(molecule: string) : Promise<any> {
   return await PackageFunctions.structure3D(molecule);
 }
 
-//description: A molecule with 3D coordinates (a MOL block), by the Chemical Engine in effect
+//description: A molecule with 3D coordinates (a MOL block), by the Chemical Engine setting
 //input: string molecule { semType: Molecule }
 //output: string result
 export async function embed3d(molecule: string) : Promise<string> {
@@ -879,7 +900,7 @@ export function toxicity(smiles: DG.SemanticValue) : any {
 }
 
 //name: Databases | Synthon Search | Substructure Search
-//description: Substructure search in synthon chemical space using RDKit SynthonSpaceSearch
+//description: Substructure search in synthon chemical space using RDKit SynthonSpaceSearch (in Crux mode on Crux)
 //input: string molecule { semType: Molecule }
 //output: widget result
 //meta.role: widgets,panel
@@ -889,7 +910,7 @@ export async function synthonSubstructureSearchWidget(molecule: string) : Promis
 }
 
 //name: Databases | Synthon Search | Similarity Search
-//description: Fingerprint similarity search in synthon chemical space using RDKit SynthonSpaceSearch
+//description: Fingerprint similarity search in synthon chemical space using RDKit SynthonSpaceSearch (in Crux mode on Crux)
 //input: string molecule { semType: Molecule }
 //output: widget result
 //meta.role: widgets,panel
@@ -943,7 +964,7 @@ export async function convertMoleculeNotation(molecule: DG.Column, targetNotatio
   return await PackageFunctions.convertMoleculeNotation(molecule, targetNotation, kekulize);
 }
 
-//description: RDKit-based conversion for SMILES SMARTS InChi Molfile V2000 and Molfile V3000
+//description: Conversion between SMILES, CXSMILES, SMARTS, CXSMARTS, Molfile V2000 and Molfile V3000 by the chemical engine in effect (Crux in Crux mode once loaded, RDKit for a molecule Crux cannot read; RDKit in RDKit mode)
 //input: string molecule { semType: Molecule }
 //input: string sourceNotation { choices: ["smiles","cxsmiles","smarts","cxsmarts","molblock","v3Kmolblock"] }
 //input: string targetNotation { choices: ["smiles","cxsmiles","smarts","cxsmarts","molblock","v3Kmolblock"] }
@@ -966,6 +987,15 @@ export function convertMolNotation(molecule: string, sourceNotation: any, target
 //top-menu: Chem | Transform | Convert Notation...
 export async function convertNotation(data: DG.DataFrame, molecules: DG.Column<any>, targetNotation: any, overwrite: boolean, join: boolean, kekulize?: boolean) : Promise<any> {
   return await PackageFunctions.convertNotation(data, molecules, targetNotation, overwrite, join, kekulize);
+}
+
+//description: The molecules of a column converted as Convert Notation converts them, by Crux in both chemical engines (for what runs on Crux whatever the setting: the Markush Enumerator's canonical SMILES). Returns a new column; throws when Crux does not load
+//input: column molecules { semType: Molecule }
+//input: string targetNotation = 'smiles' { choices: ["smiles","cxsmiles","smarts","cxsmarts","molblock","v3Kmolblock"] }
+//input: bool kekulize = false { optional: true; nullable: true }
+//output: column result
+export async function convertNotationByCrux(molecules: DG.Column<any>, targetNotation: any, kekulize?: boolean) : Promise<any> {
+  return await PackageFunctions.convertNotationByCrux(molecules, targetNotation, kekulize);
 }
 
 //name: Flatten Molecules
@@ -1855,7 +1885,7 @@ export async function Mutate(molecule: string, steps: number, randomize: boolean
 }
 
 //name: Generate Conformers
-//description: Generates multiple conformers for a molecule using RDKit
+//description: Generates multiple conformers for a molecule using RDKit (in Crux mode on Crux)
 //input: string molecule = 'CCCC' { semType: Molecule }
 //input: int num_conformers = 50 { caption: Num conformers; description: Number of conformers to generate }
 //input: bool optimize = true { description: Optimize with MMFF94 force field }
