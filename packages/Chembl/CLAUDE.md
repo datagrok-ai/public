@@ -14,6 +14,14 @@ Auth / credentials: built-in — no secrets to set. `Chembl` and `ChemblSql` res
 the package's own Docker container (`dockerfiles/`, `${Chembl<DockerContainer>}`); `Unichem` still
 points at the public Datagrok demo Postgres at `db.datagrok.ai:54326`.
 
+Which database each connection points at is a package setting (`src/settings.ts`): per database (ChEMBL =
+`Chembl` + `ChemblSql`, UniChem = `Unichem`) a source, `Own` (server as `host` or `host:port`, and database name)
+or `db.datagrok.ai` (the demo database: queries leave the instance, the editor says so). `connections/*.json`
+must hold what the defaults in `package.json` `properties` say, because a publish writes the connections anew
+from the JSON: the package then applies the settings again at startup (`applyDatabaseSettings` in `init`, for a
+user who can edit the connections) and when the Settings pane's SAVE is pressed. Credentials are never touched
+by the settings; a publish resets them to the JSON's.
+
 The package version tracks the ChEMBL release it ships: the container's base image is
 `datagrok/demo_db_chembl:<release>` and the package version is `<release>.0.0`, so ChEMBL 37 ships as
 37.0.0. Bumping to a new release means bumping the `FROM` tag and the major version together.
@@ -37,6 +45,10 @@ The package version tracks the ChEMBL release it ships: the container's base ima
   `compound_structures` brings `canonical_smiles`/`standard_inchi`), explicit cross-schema FKs from
   `rdk.mols`/`rdk.fps` to `public.molecule_dictionary`, the column subset shown for
   `molecule_dictionary`, and the per-table "preview" column shown in `headerNames`.
+- **`src/settings.ts`** — the package settings editor (`packageSettingsEditor` role, shown in the package's
+  Settings pane) and `applyDatabaseSettings`, which writes server / port / database into the deployed
+  connections. The platform's SAVE button tells the editor nothing, so the editor listens for its click
+  (`.grok-package-settings-save`).
 - **`src/demo.ts`** — `_demoDatabasesChembl()` builds a two-tab view (input form + raw SQL) that
   reruns `AtcClassificationWithSubstructure` whenever an input changes.
 - **`src/tests/`** — `cartridge.ts` (smoke-tests the three search queries) and `converters.ts`
