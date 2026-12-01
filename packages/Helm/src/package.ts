@@ -19,7 +19,7 @@ import {getWrapWidthWidget} from './widgets/wrap-width-widget';
 import {HelmGridCellRenderer} from './utils/helm-grid-cell-renderer';
 import {HelmPackage} from './package-utils';
 import {HelmHelper} from './helm-helper';
-import {getRdKitModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
+import {getChemModule} from '@datagrok-libraries/bio/src/chem/rdkit-module';
 
 // hwe editor stylesheet (`.hw-*` classes). hwe (Phase 28) ships its CSS only as
 // a bundler import — there is no runtime injection — so consumers must import it
@@ -66,10 +66,10 @@ async function initHelmInt(): Promise<void> {
   _package.logger.debug(`${logPrefix}, start`);
 
   try {
-    const rdKitModule = await getRdKitModule();
+    const chemModule = await getChemModule(); // Chem's engine in effect: Crux, or RDKit in RDKit mode
     const seqHelper = await getSeqHelper();
     const libHelper = await getMonomerLibHelper();
-    const helmHelper: IHelmHelper = new HelmHelper(seqHelper, _package.logger, rdKitModule);
+    const helmHelper: IHelmHelper = new HelmHelper(seqHelper, _package.logger, chemModule);
     _package.completeInit(helmHelper, libHelper);
     // Seed hwe's process-wide row-wrap width from the `MonomersPerRow` package
     // property. Must run before the first cell renders; the column widget in

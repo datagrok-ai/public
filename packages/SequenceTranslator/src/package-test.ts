@@ -26,6 +26,7 @@ import './tests/oligo-converters-tests';
 import './tests/pattern-bulk-translate-tests';
 import './tests/translator-app-tests';
 import './tests/translator-tests';
+import './tests/before-crux-tests';
 
 import {OligoToolkitTestPackage} from './tests/utils';
 

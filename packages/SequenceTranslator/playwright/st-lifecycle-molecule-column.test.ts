@@ -210,7 +210,7 @@ test.skip('SequenceTranslator — Molecule column lifecycle: Markush Enumeration
   await page.waitForFunction(() => {
     return (window as any).DG.Func.find({
       package: 'Chem',
-      name: 'getRdKitModule',
+      name: 'getChemModule',
     }).length > 0;
   }, null, {timeout: 60_000});
 

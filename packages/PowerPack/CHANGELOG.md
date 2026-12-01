@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Tests: The input-functions Playwright test warms Chem up with `Chem:init` instead of fetching Chem's RDKit module
 * Spotlight: Fixed "Cannot read properties of null (reading 'showTipOfTheDay')" when the package has no settings loaded; the Formula Lines dialog no longer fails the same way
 
 ## 1.9.0 (2026-11-27)
