@@ -265,9 +265,7 @@ export class SketcherApp {
   // whether writeLink asked for Chem's Crux module (RDKit mode, a query drawn)
   private cruxAsked = false;
 
-  /** The drawing's exports, as the Export dialog makes them (each format in each style); null before Crux is up. Made
-   * by the app's own code, which the package tests reach through the app: their bundle's copy of Crux Sketch cannot
-   * make the offscreen sketcher the ACS style lays the molecule out on (package.js's has defined its element). */
+  /** The drawing's exports, as the Export dialog makes them (each format in each style); null before Crux is up. */
   exporter(): MoleculeExport | null {
     return this.sketch === null ? null : new MoleculeExport(this.sketch);
   }

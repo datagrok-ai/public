@@ -7,6 +7,8 @@ import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {AtomPickerProvider, CHEM_ATOM_PICKER_LINKED_3D_COL_TAG}
   from '@datagrok-libraries/chem-meta/src/types';
 import {RDKitCellRenderer} from '../rendering/rdkit-cell-renderer';
+import * as chemCommonRdKit from '../utils/chem-common-rdkit';
+import {_package} from '../package-test';
 
 const PROVIDERS_KEY = ChemTemps.SUBSTRUCT_PROVIDERS;
 
@@ -55,6 +57,10 @@ category('atom picker', () => {
 
   before(async () => {
     rdkitModule = await grok.functions.call('Chem:getRdKitModule') as RDModule;
+    if (!chemCommonRdKit.moduleInitialized) { // the renderers read this bundle's RDKit (engine/chem-engine.ts rdkitModule)
+      chemCommonRdKit.setRdKitWebRoot(_package.webRoot);
+      await chemCommonRdKit.initRdKitModuleLocal();
+    }
   });
 
   // Snapshot round-trip tests: after a picker mutation, re-read
@@ -65,7 +71,7 @@ category('atom picker', () => {
 
   test('preview atom does NOT leak into __atoms (snapshot round-trip)', async () => {
     const {smilesCol} = makeLinkedDF();
-    const renderer = new RDKitCellRenderer(rdkitModule);
+    const renderer = new RDKitCellRenderer();
     const bondAtoms = ccoBondAtoms();
 
     // Paint atom 0 (persistent), then set a preview atom 2.
@@ -83,7 +89,7 @@ category('atom picker', () => {
 
   test('erase syncs to 2D rendering set immediately (snapshot round-trip)', async () => {
     const {smilesCol} = makeLinkedDF();
-    const renderer = new RDKitCellRenderer(rdkitModule);
+    const renderer = new RDKitCellRenderer();
     const bondAtoms = ccoBondAtoms();
 
     // Paint [0, 1, 2], then erase atom 1.
@@ -103,7 +109,7 @@ category('atom picker', () => {
 
   test('painting different rows is independent', async () => {
     const {smilesCol} = makeLinkedDF();
-    const renderer = new RDKitCellRenderer(rdkitModule);
+    const renderer = new RDKitCellRenderer();
     const baR0 = ccoBondAtoms();
     const baR1 = cccnBondAtoms();
 

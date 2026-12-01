@@ -54,7 +54,7 @@ import {Fingerprint, hasNewLines} from './utils/chem-common';
 import * as chemCommonRdKit from './utils/chem-common-rdkit';
 import {getMolSafe, _isSmarts, getQueryMolSafe, readsAsQuery, isSmilesSyntax,
   withoutCxExtension, validationMessage, ValidationOptions} from './utils/mol-creation_rdkit';
-import {canonicalWith, _rdKitModule} from './utils/chem-common-rdkit';
+import {canonicalWith} from './utils/chem-common-rdkit';
 import {_convertMolNotation, convertNotationForColumn, molToMolblock, asSmiles} from './utils/convert-notation-utils';
 import {getAtomsColumn, checkPackage} from './utils/elemental-analysis-utils';
 import {getSdfString, saveAsSdfDialog} from './utils/sdf-utils';
@@ -132,8 +132,10 @@ import {MpoProfileHandler} from './mpo/mpo-profile-handler';
 import {applyDesirabilityTags, collectMpoResultColumns, computeMpo, findSuitableProfiles, MPO_PROFILE_CHANGED_EVENT} from './mpo/utils';
 import {removeWaterAndSalts, runTransformationReaction} from './utils/reactions/reactions';
 import {transformationReactionsUI, transformationReactionsView, twoComponentReactionsView, twoComponentReactionUI} from './utils/reactions/ui';
-import {byEngineAsync, byEngineModule, cruxReady, onEngineSwitch, requestedEngine} from './engine/chem-engine';
-import {cruxRenewals, noteCruxError} from './engine/crux-module';
+import {byEngineAsync, byEngineModule, cruxModule, cruxReady, engineLoaded, engineModule, engineModuleSync,
+  onEngineSwitch, rdkitModule, requestedEngine} from './engine/chem-engine';
+import {convertMolNotationByCrux} from './engine/worker-jobs';
+import {cruxRenewals, holdCruxForTests, noteCruxError} from './engine/crux-module';
 import {getCruxService} from './crux/crux-searches';
 import {clusterMcsByEngine, molzip as molzipOnCrux, MolzipParams} from './engine/analysis-jobs';
 import {getMacromoleculeAssembler as cruxMacromoleculeAssembler} from './engine/biopolymer';
@@ -218,9 +220,12 @@ export let renderer: GridCellRendererProxy;
  *  `initChemInt`, or on first use where the package's init has not run (the test bundle); RDKit's module must be
  *  ready. */
 export function getMoleculeRenderer(): RDKitCellRenderer {
-  return _rdRenderer ??= new RDKitCellRenderer(PackageFunctions.getRdKitModule());
+  return _rdRenderer ??= new RDKitCellRenderer();
 }
 let _initChemPromise: Promise<void> | null = null;
+/** Ends the hold `setCruxLoadHeldForTests(true)` started (null: none). */
+let releaseCruxHold: (() => void) | null = null;
+const CRUX_HOLD_LIMIT_MS = 120000;
 
 let mpoTreeBrowserSub: Subscription | null = null;
 
@@ -278,7 +283,61 @@ export class PackageFunctions {
 
   @grok.decorators.func({outputs: [{type: 'object', name: 'module'}]})
   static getRdKitModule(): RDModule {
-    return chemCommonRdKit.getRdKitModule();
+    return rdkitModule();
+  }
+
+  /**
+   * The module of the chemical engine in effect, RDKit.js's shape (`RDModule`): Crux's in Crux mode, once it has
+   * loaded (this waits for it; RDKit's when it fails to load), RDKit's in RDKit mode. Crux's is the recovering module:
+   * after a wasm trap the objects made from it are rebuilt, wherever they are held. Usage:
+   * const module = await grok.functions.call('Chem:getChemModule');
+   * const mol = module.get_mol('c1ccccc1'); ... mol.delete();
+   */
+  @grok.decorators.func({outputs: [{type: 'object', name: 'module'}]})
+  static async getChemModule(): Promise<RDModule> {
+    return engineModule();
+  }
+
+  /**
+   * The synchronous twin of `getChemModule`, for callers that cannot wait (`DG.Func...prepare().callSync()`): the
+   * module in effect now, so RDKit's in Crux mode until Crux has loaded (Chem's init starts that load). Ask again
+   * rather than keep the result from before Crux was ready.
+   */
+  @grok.decorators.func({outputs: [{type: 'object', name: 'module'}]})
+  static getChemModuleSync(): RDModule {
+    return engineModuleSync();
+  }
+
+  /**
+   * Crux's module in both chemical engines, RDKit.js's shape (`RDModule`), for what runs on Crux whatever the setting,
+   * as `molzip` and the macromolecule assembler do: the Markush Enumerator's (engine/chem-engine.ts `cruxModule`). It
+   * waits for Crux to load (RDKit mode loads it for this) and throws when Crux does not load. The recovering module, as
+   * `getChemModule`'s. Usage:
+   * const module = await grok.functions.call('Chem:getCruxModule');
+   */
+  @grok.decorators.func({outputs: [{type: 'object', name: 'module'}]})
+  static async getCruxModule(): Promise<RDModule> {
+    return cruxModule();
+  }
+
+  /**
+   * Tests (other packages' too): `held` true makes Chem's Crux module count as still loading, as in the window between
+   * Chem's init and Crux's load in every Crux-mode session (the engine in effect is RDKit, `getChemModuleSync` gives
+   * RDKit's module, `getChemModule` waits); false ends it (also ended after two minutes). Chem's own tests use
+   * tests/engine-utils.ts `whileCruxLoads`.
+   */
+  @grok.decorators.func({description: 'Tests: holds (true) or ends (false) the window before Chem\'s Crux module has loaded'})
+  static setCruxLoadHeldForTests(held: boolean): void {
+    releaseCruxHold?.();
+    releaseCruxHold = null;
+    if (held) {
+      const release = holdCruxForTests();
+      const timer = setTimeout(() => release(), CRUX_HOLD_LIMIT_MS);
+      releaseCruxHold = () => {
+        clearTimeout(timer);
+        release();
+      };
+    }
   }
 
   @grok.decorators.func({outputs: [{type: 'object', name: 'handler'}]})
@@ -397,7 +456,7 @@ export class PackageFunctions {
       return NaN; // do not attempt to parse very long SMILES, will cause MOB.
     // "Chemical engine": the main thread's module (Crux's in Crux mode: RDKit 2026.03's Crippen logP; RDKit's where
     // Crux reads no molecule)
-    return byEngineModule<number>('getCLogP', PackageFunctions.getRdKitModule(), (module, crux) => {
+    return byEngineModule<number>('getCLogP', (module, crux) => {
       const mol = module.get_mol(smiles);
       if (!mol && crux)
         return null;
@@ -423,7 +482,7 @@ export class PackageFunctions {
     outputs: [{name: 'result', type: 'grid_cell_renderer'}],
   })
   static async rdKitReactionRenderer(): Promise<RDKitReactionRenderer> {
-    return new RDKitReactionRenderer(PackageFunctions.getRdKitModule());
+    return new RDKitReactionRenderer();
   }
 
   @grok.decorators.func({description: 'Whether the Reaction panel shows: Crux draws reactions (Crux mode)'})
@@ -482,7 +541,7 @@ export class PackageFunctions {
     outputs: [{name: 'result', type: 'grid_cell_renderer'}],
   })
   static async rdKitMixtureRenderer(): Promise<MixtureCellRenderer> {
-    return new MixtureCellRenderer(PackageFunctions.getRdKitModule());
+    return new MixtureCellRenderer();
   }
 
   @grok.decorators.func({
@@ -2045,7 +2104,7 @@ export class PackageFunctions {
     @grok.decorators.param({options: {semType: 'Molecule'}}) molecule: string,
     @grok.decorators.param({type: 'string', options: {choices: ['smiles', 'cxsmiles', 'smarts', 'cxsmarts', 'molblock', 'v3Kmolblock']}}) sourceNotation: DG.chem.Notation,
     @grok.decorators.param({type: 'string', options: {choices: ['smiles', 'cxsmiles', 'smarts', 'cxsmarts', 'molblock', 'v3Kmolblock']}}) targetNotation: DG.chem.Notation): string {
-    return _convertMolNotation(molecule, sourceNotation, targetNotation, PackageFunctions.getRdKitModule());
+    return _convertMolNotation(molecule, sourceNotation, targetNotation);
   }
 
   @grok.decorators.func({
@@ -2076,6 +2135,23 @@ export class PackageFunctions {
         return col;
       data.columns.add(col);
     }
+  }
+
+  @grok.decorators.func({
+    name: 'convertNotationByCrux',
+    description: 'The molecules of a column converted as Convert Notation converts them, by Crux in both chemical engines (for what runs on Crux whatever the setting: the Markush Enumerator\'s canonical SMILES). Returns a new column; throws when Crux does not load',
+    outputs: [{name: 'result', type: 'column'}],
+  })
+  static async convertNotationByCrux(
+    @grok.decorators.param({type: 'column', options: {semType: 'Molecule'}}) molecules: DG.Column<string>,
+    @grok.decorators.param({type: 'string', options: {choices: ['smiles', 'cxsmiles', 'smarts', 'cxsmarts', 'molblock', 'v3Kmolblock'], initialValue: 'smiles'}}) targetNotation: DG.chem.Notation,
+    @grok.decorators.param({options: {initialValue: 'false', optional: true, nullable: true}}) kekulize?: boolean): Promise<DG.Column<string>> {
+    const res = await convertMolNotationByCrux(molecules.toList(), targetNotation, kekulize ?? false);
+    const col = DG.Column.fromStrings(`${molecules.name}_${targetNotation}`, res);
+    col.meta.units = targetNotation === DG.chem.Notation.MolBlock ? DG.UNITS.Molecule.MOLBLOCK :
+      targetNotation === DG.chem.Notation.V3KMolBlock ? DG.UNITS.Molecule.V3K_MOLBLOCK : DG.UNITS.Molecule.SMILES;
+    col.semType = DG.SEMTYPE.MOLECULE;
+    return col;
   }
 
   @grok.decorators.func({
@@ -2364,7 +2440,7 @@ export class PackageFunctions {
     if (value.cell.column.meta.units == DG.chem.Notation.Smiles)
       molblock = PackageFunctions.convertMolNotation(molecule, DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock);
     else
-      molblock = molToMolblock(molecule, PackageFunctions.getRdKitModule());
+      molblock = molToMolblock(molecule);
 
     tv.getFiltersGroup({createDefaultFilters: false}).updateOrAdd({
       type: DG.FILTER_TYPE.SUBSTRUCTURE,
@@ -2402,7 +2478,7 @@ export class PackageFunctions {
   })
   static copyAsSmiles(
     @grok.decorators.param({options: {semType: 'Molecule'}}) value: DG.SemanticValue): void {
-    const smiles = asSmiles(value.value, PackageFunctions.getRdKitModule());
+    const smiles = asSmiles(value.value);
     navigator.clipboard.writeText(smiles);
     grok.shell.info('Smiles copied to clipboard');
   }
@@ -2415,7 +2491,7 @@ export class PackageFunctions {
   static copyAsCXSmiles(
     @grok.decorators.param({options: {semType: 'Molecule'}}) value: DG.SemanticValue): void {
     const smiles =
-      _convertMolNotation(value.value, DG.chem.Notation.Unknown, DG.chem.Notation.CxSmiles, PackageFunctions.getRdKitModule());
+      _convertMolNotation(value.value, DG.chem.Notation.Unknown, DG.chem.Notation.CxSmiles);
     navigator.clipboard.writeText(smiles);
     grok.shell.info('Smiles copied to clipboard');
   }
@@ -2428,7 +2504,7 @@ export class PackageFunctions {
   static copyAsMolfileV2000(
     @grok.decorators.param({options: {semType: 'Molecule'}}) value: DG.SemanticValue): void {
     const molfileV2000 = DG.chem.isMolBlock(value.value) && !value.value.includes('V3000') ? value.value :
-      _convertMolNotation(value.value, DG.chem.Notation.Unknown, DG.chem.Notation.MolBlock, PackageFunctions.getRdKitModule());
+      _convertMolNotation(value.value, DG.chem.Notation.Unknown, DG.chem.Notation.MolBlock);
     navigator.clipboard.writeText(molfileV2000);
     grok.shell.info('Molfile V2000 copied to clipboard');
   }
@@ -2441,7 +2517,7 @@ export class PackageFunctions {
   static copyAsMolfileV3000(
     @grok.decorators.param({options: {semType: 'Molecule'}}) value: DG.SemanticValue): void {
     const molfileV3000 = DG.chem.isMolBlock(value.value) && value.value.includes('V3000') ? value.value :
-      _convertMolNotation(value.value, DG.chem.Notation.Unknown, DG.chem.Notation.V3KMolBlock, PackageFunctions.getRdKitModule());
+      _convertMolNotation(value.value, DG.chem.Notation.Unknown, DG.chem.Notation.V3KMolBlock);
     navigator.clipboard.writeText(molfileV3000);
     grok.shell.info('Molfile V3000 copied to clipboard');
   }
@@ -2454,7 +2530,7 @@ export class PackageFunctions {
   static copyAsSmarts(
     @grok.decorators.param({options: {semType: 'Molecule'}}) value: DG.SemanticValue): void {
     const smarts = !DG.chem.isMolBlock(value.value) && _isSmarts(value.value) ? value.value :
-      _convertMolNotation(value.value, DG.chem.Notation.Unknown, DG.chem.Notation.Smarts, PackageFunctions.getRdKitModule());
+      _convertMolNotation(value.value, DG.chem.Notation.Unknown, DG.chem.Notation.Smarts);
     navigator.clipboard.writeText(smarts);
     grok.shell.info('Smarts copied to clipboard');
   }
@@ -2517,7 +2593,7 @@ export class PackageFunctions {
     @grok.decorators.param({type: 'string'}) s: string): boolean {
     // "Chemical Engine" (engine/README.md): read by the main thread's module (Crux's in Crux mode, RDKit's where Crux
     // reads no molecule)
-    return byEngineModule('isSmiles', _rdKitModule, (module, crux) => {
+    return byEngineModule('isSmiles', (module, crux) => {
       const mol = getMolSafe(s, {}, module, true, crux ? noteCruxError : undefined).mol;
       mol?.delete();
       return mol ? true : null; // (a string neither module reads is no fallback)
@@ -2535,8 +2611,8 @@ export class PackageFunctions {
       return false;
     // "Chemical engine": the reading by the main thread's module (Crux's in Crux mode; RDKit's where Crux reads s as
     // neither a molecule nor a query)
-    return _isSmarts(s) || (!isSmilesSyntax(withoutCxExtension(s)) && _rdKitModule != null &&
-      (byEngineModule('isSmarts', _rdKitModule, (module) => readsAsQuery(s, module)) ?? false));
+    return _isSmarts(s) || (!isSmilesSyntax(withoutCxExtension(s)) && engineLoaded() &&
+      (byEngineModule('isSmarts', (module) => readsAsQuery(s, module)) ?? false));
   }
 
   /** detectors.js detectReactions: a column of CDXML pages becomes a reaction column of units `cdxml` (Crux mode;
@@ -3029,17 +3105,16 @@ export class PackageFunctions {
     name: 'removeDuplicates',
   })
   static removeDuplicates(molecules: string[], molecule: string): string[] {
-    const rdKitModule = PackageFunctions.getRdKitModule();
     // "Chemical engine": the canonical SMILES compared by the main thread's module (Crux's in Crux mode; RDKit's where
     // Crux reads no molecule); a stored molecule that does not read is kept
-    const kept = byEngineModule('removeDuplicates', rdKitModule, (module, crux) => {
+    const kept = byEngineModule('removeDuplicates', (module, crux) => {
       const key = canonicalWith(module, crux, molecule);
       return key === null ? null : molecules.filter((m) => canonicalWith(module, crux, m) !== key);
     });
     if (kept)
       return kept;
     // not a molecule: a query has no duplicates, anything else is malformed (read by the module, as above)
-    const isQuery = byEngineModule('removeDuplicates query', rdKitModule, (module) => {
+    const isQuery = byEngineModule('removeDuplicates query', (module) => {
       const qMol = getQueryMolSafe(molecule, '', module);
       qMol?.delete();
       return qMol ? true : null;
@@ -3171,7 +3246,7 @@ export class PackageFunctions {
     // calls too (utils/mol-creation_rdkit.ts `validationMessage`): in Crux mode Crux's (RDKit 2026.03's lines), touching
     // no RDKit, a CXSMILES with query features too; RDKit's when Crux throws (a Crux file without the log, a read it
     // refused), logged as a fallback
-    return byEngineModule<string>('validateMolecule', _rdKitModule,
+    return byEngineModule<string>('validateMolecule',
       (module, crux) => validationMessage(s, module, crux ? CRUX_VALIDATION : {}), 'Crux gave no log, RDKit was asked');
   }
 
@@ -3395,8 +3470,7 @@ export class PackageFunctions {
     @grok.decorators.param({options: {description: 'Input data table'}}) table: DG.DataFrame,
     @grok.decorators.param({options: {semType: 'Molecule'}}) molecules: DG.Column,
     @grok.decorators.param({options: {semType: 'Molecule', initialValue: 'O=C(OCC1c2ccccc2-c2ccccc21)[*:1]'}}) fragment: string): Promise<void> {
-    const rdModule = PackageFunctions.getRdKitModule();
-    await addDeprotectedColumn(table, molecules, fragment, rdModule);
+    await addDeprotectedColumn(table, molecules, fragment);
   }
 
   @grok.decorators.editor({
@@ -3791,8 +3865,7 @@ export class PackageFunctions {
     @grok.decorators.param({options: {semType: 'ChemicalReaction', caption: 'Reaction', nullable: false, description: 'Reaction SMARTS with exactly one reactant'}}) reaction: string,
     @grok.decorators.param({options: {caption: 'Desalt', initialValue: 'true', description: 'Strip water and salts from each reactant first'}}) removeSaltsAndWater: boolean = true,
   ): Promise<DG.Column> {
-    const res = await runTransformationReaction(
-      chemCommonRdKit.getRdKitModule(), reaction, molecules.toList(), {removeSaltsAndWater, showInfo: true});
+    const res = await runTransformationReaction(reaction, molecules.toList(), {removeSaltsAndWater, showInfo: true});
     const col = DG.Column.string(
       table.columns.getUnusedName(`Product(${molecules.name})`), table.rowCount)
       .init((i) => res.products[i] ?? '');

@@ -1,6 +1,6 @@
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
-import {getRdKitModule, getRdKitService} from './utils/chem-common-rdkit';
+import {rdkitPool} from './engine/rdkit-side';
 import {
   chemBeginCriticalSection,
   chemEndCriticalSection,
@@ -435,7 +435,7 @@ async function rdkitSubstructureSearch(molStringsColumn: DG.Column, molString: s
   try {
     _package.logger.debug(`in chemSubstructureSearchLibrary, search start: ${currentSearch}`);
     let invalidateCacheFlag = false;
-    const rdKitService = await getRdKitService();
+    const rdKitService = await rdkitPool();
     await rdKitService.setTerminateFlag(false);
     const currentCol = invalidatedColumnKey(molStringsColumn);
     if (lastColumnInvalidated !== currentCol) {
@@ -588,7 +588,7 @@ export function chemGetFingerprint(molString: string, fingerprint: Fingerprint, 
   (error: Error) => any, convertToBitArray = true): BitArray {
   try {
     // in Crux mode the query's fingerprint is Crux's, as the column's are (RDKit's where Crux cannot read it or fails)
-    const fp = byEngineModule('fingerprints', getRdKitModule(),
+    const fp = byEngineModule('fingerprints',
       (module, crux) => fingerprintWith(module, molString, fingerprint, crux));
     if (fp)
       return rdKitFingerprintToBitArray(fp) as BitArray;

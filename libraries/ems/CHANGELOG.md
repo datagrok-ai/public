@@ -1,8 +1,10 @@
 # EMS changelog
 
-## v.next
+## 1.0.1 (2026-11-30)
 
-* Save: A refusal the server would repeat holds Save until the next edit; fixed stale deletes, restores and messages
+* Fixed the npm package: 1.0.0 was published with unresolved `workspace:` and `catalog:` dependency versions
+
+* Save: Stays on after a refusal another session can clear; fixed stale deletes, restores and messages
 * Save: A stored value a rule refuses holds Save only once edited; a move into its own subtree is refused
 * Refresh: Always offered; keeps the current row, the selection and unsaved edits
 * Lists: Fixed Load more, search, filters, sort and the selection around saves

@@ -33,7 +33,7 @@ Many capabilities are defined as **interfaces here** but **implemented in packag
 | `PhylocanvasGlServiceBase` | `getPhylocanvasGlService()` | PhyloTreeViewer |
 | `ITreeHelper` | `getTreeHelper()` | Dendrogram |
 | `IDendrogramService` | `getDendrogramService()` | Dendrogram |
-| `RDModule` | `getRdKitModule()` | Chem |
+| `RDModule` | `getChemModule()` (the engine in effect: Crux, or RDKit in RDKit mode) | Chem |
 
 This decouples the library from concrete package implementations, allowing packages to be installed independently.
 
@@ -212,7 +212,7 @@ All viewer types follow `IXxxViewer` + property defaults pattern. Implementation
 
 | File | Purpose |
 |---|---|
-| `chem/rdkit-module.ts` | `getRdKitModule()` — dynamically loads RDKit WASM from Chem package |
+| `chem/rdkit-module.ts` | `getChemModule()` — the module of Chem's chemical engine in effect (`Chem:getChemModule`: Crux, or RDKit in RDKit mode), RDKit.js's shape; the old RDKit-only getter is deprecated |
 | `ntseq/ntseq.js` | High-performance nucleotide sequence library (4-bit encoding, complement, translation, alignment/mapping) |
 | `substructure-filter/bio-substructure-filter-types.ts` | `IBioSubstructureFilter` abstract class — framework for FASTA/HELM substructure filtering |
 

@@ -151,6 +151,11 @@ const isClass = (f: Function): boolean =>
 /** The freeing methods: `free`, and chem-wasm's RDKit.js name for it. */
 const FREES = new Set(['free', 'delete']);
 
+/** A recovering method's or static's plain call. The classes are made recovering in place, and a glue made recovering
+ * again (the tests' loader reset loads the same glue once more) wraps the plain calls, not the earlier wrappers: under
+ * one, a trap renewed the instance through the earlier journals, which know no object made since, and rebuilt none. */
+const PLAIN = Symbol('crux-recover.plain');
+
 /**
  * `glue` recovering ({@link Recovering}). Its classes' methods and statics are made recovering in place, once (the
  * objects the module returns are of those classes, wherever they are used); its functions and constructors in the copy
@@ -455,6 +460,7 @@ export function recoverable<T extends object>(glue: T, options: RecoverOptions):
     /* eslint-enable no-invalid-this */
     Object.defineProperty(wrapped, 'length', {value: plain.length});
     Object.defineProperty(wrapped, 'name', {value: plain.name});
+    Object.defineProperty(wrapped, PLAIN, {value: plain});
     return wrapped;
   };
 
@@ -473,7 +479,7 @@ export function recoverable<T extends object>(glue: T, options: RecoverOptions):
         const d = Object.getOwnPropertyDescriptor(target, name);
         if (!d || typeof d.value !== 'function' || !d.writable)
           continue;
-        const plain = d.value as Fn;
+        const plain = ((d.value as {[PLAIN]?: Fn})[PLAIN] ?? d.value) as Fn;
         if (kind === 'method')
           own.set(name, plain);
         else

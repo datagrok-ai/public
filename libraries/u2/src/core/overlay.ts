@@ -183,8 +183,24 @@ export class Overlay {
     };
 
     Overlay._push(entry);
-    // event-driven: scroll, resize, element resize and layout shift of the anchor — no frame loop
-    stopAutoUpdate = autoUpdate(anchor, content, position);
+    // event-driven: scroll, resize, element resize and layout shift of the anchor — no frame loop.
+    // Placed in the next frame: written in the callback of the popup's own resize (results arriving), a flip changes
+    // its max-height and so its size again in the same frame ("ResizeObserver loop completed …")
+    let shown = false;
+    let frame = 0;
+    const stop = autoUpdate(anchor, content, () => {
+      if (!shown)
+        position();
+      else {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(position);
+      }
+    });
+    shown = true;
+    stopAutoUpdate = () => {
+      stop();
+      cancelAnimationFrame(frame);
+    };
     scope.own(close);
     return close;
   }

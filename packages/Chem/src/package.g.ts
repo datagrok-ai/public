@@ -6,6 +6,27 @@ export function getRdKitModule() : any {
   return PackageFunctions.getRdKitModule();
 }
 
+//output: object module
+export async function getChemModule() : Promise<any> {
+  return await PackageFunctions.getChemModule();
+}
+
+//output: object module
+export function getChemModuleSync() : any {
+  return PackageFunctions.getChemModuleSync();
+}
+
+//output: object module
+export async function getCruxModule() : Promise<any> {
+  return await PackageFunctions.getCruxModule();
+}
+
+//description: Tests: holds (true) or ends (false) the window before Chem's Crux module has loaded
+//input: bool held 
+export function setCruxLoadHeldForTests(held: boolean) : void {
+  PackageFunctions.setCruxLoadHeldForTests(held);
+}
+
 //input: string molString 
 //output: object handler
 export function getMolFileHandler(molString: string) : any {
@@ -966,6 +987,15 @@ export function convertMolNotation(molecule: string, sourceNotation: any, target
 //top-menu: Chem | Transform | Convert Notation...
 export async function convertNotation(data: DG.DataFrame, molecules: DG.Column<any>, targetNotation: any, overwrite: boolean, join: boolean, kekulize?: boolean) : Promise<any> {
   return await PackageFunctions.convertNotation(data, molecules, targetNotation, overwrite, join, kekulize);
+}
+
+//description: The molecules of a column converted as Convert Notation converts them, by Crux in both chemical engines (for what runs on Crux whatever the setting: the Markush Enumerator's canonical SMILES). Returns a new column; throws when Crux does not load
+//input: column molecules { semType: Molecule }
+//input: string targetNotation = 'smiles' { choices: ["smiles","cxsmiles","smarts","cxsmarts","molblock","v3Kmolblock"] }
+//input: bool kekulize = false { optional: true; nullable: true }
+//output: column result
+export async function convertNotationByCrux(molecules: DG.Column<any>, targetNotation: any, kekulize?: boolean) : Promise<any> {
+  return await PackageFunctions.convertNotationByCrux(molecules, targetNotation, kekulize);
 }
 
 //name: Flatten Molecules

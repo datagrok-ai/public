@@ -2,7 +2,6 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {ISubstruct} from '@datagrok-libraries/chem-meta/src/types';
-import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {drawMoleculeToCanvas} from '../../../utils/chem-common-rdkit';
 import {getSigFigs} from '../../../utils/chem-common';
 import {ILineSeries, MouseOverLineEvent, ScatterPlotCurrentLineStyle, ScatterPlotLinesRenderer}
@@ -82,7 +81,7 @@ export function getMoleculePairImages(molecules: string[], substruct: (ISubstruc
 }
 
 export function fillPairInfo(mmpa: MMPA, pairIdx: number, pairsDf: DG.DataFrame,
-  parentTable: DG.DataFrame, rdkitModule: RDModule, molColName: string, activityNum?: number,
+  parentTable: DG.DataFrame, molColName: string, activityNum?: number,
   diffs?: Array<Float32Array>):
   HTMLDivElement {
   const moleculeFrom = pairsDf.get(MMP_NAMES.FROM, pairIdx);
@@ -137,7 +136,7 @@ export function fillPairInfo(mmpa: MMPA, pairIdx: number, pairsDf: DG.DataFrame,
   const core = mmpa.frags.idToName[pairsDf.get(MMP_NAMES.CORE_NUM, pairIdx)].replace('[*:1]', '[H]');
   if (core) {
     getInverseSubstructuresAndAlign([core],
-      [moleculeFrom], [moleculeTo], rdkitModule).then((res) => {
+      [moleculeFrom], [moleculeTo]).then((res) => {
       const {inverse1, inverse2, fromAligned, toAligned} = res;
 
       if (activityNum != undefined && moleculesDiv) //tooptip
@@ -164,7 +163,7 @@ function setContextPanelValue(colName: string, idx: number, parentTable: DG.Data
 
 export function runMmpChemSpace(parentTable: DG.DataFrame, molCol: DG.Column, sp: DG.Viewer, lines: ILineSeries,
   linesIdxs: Uint32Array, linesActivityCorrespondance: Uint32Array, pairsDf: DG.DataFrame, mmpa: MMPA,
-  rdkitModule: RDModule, embedColsNames: string[]): [ScatterPlotLinesRenderer, ISequenceSpaceParams] {
+  embedColsNames: string[]): [ScatterPlotLinesRenderer, ISequenceSpaceParams] {
   const chemSpaceParams = {
     seqCol: molCol,
     methodName: DimReductionMethods.UMAP,
@@ -178,7 +177,7 @@ export function runMmpChemSpace(parentTable: DG.DataFrame, molCol: DG.Column, sp
 
   spEditor.lineHover.pipe(debounceTime(500)).subscribe((event: MouseOverLineEvent) => {
     ui.tooltip.show(
-      fillPairInfo(mmpa, linesIdxs[event.id], pairsDf, parentTable, rdkitModule, molCol.name,
+      fillPairInfo(mmpa, linesIdxs[event.id], pairsDf, parentTable, molCol.name,
         linesActivityCorrespondance[event.id], mmpa.allCasesBased.diffs),
       event.x, event.y);
   });

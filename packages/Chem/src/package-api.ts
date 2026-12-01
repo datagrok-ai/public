@@ -259,6 +259,25 @@ export namespace funcs {
     return await grok.functions.call('Chem:GetRdKitModule', {});
   }
 
+  export async function getChemModule(): Promise<any> {
+    return await grok.functions.call('Chem:GetChemModule', {});
+  }
+
+  export async function getChemModuleSync(): Promise<any> {
+    return await grok.functions.call('Chem:GetChemModuleSync', {});
+  }
+
+  export async function getCruxModule(): Promise<any> {
+    return await grok.functions.call('Chem:GetCruxModule', {});
+  }
+
+  /**
+   * Tests: holds (true) or ends (false) the window before Chem's Crux module has loaded
+   */
+  export async function setCruxLoadHeldForTests(held: boolean ): Promise<void> {
+    return await grok.functions.call('Chem:SetCruxLoadHeldForTests', { held });
+  }
+
   export async function getMolFileHandler(molString: string ): Promise<any> {
     return await grok.functions.call('Chem:GetMolFileHandler', { molString });
   }
@@ -1065,6 +1084,17 @@ export namespace funcs {
    */
   export async function convertNotation(data: DG.DataFrame , molecules: DG.Column , targetNotation: string , overwrite: boolean , join: boolean , kekulize?: boolean | null): Promise<DG.Column> {
     return await grok.functions.call('Chem:ConvertNotation', { data, molecules, targetNotation, overwrite, join, kekulize });
+  }
+
+  /**
+   * The molecules of a column converted as Convert Notation converts them, by Crux in both chemical engines (for what runs on Crux whatever the setting: the Markush Enumerator's canonical SMILES). Returns a new column; throws when Crux does not load
+   * @param {DG.Column} molecules
+   *   semType: Molecule
+   * @param {string} targetNotation
+   *   choices: ["smiles","cxsmiles","smarts","cxsmarts","molblock","v3Kmolblock"]
+   */
+  export async function convertNotationByCrux(molecules: DG.Column , targetNotation: string , kekulize?: boolean | null): Promise<DG.Column> {
+    return await grok.functions.call('Chem:ConvertNotationByCrux', { molecules, targetNotation, kekulize });
   }
 
   /**

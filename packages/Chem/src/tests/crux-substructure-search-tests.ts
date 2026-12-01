@@ -104,6 +104,25 @@ const DRAWN_QUERIES: [string, string, number][] = [
   [naphthaleneV2000('L', ['M  ALS  11  3 F H   Cl  F   ']), '[c;!H0,$(c-[Cl,F])]1cccc2ccccc12', 108],
   [naphthaleneV2000('AH'), '[c;!H0,$(c-[!#1])]1cccc2ccccc12', 109], // a generic with H: any atom or H
 ];
+/** a lone atom drawn as a query, as RDKit's writer writes it: no neighbours, no H, so MDL's valence 15 (V2000) */
+function loneAtomV2000(symbol: string, charge = 0): string {
+  return ['', '     RDKit          2D', '', '  1  0  0  0  0  0  0  0  0  0999 V2000',
+    `    0.0000    0.0000    0.0000 ${symbol.padEnd(3)} 0  0  0  0  0 15  0  0  0  0  0  0`,
+    ...(charge ? [`M  CHG  1   1 ${String(charge).padStart(3)}`] : []), 'M  END', ''].join('\n');
+}
+// a valence on an atom without bonds says nothing in a query, as RDKit reads it (the user's T3, 2026-11-30; crux-core
+// c868c22db): [O-], [Si] and [B] drawn alone find their rows; before, Crux asked valence 0 and found none. Each with
+// its meaning written as SMARTS and its rows in LONE_ATOM_TARGETS
+const LONE_ATOM_QUERIES: [string, string, number][] = [
+  [loneAtomV2000('O', -1), '[#8-]', 5], // the charge is still asked: carboxylate, nitro, hydroxide, alkoxide, no CCO
+  [['', '     RDKit          2D', '', '  0  0  0  0  0  0  0  0  0  0999 V3000', 'M  V30 BEGIN CTAB',
+    'M  V30 COUNTS 1 0 0 0 0', 'M  V30 BEGIN ATOM', 'M  V30 1 O 0.000000 0.000000 0.000000 0 CHG=-1 VAL=-1',
+    'M  V30 END ATOM', 'M  V30 END CTAB', 'M  END'].join('\n'), '[#8-]', 5], // V3000's VAL=-1
+  [loneAtomV2000('Si'), '[#14]', 3],
+  [loneAtomV2000('B'), '[#5]', 3],
+];
+const LONE_ATOM_TARGETS = ['CC(=O)[O-]', 'C[N+](=O)[O-]', '[O-]', '[OH-]', 'CC[O-].[Na+]', 'CCO', 'O=C=O',
+  'C[Si](C)(C)C', 'C[Si](C)(C)O', '[SiH4]', 'OB(O)c1ccccc1', 'FB(F)F', '[BH4-].[Na+]', 'CC', 'c1ccccc1', '[Na+].[Cl-]'];
 // molecules crux read differently from RDKit before crux-core's rdkit-parity-gaps: nitro / N-oxide / azide /
 // halogen oxide in their neutral hypervalent form, a radium salt, leading spaces, a cyclic iodine
 const SANITIZATION_CASES = ['CC(C)(C)c1ccc(cc1)S(=O)(=O)Nc2ccc(Cl)cc2C(=O)c3ccn(=O)cc3',
@@ -410,6 +429,28 @@ category('crux substructure search', () => {
       mols.forEach((mol) => mol?.delete());
     }
   }, {timeout: 60000});
+
+  test('drawnQueries.loneAtoms', async () => {
+    // a lone atom drawn as a query (LONE_ATOM_QUERIES): Crux passes the rows of its meaning, as RDKit's reading of the
+    // drawing does (the valence written on it asks nothing)
+    const col = moleculeColumn(LONE_ATOM_TARGETS);
+    const rdkit = chemCommonRdKit.getRdKitModule();
+    const mols = LONE_ATOM_TARGETS.map((m) => getMolSafe(m, {}, rdkit).mol);
+    try {
+      for (const [query, meaning, rows] of LONE_ATOM_QUERIES) {
+        const label = `${meaning} drawn alone (${query.includes('V3000') ? 'V3000' : 'V2000'})`;
+        expect(await cruxReadsQuery(query, ''), true, `Crux does not search for ${label}`);
+        const crux = await search(SubstructureSearchEngine.Crux, col, query);
+        const expected = rdkitHits(mols, meaning);
+        expect(crux.equals(expected), true, `${label}: Crux ${crux.trueCount()} rows, its meaning ` +
+          `${expected.trueCount()}`);
+        expect(crux.trueCount(), rows, `${label}: rows`);
+        expect(rdkitHits(mols, query).equals(expected), true, `${label}: RDKit's reading of the drawing differs`);
+      }
+    } finally {
+      mols.forEach((mol) => mol?.delete());
+    }
+  });
 
   test('supersededSearchStops', async () => {
     setSubstructureSearchEngine(SubstructureSearchEngine.Crux);

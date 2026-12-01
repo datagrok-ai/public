@@ -1,6 +1,14 @@
 # Notebooks changelog
 
-## v.next
+## 1.8.1 (2026-11-30)
+
+* Fixed old notebooks failing with `AttributeError` on `api.download_table` and other pre-0.1.0 `datagrok-api` calls
+
+## 1.8.0 (2026-11-30)
+
+* The npm package no longer includes the `bdd` test folder
+
+## 1.7.0 (2026-11-27)
 
 * Added the `@DATAGROK_API_URL` placeholder for the server API URL
 * [public#4660](https://github.com/datagrok-ai/public/issues/4660): Fixed the session token being shown when a notebook is opened and in cell outputs

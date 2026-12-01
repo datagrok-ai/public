@@ -5,7 +5,8 @@ import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import $ from 'cash-dom';
 import {ISubstruct} from '@datagrok-libraries/chem-meta/src/types';
-import {_rdKitModule, drawMoleculeToCanvas} from '../utils/chem-common-rdkit';
+import {drawMoleculeToCanvas} from '../utils/chem-common-rdkit';
+import {v3000SmilesByRdKit} from '../engine/rdkit-side';
 import {getMolSafe, getQueryMolSafe} from '../utils/mol-creation_rdkit';
 import {chem} from 'datagrok-api/grok';
 import {InputBase, toJs, TreeViewGroup, TreeViewNode} from 'datagrok-api/dg';
@@ -111,7 +112,7 @@ export function scaffoldTreeSampleRows(values: (string | null)[], max: number,
 /** A molecule the engine reads (the sample takes no molecule the tree would drop): "Chemical engine", the main thread's
  * module (Crux's in Crux mode, which builds the tree; RDKit's where Crux reads none). */
 function readableMolecule(molecule: string): boolean {
-  return byEngineModule('scaffold tree sample', _rdKitModule, (module) => {
+  return byEngineModule('scaffold tree sample', (module) => {
     const mol = getMolSafe(molecule, {}, module).mol;
     mol?.delete();
     return mol ? true : null;
@@ -130,32 +131,13 @@ async function v3000SmilesByCrux(molecules: string[]): Promise<Map<number, strin
   return smiles;
 }
 
-/** A V3000 molecule's SMILES by RDKit's module (the molecule's, else the query's; the block itself where both throw). */
-function v3000SmilesByRdKit(molStr: string): string | undefined {
-  let mTmp = null;
-  try {
-    mTmp = _rdKitModule.get_mol(molStr);
-  } catch {
-    try {
-      mTmp = _rdKitModule.get_qmol(molStr);
-    } catch {
-      return molStr;
-    }
-  }
-  if (mTmp === null)
-    return undefined;
-  const smiles = mTmp.get_smiles();
-  mTmp.delete();
-  return smiles;
-}
-
 export function value(node: TreeViewNode): ITreeNode {
   return node.value as ITreeNode;
 }
 
 /** The molecule by the main thread's module ("Chemical engine": Crux's in Crux mode, RDKit's where Crux reads none). */
 export function getMol(molString : string) : RDMol | null {
-  return byEngineModule('scaffold tree molecule', _rdKitModule,
+  return byEngineModule('scaffold tree molecule',
     (module) => getMolSafe(molString, {kekulize: true}, module, true).mol);
 }
 
@@ -647,7 +629,7 @@ function updateNodeHitsLabel(group : TreeViewNode, text : string) : void {
 
 async function _initWorkers(molColumn: DG.Column) : Promise<DG.BitSet> {
   const molStr = molColumn.length === 0 ? '' : molColumn.get(molColumn.length -1);
-  const smarts = molStr ? _convertMolNotation(molStr, DG.chem.Notation.Unknown, DG.chem.Notation.Smarts, _rdKitModule) : '';
+  const smarts = molStr ? _convertMolNotation(molStr, DG.chem.Notation.Unknown, DG.chem.Notation.Smarts) : '';
   const result = await chemSubstructureSearchLibrary(molColumn, molStr, smarts, FILTER_TYPES.scaffold);
   return DG.BitSet.fromBytes(result.buffer.buffer as ArrayBuffer, molColumn.length);
 }
@@ -693,7 +675,7 @@ function renderMolecule(node: DG.TreeViewGroup, width: number, height: number, s
     const substr = substructure ?? molStr;
     // "Chemical engine": the highlight matched by the main thread's module (Crux's in Crux mode, which draws it; RDKit's
     // where Crux reads either none)
-    const read = byEngineModule('scaffold tree highlight', _rdKitModule, (module, crux) => {
+    const read = byEngineModule('scaffold tree highlight', (module, crux) => {
       const mol = getQueryMolSafe(molStr, '', module);
       const substrMol = getQueryMolSafe(substr, '', module);
       try {
@@ -775,7 +757,7 @@ async function handleMalformedStructures(molColumn: DG.Column, smiles: string,
   parentBitset: DG.BitSet | null = null): Promise<DG.BitSet> {
   let bitset;
   try {
-    const smarts = _convertMolNotation(smiles, DG.chem.Notation.Unknown, DG.chem.Notation.Smarts, _rdKitModule);
+    const smarts = _convertMolNotation(smiles, DG.chem.Notation.Unknown, DG.chem.Notation.Smarts);
     const includeMask = parentBitset ?
       new BitArray(new Uint32Array(parentBitset.getBuffer().buffer), parentBitset.length) :
       null;
@@ -1679,7 +1661,7 @@ export class ScaffoldTreeViewer extends DG.JsViewer {
 
       try {
         // "Chemical engine": the node's query read by the main thread's module (Crux's in Crux mode); a throw skips it
-        molArom = byEngineModule('scaffold tree node', _rdKitModule, (module) => module.get_qmol(processUnits(molStr)));
+        molArom = byEngineModule('scaffold tree node', (module) => module.get_qmol(processUnits(molStr)));
         if (isChosenColorOn) {
           removeElementByMolecule(this.colorCodedScaffolds, molStr);
           this.colorCodedScaffolds.push({
@@ -2880,7 +2862,7 @@ export class ScaffoldTreeViewer extends DG.JsViewer {
   static validateNodes(childSmiles: string, parentSmiles: string): boolean {
     // "Chemical engine": both read and matched by the main thread's module (Crux's in Crux mode; RDKit's where Crux
     // reads either none)
-    return byEngineModule('scaffold tree node check', _rdKitModule, (module) => {
+    return byEngineModule('scaffold tree node check', (module) => {
       const parentMol = getMolSafe(parentSmiles, {kekulize: true}, module, true).mol;
       const parentCld = getMolSafe(childSmiles, {kekulize: true}, module, true).mol;
       try {
@@ -3065,7 +3047,7 @@ class SketcherDialogWrapper {
     if (!grok.chem.isMolBlock(molStr) && molStr?.length > MAX_SMILES_LENGTH)
       return molStr; // SMILES longer than MAX_SMILES_LENGTH characters are not read
     // "Chemical engine": normalized by the main thread's module (Crux's in Crux mode: RDKit 2026.03's MOL block)
-    return byEngineModule('scaffold tree sketcher', _rdKitModule, (module, crux) => {
+    return byEngineModule('scaffold tree sketcher', (module, crux) => {
       let mol: RDMol | null = null;
       try {
         mol = module.get_mol(molStr);

@@ -489,7 +489,7 @@ category('Viewers: Logo Summary Table WebLogo', () => {
   // WebLogo aggregation must use the same filtered rows as the cluster bitsets
   test('WebLogo aggregation on a filtered table', async () => {
     const df = await loadDemoPeptides();
-    const model = await analyzeDemoPeptides(df, 75);
+    const model = await analyzeDemoPeptides(df, 90);
     const lst = model.findViewer(VIEWER_TYPE.LOGO_SUMMARY_TABLE) as LogoSummaryTable;
     const unfilteredGrid = lst.viewerGrid;
     const mask = DG.BitSet.create(df.rowCount, (i) => i % 10 !== 0);

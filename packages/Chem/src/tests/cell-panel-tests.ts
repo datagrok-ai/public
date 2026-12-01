@@ -199,8 +199,7 @@ category('cell panel', async () => {
     expect(await inEngine(ChemicalEngine.RDKit, () => cruxEmbed3d(CONST.SMILES)), null, 'RDKit mode: the script');
     await inEngine(ChemicalEngine.Crux, async () => {
       for (const format of ['smiles', 'molV2000', 'molV3000']) {
-        const flat = _convertMolNotation(molFormats_[format], DG.chem.Notation.Unknown, DG.chem.Notation.MolBlock,
-          rdKitModule);
+        const flat = _convertMolNotation(molFormats_[format], DG.chem.Notation.Unknown, DG.chem.Notation.MolBlock);
         const block = await cruxEmbed3d(flat);
         expect(block !== null, true, `${format}: embedded`);
         const lines = (b: string) => b.split('\n');

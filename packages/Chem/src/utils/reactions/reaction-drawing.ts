@@ -5,7 +5,6 @@
  * behind it for a template Crux reads no reaction from (the fallback `reaction preview`, engine/fallback.ts); in RDKit
  * mode by RDKit, as before. Kept apart from reaction-engine.ts, which runs reactions by engine.
  */
-import {getRdKitModule} from '../chem-common-rdkit';
 import {renderReactionToCanvas} from '../../rendering/rdkit-reaction-renderer';
 import {chemDrawOptions, cruxDrawsReactions, cruxFittedPicture, cruxReadsReaction, drawReactionByCrux,
   tooLargeToDraw} from '../../rendering/crux-reaction-drawing';
@@ -40,7 +39,7 @@ export function setCruxUnreadablePreviewsForTests(texts: string[] | null): void 
  */
 export function drawReactionPreview(canvas: HTMLCanvasElement, reaction: string, w: number = canvas.width,
   h: number = canvas.height, options: PreviewOptions = {}): boolean {
-  const rdkit = () => renderReactionToCanvas(getRdKitModule(), canvas, reaction, w, h);
+  const rdkit = () => renderReactionToCanvas(canvas, reaction, w, h);
   if (!cruxDrawsReactions())
     return rdkit();
   return cruxOrRdKit(PREVIEW_CALL, () => {

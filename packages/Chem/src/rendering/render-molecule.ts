@@ -2,7 +2,6 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import $ from 'cash-dom';
-import {getRdKitModule} from '../utils/chem-common-rdkit';
 import {_convertMolNotation, asSmiles} from '../utils/convert-notation-utils';
 
 /** Renders the molecule and returns div with the canvas inside. `cache: false` draws without the renderer's caches,
@@ -83,13 +82,13 @@ export function showEnlargedMolecule(molStr: string): DG.Dialog {
 function showMoleculeMenu(molStr: string) {
   const menu = DG.Menu.popup();
   menu.item('Copy SMILES', () => {
-    const smiles = asSmiles(molStr, getRdKitModule());
+    const smiles = asSmiles(molStr);
     navigator.clipboard.writeText(smiles);
     grok.shell.info('SMILES copied to clipboard');
   });
   menu.item('Copy Molfile', () => {
     const molFile = DG.chem.isMolBlock(molStr) ?
-      molStr : _convertMolNotation(molStr, DG.chem.Notation.Unknown, DG.chem.Notation.MolBlock, getRdKitModule());
+      molStr : _convertMolNotation(molStr, DG.chem.Notation.Unknown, DG.chem.Notation.MolBlock);
     navigator.clipboard.writeText(molFile);
     grok.shell.info('Molfile copied to clipboard');
   });

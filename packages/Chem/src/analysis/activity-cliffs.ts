@@ -9,7 +9,7 @@ import {ISubstruct} from '@datagrok-libraries/chem-meta/src/types';
 import {getMCS} from '../utils/most-common-subs';
 import {BitArrayMetrics} from '@datagrok-libraries/ml/src/typed-metrics';
 import {getUncommonAtomsAndBonds} from '../utils/chem-common';
-import {byEngineAsync, isCruxRequested} from '../engine/chem-engine';
+import {byEngineAsync, byEngineModule, isCruxRequested} from '../engine/chem-engine';
 import {getCruxService} from '../crux/crux-searches';
 
 const canvasWidth = 200;
@@ -65,32 +65,38 @@ export async function cliffMcs(molecules: [string, string]): Promise<string | IS
 }
 
 function drawMolecules(params: ITooltipAndPanelParams, hosts: HTMLElement[], molecules: [string, string]) {
-  // a SMARTS is FMCS's (cliffMcs' RDKit side), highlighted on RDKit's module; Crux's MCES gives each molecule's atoms
-  const rdkit = PackageFunctions.getRdKitModule();
-  let mcsMol: RDMol | null = null;
+  // a SMARTS is FMCS's (cliffMcs' RDKit side), highlighted on the engine's module; Crux's MCES gives each molecule's atoms
   const mcsGenerated = cachedData.has(pairKey(molecules[0], molecules[1]));
   const mcs = cachedData.get(pairKey(molecules[0], molecules[1])) ?? null;
-  try {
-    if (mcsGenerated && typeof mcs === 'string')
-      mcsMol = rdkit.get_qmol(mcs);
-    molecules.forEach((molecule: string, index: number) => {
-      const imageHost = ui.canvas(canvasWidth, canvasHeight);
-      if (params.seqCol.meta.units === DG.chem.Notation.Smiles) {
-        //convert to molFile to draw in coordinates similar to dataframe cell
-        molecule = PackageFunctions.convertMolNotation(molecule, DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock);
-      }
-      const substruct = !mcsGenerated ? null :
-        typeof mcs === 'string' ? getUncommonAtomsAndBonds(molecule!, mcsMol, rdkit) : mcs?.[index] ?? null;
-      drawMoleculeToCanvas(0, 0, canvasWidth, canvasHeight, imageHost, molecule, '',
-        {normalizeDepiction: true, straightenDepiction: true}, substruct);
-      ui.empty(hosts[index]);
-      if (!cachedData.has(pairKey(molecules[0], molecules[1])))
-        hosts[index].append(ui.divText('MCS loading...'));
-      hosts[index].append(imageHost);
-    });
-  } finally {
-    mcsMol?.delete();
-  }
+  molecules.forEach((molecule: string, index: number) => {
+    const imageHost = ui.canvas(canvasWidth, canvasHeight);
+    if (params.seqCol.meta.units === DG.chem.Notation.Smiles) {
+      //convert to molFile to draw in coordinates similar to dataframe cell
+      molecule = PackageFunctions.convertMolNotation(molecule, DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock);
+    }
+    const substruct = !mcsGenerated ? null :
+      typeof mcs === 'string' ? outsideMcs(molecule!, mcs) : mcs?.[index] ?? null;
+    drawMoleculeToCanvas(0, 0, canvasWidth, canvasHeight, imageHost, molecule, '',
+      {normalizeDepiction: true, straightenDepiction: true}, substruct);
+    ui.empty(hosts[index]);
+    if (!cachedData.has(pairKey(molecules[0], molecules[1])))
+      hosts[index].append(ui.divText('MCS loading...'));
+    hosts[index].append(imageHost);
+  });
+}
+
+/** The atoms and bonds of `molecule` outside FMCS's SMARTS `mcs`, by the engine's module ("Chemical engine": Crux's in
+ * Crux mode, RDKit's where Crux reads neither). */
+function outsideMcs(molecule: string, mcs: string): ISubstruct | null {
+  return byEngineModule('activity cliffs highlight', (module) => {
+    let mcsMol: RDMol | null = null;
+    try { // a throw under Crux sends the molecule to RDKit; under RDKit it fails the drawing, as before
+      mcsMol = module.get_qmol(mcs);
+      return getUncommonAtomsAndBonds(molecule, mcsMol, module);
+    } finally {
+      mcsMol?.delete();
+    }
+  });
 }
 
 export function createTooltipElement(params: ITooltipAndPanelParams): HTMLDivElement {

@@ -2,7 +2,8 @@
    own panel — a category list under an h3 header, a widget with a title — as its answer arrives; the
    results host is aria-busy until the last path has settled, so a claim about what is (or is not)
    there reads after `the search should have finished`. The suggestion menu under the box is a
-   Dart popup menu; the highlight the arrow keys move is the `d4-menu-item-hover` class. */
+   Dart popup menu, attached to the document rather than to the box; the highlight the arrow keys
+   move is the `d4-menu-item-hover` class. */
 import {Page} from '@playwright/test';
 import {Then} from '@datagrok-libraries/bdd';
 import {expect} from '@datagrok-libraries/bdd/runtime';
@@ -54,7 +55,7 @@ export const noSuggestions = Then('no search suggestion should be shown', async 
 }, {description: 'read after the search has finished, when the suggestions of that text would have been shown'});
 
 function menuItems(page: Page): Promise<string[]> {
-  return page.evaluate(() => [...document.querySelectorAll('.ui-input-type-ahead .d4-menu-item')]
+  return page.evaluate(() => [...document.querySelectorAll('.d4-menu-popup .d4-menu-item')]
     .filter((m) => (m as HTMLElement).offsetParent !== null)
     .sort((a, b) => (a as HTMLElement).offsetTop - (b as HTMLElement).offsetTop)
     .map((m) => `${m.classList.contains('d4-menu-item-hover') ? '>' : ''}${(m.querySelector('.d4-menu-item-label')?.textContent ?? m.textContent ?? '').trim()}`));

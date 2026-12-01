@@ -1,12 +1,12 @@
 import * as DG from 'datagrok-api/dg';
 import BitArray from '@datagrok-libraries/utils/src/bit-array';
 import {tanimotoSimilarity} from '@datagrok-libraries/ml/src/distance-metrics-methods';
-import {getRdKitModule} from '../utils/chem-common-rdkit';
 import {Fingerprint} from '../utils/chem-common';
 import {SubstructureSearchType, getSearchQueryAndType} from '../constants';
 import {CruxSegment, hashStrings} from './crux-service';
 import {getCruxService, runCruxSearch} from './crux-searches';
 import {SearchTypeKeys, SegmentSearchResult, searchTypeHits} from './jobs/search-types';
+import {rdkitModule} from '../engine/chem-engine';
 
 /** A search call's time per row of its segment (the first builds the segment's keys: two SMILES and a pattern
  * fingerprint per molecule, ~0.3 ms on Crux). */
@@ -97,7 +97,7 @@ export async function cruxSearchByType(col: DG.Column, molString: string, molBlo
 function rdkitAnswer(keys: SearchTypeKeys, molString: string, molBlockFailover: string,
   searchType: SubstructureSearchType): number[] {
   try {
-    return searchTypeHits(getRdKitModule(), keys, molString, molBlockFailover, searchType);
+    return searchTypeHits(rdkitModule(), keys, molString, molBlockFailover, searchType);
   } catch (e: any) {
     console.warn(`Chem | RDKit reads no ${searchType} query from ${molString}: no hits among the rows Crux cannot ` +
       `read (${e?.message ?? e})`);

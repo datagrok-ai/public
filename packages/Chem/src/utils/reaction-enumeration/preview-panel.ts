@@ -3,7 +3,6 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {cloneConfig, EnumeratorConfig} from './config';
 import {enumerate, OutputRow, PerRoundOverride} from './enumerate';
-import {getRdKitModule} from '../chem-common-rdkit';
 import {MountedViewerRegistry} from './viewer-mount';
 import {PropagationSnapshot, propagatedColumns, snapshotPropagation} from './propagation';
 import {
@@ -152,12 +151,6 @@ export class PreviewPanel {
       return;
     }
 
-    let rdkit: ReturnType<typeof getRdKitModule>;
-    try {rdkit = await getRdKitModule();} catch (e) {
-      this.status.textContent = '';
-      this.showMessage(`Could not load RDKit: ${e instanceof Error ? e.message : String(e)}`, 'var(--red-3)');
-      return;
-    }
     if (myRunId !== this.runId) return;
 
     const previewConfig = cloneConfig(config);
@@ -174,7 +167,7 @@ export class PreviewPanel {
     let warnings: string[] = [];
     try {
       const result = await enumerate({
-        rdkit, config: previewConfig, ...inputs, perRoundOverrides,
+        config: previewConfig, ...inputs, perRoundOverrides,
         isCancelled: () => myRunId !== this.runId, preview: true,
       });
       rows = result.rows;

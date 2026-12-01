@@ -39,7 +39,8 @@ export function setEnumeratorErrorHook(hook: (e: unknown) => void): void {
   onError = hook;
 }
 
-/** Whether either engine reads `smarts` as a query (the run falls back to RDKit where Crux does not read it). */
+/** Whether either engine reads `smarts` as a query: the enumerator passes Crux's module alone (`rdkit` null), the
+ * engine its Crux-mode run reads every SMARTS with (D5, 2026-11-30: no RDKit run behind it any more). */
 function readsQuery(crux: RDModule, rdkit: RDModule | null, smarts: string): boolean {
   for (const module of [crux, rdkit]) {
     const q = module ? query(module, smarts) : null;
@@ -127,7 +128,8 @@ function rejoined(pieces: string[]): {text: string, cut: boolean}[] {
 /**
  * The flags of an enumeration's filters: a block for each blocking or exclusion SMARTS neither engine reads (naming it
  * and its template), a warn for each blocking SMARTS that matches none of the building blocks. `crux` is Crux's module
- * (the checks run in Crux mode only), `rdkit` RDKit's (a SMARTS it reads is run by it).
+ * (the checks run in Crux mode only); `rdkit`, when given, a second reader (the enumerator gives none since D5: its
+ * Crux-mode run reads with Crux alone).
  */
 export function enumeratorFlags(crux: RDModule, rdkit: RDModule | null, inputs: EnumeratorInputs): Flag[] {
   const flags: Flag[] = [];

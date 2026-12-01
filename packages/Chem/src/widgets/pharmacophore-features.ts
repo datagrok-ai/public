@@ -2,7 +2,7 @@ import * as ui from 'datagrok-api/ui';
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import $ from 'cash-dom';
-import {getRdKitModule, drawMoleculeToCanvas, getRdKitWebRoot} from '../utils/chem-common-rdkit';
+import {drawMoleculeToCanvas, getRdKitWebRoot} from '../utils/chem-common-rdkit';
 import {hexToPercentRgb} from '../utils/chem-common';
 import {RDModule, RDMol} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {ISubstruct} from '@datagrok-libraries/chem-meta/src/types';
@@ -16,7 +16,6 @@ import {byEngineModule} from '../engine/chem-engine';
 let featuresDf: DG.DataFrame | null = null;
 /** The features' query molecules, one map per module (RDKit's, and Crux's in Crux mode: `byEngineModule`). */
 const _smartsMaps: Map<RDModule, Map<string, RDMol | null>> = new Map();
-let rdKitModule: RDModule | null = null;
 
 export const FAMILY_INFO: {[key: string]: {name: string; color: string}} = {
   'D': {name: 'Donor', color: '#2196F3'},
@@ -76,7 +75,7 @@ export async function getPharmacophoreFeatures(molecule: string): Promise<PharmF
     featuresDf = await grok.data.loadTable(getRdKitWebRoot() + 'files/pharmacophore-features.csv');
   if (!grok.chem.isMolBlock(molecule) && molecule?.length > MAX_SMILES_LENGTH)
     throw new Error(`SMILES string longer than ${MAX_SMILES_LENGTH} characters not supported`);
-  return byEngineModule('pharmacophoreFeatures', getRdKitModule(), (module, crux) => {
+  return byEngineModule('pharmacophoreFeatures', (module, crux) => {
     const mol = module.get_mol(molecule);
     const queries = queryMols(module);
     if (crux && (!mol || [...queries.values()].includes(null))) {
@@ -195,7 +194,6 @@ const NO_HIGHLIGHT = 0;
 
 export async function pharmacophoreFeaturesWidget(molecule: string): Promise<DG.Widget> {
   const colors = [NO_HIGHLIGHT].concat(DG.Color.categoricalPalette.slice(0, 10));
-  rdKitModule ??= getRdKitModule();
 
   let matches: PharmFeatureMatch[] = [];
   try {
@@ -209,7 +207,7 @@ export async function pharmacophoreFeaturesWidget(molecule: string): Promise<DG.
 
   // Convert SMILES to MolBlock for consistent rendering
   if (!DG.chem.isMolBlock(molecule))
-    molecule = _convertMolNotation(molecule, DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock, rdKitModule!);
+    molecule = _convertMolNotation(molecule, DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock);
 
   // Combined overview image
   const overviewWidth = 255;

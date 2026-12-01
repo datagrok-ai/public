@@ -5,7 +5,7 @@ import * as DG from 'datagrok-api/dg';
 
 import '../../../css/sar-matrix.css';
 import {_package} from '../../package';
-import {getRdKitModule, getRdKitService} from '../../utils/chem-common-rdkit';
+import {rdkitPool} from '../../engine/rdkit-side';
 import {byEngineModule, engineGeneration, isCruxRequested} from '../../engine/chem-engine';
 import {withEngineMol} from './sar-matrix-engine';
 import {getCruxService} from '../../crux/crux-searches';
@@ -75,7 +75,7 @@ function substituentMW(smiles: string): number {
   const mw = withEngineMol('SAR substituent MW', smiles.replace(/\[\*:\d+\]/g, '[H]'), (mol) => {
     const amw = JSON.parse(mol.get_descriptors()).amw;
     return typeof amw === 'number' && Number.isFinite(amw) ? amw : null;
-  }) ?? Number.POSITIVE_INFINITY;
+  }, false, 'descriptors') ?? Number.POSITIVE_INFINITY;
   if (mwCache.size >= MW_CACHE_MAX)
     mwCache.clear();
   mwCache.set(smiles, mw);
@@ -417,7 +417,7 @@ export class SarMatrixViewer extends DG.JsViewer {
     }));
     // Spawn the engine's workers now so their WASM init overlaps the compute debounce; a failure here is
     // re-reported by compute(). In Crux mode every step of the build runs on Crux's.
-    (isCruxRequested() ? getCruxService() : getRdKitService()).catch(() => {});
+    (isCruxRequested() ? getCruxService() : rdkitPool()).catch(() => {});
     this.scheduleCompute();
   }
 
@@ -1144,7 +1144,7 @@ export class SarMatrixViewer extends DG.JsViewer {
       return this.scaffoldReps;
     // "Chemical engine": the keys parsed by the main thread's module, Crux's in Crux mode; RDKit's for the whole fold
     // where Crux reads a key none from or throws
-    const reps = byEngineModule('SAR scaffold grouping', getRdKitModule(),
+    const reps = byEngineModule('SAR scaffold grouping',
       (module, crux) => this.foldScaffolds(distinct, module, crux))!;
     this.scaffoldReps = reps;
     this.scaffoldRepsFor = signature;

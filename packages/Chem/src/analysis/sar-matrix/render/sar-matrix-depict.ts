@@ -36,7 +36,7 @@ export function buildAlignmentTemplate(coreSmiles: string): string | null {
   const template = withEngineMol('SAR template', coreSmiles.replace(/\[\*:\d+\]/g, '[H]'), (mol) => {
     mol.set_new_coords();
     return mol.get_molblock();
-  });
+  }, false, 'layout');
   if (templateCache.size >= TEMPLATE_CACHE_MAX)
     templateCache.clear();
   templateCache.set(coreSmiles, template);
@@ -61,7 +61,7 @@ export function alignToTemplate(molStr: string, templateMolblock: string): strin
     } finally {
       template?.delete();
     }
-  }) ?? molStr;
+  }, false, 'layout') ?? molStr;
   if (alignCache.size >= ALIGN_CACHE_MAX)
     alignCache.clear();
   alignCache.set(key, result);
@@ -110,7 +110,7 @@ export function coreDepictionBlock(smiles: string, columnOrdinal: number): strin
     (mol) => {
       mol.set_new_coords();
       return starNonColumnSites(mol.get_molblock() || smiles, columnOrdinal);
-    }) ?? smiles);
+    }, false, 'layout') ?? smiles);
 }
 
 /**

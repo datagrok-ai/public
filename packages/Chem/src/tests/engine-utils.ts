@@ -20,6 +20,7 @@ import {ChemicalEngine, cruxReady, setChemicalEngine} from '../engine/chem-engin
 import {cruxFallbackCount, cruxFallbackReason, quietFallbacksForTests} from '../engine/fallback';
 import {setCruxUnreadableForTests} from '../engine/worker-jobs';
 import {getCruxService} from '../crux/crux-searches';
+import {holdCruxForTests} from '../engine/crux-module';
 
 /** `run()` in `engine`'s mode (Crux: its module loaded), the stand's engine again after. */
 export async function inEngine<T>(engine: ChemicalEngine, run: () => Promise<T>): Promise<T> {
@@ -31,6 +32,26 @@ export async function inEngine<T>(engine: ChemicalEngine, run: () => Promise<T>)
   } finally {
     setChemicalEngine(null);
   }
+}
+
+/**
+ * `run()` in Crux mode in the window every Crux-mode session has between Chem's init (RDKit loaded first, D3) and the
+ * Crux module's load: the module counts as still loading (crux-module.ts `holdCruxForTests`), so the engine in effect
+ * is RDKit and sync callers get RDKit's answers through the engine layer. After `run`, the load completes and the engine
+ * in effect switches to Crux (the switch listeners run, the caches keyed by `engineGeneration` empty themselves). Other
+ * packages' tests get the same window from the published Chem with `Chem:setCruxLoadHeldForTests(true|false)`. When
+ * RDKit goes, the window goes (Chem's init awaits Crux), and so do this and its tests.
+ */
+export async function whileCruxLoads<T>(run: () => Promise<T>): Promise<T> {
+  return inEngine(ChemicalEngine.Crux, async () => {
+    const release = holdCruxForTests();
+    try {
+      return await run();
+    } finally {
+      release();
+      expect(await cruxReady(), true, 'the Crux module ready once the hold ends');
+    }
+  });
 }
 
 /** What the Crux leg of {@link inBothEngines} must do alone: none of the `noFallback` calls by RDKit, and

@@ -3,7 +3,6 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {cloneConfig, EnumeratorConfig} from './config';
 import {enumerate, EnumerationProgress, PerRoundOverride} from './enumerate';
-import {getRdKitModule} from '../chem-common-rdkit';
 import {addResultFilters, buildInputs, buildResultDataFrame} from './shared';
 import {propagatedColumns, snapshotPropagation} from './propagation';
 
@@ -109,7 +108,6 @@ export class RunControls {
 
   private async runEnumeration(): Promise<void> {
     this.progressLabel.textContent = 'Loading RDKit…';
-    const rdkit = await getRdKitModule();
     // Snapshot for this run alone: getConfig() returns the live object the quick inputs keep
     // mutating, and enumerate() reads it for the whole run, not just at the start.
     const config = cloneConfig(this.deps.getConfig());
@@ -137,7 +135,7 @@ export class RunControls {
 
     const start = performance.now();
     const {rows, warnings} = await enumerate({
-      rdkit, config, ...inputs, perRoundOverrides, onProgress, isCancelled: () => this.cancelled,
+      config, ...inputs, perRoundOverrides, onProgress, isCancelled: () => this.cancelled,
     });
     const elapsed = ((performance.now() - start) / 1000).toFixed(1);
     warnings.push(...propagation.missing);

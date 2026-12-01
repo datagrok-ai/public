@@ -101,7 +101,7 @@ export class OpenChemLibSketcher extends grok.chem.SketcherBase {
    * bond outside an aromatic ring single), as SMARTS, by the engine's module (Crux's in Crux mode). */
   async getSmarts(): Promise<string> {
     const molFile = this.molFile;
-    return byEngineModule('OCL sketcher SMARTS', PackageFunctions.getRdKitModule(),
+    return byEngineModule('OCL sketcher SMARTS',
       (module) => querySmarts(molFile, module)) ??
       PackageFunctions.convertMolNotation(molFile, DG.chem.Notation.MolBlock, DG.chem.Notation.Smarts);
   }

@@ -2,7 +2,7 @@ import * as ui from 'datagrok-api/ui';
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import $ from 'cash-dom';
-import {getRdKitModule, drawMoleculeToCanvas, getRdKitWebRoot} from '../utils/chem-common-rdkit';
+import {drawMoleculeToCanvas, getRdKitWebRoot} from '../utils/chem-common-rdkit';
 import {RDModule, RDMol} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {_convertMolNotation} from '../utils/convert-notation-utils';
 import {HIGHLIGHT_BY_SCAFFOLD_TAG} from '../constants';
@@ -14,7 +14,6 @@ import {byEngineModule} from '../engine/chem-engine';
 let alertsDf: DG.DataFrame | null = null;
 /** The alerts' query molecules, one map per module (RDKit's, and Crux's in Crux mode: `byEngineModule`). */
 const _smartsMaps: Map<RDModule, Map<string, RDMol | null>> = new Map();
-let rdKitModule: RDModule | null = null;
 const NO_HIGHLIGHT = 0;
 
 /** The rows of the alerts `molecule` matches: on Crux in Crux mode, on RDKit for a molecule Crux cannot read. */
@@ -23,7 +22,7 @@ export async function getStructuralAlerts(molecule: string): Promise<number[]> {
     alertsDf = await grok.data.loadTable(getRdKitWebRoot() + 'files/alert-collection.csv');
   if (!grok.chem.isMolBlock(molecule) && molecule?.length > MAX_SMILES_LENGTH)
     throw new Error(`SMILES string longer than ${MAX_SMILES_LENGTH} characters not supported`);
-  return byEngineModule('structuralAlerts', getRdKitModule(), (module, crux) => {
+  return byEngineModule('structuralAlerts', (module, crux) => {
     const mol = module.get_mol(molecule);
     if (!mol && crux)
       return null;
@@ -64,7 +63,6 @@ function queryMols(module: RDModule): Map<string, RDMol | null> {
 
 export async function structuralAlertsWidget(molecule: string): Promise<DG.Widget> {
   const colors = [NO_HIGHLIGHT].concat(DG.Color.categoricalPalette.slice(0, 10));
-  rdKitModule ??= getRdKitModule();
   let alerts: any[] = [];
   try {
     alerts = await getStructuralAlerts(molecule);
@@ -97,7 +95,7 @@ export async function structuralAlertsWidget(molecule: string): Promise<DG.Widge
     const imageHost = ui.canvas(width, height);
     //in case molecule is smiles setting correct coordinates to save molecule orientation
     if (!DG.chem.isMolBlock(molecule))
-      molecule = _convertMolNotation(molecule, DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock, rdKitModule!);
+      molecule = _convertMolNotation(molecule, DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock);
     drawMoleculeToCanvas(0, 0, width, height, imageHost, molecule, smartsCol.get(i));
     const moreBtn = ui.iconFA(
       'ellipsis-v',

@@ -36,7 +36,7 @@ category('converters', async () => {
   function _testConvert(srcNotation: DG.chem.Notation, tgtNotation: DG.chem.Notation) {
     const result = [];
     for (const mol of molecules[srcNotation])
-      result.push(_convertMolNotation(mol, srcNotation, tgtNotation, PackageFunctions.getRdKitModule()));
+      result.push(_convertMolNotation(mol, srcNotation, tgtNotation));
     expectArray(result.map((it) => it.replaceAll('\r', '')),
       molecules[tgtNotation].map((it) => it.replaceAll('\r', '')));
   }
@@ -46,7 +46,7 @@ category('converters', async () => {
       const df = await readDataframe('smiles.csv');
       const rdkitModule = PackageFunctions.getRdKitModule();
       for (let i = 0; i < df.rowCount; i++)
-        _convertMolNotation(df.get('canonical_smiles', i), DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock, rdkitModule);
+        _convertMolNotation(df.get('canonical_smiles', i), DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock);
     } else
       _testConvert(DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock);
   }, {benchmark: true});
