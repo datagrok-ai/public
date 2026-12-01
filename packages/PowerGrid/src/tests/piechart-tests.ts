@@ -25,4 +25,24 @@ category('PieChart', () => {
       tv.close();
     }
   });
+
+  // Pre-MPO layouts stored subsectors as {low, high}, with no line.
+  test('Legacy low/high subsector renders without error', async () => {
+    const df = DG.DataFrame.fromColumns([DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'x', [0.5, 2])]);
+    const tv = grok.shell.addTableView(df);
+    try {
+      const gc = tv.grid.columns.add({gridColumnName: 'pie', cellType: 'piechart'});
+      gc.settings = {
+        columnNames: ['x'],
+        sectors: {lowerBound: 0, upperBound: 1, values: null, sectors: [{name: 'Group', sectorColor: '#ff0000',
+          subsectors: [{name: 'x', low: 0, high: 1, weight: 1}]}]},
+      };
+      const g = ui.canvas(80, 80).getContext('2d')!;
+      const cell = tv.grid.cell('pie', 0);
+      new PieChartCellRenderer().render(g, 0, 0, 80, 80, cell, cell.style);
+      expect(gc.settings.sectors.sectors[0].subsectors[0].line.length, 0);
+    } finally {
+      tv.close();
+    }
+  });
 });
