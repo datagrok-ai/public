@@ -1,11 +1,13 @@
 @serial @realizes:sharing.access-requests @realizes:core#1887
 Feature: Asking for access, and granting it
-  A user who follows a link to something they may not see is offered to ask for it: the warning
-  "You do not have access to this object" carries a Request access link, and its dialog takes an
-  optional message. Whoever can grant finds the request as a card under Browse > Platform > Access
-  requests, counted on the tree (on Platform while it is collapsed, on Access requests once it is
-  expanded), and approves it as asked, or with changes: on a space that contains the object, to a
-  group of the requester, or by adding the requester to a group that already has the permission.
+  A user who follows a link to something they may not see gets a view in its place, No access: it
+  says "You do not have access to this object" and takes the request right there, the permission
+  named and a message optional; once sent it reads "Request sent" with My requests and Withdraw, and
+  it turns into the object when the request is approved. Whoever can grant finds the request as a
+  card under Browse > Platform > Access requests, counted on the tree (on Platform while it is
+  collapsed, on Access requests once it is expanded), and approves it as asked, or with changes: on a
+  space that contains the object, to a group of the requester, or by adding the requester to a group
+  that already has the permission.
   The one who asked finds the request, and how it ended, under My stuff > My requests.
 
   The entities are this feature's own, made through the API and deleted when the feature ends, their
@@ -27,7 +29,9 @@ Feature: Asking for access, and granting it
   video starts after the fixtures, opens each act with a card and keeps the frame in the colour of who
   is acting, User 1 the requester and User 2 the owner, as the accounts change on the one page; each
   shows its own profile after signing in. What the dialog offers and what an approval leaves on the
-  owner's side (the card gone, the count cleared) is claimed in the second scenario, off the film.
+  owner's side (the card gone, the count cleared) is claimed in the second scenario, off the film;
+  the third keeps the requester on the No access view while the owner approves from elsewhere (the
+  request approved through the API with the owner's session), and the view becomes the script.
 
   Serial: it signs in as the second account on its page and counts that account's notifications.
 
@@ -54,16 +58,15 @@ Feature: Asking for access, and granting it
     Then the sharing user should be signed in
     # caption: User 1 follows a link to a script
     When user opens the link of the script "AskAccess{time}"
-    # caption: User 1 has no access to it, and is offered to ask
-    Then a warning balloon containing "You do not have access to this object" should have been shown
-    # caption: User 1 clicks Request access
-    When user clicks on "Request access" link in notification
+    Then the "No access" view should be current
+    # caption: User 1 has no access, and can ask right there
+    And no access view should contain text "You do not have access to this object"
     # caption: User 1 says what it is for
-    And user types "I need it for the weekly report" into "Message" input in "Request access" dialog
-    # caption: User 1 sends the request
-    And user clicks on OK button in "Request access" dialog
+    When user types "I need it for the weekly report" into "Message" input in no access view
+    # caption: User 1 clicks Request access
+    And user clicks on "Request access" button in no access view
     # caption: User 1's request is sent
-    Then an info balloon containing "Request sent" should have been shown
+    Then no access view should contain text "Request sent"
     Given the video shows "User 2 · owner" as the acting user, in the act "User 2 approves, with changes"
     # caption: User 2, the owner of the script, signs in
     When user signs in as themselves again
@@ -116,13 +119,16 @@ Feature: Asking for access, and granting it
   Scenario: The owner approves the request as it was asked
     When user signs in as the sharing user
     And user opens the link of the script "AskAccess{time}"
-    Then a warning balloon containing "You do not have access to this object" should have been shown
-    When user clicks on "Request access" link in notification
-    Then "Request access" dialog should be visible
-    And "Request access" dialog should contain text "View"
-    When user clicks on OK button in "Request access" dialog
-    Then the "Request access" dialog should close
-    And an info balloon containing "Request sent" should have been shown
+    Then the "No access" view should be current
+    And the page address should contain "/e/"
+    And no access view should contain text "It exists, but it is not shared with you"
+    And no access view should contain text "Permission"
+    And no access view should contain text "View"
+    When user clicks on "Request access" button in no access view
+    Then no access view should contain text "Request sent"
+    And "My requests" action in no access view should be visible
+    And "Withdraw" action in no access view should be visible
+    And "Request access" button in no access view should be absent
     When user signs in as themselves again
     Given the browse panel is open
     And the context panel is open
@@ -143,3 +149,15 @@ Feature: Asking for access, and granting it
     And user clicks on "AskAccess{time}" link in gallery
     Then the context panel should show "AskAccess{time}"
     And the sharing pane should list the sharing user
+
+  Scenario: The No access view becomes the script when the owner approves meanwhile
+    When user signs in as the sharing user
+    And user opens the link of the script "AskAccess{time}"
+    Then the "No access" view should be current
+    When user clicks on "Request access" button in no access view
+    Then no access view should contain text "Request sent"
+    When the running account approves the access request for the script "AskAccess{time}" through the API
+    Then the "AskAccess{time}" view should be current
+    And no access view should be absent
+    And the page address should contain "/e/"
+    And no error or warning balloon should have been shown
