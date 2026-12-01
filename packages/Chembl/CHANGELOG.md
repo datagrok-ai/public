@@ -1,5 +1,10 @@
 # ChEMBL changelog
 
+## 37.2.0 (2026-12-01)
+
+* Settings: Added a settings editor (the package's Settings pane) that chooses the database behind the connections, for ChEMBL (`Chembl`, `ChemblSql`) and for UniChem (`Unichem`): your own database, given by server (`host` or `host:port`) and database name, with links to the connections for editing credentials, or the Datagrok demo database at db.datagrok.ai, with a warning that the queries then leave your instance. ChEMBL defaults to its own database, the package's container; UniChem keeps db.datagrok.ai, as there is no UniChem container. SAVE updates the deployed connections, and the package applies the settings again at startup for a user who can edit the connections, since a package publish writes the connections anew
+* Settings: On a platform without the fix of core#1923, saving renames the `Chembl` connection to `Chembl_1`; the editor warns about it
+
 ## 37.1.1 (2026-12-01)
 
 * Substructure Search (Internal) and Similarity Search (Internal) panels: The query's SMARTS or SMILES is written by Chem's engine in effect (`Chem:convertMolNotation`: Crux, or RDKit in RDKit mode) instead of RDKit.js through Chem's RDKit module, in both modes, after waiting for the engine to load (`Chem:getChemModule`); the query is read as Chem reads a molecule of unknown notation: one `get_mol` does not read (a SMARTS with query features) is read as a query (`get_qmol`), where the search failed before, and one read neither way raises an error naming it

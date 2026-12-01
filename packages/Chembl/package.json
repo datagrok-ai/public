@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/chembl",
   "friendlyName": "ChEMBL",
-  "version": "37.1.1",
+  "version": "37.2.0",
   "description": "ChEMBL integration, commonly used queries and browser",
   "author": {
     "name": "Maria Dolotova",
@@ -37,5 +37,63 @@
     "testDependencies": [
       "@datagrok/chem"
     ]
-  }
+  },
+  "properties": [
+    {
+      "name": "chemblSource",
+      "friendlyName": "ChEMBL",
+      "propertyType": "string",
+      "defaultValue": "Own",
+      "nullable": true,
+      "description": "The ChEMBL database to query: your own, or the Datagrok demo one at db.datagrok.ai (queries leave your instance)",
+      "choices": [
+        "Own",
+        "db.datagrok.ai"
+      ]
+    },
+    {
+      "name": "chemblServer",
+      "friendlyName": "ChEMBL server",
+      "propertyType": "string",
+      "defaultValue": "${Chembl<DockerContainer>}",
+      "nullable": true,
+      "description": "Server of your own ChEMBL database, host or host:port; the default is the package's container"
+    },
+    {
+      "name": "chemblDb",
+      "friendlyName": "ChEMBL database",
+      "propertyType": "string",
+      "defaultValue": "chembl",
+      "nullable": true,
+      "description": "Name of your own ChEMBL database"
+    },
+    {
+      "name": "unichemSource",
+      "friendlyName": "UniChem",
+      "propertyType": "string",
+      "defaultValue": "db.datagrok.ai",
+      "nullable": true,
+      "description": "The UniChem database to query: your own, or the Datagrok demo one at db.datagrok.ai (queries leave your instance)",
+      "choices": [
+        "Own",
+        "db.datagrok.ai"
+      ]
+    },
+    {
+      "name": "unichemServer",
+      "friendlyName": "UniChem server",
+      "propertyType": "string",
+      "defaultValue": "",
+      "nullable": true,
+      "description": "Server of your own UniChem database, host or host:port"
+    },
+    {
+      "name": "unichemDb",
+      "friendlyName": "UniChem database",
+      "propertyType": "string",
+      "defaultValue": "unichem",
+      "nullable": true,
+      "description": "Name of your own UniChem database"
+    }
+  ]
 }

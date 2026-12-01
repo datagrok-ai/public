@@ -4,6 +4,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {registerChemblIdHandler} from './handlers';
 import {_demoDatabasesChembl} from './demo';
+import {applyDatabaseSettings, RENAMED, settingsEditor} from './settings';
 
 export const _package = new DG.Package();
 
@@ -16,6 +17,20 @@ export class PackageFunctions {
   @grok.decorators.autostart()
   static init() {
     registerChemblIdHandler();
+    applyDatabaseSettings(_package.settings, true)
+      .then(({renamed}) => renamed.length > 0 && _package.logger.warning(RENAMED + renamed.join(', ')))
+      .catch((e) => _package.logger.warning(`Could not update the ChEMBL connections: ${e?.message ?? e}`));
+  }
+
+
+  @grok.decorators.func({
+    name: 'Chembl package settings editor',
+    meta: {role: 'packageSettingsEditor'},
+    tags: ['packageSettingsEditor'],
+  })
+  static chemblSettingsEditor(
+    @grok.decorators.param({name: 'propList', type: 'object'}) propList: DG.Property[]): DG.Widget {
+    return settingsEditor(propList);
   }
 
 
