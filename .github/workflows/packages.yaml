@@ -56,6 +56,7 @@ jobs:
       matrix_publish: ${{ steps.generate-matrix.outputs.matrix_publish }}
       publish: ${{ steps.generate-matrix.outputs.publish }}
     permissions:
+      contents: read
       pull-requests: read
     steps:
       - name: Set git fetch depth
