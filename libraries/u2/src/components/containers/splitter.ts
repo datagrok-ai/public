@@ -36,6 +36,9 @@ export class Splitter extends Control {
   private _pointerPos = 0;
   private _frame: (() => void) | undefined;
   private _hoverTimer: (() => void) | undefined;
+  /** The sizes last asked for, and the last ones `_clamp` wrote (not asked for). */
+  private _wanted: number[] = [];
+  private _clamped: number[] | undefined;
 
   /** A panel given as a `Control` is owned: disposed with the splitter. */
   constructor(panels: (HTMLElement | Control)[], options: SplitterOptions) {
@@ -66,6 +69,11 @@ export class Splitter extends Control {
       this.root.append(sash);
     }
 
+    this.effect(() => {
+      const sizes = this.sizes.value;
+      if (sizes !== this._clamped)
+        this._wanted = sizes;
+    });
     this.effect(() => this._layout());
 
     const resize = new ResizeObserver(() => this._clamp());
@@ -180,18 +188,23 @@ export class Splitter extends Control {
   }
 
   /** A smaller splitter keeps every panel at `minSize` (an equal share when even that does not
-   * fit): the shortfall comes off the panels that have room, in proportion to it. */
+   * fit): the shortfall comes off the panels that have room, in proportion to it. The clamp starts
+   * from the sizes last asked for (options, a drag, the keyboard, a reset or a write to `sizes`),
+   * never from its own result, so a splitter that grows back returns to them. */
   private _clamp(): void {
     const total = this._total();
     if (total === 0 || this._drag)
       return;
     const min = Math.min(this._minSize / total, 1 / this._panels.length);
-    const sizes = this.sizes.peek();
-    const deficit = sizes.reduce((sum, s) => sum + Math.max(0, min - s), 0);
-    if (deficit < 1e-6)
+    const wanted = this._wanted;
+    const deficit = wanted.reduce((sum, s) => sum + Math.max(0, min - s), 0);
+    const room = wanted.reduce((sum, s) => sum + Math.max(0, s - min), 0);
+    const sizes = deficit < 1e-6 ? wanted : wanted.map((s) => s <= min ? min : s - (s - min) / room * deficit);
+    const now = this.sizes.peek();
+    if (sizes.every((s, i) => Math.abs(s - now[i]) < 1e-6))
       return;
-    const room = sizes.reduce((sum, s) => sum + Math.max(0, s - min), 0);
-    this.sizes.value = sizes.map((s) => s <= min ? min : s - (s - min) / room * deficit);
+    this._clamped = sizes;
+    this.sizes.value = sizes;
   }
 
   private _layout(): void {
