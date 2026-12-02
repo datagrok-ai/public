@@ -975,8 +975,8 @@
       }
     },
     "packages/PmxStudio": {
-      "files": 93,
-      "u2Files": 28,
+      "files": 113,
+      "u2Files": 37,
       "valueValue": 0,
       "valuePeek": 0,
       "runInScope": 0,
@@ -991,28 +991,28 @@
       "deepImports": 0,
       "controlBuild": 0,
       "newAppHeader": 0,
-      "rawSubscribe": 22,
-      "tsInternalSelectors": 2,
+      "rawSubscribe": 24,
+      "tsInternalSelectors": 4,
       "subclassU2": 8,
       "subclassEms": 0,
       "classBuildsUi": 0,
       "cssFiles": 2,
-      "cssLines": 546,
+      "cssLines": 559,
       "cssInternalLines": 5,
-      "cssImportant": 19,
-      "commentLines": 4454,
-      "fileHeaders": 55,
+      "cssImportant": 20,
+      "commentLines": 7623,
+      "fileHeaders": 54,
       "privateDocs": 0,
       "classes": {
         "subclassU2": [
-          "packages/PmxStudio/src/arms-input.ts: ArmCard (line 184)",
-          "packages/PmxStudio/src/arms-input.ts: ArmsInput (line 601)",
-          "packages/PmxStudio/src/arms-input.ts: CorrectionInput (line 744)",
-          "packages/PmxStudio/src/band-chart.ts: BandChart (line 58)",
-          "packages/PmxStudio/src/km-chart.ts: KmChart (line 18)",
-          "packages/PmxStudio/src/line-input.ts: LineInput (line 65)",
-          "packages/PmxStudio/src/spider-chart.ts: SpiderChart (line 52)",
-          "packages/PmxStudio/src/spider-chart.ts: WaterfallChart (line 104)"
+          "packages/PmxStudio/src/plan/arms-input.ts: ArmCard (line 239)",
+          "packages/PmxStudio/src/plan/arms-input.ts: ArmsInput (line 716)",
+          "packages/PmxStudio/src/plan/arms-input.ts: CorrectionInput (line 887)",
+          "packages/PmxStudio/src/plan/line-input.ts: LineInput (line 65)",
+          "packages/PmxStudio/src/viewers/band-chart.ts: BandChart (line 102)",
+          "packages/PmxStudio/src/viewers/km-chart.ts: KmChart (line 18)",
+          "packages/PmxStudio/src/viewers/spider-chart.ts: SpiderChart (line 69)",
+          "packages/PmxStudio/src/viewers/spider-chart.ts: WaterfallChart (line 130)"
         ],
         "subclassEms": [],
         "classBuildsUi": []
@@ -1021,9 +1021,9 @@
         "u2/comments": 21,
         "u2/no-snapshot-in-live-slot": 0,
         "u2/reason-text": 0,
-        "u2/no-raw-column-list": 1,
+        "u2/no-raw-column-list": 0,
         "u2/build-in-owner": 0,
-        "u2/no-unowned-root": 1
+        "u2/no-unowned-root": 0
       }
     },
     "packages/PowerPack": {
@@ -1568,6 +1568,16 @@
       "reason": "PmxStudio 0.1.3 final QA (navigation): rawSubscribe +1 is the unsaved-changes dialog's close, watched to answer Save / Discard / Cancel when the user moves away from a page with changes not saved (Back, another study opened), unsubscribed as the dialog closes",
       "grown": [
         "packages/PmxStudio rawSubscribe: 21 → 22"
+      ]
+    },
+    {
+      "date": "2026-12-02",
+      "reason": "PmxStudio 0.1.5: rawSubscribe +2 are a closed dialog's onClose and the current-object change in hub/handlers.ts, both unsubscribed when they fire, so the context panel goes back to the object shown before a dialog; tsInternalSelectors +2 are tests reading an arm input's error text and a stat card; cssLines +13 and cssImportant +1 are the study panel laid out as a group's and the context panel's chart sizes",
+      "grown": [
+        "packages/PmxStudio rawSubscribe: 22 → 24",
+        "packages/PmxStudio tsInternalSelectors: 2 → 4",
+        "packages/PmxStudio cssLines: 546 → 559",
+        "packages/PmxStudio cssImportant: 19 → 20"
       ]
     }
   ]
