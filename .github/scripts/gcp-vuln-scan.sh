@@ -7,7 +7,7 @@ set -euo pipefail
 # moment it is published (the weekly Jenkins job then skips it via the S3 delta).
 #
 # Requires on PATH: gcloud, jq, aws, docker (all preinstalled on GH ubuntu runners).
-# Env: GOOGLE_APPLICATION_CREDENTIALS (SA key file), AWS_ACCESS_KEY_ID/SECRET (env).
+# Env: GOOGLE_APPLICATION_CREDENTIALS (SA key file), AWS credentials (in Actions: the assumed role).
 # Usage: gcp-vuln-scan.sh <image_ref> <repo> <tag>
 #   e.g. gcp-vuln-scan.sh datagrok/admetica:1.3.1 admetica 1.3.1
 

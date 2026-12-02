@@ -208,6 +208,9 @@ jobs:
     if: always() && needs.convert.result == 'success' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-22.04
     environment: Help
+    permissions:
+      contents: read
+      id-token: write   # AWS role for the help gif sync, no stored key
     steps:
       - uses: actions/download-artifact@v4
         with:
@@ -255,10 +258,12 @@ jobs:
         with:
           repository: datagrok-ai/help
           path: help-src/help
+      # The role trusts only this repository's Help environment.
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::766822877060:role/github-actions-help-media
+          aws-region: us-east-2
       - name: Publish help gifs to data.datagrok.ai
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_HELP_MEDIA_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_HELP_MEDIA_SECRET }}
         run: |
           aws s3 sync help-src/help s3://datagrok-data/help \
             --exclude "*" --include "*.gif" \
