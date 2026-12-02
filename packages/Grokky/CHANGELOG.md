@@ -2,6 +2,7 @@
 
 ## 1.1.1 (WIP)
 
+* [public#4710](https://github.com/datagrok-ai/public/issues/4710): "clear the filter" opens the Filters panel with every filter switched off
 * [public#4709](https://github.com/datagrok-ai/public/issues/4709): Voice input stops listening after two voice commands while the icon still shows recording
 * Chem toolkit skill: Lists `getChemModule()`, the module of Chem's engine in effect (Crux, or RDKit in RDKit mode), instead of the RDKit-only module getter; names the chemical engine in effect where it said RDKit (the validators, cLogP, descriptors, the substructure search and filter, the chemical properties)
 
