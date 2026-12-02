@@ -2,6 +2,7 @@
 
 ## v.next
 
+* [core#1929](https://github.com/datagrok-ai/core/issues/1929): Report the current column (or row header) at the current row when the grid's current cell changes with no current table cell
 * Spaces: `ui.spaceSaveRow()` takes `{placeholder, tooltip}` as its fourth argument, the empty space box's text and its tooltip, for a dialog that saves something other than a project
 * Models: Added `grok.dapi.models.getBlob(modelId)`: the file of a model the caller may view, as bytes
 * Data: `grok.data.linkTables` returns the link it made, a `DG.TableLink` (it returned nothing before); `TableLink.detach()` removes the link and resets what it set on the second table (filter, selection, current row)
