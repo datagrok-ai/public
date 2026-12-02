@@ -6,6 +6,8 @@
 * [#4728](https://github.com/datagrok-ai/public/issues/4728): RealMLP: Fixed empty Hidden layers in the built-in Train Model tool
 * [#4729](https://github.com/datagrok-ai/public/issues/4729): Neural Network: Fixed "e.replace is not a function" in the built-in Train Model tool
 * [#4733](https://github.com/datagrok-ai/public/issues/4733): Multivariate Analysis: Predict defaults to a likely target by column name; PLS outputs are left out of the defaults
+* [public#4732](https://github.com/datagrok-ai/public/issues/4732): MCL: OK stays disabled until a column is chosen; the dialog is now the platform's, which reads the editor's validity
+* [public#4473](https://github.com/datagrok-ai/public/issues/4473): MCL: A clustering that fails reports its error instead of staying on "Updating..." forever
 
 ## 1.10.0 (2026-11-27)
 

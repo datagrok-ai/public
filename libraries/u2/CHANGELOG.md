@@ -7,6 +7,7 @@
 * Forms: Fixed JSON text in map and list fields, numbers rounding on blur, `1e400` as Infinity, ints past int32
 * Filters: A datetime without a zone is UTC for the `'domain'` target
 * Apps: Fixed browser Back cancelled over unsaved changes leaving the address bar on the page not opened
+* Splitter: Fixed a pane keeping the larger share it was held at by `minSize` once the splitter grows back; it returns to the sizes asked for
 * core#1806: Overlay: A popup that grows after it opens (suggestions arriving) is re-placed in the next frame, so flipping it no longer raises "ResizeObserver loop completed with undelivered notifications"
 * core#1806: Message input: Mention suggestions are keyed by the entity id, so two users with the same name no longer log a duplicate key warning
 

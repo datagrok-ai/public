@@ -28,6 +28,10 @@ import {DgControlComponent, FlowConnectionComponent, FlowNodeComponent, FlowSock
 import {InputValueControl} from './nodes/input-value-control';
 import {PROPERTY_INPUT_TYPE, adoptInputProperty, applyPropertyInputShape} from './nodes/input-nodes';
 import {customEditorFor, effectiveFuncInputs} from '../utils/func-input-overrides';
+import {DependentOption, ParamHost, depsOf, funcInputNames, paramOption} from '../utils/param-context';
+import {isLiteralChoiceList} from '../utils/choice-refs';
+import {inputNodeProperty, resolveInputValue} from '../utils/input-values';
+import {annotatedEditor, editorAnnotation, INPUT_EDITOR_OPTION} from '../panel/editors/annotated-editor';
 import {getSlotColor, getSlotLetter} from '../types/type-map';
 import {isReservedName} from '../utils/naming';
 import {tid, setTid} from '../utils/test-ids';
@@ -38,6 +42,9 @@ import {
 import {computeLayers, layoutGraph, LayoutEdge} from './graph-layout';
 // Type-only — the value side of node-factory stays a dynamic import (lazy).
 import type {CompatibleNodeType, SocketSuggestion} from './node-factory';
+
+/** How long input edits settle before the editors that read them rebuild. */
+const DEPENDENT_REFRESH_MS = 300;
 
 /** A classified graph edit — lets run results be invalidated only downstream of the
  *  change. Cosmetic changes (node moves, annotations, titles) do not emit one. */
@@ -71,6 +78,8 @@ export interface FlowEditorCallbacks {
   onRunDownstream?: (nodeId: string) => void;
   /** A node's captured table, never computing it (an input node's card editor reads its target's tables). */
   getUpstreamTable?: (sourceNodeId: string) => DG.DataFrame | null;
+  /** A node output's value captured by the last run, or undefined; never computes it. */
+  getLiveValue?: (nodeId: string, outputKey: string) => unknown;
   /** Compute a node's table on a user's explicit request. */
   runUpstreamNode?: (sourceNodeId: string) => Promise<DG.DataFrame | null>;
   /** Suggestion-engine picks for the node an output drag started from — the
@@ -313,6 +322,7 @@ export class FlowEditor {
     focusNodeForEditing: (nodeId, w, h) => void this.focusNodeForEditing(nodeId, w, h),
     isInlinePreviewPending: (nodeId) => this.callbacks.isInlinePreviewPending?.(nodeId) ?? false,
     wiredEditor: (nodeId) => this.wiredEditor(nodeId),
+    paramHost: (nodeId, option) => this.paramHost(nodeId, option),
   };
 
   /** Reject incompatible connections at pick time, before they enter the data layer. */
@@ -355,13 +365,21 @@ export class FlowEditor {
 
   /** A Property Input MIMICS the function input it connects to — adopt (or re-adopt)
    *  the target parameter's property on every connect, then rebuild the value editor
-   *  for the new shape. Non-function targets are left for manual panel configuration. */
+   *  for the new shape. Non-function targets are left for manual panel configuration.
+   *  An input that also feeds other functions keeps mimicking the parameter it mimics while
+   *  it is still wired into one of that name (a project input that also tags a table stays
+   *  the project); it re-adopts once that wire is gone. */
   private maybeAdoptPropertyInput(connection: FlowScheme['Connection']): void {
     if (isExecKey(String(connection.sourceOutput)) || isExecKey(String(connection.targetInput))) return;
     const source = this.editor.getNode(connection.source);
     if (!source || source.dgTypeName !== PROPERTY_INPUT_TYPE) return;
     const func = this.editor.getNode(connection.target)?.dgFunc;
     if (!func) return;
+    const mimic = String(source.properties['mimicParam'] ?? '');
+    if (mimic !== '' && mimic !== String(connection.targetInput) && this.getConnections().some((c) =>
+      c.id !== connection.id && c.source === source.id && String(c.targetInput) === mimic &&
+      this.editor.getNode(c.target)?.dgFunc != null))
+      return;
     let prop: DG.Property | undefined;
     try {
       prop = effectiveFuncInputs(func).find((p) => p.name === String(connection.targetInput));
@@ -373,29 +391,100 @@ export class FlowEditor {
     this.rebuildValueEditor(source.id);
   }
 
-  /** See {@link FlowEditorBridge.wiredEditor}: the first function input the node feeds that has an editor, with
-   *  the context the function's panel builds for it (captured tables only; computing one is the user's call). */
-  wiredEditor(nodeId: string): WiredEditor | null {
+  /** See {@link FlowEditorBridge.paramHost}. */
+  paramHost(nodeId: string, option: DependentOption): ParamHost {
     for (const c of this.getConnections()) {
       if (c.source !== nodeId || isExecKey(String(c.targetInput))) continue;
       const target = this.getNodeById(c.target);
       const func = target?.dgNodeType === 'func' ? target.dgFunc : undefined;
       if (!target || !func) continue;
       const key = String(c.targetInput);
-      const factory = customEditorFor(func, key);
-      let param: DG.Property | undefined;
+      let inputs: DG.Property[];
       try {
-        param = factory ? effectiveFuncInputs(func).find((p) => p.name === key) : undefined;
+        inputs = effectiveFuncInputs(func);
       } catch {
         continue; // Dart proxy introspection can throw
       }
-      if (!factory || !param) continue;
+      const param = inputs.find((p) => p.name === key);
+      // literal choices (`["a", "b"]`) have nothing to evaluate: the input already lists them
+      const opt = param ? paramOption(param, option) : '';
+      const literal = (): boolean => {
+        try {
+          return isLiteralChoiceList(param?.choices ?? []);
+        } catch {
+          return false;
+        }
+      };
+      const declared = option === 'editor' ? customEditorFor(func, key) != null :
+        opt !== '' && !(option === 'choices' && literal());
+      if (!param || !declared) continue;
+      return this.funcParamHost(target, param, inputs);
+    }
+    const own = String(this.getNodeById(nodeId)?.properties['paramName'] ?? '');
+    const others = (): FlowNode[] => this.getNodes().filter((n) => n.dgNodeType === 'input' && n.id !== nodeId);
+    return {
+      name: own,
+      value: (name) => this.flowInputValue(name, nodeId),
+      siblings: () => others().map((n) => {
+        const r = resolveInputValue(n);
+        return [String(n.properties['paramName'] ?? ''), r.ok ? r.value : undefined];
+      }),
+    };
+  }
+
+  /** A function node's parameter as the host of its own dependent options: the node's other inputs, by name. */
+  funcParamHost(target: FlowNode, param: DG.Property, inputs?: DG.Property[]): ParamHost {
+    const all = inputs ?? (target.dgFunc ? effectiveFuncInputs(target.dgFunc) : []);
+    return {
+      target: {node: target, func: target.dgFunc!, param}, name: param.name,
+      value: (name) => this.funcInputValue(target, name),
+      siblings: () => all.filter((p) => p.name !== param.name)
+        .map((p) => [p.name, this.funcInputValue(target, p.name)]),
+    };
+  }
+
+  /** A function node's input as its call would get it: from the input node or the captured result wired into it,
+   *  else the value set on the node. */
+  funcInputValue(target: FlowNode, name: string): unknown {
+    const src = this.getInputSource(target.id, name);
+    if (!src) return target.inputValues[name];
+    if (src.node.dgNodeType === 'input') {
+      const r = resolveInputValue(src.node);
+      return r.ok ? r.value : undefined;
+    }
+    return this.callbacks.getLiveValue?.(src.node.id, src.outputKey);
+  }
+
+  /** The value of the flow's input of that parameter name. */
+  private flowInputValue(name: string, exceptId?: string): unknown {
+    const node = this.getNodes().find((n) => n.dgNodeType === 'input' && n.id !== exceptId &&
+      String(n.properties['paramName'] ?? '') === name);
+    if (!node) return undefined;
+    const r = resolveInputValue(node);
+    return r.ok ? r.value : undefined;
+  }
+
+  /** See {@link FlowEditorBridge.wiredEditor}: the first function input the node feeds that has an editor, with
+   *  the context the function's panel builds for it (captured tables only; computing one is the user's call); else
+   *  the node's own `editor`, bound in the flow. */
+  wiredEditor(nodeId: string): WiredEditor | null {
+    const host = this.paramHost(nodeId, 'editor');
+    if (host.target) {
+      const {node: target, func, param} = host.target;
+      const factory = customEditorFor(func, host.name)!;
       const table = (p: string): DG.DataFrame | null => {
         const src = this.getInputSource(target.id, p);
         return src ? this.callbacks.getUpstreamTable?.(src.node.id) ?? null : null;
       };
-      return {factory, param, ctx: {
-        inputValue: (name) => target.inputValues[name],
+      // what the editor reads: an annotated editor's function inputs (by name), a registered editor's tables
+      const ref = editorAnnotation(param);
+      const read = ref ? funcInputNames(ref) : null;
+      const deps = (): unknown[] => effectiveFuncInputs(func)
+        .filter((p) => p.name !== host.name &&
+          (read ? read.includes(p.name) : String(p.propertyType) === 'dataframe'))
+        .map((p) => [p.name, String(p.propertyType) === 'dataframe' ? table(p.name)?.dart ?? null : host.value(p.name)]);
+      return {factory, param, deps, ctx: {
+        inputValue: (name) => host.value(name),
         columns: (p) => {
           const t = table(p);
           return t ? Array.from(t.columns) : null;
@@ -410,10 +499,35 @@ export class FlowEditor {
         node: target,
       }};
     }
-    return null;
+    const node = this.getNodeById(nodeId);
+    const ref = String(node?.properties[INPUT_EDITOR_OPTION] ?? '').trim();
+    if (!node || ref === '') return null;
+    const read = funcInputNames(ref);
+    return {factory: annotatedEditor(ref), param: inputNodeProperty(node), deps: () => depsOf(host, read), ctx: {
+      inputValue: (name) => host.value(name),
+      inputLabel: (name) => this.getNodes().find((n) => n.dgNodeType === 'input' &&
+        String(n.properties['paramName'] ?? '') === name)?.label,
+      columns: () => null,
+      table: () => null,
+      isConnected: () => true,
+      watch: () => {},
+      node,
+    }};
   }
 
-  /** Input nodes showing their target's editor rebuild it when a run replaced (or first captured) its tables. */
+  /** Input editors built from what has changed since — another input's value, a wire, a run's tables — are rebuilt;
+   *  coalesced, so typing into an input rebuilds what depends on it once it pauses. */
+  scheduleDependentEditorsRefresh(): void {
+    if (this.dependentRefreshTimer != null) clearTimeout(this.dependentRefreshTimer);
+    this.dependentRefreshTimer = window.setTimeout(() => {
+      this.dependentRefreshTimer = null;
+      this.refreshWiredEditors();
+    }, DEPENDENT_REFRESH_MS);
+  }
+
+  private dependentRefreshTimer: number | null = null;
+
+  /** Input nodes rebuild an editor whose dependencies (a run's tables, another input's value) changed. */
   refreshWiredEditors(): void {
     for (const node of this.getNodes()) {
       const ctl = node.controls['value'];
@@ -479,6 +593,9 @@ export class FlowEditor {
       if ((context.type === 'connectioncreated' || context.type === 'connectionremoved') &&
           this.editor.getNode(context.data.source)?.dgNodeType === 'input')
         this.rebuildValueEditor(context.data.source);
+      // ... and what other inputs feeding the same function read through their wires changes too
+      if (context.type === 'connectioncreated' || context.type === 'connectionremoved')
+        this.scheduleDependentEditorsRefresh();
       if (context.type === 'connectionremoved')
         this.connectionStatuses.delete(context.data.id);
       if (context.type === 'connectioncreated' || context.type === 'connectionremoved') {
@@ -586,6 +703,7 @@ export class FlowEditor {
     // Keep the on-node editor in step with panel edits; sync never re-reports.
     const ctl = this.getNodeById(nodeId)?.controls['value'];
     if (ctl instanceof InputValueControl) ctl.sync();
+    this.scheduleDependentEditorsRefresh();
   }
 
   private updateGridTransform(): void {
@@ -3671,6 +3789,7 @@ export class FlowEditor {
   }
 
   destroy(): void {
+    if (this.dependentRefreshTimer != null) clearTimeout(this.dependentRefreshTimer);
     if (this.keydownHandler) window.removeEventListener('keydown', this.keydownHandler);
     if (this.pointerDownTracker)
       window.removeEventListener('pointerdown', this.pointerDownTracker, true);

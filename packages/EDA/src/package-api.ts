@@ -51,7 +51,7 @@ export namespace funcs {
     return await grok.functions.call('EDA:ReduceDimensionality', {});
   }
 
-  export async function getMCLEditor(call: any ): Promise<void> {
+  export async function getMCLEditor(call: any ): Promise<any> {
     return await grok.functions.call('EDA:GetMCLEditor', { call });
   }
 

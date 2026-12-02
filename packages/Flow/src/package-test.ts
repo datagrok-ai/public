@@ -1,5 +1,6 @@
 import { runTests, tests, TestContext , initAutoTests as initTests } from '@datagrok-libraries/utils/src/test';
 import * as DG from 'datagrok-api/dg';
+import * as ui from 'datagrok-api/ui';
 
 import './tests/type-map-tests';
 import './tests/node-factory-tests';
@@ -49,6 +50,7 @@ import './tests/link-tests';
 import './tests/annotated-editor-tests';
 import './tests/slot-visibility-tests';
 import './tests/unsaved-changes-tests';
+import './tests/dependent-inputs-tests';
 
 export let _package = new DG.Package();
 export { tests };
@@ -66,4 +68,37 @@ export async function test(category: string, test: string, testContext: TestCont
 //name: initAutoTests
 export async function initAutoTests() {
   await initTests(_package, _package.getModule('package-test.js'));
+}
+
+// Test fixtures for options that read other parameters by name (tests/dependent-inputs-tests.ts).
+
+//name: ffTestPickerEditor
+//description: Test fixture - a multi-choice of the comma-separated items in source
+//input: string source {nullable: false}
+//output: object input
+//meta.includeInFlow: false
+export function ffTestPickerEditor(source: string): DG.InputBase {
+  const items = String(source ?? '').split(',').map((s) => s.trim()).filter(Boolean);
+  return ui.input.multiChoice('Picks', {items, value: [], nullable: true});
+}
+
+//name: ffTestColumnsEditor
+//description: Test fixture - a multi-choice of the column names of table
+//input: dataframe table {nullable: false}
+//output: object input
+//meta.includeInFlow: false
+export function ffTestColumnsEditor(table: DG.DataFrame): DG.InputBase {
+  return ui.input.multiChoice('Columns', {items: table ? table.columns.names() : [], value: [], nullable: true});
+}
+
+//name: ffTestSuggestions
+//description: Test fixture - suggestions for the text typed, each prefixed with prefix when it is set
+//input: string text
+//input: string prefix {optional: true}
+//output: dataframe result
+//meta.includeInFlow: false
+export function ffTestSuggestions(text: string, prefix?: string): DG.DataFrame {
+  const items = ['alpha', 'alpine', 'beta'].filter((s) => s.startsWith(String(text ?? '').toLowerCase()))
+    .map((s) => `${prefix ?? ''}${s}`);
+  return DG.DataFrame.fromColumns([DG.Column.fromStrings('suggestion', items)]);
 }

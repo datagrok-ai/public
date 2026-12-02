@@ -76,9 +76,10 @@ export async function reduceDimensionality() : Promise<void> {
 
 //tags: editor
 //input: funccall call 
+//output: widget result
 //meta.role: editor
-export function GetMCLEditor(call: DG.FuncCall) : void {
-  PackageFunctions.GetMCLEditor(call);
+export function GetMCLEditor(call: DG.FuncCall) : any {
+  return PackageFunctions.GetMCLEditor(call);
 }
 
 //name: MCL Clustering

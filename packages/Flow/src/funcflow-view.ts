@@ -597,6 +597,7 @@ export class FuncFlowView extends DG.ViewBase {
       onRunDownstream: (nodeId: string) => this.runDownstream(nodeId),
       // An input node's card shows its target's editor, built from the target's captured tables.
       getUpstreamTable: (sourceNodeId: string) => this.executionController?.cloneForNode(sourceNodeId) ?? null,
+      getLiveValue: (nodeId: string, outputKey: string) => this.executionController?.liveValue(nodeId, outputKey),
       runUpstreamNode: (sourceNodeId: string) => this.executionController.produceTableForNode(sourceNodeId, {
         name: this.flowSettings.scriptName,
         description: this.flowSettings.scriptDescription,
