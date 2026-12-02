@@ -25,8 +25,8 @@ Feature: Training a classifier on iris in the Train view
   package's UI: Runs tests cover most of them); the Runs title tooltip; 5.13 step 1's "no ROC Curve" and step 2's "Predicted Species"
   header tooltip and the scatter plot kept in place, not drawn from scratch (claimable or pixel claims, left out);
   5.5 step 1's table without a known origin (a second table); 4.7 step 1's browser autofill list; the gap under the
-  balloon's text (visual). The disabled OK's reason on hover (2.2 step 3) is a @known-failure scenario: a platform
-  regression since 2026-10-02/03, confirmed by hand on 2026-10-15.
+  balloon's text (visual). The disabled OK's reason on hover (2.2 step 3) is a platform regression since
+  2026-10-02/03, a Still open line of features/MISSING.md with the claim to add once it is fixed.
 
   Where the product moved on from the manual text: in 2.5 a checked Species turns One-hot encoding on by itself (the
   default for few categories), so the "needs numerical features" mark is claimed after One-hot is unchecked, and Train

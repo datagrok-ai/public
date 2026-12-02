@@ -194,10 +194,28 @@ test('Samples / Scripts: the server holds exactly the sample scripts this spec r
   expect(names, 'a new or removed sample script needs a line in SCRIPTS').toEqual([...SCRIPTS].sort());
 });
 
+// Scripts that fail on every stand (dev, release, local) for a filed reason; a passing run reports itself, so the line goes once the issue is fixed.
+const KNOWN_FAILURES: {[script: string]: string} = {
+  ANOVA: 'https://github.com/datagrok-ai/core/issues/1955',
+  MANOVA: 'https://github.com/datagrok-ai/core/issues/1955',
+  PCAR: 'https://github.com/datagrok-ai/core/issues/1955',
+  GlomEnvTestGlobal: 'https://github.com/datagrok-ai/core/issues/1953',
+  ScatterPlotJulia: 'https://github.com/datagrok-ai/core/issues/1952',
+  SentimentClassification: 'https://github.com/datagrok-ai/public/issues/4744',
+  PredictiveModelSVM: 'https://github.com/datagrok-ai/public/issues/4745',
+  ScalogramPython: 'https://github.com/datagrok-ai/public/issues/4746',
+  Ulmo: 'https://github.com/datagrok-ai/public/issues/4746',
+  DatawigTest: 'https://github.com/datagrok-ai/public/issues/4746',
+};
+
 for (const name of SCRIPTS) {
   test(`Samples / Scripts: ${name} runs and fills every output`, async ({page}) => {
     // A cold R, Python or Julia container takes minutes to answer its first call.
     test.setTimeout(BUILDS_ENVIRONMENT.includes(name) ? 900_000 : 420_000);
+    if (KNOWN_FAILURES[name]) {
+      test.info().annotations.push({type: 'issue', description: KNOWN_FAILURES[name]});
+      test.fail(true, KNOWN_FAILURES[name]);
+    }
     await loginToDatagrok(page);
     const outcome = await runScript(page, name, INPUTS[name] ?? {});
     console.log(`${name}: ${JSON.stringify(outcome)}`);

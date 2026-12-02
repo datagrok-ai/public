@@ -1,5 +1,11 @@
 # Notebooks features — what is missing
 
+## Still open
+
+- **A card's author** ([core#1960](https://github.com/datagrok-ai/core/issues/1960), seen 2026-12-02 on dev and the
+  local stand): every notebook card shows an empty Author row linked to `/u/null`, so the feature claims no author.
+  Once fixed, the scenario can claim the sample cards' author, `System`.
+
 ## Won't do
 
 - **The notebook view** (a sample notebook opened by a double click, its HTML and edit modes, the session token kept out
