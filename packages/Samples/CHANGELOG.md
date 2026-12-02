@@ -3,6 +3,7 @@
 ## v.next
 
 * [public#4716](https://github.com/datagrok-ai/public/issues/4716): Removed the Solar System OpenData sample: its API now requires a bearer token
+* [public#4745](https://github.com/datagrok-ai/public/issues/4745): Predictive Model SVM fails on R 4: the outcome column is not converted to a factor
 
 ## 1.6.0 (2026-11-27)
 
