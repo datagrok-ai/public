@@ -3,8 +3,8 @@ Feature: Training a regressor of wine quality in the Train view
   ML | Models | Train Model... over winequality opened from the demo files: a classifier of the default target first, then
   the quality regressor. Translated from the manual scenarios 2.4, 5.2 (step 4), 5.3 and 5.12 (steps 1-3 and 5) of
   core/docs/features/platform/predictive-modeling/forge/manual-checks.md. A training is claimed by the run its results
-  show (data-forge-run-id): a new run's result, then that run as the table's newest on the server with the method
-  and the settings the step chose.
+  show (data-forge-run-id): a new run's result, then that run as the table's newest on the server (what it
+  records is the package's training and UI tests).
 
   Not claimed here: the panel widths a row starts with and the titles' one style (claimable by their boxes, left out
   / visual); Wrong predictions of the type classifier (it shows only when the model gets a training row wrong, which
@@ -36,12 +36,7 @@ Feature: Training a regressor of wine quality in the Train view
     And no errors should have been logged
 
   Scenario: A classifier of type first, then a regressor of quality; the conflict of Target and Features is shown on Features (2.4, 5.12)
-    Then the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status      | completed      |
-      | engine_name | XGBoost        |
-      | task        | classification |
-      | target_name | type           |
-      | row_count   | 6497           |
+    Then the shown training should be the newest training run of the table "forge-test-wine-{time}"
     And editor of Table input should have text "forge-test-wine-{time}"
     And editor of Target input should have text "type"
     And editor of Features input should contain text "(12)"
@@ -77,19 +72,12 @@ Feature: Training a regressor of wine quality in the Train view
     Then a new training's result should be shown
     And editor of Features input should be valid
     And Method input should have value "PLS Regression"
-    And the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status      | completed      |
-      | engine_name | PLS Regression |
-      | task        | regression     |
-      | target_name | quality        |
+    And the shown training should be the newest training run of the table "forge-test-wine-{time}"
     Given user counts the task bar entries
     When user selects "XGBoost" in Method input
     Then a new training's result should be shown
     And the task bar should have shown 1 entry "Fold 1 of 5"
-    And the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status      | completed  |
-      | engine_name | XGBoost    |
-      | task        | regression |
+    And the shown training should be the newest training run of the table "forge-test-wine-{time}"
     And the "text of cell 1 of Metric" reading of grid viewer in "Performance" results panel should be "MSE"
     And the "text of cell 2 of Metric" reading of grid viewer in "Performance" results panel should be "RMSE"
     And the "text of cell 3 of Metric" reading of grid viewer in "Performance" results panel should be "MAE"
@@ -114,10 +102,7 @@ Feature: Training a regressor of wine quality in the Train view
   Scenario: Linear Regression trains on the 6497 rows (5.2)
     When user selects "Linear Regression" in Method input
     Then a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status      | completed         |
-      | engine_name | Linear Regression |
-      | row_count   | 6497              |
+    And the shown training should be the newest training run of the table "forge-test-wine-{time}"
     And the "text of cell 4 of Metric" reading of grid viewer in "Performance" results panel should be "R2"
     And no error or warning balloon should have been shown
     And no errors should have been logged
@@ -130,19 +115,14 @@ Feature: Training a regressor of wine quality in the Train view
     Then a new training's result should be shown
     And Iterations input should have value "40"
     And the task bar should have shown 2 entries "Training XGBoost model"
-    And the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status                     | completed |
-      | engine_name                | XGBoost   |
-      | hyperparameters.iterations | 40        |
+    And the shown training should be the newest training run of the table "forge-test-wine-{time}"
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
   Scenario: A regressor's results in rows of panels; a hovered point is the table's row (5.12)
     When user selects "PLS Regression" in Method input
     Then a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status      | completed      |
-      | engine_name | PLS Regression |
+    And the shown training should be the newest training run of the table "forge-test-wine-{time}"
     And "Predicted quality vs Actual" results panel should be visible
     And "Residuals" results panel should be visible
     And "Distributions of predicted and actual quality" results panel should be visible

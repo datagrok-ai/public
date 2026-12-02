@@ -14,17 +14,18 @@ test.use(specTestOptions);
 
 type Stored = {id: string, cells: number, code: number, text: number, outputs: string};
 
-async function storedNotebook(page: Page, nqName: string): Promise<Stored | string> {
-  return page.evaluate(async (nqName) => {
+async function storedNotebook(page: Page, sample: {friendlyName: string, nqName: string}): Promise<Stored | string> {
+  return page.evaluate(async ({friendlyName, nqName}) => {
     const grok = (window as any).grok;
-    const found = (await grok.dapi.notebooks.list({pageSize: 1000})).filter((n: any) => n.nqName === nqName);
+    const found = (await grok.dapi.notebooks.filter(`friendlyName = "${friendlyName}"`).list())
+      .filter((n: any) => n.nqName === nqName);
     if (found.length !== 1)
       return `expected one notebook ${nqName} on the server, found ${found.length}`;
     const cells: any[] = (await grok.dapi.notebooks.find(found[0].id)).notebook.cells ?? [];
     const code = cells.filter((c) => c.cell_type === 'code');
     return {id: found[0].id, cells: cells.length, code: code.length, text: cells.length - code.length,
       outputs: code.map((c) => (c.outputs ?? []).length > 0 ? '1' : '0').join('')};
-  }, nqName);
+  }, sample);
 }
 
 for (const sample of SAMPLE_NOTEBOOKS) {
@@ -32,7 +33,7 @@ for (const sample of SAMPLE_NOTEBOOKS) {
     // A cold container start takes up to a minute before the view can render.
     test.setTimeout(240_000);
     await loginToDatagrok(page);
-    const stored = await storedNotebook(page, sample.nqName);
+    const stored = await storedNotebook(page, sample);
     if (typeof stored === 'string')
       throw new Error(stored);
 

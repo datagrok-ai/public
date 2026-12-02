@@ -98,6 +98,13 @@ overfitting status, and Find best model with two Candidates and Max trials 2 (tr
   `apply.ts` (the predictions against the stored Accuracy and MAE, Forge:applyModel and its refusal), and of `train.ts`
   (the noted readings, the AUC in a title and under a curve, the 50000-row demo table, the long training budget), and
   `the first Forge view should be shown`.
+- The stored fields of a run and of an application went from the steps (review of 2026-12-01): `the shown training
+  should be the newest training run of the table …` no longer takes `| field | value |` rows (engine, task, target,
+  settings, `row_count`, `options`, `source`, `model_id`), and `the newest training run of the table … should have:`
+  and `the newest application of the model … should have:` are gone. A training is proven by its shown run being the
+  table's newest, an application by its model's application count. The fields are the package's training, storage,
+  UI and apply tests; the three not asserted there yet (a run's `row_count`, `source` ui, an application's
+  `duration_ms`) are rows of `libraries/bdd/API_TESTS_TO_WRITE.md`.
 
 ## Running
 
@@ -118,7 +125,7 @@ npx grok-bdd run --reporter=list generated/apply generated/catalog    # one or m
   `FORGE_BDD_GROK_HOST` (`local` by default, `~/.grok/config.yaml`). The CLI signs in with that alias's keypair, and
   its user must be the page's: every server step compares `grok s raw GET users/current` (read once) with the page's
   current login and fails when they differ, since a user's queries read only the rows granted to that user.
-- A `grok s` call costs about 0.2-0.3 s on the local stand; a full run makes 215 (264-265 before 2026-12-01, when the API-duplicate
+- A `grok s` call costs about 0.2-0.3 s on the local stand; a full run makes 211 (264-265 before 2026-12-01, when the API-duplicate
   reads went; app-and-menus none): a model row is read once for the fields a model keeps, a model sweep reads its exact names beside its family
   query and reads the server back only when it deleted something, and a feature sweeps once at its end.
   `FORGE_BDD_GROK_LOG=<file>` appends one line per call with its time.

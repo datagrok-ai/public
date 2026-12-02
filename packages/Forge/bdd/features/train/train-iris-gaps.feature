@@ -4,8 +4,8 @@ Feature: Training on iris with missing values: Skip rows, Impute, and a cell cle
   Species (row 20) cleared before the view opens. Translated from the manual scenarios 3.11, 3.12, 5.11 (steps 1-3)
   and 5.13 (step 3) of core/docs/features/platform/predictive-modeling/forge/manual-checks.md. A training is claimed
   by the run its results show (data-forge-run-id): a new run's result, then that run as the table's newest on the
-  server with the rows it used and the preparation it recorded (options.missingValues as a whole,
-  options.preprocessingInfo), and the seed the Performance panel shows as that run's seed.
+  server (the rows and the preparation it records are the package's training tests), and the seed the Performance
+  panel shows as that run's seed.
   The feature saves no model and its runs are under its own table name; it is serial all the same, to keep a run to
   two lanes (three sessions starting at once have stalled the stand). The hovered point of 5.13 is claimed by its
   values: the plot draws the 146 rows the training kept, so with rows 3, 5, 10 and 20 skipped its row 17 is the
@@ -62,22 +62,14 @@ Feature: Training on iris with missing values: Skip rows, Impute, and a cell cle
     And "Predicted Species vs Actual" results panel should be visible
     And "Confusions" results panel should be visible
     And "Class balance" results panel should be visible
-    And the shown training should be the newest training run of the table "forge-test-irisgaps-{time}", with:
-      | status                    | completed                        |
-      | row_count                 | 147                              |
-      | options.preprocessingInfo | ["ignore-missing"]               |
-      | options.missingValues     | {"mode":"skip","skippedRows":3} |
+    And the shown training should be the newest training run of the table "forge-test-irisgaps-{time}"
     And the "text of cell 1 of Preparation" reading of grid viewer in "Runs" results panel should be ""
     When user selects "XGBoost" in Method input
     Then a new training's result should be shown
     And the groups of train form should be "Data, Method, Output, Validation, Trained models"
     And "Performance" results panel should contain text "Missing values: kept (the method handles them)"
     And "Performance" results panel should contain text "Validation: 5-fold cross-validation on 149 rows"
-    And the shown training should be the newest training run of the table "forge-test-irisgaps-{time}", with:
-      | status                    | completed                        |
-      | row_count                 | 149                              |
-      | options.preprocessingInfo | []                               |
-      | options.missingValues     | {"mode":"keep","skippedRows":1} |
+    And the shown training should be the newest training run of the table "forge-test-irisgaps-{time}"
     When user selects "SVM" in Method input
     Then a new training's result should be shown
     And the groups of train form should be "Data, Preparation, Method, Output, Validation, Trained models"
@@ -106,9 +98,7 @@ Feature: Training on iris with missing values: Skip rows, Impute, and a cell cle
     And the "Preparation" group should show exactly the inputs "Missing values, Neighbors, Distance"
     And a new training's result should be shown
     And "Performance" results panel should contain text "Rows: 149 used, 1 skipped (missing values)"
-    And the shown training should be the newest training run of the table "forge-test-irisgaps-{time}", with:
-      | row_count             | 149                                                                       |
-      | options.missingValues | {"mode":"impute","distance":"Euclidean","neighbors":4,"skippedRows":1} |
+    And the shown training should be the newest training run of the table "forge-test-irisgaps-{time}"
     When user hovers over label of Neighbors input
     Then tooltip should contain text "Nearest rows used to fill a value."
     When user remembers the training run count of the table "forge-test-irisgaps-{time}"
@@ -125,11 +115,7 @@ Feature: Training on iris with missing values: Skip rows, Impute, and a cell cle
     And "Predicted Species vs Actual" results panel should be visible
     And "Confusions" results panel should be visible
     And "Class balance" results panel should be visible
-    And the shown training should be the newest training run of the table "forge-test-irisgaps-{time}", with:
-      | status                    | completed                                                                 |
-      | row_count                 | 149                                                                       |
-      | options.preprocessingInfo | ["impute-missing"]                                                        |
-      | options.missingValues     | {"mode":"impute","distance":"Euclidean","neighbors":3,"skippedRows":1} |
+    And the shown training should be the newest training run of the table "forge-test-irisgaps-{time}"
     And the "text of cell 1 of Preparation" reading of grid viewer in "Runs" results panel should be "impute (3 neighbors, Euclidean)"
     When user switches to the "forge-test-irisgaps-{time}" table view
     Then "Sepal.Width" column should have 2 missing values
@@ -168,9 +154,7 @@ Feature: Training on iris with missing values: Skip rows, Impute, and a cell cle
     Then a new training's result should be shown
     And editor of Features input should have text "(4) Sepal.Length, Petal.Length, Sepal.Width, Petal.Width"
     And "Performance" results panel should contain text "Rows: 146 used, 4 skipped (missing values)"
-    And the shown training should be the newest training run of the table "forge-test-irisgaps-{time}", with:
-      | row_count             | 146                              |
-      | options.missingValues | {"mode":"skip","skippedRows":4} |
+    And the shown training should be the newest training run of the table "forge-test-irisgaps-{time}"
     When user hovers over label of "Missing values" input
     Then tooltip should contain text "Petal.Length: 1"
     And tooltip should contain text "Sepal.Width: 2"

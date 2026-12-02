@@ -9,6 +9,7 @@ sub_features_covered: [notebooks.entity.environment, notebooks.meta.render-toolt
 //     into both metadata.kernelspec.name and .display_name (notebook.dart). Nothing is saved.
 import {test, expect} from '@playwright/test';
 import {loginToDatagrok, specTestOptions, softStep, stepErrors} from '@datagrok-libraries/test/src/playwright/spec-login';
+import {deleteNotebooksAndTables, newNotebook} from './helpers';
 
 declare const grok: any;
 declare const DG: any;
@@ -30,17 +31,7 @@ test('Notebooks — Edge Cases (render-details via ObjectHandler, environment ro
 
   try {
     await softStep('Setup: seed a notebook via CmdNewNotebook', async () => {
-      seededId = await page.evaluate(async () => {
-        const prevId = grok.shell.o?.id;
-        await (window as any).DG.Func.find({name: 'CmdNewNotebook'})[0].apply();
-        for (let i = 0; i < 80; i++) {
-          const id = grok.shell.o?.id;
-          if (id && id !== prevId)
-            return id as string;
-          await new Promise((r) => setTimeout(r, 250));
-        }
-        throw new Error('CmdNewNotebook did not make a new notebook current within 20 s');
-      });
+      seededId = await newNotebook(page);
     });
 
     await softStep('Scenario 4: the Notebook ObjectHandler renders the card name and the Created / Modified details', async () => {
@@ -77,16 +68,7 @@ test('Notebooks — Edge Cases (render-details via ObjectHandler, environment ro
     });
   }
   finally {
-    const left = await page.evaluate(async (id) => {
-      grok.shell.closeAll();
-      if (!id)
-        return null;
-      const nb = await grok.dapi.notebooks.find(id);
-      if (nb)
-        await grok.dapi.notebooks.delete(nb);
-      return (await grok.dapi.notebooks.find(id))?.id ?? null;
-    }, seededId);
-    expect(left, 'the seeded notebook after cleanup').toBeNull();
+    expect.soft(await deleteNotebooksAndTables(page, [seededId]), 'server leftovers after cleanup').toEqual([]);
   }
 
   if (stepErrors.length > 0) {

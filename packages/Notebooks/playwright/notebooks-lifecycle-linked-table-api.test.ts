@@ -11,6 +11,7 @@ sub_features_covered: [notebooks.entity.link, notebooks.entity.is-applicable, no
 // through the download line Notebook.template writes for each linked table.
 import {test, expect} from '@playwright/test';
 import {loginToDatagrok, specTestOptions, softStep, stepErrors} from '@datagrok-libraries/test/src/playwright/spec-login';
+import {deleteNotebooksAndTables, newNotebook, seedLinkedNotebook, trackPlaceholderTables} from './helpers';
 
 declare const grok: any;
 declare const DG: any;
@@ -21,13 +22,7 @@ test('Notebooks Lifecycle (apitest) — linked-table source class CRUD round-tri
   test.setTimeout(300_000);
   stepErrors.length = 0;
 
-  const postedTables: {id: string, notebook?: string}[] = [];
-  page.on('request', (r) => {
-    if (r.method() === 'POST' && /\/api\/tables\?/.test(r.url())) {
-      const body = JSON.parse(r.postData() ?? '{}');
-      postedTables.push({id: body.id, notebook: body.metaParams?.notebook});
-    }
-  });
+  const placeholderTables = trackPlaceholderTables(page);
 
   await loginToDatagrok(page);
   await page.evaluate(() => {
@@ -43,21 +38,12 @@ test('Notebooks Lifecycle (apitest) — linked-table source class CRUD round-tri
 
   try {
     await softStep('S1: Seed a demog-linked notebook via CmdOpenInNotebook (open-tables-in-notebook / api.save / service.save / repository.save)', async () => {
-      const out = await page.evaluate(async () => {
+      dfId = await page.evaluate(async () => {
         const df = await grok.dapi.files.readCsv('System:DemoFiles/demog.csv');
         grok.shell.addTableView(df);
-        const prevId = grok.shell.o?.id;
-        await (window as any).DG.Func.find({name: 'CmdOpenInNotebook'})[0].apply();
-        for (let i = 0; i < 80; i++) {
-          const id = grok.shell.o?.id;
-          if (id && id !== prevId)
-            return {id: id as string, dfId: df.id as string};
-          await new Promise((r) => setTimeout(r, 250));
-        }
-        throw new Error('CmdOpenInNotebook did not make a new notebook current within 20 s');
+        return df.id as string;
       });
-      seededId = out.id;
-      dfId = out.dfId;
+      seededId = (await seedLinkedNotebook(page)).id;
     });
 
     await softStep('S2: Round-trip find (api.find / routes.get / service.get-notebook / repository.find) — name, .ipynb body and demog link intact', async () => {
@@ -117,51 +103,14 @@ test('Notebooks Lifecycle (apitest) — linked-table source class CRUD round-tri
       expect(after, 'find(seedId) after delete').toBeNull();
 
       // repository.delete clears the notebooks_tables rows; a new notebook must still save.
-      recreatedId = await page.evaluate(async () => {
-        const prevId = grok.shell.o?.id;
-        await (window as any).DG.Func.find({name: 'CmdNewNotebook'})[0].apply();
-        for (let i = 0; i < 80; i++) {
-          const id = grok.shell.o?.id;
-          if (id && id !== prevId)
-            return id as string;
-          await new Promise((r) => setTimeout(r, 250));
-        }
-        throw new Error('CmdNewNotebook did not make a new notebook current within 20 s');
-      });
+      recreatedId = await newNotebook(page);
       expect(await page.evaluate(async (id) => (await grok.dapi.notebooks.find(id))?.id ?? null, recreatedId),
         'a new notebook can be created after delete').toBe(recreatedId);
     });
   }
   finally {
-    // Notebook.template saves a placeholder TableInfo and uploads the open table; deleting the notebook keeps both.
-    const placeholderIds = postedTables.filter((t) => seededId && t.notebook === seededId).map((t) => t.id);
-    const left = await page.evaluate(async (args) => {
-      const problems: string[] = [];
-      for (const id of args.notebooks) {
-        try {
-          const nb = await grok.dapi.notebooks.find(id);
-          if (nb)
-            await grok.dapi.notebooks.delete(nb);
-          if (await grok.dapi.notebooks.find(id))
-            problems.push(`notebook ${id} still on the server`);
-        }
-        catch (e) { problems.push(`notebook ${id}: ${e}`); }
-      }
-      for (const id of args.tables) {
-        try {
-          const ti = await grok.dapi.tables.find(id);
-          if (ti)
-            await grok.dapi.tables.delete(ti);
-          if (await grok.dapi.tables.find(id))
-            problems.push(`table ${id} still on the server`);
-        }
-        catch (e) { problems.push(`table ${id}: ${e}`); }
-      }
-      grok.shell.closeAll();
-      return problems;
-    }, {notebooks: [seededId, recreatedId].filter((x): x is string => !!x),
-      tables: [seededId ? dfId : null, ...placeholderIds].filter((x): x is string => !!x)});
-    expect(left, 'server leftovers after cleanup').toEqual([]);
+    expect.soft(await deleteNotebooksAndTables(page, [seededId, recreatedId], [seededId ? dfId : null, ...placeholderTables(seededId)]),
+      'server leftovers after cleanup').toEqual([]);
   }
 
   if (stepErrors.length > 0) {

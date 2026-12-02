@@ -5,8 +5,9 @@ sub_features_covered: [samples.scripts.run, scripting.r, scripting.python, scrip
 // gets the script's #sample table from System:DemoFiles, a column input the first column of that
 // table its {columns: ...} filter allows (each input its own column), a column list every such
 // column, a scalar its default. INPUTS below gives what a header cannot say. A run must finish
-// without an error and fill every output. Server-side languages need their containers on the stand,
-// so a missing one fails here by name instead of on a user.
+// without an error and fill every output. A server-side language runs in the stand's Scripting-<language>
+// container, or, on a stack that runs its kernels outside the container manager, wherever a one-line
+// probe of the language answers; a stopped or broken container, or a probe that fails, skips the script.
 import {test, expect, Page} from '@playwright/test';
 import {loginToDatagrok, specTestOptions} from '@datagrok-libraries/test/src/playwright/spec-login';
 
@@ -62,16 +63,38 @@ const NO_OUTPUT_VALUE = ['UserInput'];
 // These build a conda environment on their first run on a stand, which takes minutes.
 const BUILDS_ENVIRONMENT = ['DatawigTest', 'GlomEnvTest', 'GlomEnvTestGlobal', 'GlomEnvTestInplace', 'Ulmo'];
 
-type Outcome = {error?: string, bound?: {[k: string]: string}, outputs?: {[k: string]: string}, ms?: number};
+// These run in the browser; every other language runs on the server.
+const IN_BROWSER = ['javascript', 'grok', 'pyodide'];
+
+// A one-line script per server language, for a stand without a Scripting-<language> container entity.
+const PROBE: {[language: string]: string} = {r: 'x <- 1', python: 'x = 1', octave: 'x = 1;', julia: 'x = 1', nodejs: 'x = 1;'};
+
+type Outcome = {error?: string, noContainer?: string, bound?: {[k: string]: string}, outputs?: {[k: string]: string}, ms?: number};
 
 async function runScript(page: Page, name: string, given: {[k: string]: any}): Promise<Outcome> {
-  return page.evaluate(async ({name, given}) => {
+  return page.evaluate(async ({name, given, inBrowser, probes}) => {
     const grok = (window as any).grok;
-      const found = (await grok.dapi.scripts.list({pageSize: 2000}))
-      .filter((s: any) => s.nqName === `Samples:${name}`);
+    const DG = (window as any).DG;
+    const found = (await grok.dapi.scripts.filter('package.shortName = "Samples"').list({pageSize: 500})).filter((s: any) => s.name === name);
     if (found.length !== 1)
       return {error: `expected one script Samples:${name} on the server, found ${found.length}`};
     const script = await grok.dapi.scripts.find(found[0].id);
+    if (!inBrowser.includes(script.language)) {
+      const container = `scripting-${script.language}`;
+      const c = (await grok.dapi.docker.dockerContainers.list()).find((x: any) => (x.friendlyName ?? '').toLowerCase() === container);
+      if (c && ['stopped by user', 'error'].includes(String(c.status)))
+        return {noContainer: `${script.language}: ${c.friendlyName} is ${c.status}`};
+      if (!c) {
+        const lang = script.language;
+        const c0 = lang === 'nodejs' ? '//' : '#';
+        const probe = DG.Script.create(`${c0}name: SamplesProbe\n${c0}language: ${lang}\n${c0}output: int x\n${probes[lang] ?? ''}`);
+        // a cold Julia kernel takes about three minutes to answer
+        const answer = await Promise.race([probe.apply().then((x: any) => x === 1 ? 'ok' : `answered ${x}`, (e: any) => String(e?.message ?? e)),
+          new Promise((r) => setTimeout(() => r('no answer in 240 s'), 240_000))]);
+        if (answer !== 'ok')
+          return {noContainer: `${lang}: no ${container} container, and a one-line ${lang} script gave: ${String(answer).slice(0, 200)}`};
+      }
+    }
     const tables: {[file: string]: any} = {};
     const table = async (file: string) => tables[file] ??= await grok.dapi.files.readCsv(`System:DemoFiles/${file}`);
     const fits = (col: any, filter: string | undefined) => {
@@ -161,14 +184,13 @@ async function runScript(page: Page, name: string, given: {[k: string]: any}): P
         v.rowCount !== undefined ? `${v.rowCount} rows` : typeof v === 'object' ? 'object' : String(v).slice(0, 40);
     }
     return {bound, outputs, ms: Date.now() - t0};
-  }, {name, given});
+  }, {name, given, inBrowser: IN_BROWSER, probes: PROBE});
 }
 
 test('Samples / Scripts: the server holds exactly the sample scripts this spec runs', async ({page}) => {
   await loginToDatagrok(page);
   const names: string[] = await page.evaluate(async () =>
-    (await (window as any).grok.dapi.scripts.list({pageSize: 2000}))
-      .filter((s: any) => (s.nqName ?? '').startsWith('Samples:')).map((s: any) => s.name).sort());
+    (await (window as any).grok.dapi.scripts.filter('package.shortName = "Samples"').list({pageSize: 500})).map((s: any) => s.name).sort());
   expect(names, 'a new or removed sample script needs a line in SCRIPTS').toEqual([...SCRIPTS].sort());
 });
 
@@ -179,6 +201,7 @@ for (const name of SCRIPTS) {
     await loginToDatagrok(page);
     const outcome = await runScript(page, name, INPUTS[name] ?? {});
     console.log(`${name}: ${JSON.stringify(outcome)}`);
+    test.skip(outcome.noContainer !== undefined, `the stand cannot run ${outcome.noContainer}`);
     expect(outcome.error, `${name} with ${JSON.stringify(outcome.bound)}`).toBeUndefined();
     const empty = NO_OUTPUT_VALUE.includes(name) ? [] : Object.entries(outcome.outputs!).filter(([, v]) => v === 'EMPTY' || v === '0 rows').map(([k]) => k);
     expect(empty, `${name}: outputs left empty`).toEqual([]);

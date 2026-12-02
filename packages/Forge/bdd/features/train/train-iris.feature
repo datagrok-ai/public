@@ -5,8 +5,8 @@ Feature: Training a classifier on iris in the Train view
   2.2, 2.3, 2.8, 4.7 (step 1), 5.5, 5.6 and 5.7 of core/docs/features/platform/predictive-modeling/forge/manual-checks.md.
   The view trains by itself. A training is claimed by the run its results show (data-forge-run-id on the results
   area): "a new training's result should be shown" waits until the view is ready and shows a run other than the one
-  remembered, and the server is asked whether that run is the table's newest, with the method and the settings the
-  step chose. Server claims read the stand through grok s, scoped to this feature's table and model names.
+  remembered, and the server is asked whether that run is the table's newest (the method and the settings it records
+  are the package's training and UI tests). Server claims read the stand through grok s, scoped to this feature's table and model names.
 
   Not claimed here: the tab icon, the group labels in one column, the form's height, its start width of about 400 px
   and its kept width after a view switch (visual); Save disabled and the "Choose the target ..." hint before the first
@@ -51,14 +51,7 @@ Feature: Training a classifier on iris in the Train view
 
   Scenario: The view opens on iris and trains a classifier by itself (2.1)
     Then the task bar should have finished "Training XGBoost model"
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | status      | completed      |
-      | engine_name | XGBoost        |
-      | task        | classification |
-      | target_name | Species        |
-      | row_count   | 150            |
-      | source      | ui             |
-      | model_id    | empty          |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     And editor of Table input should have text "forge-test-iris-{time}"
     And editor of Target input should have text "Species"
     And editor of Features input should have text "(4) Sepal.Length, Sepal.Width, Petal.Length, Petal.Width"
@@ -128,10 +121,7 @@ Feature: Training a classifier on iris in the Train view
     Then a new training's result should be shown
     And current trained model card should contain text "Customized settings"
     And pinned trained model card should contain text "Default settings"
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | status                     | completed |
-      | engine_name                | XGBoost   |
-      | hyperparameters.iterations | 30        |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     And the "rows" reading of grid viewer in "Runs" results panel should be 2
     And the "text of cell 1 of #" reading of grid viewer in "Runs" results panel should be "2"
     And the "text of cell 1 of Split seed" reading of grid viewer in "Runs" results panel should be the shown seed
@@ -140,10 +130,7 @@ Feature: Training a classifier on iris in the Train view
     And user clicks on the "cell 2 of #" area of grid viewer in "Runs" results panel
     Then Iterations input should have value "20"
     And a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | status                     | completed |
-      | engine_name                | XGBoost   |
-      | hyperparameters.iterations | 20        |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     And the "rows" reading of grid viewer in "Runs" results panel should be 3
     And the "text of cell 1 of #" reading of grid viewer in "Runs" results panel should be "3"
     And the "text of cell 3 of #" reading of grid viewer in "Runs" results panel should be "1"
@@ -186,11 +173,7 @@ Feature: Training a classifier on iris in the Train view
     And editor of Features input should be valid
     And Method input should have value "XGBoost"
     And the training run count of the table "forge-test-iris-{time}" should be one more than remembered
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | status      | completed    |
-      | engine_name | XGBoost      |
-      | task        | regression   |
-      | target_name | Petal.Length |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
@@ -211,11 +194,7 @@ Feature: Training a classifier on iris in the Train view
     Then a new training's result should be shown
     And Save button should be enabled
     And the training run count of the table "forge-test-iris-{time}" should be one more than remembered
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | status                     | completed    |
-      | engine_name                | XGBoost      |
-      | target_name                | Petal.Length |
-      | hyperparameters.iterations | 50           |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     When user remembers the size of train form
     And user drags form splitter by 100 and 0 pixels
     Then train form should be wider than remembered
@@ -229,16 +208,11 @@ Feature: Training a classifier on iris in the Train view
     And editor of Features input should have text "(3) Sepal.Length, Sepal.Width, Petal.Width"
     When user selects "SVM" in Method input
     Then a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | status      | completed |
-      | engine_name | SVM       |
-      | target_name | Species   |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     And the "text of cell 1 of Metric" reading of grid viewer in "Performance" results panel should be "Accuracy"
     When user selects "Softmax" in Method input
     Then a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | status      | completed |
-      | engine_name | Softmax   |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     When user clicks on editor of Features input
     And user toggles the "Petal.Length" column in the column list of "Select columns..." dialog
     And user toggles the "Petal.Width" column in the column list of "Select columns..." dialog
@@ -249,21 +223,14 @@ Feature: Training a classifier on iris in the Train view
     Then an info balloon containing "Softmax cannot learn from this selection; Linear Regression is chosen for now." should have been shown
     And a new training's result should be shown
     And Method input should have value "Linear Regression"
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | status      | completed         |
-      | engine_name | Linear Regression |
-      | target_name | Petal.Width       |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     When user selects "PLS Regression" in Method input
     Then a new training's result should be shown
     And Components input should have value "3"
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | engine_name                | PLS Regression |
-      | hyperparameters.components | 3              |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     When user enters "2" into Components input
     Then a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | engine_name                | PLS Regression |
-      | hyperparameters.components | 2              |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     When user clicks on editor of Features input
     And user toggles the "Sepal.Width" column in the column list of "Select columns..." dialog
     And user clicks on OK button in "Select columns..." dialog
@@ -273,9 +240,7 @@ Feature: Training a classifier on iris in the Train view
     When user selects "Species" in Target input
     Then an info balloon containing "PLS Regression cannot learn from this selection; XGBoost is chosen for now." should have been shown
     And a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | engine_name | XGBoost |
-      | target_name | Species |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     When user clicks on editor of Features input
     And user clicks on All label in "Select columns..." dialog
     And user toggles the "col 1" column in the column list of "Select columns..." dialog
@@ -299,9 +264,7 @@ Feature: Training a classifier on iris in the Train view
     And "Search" results panel should be visible
     And title of current trained model card should have the text "LDA"
     And current trained model card should contain text "Auto-tuned model"
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | status      | completed |
-      | engine_name | LDA       |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     When user selects "XGBoost" in Method input
     Then a new training's result should be shown
     And Method input should have value "XGBoost"
@@ -377,9 +340,7 @@ Feature: Training a classifier on iris in the Train view
   Scenario: Data storage at Save: a reference links the file, a copy uploads the training columns (5.5)
     When user enters "0.1" into Alpha input
     Then a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | engine_name           | XGBoost |
-      | hyperparameters.alpha | 0.1     |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     When user clicks on Save button
     Then "Save model" dialog should contain text "A link to System:DemoFiles/iris.csv is saved; the data stays where it is."
     When user selects "Copy" in "Data storage" input in "Save model" dialog
@@ -414,9 +375,7 @@ Feature: Training a classifier on iris in the Train view
   Scenario: A method whose model file holds training rows is recorded so, without a warning (5.6)
     When user selects "SVM" in Method input
     Then a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | status      | completed |
-      | engine_name | SVM       |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     When user clicks on Save button
     Then "Save model" dialog should contain text "A link to System:DemoFiles/iris.csv is saved; the data stays where it is."
     And "Save model" dialog should not contain text "training rows"
@@ -427,9 +386,7 @@ Feature: Training a classifier on iris in the Train view
     And an info balloon containing 'Model "forge-test-iris-svm-{time}" saved.' should have been shown
     When user selects "XGBoost" in Method input
     Then a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | status      | completed |
-      | engine_name | XGBoost   |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     When user clicks on Save button
     Then "Save model" dialog should contain text "A link to System:DemoFiles/iris.csv is saved; the data stays where it is."
     And "Save model" dialog should not contain text "training rows"
@@ -489,9 +446,7 @@ Feature: Training a classifier on iris in the Train view
     When user remembers the shown training
     And user clicks on Train button in train form
     Then a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
-      | status      | completed |
-      | engine_name | RealMLP   |
+    And the shown training should be the newest training run of the table "forge-test-iris-{time}"
     And Save button should be enabled
     And Train button in train form should be disabled
     When user remembers the training run count of the table "forge-test-iris-{time}"

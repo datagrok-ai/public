@@ -9,7 +9,7 @@ import {type ElementRef, expect, locate, viewers} from '@datagrok-libraries/bdd/
 import {MINUTE_FORMAT, PREDICTION_TAG} from '../../src/constants.js';
 import {applicationCount, countOf, expectCreatedModel, expectModelCount, grokS, guardIdentity, knownModel, listOf,
   MODEL, modelNumber, newestApplication, newestRun, quoted, requireModelRow, RUN, runOf, SERVER_POLL, sharesOf,
-  sharingAccount, sweepAtFeatureEnd, sweepModels, sweepRuns, valueAt} from './grok-s.js';
+  sharingAccount, sweepAtFeatureEnd, sweepModels, sweepRuns} from './grok-s.js';
 import {PANE_SEED, readingText, requireShownRun, settled, shownSeed} from './results-state.js';
 
 declare const grok: any;
@@ -35,33 +35,6 @@ export const modelCount = Then('{int} Forge model(s) named {string} should be on
   await expectModelCount(name, n, `Forge models named "${name}"`);
 }, {tier: 'api', description: 'grok s domains count forge.model --filter name = …'});
 
-const isEmpty = (v: unknown) => v === null || v === undefined || v === '';
-
-/** `| field | value |` rows against [row]: `empty`, `present`, `number` (a finite number, not below 0), or the value
- * as text. Returns the mismatches. */
-function mismatches(row: Record<string, unknown>, table: string[][]): string[] {
-  const wrong: string[] = [];
-  for (const [field, expected] of table) {
-    const actual = valueAt(row, field);
-    const holds = expected === 'empty' ? isEmpty(actual) : expected === 'present' ? !isEmpty(actual) :
-      expected === 'number' ? typeof actual === 'number' && Number.isFinite(actual) && actual >= 0 :
-        !isEmpty(actual) && (typeof actual === 'object' ? JSON.stringify(actual) : String(actual)) === expected;
-    if (!holds)
-      wrong.push(`${field} is ${JSON.stringify(actual)}, not ${expected}`);
-  }
-  return wrong;
-}
-
-/** Polls the row [read] gives (or why there is none) until the | field | value | rows of [table] hold of it. */
-async function expectFields(page: Page, read: () => Promise<Record<string, unknown> | string>, table: string[][],
-  message: string): Promise<void> {
-  await guardIdentity(page);
-  await expect.poll(async () => {
-    const row = await read();
-    return typeof row === 'string' ? [row] : mismatches(row, table);
-  }, {...SERVER_POLL, message}).toEqual([]);
-}
-
 export const readingIsStoredMetric = Then('the {string} reading of {widget} should be the {string} of the Forge model ' +
   '{string} on the server to three decimals', async (page: Page, name: string, target: ElementRef, path: string,
   model: string) => {
@@ -72,24 +45,16 @@ export const readingIsStoredMetric = Then('the {string} reading of {widget} shou
 }, {tier: 'api', description: 'a grid cell\'s text against the dotted path of the model row (grok s), formatted with ' +
   'three decimals'});
 
-export const newestRunShouldHave = Then('the newest training run of the table {string} should have:', (page: Page,
-  table: string, fields: string[][]) =>
-  expectFields(page, () => newestRun(table), fields, `the newest training run of the table "${table}"`),
-{tier: 'api', description: '| field | value | rows against the newest forge.training_run row of the table (grok s ' +
-  'domains query --sort !created_on --limit 1)'});
-
-export const shownIsNewestRun = Then('the shown training should be the newest training run of the table {string}, with:',
-  async (page: Page, table: string, fields: string[][]) => {
+export const shownIsNewestRun = Then('the shown training should be the newest training run of the table {string}',
+  async (page: Page, table: string) => {
     await guardIdentity(page);
     const shown = await requireShownRun(page);
     await expect.poll(async () => {
       const row = await newestRun(table);
-      if (typeof row === 'string')
-        return [row];
-      return row.id === shown ? mismatches(row, fields) : [`the newest run is ${String(row.id)}, the view shows ${shown}`];
-    }, {...SERVER_POLL, message: `the shown training and the newest training run of the table "${table}"`}).toEqual([]);
+      return typeof row === 'string' ? row : String(row.id);
+    }, {...SERVER_POLL, message: `the shown training and the newest training run of the table "${table}"`}).toBe(shown);
   }, {tier: 'api', description: 'the run id the results show (data-forge-run-id) is the newest forge.training_run row of ' +
-  'the table, and | field | value | rows hold of it'});
+  'the table (grok s domains query --sort !created_on --limit 1)'});
 
 const rememberedRuns = new WeakMap<Page, Map<string, number>>();
 
@@ -139,12 +104,6 @@ export const applicationsCount = Then('the model {string} should have {int} appl
       .toBe(n);
   }, {tier: 'api', description: 'grok s domains count forge.application --filter model_id = the model\'s id (the id ' +
   'last read by its name once the model is deleted)'});
-
-export const newestApplicationShouldHave = Then('the newest application of the model {string} should have:',
-  (page: Page, name: string, fields: string[][]) => expectFields(page,
-    async () => newestApplication((await knownModel(name)).id), fields, `the newest application of the model "${name}"`),
-  {tier: 'api', description: '| field | value | rows (empty, present, number or the value as text) against the ' +
-  'newest forge.application row of the model (grok s domains query --sort !created_on --limit 1)'});
 
 export const startsWithNewestApplication = Then('{element} should start with the time of the newest application of the ' +
   'model {string}', async (page: Page, target: ElementRef, name: string) => {

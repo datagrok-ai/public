@@ -13,15 +13,16 @@
     "directory": "packages/Samples"
   },
   "dependencies": {
-    "@datagrok-libraries/test": "workspace:^",
     "datagrok-api": "workspace:^",
-    "rxjs": "catalog:"
+    "rxjs": "catalog:",
+    "@datagrok-libraries/test": "workspace:^"
   },
   "scripts": {
     "build": "grok build",
     "typecheck": "grok tsc --noEmit -p tsconfig.json",
     "lint": "eslint --ext .ts,.tsx src",
-    "test": "grok test"
+    "test": "grok test",
+    "test:bdd": "grok-bdd run"
   },
   "canView": [
     "All users"
@@ -37,6 +38,7 @@
     ]
   },
   "devDependencies": {
+    "@datagrok-libraries/bdd": "workspace:^",
     "@playwright/test": "^1.63.0"
   },
   "playwrightTests": "playwright"

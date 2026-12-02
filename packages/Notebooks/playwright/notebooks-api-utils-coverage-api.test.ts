@@ -6,28 +6,13 @@ sub_features_covered: [notebooks.routes.count, notebooks.editor.utils, notebooks
 // Notebooks package function registration, notebookView resolution, and delete.
 // Scope-reduced: get-auth-token (per-page SESSION_TOKEN) and render-preview have no
 // JS bridge, so they're asserted structurally here and covered server-side.
-import {test, expect, Page} from '@playwright/test';
+import {test, expect} from '@playwright/test';
 import {loginToDatagrok, specTestOptions, softStep, stepErrors} from '@datagrok-libraries/test/src/playwright/spec-login';
+import {deleteNotebooksAndTables, newNotebook} from './helpers';
 
 declare const grok: any;
 
 test.use(specTestOptions);
-
-// CmdNewNotebook makes the new notebook the current object of this page once it is saved.
-function newNotebook(page: Page): Promise<string> {
-  return page.evaluate(async () => {
-    const grok = (window as any).grok;
-    const prevId = grok.shell.o?.id;
-    await (window as any).DG.Func.find({name: 'CmdNewNotebook'})[0].apply();
-    for (let i = 0; i < 80; i++) {
-      const id = grok.shell.o?.id;
-      if (id && id !== prevId)
-        return id as string;
-      await new Promise((r) => setTimeout(r, 250));
-    }
-    throw new Error('CmdNewNotebook did not make a new notebook current within 20 s');
-  });
-}
 
 test('Notebooks API Utilities and Route Coverage (apitest) — count route, editor utils, view-resolution helpers', async ({page}) => {
   test.setTimeout(300_000);
@@ -99,22 +84,7 @@ test('Notebooks API Utilities and Route Coverage (apitest) — count route, edit
     });
   }
   finally {
-    const left = await page.evaluate(async (ids) => {
-      const problems: string[] = [];
-      for (const id of ids) {
-        try {
-          const nb = await grok.dapi.notebooks.find(id);
-          if (nb)
-            await grok.dapi.notebooks.delete(nb);
-          if (await grok.dapi.notebooks.find(id))
-            problems.push(`notebook ${id} still on the server`);
-        }
-        catch (e) { problems.push(`notebook ${id}: ${e}`); }
-      }
-      grok.shell.closeAll();
-      return problems;
-    }, created);
-    expect(left, 'server leftovers after cleanup').toEqual([]);
+    expect.soft(await deleteNotebooksAndTables(page, created), 'server leftovers after cleanup').toEqual([]);
   }
 
   if (stepErrors.length > 0) {

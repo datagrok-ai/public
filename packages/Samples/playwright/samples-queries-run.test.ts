@@ -4,13 +4,14 @@ sub_features_covered: [samples.queries.run, queries.patterns, connectors.postgre
 // Runs every query the Samples package ships with the input values its run dialog offers (the
 // header defaults, the first choice, as FuncCall.getEditor sets them), or the values in INPUTS where
 // those return nothing, and checks the size of the result. The Northwind databases are static, so
-// rows and columns are exact; a web API's rows change, so only its columns are exact there.
+// rows and columns are exact; a web API's rows change, so only its columns are exact there. A query
+// whose connection does not answer its test on this stand is skipped with that answer.
 import {test, expect, Page} from '@playwright/test';
 import {loginToDatagrok, specTestOptions} from '@datagrok-libraries/test/src/playwright/spec-login';
 
 test.use(specTestOptions);
 
-// rows x columns of the result, measured on release 2026-12-01
+// rows x columns of the result, measured on release 2026-12-01; update them here when the demo databases change
 const QUERIES: {[name: string]: string} = {
   AccessOrders: '1x14', AccessProducts: '77x10',
   ClickHouseCountries: '21x1', ClickHouseCustomers: '91x11', ClickHouseCustomersInCountry: '11x11',
@@ -32,7 +33,16 @@ const QUERIES: {[name: string]: string} = {
   GetAGeneRecordByRGDID: 'web x21', GetAListOfGeneTypesAvialableInRGD: 'web x1', GetAllActiveStrainsInRGD: 'web x32',
   GetTheListOfAssemblies: 'web x17',
   FilteringBasedOnAgencies: 'credentials', QueryingReports: 'credentials',
+  CallCurrentUVDataForOneLocationByGeographicCoordinates: 'credentials',
+  CallForecastUVDataForOneLocationByGeographicCoordinates: 'credentials', CallHistoricalUVDataForOneLocation: 'credentials',
+  CitiesInCycle: 'credentials', CitiesWithinARectangleZone: 'credentials', CurrentWeatherDataByCityName: 'credentials',
+  Day3HourForecastByCityName: 'credentials',
 };
+
+// The OpenWeatherMap swagger's queries, which some stands do not register.
+const OPTIONAL = ['CallCurrentUVDataForOneLocationByGeographicCoordinates', 'CallForecastUVDataForOneLocationByGeographicCoordinates',
+  'CallHistoricalUVDataForOneLocation', 'CitiesInCycle', 'CitiesWithinARectangleZone', 'CurrentWeatherDataByCityName',
+  'Day3HourForecastByCityName'];
 
 // Where the dialog's values return no rows.
 const INPUTS: {[name: string]: {[input: string]: any}} = {
@@ -42,13 +52,18 @@ const INPUTS: {[name: string]: {[input: string]: any}} = {
   OrdersByEmployee: {employee: 'Fuller'},
 };
 
-async function runQuery(page: Page, name: string, given: {[k: string]: any}): Promise<{error?: string, size?: string, bound?: string}> {
+async function runQuery(page: Page, name: string, given: {[k: string]: any}):
+    Promise<{error?: string, unreachable?: string, size?: string, bound?: string}> {
   return page.evaluate(async ({name, given}) => {
     const grok = (window as any).grok;
-    const found = (await grok.dapi.queries.list({pageSize: 3000})).filter((q: any) => q.name === name && q.nqName.startsWith('Samples:'));
+    const found = (await grok.dapi.queries.filter('package.shortName = "Samples"').list({pageSize: 500})).filter((q: any) => q.name === name);
     if (found.length !== 1)
       return {error: `expected one Samples query ${name} on the server, found ${found.length}`};
     const query = await grok.dapi.queries.find(found[0].id);
+    const answer = String(await Promise.race([query.connection.test(),
+      new Promise((resolve) => setTimeout(() => resolve('no answer to the connection test in 60 s'), 60_000))]));
+    if (answer.trim().toLowerCase() !== 'ok')
+      return {unreachable: `${query.connection.friendlyName}: ${answer.slice(0, 200)}`};
     const call = query.prepare();
     await call.getEditor();
     for (const [k, v] of Object.entries(given))
@@ -68,17 +83,18 @@ async function runQuery(page: Page, name: string, given: {[k: string]: any}): Pr
 test('Samples / Queries: the server holds exactly the sample queries this spec runs', async ({page}) => {
   await loginToDatagrok(page);
   const names: string[] = await page.evaluate(async () =>
-    (await (window as any).grok.dapi.queries.list({pageSize: 3000}))
-      .filter((q: any) => (q.nqName ?? '').startsWith('Samples:')).map((q: any) => q.name).sort());
-  expect(names, 'a new or removed sample query needs a line in QUERIES').toEqual(Object.keys(QUERIES).sort());
+    (await (window as any).grok.dapi.queries.filter('package.shortName = "Samples"').list({pageSize: 500})).map((q: any) => q.name).sort());
+  const expected = Object.keys(QUERIES).filter((n) => !OPTIONAL.includes(n) || names.includes(n)).sort();
+  expect(names, 'a new or removed sample query needs a line in QUERIES').toEqual(expected);
 });
 
 for (const [name, expected] of Object.entries(QUERIES)) {
   test(`Samples / Queries: ${name} returns ${expected}`, async ({page}) => {
-    test.skip(expected === 'credentials', 'the analytics.usa.gov API key is not configured on test stands');
+    test.skip(expected === 'credentials', 'its API key (analytics.usa.gov, OpenWeatherMap) is not configured on test stands');
     test.setTimeout(120_000);
     await loginToDatagrok(page);
     const result = await runQuery(page, name, INPUTS[name] ?? {});
+    test.skip(result.unreachable !== undefined, `the stand cannot reach the connection ${result.unreachable}`);
     expect(result.error, `${name} with ${result.bound}`).toBeUndefined();
     if (expected.startsWith('web x')) {
       const [rows, cols] = result.size!.split('x').map(Number);

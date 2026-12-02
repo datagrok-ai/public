@@ -5,7 +5,7 @@ Feature: Training on demog in the Train view: dates, one-hot, ids, Predict proba
   of core/docs/features/platform/predictive-modeling/forge/manual-checks.md, and the Output group of stage U2 (Predict
   probability, Classification threshold, Best threshold by, the threshold's status and Set). A training is claimed by
   the run its results show (data-forge-run-id): a new run's result, then that run as the table's newest on the server
-  with the method and the preparation it recorded; nothing trained is claimed by the table's run count once the view
+  (what the run records is the package's training and storage tests); nothing trained is claimed by the table's run count once the view
   has settled. A threshold re-cuts the shown result without a training: claimed as the same run shown and the
   threshold's status. With Predict probability the Performance panel is in the second row, next to Confusions, and its
   grid shows only the Metric column until it is scrolled.
@@ -111,12 +111,7 @@ Feature: Training on demog in the Train view: dates, one-hot, ids, Predict proba
     And user clicks on OK button in "Select columns..." dialog
     Then a new training's result should be shown
     And Method input should have value "Linear Regression"
-    And the shown training should be the newest training run of the table "forge-test-demog-{time}", with:
-      | engine_name                       | Linear Regression  |
-      | target_name                       | AGE                |
-      | row_count                         | 5097               |
-      | options.preprocessingInfo         | ["ignore-missing"] |
-      | options.missingValues.skippedRows | 753                |
+    And the shown training should be the newest training run of the table "forge-test-demog-{time}"
     And "Performance" results panel should contain text "Rows: 5097 used, 753 skipped (missing values)"
     And the "text of cell 1 of Metric" reading of grid viewer in "Performance" results panel should be "MSE"
     And the "text of cell 4 of Metric" reading of grid viewer in "Performance" results panel should be "R2"

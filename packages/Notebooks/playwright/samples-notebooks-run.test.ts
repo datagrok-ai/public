@@ -6,8 +6,8 @@ sub_features_covered: [notebooks.api.convert, notebooks.container.start, noteboo
 // that no longer runs fails here instead of on a stand. The container's nbconvert stops at the
 // first cell that raises, so a failing cell turns the call into an error: the spec then reports the
 // cell and its error from the container log.
-// The tests of a file run one at a time (fullyParallel: false): two notebooks at once in the one
-// container have outlived the 60 s gateway timeout on release (HTTP 504).
+// The suite runs on one worker (playwright.config.ts): two notebooks at once in the one container
+// have outlived the 60 s gateway timeout on release (HTTP 504).
 // The executed page is also checked for error output a cell printed without raising, for a leaked
 // session token, and for the cells that print: exactly the code cells that had output when the
 // sample was saved, so a cell that silently stops printing fails too.
@@ -17,18 +17,17 @@ import {SAMPLE_NOTEBOOKS, TOKEN_PATTERN} from './samples';
 
 test.use(specTestOptions);
 
-const SAMPLES = SAMPLE_NOTEBOOKS;
-
 // DatagrokAPI calls the server back from inside the container at the browser's API root; on a
 // local stack that is localhost, which inside the container is the container itself.
 const apiUnreachableFromContainer = /\/\/(localhost|127\.0\.0\.1)[:/]/.test(process.env.DATAGROK_URL ?? 'http://localhost:8888');
 
 type Run = {error?: string, html?: string, savedOutputs?: string};
 
-async function runNotebook(page: Page, nqName: string): Promise<Run> {
-  return page.evaluate(async (nqName) => {
+async function runNotebook(page: Page, sample: {friendlyName: string, nqName: string}): Promise<Run> {
+  return page.evaluate(async ({friendlyName, nqName}) => {
     const grok = (window as any).grok;
-    const found = (await grok.dapi.notebooks.list({pageSize: 1000})).filter((n: any) => n.nqName === nqName);
+    const found = (await grok.dapi.notebooks.filter(`friendlyName = "${friendlyName}"`).list())
+      .filter((n: any) => n.nqName === nqName);
     if (found.length !== 1)
       return {error: `expected one notebook ${nqName} on the server, found ${found.length}`};
     const content = (await grok.dapi.notebooks.find(found[0].id)).notebook;
@@ -58,7 +57,7 @@ async function runNotebook(page: Page, nqName: string): Promise<Run> {
       }
       return {error: `${e?.message ?? e} | ${cell}`, savedOutputs};
     }
-  }, nqName);
+  }, sample);
 }
 
 // DatagrokAPI uploads the table customersInFrance and makes the dashboard Customers from it, shared
@@ -70,9 +69,11 @@ async function deleteDatagrokApiOutputs(page: Page, since: number): Promise<stri
     const left: string[] = [];
     // The upload also makes a project customersInFrance around the table; a name already taken gets a
     // suffix: Customers_2.
-    for (const [source, names] of [[grok.dapi.projects, 'Customers|customersInFrance'], [grok.dapi.tables, 'customersInFrance']] as const) {
-      const named = new RegExp(`^(${names})(_\\d+)?$`);
-      const made = async () => (await source.include('author').list({pageSize: 1000}))
+    for (const [source, names] of [[grok.dapi.projects, ['Customers', 'customersInFrance']], [grok.dapi.tables, ['customersInFrance']]] as const) {
+      const named = new RegExp(`^(${names.join('|')})(_\\d+)?$`);
+      const filter = `(${names.map((n) => `friendlyName like "${n}%"`).join(' or ')}) ` +
+        `and author.id = "${me}" and createdOn > "${new Date(since - 60_000).toISOString()}"`;
+      const made = async () => (await source.filter(filter).include('author').list())
         .filter((e: any) => (named.test(e.name) || named.test(e.friendlyName ?? '')) && e.author?.id === me &&
           new Date(e.createdOn).getTime() >= since - 60_000);
       for (const e of await made())
@@ -86,15 +87,16 @@ async function deleteDatagrokApiOutputs(page: Page, since: number): Promise<stri
 
 test('Notebooks / Samples: the server holds exactly the sample notebooks this spec runs', async ({page}) => {
   await loginToDatagrok(page);
-  const nqNames: string[] = await page.evaluate(async (names) => {
-    const all = await (window as any).grok.dapi.notebooks.list({pageSize: 1000});
-    return all.filter((n: any) => n.nqName.startsWith('Samples:') || names.includes(n.name))
+  const nqNames: string[] = await page.evaluate(async (samples) => {
+    const filter = ['package.shortName = "Samples"', ...samples.map((s) => `friendlyName = "${s.friendlyName}"`)].join(' or ');
+    const all = await (window as any).grok.dapi.notebooks.filter(filter).list();
+    return all.filter((n: any) => n.nqName.startsWith('Samples:') || samples.some((s) => s.name === n.name))
       .map((n: any) => n.nqName).sort();
-  }, SAMPLES.map((s) => s.name));
-  expect(nqNames, 'a new or removed sample notebook needs a line in SAMPLES').toEqual(SAMPLES.map((s) => s.nqName).sort());
+  }, SAMPLE_NOTEBOOKS);
+  expect(nqNames, 'a new or removed sample notebook needs a line in SAMPLE_NOTEBOOKS').toEqual(SAMPLE_NOTEBOOKS.map((s) => s.nqName).sort());
 });
 
-for (const sample of SAMPLES) {
+for (const sample of SAMPLE_NOTEBOOKS) {
   test(`Notebooks / Samples: ${sample.name} runs every cell without an error`, async ({page}) => {
     test.skip(sample.name === 'DatagrokAPI' && apiUnreachableFromContainer,
       'its cells call the server at a localhost API root, which the container cannot reach');
@@ -105,11 +107,11 @@ for (const sample of SAMPLES) {
     const started = Date.now();
     let run: Run;
     try {
-      run = await runNotebook(page, sample.nqName);
+      run = await runNotebook(page, sample);
     }
     finally {
       if (sample.name === 'DatagrokAPI')
-        expect(await deleteDatagrokApiOutputs(page, started), 'DatagrokAPI outputs left on the server').toEqual([]);
+        expect.soft(await deleteDatagrokApiOutputs(page, started), 'DatagrokAPI outputs left on the server').toEqual([]);
     }
     expect(run.error, `${sample.name}: a cell raised or the container did not answer`).toBeUndefined();
 

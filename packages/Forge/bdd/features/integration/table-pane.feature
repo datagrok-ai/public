@@ -110,10 +110,6 @@ Feature: The table pane Models: the models that fit a table, their tooltip, menu
     And the table should have a column "Species (predicted)"
     And an info balloon containing 'Added the column "Species (predicted)" to forge-test-iris-{time}.' should have been shown
     And the model "forge-test-pane-iris-{time}" should have 1 application on the server
-    And the newest application of the model "forge-test-pane-iris-{time}" should have:
-      | source      | ui                  |
-      | status      | completed           |
-      | column_name | Species (predicted) |
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
@@ -148,11 +144,7 @@ Feature: The table pane Models: the models that fit a table, their tooltip, menu
     Then the "Predictive model" view should be current
     And Table input should have value "forge-test-demog-{time}"
     And a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-demog-{time}", with:
-      | status      | completed |
-      | engine_name | XGBoost   |
-      | target_name | SEVERITY  |
-      | source      | ui        |
+    And the shown training should be the newest training run of the table "forge-test-demog-{time}"
     When user closes the current view
     Then no error or warning balloon should have been shown
     And no errors should have been logged

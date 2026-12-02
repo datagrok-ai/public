@@ -13,6 +13,7 @@ sub_features_covered: [notebooks.browser, notebooks.browser.render-card, noteboo
 // in the editor view, so it cannot back-navigate after S4/S6).
 import {test, expect, Page} from '@playwright/test';
 import {loginToDatagrok, specTestOptions, softStep, stepErrors} from '@datagrok-libraries/test/src/playwright/spec-login';
+import {deleteNotebooksAndTables, seedLinkedNotebook, trackPlaceholderTables} from './helpers';
 
 test.use(specTestOptions);
 
@@ -60,13 +61,7 @@ test('Notebooks / Browser (Integration): navigate, filter, context panel, apply-
   let uploadedTableId = null as string | null;
   let newNotebookId = null as string | null;
   let fullIds: string[] = [];
-  const postedTables: {id: string, notebook?: string}[] = [];
-  page.on('request', (r) => {
-    if (r.method() === 'POST' && /\/api\/tables\?/.test(r.url())) {
-      const body = JSON.parse(r.postData() ?? '{}');
-      postedTables.push({id: body.id, notebook: body.metaParams?.notebook});
-    }
-  });
+  const placeholderTables = trackPlaceholderTables(page);
 
   await loginToDatagrok(page);
   await page.evaluate(() => {
@@ -89,29 +84,10 @@ test('Notebooks / Browser (Integration): navigate, filter, context panel, apply-
     });
 
     await softStep('Setup: seed a demog-linked notebook via Open in Notebook', async () => {
-      const seed = await page.evaluate(async (name) => {
-        const grok = (window as any).grok;
-        const prevId = grok.shell.o?.id;
-        await (window as any).DG.Func.find({name: 'CmdOpenInNotebook'})[0].apply();
-        for (let i = 0; i < 80; i++) {
-          const id = grok.shell.o?.id;
-          if (id && id !== prevId) {
-            const fresh = await grok.dapi.notebooks.find(id);
-            fresh.friendlyName = name;
-            await grok.dapi.notebooks.save(fresh);
-            const source: string = fresh.notebook.cells[0].source.join('');
-            return {id: fresh.id as string, tableId: source.match(/api\.tables\.download\('([^']+)'\)/)?.[1] ?? null};
-          }
-          await new Promise((r) => setTimeout(r, 250));
-        }
-        throw new Error('Open in Notebook did not make a new notebook current within 20 s');
-      }, seedName);
+      const seed = await seedLinkedNotebook(page, seedName);
       seededId = seed.id;
       uploadedTableId = seed.tableId;
       expect(uploadedTableId, 'the seeded notebook downloads the uploaded demog table').toBeTruthy();
-      // The command opens the editor after saving; it must land before S1 or it takes the view from the browser.
-      await page.waitForFunction((id) => (window as any).grok.shell.v?.type === 'Notebook' && (window as any).grok.shell.v?.id === id,
-        seededId, {timeout: 60_000, polling: 250});
     });
 
     const seedCard = page.locator(`.grok-gallery-grid .d4-link-label[data-link="/notebook/${seededId}"]`);
@@ -211,36 +187,8 @@ test('Notebooks / Browser (Integration): navigate, filter, context panel, apply-
     });
   }
   finally {
-    // Notebook.template saves a placeholder TableInfo and uploads the open table; deleting the notebook keeps both.
-    const placeholderIds = postedTables.filter((t) => seededId && t.notebook === seededId).map((t) => t.id);
-    const left = await page.evaluate(async (args) => {
-      const grok = (window as any).grok;
-      const problems: string[] = [];
-      for (const id of args.notebooks) {
-        try {
-          const nb = await grok.dapi.notebooks.find(id);
-          if (nb)
-            await grok.dapi.notebooks.delete(nb);
-          if (await grok.dapi.notebooks.find(id))
-            problems.push(`notebook ${id} still on the server`);
-        }
-        catch (e) { problems.push(`notebook ${id}: ${e}`); }
-      }
-      for (const id of args.tables) {
-        try {
-          const ti = await grok.dapi.tables.find(id);
-          if (ti)
-            await grok.dapi.tables.delete(ti);
-          if (await grok.dapi.tables.find(id))
-            problems.push(`table ${id} still on the server`);
-        }
-        catch (e) { problems.push(`table ${id}: ${e}`); }
-      }
-      grok.shell.closeAll();
-      return problems;
-    }, {notebooks: [newNotebookId, seededId].filter((x): x is string => !!x),
-      tables: [uploadedTableId, ...placeholderIds].filter((x): x is string => !!x)});
-    expect(left, 'server leftovers after cleanup').toEqual([]);
+    expect.soft(await deleteNotebooksAndTables(page, [newNotebookId, seededId], [uploadedTableId, ...placeholderTables(seededId)]),
+      'server leftovers after cleanup').toEqual([]);
   }
 
   if (stepErrors.length > 0)

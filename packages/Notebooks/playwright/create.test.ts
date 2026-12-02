@@ -6,6 +6,7 @@ sub_features_covered: [notebooks.menu.open-in-notebook, notebooks.meta.open-tabl
 // (Download formats, .ipynb drag-drop import) live in the create-ui.md manual companion.
 import {test, expect} from '@playwright/test';
 import {loginToDatagrok, specTestOptions, softStep, stepErrors} from '@datagrok-libraries/test/src/playwright/spec-login';
+import {deleteNotebooksAndTables, trackPlaceholderTables} from './helpers';
 
 test.use(specTestOptions);
 
@@ -16,13 +17,7 @@ test('Notebooks / Create (UI Smoke): open demog in Notebook -> view as HTML', as
 
   let notebookId = null as string | null;
   let dfId = null as string | null;
-  const postedTables: {id: string, notebook?: string}[] = [];
-  page.on('request', (r) => {
-    if (r.method() === 'POST' && /\/api\/tables\?/.test(r.url())) {
-      const body = JSON.parse(r.postData() ?? '{}');
-      postedTables.push({id: body.id, notebook: body.metaParams?.notebook});
-    }
-  });
+  const placeholderTables = trackPlaceholderTables(page);
 
   await loginToDatagrok(page);
   await page.evaluate(() => {
@@ -143,36 +138,9 @@ test('Notebooks / Create (UI Smoke): open demog in Notebook -> view as HTML', as
     });
   }
   finally {
-    // Notebook.template saves a placeholder TableInfo and uploads the open table; deleting the notebook keeps both.
-    const placeholderIds = postedTables.filter((t) => notebookId && t.notebook === notebookId).map((t) => t.id);
-    const left = await page.evaluate(async (args) => {
-      const grok = (window as any).grok;
-      const problems: string[] = [];
-      for (const id of args.notebooks) {
-        try {
-          const nb = await grok.dapi.notebooks.find(id);
-          if (nb)
-            await grok.dapi.notebooks.delete(nb);
-          if (await grok.dapi.notebooks.find(id))
-            problems.push(`notebook ${id} still on the server`);
-        }
-        catch (e) { problems.push(`notebook ${id}: ${e}`); }
-      }
-      for (const id of args.tables) {
-        try {
-          const ti = await grok.dapi.tables.find(id);
-          if (ti)
-            await grok.dapi.tables.delete(ti);
-          if (await grok.dapi.tables.find(id))
-            problems.push(`table ${id} still on the server`);
-        }
-        catch (e) { problems.push(`table ${id}: ${e}`); }
-      }
-      grok.shell.closeAll();
-      return problems;
-    }, {notebooks: [notebookId].filter((x): x is string => !!x),
-      tables: [notebookId ? dfId : null, ...placeholderIds].filter((x): x is string => !!x)});
-    expect(left, 'server leftovers after cleanup').toEqual([]);
+    // Notebook.template uploads the open table; deleting the notebook keeps it.
+    expect.soft(await deleteNotebooksAndTables(page, [notebookId], [notebookId ? dfId : null, ...placeholderTables(notebookId)]),
+      'server leftovers after cleanup').toEqual([]);
   }
 
   if (stepErrors.length > 0)

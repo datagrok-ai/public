@@ -26,7 +26,6 @@ test-console-output.log
 packages/*/.auth.json
 packages/*/e2e/
 packages/*/playwright/test-output/
-packages/*/playwright/.auth.json
 packages/*/playwright/e2e/
 
 # grok-bdd run artifacts of every bdd project (packages, libraries): filmed guides, Playwright
