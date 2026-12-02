@@ -734,9 +734,10 @@ M  END
       renderOpts.fixedScale = null;
     let mhSubstruct: ISubstruct | undefined;
     try {
+      // the hover is global: only the hovered row's cell gets it, whatever else the grid repaints meanwhile
       const mhData = getMonomerHover();
       if (mhData && mhData.dataFrameId == gridCell.cell.column.dataFrame.id &&
-        mhData.gridRowIdx === gridCell.cell.dataFrame.mouseOverRowIdx &&
+        mhData.gridRowIdx === gridCell.gridRow && gridCell.tableRowIndex === gridCell.cell.dataFrame.mouseOverRowIdx &&
         mhData.seqColName ===gridCell.cell.column?.getTag(ChemTags.SEQUENCE_SRC_COL)
       )
         mhSubstruct = mhData.getSubstruct();

@@ -18,6 +18,9 @@ import {getMonomerLibHelper, IMonomerLibHelper} from '@datagrok-libraries/bio/sr
 import {getUserLibSettings, setUserLibSettings} from '@datagrok-libraries/bio/src/monomer-works/lib-settings';
 import {UserLibSettings} from '@datagrok-libraries/bio/src/monomer-works/types';
 import {ISeqSplitted} from '@datagrok-libraries/bio/src/utils/macromolecule/types';
+import {addMonomerHoverLink} from '@datagrok-libraries/bio/src/monomer-works/monomer-hover';
+import {MonomerHoverLink} from '@datagrok-libraries/bio/src/monomer-works/utils';
+import {ISeqMonomer} from '@datagrok-libraries/bio/src/helm/types';
 
 import {_package} from '../package-test';
 import {parseBioRendererDefaults} from '../utils/renderer-defaults';
@@ -493,6 +496,45 @@ category('renderers: connections', () => {
       overlay.dispatchEvent(new MouseEvent('mouseleave'));
       expect(back._hoverConn, null, 'leaving the grid clears the hover');
     } finally {
+      tv.close();
+    }
+  });
+
+  test('a hover repaints the hovered cell only, and leaving the grid ends the monomer hover links', async () => {
+    const col = await bilnColumn([bilnRows.ziconotide, bilnRows.oxytocin, bilnRows.insulin]);
+    const other = DG.Column.fromStrings('other', ['a', 'b', 'c']);
+    const df = DG.DataFrame.fromColumns([col, other]);
+    const linked: (ISeqMonomer | null)[] = [];
+    addMonomerHoverLink(col.temp, {targetCol: other, handler: (_cell: DG.GridCell, monomer: ISeqMonomer | null) => {
+      linked.push(monomer);
+      return true;
+    }} as unknown as MonomerHoverLink);
+    const tv = grok.shell.addTableView(df);
+    let sub: { unsubscribe(): void } | null = null;
+    try {
+      await awaitGrid(tv.grid);
+      const back = await backWhen(tv, col, (b) => b.seqHelper != null, 'initialize') as any;
+      const rendered: string[] = [];
+      sub = tv.grid.onCellRender.subscribe((args) => {
+        if (args.cell.isTableCell) rendered.push(`${args.cell.tableColumn?.name} ${args.cell.tableRowIndex}`);
+      });
+      // a whole-grid repaint drew every cell of the other columns, and a linked molecule column showed the hovered
+      // row's highlight in all of them
+      back.setHoverConn({row: 1, pos: 0, grid: tv.grid});
+      expectArray(rendered, ['biln 1']);
+
+      const overlay = tv.grid.overlay;
+      const r = overlay.getBoundingClientRect();
+      const b = tv.grid.cell('other', 1).bounds;
+      overlay.dispatchEvent(new MouseEvent('mousemove', {clientX: r.left + b.x + 5, clientY: r.top + b.y + 5}));
+      expect(back._hoverConn, null, 'moving to another cell clears the hover');
+      expect(linked.length, 0, 'the grid tells the renderer of a cell left for another, which ends the links');
+
+      back.setHoverConn({row: 1, pos: 0, grid: tv.grid});
+      overlay.dispatchEvent(new MouseEvent('mouseleave'));
+      expectArray(linked, [null], 'leaving the grid ends the links');
+    } finally {
+      sub?.unsubscribe();
       tv.close();
     }
   });

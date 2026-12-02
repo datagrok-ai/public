@@ -1,9 +1,10 @@
-import {before, category, expect, test} from '@datagrok-libraries/test/src/test';
+import {before, category, expect, expectArray, test, testEvent} from '@datagrok-libraries/test/src/test';
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 
-import {CHEM_ATOM_PICKER_LINKED_3D_COL_TAG} from '@datagrok-libraries/chem-meta/src/types';
+import {CHEM_ATOM_PICKER_LINKED_3D_COL_TAG, setMonomerHover} from '@datagrok-libraries/chem-meta/src/types';
+import {ChemTags} from '@datagrok-libraries/chem-meta/src/consts';
 import {RDKitCellRenderer} from '../rendering/rdkit-cell-renderer';
 import * as chemCommonRdKit from '../utils/chem-common-rdkit';
 import {_package} from '../package-test';
@@ -38,6 +39,33 @@ category('renderer hover', () => {
   // unconditionally nulls _previewAtomIdx at its first line (before any
   // grok.shell.tv guard). When _previewFrom3D=true the branch is skipped
   // entirely — preview survives.
+
+  test('a monomer hover highlights the hovered row\'s molecule only', async () => {
+    const df = DG.DataFrame.fromColumns([DG.Column.fromStrings('mol', ['CCO', 'CCN', 'CCC'])]);
+    await grok.data.detectSemanticTypes(df);
+    df.col('mol')!.setTag(ChemTags.SEQUENCE_SRC_COL, 'seq');
+    const tv = grok.shell.addTableView(df);
+    let drawing = -1;
+    const askedBy: number[] = [];
+    const sub = tv.grid.onCellRender.subscribe((args) => {
+      drawing = args.cell.isTableCell ? args.cell.tableRowIndex! : -1;
+    });
+    try {
+      df.mouseOverRowIdx = 1;
+      setMonomerHover({dataFrameId: df.id, gridRowIdx: 1, seqColName: 'seq', seqPosition: 0, gridCell: null,
+        getSubstruct: () => {
+          askedBy.push(drawing);
+          return undefined;
+        }});
+      await testEvent(tv.grid.onAfterDrawContent, () => {}, () => tv.grid.invalidate());
+      // the hover is global: every molecule cell of a repaint took the hovered row's highlight
+      expectArray([...new Set(askedBy)], [1]);
+    } finally {
+      setMonomerHover(null);
+      sub.unsubscribe();
+      tv.close();
+    }
+  });
 
   test('onMouseLeave — clears 2D preview, keeps 3D preview', async () => {
     const r = new RDKitCellRenderer() as unknown as RDKitCellRendererInternals;

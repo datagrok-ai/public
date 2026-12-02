@@ -1,5 +1,9 @@
 # Chem changelog
 
+## v.next
+
+* Rendering: A monomer hover (a sequence cell linked to the molecule column To Atomic Level made) highlights the hovered row's molecule only, whatever else the grid repaints meanwhile (every molecule cell of a repaint took it), and in a sorted grid too (none did). Test: `renderer hover`, a monomer hover highlights the hovered row's molecule only
+
 ## 2.1.0 (2026-12-01)
 
 * Chemical Engine: Added `getChemModule` and `getChemModuleSync`, the module of the engine in effect for other packages, in RDKit.js's shape: Crux's in Crux mode (`getChemModule` waits for it to load, and gives RDKit's if it fails to), RDKit's in RDKit mode; `getChemModuleSync`, for callers that call synchronously, gives the module in effect now (RDKit's until Crux has loaded). Crux's is the recovering module: after a wasm trap the objects made from it are rebuilt wherever they are held. `getRdKitModule` stays as it was (RDKit's in both modes). Helm and KetcherSketcher take the module once, at their init, and keep it: a change of the Chemical Engine setting applies to them after a reload (Chem's own features follow it at once)
