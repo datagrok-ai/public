@@ -14,6 +14,13 @@ on:
         description: 'Turborepo filter (default: everything affected by the diff against origin/master)'
         required: false
         type: string
+  # Other repos run it too (datagrok-ai/private), from their own triggers
+  workflow_call:
+    inputs:
+      filter:
+        description: 'Turborepo filter (default: everything affected by the diff)'
+        required: false
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -47,8 +54,8 @@ jobs:
       - name: Resolve filter
         id: filter
         run: |
-          if [ -n "${{ github.event.inputs.filter }}" ]; then
-            echo "filter=${{ github.event.inputs.filter }}" >> "$GITHUB_OUTPUT"
+          if [ -n "${{ inputs.filter }}" ]; then
+            echo "filter=${{ inputs.filter }}" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event_name }}" = "pull_request" ]; then
             echo "filter=...[origin/${{ github.base_ref }}]" >> "$GITHUB_OUTPUT"
           else
