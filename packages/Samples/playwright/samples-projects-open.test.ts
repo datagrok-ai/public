@@ -104,14 +104,16 @@ for (const [nqName, expected] of Object.entries(PROJECTS)) {
     const state = async () => page.evaluate(() => {
       const grok = (window as any).grok;
       const views = [...grok.shell.views].filter((v: any) => v.type !== 'datagrok');
+      // the order tables and views open in is not part of the project, and differs between stands
       return {
-        tables: grok.shell.tables.map((t: any) => `${t.name}:${t.rowCount}x${t.columns.length}`),
-        views: views.map((v: any) => `${v.type}:${v.name}`),
+        tables: grok.shell.tables.map((t: any) => `${t.name}:${t.rowCount}x${t.columns.length}`).sort(),
+        views: views.map((v: any) => `${v.type}:${v.name}`).sort(),
         viewers: views.filter((v: any) => v.type === 'TableView')
-          .map((v: any) => Array.from(v.viewers).map((x: any) => x.type).sort().join('+')),
+          .map((v: any) => Array.from(v.viewers).map((x: any) => x.type).sort().join('+')).sort(),
       };
     });
-    await expect.poll(state, {message: `${nqName}: what the project opened`, timeout: 120_000}).toEqual(expected);
+    const sorted = {tables: [...expected.tables].sort(), views: [...expected.views].sort(), viewers: [...expected.viewers].sort()};
+    await expect.poll(state, {message: `${nqName}: what the project opened`, timeout: 120_000}).toEqual(sorted);
     await expectNoBalloonSinceArmed(page, `${nqName}: open`);
     expect(consoleErrors, `${nqName}: console errors`).toEqual([]);
     await page.evaluate(() => (window as any).grok.shell.closeAll());
