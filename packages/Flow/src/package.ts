@@ -358,6 +358,19 @@ export class PackageFunctions {
   }
 
   @grok.decorators.func({
+    name: 'tagTable',
+    description: 'Sets a tag on the table and passes it on: a tag says what the table is to whatever reads it later',
+    meta: {includeInFlow: 'true'},
+  })
+  static tagTable(
+    @grok.decorators.param({options: {nullable: false}}) table: DG.DataFrame,
+    @grok.decorators.param({options: {nullable: false, description: 'Tag name, for example source or .help-url'}}) tag: string,
+    @grok.decorators.param({options: {nullable: true, description: 'Tag value'}}) value: string,
+  ): DG.DataFrame {
+    return dataOps.tagTable(table, tag, value);
+  }
+
+  @grok.decorators.func({
     name: 'tagColumns',
     description: 'Sets a tag on the chosen columns and passes the table on',
     meta: {includeInFlow: 'true'},

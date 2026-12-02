@@ -1,5 +1,9 @@
 # Bio changelog
 
+## v.next
+
+* Renderers: Hovering a bonded monomer of a BILN cell repaints that cell alone, not the whole grid, so the molecule column To Atomic Level made no longer shows the hovered row's monomer highlight in every row; leaving the grid from the monomer still clears the highlight. Test: `renderers: connections`, a hover repaints the hovered cell only
+
 ## 3.1.0 (2026-12-01)
 
 * Init: Waits for Chem's init and its chemical engine (`Chem:getChemModule`: in Crux mode, until Crux has loaded) instead of fetching Chem's RDKit module only to have Chem initialised: Bio's own code no longer asks for RDKit.js's module at start-up (Chem's init, which Bio's runs, still loads RDKit.js in both modes), and the monomer libraries, loaded next, convert their inline SMILES by the engine in effect rather than by RDKit while Crux is still loading

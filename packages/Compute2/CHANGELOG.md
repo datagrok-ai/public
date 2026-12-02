@@ -1,5 +1,9 @@
 # Compute2 changelog
 
+## 1.7.2 (2026-12-02)
+
+* Runs: Add export selected
+
 ## 1.7.1 (2026-11-30)
 
 * Maintenance release: Deps updated
