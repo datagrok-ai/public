@@ -30,6 +30,7 @@ import {DISTANCE_TYPE} from './missing-values-imputation/knn-imputer';
 import {MCLEditor} from '@datagrok-libraries/ml/src/MCL/mcl-editor';
 import {MCLViewer} from '@datagrok-libraries/ml/src/MCL/mcl-viewer';
 import {MCLSerializableOptions} from '@datagrok-libraries/ml/src/MCL';
+import {FuncCallParamsEditor} from '@datagrok-libraries/utils/src/func-call-params-editor';
 
 import {isLinearRegressionApplicable, isLinearRegressionInteractive, trainLinearRegression} from './regression';
 import {isPlsApplicable, isPlsInteractive, plsRegressionViewers, trainPlsRegression} from './pls/pls-ml';
@@ -232,29 +233,23 @@ export class PackageFunctions {
   }
 
 
-  @grok.decorators.editor({tags: ['editor']})
+  @grok.decorators.editor({tags: ['editor'], outputs: [{name: 'result', type: 'widget'}]})
   static GetMCLEditor(
-    call: DG.FuncCall): void {
-    try {
-      const funcEditor = new MCLEditor();
-      const dialog = ui.dialog('Markov clustering')
-        .add(funcEditor.getEditor())
-        .onOK(async () => {
-          const params = funcEditor.params;
-          return call.func.prepare({
-            df: params.table, cols: params.columns, metrics: params.distanceMetrics,
-            weights: params.weights, aggregationMethod: params.aggreaggregationMethod, preprocessingFuncs: params.preprocessingFunctions,
-            preprocessingFuncArgs: params.preprocessingFuncArgs, threshold: params.threshold, maxIterations: params.maxIterations,
-            useWebGPU: params.useWebGPU, inflate: params.inflateFactor, minClusterSize: params.minClusterSize,
-          }).call(true);
-        }).show();
-      dialog.history(() => ({editorSettings: funcEditor.getStringInput()}), (x: any) => funcEditor.applyStringInput(x['editorSettings']));
-    } catch (err: any) {
-      const errMsg = err instanceof Error ? err.message : err.toString();
-      const errStack = err instanceof Error ? err.stack : undefined;
-      grok.shell.error(`Get region editor error: ${errMsg}`);
-      _package.logger.error(errMsg, undefined, errStack);
-    }
+    @grok.decorators.param({type: 'funccall'}) call: DG.FuncCall): DG.Widget {
+    const funcEditor = new MCLEditor();
+    return new FuncCallParamsEditor(call, {
+      inner: funcEditor,
+      onChanged: funcEditor.onColumnsChanged,
+      stableInputs: [funcEditor.tableInput, funcEditor.aggregationMethodInput, funcEditor.similarityThresholdInput,
+        funcEditor.inflateInput, funcEditor.maxIterationsInput, funcEditor.minClusterSizeInput, funcEditor.useWebGPUInput],
+      map: (p) => ({
+        df: p.table, cols: p.columns, metrics: p.distanceMetrics, weights: p.weights,
+        aggregationMethod: p.aggreaggregationMethod, preprocessingFuncs: p.preprocessingFunctions,
+        preprocessingFuncArgs: p.options.preprocessingFuncArgs, threshold: p.threshold, maxIterations: p.maxIterations,
+        useWebGPU: p.useWebGPU, inflate: p.inflateFactor, minClusterSize: p.minClusterSize,
+      }),
+      isValid: (p) => p.columns.length > 0,
+    });
   }
 
 
