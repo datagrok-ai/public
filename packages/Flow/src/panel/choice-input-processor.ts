@@ -3,6 +3,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {ChoiceFuncRef, parseChoiceFuncRef, isChoiceQueryRef, literalChoiceItems} from '../utils/choice-refs';
+import {ParamHost, hostChoices} from '../utils/param-context';
 
 export {parseChoiceFuncRef, isChoiceQueryRef};
 export type {ChoiceFuncRef};
@@ -83,11 +84,12 @@ export function choiceValuesFrom(result: unknown): string[] {
  *  `connection` — without one it is unresolvable. */
 export async function resolveChoicesRef(raw: string, connection: DG.DataConnection | null): Promise<string[] | null> {
   raw = raw.replaceAll('\\"', '"'); // the platform may hand the reference JSON-escaped
-  let choiceString = raw.toLowerCase();
+  // only the prefix is case-insensitive: the SQL keeps its case (string literals in it)
+  let choiceString = raw.trim();
   // property tends to strip the ends...
-  if (choiceString.startsWith('uery("') && choiceString.endsWith('"'))
+  if (/^uery\("/i.test(choiceString) && choiceString.endsWith('"'))
     choiceString = `q${choiceString})`;
-  if (choiceString.startsWith('query("') && choiceString.endsWith('")')) {
+  if (/^query\("/i.test(choiceString) && choiceString.endsWith('")')) {
     if (!connection) return null;
     const query =
         '--name: choicesQuery\n--output: dataframe out\n' + choiceString.substring(7, choiceString.length - 2);
@@ -119,8 +121,11 @@ export async function loadChoicesRefItems(raw: string, connectionId: string): Pr
   return resolveChoicesRef(raw, connection);
 }
 
-export async function processChoiceInput(input: DG.ChoiceInput<any>, func: DG.Func, inputProperty: DG.Property) {
-  ui.setUpdateIndicator(input.input, true, 'loadeing');
+/** A function node's choices input filled from its choices reference: evaluated in the node's call when `host` is
+ *  given (a query's or function's choices reading the node's other inputs), else resolved on its own. */
+export async function processChoiceInput(input: DG.ChoiceInput<any>, func: DG.Func, inputProperty: DG.Property,
+  host?: ParamHost) {
+  ui.setUpdateIndicator(input.input, true, 'loading');
 
   try {
     if (!inputProperty.choices || inputProperty.choices.length !== 1)
@@ -129,7 +134,15 @@ export async function processChoiceInput(input: DG.ChoiceInput<any>, func: DG.Fu
     const prevInputValue = input.value;
     const raw = String(inputProperty.choices[0]).replaceAll('\\"', '"');
     const connection = func instanceof DG.DataQuery ? func.connection ?? null : null;
-    const items = await resolveChoicesRef(raw, connection);
+    let items: string[] | null = null;
+    if (host) {
+      try {
+        items = await hostChoices(host);
+      } catch (e) {
+        console.warn('Flow: choices from the call failed, resolving the reference on its own', e);
+      }
+    }
+    items ??= await resolveChoicesRef(raw, connection);
     if (items) {
       // Always replace the item list, empty included — the single "choice" the input starts with IS the mangled reference string.
       input.items = items;

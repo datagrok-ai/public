@@ -1,8 +1,17 @@
 # Flow changelog
 
-## 1.0.2 (WIP)
+## 1.0.2 (2026-12-02)
 
 * Tests: `Chem:getChemModule` and `Chem:getChemModuleSync`, which return a chemistry module, are checked to stay off the Flow node catalog, beside Chem's RDKit module
+* Inputs: An input node can have its own editor (`{inputEditor: Package:func}`, panel row Editor) whose function reads the flow's other inputs by name, as a picker whose list depends on a project input; it rides the header, so a flow used as a step in another flow shows it on the inputs wired into it, bound through their wires
+* Inputs: Suggestions (`{suggestions: Package:func}`) make the value field a typeahead, on the card and in the panel, for String and Property Inputs and for a query's or function's own parameters; Property Input adopts them from the parameter it mimics
+* Inputs: Choices that read another parameter (a query's `@level1`) are evaluated in the call of the function the input feeds and follow that parameter as it is edited; editors that read other inputs are rebuilt when those change, without counting as an edit
+* Added: Tag Table, which sets a tag on a table and passes it on
+* Fixed an input's editor box growing by itself and never stopping at some screen resolutions
+* Fixed a Property Input that also feeds a second function being renamed after that function's parameter and losing its choices
+* Fixed ticking an item in an input's editor on the card throwing "Cannot fire new event"
+* Fixed query choices resolved on their own being lowercased, which broke SQL with string literals
+* Breaking: the editor annotation is `{inputEditor: Package:func}`, no longer `{editor: …}`, which the platform reads as a parameter whose value is a call of that function: in a flow's header it added the editor's inputs to the run dialog and put `[object Object]` into the creation scripts of the flow's tables
 
 ## 1.0.1 (2026-11-30)
 

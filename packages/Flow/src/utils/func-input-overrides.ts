@@ -111,8 +111,10 @@ export interface CustomInputEditor {
 /** What a custom editor may know about the node it edits — passed in (rather than the
  *  editor reaching into the graph) so the factories stay unit-testable. */
 export interface CustomEditorContext {
-  /** Current stored value of a sibling input on the same node. */
+  /** Current value of a sibling input on the same node (or, for a flow input's own editor, of the flow's input). */
   inputValue: (name: string) => unknown;
+  /** How the user sees that sibling (a flow input node's title), when it differs from its name. */
+  inputLabel?: (name: string) => string | undefined;
   /** Columns of the table wired to `tableParam`, or null. Never runs the flow. */
   columns: (tableParam: string) => DG.Column[] | null;
   /** The captured table itself, same never-runs-the-flow rule as {@link columns}. */
@@ -192,7 +194,7 @@ export function funcValidatorOf(func: DG.Func): FuncNodeValidator | undefined {
   };
 }
 
-/** The registered editor of an input, else the one its parameter names (`{editor: Package:func}`). */
+/** The registered editor of an input, else the one its parameter names (`{inputEditor: Package:func}`). */
 export function customEditorFor(func: DG.Func, inputName: string): CustomInputEditorFactory | null {
   try {
     const registered = CUSTOM_FUNC_INPUT_EDITORS[func.nqName]?.[inputName];
