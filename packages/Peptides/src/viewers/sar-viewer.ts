@@ -840,6 +840,16 @@ export abstract class SARViewer extends DG.JsViewer implements ISARViewer {
       // Not debounced: a hover before the reset would highlight with a stale-length mask
       this.subs.push(rxjs.merge(this.dataFrame.onRowsRemoved, this.dataFrame.onRowsAdded)
         .subscribe(() => this.onFilterChanged(true, false)));
+      this.subs.push(this.dataFrame.onColumnsRemoved.subscribe((args: DG.ColumnsArgs) => {
+        if (!this.dataFrame.columns.contains(this.activityColumnName))
+          return;
+        for (const propName of [`${SAR_PROPERTIES.VALUE_INVARIANT_MAP}${COLUMN_NAME}`,
+          `${MONOMER_POSITION_PROPERTIES.COLOR}${COLUMN_NAME}`]) {
+          const property = this.getProperty(propName);
+          if (property && args.columns.some((col) => col.name === property.get(this)))
+            property.set(this, this.activityColumnName);
+        }
+      }));
     } else {
       const msg = 'PeptidesError: dataframe is missing Macromolecule or numeric columns';
       grok.log.error(msg);
@@ -1173,8 +1183,7 @@ export class MonomerPosition extends SARViewer {
     this.cacheInvariantMapColors();
 
     grid.onCellRender.subscribe((args: DG.GridCellRenderArgs) => renderCell(args, this,
-      this.mode === SELECTION_MODE.INVARIANT_MAP, this.dataFrame.getCol(this.colorColumnName),
-      this.colorAggregation as DG.AGG));
+      this.mode === SELECTION_MODE.INVARIANT_MAP));
 
     grid.onCellTooltip((gridCell: DG.GridCell, x: number, y: number) => {
       if (!gridCell.isTableCell || !gridCell?.cell.column?.name || this._monomerMetaColumns.has(gridCell.cell.column.name) || gridCell.cell.column.name === C.COLUMNS_NAMES.TOTAL_COUNT) {
@@ -1601,7 +1610,7 @@ export class MostPotentResidues extends SARViewer {
     CR.setMonomerRenderer(monomerCol, this.alphabet, true);
     this.propagateCanonicalizerTag(monomerCol);
     grid.onCellRender.subscribe(
-      (args: DG.GridCellRenderArgs) => renderCell(args, this, false, undefined, undefined));
+      (args: DG.GridCellRenderArgs) => renderCell(args, this, false));
 
     grid.onCellTooltip((gridCell: DG.GridCell, x: number, y: number) => {
       if (!gridCell.isTableCell) {
@@ -1750,11 +1759,8 @@ export class MostPotentResidues extends SARViewer {
  * @param args - grid cell render arguments.
  * @param viewer - viewer instance.
  * @param isInvariantMap - flag indicating if viewr is operating in invariant map mode.
- * @param colorCol - column to use for color coding in invariant map mode.
- * @param colorAgg - aggregation function to use for color coding in invariant map mode.
  */
-function renderCell(args: DG.GridCellRenderArgs, viewer: SARViewer, isInvariantMap?: boolean,
-  _colorCol?: DG.Column<number>, _colorAgg?: DG.AGG): void {
+function renderCell(args: DG.GridCellRenderArgs, viewer: SARViewer, isInvariantMap?: boolean): void {
   const renderColNames = [...viewer.positionColumns.map((col) => col.name), C.COLUMNS_NAMES.MEAN_DIFFERENCE];
   const canvasContext = args.g;
   const bound = args.bounds;

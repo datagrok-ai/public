@@ -1026,11 +1026,8 @@ export class PeptidesModel {
           return;
         }
         const lstViewer = this.findViewer(VIEWER_TYPE.LOGO_SUMMARY_TABLE) as LogoSummaryTable | null;
-        if (lstViewer !== null && typeof lstViewer.model !== 'undefined') {
-          lstViewer._logoSummaryTable = lstViewer.createLogoSummaryTable() ?? lstViewer._logoSummaryTable;
-          lstViewer._viewerGrid = lstViewer.createLogoSummaryTableGrid() ?? lstViewer._viewerGrid;
-          lstViewer.render();
-        }
+        if (lstViewer !== null && typeof lstViewer.model !== 'undefined')
+          lstViewer.invalidateTable();
       } catch (e) {
         _package.logger.debug('Peptides: Error on filter changed');
         _package.logger.debug(e as string);
@@ -1525,14 +1522,6 @@ export class PeptidesModel {
           mclAdditionSub?.unsubscribe();
           columnAddedSub?.unsubscribe();
           return;
-        }
-        const lstViewer = this.findViewer(VIEWER_TYPE.LOGO_SUMMARY_TABLE) as LogoSummaryTable | null;
-        if (lstViewer) { // beware, this is accessing private things
-          lstViewer._clusterStats = null;
-          lstViewer._clusterSelection = null;
-          lstViewer._viewerGrid = null;
-          lstViewer._logoSummaryTable = null;
-          lstViewer.render();
         }
       }
     } finally {

@@ -8,7 +8,8 @@ import {_package} from '../package-test';
 import {NOTATION} from '@datagrok-libraries/bio/src/utils/macromolecule';
 import {highlightMonomerPosition, scaleActivity} from '../utils/misc';
 import {startAnalysis} from '../widgets/peptides';
-import {MonomerPosition, MostPotentResidues, SAR_PROPERTIES, SARViewer, SELECTION_MODE} from '../viewers/sar-viewer';
+import {MONOMER_POSITION_PROPERTIES, MonomerPosition, MostPotentResidues, SAR_PROPERTIES, SARViewer,
+  SELECTION_MODE} from '../viewers/sar-viewer';
 import {COLUMN_NAME, COLUMNS_NAMES, SCALING_METHODS, SEM_TYPES} from '../utils/constants';
 import {CLUSTER_TYPE, LogoSummaryTable, LST_PROPERTIES} from '../viewers/logo-summary';
 import {MutationCliffsViewer} from '../viewers/mutation-cliffs-viewer';
@@ -145,6 +146,33 @@ category('Viewers: Monomer-Position', () => {
       'Recomputed masks should match the row count after removal');
     highlightMonomerPosition({monomerOrCluster: monomer, positionOrClusterType: position}, df, stats);
   });
+
+  test('Renders after its color column is removed', async () => {
+    const colorProperty = mpViewer.getProperty(`${MONOMER_POSITION_PROPERTIES.COLOR}${COLUMN_NAME}`)!;
+    const originalColorColName = mpViewer.colorColumnName;
+    const colorColName = df.columns.getUnusedName('Color (removed)');
+    df.columns.addNewFloat(colorColName).init((i) => activityCol.get(i));
+    try {
+      colorProperty.set(mpViewer, colorColName);
+      await settled(mpViewer);
+      grok.shell.clearLastError();
+
+      df.columns.remove(colorColName);
+      const grid = mpViewer.viewerGrid;
+      // a render handler's error reaches lastError a task after the frame, so it is read after the next frame
+      for (let frame = 0; frame < 2; frame++)
+        await testEvent(grid.onAfterDrawContent, () => {}, () => grid.invalidate(), 5000, 'The map is not redrawn');
+      const error = await grok.shell.lastError;
+      grok.shell.clearLastError();
+      expect(error ?? '', '', `Rendering the map without its color column failed: ${error}`);
+      expect(mpViewer.colorColumnName, mpViewer.activityColumnName, 'The color column is not re-picked');
+      expect(mpViewer.root.contains(grid.root), true, 'The map is not shown');
+    } finally {
+      colorProperty.set(mpViewer, originalColorColName);
+      if (df.columns.contains(colorColName))
+        df.columns.remove(colorColName);
+    }
+  });
 }, {clear: false});
 
 category('Viewers: Most Potent Residues', () => {
@@ -246,6 +274,32 @@ category('Viewers: Logo Summary Table', () => {
       positionOrClusterType: CLUSTER_TYPE.ORIGINAL,
     }, 0, 0);
     expect(tooltipElement !== null, true, `Tooltip is not shown for cluster '${cluster}'`);
+  });
+
+  test('Clusters column removal', async () => {
+    const clustersProperty = lstViewer.getProperty(`${LST_PROPERTIES.CLUSTERS}${COLUMN_NAME}`)!;
+    const originalClustersColName = lstViewer.clustersColumnName;
+    const clustersColName = df.columns.getUnusedName('Cluster (removed)');
+    const addClustersCol = (): DG.Column<string> =>
+      df.columns.addNewString(clustersColName).init((i) => `${clusterCol.get(i)}`);
+    addClustersCol();
+    try {
+      clustersProperty.set(lstViewer, clustersColName);
+      await settled(lstViewer);
+      const grid = lstViewer.viewerGrid;
+
+      df.columns.remove(clustersColName);
+      expect(lstViewer.root.contains(grid.root), false, 'The table of the removed clusters column is still shown');
+      expect(lstViewer.getWidgetStatus().values.message, `Column '${clustersColName}' is not in the table`);
+
+      addClustersCol();
+      await waitUntil(() => lstViewer._viewerGrid !== null && lstViewer.root.contains(lstViewer._viewerGrid.root),
+        'The table is not shown for the re-added clusters column');
+    } finally {
+      clustersProperty.set(lstViewer, originalClustersColName);
+      if (df.columns.contains(clustersColName))
+        df.columns.remove(clustersColName);
+    }
   });
 
   test('Property change after close', async () => {

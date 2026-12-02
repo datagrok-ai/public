@@ -397,6 +397,17 @@ export class LogoSummaryTable extends DG.JsViewer implements ILogoSummaryTable {
       grok.log.error(msg);
       grok.shell.warning(msg);
     }
+    const usesColumns = (args: DG.ColumnsArgs): boolean =>
+      args.columns.some((col) => this.usedColumnNames.includes(col.name));
+    this.subs.push(this.dataFrame.onColumnsRemoved.subscribe((args: DG.ColumnsArgs) => {
+      if (usesColumns(args))
+        this.reset();
+    }));
+    // a column is added empty and filled right away, so the table is computed once the adding code is done
+    this.subs.push(this.dataFrame.onColumnsAdded.subscribe((args: DG.ColumnsArgs) => {
+      if (usesColumns(args))
+        void Promise.resolve().then(() => this.reset());
+    }));
     this.render();
   }
 
@@ -407,6 +418,25 @@ export class LogoSummaryTable extends DG.JsViewer implements ILogoSummaryTable {
     super.detach();
   }
 
+  private get usedColumnNames(): string[] {
+    return [this.clustersColumnName, this.sequenceColumnName, this.activityColumnName];
+  }
+
+  /** Drops everything computed from the table's columns and renders the viewer from the table as it is now. */
+  reset(): void {
+    this._clusterStats = null;
+    this._clusterSelection = null;
+    this._scaledActivityColumn = null;
+    this.invalidateTable();
+  }
+
+  /** Drops the summary table and its grid and renders them from the table as it is now. */
+  invalidateTable(): void {
+    this.clearGrid();
+    this._logoSummaryTable = null;
+    this.render();
+  }
+
   /** Renders Logo Summary Table body. */
   render(): void {
     $(this.root).empty();
@@ -414,6 +444,14 @@ export class LogoSummaryTable extends DG.JsViewer implements ILogoSummaryTable {
     if (!this.dataFrame || this.clustersColumnName == null || this.sequenceColumnName == null ||
       this.activityColumnName == null) {
       this.message = 'Please, select a sequence, cluster and activity columns in the viewer properties';
+      this.root.appendChild(ui.divText(this.message));
+      this.renderState.rendered.next();
+      return;
+    }
+
+    const missingColName = this.usedColumnNames.find((colName) => !this.dataFrame.columns.contains(colName));
+    if (missingColName != null) {
+      this.message = `Column '${missingColName}' is not in the table`;
       this.root.appendChild(ui.divText(this.message));
       this.renderState.rendered.next();
       return;
@@ -461,6 +499,10 @@ export class LogoSummaryTable extends DG.JsViewer implements ILogoSummaryTable {
     let doRender = false;
     switch (property.name) {
     case LST_PROPERTIES.MEMBERS_RATIO_THRESHOLD:
+      if (this._logoSummaryTable === null) {
+        doRender = true;
+        break;
+      }
       if (!this.logoSummaryTable.filter.anyTrue)
         doRender = true;
       this.updateFilter();
@@ -496,7 +538,7 @@ export class LogoSummaryTable extends DG.JsViewer implements ILogoSummaryTable {
       doRender = true;
       break;
     case LST_PROPERTIES.WEB_LOGO_MODE:
-      this.viewerGrid.invalidate();
+      this._viewerGrid?.invalidate();
     }
     if (doRender)
       this.render();

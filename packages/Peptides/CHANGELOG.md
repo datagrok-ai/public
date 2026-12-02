@@ -1,5 +1,9 @@
 # Peptides changelog
 
+## v.next
+
+* [core#1931](https://github.com/datagrok-ai/core/issues/1931): Viewers: Fixed 'No such column' errors in the Sequence Variability Map and Logo Summary Table after a column they use is removed, including during MCL and DBSCAN re-runs
+
 ## 1.28.1 (2026-11-30)
 
 * Fixed the npm package: 1.28.0 was published with unresolved `workspace:` and `catalog:` dependency versions
