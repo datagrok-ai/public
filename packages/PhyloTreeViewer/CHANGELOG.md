@@ -1,5 +1,9 @@
 # PhyloTree Viewer changelog
 
+## v.next
+
+* [core#1930](https://github.com/datagrok-ai/core/issues/1930): PhylocanvasGL: Fixed 'No such column: node' error when clicking a node on a table without the node column
+
 ## 1.5.0 (2026-11-27)
 
 * Maintenance release: build toolchain and dependency updates
