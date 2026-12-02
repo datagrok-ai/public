@@ -36,7 +36,7 @@ export class Splitter extends Control {
   private _pointerPos = 0;
   private _frame: (() => void) | undefined;
   private _hoverTimer: (() => void) | undefined;
-  /** The sizes last asked for, and the last ones `_clamp` wrote (not asked for). */
+  // the sizes last asked for, which _clamp starts from, and its own last result (not asked for)
   private _wanted: number[] = [];
   private _clamped: number[] | undefined;
 
