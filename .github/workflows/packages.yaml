@@ -800,6 +800,16 @@ jobs:
             docker push $image
           done
 
+      # Both scans publish to S3 with a role that trusts only this repository's
+      # master branch: no stored AWS key.
+      - name: AWS role for VEX publishing
+        if: steps.publish.outcome == 'success'
+        continue-on-error: true
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::766822877060:role/github-actions-vex-publish
+          aws-region: us-east-2
+
       # Vulnerability scan of the published package image(s) via GCP Container
       # Analysis — the same scan as the weekly Vulnerability-Scan Jenkins job
       # (GROK-18695): push to Artifact Registry, poll the scan, publish OpenVEX +
@@ -813,8 +823,6 @@ jobs:
         env:
           GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/gcp-vuln-sa.json
           GCP_SA_KEY: ${{ secrets.GCP_VULN_SA_KEY }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.VULN_AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.VULN_AWS_SECRET_ACCESS_KEY }}
           AWS_REGION: us-east-2
         run: |
           printf '%s' "$GCP_SA_KEY" > "$GOOGLE_APPLICATION_CREDENTIALS"
@@ -838,37 +846,10 @@ jobs:
         id: scan-npm
         continue-on-error: true
         env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.VULN_AWS_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.VULN_AWS_SECRET_ACCESS_KEY }}
           AWS_REGION: us-east-2
         run: |
           chmod +x ./.github/scripts/npm-audit-vex.sh
           ./.github/scripts/npm-audit-vex.sh "packages/${{ matrix.package }}"
-
-      # Refresh the browsable VEX summary (index.html/json + composites) so it
-      # reflects this just-published image immediately, instead of waiting for
-      # the weekly Track A pass. Fires the ops Jenkins Vulnerability-Scan job in
-      # REINDEX_ONLY mode — reusing the single index-builder (vex-report.sh) so
-      # there is no duplicated aggregation logic here. Skips cleanly when the
-      # trigger secret is not configured. See core/docs/VULNERABILITY_MANAGEMENT.md.
-      - name: Refresh VEX summary index
-        if: steps.scan-docker.outcome == 'success' || steps.scan-npm.outcome == 'success'
-        continue-on-error: true
-        env:
-          JENKINS_URL: ${{ secrets.JENKINS_VEX_URL }}
-          JENKINS_USER: ${{ secrets.JENKINS_VEX_USER }}
-          JENKINS_VEX_TOKEN: ${{ secrets.JENKINS_VEX_TOKEN }}
-        run: |
-          if [ -z "${JENKINS_VEX_TOKEN}" ]; then
-            echo "JENKINS_VEX_TOKEN not set — skipping index refresh (weekly pass will catch up)."
-            exit 0
-          fi
-          code=$(curl -sg -o /dev/null -w '%{http_code}' -X POST \
-            --user "${JENKINS_USER}:${JENKINS_VEX_TOKEN}" \
-            "${JENKINS_URL%/}/job/Vulnerability-Scan/buildWithParameters" \
-            --data-urlencode "REINDEX_ONLY=true")
-          echo "REINDEX_ONLY trigger -> HTTP ${code}"
-          [ "$code" = "201" ] || echo "::warning::VEX index refresh not queued (HTTP ${code})"
 
       - name: Trigger help update
         continue-on-error: true
