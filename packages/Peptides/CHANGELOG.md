@@ -1,5 +1,9 @@
 # Peptides changelog
 
+## v.next
+
+* [core#1929](https://github.com/datagrok-ai/core/issues/1929): Mutation cliffs: Fixed the pair selection not resetting when the current row is cleared, for example on Escape
+
 ## 1.28.1 (2026-11-30)
 
 * Fixed the npm package: 1.28.0 was published with unresolved `workspace:` and `catalog:` dependency versions

@@ -2,6 +2,7 @@
 
 ## v.next
 
+* [core#1929](https://github.com/datagrok-ai/core/issues/1929): Mutation cliffs: Fixed the pair selection not resetting when the current row is cleared, for example on Escape
 * Spaces: `ui.spaceSaveRow()` takes `{placeholder, tooltip}` as its fourth argument, the empty space box's text and its tooltip, for a dialog that saves something other than a project
 * Models: Added `grok.dapi.models.getBlob(modelId)`: the file of a model the caller may view, as bytes
 * Data: `grok.data.linkTables` returns the link it made, a `DG.TableLink` (it returned nothing before); `TableLink.detach()` removes the link and resets what it set on the second table (filter, selection, current row)

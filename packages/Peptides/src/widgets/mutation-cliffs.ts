@@ -222,7 +222,7 @@ function cliffsPairsWidgetParts(table: DG.DataFrame, options: MutationCliffsWidg
   const pairsSelectedIndexes: number[] = [];
   pairsGrid.onCurrentCellChanged.subscribe((gridCell: DG.GridCell) => {
     try {
-      if (!gridCell || !gridCell.dart) {
+      if (!gridCell?.dart || gridCell.gridRow === -1) {
         pairsSelectedIndexes.length = 0;
         setUniqueSeqGridFilter();
         return;
@@ -248,7 +248,7 @@ function cliffsPairsWidgetParts(table: DG.DataFrame, options: MutationCliffsWidg
       setUniqueSeqGridFilter();
     } finally {
       keyPress = false;
-      lastSelectedIndex = gridCell && gridCell.dart ? gridCell.tableRowIndex : null;
+      lastSelectedIndex = gridCell?.dart && gridCell.gridRow !== -1 ? gridCell.tableRowIndex : null;
     }
   });
   pairsGrid.root.addEventListener('keydown', (event) => {

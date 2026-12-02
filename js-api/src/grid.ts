@@ -529,10 +529,6 @@ export class GridCell<TData = any> {
 
   /** @returns Index of the corresponding table row. */
   get tableRowIndex(): number | null {
-    // the current-cell event fires with no cell at all when nothing is current (`grid_core.dart`
-    // ~:683) — a wrapper around nothing answers for no row rather than throwing from Dart
-    if (this.dart == null)
-      return null;
     return this.isTableCell || this.isRowHeader ? this.cell.rowIndex : null;
   }
 
