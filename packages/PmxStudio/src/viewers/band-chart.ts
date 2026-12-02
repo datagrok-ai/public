@@ -115,10 +115,10 @@ export class BandChart extends Control {
     const host = ui.div([], {style: {position: 'absolute', inset: '0'}});
     this.root.append(host);
     this.chart = initQuietly(host);
-    // (resized: drawn again, the legend's lines depend on the width)
+    // (resized: drawn again, the legend's lines depend on the width and where the Y title goes on the height)
     this.subscribe(ui.onSizeChanged(host), () => {
       this.chart.resize();
-      if (this.bands.length > 1)
+      if (this.bands.length)
         this.render();
     });
     const focus = (hovered: string | null, picked: string | null) => {
@@ -174,7 +174,7 @@ export class BandChart extends Control {
       {xTitle, yTitle, log, markers: o.markers ?? false, fit: o.fit ?? false, fmt, dashed: o.dashed ?? [],
         symbols: o.symbols,
         legend: o.legend !== false, legendLayout: legendLayout(bands.map((b) => b.name), this.chart.getWidth()),
-        xPad: o.xPad ?? false, focus: this.hovered ?? this.picked}), true);
+        xPad: o.xPad ?? false, focus: this.hovered ?? this.picked, height: this.chart.getHeight()}), true);
     this.render();
   }
 }
@@ -186,7 +186,13 @@ export function initQuietly(host: HTMLElement): echarts.ECharts {
   // its right-click menu: Save as PNG, Copy as image, as Datagrok's viewers have
   chartMenu(host);
   try {
-    return echarts.init(host);
+    const chart = echarts.init(host);
+    // every chart's tooltip on the page's body: inside its host it was cut by the panel around it (the context
+    // panel's left edge, QA 0.1.5); set here, where every chart of the package is made
+    const set = chart.setOption.bind(chart) as (o: any, ...rest: any[]) => void;
+    chart.setOption = ((o: any, ...rest: any[]) => set(o?.tooltip && !Array.isArray(o.tooltip) ?
+      {...o, tooltip: {appendTo: 'body', ...o.tooltip}} : o, ...rest)) as typeof chart.setOption;
+    return chart;
   } finally {
     console.warn = warn;
   }
@@ -198,6 +204,8 @@ type Look = {xTitle: string, yTitle: string, log: boolean, markers: boolean, fit
   legendLayout?: {lines: number, type: 'plain' | 'scroll'},
   /** past MANY_BANDS, the one band whose range is drawn (null: none, the lines alone) */
   focus?: string | null,
+  /** the chart's height in px (0 or none: not known yet) */
+  height?: number,
   fmt: {xUnits: string, yUnits: string, x: string, y: string, xTitle: string, yTitle?: string, xOwn?: boolean,
     yOwn?: boolean}};
 
@@ -256,14 +264,14 @@ export function chartOption(bands: Band[], colors: string[], refs: RefLine[], lo
   // range far below the data (it went down to 0.01 mm³); the bands are clipped there
   const lows = (medians.length ? medians : bands.flatMap((b) => b.lower)).filter((v) => Number.isFinite(v) && v > 0);
   const yMin = look.log && lows.length ? 10 ** Math.floor(Math.log10(minOf(lows))) : undefined;
+  const titles = (verticals.length ? 18 : 0) + (verticals.length > 1 ? 14 : 0);
+  const top = (look.legend && bands.length > 1 ? 8 + 24 * (look.legendLayout?.lines ?? 1) : 12) + titles;
+  const above = yTitleAbove(look.yTitle, look.height ?? 0, top);
   return {
     animation: false,
     // containLabel holds the tick labels, not the axis names: room for the Y name, the X name and a vertical
     // line's title
-    grid: {left: 44, right: 20,
-      top: (look.legend && bands.length > 1 ? 8 + 24 * (look.legendLayout?.lines ?? 1) : 12) + (verticals.length ? 18 : 0) +
-        (verticals.length > 1 ? 14 : 0),
-      bottom: 36, containLabel: true},
+    grid: {left: 44, right: 20, top: top + (above ? 18 : 0), bottom: 36, containLabel: true},
     // wrapped over the lines it needs, every name whole (a paged legend cut names and hid groups); past a few lines
     // one scrolled line
     // a dashed line keys as one (its first series, the filled range, keyed it as a solid swatch: QA dev 11-30)
@@ -275,6 +283,9 @@ export function chartOption(bands: Band[], colors: string[], refs: RefLine[], lo
       ...(xMax !== undefined ? {max: (e: {max: number}) => Math.min(e.max, xMax)} : {})},
     // on a log axis the minor ticks are labelled too (2, 5 per decade): a decade alone reads as a linear axis
     yAxis: {type: look.log ? 'log' : 'value', scale: true, name: look.yTitle, nameGap: 52, ...axisName,
+      // a title longer than the plot is tall (a panel's chart): above the plot, over the vertical lines' titles
+      ...(above ? {nameLocation: 'end', nameRotate: 0, nameGap: titles + 6,
+        nameTextStyle: {color: TEXT, align: 'left'}} : {}),
       ...(yTop !== undefined ? {max: yTop, interval: niceStep(yTop)} : {}),
       // a log axis ends on round values (1, 2 or 5 times a power of ten), never on the data's own extremes
       ...(look.log ? {min: (e: {min: number}) => niceFloor(Math.max(e.min, yMin ?? 0)),
@@ -284,6 +295,13 @@ export function chartOption(bands: Band[], colors: string[], refs: RefLine[], lo
         minorSplitLine: {show: true, lineStyle: {opacity: 0.4}}} : {})},
     series,
   } as EChartsOption;
+}
+
+/** Whether the Y title, written along the axis, would be longer than the plot is tall (about 7 px a character, as
+ *  legendLines; the plot is the chart's `height` less `top` and the X axis' 50): then it goes above the plot, else it
+ *  runs past the plot into the legend or is cut (a context panel's chart, QA 0.1.5). A height of 0: not known yet. */
+export function yTitleAbove(title: string, height: number, top: number): boolean {
+  return height > 0 && 7 * title.length > height - top - 50;
 }
 
 /** A band's line: solid, or dashed for a prediction; with counts, dashed over each stretch where a point has fewer than

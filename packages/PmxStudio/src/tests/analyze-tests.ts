@@ -5,13 +5,15 @@ import {AnalysisFrames, NO_CONTROL, OBSERVED, PREDICTED, REANCHOR, TOO_FEW, acti
   armKey, controlsTo, doublingOf, endRange, endVerdict, growthRateWords, growthVsControl, intervalWords, oneDecimal,
   intervalLevel, MIN_TESTED, armLevels, comparisonsMade, evaluationDay, groupsGone, phaseWord, lostDay, growthPhases,
   phaseBandLevel, phaseBandWords, phaseRowsKept, twinOnGpu, partialLastDay, carriedRemovals,
-  lateDayNote, gradedActivity, gradesCount, effectDot, effectDotLook, GRADES_TIP, tolerabilityFrames}
+  lateDayNote, gradedActivity, gradesCount, effectDot, effectDotLook, GRADES_TIP, tolerabilityFrames,
+  phaseLook, EFFECT_COLORS}
   from '../analyze/analyze';
 import {readFile} from '../hub/open-study';
 import type {Phase} from '../analyze/analyze';
-import {phaseSentence, phasesSummary, sizeTip, soFarWords, windowTip} from '../analyze/growth-phases';
+import {fasterThan, phaseChipWord, phaseSection, phaseSentence, phasesSummary, sizeTip, soFarWords, stripSegments,
+  windowTip, ownJson} from '../analyze/growth-phases';
 import {DEFAULT_PHASES, parsePhases, phaseParams, phasesFor, phasesProblem, phasesProtocol, samePhases, settingsFoot,
-  phaseReferenceWords} from '../analyze/phase-settings';
+  phaseReferenceWords, phasesInForce, phasesWhose} from '../analyze/phase-settings';
 import {mismatchWords, nearestName} from '../analyze/plan-vs-observed';
 import {HUMANE, LAB_WEEKDAYS, correctionOf, correctionOver, cruxCorrection, cruxTest, designStudy, isMissingFunction,
   testName} from '../engine/engine';
@@ -273,9 +275,26 @@ category('Analyze', () => {
     // the label plus "held at least to day X"
     expect(phaseSentence(p('unclear_end', 3, null, 12)),
       'Slower than control from day 3; held at least to day 12, too few animals after that.');
-    // an arm that only slows and is never 20% smaller has no start: None
-    expect(phaseSentence(p('none', null)),
-      'Never clearly smaller than control (the phases look for slowing, not faster growth).');
+    // held to the evaluation day: no cut said (QA 0.1.5 night r7)
+    expect(phaseSentence(p('unclear_end', 3, null, 16), 'control', null, 16),
+      'Slower than control from day 3; held to day 16, the evaluation day.');
+    expect(phaseSentence(p('unclear_end', 3, null, 12), 'control', null, 16),
+      'Slower than control from day 3; held at least to day 12, too few animals after that.');
+    // an arm that only slows and is never 20% smaller has no start: None, and why (USER 12-02: beside p = 0.033)
+    expect(phaseSentence(p('none', null)), 'Never clearly smaller than control.');
+    // the threshold set back to the one in force: none of the study's own, so it says whose again (QA 0.1.5 r12)
+    const now = phasesInForce().settings;
+    expect([ownJson(now), ownJson({...now, margin: now.margin + 10})].join('|'),
+      `|${JSON.stringify({...now, margin: now.margin + 10})}`);
+    const why = (upTo: number | null, slower: string | null, margin = 20) => phaseSentence(p('none', null), 'control',
+      null, null, {margin, upTo, slower});
+    expect([why(null, null), why(13.6, null), why(13.6, 'p = 0.033, Dunnett-Welch'),
+      why(null, 'p = 0.033, Dunnett-Welch'), why(13.6, null, 0)].join(' | '), 'Never clearly smaller than control. | ' +
+      'Smaller than control at times (up to 14%), but never by the 20% that counts as an effect. | ' +
+      'Slower than control over the whole study (p = 0.033, Dunnett-Welch), at times smaller (up to 14%), but never ' +
+      'by the 20% that counts as an effect. | Slower than control over the whole study (p = 0.033, Dunnett-Welch), ' +
+      'but never clearly smaller by the 20% that counts as an effect on any day. | ' +
+      'Never clearly smaller than control.');
     // a window not clearly smaller yet, its speed interval clear of 0: each said for what it is (QA 0.1.4 CHAOS-2)
     expect(windowTip({from: 0, to: 7, phase: 'none', speed_diff: Math.log(0.904), lower: Math.log(0.853),
       upper: Math.log(0.957)}, 'A', 'control'), 'Days 0–7: not clearly smaller than control yet; growth ' +
@@ -297,6 +316,49 @@ category('Analyze', () => {
     expect(phasesSummary([p('none', null)]), 'no group clearly differs from the control over time');
     expect(phasesSummary([]), '');
   });
+
+  test('growth phases: graded only from the onset, the bases named, the panel charts at its width (0.1.5)',
+    async () => {
+      // windows 0–5, 3–8, 6–11 (centres 2.5, 5.5, 8.5): segments 0–4, 4–7, 7–11; onset day 6 splits the second
+      const w = (from: number, to: number, phase = 'slower') => ({group: 'A', from, to, phase, own_speed: 0.1,
+        reference_speed: 0.2, speed_diff: Math.log(0.9), lower: Math.log(0.85), upper: Math.log(0.95)});
+      const wins = [w(0, 5), w(3, 8), w(6, 11, 'faster')];
+      const seg = (starts: number | null, list = wins, label = 'sustained', lost: number | null = null) =>
+        stripSegments({starts, label, lost}, list).map((s) => `${s.a}-${s.b} ${phaseLook(s.w).word}`).join(' | ');
+      expect(seg(6), '0-4 Before the effect starts | 4-6 Before the effect starts | 6-7 Moderate slowing | ' +
+        '7-11 Faster than the control');
+      // no onset (never clearly smaller): no slowing drawn at all
+      expect(seg(null), '0-4 Like the control | 4-7 Like the control | 7-11 Faster than the control');
+      expect(seg(0), '0-4 Moderate slowing | 4-7 Moderate slowing | 7-11 Faster than the control');
+      // before the onset: not "like the control", its interval says slower (QA 0.1.5 night r1)
+      expect(windowTip(stripSegments({starts: 6}, wins)[0].w, 'A', 'control'), 'Days 0–5: before the effect starts ' +
+        'on day 6, the first day the tumors are clearly smaller than the control; growth −10.0%/day against control ' +
+        '(−15.0 to −5.0).');
+      // a grey window before the onset too, not "not clearly smaller … yet" (QA 0.1.5 night r2)
+      const grey = stripSegments({starts: 6}, [w(0, 5, 'none'), w(3, 8)])[0].w;
+      expect(windowTip(grey, 'A', 'control').startsWith('Days 0–5: before the effect starts on day 6'), true,
+        windowTip(grey, 'A', 'control'));
+      // a later window not clearly smaller on its own, under "from day 3, held to the end", draws the effect, not grey
+      // (QA 0.1.5 night r1: grey from day 11 under "held to day 16"); a lost effect stays grey after its loss day
+      const held = [w(0, 5), w(3, 8, 'none'), w(6, 11, 'none')];
+      expect(seg(3, held), '0-3 Before the effect starts | 3-4 Moderate slowing | 4-7 Moderate slowing | ' +
+        '7-11 Moderate slowing');
+      expect(seg(3, held, 'transient', 8), '0-3 Before the effect starts | 3-4 Moderate slowing | ' +
+        '4-7 Moderate slowing | 7-8 Moderate slowing | 8-11 Like the control');
+      expect(windowTip(wins[0], 'A', 'control').includes('(growing 50% slower than the control here)'), true);
+      // the dot's grade names its basis: the TGI on the evaluation day
+      expect(effectDotLook('Slows growth', 63).tip,
+        `Strong slowing: TGI 63% on the evaluation day (the volume change). ${GRADES_TIP}`);
+      // the group panel's two curves take the panel's width (QA 0.1.5 V1-1: fixed 260 px, cut in a narrow panel)
+      const phase: Phase = {group: 'A', label: 'sustained', starts: 6, lost: null, held_to: null};
+      const section = phaseSection(phase, {against: 'C', control: 'C', colors: {}, phases: [phase],
+        days: [{group: 'A', day: 0, smaller: 0, lower: -10, upper: 10}, {group: 'A', day: 11, smaller: 40, lower: 20,
+          upper: 60}], windows: wins, animals: [], evaluationDay: 11, settings: {settings: DEFAULT_PHASES,
+          from: 'default'}, model: null, referenceUsed: null, level: '95% CI', span: 11})!;
+      const charts = [...section.content().querySelectorAll('svg')];
+      expect(charts.length === 2 && charts.every((s) => s.style.width === '100%' && s.style.height === 'auto' &&
+        s.getAttribute('viewBox') === '0 0 260 90'), true);
+    });
 
   test('growth phase settings: defaults, limits, a study\'s own, the protocol\'s words (0.1.4)', async () => {
     expect(phasesProblem(DEFAULT_PHASES), null);
@@ -348,6 +410,26 @@ category('Analyze', () => {
     expect(lab.includes('no tumor model chosen'), true, lab);
     expect(lab.includes('this study only'), false, lab);
   });
+
+  test('a study\'s own phase settings equal to the defaults read as PMX Studio\'s (QA 0.1.5 night r6)', async () => {
+    expect(phasesWhose({settings: {...DEFAULT_PHASES}, from: 'study'}), 'PMX Studio\'s settings');
+    expect(phasesWhose({settings: {...DEFAULT_PHASES, margin: 30}, from: 'study'}), 'this study\'s settings');
+  });
+
+  test('growth phases: a group growing faster says so on its chip, as its red bar does (QA 0.1.5 night r6)',
+    async () => {
+      const w = (from: number, to: number, phase: string) => ({group: 'A', from, to, phase});
+      const none = {group: 'A', label: 'none', starts: null, lost: null, held_to: null} as Phase;
+      const all = [w(0, 5, 'faster'), w(3, 8, 'faster')];
+      expect(fasterThan(none, all, 'Drug B'), 'all');
+      expect(phaseChipWord(none, 'all', 'Drug B'), 'Faster than Drug B');
+      expect(phaseSentence(none, 'Drug B', 'all'), 'Growing faster than Drug B; never clearly smaller.');
+      expect(fasterThan(none, [w(0, 5, 'none'), w(3, 8, 'faster')]), 'some');
+      expect(fasterThan(none, [w(0, 5, 'none')]), null);
+      expect(phaseChipWord(none, null), 'No clear difference');
+      // a group with an onset keeps its label's word
+      expect(fasterThan({...none, label: 'transient', starts: 3}, all), null);
+    });
 
   test('growth phases on a study: labels, this study\'s own margin, arm against arm, the files (0.1.4)', async () => {
     const study = armsStudy([-0.08, 0]);
@@ -613,10 +695,11 @@ category('Analyze', () => {
     expect(testName('dunnett-welch').startsWith('Welch'), true);
     // the phase bands under either Dunnett: simultaneous against the control (Crux adjust dunnett); arm against arm,
     // its Bonferroni bound 1 − α/k
-    // (one name for either method, the variances Crux's band uses: QA 0.1.4 PMX-4)
+    // (the variances Crux's band uses, QA 0.1.4 PMX-4; under Dunnett the test's one besides, QA 0.1.5 night r2)
     expect(phaseBandWords('dunnett-welch', 0.05, 3), '95% CI simultaneous over 3 groups against the control ' +
       '(Dunnett-type, each group its own variance)');
-    expect(phaseBandWords('dunnett', 0.05, 3), phaseBandWords('dunnett-welch', 0.05, 3));
+    expect(phaseBandWords('dunnett', 0.05, 3), '95% CI simultaneous over 3 groups against the control ' +
+      '(Dunnett-type, each group its own variance; the test: one variance for every group)');
     // the sentences say simultaneous as the header does (PMX-11)
     const sd = growthRateWords(Math.log(0.959), Math.log(0.937), Math.log(0.98), 0.003, 0.95, 'dunnett-welch');
     expect(sd, 'Tumors grew 4.1%/day slower than in the control (95% CI simultaneous, Dunnett-Welch, 2.0 to ' +
@@ -631,6 +714,11 @@ category('Analyze', () => {
     expect([twinOnGpu(54, 15), twinOnGpu(1000, 15), twinOnGpu(1000, 2), twinOnGpu(2000, 2)].join(),
       'true,false,true,false');
     expect(phaseBandLevel('holm', 0.05, 2, 0.95), 0.95);
+    // Monitor's phase footer names the method, as Analyze's header (QA 0.1.5 night r1)
+    expect(phaseBandWords('holm', 0.05, 5), '99% CI, Bonferroni over 5 groups (a safe bound for Holm)');
+    expect(phaseBandWords('bonferroni', 0.05, 5), '99% CI, Bonferroni over 5 groups');
+    // the grade follows the TGI as shown: 59.6% reads 60%, Strong (QA 0.1.5 night r1)
+    expect(gradedActivity('Slows growth', 59.6), 'Strong slowing');
   });
 
   test('Dunnett-Welch in a study: p, interval and verdict agree; equal spreads: near Dunnett', async () => {
@@ -921,6 +1009,8 @@ category('Analyze', () => {
     // so strong its tumors go (0): more than the two together cannot be seen, so it reads better than each
     const gone = await combinationStep(study(0.6), groups, 0.03);
     expect(`${gone?.step} ${gone?.floored}`, 'better_than_each true');
+    // a 2-day study: undecided, no engine error (QA 0.1.5 night r1)
+    expect(await combinationStep(study(0.2), groups, 0.03, 3), null);
   }, {timeout: 60000});
   test('Monitor\'s band of independence: kills less, as independent, kills more', async () => {
     // A+B none, as B (the better drug, about what independent action gives), far more
@@ -2296,8 +2386,15 @@ category('Analyze: QA 0.1.3 (the analyst)', () => {
       const name = {value: 'Trametinib 1 mg/kg p.o. QD + anti-PD-1 10 mg/kg i.p. BIW'};
       const line = oneLine(name, {effect: (f) => f()});
       expect(line.textContent, name.value);
+      expect(line.title, name.value, 'the whole name on hover (QA 0.1.5 night r6)');
       expect(line.classList.contains('pmx-stat-sub'), true);
-      expect([line.style.whiteSpace, line.style.overflow, line.style.textOverflow].join(), 'nowrap,hidden,ellipsis');
+      const cut = line.lastElementChild as HTMLElement;
+      expect([cut.style.whiteSpace, cut.style.overflow, cut.style.textOverflow].join(), 'nowrap,hidden,ellipsis');
+      expect(line.children.length, 1, 'no group colour: no swatch');
+      // the group's colour, as in the table and the charts (USER 12-02)
+      const coloured = oneLine(name, {effect: (f) => f()}, () => '#1f77b4');
+      expect([coloured.children.length, coloured.textContent].join('|'), `2|${name.value}`);
+      expect((coloured.firstElementChild as HTMLElement).style.background.length > 0, true);
     });
 
   test('a result\'s clarification under its conclusion, smaller (dev QA, user 2)', async () => {
@@ -2452,9 +2549,26 @@ category('Analyze: results graded by size (QA 0.1.4 HEAD-1, HEAD-2)', () => {
     expect([look('Slows growth', 90), look('Slows growth', 45), look('Slows growth', 12), look('Slows growth', null),
       look('No clear effect', 80), look('Grows faster', -40), look(TOO_FEW, null)].join('|'),
     'success 1|success 0.7|success 0.45|success 1|warning 1|error 1|default 1');
-    expect(effectDotLook('Slows growth', 45).tip, `Moderate slowing. ${GRADES_TIP}`);
+    expect(effectDotLook('Slows growth', 45).tip,
+      `Moderate slowing: TGI 45% on the evaluation day (the volume change). ${GRADES_TIP}`);
     expect(GRADES_TIP, 'Grades by TGI: Strong ≥ 60% · Moderate 30–60% · Slight < 30%');
     expect(effectDotLook('Grows faster', -40).tip, 'Grows faster');
+    // a growth phase window in the dot's language: slower graded by its TGI on growth speed (1 − own / reference),
+    // shrinking past 100% Strong, ungraded without speeds; faster red; like control (none, lost) and too few grey
+    const ph = (phase: string, own?: number, base?: number, ref?: string) => {
+      const l = phaseLook({phase, own_speed: own, reference_speed: base}, ref);
+      return `${l.variant} ${l.opacity} ${l.word}`;
+    };
+    expect([ph('slower', 0.04, 0.2), ph('slower', 0.11, 0.2), ph('slower', 0.16, 0.2), ph('shrinking', -0.05, 0.2),
+      ph('slower'), ph('faster', 0.3, 0.2), ph('none', 0.2, 0.2), ph('lost', 0.19, 0.2), ph('too_few'),
+      ph('slower', 0.16, 0.2, 'Drug A')].join('|'),
+    'success 1 Strong slowing|success 0.7 Moderate slowing|success 0.45 Slight slowing|success 1 Strong slowing|' +
+      'success 1 Slower than the control|error 1 Faster than the control|default 1 Like the control|' +
+      'default 1 Like the control|default 1 Too few animals|success 0.45 Slight slowing');
+    // the same grade cut-offs as the dot: one TGI, one grade on both
+    expect(phaseLook({phase: 'slower', own_speed: 0.05, reference_speed: 0.2}).word,
+      gradedActivity('Slows growth', 75));
+    expect(EFFECT_COLORS.success.startsWith('var(--dg-green-2'), true);
     const el = effectDot('Slows growth', 12);
     expect([...dot('success').classList].every((c) => el.classList.contains(c)) && el.style.opacity === '0.45', true);
     // Plan vs observed's badge takes the dot's hue: no clear effect amber there too (V2-4); built under an owner, as

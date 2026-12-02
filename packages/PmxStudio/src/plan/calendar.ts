@@ -5,10 +5,12 @@
    scope, which owns the tooltips. */
 import {dayDateLabel, hashOf, minOf, plural} from '../utils/format';
 import * as DG from 'datagrok-api/dg';
+import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import {div, divV, span, Tooltip} from '@datagrok-libraries/u2';
 
 import {groupColors} from '../utils/colors';
+import {CONTROL_GROUP} from '../data/arm-name';
 import {WEEKDAY_NAMES} from '../data/frames';
 import {PanelFact, copyText, dialogLine, objectPanel, okNamed, showCentred, showDepth, modal} from '../utils/ui';
 import {PmxDay} from '../hub/pmx-objects';
@@ -61,12 +63,18 @@ export interface DayLook {marks: HTMLElement[], detail?: string, tint?: string, 
 /** The weeks from day 0 (on weekday `startWeekday`, Monday 0) to `last`; `header`: the seven weekday labels. */
 export function weeksGrid(o: {meta: StudyMeta, startWeekday: number, last: number, header?: HTMLElement[],
   day: (day: number, study: HTMLElement[]) => DayLook, onMenu: (day: number, at: MenuAt) => void,
-  onNote: (day: number) => void, onSelect?: (day: number) => void, control?: string}): HTMLElement {
+  onNote: (day: number) => void, onSelect?: (day: number) => void, control?: string,
+  /** the control dosed with the treated groups (dosingDays), by its name in `meta` */
+  vehicle?: string | null,
+  /** the groups' colours as the view draws them (its table and charts); none: from `meta` alone */
+  colors?: {[group: string]: string}}): HTMLElement {
   const {meta, startWeekday: start, last} = o;
-  const doses = dosingDays(meta.groups, last, meta);
+  const doses = dosingDays(meta.groups, last, meta, o.vehicle ?? null);
   // the arms' colours as the charts have them (read here: a colour change draws the calendar again)
   const names = [...new Set(meta.groups.map((g) => g.group))];
-  const colors = groupColors(names, o.control ?? 'Control', meta.colors, meta.slots);
+  // (the view's own when given: from the details alone, a study with no places kept coloured its arms by their order
+  // in the details, not as its table and charts do, QA 0.1.5 r18)
+  const colors = o.colors ?? groupColors(names, o.control ?? CONTROL_GROUP, meta.colors, meta.slots);
   // an arm whose schedule starts after day 0: its first dose day
   const starts = new Map<number, string[]>();
   for (const g of names) {
@@ -133,7 +141,8 @@ export function weeksGrid(o: {meta: StudyMeta, startWeekday: number, last: numbe
         ...starting.length ? [mark('Start', CAL.green, false)] : [],
         ...skipped.length ? [mark('Skipped', CAL.red, false)] : [],
         ...notes.length > 0 ? [mark(notes.length === 1 ? '1 note' : `${notes.length} notes`, CAL.amber, false)] : []];
-      const why = (c: {note: string, who: string}) => `${c.note ? ` (${c.note})` : ''}${c.who ? `, ${c.who}` : ''}`;
+      // (who changed it said as such: "Skipped: Vehicle, admin" read as two groups, QA 0.1.5 r18)
+      const why = (c: {note: string, who: string}) => `${c.note ? ` (${c.note})` : ''}${c.who ? ` by ${c.who}` : ''}`;
       const look = o.day(day, study);
       cell.append(num, ...look.marks);
       if (look.tint)
@@ -173,10 +182,42 @@ export function weeksGrid(o: {meta: StudyMeta, startWeekday: number, last: numbe
  *  schedule as written stays), set or change its date (day 0's, from it), copy the date. `animals`: those a note can
  *  be about; `logGiven` (Monitor): the day's doses can be logged as given; `name`: a group as the user may see it
  *  (blinded: "Group 2"). */
-export function dayActions(get: () => StudyMeta, set: (m: StudyMeta) => void, animals: () => string[] = () => [],
-  opts: {logGiven?: boolean, name?: (group: string) => string, last?: () => number,
+export function dayActions(get: () => StudyMeta, keep: (m: StudyMeta) => void, animals: () => string[] = () => [],
+  opts: {logGiven?: boolean, name?: (group: string) => string, last?: () => number, vehicle?: () => string | null,
     measured?: () => number[]} = {}):
-  {addNote: (day: number) => void, menu: (day: number, at: MenuAt) => void, select: (day: number) => void} {
+  {addNote: (day: number) => void, menu: (day: number, at: MenuAt) => void, select: (day: number) => void,
+    refresh: () => void} {
+  // the day shown in the context panel, drawn again as it is now after each change made here (a dose skipped,
+  // undone, a note), and when the view draws its calendar again (a blinded study's names): it showed the day as
+  // clicked until clicked again (QA 0.1.5 r18). Once any dialog has closed: the platform then puts back the object
+  // shown before it
+  // (tried a few times: a dialog may give the panel back later than that; the day drawn again only while the one
+  // shown is from before the change. After a change made here, the closed dialog may stay the current object, the
+  // panel still showing the day: Plan's stayed as it was, QA 0.1.5 r19-r20)
+  let shown: number | null = null;
+  let fresh: PmxDay | null = null;
+  // the day the panel showed as the last dialog here opened (it, closed, may then be the current object)
+  let under: PmxDay | null = null;
+  const isShown = (o: unknown) => shown !== null && o instanceof PmxDay && String(o) === `Day ${shown}`;
+  const opening = () => under = grok.shell.o instanceof PmxDay ? grok.shell.o : null;
+  const refresh = (ours = false) => {
+    fresh = null;
+    // (only a change made here takes the dialog's day: Plan redraws its calendar within the change, before this)
+    const was = ours ? under : null;
+    if (ours)
+      under = null;
+    for (const ms of [300, 800, 1500]) {
+      setTimeout(() => {
+        const o = grok.shell.o;
+        if (o !== fresh && (isShown(o) || (isShown(was) && o instanceof DG.Dialog)))
+          select(shown!, true);
+      }, ms);
+    }
+  };
+  const set = (m: StudyMeta) => {
+    keep(m);
+    refresh(true);
+  };
   const name = opts.name ?? ((g: string) => g);
   // a dialog to pick some of `groups` (by the names the user sees) and why; `ok` gets the groups and the note
   // one group to choose from is ticked already; the button says the action and waits for a group (a dose change;
@@ -203,13 +244,14 @@ export function dayActions(get: () => StudyMeta, set: (m: StudyMeta) => void, an
     };
     chosen.onChanged.subscribe(sync);
     sync();
+    opening();
     showCentred(d);
   };
   const doseItems = (popup: {item: (name: string, run: () => void) => unknown}, day: number) => {
     const m = get();
     const scheduled = [...new Set(m.groups.filter((g) => schedulesOf(g).length).map((g) => g.group))];
     // the day's doses as the calendar places them (to its last day: a weekend dose moves within it)
-    const dosed = dosingDays(m.groups, Math.max(day, opts.last?.() ?? day), m).get(day) ?? [];
+    const dosed = dosingDays(m.groups, Math.max(day, opts.last?.() ?? day), m, opts.vehicle?.()).get(day) ?? [];
     const changed = m.exceptions.filter((e) => e.day === day && m.groups.some((g) => g.group === e.group));
     if (dosed.length) {
       popup.item('Skip a dose…', () => pick(`Skip a dose on ${label(day)}`, 'Skip', dosed, [], (gs, note) =>
@@ -235,8 +277,10 @@ export function dayActions(get: () => StudyMeta, set: (m: StudyMeta) => void, an
     const d = dateOf(get().start, day);
     return `day ${day}${d ? ` (${dateText(d)})` : ''}`;
   };
-  const addNote = (day: number) => noteDialog(day, label(day), animals(),
-    (n) => set({...get(), notes: [...get().notes, n]}));
+  const addNote = (day: number) => {
+    opening();
+    noteDialog(day, label(day), animals(), (n) => set({...get(), notes: [...get().notes, n]}));
+  };
   const dateDay = (day: number) => {
     // the date the study gives it already, to change; the others follow from it
     const now = dateOf(get().start, day);
@@ -263,6 +307,7 @@ export function dayActions(get: () => StudyMeta, set: (m: StudyMeta) => void, an
       showCentred(q);
     });
     okNamed(d, 'Set date');
+    opening();
     showCentred(d);
   };
   // the day's actions, in order (null: a separator): its menu and its context panel offer the same
@@ -296,10 +341,12 @@ export function dayActions(get: () => StudyMeta, set: (m: StudyMeta) => void, an
   // actions, the study-wide date change set apart with what it does; copying the date in the menu only
   // ponytail: the panel shows the day as clicked; after an action, a click on the day again shows it as it is now
   const weekday = (d: Date, w: 'short' | 'long') => d.toLocaleDateString('en-GB', {weekday: w, timeZone: 'UTC'});
-  const select = (day: number) => {
+  // (`again`: the day shown drawn again, the context panel left as the user has it, open or closed)
+  const select = (day: number, again = false) => {
     const m = get();
     const date = dateOf(m.start, day);
-    const dosed = (dosingDays(m.groups, Math.max(day, opts.last?.() ?? day), m).get(day) ?? []).map(name);
+    const dosed = (dosingDays(m.groups, Math.max(day, opts.last?.() ?? day), m, opts.vehicle?.()).get(day) ?? [])
+      .map(name);
     const measured = opts.measured?.();
     const next = measured?.filter((x) => x > day).sort((a, b) => a - b)[0];
     const nextDate = next === undefined ? null : dateOf(m.start, next);
@@ -323,22 +370,29 @@ export function dayActions(get: () => StudyMeta, set: (m: StudyMeta) => void, an
     acc.addPane('Actions', () => ui.divV([...own, ...wide.length ? [ui.div([], 'pmx-actions-sep'), ...wide, hint] : []],
       {style: {gap: '4px'}}), true);
     const el = ui.divV([panel, acc.root]);
-    showDepth(new PmxDay(`Day ${day}`, () => el));
+    shown = day;
+    const x = new PmxDay(`Day ${day}`, () => el);
+    if (again)
+      grok.shell.setCurrentObject(fresh = x, false, true);
+    else
+      showDepth(x);
   };
-  return {addNote, menu, select};
+  return {addNote, menu, select, refresh};
 }
 
 /** The study's days as an iCalendar file of all-day events (`events`: day and what is done, with the doses its
  *  groups' schedules give), for Google, Outlook or Apple Calendar to import. Needs day 0's date. `end`: the expected
  *  end; a day past it is in the file (the end is a forecast, the study may run on) but its events say so, so no one
  *  books a dose or a measurement past the end as if it were certain. */
-export function icsOf(name: string, meta: StudyMeta, last: number, events: [number, string][], end?: number): string {
+export function icsOf(name: string, meta: StudyMeta, last: number, events: [number, string][], end?: number,
+  vehicle: string | null = null): string {
   if (!meta.start)
     throw new Error('Set the date of day 0 first: right-click a day in the calendar');
   const ymd = (d: Date) => d.toISOString().slice(0, 10).replace(/-/g, '');
   const text = (s: string) => s.replace(/[\\;,]/g, (c) => `\\${c}`).replace(/\n/g, '\\n');
   const stamp = `${new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)}Z`;
-  const all = [...events, ...[...dosingDays(meta.groups, last, meta)].map(([d, g]) => [d, `Dose: ${g.join(', ')}`])]
+  const all = [...events, ...[...dosingDays(meta.groups, last, meta, vehicle)]
+    .map(([d, g]) => [d, `Dose: ${g.join(', ')}`])]
     .sort((a, b) => (a[0] as number) - (b[0] as number)) as [number, string][];
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Datagrok//PMX Studio//EN', 'CALSCALE:GREGORIAN'];
   // an event keeps its UID from one export to the next (its day and what it is), so importing a later export

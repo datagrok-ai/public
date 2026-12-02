@@ -10,6 +10,7 @@ import {signal} from '@datagrok-libraries/u2';
 import type {StudyMeta} from '../data/study-meta';
 import {sameJson, maxOf, minOf} from './format';
 import {whileAppOpen} from '../hub/app-open';
+import {PmxGroup} from '../hub/pmx-objects';
 
 export type GroupColors = {[group: string]: string};
 
@@ -41,11 +42,15 @@ const byName = (a: string, b: string) =>
  *  colour in all three. */
 function placed(arms: string[], slots: Slots): Slots {
   const out: Slots = {};
+  const used = new Set<number>();
   for (const a of arms) {
-    if (a in slots)
+    // a place two arms were given (a name typed twice, then one renamed) stays the first's: the other takes a free
+    // one, so no two arms share a colour (QA 0.1.5 night r1)
+    if (a in slots && !(a in out) && !used.has(slots[a])) {
       out[a] = slots[a];
+      used.add(slots[a]);
+    }
   }
-  const used = new Set(Object.values(out));
   let k = 0;
   for (const a of [...new Set(arms)].filter((x) => !(x in out)).sort(byName)) {
     while (used.has(k))
@@ -66,6 +71,10 @@ export function treatedColors(arms: string[], slots: Slots = {}): GroupColors {
  *  removed or moved recolours no other), an arm renamed where it stands keeps its own, a new one takes a free place;
  *  the places of arms no longer there are given back. */
 export function slotsAfter(slots: Slots, before: string[], names: string[]): Slots {
+  // no arms yet (a reopened plan's form before its arms are filled in): the places stay; given back, the arms were
+  // placed again by name and changed colour on the first reopen (QA 0.1.5 night r4)
+  if (!names.length)
+    return slots;
   const kept: Slots = {};
   for (const n of names) {
     if (n in slots)
@@ -109,7 +118,7 @@ export interface StudyLink {
   setMeta(m: StudyMeta): void;
   colors(): GroupColors;
   table?(): DG.DataFrame | null;
-  /** The plan it follows or shows, as one text for all stages (Plan names its control 'Control', the study may not:
+  /** The plan it follows or shows, as one text for all stages (its control CONTROL_GROUP, the study's may be another:
    *  a plan opened from a study is the same study even before either has an ID). */
   plan?(): string | null;
   /** The study's control group: its colour is kept as the control's ('Control'), the one Plan's control arm reads. */
@@ -170,6 +179,19 @@ function setColors(link: StudyLink, own: GroupColors): void {
       l.setMeta({...m, colors: {...own}});
   }
   colorTick.value++;
+  // a group shown in the context panel, drawn again in its new colour (its panel kept the old one, and lost its
+  // actions, until picked again: QA 0.1.5 r17); as a new object, the platform keeping an equal one otherwise. Now, and
+  // again once the colour picker has closed: the platform then puts back the object shown before it (QA 0.1.5 r18)
+  const reshow = () => {
+    const o = grok.shell.o;
+    if (!(o instanceof PmxGroup))
+      return;
+    const to = link.colors()[o.group];
+    if (to && norm(to) !== norm(o.color))
+      grok.shell.setCurrentObject(new PmxGroup(o.names, o.group, to, o.o), false, true);
+  };
+  reshow();
+  setTimeout(reshow, 300);
 }
 
 export const resetColors = (link: StudyLink) => setColors(link, {});
@@ -199,6 +221,8 @@ const painted = new Map<unknown, Painted>();
 /** ponytail: the last frames painted are watched (a chart's data is built again on each change); a frame painted
  *  longer ago than that stops following the user's changes */
 const WATCHED = 200;
+/** True while paint() writes a column's colours: what changes then is ours, not the user's. */
+let painting = false;
 // grid header edits come through this event, not the table's (while a page of the app is open: its grids)
 whileAppOpen(() => {
   const sub = grok.events.onEvent('d4-grid-color-coding-changed').subscribe(() => painted.forEach(check));
@@ -223,7 +247,15 @@ export function paint(df: DG.DataFrame, col: string, colors: GroupColors, groupO
     }
   }
   p.cols.set(col, {was: JSON.stringify(colors), groupOf});
-  c.meta.colors.setCategorical(colors);
+  // setCategorical writes the coding type first: its metadata event comes with the old colours still in the tag, and
+  // check() took our own repaint for the user going back to them (a pick of another arm's colour was then undone for
+  // good by the guard there) (QA 0.1.5 night r3)
+  painting = true;
+  try {
+    c.meta.colors.setCategorical(colors);
+  } finally {
+    painting = false;
+  }
 }
 
 /** A study's frames (`dfs`) in its colours now: each column whose categorical colours name one of its groups. */
@@ -243,7 +275,7 @@ export function follow(link: StudyLink, dfs: DG.DataFrame[]): void {
 
 /** A watched frame's columns read again: a group's colour the user changed goes to the study whose colour it had. */
 function check(p: Painted | undefined): void {
-  if (!p)
+  if (!p || painting)
     return;
   for (const [name, x] of p.cols) {
     const tag = p.df.col(name)?.getTag(DG.TAGS.COLOR_CODING_CATEGORICAL) ?? '';
@@ -258,7 +290,10 @@ function check(p: Painted | undefined): void {
         continue;
       const g = x.groupOf[k] ?? k;
       const link = linkOfColor(g, from);
-      if (link)
+      // a colour another of the study's groups has is the platform colouring a category it took for new (an arm
+      // renamed, "Docétaxel"), not the user's pick: kept, it gave two arms one colour until Reset colors (QA 0.1.5
+      // night r2); Change color… still sets any colour (recolorOf)
+      if (link && !Object.entries(link.colors()).some(([o, c]) => o !== g && norm(c) === to))
         changed.set(link, ownWith(link, changed.get(link) ?? {...link.meta()?.colors}, g, to));
     }
     changed.forEach((own, link) => setColors(link, own));

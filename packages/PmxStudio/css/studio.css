@@ -126,6 +126,19 @@ a.pmx-hint-link { color: inherit; text-decoration: underline dotted var(--dg-gre
   .pmx-panel[data-span] { grid-column: span 12; }
 }
 
+/* a wide results table in a narrow section (Analyze's groups, weight loss): tighter cells, smaller figures and
+   hyphenated headers keep p and Result in view down to ~430 px; it scrolls only below (QA 0.1.5 night r6) */
+.pmx-fit-table { container: pmx-fit / inline-size; }
+@container pmx-fit (max-width: 600px) {
+  .pmx-fit-table th, .pmx-fit-table td { padding-left: 4px !important; font-size: 12px; hyphens: auto; }
+  .pmx-fit-table th { font-size: 11.5px; }
+}
+/* narrower still (~430 px): the weight-loss nadir on one line, its "(−12 vs vehicle)" on its hover (tolerability.ts) */
+@container pmx-fit (max-width: 480px) {
+  .pmx-fit-table .pmx-nadir { white-space: nowrap; }
+  .pmx-fit-table .pmx-nadir-vs { display: none; }
+}
+
 /* a stage's tabs: one row under the study and its figures, each tab a grid of its own */
 .pmx-tabbed { display: flex; flex-direction: column; gap: 16px; }
 .pmx-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--dg-border, #DBDCDF); }
@@ -251,7 +264,7 @@ button.pmx-crumb-home:hover { text-decoration: underline; }
 .pmx-panel.is-folded .pmx-block-body, .pmx-panel-summary, .pmx-panel-tools, .pmx-handle, .pmx-customize-bar { display: none; }
 .pmx-panel-summary { margin-left: 10px; font-size: 12px; font-weight: 400; color: var(--dg-grey-5, #717581); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 1 0; }
 .pmx-panel.is-folded .pmx-panel-summary { display: inline; }
-.is-customizing .pmx-panel-tools { display: inline-flex; gap: 2px; margin-left: auto; align-items: center; }
+.is-customizing .pmx-panel-tools { display: inline-flex; gap: 2px; margin-left: auto; align-items: center; position: relative; z-index: 2; } /* above the resize edge, which covered the × (QA 0.1.5 night r1) */
 .is-customizing .pmx-handle { display: inline-block; }
 .is-customizing .pmx-customize-bar { display: flex; }
 .is-customizing .pmx-panel { outline: 1px dashed var(--dg-border, #DBDCDF); outline-offset: 6px; border-radius: 2px; }

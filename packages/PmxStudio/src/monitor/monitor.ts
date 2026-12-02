@@ -1,7 +1,7 @@
 /* Monitor's engine side: a running study's measurements and its plan as Crux's stats.tumor_monitor reads them, its
    results as the tables pmxMonitorStudy returns, and who needs attention; stats.tumor_allocate for the groups. The
    forecasts and the checks are Crux's; here only the translation and the reasons a person reads. */
-import {dateText, maxOf, plural} from '../utils/format';
+import {dateText, maxOf, plural, removedText} from '../utils/format';
 import * as DG from 'datagrok-api/dg';
 
 import {AnalysisInputs, analysisDeclarationOf, inMm3, pairGroups, remembered, tolerabilityFrames, twinModel}
@@ -305,11 +305,50 @@ export function removedAnimals(df: DG.DataFrame, animal: DG.Column, day: DG.Colu
 /** The animals the day's entry recorded as dead or removed (its "Not measured: dead / removed…" notes), each with the
  *  latest such day. */
 export function removedInNotes(notes: {day: number, animal: string, text: string}[]): Map<string, number> {
-  const out = new Map<string, number>();
+  return new Map([...notedOff(notes)].map(([a, n]) => [a, n.day]));
+}
+const notedOff = (notes: {day: number, animal: string, text: string}[]) => {
+  const out = new Map<string, {day: number, why: string}>();
   for (const n of notes) {
-    if (/^Not measured: (dead|removed)/.test(n.text) && !(out.get(n.animal)! >= n.day))
-      out.set(n.animal, n.day);
+    const m = /^Not measured: ((dead|removed).*)$/.exec(n.text);
+    if (m && !(out.get(n.animal)?.day! >= n.day))
+      out.set(n.animal, {day: n.day, why: m[1]});
   }
+  return out;
+};
+
+/** How an animal left the study, from the sources Welfare reads (withNotedRemovals): the table's removal reason up to
+ *  its last measurement, else the day's entry's note from that day on; "Dead on day 11", "Removed on day 12 (humane
+ *  endpoint)". null: still in the study. The lists' mark and Needs attention say it alike (QA 0.1.5 night r6: V-05
+ *  noted dead was on neither). */
+export function leftStudy(table: {day: number, why: string} | undefined, noted: {day: number, why: string} | undefined,
+  lastDay: number): {day: number, text: string} | null {
+  if (table && table.day <= lastDay)
+    return {day: table.day, text: removedText(table.day, table.why)};
+  if (!noted || noted.day < lastDay)
+    return null;
+  return {day: noted.day, text: /^dead/i.test(noted.why) ? `Dead on day ${noted.day}` :
+    removedText(noted.day, /\((.*)\)/.exec(noted.why)?.[1])};
+}
+
+/** The study's removal reasons with the deaths and removals the day's entry noted ("Not measured: dead"), each on the
+ *  animal's last row up to that day, where the table has none: Welfare counts them as one in the table (QA 0.1.5
+ *  night r1: M37 dead read "0 removed early"). */
+export function withNotedRemovals(data: {animal: string[], day: number[], removal: string[] | null},
+  notes: {day: number, animal: string, text: string}[]): string[] | null {
+  const noted = notedOff(notes);
+  if (!noted.size)
+    return data.removal;
+  const out = data.removal ? [...data.removal] : data.animal.map(() => '');
+  const last = new Map<string, number>();
+  data.animal.forEach((a, i) => {
+    const n = noted.get(a);
+    if (n && data.day[i] <= n.day && !(data.day[last.get(a)!] > data.day[i]))
+      last.set(a, i);
+  });
+  // an animal still measured after its note is not off (a note on the wrong animal or day): left as measured
+  const later = new Set(data.animal.filter((a, i) => noted.has(a) && data.day[i] > noted.get(a)!.day));
+  last.forEach((i, a) => out[i] = out[i]?.trim() || later.has(a) ? out[i] : noted.get(a)!.why);
   return out;
 }
 
@@ -434,8 +473,8 @@ export async function monitorFrames(all: MonitorInputs): Promise<MonitorFrames> 
     if (ticked(flagged, i) && !x.animal.isNone(i) && !x.day.isNone(i))
       typos.add(key(String(x.animal.get(i)), x.day.get(i)));
   }
-  const forWelfare = {...d, data: {...d.data, volume: d.data.volume.map((v, i) =>
-    v < 0 || typos.has(key(d.data.animal[i], d.data.day[i])) ? NaN : v)}};
+  const forWelfare = {...d, data: {...d.data, removal: withNotedRemovals(d.data, metaOf(all.study)?.notes ?? []),
+    volume: d.data.volume.map((v, i) => v < 0 || typos.has(key(d.data.animal[i], d.data.day[i])) ? NaN : v)}};
   const notes: string[] = [];
   // the plan's arms, the line's twin and the body weights do not wait for one another
   const [arms, model, {tolerability, weights, animals: weighed}, byChance] = await Promise.all([
@@ -465,9 +504,9 @@ export async function monitorFrames(all: MonitorInputs): Promise<MonitorFrames> 
   // an animal the table says has left the study (a removal reason on its rows) needs no attention any more
   const removedOn = removedAnimals(all.study, all.animal, all.day);
   // ...or the day's entry recorded it dead or removed after its last measurement (QA 0.1.4 DIR-9)
-  const noted = removedInNotes(metaOf(all.study)?.notes ?? []);
-  const off = (a: string, lastDay: number) => (removedOn.get(a)?.day ?? Infinity) <= lastDay ||
-    (noted.get(a) ?? -Infinity) >= lastDay;
+  const noted = notedOff(metaOf(all.study)?.notes ?? []);
+  const leftOf = (a: string, lastDay: number) => leftStudy(removedOn.get(a), noted.get(a), lastDay);
+  const off = (a: string, lastDay: number) => leftOf(a, lastDay) !== null;
   // a running study (not saved from Analyze): its latest session may be under way
   const running = x.study?.getTag(FINISHED_TAG) !== 'true';
   // a day under way: the animals measured on the session before and not yet on the latest one. Crux reads an animal
@@ -519,7 +558,8 @@ export async function monitorFrames(all: MonitorInputs): Promise<MonitorFrames> 
   const [latestWeighed, previousWeighed, beforeWeighed] = [...weighDays].sort((p, q) => q - p);
   // a running study: an animal its latest session has not reached yet is not removed, here nor in Welfare
   if (running) {
-    const given = new Set(d.data.removal ? d.data.animal.filter((_, i) => d.data.removal![i].trim()) : []);
+    const reasons = forWelfare.data.removal;
+    const given = new Set(reasons ? d.data.animal.filter((_, i) => reasons[i].trim()) : []);
     for (const a of notYetMeasured(weighed, tolerability, previousWeighed ?? null, given))
       removal.set(a, PENDING);
   }
@@ -556,11 +596,13 @@ export async function monitorFrames(all: MonitorInputs): Promise<MonitorFrames> 
   const animals: {[k: string]: any}[] = rows(r.main as any).map((a) => {
     const name = String(a.animal);
     const l = lastOf(name);
-    if (off(name, l.day)) {
+    const left = leftOf(name, l.day);
+    if (left) {
+      // marked on the lists; on the latest day's session, its news in Needs attention too (QA 0.1.5 night r6)
       return {animal: name, group: a.group, last_day: l.day, last_volume: l.volume, next_lower: null,
         next_median: null, next_upper: null, check_lower: null, check_upper: null, p_limit: null, limit_day: null,
         last_flag: null, waiting: false, ...weightOf(name, l.day, false, false).fields, removed_early: '',
-        attention: ''};
+        left_study: left.text, attention: left.day === latest ? left.text : ''};
     }
     const o = own(a);
     const waiting = l.day === previous && waitingGroups.includes(String(a.group));
@@ -577,7 +619,7 @@ export async function monitorFrames(all: MonitorInputs): Promise<MonitorFrames> 
     return {animal: name, group: a.group, last_day: l.day, last_volume: l.volume, next_lower: o.band_lower ?? null,
       next_median: o.next_median ?? null, next_upper: o.band_upper ?? null, check_lower: o.check_lower ?? null,
       check_upper: o.check_upper ?? null, p_limit: o.p_limit_next ?? null, limit_day: o.limit_day ?? null,
-      last_flag: o.last_flag ?? null, waiting, ...w.fields,
+      last_flag: o.last_flag ?? null, waiting, ...w.fields, left_study: '',
       // Welfare counts it removed (Crux: not measured on its group's last day): the day's entry lists it greyed,
       // not counted (QA 0.1.3 round 3: technician F22)
       removed_early: earlyRemoval(removalOf(name)),
@@ -611,7 +653,7 @@ export async function monitorFrames(all: MonitorInputs): Promise<MonitorFrames> 
         lastDay: full.day[lw]}, wl, wp ?? null, d.weightLimit, full.day[lv] >= wl);
       animals.push({animal: a, group: full.group[lv], last_day: full.day[lv], last_volume: full.volume[lv],
         next_lower: null, next_median: null, next_upper: null, check_lower: null, check_upper: null, p_limit: null,
-        limit_day: null, last_flag: null, waiting: false, removed_early: '',
+        limit_day: null, last_flag: null, waiting: false, removed_early: '', left_study: '',
         ...weighDays.size ? {weight_change: change, last_weight: lw === undefined ? null : full.weight![lw]} : {},
         attention: sentence([...full.volume[lv] >= d.humane ? [`Over the ${d.humane} mm³ limit`] : [], ...wr])});
     }
@@ -773,6 +815,21 @@ export function nextMeasurement(future: number[], today: number | null):
     return {next: future[0], missed: null};
   return {next: future.find((d) => d >= today), missed: future.filter((d) => d < today).pop() ?? null};
 }
+
+/** The header's days for a study whose latest data (`day`) differ from today (`today`, from day 0's date `date`): data
+ *  past today say so in one plain sentence; else both days (null: they agree, or day 0 has no date). One wording with
+ *  Needs attention's (waitingWords), not "today: day 9" beside "to measure today (day 11)" (QA 0.1.5 night r6). */
+export function daysWords(day: number, today: number | null, date: string): string | null {
+  if (today === null || today === day)
+    return null;
+  return today < day ? `data up to day ${day}, after today (day ${today}): check day 0's date, ${date}` :
+    `latest data: day ${day} · today: day ${today}`;
+}
+
+/** Needs attention's line for the day under way (`day`): "today" only when it is today's. */
+export const waitingWords = (n: number, day: number, today: number | null, groups: string): string =>
+  `${plural(n, 'animal')} ${today === null || today === day ? `to measure today (day ${day})` :
+    `still to measure on day ${day}`}: ${groups} not measured yet.`;
 
 /** What follows an animal's reason as what to do about it ("…: measure again", "…: check it", "…: correct it"). */
 const TO_DO = /^(.*): (measure again|check it|correct it|counted as removed early)$/;

@@ -27,7 +27,7 @@ import {Exports, download, reportHtml, stageMenu, stageToolbox} from '../documen
 import type {ToolLink} from '../documents/report';
 import {entered, esc, printSheet, sig} from '../data/sheet';
 import {initQuietly} from '../viewers/band-chart';
-import {CONTROL_COLOR, PREDICTED_COLOR, armColor, groupColors} from '../utils/colors';
+import {PREDICTED_COLOR, armColor, groupColors} from '../utils/colors';
 import {STANDS_ALONE, keepOnLeaving, openStage} from '../hub/stages';
 import {quietPage} from '../hub/native';
 import {compareHelp, openStudyDialog} from '../hub/hub-view';
@@ -337,11 +337,12 @@ function drawnChart(height: number, option: {[k: string]: any}): {root: HTMLElem
 
 // ---- the growth of every group, the doses, and each control against the atlas ----
 
-/** Each study's groups' colours, one per study and group. One study: as Analyze draws them (colors.ts groupColors:
- *  the study's own, else its slots). Several: every treated group the next of the app's group palette (colors.ts
- *  armColor) across the studies, and each control the control's slate, each study a shade of it (each study has its
- *  mark besides); a colour taken already comes back lighter or darker. A hue per study with a shade per group read
- *  as shades of one blue and purple (QA dev 11-30). */
+/** Each study's groups' colours, one per study and group: each as Plan, Monitor and Analyze draw it (colors.ts
+ *  groupColors: the study's own, else its slots; Compare gave the CT26 demo's arms other colours, QA 0.1.5 night r2).
+ *  A treated group's colour an earlier study took becomes the next hue of the app's group palette (colors.ts
+ *  armColor) no study has, and each control the control's slate, each study a shade of it (each study has its mark
+ *  besides); a colour taken already comes back lighter or darker. A hue per study with a shade per group read as
+ *  shades of one blue and purple (QA dev 11-30). */
 export function compareColors(studies: {s: PreviousStudy}[]): {[group: string]: string}[] {
   const used = new Set<string>();
   const free = (base: string) => {
@@ -351,14 +352,26 @@ export function compareColors(studies: {s: PreviousStudy}[]): {[group: string]: 
     used.add(c);
     return c;
   };
-  let n = 0;
+  // (the palette spent: its hues' shades in turn, not every group a shade of one hue, which ran into white and
+  // repeated with 8 studies)
+  const hue = (own: string) => {
+    if (!used.has(own))
+      return free(own);
+    for (let r = 0; r < 20; r++) {
+      for (let k = 0; k < DG.Color.categoricalPalette.length; k++) {
+        const c = r ? shade(armColor(k).toLowerCase(), r) : armColor(k).toLowerCase();
+        if (!used.has(c))
+          return free(c);
+      }
+    }
+    return free(own);
+  };
   return studies.map(({s}) => {
     const groups = groupsOf(s.rows);
     const control = controlOf(groups, s.meta) ?? '';
-    if (studies.length === 1)
-      return groupColors(groups, control, s.meta?.colors, s.meta?.slots);
+    const own = groupColors(groups, control, s.meta?.colors, s.meta?.slots);
     return Object.fromEntries([...groups.filter((g) => g === control), ...groups.filter((g) => g !== control)]
-      .map((g) => [g, free((g === control ? CONTROL_COLOR : armColor(n++)).toLowerCase())]));
+      .map((g) => [g, (g === control ? free : hue)(own[g].toLowerCase())]));
   });
 }
 

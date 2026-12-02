@@ -4,7 +4,7 @@
    are an ordinary table (paste into its grid): Monitor only reads it, and saving the study is a gesture of its own.
    Tabs by question: who needs attention today, how the groups will be formed, how the study is growing, and whether to
    go on, only on the reviews fixed at the start (MONITOR_DESIGN.md). */
-import {MARK_WORDS, UNTIL_EXCLUDED, andList, maxOf, savedText, whenText} from '../utils/format';
+import {MARK_WORDS, UNTIL_EXCLUDED, andList, maxOf, plural, savedText, whenText} from '../utils/format';
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
@@ -20,7 +20,7 @@ import {isFiniteNumber} from '../engine/engine';
 import {StudyLink, groupColors, hasOwnColors, linkStudy, paint, resetColors} from '../utils/colors';
 import {allocateGroups, balanceNote, day0Weekday, MonitorFrames, monitorFrames, MonitorInputs, latestReadings,
   mm3Text, outsideBand, naturalCompare, parseLooks, promptsByChance, removedAnimals, shortOfAnimals,
-  weightMissing, nextMeasurement, whyAndStatus, animalIds, likelyTypos} from './monitor';
+  weightMissing, nextMeasurement, whyAndStatus, animalIds, likelyTypos, daysWords, waitingWords} from './monitor';
 import {FROZEN_ATLAS_NOTE, PLAN_TAG, SavedPlan, atlasNote, parsePlan, planKey, planKeyOf, planOfStudy,
   randomizedGroups, shownPath} from '../plan/plan-file';
 import {planInput} from '../analyze/plan-vs-observed';
@@ -34,14 +34,15 @@ import {TWIN_NOTE, savedHistory} from '../plan/history-models';
 import {contentKey, markLine, modal} from '../utils/ui';
 import {WeightRow, groupWeights, readSchedule} from '../plan/schedule';
 import {customizePage, panelTabs, Tab} from '../utils/panels';
-import {stagePage, studyHeader} from './study-header';
+import {animalsOf, stagePage, studyHeader} from './study-header';
 import {openStudyDialog, shareItem, stageLinks, takesFiles} from '../hub/hub-view';
 import {animalMarks, animalReadings, blindColumn, emptyStudy, openStudyTable, studyDataLine,
   studyOf as studyNamesOf,
   keepStudyField, readingColumns, tagStudy, withoutExcluded} from '../data/study-table';
 import {Phase, analysisDeclarationOf, evaluationDay as evaluationDayOf, growthPhases, lostDay,
   phaseBandWords, phaseFrames} from '../analyze/analyze';
-import {objectsOf, phasesContent, phasesSummary, studyPhasesDialog} from '../analyze/growth-phases';
+import {objectsOf, phasesContent, keepStudyPhases, ownJson, phaseThresholdField, phasesSummary,
+  studyPhasesDialog} from '../analyze/growth-phases';
 import {EmptyState, NoControl} from '../engine/crux';
 import {META_TAG, StudyMeta, armDoses, dateOf, dateText, decisionEntry, emptyMeta, metaOf, renamedGroups, setMetaOn,
   stopsOf, withGroups, withId, weightChangeText} from '../data/study-meta';
@@ -54,6 +55,7 @@ import {holdTable, inUse, leaveAsks, offerCopy, renameStudy, saveGate, saveStudy
 import {applyKept, keptOfCall, recallForm, rememberForm} from '../utils/form-memory';
 import {CAL, DayLook, dayActions, dayToday, icsOf, mark, marked, startMismatch, weeksGrid} from '../plan/calendar';
 import {LineInput} from '../plan/line-input';
+import {CorrectionInput} from '../plan/arms-input';
 import {esc, printSheet, sheetHtml} from '../data/sheet';
 import {Exports, download, reasonOf, stageMenu, reportHtml, stageToolbox} from '../documents/report';
 import {PmxAnimal, PmxGroup, markReading, popupFor} from '../hub/handlers';
@@ -61,7 +63,7 @@ import {AnimalPanels, AnimalView, growthFrame, placeWords} from './animal-panel'
 import {EntryAnimal, LOG_VALUES, enterDayDialog, loadDraft} from './day-entry';
 import {studyInputsOf} from '../analyze/explore';
 import {tolerabilityTab} from '../analyze/tolerability';
-import {findCombinations, parseArmName} from '../data/arm-name';
+import {dosedControl, findCombinations, parseArmName} from '../data/arm-name';
 import {linePrior, modelName} from '../plan/priors';
 import {PLAN_WEIGHT_LIMIT} from '../documents/ethics-text';
 import {IndependenceBand, bandWhy, bandWords, independenceBand, notCombined} from '../analyze/synergy';
@@ -69,6 +71,7 @@ import {askedOf, autoRun, block, callInputs, cardGrid, dayText, exampleLine, inf
   dialogLine, isBodyWeight, okNamed, showCentred,
   keepNamedColumns, noteLine, notes, notesBox, pct, plainError, settleForm, sized, markStage, stageOf,
   statCard, swatch, volumeAxis, wrapCells, stagePanes, whenSettled, percentRange} from '../utils/ui';
+import {phasesFor} from '../analyze/phase-settings';
 
 /** Monitor's tabs and their panels, in order and width (twelfths): today's work and how the groups grow; the
  *  measurements and the groups formed; how the animals bear it; whether each group is worth continuing. */
@@ -108,9 +111,12 @@ const unnamed = (m: StudyMeta, revealed: boolean): StudyMeta => {
   const known = (x: {group: string}) => m.groups.some((g) => g.group === x.group);
   // the schedules a name gives (no schedule typed) read before the name goes, one per distinct schedule; the
   // exceptions and doses given under the same "Group k" (those of a group no longer in the study left out)
-  return {...m, groups: m.groups.flatMap((g) => [...new Set<string>(g.schedule.trim() ? [g.schedule] :
-    parseArmName(g.group).map((p) => p.schedule ?? ''))].map((schedule) => ({...g, group: name(g.group),
-    schedule, compound: '', dose: null}))),
+  // (a group with no schedule kept, as one row: the vehicle control had none, and its skipped doses with it, QA 0.1.5
+  // r20b)
+  const schedules = (g: StudyMeta['groups'][number]) => [...new Set<string>(g.schedule.trim() ? [g.schedule] :
+    parseArmName(g.group).map((p) => p.schedule ?? ''))];
+  return {...m, groups: m.groups.flatMap((g) => (schedules(g).length ? schedules(g) : ['']).map((schedule) =>
+    ({...g, group: name(g.group), schedule, compound: '', dose: null}))),
   exceptions: m.exceptions.filter(known).map((e) => ({...e, group: name(e.group)})),
   given: m.given.filter(known).map((g) => ({...g, group: name(g.group)})),
   ...m.stopped ? {stopped: Object.fromEntries(Object.entries(m.stopped).map(([g, d]) => [name(g), d]))} : {}};
@@ -186,6 +192,8 @@ function logWhat(text: string): string | HTMLElement {
 
 /** The step of a followed study with day 0 entered and no groups yet. */
 const DAY0_DONE = 'Day 0 entered. Next: Propose groups (random groups with similar tumor sizes).';
+/** ...and before day 0: said once, the Enter today's values button beside it saying no more (QA 0.1.5 night r6). */
+const DAY0_STEP = 'Day 0: enter each animal\'s tumor volume and body weight, then Propose groups.';
 
 /** The Monitor view; `initial`: the table of a study to follow. */
 export async function monitorView(initial?: DG.DataFrame): Promise<DG.ViewBase> {
@@ -223,7 +231,14 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
   let studySet: DG.DataFrame | null = null;
   // (the form settled: a study field changing from then on is the user's pick, not the form filling itself in)
   let ready = false;
-  const form = funcForm(call, {layout: 'tall', overrides: {line: {input: new LineInput({label: 'Tumor model'})}},
+  // Multiple comparisons as Analyze shows it (its captions, not the raw values), over the treated arms forecast
+  const correction = new CorrectionInput({label: 'Multiple comparisons',
+    arms: computed(() => {
+      const days = result.value?.days.col('group');
+      return days ? Math.max(0, new Set(days.toList()).size - 1) : 2;
+    })});
+  const form = funcForm(call, {layout: 'tall', overrides: {line: {input: new LineInput({label: 'Tumor model'})},
+    correction: {input: correction}},
     onInputChanged: (name: string) => {
       // another study picked in the field: taken in as an opened one is (setStudy), never with the last one's fields
       const df = name === 'study' && ready ? studyTable() : null;
@@ -242,6 +257,27 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
     }});
   settleForm(form, {control: 'Auto (the vehicle group)', evaluationDay: 'Auto (endpoint reached)'});
   keepNamedColumns(form, {bodyWeight: isBodyWeight});
+  // after Significance (α), as Analyze's form: the growth phase threshold the study is read with, "…" for the rest
+  whenSettled(form, () => {
+    const after = form.getInput('alpha')?.root;
+    if (!after)
+      return;
+    const inForce = () => {
+      const df = studyTable();
+      return phasesFor(df ? analysisFieldsOf(df).phaseSettings : null);
+    };
+    const field = phaseThresholdField(form, {inForce,
+      open: () => studyPhasesDialog(studyTable(), () => dataVersion.value++), apply: (margin) => {
+        keepStudyPhases(studyTable(), ownJson({...inForce().settings, margin}));
+        dataVersion.value++;
+      }});
+    form.effect(() => {
+      void result.value;
+      void dataVersion.value;
+      field.show();
+    });
+    after.after(field.root);
+  });
 
   const studyTable = (): DG.DataFrame | null => {
     const v = call.getParamValue('study');
@@ -370,7 +406,7 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
         const planned = !!planText() && !hasGroups(studyTable());
         const firstStep = planned && (e instanceof EmptyState || e instanceof NoControl);
         empty.value = e instanceof EmptyState || firstStep;
-        const step = hasVolumes(studyTable()) ? DAY0_DONE : 'Enter day-0 volumes, then Propose groups.';
+        const step = hasVolumes(studyTable()) ? DAY0_DONE : DAY0_STEP;
         error.value = firstStep ? step : e instanceof EmptyState ? e.message : e instanceof NoControl ?
           (revealed.peek() ? e.message : e.control ? `There is no group "${e.control}" in the study table: check ` +
             'its spelling.' : 'The control group is not clear from the names: pick it in Control group (two ' +
@@ -497,7 +533,9 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
     ready = true;
     // (no table given: the study the field picked by itself is taken in as an opened one, its own model and fields
     // with it, not the form's defaults: QA 0.1.3 round 3, a CT26 plan via the Monitor step read MC38)
-    const first = initial ?? studyTable();
+    // (one that reads as a study: from Analyze by the Monitor step, the demo's PK table had been picked, QA 0.1.5 r12)
+    const own = studyTable();
+    const first = initial ?? (own && readsAsStudy(own) ? own : grok.shell.tables.find(readsAsStudy) ?? own);
     if (first)
       void run(() => setStudy(first));
   });
@@ -562,14 +600,15 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
       const at = dated ? dateOf(meta.value.start, d) : null;
       return at ? dateText(at, false, weekday) : '';
     };
-    // (the day "Next: day 14", its date beside: "Day 14" alone read as today, QA 0.1.3 round 4 chaos wording)
-    return [next === undefined ? '' : on(next, true) || 'Next measurement',
+    // ("Next" over the day, with its date: "Day 14" alone read as today, QA 0.1.3 round 4 chaos wording; said once,
+    // the report read "Next measurement  Next: day 14", QA 0.1.5 night r7)
+    return [next === undefined ? '' : on(next, true) ? `Next: ${on(next, true)}` : 'Next measurement',
       missed === null ? '' : `day ${missed}${on(missed) ? ` (${on(missed)})` : ''} missed`]
       .filter((x) => x).join(' · ') || 'Next measurement';
   });
   const nextCard = card(nextLabel, nextValue, () => 'The next measuring day from today on (the plan\'s weekdays, ' +
     'else the study\'s usual interval); a planned day passed with no values is said missed',
-  (x) => `Next: ${dayText(x).toLowerCase()}`, true, studyTable);
+  dayText, true, studyTable);
   form.effect(() => nextCard.hidden = !!status.value?.get('ended', 0));
   // two figures, what to do now; the expected end (against the plan's) is in the study's status line
   const cards = cardGrid([attentionCard, nextCard], 'pmx-monitor-cards', 150);
@@ -765,6 +804,12 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
         el.append(' ', badge(MARK_WORDS[m],
           {variant: m === 'flagged' ? 'warning' : 'default'}));
       }
+      // off the study (Welfare's sources: monitor.ts leftStudy), said by its name too (QA 0.1.5 night r6)
+      if (a.left_study) {
+        const off = badge(String(a.left_study).startsWith('Dead') ? 'Dead' : 'Removed', {variant: 'default'});
+        ui.tooltip.bind(off, String(a.left_study));
+        el.append(' ', off);
+      }
       el.dataset.animal = String(a.animal);
       // its details on a click on its name only: a click elsewhere in a row leaves the context panel as it is
       el.style.cursor = 'pointer';
@@ -778,9 +823,10 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
     // a day under way: the groups not reached yet in one line under the real alerts, not an animal each
     const waiting = r.status.get('waiting', 0) as number;
     const groupsLeft = String(r.status.get('waiting_groups', 0) ?? '').split(', ').filter((g) => g);
-    const waitLine = waiting ? ui.divText(`${waiting} ${waiting === 1 ? 'animal' : 'animals'} to measure today ` +
-      `(day ${r.status.get('day', 0)}): ${revealed.value ? groupsLeft.join(', ') : `${groupsLeft.length} ` +
-      `${groupsLeft.length === 1 ? 'group' : 'groups'}`} not measured yet.`) : null;
+    // ("today" only when the day under way is today's, as the header says it: QA 0.1.5 night r6)
+    const waitLine = waiting ? ui.divText(waitingWords(waiting, r.status.get('day', 0),
+      dayToday(metaOf(studyTable())?.start ?? null), revealed.value ? groupsLeft.join(', ') : `${groupsLeft.length} ` +
+      `${groupsLeft.length === 1 ? 'group' : 'groups'}`)) : null;
     if (listed.length === 0) {
       attention.replaceChildren(noteLine(waiting ? 'No animal measured so far needs attention.' :
         'No animal needs attention today.', 'success'));
@@ -795,6 +841,8 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
           const fix = ui.link('Correct…', () => markReading(new PmxAnimal(n, String(a.animal)), 'correct'),
             'Correct this value: the old one stays in the log');
           fix.addEventListener('click', (e) => e.stopPropagation());
+          // (a step on the screen, not the report's: "Check it Correct…" printed, QA 0.1.5 night r6)
+          fix.classList.add('pmx-noprint');
           return ui.span([...said ? [`${said} `] : [], fix]);
         }], ['Last volume', (a) => `${mm3(a.last_volume)} mm³, day ${a.last_day}`],
         ...weightCols(r), ['Next expected', (a) => expectedText(a, ' mm³')]]);
@@ -1147,11 +1195,18 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
       return null;
     }
   };
+  // the control dosed with the treated groups (arm-name.ts dosedControl), by its name (`coded`: as a blinded calendar
+  // shows it)
+  const vehicleOf = (coded: boolean): string | null => {
+    const c = result.peek()?.status.get('control', 0);
+    return typeof c !== 'string' || !dosedControl(c) ? null : coded && !revealed.peek() ? blindName(meta.peek())(c) : c;
+  };
   const calendarDays = dayActions(() => meta.peek(), setMeta, () => {
     const df = studyTable();
     const a = df ? roleCol(df, 'animal') : null;
     return a ? [...new Set(a.toList().map(String))].sort(naturalCompare) : [];
   }, {logGiven: true, last: () => monitorEvents.last, measured: () => monitorEvents.measureDays ?? [],
+    vehicle: () => vehicleOf(false),
     name: (g) => revealed.peek() ? g : blindName(meta.peek())(g)});
   const calendarSummary = divV([], 'pmx-calendar-summary');
   Object.assign(calendarSummary.style, {gap: '4px', lineHeight: '1.45', marginBottom: 'var(--dg-space-m)'});
@@ -1212,16 +1267,17 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
       lines.push(marked(todayMark, `${startMismatch(m.start, latest)} Set day 0's date from any day's menu (right ` +
         'click).'));
     } else if (today < 0)
-      lines.push(marked(todayMark, `Day 0 is in ${-today} days, on ${dateText(dateOf(m.start, 0)!, true)}.`));
+      lines.push(marked(todayMark, `Day 0 is in ${plural(-today, 'day')}, on ${dateText(dateOf(m.start, 0)!, true)}.`));
     else {
-      lines.push(marked(todayMark, `Day ${today}, ${dateText(dateOf(m.start, today)!, true)}: ${today} days in` +
+      lines.push(marked(todayMark, `Day ${today}, ${dateText(dateOf(m.start, today)!, true)}: ` +
+        `${plural(today, 'day')} in` +
         (end === undefined ? '.' : today <= end ? `, about ${end - today} to the expected end (day ${end}` +
           (lo !== undefined && hi !== undefined ? `, likely ${Math.max(lo, today)} to ${hi}).` : ').') :
           `, past the expected end (day ${end}).`)));
     }
     if (today !== null && planned(today) && !measured.has(today))
       lines.push(marked(mark('Measure today', CAL.blue, true), 'Today is a measurement day and has no values yet.'));
-    lines.push(marked(mark('Measured', CAL.slate, true), `${measured.size} days with measurements, the last ` +
+    lines.push(marked(mark('Measured', CAL.slate, true), `${plural(measured.size, 'day')} with measurements, the last ` +
       `day ${latest}.`));
     if (missing.length > 0) {
       lines.push(marked(mark('No data', CAL.red, false), `The plan measures on day${missing.length > 1 ? 's' : ''} ` +
@@ -1260,7 +1316,8 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
         `the expected end (day ${end}): their doses and measurements happen only if the study runs on.`));
     }
     calendarSummary.replaceChildren(...lines);
-    calendarFolded.value = `${measured.size} days measured, the last day ${latest}` +
+    // (counts through plural: "1 days measured", QA 0.1.5 night r2)
+    calendarFolded.value = `${plural(measured.size, 'day')} measured, the last day ${latest}` +
       (missing.length ? ` · ${missing.length} planned without data` : '') + (end === undefined ? '' :
       ` · expected end day ${end}`);
 
@@ -1298,9 +1355,13 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
         string]] : [], ...looks.has(d) ? [[d, 'Planned review'] as [number, string]] : [],
       ...d === end ? [[d, 'Expected end of study'] as [number, string]] : []]), end,
     measureDays: Array.from({length: last + 1}, (_, d) => d).filter((d) => measured.has(d) || planned(d))};
-    calendarBox.replaceChildren(weeksGrid({meta: unnamed(m, revealed.value), startWeekday, last, day: look,
-      control: String(r.status.get('control', 0)), onMenu: calendarDays.menu,
+    calendarBox.replaceChildren(weeksGrid({meta: unnamed(m, revealed.value), startWeekday, last,
+      day: look,
+      control: String(r.status.get('control', 0)), vehicle: vehicleOf(true), onMenu: calendarDays.menu,
+      ...revealed.value ? {colors: colorsOf(r)} : {},
       onNote: calendarDays.addNote, onSelect: calendarDays.select}));
+    // (a day shown in the context panel, as the calendar now has it: its groups' names blinded or not, QA 0.1.5 r18)
+    calendarDays.refresh();
   });
 
   // Enter today's values: a day typed in a dialog, written to the table only on Save day (day-entry.ts)
@@ -1861,15 +1922,16 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
   Object.assign(firstGroups.style, {gap: 'var(--dg-space-m)', alignItems: 'center'});
   // before day 0: Enter today's values in the page itself, not only in the toolbox (QA 0.1.3 round 3: technician N9,
   // designer B8)
-  const firstDay = divH([buttonWithIcon('Enter today\'s values', 'edit', enterDay),
-    span('Day 0: each animal\'s tumor volume and body weight, then Propose groups.')]);
+  const firstHint = span(DAY0_STEP);
+  const firstDay = divH([buttonWithIcon('Enter today\'s values', 'edit', enterDay), firstHint]);
   firstDay.querySelector('button')?.classList.add('pmx-go');
   Object.assign(firstDay.style, {gap: 'var(--dg-space-m)', alignItems: 'center'});
   form.effect(() => {
     void dataVersion.value;
-    void error.value;
     const df = studyTable();
     firstDay.hidden = !!result.value || !df || !(unmeasured(df).size || (!df.rowCount && studyPlan()));
+    // (the step said above it already: not twice, QA 0.1.5 night r6)
+    firstHint.hidden = error.value === DAY0_STEP;
     firstGroups.hidden = !!result.value || !error.value || !planText() || !firstDay.hidden;
   });
   // growth phases so far (growth-phases.ts, as Analyze reads them, with the same settings): a group-level reading
@@ -1950,7 +2012,9 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
     {id: 'enrollment', title: 'Enrollment', hint: 'Random groups alike in their starting tumors',
       content: [divH([proposeButton, sheetButton]), problemLine(), allocationTable]},
   ], MONITOR_TABS, 'pmx-monitor-panels', 'monitor', form);
-  exports.push(['Customize this page', () => customizePage(panels.root), 'View'],
+  // (no panels shown before day 0: customizing a hidden page did nothing visible, QA 0.1.5 night r4)
+  const noPanels = () => result.value ? null : 'The page shows its panels once day 0 is entered';
+  exports.push(['Customize this page', () => customizePage(panels.root), 'View', noPanels],
     // the study's first steps, at the top of the toolbox and the menu as well as on the Enrollment panel
     ['Enter today\'s values…', enterDay, 'Study', () => {
       const df = studyTable();
@@ -2022,8 +2086,9 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
     ['Measurements', () => openStudyTable(needStudy()), 'Data > Open as table'],
     ['Calendar (.ics)', () => {
       const df = needStudy();
-      download(`${exportName(df)}.ics`, icsOf(exportName(df), unnamed(meta.peek(), revealed.peek()), monitorEvents.last,
-        monitorEvents.events, monitorEvents.end),
+      download(`${exportName(df)}.ics`, icsOf(exportName(df), unnamed(meta.peek(), revealed.peek()),
+        monitorEvents.last,
+        monitorEvents.events, monitorEvents.end, vehicleOf(true)),
       'text/calendar');
     }]);
   Object.assign(content.style, {gap: 'var(--dg-space-l)'});
@@ -2045,6 +2110,8 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
     // the details changed (an ID given on saving, a note, day 0's date): the header shows them as they are
     void metaVersion.value;
     void error.value;
+    // (and the table's values: day 0 entered with no forecast yet kept "day 0 not entered yet", QA 0.1.5 night r1)
+    void dataVersion.value;
     const df = studyTable();
     // a study followed from its plan and not measured yet has its header too: its name, model and where it stands
     // (QA 0.1.3 round 3: technician N9, designer B8)
@@ -2058,25 +2125,16 @@ function monitorContent(self: ViewHost, initial: DG.DataFrame | undefined, expor
     // ("latest data: day 9 · today: day 7"; QA dev 11-30: "Day 9" here and "Today, day 7" on the chart read as two
     // current days)
     const today = dayToday(start);
+    // day 0 dated after the data, said with its date (the calendar says how to set it) (QA 0.1.3 round 3: W13), in one
+    // plain sentence with the days (QA 0.1.5 night r6)
     const where = !r ? hasVolumes(df) ? '' : 'day 0 not entered yet' : day === undefined ? '' :
-      today !== null && today !== day ? `latest data: day ${day} · today: day ${today}` : dayText(day);
-    // day 0 dated after the data, said with its date (the calendar says how to set it) (QA 0.1.3 round 3: W13)
-    const mismatch = r && startMismatch(start, day) ?
-      `day 0 dated ${dateText(dateOf(start, 0)!, true)}, after the data allow (day ${day})` : '';
+      daysWords(day, today, start ? dateText(dateOf(start, 0)!, true) : '') ?? dayText(day);
     return {name: df ? studyNameOf(df) : '', groups: revealed.value ?
       Object.entries(colors).map(([name, color]) => ({name, color})) : [],
-    status: [line ? modelName(line) : '', where, r ? endStatus.value : '', revealed.value ? '' : 'groups hidden',
-      mismatch].filter((x) => x).join(' · '),
+    status: [line ? modelName(line) : '', where, r ? endStatus.value : '', revealed.value ? '' : 'groups hidden']
+      .filter((x) => x).join(' · '),
     statusTip: () => r ? [endTip(), startMismatch(start, day) ?? ''].filter((x) => x).join(' ') : '',
-    groupsHidden: !revealed.value, meta: () => metaOf(df), animals: () => {
-      try {
-        const {animal, group} = roleColumns(df!);
-        return Array.from({length: df!.rowCount}, (_, i) => ({animal: String(animal.get(i) ?? ''),
-          group: String(group.get(i) ?? '')})).filter((a) => a.animal && a.group);
-      } catch {
-        return []; // (not a study yet)
-      }
-    },
+    groupsHidden: !revealed.value, meta: () => metaOf(df), animals: () => animalsOf(df),
     // with the store, an ID is a study's once saved (a plan's or a file's may be taken: the store gives another)
     unsaved: () => domainStorageOn() && !!df && !rowOfTable(df), setMeta: df ? (m) => {
       const was = !!metaOf(df)?.blinded;

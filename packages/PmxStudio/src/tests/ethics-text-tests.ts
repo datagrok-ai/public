@@ -25,9 +25,11 @@ const reduction = (one: string) => `Reduction: ${one}the size is based on the pu
   'losses. An animal reaches its humane endpoint when the tumor exceeds 2000 mm³ (equivalent to a mean diameter of ' +
   'about 1.6 cm) or it loses more than 20% of its body weight; the study ends';
 const COMPUTED_END = 'when the median control reaches 1500 mm³, expected around day 21.';
-const ONE_ARM = '2 groups: a control and Cpd-X 5 mg/kg (chemotherapy, expected TGI 60%); each treated group is ' +
+const ONE_ARM = '2 groups: a vehicle control (Vehicle) and Cpd-X 5 mg/kg (chemotherapy, expected TGI 60%); ' +
+  'each treated group is ' +
   'compared with the control.';
-const TWO_ARMS = '3 groups: a control and A (chemotherapy, expected TGI 60%), B (chemotherapy, expected TGI 60%); ' +
+const TWO_ARMS = '3 groups: a vehicle control (Vehicle) and A (chemotherapy, expected TGI 60%), ' +
+  'B (chemotherapy, expected TGI 60%); ' +
   'each treated group is compared with the control.';
 const request1 = (n: number) => `We request ${n} analyzable animals per treated group and ${n} controls, which ` +
   'gives 80% power to detect TGI 60% at a two-sided significance level of 0.05.';
@@ -92,7 +94,8 @@ category('Ethics text', () => {
 
   test('one arm without a size beside two with one; all three share the control', async () => {
     expect(ethicsText({...base, nTotal: null, arms: [arm('A', 8), arm('B', null, '—', 'TGI 30%'),
-      arm('C', 12, '82%', 'TGI 45%')]}), '4 groups: a control and A (chemotherapy, expected TGI 60%), B ' +
+      arm('C', 12, '82%', 'TGI 45%')]}), '4 groups: a vehicle control (Vehicle) and ' +
+      'A (chemotherapy, expected TGI 60%), B ' +
       '(chemotherapy, expected TGI 30%), C (chemotherapy, expected TGI 45%); each treated group is compared with the ' +
       'control. We request 8 analyzable animals for A (80% power to detect TGI 60%), 12 for C (82% power to detect ' +
       'TGI 45%), with a control group as large as the largest treated group, at a two-sided significance level of ' +
@@ -116,7 +119,8 @@ category('Ethics text', () => {
   test('a combination arm: no comparison with each drug is promised yet', async () => {
     const three = [arm('A', 8), arm('B', 8), arm('A + B', 8)];
     const text = ethicsText({...base, arms: three, combinations: [{name: 'A + B', a: 'A', b: 'B'}]});
-    expect(text.startsWith('4 groups: a control and A (chemotherapy, expected TGI 60%), B (chemotherapy, expected ' +
+    expect(text.startsWith('4 groups: a vehicle control (Vehicle) and A (chemotherapy, expected TGI 60%), ' +
+      'B (chemotherapy, expected ' +
       'TGI 60%), A + B (chemotherapy, expected TGI 60%); each treated group is compared with the control. We ' +
       'request 8 analyzable animals per treated group'), true, text);
     expect(text.includes('also compared'), false, 'no promise until Analyze computes it');

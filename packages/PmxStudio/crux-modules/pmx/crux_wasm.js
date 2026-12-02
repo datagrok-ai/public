@@ -1778,7 +1778,7 @@ async function __wbg_init(module_or_path) {
     }
 
     if (module_or_path === undefined) {
-        module_or_path = new URL('crux_wasm_bg.wasm?v=b7a132058ce327e3', import.meta.url);
+        module_or_path = new URL('crux_wasm_bg.wasm?v=c1fe76e7ac9b4c80', import.meta.url);
     }
     const imports = __wbg_get_imports();
 

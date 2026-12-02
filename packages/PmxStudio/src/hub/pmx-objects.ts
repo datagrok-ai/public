@@ -15,7 +15,7 @@ export class PmxAnimal {
 /** A group of a study, drawn in `color`. `details`: what its click shows. */
 export class PmxGroup {
   constructor(readonly names: StudyNames | null, readonly group: string, readonly color: string,
-    readonly o: {details?: () => HTMLElement, live?: () => boolean} = {}) {}
+    readonly o: {details?: (color: string) => HTMLElement, live?: () => boolean} = {}) {}
   toString(): string {
     return this.group;
   }

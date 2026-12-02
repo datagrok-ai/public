@@ -27,17 +27,21 @@ export const MAX_SETS = Math.max(1, Math.min(15, (navigator.hardwareConcurrency 
 /** How long the engine stays idle before letting its sets of workers go: longer than a pause to read, so only a user
  *  who has gone (another tab, a meeting) pays the reopening, and a gesture that wakes it (`cruxWake`) hides that. */
 const IDLE_MS = 180000;
+/** Calls of a millisecond or two (Plan asks some 200 after a plan shows): never queued behind a design of seconds. */
+const LIGHT = new Set(['stats.dist_eval']);
 
 /** Sets of workers, opened as calls overlap: a set's module runs one call at a time, and every call is seeded, so
  *  which set runs it changes nothing. A module's wasm memory never shrinks (it keeps what its largest call took),
  *  so after `idleMs` with no call every set is stopped and one new one is opened, its modules loaded again: the
  *  next call starts warm, the memory of the calls before is given back. `wake` (a gesture: someone is there) reopens,
  *  at rest, as many sets as there were, so the calls the gesture is about to make find them open; open, it starts the
- *  countdown again. */
+ *  countdown again. A light call (LIGHT) takes an idle set, else a set of its own past `maxSets` that no other call
+ *  is given: it never waits behind the heavy ones (QA 0.1.5 profile: 210 of them waited up to 9 s). */
 export function cruxPool(open: () => Promise<CruxModules>, maxSets: number, idleMs: number) {
-  // running: the names of the calls the set holds; stopped: rejects them when the set is stopped
+  // running: the names of the calls the set holds; stopped: rejects them when the set is stopped; light: the light
+  // calls' own set
   type Set = {modules: Promise<CruxModules>, busy: number, running: string[], stopped: Promise<never>,
-    stop: (e: Error) => void};
+    stop: (e: Error) => void, light?: boolean};
   const pool: Set[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   let generation = 0; // a call since the pause began: the pause is not over
@@ -69,7 +73,7 @@ export function cruxPool(open: () => Promise<CruxModules>, maxSets: number, idle
     const modules = (await Promise.all(pool.map((s) => s.modules.then((m) => m.loaded(), () => []))));
     if (generation !== at || pool.some((s) => s.busy > 0)) // (a call came in meanwhile: the next pause)
       return;
-    rested = {sets: pool.length, modules: [...new Set(modules.flat())]};
+    rested = {sets: pool.filter((s) => !s.light).length, modules: [...new Set(modules.flat())]};
     const old = pool.splice(0, pool.length, fresh(rested.modules));
     old.forEach((s) => s.modules.then((m) => m.terminate(), () => {}));
   };
@@ -98,12 +102,19 @@ export function cruxPool(open: () => Promise<CruxModules>, maxSets: number, idle
       clearTimeout(timer);
       generation++;
       rested = null;
-      let set = pool.find((s) => s.busy === 0);
-      if (!set && pool.length < maxSets) {
+      const light = LIGHT.has(name);
+      let set = pool.find((s) => s.busy === 0 && (light || !s.light));
+      if (!set && light) {
+        set = pool.find((s) => s.light);
+        if (!set)
+          pool.push(set = Object.assign(fresh([]), {light: true})); // (the same object: a failed open removes it)
+      }
+      const heavy = pool.filter((s) => !s.light);
+      if (!set && heavy.length < maxSets) {
         set = fresh([]);
         pool.push(set);
       }
-      set ??= pool.reduce((a, b) => b.busy < a.busy ? b : a);
+      set ??= heavy.reduce((a, b) => b.busy < a.busy ? b : a);
       set.busy++;
       set.running.push(name);
       try {

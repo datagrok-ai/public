@@ -2,13 +2,17 @@
    gives them, where the study stands (Overview · Plan — Monitor — Analyze, the stages behind it filled) and a line of
    status. The steps sit in the view's ribbon, beside the view's own actions; the study's row, over its panes. */
 import '../../css/studio.css';
+import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
+import type * as DG from 'datagrok-api/dg';
 import {div, divV, span} from '@datagrok-libraries/u2';
 import type {Child} from '@datagrok-libraries/u2';
 import type {ReadonlySignal} from '@datagrok-libraries/u2';
 
-import {okNamed, showCentred, Stage, STAGES, modal, objectPanel, swatch} from '../utils/ui';
+import {okNamed, showCentred, showDepth, Stage, STAGES, modal, objectPanel, swatch} from '../utils/ui';
+import type {PanelFact} from '../utils/ui';
 import {StudyMeta, detailsForm, emptyMeta} from '../data/study-meta';
+import {roleColumns} from '../data/study-file';
 import {myEntries} from '../hub/store';
 import {PmxDay, bindObject, showSummary, studySummaries} from '../hub/handlers';
 import type {PmxGroup} from '../hub/handlers';
@@ -18,7 +22,7 @@ const HEAD_DOTS = 16;
 
 /** What the header says of the study: its name, its groups (the control first) and a status line; its details
  *  (ID, owner, day 0, what each group receives), edited from its name when `setMeta` keeps them. */
-interface StudyIdentity {
+export interface StudyIdentity {
   name: string;
   groups: {name: string, color: string}[];
   status?: string;
@@ -39,6 +43,65 @@ interface StudyIdentity {
   unsaved?: () => boolean;
   /** a group as the platform's object (handlers.ts): its right click offers its actions */
   groupObject?: (group: string, color: string) => PmxGroup;
+}
+
+/** Each animal of the study table `df` once, with its group (its first row's): none when it is no study yet. The
+ *  header's `animals` (QA 0.1.5 r15: one per measurement row counted 559 animals for 60). */
+export function animalsOf(df: DG.DataFrame | null | undefined): {animal: string, group: string}[] {
+  if (!df)
+    return [];
+  try {
+    const {animal, group} = roleColumns(df);
+    const seen = new Map<string, string>();
+    for (let i = 0; i < df.rowCount; i++) {
+      const [a, g] = [String(animal.get(i) ?? ''), String(group.get(i) ?? '')];
+      if (a && g && !seen.has(a))
+        seen.set(a, g);
+    }
+    return [...seen].map(([animal, group]) => ({animal, group}));
+  } catch {
+    return []; // (not a study yet)
+  }
+}
+
+/** The study in the context panel, as a group's or an animal's panel is laid out (USER 12-02: it read crowded): where
+ *  it stands, its facts, its groups folded below with their animals, each one its panel on a click. What the header
+ *  already says (the name, the ID) heads it; no empty line. */
+export function studyPanel(s: StudyIdentity): HTMLElement {
+  const meta = s.meta?.() ?? null;
+  const animals = s.animals?.() ?? [];
+  const facts: PanelFact[] = [
+    ...animals.length ? [{label: 'Animals', value: String(animals.length)}] : [],
+    ...meta?.start ? [{label: 'Day 0', value: meta.start}] : [],
+    ...meta?.runBy ? [{label: 'Run by', value: meta.runBy}] : [],
+    ...meta?.tags.length ? [{label: 'Tags', value: meta.tags.join(', ')}] : [],
+    ...meta?.blinded ? [{label: 'Entry', value: 'Blinded'}] : [],
+    ...meta?.description ? [{label: 'Description', value: meta.description}] : []];
+  // (a blinded study's groups stay hidden here too; none yet, as before day 0: no empty section, QA 0.1.5 night r5)
+  const groups = s.groupsHidden ? [] : s.groups;
+  const groupsList = () => divV(groups.map((g) => {
+    const n = animals.filter((a) => a.group === g.name).length;
+    const count = n ? span(` · ${n}`) : null;
+    if (count)
+      count.style.color = 'var(--dg-text-color-muted, #7d8792)';
+    // (the count with the name, wrapping with it: alone on a line under a long combination's, QA 0.1.5 r15)
+    const named = swatch(g.name, g.color);
+    if (count)
+      named.lastElementChild!.append(count);
+    const line = div([named]);
+    Object.assign(line.style, {cursor: s.groupObject ? 'pointer' : '', padding: '2px 0'});
+    if (s.groupObject) {
+      const o = s.groupObject(g.name, g.color);
+      bindObject(o, line);
+      line.addEventListener('click', () => showDepth(o));
+      line.title = `${g.name}: its details`;
+    }
+    return line;
+  }));
+  return objectPanel({title: s.name, subtitle: s.unsaved?.() ? 'Not saved yet' : meta?.id || undefined,
+    verdict: s.status ? {text: s.status, tone: 'neutral'} : null, facts,
+    sections: groups.length ? [{title: 'Groups', open: true, summary: `${groups.length}` +
+      (animals.length ? ` · ${animals.length} animals` : ''), content: groupsList}] : []});
 }
 
 /** The header of `stage`'s view: `steps` for the ribbon (PMX Studio, and where the study stands), `row`
@@ -68,8 +131,10 @@ export function studyHeader(owner: {effect: (fn: () => void) => unknown, own?: (
   // the details in a dialog wide enough for the groups' schedule grid; `then` once it closes, saved or not
   const details = (then?: () => void) => {
     const s = identity.peek();
+    // (a new plan with no group yet has no study: said, never a link that does nothing, QA 0.1.5 r9)
     if (!s?.setMeta)
-      return;
+      return void grok.shell.info(stage === 'plan' ? 'Add a group first: the details are the study\'s' :
+        'Open a study first: the details are its own');
     const m = s.meta?.() ?? emptyMeta();
     const names = s.groups.length ? s.groups.map((g) => g.name) : [...new Set(m.groups.map((g) => g.group))];
     // the IDs the user's plans and studies have: another's is refused (the list as the Overview reads it)
@@ -98,7 +163,8 @@ export function studyHeader(owner: {effect: (fn: () => void) => unknown, own?: (
       showChip(s);
       showSummary(row);
     });
-    const save = okNamed(dialog, 'Save');
+    // (Apply: the details go to the study as it stands; the plan itself is saved by Save, QA 0.1.5 night r8)
+    const save = okNamed(dialog, 'Apply');
     const allow = () => save.disabled = form.problem() !== null;
     form.onProblem(allow);
     allow();
@@ -140,11 +206,7 @@ export function studyHeader(owner: {effect: (fn: () => void) => unknown, own?: (
   // the study in the context panel while nothing else is picked there (handlers.ts), drawn again as it changes
   studySummaries.set(row, () => {
     const s = identity.peek();
-    return !s ? null : new PmxDay(s.name, () => objectPanel({title: s.name,
-      // (as the header: no ID before the study is saved, which gives it one)
-      subtitle: [s.unsaved?.() ? 'Not saved yet' : s.meta?.()?.id, s.status].filter((x) => x).join(' · '),
-      // (a blinded study's groups stay hidden here too)
-      facts: s.groupsHidden ? [] : [{label: 'Groups', value: divV(s.groups.map((g) => swatch(g.name, g.color)))}]}));
+    return !s ? null : new PmxDay(s.name, () => studyPanel(s));
   });
   owner.effect(() => {
     void identity.value;

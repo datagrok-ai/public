@@ -3,8 +3,8 @@ import {category, delay, expect, test} from '@datagrok-libraries/test/src/test';
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 
-import {ADDED, applyPanels, quietPanels} from '../hub/stages';
-import type {Panel} from '../hub/stages';
+import {ADDED, applyPanels, notePanelChoice, quietPanels} from '../hub/stages';
+import type {Panel, PanelState} from '../hub/stages';
 import {ncaInstalled} from '../analyze/exposure';
 import {DEMO_TAG, demoBrought, demoStudies, hubView, openBrought, openDemo, openStudyDialog, savedStudyPanel,
   showOpened}
@@ -64,8 +64,11 @@ async function openedWithCsv(at: Parameters<typeof openStudyDialog>[1]): Promise
 category('Hub: opening', () => {
   test('Browse is left as the user had it, and hidden only on a pinned view of the app', async () => {
     expect(quietPanels('home', false, false).join(), 'showContextPanel');
-    expect(quietPanels('plan', false, false).join(), '', 'a study\'s stage keeps the context panel: its study');
-    expect(quietPanels('analyze', false, true).join(), 'showBrowse');
+    // a study's stage: the context panel only once the user opened it (USER 12-02)
+    expect(quietPanels('plan', false, false).join(), 'showContextPanel');
+    expect(quietPanels('plan', false, false, true).join(), '');
+    expect(quietPanels('analyze', false, true).join(), 'showContextPanel,showBrowse');
+    expect(quietPanels('analyze', false, true, true).join(), 'showBrowse');
     expect(quietPanels(null, true, false).join(), 'showContextPanel');
     expect(quietPanels('home', false, true).join(), 'showContextPanel,showBrowse');
     expect(quietPanels(null, true, true).join(), 'showContextPanel,showBrowse');
@@ -81,14 +84,14 @@ category('Hub: opening', () => {
     // the app opened as a preview (one click in Browse): the context panel hidden, Browse left
     expect(applyPanels(w, viewOf('home'), before, app), false);
     expect(panels(), 'false,true');
-    // a stage the app added (the platform adds it pinned): it follows the app, Browse left, the context panel back
+    // a stage the app added (the platform adds it pinned): it follows the app, Browse left, the context panel closed
     expect(applyPanels(w, viewOf('plan', true, true), before, app), false);
-    expect(panels(), 'true,true');
+    expect(panels(), 'false,true');
     // the app pinned (or opened by a double click): Browse hidden there and on the stages it opens
     expect(applyPanels(w, viewOf('home', true), before, app), true);
     expect(panels(), 'false,false');
     expect(applyPanels(w, viewOf('analyze', true, true), before, app), true);
-    expect(panels(), 'true,false');
+    expect(panels(), 'false,false');
     // unpinned: Browse back
     applyPanels(w, viewOf('home'), before, app);
     expect(panels(), 'false,true');
@@ -101,7 +104,53 @@ category('Hub: opening', () => {
     applyPanels(w, viewOf('monitor', true), before, app);
     applyPanels(w, null, before, app);
     expect(panels(), 'true,false');
+    // off as the user had it: a study's stage keeps it closed, and leaving the app too
+    w.showContextPanel = false;
+    applyPanels(w, viewOf('home'), before, app);
+    applyPanels(w, viewOf('monitor', false, true), before, app);
+    expect(w.showContextPanel, false);
+    applyPanels(w, viewOf(null), before, app);
+    expect(w.showContextPanel, false);
   });
+
+  test('the context panel on the stages only once the user opens it, then as they leave it (USER 12-02)',
+    async () => {
+      const w: {[p in Panel]: boolean} = {showContextPanel: false, showBrowse: true};
+      const before = new Map<Panel, boolean>();
+      const app: PanelState = {pinned: false};
+      const stage = (s: string) => applyPanels(w, viewOf(s, false, true), before, app);
+      // closed at first: the page's header says what it showed
+      applyPanels(w, viewOf('home'), before, app);
+      stage('monitor');
+      expect(w.showContextPanel, false);
+      // opened by hand (or by a click on a group): shown on the next stages, after a reload too (QA 0.1.5 night r5)
+      w.showContextPanel = true;
+      notePanelChoice(w, app);
+      applyPanels(w, viewOf('home'), before, app);
+      stage('analyze');
+      expect(w.showContextPanel, true);
+      // hidden by the user in Plan: the Overview, then another stage keep it hidden (QA 0.1.5 night r6)
+      stage('plan');
+      w.showContextPanel = false;
+      notePanelChoice(w, app); // (the 1 s poll)
+      applyPanels(w, viewOf('home'), before, app);
+      stage('analyze');
+      expect(w.showContextPanel, false);
+      // shown again by hand: shown on the stages
+      w.showContextPanel = true;
+      notePanelChoice(w, app);
+      applyPanels(w, viewOf('home'), before, app);
+      stage('plan');
+      expect(w.showContextPanel, true);
+      // opened and closed by hand on the Overview (the 1 s poll notes each): hidden on the stages
+      applyPanels(w, viewOf('home'), before, app);
+      w.showContextPanel = true;
+      notePanelChoice(w, app);
+      w.showContextPanel = false;
+      notePanelChoice(w, app);
+      stage('monitor');
+      expect(w.showContextPanel, false);
+    });
 
   test('a dialog closed is forgotten: purposes made per view do not pile up', async () => {
     const held = openHeld();
@@ -338,6 +387,8 @@ category('Hub: opening', () => {
     const saved: SavedStudy[] = [];
     const first = await demoStudies([], async (doc) => void saved.push(doc));
     expect(saved.length, 2);
+    // named as studies, not by their files (QA 0.1.5 night r6: "mc38-trametinib-finished" in Compare)
+    expect(first.map((e) => e.name).join(), 'CT26 trametinib + anti-PD-1,MC38 trametinib');
     expect(first.every((e) => e.kind === 'study' && e.stage === 3 && e.tags.includes(DEMO_TAG)), true);
     // each with the analysis's effect, so Compare reads the TGI rather than the median T/C
     expect(saved.every((d) => Object.keys(d.exposure?.effect?.tgi ?? {}).length > 0), true);
@@ -694,6 +745,35 @@ category('Hub: opening', () => {
     } finally {
       view.close();
       ViewHost.of(view).dispose();
+    }
+  });
+
+  test('growth phase threshold: after Significance in both forms, not a View entry (QA 0.1.5 #7)', async () => {
+    for (const open of [analyzeView, monitorView]) {
+      const view = await open();
+      try {
+        let line: HTMLElement | null = null;
+        for (let i = 0; i < 50 && !line; i++) {
+          await delay(100);
+          line = view.root.querySelector<HTMLElement>('.pmx-phases-field');
+        }
+        expect(line !== null, true, `${view.name}: the form's line`);
+        // right after Significance (α), in Advanced with Multiple comparisons and the other settings that change the
+        // results, the same in both forms (USER 12-02)
+        expect(line!.previousElementSibling?.textContent?.includes('Significance'), true, view.name);
+        // Multiple comparisons' choices in words, the same in both (QA 0.1.5 V1-4: Monitor showed "dunnett-welch")
+        const section = line!.parentElement?.textContent ?? '';
+        expect(section.includes('Multiple comparisons') && section.includes('Dunnett-Welch (recommended)') &&
+          !section.includes('dunnett-welch'), true, `${view.name}: ${section}`);
+        // the threshold, a number field as the others
+        const value = line!.querySelector('input')?.value ?? '';
+        expect(/^\d+$/.test(value) && line!.textContent!.includes('Growth phase threshold'), true,
+          `${view.name}: ${value}`);
+        expect((view.toolbox?.textContent ?? '').includes('Growth phase settings'), false, view.name);
+      } finally {
+        view.close();
+        ViewHost.of(view).dispose();
+      }
     }
   });
 

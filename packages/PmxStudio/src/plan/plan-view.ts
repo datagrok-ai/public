@@ -17,14 +17,14 @@ import type {ViewContent} from '@datagrok-libraries/u2/dg';
 
 import {PlanFrames, PlanInputs, WEEKDAY_NAMES, declarationOf, planFrames, tgisOf, weekdaysOf,
   weekdaysText} from '../data/frames';
-import {StudyLink, armColors, follow, hasOwnColors, linkStudy, paint, resetColors, slotsAfter} from '../utils/colors';
+import {StudyLink, follow, groupColors, hasOwnColors, linkStudy, paint, resetColors, slotsAfter} from '../utils/colors';
 import {ARCHETYPES, Therapy} from './archetypes';
 import {Arm, ArmsInput, CorrectionInput, KIND_WORDS, PlanVolumes, armsFrame, lackingImmunity} from './arms-input';
 import {ENDPOINT_RISK, MIN_GROUP, StudyDeclaration, combinationFailed, combinationN, combinationNote, combinationsOf,
   designCombination,
   LAB_SENSITIVE, NOTE_TIP, diameterOf, finite, isFiniteNumber, labSpreadGroup, safeEndpoint,
   CORRECTION_NAME, correctionOf, correctionOver, synergyClause, testName} from '../engine/engine';
-import {ArmPart, drugKey, parseArmName, shortName, therapyOf} from '../data/arm-name';
+import {ArmPart, CONTROL_GROUP, drugKey, parseArmName, shortName, therapyOf} from '../data/arm-name';
 import {askedOf, autoRun, block, callInputs, cardGrid, closeNamed, copyRow, copyText, fixedValue, hintLink, notes,
   notesBox, num, pct, settleForm, showCentred, sized, markStage, statCard, swatch, volumeAxis, wrapCells, stagePanes,
   whenSettled, docSubtitle, metricWord, setUserSetting, userSetting, modal, showOnce, objectPanel, showDepth, inWords,
@@ -44,8 +44,9 @@ import {DEMO_PLAN_ID, demoFinishedTable, openStudyDialog, shareItem, stageLinks,
 import type {OpenAt} from '../hub/hub-view';
 import {historyDialog} from './history-dialog';
 import {followPlan, followedFrom} from '../monitor/monitor-view';
-import {PLAN_ATLAS_NOTE, SavedPlan, SavedShown, atlasNote, downloadPlan, framesOf, parsePlan, planOf, planSaved,
-  plansFolder, planKey, sameAsked, savePlan, shownOf, shownPath, engineFingerprint} from './plan-file';
+import {PLAN_ATLAS_NOTE, SavedPlan, SavedShown, atlasNote, downloadPlan, framesOf, keptInput, parsePlan, planOf,
+  planSaved, plansFolder, planKey, sameAsked, savePlan, shownOf, shownPath, engineFingerprint, sweepOf, answersOf,
+  PlanAnswers, planControl} from './plan-file';
 import {sameJson, maxOf, minOf, plural, savedText} from '../utils/format';
 import {scheduleText} from './schedule';
 import {labHumane} from '../data/study-file';
@@ -53,7 +54,7 @@ import {Saved, copySavedNote, domainStorageOn, fileOwnerOf, isReadOnly, newRowNo
   rowsOf as studyRowsOf, save, saveCopy, saveError, withCode} from '../hub/store';
 import {dirtyViews, discardedViews, leaveAsks, offerCopy, saveGate} from '../hub/native';
 import {StudyMeta, armDoses, dateOf, dateText, doseForTotal, dosingDays, emptyMeta, weekdayOf, renamedDetails,
-  onlyGroups, withGroups}
+  onlyGroups, schedulesOf, withGroups}
   from '../data/study-meta';
 import {CAL, MenuAt, WEEKDAYS, dayActions, icsOf, mark, marked, weeksGrid} from './calendar';
 import {Exports, download, reasonOf, relabel, stageMenu, reportHtml, stageToolbox} from '../documents/report';
@@ -263,7 +264,7 @@ function calendarGrid(p: DG.DataFrame, calendar: DG.DataFrame, startDay: HTMLEle
   const {blue: BLUE, slate: SLATE, red: RED, dark: DARK, green: GREEN} = CAL;
   const meta = study.meta;
   const date = (day: number) => dateOf(meta.start, day);
-  const doses = dosingDays(meta.groups, end, meta);
+  const doses = dosingDays(meta.groups, end, meta, CONTROL_GROUP);
 
   // day 0 falls on the randomization weekday: the measurement weekdays are the lab's, seen from it
   const start = (v('start_weekday') ?? 0) as number;
@@ -303,7 +304,9 @@ function calendarGrid(p: DG.DataFrame, calendar: DG.DataFrame, startDay: HTMLEle
     // one short entry per drug; the arms it covers go to the tooltip, so the line stays within the calendar
     // (one drug however its arms write it, "Cpd-A", "cpd-a": its first writing, each of its schedules once)
     const perDrug = new Map<string, {name: string, schedules: Map<string, string>, from: number}>();
-    for (const g of dosed) {
+    // the vehicle control with no schedule of its own: dosed with the others (dosingDays), said so, not "from day 0"
+    const withOthers = dosed.some((g) => g.group === CONTROL_GROUP && !schedulesOf(g).length);
+    for (const g of dosed.filter((x) => !(withOthers && x.group === CONTROL_GROUP))) {
       // (a group with no details: its drug and schedule as its name gives them, never the name's raw "q3dx4", QA 0.1.3
       // round 4 designer U5)
       const named = parseArmName(g.group);
@@ -317,8 +320,9 @@ function calendarGrid(p: DG.DataFrame, calendar: DG.DataFrame, startDay: HTMLEle
       e.from = Math.min(e.from, firstOf(g.group));
       perDrug.set(drugKey(name), e);
     }
-    const dose = marked(mark('Dose', GREEN, false), [...perDrug.values()].map((e) =>
-      `${e.name} ${[...e.schedules.values()].join(' / ')} from day ${e.from}`.replace(/\s+/g, ' ')).join(' · ') +
+    const dose = marked(mark('Dose', GREEN, false), [...withOthers ? [`${CONTROL_GROUP} on the treated groups' days`] :
+      [], ...[...perDrug.values()].map((e) =>
+      `${e.name} ${[...e.schedules.values()].join(' / ')} from day ${e.from}`.replace(/\s+/g, ' '))].join(' · ') +
       (meta.weekendsOff && meta.start ? ' · no dosing at weekends' : ''));
     Tooltip.bind(dose, dosed.map((g) => g.group).join(', '));
     lines.push(dose);
@@ -351,6 +355,7 @@ function calendarGrid(p: DG.DataFrame, calendar: DG.DataFrame, startDay: HTMLEle
     return h;
   });
   const grid = weeksGrid({meta, startWeekday: start, last: end, header, onMenu: study.onMenu, onNote: study.onNote,
+    vehicle: CONTROL_GROUP,
     onSelect: study.onSelect,
     day: (day, own) => ({detail: details.get(day),
       marks: [...day === 0 ? [mark('Randomize', BLUE, true)] : [], ...measured.has(day) ?
@@ -504,10 +509,12 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
   const result = signal<PlanFrames | undefined>(undefined);
   // the study's details (header's name, the calendar's dates, doses and notes); an ID once the plan leaves Plan
   // (saved, downloaded or followed)
-  const meta = signal<StudyMeta>(initial?.study ?? emptyMeta());
+  // (a plan whose control was "Control": its details under CONTROL_GROUP, however it came, parsed or not)
+  const meta = signal<StudyMeta>(initial?.study ? planControl(initial.study) : emptyMeta());
   // a plan's arms by name, and the study's colours for its groups
   const armsIn = (r: PlanFrames) => r.armResults.col('arm')!.toList() as string[];
-  const colorsIn = (r: PlanFrames, m = meta.peek()) => armColors(armsIn(r), m.colors, m.slots);
+  // (the control's under its name, CONTROL_GROUP, kept under "Control" as every stage keeps it: colors.ts)
+  const colorsIn = (r: PlanFrames, m = meta.peek()) => groupColors(armsIn(r), CONTROL_GROUP, m.colors, m.slots);
   // the form's and the calendar's replans share the call, one run at a time: a change made during a run is planned
   // next, and the run it overtook is never shown
   let running: Promise<void> | null = null;
@@ -542,7 +549,9 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
   const own = (): OwnStudy => ({id: meta.peek().id, name: initial?.name ?? ''});
   // the demo plan scales its arms from the demo's own finished study, never the user's library or a copy of someone
   // else's (QA 0.1.3 final designer #9)
-  const demoSource = (): StudySource | undefined => meta.peek().id === DEMO_PLAN_ID ? demoStudies : undefined;
+  // (another shipped demo, the PDX one, has no study of its own: none, not a study of the hub, QA 0.1.5 night r1)
+  const demoSource = (): StudySource | undefined => meta.peek().id === DEMO_PLAN_ID ? demoStudies :
+    /^PMX-DEMO-/i.test(meta.peek().id ?? '') ? () => Promise.resolve([]) : undefined;
   const planVolumes = signal<PlanVolumes>({v0: 100, endpoint: 1000});
   const armsInput = new ArmsInput({metric: effectAs, volumes: planVolumes,
     host: computed(() => hostClassOf(lineInput.value, lineInput.models.value)),
@@ -570,6 +579,8 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
   // the inputs the plan in view was made with: a form that settles back to them (filled again as the view opens, a
   // list of models read late) is no change, so no plan is made again under the page's bar
   let shownAsked: string | null = null;
+  // the saved plan's tables as the view opened on them, and the inputs they answer (null: computed when opened)
+  let openedOn: {asked: string, frames: PlanFrames, sweep?: DG.DataFrame} | null = null;
   const auto = autoRun(() => form, () => result.peek() && !error.peek() && askedOf(call) === shownAsked ?
     stale.value = false : replan());
   // a change of the form since the plan was opened or saved (domain storage: what closing the view asks about)
@@ -588,7 +599,8 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
   // (a change of the form, and a save from wherever it was asked: the unsaved marker checks then, native.ts saveGate)
   const formChanges = new Emitter();
   // (the study's details with them: Study details and a day's exceptions in the calendar are changes of the plan)
-  const inputsNow = () => JSON.stringify([...call.func.inputs.map((p) => {
+  // (the inputs its file keeps, plan-file.ts keptInput)
+  const inputsNow = () => JSON.stringify([...call.func.inputs.filter((p) => keptInput(p.name)).map((p) => {
     const v = call.getParamValue(p.name);
     return v instanceof DG.DataFrame ? contentKey(v) : v;
   }), meta.peek()]);
@@ -662,12 +674,18 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
         again = false;
         return once();
       };
-      return designed().then((c) => {
+      // the form put back to the saved plan's inputs: its tables as opened, not computed again (QA 0.1.5 night r1:
+      // reopened, 1200 → 1300 → 1200 recomputed all, 18 s; within a session the engine's cache had them)
+      const asOpened = openedOn?.asked === sent ? openedOn : null;
+      return (asOpened ? Promise.resolve(asOpened.frames) : designed()).then((c) => {
         if (again)
           return next();
         error.value = null;
         stale.value = askedOf(call) !== sent;
         shownAsked = sent;
+        // (its sweep first: Effect scenarios then sizes nothing again)
+        if (asOpened?.sweep)
+          sensitivity.value = {of: c, sc: asOpened.sweep};
         result.value = c;
       }, (e) => {
         if (again)
@@ -689,8 +707,8 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
   const groupSizes = computed((): [string, number | null][] => {
     const a = result.value?.armResults;
     const arm = (i: number): [string, number | null] => [a!.get('arm', i), finite(a!.get('n', i))];
-    return a ? [['Control', finite(cell('n_control').value)], ...Array.from({length: a.rowCount}, (_, i) => arm(i))] :
-      [];
+    return a ? [[CONTROL_GROUP, finite(cell('n_control').value)],
+      ...Array.from({length: a.rowCount}, (_, i) => arm(i))] : [];
   });
   // the animals in the order the study uses them, then its end; what each count covers in its tooltip
   // the change arrows start again after a save and once a new plan has its first arm: nothing to compare with before
@@ -710,7 +728,7 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
   const count = (name: string) => computed(() => plan.value ? countOf(plan.value, name) ?? '—' : undefined);
   // the arms no group size reaches, named in the cards' tooltips while the cards count the others
   // (said as left out of the count, why, and what to do: QA 0.1.4 DIR-3)
-  const unsizedOf = (sizes: [string, number | null][]) => sizes.filter(([g, n]) => g !== 'Control' && n === null)
+  const unsizedOf = (sizes: [string, number | null][]) => sizes.filter(([g, n]) => g !== CONTROL_GROUP && n === null)
     .map(([g]) => g);
   const unsizedNote = () => {
     const out = unsizedOf(groupSizes.peek());
@@ -837,6 +855,15 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
   let historyAsked = 0;
   // each plan's combination sentences, once in the notes (the synergy completes them after)
   const sentencesOf = new WeakMap<PlanFrames, Promise<HTMLElement[]>>();
+  // each plan's answers asked after it shows (its combinations, their synergy, the endpoint offer), by their inputs:
+  // a saved plan keeps them with its tables, and reopened asks none of them again (QA 0.1.5 V1-6: 9 Crux calls)
+  const answersIn = new WeakMap<PlanFrames, PlanAnswers>();
+  const answers = (r: PlanFrames): PlanAnswers => {
+    let a = answersIn.get(r);
+    if (!a)
+      answersIn.set(r, a = {});
+    return a;
+  };
   // the plan whose combination sentences and their synergy are in (or failed): the plan's other work after it shows
   // (the schedules made again) waits for them, so it is not queued behind their calls
   const sentenced = signal<PlanFrames | null>(null);
@@ -848,10 +875,9 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
   let docFacts: Omit<PlanDocFacts, 'title' | 'meta'> | null = null;
   const groupsTable = div([]);
   const scheduleBox = div([]);
-  // the power by measurement schedule is the design's costliest scan: the plan takes it along only while its
-  // section is open; opened later, the plan in view is made again with it. A plan made without it has none to show
-  // (its table is empty either way: a plan made with it and no arm reaching the target power has none either)
-  const scheduleOpen = signal(false);
+  // the power by measurement schedule comes with every plan, in its own design's calls: the plan is never designed a
+  // second time for it (QA 0.1.5 profile: 15 more design calls). A plan kept without it (saved before) is made again
+  // with it. (Its table is empty either way: a plan made with it and no arm reaching the target power has none)
   const schedules = computed(() => {
     const r = result.value;
     return r && declared.get(r)?.schedules ? r.schedules : undefined;
@@ -974,11 +1000,12 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
   // the plan's arms as groups, before a save stamps them: the calendar shows their doses and offers their exceptions
   const armed = (m: StudyMeta) => {
     const r = result.peek();
-    return r ? withGroups(m, ['Control', ...armsIn(r)]) : m;
+    return r ? withGroups(m, [CONTROL_GROUP, ...armsIn(r)]) : m;
   };
-  const {addNote, menu: dayMenu, select: daySelect} = dayActions(() => armed(meta.peek()), userMeta,
+  const {addNote, menu: dayMenu, select: daySelect, refresh: dayRefresh} = dayActions(() => armed(meta.peek()),
+    userMeta,
     undefined,
-    {last: () => (result.peek()?.plan.get('study_end', 0) as number | undefined) ?? 0,
+    {last: () => (result.peek()?.plan.get('study_end', 0) as number | undefined) ?? 0, vehicle: () => CONTROL_GROUP,
       // (the days the calendar's cells mark as measured, day 0 too)
       measured: () => {
         const r = result.peek();
@@ -1013,7 +1040,7 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
       return;
     const m = meta.peek();
     // (the arms as they stand too: a plan computed before a rename, shown after it, still has the old name)
-    const kept = onlyGroups(m, ['Control', ...armsIn(r), ...armsInput.names.peek()]);
+    const kept = onlyGroups(m, [CONTROL_GROUP, ...armsIn(r), ...armsInput.names.peek()]);
     if (kept !== m)
       meta.value = kept;
   });
@@ -1029,6 +1056,8 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
       ...plannedReviews().filter((d) => d <= end).map((d): [number, string] => [d, 'Review each treated arm'])]};
       calendarBox.replaceChildren(calendarGrid(r.plan, r.calendar, startDay.root, toggleWeekday,
         {meta: armed(m), onMenu: dayMenu, onNote: addNote, onSelect: daySelect, reviews: plannedReviews()}));
+      // (a day shown in the context panel, as the calendar now has it: QA 0.1.5 r19)
+      dayRefresh();
     }
   });
   // an offered endpoint is for the plan in view: an edit hides it (its line keeps its place, the notes their height)
@@ -1063,7 +1092,7 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
     const {dc, rates, found} = combinationsIn(r);
     p = (!dc || !found.length ? Promise.resolve([]) : Promise.all(found.map((c) =>
       designCombination({...dc, n: combinationN(dc, rates, c) ?? null}, rates[c.a], rates[c.b], dc.arms[c.ab].metric,
-        c.interaction, false).then((row) => row ? comboLine(dc.arms[c.ab].name, row) + NOTE_TIP +
+        c.interaction, false, answers(r)).then((row) => row ? comboLine(dc.arms[c.ab].name, row) + NOTE_TIP +
         combinationNote(dc.arms[c.ab].name, row, dc.power, `${dc.arms[c.a].name} and ${dc.arms[c.b].name}`) : null,
       (e) => {
         console.error('PMX Studio:', e);
@@ -1111,7 +1140,10 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
         line.style.marginLeft = '16px';
         offerOf = {r, line};
         // ponytail: the calls of an offer a newer plan overtook are not cancelled, only ignored (cached by inputs)
-        void safeEndpoint(d).then((x) => {
+        const kept = answers(r);
+        const offer = 'endpoint' in kept ? Promise.resolve(kept.endpoint as number | null) :
+          safeEndpoint(d).then((x) => kept.endpoint = x);
+        void offer.then((x) => {
           if (offerOf?.line !== line || result.peek() !== r)
             return;
           line.replaceChildren(...(x === null ?
@@ -1131,7 +1163,7 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
     type Row = {name: string, cells: (string | HTMLElement)[]};
     const fixed = v('n_fixed');
     // with some arm unsized, the control as the cards count it: as large as the largest sized arm
-    const rows: Row[] = [{name: 'Control', cells: [swatch('Control', colors['Control']), '—',
+    const rows: Row[] = [{name: CONTROL_GROUP, cells: [swatch(CONTROL_GROUP, colors[CONTROL_GROUP]), '—',
       animals(countOf(r.plan, 'n_control') ?? 'over 40', true),
       animals(countOf(r.plan, 'randomise_control'), false), '—',
       ...(fixed ? ['—'] : [])]}];
@@ -1193,10 +1225,10 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
       return div([text, ...match], 'pmx-plan-doses');
     };
     // a group's panel: what it expects, the animals and the power, its doses
-    const groupPanel = (x: Row, i: number) => {
-      if (x.name === 'Control') {
-        return objectPanel({title: 'Control', color: colors['Control'],
-          subtitle: 'Vehicle, on the treated groups\' days',
+    const groupPanel = (x: Row, i: number, color = colors[x.name]) => {
+      if (x.name === CONTROL_GROUP) {
+        return objectPanel({title: CONTROL_GROUP, color,
+          subtitle: 'The control: vehicle on the treated groups\' days',
           facts: [{label: 'Analyzable', value: String(countOf(r.plan, 'n_control') ?? 'over 40')},
             {label: 'To randomize', value: String(countOf(r.plan, 'randomise_control') ?? '—')}]});
       }
@@ -1205,7 +1237,7 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
       const power = finite(g('assurance'));
       const target = finite(cell('power_target').peek());
       const doses = doseLine(x.name, at);
-      return objectPanel({title: x.name, color: colors[x.name], subtitle: String(g('therapy')),
+      return objectPanel({title: x.name, color, subtitle: String(g('therapy')),
         verdict: {text: `Expected ${metricWord(g('metric'))} ${num(g('effect'))}%` +
           (power === null ? '' : `, power ${pct(power)}`), tone: power !== null && target !== null && power < target ?
           'warn' : 'ok', sub: power !== null && target !== null && power < target ? `Below the ${pct(target)} target` :
@@ -1217,7 +1249,8 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
     const table = new BasicTable<Row>({items: rows, keyOf: (x) => x.name, columns: headers.map((header, j) => ({header,
       render: (x: Row) => x.cells[j], align: j >= 1 ? 'center' : 'left',
       ...(headerTips[header] ? {tooltip: headerTips[header]} : {})})),
-    onRowClick: (x, i) => showDepth(new PmxGroup(null, x.name, colors[x.name], {details: () => groupPanel(x, i)})),
+    onRowClick: (x, i) => showDepth(new PmxGroup(null, x.name, colors[x.name],
+      {details: (color) => groupPanel(x, i, color)})),
     row: (_x, _i, tr) => {
       tr.style.cursor = 'pointer';
       tr.title = 'Its doses and power in the context panel';
@@ -1240,10 +1273,10 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
     const searches = (dc ? found : []).map((c) => (async () => {
       const at = {...dc!, n: combinationN(dc!, rates, c) ?? null};
       const metric = dc!.arms[c.ab].metric;
-      const row = await designCombination(at, rates[c.a], rates[c.b], metric, c.interaction, true);
+      const row = await designCombination(at, rates[c.a], rates[c.b], metric, c.interaction, true, answers(r));
       const m = finite(row?.['mde_synergy']);
       const needed = m !== null && m > 0 ?
-        await designCombination(at, rates[c.a], rates[c.b], metric, m, false) : null;
+        await designCombination(at, rates[c.a], rates[c.b], metric, m, false, answers(r)) : null;
       await sentencesFor(r);
       if (!row || result.peek() !== r || stale.peek())
         return;
@@ -1330,7 +1363,8 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
     const lacking = [...new Set(Array.from({length: ar.rowCount}, (_, i) =>
       lackingImmunity(ar.get('arm', i), ar.get('therapy_key', i) as Therapy, host)).flat())];
     const plan: {[row: string]: string} = {
-      'Design': `${tumorsOf(v('line'), lineInput.models.value?.[v('line')])}; ${k + 1} groups: a control and ` +
+      'Design': `${tumorsOf(v('line'), lineInput.models.value?.[v('line')])}; ${k + 1} groups: a vehicle control ` +
+        `(${CONTROL_GROUP}) and ` +
         armRows.map((x) => `${x.name} (${inParens(x.therapy)}, expected ${x.effect})`).join(', ') +
         // (the regimen as dosed: QD with weekends off is 5 days a week, QA 0.1.4 DIR-5)
         (meta.value.weekendsOff ? `; ${WEEKDAYS_ONLY}` : '') +
@@ -1414,7 +1448,7 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
     const nMax = maxOf(armRows.map((x) => x.n ?? 0));
     docFacts = {line: own ?? v('line'), protocol: plan, ethics: ethicsParts(ethicsFacts), end: v('study_end'),
       vRand: v('v_rand'), humane: v('humane_limit'), diameter: ethicsFacts.diameter,
-      perGroup: [{name: 'Control', n: armRows.some((x) => x.n === null) ? null : nMax},
+      perGroup: [{name: CONTROL_GROUP, n: armRows.some((x) => x.n === null) ? null : nMax},
         ...armRows.map((x) => ({name: x.name, n: x.n}))],
       // (some arm unsized: the animals the cards count, the control's and the sized arms')
       implant: countOf(r.plan, 'implant_total'), measurements: String(v('measurement_days')).split(',').length,
@@ -1509,7 +1543,7 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
     // the legend in the chart's reading order: the arms' power on top, the target, then the controls
     df.col('Curve')!.setCategoryOrder([...powers, TARGET, ENDPOINT, HUMANE]);
     paint(df, 'Curve', {...Object.fromEntries(Object.entries(colors)
-      .map(([arm, c]) => [`Power, ${arm}`, c])), [TARGET]: '#9aa3ad', [ENDPOINT]: colors['Control'],
+      .map(([arm, c]) => [`Power, ${arm}`, c])), [TARGET]: '#9aa3ad', [ENDPOINT]: colors[CONTROL_GROUP],
     [HUMANE]: CAL.amber}, Object.fromEntries(Object.keys(colors).map((arm) => [`Power, ${arm}`, arm])));
     df.meta.formulaLines.addLine({title: `Endpoint, day ${e}`, formula: `\${Last day of study} = ${e}`});
     if (end !== e) {
@@ -1573,10 +1607,16 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
     markerType: 'circle', showMarkers: 'Always', showTopPanel: false, showAggrSelectors: false,
     showSplitSelector: false} as any);
   const sweepNote = div([], 'pmx-plan-sweep-note');
+  // the sweep runs on the form's inputs: while a field is invalid it cannot start, so it says it waits for them, not
+  // "Sizing…" for as long as the field stays wrong (QA 0.1.5 night r1)
+  const sweepWaits = computed(() => stale.value &&
+    form.invalidFields.value.length + form.missingRequired.value.length > 0);
+  const SWEEP_WAITS = 'The sizes for each TGI follow once the fields above are complete.';
   form.effect(() => {
     const s = sensitivity.value;
     const r = result.value;
     sweepNote.textContent = !r ? '' : sweepFailed.value === r ? 'The sizes for each TGI could not be computed.' :
+      (!s || s.of !== r) && sweepWaits.value ? SWEEP_WAITS :
       !s || s.of !== r ? 'Sizing the study for each TGI…' : 'The whole study with ' +
       'every arm at the TGI on the axis, sized for the target power: a smaller effect costs animals fast. Scenarios ' +
       'to read across, not predictions.';
@@ -1602,7 +1642,7 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
     const rows = Array.from({length: df.rowCount}, (_, i) => i)
       .filter((i) => df.get('Animals of the study', i) === 'To implant');
     if (rows.length < 2)
-      return result.value ? 'Sizing the study for each TGI…' : '';
+      return !result.value ? '' : sweepWaits.value ? SWEEP_WAITS : 'Sizing the study for each TGI…';
     const at = (i: number) => `${df.get('Animals', i)} to implant at TGI ${df.get('Assumed TGI', i)}%`;
     return `${at(rows[0])}, ${at(rows[rows.length - 1])}`;
   });
@@ -1634,8 +1674,8 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
   // the study's colours: a colour changed in a chart is the plan's, and its frames follow it
   const link: StudyLink = {meta: () => meta.peek(), setMeta: userMeta, colors: () => {
     const r = result.peek();
-    return armColors(r ? armsIn(r) : [], meta.peek().colors, meta.peek().slots);
-  }, plan: () => planKey(initial)};
+    return groupColors(r ? armsIn(r) : [], CONTROL_GROUP, meta.peek().colors, meta.peek().slots);
+  }, plan: () => planKey(initial), control: () => CONTROL_GROUP};
   self.own(linkStudy(link));
   form.effect(() => {
     const r = result.value;
@@ -1650,13 +1690,6 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
   form.effect(() => byEnd.root.style.visibility = result.value?.duration.rowCount ? '' : 'hidden');
   // (nor the sizes by TGI before their sweep: the chart would say its columns are missing)
   form.effect(() => sensitivityChart.root.style.visibility = sensitivityData.value.rowCount > 0 ? '' : 'hidden');
-  // the schedules are the design's costliest scan: computed once the first plan shows, wherever the page is scrolled,
-  // and from then on (QA: computed only when scrolled to, the section said "Comparing…" while nothing ran)
-  form.effect(() => {
-    if (result.value && !scheduleOpen.peek())
-      scheduleOpen.value = true;
-  });
-
   form.effect(() => {
     const r = result.value;
     if (!r?.scenarios.rowCount)
@@ -1713,11 +1746,10 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
     withArms.style.display = none ? 'none' : 'contents';
   });
 
-  // the plan carries the schedules while their section is open; opened on a plan without them, the plan is made
-  // again with them, by the same run as every other plan: a newer plan, a change made meanwhile or a failure are
-  // then handled as for any plan, and the section waits only while that run is on (it once had a computation of its
-  // own beside the plan's, whose answer could be dropped or never come, and its loader stayed)
-  whenSettled(form, () => form.effect(() => call.setParamValue('compareSchedules', scheduleOpen.value)));
+  // a plan kept without the schedules is made again with them, by the same run as every other plan: a newer plan, a
+  // change made meanwhile or a failure are then handled as for any plan, and the section waits only while that run is
+  // on (it once had a computation of its own beside the plan's, whose answer could be dropped or never come)
+  whenSettled(form, () => call.setParamValue('compareSchedules', true));
   // the arms typed under the other metric converted to the same treated volume (TGI 60 is T/C 46 from 100 to
   // 1000 mm³) before the cards read it: the plan stays the same
   whenSettled(form, () => form.effect(() => {
@@ -1734,7 +1766,7 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
   let remade: PlanFrames | null = null;
   form.effect(() => {
     const r = result.value;
-    if (!scheduleOpen.value || schedules.value || !r || stale.value || busy.value || remade === r ||
+    if (schedules.value || !r || stale.value || busy.value || remade === r ||
       sentenced.value !== r)
       return;
     remade = r; // once per plan: a run that fails says so, and is not tried again in a loop
@@ -1775,8 +1807,14 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
       if (!same || stale.peek() || result.peek() !== undefined)
         return replan();
       declared.set(kept, shown!.declared);
+      answersIn.set(kept, answersOf(shown));
+      // (its sweep too, when it was kept: Effect scenarios computes nothing)
+      const sweep = sweepOf(shown);
+      if (sweep)
+        sensitivity.value = {of: kept, sc: sweep};
       error.value = null;
       shownAsked = askedOf(call);
+      openedOn = {asked: shownAsked, frames: kept, ...sweep ? {sweep} : {}};
       result.value = kept;
       planning.value = false;
     });
@@ -1816,15 +1854,18 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
   // an ID, and each group's details with its empty cells read from its name
   // (with domain storage the ID is the lab's counter's, taken once, when the plan is first saved or downloaded)
   const stamped = async (r: PlanFrames) => meta.value =
-    await withCode(withGroups(meta.peek(), ['Control', ...armsIn(r)]));
-  // (with the plan's tables as shown: the file reopens on them, not recomputed)
-  const planFor = async (name: string, r: PlanFrames): Promise<SavedPlan> => {
-    const [p, d] = [await planOf(name, call, r, await stamped(r)), declared.get(r)];
-    // (the inputs as the file keeps them: what it reopens with, so the same text then)
+    await withCode(withGroups(meta.peek(), [CONTROL_GROUP, ...armsIn(r)]));
+  // the plan's tables as shown, its sweep of Effect scenarios with them once it has ended: the file reopens on them,
+  // not recomputed (the inputs as the file keeps them: what it reopens with, so the same text then)
+  const withShown = async (p: SavedPlan, r: PlanFrames): Promise<SavedPlan> => {
+    const d = declared.get(r);
     const engine = d ? await engineFingerprint().catch(() => null) : null;
-    return d && engine ? {...p, predicted: {...p.predicted, shown: shownOf(r, JSON.stringify(p.inputs), d, engine)}} :
-      p;
+    const s = sensitivity.peek();
+    return d && engine ? {...p, predicted: {...p.predicted, shown: shownOf(r, JSON.stringify(p.inputs), d, engine,
+      s?.of === r ? s.sc : undefined, answersIn.get(r))}} : p;
   };
+  const planFor = async (name: string, r: PlanFrames): Promise<SavedPlan> =>
+    withShown(await planOf(name, call, r, await stamped(r)), r);
   planFiles.set(self, (name) => planFor(name, ready()!));
   // with domain storage: the plan's row (opened from it, or saved to it); a save updates it at its version
   let planRow = rowOfStart(initial);
@@ -2012,7 +2053,7 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
     // (a folded panel is left out until opened: reportHtml)
     if (r) {
       printSheet(await reportHtml({title: defaultName(r), stage: 'Plan', meta: meta.peek(), content,
-        groups: ['Control', ...armsIn(r)]}));
+        groups: [CONTROL_GROUP, ...armsIn(r)]}));
     }
   }], ['Plan file (.pmxplan)', downloadFile],
   ['Calendar (.ics)', () => {
@@ -2020,7 +2061,8 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
     if (!r)
       return;
     const name = defaultName(r);
-    download(`${name}.ics`, icsOf(name, meta.peek(), planEvents.last, planEvents.events), 'text/calendar');
+    download(`${name}.ics`, icsOf(name, meta.peek(), planEvents.last, planEvents.events, undefined, CONTROL_GROUP),
+      'text/calendar');
   }],
   // the documents of an ethics application: each opens its checklist, what the plan fills and what is left, with
   // Download (.docx) beside Copy; a checklist reopens, as it stands now, once the study's details it opened close
@@ -2143,11 +2185,7 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
     const r = result.peek();
     if (!r || stale.peek() || busy.peek())
       return initial ? () => planView(initial) : null;
-    const p = await planOf(named.peek() ?? defaultName(r), call, r, meta.peek());
-    const d = declared.get(r);
-    const engine = d ? await engineFingerprint().catch(() => null) : null;
-    const start: PlanStart = d && engine ? {...p, predicted: {...p.predicted, shown: shownOf(r,
-      JSON.stringify(p.inputs), d, engine)}} : p;
+    const start: PlanStart = await withShown(await planOf(named.peek() ?? defaultName(r), call, r, meta.peek()), r);
     const row = planRow;
     return () => planView({...start, row});
   });
@@ -2157,7 +2195,7 @@ function planContent(self: ViewHost, initial: PlanStart | undefined, exports: Ex
     if (!r)
       return undefined;
     const colors = colorsIn(r);
-    return {name: defaultName(r), groups: ['Control', ...armsIn(r)].map((name) => ({name, color: colors[name]})),
+    return {name: defaultName(r), groups: [CONTROL_GROUP, ...armsIn(r)].map((name) => ({name, color: colors[name]})),
       status: `${modelName(r.plan.get('line', 0))} · planned · ${armsIn(r).length + 1} groups · ends on day ` +
         `${r.plan.get('study_end', 0)}`, meta: () => meta.value, setMeta: userMeta,
       // the same plan under another name (its ID and row kept), unsaved until Save as its details are: Save writes

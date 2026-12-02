@@ -40,3 +40,21 @@ All are synthetic (made by seeded models: not real animals, not real PK), except
   group names "01" and "1" must stay apart.
 
 The NCA package's own demo studies are in **App Data > Nca**.
+
+## Kept tables (each release)
+
+The two `.pmxplan` files carry the plan's tables as Plan computed them (`predicted.shown`: the main design, the
+measurement schedules and the TGI sweep of Effect scenarios), so the demo opens at once and computes nothing. They
+hold only for the build that made them (`shown.engine`: app version, atlas, Crux modules, band calibration, PDX
+history); with any other the demo still opens, computed, as slow as a new plan. The package test "the demo plans ship
+with their tables, schedules and sweep, as this build computes them" (Plan files) fails until they are made again:
+
+1. Build and publish the release as it will ship.
+2. Open the plan: the Overview's Plan card › **Try with demo data** (`ct26-trametinib-antipd1.pmxplan`), or open
+   `PDX-SYN-01 pilot plan.pmxplan` from here. Change nothing.
+3. Wait until **Effect scenarios** shows its chart and **Measurement schedule** its table (no "Sizing…" or
+   "Comparing…" left).
+4. **Export › Plan file (.pmxplan)**.
+5. From the downloaded file copy `provenance`, `inputs` and `predicted` over the ones in this folder's file; keep its
+   `format`, `version`, `name`, `created`, `author`, `study` and `history` as they are.
+6. Build and publish again, and run the test.

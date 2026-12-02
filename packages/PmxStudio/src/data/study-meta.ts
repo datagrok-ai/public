@@ -94,6 +94,9 @@ export const emptyMeta = (): StudyMeta => ({id: '', description: '', owner: grok
 
 /** The owner the demo's files carry: no one's, so nothing is ever a "copy of demo". */
 export const DEMO_OWNER = 'demo';
+/** The tag the demo studies are saved with: how a later try finds them among the user's studies (and their demo IDs
+ *  kept when saved, store.ts firstSave). */
+export const DEMO_TAG = 'PMX Studio demo';
 
 /** Details read from a file or a tag someone may have edited: each field checked, the rest from emptyMeta. */
 export function parseMeta(x: unknown): StudyMeta | null {
@@ -191,13 +194,22 @@ export function schedulesOf(g: GroupDetails): Schedule[] {
  *  QD, Q3D×4, BIW, from day 3, d3–d16, 5 on / 2 off; continuous exposure every day), under the study's rules
  *  (`rules`: day 0's date and no dosing at weekends). A schedule it cannot read marks nothing. */
 export function dosingDays(groups: GroupDetails[], last: number,
-  rules: (DosingRules & Pick<StudyMeta, 'stopped'>) | null = null): Map<number, string[]> {
+  rules: (DosingRules & Pick<StudyMeta, 'stopped'>) | null = null, vehicle: string | null = null):
+  Map<number, string[]> {
   // a group's days from all its rows (a combination has one per drug), each day once
-  const own = new Map<string, Set<number>>();
+  let own = new Map<string, Set<number>>();
   for (const g of groups) {
     const ds = own.get(g.group) ?? new Set<number>();
     schedulesOf(g).flatMap((s) => dosedDays(s, last, rules)).forEach((d) => ds.add(d));
     own.set(g.group, ds);
+  }
+  // `vehicle`: the control given its vehicle on the treated groups' days (dosedControl, by the name the caller
+  // knows, a blinded study's code given here), first on each day; dosed by its own schedule when it has one, and as
+  // every group by its exceptions
+  if (vehicle && !own.get(vehicle)?.size) {
+    const all = new Set([...own].flatMap(([g, ds]) => g === vehicle ? [] : [...ds]));
+    if (all.size)
+      own = new Map([[vehicle, all], ...[...own].filter(([g]) => g !== vehicle)]);
   }
   const days = new Map<number, string[]>();
   for (const [group, ds] of own) {

@@ -12,7 +12,7 @@ import {plural, whenText} from '../utils/format';
 import {addLog} from '../data/study-file';
 import {DayNote, metaOf, setMetaOn} from '../data/study-meta';
 import {CAL} from '../plan/calendar';
-import {dialogLine, isoToday, modal, modalOf, okNamed, plainError, showCentred} from '../utils/ui';
+import {asksFor, dialogLine, isoToday, modal, modalOf, okNamed, plainError, showCentred} from '../utils/ui';
 
 /** An animal on the day's list: its last values before the day, and the range its volume should fall in (null: no
  *  range for this day). `gone`: why it is no longer on study (listed greyed, not counted, nothing typed); `note`: a
@@ -491,8 +491,10 @@ export function enterDayDialog(o: DayEntry): void {
         name.append(ui.span([` · ${a.group}`], {style: {color: 'var(--grey-4, #9aa5b1)'}}));
       // the note and the live volume keep their room whether shown or not: a note appearing widened its column and
       // moved the fields sideways under the next click (QA dev 11-30: a weight typed into the volume field)
-      const status = ui.span([], {style: {display: 'inline-block', width: '150px', overflow: 'hidden',
-        textOverflow: 'ellipsis', whiteSpace: 'nowrap', verticalAlign: 'middle'}});
+      // (its lines wrap in that room: cut after "Over the humane limit (…", the likely typo behind it was hidden, QA
+      // 0.1.5 night r2)
+      const status = ui.span([], {style: {display: 'inline-block', width: '150px', whiteSpace: 'normal',
+        verticalAlign: 'middle'}});
       const live = ui.span([], {style: {display: 'inline-block', minWidth: '64px'}});
       const inputs: HTMLInputElement[] = [];
       const paint = () => {
@@ -570,7 +572,8 @@ export function enterDayDialog(o: DayEntry): void {
     values = {...initial, ...draft?.values};
     dayLines();
     const typed = draft ? whenText(new Date(draft.when)) : '';
-    draftLine.replaceChildren(...draft ? [ui.divH([ui.span([`Your draft is back (typed ${typed}). `]), ui.link('Discard it', () => {
+    // (one line of text, not a flex row: a flex row dropped the space before the link, QA 0.1.5 night r4)
+    draftLine.replaceChildren(...draft ? [ui.div([ui.span([`Your draft is back (typed ${typed}). `]), ui.link('Discard it', () => {
       saveDraft(o.study, day, null);
       load(day);
     })])] : []);
@@ -582,6 +585,7 @@ export function enterDayDialog(o: DayEntry): void {
     const q = modal('enter-day-remove', `Remove day ${day}'s values?`);
     if (!q)
       return;
+    asksFor(q, d); // (its own question: kept in front when the entry is raised again)
     q.add(dialogLine(`Every value of day ${day} (${plural(Object.keys(initial).length, 'animal')}) is taken off the ` +
       'study now. The log keeps the old values.')).onOK(() => {
       clearTimeout(saving);
@@ -620,7 +624,8 @@ export function enterDayDialog(o: DayEntry): void {
     load(n);
     if (!Object.keys(typed).length)
       return;
-    const note = ui.divH([ui.span([`The values typed for ${plural(Object.keys(typed).length, 'animal')} on day ` +
+    // (inline, not a flex row: the row dropped the space, "draft.Bring them", QA 0.1.5 night r6)
+    const note = ui.div([ui.span([`The values typed for ${plural(Object.keys(typed).length, 'animal')} on day ` +
       `${from} are kept as its draft. `]), ui.link(`Bring them to day ${n}`, () => {
       // only to the animals with nothing on this day: a value of day n's is never written over
       const moved = bringable(typed, values);
@@ -661,6 +666,7 @@ export function enterDayDialog(o: DayEntry): void {
     const q = modal('enter-day-far', 'Check the day');
     if (!q)
       return;
+    asksFor(q, d); // (its own question: kept in front when the entry is raised again)
     farAsk = q;
     let took = false;
     q.add(dialogLine(r.ask)).onOK(() => {
@@ -768,6 +774,7 @@ export function enterDayDialog(o: DayEntry): void {
     const q = modal('enter-day-close', 'Close without saving the day?');
     if (!q)
       return;
+    asksFor(q, d); // (its own question: kept in front when the entry is raised again)
     q.add(dialogLine(`What you typed stays as a draft for day ${day}, offered when you open this again.`))
       .onOK(() => d.close());
     q.addButton('Discard it', () => {

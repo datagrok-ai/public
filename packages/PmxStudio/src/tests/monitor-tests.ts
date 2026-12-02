@@ -19,8 +19,8 @@ import {panelTabs} from '../utils/panels';
 import {EmptyState, NoControl} from '../engine/crux';
 import {offPlanAsk, chanceWords, entryStep, followedFrom, localTime, monitorView, takeOverFollowed}
   from '../monitor/monitor-view';
-import {animalIds, dayZeroAsk, nextMeasurement, onPlanDay, removedInNotes, whyAndStatus}
-  from '../monitor/monitor';
+import {animalIds, dayZeroAsk, daysWords, leftStudy, nextMeasurement, onPlanDay, removedInNotes, waitingWords,
+  whyAndStatus, withNotedRemovals} from '../monitor/monitor';
 import {farDayZero} from '../data/study-meta';
 import {decisionEntry, dosingDays, emptyMeta, impossibleDate, metaOf, parseMeta, setMetaOn, stopsOf,
   weightChangeText}
@@ -193,6 +193,27 @@ category('Monitor', () => {
     const gone = removedInNotes([{day: 8, animal: 'M17', text: 'Not measured: removed (humane endpoint)'},
       {day: 8, animal: 'M3', text: 'Not measured: missed'}, {day: 4, animal: 'M5', text: 'Not measured: dead'}]);
     expect([...gone].map(([a, d]) => `${a}:${d}`).join(), 'M17:8,M5:4');
+    // ...and counted in Welfare: the reason on its last row up to that day (QA 0.1.5 night r1: "0 removed early")
+    const notes = [{day: 4, animal: 'M5', text: 'Not measured: dead'}, {day: 8, animal: 'M3', text: 'Not measured: missed'}];
+    expect(withNotedRemovals({animal: ['M5', 'M5', 'M5', 'M3'], day: [0, 2, 3, 3], removal: null}, notes)!
+      .join('|'), '||dead|');
+    // measured after its note (a note on the wrong day): still in the study, no reason (review of the night's diff)
+    expect(withNotedRemovals({animal: ['M5', 'M5', 'M5', 'M3'], day: [0, 3, 7, 3], removal: null}, notes)!
+      .join('|'), '|||');
+    // how it left, in the words the sheet's mark and Needs attention share (QA 0.1.5 night r6: V-05 on neither)
+    expect(leftStudy(undefined, {day: 11, why: 'dead'}, 9)?.text, 'Dead on day 11');
+    expect(leftStudy(undefined, {day: 11, why: 'removed (humane endpoint)'}, 9)?.text,
+      'Removed on day 11 (humane endpoint)');
+    expect(leftStudy({day: 7, why: 'ulceration'}, undefined, 7)?.text, 'Removed on day 7 (ulceration)');
+    // measured after its note (a note on the wrong day): still in the study
+    expect(leftStudy(undefined, {day: 7, why: 'dead'}, 9), null);
+    // a day entered ahead of today: one plain sentence in the header, "today" only for today's (QA 0.1.5 night r6)
+    expect(daysWords(11, 9, 'Mon 23 Nov 2026'),
+      'data up to day 11, after today (day 9): check day 0\'s date, Mon 23 Nov 2026');
+    expect(daysWords(7, 9, 'x'), 'latest data: day 7 · today: day 9');
+    expect(daysWords(9, 9, 'x'), null);
+    expect(waitingWords(54, 11, 9, '5 groups'), '54 animals still to measure on day 11: 5 groups not measured yet.');
+    expect(waitingWords(1, 9, 9, 'A'), '1 animal to measure today (day 9): A not measured yet.');
     // a re-check on a day the plan does not measure (Mon, Wed, Fri from a Monday day 0): off-plan (DIR-10)
     const plan = {inputs: {measurementDays: 'Mon, Wed, Fri', startWeekday: 'Monday'}} as any;
     const mon = '2026-11-30';
@@ -386,6 +407,7 @@ category('Monitor', () => {
     expect(preview.length, plan.predicted.arms.length + 3, preview.join(' | '));
     expect(preview[0].startsWith('MC38 · endpoint'), true, preview[0]);
     const arm = plan.predicted.arms[0];
+    expect(preview[1], `Vehicle: the control, ${plan.predicted.nControl ?? 'over 40'} analyzable animals`);
     expect(preview[2], `${arm.name}: TGI ${arm.effect}% expected, ${arm.n ?? 'over 40'} analyzable animals`);
     const old = planSummary({...plan, created: undefined as any});
     expect(old[old.length - 1].startsWith('Saved'), true, 'a plan without its date');
@@ -672,7 +694,7 @@ category('Monitor', () => {
       }
     });
 
-  test('Study details refuses an empty name: Save waits, the reason under the field', async () => {
+  test('Study details refuses an empty name: Apply waits, the reason under the field', async () => {
     const df = await upTo(14);
     const {view, close} = await viewOf(df);
     try {
@@ -682,7 +704,7 @@ category('Monitor', () => {
       head()!.click();
       await awaitCheck(() => !!detailsName(), 'no Name field', 5000);
       typeName('  ');
-      await awaitCheck(() => saveButton()?.disabled === true, 'Save not disabled', 3000);
+      await awaitCheck(() => saveButton()?.disabled === true, 'Apply not disabled', 3000);
       expect([...document.querySelectorAll('.d4-dialog .pmx-details-hint')]
         .some((e) => e.textContent!.includes('Give the study a name')), true);
       expect(studyNameOf(df), was);
@@ -693,22 +715,22 @@ category('Monitor', () => {
   });
 });
 
-// Study details, as the header's name opens it: its Name field, typed into, and its Save
+// Study details, as the header's name opens it: its Name field, typed into, and its Apply
 const detailsName = () => document.querySelector<HTMLInputElement>('.d4-dialog .pmx-details-fields input');
 const saveButton = () => [...document.querySelectorAll<HTMLButtonElement>('.d4-dialog button')]
-  .find((b) => b.textContent?.trim().toLowerCase() === 'save');
+  .find((b) => b.textContent?.trim().toLowerCase() === 'apply');
 const typeName = (name: string) => {
   const box = detailsName()!;
   box.value = name;
   box.dispatchEvent(new Event('input', {bubbles: true}));
   box.dispatchEvent(new Event('change', {bubbles: true}));
 };
-/** Renames the study from its header's name: Study details, Name typed, Save (Plan's tests too). */
+/** Renames the study from its header's name: Study details, Name typed, Apply (Plan's tests too). */
 export async function renameInDetails(head: HTMLElement, name: string): Promise<void> {
   head.click();
   await awaitCheck(() => !!detailsName(), 'no Name field in Study details', 5000);
   typeName(name);
-  await awaitCheck(() => saveButton()?.disabled === false, 'Save stays disabled', 3000);
+  await awaitCheck(() => saveButton()?.disabled === false, 'Apply stays disabled', 3000);
   saveButton()!.click();
   await awaitCheck(() => head.textContent === name, `the header did not take the name: ${head.textContent}`, 5000);
 }
@@ -796,6 +818,11 @@ category('Monitor: a day under way, welfare and typos (QA 0.1.3)', () => {
     expect(plan.inputs.correction, 'dunnett-welch');
     const withId = {...plan, study: {...plan.study ?? emptyMeta(), id: 'PMX-2026-0906'}};
     const study = newStudyTable(withId);
+    // the plan's control is the study's: its details (saved under "Control") reach the study's Vehicle group, which
+    // its rows name (USER 12-02: before, left behind under "Control")
+    const details = metaOf(study)!.groups.map((g) => g.group);
+    expect([details.includes('Vehicle'), details.includes('Control')].join(), 'true,false', details.join('|'));
+    expect(randomizedGroups(withId)[0].name, 'Vehicle');
     // D1: the plan edited since (another endpoint) still finds its study; another plan's ID does not
     const edited = {...withId, inputs: {...withId.inputs, endpoint: 1200}};
     expect(followedFrom(study, edited), true, 'edited plan, same ID');
@@ -805,7 +832,8 @@ category('Monitor: a day under way, welfare and typos (QA 0.1.3)', () => {
     expect(planFieldsOf(e1200).endpoint, 1200);
     expect(planFieldsOf(DG.DataFrame.create()).endpoint === undefined, true, 'no plan: nothing');
     // D4: the animals to randomize, each group's; a plan saved before they were kept, its analyzable ones
-    const old = randomizedGroups(plan);
+    const {randomiseControl: _, ...before} = plan.predicted;
+    const old = randomizedGroups({...plan, predicted: {...before, arms: before.arms.map(({randomise: __, ...a}) => a)}});
     expect(old[0].n, plan.predicted.nControl ?? 0);
     const sized = randomizedGroups({...plan, predicted: {...plan.predicted, randomiseControl: 13,
       arms: plan.predicted.arms.map((a) => ({...a, randomise: 13}))}});

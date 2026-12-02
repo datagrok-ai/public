@@ -272,6 +272,10 @@ function askDifferences(differences: string[]): Promise<boolean> {
   });
 }
 
+/** The Plan field's hover. */
+const PLAN_TIP = 'The plan saved in Plan (.pmxplan), to compare the study with. Empty: the plan the study table ' +
+  'carries, if any';
+
 /** The Plan field, under the form's Study fields; a plan picked writes its pre-specified analysis into the form and
  *  its text into the call (`state`: the view's stale mark, error line and last analysis). The view owns it. */
 export function planInput(form: FuncCallForm, call: DG.FuncCall, state: {stale: Signal<boolean>,
@@ -346,8 +350,7 @@ export function planInput(form: FuncCallForm, call: DG.FuncCall, state: {stale: 
   // fields; the file's text goes into the call's hidden `plan` param (ponytail:
   // placed by hand, u2 funcForm has no file field yet)
   const planField = form.build(() => new FileInput({label: 'Plan', nullable: true,
-    placeholder: PLACEHOLDER, tooltipText: 'The plan saved in Plan (.pmxplan), to compare the ' +
-      'study with. Empty: the plan the study table carries, if any'}));
+    placeholder: PLACEHOLDER, tooltipText: PLAN_TIP}));
   planField.addOptions(form.build(() => iconButton('list', () => void savedPlans().then((plans) => {
     if (plans.length === 0) {
       grok.shell.info(domainStorageOn() ? 'No saved plans yet: save one in Plan' :
@@ -370,8 +373,10 @@ export function planInput(form: FuncCallForm, call: DG.FuncCall, state: {stale: 
     void error.value; // (a run that ends empty says so here: the table is read by then)
     const used = result.value?.analysis.col('plan') ? result.value.analysis.get('plan', 0) :
       (call.getParamValue('study') as DG.DataFrame | null)?.getTag(PLAN_TAG) ? 'the plan it was followed from' : null;
+    // (the plan's name on the field's hover: in the box it was cut, QA 0.1.5 r14)
     if (box)
-      box.placeholder = used && !planField.value ? `The study's own: ${used}` : PLACEHOLDER;
+      box.placeholder = used && !planField.value ? 'The study\'s own' : PLACEHOLDER;
+    planField.tooltipText = PLAN_TIP + (used && !planField.value ? `. In use: the study's own, ${used}` : '');
   });
   // the newest file picked: a slower read of an older one is dropped
   let latest = 0;

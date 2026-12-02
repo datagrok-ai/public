@@ -9,7 +9,7 @@ import {exampleStudy} from './example-study';
 import {PLAN_TAG, SavedPlan, parsePlan, planKey, planOfStudy, sameAsked} from '../plan/plan-file';
 import {sameJson} from '../utils/format';
 import {SavedStudy, newStudyTable, ownName, parseStudy, studyNameOf, studyOf, studyViewOf} from '../data/study-file';
-import {DEMO_OWNER, detailsForm, emptyMeta, idsShowGroups, metaOf, parseMeta} from '../data/study-meta';
+import {DEMO_OWNER, DEMO_TAG, detailsForm, emptyMeta, idsShowGroups, metaOf, parseMeta} from '../data/study-meta';
 import * as DG from 'datagrok-api/dg';
 import {entryOf, libraryOf, limited, matches} from '../hub/library';
 import {storageOnFrom} from '../hub/storage-setting';
@@ -648,7 +648,7 @@ category('Store: the views\' side', () => {
   test('the demo is no one\'s: saved, the user\'s own with an ID of its own; its followed study no copy either',
     async () => {
       const t = memoryTables();
-      const {plan} = await example();
+      const {plan, study} = await example();
       const demo = {...plan, study: {...plan.study!, id: 'CT26-DEMO', owner: DEMO_OWNER}};
       const p = await save('plan', demo, null, {fileOwner: DEMO_OWNER}, t, 'ben.ruiz');
       const row = (await t.plan.get(p.id))!;
@@ -660,6 +660,13 @@ category('Store: the views\' side', () => {
         {fileOwner: DEMO_OWNER}, t, 'ben.ruiz');
       expect([p.code === undefined, q.code === undefined, (await t.plan.get(q.id))!.code === stamped, q.meta?.owner]
         .join('|'), 'true|true|true|ben.ruiz');
+      // the demo followed and saved with no owner said: never under the demo's ID (QA 0.1.5 night r1); the demo
+      // studies Compare saves, tagged so, keep theirs
+      const followed = await save('study', {...study, meta: {...study.meta!, id: 'PMX-DEMO-CT26'}}, null, {}, t);
+      expect(/^PMX-\d{4}-\d+$/.test((await t.study.get(followed.id))!.code ?? ''), true, 'kept the demo\'s ID');
+      const library = await save('study', {...study, meta: {...study.meta!, id: 'PMX-DEMO-MC38', tags: [DEMO_TAG]}},
+        null, {}, t);
+      expect((await t.study.get(library.id))!.code, 'PMX-DEMO-MC38');
       // one saved before (its document says "copy of demo") reads as no copy; a colleague's still does
       expect(parseMeta({copyOf: 'demo'})!.copyOf === undefined, true);
       expect(parseMeta({copyOf: 'ana.lopez'})!.copyOf, 'ana.lopez');

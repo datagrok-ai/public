@@ -1,5 +1,56 @@
 # PmxStudio changelog
 
+## 0.1.5 (2026-12-02)
+
+### New
+
+* Each growth phase is coloured as the result dot: green, stronger the more the group slows (strong, moderate,
+  slight), grey while it grows like the control (also before its effect starts), red when it grows faster. The hover
+  gives the grade and its basis: a phase is graded on growth speed in that phase, the dot on the TGI at the
+  evaluation day.
+* The growth phase threshold is a field in Advanced, after Significance, in Analyze and Monitor (no longer in View);
+  a group with no growth phase says why (the margin or the test). Multiple comparisons sits in Analyze's Advanced too.
+* The control group is **Vehicle** in Plan, as in Monitor and Analyze. Plans saved with "Control" read so (their
+  details, kept curves and study files); an arm named as a control ("PBS", "Vehicle 2") is asked to be named by its
+  treatment, the plan has its own.
+* A vehicle control with no schedule of its own is dosed on the treated groups' days: in the calendar, the day's
+  panel, Skip a dose and the .ics, and Plan's dose line says so. The protocol names the vehicle control.
+* Under Dunnett, the sensitivity analysis is Dunnett-Welch (was Welch with Bonferroni).
+* The context panel starts closed on Plan, Monitor and Analyze until you open it, and keeps your choice. The study's
+  panel is laid out as a group's (status, facts, its groups with their colours and animals, each animal counted
+  once); the Best TGI cards show the group's colour.
+* Compare spreads shades over the palette when the studies' groups outnumber it.
+
+### Faster
+
+* The demo plans open with their numbers at once: they ship with their tables, schedules, TGI sweep and combination.
+* A saved plan reopens with nothing computed in the background (its TGI sweep, schedules and combination are kept).
+* A new plan is designed once, schedules included, and shows everything about 3 s sooner; Crux balances its slowest
+  part (needs crux-core 815e368b1). Small calculations no longer wait behind the heavy ones.
+
+### Fixed
+
+* Context panel: chart tooltips are no longer cut on the left; Each animal's Weight change chart has room; Tumor
+  volume's legend no longer covers the axis title; Growth phases' mini-charts fit a narrow panel.
+* Growth phases: the context panel's Statistics shows its values.
+* Monitor shows the multiple-comparison methods by name, as Analyze does.
+* PDF report: charts are drawn at page width, so labels print at the report's size; the weekday prints in the
+  calendar.
+* Colours: a group's colour change is kept, also to another group's colour, and is no longer refused or lost; a renamed
+  arm keeps its colour; a new plan's automatic colours stay the same after saving and reopening; Monitor's calendar
+  dots use the study's colours. A group or day shown in the context panel is drawn again after a colour change, a
+  dose skipped or undone, a note, or hiding the groups.
+* The calendar says who skipped a dose ("Skipped: Vehicle by admin"); a blinded study keeps the vehicle's skipped
+  doses.
+* Each animal's charts stay in its panel after "This study only" or the phase settings; a dead or removed animal counts
+  in Welfare and Needs attention.
+* The context panel no longer stays on a closed dialog (Unsaved changes, Study details); its title follows a rename.
+* Tables fit or wrap at narrow widths (Analyze's groups table scrolls sideways, the nadir cell, Body weight header);
+  form labels that were cut are shorter, the full name on hover.
+* Wording: one day, "held to day N, the evaluation day", Monitor's future days, the Dunnett footer, "Next" once in the
+  Monitor PDF; Study details applies with "Apply" and says why it cannot open before there is a study.
+* Search ignores accents; a dialog asked for comes in front of unrelated ones.
+
 ## 0.1.4 (2026-12-01)
 
 ### New

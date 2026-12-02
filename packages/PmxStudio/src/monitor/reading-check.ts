@@ -36,19 +36,21 @@ export function checkReading(v: number | null | undefined, o: {weight?: boolean,
   // a tumor gone after a value: asked, never refused (a complete response reads 0; QA 0.1.3 round 4 chaos N8)
   if (!o.weight && v === 0 && (o.before ?? 0) > 0)
     return {kind: 'again', why: '0 mm³: tumor gone? Check it; a second reading that agrees stands'};
-  // a welfare limit before a typo: the animal's welfare is the flag that wins (QA 0.1.4 review)
+  const t = o.before ? likelyTypo(o.before, v) : null;
+  const typo = t ? `Likely a typo: ${t} the last value (${mm3Text(o.before!)} ${unit}): check it` : '';
+  // a welfare limit before a typo: the animal's welfare is the flag that wins (QA 0.1.4 review); a likely typo said
+  // too, at entry where it can still be fixed, as Monitor says it after saving (QA 0.1.5 night r1: 2,380 vs 119)
   if (!o.weight && o.humane && v >= o.humane) {
     return {kind: 'limit', why: `Over the humane limit (${mm3Text(o.humane)} mm³): measure again; if it stands, ` +
-      'remove the animal'};
+      `remove the animal${typo ? `. ${typo}` : ''}`};
   }
   const lost = o.weight && o.baseline && o.baseline > 0 ? 100 * (1 - v / o.baseline) : NaN;
   if (o.weightLimit && lost >= o.weightLimit) {
     return {kind: 'limit', why: `Lost ${Math.round(lost)}% of body weight since day 0: over the ${o.weightLimit}% ` +
-      'limit'};
+      `limit${typo ? `. ${typo}` : ''}`};
   }
-  const t = o.before ? likelyTypo(o.before, v) : null;
   if (t)
-    return {kind: 'typo', why: `Likely a typo: ${t} the last value (${mm3Text(o.before!)} ${unit}): check it`};
+    return {kind: 'typo', why: typo};
   if (!o.weight && o.lower != null && o.upper != null && (v < o.lower || v > o.upper)) {
     return {kind: 'again', why: `Outside the expected ${mm3Text(o.lower)}–${mm3Text(o.upper)} mm³: measure again; ` +
       'a second reading that agrees stands'};

@@ -2,17 +2,18 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {div, divH, divV, span} from '@datagrok-libraries/u2';
+import {div, divH, divV, iconButton, NumberInput, signal, span} from '@datagrok-libraries/u2';
+import type {FuncCallForm} from '@datagrok-libraries/u2/dg';
 
-import {AnalysisFrames, Phase, PHASE_WORDS, oneDecimal} from './analyze';
+import {AnalysisFrames, EFFECT_COLORS, Phase, PHASE_WORDS, oneDecimal, phaseLook} from './analyze';
 import {pctPerDay} from '../utils/format';
 import {isFiniteNumber as ok} from '../engine/engine';
 import {PanelFact, PanelSection, factList, hintLink, labSettingsDialog, preparing, swatch} from '../utils/ui';
 import {canEditLabRules} from './outlier-rules';
 import {analysisFieldsOf, setAnalysisOn} from '../data/study-file';
 import {DEFAULT_PHASES, PHASE_CAPTIONS, PHASE_KEYS, PHASE_LIMITS, PhaseSettings, PhasesInForce, WHOSE, labPhases,
-  parsePhases, phaseReferenceWords, phasesOfAnalysis, phasesProblem, saveLabPhases, saveUserPhases, settingsFoot,
-  userPhases}
+  parsePhases, phaseReferenceWords, phasesInForce, phasesOfAnalysis, phasesProblem, phasesWhose, samePhases,
+  saveLabPhases, saveUserPhases, settingsFoot, userPhases}
   from './phase-settings';
 
 /** What the panel shows: stats.growth_phases's rows against `against` (the control, or a treated arm). */
@@ -20,6 +21,8 @@ export interface PhaseData {
   against: string, control: string, colors: {[group: string]: string},
   phases: Phase[], days: {[k: string]: any}[], windows: {[k: string]: any}[], animals: {[k: string]: any}[],
   evaluationDay: number | null, settings: PhasesInForce,
+  /** each group the test finds slower than the control, its p in words ("p = 0.033, Dunnett-Welch"); none: Monitor */
+  slower?: {[group: string]: string},
   /** the tumor model's name (null: none chosen) and the end state's reference as Crux used it */
   model: string | null, referenceUsed: string | null,
   /** the bands' level in words ("99% CI, Bonferroni over 4 groups") */
@@ -40,8 +43,34 @@ export const objectsOf = (df: DG.DataFrame | undefined): {[k: string]: any}[] =>
 /** The group the others are compared with, in the sentences. */
 const refName = (d: Pick<PhaseData, 'against' | 'control'>) => d.against === d.control ? 'control' : d.against;
 
-/** The one-sentence reading of a group's phases (UI-DESIGN §2). */
-export function phaseSentence(p: Phase, ref = 'control'): string {
+/** A group never clearly smaller than the reference whose strip shows it growing faster: 'all' (every window red),
+ *  'some', else null. Read from the strip's own segments, so the bar, the chip and the sentence say one thing (QA
+ *  0.1.5 night r6: a full red bar beside "No clear difference"). */
+export function fasterThan(p: Phase, windows: {[k: string]: any}[], ref = 'control'): 'all' | 'some' | null {
+  if (day(p.starts) !== null || p.label === 'too_few')
+    return null;
+  const looks = stripSegments(p, windows).filter((s) => s.w.phase !== 'too_few')
+    .map((s) => phaseLook(s.w, ref).variant);
+  return !looks.includes('error') ? null : looks.every((v) => v === 'error') ? 'all' : 'some';
+}
+
+/** The group's word on its chip and panel: the label's, or how it grows faster (fasterThan). */
+export function phaseChipWord(p: Phase, faster: 'all' | 'some' | null, ref = 'control'): string {
+  return faster === 'all' ? `Faster than ${ref === 'control' ? 'the control' : ref}` :
+    faster === 'some' ? 'Faster at times' : PHASE_WORDS[p.label] ?? p.label;
+}
+
+/** How long an Unclear end held, to day `h`: held to the evaluation day, no cut is said ("too few animals after
+ *  that" read as one when day 16 was the evaluation day, QA 0.1.5 night r7). */
+export const heldWords = (h: number, evaluation?: number | null) => ok(evaluation) && h >= evaluation ?
+  `held to day ${h}, the evaluation day` : `held at least to day ${h}`;
+
+/** The one-sentence reading of a group's phases (UI-DESIGN §2); `faster`: fasterThan's; `evaluation`: the study's
+ *  evaluation day. */
+export function phaseSentence(p: Phase, ref = 'control', faster: 'all' | 'some' | null = null,
+  evaluation: number | null = null, why: NoneWhy | null = null): string {
+  if (faster)
+    return `${faster === 'all' ? 'Growing' : 'At times growing'} faster than ${ref}; never clearly smaller.`;
   const [s, l, h] = [day(p.starts), day(p.lost), day(p.held_to)];
   switch (s === null && p.label !== 'too_few' ? 'none' : p.label) {
   case 'sustained': return `Slower than ${ref} from day ${s} to the end.`;
@@ -50,13 +79,37 @@ export function phaseSentence(p: Phase, ref = 'control'): string {
     (l === null ? '.' : ` from about day ${l}.`);
   case 'rebound': return `Shrank from day ${s}; growing like ${ref} again` +
     (l === null ? '.' : ` from about day ${l}.`);
-  case 'unclear_end': return `Slower than ${ref} from day ${s}; held at least to day ${h ?? s}, too few animals ` +
-    'after that.';
+  case 'unclear_end': return `Slower than ${ref} from day ${s}; ${heldWords((h ?? s)!, evaluation)}` +
+    (ok(evaluation) && (h ?? s)! >= evaluation ? '.' : ', too few animals after that.');
   case 'too_few': return 'Fewer than 3 animals: too few to compare over time.';
-  // (the phases look for tumors clearly smaller, not for faster growth: a group the test reads "Grows faster" is
-  // said so without a contradiction, QA 0.1.4 CHAOS-2)
-  default: return `Never clearly smaller than ${ref} (the phases look for slowing, not faster growth).`;
+  default: return noneSentence(ref, why);
   }
+}
+
+/** A group with no phase (no start, not too few), as phaseSentence reads it. */
+const noPhase = (p: Phase) => day(p.starts) === null && p.label !== 'too_few';
+
+/** Why a group has no phase, for its sentence: the margin, the most it was clearly smaller (its size band clear of
+ *  0 on some day, short of the margin; null: never clearly smaller) and the test's slower (against the control). */
+export interface NoneWhy {margin: number, upTo: number | null, slower: string | null}
+export const noneWhy = (p: Phase, d: PhaseData): NoneWhy => {
+  const clear = d.days.filter((r) => r.group === p.group && ok(r.smaller) && ok(r.lower) && r.lower > 0)
+    .map((r) => r.smaller as number);
+  return {margin: d.settings.settings.margin, upTo: clear.length ? Math.max(...clear) : null,
+    slower: d.against === d.control ? d.slower?.[String(p.group)] ?? null : null};
+};
+
+/** No phase in words: never clearly smaller, or smaller but short of the margin, and the test's slower beside it
+ *  (USER 12-02: "No clear difference" beside a p of 0.033 read as a contradiction). */
+export function noneSentence(ref: string, why: NoneWhy | null): string {
+  const by = why && why.margin > 0 ? ` by the ${why.margin}% that counts as an effect` : '';
+  const lead = why?.slower ? `Slower than ${ref} over the whole study (${why.slower}), ` : '';
+  if (ok(why?.upTo) && by) {
+    const upTo = `(up to ${Math.max(1, Math.round(why!.upTo))}%)`;
+    return lead ? `${lead}at times smaller ${upTo}, but never${by}.` :
+      `Smaller than ${ref} at times ${upTo}, but never${by}.`;
+  }
+  return lead ? `${lead}but never clearly smaller${by} on any day.` : `Never clearly smaller than ${ref}.`;
 }
 
 /** Monitor's provisional reading: "So far, slower than control from day 3." A study under way has no "late in the
@@ -73,6 +126,10 @@ const CHIP_TIPS: {[label: string]: string} = {
   unclear_end: 'Smaller or slower for a time; too few animals late in the study to say how it ends.',
   none: 'Never clearly smaller or slower than control.',
   too_few: 'Fewer than 3 animals: too few to compare over time.'};
+
+/** Why the result dot and the phases can differ for one group, on the chip's hover. */
+export const PHASES_VS_DOT = 'The result dot tests the growth speed over the whole study; the phases ask when the ' +
+  'tumors are clearly smaller, so the two can differ.';
 
 /** The folded panel's line: the finding, without opening it. */
 export function phasesSummary(phases: Phase[]): string {
@@ -102,15 +159,26 @@ export function lostLink(lost: number, reading: string, go: () => void): HTMLEle
 
 // ---- the phase strip
 
-const PHASE_STYLE: {[phase: string]: {color: string, words: (ref: string) => string}} = {
-  slower: {color: '#3cb173', words: (r) => `growing slower than ${r}`},
-  shrinking: {color: '#1d7f4e', words: () => 'shrinking'},
-  lost: {color: '#ffa24a', words: (r) => `growing like ${r} again`},
-  faster: {color: '#d64545', words: (r) => `growing faster than ${r}`},
-  none: {color: '#e6e9ed', words: (r) => `not clearly smaller than ${r}`},
-  too_few: {color: '#f3f4f6', words: () => 'too few animals'},
+/** Each window phase in words (the hover, the table); its colour is phaseLook's, the result dot's. */
+const PHASE_STYLE: {[phase: string]: {words: (ref: string) => string}} = {
+  slower: {words: (r) => `growing slower than ${r}`},
+  shrinking: {words: () => 'shrinking'},
+  held: {words: (r) => `the effect holds; this window alone is not clearly smaller than ${r}`},
+  lost: {words: (r) => `growing like ${r} again`},
+  faster: {words: (r) => `growing faster than ${r}`},
+  none: {words: (r) => `not clearly smaller than ${r}`},
+  too_few: {words: () => 'too few animals'},
 };
-const LEGEND_ORDER = ['slower', 'shrinking', 'lost', 'faster', 'none', 'too_few'];
+/** The legend's order: the slowing grades strongest first, then like, faster, too few. */
+const legendRank = (l: {variant: string, opacity: number, word: string}) => l.word === 'Too few animals' ? 9 :
+  l.variant === 'success' ? 2 - l.opacity : l.variant === 'error' ? 4 : 3;
+/** A window's fill, as phaseLook's (too few animals hatched). */
+const fillOf = (w: {[k: string]: any}, ref: string) => {
+  if (w.phase === 'too_few')
+    return 'fill: url(#pmx-phase-hatch)';
+  const l = phaseLook(w, ref);
+  return `fill: ${EFFECT_COLORS[l.variant]}; fill-opacity: ${l.opacity}`;
+};
 const SVG = 'http://www.w3.org/2000/svg';
 const svg = <K extends keyof SVGElementTagNameMap>(tag: K, attrs: {[k: string]: string | number}) => {
   const e = document.createElementNS(SVG, tag);
@@ -131,13 +199,55 @@ export function windowTip(w: {[k: string]: any}, group: string, ref: string): st
   const days = `Days ${day(w.from)}–${day(w.to)}`;
   if (w.phase === 'too_few')
     return `${days}: fewer than 3 animals in ${group} or ${ref === 'control' ? 'the control' : ref}.`;
+  const speed = `; growth ${perDay(w.speed_diff)}%/day against ${ref} (${perDay(w.lower)} to ${perDay(w.upper)}).`;
+  // (not "like the control": its own interval may say slower; before the onset it only does not count yet, QA 0.1.5
+  // night r1)
+  if (ok(w.onset))
+    return `${days}: before the effect starts on day ${Math.round(w.onset)}, the first day the tumors are clearly ` +
+      `smaller than ${ref === 'control' ? 'the control' : ref}${speed}`;
   const words = (PHASE_STYLE[w.phase] ?? PHASE_STYLE.none).words(ref);
-  return `${days}: ${words}${w.phase === 'none' || !PHASE_STYLE[w.phase] ? ' yet' : ''}; growth ` +
-    `${perDay(w.speed_diff)}%/day against ${ref} (${perDay(w.lower)} to ${perDay(w.upper)}).`;
+  const look = phaseLook(w, ref);
+  const graded = look.tgi === null ? '' :
+    `${look.word} (growing ${Math.round(look.tgi)}% slower than ${ref === 'control' ? 'the control' : ref} here), `;
+  return `${days}: ${graded}${words}${w.phase === 'none' || !PHASE_STYLE[w.phase] ? ' yet' : ''}${speed}`;
 }
 
-/** One group's strip: a segment per window (split between the windows' centres), the onset and loss ticks and the
- *  evaluation day, on the panel's shared day scale [x0, x1]. */
+/** A group's strip segments, each window from the midpoints between the windows' centres, as its line reads them: a
+ *  slowing is graded only from the onset (`starts`); before it, or with none, the group grows like the reference and
+ *  that part is a 'none' window with its `onset` (QA 0.1.5 V1-3: graded from day 0 under "from day 4"). From the
+ *  onset to the end the line states (the loss, "held to", else the end), a window not clearly smaller on its own is
+ *  'held', drawn as the effect: the windows overlap, and a later grey one hid "held to day 16" (QA 0.1.5 night r1). */
+export function stripSegments(p: Pick<Phase, 'starts'> & Partial<Phase>, windows: {[k: string]: any}[]):
+  {a: number, b: number, w: {[k: string]: any}}[] {
+  const starts = p.starts;
+  const lost = p.label === 'transient' || p.label === 'rebound';
+  const stop = lost ? p.lost : p.held_to;
+  const end = !lost && p.label !== 'unclear_end' ? Infinity : ok(stop) ? stop : -Infinity;
+  const centres = windows.map((w) => (w.from + w.to) / 2);
+  // a grey window before the onset says so, as a slowing there does ("not clearly smaller … yet" before day 9, QA
+  // 0.1.5 night r2)
+  const before = (w: {[k: string]: any}) => ({...w, onset: starts, to: Math.min(w.to, starts!)});
+  return windows.flatMap((w, i) => {
+    const a = i === 0 ? w.from : (centres[i - 1] + centres[i]) / 2;
+    const b = i === windows.length - 1 ? w.to : (centres[i] + centres[i + 1]) / 2;
+    if (w.phase === 'none' && ok(starts) && Math.max(a, starts) < Math.min(b, end)) {
+      const [ha, hb] = [Math.max(a, starts), Math.min(b, end)];
+      return [{a, b: ha, w: before(w)}, {a: ha, b: hb, w: {...w, phase: 'held'}}, {a: hb, b, w}]
+        .filter((s) => s.b > s.a);
+    }
+    if (w.phase === 'none' && ok(starts) && b <= starts)
+      return [{a, b, w: before(w)}];
+    if (w.phase !== 'slower' && w.phase !== 'shrinking' || ok(starts) && a >= starts)
+      return [{a, b, w}];
+    // (its hover's days end at the onset, as the grey does)
+    const like = {...w, phase: 'none', onset: ok(starts) ? starts : null,
+      to: ok(starts) ? Math.min(w.to, starts) : w.to};
+    return !ok(starts) || b <= starts ? [{a, b, w: like}] : [{a, b: starts, w: like}, {a: starts, b, w}];
+  });
+}
+
+/** One group's strip: its segments (stripSegments), the onset and loss ticks and the evaluation day, on the panel's
+ *  shared day scale [x0, x1]. */
 function strip(p: Phase, windows: {[k: string]: any}[], at: (d: number) => number, tips: {onset?: string,
   loss?: string}, evaluation: number | null, group: string, ref: string): HTMLElement {
   const box = div([], 'pmx-phase-strip');
@@ -151,14 +261,10 @@ function strip(p: Phase, windows: {[k: string]: any}[], at: (d: number) => numbe
     'stroke': '#c4cad1', 'stroke-width': 2}));
   defs.append(hatch);
   s.append(defs);
-  const centres = windows.map((w) => (w.from + w.to) / 2);
-  windows.forEach((w, i) => {
-    const a = i === 0 ? w.from : (centres[i - 1] + centres[i]) / 2;
-    const b = i === windows.length - 1 ? w.to : (centres[i] + centres[i + 1]) / 2;
+  stripSegments(p, windows).forEach(({a, b, w}) => {
     const [xa, xb] = [10 * at(a), 10 * at(b)];
     s.append(titled(svg('rect', {x: xa + 0.5, y: 0, width: Math.max(xb - xa - 1, 1), height: 30,
-      fill: w.phase === 'too_few' ? 'url(#pmx-phase-hatch)' : (PHASE_STYLE[w.phase] ?? PHASE_STYLE.none).color}),
-    windowTip(w, group, ref)));
+      style: fillOf(w, ref)}), windowTip(w, group, ref)));
   });
   if (ok(evaluation)) {
     s.append(titled(svg('line', {'x1': 10 * at(evaluation), 'x2': 10 * at(evaluation), 'y1': -4, 'y2': 34,
@@ -255,11 +361,17 @@ const regrewText = (p: Phase) => ok(p.animals_with_twin) && p.animals_with_twin 
   `${p.animals_regrew} of ${p.animals_with_twin} animals regrew` : null;
 
 /** The label's chip; `soFar` (Monitor): outlined, provisional. */
-function chip(p: Phase, soFar?: number | null): HTMLElement {
-  const c = span(PHASE_WORDS[p.label] ?? p.label, `pmx-phase-chip${ok(soFar) ? ' is-so-far' : ''}`);
+function chip(p: Phase, soFar: number | null | undefined, faster: 'all' | 'some' | null, ref: string,
+  margin: number): HTMLElement {
+  const c = span(phaseChipWord(p, faster, ref), `pmx-phase-chip${ok(soFar) ? ' is-so-far' : ''}`);
   Object.assign(c.style, {display: 'inline-block', padding: '0 8px', borderRadius: '10px', fontSize: '11.5px',
     lineHeight: '18px', background: ok(soFar) ? 'transparent' : '#eef1f4', border: '1px solid #c4cad1'});
-  ui.tooltip.bind(c, `${ok(soFar) ? `So far, to day ${soFar}: ` : ''}${CHIP_TIPS[p.label] ?? ''}`);
+  // (a green dot beside a grey bar is two tests, not a contradiction: said once, QA 0.1.5 night r1)
+  const tip = faster ? `Never clearly smaller than ${ref}; growing faster than it ${faster === 'all' ? 'throughout' :
+    'in some windows'} (the red on the bar).` : p.label === 'none' && margin > 0 ? `Never clearly smaller than ` +
+    `${ref} by at least ${margin}%, the smallest effect that counts (set in Growth phase settings).` :
+    CHIP_TIPS[p.label] ?? '';
+  ui.tooltip.bind(c, `${ok(soFar) ? `So far, to day ${soFar}: ` : ''}${tip} ${PHASES_VS_DOT}`);
   return c;
 }
 
@@ -284,14 +396,24 @@ export function phasesContent(d: PhaseData | null, act: PhaseActions): HTMLEleme
   const all = d.days.map((r) => r.day as number);
   const [x0, x1] = [Math.min(...all), Math.max(...all)];
   const at = (x: number) => 100 * (x - x0) / Math.max(x1 - x0, 1e-9);
-  const present = new Set(d.windows.map((x) => x.phase as string));
-  const legend = divH(LEGEND_ORDER.filter((k) => present.has(k)).map((k) => {
+  // each group's windows by day; one legend entry per look the strips show, in the dot's words, the cut-offs on hover
+  const ownOf = (g: string) => d.windows.filter((x) => x.group === g).sort((a, b) => a.from - b.from);
+  const shown = treated.flatMap((p) => stripSegments(p, ownOf(String(p.group))).map((s) => s.w));
+  const looks = [...new Map(shown.map((x) => phaseLook(x, ref)).map((l) => [l.word, l])).values()]
+    .sort((a, b) => legendRank(a) - legendRank(b));
+  const legend = divH(looks.map((l) => {
     const mark = span('');
+    const few = l.word === 'Too few animals';
     Object.assign(mark.style, {display: 'inline-block', width: '10px', height: '10px', marginRight: '4px',
-      verticalAlign: 'middle', background: PHASE_STYLE[k].color, border: k === 'too_few' ? '1px dashed #c4cad1' :
-        'none'});
+      verticalAlign: 'middle', background: few ? '#f3f4f6' : EFFECT_COLORS[l.variant], opacity: String(l.opacity),
+      border: few ? '1px dashed #c4cad1' : 'none'});
     const item = span('');
-    item.append(mark, PHASE_STYLE[k].words(ref));
+    item.append(mark, l.word);
+    // ("TGI" kept for the volume change: a window's is its growth speed, said in words, USER 12-02)
+    if (l.tgi !== null) {
+      ui.tooltip.bind(item, `Strong ≥ 60% · Moderate 30–60% · Slight < 30%: how much slower each window grows ` +
+        `than ${ref}; the result dot grades the TGI (the volume change) on the evaluation day the same way.`);
+    }
     return item;
   }), 'pmx-phase-legend');
   Object.assign(legend.style, {gap: '12px', flexWrap: 'wrap', fontSize: '11.5px',
@@ -309,10 +431,11 @@ export function phasesContent(d: PhaseData | null, act: PhaseActions): HTMLEleme
   for (const p of treated) {
     const g = String(p.group);
     const color = d.colors[g] ?? '#9aa5b1';
-    const sentence = soFarWords(phaseSentence(p, ref), d.soFar);
+    const own = ownOf(g);
+    const faster = fasterThan(p, own, ref);
+    const sentence = soFarWords(phaseSentence(p, ref, faster, d.evaluationDay, noneWhy(p, d)), d.soFar);
     const name = swatch(g, color);
     const few = p.label === 'too_few';
-    const own = d.windows.filter((x) => x.group === g).sort((a, b) => a.from - b.from);
     const regrew = regrewText(p);
     const regrewEl = regrew && act.regrew ? hintLink(regrew, (e) => {
       e.stopPropagation();
@@ -320,9 +443,17 @@ export function phasesContent(d: PhaseData | null, act: PhaseActions): HTMLEleme
     }, 'Animals that grew again at least ' + `${d.settings.settings.speed}% as fast as their untreated twin after ` +
       'slowing or shrinking. Each animal against its twin is under Each animal.') : null;
     const reading = span(sentence);
+    // no phase for want of the margin: the settings beside it (USER 12-02)
+    if (act.settings && !faster && noPhase(p) && d.settings.settings.margin > 0) {
+      reading.append(' ', hintLink('Growth phase settings', (e) => {
+        e.stopPropagation();
+        act.settings!();
+      }, `The smallest effect that counts is ${d.settings.settings.margin}%`));
+    }
     Object.assign(reading.style, {fontSize: '12px', color: 'var(--dg-text-color-muted, #68727f)'});
     const middle = divV([...few ? [] : [strip(p, own, at, {onset: onsetTip(p, d), loss: lossTip(p, d)},
-      d.evaluationDay, g, ref)], divH([chip(p, d.soFar), ...regrewEl ? [regrewEl] : []]), reading]);
+      d.evaluationDay, g, ref)], divH([chip(p, d.soFar, faster, ref, d.settings.settings.margin),
+      ...regrewEl ? [regrewEl] : []]), reading]);
     Object.assign((middle.children[few ? 0 : 1] as HTMLElement).style, {gap: '8px', alignItems: 'center'});
     middle.style.gap = '4px';
     const curve = few ? span('') : miniCurve(sizePoints(d.days, g), {width: 110, height: 64, x0, x1, y0: -40,
@@ -338,7 +469,7 @@ export function phasesContent(d: PhaseData | null, act: PhaseActions): HTMLEleme
     }
     name.tabIndex = 0;
     name.setAttribute('role', act.group ? 'button' : 'group');
-    name.setAttribute('aria-label', `${g}: ${PHASE_WORDS[p.label] ?? ''}. ${sentence}`);
+    name.setAttribute('aria-label', `${g}: ${phaseChipWord(p, faster, ref)}. ${sentence}`);
     name.classList.add('pmx-phase-row');
     name.addEventListener('keydown', (e) => {
       if ((e.key === 'Enter' || e.key === ' ') && act.group) {
@@ -383,7 +514,8 @@ export function phasesContent(d: PhaseData | null, act: PhaseActions): HTMLEleme
 }
 
 /** The group's context panel section: its verdict, facts and two curves (UI-DESIGN §1). */
-export function phaseSection(p: Phase | undefined, d: PhaseData | null): PanelSection | null {
+export function phaseSection(p: Phase | undefined, d: PhaseData | null, settings?: () => void):
+  PanelSection | null {
   if (!p || !d)
     return null;
   const [s, l, h] = [day(p.starts), day(p.lost), day(p.held_to)];
@@ -393,15 +525,21 @@ export function phaseSection(p: Phase | undefined, d: PhaseData | null): PanelSe
     sustained: ['Sustained: slower to the end', 'ok'],
     delayed: [`Delayed: slower from day ${s}`, 'ok'],
     rebound: [`Rebound: shrank, then regrew from about day ${l}`, 'warn'],
-    unclear_end: [`Unclear end: held at least to day ${h ?? s}`, 'neutral'],
+    unclear_end: [`Unclear end: ${heldWords((h ?? s)!, d.evaluationDay)}`, 'neutral'],
     none: ['No clear difference over time', 'neutral'],
     too_few: ['Too few animals to compare over time', 'neutral']};
-  const [text, tone] = verdict[label] ?? verdict.none;
+  // (a group growing faster says so, as its strip and chip do: QA 0.1.5 night r6)
+  const faster = fasterThan(p, d.windows.filter((w) => w.group === p.group).sort((a, b) => a.from - b.from),
+    refName(d));
+  const [text, tone] = faster ? [`${phaseChipWord(p, faster, refName(d))}: never clearly smaller`,
+    'neutral' as const] : verdict[label] ?? verdict.none;
   const facts: PanelFact[] = [
     ...s !== null ? [{label: 'Starts', value: `Day ${s}`}] : [],
     ...l !== null && (label === 'transient' || label === 'rebound') ? [{label: 'Lost', value: `About day ${l}`}] : [],
     ...h !== null && label === 'unclear_end' ? [{label: 'Held to', value: `Day ${h}`}] : [],
-    ...ok(p.largest_pct) && label !== 'too_few' ? [{label: 'Largest', value: `${Math.round(p.largest_pct)}% smaller` +
+    // (a group never smaller than its comparator: no line, not "Largest -6% smaller", QA 0.1.5 night r7)
+    ...ok(p.largest_pct) && p.largest_pct > 0 && label !== 'too_few' ?
+      [{label: 'Largest', value: `${Math.round(p.largest_pct)}% smaller` +
       (ok(p.largest_day) ? ` (day ${Math.round(p.largest_day)})` : '')}] : [],
     ...ok(p.end_pct) ? [{label: 'At the end', value: `${Math.abs(Math.round(p.end_pct))}% ` +
       `${p.end_pct >= 0 ? 'smaller' : 'larger'}`}] : [],
@@ -420,13 +558,23 @@ export function phaseSection(p: Phase | undefined, d: PhaseData | null): PanelSe
   const speed = miniCurve(speedPts, {width: 260, height: 90, x0, x1, y0: Math.min(-5, ...ys), y1: Math.max(5, ...ys),
     color, marks, tip: (q) => `Days around ${Math.round(q.x)}: ${oneDecimal(q.y)}%/day against ${ref} ` +
       `(${oneDecimal(q.lo)} to ${oneDecimal(q.hi)}).`});
+  // the panel's width, not a fixed 260 px cut in a narrow panel (QA 0.1.5 V1-1): scaled by their viewBox
+  for (const c of [size, speed])
+    Object.assign(c.style, {width: '100%', height: 'auto'});
   const caption = (t: string) => {
     const c = span(t);
     Object.assign(c.style, {fontSize: '11.5px', color: 'var(--dg-text-color-muted, #68727f)'});
     return c;
   };
-  return {title: 'Growth phases', open: true, summary: PHASE_WORDS[label], content: () => divV([
-    div([span(text)], `pmx-object-verdict pmx-${tone}`), factList(facts),
+  // no phase: why, in words, and the settings that set the margin (USER 12-02)
+  const why = label === 'none' && !faster ? caption(soFarWords(noneSentence(ref, noneWhy(p, d)), d.soFar)) : null;
+  if (why && settings && d.settings.settings.margin > 0) {
+    why.append(' ', hintLink('Growth phase settings', () => settings(),
+      `The smallest effect that counts is ${d.settings.settings.margin}%`));
+  }
+  return {title: 'Growth phases', open: true, summary: faster ? phaseChipWord(p, faster, ref) : PHASE_WORDS[label],
+    content: () => divV([
+    div([span(text)], `pmx-object-verdict pmx-${tone}`), ...why ? [why] : [], factList(facts),
     ...label === 'too_few' ? [] : [caption(`Smaller than ${ref} (%)`), size as unknown as HTMLElement,
       caption(`Growth vs ${ref}, %/day (${d.settings.settings.window}-day windows)`), speed as unknown as HTMLElement,
       caption('Day after randomization')]])};
@@ -551,7 +699,10 @@ export function phasesTable(d: PhaseData): DG.DataFrame {
       Math.abs((b.from + b.to) / 2 - t) ? w : b, null);
   const speed = (x: unknown) => ok(x) ? Math.round(10 * pctPerDay(x)) / 10 : null;
   return DG.DataFrame.fromObjects(d.days.map((r) => {
-    const w = nearest(r.group, r.day);
+    // (the day's phase as the strip draws it, stripSegments: no slowing before the onset, held to the stated end)
+    const near = nearest(r.group, r.day);
+    const parts = near ? stripSegments(d.phases.find((p) => p.group === r.group) ?? {starts: null}, [near]) : [];
+    const w = (parts.find((s) => r.day < s.b) ?? parts[parts.length - 1])?.w;
     return {'Group': r.group, 'Day': r.day, [`Smaller than ${ref} (%)`]: r.smaller, 'Lower': r.lower,
       'Upper': r.upper, [`Growth vs ${ref} (%/day)`]: speed(w?.speed_diff), 'Speed lower': speed(w?.lower),
       'Speed upper': speed(w?.upper), 'Phase': w ? (PHASE_STYLE[w.phase] ?? PHASE_STYLE.none).words(ref) : null,
@@ -608,14 +759,49 @@ export async function phasesDialog(o: {study: PhaseSettings | null,
 /** The growth phase settings of a study's table, from any page that shows its phases (Analyze, Monitor): the same
  *  dialog, This study only kept on the table; `changed`: the page reads its phases again. Whichever is chosen is the
  *  user's word for this study: the settings it was saved read with give way. */
+/** Keeps `phaseSettings` (JSON; '': none) as the study's own, and drops the settings it was saved read with: read
+ *  again, it reads with these (undefined: only that). */
+export function keepStudyPhases(df: DG.DataFrame | null, phaseSettings?: string): void {
+  if (df) {
+    setAnalysisOn(df, {...analysisFieldsOf(df), phasesRead: undefined, ...phaseSettings !== undefined ?
+      {phaseSettings: phaseSettings || undefined} : {}});
+  }
+}
+
+/** `s` as a study's own settings (keepStudyPhases' JSON): '' (none of its own) when they are those in force anyway,
+ *  so a threshold set back says whose it is again, not "this study's" (QA 0.1.5 r12). */
+export const ownJson = (s: PhaseSettings) => samePhases(s, phasesInForce().settings) ? '' : JSON.stringify(s);
+
+/** The forms' Growth phase threshold (Advanced, after Significance (α), in Analyze and Monitor; USER 12-02): the
+ *  margin the study is read with, edited as the study's own as its other fields are, "…" for all the settings and
+ *  the defaults (the dialog). `inForce`: the settings in force; `apply`: a margin kept and the study read again. */
+export function phaseThresholdField(form: FuncCallForm, o: {inForce: () => PhasesInForce,
+  apply: (margin: number) => void, open: () => void}): {root: HTMLElement, show: (note?: string) => void} {
+  const [lo, hi] = PHASE_LIMITS.margin;
+  const tip = signal('');
+  const input = form.build(() => new NumberInput({label: 'Growth phase threshold', postfix: '%', mode: 'int',
+    min: lo, max: hi, nullable: false, commitOn: 'change', tooltipText: tip, onInput: (v) => {
+      if (ok(v) && v >= lo && v <= hi && v !== o.inForce().settings.margin)
+        o.apply(v);
+    }}));
+  input.addOptions(form.build(() => iconButton('ellipsis-h', () => o.open(),
+    {tooltip: 'All the growth phase settings, and your own or the lab\'s defaults'})));
+  input.root.classList.add('pmx-phases-field');
+  return {root: input.root, show: (note = '') => {
+    const p = o.inForce();
+    input.value = p.settings.margin;
+    tip.value = `A group's effect counts as a growth phase once its tumors are clearly at least this much smaller ` +
+      `than the control's (now ${p.settings.margin}%: ${phasesWhose(p)}${note}).`;
+  }};
+}
+
 export function studyPhasesDialog(df: DG.DataFrame | null, changed: () => void): void {
-  const fresh = (phaseSettings?: string) => {
-    if (df) {
-      setAnalysisOn(df, {...analysisFieldsOf(df), phasesRead: undefined, ...phaseSettings !== undefined ?
-        {phaseSettings: phaseSettings || undefined} : {}});
-    }
-    changed();
-  };
+  const keep = (phaseSettings?: string) => keepStudyPhases(df, phaseSettings);
+  // (This study only only keeps them: the dialog runs `saved` after it too, and a second read started at once left
+  // the animal panel without its charts, QA 0.1.5 night r1)
   void phasesDialog({study: df ? parsePhases(analysisFieldsOf(df).phaseSettings ?? null) : null,
-    forStudy: df ? (s) => fresh(s ? JSON.stringify(s) : '') : null, saved: () => fresh()});
+    forStudy: df ? (s) => keep(s ? JSON.stringify(s) : '') : null, saved: () => {
+      keep();
+      changed();
+    }});
 }

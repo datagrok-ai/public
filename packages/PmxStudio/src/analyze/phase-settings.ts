@@ -80,6 +80,15 @@ export function phasesInForce(): PhasesInForce {
   return lab ? {settings: lab, from: 'lab'} : {settings: DEFAULT_PHASES, from: 'default'};
 }
 
+/** Whose settings a study's phases are read with, as the forms' Growth phases line says it. */
+export const PHASES_WHOSE: {[from in PhasesInForce['from']]: string} = {user: 'your settings',
+  lab: 'the lab\'s settings', default: 'PMX Studio\'s settings', study: 'this study\'s settings'};
+
+/** PHASES_WHOSE for `p`: a study's own settings equal to PMX Studio's defaults are said as those (QA 0.1.5 night r6:
+ *  "this study's settings" after Reset the fields). */
+export const phasesWhose = (p: PhasesInForce): string =>
+  PHASES_WHOSE[p.from === 'study' && samePhases(p.settings, DEFAULT_PHASES) ? 'default' : p.from];
+
 /** A study's own settings (its hidden input's JSON), else those it was saved read with (`read`, readPhases), else
  *  those in force. */
 export const phasesFor = (own: string | null | undefined, read?: string | null): PhasesInForce => {

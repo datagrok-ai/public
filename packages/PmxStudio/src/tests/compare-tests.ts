@@ -12,7 +12,7 @@ import {chartRows, compareFooter, compareRows, controlCheck, controlGrowth, cont
 import {gradedActivity} from '../analyze/analyze';
 import {entryOf} from '../hub/library';
 import {appTable} from '../hub/native';
-import {CONTROL_COLOR, armColor} from '../utils/colors';
+import {CONTROL_COLOR, armColor, groupColors} from '../utils/colors';
 import {EXPOSURE_TAG} from '../data/study-file';
 import {emptyMeta, setMetaOn} from '../data/study-meta';
 import {shownMultiple} from '../analyze/exposure';
@@ -338,6 +338,9 @@ category('Compare: growth, doses and controls against the atlas', () => {
     expect(two[0]['Vehicle'], CONTROL_COLOR);
     const treated = two.flatMap((c) => Object.entries(c).filter(([g]) => g !== 'Vehicle').map(([, v]) => v)).sort();
     expect(treated.join(), Array.from({length: 10}, (_, i) => armColor(i).toLowerCase()).sort().join());
+    // the first study in the colours Plan, Monitor and Analyze give it (QA 0.1.5 night r2)
+    const shared = groupColors(Object.keys(two[0]), 'Vehicle');
+    expect(Object.keys(two[0]).every((g) => two[0][g] === shared[g].toLowerCase()), true, JSON.stringify(two[0]));
     expect(new Set(STUDY_MARKS.map((m) => m[0])).size, 8);
     const base = study('S', [], [], null, null);
     const spiked: PreviousStudy = {...base, rows: [...base.rows,

@@ -567,11 +567,13 @@ export const STAGES: {stage: Stage, label: string, tip: string}[] = [
 
 /** The note over results behind their inputs, naming the fields (QA 0.1.4 CHAOS-12: "A field is missing or invalid"
  *  left the user to hunt for it among 6 arms): "Target power is invalid: the plan shown is for ...". `why`: an invalid
- *  field's own message when it has one ("Arm 2: ..."), said in its place. */
+ *  field's own message when it has one ("Arm 2: ..."), said in its place. `labelled`: whether the field has a caption
+ *  of its own; one without (Plan's arms, named by its parameter "arms") is told by its message alone ("Two arms are
+ *  named …", not "arms is invalid": QA 0.1.5 night r1). */
 export function staleWords(missing: string[], invalid: string[], rest: string,
-  why: (field: string) => string | null = () => null): string {
+  why: (field: string) => string | null = () => null, labelled: (field: string) => boolean = () => true): string {
   const named = [...missing.map((f) => `${f} is missing`), ...invalid.filter((f) => !missing.includes(f))
-    .map((f) => why(f) ? `${f}: ${why(f)}` : `${f} is invalid`)];
+    .map((f) => why(f) ? labelled(f) ? `${f}: ${why(f)}` : why(f)! : `${f} is invalid`)];
   return `${named.length ? named.join('; ') : 'A field is missing or invalid'}: ${rest}`;
 }
 
@@ -706,8 +708,10 @@ export function stagePanes(form: FuncCallForm, content: HTMLElement, o: {busy: R
   form.effect(() => {
     const [missing, invalid] = [form.missingRequired.value, form.invalidFields.value];
     outdated.hidden = !o.stale.value || missing.length + invalid.length === 0;
+    // (a field without a caption is named by its parameter: found by that name)
+    const labelled = (f: string) => form.inputs.some((i) => i.label === f);
     outdated.lastElementChild!.textContent = staleWords(missing, invalid, o.staleText, (f) =>
-      form.inputs.find((i) => i.label === f)?.validity.value ?? null);
+      (form.inputs.find((i) => i.label === f) ?? form.getInput(f))?.validity.value ?? null, labelled);
     content.style.opacity = o.stale.value ? '0.5' : '';
   });
   return new Splitter([declarationPane(form.root),
@@ -773,12 +777,24 @@ export function modalOf(purpose: string): DG.Dialog | undefined {
 /** Frees `purpose` at once, its dialog just closed (a launcher opening another in its place). */
 export const releaseModal = (purpose: string) => void modals.delete(purpose);
 
-/** Puts an open dialog in front of the others. */
-function raise(d: DG.Dialog): void {
+/** Puts an open dialog in front of the others; a dialog shown over it (its own question) stays over it: raised
+ *  above it, the entry dialog hid its "Check the day" and Save day waited for an answer no one saw (QA 0.1.5 night
+ *  r4). */
+export function raise(d: DG.Dialog): void {
   const parent = d.root.parentElement;
-  if (parent && parent.lastElementChild !== d.root)
-    parent.append(d.root);
+  if (!parent)
+    return;
+  const over = [...parent.children].slice([...parent.children].indexOf(d.root) + 1);
+  // (another dialog over it, not its question, goes behind it: the one asked for comes forward, night r7 review)
+  parent.append(d.root);
+  over.filter((e) => questions.get(e) === d.root).forEach((e) => parent.append(e));
 }
+
+/** Each open question's dialog (its root) and the dialog it asks for: raised, that one keeps its question over it. */
+const questions = new WeakMap<Element, HTMLElement>();
+
+/** Marks `q` as `d`'s own question (raise). */
+export const asksFor = (q: DG.Dialog, d: DG.Dialog): void => void questions.set(q.root, d.root);
 
 /** A new dialog for `purpose`, or null when one is open for it already (brought to the front instead): every dialog
  *  the app opens is made here, so a second click never opens a second dialog over the first. The purpose is free
@@ -908,7 +924,7 @@ export function okNamed(d: DG.Dialog, verb: string): HTMLButtonElement {
 /* Every dialog's buttons, one rule (QA 0.1.4 UX coherence 10): Cancel first, then the extra buttons in the order they
    are added (what fills the fields, Defaults, before what saves; the narrowest reach first: this study, then the
    lab), the primary last (OK, named by okNamed). The way out is named by what the dialog does: Close where it only
-   shows something (closeNamed), Done where it arranges the page (a layout), Save (or its verb) where it keeps data. */
+   shows something (closeNamed), Done where it arranges the page (a layout), Save (or its verb) where it keeps data, Apply where it only changes the study open (kept by its own Save). */
 
 /** A dialog that only shows something: its one way out named Close (Datagrok names it Cancel). */
 export function closeNamed(d: DG.Dialog): DG.Dialog {
@@ -922,7 +938,8 @@ export function closeNamed(d: DG.Dialog): DG.Dialog {
  *  growth phase settings are saved: everyone without their own follows them". */
 export const settingsSavedText = (scope: 'mine' | 'lab' | 'study', what: string) => scope === 'mine' ?
   `Your ${what} are saved` : scope === 'lab' ? `The lab’s ${what} are saved: everyone without their own follows them` :
-    `This study’s own ${what} are saved: its protocol says so`;
+    // (kept on the study's table, saved only with the study: a demo or an unsaved one keeps nothing, QA 0.1.5 night r2)
+    `This study’s own ${what} are in force: saving the study keeps them`;
 
 /** What a setting refused for an invalid value says: the same prefix wherever it is saved. */
 export const settingsRefusedText = (problem: string) => `Not saved until valid. ${problem}`;
@@ -1109,8 +1126,10 @@ export function objectPanel(o: {title: string, color?: string, subtitle?: string
       const header = s.summary ? pane.root.querySelector('.d4-accordion-pane-header') : null;
       if (header) {
         const sum = span(` ${s.summary}`, 'pmx-pane-summary');
+        // (wraps, the header growing with it: on one line a long one was cut, "…day 21: +5", QA 0.1.5 night r5)
         Object.assign(sum.style, {color: 'var(--dg-text-color-muted, #7d8792)', fontWeight: '400',
-          marginLeft: '6px'});
+          marginLeft: '6px', whiteSpace: 'normal'});
+        (header as HTMLElement).style.height = 'auto';
         header.append(sum);
       } else if (s.summary)
         pane.name = `${s.title} · ${s.summary}`;
@@ -1122,11 +1141,13 @@ export function objectPanel(o: {title: string, color?: string, subtitle?: string
   return el;
 }
 
-/** Labels and values, two columns (an object's facts, or a panel section's). */
+/** Labels and values, two columns (an object's facts, or a panel section's). A long label wraps within 60% of the
+ *  width: at its whole length it took the narrow context panel and pushed the values out of sight (Statistics' "Growth
+ *  vs control, %/day (95% CI)", QA 0.1.5). */
 export function factList(list: PanelFact[]): HTMLElement {
   const facts = document.createElement('dl');
-  Object.assign(facts.style, {display: 'grid', gridTemplateColumns: 'max-content 1fr', gap: '4px 12px',
-    margin: '8px 0'});
+  Object.assign(facts.style, {display: 'grid', gridTemplateColumns: 'fit-content(60%) minmax(0, 1fr)',
+    gap: '4px 12px', margin: '8px 0'});
   for (const f of list) {
     const dt = document.createElement('dt');
     dt.textContent = f.label;

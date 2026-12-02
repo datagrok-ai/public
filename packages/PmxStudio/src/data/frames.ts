@@ -6,7 +6,8 @@ import {enginePriors, hostClassOf, modelName, tumorModels} from '../plan/priors'
 import {HUMANE, LAB_WEEKDAYS, StudyDeclaration, correctionOf, designScenarios, designStudy,
   tgiProblem, isFiniteNumber as ok} from '../engine/engine';
 import {Arm, armsOf, therapyFor} from '../plan/arms-input';
-import {armColors} from '../utils/colors';
+import {groupColors} from '../utils/colors';
+import {CONTROL_GROUP} from './arm-name';
 import {linkedScenarios, sizingEffect} from '../analyze/study-effect';
 import {parseLooks} from '../monitor/monitor';
 
@@ -202,7 +203,7 @@ export async function planFrames(d: StudyDeclaration, tgis: number[] = []): Prom
     .map(([day, what]) => ({day, activity: what.join('. ')})))!;
   calendar.col('day')!.meta.units = 'd';
   // the automatic colours: the view gives them the study's own (colors.ts follow)
-  const colors = armColors(d.arms.map((a) => a.name));
+  const colors = groupColors(d.arms.map((a) => a.name), CONTROL_GROUP);
   curves.col('arm')!.meta.colors.setCategorical(colors);
   powerCurve.col('arm')!.meta.colors.setCategorical(colors);
   duration.col('arm')?.meta.colors.setCategorical(colors);

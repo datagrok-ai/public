@@ -1,11 +1,12 @@
 import * as DG from 'datagrok-api/dg';
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
+import {ChoiceInput, Scope} from '@datagrok-libraries/u2';
 
 import {armsFrame} from '../plan/arms-input';
 import {exampleStudy, same} from './example-study';
 import {FROZEN_ATLAS_NOTE, PLAN_ATLAS_NOTE, PLAN_TAG, atlasHashOf, atlasNote, parsePlan, planOf, provenance, sha256Hex}
   from '../plan/plan-file';
-import {forPaper, reportHtml} from '../documents/report';
+import {SHEET_WIDTH, forPaper, reportHtml} from '../documents/report';
 import {PlanFrames} from '../data/frames';
 import {parseStudy, stamped, studyOf} from '../data/study-file';
 
@@ -47,6 +48,23 @@ category('Provenance', () => {
     expect((await sub(now)).includes('its plan'), false);
   });
 
+  test('a choice in the text prints the word picked: "Randomize on a Thursday" (QA 0.1.5 night r1)', async () => {
+    const root = Scope.root('report choice test');
+    try {
+      const day = root.build(() => new ChoiceInput({items: ['Monday', 'Thursday'], value: 'Thursday',
+        nullable: false}));
+      const content = document.createElement('div');
+      content.append(Object.assign(document.createElement('span'), {textContent: 'Randomize on a '}), day.root,
+        Object.assign(document.createElement('span'), {textContent: ' (day 0)'}));
+      const html = await reportHtml({title: 'T', stage: 'Plan', meta: null, content});
+      // (the words around it stay in their own spans: read as text, and the pick in bold)
+      expect(html.replace(/<[^>]+>/g, '').includes('Randomize on a Thursday (day 0)') && html.includes('<b>Thursday</b>'),
+        true, html.slice(html.indexOf('Randomize'), html.indexOf('Randomize') + 300));
+    } finally {
+      root.dispose();
+    }
+  });
+
   test('the report keeps no step on how to work the screen (#24)', async () => {
     const content = document.createElement('div');
     content.append(Object.assign(document.createElement('p'), {textContent: 'Body weight as weighed, tumor ' +
@@ -78,6 +96,23 @@ category('Provenance', () => {
         'Best TGI · day 16 | 90%A + B');
       expect(page.querySelector('.pmx-r-flag')?.textContent, '†');
       expect(text.includes('† Over the welfare limits: A + B, weight loss over 20%.'), true, text);
+    });
+
+  test('the report\'s figures at the sheet\'s text width, never wider: labels at the type scale (QA 0.1.5 V1-5)',
+    async () => {
+      // A4 less the @page's 15 mm margins: a chart's 12 px label prints at 9 pt, the text's size
+      expect(SHEET_WIDTH, 680);
+      const content = document.createElement('div');
+      const viewer = Object.assign(document.createElement('div'), {className: 'd4-viewer'});
+      viewer.style.cssText = 'width: 300px; height: 100px';
+      content.append(viewer);
+      document.body.append(content);
+      try {
+        const html = await reportHtml({title: 'T', stage: 'Analyze', meta: null, content});
+        expect(html.includes('max-width: 680px'), true, html);
+      } finally {
+        content.remove();
+      }
     });
 
   test('the report signs its pages, not the browser: PMX Studio, its version, the study, the date, the page',

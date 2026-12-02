@@ -123,10 +123,10 @@ export const findPatientsDose = async (armName: string, rules: DosingRules | nul
   patientsDoseOf(armName, (await previousStudies(armName, own, from)).filter((x) => !x.interim), rules);
 
 /** The earlier studies offered, in order: finished ones only (a running one's effect is interim: never offered, QA
- *  round 3 designer W3), a study of the plan's tumor model `line` first (an effect seen in another model is not this
- *  one's, and Plan scales only within one). */
+ *  round 3 designer W3), and only of the plan's tumor model `line` once it has one: an effect seen in another model is
+ *  not this one's, and Plan scales only within one (QA 0.1.5 night r1: a 4T1 plan offered a CT26 study's TGI). */
 export const anchorOrder = (all: PreviousStudy[], line: string | null): PreviousStudy[] =>
-  all.filter((s) => !s.interim).sort((a, b) => Number(a.line !== line) - Number(b.line !== line));
+  all.filter((s) => !s.interim && (!line || s.line === line)); // ("" from an emptied field: no model yet)
 
 /** The group that can anchor `armName` in the first earlier study that has one (anchorOrder): of its groups, the one
  *  with the dose nearest the arm's (study-effect.ts nearestAnchor), not the first in the file. */

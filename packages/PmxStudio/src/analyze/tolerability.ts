@@ -214,7 +214,11 @@ export function tolerabilityTab<R extends TolerabilityFrames>(form: FuncCallForm
   });
 
   // the weight-loss grades of each group, how many recovered and the animals removed early
-  const gradesTable = div([]);
+  // (narrow: tighter cells first, studio.css .pmx-fit-table, QA 0.1.5 night r6)
+  const gradesTable = div([], 'pmx-fit-table');
+  gradesTable.lang = 'en';
+  // the last resort at very narrow widths: scrolled, not clipped (QA 0.1.5 night r5)
+  Object.assign(gradesTable.style, {overflowX: 'auto', maxWidth: '100%', minWidth: '0'});
   form.effect(() => {
     const r = result.value;
     const gs = groups.value;
@@ -235,8 +239,12 @@ export function tolerabilityTab<R extends TolerabilityFrames>(form: FuncCallForm
       const d = g.mean_nadir - vehicle.mean_nadir;
       const vs = g === vehicle || vehicle.mean_nadir === null ? '' :
         ` (${d > 0.5 ? '+' : ''}${signed(d).replace('%', '')} vs vehicle)`;
-      const el = span(`${signed(g.mean_nadir)}${vs}`);
-      Tooltip.bind(el, () => `Lowest mean change on day ${Math.round(g.mean_nadir_day)}; the animals’ worst ` +
+      // (a narrow section leaves the vehicle's part to the hover, the cell on one line, studio.css: it wrapped over 5
+      // lines at 432 px, QA 0.1.5 night r7)
+      const el = span(signed(g.mean_nadir), 'pmx-nadir');
+      if (vs)
+        el.append(span(vs, 'pmx-nadir-vs'));
+      Tooltip.bind(el, () => `Lowest mean change on day ${Math.round(g.mean_nadir_day)}${vs}; the animals’ worst ` +
         `losses: ${g.median_nadir_day === null ? 'none of 5% or more' : dayText(g.median_nadir_day).toLowerCase() +
         ' (median)'}`);
       return el;
@@ -254,14 +262,19 @@ export function tolerabilityTab<R extends TolerabilityFrames>(form: FuncCallForm
       ['Weighed', (g) => String(g.n)],
       ...GRADES.map(([grade], k): [string, (g: Row) => string] => [grade, (g) => String(g[`grade_${k}`])]),
       ['Mean nadir', nadirCell],
-      ['Recovered', (g) => lost(g) ? `${g.recovered} of ${lost(g)}` : '—'],
-      ['Removed', removedCell],
-      ['Welfare limits', nciCell],
+      // (soft hyphens: a narrow section may break these words, which hyphens: auto leaves whole for a capital, QA
+      // 0.1.5 night r6)
+      ['Re­cov­ered', (g) => lost(g) ? `${g.recovered} of ${lost(g)}` : '—'],
+      ['Re­moved', removedCell],
+      ['Wel­fare limits', nciCell],
     ];
     const table = new BasicTable<Row>({items: gs, keyOf: (g) => g.group, columns: columns.map(([header, render], j) =>
       ({header, render, align: j === 0 || j >= columns.length - 2 ? 'left' : 'center'}))});
     table.root.style.width = '100%';
     wrapCells(table.root);
+    // ten columns: a narrower gap lets the table fit its section with the context panel open, where it overflowed by
+    // 8 px and read "Withi…" (QA 0.1.5 night r5)
+    table.root.querySelectorAll<HTMLElement>('th, td').forEach((c) => c.style.paddingLeft = '8px');
     // the grade headers as the legend's badges (u2's table takes text headers), what the nadir is on hover
     const head = table.root.querySelector('thead tr')?.children;
     GRADES.forEach(([grade, variant, range], k) => {

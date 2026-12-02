@@ -12,7 +12,7 @@ import {PmxDay} from '../hub/pmx-objects';
 import {LAB_SENSITIVE} from '../engine/engine';
 import {emptyMeta} from '../data/study-meta';
 import {Arm, armName, armsOf, convertedEffect, saidAs} from '../plan/arms-input';
-import {PLAN_TAG, framesOf, parsePlan, shownOf} from '../plan/plan-file';
+import {PLAN_TAG, framesOf, parsePlan, shownOf, sweepOf} from '../plan/plan-file';
 import {newStudyTable} from '../data/study-file';
 import {exampleStudy} from './example-study';
 import {linkedRow, memoryTables, open, save} from '../hub/store';
@@ -261,24 +261,70 @@ category('Plan view', () => {
   // what the cards say, in order: the numbers a plan shows
   test('a saved plan reopens on its saved tables, as computed; one saved without them is computed', async () => {
     const cards = (v: DG.ViewBase) => [...v.root.querySelectorAll('.pmx-stat')].map((c) => c.textContent).join(' | ');
-    const view = await opened({});
+    // (with a combination: its sentence and synergy are kept too, QA 0.1.5 V1-6)
+    const view = await opened({arms: [...arms, {name: 'Cpd-B', therapy: 'small_molecule', metric: 'TGI', effect: 40},
+      {name: 'Cpd-A + Cpd-B', therapy: 'small_molecule', metric: 'TGI', effect: 80}]});
     const views: DG.ViewBase[] = [view];
     try {
-      // (saved once its schedules are compared, as a user saves it: the file keeps them)
-      await awaitCheck(() => ![...view.root.querySelectorAll('*')].some((e) => e.children.length === 0 &&
-        e.textContent === 'Comparing measurement schedules…'), 'schedules not compared', 120000);
+      // (saved once its schedules are compared, its TGIs swept and its combination's synergy in, as a user saves it:
+      // the file keeps them)
+      const waiting = (v: DG.ViewBase) => [...v.root.querySelectorAll('*')].some((e) => e.children.length === 0 &&
+        ['Comparing measurement schedules…', 'Sizing the study for each TGI…'].includes(e.textContent ?? ''));
+      const combination = (v: DG.ViewBase) => v.root.querySelector<HTMLElement>('[data-pmx-combination]');
+      await awaitCheck(() => !waiting(view) && combination(view)?.dataset.pmxSynergy === '1',
+        'schedules not compared, TGIs not swept or no synergy', 180000);
       const fresh = cards(view);
       const file = parsePlan(JSON.stringify(await planFileOf(view, 'Reopen test')));
       expect(!!file.predicted.shown, true, 'no tables saved');
-      // the same plan again: not designed again to show it (its charts' bands are drawn), the same numbers
+      expect(!!sweepOf(file.predicted.shown) && file.predicted.shown!.declared.schedules, true,
+        'saved without its sweep or schedules');
+      // its combination's answers kept (the sentence, the synergy search, the synergy's row): reopened, they are the
+      // file's, not asked again (the session's cache would hide a call: a mark in the file's rows shows whose they are)
+      const kept = Object.values(file.predicted.shown!.answers ?? {})
+        .filter((x) => x !== null && typeof x === 'object');
+      expect(kept.length >= 2, true, 'saved without its combination\'s answers');
+      kept.forEach((row) => (row as {[k: string]: unknown})['n_vs_best'] = 12345);
+      const combos = () => cruxCallsOf('stats.tumor_combination_design');
+      const asked = combos();
+      // the same plan again: not designed again to show it (its charts' bands are drawn), the same numbers; nor its
+      // schedules or its TGIs (nothing computed in the background)
+      // (Plan's own count too: the engine's cache answers this page's second design without a Crux call)
       const designs = () => cruxCallsOf('stats.tumor_study_design');
-      const before = designs();
+      const [before, made] = [designs(), plansMadeCount()];
       const again = await planView(file);
       views.push(again);
       grok.shell.addView(again);
       await awaitCheck(() => /[0-9]/.test(card(again, 'Analyzable')?.textContent ?? ''), 'not shown', 10000);
       expect(cards(again), fresh);
+      await delay(2000); // (a sweep or a schedules' design would have started by now)
+      expect(waiting(again), false, 'a section waits on a computation');
       expect(designs() - before, 0, 'the saved plan was designed again');
+      expect(plansMadeCount() - made, 0, 'its schedules or its TGIs were computed again');
+      expect(combos() - asked, 0, 'its combination was asked of Crux again');
+      await awaitCheck(() => combination(again)?.dataset.pmxSynergy === '1', 'no combination sentence', 5000);
+      expect(combination(again)!.textContent!.includes('12345 animals per group'), true,
+        combination(again)!.textContent!);
+      // an input changed and put back: the saved tables again, not computed anew (QA 0.1.5 night r1 F10)
+      const endpoint = [...again.root.querySelectorAll<HTMLElement>('.pmx-declaration .u2-input-root')]
+        .find((r) => r.querySelector('.u2-input-label')?.textContent?.trim().startsWith('Endpoint'))!
+        .querySelector('input')!;
+      const typed = (v: string) => {
+        endpoint.value = v;
+        endpoint.dispatchEvent(new Event('input', {bubbles: true}));
+        endpoint.dispatchEvent(new Event('change', {bubbles: true}));
+      };
+      // (the figures without their change badges)
+      const values = () => [...again.root.querySelectorAll('.pmx-stat .u2-stat-value')].map((e) => e.textContent)
+        .join(' | ');
+      const [was, savedValues, beforeEdit] = [endpoint.value, values(), plansMadeCount()];
+      typed(String(Number(was.replace(/[^0-9.]/g, '')) + 100));
+      await awaitCheck(() => plansMadeCount() > beforeEdit && values() !== savedValues && !waiting(again),
+        'the change not planned', 120000);
+      const changed = plansMadeCount();
+      typed(was);
+      await awaitCheck(() => values() === savedValues, 'not back to the saved numbers', 30000);
+      await delay(2000); // (a sweep would have started by now)
+      expect(plansMadeCount() - changed, 0, 'the saved inputs were computed again');
       // a file from before the tables were kept: computed as it opens, the same numbers
       const old = JSON.parse(JSON.stringify(file));
       delete old.predicted.shown;
@@ -316,7 +362,7 @@ category('Plan view', () => {
     } finally {
       views.reverse().forEach(closed);
     }
-  }, {timeout: 240000});
+  }, {timeout: 400000});
 
   test('a plan of each kind of model saves as a row and reads back, its controls reaching the endpoint or not', async () => {
     // (2000 mm³: MC38 reaches it; Panc02, slow, never does in the study and its end has no median; PDX-PDAC has
@@ -394,6 +440,9 @@ category('Plan checks (QA 0.1.3)', () => {
       'complete inputs');
     expect(staleWords([], ['Endpoint'], 'x'), 'Endpoint is invalid: x');
     expect(staleWords([], [], 'x'), 'A field is missing or invalid: x');
+    // a field without a caption (Plan's arms) by its message alone, not "arms is invalid" (QA 0.1.5 night r1)
+    expect(staleWords([], ['arms'], 'x', () => 'Two arms are named "A": give each arm its own name', () => false),
+      'Two arms are named "A": give each arm its own name: x');
   });
 
   test('planned reviews: whole study days, once each', async () => {

@@ -13,7 +13,7 @@ import {crux, CruxResult, EngineError, MAX_SETS, named, rows} from './crux';
 import {BandFactors, MeasurementError, PriorFit, bandFactors, enginePriors, linePrior, widened} from '../plan/priors';
 import {ARCHETYPES, Archetype, Therapy} from '../plan/archetypes';
 import type {FromStudy} from '../analyze/study-effect';
-import {findCombinations, shortName} from '../data/arm-name';
+import {CONTROL_GROUP, findCombinations, shortName} from '../data/arm-name';
 import {savedHistory} from '../plan/history-models';
 
 export type EffectMetric = 'TGI' | 'TC';
@@ -266,7 +266,7 @@ export interface StudyDesign {
   alphaArm: number;
   calendar: number[];
   arms: ArmDesign[];
-  /** day, arm ('Control' or the arm's name), volume quantiles (mm3) */
+  /** day, arm (CONTROL_GROUP or the arm's name), volume quantiles (mm3) */
   curves: {day: number, arm: string, q05: number, q25: number, median: number, q75: number, q95: number}[];
   measurement: MeasurementError;
   nonprogressing: number;
@@ -499,9 +499,10 @@ type DrugRate = Pick<ArmDesign, 'archetype' | 'killRate'> & {n?: number | null};
 /** A+B against A and B alone (Crux stats.tumor_combination_design) on the study's line and schedule: `interaction`
  *  A+B's kill rate over the two added up, less one (0: they add up). `mde`: also the smallest synergy detectable at the
  *  study's n (several times the cost: Plan asks it after the plan shows). Crux's own pools and seed: the ones its
- *  checks were run on. A Crux without the function (the package's modules built from before it) throws EngineError. */
+ *  checks were run on. A Crux without the function (the package's modules built from before it) throws EngineError.
+ *  `kept`: a saved plan's answers by their inputs, read first and filled as they come (plan-file.ts PlanAnswers). */
 export async function designCombination(d: StudyDeclaration, a: DrugRate, b: DrugRate, metric: EffectMetric,
-  interaction: number, mde: boolean): Promise<Row> {
+  interaction: number, mde: boolean, kept?: {[key: string]: unknown}): Promise<Row> {
   const {prior, params} = await lineModel(d.line);
   const [ca, cb] = [a.archetype, b.archetype];
   const asked = {...params, v_rand: d.vRand, humane: d.humane,
@@ -513,6 +514,9 @@ export async function designCombination(d: StudyDeclaration, a: DrugRate, b: Dru
     interaction: Math.max(-1, interaction), mde};
   // the seed is fixed: the same inputs give the same row (a plan drawn again, its synergy search), so asked once
   const key = JSON.stringify([d.line, asked], (_, v) => ArrayBuffer.isView(v) ? Array.from(v as any) : v);
+  const known = kept?.[key];
+  if (known && typeof known === 'object')
+    return known as Row;
   let r = combinationCache.get(key);
   if (r)
     combinationCache.delete(key); // re-inserted below: most recently used last
@@ -524,6 +528,8 @@ export async function designCombination(d: StudyDeclaration, a: DrugRate, b: Dru
       combinationCache.delete(combinationCache.keys().next().value!);
   }
   combinationCache.set(key, r);
+  if (kept)
+    r.then((x) => kept[key] = x, () => {});
   return r;
 }
 
@@ -708,7 +714,7 @@ export async function designStudy(d: StudyDeclaration): Promise<StudyDesign> {
   // the control from the first call (the same in every call), then each arm's treated rows under its name
   type Curve = StudyDesign['curves'][number];
   const curves: Curve[] = results[0].arms.filter((r) => r.arm === 'control')
-    .map((r) => ({...r, arm: 'Control'}) as Curve);
+    .map((r) => ({...r, arm: CONTROL_GROUP}) as Curve);
   results.forEach((r, k) => curves.push(...r.arms.filter((x) => x.arm === 'treated')
     .map((x) => ({...x, arm: d.arms[k].name}) as Curve)));
 

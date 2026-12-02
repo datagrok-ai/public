@@ -9,6 +9,7 @@ import type {SavedPlan} from '../plan/plan-file';
 import {parseStudy, savedGroupsShown} from './study-file';
 import type {SavedStudy} from './study-file';
 import {parseMeta} from './study-meta';
+import {CONTROL_GROUP} from './arm-name';
 import {esc} from './sheet';
 import {plainError} from '../utils/ui';
 
@@ -22,7 +23,8 @@ export function planSummary(p: SavedPlan): string[] {
   const saved = created && Number.isFinite(created.getTime()) ? `Saved on ${dayOfText(created)}` : 'Saved';
   return [
     `${pr.line} · endpoint ${pr.endpoint} mm³ · the study ends on day ${pr.studyEnd}`,
-    `Control${animals(pr.nControl)}`,
+    // (the control by the name every stage gives it, as the arms by theirs: USER 12-02)
+    `${CONTROL_GROUP}: the control${animals(pr.nControl)}`,
     ...pr.arms.map((a) => `${a.name}: ${a.metric === 'TC' ? 'T/C' : 'TGI'} ${a.effect}% expected${animals(a.n)}`),
     `${saved}${typeof p.author === 'string' && p.author ? ` by ${p.author}` : ''}`,
   ];

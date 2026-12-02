@@ -22,10 +22,32 @@ export {PmxAnimal, PmxDay, PmxGroup, PmxFigure, PmxSavedStudy};
 type Summary = () => PmxDay | null;
 export const studySummaries = new WeakMap<HTMLElement, Summary>();
 const summaries = new WeakSet<object>();
+/** The last current object that was not a dialog, and its view's root: what a closed dialog gives the panel back. */
+let shownBefore: {o: unknown, view: HTMLElement | undefined} | null = null;
+/** Dialogs (by root) whose close summaryNow waits for, and those closed. */
+const awaited = new WeakSet<HTMLElement>();
+const closed = new WeakSet<HTMLElement>();
 /** The study of the view current now in the context panel, unless something else is picked there. */
 export function summaryNow(): void {
   const row = grok.shell.v?.root?.querySelector<HTMLElement>('.pmx-head-block');
   const s = row ? studySummaries.get(row)?.() : null;
+  // a dialog shown is the current object, and stays it once closed: after "Unsaved changes" › Discard the panel kept
+  // the study left, whatever view came up (QA 0.1.5 night r3); the object shown before it comes back when its view is
+  // still current (an animal and its charts after Growth phase settings, QA 0.1.5 night r4), else nothing
+  // (one still open: the study comes back once it closes, renamed in Study details a new plan's panel kept the old
+  // name, QA 0.1.5 night r7; its root may stay on the page a moment while it fades)
+  if (grok.shell.o instanceof DG.Dialog && grok.shell.o.root.isConnected && !closed.has(grok.shell.o.root)) {
+    const root = grok.shell.o.root;
+    if (!awaited.has(root)) {
+      awaited.add(root);
+      grok.shell.o.onClose.subscribe(() => {
+        closed.add(root);
+        setTimeout(summaryNow);
+      });
+    }
+  }
+  if (grok.shell.o instanceof DG.Dialog && (!grok.shell.o.root.isConnected || closed.has(grok.shell.o.root)))
+    grok.shell.o = shownBefore?.view === grok.shell.v?.root ? shownBefore.o : null;
   if (s && (grok.shell.o == null || summaries.has(grok.shell.o))) {
     summaries.add(s);
     // forced: the platform keeps an equal object (the same study's name) and its old panel otherwise: a day saved, a
@@ -206,7 +228,7 @@ class GroupHandler extends DG.ObjectHandler<PmxGroup> {
     return null as unknown as HTMLElement;
   }
   renderProperties(x: PmxGroup) {
-    return withActions(x.o.details?.() ?? ui.divText(x.group), x, GROUP_ACTIONS);
+    return withActions(x.o.details?.(x.color) ?? ui.divText(x.group), x, GROUP_ACTIONS);
   }
 }
 
@@ -319,14 +341,26 @@ export function registerHandlers(): void {
   // Overview and Compare, which have none of their own, nothing is (a study table's cell or row from Analyze either)
   // (while a page of the app is open: the last one closing is a view change too, seen before this stops)
   whileAppOpen(() => {
+    // the app's first page: what was current before it opened is not its own (a reloaded plan's address showed the
+    // platform's start-up "Datagrok" panel, not the plan's summary, QA 0.1.5 night r5)
+    let first = true;
     const sub = grok.events.onCurrentViewChanged.subscribe(() => {
       // (Compare: stages.ts STANDS_ALONE, read here as its data attribute; stages.ts imports the views)
       const d = grok.shell.v?.root?.dataset;
-      if (grok.shell.o != null && (isPmxObject(grok.shell.o) || d?.pmxStage === 'home' || d?.pmxAlone))
+      if (grok.shell.o != null && (first || isPmxObject(grok.shell.o) || d?.pmxStage === 'home' || d?.pmxAlone))
         grok.shell.o = null;
+      first = false;
       summaryNow();
     });
-    return () => sub.unsubscribe();
+    const shown = grok.events.onCurrentObjectChanged.subscribe(() => {
+      if (!(grok.shell.o instanceof DG.Dialog))
+        shownBefore = {o: grok.shell.o, view: grok.shell.v?.root};
+    });
+    return () => {
+      sub.unsubscribe();
+      shown.unsubscribe();
+      shownBefore = null;
+    };
   });
 }
 

@@ -13,8 +13,8 @@
    "thread": "worker",
    "compute": "pmx/compute.json",
    "hash": {
-    "js": "a09222bd7bfa0302",
-    "wasm": "b7a132058ce327e3"
+    "js": "dc4a394e4c13768f",
+    "wasm": "c1fe76e7ac9b4c80"
    }
   }
  },

@@ -14,7 +14,7 @@ import * as DG from 'datagrok-api/dg';
 import {LibraryEntry, entryOf, libraryOf, myLibrary} from './library';
 import {PLAN_EXT, SavedPlan, myPlans, parsePlan, planKey, plansFolder, sha256Hex} from '../plan/plan-file';
 import {STUDY_EXT, SavedStudy, parseStudy, studiesFolder, tableOf} from '../data/study-file';
-import {DEMO_OWNER, StudyMeta, emptyMeta, withId} from '../data/study-meta';
+import {DEMO_OWNER, DEMO_TAG, StudyMeta, emptyMeta, withId} from '../data/study-meta';
 import {domainStorageOn} from './storage-setting';
 import {sameJson} from '../utils/format';
 import {plainError} from '../utils/ui';
@@ -168,8 +168,11 @@ async function firstSave<T extends SavedPlan | SavedStudy>(kind: Kind, doc: T, t
   const others = !demo && !!owner && mine.length > 0 && !mine.some((n) => n.toLowerCase() === owner.toLowerCase());
   // (a new ID for the demo's own, PMX-DEMO-…; one the view already gave it from the counter, PMX-<year>-<n>, is kept
   // when free: QA 0.1.4 verify3 V3-1, a second ID was taken and the note said the first "already exists")
-  const demoId = demo && !/^PMX-\d{4}-\d+$/.test(metaIn(kind, doc).id ?? '');
-  const code = keepId && !demo && !others ? null : others || demoId ? await nextCode(t) :
+  // (and a demo's ID is never the user's record's, whatever the owner read: the demo plan followed, renamed and saved
+  // kept PMX-DEMO-CT26, QA 0.1.5 night r1; the demo studies Compare saves, tagged so, keep theirs)
+  const demoCode = /^PMX-DEMO-/i.test(metaIn(kind, doc).id ?? '') && !metaIn(kind, doc).tags?.includes(DEMO_TAG);
+  const demoId = demoCode || demo && !/^PMX-\d{4}-\d+$/.test(metaIn(kind, doc).id ?? '');
+  const code = keepId && !demo && !others && !demoCode ? null : others || demoId ? await nextCode(t) :
     await takenCode(kind, doc, t);
   if (!code && !others && !demo)
     return {doc};

@@ -4,7 +4,8 @@ import {category, expect, test} from '@datagrok-libraries/test/src/test';
 import {EntryAnimal, enterDayDialog, entrySummary, loadDraft, pastedRows, readDay, removeDay, rowChecks, saveDraft,
   stagedVolume, summaryText, typedNumber, typedOnly, bringable,
   valuesOfDay, writeDay} from '../monitor/day-entry';
-import {modalOf} from '../utils/ui';
+import * as ui from 'datagrok-api/ui';
+import {asksFor, modalOf, raise} from '../utils/ui';
 import {checkReading, monitorFrames, outsideBand, removedAnimals, twoReadings} from '../monitor/monitor';
 import {analysisDeclarationOf} from '../analyze/analyze';
 import {NOT_A_NUMBER, checkTyped} from '../monitor/reading-check';
@@ -45,6 +46,9 @@ category('Monitor: entering a day', () => {
     expect(checkReading(1615, {before: 1100, humane: 1500})?.kind, 'limit');
     expect(checkReading(1490, {before: 1100, humane: 1500})?.kind, 'ok');
     expect(checkReading(15000, {before: 1100, humane: 1500})?.kind, 'limit');
+    // over the limit and 20 times the last value: the likely typo said at entry too (QA 0.1.5 night r1)
+    expect(checkReading(2380, {before: 119, humane: 1500})!.why.endsWith('Likely a typo: 20 times the last value ' +
+      '(119 mm³): check it'), true);
     const lost = checkReading(15.1, {weight: true, before: 19, baseline: 20.1, weightLimit: 20})!;
     expect([lost.kind, lost.why.startsWith('Lost 25% of body weight')].join(), 'limit,true');
     expect(checkReading(17, {weight: true, before: 19, baseline: 20.1, weightLimit: 20})?.kind, 'ok');
@@ -314,4 +318,24 @@ category('Monitor: entering a day', () => {
       saveDraft('test-day0-ids', 0, null);
     }
   });
+});
+
+category('Dialogs in front', () => {
+  test('a dialog raised again keeps its own question on top, and comes before another dialog (QA 0.1.5 night r7)',
+    async () => {
+      const entry = ui.dialog('Enter today\'s values').show();
+      const other = ui.dialog('Another').show();
+      const ask = ui.dialog('Check the day').show();
+      asksFor(ask, entry);
+      try {
+        raise(entry);
+        const order = [...ask.root.parentElement!.children];
+        expect(order[order.length - 1] === ask.root, true, 'the question is still in front');
+        expect(order.indexOf(entry.root) > order.indexOf(other.root), true, 'the entry is over the other dialog');
+      } finally {
+        ask.close();
+        other.close();
+        entry.close();
+      }
+    });
 });

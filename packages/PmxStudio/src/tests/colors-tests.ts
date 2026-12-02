@@ -7,6 +7,8 @@ import {CONTROL_COLOR, StudyLink, armColors, follow, groupColors, hasOwnColors, 
 import {StudyMeta, emptyMeta, f32, parseMeta, renamedDetails} from '../data/study-meta';
 import {openStudyTable, tagStudy} from '../data/study-table';
 import {same} from './example-study';
+import {CONTROL_GROUP} from '../data/arm-name';
+import {PmxGroup} from '../hub/pmx-objects';
 
 /** A stage open on a study: its details kept in memory, its groups `groups` with `control`. */
 function stage(id: string, groups: string[], control: string, colors: {[g: string]: string} = {}):
@@ -38,6 +40,57 @@ category('Study colours', () => {
     same(slotsAfter(three, [a, b, ab], [a, ab]), {[a]: three[a], [ab]: three[ab]}, 'one removed');
     const sorted = (c: {[g: string]: string}) => Object.entries(c).sort();
     same(sorted(treatedColors([b, a])), sorted(treatedColors([a, b])), 'no places yet: by name, whatever the order');
+  });
+
+  test('two arms given one place (a name typed twice, then renamed) still get two colours', async () => {
+    const [p, d] = ['Paclitaxel 10 mg/kg i.v. Q4D', 'Docetaxel 5 mg/kg i.v. Q7D'];
+    const c = treatedColors([p, 'anti-PD-1', d], {[p]: 0, 'anti-PD-1': 1, [d]: 0});
+    expect(c[p] !== c[d], true, 'Docetaxel takes a free colour');
+    expect(c[p], treatedColors([p], {[p]: 0})[p], 'the first keeps its own');
+    const s = slotsAfter({[p]: 0, 'anti-PD-1': 1, [d]: 0}, [p, 'anti-PD-1', d], [p, 'anti-PD-1', d]);
+    expect(s[p] !== s[d], true, 'and the places kept are two');
+  });
+
+  test('a reopened plan keeps its places while its form has no arms yet (QA 0.1.5 night r4)', async () => {
+    const saved = {'Paclitaxel 10 mg/kg': 0, 'anti-PD-1': 1};
+    const empty = slotsAfter(saved, [], []);
+    same(slotsAfter(empty, [], ['Paclitaxel 10 mg/kg', 'anti-PD-1']), saved, 'not placed again by name');
+  });
+
+  test('a renamed arm recoloured by the platform in another arm\'s colour is not the user\'s (QA 0.1.5 night r2)',
+    async () => {
+      const groups = ['Vehicle', 'Paclitaxel 10', 'Docétaxel 5'];
+      const plan = stage('PMX-T-RENAME', groups, 'Vehicle');
+      const stop = linkStudy(plan);
+      try {
+        const shown = groupFrame(groups);
+        paint(shown, 'group', plan.colors());
+        shown.col('group')!.meta.colors.setCategorical({...plan.colors(),
+          'Docétaxel 5': plan.colors()['Paclitaxel 10']});
+        await delay(100);
+        expect(hasOwnColors(plan), false, 'two arms never take one colour this way');
+      } finally {
+        stop();
+      }
+    });
+
+  test('Change color… to another arm\'s colour sticks once the view repaints (QA 0.1.5 night r3)', async () => {
+    const groups = ['Vehicle', 'Paclitaxel 10', 'Docétaxel 5'];
+    const plan = stage('PMX-T-PICK', groups, 'Vehicle');
+    const stop = linkStudy(plan);
+    try {
+      const shown = groupFrame(groups);
+      paint(shown, 'group', plan.colors());
+      const blue = plan.colors()['Paclitaxel 10'];
+      recolorOf('Docétaxel 5', plan.colors()['Docétaxel 5'])!(blue);
+      // what Plan's effects do next: the frame painted again in the study's colours
+      follow(plan, [shown]);
+      await delay(100);
+      expect(plan.kept.colors['Docétaxel 5'], blue, 'the user\'s pick is kept');
+      expect(colorOf(shown, 'Docétaxel 5'), blue, 'and drawn');
+    } finally {
+      stop();
+    }
   });
 
   test('a dose read back from a 32-bit column is the dose typed (0.3, not 0.30000001…)', async () => {
@@ -106,10 +159,34 @@ category('Study colours', () => {
     }
   });
 
+  test('a group shown in the context panel takes its new colour at once (QA 0.1.5 r17)', async () => {
+    const s = stage('', ['Vehicle', 'A'], 'Vehicle');
+    const df = groupFrame(['Vehicle', 'A']);
+    s.table = () => df;
+    const stop = linkStudy(s);
+    const before = grok.shell.o;
+    try {
+      const drawn: string[] = [];
+      grok.shell.o = new PmxGroup(null, 'A', s.colors()['A'], {details: (c) => {
+        drawn.push(c);
+        return document.createElement('div');
+      }});
+      recolorOf('A', s.colors()['A'], df)!('#ff0000');
+      const now = grok.shell.o as PmxGroup;
+      expect(now instanceof PmxGroup && now.group === 'A' ? now.color : null, '#ff0000');
+      // another group's change leaves it as it is
+      recolorOf('Vehicle', s.colors()['Vehicle'], df)!('#00ff00');
+      expect((grok.shell.o as PmxGroup).color, '#ff0000');
+    } finally {
+      stop();
+      grok.shell.o = before;
+    }
+  });
+
   test('Plan, Monitor and Analyze of one study share its colours, the control\'s too', async () => {
     const PLAN = '["MC38 full study",{"arms":[]}]';
-    // a study whose plan has no ID yet: Plan knows it by its plan; Plan's control arm is 'Control', the study's
-    // control group 'Vehicle'
+    // a study whose plan has no ID yet: Plan knows it by its plan; Plan's control arm is Vehicle (CONTROL_GROUP), the
+    // study's control group another name, PBS: the control's colour is still one
     const at = (groups: string[], control: string) => {
       const s = stage('', groups, control);
       s.plan = () => PLAN;
@@ -119,24 +196,24 @@ category('Study colours', () => {
       s.table = () => df;
       return s;
     };
-    const monitor = at(['Vehicle', 'anti-PD-1'], 'Vehicle');
-    const analyze = at(['Vehicle', 'anti-PD-1'], 'Vehicle');
-    const plan = at(['Control', 'anti-PD-1'], 'Control');
+    const monitor = at(['PBS', 'anti-PD-1'], 'PBS');
+    const analyze = at(['PBS', 'anti-PD-1'], 'PBS');
+    const plan = at([CONTROL_GROUP, 'anti-PD-1'], CONTROL_GROUP);
     const stops = [monitor, analyze, plan].map(linkStudy);
     let late: (() => void) | null = null;
     try {
       recolorOf('anti-PD-1', monitor.colors()['anti-PD-1'], monitor.table!())!('#ff0000');
       expect(plan.colors()['anti-PD-1'], '#ff0000', 'Plan, open before the change, follows Monitor');
       expect(analyze.colors()['anti-PD-1'], '#ff0000', 'Analyze too');
-      recolorOf('Vehicle', monitor.colors()['Vehicle'], monitor.table!())!('#00ff00');
-      expect(plan.colors()['Control'], '#00ff00', 'the control recoloured in Monitor: Plan\'s control arm');
-      expect(analyze.colors()['Vehicle'], '#00ff00', 'and Analyze\'s control');
-      recolorOf('Control', plan.colors()['Control'], plan.table!())!('#0000ff');
-      expect(monitor.colors()['Vehicle'], '#0000ff', 'the control recoloured in Plan: the study\'s control group');
-      const plan2 = at(['Control', 'anti-PD-1'], 'Control');
+      recolorOf('PBS', monitor.colors()['PBS'], monitor.table!())!('#00ff00');
+      expect(plan.colors()[CONTROL_GROUP], '#00ff00', 'the control recoloured in Monitor: Plan\'s control arm');
+      expect(analyze.colors()['PBS'], '#00ff00', 'and Analyze\'s control');
+      recolorOf(CONTROL_GROUP, plan.colors()[CONTROL_GROUP], plan.table!())!('#0000ff');
+      expect(monitor.colors()['PBS'], '#0000ff', 'the control recoloured in Plan: the study\'s control group');
+      const plan2 = at([CONTROL_GROUP, 'anti-PD-1'], CONTROL_GROUP);
       late = linkStudy(plan2);
       expect(plan2.colors()['anti-PD-1'], '#ff0000', 'Plan opened after the change takes it');
-      expect(plan2.colors()['Control'], '#0000ff', 'and the control\'s');
+      expect(plan2.colors()[CONTROL_GROUP], '#0000ff', 'and the control\'s');
     } finally {
       stops.forEach((s) => s());
       late?.();

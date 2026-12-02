@@ -10,7 +10,8 @@ import {batch, ChoiceInput, buttonWithIcon, computed, Control, div, divH, Form, 
 import {THERAPIES, Therapy} from './archetypes';
 import {BH_SCREENING, Correction, DEFAULT_CORRECTION, DUNNETT_VARIANCE, MAX_ARMS, OWN_VARIANCE, TGI_ABOVE_100,
   correctionOf, tcOfTgi, tgiMax, tgiOfTc, tgiProblem} from '../engine/engine';
-import {combinationHint, findCombinations, moreVariable, noBidi, parseArmName, regimenDifferences, therapyOf}
+import {CONTROL_GROUP, combinationHint, findCombinations, moreVariable, noBidi, parseArmName, regimenDifferences,
+  therapyOf, untreatedControls}
   from '../data/arm-name';
 import {StudyMeta, detailsName, parseLine} from '../data/study-meta';
 import {addColorItem, armColors} from '../utils/colors';
@@ -252,6 +253,12 @@ class ArmCard extends Control {
       const name = new TextArea({name: 'name', value: arm.name, fill: true, autoGrow: true, rows: 1,
         placeholder: `e.g. ${NAME_EXAMPLES[index % NAME_EXAMPLES.length]}`});
       name.root.classList.add('pmx-arm-title');
+      // a name an arm above already has is told under this one, where it is typed, not below the last arm (QA 0.1.5
+      // night r1)
+      name.addValidator((v) => {
+        const k = v?.trim() ? ctx.others().map((n) => n.trim()).indexOf(v.trim()) : -1;
+        return k < 0 ? null : `Arm ${k + 1} has this name too: give each arm its own name`;
+      });
       const area = name.root.querySelector('textarea')!;
       // what the name is for, without a hover tooltip: one stays up while the name is typed and covers the line under
       // it, the links of what Plan read (the placeholder shows the example, that line what was read)
@@ -617,8 +624,11 @@ class ArmCard extends Control {
         }
         // (the study named in the link itself, with its ID and day: which earlier study, seen without a hover, and
         // told from others of the same name, QA 0.1.3 designer #10, round 3 W3)
-        return [hintLink(`Estimate from ${anchorSource(a)}`, use, `${offerText(a, prev?.line.value ?? null)} ` +
-          `From "${a.study.name}", group ${a.arm}: its effect scaled to this arm's dose`)];
+        // (asked, not stated: until clicked the field is the user's, and "Estimate from …" read as its source, QA
+        // 0.1.5 night r1)
+        return [hintLink(`Estimate the effect from ${anchorSource(a)}?`, use,
+          `${offerText(a, prev?.line.value ?? null)} From "${a.study.name}", group ${a.arm}: its effect scaled to ` +
+          'this arm\'s dose')];
       });
       offered.dataset.pmx = 'offer';
       // the effect a linked arm is sized on, its low end; the field is the user's otherwise
@@ -727,7 +737,13 @@ export class ArmsInput extends Input<DG.DataFrame | null, ArmsInputOptions> {
         return problem;
       const names = this._arms.map(armName);
       const twice = names.find((n, i) => names.indexOf(n) !== i);
-      return twice === undefined ? null : `Two arms are named "${twice}": give each arm its own name`;
+      if (twice !== undefined)
+        return `Two arms are named "${twice}": give each arm its own name`;
+      // an arm named as the control (no drug: "Vehicle", "Control", "PBS") would be a second control once followed
+      // (Monitor then asks which one is), or the control's own group (CONTROL_GROUP)
+      const asControl = untreatedControls(names.filter((n) => n.trim()))[0];
+      return asControl === undefined ? null : `"${asControl}" reads as a control, and the plan has its own ` +
+        `(${CONTROL_GROUP}): name this arm by its treatment`;
     });
   }
 

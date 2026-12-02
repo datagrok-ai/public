@@ -104,6 +104,15 @@ export function parseArmName(name: string): ArmPart[] {
 export const controlByName = (groups: string[]): string | undefined => untreatedControls(groups)[0] ??
   groups.find((g) => CONTROL_NAME.test(g));
 const CONTROL_NAME = /vehicle|control|pbs|saline|untreated/i;
+/** The name of a plan's control group, in every stage: Plan names it so, and a study followed from it keeps it (USER
+ *  12-02: Plan's "Control" was Monitor's and Analyze's "Vehicle"). A plan saved with "Control" is read with it. */
+export const CONTROL_GROUP = 'Vehicle';
+/** Whether a control named `name` is given something on the treated groups' days (a vehicle, an isotype antibody):
+ *  its doses in the calendar then follow theirs while it has no schedule of its own (USER 12-02: Plan's Vehicle "on
+ *  the treated groups' days" was never dosed there). An untreated one ("Untreated", "Sham", a bare "Control") is
+ *  not. */
+export const dosedControl = (name: string | null | undefined): boolean =>
+  !!name && /vehicle|pbs|saline|dmso|placebo|isotype|igg/i.test(name);
 /** The groups whose names read as an untreated control: named so, with no treatment read in the name ("Vehicle",
  *  "Control"; not "Vehicle + anti-PD-1", "Positive control", "Isotype control"). Two or more and which one is the
  *  control is asked, not guessed (QA 0.1.4 CHAOS-3: the second was analyzed as a treatment). */

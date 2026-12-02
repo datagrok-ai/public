@@ -396,12 +396,48 @@ const SLOWING_GRADES: [number, string][] = [[60, 'Strong'], [30, 'Moderate'], [-
 export function gradedActivity(activity: string, tgi: number | null | undefined): string {
   if (activity !== 'Slows growth' || tgi === null || tgi === undefined || !Number.isFinite(tgi))
     return activity;
-  return `${SLOWING_GRADES.find(([min]) => tgi >= min)![1]} slowing`;
+  return `${slowingGrade(tgi)} slowing`;
 }
+/** A slowing's grade by its TGI (%): "Strong", "Moderate", "Slight" (the dot's and the phase strip's one scale). */
+// (graded on the TGI as shown, rounded: 59.6% read "Moderate (TGI 60%)" with Strong from 60%, QA 0.1.5 night r1)
+const slowingGrade = (tgi: number) => SLOWING_GRADES.find(([min]) => Math.round(tgi) >= min)![1];
 /** The grades' cut-offs, on a slowing group's dot. */
 export const GRADES_TIP = 'Grades by TGI: Strong ≥ 60% · Moderate 30–60% · Slight < 30%';
 /** Each slowing grade's dot intensity: the theme's success colour at full, ~70% and ~45% opacity. */
 const GRADE_OPACITY: {[grade: string]: number} = {Strong: 1, Moderate: 0.7, Slight: 0.45};
+/** dot()'s colours (u2's dot variants: the theme's tokens, so light and dark follow), for marks drawn by hand (the
+ *  growth phase strip's SVG); the fallbacks for a page without the tokens. */
+export const EFFECT_COLORS: {[v in BadgeVariant]: string} = {success: 'var(--dg-green-2, #3cb173)',
+  error: 'var(--dg-red-3, #d64545)', warning: 'var(--dg-orange-2, #ffa24a)', default: 'var(--dg-grey-4, #b8bfc7)',
+  accent: 'var(--dg-blue-1, #2083d5)'};
+
+/** A growth phase window (stats.growth_phases's phase_windows row) in the result dot's language: slower than the
+ *  reference green, graded as the dot by the window's TGI on growth speed, 100 (1 − own / reference speed) (a
+ *  shrinking window passes 100%: Strong; no speeds to grade by: full green, as an ungraded dot); faster red; growing
+ *  like it (not clearly smaller, or the effect lost) grey; too few animals grey (the strip hatches it). `ref`: the
+ *  reference's name ("control", or an arm). */
+export function phaseLook(w: {phase?: string, own_speed?: number | null, reference_speed?: number | null,
+  onset?: number | null},
+  ref = 'control'): {variant: BadgeVariant, opacity: number, word: string, tgi: number | null} {
+  const the = ref === 'control' ? 'the control' : ref;
+  // ('held': a window between the onset and the end of the effect its line states, graded as a slowing: QA 0.1.5
+  // night r1, grey from day 11 under "held to day 16")
+  if (w.phase === 'slower' || w.phase === 'shrinking' || w.phase === 'held') {
+    const [own, base] = [w.own_speed, w.reference_speed];
+    const tgi = ok(own) && ok(base) && base > 0 ? 100 * (1 - own / base) : null;
+    if (tgi === null)
+      return {variant: 'success', opacity: 1, word: `Slower than ${the}`, tgi};
+    const grade = slowingGrade(tgi);
+    return {variant: 'success', opacity: GRADE_OPACITY[grade], word: `${grade} slowing`, tgi};
+  }
+  return w.phase === 'faster' ? {variant: 'error', opacity: 1, word: `Faster than ${the}`, tgi: null} :
+    w.phase === 'too_few' ? {variant: 'default', opacity: 1, word: 'Too few animals', tgi: null} :
+      // (before the onset the slowing does not count yet; not "like the control", its interval may say slower: QA
+      // 0.1.5 night r1)
+      ok(w.onset) ? {variant: 'default', opacity: 1, word: 'Before the effect starts',
+        tgi: null} :
+      {variant: 'default', opacity: 1, word: `Like ${the}`, tgi: null};
+}
 /** A group's result dot: hue = direction (green slows growth, amber no clear effect, red grows faster, grey too few
  *  animals or unknown), intensity = size (a slowing group's grade); its tooltip names the graded word. */
 export function effectDotLook(activity: string, tgi: number | null | undefined):
@@ -410,7 +446,10 @@ export function effectDotLook(activity: string, tgi: number | null | undefined):
   const variant: BadgeVariant = activity === 'Slows growth' ? 'success' : activity === 'Grows faster' ? 'error' :
     activity === 'No clear effect' ? 'warning' : 'default';
   return {variant, opacity: GRADE_OPACITY[word.split(' ')[0]] ?? 1,
-    tip: activity === 'Slows growth' ? `${word}. ${GRADES_TIP}` : word};
+    // (its basis said: the growth phases grade each window's speed, this the TGI on the evaluation day, QA 0.1.5 V1-2)
+    tip: activity !== 'Slows growth' ? word : ok(tgi) ? `${word}: TGI ${Math.round(tgi)}% on the evaluation day ` +
+      '(the volume change). ' +
+      GRADES_TIP : `${word}. ${GRADES_TIP}`};
 }
 /** The dot of effectDotLook, its tooltip bound. */
 export function effectDot(activity: string, tgi: number | null | undefined): HTMLElement {
@@ -497,14 +536,20 @@ export const intervalLevel = (alpha: number, correction: unknown, k: number) =>
  *  control growthPhases asks Crux for Dunnett's simultaneous bands instead; this bound serves arm against arm. */
 export const phaseBandLevel = (correction: unknown, alpha: number, k: number, level: number | undefined) =>
   isDunnett(correction) ? 1 - alpha / Math.max(k, 1) : level ?? NaN;
-/** Phase bands over k groups at one level (phaseBandLevel's), in their footer's words: "98.8% CI, adjusted over 4
+/** Phase bands over k groups at one level (phaseBandLevel's), in their footer's words: "98.8% CI, Bonferroni over 4
  *  groups". Against the control under either Dunnett, Crux's band (adjust dunnett): many-to-one, sup-t over the
  *  animals' own spread, so each group its own variance whichever Dunnett was chosen. */
 export const phaseBandWords = (correction: unknown, alpha: number, k: number, vsControl = true) =>
   vsControl && isDunnett(correction) && k > 1 ? `${levelText(1 - alpha)} simultaneous over ${k} groups against ` +
-    `the control (Dunnett-type, ${OWN_VARIANCE})` :
+    // (under Dunnett the test pools one variance: the band's own differs, said so, not read as Dunnett-Welch, QA
+    // 0.1.5 night r2)
+    `the control (Dunnett-type, ${OWN_VARIANCE}${correctionOf(correction) === 'dunnett' ?
+      `; the test: ${DUNNETT_VARIANCE}` : ''})` :
     `${levelText(phaseBandLevel(correction, alpha, k, intervalLevel(alpha, correction, k)))}` +
-    (k > 1 && correction !== 'none' ? `, adjusted over ${k} groups` : '');
+    // the method by name, as Analyze's header (no tests to step through: 1 − α/k, Bonferroni, its safe bound for the
+    // others; QA 0.1.5 night r1)
+    (k > 1 && correction !== 'none' ? `, Bonferroni over ${k} groups` + (correctionOf(correction) === 'bonferroni' ?
+      '' : ` (a safe bound for ${CORRECTION_NAME[correctionOf(correction)]})`) : '');
 
 /** A slope difference `d` (ln V per day) as the change of the daily growth: 100 (1 − e^d) % slower, or
  *  100 (e^d − 1) % faster. */
@@ -903,13 +948,13 @@ async function analyzeStudy(d: AnalysisDeclaration): Promise<StudyAnalysis> {
   const coded = {slope: Float64Array.from(sloped, (a) => a.slope), group: sloped.map((a) => code.get(a.group)!)};
   // beside the test, what one variance for every group gives (Dunnett is lsmeans' mvt: exact for any arm sizes, as
   // scipy and the box plot); it fails where the test has no row either. With Dunnett (one variance) chosen, that is
-  // the test, and the sensitivity each group's own variance (Welch's t test, Bonferroni); with Dunnett-Welch, the test
+  // the test, and the sensitivity each group's own variance (Dunnett-Welch, QA 0.1.5 night r1); with Dunnett-Welch, the test
   // is Crux's Welch-Dunnett and its sensitivity the one-variance Dunnett, as for the other methods
   const dunnett = d.correction === 'dunnett';
   const [contrasts, sensitivity] = await Promise.all([dunnett ? dunnettContrasts(coded, d.alpha) :
     d.correction === 'dunnett-welch' ? welchDunnettContrasts(coded, d.alpha) :
       welchContrasts(coded, d.correction, d.alpha), dunnett ?
-    welchContrasts(coded, 'bonferroni', d.alpha).catch(() => [] as Contrast[]) :
+    welchDunnettContrasts(coded, d.alpha).catch(() => [] as Contrast[]) :
     crux('stats.contrast', coded, {formula: 'slope ~ group', specs: 'group', contrast: 'trt.vs.ctrl', ref: 'g0',
       adjust: treated.length < 2 ? 'none' : 'mvt', alpha: d.alpha})
       .then((r) => rows(r.main as any) as Contrast[], () => [] as Contrast[])]);
@@ -1062,9 +1107,12 @@ async function analyzeStudy(d: AnalysisDeclaration): Promise<StudyAnalysis> {
       ?.p_value) : null;
     if (own !== null && Number.isFinite(a.p) && (a.p < d.alpha) !== (own < d.alpha)) {
       notes.push(`${a.arm}: ${pSaid(a.p)} with one variance for every group (Dunnett, the test); with ` +
-        `each group's own variance (Welch's t test${contrasts.length < 2 ? '' : ', Bonferroni'}) it would be ` +
+        `each group's own variance (${contrasts.length < 2 ? "Welch's t test" : 'Dunnett-Welch'}) it would be ` +
         pValue(own));
-    } else if (!dunnett && a.pCommon !== null && Number.isFinite(a.p) && (a.p < d.alpha) !== (a.pCommon < d.alpha)) {
+    // (not under None or BH: an unadjusted or FDR p beside Dunnett's many-to-one adjusted one is no like-for-like,
+    // QA 0.1.5 night r1)
+    } else if (!dunnett && d.correction !== 'none' && d.correction !== 'bh' && a.pCommon !== null &&
+      Number.isFinite(a.p) && (a.p < d.alpha) !== (a.pCommon < d.alpha)) {
       notes.push(`${a.arm}: ${pSaid(a.p)} with each group's own variance (the test); with one variance ` +
         `for every group (${treated.length < 2 ? 'the t test' : 'Dunnett'}) it would be ${pValue(a.pCommon)}`);
     }

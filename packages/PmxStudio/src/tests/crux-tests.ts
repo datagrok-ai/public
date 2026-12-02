@@ -168,6 +168,30 @@ category('Crux pool', () => {
     expect(pool.sets(), 0);
   });
 
+  test('a light call never waits behind the heavy ones: a set of its own, past the most, no heavy call given it',
+    async () => {
+      const {made, open} = fakeSets();
+      const pool = cruxPool(open, 2, 60000);
+      const heavy = [pool.call('design', {}), pool.call('design', {})];
+      const light = pool.call('stats.dist_eval', {});
+      await delay(0);
+      expect(made.length, 3, 'the light call opened no set of its own');
+      made[2].go();
+      await light; // answered with both heavy sets still busy
+      let third = false;
+      const more = pool.call('design', {}).then(() => third = true);
+      await delay(0);
+      made[2].go();
+      await delay(0);
+      expect(third, false, 'a heavy call ran on the light set');
+      expect(made.length, 3, 'a heavy call opened a set past the most');
+      made[0].go();
+      made[1].go();
+      await Promise.all(heavy);
+      made.forEach((s) => s.go());
+      await more;
+    });
+
   test('stop: the set running a matching call is terminated and its call rejects; the others run on', async () => {
     const {made, open} = fakeSets();
     const pool = cruxPool(open, 4, 60000);

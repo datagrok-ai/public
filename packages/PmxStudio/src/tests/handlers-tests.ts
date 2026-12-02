@@ -1,15 +1,17 @@
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
+import * as ui from 'datagrok-api/ui';
 import {category, delay, expect, test} from '@datagrok-libraries/test/src/test';
 
-import {GROUP_ACTIONS, PmxAnimal, PmxFigure, PmxGroup, actionsOf, figurePanel, registerHandlers, withActions}
-  from '../hub/handlers';
+import {GROUP_ACTIONS, PmxAnimal, PmxFigure, PmxGroup, actionsOf, figurePanel, registerHandlers, summaryNow,
+  withActions} from '../hub/handlers';
 import {animalMarks, mark} from '../data/study-table';
 import {AnimalPanels, AnimalView, growthFrame, liveAnimalCharts, ordinal, placeWords, rankOf, weightFrame}
   from '../monitor/animal-panel';
-import {userSetting, setUserSetting, sized} from '../utils/ui';
+import {factList, userSetting, setUserSetting, sized} from '../utils/ui';
 import {EXCLUDED} from '../data/study-file';
 import type {StudyInputs} from '../analyze/explore';
+import {animalsOf, studyPanel} from '../monitor/study-header';
 
 // Animals, groups and figures as the platform's objects: the handlers take them, each action offered when it
 // applies, and the actions do what the old menus did (a mark cleared is the same mark cleared).
@@ -23,6 +25,26 @@ category('Right-click: animals, groups and figures', () => {
       StudyInputs;
   };
   const names = (xs: {name: string}[]) => xs.map((a) => a.name);
+
+  test('the study\'s panel: where it stands, its facts, its groups with their animals (USER 12-02)', async () => {
+    const animals = [{animal: '1', group: 'Vehicle'}, {animal: '2', group: 'Vehicle'}, {animal: '3', group: 'Drug'}];
+    const el = studyPanel({name: 'S', groups: [{name: 'Vehicle', color: '#888'}, {name: 'Drug', color: '#1f77b4'}],
+      status: 'latest data: day 9', animals: () => animals, unsaved: () => true});
+    expect(el.querySelector('.pmx-object-subtitle')?.textContent, 'Not saved yet');
+    expect(el.querySelector('.pmx-object-verdict')?.textContent, 'latest data: day 9');
+    const facts = el.querySelector('.pmx-object-facts')?.textContent ?? '';
+    expect(facts.replace(/\s+/g, '').includes('Animals3'), true, facts);
+    const all = (el.textContent ?? '').replace(/\s+/g, ' ');
+    expect(all.includes('Groups') && all.includes('2 · 3 animals') && all.includes('Drug · 1'), true, all);
+    // a study table: each animal once, not once per measurement (QA 0.1.5 r15: 559 rows read as 559 animals)
+    const df = DG.DataFrame.fromCsv('animal,group,day,volume\n1,Vehicle,0,100\n1,Vehicle,3,150\n2,Drug,0,90\n' +
+      '2,Drug,3,95\n3,Drug,0,110');
+    expect(animalsOf(df).map((a) => `${a.animal}:${a.group}`).join(), '1:Vehicle,2:Drug,3:Drug');
+    // blinded: no groups, the animals still counted
+    const blind = studyPanel({name: 'S', groups: [{name: 'Vehicle', color: '#888'}], groupsHidden: true,
+      animals: () => animals});
+    expect((blind.textContent ?? '').includes('Vehicle'), false, blind.textContent ?? '');
+  });
 
   test('each handler takes its own objects, and only those', async () => {
     registerHandlers();
@@ -190,7 +212,13 @@ category('Right-click: animals, groups and figures', () => {
         for (const a of ['M1', 'M2', 'M1', 'M2', 'M1'])
           document.body.append(p.render(a));
         expect(liveAnimalCharts() - before <= 3, true, String(liveAnimalCharts() - before));
+        // another object current while the panel is still in view (a dialog's): its charts stay (QA 0.1.5 night r2)
         grok.shell.o = new PmxGroup(n, 'Vehicle', '#888');
+        await delay(50);
+        expect(liveAnimalCharts() > before, true, 'kept while the panel is on the page');
+        document.querySelectorAll('.pmx-object-panel').forEach((x) => x.remove());
+        // (forced: the platform takes two groups of one study as equal objects, and says no change of object)
+        grok.shell.setCurrentObject(new PmxGroup(n, 'Treated', '#888'), false, true);
         await delay(50);
         expect(liveAnimalCharts(), before, 'another object current lets them go');
       } finally {
@@ -216,6 +244,23 @@ category('Right-click: animals, groups and figures', () => {
     // to the tenth as the tables, with the limit (designer round 3 #4: "−20% at most" beside a table's 19.6%)
     expect(weightFrame([[0, 20], [9, 16.08]], undefined, 20)!.summary, 'Lost at most 19.6% (day 9, limit 20%)');
     expect(weightFrame([[0, 20], [2, 19.95]], undefined)!.summary, 'No loss');
+  });
+
+  test('a group’s Statistics in a narrow panel: long labels wrap, the values in sight (QA 0.1.5 #5)', async () => {
+    const pane = document.createElement('div');
+    pane.style.width = '260px';
+    pane.append(factList([{label: 'Growth vs control, %/day (95% CI, Dunnett-Welch)', value: '−3.2 (−5.1 to −1.3)'},
+      {label: 'Median day to 1500 mm³', value: 'Not reached'}]));
+    document.body.append(pane);
+    try {
+      const right = pane.getBoundingClientRect().right;
+      for (const dd of pane.querySelectorAll('dd')) {
+        const r = dd.getBoundingClientRect();
+        expect(r.width > 40 && r.right <= right + 0.5, true, `${dd.textContent}: ${r.left}–${r.right} of ${right}`);
+      }
+    } finally {
+      pane.remove();
+    }
   });
 
   test('a panel chart takes the pane width in a flex pane (it was 0 px wide: A3, T10)', async () => {
@@ -270,6 +315,22 @@ category('Right-click: animals, groups and figures', () => {
       grok.shell.o = null;
     }
   });
+
+  test('a dialog closed is not left as the current object (QA 0.1.5 night r3)', async () => {
+    const d = ui.dialog('Unsaved changes').show();
+    d.close();
+    grok.shell.o = d;
+    try {
+      summaryNow();
+      expect(grok.shell.o === d, false, 'the panel is free for the study of the view shown');
+    } finally {
+      grok.shell.o = null;
+    }
+  });
+
+  // (a closed dialog giving the panel back to what it showed before, QA 0.1.5 night r4, is checked in the browser
+  // (QA r4, r8, r9: an animal's panel after Growth phase settings): the test runner never keeps a closed dialog as the
+  // current object, so the case cannot be set up here)
 
   test('the Actions pane: copying a name in the menu only, a line between marking and the rest', async () => {
     const g = new PmxGroup(study(), 'Vehicle', '#123456');

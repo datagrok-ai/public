@@ -322,21 +322,26 @@ async function imageOf(el: HTMLElement): Promise<string | null> {
     // rows, else they print over the plot's top labels and gridline (QA pass 4); the screen's put back after
     // drawn at the sheet's width whatever its width on screen: a chart pictured narrow (a panel just shown, a side
     // column) came out blown up to the page, its legend 60 px high (QA 0.1.3); its screen size put back after
-    const height = el.clientHeight > 0 ? el.clientHeight : 360;
-    if (el.clientWidth !== SHEET_WIDTH)
+    // the screen's size read before: the sheet-wide drawing widens the element itself, so a check after it found
+    // the sheet's width and left the live chart cut at 680 px (QA 0.1.5 night r1)
+    const [width, height] = [el.clientWidth, el.clientHeight > 0 ? el.clientHeight : 360];
+    const resized = width !== SHEET_WIDTH;
+    if (resized)
       chart.resize({width: SHEET_WIDTH, height, animation: {duration: 0}});
     try {
       return pictured(chart);
     } finally {
-      if (el.clientWidth !== SHEET_WIDTH)
-        chart.resize({animation: {duration: 0}});
+      if (resized)
+        chart.resize({width: width > 0 ? width : 'auto', height, animation: {duration: 0}});
     }
   }
   return pictureOf(el);
 }
 
-/** The width a figure is drawn at for the report (CSS px): about an A4 page's, so a 12 px label prints as one. */
-const SHEET_WIDTH = 960;
+/** The width a figure is drawn at for the report (CSS px): the A4 sheet's text width (210 mm less the @page's 15 mm
+ *  margins), so a chart's 12 px label prints at 9 pt, by the type scale's text; and never shown wider (its img's
+ *  max-width), so a wide window does not blow its legend up either (QA 0.1.5 V1-5: 960 px drawn, scaled up). */
+export const SHEET_WIDTH = Math.round((210 - 2 * 15) / 25.4 * 96);
 
 function pictured(chart: echarts.ECharts): string {
   const option = chart.getOption();
@@ -405,10 +410,15 @@ export async function reportHtml(o: {title: string, stage: string, meta: StudyMe
   charts.forEach((el, i) => el.dataset.pmxFigure = String(i));
   // a choice inside the text ("Randomize on a Monday"): printed as the words it shows (read before the copy, which
   // does not keep what was picked); the form's own inputs (.ui-input-root) still go below
+  // (a u2 input with no caption of its own is such a choice too, Plan's weekday: its whole root is printed as the
+  // words, or the paper's removal of input roots took them with it, "Randomize on a (day 0)", QA 0.1.5 night r1)
   const choices = [...o.content.querySelectorAll<HTMLSelectElement | HTMLInputElement>(
-    'select, input[type="text"], input[type="number"], input:not([type])')];
-  choices.forEach((el) => el.dataset.pmxValue = el instanceof HTMLSelectElement ?
-    el.selectedOptions[0]?.text ?? '' : el.value);
+    'select, input[type="text"], input[type="number"], input:not([type])')].map((el) => {
+    const root = el.closest<HTMLElement>('.u2-input-root');
+    const holder = root && !root.querySelector('.u2-input-label')?.textContent?.trim() ? root : el;
+    holder.dataset.pmxValue = el instanceof HTMLSelectElement ? el.selectedOptions[0]?.text ?? '' : el.value;
+    return holder;
+  });
   // text the screen sets smaller than its body (a note, a clarification, a chart's legend): the paper's caption size
   const small = smallText(o.content);
   small.forEach((el) => el.dataset.pmxSmall = '');
@@ -430,6 +440,7 @@ export async function reportHtml(o: {title: string, stage: string, meta: StudyMe
     else
       img.textContent = '(this figure could not be drawn)';
     Object.assign(img.style, {width: '100%', height: 'auto'});
+    img.style.setProperty('max-width', `${SHEET_WIDTH}px`, 'important'); // (a page stylesheet's max-width won)
     // the screen's fixed heights around a chart (ui.ts sized) would let the image, scaled to the sheet's width, run
     // over what follows it (the growth chart over the calendar's heading)
     for (let p = el.parentElement; p && p !== page.parentElement; p = p.parentElement)

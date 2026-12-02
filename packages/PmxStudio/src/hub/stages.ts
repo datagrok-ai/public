@@ -596,12 +596,14 @@ export type Panel = 'showContextPanel' | 'showBrowse';
 export const STANDS_ALONE = 'pmxAlone';
 
 /** The panels hidden while a view is current: `stage` its stage (null: none), `alone` a page of the app that is no
- *  stage, `pinned` the view pinned. A study's stage keeps the context panel: its study is there (handlers.ts). */
-export function quietPanels(stage: string | null, alone: boolean, pinned: boolean): Panel[] {
+ *  stage, `pinned` the view pinned. The context panel only once the user opens it: on a study's stage, `opened` (by
+ *  hand, or a click on a group or an animal) keeps it, its study there (handlers.ts); closed at first (USER 12-02: the
+ *  page's header already says what it showed). */
+export function quietPanels(stage: string | null, alone: boolean, pinned: boolean, opened = false): Panel[] {
   if (!stage && !alone)
     return [];
   const study = !!stage && stage !== 'home';
-  return [...study ? [] : ['showContextPanel' as const], ...pinned ? ['showBrowse' as const] : []];
+  return [...study && opened ? [] : ['showContextPanel' as const], ...pinned ? ['showBrowse' as const] : []];
 }
 
 const ours = (v: DG.ViewBase | null) => !!stageOf(v) || !!v?.root?.dataset[STANDS_ALONE];
@@ -614,14 +616,18 @@ export const ADDED = 'pmxAdded';
  *  when the user opened it for good (a double click) or pinned its preview, and that is kept in `app`; a view the
  *  app added (a stage, Compare) is always pinned by the platform, so it follows `app`. Whether `v` counts as pinned. */
 export function applyPanels(w: {[p in Panel]: boolean}, v: DG.ViewBase | null, before: Map<Panel, boolean>,
-  app: {pinned: boolean}): boolean {
+  app: PanelState): boolean {
+  // (the user's choice is read by the 1 s poll only: on a view change the platform may have restored its own state
+  // already, which is not the user's, night r7 review)
   if (ours(v) && !v!.root.dataset[ADDED])
     app.pinned = !!v!.isPinned;
   const pinned = ours(v) && app.pinned;
-  const hide = quietPanels(stageOf(v) ?? null, !!v?.root?.dataset[STANDS_ALONE], pinned);
+  const hide = quietPanels(stageOf(v) ?? null, !!v?.root?.dataset[STANDS_ALONE], pinned, app.chosen === true);
+  const study = !!stageOf(v) && stageOf(v) !== 'home';
   for (const [p, on] of [...before]) {
     if (!hide.includes(p)) {
-      w[p] = on;
+      // a study's stage the user opened it on: shown there, whatever a reload restored (QA 0.1.5 night r5)
+      w[p] = study && p === 'showContextPanel' ? true : on;
       before.delete(p);
     }
   }
@@ -630,7 +636,20 @@ export function applyPanels(w: {[p in Panel]: boolean}, v: DG.ViewBase | null, b
       before.set(p, w[p]);
     w[p] = false;
   }
+  app.left = ours(v) ? w.showContextPanel : undefined;
   return pinned;
+}
+
+/** The app's pin (applyPanels), the context panel as the app last left it on one of its pages, and the user's own
+ *  choice of it there (shown or hidden by hand since). */
+export interface PanelState {pinned: boolean, left?: boolean, chosen?: boolean}
+
+/** The context panel changed since the app last set it on one of its pages: the user's choice, kept for the stages
+ *  (QA 0.1.5 night r6). ponytail: read on a view change and the 1 s pin poll; a toggle and back within a second
+ *  is missed. */
+export function notePanelChoice(w: {[p in Panel]: boolean}, app: PanelState): void {
+  if (app.left !== undefined && w.showContextPanel !== app.left)
+    app.chosen = app.left = w.showContextPanel;
 }
 
 /** The state each hidden panel had before the app hid it; given back as soon as the current view no longer hides
@@ -646,7 +665,7 @@ whileAppOpen(() => {
   const computes = (v: DG.ViewBase | null) => !!stageOf(v) && stageOf(v) !== 'home'; // (Plan, Monitor, Analyze)
   // the app's pin (see applyPanels), and the current view's isPinned as last read: a pin changes no view, so it is
   // watched (below)
-  const app = {pinned: false};
+  const app: PanelState = {pinned: false};
   let pinnedNow = false;
   const apply = () => {
     if (computes(grok.shell.v)) // a stage opened or come back to: the engine at rest wakes
@@ -672,7 +691,11 @@ whileAppOpen(() => {
   // change only when it changes (the user may open Browse again on a pinned view)
   // ponytail: a 1 s poll of one getter, only while the app is open; an event, when the platform gives one
   const poll = setInterval(() => {
-    if (!document.hidden && ours(grok.shell.v) && !!grok.shell.v?.isPinned !== pinnedNow)
+    if (document.hidden || !ours(grok.shell.v))
+      return;
+    // (the context panel shown or hidden by hand on a page of the app: the user's choice, QA 0.1.5 night r6)
+    notePanelChoice(grok.shell.windows, app);
+    if (!!grok.shell.v?.isPinned !== pinnedNow)
       apply();
   }, 1000);
   // the tab back on a stage that computes: the engine at rest wakes

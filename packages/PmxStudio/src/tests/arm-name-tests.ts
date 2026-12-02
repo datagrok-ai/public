@@ -330,6 +330,55 @@ category('Arm cards', () => {
     }
   });
 
+  test('a name two arms share is told under the second arm\'s name (QA 0.1.5 night r1)', async () => {
+    const root = Scope.root('arms duplicate test');
+    let mounted: HTMLElement | undefined;
+    try {
+      const input = root.build(() => new ArmsInput({}));
+      document.body.append(mounted = input.root);
+      input.value = armsFrame(['Cpd-X 5 mg/kg', 'anti-PD-1', 'Cpd-X 5 mg/kg'].map((name) =>
+        ({name, therapy: 'small_molecule' as const, metric: 'TGI' as const, effect: 50})));
+      await delay(50);
+      const titles = [...input.root.querySelectorAll<HTMLElement>('.pmx-arm-title')];
+      // (a field's message shows once the user has typed in it)
+      titles.forEach((t) => t.querySelector('textarea')!.dispatchEvent(new Event('input', {bubbles: true})));
+      await delay(50);
+      const said = (t: HTMLElement) => t.querySelector('.u2-input-error')?.textContent ?? '';
+      expect(said(titles[2]), 'Arm 1 has this name too: give each arm its own name');
+      expect(said(titles[0]) + said(titles[1]), '', 'the first and another: nothing');
+      expect(input.validity.value !== null, true, 'the arms are still invalid');
+    } finally {
+      root.dispose();
+      mounted?.remove();
+    }
+  });
+
+  test('an arm named as the control is refused: the plan has its own, Vehicle (USER 12-02)', async () => {
+    const root = Scope.root('arms control-name test');
+    let mounted: HTMLElement | undefined;
+    try {
+      const input = root.build(() => new ArmsInput({}));
+      document.body.append(mounted = input.root);
+      const set = (names: string[]) => input.value = armsFrame(names.map((name) =>
+        ({name, therapy: 'small_molecule' as const, metric: 'TGI' as const, effect: 50})));
+      for (const name of ['Vehicle', 'Control', 'PBS']) {
+        set(['Cpd-X 5 mg/kg', name]);
+        await delay(50);
+        expect(String(input.validity.value ?? ''), `"${name}" reads as a control, and the plan has its own ` +
+          '(Vehicle): name this arm by its treatment');
+      }
+      // an isotype control, or an arm with a drug beside its vehicle, is not read as the control
+      for (const name of ['Isotype control', 'Vehicle + anti-PD-1']) {
+        set(['Cpd-X 5 mg/kg', name]);
+        await delay(50);
+        expect(String(input.validity.value ?? '').includes('reads as a control'), false, name);
+      }
+    } finally {
+      root.dispose();
+      mounted?.remove();
+    }
+  });
+
   test('a combination\'s expected effect follows its two drugs acting independently', async () => {
     expect(independentEffect(60, 60, 'TGI'), 84);
     expect(independentEffect(40, 40, 'TC'), 16);

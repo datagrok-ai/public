@@ -34,7 +34,7 @@ import {PLAN_TAG, parsePlan, planTag} from '../plan/plan-file';
 import {domainStorageOn, entryText, firstOpen, firstOpenNotice, importFolders, keptRows, keptRowsLine, list,
   markFromFile, markTableFromFile, myEntries, open, ownerOf, remove, restore, save, savedPlans, saveError, share}
   from './store';
-import {emptyMeta, metaOf, setMetaOn} from '../data/study-meta';
+import {DEMO_TAG, emptyMeta, metaOf, setMetaOn} from '../data/study-meta';
 import {linePrior, tumorModels} from '../plan/priors';
 import {openFileText} from '../data/reimport';
 
@@ -1232,7 +1232,8 @@ export const DEMO = {
     pk: 'ct26-trametinib-pk-mouse.csv', what: 'Finished study (read on day 16), with mouse PK'},
   compare: [{table: 'ct26-trametinib-antipd1-finished.csv', plan: 'ct26-trametinib-antipd1.pmxplan',
     pk: 'ct26-trametinib-pk-mouse.csv', line: 'CT26'},
-  {table: 'mc38-trametinib-finished.csv', pk: 'mc38-trametinib-pk-mouse.csv', line: 'MC38'}],
+  // (no plan to name it: named here, not by its file, QA 0.1.5 night r6)
+  {table: 'mc38-trametinib-finished.csv', pk: 'mc38-trametinib-pk-mouse.csv', line: 'MC38', name: 'MC38 trametinib'}],
 } as const;
 
 const demoText = (name: string) => _package.files.readAsText(`demo/${name}`);
@@ -1323,8 +1324,8 @@ export function demoFinishedTable(): Promise<DG.DataFrame> {
   return demoFinished;
 }
 
-/** The tag the demo studies are saved with: how a later try finds them among the user's studies. */
-export const DEMO_TAG = 'PMX Studio demo';
+// (the demo studies' tag, study-meta.ts: the store keeps their demo IDs)
+export {DEMO_TAG};
 /** LibraryEntry.stage of a finished study. */
 const FINISHED_STAGE = 3;
 
@@ -1417,6 +1418,10 @@ export async function demoStudies(mine: LibraryEntry[], saveDoc: (doc: SavedStud
     const {table, plan} = {...await demoRead(d.table, DEMO_LAST_DAY.analyze),
       ...'plan' in d ? await demoRead(d.plan, DEMO_LAST_DAY.analyze) : {}};
     const df = table!.df;
+    // (one saved before under its file's name is still found: not saved twice)
+    const fileName = df.name;
+    if ('name' in d)
+      df.name = d.name;
     if (plan)
       df.setTag(PLAN_TAG, planTag(plan.text));
     df.setTag(FINISHED_TAG, 'true');
@@ -1426,7 +1431,7 @@ export async function demoStudies(mine: LibraryEntry[], saveDoc: (doc: SavedStud
     setMetaOn(df, {...meta, id: meta.id || plan?.saved.study?.id || `PMX-DEMO-${d.line}`, tags: [DEMO_TAG]});
     const name = studyNameOf(df);
     const there = mine.find((e) => e.kind === 'study' && e.stage === FINISHED_STAGE && e.tags.includes(DEMO_TAG) &&
-      e.name === name);
+      (e.name === name || e.name === fileName));
     if (there) {
       entries.push(there);
       continue;

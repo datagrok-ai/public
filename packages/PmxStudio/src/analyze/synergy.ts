@@ -55,6 +55,12 @@ async function effectsOf(s: StudyInputs, groups: Combination, beta: number, last
   // an animal is its group and its ID: studies number the animals in each group from 1, and Crux refuses an ID in
   // two groups
   const id = (i: number) => `${gr.get(i)}\u0000${an.get(i)}`;
+  // fewer than 3 days the four groups share: undecided, not an engine error in the console (a short study is no
+  // failure, QA 0.1.5 night r1)
+  const daysOf = (g: string) => new Set(keep.filter((i) => String(gr.get(i)) === g).map((i) => dy[i]));
+  const [first, ...others] = Object.values(groups).map(daysOf);
+  if ([...first].filter((t) => others.every((o) => o.has(t))).length < 3)
+    return null;
   // a fixed seed: the bootstrap gives the same step each time the study is shown
   const r = await crux('stats.tumor_combination_effects', {animal: keep.map(id),
     group: keep.map((i) => String(gr.get(i))), day: Float64Array.from(keep, (i) => dy[i]),
@@ -73,7 +79,10 @@ export interface IndependenceBand {days: number[], lower: number[], mid: number[
 
 export async function independenceBand(s: StudyInputs, groups: Combination, beta: number, lastDay = Infinity):
   Promise<IndependenceBand | null> {
-  const {r, rows: read} = await effectsOf(s, groups, beta, lastDay);
+  const effects = await effectsOf(s, groups, beta, lastDay);
+  if (!effects)
+    return null;
+  const {r, rows: read} = effects;
   // κ̂ by animal (effectsOf's IDs: group and animal)
   const kappa = new Map(named(r, 'animals').filter((x) => Number.isFinite(x.kappa))
     .map((x) => [x.animal as string, x.kappa as number]));
@@ -162,7 +171,10 @@ export type CombinationStep = 'antagonism' | 'no_added_benefit' | 'better_than_e
  *  `floored`: an A+B tumor ended at the floor. Null: undecided (too few animals). */
 export async function combinationStep(s: StudyInputs, groups: Combination, beta: number, lastDay = Infinity):
   Promise<{step: CombinationStep, floored: boolean} | null> {
-  const {r} = await effectsOf(s, groups, beta, lastDay);
+  const effects = await effectsOf(s, groups, beta, lastDay);
+  if (!effects)
+    return null;
+  const {r} = effects;
   const step = named(r, 'verdict')[0]?.step as string | undefined;
   if (!step || step === 'undecided')
     return null;

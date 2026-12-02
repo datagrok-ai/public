@@ -6,11 +6,11 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 
 import {Arm, armsOf} from './arms-input';
-import {noBidi, parseArmName} from '../data/arm-name';
+import {CONTROL_GROUP, noBidi, parseArmName} from '../data/arm-name';
 import {PlanFrames, PlanInputs, declarationOf} from '../data/frames';
 import {PlanChecks, planChecks} from './plan-checks';
 import {MAX_ARMS, StudyDeclaration, finite, isFiniteNumber as fin, tgiProblem, tooManyArms} from '../engine/engine';
-import {StudyMeta, onlyGroups, parseMeta} from '../data/study-meta';
+import {StudyMeta, onlyGroups, parseMeta, renamedDetails} from '../data/study-meta';
 import {_package} from '../package';
 import {priorsText} from './priors';
 import {cruxManifestText} from '../engine/crux';
@@ -106,7 +106,16 @@ export interface SavedPlan {
 
 export interface SavedShown {frames: {[key: string]: string}, asked: string, declared: StudyDeclaration,
   /** what computed them (engineFingerprint): reopened elsewhere, they are computed again */
-  engine: string}
+  engine: string,
+  /** the study sized for each TGI of Effect scenarios (d42, base64), when its sweep had ended (none: swept again) */
+  sweep?: string,
+  /** the plan's answers asked after it shows (each combination against its drugs alone and its synergy, the
+   *  endpoint offer), by their inputs (PlanAnswers): read back, none is asked of Crux again */
+  answers?: PlanAnswers}
+
+/** A plan's answers asked after it shows, by their inputs (designCombination's key, `endpoint`): filled as they come
+ *  in, kept with its tables. */
+export type PlanAnswers = {[key: string]: unknown};
 
 /** Bumped when this package's maths of a plan (frames.ts, engine.ts) change what its tables hold: tables kept by
  *  an earlier one are computed again. */
@@ -114,14 +123,18 @@ const SHOWN_VERSION = 1;
 
 let engineHash: Promise<string> | null = null;
 
-/** What a plan's tables are computed with, as one hash: SHOWN_VERSION, the app's version, the atlas, the bundled
+/** The release a version names ("0.1.5" of a debug publish's "0.1.5.X-1bf23faa"): a commit is no other maths, a
+ *  release may be (the demo plans are regenerated for each: plan-tests' release check). */
+const release = (v: string) => /^\d+\.\d+\.\d+/.exec(v)?.[0] ?? v;
+
+/** What a plan's tables are computed with, as one hash: SHOWN_VERSION, the app's release, the atlas, the bundled
  *  Crux modules (their manifest carries the wasm's hash), the end's band calibration and the PDX history; computed
  *  once, a failed read not kept. */
 export function engineFingerprint(): Promise<string> {
   const lf = (t: string) => t.replace(/\r\n/g, '\n');
   engineHash ??= Promise.all([provenance(), cruxManifestText(), _package.files.readAsText('band_calibration_v1.json'),
     _package.files.readAsText('pdx_history_v1.json')]).then(([p, ...texts]) =>
-    sha256Hex([SHOWN_VERSION, p.app, p.atlas, ...texts.map(lf)].join('\n'))).catch((e) => {
+    sha256Hex([SHOWN_VERSION, release(p.app), p.atlas, ...texts.map(lf)].join('\n'))).catch((e) => {
     engineHash = null;
     throw e;
   });
@@ -147,15 +160,49 @@ export function planTag(p: SavedPlan | string): string {
 const FRAME_KEYS: (keyof PlanFrames)[] = ['plan', 'armResults', 'powerCurve', 'curves', 'duration', 'schedules',
   'calendar', 'scenarios'];
 
-/** A plan's tables as a file keeps them. */
-export function shownOf(f: PlanFrames, asked: string, declared: StudyDeclaration, engine: string): SavedShown {
-  const b64 = (b: Uint8Array) => {
-    let s = '';
-    for (let i = 0; i < b.length; i += 0x8000)
-      s += String.fromCharCode(...b.subarray(i, i + 0x8000));
-    return btoa(s);
-  };
-  return {frames: Object.fromEntries(FRAME_KEYS.map((k) => [k, b64(f[k].toByteArray())])), asked, declared, engine};
+const b64 = (b: Uint8Array) => {
+  let s = '';
+  for (let i = 0; i < b.length; i += 0x8000)
+    s += String.fromCharCode(...b.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+/** A kept table, read back; its control under CONTROL_GROUP (kept when Plan named it "Control": its growth curve
+ *  then named so in the chart, beside a calendar and groups of "Vehicle", USER 12-02). */
+function frameOf(s: string): DG.DataFrame {
+  const df = DG.DataFrame.fromByteArray(Uint8Array.from(atob(s), (c) => c.charCodeAt(0)));
+  for (const name of ['arm', 'group']) {
+    const col = df.col(name);
+    // (a column built again: one set cell by cell still lists "Control" among its categories, a legend's entry)
+    if (col?.type === DG.COLUMN_TYPE.STRING && col.categories.includes('Control')) {
+      df.columns.replace(col, DG.Column.fromStrings(name, Array.from({length: df.rowCount}, (_, i) => {
+        const v = col.get(i);
+        return v === 'Control' ? CONTROL_GROUP : v;
+      })));
+    }
+  }
+  return df;
+}
+
+/** A plan's tables as a file keeps them, with its sweep of Effect scenarios and its later answers when it has them. */
+export function shownOf(f: PlanFrames, asked: string, declared: StudyDeclaration, engine: string,
+  sweep?: DG.DataFrame, answers?: PlanAnswers): SavedShown {
+  return {frames: Object.fromEntries(FRAME_KEYS.map((k) => [k, b64(f[k].toByteArray())])), asked, declared, engine,
+    ...sweep ? {sweep: b64(sweep.toByteArray())} : {},
+    ...answers && Object.keys(answers).length ? {answers: {...answers}} : {}};
+}
+
+/** The answers a file kept with its tables, a copy to fill further (none, or not an object: asked again). */
+export const answersOf = (s: SavedShown | undefined): PlanAnswers =>
+  s?.answers && typeof s.answers === 'object' && !Array.isArray(s.answers) ? {...s.answers} : {};
+
+/** The sweep a file kept with its tables (null: none, or not readable: swept again). */
+export function sweepOf(s: SavedShown | undefined): DG.DataFrame | null {
+  try {
+    const df = typeof s?.sweep === 'string' ? frameOf(s.sweep) : null;
+    return df && df.rowCount > 0 && ['tgi', 'per_week', 'n_total'].every((c) => !!df.col(c)) ? df : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The tables a file kept, read back; null when any is missing, does not read or lacks what Plan reads first (Plan
@@ -165,8 +212,7 @@ export function framesOf(s: SavedShown | undefined): PlanFrames | null {
     !FRAME_KEYS.every((k) => typeof s.frames[k] === 'string'))
     return null;
   try {
-    const f = Object.fromEntries(FRAME_KEYS.map((k) => [k, DG.DataFrame.fromByteArray(
-      Uint8Array.from(atob(s.frames[k]), (c) => c.charCodeAt(0)))])) as unknown as PlanFrames;
+    const f = Object.fromEntries(FRAME_KEYS.map((k) => [k, frameOf(s.frames[k])])) as unknown as PlanFrames;
     const has = (df: DG.DataFrame, cols: string[]) => df.rowCount > 0 && cols.every((c) => !!df.col(c));
     return has(f.plan, ['line', 'study_end', 'endpoint', 'n_control']) && has(f.armResults, ['arm']) ? f : null;
   } catch {
@@ -200,12 +246,17 @@ export function savedPlan(name: string, inputs: {[param: string]: unknown},
     author: grok.shell.user?.login ?? '', ...study ? {study} : {}, inputs: {...inputs, arms}, predicted};
 }
 
+/** Whether the plan's input `name` is kept in its file: the schedules' comparison (Plan switches it on itself once
+ *  the form settles) and the detectable effect are not; Plan's unsaved marker compares the same inputs (QA 0.1.5
+ *  night r1: reopened, the comparison switched on read as a change once anything was edited and put back). */
+export const keptInput = (name: string) => name !== 'compareSchedules' && name !== 'detectableEffect';
+
 /** The plan Plan shows: the form's inputs (`call`) and its outputs, with its predictive checks for the animals
  *  each group has (an arm that needs more than 40: 40). */
 export async function planOf(name: string, call: DG.FuncCall, f: PlanFrames, study?: StudyMeta):
   Promise<SavedPlan> {
   const inputs = Object.fromEntries(call.func.inputs
-    .filter((p) => p.name !== 'compareSchedules' && p.name !== 'detectableEffect')
+    .filter((p) => keptInput(p.name))
     .map((p) => [p.name, call.getParamValue(p.name)]));
   const v = (c: string) => f.plan.get(c, 0);
   // (a column with no value reads as an empty string)
@@ -278,8 +329,17 @@ export function planKeyOf(df: DG.DataFrame | null | undefined): string | null {
 export function randomizedGroups(plan: SavedPlan): {name: string, n: number}[] {
   const p = plan.predicted;
   const many = (r: number | null | undefined, n: number | null | undefined) => fin(r) && r > 0 ? r : n ?? 0;
-  return [{name: 'Vehicle', n: many(p.randomiseControl, p.nControl)},
+  return [{name: CONTROL_GROUP, n: many(p.randomiseControl, p.nControl)},
     ...p.arms.map((a) => ({name: a.name, n: many(a.randomise, a.n)}))];
+}
+
+/** A plan's details with its control's under CONTROL_GROUP: a plan saved when Plan named its control "Control" has
+ *  its control's row of details, dose exceptions and doses given under that name (they then reach the study followed
+ *  from it, where they were left behind under "Control"). Its colours stay as they are: "Control" is there the key of
+ *  the control's colour, whatever the control is named (colors.ts ownWith). */
+export function planControl(m: StudyMeta): StudyMeta {
+  const moved = renamedDetails(m, new Map([['Control', CONTROL_GROUP]]));
+  return moved === m ? m : {...moved, colors: m.colors, ...m.slots ? {slots: m.slots} : {}};
 }
 
 /** A plan read from a file someone may have edited or sent: checked before use. */
@@ -323,7 +383,7 @@ export function parsePlan(text: string): SavedPlan {
   // (a plan saved before a removed arm left its details: its doses dropped here, for every reader)
   const study = parseMeta(p.study);
   if (study)
-    p.study = onlyGroups(study, ['Control', ...pr.arms.map((a: any) => a.name)]);
+    p.study = onlyGroups(planControl(study), [CONTROL_GROUP, ...pr.arms.map((a: any) => a.name)]);
   else
     delete p.study;
   const prov = provenanceOf(p.provenance);

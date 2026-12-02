@@ -1,4 +1,5 @@
 import {minOf} from '../utils/format';
+import {CONTROL_GROUP} from '../data/arm-name';
 
 /** A kind of treatment said inside parentheses: its own aside after a comma, not a second parenthesis ("immunotherapy
  *  (antibody)" reads "immunotherapy, antibody", QA dev 0.1.3). */
@@ -91,7 +92,9 @@ export function ethicsParts(f: EthicsFacts): {design: string, animals: string, r
   // (they set no group size, the plan sizes each group against the control)
   // (a combination's comparison with its two drugs, each at α and not corrected, returns here when Analyze computes
   // it: promise and calculation travel together)
-  const p1 = `${k + 1} groups: a control and ${arms}; each treated group is compared with the control. ` +
+  // (the control by its name, as the groups table and the calendar name it: USER 12-02)
+  const p1 = `${k + 1} groups: a vehicle control (${CONTROL_GROUP}) and ${arms}; each treated group is compared with ` +
+    'the control. ' +
     `${request} ` +
     (effects.length === 1 ? `[Explain why an effect of ${effects[0]} is expected or is the smallest effect of ` +
       'interest.]' : `[Explain why effects of ${uniq(effects)} are expected or are the smallest effects of ` +

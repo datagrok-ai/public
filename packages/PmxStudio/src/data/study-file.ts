@@ -395,8 +395,10 @@ export function parseStudy(text: string): SavedStudy {
     throw new Error('The study file is damaged: some of its rows or log lines are incomplete. Open another copy of ' +
       'it.');
   }
+  // its plan as every reader of a plan has it (checked, its control's details under CONTROL_GROUP: library, previous
+  // studies and blinding read it when the study has no details of its own)
   if (s.plan)
-    parsePlan(JSON.stringify(s.plan));
+    s.plan = parsePlan(JSON.stringify(s.plan));
   // a field this version does not know is kept as it came; the model only as a name
   const {line, provenance: prov, ...rest} = s;
   const volume = volumeSourceOf(prov?.volume);

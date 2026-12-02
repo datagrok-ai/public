@@ -173,10 +173,14 @@ export class AnimalPanels {
     }
     this.folds = kept;
     this.owner.subscribe(grok.events.onCurrentObjectChanged, () => {
-      if (!this.shown())
-        this.release();
-      else if (this.built !== this.version)
-        this.refresh();
+      if (this.shown()) {
+        if (this.built !== this.version)
+          this.refresh();
+        return;
+      }
+      // let go only once the panel has left the page: a dialog's object (Growth phase settings) made current over
+      // it left the panel in view with its charts disposed, both sections empty (QA 0.1.5 night r2)
+      setTimeout(() => !this.disposed && !this.shown() && !this.onScreen() && this.release());
     });
     const changed = o.changed;
     if (changed) {
@@ -215,6 +219,11 @@ export class AnimalPanels {
     // (QA 0.1.3 round 3, analyst 1: a correction landed in a study no longer open)
     const live = () => !this.disposed && sameTable(this.o.names()?.study, names?.study);
     return new PmxAnimal(names, animal, {color: this.o.color(animal), details, live});
+  }
+
+  // a chart of the last panel still on the page
+  private onScreen(): boolean {
+    return Object.values(this.charts).some((c) => c?.root.isConnected);
   }
 
   // this view's animal in the context panel; null: something else is there
@@ -300,7 +309,9 @@ export class AnimalPanels {
       this.charts[which] = c;
       live++;
     }
-    return sized(c, which === 'group' ? 80 : which === 'curve' ? 180 : 140);
+    // the two band charts one height, room for a plot under a legend, a vertical line's title and the Y title above
+    // it (yTitleAbove): at 140 the weight chart's was cut (QA 0.1.5)
+    return sized(c, which === 'group' ? 80 : 220);
   }
 
   private keepFolds(): void {

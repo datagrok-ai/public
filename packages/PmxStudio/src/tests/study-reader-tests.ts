@@ -515,7 +515,7 @@ category('Shared words', () => {
     expect(settingsSavedText('lab', 'growth phase settings'),
       'The lab’s growth phase settings are saved: everyone without their own follows them');
     expect(settingsSavedText('study', 'growth phase settings'),
-      'This study’s own growth phase settings are saved: its protocol says so');
+      'This study’s own growth phase settings are in force: saving the study keeps them');
     expect(settingsRefusedText('Window: from 2 to 28.'), 'Not saved until valid. Window: from 2 to 28.');
     expect(newRowNote('study', {code: 'PMX-2026-0011', copyOf: 'PMX-2026-0002'}, undefined, true),
       'Saved as a new study, PMX-2026-0011, a copy of PMX-2026-0002: both are kept.');

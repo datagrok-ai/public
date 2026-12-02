@@ -111,9 +111,12 @@ export function libraryOf(entries: (LibraryEntry | null)[]): LibraryEntry[] {
 
 /** Whether an entry has every word of `query` in its ID, name, line, drugs, treatment, owner, run by or tags. */
 export function matches(e: LibraryEntry, query: string): boolean {
-  const text = [e.id, e.name, e.line, e.drugs, e.treatment, e.owner, e.runBy ?? '', ...e.tags].join(' ').toLowerCase();
-  return query.toLowerCase().split(/\s+/).filter((w) => w).every((w) => text.includes(w));
+  const text = folded([e.id, e.name, e.line, e.drugs, e.treatment, e.owner, e.runBy ?? '', ...e.tags].join(' '));
+  return folded(query).split(/\s+/).filter((w) => w).every((w) => text.includes(w));
 }
+
+/** Lower case without accents: "docetaxel" finds "Docétaxel" (QA 0.1.5 night r5). */
+export const folded = (s: string): string => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 
 /** What the library needs of the files API (the package's tests give a fake one). */
 export interface LibraryFiles {
@@ -130,7 +133,8 @@ type Index = {[file: string]: Omit<LibraryEntry, 'file' | 'text'> | {updated: nu
 /** The index file's format: another (or none) is rebuilt. Any change to entryOf or LibraryEntry, or to what parsePlan
  *  or parseStudy accept, raises it. */
 // (6: the rows of 0.1.3's first indexing kept a study's groups joined by " + ", as one combination: QA 0.1.3 A16)
-export const INDEX_VERSION = 6;
+// (7: a plan's control read as Vehicle, not Control: USER 12-02)
+export const INDEX_VERSION = 7;
 /** Whether a file's text is a PMX Studio plan or study, of any version. */
 const ours = (text: string): boolean => {
   try {

@@ -2,8 +2,8 @@ import * as DG from 'datagrok-api/dg';
 import {Scope, signal} from '@datagrok-libraries/u2';
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
-import {BandChart, axisTitle, collectBands, lineSeries, niceCeil, niceFloor, niceStep, refLines, tooltip}
-  from '../viewers/band-chart';
+import {BandChart, axisTitle, chartOption, collectBands, initQuietly, lineSeries, niceCeil, niceFloor, niceStep,
+  refLines, tooltip, yTitleAbove} from '../viewers/band-chart';
 import {animalsByDay, animalsByDayFrame, lostLine} from '../analyze/analyze-view';
 
 // The Plan and Analyze views' band chart: its bands by category and X, the table's reference lines, the axis titles,
@@ -83,6 +83,35 @@ category('Band chart', () => {
     } finally {
       chart.root.remove();
       owner.dispose();
+    }
+  });
+
+  test('a Y title longer than the plot is tall goes above it; tooltips on the body (QA 0.1.5 #2-#4)', async () => {
+    // the animal panel's 220 px: the weight chart's title fits along its axis, the curve's (under a legend) does not
+    expect(yTitleAbove('Weight change (%)', 220, 30), false);
+    expect(yTitleAbove('Tumor volume (mm³)', 220, 50), true);
+    expect(yTitleAbove('Tumor volume (mm³)', 380, 50), false);
+    expect(yTitleAbove('Tumor volume (mm³)', 0, 50), false, 'a height not known yet');
+    const df = table();
+    const bands = collectBands(df, df.col('day')!, df.col('q05')!, df.col('q95')!, df.col('median'), df.col('arm'));
+    const look = {xTitle: 'Day', yTitle: 'Tumor volume (mm³)', log: false, markers: false, fit: false, dashed: [],
+      legend: true, xPad: false, fmt: {xUnits: '', yUnits: '', x: '0', y: '0', xTitle: 'Day'}};
+    const along = chartOption(bands, ['#1f77b4', '#ff7f0e'], [], {...look, height: 380}) as any;
+    const above = chartOption(bands, ['#1f77b4', '#ff7f0e'], [], {...look, height: 180}) as any;
+    expect(along.yAxis.nameLocation, 'middle');
+    expect(above.yAxis.nameLocation, 'end');
+    expect(above.grid.top, along.grid.top + 18, 'a row of its own between the legend and the plot');
+    // every chart made by initQuietly: its tooltip appended to the body, never cut by the panel it is in
+    const host = document.createElement('div');
+    Object.assign(host.style, {width: '300px', height: '200px'});
+    document.body.append(host);
+    const chart = initQuietly(host);
+    try {
+      chart.setOption({tooltip: {trigger: 'axis'}, xAxis: {}, yAxis: {}, series: []}, true);
+      expect((chart.getOption() as any).tooltip[0].appendTo, 'body');
+    } finally {
+      chart.dispose();
+      host.remove();
     }
   });
 

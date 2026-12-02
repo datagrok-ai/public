@@ -139,8 +139,16 @@ export function groupDetails(o: {group: string, read: string, tgi: number | null
   if (o.tgi !== null) {
     const tc = isFiniteNumber(o.tc) ? ` Its tumors ended at ${Math.round(o.tc)}% of the control's size.` : '';
     facts.push({label: 'TGI', value: `${Math.round(o.tgi)}%${o.day !== null ? ` on day ${o.day}` : ''}`,
-      tip: 'How much less the group grew than the control: 100% means its tumors did not grow; above 100%, they ' +
-        `shrank.${tc} One day's description: the result is read on the growth rates.`});
+      tip: `On the tumor volume change from randomization${o.day !== null ? ` to day ${o.day}` : ''}, the group's ` +
+        'mean in mm³ against the control\'s: how much less the group grew. 100% means its tumors did not grow; ' +
+        `above 100%, they shrank.${tc} One day's description: the result is read on the growth rates.`});
+    // the volume change and the growth speed on opposite sides: why, said (USER 12-02, "Slows growth: TGI −61%")
+    const on = o.day !== null ? ` on day ${o.day}` : '';
+    if (slows && o.tgi < 0 || o.result === 'Grows faster' && o.tgi > 0) {
+      facts.push({label: 'Note', value: `The volume change${on} is ${slows ? 'larger' : 'smaller'} than the ` +
+        `control's, but the growth speed over the study is ${slows ? 'slower' : 'faster'}: ` + (slows ?
+        'a few large tumors weigh most in mm³.' : 'the test reads each tumor\'s speed, not its size in mm³.')});
+    }
   }
   // T/C as the table names it
   if (isFiniteNumber(o.tc)) {

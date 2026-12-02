@@ -10,7 +10,7 @@ import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import {badge, BasicTable, buttonWithIcon, computed, div, divH, divV, effect, loader, Scope, signal, span,
-  tableFromMap, Tooltip} from '@datagrok-libraries/u2';
+  tableFromMap, TextInput, Tooltip} from '@datagrok-libraries/u2';
 import {AnimalPanels, AnimalView, growthFrame, ordinal, placeWords} from '../monitor/animal-panel';
 import {holdTable, leaveAsks, offerCopy, renameStudy, saveGate, saveStudyAs, savedTables, studyPickList, tableSavers}
   from '../hub/native';
@@ -52,7 +52,7 @@ import {nciReadings, NciReading, overWelfareLimits, tolerabilityTab} from './tol
 import {BandChart} from '../viewers/band-chart';
 import {explore, StudyInputs, studyInputsOf} from './explore';
 import {customizePage, pageOf, panelTabs, Tab} from '../utils/panels';
-import {stagePage, studyHeader} from '../monitor/study-header';
+import {animalsOf as studyAnimals, stagePage, studyHeader} from '../monitor/study-header';
 import {compareWith, openStudyDialog, shareItem, stageLinks, takesFiles} from '../hub/hub-view';
 import {AnimalSelection, exclusionsOf, mirrorSelection, studyDataLine, studyOf, tagStudy,
   keepStudyField, withoutExcluded, animalLine, animalMarks, animalReadings, gain} from '../data/study-table';
@@ -68,10 +68,11 @@ import {Competing, Survival, competingOf, survivalOf} from './survival';
 import {KmChart} from '../viewers/km-chart';
 import {CombinationStep, combinationSteps, notCombined, stepWords, synergyAlpha, synergyDialog}
   from './synergy';
-import {findCombinations, readProblem} from '../data/arm-name';
+import {dosedControl, findCombinations, readProblem} from '../data/arm-name';
 import {PmxGroup, bindObject, popupFor} from '../hub/handlers';
-import {PhaseData, controlVsOthers, lostLink, objectsOf, overTimeFact, phaseSection, phaseSentence, phasesContent,
-  phasesSummary, phasesTable, studyPhasesDialog, versusItsGroup} from './growth-phases';
+import {PhaseData, controlVsOthers, keepStudyPhases, lostLink, ownJson, objectsOf, overTimeFact, phaseSection,
+  phaseSentence, phasesContent, phaseThresholdField, phasesSummary, phasesTable, studyPhasesDialog, versusItsGroup}
+  from './growth-phases';
 import {phaseReferenceWords, phaseSettingColumns, phasesFor, phasesInForce, phasesOfAnalysis, phasesProtocol,
   samePhases} from './phase-settings';
 import {Phase, growthPhases, lostDay, phaseBandWords, phaseFrames, phaseWord} from './analyze';
@@ -461,11 +462,21 @@ export function bestWithinLimits(c: DG.DataFrame, over: (arm: string) => string 
 /** The Best TGI card's label: its day, once the study is evaluated. */
 export const bestTgiLabel = (day: unknown) => `Best TGI${isFiniteNumber(day) ? ` · day ${day}` : ''}`;
 
-/** A card's line under its figure (the best TGI's group): body size, one line, a long name cut with an ellipsis. */
-export function oneLine(text: {readonly value: string}, owner: {effect: (f: () => void) => unknown}): HTMLElement {
+/** A card's line under its figure (the best TGI's group): body size, one line, a long name cut with an ellipsis;
+ *  `color` (the group's, none: no group) its swatch before it, as in the table and the charts (USER 12-02). */
+export function oneLine(text: {readonly value: string}, owner: {effect: (f: () => void) => unknown},
+  color: () => string | undefined = () => undefined): HTMLElement {
   const el = div([], 'pmx-stat-sub');
-  Object.assign(el.style, {whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: '0'});
-  owner.effect(() => el.textContent = text.value);
+  Object.assign(el.style, {display: 'flex', alignItems: 'baseline', minWidth: '0'});
+  owner.effect(() => {
+    const name = span(text.value);
+    Object.assign(name.style, {whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', minWidth: '0'});
+    // (the whole name on hover, where the ellipsis cuts it: QA 0.1.5 night r6)
+    el.title = text.value;
+    const c = color();
+    // swatch's box alone (its right click changes the colour), the name cut beside it
+    el.replaceChildren(...c ? [swatch(text.value, c).firstElementChild!] : [], name);
+  });
   return el;
 }
 
@@ -754,7 +765,7 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
     auto.changed();
   }});
   settleForm(form, {control: 'Auto (the vehicle group)', evaluationDay: 'Auto (endpoint reached)',
-    density: 'Auto (the cell line’s in the atlas)'});
+    density: 'Auto (cell line)'});
   keepNamedColumns(form, OPTIONAL_COLUMNS);
   // busy while the study is analyzed, and before that while an opened study is prepared
   const busy = signal(false);
@@ -972,10 +983,11 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
   const ncaSays = signal<string | null>(null);
   // the concentrations NCA read (its table and mapping), for the modelling dataset
   let ncaSource: PkSource | null = null;
+  const EXPOSURE_TIP = 'Plasma concentrations over time, one row per animal and sample: NCA gives each group its AUC ' +
+    '(AUCinf where NCA gives it, else AUClast) and Cmax, shown beside its effect and kept with the study (not the ' +
+    'concentrations). The analysis does not change.';
   const exposureField = ncaInstalled() ? form.build(() => new TableInput({label: 'Exposure (NCA)', nullable: true,
-    tooltipText: 'Plasma concentrations over time, one row per animal and sample: NCA gives each group its AUC ' +
-      '(AUCinf where NCA gives it, else AUClast) and Cmax, shown beside its effect and kept with the study (not the ' +
-      'concentrations). The analysis does not change.'})) : null;
+    tooltipText: EXPOSURE_TIP})) : null;
   // a study table is no concentration table: never offered as one (round 4, analyst U6). After the input's own
   // following of the open tables, so this list is the last word
   if (exposureField) {
@@ -994,10 +1006,11 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
   let shownNca: NcaByArm | null = null;
   const referenceRows = signal<ReferenceRow[]>([]);
   void humanReference().then((t) => referenceRows.value = t.drugs).catch(() => {});
-  const humanField = exposureField ? ui.input.string('Patients\' exposure', {value: '',
-    placeholder: 'None: click to enter',
+  // u2's, as the form's other fields: their spacing and width (USER 12-02: the platform's sat tight and cut its text)
+  const humanField = exposureField ? form.build(() => new TextInput({label: 'Patients\' exposure', value: '',
+    placeholder: 'None: click to enter', readOnly: true,
     tooltipText: 'The patients\' exposure, measured or projected, for each drug of the groups: the groups table then ' +
-      'shows the mouse exposure as a multiple of it. It is kept with the study, and the analysis does not change.'}) :
+      'shows the mouse exposure as a multiple of it. It is kept with the study, and the analysis does not change.'})) :
     null;
   // the exposure on the study's table (EXPOSURE_TAG), so that saving the study keeps it
   let sectionNow: () => ExposureSection | null = () => null;
@@ -1012,7 +1025,8 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
   let byDay: AnimalsByDay | null = null;
   // a treated group's growth phases, first and open (set with the Growth phases panel)
   let phasesShown: PhaseData | null = null;
-  const phaseOf = (group: string) => phaseSection(phasesShown?.phases.find((p) => p.group === group), phasesShown);
+  const phaseOf = (group: string) => phaseSection(phasesShown?.phases.find((p) => p.group === group), phasesShown,
+    () => phaseSettingsDialog());
   // the Growth phases panel unfolded and scrolled to (a Result cell's "Effect lost ~day N")
   const goToPhases = () => pageOf(panels.root)?.entries().find((e) => e.id === 'phases')?.go();
   const groupSections = (group: string, color: string): PanelSection[] => [
@@ -1068,10 +1082,10 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
     }, metaOf(studyDf()))
       .catch((e) => grok.shell.error(plainError(e, 'The patients\' exposure could not be kept. Try again.')));
   };
-  if (humanField) {
-    humanField.readOnly = true;
-    humanField.input.style.cursor = 'pointer';
-    humanField.input.addEventListener('click', openHumans);
+  const humanBox = humanField?.root.querySelector('input');
+  if (humanBox) {
+    humanBox.style.cursor = 'pointer';
+    humanBox.addEventListener('click', openHumans);
   }
   // a study opened with exposure it kept: shown at once, without asking NCA again
   let exposureStudy: DG.DataFrame | null | undefined;
@@ -1110,6 +1124,8 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
     let reading = 0;
     form.effect(() => {
       const t = exposureField.table;
+      // (its name on the field's hover: a long one is cut in the box, QA 0.1.5 r14)
+      exposureField.tooltipText = EXPOSURE_TIP + (t ? ` In use: ${t.name}.` : '');
       const mine = ++reading;
       ncaRun.value = null;
       ncaSays.value = null;
@@ -1219,7 +1235,15 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
   const bestCard = card(computed(() => bestTgiLabel(bestDay.value)), largest, () => 'The largest TGI among the ' +
     `tested groups on the evaluation day${bestArm.value ? `: ${bestArm.value}` : ''}`, tgiText, true, studyDf);
   // (the card's first child is its value: statCard gives it no icon)
-  bestCard.firstElementChild!.after(oneLine(bestArm, form));
+  // each card's group in its colour (the colours as colorsOf gives them, read here: it is defined further down)
+  const armColor = (arm: string) => {
+    const r = result.value;
+    if (!r || !arm)
+      return undefined;
+    const m = metaOf(studyDf());
+    return groupColors(r.comparisons.col('arm')!.toList(), r.analysis.get('control', 0), m?.colors, m?.slots)[arm];
+  };
+  bestCard.firstElementChild!.after(oneLine(bestArm, form, () => armColor(bestArm.value)));
   bestCard.style.minWidth = '0'; // (the name cut at the card's width, not the card widened to the name)
   // the best group within the welfare limits, as Tolerability reads them (as weighed); none without body weights
   // (QA 0.1.4 HEAD-2: the best TGI was over the limits, said only by a small "!" in the table)
@@ -1236,7 +1260,7 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
     () => 'The largest TGI among the tested groups whose animals stay within the welfare limits (Tolerability: ' +
     'deaths, removals for weight loss, the mean loss at the nadir)' +
     (welfare.value?.note ? `. ${welfare.value.note}.` : ''), tgiText, true, studyDf);
-  withinCard.firstElementChild!.after(oneLine(withinArm, form));
+  withinCard.firstElementChild!.after(oneLine(withinArm, form, () => armColor(welfare.value?.within?.arm ?? '')));
   withinCard.style.minWidth = '0';
   // the best overall over the limits, said under the cards in one line
   const overLine = div([], 'pmx-stat-sub');
@@ -1261,7 +1285,13 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
     'evaluation day (the growth test takes every animal measured twice or more: see Analyzed). Controls on ' +
     'track: control measurements inside the range the other controls predict for them (about 90% is as expected).';
 
-  const groupsTable = div([]);
+  // (narrow: tighter cells and hyphenated headers first, studio.css .pmx-fit-table; English for the hyphenation,
+  // QA 0.1.5 night r6)
+  const groupsTable = div([], 'pmx-fit-table');
+  groupsTable.lang = 'en';
+  // a table wider than its section scrolls, as Plan's does: clipped, the Result column read "No clear eff" with the
+  // context panel open (QA 0.1.5 night r4); its cells wrap first, so this is only for very narrow widths (r5)
+  Object.assign(groupsTable.style, {overflowX: 'auto', maxWidth: '100%', minWidth: '0'});
   const openSynergy = () => {
     const r = result.peek();
     if (!r || !keptStudy)
@@ -1565,8 +1595,8 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
     // a group's details open in the context panel: built again from the analysis and exposure as they are now
     if (lastDetails && grok.shell.o === lastDetails && (arms.includes(lastGroup) || lastGroup === control)) {
       const group = lastGroup;
-      grok.shell.o = lastDetails = new PmxGroup(studyOf(studyDf()), group, colors[group], {details: () =>
-        detailsElement(detailsNow(group), groupSections(group, colors[group])), live: liveNow()});
+      grok.shell.o = lastDetails = new PmxGroup(studyOf(studyDf()), group, colors[group], {details: (color) =>
+        detailsElement(detailsNow(group), groupSections(group, color)), live: liveNow()});
     }
     hintLine.replaceChildren(...hint ? [muted(hint.text), ...hint.add ? [ui.button('Add…', () =>
       hint.add === 'patients' ? openHumans() : addConcentrations())] : []] : []);
@@ -1590,8 +1620,9 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
       const verdict = tooFew ? tipped('—', `Not tested: ${tooFewWhy(g('n'))}`) :
         divH([effectDot(g('activity'), g('tgi')),
           span(gradedActivity(g('activity'), g('tgi')))]);
-      // (on one line: beside the welfare "!" "Strong slowing" wrapped, QA 0.1.4 verify2 V2-5)
-      Object.assign(verdict.style, {alignItems: 'center', gap: 'var(--dg-space-s)', whiteSpace: 'nowrap'});
+      // (the words may wrap: kept on one line they widened the table past its section, read cut "No clear eff" with
+      // the context panel open; QA 0.1.5 night r5)
+      Object.assign(verdict.style, {alignItems: 'center', gap: 'var(--dg-space-s)'});
       // no clear effect: what the study could have detected with its animals
       // why, on hover: what the study could have detected
       const why = noEffectNote((k) => r.versusPlan.get(k, i), v);
@@ -1623,8 +1654,8 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
       const resultCell = resultStack(verdict, [...phaseLine ? [phaseLine] : [], ...stepLine ? [stepLine] : []]);
       // what its details and name say it received, on hover; under the name only what could not be read
       // the group's name stands for it: its right click offers the group's actions
-      const name = bindObject(new PmxGroup(studyOf(studyDf()), g('arm'), colors[g('arm')], {details: () =>
-        detailsElement(detailsNow(g('arm')), groupSections(g('arm'), colors[g('arm')])), live: liveNow()}),
+      const name = bindObject(new PmxGroup(studyOf(studyDf()), g('arm'), colors[g('arm')], {details: (color) =>
+        detailsElement(detailsNow(g('arm')), groupSections(g('arm'), color)), live: liveNow()}),
       swatch(g('arm'), colors[g('arm')]));
       const read = parseLine(g('arm'), meta);
       if (read)
@@ -1679,6 +1710,8 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
         `than the control's, with its ${ci.tip} ${GROWTH_RATE_TIP}`,
       [ci.p]: `${testName(v('correction'))} on the growth rates, ` +
         `${correctionWords(v('correction'), v('tested_arms'))}.`,
+      'TGI': `Tumor growth inhibition on day ${v('evaluation_day')}: on the tumor volume change from randomization, ` +
+        'the group\'s mean in mm³ against the control\'s. The result and the p read the growth rates instead.',
       'Smaller than its twin (median)': 'The median, over the group’s animals, of how much smaller each tumor is ' +
         'than its digital twin predicts it would be untreated, on the evaluation day.',
       'Below its twin': 'Animals whose tumor is below the 90% range its digital twin predicts untreated, on the ' +
@@ -1688,8 +1721,8 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
       align: j >= 1 && j < headers.length - 1 ? 'center' : 'left'})),
     // a group's details in the context panel
     onRowClick: (x) => {
-      lastDetails = showDepth(new PmxGroup(studyOf(studyDf()), lastGroup = x.name, colors[x.name], {details: () =>
-        detailsElement(detailsNow(x.name), groupSections(x.name, colors[x.name])), live: liveNow()}));
+      lastDetails = showDepth(new PmxGroup(studyOf(studyDf()), lastGroup = x.name, colors[x.name], {details: (color) =>
+        detailsElement(detailsNow(x.name), groupSections(x.name, color)), live: liveNow()}));
     }});
     table.root.style.width = '100%';
     wrapCells(table.root);
@@ -2423,9 +2456,11 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
   const phasesBox = divV([]);
   phasesBox.style.gap = 'var(--dg-space-s)';
   const phasesFolded = signal('');
-  const against = signal('Control');
-  const againstInput = ui.input.choice('Against', {value: 'Control', items: ['Control'], nullable: false,
-    onValueChanged: (x) => against.value = x ?? 'Control',
+  // (the control by its own name, as the groups table names it: not "Control" beside "Vehicle", USER 12-02; '' until
+  // the study is read: the control)
+  const against = signal('');
+  const againstInput = ui.input.choice<string>('Against', {value: '', items: [''], nullable: false,
+    onValueChanged: (x) => against.value = x ?? '',
     tooltipText: 'The control, or a treated group: every other treated group is then compared with it'});
   // (the same dialog and link as Monitor's: growth-phases.ts studyPhasesDialog)
   const phaseSettingsDialog = () => studyPhasesDialog(studyDf(), () => void analyze());
@@ -2436,28 +2471,28 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
       setAnalysisOn(df, {...analysisFieldsOf(df), phasesRead: undefined});
     void analyze();
   };
-  // under Multiple comparisons: whose growth phase settings the study is read with, and "change"
+  // after Significance (α), in Advanced with what else changes the results, as Monitor's form (not in View, which is
+  // for what is shown): the growth phase threshold the study is read with, "…" for the rest (USER 12-02)
   whenSettled(form, () => {
-    const after = form.getInput('correction')?.root;
+    const after = form.getInput('alpha')?.root;
     if (!after)
       return;
-    const words = span('');
-    const today = hintLink('use today\'s', () => useTodays(),
-      'Read the study with the growth phase settings in force today');
-    const sep = span(' · ');
-    const line = div([words, hintLink('change', () => phaseSettingsDialog(), 'Growth phase settings'), sep, today]);
+    const inForce = () => ownPhases() ? phasesFor(ownPhases()) : phasesFor(null, readPhasesOf());
+    const field = phaseThresholdField(form, {inForce, open: () => phaseSettingsDialog(), apply: (margin) => {
+      keepStudyPhases(studyDf(), ownJson({...inForce().settings, margin}));
+      void analyze();
+    }});
+    // saved read with settings that are no longer those in force: as saved, and today's on a click
+    const line = div([span('Read with the settings as saved · '), hintLink('use today\'s', () => useTodays(),
+      'Read the study with the growth phase settings in force today')], 'pmx-phases-form-line');
     form.effect(() => {
       void result.value;
-      const whose = {user: 'your settings', lab: 'the lab\'s settings', default: 'PMX Studio\'s settings', study: ''};
-      const read = phasesFor(null, readPhasesOf());
-      const now = phasesInForce();
-      // saved read with settings that are no longer those in force: as saved, and today's on a click
-      const differs = !ownPhases() && readPhasesOf() !== null && !samePhases(read.settings, now.settings);
-      words.textContent = `Growth phases: ${ownPhases() ? 'this study\'s settings' : whose[read.from]}` +
-        `${differs ? ' (as saved)' : ''} · `;
-      today.style.display = sep.style.display = differs ? '' : 'none';
+      const differs = !ownPhases() && readPhasesOf() !== null &&
+        !samePhases(inForce().settings, phasesInForce().settings);
+      field.show(differs ? ', as saved' : '');
+      line.style.display = differs ? '' : 'none';
     });
-    after.after(line);
+    after.after(field.root, line);
   });
   // the phases shown while they are read again: dimmed under a line saying so, never shown as current (HEAD-P1)
   // (in the panel from the start, hidden: shown whenever the model-less reading is, verify VER-N1)
@@ -2481,10 +2516,23 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
     const v = (k: string) => r.analysis.col(k)?.get(0);
     const control = v('control') as string;
     const arms = r.comparisons.col('arm')!.toList() as string[];
-    againstInput.items = ['Control', ...arms];
+    againstInput.items = [control, ...arms];
+    // (a study read again, its control another name or the group picked gone: the control)
+    if (!arms.includes(pick) && againstInput.value !== control)
+      againstInput.value = control;
     againstInput.root.hidden = arms.length < 2;
     const days = r.volumes.col('day')?.toList().filter(isFiniteNumber) ?? [];
-    const base = {control, colors: colorsOf(r), evaluationDay: v('evaluation_day') ?? null,
+    // each group the test finds slower, its p beside "no phase" (USER 12-02)
+    const slower: {[group: string]: string} = {};
+    for (let i = 0; i < r.comparisons.rowCount; i++) {
+      const g = (k: string) => r.comparisons.col(k)?.get(i);
+      if (g('significant') && g('slope_difference') < 0) {
+        const c = correctionOf(g('correction'));
+        slower[g('arm')] = `p ${pValue(g('p_value')).startsWith('<') ? '' : '= '}${pValue(g('p_value'))}` +
+          (arms.length > 1 && c !== 'none' ? `, ${CORRECTION_NAME[c]}` : '');
+      }
+    }
+    const base = {control, colors: colorsOf(r), evaluationDay: v('evaluation_day') ?? null, slower,
       settings: phasesOfAnalysis(v) ?? phasesFor(ownPhases()), model: v('line') ? modelName(v('line')) : null,
       // (the follow-up the phases read: to the evaluation day, growthPhases' cut)
       span: isFiniteNumber(v('evaluation_day')) ? v('evaluation_day') :
@@ -2496,8 +2544,8 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
     phasesFolded.value = phasesSummary(ofControl.phases);
     const actions = {settings: phaseSettingsDialog, group: (g: string) => {
       const colors = colorsOf(r);
-      lastDetails = showDepth(new PmxGroup(studyOf(studyDf()), lastGroup = g, colors[g], {details: () =>
-        detailsElement(detailsNow(g), groupSections(g, colors[g])), live: liveNow()}));
+      lastDetails = showDepth(new PmxGroup(studyOf(studyDf()), lastGroup = g, colors[g], {details: (color) =>
+        detailsElement(detailsNow(g), groupSections(g, color)), live: liveNow()}));
     }, regrew: (g: string) => {
       byInput.value = 'Against its twin';
       selection.select(new Set(ofControl.animals.filter((a) => a.group === g && a.class === 'regrew')
@@ -2508,7 +2556,7 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
       phasesShown = d;
       phasesBox.replaceChildren(...phasesContent(d, actions));
     };
-    if (pick === 'Control' || !arms.includes(pick))
+    if (pick === control || !arms.includes(pick))
       return draw(ofControl);
     // a treated group as the reference: the others against it, at the correction's level over them
     const k = arms.length - 1;
@@ -2661,10 +2709,9 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
     ['Report (PDF)…', async () => {
       const {df, r} = studyNow();
       const section = sectionNow();
-      // titled by the study, its ID after it, as its header (the analysis' table name read "Analysis · 6 groups":
-      // round 3, W11)
-      const id = metaOf(df)?.id;
-      printSheet(await panels.all(() => reportHtml({title: `${df.name}${id ? ` ${id}` : ''}`, stage: 'Analyze',
+      // titled by the study's name, as its header (the analysis' table name read "Analysis · 6 groups": round 3, W11);
+      // the ID only in the line under it (the file name and the ID twice: QA 0.1.5 night r6)
+      printSheet(await panels.all(() => reportHtml({title: studyNameOf(df), stage: 'Analyze',
         meta: metaOf(df),
         groups: [r.analysis.get('control', 0), ...r.comparisons.col('arm')!.toList() as string[]],
         // the plan the analysis used (analyze.ts)
@@ -2727,8 +2774,10 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
       const evaluation = r.analysis.get('evaluation_day', 0);
       const events = [...days.map((d): [number, string] => [d, 'Tumors measured']),
         ...isFiniteNumber(evaluation) ? [[evaluation, 'Evaluation day'] as [number, string]] : []];
-      download(`${exportName(df)}.ics`, icsOf(exportName(df), metaOf(df) ?? emptyMeta(), lastMeasured() ?? 0, events),
-        'text/calendar');
+      // (the control dosed with the treated groups, as Monitor's calendar has it: arm-name.ts dosedControl)
+      const control = String(r.analysis.get('control', 0) ?? '');
+      download(`${exportName(df)}.ics`, icsOf(exportName(df), metaOf(df) ?? emptyMeta(), lastMeasured() ?? 0, events,
+        undefined, dosedControl(control) ? control : null), 'text/calendar');
     }],
     ['Animals', () => openTable('animals'), 'Data > Open as table'],
     ['Animals by day', () => {
@@ -2747,7 +2796,6 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
       t.name = `${df.name} - growth phases`;
       grok.shell.addTableView(t);
     }, 'Data > Open as table'],
-    ['Growth phase settings…', () => phaseSettingsDialog(), 'View'],
     ['Statistics', () => download(`${studyNow().df.name} - statistics.csv`, statsCsv, 'text/csv'), 'Export > CSV'],
     ['Statistics as shown', () => download(`${studyNow().df.name} - statistics as shown.csv`, statsShownCsv,
       'text/csv'), 'Export > CSV'],
@@ -2806,10 +2854,10 @@ function analyzeContent(self: ViewHost, opening: AnalyzeStart | undefined, expor
         analyzed.value === undefined ? '' : `${analyzed.value} animals analyzed`,
         twinned.value && isFiniteNumber(coverage.value) ? `controls on track ${pct(coverage.value)}` : '']
         .filter((x) => x).join(' · '), statusTip,
-      meta: () => metaOf(df), setMeta: df ? (m) => setMeta(df, m) : undefined,
+      meta: () => metaOf(df), setMeta: df ? (m) => setMeta(df, m) : undefined, animals: () => studyAnimals(df),
       // (unsaved until Save, as the other details; Monitor's save when it follows the table)
       rename: df ? (n) => renameStudy(df, n) : undefined,
-      groupObject: (g, color) => new PmxGroup(studyOf(df), g, color, {details: () =>
+      groupObject: (g, color) => new PmxGroup(studyOf(df), g, color, {details: (color) =>
         detailsElement(detailsNow(g), groupSections(g, color)), live: liveNow()})};
     // Plan opens with the plan the analysis uses: the one picked, else the study's own
   }), (s) => void openStage(s, planOfStudy(planText(), metaOf(studyDf())?.id), rowOfTable(studyDf())?.id),

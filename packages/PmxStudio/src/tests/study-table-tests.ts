@@ -18,7 +18,7 @@ import {armDoses, armParts, dateOf, dosingDays, emptyMeta, metaOf, parseLine, pa
   weekdayOf, fromName, withGroups, withException, withGiven, doseForTotal, renamedDetails, StudyMeta, treatmentOf, compoundsOf,
   onlyGroups}
   from '../data/study-meta';
-import {parseArmName} from '../data/arm-name';
+import {dosedControl, parseArmName} from '../data/arm-name';
 import {dosedDays, dosesPerDay, excepted, groupWeights, readSchedule} from '../plan/schedule';
 import {entryOf, libraryOf, matches} from '../hub/library';
 import {animalOf, spiderLines} from '../viewers/spider-chart';
@@ -362,6 +362,10 @@ category('Study table', () => {
     expect(has(cellOf(late, 8), 'Start'), false);
     expect(dots(cellOf(late, 6)), 1);
     expect(dots(cellOf(late, 7)), 2);
+    // the view's colours when it gives them (Monitor: its table's and charts', QA 0.1.5 r18)
+    const own = owner.build(() => weeksGrid({meta: {...emptyMeta(), groups: [g('A', 'QD')]}, startWeekday: 0,
+      last: 3, day: (_d, study) => ({marks: study}), onMenu: () => {}, onNote: () => {}, colors: {A: '#123456'}}));
+    expect((cellOf(own, 1).querySelector('.pmx-calendar-dot') as HTMLElement).style.background, 'rgb(18, 52, 86)');
     owner.dispose();
   });
 
@@ -388,6 +392,14 @@ category('Study table', () => {
       [...panel.querySelectorAll<HTMLElement>('a, .ui-link')]
         .find((a) => a.textContent?.startsWith('Remove note'))!.click();
       expect(meta.notes.length, 0);
+      // and the day shown drawn again as it is now, the context panel left as the user has it (QA 0.1.5 r18)
+      const open = grok.shell.windows.showContextPanel;
+      grok.shell.windows.showContextPanel = false;
+      await delay(450);
+      const now = (grok.shell.o as PmxDay).details().textContent ?? '';
+      expect([now.includes('Remove note'), now.includes('Add a note…')].join(), 'false,true', now);
+      expect(grok.shell.windows.showContextPanel, false, 'a closed panel stays closed');
+      grok.shell.windows.showContextPanel = open;
     } finally {
       grok.shell.o = before;
     }
@@ -474,6 +486,29 @@ category('Study table', () => {
     expect(parseMeta({start: '2026-02-31'})!.start, null);
     expect(parseMeta({weekendsOff: true})!.weekendsOff, true);
     expect(emptyMeta().weekendsOff, false);
+  });
+
+  test('the vehicle control is dosed on the treated groups\' days, an untreated one never (USER 12-02)', async () => {
+    const g = (group: string, schedule: string) => ({group, compound: '', dose: null, unit: '', route: '', schedule});
+    const m: StudyMeta = {...emptyMeta(), groups: [g('Vehicle', ''), g('A', 'QD×3'), g('B', 'Q3D')]};
+    const on = (days: Map<number, string[]>) => [...days].sort(([a], [b]) => a - b)
+      .map(([d, gs]) => `${d}:${gs.join('+')}`).join(' ');
+    expect(on(dosingDays(m.groups, 6, m)), '0:A+B 1:A 2:A 3:B 6:B', 'not named: as before, the control never dosed');
+    expect(on(dosingDays(m.groups, 6, m, 'Vehicle')), '0:Vehicle+A+B 1:Vehicle+A 2:Vehicle+A 3:Vehicle+B 6:Vehicle+B',
+      'the union of the treated groups\' days, the control first');
+    // its own exceptions apply (a treated group's skip is not its own)
+    const skipped = withException(withException(m, 1, 'Vehicle', 'skip'), 2, 'A', 'skip');
+    expect(on(dosingDays(skipped.groups, 6, skipped, 'Vehicle')),
+      '0:Vehicle+A+B 1:A 2:Vehicle 3:Vehicle+B 6:Vehicle+B');
+    // a control with its own schedule is dosed by it
+    const own = {...m, groups: [g('Vehicle', 'Q3D'), g('A', 'QD×3')]};
+    expect(on(dosingDays(own.groups, 6, own, 'Vehicle')), '0:Vehicle+A 1:A 2:A 3:Vehicle 6:Vehicle');
+    // which controls are given something: by name
+    expect(['Vehicle', 'PBS', 'Saline', 'DMSO 10%', 'Isotype IgG', 'Untreated', 'Control', 'Sham', '']
+      .map((n) => dosedControl(n) ? 'y' : 'n').join(''), 'yyyyynnnn');
+    // the calendar file says so too
+    const ics = icsOf('S', {...m, start: '2026-12-07'}, 3, [], undefined, 'Vehicle');
+    expect(ics.includes('Dose: Vehicle\\, A\\, B'), true, ics);
   });
 
   test('dose exceptions: skipped and added, one shape for every reader', async () => {
@@ -607,6 +642,9 @@ category('Study table', () => {
     const entry = entryOf(JSON.stringify(studyOf(df, null)), 1)!;
     expect(entry.drugs, 'Cpd-A');
     expect(matches(entry, 'cpd-a'), true);
+    // accents ignored both ways (QA 0.1.5 night r5: "docetaxel" missed "Docétaxel")
+    expect([matches({...entry, drugs: 'Docétaxel'}, 'docetaxel'),
+      matches({...entry, drugs: 'Docetaxel'}, 'DOCÉTAXEL')].join(), 'true,true');
     const old = DG.DataFrame.fromColumns([DG.Column.fromStrings('animal', ['M1']),
       DG.Column.fromStrings('group', ['Cpd-B 5 mg/kg']), DG.Column.fromList('double', 'day', [0]),
       DG.Column.fromList('double', 'volume', [100])]);

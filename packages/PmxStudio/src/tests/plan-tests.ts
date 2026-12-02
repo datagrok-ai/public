@@ -11,12 +11,14 @@ import {ENDPOINT, HUMANE, LAB_WEEKDAYS, MIN_GROUP, StudyDeclaration, calibrated,
 import {MAX_SETS, cruxCalls, cruxCallsOf} from '../engine/crux';
 import {declarationOf, tgisOf} from '../data/frames';
 import {bandCalibration, enginePriors} from '../plan/priors';
-import {badValues} from '../plan/plan-file';
+import {badValues, engineFingerprint, framesOf, parsePlan, planControl, sameAsked, sweepOf} from '../plan/plan-file';
+import {_package} from '../package';
 import {combinationDrugs, demoStudies} from '../plan/plan-view';
 import {anchorOrder, findAnchor, previousOfTable, withSaved} from '../hub/previous-studies';
-import {FINISHED_TAG} from '../data/study-file';
+import {FINISHED_TAG, parseStudy} from '../data/study-file';
 import {DEMO_PLAN_ID} from '../hub/hub-view';
-import {parseArmName} from '../data/arm-name';
+import {CONTROL_GROUP, parseArmName} from '../data/arm-name';
+import {emptyMeta} from '../data/study-meta';
 
 /** pmxPlanStudy as the Plan view calls it: the outputs by name. */
 async function plan(params: {[k: string]: any}): Promise<{[k: string]: DG.DataFrame}> {
@@ -82,7 +84,7 @@ category('Plan files', () => {
       const s = (name: string, line: string, interim?: true) =>
         ({name, line, meta: null, rows: [], ...interim ? {interim} : {}});
       expect(anchorOrder([s('run', 'CT26', true), s('other', 'MC38'), s('mine', 'CT26')], 'CT26')
-        .map((x) => x.name).join(), 'mine,other');
+        .map((x) => x.name).join(), 'mine', 'nor one of another model (QA 0.1.5 night r1)');
     });
 
   test('an offer names its study by name, ID and day: two studies of one name told apart (QA round 3 W3)',
@@ -101,7 +103,7 @@ category('Plan files', () => {
     const s = (name: string, line: string, interim?: true) =>
       ({name, line, meta: null, rows: [], ...interim ? {interim} : {}});
     const all = withSaved([s('CT26 study', 'CT26', true)], [s('CT26 study', 'CT26'), s('MC38 study', 'MC38')]);
-    expect(anchorOrder(all, 'CT26').map((x) => x.name).join(), 'CT26 study,MC38 study');
+    expect(anchorOrder(all, null).map((x) => x.name).join(), 'CT26 study,MC38 study');
     expect(withSaved([s('CT26 study', 'CT26')], [s('CT26 study', 'CT26')]).length, 1, 'a finished open one stands');
   });
 
@@ -125,6 +127,49 @@ category('Plan files', () => {
       'CT26', demoStudies);
     expect(a?.study.name, studies[0].name);
     expect(a?.arm, 'Trametinib 1 mg/kg p.o. QD');
+  });
+
+  test('the control is Vehicle in Plan as in Monitor and Analyze; a plan saved as "Control" read so (USER 12-02)',
+    async () => {
+      expect(CONTROL_GROUP, 'Vehicle');
+      // the demo plans were saved with "Control": their control's details read under Vehicle, nothing left behind
+      for (const name of ['ct26-trametinib-antipd1.pmxplan', 'PDX-SYN-01 pilot plan.pmxplan']) {
+        const p = parsePlan(await _package.files.readAsText(`demo/${name}`));
+        const groups = p.study!.groups.map((g) => g.group);
+        expect([groups.includes('Vehicle'), groups.includes('Control')].join(), 'true,false', `${name}: ${groups}`);
+        // and the tables it keeps (the growth chart's curves): its control's curve under Vehicle too
+        const arms = framesOf(p.predicted.shown)!.curves.col('arm')!.categories;
+        expect([arms.includes('Vehicle'), arms.includes('Control')].join(), 'true,false', `${name}: ${arms}`);
+      }
+      // a study file's own plan too (the library, previous studies and blinding read it)
+      const study = parseStudy(await _package.files.readAsText('demo/ct26-running-day9.pmxstudy'));
+      const planned = (study.plan?.study?.groups ?? []).map((g) => g.group);
+      expect([planned.includes('Vehicle'), planned.includes('Control')].join(), 'true,false', planned.join('|'));
+      // its dose exceptions and doses given go with it; the colours stay as kept ("Control": the control's colour,
+      // whatever it is named, colors.ts)
+      const ex = {day: 3, group: 'Control', change: 'skip' as const, note: '', who: '', when: ''};
+      const old = {...emptyMeta(), groups: [{group: 'Control', compound: 'PBS', dose: null, unit: '', route: 'i.p.',
+        schedule: 'QD'}], exceptions: [ex], colors: {'Control': '#00ff00'}};
+      const m = planControl(old);
+      expect(m.groups.map((g) => `${g.group}:${g.compound}:${g.route}`).join(), 'Vehicle:PBS:i.p.');
+      expect(m.exceptions.map((e) => e.group).join(), 'Vehicle');
+      expect(JSON.stringify(m.colors), '{"Control":"#00ff00"}');
+      // a plan that has both keeps both as they are (the Control row then no group's)
+      const both = planControl({...old, groups: [...old.groups, {...old.groups[0], group: 'Vehicle', compound: ''}]});
+      expect(both.groups.map((g) => `${g.group}:${g.compound}`).join(), 'Control:PBS,Vehicle:');
+    });
+
+  // a release check: a demo kept by an earlier build still opens, computed (slow again); regenerated as the README says
+  test('the demo plans ship with their tables, schedules and sweep, as this build computes them', async () => {
+    const engine = await engineFingerprint();
+    for (const name of ['ct26-trametinib-antipd1.pmxplan', 'PDX-SYN-01 pilot plan.pmxplan']) {
+      const p = parsePlan(await _package.files.readAsText(`demo/${name}`));
+      const s = p.predicted.shown;
+      const why = !s ? 'no kept tables' : s.engine !== engine ? 'kept by another build (app, atlas or Crux)' :
+        !sameAsked(s.asked, p.inputs) ? 'kept for other inputs' : !framesOf(s) ? 'its tables do not read' :
+          !s.declared.schedules ? 'kept without the schedules' : !sweepOf(s) ? 'kept without the TGI sweep' : '';
+      expect(why, '', `${name}: ${why}; regenerate it (files/demo/README.md, "Kept tables"); this build: ${engine}`);
+    }
   });
 });
 
@@ -204,7 +249,8 @@ category('Plan', () => {
     const realised = o.armResults.get('effect_realised', 0);
     expect(Math.abs(realised - 60) < 0.5, true, `${realised}`);
     const groups = new Set(o.curves.col('arm')!.toList());
-    expect(groups.has('Control') && groups.has('Cpd-1'), true);
+    expect([groups.has(CONTROL_GROUP), groups.has('Control'), groups.has('Cpd-1')].join(), 'true,false,true',
+      'the control by the name every stage gives it (USER 12-02)');
     expect(o.curves.col('median')!.meta.units, 'mm³');
   }, {timeout: 120000});
 
@@ -386,6 +432,21 @@ category('Plan', () => {
     expect(days[days.length - 1], o.plan.get('study_end', 0));
     expect(String(o.plan.get('measurement_days', 0)).split(', ').every((t) => days.includes(Number(t))), true);
   }, {timeout: 120000});
+
+  // Plan designs its first plan with the schedules (once, not again for them): every other table as without them
+  test('the schedules change nothing else of the plan: the same tables with them as without', async () => {
+    const at = {arms: armsFrame([arm('Cpd-1'), arm('Cpd-2', 40)]), n: 8};
+    const [on, off] = [await plan({...at, compareSchedules: true}), await plan({...at, compareSchedules: false})];
+    expect(on.schedules.rowCount > 0 && off.schedules.rowCount === 0, true);
+    // (equal up to the order the shards add up in: Crux weighs shard 0's block by the work it does besides, schedules
+    // included, so the last digit of a sum may differ)
+    const cells = (s: string) => s.split(/[,\n]/);
+    const same = (a: string, b: string) => a === b || Math.abs(+a - +b) <= 1e-12 * Math.max(1, Math.abs(+a));
+    for (const k of ['plan', 'armResults', 'powerCurve', 'curves', 'duration', 'calendar']) {
+      const [x, y] = [cells(on[k].toCsv()), cells(off[k].toCsv())];
+      expect(x.length === y.length && x.every((c, i) => same(c, y[i])), true, k);
+    }
+  }, {timeout: 240000});
 
   test('randomized on a Wednesday: the measurements stay on Mon / Wed / Fri', async () => {
     const o = await plan({arms: armsFrame([arm('Cpd-1')]), startWeekday: 'Wednesday'});
