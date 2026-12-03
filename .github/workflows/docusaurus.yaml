@@ -215,21 +215,28 @@ jobs:
     environment: Help
     permissions:
       contents: read
-      id-token: write   # AWS role for the help gif sync, no stored key
+      id-token: write   # AWS role for the deploy key and the help gif sync, no stored key
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: docusaurus
           path: docusaurus/build
+      # The role trusts only this repository's Help environment.
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::766822877060:role/github-actions-help-media
+          aws-region: us-east-2
+      # No stored SSH key: the job pushes a key the host accepts for one minute (EC2 Instance
+      # Connect). The gha-docs login can only rsync into the docs folder.
       - name: Deploy to server
         id: deploy
         shell: bash
         run: |
           mkdir -p ~/.ssh/
-          echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa
-          sudo chmod 400 ~/.ssh/id_rsa
+          ssh-keygen -t ed25519 -N '' -q -f ~/.ssh/id_deploy
           echo "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          rsync \
+          aws ec2-instance-connect send-ssh-public-key --instance-id "$INSTANCE_ID"             --instance-os-user "$REMOTE_USER" --ssh-public-key "file://$HOME/.ssh/id_deploy.pub" > /dev/null
+          rsync             --rsh "ssh -i $HOME/.ssh/id_deploy -o IdentitiesOnly=yes" \
             --recursive \
             --links \
             --times \
@@ -249,10 +256,10 @@ jobs:
             --human-readable \
             "docusaurus/build/" "$REMOTE_USER@$REMOTE_HOST:$TARGET"
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.HELP_SSH_KEY }}
+          INSTANCE_ID: i-06d3a3fda92e5acb6
           SSH_KNOWN_HOSTS: ${{ secrets.HELP_KNOWN_HOST }}
           REMOTE_HOST: ${{ secrets.HELP_HOST }}
-          REMOTE_USER: ${{ secrets.HELP_USER }}
+          REMOTE_USER: gha-docs
           TARGET: ${{ secrets.WIKI_DOCS_TARGET }}
 
       # The platform image ships only *-thumb.png stills; the help viewer
@@ -263,11 +270,6 @@ jobs:
         with:
           repository: datagrok-ai/help
           path: help-src/help
-      # The role trusts only this repository's Help environment.
-      - uses: aws-actions/configure-aws-credentials@v4
-        with:
-          role-to-assume: arn:aws:iam::766822877060:role/github-actions-help-media
-          aws-region: us-east-2
       - name: Publish help gifs to data.datagrok.ai
         run: |
           aws s3 sync help-src/help s3://datagrok-data/help \
