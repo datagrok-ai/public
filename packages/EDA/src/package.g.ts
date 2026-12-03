@@ -19,6 +19,14 @@ export async function dbScan(df: DG.DataFrame, xCol: DG.Column, yCol: DG.Column,
   return await PackageFunctions.dbScan(df, xCol, yCol, epsilon, minPts);
 }
 
+//tags: editor
+//input: funccall call 
+//output: widget result
+//meta.role: editor
+export function GetPCAEditor(call: DG.FuncCall) : any {
+  return PackageFunctions.GetPCAEditor(call);
+}
+
 //description: Principal component analysis (PCA).
 //input: dataframe table { caption: Table }
 //input: column_list features { type: numerical; nullable: false }
@@ -27,6 +35,7 @@ export async function dbScan(df: DG.DataFrame, xCol: DG.Column, yCol: DG.Column,
 //input: bool scale = false { caption: Scale; description: Indicating whether the variables should be scaled to have unit variance. }
 //top-menu: ML | Analyze | PCA...
 //help-url: /help/explore/dim-reduction#pca
+//editor: EDA:GetPCAEditor
 export async function PCA(table: DG.DataFrame, features: DG.ColumnList, components: number, center: boolean, scale: boolean) : Promise<void> {
   await PackageFunctions.PCA(table, features, components, center, scale);
 }

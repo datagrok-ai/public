@@ -2,6 +2,7 @@
 
 ## v.next
 
+* [#4783](https://github.com/datagrok-ai/public/issues/4783): PCA: The dialog validates its inputs: Components above the number of features and features with missing values disable OK
 * ML methods: Fixed classifiers in the built-in Predictive model tool: no class probability columns there
 * [#4728](https://github.com/datagrok-ai/public/issues/4728): RealMLP: Fixed empty Hidden layers in the built-in Train Model tool
 * [#4729](https://github.com/datagrok-ai/public/issues/4729): Neural Network: Fixed "e.replace is not a function" in the built-in Train Model tool
