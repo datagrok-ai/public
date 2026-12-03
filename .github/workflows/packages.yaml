@@ -19,7 +19,7 @@ on:
         required: false
         type: string
       public-ref:
-        description: 'The public ref to take CI scripts, actions and the test stand from'
+        description: 'The public ref to take CI scripts, actions and the test stand from: the ref in `uses:`'
         required: false
         type: string
         default: master
@@ -34,7 +34,7 @@ on:
       - 'packages/**'
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: packages-${{ github.repository }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/release/') }}
 
 env:
@@ -70,7 +70,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: ${{ env.FETCH_DEPTH }}
-          sparse-checkout: ${{ github.repository == 'datagrok-ai/public' && './packages' || '' }}
+          sparse-checkout: ${{ inputs.public-ref == '' && './packages' || '' }}
       - name: Get changed files
         uses: tj-actions/changed-files@v42
         id: changed-files
@@ -256,7 +256,7 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v4
-        if: github.repository == 'datagrok-ai/public'
+        if: inputs.public-ref == ''
         with:
           sparse-checkout: |
             ./libraries
@@ -272,20 +272,21 @@ jobs:
             ./turbo.json
             ./.npmrc
       - uses: actions/checkout@v4
-        if: github.repository != 'datagrok-ai/public'
+        if: inputs.public-ref != ''
       - name: Checkout public's CI scripts, actions and test stand
-        if: github.repository != 'datagrok-ai/public'
+        if: inputs.public-ref != ''
         uses: actions/checkout@v4
         with:
           repository: datagrok-ai/public
           ref: ${{ inputs.public-ref }}
           path: .public
+          persist-credentials: false
           sparse-checkout: |
             .github/scripts
             .github/actions
             docker
       - name: Put public's CI files where the steps below expect them
-        if: github.repository != 'datagrok-ai/public'
+        if: inputs.public-ref != ''
         run: |
           mkdir -p .github
           cp -r .public/.github/scripts .public/.github/actions .github/
@@ -466,7 +467,7 @@ jobs:
           workspace="$(pnpm ls -r --depth -1 --json | jq -r '.[].name')"
           for dep in $(jq -r '.grok.testDependencies // [] | .[]' ${{ matrix.dir }}/package.json); do
             # A test dependency from another repo is installed from npm (the next steps)
-            if grep -qx "$dep" <<<"$workspace"; then
+            if grep -Fqx "$dep" <<<"$workspace"; then
               filters+=" --filter=${dep}..."
             fi
           done
@@ -522,13 +523,14 @@ jobs:
         run: |
           grok_deps="$(jq -r '.grok.testDependencies // [] | .[]' package.json)"
           if [ -n "$grok_deps" ]; then
+            workspace="$(pnpm ls -r --depth -1 --json)"
             for dep in $grok_deps; do
               current_dir=$(pwd)
-              dep_dir="$(pnpm ls -r --depth -1 --json | jq -r --arg n "$dep" '.[] | select(.name == $n) | .path')"
+              dep_dir="$(jq -r --arg n "$dep" '.[] | select(.name == $n) | .path' <<<"$workspace")"
               publish_args='--release --skip-docker-rebuild'
               if [ -z "$dep_dir" ]; then
                 # Not in this workspace (a package of another repo): its latest release from npm, built
-                echo "$dep is not in this workspace: taking its latest release from npm"
+                echo "::notice title=${{ matrix.package }}::Test dependency $dep is not in this workspace: its latest release from npm"
                 dep_dir="$RUNNER_TEMP/test-dependencies/$dep"
                 mkdir -p "$dep_dir"
                 tgz="$(cd "$RUNNER_TEMP" && npm pack -q "$dep@latest" | tail -1)"
@@ -662,16 +664,8 @@ jobs:
         if: ${{ matrix.test == 'test' }}
         # datagrok-tools is a workspace package in public and a dependency from npm elsewhere
         run: |
-          cli="$(node -e "
-            const path = require('path'), fs = require('fs');
-            const tools = path.dirname(require.resolve('datagrok-tools/package.json'));
-            let dir = path.dirname(require.resolve('puppeteer', {paths: [tools]}));
-            while (!fs.existsSync(path.join(dir, 'package.json')) || require(path.join(dir, 'package.json')).name !== 'puppeteer')
-              dir = path.dirname(dir);
-            const bin = require(path.join(dir, 'package.json')).bin;
-            console.log(path.join(dir, typeof bin === 'string' ? bin : bin.puppeteer));
-          ")"
-          node "$cli" browsers install chrome
+          pkg="$(node -p "require.resolve('puppeteer/package.json', {paths: [require('path').dirname(require.resolve('datagrok-tools/package.json'))]})")"
+          node "$(dirname "$pkg")/$(jq -r '.bin | strings // .puppeteer' "$pkg")" browsers install chrome
       - name: Install Chromium for the Playwright pass
         if: ${{ matrix.test == 'test' }}
         run: |
@@ -761,11 +755,11 @@ jobs:
       - name: General checks
         run: |
           if [[ "$(jq '.name' package.json | sed -E 's/(^"|"$)//g')" != "@datagrok/"* ]]; then
-            echo "::error title=${{ matrix.package }}: failed properties check::Package should be in '@datagrok' scope. Change package name to '@datagrok/<name>' in ${{ matrix.package }}/package.json"
+            echo "::error title=${{ matrix.package }}: failed properties check::Package should be in '@datagrok' scope. Change package name to '@datagrok/<name>' in ${{ matrix.dir }}/package.json"
             exit 1
           fi
           if [ ! -z "$(jq '. | select( has("beta") == true ).beta' package.json)" ]; then
-            echo "::error title=${{ matrix.package }}: failed properties check::Remove beta property in ${{ matrix.package }}/package.json. It is deprecated."
+            echo "::error title=${{ matrix.package }}: failed properties check::Remove beta property in ${{ matrix.dir }}/package.json. It is deprecated."
             exit 1
           fi
         id: gen_checks
@@ -926,7 +920,7 @@ jobs:
 
       - name: Trigger help update
         continue-on-error: true
-        if: steps.publish.outcome == 'success' && github.repository == 'datagrok-ai/public'
+        if: steps.publish.outcome == 'success' && inputs.public-ref == ''
         run: gh workflow run docusaurus.yaml --ref ${{ github.ref }}
         env:
           GH_TOKEN: ${{ github.token }}
