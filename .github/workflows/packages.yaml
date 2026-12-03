@@ -247,6 +247,8 @@ jobs:
     timeout-minutes: 75
     env:
       HOST: GitHubAction
+      # The local stack lives for this job only, so its admin password is a literal.
+      DATAGROK_ADMIN_PASSWORD: admin
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.matrix.outputs.matrix_publish) }}
@@ -433,6 +435,8 @@ jobs:
 
           # Skip initial setup in CI
           sed -i '/"dbServer": "database"/a\ \ \ \ \ \ \ \ \ \ "initialSetupCompleted": true,' docker/localhost.docker-compose.yaml
+          # The developer key of this throwaway stack; the compose file ships none.
+          sed -i '/"dbServer": "database"/a\ \ \ \ \ \ \ \ \ \ "adminDevKey": "admin",' docker/localhost.docker-compose.yaml
 
           docker compose -p datagrok -f "docker/localhost.docker-compose.yaml" ${profiles} up -d
           echo "Set docker_sha"
@@ -493,19 +497,18 @@ jobs:
         if: ${{ matrix.test == 'test' }}
         id: grok-config
         env:
-          DEV_TEST_DEV_KEY: ${{ secrets.DEV_TEST_DEV_KEY }}
           TEST_TEST_DEV_KEY: ${{ secrets.TEST_TEST_DEV_KEY }}
           DEV_TEST_PRIVATE_KEY: ${{ secrets.DEV_TEST_PRIVATE_KEY }}
           TEST_TEST_PRIVATE_KEY: ${{ secrets.TEST_TEST_PRIVATE_KEY }}
         run: |
           alias='${{ steps.datagrok-image.outputs.alias }}'
-          # Keypair first (core/docs/KEYPAIR_AUTH.md); the developer key is the fallback
-          # while a stand's *_PRIVATE_KEY secret is not provisioned. The throwaway local
-          # container keeps its built-in 'admin' key - it holds no secret to protect.
+          # Keypair (core/docs/KEYPAIR_AUTH.md). dev has no other path; test keeps the
+          # developer key as the fallback until TEST_TEST_PRIVATE_KEY is provisioned. The
+          # throwaway local container uses the 'admin' key this job gave it at start.
           if [[ "$alias" == "test" ]]; then
             key="$TEST_TEST_DEV_KEY"; private_key="$TEST_TEST_PRIVATE_KEY"
           elif [[ "$alias" == "dev" ]]; then
-            key="$DEV_TEST_DEV_KEY"; private_key="$DEV_TEST_PRIVATE_KEY"
+            key=''; private_key="$DEV_TEST_PRIVATE_KEY"
           else
             key='admin'; private_key=''
           fi
@@ -595,7 +598,6 @@ jobs:
         id: docker-wait
         if: matrix.docker != '' && steps.datagrok-image.outcome == 'success'
         env:
-          DEV_TEST_DEV_KEY: ${{ secrets.DEV_TEST_DEV_KEY }}
           TEST_TEST_DEV_KEY: ${{ secrets.TEST_TEST_DEV_KEY }}
           DEV_TEST_PRIVATE_KEY: ${{ secrets.DEV_TEST_PRIVATE_KEY }}
           TEST_TEST_PRIVATE_KEY: ${{ secrets.TEST_TEST_PRIVATE_KEY }}
@@ -622,7 +624,7 @@ jobs:
             if [[ "${{ steps.datagrok-image.outputs.alias }}" == "test" ]]; then
               key="$TEST_TEST_DEV_KEY"; export GROK_PRIVATE_KEY="$TEST_TEST_PRIVATE_KEY"
             elif [[ "${{ steps.datagrok-image.outputs.alias }}" == "dev" ]]; then
-              key="$DEV_TEST_DEV_KEY"; export GROK_PRIVATE_KEY="$DEV_TEST_PRIVATE_KEY"
+              key=''; export GROK_PRIVATE_KEY="$DEV_TEST_PRIVATE_KEY"
             else
               key='admin'
             fi

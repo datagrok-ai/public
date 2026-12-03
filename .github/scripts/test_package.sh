@@ -63,8 +63,12 @@ export GROK_SPAWNER_PORT=8785
 export GROK_CONNECT_PORT=2345
 export DATAGROK_DB_PORT=15434
 
+# The stack lives for this run only, so its admin password and developer key are literals set here.
+export DATAGROK_ADMIN_PASSWORD=admin
+
 cp docker/localhost.docker-compose.yaml docker/github_actions.docker-compose.yaml
 sed -i '/"dbServer": "database"/a\ \ \ \ \ \ \ \ \ \ "initialSetupCompleted": true,' docker/github_actions.docker-compose.yaml || exit 1
+sed -i '/"dbServer": "database"/a\ \ \ \ \ \ \ \ \ \ "adminDevKey": "admin",' docker/github_actions.docker-compose.yaml || exit 1
 
 datlasUrl="http://127.0.0.1:${DATAGROK_PORT}"
 apiUrl="http://127.0.0.1:${DATAGROK_PORT}/api"
@@ -226,7 +230,7 @@ if [[ "${check_container}" == "true" ]] ; then
     if [[ "${alias}" == "test" ]]; then
       key="$TEST_TEST_DEV_KEY"
     elif [[ "${alias}" == "dev" ]]; then
-      key="$DEV_TEST_DEV_KEY"
+      key=''; export GROK_PRIVATE_KEY="$DEV_TEST_PRIVATE_KEY"
     else
       key='admin'
     fi

@@ -1,4 +1,5 @@
 import {spawn, spawnSync} from 'child_process';
+import crypto from 'crypto';
 import fs from 'fs';
 import http from 'http';
 import net from 'net';
@@ -130,8 +131,8 @@ services:
           "dbPassword": "dg",
           "dbAdminLogin": "postgres",
           "dbAdminPassword": "postgres",
-          "adminPassword": "admin",
-          "adminDevKey": "admin",
+          "adminPassword": "\${DG_ADMIN_PASSWORD:?DG_ADMIN_PASSWORD is not set}",
+          "adminDevKey": "\${DG_ADMIN_DEV_KEY:?DG_ADMIN_DEV_KEY is not set}",
           "webRoot": "http://datagrok:8080",
           "apiRoot": "http://datagrok:8080/api",
           "deployDemo": true,
@@ -291,6 +292,7 @@ services:
       DG_PUBLIC_REPO: \${DG_PUBLIC_REPO:-https://github.com/datagrok-ai/public.git}
       DG_PUBLIC_BRANCH: \${DG_PUBLIC_BRANCH:-}
       DG_PUBLIC_DIR: \${DG_PUBLIC_DIR:-/workspace/datagrok}
+      DG_ADMIN_DEV_KEY: \${DG_ADMIN_DEV_KEY}
       JIRA_URL: \${JIRA_URL:-https://reddata.atlassian.net}
       JIRA_USERNAME: \${JIRA_USERNAME:-}
       JIRA_TOKEN: \${JIRA_TOKEN:-}
@@ -373,6 +375,27 @@ function findFreePort(): Promise<number> {
   });
 }
 
+/** A value from the project's generated .env, or undefined when the file or the entry is missing. */
+function envValue(projectDir: string, name: string): string | undefined {
+  const envPath = path.join(projectDir, '.env');
+  if (!fs.existsSync(envPath))
+    return undefined;
+  return fs.readFileSync(envPath, 'utf-8').split('\n').find((l) => l.startsWith(`${name}=`))?.slice(name.length + 1);
+}
+
+/**
+ * Gives the container's grok CLI this stack's developer key. Images built before the key was
+ * generated write 'admin' into the config, or have not written it yet when this runs.
+ */
+const GROK_CONFIG_SCRIPT = `f=/home/node/.grok/config.yaml
+mkdir -p /home/node/.grok
+if [ -s "$f" ]; then
+  sed -i "s/^    key: admin$/    key: $DG_ADMIN_DEV_KEY/" "$f"
+else
+  printf 'default: local\\nservers:\\n  local:\\n    url: http://datagrok:8080/api\\n    key: %s\\n' "$DG_ADMIN_DEV_KEY" > "$f"
+fi
+chown -R node:node /home/node/.grok`;
+
 function writeProjectFiles(taskKey: string, args: ClaudeArgs, worktreeRoot: string, dgPort: number, repoRoot: string | undefined): string {
   const projectDir = getProjectDir(taskKey);
   if (!fs.existsSync(projectDir))
@@ -392,8 +415,18 @@ function writeProjectFiles(taskKey: string, args: ClaudeArgs, worktreeRoot: stri
   if (!hasLocalEntrypoint)
     color.warn('Local entrypoint.sh not found — using image built-in.');
 
+  // The server applies the admin password and developer key only when it first deploys, so
+  // they are generated once per project and kept. A project created before they existed was
+  // deployed with 'admin' and keeps it.
+  const envPath = path.join(projectDir, '.env');
+  const legacy = fs.existsSync(envPath) && envValue(projectDir, 'DG_ADMIN_DEV_KEY') == null;
+  const secret = (name: string): string =>
+    envValue(projectDir, name) ?? (legacy ? 'admin' : crypto.randomBytes(16).toString('hex'));
+
   // Generate .env — all paths use forward slashes for Docker compatibility
   const envLines: string[] = [
+    `DG_ADMIN_PASSWORD=${secret('DG_ADMIN_PASSWORD')}`,
+    `DG_ADMIN_DEV_KEY=${secret('DG_ADMIN_DEV_KEY')}`,
     `WORKTREE_PATH=${toDockerPath(worktreeRoot)}`,
     `DG_PORT=${dgPort}`,
     `TASK_KEY=${taskKey.toLowerCase()}`,
@@ -411,7 +444,7 @@ function writeProjectFiles(taskKey: string, args: ClaudeArgs, worktreeRoot: stri
     if (process.env[env])
       envLines.push(`${env}=${process.env[env]}`);
 
-  fs.writeFileSync(path.join(projectDir, '.env'), envLines.join('\n') + '\n');
+  fs.writeFileSync(envPath, envLines.join('\n') + '\n');
 
   // Write host config compose override (mirrors deploy/fat_dev/dg-claude approach)
   const volumes: string[] = [];
@@ -640,6 +673,8 @@ export async function claude(args: ClaudeArgs): Promise<boolean> {
   }
 
   const containerName = `dg-pkg-${taskKey.toLowerCase()}-tools-dev-1`;
+  spawnSync('docker', ['exec', '-u', 'root', containerName, 'sh', '-c', GROK_CONFIG_SCRIPT]);
+  color.info(`Datagrok login: admin / ${envValue(projectDir, 'DG_ADMIN_PASSWORD')}`);
 
   // Copy Claude credentials into the container (avoids bind-mount permission issues)
   const claudeHomePath = findClaudeHome();

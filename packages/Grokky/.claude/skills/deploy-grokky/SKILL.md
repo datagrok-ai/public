@@ -75,11 +75,11 @@ Check if running:
 docker ps --filter "name=grok_spawner" --format "{{.Names}}"
 ```
 
-If no output, start it:
+If no output, start it (the compose file does not parse without `DATAGROK_ADMIN_PASSWORD`; the spawner ignores it):
 
 ```bash
 cd "$DOCKER_DIR"
-GROK_SPAWNER_CORE_MODE=true docker compose -f "$COMPOSE_FILE" up -d grok_spawner
+DATAGROK_ADMIN_PASSWORD="${DATAGROK_ADMIN_PASSWORD:-unused}" GROK_SPAWNER_CORE_MODE=true docker compose -f "$COMPOSE_FILE" up -d grok_spawner
 ```
 
 If running, check its age:
@@ -92,7 +92,7 @@ Parse the timestamp and compare to now. If the container is older than 2 days, r
 
 ```bash
 cd "$DOCKER_DIR"
-GROK_SPAWNER_CORE_MODE=true docker compose -f "$COMPOSE_FILE" up -d --force-recreate grok_spawner
+DATAGROK_ADMIN_PASSWORD="${DATAGROK_ADMIN_PASSWORD:-unused}" GROK_SPAWNER_CORE_MODE=true docker compose -f "$COMPOSE_FILE" up -d --force-recreate grok_spawner
 ```
 
 Do NOT start any other services.

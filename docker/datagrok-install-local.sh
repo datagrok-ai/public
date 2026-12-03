@@ -31,6 +31,7 @@ datagrok_image="datagrok/datagrok:${DATAGROK_VERSION}"
 script_name="$0"
 script_dir=$(cd -- "$(dirname -- "$0")" && pwd)
 compose_config_path="${script_dir}/${compose_config_name}"
+env_path="${script_dir}/.env"
 
 # Filled in by resolve_release: the git ref to take the compose file from, the release that
 # ref's compose file declares, and whether the copy on disk is older than the tag it carries.
@@ -164,6 +165,23 @@ function download_compose() {
     verify_compose_release
 }
 
+# The admin password is a compose variable with no default. Compose reads it from the .env
+# file next to the compose file, so it is kept there for later docker compose commands.
+# Compose files of releases cut before the variable existed still carry admin/admin.
+function ensure_admin_password() {
+    admin_password="admin"
+    grep -q 'DATAGROK_ADMIN_PASSWORD' "${compose_config_path}" 2>/dev/null || return 0
+    local saved
+    saved=$(grep -E '^DATAGROK_ADMIN_PASSWORD=' "${env_path}" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '\r')
+    admin_password="${DATAGROK_ADMIN_PASSWORD:-$saved}"
+    if [ -z "${admin_password}" ]; then
+        admin_password=$(LC_ALL=C tr -dc 'A-Za-z0-9' </dev/urandom | head -c 20)
+    fi
+    if [ -z "${saved}" ]; then
+        (umask 077 && echo "DATAGROK_ADMIN_PASSWORD=${admin_password}" >>"${env_path}")
+    fi
+}
+
 function user_query_yn() {
     echo -ne "${YELLOW}"
     read -r -p "${1} (y/N)" answer
@@ -219,6 +237,7 @@ function datagrok_install() {
         download_compose
     fi
     verify_compose_release
+    ensure_admin_password
     message "Pulling Datagrok ${resolved_release} images (this can take a while depending on your Internet connection speed)"
     docker compose -f "${compose_config_path}" --profile all pull
 }
@@ -236,12 +255,14 @@ function datagrok_start() {
     if [ "$update_installation" = true ] ; then
         resolve_release
         download_compose
+        ensure_admin_password
         message "Updating Datagrok to ${resolved_release}"
         docker compose -f "${compose_config_path}" --project-name datagrok --profile all pull
         docker compose -f "${compose_config_path}" --project-name datagrok --profile all  up -d --force-recreate
     else
         resolve_release
         verify_compose_release
+        ensure_admin_password
         # The tag moved since this image was pulled; take the new one so the running server
         # matches the compose file about to configure it.
         if [ "${image_stale}" = true ]; then
@@ -255,9 +276,12 @@ function datagrok_start() {
     echo "------------------------------"
     echo -ne "${GREEN}"
     echo "Login:    admin"
-    echo "Password: admin"
+    echo "Password: ${admin_password}"
     echo -ne "${RESET}"
     echo "------------------------------"
+    if [ "${admin_password}" != "admin" ]; then
+        echo "The password is kept in ${env_path}. An installation created earlier keeps the password it already had."
+    fi
     echo "If you see the message 'Datagrok server is unavaliable' just wait for a while and reload the web page "
     count_down ${timeout}
     message "Running browser"
@@ -275,6 +299,7 @@ function datagrok_stop() {
         message "The Datagrok installation not found. Nothing to stop."
         exit 255
     fi
+    ensure_admin_password
     message "Stopping Datagrok containers"
     docker compose -f "${compose_config_path}" --project-name datagrok --profile all stop
     docker rm -f $(docker ps --format {{.Names}} | grep datagrok)
@@ -285,6 +310,7 @@ function datagrok_reset() {
         message "The Datagrok installation not found. Nothing to reset."
         exit 255
     fi
+    ensure_admin_password
     if user_query_yn "This action will stop Datagrok, remove all user settings, data and installed packages. Are you sure?"; then
         docker compose -f "${compose_config_path}" --project-name datagrok --profile all stop
         docker compose -f "${compose_config_path}" --project-name datagrok --profile all down --volumes
@@ -296,6 +322,7 @@ function datagrok_purge() {
         message "The Datagrok installation not found. Nothing to remove."
         exit 255
     fi
+    ensure_admin_password
     if user_query_yn "This action will stop Datagrok and COMPLETELY remove Datagrok installation. Are you sure?"; then
         docker compose -f "${compose_config_path}" --project-name datagrok --profile all down --volumes
         docker rmi $(docker images -q datagrok/*)

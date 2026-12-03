@@ -81,7 +81,7 @@ From `packages/Forge` (Git Bash; in PowerShell set the variables with `$env:NAME
 ```bash
 cd ../../libraries/bdd && npm run build && cd -          # only when the library reports a stale build
 npx playwright install chromium                            # once per machine
-DATAGROK_URL=http://localhost:8080 DATAGROK_LOGIN=admin DATAGROK_PASSWORD=admin DATAGROK_SHARING_LOGIN=forge.tester \
+DATAGROK_URL=http://localhost:8080 DATAGROK_LOGIN=admin DATAGROK_PASSWORD=<admin password> DATAGROK_SHARING_LOGIN=forge.tester \
   npx grok-bdd run --reporter=list                         # compile --check, then Playwright
 npx grok-bdd run --reporter=list generated/train/train-iris.test.ts   # one feature (the same variables)
 npx grok-bdd run --reporter=list generated/apply generated/catalog    # one or more folders (generated/integration: the table pane)

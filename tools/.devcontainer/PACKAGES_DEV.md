@@ -40,6 +40,10 @@ For manual setup or customization, use the `docker-compose.yaml` in this directo
 directly. The `Dockerfile.pkg_dev` and `entrypoint.sh` are the build recipe for the
 `datagrok/tools-dev` Docker Hub image — end users don't need them.
 
+That compose file has no default admin password: set `DG_ADMIN_PASSWORD` in the environment
+or in a `.env` file next to it before `docker compose up`. It sets no developer key either;
+sign in to the UI as `admin` and enroll a keypair for the `grok` CLI with `grok login`.
+
 ## Architecture
 
 ```
@@ -267,8 +271,10 @@ grok publish prod --release --build
 ## Exposing the client
 
 - Datagrok UI: `http://localhost:${DG_PORT}` (port shown at startup, or use `--port` to fix it)
-- Default credentials: **admin / admin**
-- grok CLI inside container: auto-configured to `http://datagrok:8080/api` with key `admin`
+- Login: `admin`, with the password `grok claude` prints at startup. It is generated once per
+  project and kept as `DG_ADMIN_PASSWORD` in the project's `.env`
+- grok CLI inside container: auto-configured to `http://datagrok:8080/api` with the project's
+  generated developer key (`DG_ADMIN_DEV_KEY` in the same `.env`)
 
 ## Troubleshooting
 
