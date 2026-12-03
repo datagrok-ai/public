@@ -16,6 +16,11 @@ on:
         description: 'GitHub login to notify on Slack after the deploy (set by help''s bump-public)'
         required: false
         type: string
+  # Sent by help's bump-public on every new help master. A DatagrokCI app token can send
+  # this event (contents: write) but cannot start a workflow_dispatch (actions: write).
+  # client_payload carries the same two values as the inputs above.
+  repository_dispatch:
+    types: [help-updated]
   push:
     branches:
       - master
@@ -43,13 +48,13 @@ jobs:
     name: Common checks
     uses: ./.github/workflows/common_check.yaml
     with:
-      run_trigger: ${{ github.event_name }}
+      run_trigger: ${{ github.event_name == 'repository_dispatch' && 'workflow_dispatch' || github.event_name }}
 
   lint:
     name: Lint
     needs: common-check
     runs-on: ubuntu-22.04
-    if: needs.common-check.outputs.continue == 'true' && inputs.force == 'no'
+    if: needs.common-check.outputs.continue == 'true' && (inputs.force || github.event.client_payload.force) == 'no'
     outputs:
       result: ${{ steps.check.outputs.result }}
     steps:
@@ -120,11 +125,11 @@ jobs:
           pnpm turbo run build --filter='datagrok-api^...'
       - run: docusaurus/node_modules/.bin/markdownlint-cli2 "../help/**/*.md" "../help/**/*.mdx" > _lint-check-report.md 2>&1
         continue-on-error: true
-        if: inputs.force == 'no' && needs.lint.outputs.result != 'success'
+        if: (inputs.force || github.event.client_payload.force) == 'no' && needs.lint.outputs.result != 'success'
       - name: Build Docusaurus website
         id: build
         run: |
-          if [[ "${{ inputs.force }}" == 'yes' ]]; then
+          if [[ "${{ inputs.force || github.event.client_payload.force }}" == 'yes' ]]; then
             echo 'Allow broken links in help for manually run action'
             sed -i "s/Links: 'throw'/Links: 'warn'/g" docusaurus.config.js
             sed -i "s/Anchors: 'throw'/Anchors: 'warn'/g" docusaurus.config.js
@@ -275,9 +280,9 @@ jobs:
             ./.github
       - name: Get help author
         id: help-author
-        if: inputs.help_author != ''
+        if: (inputs.help_author || github.event.client_payload.help_author) != ''
         env:
-          LOGIN: ${{ inputs.help_author }}
+          LOGIN: ${{ inputs.help_author || github.event.client_payload.help_author }}
           MAPPING: ${{ secrets.EMAIL_SLACK_ID }}
         run: |
           email=$(jq -r --arg l "$LOGIN" '.[$l] // empty' <<< "$MAPPING")
