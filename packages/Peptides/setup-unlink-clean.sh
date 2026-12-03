@@ -9,7 +9,6 @@ dirs=(
   "../../libraries/utils/"
   "../../libraries/ml/"
   "../../libraries/bio/"
-  "../../packages/Helm/"
 )
 
 npm uninstall --location=global datagrok-api @datagrok-libraries/utils @datagrok-libraries/ml @datagrok-libraries/bio
