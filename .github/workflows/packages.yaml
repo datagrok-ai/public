@@ -652,11 +652,14 @@ jobs:
         # `grok test --record` records the run via Puppeteer page.screencast(),
         # which spawns ffmpeg. The runner image doesn't ship it, so install it
         # here — otherwise the whole Puppeteer pass fails with `spawnSync ffmpeg ENOENT`.
+        # Non-interactive: a package that asks a setup question otherwise waits for an
+        # answer forever, which hung this step when no earlier step had installed the deps.
         if: ${{ matrix.test == 'test' }}
+        timeout-minutes: 5
         run: |
           if ! command -v ffmpeg >/dev/null 2>&1; then
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq ffmpeg
+            sudo apt-get update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ffmpeg
           fi
           ffmpeg -version | head -n 1
       - name: Attach DBTests Athena credentials
