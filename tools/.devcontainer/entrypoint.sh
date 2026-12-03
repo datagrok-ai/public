@@ -96,12 +96,12 @@ GROK_DIR="/home/node/.grok"
 GROK_CFG="$GROK_DIR/config.yaml"
 if [ ! -f "$GROK_CFG" ] || [ ! -s "$GROK_CFG" ]; then
   mkdir -p "$GROK_DIR" 2>/dev/null || true
-  cat > "$GROK_CFG" <<'YAML' 2>/dev/null || true
+  cat > "$GROK_CFG" <<YAML 2>/dev/null || true
 default: local
 servers:
   local:
     url: http://datagrok:8080/api
-    key: admin
+    key: '${DG_ADMIN_DEV_KEY:-}'
 YAML
   [ -s "$GROK_CFG" ] && echo "[tools-dev] Created grok config at $GROK_CFG"
 fi

@@ -12,6 +12,9 @@ on:
 jobs:
   test:
     runs-on: ubuntu-22.04
+    env:
+      # The stack lives for this job only, so its admin password is a literal.
+      DATAGROK_ADMIN_PASSWORD: admin
     permissions:
       checks: write
       contents: read
@@ -62,6 +65,8 @@ jobs:
         id: datagrok
         run: |
           sed -i '/"dbServer": "database"/a\ \ \ \ \ \ \ \ \ \ "initialSetupCompleted": true,' docker/localhost.docker-compose.yaml
+          # The developer key of this throwaway stack; the compose file ships none.
+          sed -i '/"dbServer": "database"/a\ \ \ \ \ \ \ \ \ \ "adminDevKey": "admin",' docker/localhost.docker-compose.yaml
           sed -i '/"amqpHost": "rabbitmq"/a\ \ \ \ \ \ \ \ \ \ "useQueue": false,' docker/localhost.docker-compose.yaml
           sed -i '/"grokSpawnerHost": "grok_spawner"/a\ \ \ \ \ \ \ \ \ \ "useGrokSpawner": false,' docker/localhost.docker-compose.yaml
 

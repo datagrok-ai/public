@@ -61,6 +61,7 @@ pubspec.lock
 .dart_tool
 .packages
 /docker/vm.docker-compose.yaml
+/docker/.env
 /packages/GridExtDemo/src/package.d.ts
 /packages/GridExtDemo/src/package.d.ts.map
 /packages/GridExtDemo/src/package.js

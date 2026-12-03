@@ -13,6 +13,11 @@
 #
 # Overriding a *_VERSION variable opts out of the binding. Only do it for a service you
 # know is compatible.
+#
+# The admin password has no default: set DATAGROK_ADMIN_PASSWORD in the environment or in a
+# `.env` file next to this file (`datagrok-install-local.*` generates one). It applies when
+# the stack is first created. No developer key is set: tools sign in with a keypair,
+# `grok login http://localhost:8080`.
 x-datagrok-release: bleeding-edge
 
 # Shared by every jkg_* gateway below. They differ only in image and network alias.
@@ -82,8 +87,7 @@ services:
           "dbAdminPassword": "postgres",
           "dbLogin": "dg",
           "dbPassword": "dg",
-          "adminPassword": "admin",
-          "adminDevKey": "admin",
+          "adminPassword": "${DATAGROK_ADMIN_PASSWORD:?Set DATAGROK_ADMIN_PASSWORD, or start the stack with datagrok-install-local}",
           "isolatesCount": 2,
           "dataframeParsingMode":"New Thread",
           "externalDataFrameCompress":true,

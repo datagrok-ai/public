@@ -116,6 +116,33 @@ for s in datagrok-install-local.sh datagrok-install-local-macos-silicon.sh; do
   marker_case "$s" "bleeding-edge" "release/1.27.7" "latest" 255 "master compose vs a release refused"
   marker_case "$s" "1.27.7"        "master" "bleeding-edge"  255 "release compose vs master refused"
   marker_case "$s" ""              "release/1.27.7" "latest" 0   "unmarked legacy compose warns and runs"
+
+  # The admin password is generated once into .env, and only for a compose file that asks for it.
+  password() { # password <script> -> the password `start` prints
+    (cd "$WORK/run" && STUB_BRANCH="release/1.27.7" DATAGROK_VERSION="latest" bash "$1" start 2>&1) \
+      | sed -n 's/^Password: //p'
+  }
+  setup "$s"
+  cf=$(grep -oE 'compose_config_name="[^"]+"' "$WORK/run/$s" | sed 's/.*="//;s/"//')
+  printf 'x-datagrok-release: 1.27.7\nservices: {}\n' > "$WORK/run/$cf"
+  [ "$(password "$s")" = "admin" ] && [ ! -e "$WORK/run/.env" ] \
+    && ok "compose without the password variable keeps admin and writes no .env" \
+    || no "compose without the password variable"
+  printf 'x-datagrok-release: 1.27.7\nservices: {}\n# ${DATAGROK_ADMIN_PASSWORD:?}\n' > "$WORK/run/$cf"
+  first=$(password "$s")
+  [ "${#first}" = "20" ] && [ "$(cat "$WORK/run/.env")" = "DATAGROK_ADMIN_PASSWORD=$first" ] \
+    && ok "password generated into .env" || no "password generated into .env (got '$first')"
+  [ "$(password "$s")" = "$first" ] && [ "$(wc -l < "$WORK/run/.env")" = "1" ] \
+    && ok "password reused on the next start" || no "password reused on the next start"
+  [ "$(DATAGROK_ADMIN_PASSWORD=mine password "$s")" = "mine" ] \
+    && [ "$(cat "$WORK/run/.env")" = "DATAGROK_ADMIN_PASSWORD=$first" ] \
+    && ok "DATAGROK_ADMIN_PASSWORD from the environment wins and leaves .env alone" \
+    || no "DATAGROK_ADMIN_PASSWORD from the environment"
+  rm -f "$WORK/run/.env"
+  [ "$(DATAGROK_ADMIN_PASSWORD=mine password "$s")" = "mine" ] \
+    && [ "$(cat "$WORK/run/.env")" = "DATAGROK_ADMIN_PASSWORD=mine" ] \
+    && ok "DATAGROK_ADMIN_PASSWORD from the environment is saved when .env has none" \
+    || no "DATAGROK_ADMIN_PASSWORD from the environment is saved"
 done
 
 echo

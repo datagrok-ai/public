@@ -44,6 +44,8 @@ jobs:
         run: bash test_install_scripts.sh
       - name: Validate every compose file parses
         working-directory: docker
+        env:
+          DATAGROK_ADMIN_PASSWORD: parse-check
         run: |
           set -euo pipefail
           for f in localhost*.docker-compose.yaml; do

@@ -34,6 +34,7 @@ set image_stale=false
 set script_name=%~f0
 for %%I in ("%script_name%") do set "script_dir=%%~dpI"
 set compose_config_path="%script_dir%%compose_config_name%"
+set "env_path=%script_dir%.env"
 
 call :check_docker_daemon
 if %errorlevel% neq 0 (
@@ -226,6 +227,30 @@ REM the marker existed have nothing to compare; those are only warned about.
   call :verify_compose_release
   exit /b %errorlevel%
 
+REM The admin password is a compose variable with no default. Compose reads it from the .env
+REM file next to the compose file, so it is kept there for later docker compose commands.
+REM Compose files of releases cut before the variable existed still carry admin/admin.
+:ensure_admin_password
+  set "admin_password=admin"
+  findstr /c:"DATAGROK_ADMIN_PASSWORD" %compose_config_path% > nul 2>&1
+  if errorlevel 1 exit /b 0
+  set "saved_password="
+  if exist "%env_path%" (
+    for /f "tokens=1,* delims==" %%A in ('findstr /b /c:"DATAGROK_ADMIN_PASSWORD=" "%env_path%"') do set "saved_password=%%B"
+  )
+  set "admin_password=%DATAGROK_ADMIN_PASSWORD%"
+  if "!admin_password!"=="" set "admin_password=!saved_password!"
+  if "!admin_password!"=="" (
+    for /f "usebackq delims=" %%P in (`powershell -NoProfile -Command "$b = New-Object byte[] 15; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); -join ($b | ForEach-Object { $_.ToString('x2') })"`) do set "admin_password=%%P"
+  )
+  if "!admin_password!"=="" (
+    call :error "Could not generate the admin password"
+    call :message "Set DATAGROK_ADMIN_PASSWORD and run this script again."
+    exit /b 255
+  )
+  if "!saved_password!"=="" >>"%env_path%" echo DATAGROK_ADMIN_PASSWORD=!admin_password!
+  exit /b 0
+
 :check_installation
   if not exist %compose_config_path% (
     exit /b 1
@@ -254,6 +279,8 @@ REM the marker existed have nothing to compare; those are only warned about.
   )
   call :verify_compose_release
   if errorlevel 1 exit /b 255
+  call :ensure_admin_password
+  if errorlevel 1 exit /b 255
   call :message "Pulling Datagrok !resolved_release! images (this can take a while depending on your Internet connection speed)"
   docker compose -f %compose_config_path% --profile all pull
   exit /b
@@ -267,6 +294,8 @@ REM the marker existed have nothing to compare; those are only warned about.
   call :resolve_release
   if errorlevel 1 exit /b 255
   call :verify_compose_release
+  if errorlevel 1 exit /b 255
+  call :ensure_admin_password
   if errorlevel 1 exit /b 255
   REM The tag moved since this image was pulled; take the new one so the running server
   REM matches the compose file about to configure it.
@@ -284,6 +313,8 @@ REM the marker existed have nothing to compare; those are only warned about.
   if errorlevel 1 exit /b 255
   call :download_compose
   if errorlevel 1 exit /b 255
+  call :ensure_admin_password
+  if errorlevel 1 exit /b 255
   call :message "Updating Datagrok to !resolved_release!"
   docker compose -f %compose_config_path% --project-name datagrok --profile all pull
   docker compose -f %compose_config_path% --project-name datagrok --profile all up -d --force-recreate
@@ -297,8 +328,9 @@ REM the marker existed have nothing to compare; those are only warned about.
   echo When the browser opens, use the following credentials to log in:
   echo ------------------------------
   echo %GREEN%Login:    admin
-  echo Password: admin
+  echo Password: !admin_password!
   echo %RESET%------------------------------
+  if not "!admin_password!"=="admin" echo The password is kept in %env_path%. An installation created earlier keeps the password it already had.
   echo If you see the message 'Datagrok server is unavailable', just wait for a while and reload the web page
   call :count_down %timeout%
   call :message "Running browser"
@@ -313,6 +345,7 @@ REM the marker existed have nothing to compare; those are only warned about.
     call :message "The Datagrok installation was not found. Nothing to stop."
     exit /b 255
   )
+  call :ensure_admin_password
   call :message "Stopping Datagrok containers"
   docker compose -f %compose_config_path% --project-name datagrok --profile all stop
   FOR /F "tokens=*" %%i IN ('docker ps --format "{{.Names}}" ^| find "datagrok"') DO docker rm -f %%i
@@ -324,6 +357,7 @@ REM the marker existed have nothing to compare; those are only warned about.
     call :message "The Datagrok installation was not found. Nothing to reset."
     exit /b 255
   )
+  call :ensure_admin_password
   call :user_query_yn "This action will stop Datagrok, remove all user settings, data, and installed packages. Are you sure?"
   if errorlevel 1 (
     docker compose -f %compose_config_path% --project-name datagrok --profile all stop
@@ -337,6 +371,7 @@ REM the marker existed have nothing to compare; those are only warned about.
     call :message "The Datagrok installation was not found. Nothing to remove."
     exit /b 255
   )
+  call :ensure_admin_password
   call :user_query_yn "This action will stop Datagrok and COMPLETELY remove the Datagrok installation. Are you sure?"
   if errorlevel 1 (
     docker compose -f %compose_config_path% --project-name datagrok --profile all down --volumes

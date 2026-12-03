@@ -63,8 +63,7 @@ services:
           "dbAdminPassword": "postgres",
           "dbLogin": "dg",
           "dbPassword": "dg",
-          "adminPassword": "admin",
-          "adminDevKey": "admin",
+          "adminPassword": "${DATAGROK_ADMIN_PASSWORD:?Set DATAGROK_ADMIN_PASSWORD, or start the stack with datagrok-install-local}",
           "isolatesCount": 2,
           "connectorsSettings": {
             "dataframeParsingMode":"New Process",
