@@ -139,9 +139,17 @@ jobs:
       contents: write
       id-token: write
     steps:
+      # A short-lived token of the DatagrokCI GitHub App: unlike GITHUB_TOKEN, a push with it
+      # starts the workflows that should follow, and no personal access token is stored.
+      - name: DatagrokCI app token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: 4595447
+          private-key: ${{ secrets.DATAGROKCI_APP_KEY }}
       - uses: actions/checkout@v4
         with:
-          token: ${{ secrets.WRITE_TOKEN || github.token }}
+          token: ${{ steps.app-token.outputs.token }}
           sparse-checkout: |
             ./misc
             ./.github
