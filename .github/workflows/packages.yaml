@@ -492,31 +492,10 @@ jobs:
       - name: Create configuration for grok command-line tool
         if: ${{ matrix.test == 'test' }}
         id: grok-config
-        env:
-          DEV_TEST_DEV_KEY: ${{ secrets.DEV_TEST_DEV_KEY }}
-          TEST_TEST_DEV_KEY: ${{ secrets.TEST_TEST_DEV_KEY }}
-          DEV_TEST_PRIVATE_KEY: ${{ secrets.DEV_TEST_PRIVATE_KEY }}
-          TEST_TEST_PRIVATE_KEY: ${{ secrets.TEST_TEST_PRIVATE_KEY }}
         run: |
-          alias='${{ steps.datagrok-image.outputs.alias }}'
-          # Keypair first (core/docs/KEYPAIR_AUTH.md); the developer key is the fallback
-          # while a stand's *_PRIVATE_KEY secret is not provisioned. The throwaway local
-          # container keeps its built-in 'admin' key - it holds no secret to protect.
-          if [[ "$alias" == "test" ]]; then
-            key="$TEST_TEST_DEV_KEY"; private_key="$TEST_TEST_PRIVATE_KEY"
-          elif [[ "$alias" == "dev" ]]; then
-            key="$DEV_TEST_DEV_KEY"; private_key="$DEV_TEST_PRIVATE_KEY"
-          else
-            key='admin'; private_key=''
-          fi
-          if [ -n "$private_key" ]; then
-            mkdir -p ~/.grok/keys && chmod 700 ~/.grok/keys
-            printf '%s' "$private_key" > ~/.grok/keys/${alias}.json
-            chmod 600 ~/.grok/keys/${alias}.json
-            grok config add --default --alias ${alias} --server '${{ steps.datagrok-image.outputs.apiUrl }}'
-          else
-            grok config add --default --alias ${alias} --server '${{ steps.datagrok-image.outputs.apiUrl }}' --key "$key"
-          fi
+          # The stand is this job's own throwaway container with its built-in 'admin'
+          # developer key. No workflow logs in to a shared stand.
+          grok config add --default --alias '${{ steps.datagrok-image.outputs.alias }}' --server '${{ steps.datagrok-image.outputs.apiUrl }}' --key admin
       - name: Install Grok Dependencies before package publish to Datagrok
         if: ${{ matrix.test == 'test' }}
         timeout-minutes: 20
@@ -594,11 +573,6 @@ jobs:
       - name: Wait for published docker to become available
         id: docker-wait
         if: matrix.docker != '' && steps.datagrok-image.outcome == 'success'
-        env:
-          DEV_TEST_DEV_KEY: ${{ secrets.DEV_TEST_DEV_KEY }}
-          TEST_TEST_DEV_KEY: ${{ secrets.TEST_TEST_DEV_KEY }}
-          DEV_TEST_PRIVATE_KEY: ${{ secrets.DEV_TEST_PRIVATE_KEY }}
-          TEST_TEST_PRIVATE_KEY: ${{ secrets.TEST_TEST_PRIVATE_KEY }}
         timeout-minutes: 20
         run: |
           check_container=false
@@ -619,13 +593,7 @@ jobs:
           done
 
           if [[ "${check_container}" == "true" ]] ; then
-            if [[ "${{ steps.datagrok-image.outputs.alias }}" == "test" ]]; then
-              key="$TEST_TEST_DEV_KEY"; export GROK_PRIVATE_KEY="$TEST_TEST_PRIVATE_KEY"
-            elif [[ "${{ steps.datagrok-image.outputs.alias }}" == "dev" ]]; then
-              key="$DEV_TEST_DEV_KEY"; export GROK_PRIVATE_KEY="$DEV_TEST_PRIVATE_KEY"
-            else
-              key='admin'
-            fi
+            key='admin'
             for i in $(seq 1 30); do
               token=$(.github/scripts/grok-token.sh "${{ steps.datagrok-image.outputs.apiUrl }}" "$key")
               if [[ "$token" != "null" && -n "$token" ]]; then
