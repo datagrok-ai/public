@@ -851,16 +851,23 @@ jobs:
       # CSV to the public datagrok-data S3 bucket, then delete the GAR copy.
       # Report-only: continue-on-error never blocks the publish.
       # See core/docs/VULNERABILITY_MANAGEMENT.md.
+      # No stored key: Google trusts this repository's GitHub id token (workload identity
+      # pool github-actions) and lets it act as the scanner service account. The step
+      # sets GOOGLE_APPLICATION_CREDENTIALS for the scan below.
+      - name: Google Cloud identity for the vulnerability scan
+        if: steps.publish-docker.outcome == 'success'
+        continue-on-error: true
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/575622244993/locations/global/workloadIdentityPools/github-actions/providers/github
+          service_account: ar-vuln-reporter@axial-reference-466209-j9.iam.gserviceaccount.com
       - name: Scan published Docker image for vulnerabilities
         if: steps.publish-docker.outcome == 'success'
         id: scan-docker
         continue-on-error: true
         env:
-          GOOGLE_APPLICATION_CREDENTIALS: ${{ runner.temp }}/gcp-vuln-sa.json
-          GCP_SA_KEY: ${{ secrets.GCP_VULN_SA_KEY }}
           AWS_REGION: us-east-2
         run: |
-          printf '%s' "$GCP_SA_KEY" > "$GOOGLE_APPLICATION_CREDENTIALS"
           chmod +x ./.github/scripts/gcp-vuln-scan.sh
           for image in $(echo -e ${{ steps.build-docker.outputs.images }}); do
             repo="${image#datagrok/}"; repo="${repo%%:*}"; tag="${image##*:}"
