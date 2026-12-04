@@ -1,5 +1,9 @@
 # Compute2 changelog
 
+## v.next
+
+* Fitting: Added particle swarm, L-BFGS-B, L-BFGS, gradient descent and Adam methods; `RunOptimizer` takes `method` (default: Nelder-Mead)
+
 ## 1.7.2 (2026-12-02)
 
 * Runs: Add export selected

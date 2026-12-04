@@ -1,7 +1,7 @@
 /* eslint-disable valid-jsdoc */
 import {IVP, IVP2WebWorker, solveIvp, applyPipeline} from 'diff-grok';
-import {optimizeNM} from '../optimizer-nelder-mead';
-import {ARG_COL_IDX, ARG_INP_COUNT, NelderMeadInput} from './defs';
+import {getBoxBounds, runFittingMethod} from '../methods';
+import {ARG_COL_IDX, ARG_INP_COUNT, FittingInput} from './defs';
 import {Extremum, ValueBoundsData} from '../optimizer-misc';
 import {COST_FUNC_THRESH, LOSS} from '../constants';
 import {makeBoundsChecker, sampleParamsWithFormulaBounds} from '../optimizer-sampler';
@@ -115,8 +115,8 @@ export function getBatches(points: Float64Array[], batchesCount: number): Float6
   return batches;
 } // getBatches
 
-/** Perform Neldel-Mead optimization */
-export async function fit(task: NelderMeadInput, start: Float64Array): Promise<Extremum> {
+/** Fit the model from the start point with the task's method; `seedIndex` is the start point's index among all ones */
+export async function fit(task: FittingInput, start: Float64Array, seedIndex: number): Promise<Extremum> {
   const ivp = task.ivp2ww;
   const pipeline = task.pipeline;
   const {bounds, variedInputNames} = task;
@@ -159,11 +159,9 @@ export async function fit(task: NelderMeadInput, start: Float64Array): Promise<E
   const metric = (task.loss == LOSS.MAD) ? mad : rmse;
   const boundsChecker = makeBoundsChecker(bounds, variedInputNames);
 
-  let costOutside = Infinity;
-
-  const costFunc = async (x: Float64Array): Promise<number> => {
+  const costFunc = async (x: Float64Array): Promise<number | undefined> => {
     if (!boundsChecker(x))
-      return costOutside;
+      return undefined;
 
     for (let i = 0; i < dim; ++i)
       ivpInputVals[inpIndex[i]] = x[i];
@@ -179,15 +177,15 @@ export async function fit(task: NelderMeadInput, start: Float64Array): Promise<E
     );
   };
 
-  costOutside = 2*(await costFunc(start));
-
   const settings = new Map<string, number>(task.settingNames.map((name, idx) => [name, task.settingVals[idx]]));
 
   const threshold = task.earlyStoppingSettings.useEarlyStopping ?
     (task.earlyStoppingSettings.costFuncThreshold ?? COST_FUNC_THRESH) :
     undefined;
 
-  const res = await optimizeNM(costFunc, start, settings, threshold);
-
-  return res;
+  return runFittingMethod(task.method, costFunc, start, settings, {
+    box: getBoxBounds(bounds, variedInputNames),
+    threshold,
+    seed: task.rngSeed === undefined ? undefined : task.rngSeed + seedIndex,
+  });
 } // fit
