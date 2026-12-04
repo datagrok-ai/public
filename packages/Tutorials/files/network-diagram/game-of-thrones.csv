@@ -1,0 +1,377 @@
+Character,Interacts With,Scenes Together,Relationship,Relationship Score,Allegiance
+Waymar Royce,Will,1,Neutral,0,Night's Watch
+Waymar Royce,Gared,1,Neutral,0,Night's Watch
+Will,Gared,1,Neutral,0,Night's Watch
+Bran Stark,Will,1,Neutral,0,Stark & Winterfell
+Bran Stark,Jon Snow,4,Friend,3,Stark & Winterfell
+Bran Stark,Robb Stark,7,Friend,7,Stark & Winterfell
+Bran Stark,Theon Greyjoy,5,Friend,5,Stark & Winterfell
+Bran Stark,Rickon Stark,4,Friend,3,Stark & Winterfell
+Bran Stark,Arya Stark,2,Friend,1,Stark & Winterfell
+Bran Stark,Cersei Baratheon,2,Enemy,-1,Stark & Winterfell
+Bran Stark,Jaime Lannister,2,Enemy,-1,Stark & Winterfell
+Bran Stark,Maester Luwin,4,Friend,5,Stark & Winterfell
+Bran Stark,Joffrey Baratheon,1,Neutral,0,Stark & Winterfell
+Bran Stark,Sandor Clegane,1,Neutral,0,Stark & Winterfell
+Bran Stark,Robert Baratheon,1,Neutral,0,Stark & Winterfell
+Bran Stark,The Three-Eyed Raven,3,Neutral,0,Stark & Winterfell
+Bran Stark,Hodor,4,Friend,3,Stark & Winterfell
+Bran Stark,Osha,2,Friend,2,Stark & Winterfell
+Bran Stark,Greatjon Umber,1,Neutral,0,Stark & Winterfell
+Bran Stark,Galbart Glover,1,Neutral,0,Stark & Winterfell
+Jon Snow,Will,1,Neutral,0,Night's Watch
+Jon Snow,Robb Stark,5,Friend,5,Night's Watch
+Jon Snow,Theon Greyjoy,4,Friend,4,Night's Watch
+Jon Snow,Rickon Stark,1,Friend,1,Night's Watch
+Jon Snow,Arya Stark,2,Friend,2,Night's Watch
+Jon Snow,Cersei Baratheon,1,Neutral,0,Night's Watch
+Jon Snow,Jaime Lannister,2,Enemy,-1,Night's Watch
+Jon Snow,Joffrey Baratheon,1,Neutral,0,Night's Watch
+Jon Snow,Sandor Clegane,1,Neutral,0,Night's Watch
+Jon Snow,Robert Baratheon,1,Neutral,0,Night's Watch
+Jon Snow,Tyrion Lannister,4,Enemy,-2,Night's Watch
+Jon Snow,Benjen Stark,2,Friend,1,Night's Watch
+Jon Snow,Pypar,12,Friend,6,Night's Watch
+Jon Snow,Joer Mormont,2,Friend,3,Night's Watch
+Jon Snow,Alistair Thorn,3,Enemy,-3,Night's Watch
+Jon Snow,Grenn,11,Friend,4,Night's Watch
+Jon Snow,Rast,3,Enemy,-3,Night's Watch
+Jon Snow,Samwell Tarly,8,Friend,11,Night's Watch
+Robb Stark,Will,1,Neutral,0,Stark & Winterfell
+Robb Stark,Theon Greyjoy,10,Friend,10,Stark & Winterfell
+Robb Stark,Rickon Stark,1,Friend,1,Stark & Winterfell
+Robb Stark,Arya Stark,2,Friend,1,Stark & Winterfell
+Robb Stark,Cersei Baratheon,1,Neutral,0,Stark & Winterfell
+Robb Stark,Jaime Lannister,2,Enemy,-1,Stark & Winterfell
+Robb Stark,Joffrey Baratheon,1,Neutral,0,Stark & Winterfell
+Robb Stark,Sandor Clegane,1,Neutral,0,Stark & Winterfell
+Robb Stark,Robert Baratheon,1,Neutral,0,Stark & Winterfell
+Robb Stark,Hodor,1,Friend,1,Stark & Winterfell
+Robb Stark,Greatjon Umber,5,Friend,4,Stark & Winterfell
+Robb Stark,Galbart Glover,1,Neutral,0,Stark & Winterfell
+Theon Greyjoy,Will,1,Neutral,0,Stark & Winterfell
+Theon Greyjoy,Rickon Stark,1,Friend,1,Stark & Winterfell
+Theon Greyjoy,Arya Stark,1,Friend,1,Stark & Winterfell
+Theon Greyjoy,Maester Luwin,4,Friend,2,Stark & Winterfell
+Theon Greyjoy,Ros,2,Neutral,0,Stark & Winterfell
+Theon Greyjoy,Hodor,1,Neutral,0,Stark & Winterfell
+Theon Greyjoy,Osha,1,Enemy,-1,Stark & Winterfell
+Theon Greyjoy,Greatjon Umber,4,Friend,4,Stark & Winterfell
+Theon Greyjoy,Galbart Glover,1,Neutral,0,Stark & Winterfell
+Rickon Stark,Arya Stark,1,Neutral,0,Stark & Winterfell
+Rickon Stark,Rodrik Cassel,1,Neutral,0,Stark & Winterfell
+Rickon Stark,Cersei Baratheon,1,Neutral,0,Stark & Winterfell
+Rickon Stark,Jaime Lannister,1,Neutral,0,Stark & Winterfell
+Rickon Stark,Joffrey Baratheon,1,Neutral,0,Stark & Winterfell
+Rickon Stark,Sandor Clegane,1,Neutral,0,Stark & Winterfell
+Rickon Stark,Robert Baratheon,1,Neutral,0,Stark & Winterfell
+Sansa Stark,Bran Stark,1,Neutral,0,Stark & Winterfell
+Sansa Stark,Jon Snow,1,Neutral,0,Stark & Winterfell
+Sansa Stark,Robb Stark,1,Neutral,0,Stark & Winterfell
+Sansa Stark,Rickon Stark,1,Neutral,0,Stark & Winterfell
+Sansa Stark,Septa Mordane,6,Neutral,0,Stark & Winterfell
+Sansa Stark,Arya Stark,5,Enemy,-2,Stark & Winterfell
+Sansa Stark,Rodrik Cassel,1,Neutral,0,Stark & Winterfell
+Sansa Stark,Cersei Baratheon,3,Enemy,-1,Stark & Winterfell
+Sansa Stark,Jaime Lannister,1,Neutral,0,Stark & Winterfell
+Sansa Stark,Joffrey Baratheon,5,Enemy,-1,Stark & Winterfell
+Sansa Stark,Sandor Clegane,4,Neutral,0,Stark & Winterfell
+Sansa Stark,Robert Baratheon,2,Enemy,-1,Stark & Winterfell
+Sansa Stark,Ilyn Payne,1,Enemy,-1,Stark & Winterfell
+Sansa Stark,Mycah,1,Neutral,0,Stark & Winterfell
+Sansa Stark,Varys,2,Neutral,0,Stark & Winterfell
+Sansa Stark,Pycelle,2,Enemy,-1,Stark & Winterfell
+Sansa Stark,Barristan Selmy,1,Neutral,0,Stark & Winterfell
+Sansa Stark,Janos Slynt,1,Neutral,0,Stark & Winterfell
+Sansa Stark,Loras Tyrell,1,Friend,1,Stark & Winterfell
+Sansa Stark,Meryn Trant,1,Enemy,-1,Stark & Winterfell
+Septa Mordane,Arya Stark,1,Friend,1,Stark & Winterfell
+Septa Mordane,Eddard Stark,1,Neutral,0,Stark & Winterfell
+Arya Stark,Rodrik Cassel,1,Neutral,0,Stark & Winterfell
+Arya Stark,Jory Cassel,2,Friend,1,Stark & Winterfell
+Arya Stark,Cersei Baratheon,1,Enemy,-1,Stark & Winterfell
+Arya Stark,Jaime Lannister,1,Neutral,0,Stark & Winterfell
+Arya Stark,Joffrey Baratheon,3,Enemy,-2,Stark & Winterfell
+Arya Stark,Sandor Clegane,1,Neutral,0,Stark & Winterfell
+Arya Stark,Robert Baratheon,1,Enemy,-1,Stark & Winterfell
+Arya Stark,Mycah,1,Friend,1,Stark & Winterfell
+Arya Stark,Gendry,1,Friend,1,Stark & Winterfell
+Arya Stark,Meryn Trant,1,Enemy,-1,Stark & Winterfell
+Arya Stark,Hot Pie,1,Enemy,-1,Stark & Winterfell
+Eddard Stark,Will,1,Neutral,0,Stark & Winterfell
+Eddard Stark,Bran Stark,4,Friend,2,Stark & Winterfell
+Eddard Stark,Jon Snow,4,Friend,2,Stark & Winterfell
+Eddard Stark,Robb Stark,4,Friend,2,Stark & Winterfell
+Eddard Stark,Theon Greyjoy,3,Friend,2,Stark & Winterfell
+Eddard Stark,Rickon Stark,1,Neutral,0,Stark & Winterfell
+Eddard Stark,Sansa Stark,4,Enemy,-1,Stark & Winterfell
+Eddard Stark,Arya Stark,6,Friend,3,Stark & Winterfell
+Eddard Stark,Catelyn Stark,6,Friend,6,Stark & Winterfell
+Eddard Stark,Rodrik Cassel,4,Friend,2,Stark & Winterfell
+Eddard Stark,Jory Cassel,4,Friend,3,Stark & Winterfell
+Eddard Stark,Cersei Baratheon,5,Enemy,-5,Stark & Winterfell
+Eddard Stark,Jaime Lannister,4,Enemy,-3,Stark & Winterfell
+Eddard Stark,Maester Luwin,1,Friend,1,Stark & Winterfell
+Eddard Stark,Joffrey Baratheon,4,Enemy,-2,Stark & Winterfell
+Eddard Stark,Sandor Clegane,3,Enemy,-2,Stark & Winterfell
+Eddard Stark,Robert Baratheon,7,Neutral,0,Stark & Winterfell
+Eddard Stark,Ilyn Payne,1,Neutral,0,Stark & Winterfell
+Eddard Stark,Varys,9,Enemy,-1,Stark & Winterfell
+Eddard Stark,Petyr Baelish,11,Enemy,-4,Stark & Winterfell
+Eddard Stark,Pycelle,7,Enemy,-2,Stark & Winterfell
+Eddard Stark,Renly Baratheon,6,Enemy,-1,Stark & Winterfell
+Eddard Stark,Lancel Lannister,1,Neutral,0,Stark & Winterfell
+Eddard Stark,Gendry,1,Friend,1,Stark & Winterfell
+Eddard Stark,Gregor Clegane,1,Enemy,-1,Stark & Winterfell
+Eddard Stark,Beric Dondarrion,1,Neutral,0,Stark & Winterfell
+Eddard Stark,Tywin Lannister,1,Enemy,-1,Stark & Winterfell
+Eddard Stark,Stannis Baratheon,1,Neutral,0,Stark & Winterfell
+Catelyn Stark,Bran Stark,3,Friend,3,Stark & Winterfell
+Catelyn Stark,Jon Snow,2,Neutral,0,Stark & Winterfell
+Catelyn Stark,Robb Stark,10,Friend,10,Stark & Winterfell
+Catelyn Stark,Theon Greyjoy,5,Friend,6,Stark & Winterfell
+Catelyn Stark,Rickon Stark,1,Neutral,0,Stark & Winterfell
+Catelyn Stark,Sansa Stark,3,Friend,1,Stark & Winterfell
+Catelyn Stark,Arya Stark,2,Friend,1,Stark & Winterfell
+Catelyn Stark,Rodrik Cassel,10,Friend,9,Stark & Winterfell
+Catelyn Stark,Cersei Baratheon,4,Neutral,0,Stark & Winterfell
+Catelyn Stark,Jaime Lannister,3,Enemy,-2,Stark & Winterfell
+Catelyn Stark,Maester Luwin,4,Friend,5,Stark & Winterfell
+Catelyn Stark,Joffrey Baratheon,1,Neutral,0,Stark & Winterfell
+Catelyn Stark,Sandor Clegane,1,Neutral,0,Stark & Winterfell
+Catelyn Stark,Robert Baratheon,1,Neutral,0,Stark & Winterfell
+Catelyn Stark,Petyr Baelish,1,Neutral,0,Stark & Winterfell
+Catelyn Stark,Willis Wode,1,Friend,1,Stark & Winterfell
+Catelyn Stark,Kurleket,1,Friend,1,Stark & Winterfell
+Catelyn Stark,Knight of House Frey,1,Friend,1,Stark & Winterfell
+Catelyn Stark,Vardis Egan,1,Enemy,-1,Stark & Winterfell
+Catelyn Stark,Robin Arryn,2,Neutral,0,Stark & Winterfell
+Catelyn Stark,Greatjon Umber,4,Friend,4,Stark & Winterfell
+Rodrik Cassel,Will,1,Neutral,0,Stark & Winterfell
+Rodrik Cassel,Bran Stark,2,Friend,1,Stark & Winterfell
+Rodrik Cassel,Jon Snow,2,Friend,1,Stark & Winterfell
+Rodrik Cassel,Robb Stark,5,Friend,7,Stark & Winterfell
+Rodrik Cassel,Theon Greyjoy,4,Friend,6,Stark & Winterfell
+Rodrik Cassel,Jory Cassel,2,Friend,1,Stark & Winterfell
+Rodrik Cassel,Cersei Baratheon,1,Neutral,0,Stark & Winterfell
+Rodrik Cassel,Jaime Lannister,1,Neutral,0,Stark & Winterfell
+Rodrik Cassel,Maester Luwin,1,Friend,1,Stark & Winterfell
+Rodrik Cassel,Joffrey Baratheon,1,Neutral,0,Stark & Winterfell
+Rodrik Cassel,Sandor Clegane,1,Neutral,0,Stark & Winterfell
+Rodrik Cassel,Robert Baratheon,1,Neutral,0,Stark & Winterfell
+Rodrik Cassel,Tyrion Lannister,1,Enemy,-3,Stark & Winterfell
+Rodrik Cassel,Petyr Baelish,1,Neutral,0,Stark & Winterfell
+Rodrik Cassel,Greatjon Umber,4,Friend,4,Stark & Winterfell
+Jory Cassel,Will,1,Neutral,0,Stark & Winterfell
+Jory Cassel,Bran Stark,2,Friend,1,Stark & Winterfell
+Jory Cassel,Jon Snow,2,Friend,1,Stark & Winterfell
+Jory Cassel,Robb Stark,2,Friend,1,Stark & Winterfell
+Jory Cassel,Theon Greyjoy,2,Friend,1,Stark & Winterfell
+Cersei Baratheon,Jaime Lannister,6,Enemy,-1,Baratheon & court
+Cersei Baratheon,Myrcella,1,Friend,1,Baratheon & court
+Cersei Baratheon,Ilyn Payne,1,Neutral,0,Baratheon & court
+Cersei Baratheon,Varys,4,Neutral,0,Baratheon & court
+Cersei Baratheon,Petyr Baelish,4,Neutral,0,Baratheon & court
+Cersei Baratheon,Pycelle,4,Neutral,0,Baratheon & court
+Cersei Baratheon,Barristan Selmy,6,Enemy,-2,Baratheon & court
+Cersei Baratheon,Lancel Lannister,1,Neutral,0,Baratheon & court
+Cersei Baratheon,Janos Slynt,2,Neutral,0,Baratheon & court
+Jaime Lannister,Jory Cassel,1,Enemy,-2,Lannister
+Jaime Lannister,Ros,1,Friend,1,Lannister
+Jaime Lannister,Myrcella,1,Friend,1,Lannister
+Jaime Lannister,Pycelle,1,Neutral,0,Lannister
+Jaime Lannister,Barristan Selmy,1,Friend,1,Lannister
+Jaime Lannister,Tywin Lannister,1,Friend,1,Lannister
+Maester Luwin,Robb Stark,1,Friend,4,Stark & Winterfell
+Maester Luwin,Hodor,2,Friend,2,Stark & Winterfell
+Maester Luwin,Osha,1,Friend,2,Stark & Winterfell
+Joffrey Baratheon,Cersei Baratheon,4,Neutral,0,Baratheon & court
+Joffrey Baratheon,Jaime Lannister,2,Neutral,0,Baratheon & court
+Joffrey Baratheon,Sandor Clegane,3,Enemy,-1,Baratheon & court
+Joffrey Baratheon,Robert Baratheon,1,Enemy,-1,Baratheon & court
+Joffrey Baratheon,Ilyn Payne,2,Neutral,0,Baratheon & court
+Joffrey Baratheon,Mycah,1,Enemy,-1,Baratheon & court
+Joffrey Baratheon,Varys,3,Neutral,0,Baratheon & court
+Joffrey Baratheon,Petyr Baelish,3,Neutral,0,Baratheon & court
+Joffrey Baratheon,Pycelle,4,Neutral,0,Baratheon & court
+Joffrey Baratheon,Barristan Selmy,4,Enemy,-1,Baratheon & court
+Joffrey Baratheon,Janos Slynt,2,Neutral,0,Baratheon & court
+Joffrey Baratheon,Meryn Trant,1,Enemy,-1,Baratheon & court
+Sandor Clegane,Cersei Baratheon,1,Neutral,0,Lannister
+Sandor Clegane,Jaime Lannister,1,Neutral,0,Lannister
+Sandor Clegane,Robert Baratheon,1,Neutral,0,Lannister
+Sandor Clegane,Gregor Clegane,1,Enemy,-2,Lannister
+Sandor Clegane,Loras Tyrell,1,Neutral,0,Lannister
+Sandor Clegane,Meryn Trant,1,Neutral,0,Lannister
+Robert Baratheon,Cersei Baratheon,5,Enemy,-4,Baratheon & court
+Robert Baratheon,Jaime Lannister,2,Enemy,-1,Baratheon & court
+Robert Baratheon,Pycelle,3,Neutral,0,Baratheon & court
+Robert Baratheon,Renly Baratheon,2,Enemy,-2,Baratheon & court
+Robert Baratheon,Barristan Selmy,4,Friend,3,Baratheon & court
+Robert Baratheon,Lancel Lannister,3,Enemy,-3,Baratheon & court
+Robert Baratheon,Lyanna Stark,1,Friend,1,Baratheon & court
+Tyrion Lannister,Bran Stark,1,Friend,1,Lannister
+Tyrion Lannister,Robb Stark,1,Enemy,-1,Lannister
+Tyrion Lannister,Theon Greyjoy,1,Enemy,-1,Lannister
+Tyrion Lannister,Catelyn Stark,6,Enemy,-5,Lannister
+Tyrion Lannister,Cersei Baratheon,1,Friend,1,Lannister
+Tyrion Lannister,Jaime Lannister,2,Friend,2,Lannister
+Tyrion Lannister,Maester Luwin,1,Friend,1,Lannister
+Tyrion Lannister,Joffrey Baratheon,1,Enemy,-1,Lannister
+Tyrion Lannister,Sandor Clegane,2,Enemy,-1,Lannister
+Tyrion Lannister,Ros,1,Friend,1,Lannister
+Tyrion Lannister,Myrcella,1,Friend,1,Lannister
+Tyrion Lannister,Pypar,1,Enemy,-1,Lannister
+Tyrion Lannister,Joer Mormont,1,Neutral,0,Lannister
+Tyrion Lannister,Grenn,1,Enemy,-1,Lannister
+Tyrion Lannister,Rast,1,Enemy,-1,Lannister
+Tyrion Lannister,Maester Aemon,1,Neutral,0,Lannister
+Tyrion Lannister,Hodor,1,Friend,1,Lannister
+Tyrion Lannister,Bronn,11,Friend,7,Lannister
+Tyrion Lannister,Willis Wode,1,Enemy,-1,Lannister
+Tyrion Lannister,Kurleket,1,Enemy,-1,Lannister
+Tyrion Lannister,Knight of House Frey,1,Enemy,-1,Lannister
+Tyrion Lannister,Robin Arryn,2,Enemy,-2,Lannister
+Tyrion Lannister,Shagga,2,Neutral,0,Lannister
+Tyrion Lannister,Timett,2,Neutral,0,Lannister
+Tyrion Lannister,Chella,2,Neutral,0,Lannister
+Daenerys Targaryen,Viserys Targaryen,5,Enemy,-7,Targaryen & Dothraki
+Daenerys Targaryen,Illyrio Mopatis,3,Enemy,-1,Targaryen & Dothraki
+Daenerys Targaryen,Drogo,14,Friend,9,Targaryen & Dothraki
+Daenerys Targaryen,Jorah Mormont,16,Friend,13,Targaryen & Dothraki
+Daenerys Targaryen,Doreah,3,Friend,3,Targaryen & Dothraki
+Daenerys Targaryen,Jhiqui,2,Friend,2,Targaryen & Dothraki
+Daenerys Targaryen,Irri,2,Friend,2,Targaryen & Dothraki
+Daenerys Targaryen,Rakharo,6,Friend,1,Targaryen & Dothraki
+Daenerys Targaryen,Wine Seller,1,Enemy,-1,Targaryen & Dothraki
+Daenerys Targaryen,Mago,1,Enemy,-1,Targaryen & Dothraki
+Daenerys Targaryen,Mirri Maz Duur,6,Enemy,-3,Targaryen & Dothraki
+Daenerys Targaryen,Qotho,2,Enemy,-2,Targaryen & Dothraki
+Viserys Targaryen,Illyrio Mopatis,3,Enemy,-1,Targaryen & Dothraki
+Viserys Targaryen,Drogo,2,Enemy,-1,Targaryen & Dothraki
+Viserys Targaryen,Jorah Mormont,4,Enemy,-4,Targaryen & Dothraki
+Viserys Targaryen,Doreah,1,Enemy,-2,Targaryen & Dothraki
+Viserys Targaryen,Rakharo,1,Enemy,-1,Targaryen & Dothraki
+Illyrio Mopatis,Drogo,1,Neutral,0,Targaryen & Dothraki
+Illyrio Mopatis,Jorah Mormont,1,Neutral,0,Targaryen & Dothraki
+Drogo,Jorah Mormont,4,Friend,3,Targaryen & Dothraki
+Drogo,Rakharo,1,Neutral,0,Targaryen & Dothraki
+Drogo,Mago,1,Enemy,-1,Targaryen & Dothraki
+Benjen Stark,Eddard Stark,1,Friend,1,Night's Watch
+Benjen Stark,Tyrion Lannister,2,Enemy,-1,Night's Watch
+Jorah Mormont,Varys,1,Neutral,0,Targaryen & Dothraki
+Jorah Mormont,Rakharo,4,Friend,3,Targaryen & Dothraki
+Jorah Mormont,Wine Seller,1,Enemy,-1,Targaryen & Dothraki
+Doreah,Jhiqui,1,Friend,1,Targaryen & Dothraki
+Doreah,Irri,1,Friend,1,Targaryen & Dothraki
+Jhiqui,Irri,1,Friend,1,Targaryen & Dothraki
+Varys,Jaime Lannister,1,Neutral,0,Baratheon & court
+Varys,Sandor Clegane,1,Neutral,0,Baratheon & court
+Varys,Robert Baratheon,1,Neutral,0,Baratheon & court
+Varys,Illyrio Mopatis,1,Friend,1,Baratheon & court
+Varys,Ilyn Payne,1,Neutral,0,Baratheon & court
+Varys,Petyr Baelish,5,Enemy,-1,Baratheon & court
+Varys,Pycelle,4,Neutral,0,Baratheon & court
+Varys,Renly Baratheon,3,Neutral,0,Baratheon & court
+Petyr Baelish,Sansa Stark,3,Enemy,-1,Baratheon & court
+Petyr Baelish,Septa Mordane,1,Neutral,0,Baratheon & court
+Petyr Baelish,Arya Stark,1,Neutral,0,Baratheon & court
+Petyr Baelish,Jory Cassel,1,Neutral,0,Baratheon & court
+Petyr Baelish,Jaime Lannister,1,Neutral,0,Baratheon & court
+Petyr Baelish,Sandor Clegane,1,Neutral,0,Baratheon & court
+Petyr Baelish,Robert Baratheon,1,Neutral,0,Baratheon & court
+Petyr Baelish,Ros,1,Neutral,0,Baratheon & court
+Petyr Baelish,Ilyn Payne,1,Neutral,0,Baratheon & court
+Petyr Baelish,Pycelle,5,Enemy,-1,Baratheon & court
+Petyr Baelish,Renly Baratheon,4,Enemy,-1,Baratheon & court
+Petyr Baelish,Barristan Selmy,2,Enemy,-1,Baratheon & court
+Pycelle,Sandor Clegane,1,Neutral,0,Baratheon & court
+Pycelle,Ilyn Payne,1,Neutral,0,Baratheon & court
+Pycelle,Renly Baratheon,2,Neutral,0,Baratheon & court
+Renly Baratheon,Lancel Lannister,1,Neutral,0,Baratheon & court
+Old Nan,Bran Stark,1,Friend,1,Stark & Winterfell
+Old Nan,Theon Greyjoy,1,Neutral,0,Stark & Winterfell
+Old Nan,Hodor,1,Neutral,0,Stark & Winterfell
+Pypar,Joer Mormont,1,Enemy,-1,Night's Watch
+Pypar,Alistair Thorn,2,Enemy,-1,Night's Watch
+Pypar,Grenn,10,Friend,4,Night's Watch
+Pypar,Rast,3,Enemy,-3,Night's Watch
+Pypar,Samwell Tarly,4,Friend,5,Night's Watch
+Joer Mormont,Alistair Thorn,2,Enemy,-1,Night's Watch
+Joer Mormont,Grenn,2,Enemy,-1,Night's Watch
+Joer Mormont,Rast,1,Enemy,-1,Night's Watch
+Joer Mormont,Samwell Tarly,2,Friend,1,Night's Watch
+Alistair Thorn,Grenn,2,Enemy,-1,Night's Watch
+Alistair Thorn,Rast,2,Enemy,-1,Night's Watch
+Alistair Thorn,Samwell Tarly,2,Enemy,-2,Night's Watch
+Grenn,Rast,3,Enemy,-3,Night's Watch
+Grenn,Samwell Tarly,3,Friend,3,Night's Watch
+Barristan Selmy,Eddard Stark,4,Friend,1,Baratheon & court
+Barristan Selmy,Sandor Clegane,1,Neutral,0,Baratheon & court
+Barristan Selmy,Varys,3,Neutral,0,Baratheon & court
+Barristan Selmy,Pycelle,4,Neutral,0,Baratheon & court
+Barristan Selmy,Renly Baratheon,2,Neutral,0,Baratheon & court
+Barristan Selmy,Lancel Lannister,1,Neutral,0,Baratheon & court
+Rakharo,Mirri Maz Duur,1,Neutral,0,Targaryen & Dothraki
+Yoren,Arya Stark,3,Friend,3,Night's Watch
+Yoren,Eddard Stark,2,Friend,3,Night's Watch
+Yoren,Jory Cassel,1,Friend,1,Night's Watch
+Yoren,Tyrion Lannister,1,Friend,1,Night's Watch
+Yoren,Benjen Stark,1,Friend,1,Night's Watch
+Maester Aemon,Jon Snow,2,Neutral,0,Night's Watch
+Maester Aemon,Pypar,1,Neutral,0,Night's Watch
+Maester Aemon,Joer Mormont,1,Neutral,0,Night's Watch
+Maester Aemon,Samwell Tarly,1,Neutral,0,Night's Watch
+Syrio Forel,Arya Stark,2,Friend,3,Baratheon & court
+Syrio Forel,Meryn Trant,1,Enemy,-1,Baratheon & court
+Samwell Tarly,Rast,1,Neutral,0,Night's Watch
+Janos Slynt,Eddard Stark,2,Enemy,-1,Baratheon & court
+Janos Slynt,Jaime Lannister,1,Neutral,0,Baratheon & court
+Janos Slynt,Sandor Clegane,1,Neutral,0,Baratheon & court
+Janos Slynt,Varys,1,Neutral,0,Baratheon & court
+Janos Slynt,Petyr Baelish,1,Neutral,0,Baratheon & court
+Janos Slynt,Pycelle,2,Neutral,0,Baratheon & court
+Janos Slynt,Renly Baratheon,1,Neutral,0,Baratheon & court
+Janos Slynt,Barristan Selmy,1,Neutral,0,Baratheon & court
+Hugh of the Vale,Jory Cassel,1,Enemy,-1,Other
+Hugh of the Vale,Gregor Clegane,1,Enemy,-1,Other
+Gendry,Hot Pie,1,Friend,1,Baratheon & court
+Bronn,Vardis Egan,1,Enemy,-1,Lannister
+Bronn,Timett,3,Neutral,0,Lannister
+Bronn,Chella,3,Neutral,0,Lannister
+Bronn,Kevan Lannister,1,Neutral,0,Lannister
+Willis Wode,Kurleket,1,Friend,1,Other
+Willis Wode,Knight of House Frey,1,Friend,1,Other
+Kurleket,Knight of House Frey,1,Friend,1,Other
+Loras Tyrell,Renly Baratheon,1,Friend,2,Baratheon & court
+Loras Tyrell,Gregor Clegane,1,Enemy,-1,Baratheon & court
+Lysa Arryn,Catelyn Stark,1,Enemy,-2,Other
+Lysa Arryn,Tyrion Lannister,1,Enemy,-3,Other
+Lysa Arryn,Vardis Egan,1,Friend,3,Other
+Lysa Arryn,Robin Arryn,3,Friend,2,Other
+Mord,Tyrion Lannister,1,Enemy,-3,Other
+Lyanna Stark,Cersei Baratheon,1,Enemy,-1,Stark & Winterfell
+Osha,Rickon Stark,1,Friend,1,Stark & Winterfell
+Osha,Hodor,1,Friend,1,Stark & Winterfell
+Tywin Lannister,Tyrion Lannister,4,Neutral,0,Lannister
+Tywin Lannister,Bronn,1,Neutral,0,Lannister
+Tywin Lannister,Shagga,1,Neutral,0,Lannister
+Tywin Lannister,Timett,1,Neutral,0,Lannister
+Tywin Lannister,Chella,1,Neutral,0,Lannister
+Tywin Lannister,Kevan Lannister,3,Neutral,0,Lannister
+Shagga,Bronn,2,Neutral,0,Lannister
+Shagga,Timett,3,Neutral,0,Lannister
+Shagga,Chella,3,Neutral,0,Lannister
+Shagga,Kevan Lannister,1,Neutral,0,Lannister
+Timett,Chella,1,Neutral,0,Lannister
+Timett,Kevan Lannister,1,Neutral,0,Lannister
+Chella,Kevan Lannister,1,Neutral,0,Lannister
+Mirri Maz Duur,Drogo,1,Neutral,0,Targaryen & Dothraki
+Mirri Maz Duur,Jorah Mormont,1,Neutral,0,Targaryen & Dothraki
+Greatjon Umber,Galbart Glover,1,Neutral,0,Stark & Winterfell
+Kevan Lannister,Tyrion Lannister,2,Neutral,0,Lannister
+Walder Frey,Catelyn Stark,1,Neutral,0,Other
+Qotho,Jorah Mormont,1,Enemy,-1,Targaryen & Dothraki
+Qotho,Mirri Maz Duur,1,Enemy,-1,Targaryen & Dothraki
+Shae,Tyrion Lannister,2,Friend,3,Lannister
+Shae,Bronn,3,Friend,2,Lannister

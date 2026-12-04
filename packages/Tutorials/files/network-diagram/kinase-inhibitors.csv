@@ -1,0 +1,133 @@
+Drug,Target,Target Role,Approval Year,Indication,Target Family,Kinase Group
+Imatinib,ABL1,Primary target,2001,"CML, GIST",ABL / SRC,Non-receptor tyrosine kinase
+Imatinib,KIT,Also inhibits,2001,"CML, GIST",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Imatinib,PDGFRA,Also inhibits,2001,"CML, GIST",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Imatinib,PDGFRB,Also inhibits,2001,"CML, GIST",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Gefitinib,EGFR,Primary target,2003,NSCLC,EGFR / HER,Receptor tyrosine kinase
+Erlotinib,EGFR,Primary target,2004,"NSCLC, pancreatic cancer",EGFR / HER,Receptor tyrosine kinase
+Sorafenib,RAF1,Primary target,2005,"RCC, HCC, thyroid cancer",RAF / MEK,Serine/threonine kinase
+Sorafenib,BRAF,Also inhibits,2005,"RCC, HCC, thyroid cancer",RAF / MEK,Serine/threonine kinase
+Sorafenib,KDR,Also inhibits,2005,"RCC, HCC, thyroid cancer",VEGFR,Receptor tyrosine kinase
+Sorafenib,FLT4,Also inhibits,2005,"RCC, HCC, thyroid cancer",VEGFR,Receptor tyrosine kinase
+Sorafenib,PDGFRB,Also inhibits,2005,"RCC, HCC, thyroid cancer",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Sorafenib,KIT,Also inhibits,2005,"RCC, HCC, thyroid cancer",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Sorafenib,FLT3,Also inhibits,2005,"RCC, HCC, thyroid cancer",FLT3,Receptor tyrosine kinase
+Sorafenib,RET,Also inhibits,2005,"RCC, HCC, thyroid cancer",RET,Receptor tyrosine kinase
+Sunitinib,KDR,Primary target,2006,"RCC, GIST",VEGFR,Receptor tyrosine kinase
+Sunitinib,FLT1,Also inhibits,2006,"RCC, GIST",VEGFR,Receptor tyrosine kinase
+Sunitinib,FLT4,Also inhibits,2006,"RCC, GIST",VEGFR,Receptor tyrosine kinase
+Sunitinib,PDGFRA,Also inhibits,2006,"RCC, GIST",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Sunitinib,PDGFRB,Also inhibits,2006,"RCC, GIST",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Sunitinib,KIT,Also inhibits,2006,"RCC, GIST",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Sunitinib,FLT3,Also inhibits,2006,"RCC, GIST",FLT3,Receptor tyrosine kinase
+Sunitinib,CSF1R,Also inhibits,2006,"RCC, GIST",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Sunitinib,RET,Also inhibits,2006,"RCC, GIST",RET,Receptor tyrosine kinase
+Dasatinib,ABL1,Primary target,2006,"CML, ALL",ABL / SRC,Non-receptor tyrosine kinase
+Dasatinib,SRC,Also inhibits,2006,"CML, ALL",ABL / SRC,Non-receptor tyrosine kinase
+Dasatinib,LCK,Also inhibits,2006,"CML, ALL",ABL / SRC,Non-receptor tyrosine kinase
+Dasatinib,YES1,Also inhibits,2006,"CML, ALL",ABL / SRC,Non-receptor tyrosine kinase
+Dasatinib,FYN,Also inhibits,2006,"CML, ALL",ABL / SRC,Non-receptor tyrosine kinase
+Dasatinib,KIT,Also inhibits,2006,"CML, ALL",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Dasatinib,PDGFRB,Also inhibits,2006,"CML, ALL",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Dasatinib,EPHA2,Also inhibits,2006,"CML, ALL",EPH,Receptor tyrosine kinase
+Lapatinib,ERBB2,Primary target,2007,Breast cancer,EGFR / HER,Receptor tyrosine kinase
+Lapatinib,EGFR,Also inhibits,2007,Breast cancer,EGFR / HER,Receptor tyrosine kinase
+Nilotinib,ABL1,Primary target,2007,CML,ABL / SRC,Non-receptor tyrosine kinase
+Nilotinib,KIT,Also inhibits,2007,CML,PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Nilotinib,PDGFRB,Also inhibits,2007,CML,PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Pazopanib,KDR,Primary target,2009,"RCC, soft tissue sarcoma",VEGFR,Receptor tyrosine kinase
+Pazopanib,FLT1,Also inhibits,2009,"RCC, soft tissue sarcoma",VEGFR,Receptor tyrosine kinase
+Pazopanib,FLT4,Also inhibits,2009,"RCC, soft tissue sarcoma",VEGFR,Receptor tyrosine kinase
+Pazopanib,PDGFRA,Also inhibits,2009,"RCC, soft tissue sarcoma",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Pazopanib,PDGFRB,Also inhibits,2009,"RCC, soft tissue sarcoma",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Pazopanib,KIT,Also inhibits,2009,"RCC, soft tissue sarcoma",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Pazopanib,FGFR1,Also inhibits,2009,"RCC, soft tissue sarcoma",FGFR,Receptor tyrosine kinase
+Pazopanib,FGFR3,Also inhibits,2009,"RCC, soft tissue sarcoma",FGFR,Receptor tyrosine kinase
+Vemurafenib,BRAF,Primary target,2011,Melanoma,RAF / MEK,Serine/threonine kinase
+Crizotinib,ALK,Primary target,2011,NSCLC,ALK / ROS1,Receptor tyrosine kinase
+Crizotinib,MET,Also inhibits,2011,NSCLC,MET / AXL,Receptor tyrosine kinase
+Crizotinib,ROS1,Also inhibits,2011,NSCLC,ALK / ROS1,Receptor tyrosine kinase
+Ruxolitinib,JAK1,Primary target,2011,Myelofibrosis,JAK,Non-receptor tyrosine kinase
+Ruxolitinib,JAK2,Also inhibits,2011,Myelofibrosis,JAK,Non-receptor tyrosine kinase
+Axitinib,KDR,Primary target,2012,RCC,VEGFR,Receptor tyrosine kinase
+Axitinib,FLT1,Also inhibits,2012,RCC,VEGFR,Receptor tyrosine kinase
+Axitinib,FLT4,Also inhibits,2012,RCC,VEGFR,Receptor tyrosine kinase
+Bosutinib,ABL1,Primary target,2012,CML,ABL / SRC,Non-receptor tyrosine kinase
+Bosutinib,SRC,Also inhibits,2012,CML,ABL / SRC,Non-receptor tyrosine kinase
+Cabozantinib,MET,Primary target,2012,"Thyroid cancer, RCC, HCC",MET / AXL,Receptor tyrosine kinase
+Cabozantinib,KDR,Also inhibits,2012,"Thyroid cancer, RCC, HCC",VEGFR,Receptor tyrosine kinase
+Cabozantinib,RET,Also inhibits,2012,"Thyroid cancer, RCC, HCC",RET,Receptor tyrosine kinase
+Cabozantinib,AXL,Also inhibits,2012,"Thyroid cancer, RCC, HCC",MET / AXL,Receptor tyrosine kinase
+Cabozantinib,KIT,Also inhibits,2012,"Thyroid cancer, RCC, HCC",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Cabozantinib,FLT3,Also inhibits,2012,"Thyroid cancer, RCC, HCC",FLT3,Receptor tyrosine kinase
+Ponatinib,ABL1,Primary target,2012,"CML, ALL",ABL / SRC,Non-receptor tyrosine kinase
+Ponatinib,KDR,Also inhibits,2012,"CML, ALL",VEGFR,Receptor tyrosine kinase
+Ponatinib,FGFR1,Also inhibits,2012,"CML, ALL",FGFR,Receptor tyrosine kinase
+Ponatinib,PDGFRA,Also inhibits,2012,"CML, ALL",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Ponatinib,SRC,Also inhibits,2012,"CML, ALL",ABL / SRC,Non-receptor tyrosine kinase
+Ponatinib,KIT,Also inhibits,2012,"CML, ALL",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Ponatinib,RET,Also inhibits,2012,"CML, ALL",RET,Receptor tyrosine kinase
+Ponatinib,FLT3,Also inhibits,2012,"CML, ALL",FLT3,Receptor tyrosine kinase
+Regorafenib,KDR,Primary target,2012,"CRC, GIST, HCC",VEGFR,Receptor tyrosine kinase
+Regorafenib,FLT1,Also inhibits,2012,"CRC, GIST, HCC",VEGFR,Receptor tyrosine kinase
+Regorafenib,FLT4,Also inhibits,2012,"CRC, GIST, HCC",VEGFR,Receptor tyrosine kinase
+Regorafenib,TEK,Also inhibits,2012,"CRC, GIST, HCC",TIE2,Receptor tyrosine kinase
+Regorafenib,KIT,Also inhibits,2012,"CRC, GIST, HCC",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Regorafenib,RET,Also inhibits,2012,"CRC, GIST, HCC",RET,Receptor tyrosine kinase
+Regorafenib,RAF1,Also inhibits,2012,"CRC, GIST, HCC",RAF / MEK,Serine/threonine kinase
+Regorafenib,BRAF,Also inhibits,2012,"CRC, GIST, HCC",RAF / MEK,Serine/threonine kinase
+Regorafenib,PDGFRB,Also inhibits,2012,"CRC, GIST, HCC",PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Regorafenib,FGFR1,Also inhibits,2012,"CRC, GIST, HCC",FGFR,Receptor tyrosine kinase
+Afatinib,EGFR,Primary target,2013,NSCLC,EGFR / HER,Receptor tyrosine kinase
+Afatinib,ERBB2,Also inhibits,2013,NSCLC,EGFR / HER,Receptor tyrosine kinase
+Afatinib,ERBB4,Also inhibits,2013,NSCLC,EGFR / HER,Receptor tyrosine kinase
+Dabrafenib,BRAF,Primary target,2013,Melanoma,RAF / MEK,Serine/threonine kinase
+Trametinib,MAP2K1,Primary target,2013,Melanoma,RAF / MEK,Serine/threonine kinase
+Trametinib,MAP2K2,Also inhibits,2013,Melanoma,RAF / MEK,Serine/threonine kinase
+Ibrutinib,BTK,Primary target,2013,"CLL, MCL",BTK,Non-receptor tyrosine kinase
+Ceritinib,ALK,Primary target,2014,NSCLC,ALK / ROS1,Receptor tyrosine kinase
+Idelalisib,PIK3CD,Primary target,2014,CLL,PI3K,Lipid kinase
+Osimertinib,EGFR,Primary target,2015,NSCLC,EGFR / HER,Receptor tyrosine kinase
+Palbociclib,CDK4,Primary target,2015,Breast cancer,CDK4/6,Serine/threonine kinase
+Palbociclib,CDK6,Also inhibits,2015,Breast cancer,CDK4/6,Serine/threonine kinase
+Alectinib,ALK,Primary target,2015,NSCLC,ALK / ROS1,Receptor tyrosine kinase
+Cobimetinib,MAP2K1,Primary target,2015,Melanoma,RAF / MEK,Serine/threonine kinase
+Ribociclib,CDK4,Primary target,2017,Breast cancer,CDK4/6,Serine/threonine kinase
+Ribociclib,CDK6,Also inhibits,2017,Breast cancer,CDK4/6,Serine/threonine kinase
+Abemaciclib,CDK4,Primary target,2017,Breast cancer,CDK4/6,Serine/threonine kinase
+Abemaciclib,CDK6,Also inhibits,2017,Breast cancer,CDK4/6,Serine/threonine kinase
+Neratinib,ERBB2,Primary target,2017,Breast cancer,EGFR / HER,Receptor tyrosine kinase
+Neratinib,EGFR,Also inhibits,2017,Breast cancer,EGFR / HER,Receptor tyrosine kinase
+Neratinib,ERBB4,Also inhibits,2017,Breast cancer,EGFR / HER,Receptor tyrosine kinase
+Brigatinib,ALK,Primary target,2017,NSCLC,ALK / ROS1,Receptor tyrosine kinase
+Brigatinib,ROS1,Also inhibits,2017,NSCLC,ALK / ROS1,Receptor tyrosine kinase
+Acalabrutinib,BTK,Primary target,2017,"MCL, CLL",BTK,Non-receptor tyrosine kinase
+Lorlatinib,ALK,Primary target,2018,NSCLC,ALK / ROS1,Receptor tyrosine kinase
+Lorlatinib,ROS1,Also inhibits,2018,NSCLC,ALK / ROS1,Receptor tyrosine kinase
+Encorafenib,BRAF,Primary target,2018,Melanoma,RAF / MEK,Serine/threonine kinase
+Binimetinib,MAP2K1,Primary target,2018,Melanoma,RAF / MEK,Serine/threonine kinase
+Binimetinib,MAP2K2,Also inhibits,2018,Melanoma,RAF / MEK,Serine/threonine kinase
+Gilteritinib,FLT3,Primary target,2018,AML,FLT3,Receptor tyrosine kinase
+Gilteritinib,AXL,Also inhibits,2018,AML,MET / AXL,Receptor tyrosine kinase
+Larotrectinib,NTRK1,Primary target,2018,NTRK fusion solid tumors,TRK,Receptor tyrosine kinase
+Larotrectinib,NTRK2,Also inhibits,2018,NTRK fusion solid tumors,TRK,Receptor tyrosine kinase
+Larotrectinib,NTRK3,Also inhibits,2018,NTRK fusion solid tumors,TRK,Receptor tyrosine kinase
+Zanubrutinib,BTK,Primary target,2019,MCL,BTK,Non-receptor tyrosine kinase
+Entrectinib,NTRK1,Primary target,2019,"NTRK fusion solid tumors, NSCLC",TRK,Receptor tyrosine kinase
+Entrectinib,NTRK2,Also inhibits,2019,"NTRK fusion solid tumors, NSCLC",TRK,Receptor tyrosine kinase
+Entrectinib,NTRK3,Also inhibits,2019,"NTRK fusion solid tumors, NSCLC",TRK,Receptor tyrosine kinase
+Entrectinib,ROS1,Also inhibits,2019,"NTRK fusion solid tumors, NSCLC",ALK / ROS1,Receptor tyrosine kinase
+Entrectinib,ALK,Also inhibits,2019,"NTRK fusion solid tumors, NSCLC",ALK / ROS1,Receptor tyrosine kinase
+Erdafitinib,FGFR1,Primary target,2019,Urothelial cancer,FGFR,Receptor tyrosine kinase
+Erdafitinib,FGFR2,Also inhibits,2019,Urothelial cancer,FGFR,Receptor tyrosine kinase
+Erdafitinib,FGFR3,Also inhibits,2019,Urothelial cancer,FGFR,Receptor tyrosine kinase
+Erdafitinib,FGFR4,Also inhibits,2019,Urothelial cancer,FGFR,Receptor tyrosine kinase
+Fedratinib,JAK2,Primary target,2019,Myelofibrosis,JAK,Non-receptor tyrosine kinase
+Fedratinib,FLT3,Also inhibits,2019,Myelofibrosis,FLT3,Receptor tyrosine kinase
+Selpercatinib,RET,Primary target,2020,"NSCLC, thyroid cancer",RET,Receptor tyrosine kinase
+Pralsetinib,RET,Primary target,2020,"NSCLC, thyroid cancer",RET,Receptor tyrosine kinase
+Capmatinib,MET,Primary target,2020,NSCLC,MET / AXL,Receptor tyrosine kinase
+Tucatinib,ERBB2,Primary target,2020,Breast cancer,EGFR / HER,Receptor tyrosine kinase
+Avapritinib,KIT,Primary target,2020,GIST,PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Avapritinib,PDGFRA,Also inhibits,2020,GIST,PDGFR / KIT / CSF1R,Receptor tyrosine kinase
+Tepotinib,MET,Primary target,2021,NSCLC,MET / AXL,Receptor tyrosine kinase

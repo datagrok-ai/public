@@ -64,12 +64,46 @@ async function loadViewerDemoLayout(tableView: DG.TableView, viewerName: string)
     grok.shell.windows.help.showHelp(viewer.helpUrl);
 }
 
-export async function openDemoProject(name: string): Promise<void> {
-  const project = await grok.functions.eval(name);
-  await (await grok.dapi.projects.find(project.id)).open();
+/** Tables shown as tabs, each with its own layout from `files/<folder>/<file>-layout.json`; the first one opens active */
+const VIEWER_DEMO_TABLES: {[key: string]: {folder: string, tables: {[name: string]: string}}} = {
+  'Line chart': {folder: 'line-chart', tables: {
+    'UK Road Casualties 1969–1984': 'uk-road-casualties',
+    'Chick Growth by Diet': 'chick-growth',
+    'Crossover PK with Molecule Segments': 'crossover-pk',
+  }},
+  'Network diagram': {folder: 'network-diagram', tables: {
+    'Game of Thrones, Season 1': 'game-of-thrones',
+    'Kinase Inhibitors and Their Targets': 'kinase-inhibitors',
+    'Caffeine Metabolism': 'caffeine-metabolism',
+  }},
+};
+
+async function viewerDemoTables(viewerName: string): Promise<void> {
+  const {folder, tables} = VIEWER_DEMO_TABLES[viewerName];
+  const views: DG.TableView[] = [];
+  for (const [name, file] of Object.entries(tables)) {
+    const df = await grok.data.loadTable(`${_package.webRoot}files/${folder}/${file}.csv`);
+    df.name = name;
+    await grok.data.detectSemanticTypes(df);
+    const tableView = grok.shell.addTableView(df);
+    tableView.loadLayout(DG.ViewLayout.fromJson(await _package.files.readAsText(`${folder}/${file}-layout.json`)));
+    views.push(tableView);
+  }
+  grok.shell.v = views[0];
+  const viewer = Array.from(views[0].viewers).find((v) => v.type === viewerName);
+  if (viewer)
+    grok.shell.windows.help.showHelp(viewer.helpUrl);
 }
 
 export async function viewerDemo(viewerName: string, options?: object | null) {
+  if (viewerName in VIEWER_DEMO_TABLES) {
+    grok.shell.windows.showContextPanel = false;
+    grok.shell.windows.showHelp = true;
+    grok.shell.windows.help.syncCurrentObject = false;
+    await viewerDemoTables(viewerName);
+    return;
+  }
+
   const df = ['Correlation plot', 'Tile Viewer', 'Shape Map'].includes(viewerName) ?
     await grok.data.getDemoTable(VIEWER_TABLES_PATH[viewerName]) :
     await grok.data.loadTable(`${_package.webRoot}/${VIEWER_TABLES_PATH[viewerName]}`);

@@ -1,0 +1,486 @@
+{
+  "#type": "ViewLayout",
+  "viewStateMap": {
+    "containerType": "horizontal",
+    "state": {
+      "width": 1617,
+      "height": 849
+    },
+    "children": [
+      {
+        "containerType": "vertical",
+        "state": {
+          "width": 396,
+          "height": 849
+        },
+        "children": [
+          {
+            "containerType": "panel",
+            "state": {
+              "width": 396,
+              "height": 543,
+              "element": {
+                "id": "60206560-f003-11f1-99c2-e7a97147d164",
+                "type": "Filters",
+                "look": {
+                  "#type": "FiltersLook",
+                  "showHeader": false,
+                  "filters": [
+                    {
+                      "type": "categorical",
+                      "column": "Diet",
+                      "active": true,
+                      "radioCheckboxMode": false,
+                      "boolInput": null
+                    },
+                    {
+                      "type": "histogram",
+                      "column": "Age (days)",
+                      "active": true,
+                      "filterOutMissingValues": false,
+                      "showMissingValuesOnly": false,
+                      "showHistogram": true,
+                      "showSlider": true,
+                      "showMinMax": false,
+                      "boolInput": null
+                    },
+                    {
+                      "type": "categorical",
+                      "column": "Housing",
+                      "active": true,
+                      "radioCheckboxMode": false,
+                      "boolInput": null
+                    }
+                  ]
+                },
+                "title": "Filters"
+              }
+            },
+            "children": []
+          },
+          {
+            "containerType": "fill",
+            "state": {
+              "width": 396,
+              "height": 305,
+              "documentManager": true
+            },
+            "children": [
+              {
+                "containerType": "panel",
+                "state": {
+                  "width": 396,
+                  "height": 305,
+                  "element": {
+                    "id": "60208c70-f003-11f1-99c2-e7a97147d164",
+                    "type": "Grid",
+                    "look": {
+                      "#type": "GridLook",
+                      "showAddNewRowIcon": true,
+                      "addNewRowOnLastRowEdit": true,
+                      "topLevelDefaultMenu": true,
+                      "allowColumnMenu": true,
+                      "columns": [
+                        {
+                          "width": 36,
+                          "backgroundColor": 4294440951,
+                          "customName": "",
+                          "cellType": "row header",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 70,
+                          "columnName": "Chick",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "isColorCoded": true,
+                          "width": 53,
+                          "columnName": "Diet",
+                          "colorCodingType": "Categorical",
+                          "colorCodingCategorical": {
+                            "Diet 1": "#2F6BFF",
+                            "Diet 2": "#2CA02C",
+                            "Diet 3": "#FF7A1A",
+                            "Diet 4": "#9B59D0"
+                          },
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 88,
+                          "columnName": "Age (days)",
+                          "cellType": "number",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 118,
+                          "columnName": "Body Weight (g)",
+                          "customFormat": "0",
+                          "cellType": "number",
+                          "format": "0",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 129,
+                          "columnName": "Daily Gain (g/day)",
+                          "customFormat": "0.0",
+                          "cellType": "number",
+                          "format": "0.0",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 138,
+                          "columnName": "Feed Intake (g/day)",
+                          "customFormat": "0.0",
+                          "cellType": "number",
+                          "format": "0.0",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 74,
+                          "columnName": "Housing",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        }
+                      ]
+                    },
+                    "title": "Grid",
+                    "default": true
+                  },
+                  "isActive": true
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "containerType": "vertical",
+        "state": {
+          "width": 621,
+          "height": 849
+        },
+        "children": [
+          {
+            "containerType": "panel",
+            "state": {
+              "width": 621,
+              "height": 438,
+              "element": {
+                "id": "6020b380-f003-11f1-99c2-e7a97147d164",
+                "type": "Line chart",
+                "look": {
+                  "#type": "LineChartLook",
+                  "splitColumnNames": [
+                    "Diet"
+                  ],
+                  "overviewColumnName": "Body Weight (g)",
+                  "yAggrTypes": [
+                    "avg"
+                  ],
+                  "xColumnName": "Age (days)",
+                  "yColumnNames": [
+                    "Body Weight (g)"
+                  ],
+                  "showAggrSelectors": false,
+                  "showSplitSelector": false,
+                  "markerSize": 5,
+                  "showMarkers": "Always",
+                  "lineWidth": 1.5,
+                  "whiskersType": "Med | Q1, Q3",
+                  "chartTypes": [
+                    "Line Chart"
+                  ],
+                  "markerColor": 1495234484,
+                  "xAxisCustomTickmarks": [],
+                  "yAxisCustomTickmarks": [],
+                  "legendVisibility": "Always",
+                  "title": "Mean weight by diet — Q1–Q3 whiskers, a linear fit per diet",
+                  "showRegressionLine": true,
+                  "legendPosition": "Auto"
+                },
+                "title": "Mean weight by diet — Q1–Q3 whiskers, a linear fit per diet"
+              }
+            },
+            "children": []
+          },
+          {
+            "containerType": "panel",
+            "state": {
+              "width": 621,
+              "height": 410,
+              "element": {
+                "id": "6020b381-f003-11f1-99c2-e7a97147d164",
+                "type": "Line chart",
+                "look": {
+                  "#type": "LineChartLook",
+                  "splitColumnNames": [
+                    "Diet"
+                  ],
+                  "overviewColumnName": "Body Weight (g)",
+                  "yAggrTypes": [
+                    "avg",
+                    "sum"
+                  ],
+                  "xColumnName": "Age (days)",
+                  "yColumnNames": [
+                    "Daily Gain (g/day)",
+                    "Feed Intake (g/day)"
+                  ],
+                  "markerSize": 4,
+                  "showMarkers": "Always",
+                  "lineWidth": 2,
+                  "chartTypes": [
+                    "Line Chart",
+                    "Stacked Area Chart"
+                  ],
+                  "legendVisibility": "Always",
+                  "title": "Daily gain and feed eaten, by diet",
+                  "legendPosition": "Auto"
+                },
+                "title": "Daily gain and feed eaten, by diet"
+              }
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "containerType": "vertical",
+        "state": {
+          "width": 596,
+          "height": 849
+        },
+        "children": [
+          {
+            "containerType": "panel",
+            "state": {
+              "width": 596,
+              "height": 376,
+              "element": {
+                "id": "6020b382-f003-11f1-99c2-e7a97147d164",
+                "type": "Pie chart",
+                "look": {
+                  "#type": "PieChartLook",
+                  "categoryColumnName": "Housing",
+                  "title": "Weighings by housing",
+                  "legendPosition": "Auto"
+                },
+                "title": "Weighings by housing"
+              }
+            },
+            "children": []
+          },
+          {
+            "containerType": "panel",
+            "state": {
+              "width": 596,
+              "height": 472,
+              "element": {
+                "id": "6020da90-f003-11f1-99c2-e7a97147d164",
+                "type": "Scatter plot",
+                "look": {
+                  "#type": "ScatterPlotLook",
+                  "xColumnName": "Body Weight (g)",
+                  "yColumnName": "Feed Intake (g/day)",
+                  "colorColumnName": "Housing",
+                  "markerDefaultSize": 4,
+                  "markerMinSize": 3,
+                  "markerMaxSize": 20,
+                  "title": "Feed vs weight, a fit per housing",
+                  "showRegressionLine": true,
+                  "legendPosition": "Auto"
+                },
+                "title": "Feed vs weight, a fit per housing"
+              }
+            },
+            "children": []
+          }
+        ]
+      }
+    ],
+    "floating": [],
+    "tableId": "dac86710-ef43-11f1-af18-0bbfd3fffa63",
+    "tableName": "Chick Growth by Diet"
+  },
+  "userData": {
+    ".columnTags": {
+      "Body Weight (g)": {
+        "format": "0"
+      },
+      "Daily Gain (g/day)": {
+        "format": "0.0"
+      },
+      "Feed Intake (g/day)": {
+        "format": "0.0"
+      }
+    }
+  },
+  "type": "TableView",
+  "columns": [
+    {
+      "name": "Housing",
+      "type": "string",
+      "id": "602176d1-f003-11f1-99c2-e7a97147d164",
+      "friendlyName": "Housing",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "602176d0-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "0"
+      }
+    },
+    {
+      "name": "Age (days)",
+      "type": "int",
+      "id": "ef5f17f5-ef43-11f1-af18-0bbfd3fffa63",
+      "friendlyName": "Age (days)",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "60219de0-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "60219de1-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "1",
+        ".id": "ef5f17f5-ef43-11f1-af18-0bbfd3fffa63"
+      }
+    },
+    {
+      "name": "Diet",
+      "type": "string",
+      "id": "ef5f17f3-ef43-11f1-af18-0bbfd3fffa63",
+      "friendlyName": "Diet",
+      "entityTags": [
+        {
+          "tag": ".color-coding-type",
+          "id": "60219de2-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".color-coding-categorical",
+          "id": "60219de3-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "60219de4-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "60219de5-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        ".color-coding-type": "Categorical",
+        ".color-coding-categorical": "{\"Diet 1\":\"#2F6BFF\",\"Diet 2\":\"#2CA02C\",\"Diet 3\":\"#FF7A1A\",\"Diet 4\":\"#9B59D0\"}",
+        ".semantic-detection-duration": "1",
+        ".id": "ef5f17f3-ef43-11f1-af18-0bbfd3fffa63"
+      }
+    },
+    {
+      "name": "Body Weight (g)",
+      "type": "double",
+      "id": "ef5f17f9-ef43-11f1-af18-0bbfd3fffa63",
+      "friendlyName": "Body Weight (g)",
+      "entityTags": [
+        {
+          "tag": "format",
+          "id": "60219de6-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".source-precision",
+          "id": "60219de7-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "60219de8-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "60219de9-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "format": "0",
+        ".source-precision": "1",
+        ".semantic-detection-duration": "0",
+        ".id": "ef5f17f9-ef43-11f1-af18-0bbfd3fffa63"
+      }
+    },
+    {
+      "name": "Daily Gain (g/day)",
+      "type": "double",
+      "id": "10371d4e-efe6-11f1-8c82-436744a2b22e",
+      "friendlyName": "Daily Gain (g/day)",
+      "entityTags": [
+        {
+          "tag": "format",
+          "id": "60219dea-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "60219deb-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "60219dec-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "format": "0.0",
+        ".semantic-detection-duration": "0",
+        ".id": "10371d4e-efe6-11f1-8c82-436744a2b22e"
+      }
+    },
+    {
+      "name": "Feed Intake (g/day)",
+      "type": "double",
+      "id": "10376b62-efe6-11f1-8c82-436744a2b22e",
+      "friendlyName": "Feed Intake (g/day)",
+      "entityTags": [
+        {
+          "tag": "format",
+          "id": "60219ded-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "60219dee-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "60219def-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "format": "0.0",
+        ".semantic-detection-duration": "0",
+        ".id": "10376b62-efe6-11f1-8c82-436744a2b22e"
+      }
+    }
+  ],
+  "id": "602101a0-f003-11f1-99c2-e7a97147d164",
+  "name": "ChickGrowthByDiet",
+  "friendlyName": "Chick Growth by Diet"
+}
