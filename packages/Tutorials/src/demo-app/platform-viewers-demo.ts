@@ -6,7 +6,6 @@ import {_package} from '../package';
 const VIEWER_TABLES_PATH: {[key: string]: string} = {
   'Scatter plot': 'files/demog.csv',
   Histogram: 'files/demog.csv',
-  'Line chart': 'sensors/eeg.csv',
   'Bar chart': 'files/demog.csv',
   'Pie chart': 'files/demog.csv',
   'Trellis plot': 'files/demog.csv',
@@ -14,7 +13,6 @@ const VIEWER_TABLES_PATH: {[key: string]: string} = {
   '3d scatter plot': 'files/demog.csv',
   'Density plot': 'files/demog.csv',
   'PC Plot': 'files/demog.csv',
-  'Network diagram': 'got-s1-edges.csv',
   'Box plot': 'files/demog.csv',
   'Tree map': 'files/demog.csv',
   Statistics: 'files/demog.csv',
@@ -66,8 +64,13 @@ async function loadViewerDemoLayout(tableView: DG.TableView, viewerName: string)
     grok.shell.windows.help.showHelp(viewer.helpUrl);
 }
 
+export async function openDemoProject(name: string): Promise<void> {
+  const project = await grok.functions.eval(name);
+  await (await grok.dapi.projects.find(project.id)).open();
+}
+
 export async function viewerDemo(viewerName: string, options?: object | null) {
-  const df = ['Line chart', 'Network diagram', 'Correlation plot', 'Tile Viewer', 'Shape Map'].includes(viewerName) ?
+  const df = ['Correlation plot', 'Tile Viewer', 'Shape Map'].includes(viewerName) ?
     await grok.data.getDemoTable(VIEWER_TABLES_PATH[viewerName]) :
     await grok.data.loadTable(`${_package.webRoot}/${VIEWER_TABLES_PATH[viewerName]}`);
   await grok.data.detectSemanticTypes(df);
@@ -96,12 +99,6 @@ export async function viewerDemo(viewerName: string, options?: object | null) {
   }
 
   const viewer = tableView.addViewer(viewerName, options);
-
-  if (viewerName === DG.VIEWER.NETWORK_DIAGRAM) {;
-    viewer.props.node1ColumnName = 'Source';
-    viewer.props.node2ColumnName = 'Target';
-    (viewer.root.firstElementChild as HTMLElement).style.width = '100%';
-  }
 
   if (viewerName === DG.VIEWER.MARKUP)
     viewer.props.content = MARKUP_CONTENT;
