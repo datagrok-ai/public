@@ -1,5 +1,14 @@
 # compute-utils changelog
 
+## v.next
+
+* Fitting: Added particle swarm, L-BFGS-B, L-BFGS, gradient descent and Adam methods from sci-comp next to Nelder-Mead, in the view, in workers and in Diff Studio's workers
+* Fitting: Added `method` to `OptimizerParams`, `getFittedParams`, `ExecutorArgs` and the `fittingSettings` annotation (default: Nelder-Mead); an unknown method raises an error; a `fittingSettings` key applies to every method that has a setting with this name
+* Fitting: Added `performOptimization`; deprecated `performNelderMeadOptimization`
+* Fitting: Renamed `FitSessionSetup.nmSettings` to `settings` and added the required `method` (breaking)
+* Fitting: Fixed the Issues view, which showed no method settings; it now shows the settings of the method that ran
+* Fitting: Replaced the "?" next to "Use formula" with an info icon, shown when the toggle is on
+
 ## 1.48.0 (2026-11-27)
 
 * Maintenance release: build toolchain and dependency updates

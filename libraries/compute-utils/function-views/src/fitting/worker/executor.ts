@@ -10,8 +10,8 @@
 import * as DG from 'datagrok-api/dg';
 import {Extremum, OptimizationResult, ValueBoundsData, OutputTargetItem}
   from '../optimizer-misc';
-import {optimizeNM} from '../optimizer-nelder-mead';
-import {ReproSettings, EarlyStoppingSettings, LOSS} from '../constants';
+import {getBoxBounds, getRngSeed, runFittingMethod} from '../methods';
+import {ReproSettings, EarlyStoppingSettings, LOSS, METHOD} from '../constants';
 import {buildFailsDataFrame, getInputsData, sampleSeeds} from '../fitting-utils';
 import {EarlyStopTracker} from '../early-stop-tracker';
 import {WorkerPool, defaultPoolSize, RunReply} from './pool';
@@ -28,6 +28,8 @@ export interface ExecutorArgs {
   objectiveFunc: (x: Float64Array) => Promise<number | undefined>;
   inputsBounds: Record<string, ValueBoundsData>;
   samplesCount: number;
+  /** Default: Nelder-Mead */
+  method?: METHOD;
   settings: Map<string, number>;
   reproSettings: ReproSettings;
   earlyStoppingSettings: EarlyStoppingSettings;
@@ -74,11 +76,14 @@ export class MainExecutor implements Executor {
     const tracker = new EarlyStopTracker(args.earlyStoppingSettings);
     const warnings: string[] = [];
     const failedInitPoint: Float64Array[] = [];
-    // Pass the threshold into NM so it short-circuits at cost ≤ threshold.
+    // Pass the threshold into the method so it short-circuits at cost ≤ threshold.
     // Without this, the two arms diverge at the same seed.
-    const nmThreshold = args.earlyStoppingSettings.useEarlyStopping ?
+    const threshold = args.earlyStoppingSettings.useEarlyStopping ?
       args.earlyStoppingSettings.costFuncThreshold :
       undefined;
+    const box = getBoxBounds(args.inputsBounds, getInputsData(args.inputsBounds).variedInputNames);
+    const rngSeed = getRngSeed(args.reproSettings);
+    const method = args.method ?? METHOD.NELDER_MEAD;
 
     let percentage = 0;
     const pi = DG.TaskBarProgressIndicator.create(`Fitting... (${percentage}%)`, {cancelable: true});
@@ -87,7 +92,8 @@ export class MainExecutor implements Executor {
       try {
         if ((pi as any).canceled) break;
 
-        const extremum = await optimizeNM(args.objectiveFunc, params[i], args.settings, nmThreshold);
+        const extremum = await runFittingMethod(method, args.objectiveFunc, params[i], args.settings,
+          {box, threshold, seed: rngSeed === undefined ? undefined : rngSeed + i});
         if (tracker.accept(extremum)) break;
 
         percentage = Math.floor(100 * (i + 1) / args.samplesCount);
@@ -164,8 +170,10 @@ export class WorkerExecutor implements Executor {
       variedInputNames,
       bounds: args.inputsBounds,
       outputTargets: args.outputTargets!,
-      nmSettings: args.settings,
+      method: args.method ?? METHOD.NELDER_MEAD,
+      settings: args.settings,
       threshold: useES ? threshold : undefined,
+      rngSeed: getRngSeed(args.reproSettings),
     });
 
     try {
