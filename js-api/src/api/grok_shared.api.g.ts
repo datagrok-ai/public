@@ -177,11 +177,17 @@ export class Permission {
   /** Export every chat and its comments to server storage. */
   static EXPORT_CHATS = 'ExportChats';
 
-  /** Create Jira tickets from user reports. */
-  static CREATE_JIRA_TICKETS = 'CreateJiraTickets';
+  /** Request tickets for user reports. */
+  static REQUEST_TICKETS = 'RequestTickets';
+
+  /** @deprecated Use REQUEST_TICKETS. */
+  static CREATE_JIRA_TICKETS = 'RequestTickets';
 
   /** View and manage cluster workloads, nodes, resources, scaling and placement. */
   static ADMIN_CLUSTER = 'AdminCluster';
+
+  /** Grant, deny and revoke code trust for any group, and see every trust rule. */
+  static MANAGE_CODE_TRUST = 'ManageCodeTrust';
 
   static MANAGE_ALERTS = 'ManageAlerts';
 
@@ -194,6 +200,12 @@ export class Permission {
   static CREATE_GROUP = 'CreateGroup';
 
   static CREATE_ROLE = 'CreateRole';
+
+  /** Resolve permission requests, for what the holder could grant by hand. */
+  static APPROVE_PERMISSIONS = 'ApprovePermissions';
+
+  /** Resolve membership requests, for the groups the holder administers. */
+  static APPROVE_GROUPS = 'ApproveGroups';
 
   /** ===== Create ===== */
   static SAVE_ENTITY_TYPE = 'SaveEntityType';
