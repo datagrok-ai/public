@@ -364,7 +364,7 @@ class NotebookView extends DG.ViewBase {
         ui.iconFA('plus', () => NotebookActions.insertBelow(nbWidget.content), 'Insert a cell before'),
         ui.iconFA('cut', () => NotebookActions.cut(nbWidget.content), 'Cut cell'),
         ui.iconFA('copy', () => NotebookActions.copy(nbWidget.content), 'Copy cell'),
-        ui.iconFA('paste', () => NotebookActions.copy(nbWidget.content), 'Paste cell'),
+        ui.iconFA('paste', () => NotebookActions.paste(nbWidget.content), 'Paste cell'),
         ui.iconFA('play', () => NotebookActions.runAndAdvance(nbWidget.content, nbWidget.context.sessionContext), 'Run cell'),
         ui.iconFA('stop', () => nbWidget.context.sessionContext.session.kernel.interrupt(), 'Interrupt Kernel'),
         ui.iconFA('redo', () => {
@@ -391,8 +391,8 @@ class NotebookView extends DG.ViewBase {
   }
 
   notebookToCode(jnb) {
-    const inputRegex = /(.*) = api\.tables\.download/g;
-    const outputRegex = /(.*) = api\.tables\.upload\((.*)\)/g;
+    const inputRegex = /^\s*(\w+)\s*=\s*api\.tables\.download/;
+    const outputRegex = /^\s*(\w+)\s*=\s*api\.tables\.upload\(/;
     const script = [
       `#name: ${this.notebook.name}\n`,
       `#description: ${this.notebook.description}\n`,

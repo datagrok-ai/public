@@ -3,6 +3,7 @@
 ## v.next
 
 * [public#4772](https://github.com/datagrok-ai/public/issues/4772): Restart kernel and run all does not run the cells
+* [public#4773](https://github.com/datagrok-ai/public/issues/4773): Paste cell and Open as script toolbar icons do nothing
 
 ## 1.8.1 (2026-11-30)
 
