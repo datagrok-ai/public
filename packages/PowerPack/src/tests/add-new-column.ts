@@ -437,6 +437,17 @@ category('Add new column', () => {
     }
   });
 
+  test('the Formula panel does not edit a column outside a table', async () => {
+    const t = DG.DataFrame.fromColumns([DG.Column.fromList(DG.COLUMN_TYPE.INT, 'n', [1, 2, 3])]);
+    const calc = await t.columns.addNewCalculated('calc', '${n} * 2');
+    const detached = calc.clone();
+    detached.setTag(DG.Tags.Formula, '${n} * 3');
+    expect(await grok.functions.call('PowerPack:isFormulaColumn', {col: calc}), true);
+    expect(await grok.functions.call('PowerPack:isFormulaColumn', {col: detached}), false);
+    const widget: DG.Widget = await grok.functions.call('PowerPack:formulaWidget', {col: detached});
+    expect(widget.root.textContent, 'The column is not in a table');
+  });
+
   test('insert function on click', async () => {
     const clear = async () => {
       dlg.codeMirror!.dispatch({

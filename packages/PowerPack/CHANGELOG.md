@@ -2,6 +2,7 @@
 
 ## v.next
 
+* [core#2015](https://github.com/datagrok-ai/core/issues/2015): Formula panel: No longer offered for a calculated column that is not in a table, where Apply failed with "Cannot read properties of undefined (reading 'input')"
 * Tests: The input-functions Playwright test warms Chem up with `Chem:init` instead of fetching Chem's RDKit module
 * Spotlight: Fixed "Cannot read properties of null (reading 'showTipOfTheDay')" when the package has no settings loaded; the Formula Lines dialog no longer fails the same way
 
