@@ -2,7 +2,7 @@
 
 ## v.next
 
-* [public#4791](https://github.com/datagrok-ai/public/issues/4791): Demo: Line Chart and Network Diagram open demo projects that show more of each viewer
+* [public#4791](https://github.com/datagrok-ai/public/issues/4791): Demo: Line Chart and Network Diagram show three datasets each, with more of each viewer
 * [public#4702](https://github.com/datagrok-ai/public/issues/4702): Widget: Clicking a track on Home opens its view as the current tab, and a track already open is switched to instead of opened again
 
 ## 1.12.0 (2026-11-27)

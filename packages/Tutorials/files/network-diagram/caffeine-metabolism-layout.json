@@ -1,0 +1,476 @@
+{
+  "#type": "ViewLayout",
+  "viewStateMap": {
+    "containerType": "horizontal",
+    "state": {
+      "width": 1617,
+      "height": 849
+    },
+    "children": [
+      {
+        "containerType": "vertical",
+        "state": {
+          "width": 642,
+          "height": 849
+        },
+        "children": [
+          {
+            "containerType": "panel",
+            "state": {
+              "width": 642,
+              "height": 356,
+              "element": {
+                "id": "733f6a60-f003-11f1-99c2-e7a97147d164",
+                "type": "Filters",
+                "look": {
+                  "#type": "FiltersLook",
+                  "showHeader": false,
+                  "filters": [
+                    {
+                      "type": "categorical",
+                      "column": "Enzyme",
+                      "active": true,
+                      "radioCheckboxMode": false,
+                      "boolInput": null
+                    },
+                    {
+                      "type": "categorical",
+                      "column": "Reaction",
+                      "active": true,
+                      "radioCheckboxMode": false,
+                      "boolInput": null
+                    }
+                  ]
+                },
+                "title": "Filters"
+              }
+            },
+            "children": []
+          },
+          {
+            "containerType": "panel",
+            "state": {
+              "width": 642,
+              "height": 303,
+              "element": {
+                "id": "733f6a61-f003-11f1-99c2-e7a97147d164",
+                "type": "Bar chart",
+                "look": {
+                  "#type": "BarChartLook",
+                  "splitColumnName": "Enzyme",
+                  "showCategorySelector": false,
+                  "valueColumnName": "Substrate Methyl Groups",
+                  "valueAggrType": "count",
+                  "barSortType": "by value",
+                  "barSortOrder": "desc",
+                  "showValueSelector": false,
+                  "title": "Reactions per enzyme",
+                  "legendPosition": "Auto"
+                },
+                "title": "Reactions per enzyme"
+              }
+            },
+            "children": []
+          },
+          {
+            "containerType": "fill",
+            "state": {
+              "width": 642,
+              "height": 188,
+              "documentManager": true
+            },
+            "children": [
+              {
+                "containerType": "panel",
+                "state": {
+                  "width": 642,
+                  "height": 188,
+                  "element": {
+                    "id": "733f9170-f003-11f1-99c2-e7a97147d164",
+                    "type": "Grid",
+                    "look": {
+                      "#type": "GridLook",
+                      "showAddNewRowIcon": true,
+                      "addNewRowOnLastRowEdit": true,
+                      "rowHeight": 100,
+                      "topLevelDefaultMenu": true,
+                      "allowColumnMenu": true,
+                      "columns": [
+                        {
+                          "width": 28,
+                          "backgroundColor": 4294440951,
+                          "customName": "",
+                          "cellType": "row header",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 200,
+                          "columnName": "Substrate",
+                          "cellType": "Molecule",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 200,
+                          "columnName": "Metabolite",
+                          "cellType": "Molecule",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 119,
+                          "columnName": "Substrate Name",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 154,
+                          "columnName": "Metabolite Name",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "isColorCoded": true,
+                          "width": 119,
+                          "columnName": "Enzyme",
+                          "colorCodingType": "Categorical",
+                          "colorCodingCategorical": {
+                            "CYP1A2": "#2F6BFF",
+                            "CYP2A6": "#2ECC40",
+                            "CYP2E1": "#FF7A1A",
+                            "CYP3A4": "#F02A7A",
+                            "Xanthine oxidase": "#E8003D"
+                          },
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 122,
+                          "columnName": "Reaction",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 170,
+                          "columnName": "Substrate Methyl Groups",
+                          "cellType": "number",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 176,
+                          "columnName": "Metabolite Methyl Groups",
+                          "cellType": "number",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 200,
+                          "columnName": "Substrate Picture",
+                          "cellType": "ImageUrl",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 200,
+                          "columnName": "Metabolite Picture",
+                          "cellType": "ImageUrl",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        }
+                      ]
+                    },
+                    "title": "Grid",
+                    "default": true
+                  },
+                  "isActive": true
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "containerType": "panel",
+        "state": {
+          "width": 973,
+          "height": 849,
+          "element": {
+            "id": "733f9171-f003-11f1-99c2-e7a97147d164",
+            "type": "Network diagram",
+            "look": {
+              "#type": "NetworkDiagramLook",
+              "node1ColumnName": "Substrate Name",
+              "node2ColumnName": "Metabolite Name",
+              "edgeColorColumnName": "Enzyme",
+              "edgeColorAggrType": "count",
+              "node1SizeColumnName": "Substrate Methyl Groups",
+              "node1SizeAggrType": "max",
+              "node2SizeColumnName": "Metabolite Methyl Groups",
+              "node2SizeAggrType": "max",
+              "node1ColorColumnName": "Substrate Methyl Groups",
+              "node1ColorAggrType": "max",
+              "node2ColorColumnName": "Metabolite Methyl Groups",
+              "node2ColorAggrType": "max",
+              "node1ImageColumnName": "Substrate Picture",
+              "node2ImageColumnName": "Metabolite Picture",
+              "node1LabelColumnName": "Substrate Name",
+              "node2LabelColumnName": "Metabolite Name",
+              "node1Shape": "image",
+              "node2Shape": "image",
+              "edgeWidth": 3,
+              "showArrows": "to",
+              "edgeCategoricalColorScheme": [
+                4281297919,
+                4281257024,
+                4294933018,
+                4293929594,
+                4293394493
+              ],
+              "node1LinearColorScheme": [
+                4291418111,
+                4281297919,
+                4293394493
+              ],
+              "node2LinearColorScheme": [
+                4291418111,
+                4281297919,
+                4293394493
+              ],
+              "showColumnSelectors": false,
+              "title": "Caffeine metabolism — structure images, node size = methyl groups, edge color = enzyme"
+            },
+            "title": "Caffeine metabolism — structure images, node size = methyl groups, edge color = enzyme"
+          }
+        },
+        "children": []
+      }
+    ],
+    "floating": [],
+    "tableId": "b831b2d0-ef46-11f1-87d7-31a432fd7c9d",
+    "tableName": "Caffeine Metabolism"
+  },
+  "userData": {
+    ".columnTags": {
+      "Substrate": {
+        "quality": "Molecule",
+        "units": "smiles",
+        "cell.renderer": "Molecule"
+      },
+      "Metabolite": {
+        "quality": "Molecule",
+        "units": "smiles",
+        "cell.renderer": "Molecule"
+      },
+      "Substrate Picture": {
+        "quality": "ImageUrl",
+        "cell.renderer": "ImageUrl"
+      },
+      "Metabolite Picture": {
+        "quality": "ImageUrl",
+        "cell.renderer": "ImageUrl"
+      }
+    }
+  },
+  "type": "TableView",
+  "columns": [
+    {
+      "name": "Reaction",
+      "type": "string",
+      "id": "e323a7f1-ef46-11f1-87d7-31a432fd7c9d",
+      "friendlyName": "Reaction",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "733fb883-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "733fb884-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "2",
+        ".id": "e323a7f1-ef46-11f1-87d7-31a432fd7c9d"
+      }
+    },
+    {
+      "name": "Enzyme",
+      "type": "string",
+      "id": "e3196ec3-ef46-11f1-87d7-31a432fd7c9d",
+      "friendlyName": "Enzyme",
+      "entityTags": [
+        {
+          "tag": ".color-coding-type",
+          "id": "733fb885-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".color-coding-categorical",
+          "id": "733fb886-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "733fb887-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "733fb888-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        ".color-coding-type": "Categorical",
+        ".color-coding-categorical": "{\"CYP1A2\":\"#2F6BFF\",\"CYP2A6\":\"#2ECC40\",\"CYP2E1\":\"#FF7A1A\",\"CYP3A4\":\"#F02A7A\",\"Xanthine oxidase\":\"#E8003D\"}",
+        ".semantic-detection-duration": "3",
+        ".id": "e3196ec3-ef46-11f1-87d7-31a432fd7c9d"
+      }
+    },
+    {
+      "name": "Substrate Methyl Groups",
+      "type": "int",
+      "id": "e32e2f41-ef46-11f1-87d7-31a432fd7c9d",
+      "friendlyName": "Substrate Methyl Groups",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "733fb889-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "733fb88a-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "1",
+        ".id": "e32e2f41-ef46-11f1-87d7-31a432fd7c9d"
+      }
+    },
+    {
+      "name": "Substrate Name",
+      "type": "string",
+      "id": "e3012bd1-ef46-11f1-87d7-31a432fd7c9d",
+      "friendlyName": "Substrate Name",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "733fb88b-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "733fb88c-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "3",
+        ".id": "e3012bd1-ef46-11f1-87d7-31a432fd7c9d"
+      }
+    },
+    {
+      "name": "Metabolite Name",
+      "type": "string",
+      "id": "e30ec061-ef46-11f1-87d7-31a432fd7c9d",
+      "friendlyName": "Metabolite Name",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "733fb88d-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "733fb88e-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "3",
+        ".id": "e30ec061-ef46-11f1-87d7-31a432fd7c9d"
+      }
+    },
+    {
+      "name": "Metabolite Methyl Groups",
+      "type": "int",
+      "id": "e338b691-ef46-11f1-87d7-31a432fd7c9d",
+      "friendlyName": "Metabolite Methyl Groups",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "733fb88f-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "733fb890-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "2",
+        ".id": "e338b691-ef46-11f1-87d7-31a432fd7c9d"
+      }
+    },
+    {
+      "name": "Substrate Picture",
+      "type": "string",
+      "semType": "ImageUrl",
+      "id": "e34316d2-ef46-11f1-87d7-31a432fd7c9d",
+      "friendlyName": "Substrate Picture",
+      "entityTags": [
+        {
+          "tag": "quality",
+          "id": "733fb891-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": "cell.renderer",
+          "id": "733fb892-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "733fb893-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "quality": "ImageUrl",
+        "cell.renderer": "ImageUrl",
+        ".id": "e34316d2-ef46-11f1-87d7-31a432fd7c9d"
+      }
+    },
+    {
+      "name": "Metabolite Picture",
+      "type": "string",
+      "semType": "ImageUrl",
+      "id": "e34d5002-ef46-11f1-87d7-31a432fd7c9d",
+      "friendlyName": "Metabolite Picture",
+      "entityTags": [
+        {
+          "tag": "quality",
+          "id": "733fb894-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": "cell.renderer",
+          "id": "733fb895-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "733fb896-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "quality": "ImageUrl",
+        "cell.renderer": "ImageUrl",
+        ".id": "e34d5002-ef46-11f1-87d7-31a432fd7c9d"
+      }
+    }
+  ],
+  "id": "733fb880-f003-11f1-99c2-e7a97147d164",
+  "name": "CaffeineMetabolism",
+  "friendlyName": "Caffeine Metabolism"
+}

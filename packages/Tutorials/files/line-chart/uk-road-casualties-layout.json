@@ -1,0 +1,680 @@
+{
+  "#type": "ViewLayout",
+  "viewStateMap": {
+    "containerType": "horizontal",
+    "state": {
+      "width": 1617,
+      "height": 849
+    },
+    "children": [
+      {
+        "containerType": "vertical",
+        "state": {
+          "width": 373,
+          "height": 849
+        },
+        "children": [
+          {
+            "containerType": "panel",
+            "state": {
+              "width": 373,
+              "height": 492,
+              "element": {
+                "id": "61f06a70-f003-11f1-99c2-e7a97147d164",
+                "type": "Filters",
+                "look": {
+                  "#type": "FiltersLook",
+                  "showHeader": false,
+                  "filters": [
+                    {
+                      "type": "categorical",
+                      "column": "Seat Position",
+                      "active": true,
+                      "radioCheckboxMode": false,
+                      "boolInput": null
+                    },
+                    {
+                      "type": "categorical",
+                      "column": "Seat Belt Law",
+                      "active": true,
+                      "radioCheckboxMode": false,
+                      "boolInput": null
+                    },
+                    {
+                      "type": "histogram",
+                      "column": "Date",
+                      "active": true,
+                      "filterOutMissingValues": false,
+                      "showMissingValuesOnly": false,
+                      "showHistogram": true,
+                      "showSlider": true,
+                      "showMinMax": false,
+                      "boolInput": null
+                    }
+                  ]
+                },
+                "title": "Filters"
+              }
+            },
+            "children": []
+          },
+          {
+            "containerType": "fill",
+            "state": {
+              "width": 373,
+              "height": 356,
+              "documentManager": true
+            },
+            "children": [
+              {
+                "containerType": "panel",
+                "state": {
+                  "width": 373,
+                  "height": 356,
+                  "element": {
+                    "id": "61f09180-f003-11f1-99c2-e7a97147d164",
+                    "type": "Grid",
+                    "look": {
+                      "#type": "GridLook",
+                      "showAddNewRowIcon": true,
+                      "addNewRowOnLastRowEdit": true,
+                      "topLevelDefaultMenu": true,
+                      "allowColumnMenu": true,
+                      "columns": [
+                        {
+                          "width": 36,
+                          "backgroundColor": 4294440951,
+                          "customName": "",
+                          "cellType": "row header",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 89,
+                          "columnName": "Date",
+                          "customFormat": "M/d/yyyy",
+                          "cellType": "number",
+                          "format": "M/d/yyyy",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "isColorCoded": true,
+                          "width": 114,
+                          "columnName": "Seat Position",
+                          "colorCodingType": "Categorical",
+                          "colorCodingCategorical": {
+                            "Driver": "#2F6BFF",
+                            "Front passenger": "#F5B800",
+                            "Rear passenger": "#E8003D"
+                          },
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 175,
+                          "columnName": "Killed or Seriously Injured",
+                          "cellType": "number",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 103,
+                          "columnName": "Drivers Killed",
+                          "cellType": "number",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 147,
+                          "columnName": "Distance Driven (km)",
+                          "cellType": "number",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 180,
+                          "columnName": "Petrol Price (p/litre)",
+                          "customFormat": "0.0",
+                          "cellType": "number",
+                          "format": "0.0",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 128,
+                          "columnName": "Van Drivers Killed",
+                          "cellType": "number",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "isColorCoded": true,
+                          "width": 105,
+                          "columnName": "Seat Belt Law",
+                          "colorCodingType": "Categorical",
+                          "colorCodingCategorical": {
+                            "Before the law": "#9AA3AE",
+                            "Law in force": "#2ECC40"
+                          },
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 119,
+                          "columnName": "Share of KSI (%)",
+                          "customFormat": "0.0",
+                          "cellType": "number",
+                          "format": "0.0",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 278,
+                          "columnName": "Distance Driven, YoY Change (%)",
+                          "customFormat": "0.0",
+                          "cellType": "number",
+                          "format": "0.0",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 160,
+                          "columnName": "KSI, 12-Month Average",
+                          "customFormat": "0",
+                          "cellType": "number",
+                          "format": "0",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 166,
+                          "columnName": "KSI per 1,000 km Driven",
+                          "customFormat": "0.0",
+                          "cellType": "number",
+                          "format": "0.0",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        }
+                      ]
+                    },
+                    "title": "Grid",
+                    "default": true
+                  },
+                  "isActive": true
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "containerType": "panel",
+        "state": {
+          "width": 631,
+          "height": 849,
+          "element": {
+            "id": "61f0b890-f003-11f1-99c2-e7a97147d164",
+            "type": "Line chart",
+            "look": {
+              "#type": "LineChartLook",
+              "splitColumnNames": [
+                "Seat Position"
+              ],
+              "overviewColumnName": "KSI, 12-Month Average",
+              "yAggrTypes": [
+                "avg",
+                "avg",
+                "sum",
+                "avg"
+              ],
+              "xColumnName": "Date",
+              "xMap": "year",
+              "segmentColumnName": "Seat Belt Law",
+              "showXSelector": false,
+              "xAxisLabelOrientation": "Horz",
+              "yColumnNames": [
+                "KSI, 12-Month Average",
+                "KSI per 1,000 km Driven",
+                "Killed or Seriously Injured",
+                "Share of KSI (%)"
+              ],
+              "showSplitSelector": false,
+              "markerSize": 4,
+              "showMarkers": "Always",
+              "chartTypes": [
+                "Line Chart",
+                "Area Chart",
+                "Stacked Area Chart",
+                "Stacked Bar Chart"
+              ],
+              "xAxisCustomTickmarks": [],
+              "yAxisCustomTickmarks": [],
+              "legendVisibility": "Always",
+              "title": "KSI by seat — four chart types",
+              "legendPosition": "Auto"
+            },
+            "title": "KSI by seat — four chart types"
+          }
+        },
+        "children": []
+      },
+      {
+        "containerType": "vertical",
+        "state": {
+          "width": 609,
+          "height": 849
+        },
+        "children": [
+          {
+            "containerType": "panel",
+            "state": {
+              "width": 609,
+              "height": 438,
+              "element": {
+                "id": "61f0dfa0-f003-11f1-99c2-e7a97147d164",
+                "type": "Line chart",
+                "look": {
+                  "#type": "LineChartLook",
+                  "overviewColumnName": "Distance Driven, YoY Change (%)",
+                  "yAggrTypes": [
+                    "avg"
+                  ],
+                  "xColumnName": "Date",
+                  "yColumnNames": [
+                    "Distance Driven, YoY Change (%)"
+                  ],
+                  "showSplitSelector": false,
+                  "markerSize": 4,
+                  "showMarkers": "Always",
+                  "showStatisticalProcessControl": true,
+                  "showSustainedShift": true,
+                  "chartTypes": [
+                    "Line Chart"
+                  ],
+                  "xAxisCustomTickmarks": [],
+                  "yAxisCustomTickmarks": [],
+                  "filter": "${Seat Position} == \"Driver\"",
+                  "title": "Distance driven, % change vs a year before",
+                  "legendPosition": "Auto"
+                },
+                "title": "Distance driven, % change vs a year before"
+              }
+            },
+            "children": []
+          },
+          {
+            "containerType": "panel",
+            "state": {
+              "width": 609,
+              "height": 410,
+              "element": {
+                "id": "61f0dfa1-f003-11f1-99c2-e7a97147d164",
+                "type": "Line chart",
+                "look": {
+                  "#type": "LineChartLook",
+                  "overviewColumnName": "Drivers Killed",
+                  "yAggrTypes": [
+                    "avg",
+                    "avg"
+                  ],
+                  "multiAxis": true,
+                  "xColumnName": "Date",
+                  "yColumnNames": [
+                    "Drivers Killed",
+                    "Petrol Price (p/litre)"
+                  ],
+                  "showSplitSelector": false,
+                  "showMarkers": "Never",
+                  "chartTypes": [
+                    "Line Chart",
+                    "Line Chart"
+                  ],
+                  "xAxisCustomTickmarks": [],
+                  "yAxisCustomTickmarks": [],
+                  "legendVisibility": "Always",
+                  "filter": "${Seat Position} == \"Driver\"",
+                  "title": "Drivers killed vs petrol price",
+                  "showMovingAverageLine": true,
+                  "movingAverageWindow": 12,
+                  "movingAverageLineColor": 4293394493,
+                  "legendPosition": "Auto"
+                },
+                "title": "Drivers killed vs petrol price"
+              }
+            },
+            "children": []
+          }
+        ]
+      }
+    ],
+    "floating": [],
+    "tableId": "dae034d0-ef43-11f1-af18-0bbfd3fffa63",
+    "tableName": "UK Road Casualties 1969–1984"
+  },
+  "userData": {
+    ".columnTags": {
+      "Date": {
+        "format": "M/d/yyyy",
+        ".%initialName": "Month"
+      },
+      "Petrol Price (p/litre)": {
+        "format": "0.0",
+        ".%initialName": "Petrol Price (real, per litre)"
+      },
+      "Seat Belt Law": {
+        ".category-order": "[\"No law\",\"Law\"]"
+      },
+      "Share of KSI (%)": {
+        "format": "0.0"
+      },
+      "Distance Driven, YoY Change (%)": {
+        "format": "0.0",
+        ".%initialName": "Distance Driven, Change vs Year Before (%)"
+      },
+      "KSI, 12-Month Average": {
+        "format": "0"
+      },
+      "KSI per 1,000 km Driven": {
+        "format": "0.0"
+      }
+    }
+  },
+  "type": "TableView",
+  "columns": [
+    {
+      "name": "Date",
+      "type": "datetime",
+      "id": "ef731522-ef43-11f1-af18-0bbfd3fffa63",
+      "friendlyName": "Date",
+      "entityTags": [
+        {
+          "tag": "format",
+          "id": "61f106b0-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "61f106b1-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "61f106b2-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".%initialName",
+          "id": "61f106b3-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "format": "M/d/yyyy",
+        ".semantic-detection-duration": "1",
+        ".id": "ef731522-ef43-11f1-af18-0bbfd3fffa63"
+      }
+    },
+    {
+      "name": "Seat Position",
+      "type": "string",
+      "id": "ef736343-ef43-11f1-af18-0bbfd3fffa63",
+      "friendlyName": "Seat Position",
+      "entityTags": [
+        {
+          "tag": ".color-coding-type",
+          "id": "61f106b4-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".color-coding-categorical",
+          "id": "61f106b5-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "61f106b6-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "61f106b7-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        ".color-coding-type": "Categorical",
+        ".color-coding-categorical": "{\"Driver\":\"#2F6BFF\",\"Front passenger\":\"#F5B800\",\"Rear passenger\":\"#E8003D\"}",
+        ".semantic-detection-duration": "2",
+        ".id": "ef736343-ef43-11f1-af18-0bbfd3fffa63"
+      }
+    },
+    {
+      "name": "Seat Belt Law",
+      "type": "string",
+      "id": "ef73d879-ef43-11f1-af18-0bbfd3fffa63",
+      "friendlyName": "Seat Belt Law",
+      "entityTags": [
+        {
+          "tag": ".color-coding-type",
+          "id": "61f106b8-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".color-coding-categorical",
+          "id": "61f106b9-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "61f106ba-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "61f106bb-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": "formula",
+          "id": "61f106bc-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".category-order",
+          "id": "61f106bd-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        ".color-coding-type": "Categorical",
+        ".color-coding-categorical": "{\"Before the law\":\"#9AA3AE\",\"Law in force\":\"#2ECC40\"}",
+        ".semantic-detection-duration": "2",
+        ".id": "ef73d879-ef43-11f1-af18-0bbfd3fffa63",
+        "formula": null,
+        ".category-order": "[\"No law\",\"Law\"]"
+      }
+    },
+    {
+      "name": "KSI, 12-Month Average",
+      "type": "double",
+      "id": "0ee80902-efdb-11f1-a85f-3d8216189af8",
+      "friendlyName": "KSI, 12-Month Average",
+      "entityTags": [
+        {
+          "tag": "format",
+          "id": "61f106be-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "61f106bf-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "61f106c0-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "format": "0",
+        ".semantic-detection-duration": "0",
+        ".id": "0ee80902-efdb-11f1-a85f-3d8216189af8"
+      }
+    },
+    {
+      "name": "KSI per 1,000 km Driven",
+      "type": "double",
+      "id": "0ee80905-efdb-11f1-a85f-3d8216189af8",
+      "friendlyName": "KSI per 1,000 km Driven",
+      "entityTags": [
+        {
+          "tag": "format",
+          "id": "61f106c1-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "61f106c2-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "61f106c3-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "format": "0.0",
+        ".semantic-detection-duration": "0",
+        ".id": "0ee80905-efdb-11f1-a85f-3d8216189af8"
+      }
+    },
+    {
+      "name": "Killed or Seriously Injured",
+      "type": "int",
+      "id": "ef73b161-ef43-11f1-af18-0bbfd3fffa63",
+      "friendlyName": "Killed or Seriously Injured",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "61f106c4-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "61f106c5-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "2",
+        ".id": "ef73b161-ef43-11f1-af18-0bbfd3fffa63"
+      }
+    },
+    {
+      "name": "Share of KSI (%)",
+      "type": "double",
+      "id": "0ee793d3-efdb-11f1-a85f-3d8216189af8",
+      "friendlyName": "Share of KSI (%)",
+      "entityTags": [
+        {
+          "tag": "format",
+          "id": "61f106c6-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "61f12dc0-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "61f12dc1-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "format": "0.0",
+        ".semantic-detection-duration": "0",
+        ".id": "0ee793d3-efdb-11f1-a85f-3d8216189af8"
+      }
+    },
+    {
+      "name": "Distance Driven, YoY Change (%)",
+      "type": "double",
+      "id": "0ee7e1f2-efdb-11f1-a85f-3d8216189af8",
+      "friendlyName": "Distance Driven, YoY Change (%)",
+      "entityTags": [
+        {
+          "tag": "format",
+          "id": "61f12dc2-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "61f12dc3-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "61f12dc4-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".%initialName",
+          "id": "61f12dc5-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "format": "0.0",
+        ".semantic-detection-duration": "0",
+        ".id": "0ee7e1f2-efdb-11f1-a85f-3d8216189af8"
+      }
+    },
+    {
+      "name": "Drivers Killed",
+      "type": "int",
+      "id": "ef73b163-ef43-11f1-af18-0bbfd3fffa63",
+      "friendlyName": "Drivers Killed",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "61f12dc6-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "61f12dc7-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "0",
+        ".id": "ef73b163-ef43-11f1-af18-0bbfd3fffa63"
+      }
+    },
+    {
+      "name": "Petrol Price (p/litre)",
+      "type": "double",
+      "id": "ef73d873-ef43-11f1-af18-0bbfd3fffa63",
+      "friendlyName": "Petrol Price (p/litre)",
+      "entityTags": [
+        {
+          "tag": "format",
+          "id": "61f12dc8-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".source-precision",
+          "id": "61f12dc9-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "61f12dca-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "61f12dcb-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".%initialName",
+          "id": "61f12dcc-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "format": "0.0",
+        ".source-precision": "4",
+        ".semantic-detection-duration": "1",
+        ".id": "ef73d873-ef43-11f1-af18-0bbfd3fffa63"
+      }
+    }
+  ],
+  "id": "61f0dfa2-f003-11f1-99c2-e7a97147d164",
+  "name": "UKRoadCasualties19691984",
+  "friendlyName": "UK Road Casualties 1969–1984"
+}

@@ -1,0 +1,475 @@
+{
+  "#type": "ViewLayout",
+  "viewStateMap": {
+    "containerType": "horizontal",
+    "state": {
+      "width": 1617,
+      "height": 849
+    },
+    "children": [
+      {
+        "containerType": "vertical",
+        "state": {
+          "width": 610,
+          "height": 849
+        },
+        "children": [
+          {
+            "containerType": "panel",
+            "state": {
+              "width": 610,
+              "height": 492,
+              "element": {
+                "id": "63be9ac0-f003-11f1-99c2-e7a97147d164",
+                "type": "Filters",
+                "look": {
+                  "#type": "FiltersLook",
+                  "showHeader": false,
+                  "filters": [
+                    {
+                      "type": "categorical",
+                      "column": "Compound",
+                      "active": true,
+                      "radioCheckboxMode": false,
+                      "boolInput": null
+                    },
+                    {
+                      "type": "histogram",
+                      "column": "Plasma Concentration (mg/L)",
+                      "active": true,
+                      "filterOutMissingValues": false,
+                      "showMissingValuesOnly": false,
+                      "showHistogram": true,
+                      "showSlider": true,
+                      "showMinMax": false,
+                      "boolInput": null
+                    }
+                  ]
+                },
+                "title": "Filters"
+              }
+            },
+            "children": []
+          },
+          {
+            "containerType": "fill",
+            "state": {
+              "width": 610,
+              "height": 356,
+              "documentManager": true
+            },
+            "children": [
+              {
+                "containerType": "panel",
+                "state": {
+                  "width": 610,
+                  "height": 356,
+                  "element": {
+                    "id": "63bec1d0-f003-11f1-99c2-e7a97147d164",
+                    "type": "Grid",
+                    "look": {
+                      "#type": "GridLook",
+                      "showAddNewRowIcon": true,
+                      "addNewRowOnLastRowEdit": true,
+                      "rowHeight": 100,
+                      "topLevelDefaultMenu": true,
+                      "allowColumnMenu": true,
+                      "columns": [
+                        {
+                          "width": 36,
+                          "backgroundColor": 4294440951,
+                          "customName": "",
+                          "cellType": "row header",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 111,
+                          "columnName": "Study Time (h)",
+                          "customFormat": "0.00",
+                          "cellType": "number",
+                          "format": "0.00",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 68,
+                          "columnName": "Period",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "isColorCoded": true,
+                          "width": 97,
+                          "columnName": "Compound",
+                          "colorCodingType": "Categorical",
+                          "colorCodingCategorical": {
+                            "Caffeine": "#E8003D",
+                            "Theophylline": "#F5A800",
+                            "Theobromine": "#2ECC40",
+                            "Paracetamol": "#00A8C8",
+                            "Ibuprofen": "#9B59D0"
+                          },
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 200,
+                          "columnName": "Structure",
+                          "cellType": "Molecule",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 140,
+                          "columnName": "Time After Dose (h)",
+                          "customFormat": "0.00",
+                          "cellType": "number",
+                          "format": "0.00",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        },
+                        {
+                          "width": 198,
+                          "columnName": "Plasma Concentration (mg/L)",
+                          "customFormat": "0.00",
+                          "cellType": "number",
+                          "format": "0.00",
+                          "headerCellStyle": {
+                            "textWrap": "words"
+                          }
+                        }
+                      ]
+                    },
+                    "title": "Grid",
+                    "default": true
+                  },
+                  "isActive": true
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "containerType": "vertical",
+        "state": {
+          "width": 1005,
+          "height": 849
+        },
+        "children": [
+          {
+            "containerType": "panel",
+            "state": {
+              "width": 1005,
+              "height": 464,
+              "element": {
+                "id": "63bee8e0-f003-11f1-99c2-e7a97147d164",
+                "type": "Line chart",
+                "look": {
+                  "#type": "LineChartLook",
+                  "overviewColumnName": "Study Time (h)",
+                  "yAggrTypes": [
+                    "avg"
+                  ],
+                  "xColumnName": "Study Time (h)",
+                  "segmentColumnName": "Structure",
+                  "yColumnNames": [
+                    "Plasma Concentration (mg/L)"
+                  ],
+                  "showSplitSelector": false,
+                  "showMarkers": "Never",
+                  "lineWidth": 2,
+                  "interpolation": "Spline",
+                  "chartTypes": [
+                    "Line Chart"
+                  ],
+                  "xAxisCustomTickmarks": [],
+                  "yAxisCustomTickmarks": [],
+                  "title": "Segment by a molecule column — the structure dosed in each 24 h period",
+                  "legendPosition": "Auto"
+                },
+                "title": "Segment by a molecule column — the structure dosed in each 24 h period"
+              }
+            },
+            "children": []
+          },
+          {
+            "containerType": "horizontal",
+            "state": {
+              "width": 1005,
+              "height": 384
+            },
+            "children": [
+              {
+                "containerType": "panel",
+                "state": {
+                  "width": 553,
+                  "height": 384,
+                  "element": {
+                    "id": "63bee8e1-f003-11f1-99c2-e7a97147d164",
+                    "type": "Line chart",
+                    "look": {
+                      "#type": "LineChartLook",
+                      "overviewColumnName": "Study Time (h)",
+                      "yAggrTypes": [
+                        "avg"
+                      ],
+                      "xColumnName": "Study Time (h)",
+                      "segmentColumnName": "Compound",
+                      "yColumnNames": [
+                        "Plasma Concentration (mg/L)"
+                      ],
+                      "showSplitSelector": false,
+                      "showMarkers": "Never",
+                      "lineWidth": 2,
+                      "interpolation": "Spline",
+                      "chartTypes": [
+                        "Line Chart"
+                      ],
+                      "xAxisCustomTickmarks": [],
+                      "yAxisCustomTickmarks": [],
+                      "title": "The same chart segmented by a text column",
+                      "legendPosition": "Auto"
+                    },
+                    "title": "The same chart segmented by a text column"
+                  }
+                },
+                "children": []
+              },
+              {
+                "containerType": "panel",
+                "state": {
+                  "width": 450,
+                  "height": 384,
+                  "element": {
+                    "id": "63bee8e2-f003-11f1-99c2-e7a97147d164",
+                    "type": "Line chart",
+                    "look": {
+                      "#type": "LineChartLook",
+                      "splitColumnNames": [
+                        "Compound"
+                      ],
+                      "overviewColumnName": "Study Time (h)",
+                      "yAggrTypes": [
+                        "avg"
+                      ],
+                      "xColumnName": "Time After Dose (h)",
+                      "yColumnNames": [
+                        "Plasma Concentration (mg/L)"
+                      ],
+                      "showSplitSelector": false,
+                      "lineWidth": 2,
+                      "chartTypes": [
+                        "Line Chart"
+                      ],
+                      "xAxisCustomTickmarks": [],
+                      "yAxisCustomTickmarks": [],
+                      "legendVisibility": "Always",
+                      "title": "Periods overlaid by time after dose",
+                      "legendPosition": "Auto"
+                    },
+                    "title": "Periods overlaid by time after dose"
+                  }
+                },
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "floating": [],
+    "tableId": "28e7b8e0-ef46-11f1-bd8c-a92c1b7c9d15",
+    "tableName": "Crossover PK with Molecule Segments"
+  },
+  "userData": {
+    ".columnTags": {
+      "Study Time (h)": {
+        "format": "0.00"
+      },
+      "Structure": {
+        "quality": "Molecule",
+        "units": "smiles",
+        "cell.renderer": "Molecule"
+      },
+      "Time After Dose (h)": {
+        "format": "0.00"
+      },
+      "Plasma Concentration (mg/L)": {
+        "format": "0.00",
+        "quality": "Concentration"
+      }
+    }
+  },
+  "type": "TableView",
+  "columns": [
+    {
+      "name": "Compound",
+      "type": "string",
+      "id": "a06e5313-ef46-11f1-bd8c-a92c1b7c9d15",
+      "friendlyName": "Compound",
+      "entityTags": [
+        {
+          "tag": ".color-coding-type",
+          "id": "63bf0ff0-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".color-coding-categorical",
+          "id": "63bf0ff1-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "63bf0ff2-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "63bf0ff3-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        ".color-coding-type": "Categorical",
+        ".color-coding-categorical": "{\"Caffeine\":\"#E8003D\",\"Theophylline\":\"#F5A800\",\"Theobromine\":\"#2ECC40\",\"Paracetamol\":\"#00A8C8\",\"Ibuprofen\":\"#9B59D0\"}",
+        ".semantic-detection-duration": "2",
+        ".id": "a06e5313-ef46-11f1-bd8c-a92c1b7c9d15"
+      }
+    },
+    {
+      "name": "Plasma Concentration (mg/L)",
+      "type": "double",
+      "semType": "Concentration",
+      "id": "a06eef54-ef46-11f1-bd8c-a92c1b7c9d15",
+      "friendlyName": "Plasma Concentration (mg/L)",
+      "entityTags": [
+        {
+          "tag": "format",
+          "id": "63bf0ff4-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".source-precision",
+          "id": "63bf0ff5-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": "quality",
+          "id": "63bf0ff6-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "63bf0ff7-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "63bf0ff8-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "format": "0.00",
+        ".source-precision": "3",
+        "quality": "Concentration",
+        ".semantic-detection-duration": "1",
+        ".id": "a06eef54-ef46-11f1-bd8c-a92c1b7c9d15"
+      }
+    },
+    {
+      "name": "Study Time (h)",
+      "type": "double",
+      "id": "a06e2c03-ef46-11f1-bd8c-a92c1b7c9d15",
+      "friendlyName": "Study Time (h)",
+      "entityTags": [
+        {
+          "tag": "format",
+          "id": "63bf0ff9-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".source-precision",
+          "id": "63bf0ffa-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "63bf0ffb-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "63bf0ffc-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "format": "0.00",
+        ".source-precision": "2",
+        ".semantic-detection-duration": "2",
+        ".id": "a06e2c03-ef46-11f1-bd8c-a92c1b7c9d15"
+      }
+    },
+    {
+      "name": "Structure",
+      "type": "string",
+      "semType": "Molecule",
+      "id": "a06ea133-ef46-11f1-bd8c-a92c1b7c9d15",
+      "friendlyName": "Structure",
+      "entityTags": [
+        {
+          "tag": "quality",
+          "id": "63bf0ffd-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": "units",
+          "id": "63bf0ffe-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": "cell.renderer",
+          "id": "63bf0fff-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "63bf1000-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "quality": "Molecule",
+        "units": "smiles",
+        "cell.renderer": "Molecule",
+        ".id": "a06ea133-ef46-11f1-bd8c-a92c1b7c9d15"
+      }
+    },
+    {
+      "name": "Time After Dose (h)",
+      "type": "double",
+      "id": "a06ea137-ef46-11f1-bd8c-a92c1b7c9d15",
+      "friendlyName": "Time After Dose (h)",
+      "entityTags": [
+        {
+          "tag": "format",
+          "id": "63bf1001-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".source-precision",
+          "id": "63bf1002-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "63bf1003-f003-11f1-99c2-e7a97147d164"
+        },
+        {
+          "tag": ".id",
+          "id": "63bf1004-f003-11f1-99c2-e7a97147d164"
+        }
+      ],
+      "metaParams": {
+        "format": "0.00",
+        ".source-precision": "2",
+        ".semantic-detection-duration": "2",
+        ".id": "a06ea137-ef46-11f1-bd8c-a92c1b7c9d15"
+      }
+    }
+  ],
+  "id": "63bee8e3-f003-11f1-99c2-e7a97147d164",
+  "name": "CrossoverPKWithMoleculeSegments",
+  "friendlyName": "Crossover PK with Molecule Segments"
+}
