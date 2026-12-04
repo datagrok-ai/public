@@ -58,8 +58,8 @@ overview: |
   Custom; Find's Search Default uses the default metric, 100 trials and the default methods), Find always shares the
   limit equally, Tune or Find again continues the last search on the same data and settings (the limit added
   on top), and after a search of two methods or more the Search panel shows each method's score less one standard error as a bar chart beside the
-  leaderboard; splitters separate the results and Search; the context panel shows the view's Training runs and Wrong
-  predictions.
+  leaderboard; splitters separate the results and Search; the context panel shows the shown model's Method settings,
+  a classifier's Wrong predictions and the view's Training runs.
 
   From code and from the assistant: Forge:listMethods, Forge:listModels, Forge:getModel, Forge:trainModel,
   Forge:applyModel, Forge:evaluateModel, Forge:updateModel, Forge:shareModel, Forge:deleteModel, through

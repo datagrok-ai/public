@@ -2,7 +2,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {qualityText} from '../metrics/quality';
 import {isRecord} from '../preparation/preparation-options';
-import {ModelCards} from './model-cards';
+import {MethodSetting, ModelCards} from './model-cards';
 import {modelIcon} from './model-panes';
 import {reportError} from './report-error';
 import {PANEL_TEXTS, wrongPredictionsGrid, WrongPredictionsState} from './results-viewers';
@@ -10,6 +10,8 @@ import {RunsPanel, SessionRun} from './runs-panel';
 
 const TRAIN_PANES_TYPE = 'forge.train.panes';
 const HANDLER_NAME = 'Forge Train view handler';
+const SETTINGS_TEXTS: [title: string, tooltip: string] = ['Method settings',
+  'The settings the shown model was trained with; hover one for its meaning.'];
 const RUNS_TEXTS: [title: string, tooltip: string] = ['Training runs',
   'The trainings of this view, newest first; click one to set its inputs again.'];
 const NO_RUNS = 'No trainings yet.';
@@ -31,6 +33,9 @@ export interface TrainPanesSource {
 interface Rendered {
   title: HTMLElement;
   status: HTMLElement;
+  settings: HTMLElement;
+  /** The **Method settings** pane, hidden while the shown model has no settings or no model is shown. */
+  settingsPane: HTMLElement;
   runs: HTMLElement;
   wrong: HTMLElement;
   /** The **Wrong predictions** pane, hidden for a regression. */
@@ -40,10 +45,10 @@ interface Rendered {
 /** What **Wrong predictions** has to show; a regression has no such pane. */
 type WrongPaneState = Exclude<WrongPredictionsState, {kind: 'regression'}>;
 
-/** The context panel of a Train view: the title, the shown model's quality under it as its card shows it, **Wrong
- * predictions** and **Training runs**. It keeps data only: the panel kills its widgets on every change of the current
- * object, so each render builds new grids, and changes refill the newest render's hosts while they are in the
- * document. */
+/** The context panel of a Train view: the title, the shown model's quality under it as its card shows it, **Method
+ * settings**, **Wrong predictions** and **Training runs**. It keeps data only: the panel kills its widgets on every
+ * change of the current object, so each render builds new grids, and changes refill the newest render's hosts while
+ * they are in the document. */
 export class TrainPanes {
   readonly kind = TRAIN_PANES_TYPE;
   /** The grid of the newest **Training runs**; null without one. */
@@ -54,6 +59,8 @@ export class TrainPanes {
   private wrongLine: HTMLElement | null = null;
   /** The run whose quality the newest header shows; null before the header is filled. */
   private headerRun: SessionRun | undefined | null = null;
+  /** The run whose settings the newest **Method settings** lists; null before it is filled. */
+  private settingsRun: SessionRun | undefined | null = null;
 
   /** [source] is dropped on {@link close}: a closed view's panes keep nothing of it. */
   constructor(private source: TrainPanesSource | null) {}
@@ -88,8 +95,19 @@ export class TrainPanes {
 
   /** Whether the newest render shows **Wrong predictions** (not for a regression); null before a render. */
   get hasWrongPane(): boolean | null {
-    const pane = this.rendered?.wrongPane;
-    return pane === undefined ? null : pane.style.display !== 'none';
+    return TrainPanes.isShown(this.rendered?.wrongPane);
+  }
+
+  /** Whether the newest render shows **Method settings**; null before a render. */
+  get hasSettingsPane(): boolean | null {
+    return TrainPanes.isShown(this.rendered?.settingsPane);
+  }
+
+  /** The newest **Method settings**: `<caption> <value>` per setting; none while it is empty. */
+  get settingsLines(): string[] {
+    const table = this.rendered?.settings.querySelector('table');
+    return table ? Array.from(table.rows, (row) => Array.from(row.cells, (cell) => cell.textContent ?? '').join(' ')) :
+      [];
   }
 
   /** The line of **Wrong predictions** for [state]: under the grid for wrong rows, else the pane's only line. */
@@ -101,18 +119,24 @@ export class TrainPanes {
   }
 
   /** The accordion: the title with the model icon and the quality under it, both in the accordion's title area, then
-   * both panes, open the first time, kept in the accordion. */
+   * the three panes, **Method settings** folded and the other two open the first time, kept in the accordion. */
   render(): HTMLElement {
     const source = this.source;
     if (source === null)
       return ui.divText(CLOSED);
-    // The pane's root replaces the placeholder once the pane is added; the pane fills itself only when expanded.
-    const rendered: Rendered = {title: ui.label(''), status: ui.divV([], 'forge-train-status'),
-      runs: ui.divV([], 'forge-pane-fill'), wrong: ui.divV([], 'forge-pane-fill'), wrongPane: ui.div([])};
+    // The panes' roots replace the placeholders once the panes are added; a pane fills itself only when expanded.
+    const rendered: Rendered = {title: ui.label(''), status: ui.divV([], 'forge-train-status'), settings: ui.divV([]),
+      settingsPane: ui.div([]), runs: ui.divV([], 'forge-pane-fill'), wrong: ui.divV([], 'forge-pane-fill'),
+      wrongPane: ui.div([])};
     this.reset(rendered);
     this.fillHeader(rendered, source);
     const accordion = ui.accordion(TRAIN_PANES_TYPE);
     accordion.addTitle(ui.divV([ui.span([modelIcon(), rendered.title]), rendered.status]));
+    const settingsPane = accordion.addPane(SETTINGS_TEXTS[0], () => {
+      this.fillSettings(rendered.settings, source.shownRun());
+      return rendered.settings;
+    }, {expanded: false, allowDragOut: false});
+    rendered.settingsPane = settingsPane.root;
     const options = {expanded: true, allowDragOut: false};
     const [wrongTitle, wrongTooltip] = PANEL_TEXTS.wrongPredictions;
     const wrongPane = accordion.addPane(wrongTitle, () => {
@@ -122,11 +146,12 @@ export class TrainPanes {
       return rendered.wrong;
     }, options);
     rendered.wrongPane = wrongPane.root;
-    ui.setDisplay(wrongPane.root, source.wrongPredictions().kind !== 'regression');
+    TrainPanes.showPanes(rendered, source.shownRun(), source.wrongPredictions());
     const runsPane = accordion.addPane(RUNS_TEXTS[0], () => {
       this.fillRuns(rendered.runs, source);
       return rendered.runs;
     }, options);
+    TrainPanes.bindHeaderTooltip(settingsPane, SETTINGS_TEXTS[1]);
     TrainPanes.bindHeaderTooltip(wrongPane, wrongTooltip);
     TrainPanes.bindHeaderTooltip(runsPane, RUNS_TEXTS[1]);
     return accordion.root;
@@ -141,10 +166,13 @@ export class TrainPanes {
       return;
     try {
       this.fillHeader(rendered, source);
+      const run = source.shownRun();
+      const state = source.wrongPredictions();
+      TrainPanes.showPanes(rendered, run, state);
+      if (rendered.settings.isConnected && run !== this.settingsRun)
+        this.fillSettings(rendered.settings, run);
       if (rendered.runs.isConnected && !TrainPanes.isOver(this.runsGrid, source.runsPanel.frame))
         this.fillRuns(rendered.runs, source);
-      const state = source.wrongPredictions();
-      ui.setDisplay(rendered.wrongPane, state.kind !== 'regression');
       if (state.kind === 'regression' || !rendered.wrong.isConnected)
         return;
       if (TrainPanes.isOver(this.wrongGrid, state.kind === 'rows' ? state.mismatches.frame : null) &&
@@ -170,6 +198,7 @@ export class TrainPanes {
     this.wrongGrid = null;
     this.wrongLine = null;
     this.headerRun = null;
+    this.settingsRun = null;
   }
 
   /** The title, and under it the shown run's quality as its card shows it: the state (`ModelCards.statusOf`), then
@@ -185,6 +214,38 @@ export class TrainPanes {
     if (quality !== undefined)
       status.append(ModelCards.statusOf(quality), ui.divText(qualityText(quality), 'forge-train-status-text'));
     ui.setDisplay(status, quality !== undefined);
+  }
+
+  /** [run]'s settings; nothing without settings. */
+  private fillSettings(host: HTMLElement, run: SessionRun | undefined): void {
+    ui.empty(host);
+    this.settingsRun = run;
+    const settings = run === undefined ? [] : ModelCards.settingsOf(run);
+    if (settings.length > 0)
+      host.append(TrainPanes.settingsTable(settings));
+  }
+
+  /** [settings] as a name-value table, one pair a row, each name and value with its description as the tooltip. */
+  static settingsTable(settings: MethodSetting[]): HTMLTableElement {
+    const described = (setting: MethodSetting, text: string) => {
+      const element = ui.span([text]);
+      if (setting.description !== '')
+        ui.tooltip.bind(element, setting.description);
+      return element;
+    };
+    const table = ui.table(settings, (s) => [described(s, s.caption), described(s, s.value)]);
+    table.classList.add('forge-settings-table');
+    return table;
+  }
+
+  /** **Method settings** while the shown model has settings, **Wrong predictions** but for a regression. */
+  private static showPanes(rendered: Rendered, run: SessionRun | undefined, state: WrongPredictionsState): void {
+    ui.setDisplay(rendered.settingsPane, ModelCards.hasSettings(run));
+    ui.setDisplay(rendered.wrongPane, state.kind !== 'regression');
+  }
+
+  private static isShown(pane: HTMLElement | undefined): boolean | null {
+    return pane === undefined ? null : pane.style.display !== 'none';
   }
 
   private fillRuns(host: HTMLElement, source: TrainPanesSource): void {

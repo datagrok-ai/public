@@ -8,7 +8,7 @@ import {loadModel} from '../apply/apply-model';
 import {exactMapping} from '../apply/column-matching';
 import {PANEL_TABLE_MODELS} from '../constants';
 import {CHECK_METHOD} from '../engines/check-method';
-import {defaultHyperparameters, enabledRules, Engine, hyperparametersOf, isEnabled, isServerEngine,
+import {defaultHyperparameters, enabledRules, Engine, Hyperparameters, hyperparametersOf, isEnabled, isServerEngine,
   visibleHyperparametersOf} from '../engines/engine';
 import {errorMessage, ForgeError} from '../forge-error';
 import {forgeDb} from '../generated/db';
@@ -120,6 +120,17 @@ function expectHeader(panes: TrainPanes, run: SessionRun, table: DG.DataFrame): 
   expect(panes.titleText, `${run.engine.name}: ${table.name}`);
   expect(panes.statusState, quality?.state ?? null);
   expect(panes.statusText, quality === undefined ? null : qualityText(quality));
+}
+
+/** The lines **Method settings** shows for [run]: `<caption> <value>` per setting. */
+const expectedSettingLines = (run: SessionRun) => ModelCards.settingsOf(run).map((s) => `${s.caption} ${s.value}`);
+
+/** **Method settings** of [panes] is shown and lists each setting of [run]. */
+function expectSettings(panes: TrainPanes, run: SessionRun | undefined): void {
+  if (run === undefined)
+    throw new Error('No run to compare Method settings with');
+  expect(panes.hasSettingsPane, true, 'Method settings is hidden');
+  expectArray(panes.settingsLines, expectedSettingLines(run));
 }
 
 const isDisabled = (button: HTMLElement) => button.classList.contains('d4-disabled');
@@ -1403,8 +1414,8 @@ category('UI: Runs', () => {
     }
   }, {timeout: TIMEOUT});
 
-  test('TrainPanes: Wrong predictions and Training runs, both open; a training and a Table change refill them in ' +
-    'place; the handler renders them', async () => {
+  test('TrainPanes: Method settings, Wrong predictions and Training runs; a training, a restore and a Table change ' +
+    'refill them in place; the handler renders them', async () => {
     const tables = [grok.shell.addTable(twoClassTable(100)), grok.shell.addTable(twoClassTable(100))];
     const view = await openTrainView(tables[0], [instantEngine()]);
     const {panes} = view;
@@ -1421,13 +1432,15 @@ category('UI: Runs', () => {
       for (const pane of accordion.panes)
         pane.expanded = true;
       expectArray(Array.from(root.querySelectorAll('.d4-accordion-pane-header'), (h) => (h.textContent ?? '').trim()),
-        ['Wrong predictions', 'Training runs']);
+        ['Method settings', 'Wrong predictions', 'Training runs']);
       expect(panes.runsGrid?.dataFrame.rowCount, view.runs.length);
       expect(panes.wrongGrid !== null, view.resultsPane.wrongPredictions.kind === 'rows');
       expectHeader(panes, view.runs[0], tables[0]);
+      expectSettings(panes, view.modelCards.current);
       expect(panes.hasWrongPane, true, 'A classifier has no Wrong predictions');
       expect(panes.wrongText, TrainPanes.wrongLineOf(wrongPaneState(view)));
 
+      const first = view.runs[0];
       const count = view.runs.length;
       await retrain(view, () => setHyperparameter(view, 'iterations', 30));
       await waitUntil(() => panes.runsGrid?.dataFrame.rowCount === count + 1,
@@ -1436,6 +1449,15 @@ category('UI: Runs', () => {
       expect(panes.wrongGrid !== null, view.resultsPane.wrongPredictions.kind === 'rows');
       expect(panes.wrongText, TrainPanes.wrongLineOf(wrongPaneState(view)));
       expectHeader(panes, view.runs[0], tables[0]);
+      expectSettings(panes, view.modelCards.current);
+      expect(view.modelCards.root.querySelector('.forge-card-current .forge-card-kind')?.textContent,
+        'Customized settings');
+
+      const shownBefore = shownRun(view);
+      view.restoreRun(first);
+      await waitUntil(() => shownRun(view) !== shownBefore && isSettled(view),
+        () => `The restored run is not shown: ${trainState(view)}`, WAIT_MS);
+      expectSettings(panes, first);
 
       view.tableInput.value = tables[1];
       expect(panes.runsGrid === null, true, 'A Table change kept the runs');
@@ -1474,6 +1496,56 @@ category('UI: Runs', () => {
     panes.refresh();
     expect(panes.hasWrongPane, false, 'A regression after a classifier has Wrong predictions');
   });
+
+  test('TrainPanes: Method settings is folded at first, hidden without settings or a model, back in place',
+    async () => {
+      const sessionRun = (engine: Engine, hyperparameters: Hyperparameters): SessionRun => ({number: 1,
+        status: 'completed', engine, targetName: 'label', featureNames: ['a', 'b'], hyperparameters,
+        missingValues: {mode: 'skip'}, steps: NO_PREPARATION_STEPS, twoClasses: true, featureGaps: false,
+        rowCount: 100, validation: DEFAULT_VALIDATION, seed: 42, settingsStatus: 'Customized'});
+      const engine = xgboost();
+      const withSettings = sessionRun(engine, defaultHyperparameters(engine));
+      const withoutSettings = sessionRun(emptyEngine('forge-test-a'), {});
+      let run: SessionRun | undefined;
+      const panes = new TrainPanes({title: () => 'iris', runsPanel: new RunsPanel(() => {}),
+        wrongPredictions: () => ({kind: 'none'}), shownRun: () => run});
+      const key = 'Accordion:forge.train.panes';
+      const stored = localStorage.getItem(key);
+      localStorage.removeItem(key);
+      const host = DG.View.create();
+      try {
+        const root = panes.render();
+        host.append(root);
+        grok.shell.addView(host);
+        const accordion: unknown = DG.toJs(DG.Widget.find(root));
+        if (!(accordion instanceof DG.Accordion))
+          throw new Error('The panes are not an accordion');
+        expectArray(accordion.panes.map((p) => `${p.name} ${p.expanded}`),
+          ['Method settings false', 'Wrong predictions true', 'Training runs true']);
+        expect(panes.hasSettingsPane, false, 'Method settings without a shown model');
+
+        run = withSettings;
+        panes.refresh();
+        accordion.getPane('Method settings').expanded = true;
+        expectSettings(panes, withSettings);
+
+        run = withoutSettings;
+        panes.refresh();
+        expect(panes.hasSettingsPane, false, 'Method settings for a method without settings');
+
+        run = withSettings;
+        panes.refresh();
+        expectSettings(panes, withSettings);
+        expect(accordion.getPane('Method settings').expanded, true, 'Method settings came back folded');
+        expect((root.querySelector('.d4-accordion-pane-header')?.textContent ?? '').trim(), 'Method settings');
+      } finally {
+        host.close();
+        if (stored === null)
+          localStorage.removeItem(key);
+        else
+          localStorage.setItem(key, stored);
+      }
+    });
 
   test('TrainPanes: the Wrong predictions line counts the wrong rows', async () => {
     const frame = DG.DataFrame.fromColumns([DG.Column.fromList(DG.COLUMN_TYPE.INT, 'x',
@@ -1622,7 +1694,8 @@ function memoryFailing(engine: Engine, failing: {isOn: boolean}): Engine {
 category('UI: Cards', () => {
   testStorageHooks();
 
-  test('bestMarks: 3 decimals, ties, all when all tie, not one card; kindLine, settingsOf, settingsBlock', async () => {
+  test('bestMarks: 3 decimals, ties, all when all tie, not one card; kindLine, headKind, settingsOf, ' +
+    'settingsTable', async () => {
     expectArray(ModelCards.bestMarks([0.9801, 0.9804, 0.97], 1), [true, true, false]);
     expectArray(ModelCards.bestMarks([0.03, 0.02, 0.0204], -1), [false, true, true]);
     expectArray(ModelCards.bestMarks([0.5], 1), [false]);
@@ -1653,21 +1726,17 @@ category('UI: Cards', () => {
     expectArray(ModelCards.settingsOf({engine, hyperparameters: defaults}).map((s) => s.description),
       properties.map((p) => p.description ?? ''));
 
-    expectArray(ModelCards.settingsBlock('Default settings', []), []);
+    expect(ModelCards.headKind({engine, settingsStatus: 'Customized'}),
+      ModelCards.kindLine({settingsStatus: 'Customized'}));
+    const noSettings = ModelCards.headKind({engine: emptyEngine('forge-test-a'), settingsStatus: 'Default'});
+    expect(noSettings === undefined, true, 'A method without settings has a kind on its card');
+
     const settings = (n: number) => Array.from({length: n}, (_, i) =>
       ({caption: `Setting ${i}`, value: `${i}`, description: i === 0 ? '' : `What ${i} does`}));
-    /** The text of [block]'s kind line, then its one table's rows, each row's cells joined by spaces. */
-    const blockOf = (block: HTMLElement[]) => [block[0].textContent ?? '',
-      ...tableRows(block[1].querySelector('table')!).map((r) => r.join(' '))];
-    expect(ModelCards.settingsBlock('Auto-tuned settings', settings(5))[1].querySelectorAll('table').length, 1);
-    expectArray(blockOf(ModelCards.settingsBlock('Auto-tuned model', settings(1))),
-      ['Auto-tuned model', 'Setting 0 0']);
-    expectArray(blockOf(ModelCards.settingsBlock('Customized settings', settings(3))),
-      ['Customized settings', 'Setting 0 0 Setting 1 1', 'Setting 2 2']);
-    expectArray(blockOf(ModelCards.settingsBlock('Auto-tuned model', settings(4))),
-      ['Auto-tuned model', 'Setting 0 0 Setting 1 1', 'Setting 2 2 Setting 3 3']);
-    expectArray(blockOf(ModelCards.settingsBlock('Auto-tuned settings', settings(5))),
-      ['Auto-tuned settings', 'Setting 0 0 Setting 1 1', 'Setting 2 2 Setting 3 3', 'Setting 4 4']);
+    for (const n of [1, 3, 5]) {
+      expectJson(tableRows(TrainPanes.settingsTable(settings(n))),
+        Array.from({length: n}, (_, i) => [`Setting ${i}`, `${i}`]));
+    }
   });
 
   test('ModelCards: a run loses its kept model with its last card; the current and Best are protected', async () => {

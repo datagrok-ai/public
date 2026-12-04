@@ -142,7 +142,7 @@ export class TrainView extends DG.ViewBase {
    * Search under the rows, in one vertical splitter. Wrong predictions are the **Wrong predictions** pane's. */
   readonly resultsPane = new ResultsPane(this.resultsStatus, [{block: this.searchPanel.root, height: 320}],
     {wrongPredictionsAside: true});
-  /** The view's context panel: **Wrong predictions** and **Training runs**. */
+  /** The view's context panel: **Method settings**, **Wrong predictions** and **Training runs**. */
   readonly panes = new TrainPanes({
     title: () => this.shownModel === undefined ? this.form.table.name :
       `${this.shownModel.method}: ${this.form.table.name}`,

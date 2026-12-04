@@ -24,8 +24,8 @@ const AUTO_TUNED_MODEL = 'Auto-tuned model';
 const COLOR_CLASSES: Record<QualityColor, string> = {good: 'forge-card-ok', warn: 'forge-card-warn',
   bad: 'forge-card-bad'};
 
-/** A setting as a card lists it. */
-export interface CardSetting {
+/** A setting of a run's method as **Method settings** lists it. */
+export interface MethodSetting {
   caption: string;
   value: string;
   /** The setting's Manual input tooltip; '' without one. */
@@ -193,27 +193,19 @@ export class ModelCards implements KeptOwner<SessionRun> {
 
   /** Every visible setting of [run] with its caption, value and description (its Manual input's tooltip); none for a
    * method without settings. */
-  static settingsOf({engine, hyperparameters}: Pick<SessionRun, 'engine' | 'hyperparameters'>): CardSetting[] {
+  static settingsOf({engine, hyperparameters}: Pick<SessionRun, 'engine' | 'hyperparameters'>): MethodSetting[] {
     return visibleHyperparametersOf(engine).map((p) => ({caption: ModelCards.captionOf(p),
       value: String(hyperparameters[p.name] ?? ''), description: p.description ?? ''}));
   }
 
-  /** [kind] on its own line, then [settings] as a name-value table, two pairs a row; nothing without settings. */
-  static settingsBlock(kind: string, settings: CardSetting[]): HTMLElement[] {
-    if (settings.length === 0)
-      return [];
-    const described = (setting: CardSetting, text: string) => {
-      const element = ui.span([text]);
-      if (setting.description !== '')
-        ui.tooltip.bind(element, setting.description);
-      return element;
-    };
-    const rows = Array.from({length: Math.ceil(settings.length / 2)}, (_, i) => [settings[2 * i], settings[2 * i + 1]]);
-    const cells = (setting: CardSetting | undefined) =>
-      setting === undefined ? [] : [described(setting, setting.caption), described(setting, setting.value)];
-    const table = ui.table(rows, ([first, second]) => [...cells(first), ...cells(second)]);
-    return [ui.div([ui.span([kind], 'forge-card-kind')], 'forge-card-settings'),
-      ui.div([table], 'forge-card-settings-table')];
+  /** Whether [run]'s method has a visible setting; false without a run. */
+  static hasSettings(run: Pick<SessionRun, 'engine'> | undefined): boolean {
+    return run !== undefined && visibleHyperparametersOf(run.engine).length > 0;
+  }
+
+  /** The kind {@link kindLine} the card's head shows; none for a method without settings. */
+  static headKind(run: Pick<SessionRun, 'engine' | 'settingsStatus' | 'search'>): string | undefined {
+    return ModelCards.hasSettings(run) ? ModelCards.kindLine(run) : undefined;
   }
 
   /** Every metric of [run] with its Train and Validation values (never the Test of a search with a hold out), the row
@@ -382,10 +374,10 @@ export class ModelCards implements KeptOwner<SessionRun> {
     ui.tooltip.bind(metric, () => this.metric === undefined ? null : METRIC_DESCRIPTIONS[this.metric]);
     ui.tooltip.bind(value, () => this.metric === undefined ? null : ModelCards.metricsTooltip(run, this.metric));
     ui.tooltip.bind(status, () => ModelCards.statusTooltip(run));
-    const title = ui.divH([ui.span([run.engine.name], 'forge-card-title'), best], 'forge-card-title-row');
-    const settings = ModelCards.settingsBlock(ModelCards.kindLine(run), ModelCards.settingsOf(run));
-    root.append(ui.divH([ui.divV([title, ...settings], 'forge-card-body'), icon],
-      'forge-card-header'), ui.divH([score, status], 'forge-card-main'));
+    const kindText = ModelCards.headKind(run);
+    const kind = kindText === undefined ? [] : [ui.span([kindText], 'forge-card-kind')];
+    const title = ui.divH([ui.span([run.engine.name], 'forge-card-title'), ...kind, best], 'forge-card-title-row');
+    root.append(ui.divH([title, icon], 'forge-card-header'), ui.divH([score, status], 'forge-card-main'));
     if (isPinned) {
       root.addEventListener('click', (e) => {
         if (e.target instanceof Element && !icon.contains(e.target))

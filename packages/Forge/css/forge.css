@@ -61,6 +61,17 @@ div.forge-gallery > .forge-gallery-below {
   white-space: normal;
 }
 
+/* d4-info-table's look; its names take no pointer events, so their descriptions would never show. */
+table.forge-settings-table td {
+  padding: 0 0 0 10px;
+}
+
+table.forge-settings-table td:first-child {
+  padding-left: 0;
+  white-space: nowrap;
+  color: var(--text-color-light);
+}
+
 .forge-apply-rows {
   overflow-y: auto;
 }
@@ -504,21 +515,14 @@ div.forge-gallery > .forge-gallery-below {
   gap: 8px;
 }
 
-.forge-card-body {
+.forge-card-title-row {
   flex: 1 1 0;
   min-width: 0;
-  gap: 2px;
-}
-
-.forge-card-title-row {
-  align-items: center;
+  align-items: baseline;
   gap: 8px;
 }
 
 .forge-card-title {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 14px;
   font-weight: bold;
@@ -545,38 +549,8 @@ div.forge-gallery > .forge-gallery-below {
 }
 
 .forge-card-kind {
-  font-style: italic;
-}
-
-.forge-card-settings {
-  margin: 4px 0 0 10px;
-  font-size: 14px;
+  font-size: 12px;
   color: var(--text-color-light);
-}
-
-/* The pairs never reflow: a card narrower than the table scrolls it. */
-.forge-card-settings-table {
-  margin-left: 10px;
-  overflow-x: auto;
-  font-size: 14px;
-}
-
-.forge-card-settings-table table td {
-  padding: 0 0 0 8px;
-  white-space: nowrap;
-  color: var(--text-color);
-}
-
-.forge-card-settings-table table td:nth-child(odd) {
-  color: var(--text-color-light);
-}
-
-.forge-card-settings-table table td:first-child {
-  padding-left: 0;
-}
-
-.forge-card-settings-table table td:nth-child(3) {
-  padding-left: 24px;
 }
 
 .forge-card-main {

@@ -138,8 +138,8 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   (`DG.ObjectHandler.list()`) and every `registerOnce` call skips a handler already there, so a second `_initForge` (or
   the test bundle) registers nothing twice; the model commands and the follower are set up only with a newly
   registered handler.
-- Every table of data in the UI but the model cards' tooltips and their settings table (plain `ui.table` by the
-  user's decisions of 2026-11-05 and 2026-11-23, see "Model cards") is `readOnlyGrid` (`ui/data-grid.ts`):
+- Every table of data in the UI but the model cards' tooltips and the Method settings pane's table (plain `ui.table`
+  by the user's decisions of 2026-11-05 and 2026-11-23, see "Model cards") is `readOnlyGrid` (`ui/data-grid.ts`):
   `DG.Viewer.grid` without editing, row header, current-row indicator and new-row icon, as wide as its host and as tall
   as the rows its filter leaves, up to `maxRows` (15 by default, 10 for **Training runs**, 5 for the **Wrong
   predictions** pane), then it scrolls: an inline height of the header plus `rows * rowHeight` px plus the horizontal
@@ -675,24 +675,20 @@ status `--green-3` (ok) / `--orange-3` (warn) / `#CE2C31` (bad: the user's colou
 `.forge-card-bad` in `css/forge.css`). A card is a plain `div` (`ui.element`).
 `addRun` of a completed run calls `setCurrent(run)`: the current card (`forge-card-current`) is built from the same
 `SessionRun` as the Training runs row, and the previous current card is removed; a failed or cancelled run leaves it. A card
-is a header (`forge-card-header`): a column (`forge-card-body`) of the title row (`forge-card-title-row`: the method in
-a bold `forge-card-title`, the `forge-card-best` badge) and `settingsBlock(run)`, then its icon (the current card's
-"+", a pinned card's trash) in a column of its own, so neither the title nor the settings run under it. The settings
-(`settingsOf(run)`: each visible setting as a `CardSetting` — the `camelCaseToSentence` caption `ui.input.forProperty`
-gives, the value, defaults included, and the property's `description`, which its Manual input shows as the tooltip;
-nothing for a method without visible settings) follow
-`kindLine(run)` (`run.settingsStatus` as `Default settings`, `Customized settings` or `Auto-tuned settings`, except
-`Auto-tuned model` when `run.search` is a Find best model (`mode` `best`) whose `methods` lists two or more — the
-rule of the earlier cards' `CARD_CAPTIONS`, narrowed to the methods count; an `Auto-tuned` retrain without a search
-record reads `Auto-tuned settings`) alone on its line (`forge-card-settings`, an italic span
-`forge-card-kind`, no colon), then, for one setting or more, `forge-card-settings-table`: one headerless `ui.table`
-(`d4-item-table`, the look of `ui.tableFromMap`) filled row by row with at most two name-value pairs a row
-(settings 1 and 2 in row 1, 3 and 4 in row 2, ...; the last row one pair for an odd count, one setting one row), so
-the pairs share the rows. Names `--text-color-light`, values `--text-color`, 8 px between a name and its value,
-24 px between the pairs; the kind and the table both start 10 px in from the title (the kind 4 px below the title,
-2 px above the table: they read as one block) and never reflows: a narrower card scrolls it (`overflow-x: auto`). Hovering
-a name or a value shows the setting's description; the kind has no tooltip — and the main row (`forge-card-main`, 10 px below,
-a flex row `space-between` / `align-items: center` with no left indent; every card text is 14 px but the **Best** badge, 11 px): at the left
+is two lines. The first is a header (`forge-card-header`): the title row (`forge-card-title-row`, `flex: 1 1 0`,
+`align-items: baseline`, never wrapping: the method in a bold `forge-card-title`, then, for a method with visible
+settings, `headKind(run)` (= `kindLine(run)`) in a grey 12 px, not italic `forge-card-kind`, then the `forge-card-best`
+badge, `flex: none`), then its icon (the current card's "+", a pinned card's trash). The head's spans never shrink
+(the platform's `.d4-flex-col span {flex-shrink: 0}` wins over any `flex` of their own), so none of them wraps, has an
+ellipsis or a tooltip: the method name stays whole and the icon keeps its place, and on a very narrow card the head
+line runs under the icon. `kindLine(run)` is `run.settingsStatus` as
+`Default settings`, `Customized settings` or `Auto-tuned settings`, except `Auto-tuned model` when `run.search` is a
+Find best model (`mode` `best`) whose `methods` lists two or more — the rule of the earlier cards' `CARD_CAPTIONS`,
+narrowed to the methods count; an `Auto-tuned` retrain without a search record reads `Auto-tuned settings`. A method
+without visible settings (`settingsOf(run)` empty) has no kind on its head. The settings themselves are listed by the
+context pane **Method settings** of the shown model (see "Train view context panes"). The second line is the main row
+(`forge-card-main`, 10 px below,
+a flex row `space-between` / `align-items: center` with no left indent; every card text is 14 px but the kind, 12 px, and the **Best** badge, 11 px): at the left
 edge, flush with the title, `forge-card-score` with the metric's label (`forge-card-metric`, `METRIC_LABELS[metric]`, set by `fill` on every Compare by change) and its validation value (`forge-card-value`,
 `fixed`: 3 decimals, `-` without one), both semibold; at the right edge the status
 (`forge-card-status`, built once with the card by `statusOf(qualityOfRun(run))`, hidden without a quality, pushed
@@ -719,7 +715,7 @@ proxy (the card's value stays the Validation one), then, for a record whose coun
 no stored dummy (`isEstimated`), the grey `ESTIMATED_COUNTS` (`Row counts estimated from the saved model.`,
 `forge-tooltip-minor`); null without a quality; all bound with `ui.tooltip.bind`, hover only. The tooltips' plain
 `ui.table`s (`forge-card-tip-table`, `align-self: flex-start` and `width: auto`, not stretched; the values
-right-aligned) and the settings table are the exceptions to "tables of data are grids" (the user's decisions of
+right-aligned) and the Method settings pane's table are the exceptions to "tables of data are grids" (the user's decisions of
 2026-11-05 and 2026-11-23).
 Every mutator (`setCurrent`, `pin`, `unpin`, `update`, `clear`) ends with `render()`: the cards of the form's key are
 shown, the others hidden; **Compare by** lists the `METRIC_IDS` a shown card has by their `METRIC_LABELS` (no
@@ -753,7 +749,7 @@ the current card's run and the runs of the shown cards **Best** marks (`bestRuns
 `onDropped` (the view releases the keys in one `release`) is called when a run loses its last card (`dropIfCardless`):
 `setCurrent` for the previous current run when it is not pinned, `unpin` and `replacePinned` for a run that is not the
 current card's, `clear()` once for every run that had a card. `replacePinned(previous, run)` builds the pinned card of `previous` again for `run` in its
-place (its number, values, quality, settings and `data-forge-kept`), so a pinned card always shows the latest run of
+place (its number, values, quality, kind and `data-forge-kept`), so a pinned card always shows the latest run of
 its model; `render()` then sorts and marks **Best** as for any card. A card carries `data-forge-kept` (`true` while its run's model is kept), set when it is built and by
 `refreshKept()`, which the view calls on the store's `changed`. A pinned card that will train again has no sign of its
 own (the user's decision of 2026-11-30).
@@ -1989,25 +1985,41 @@ it; `isClosed` reads that.
   shifts every `.grok-icon` 16 px left and makes it 16 px wide (`accordion.css`, `.d4-accordion-title ... .grok-icon`),
   which put the check at the title icon's x and the word past the text's edge; a `forge.css` rule resets it inside
   `forge-card-mark`, so the mark starts at the text's left edge and the word 1em + 4 px after it for every state.
-  Then **Wrong predictions** and **Training runs** (titles and header tooltips: `PANEL_TEXTS.wrongPredictions` and the
-  module's `RUNS_TEXTS` pair), both expanded the first time, `allowDragOut: false` (a dragged-out copy
-  would never be refreshed), lazy, each filling a new `forge-pane-fill` host. Header tooltips: `The rows whose
-  predicted class differs from the actual one.` and `The trainings of this view, newest first; click one to set its
-  inputs again.`
+  Then three panes, `allowDragOut: false` (a dragged-out copy would never be refreshed), lazy: **Method settings**
+  (the module's `SETTINGS_TEXTS` pair), `expanded: false` the first time (no stored state for it: older stored states
+  hold only the other two), filling a new `ui.divV` host; then **Wrong predictions** and **Training runs** (titles and
+  header tooltips: `PANEL_TEXTS.wrongPredictions` and the module's `RUNS_TEXTS` pair), both expanded the first time,
+  each filling a new `forge-pane-fill` host. Afterwards each pane keeps the state the accordion stored. Header
+  tooltips: `The settings the shown model was trained with; hover one for its meaning.`, `The rows whose predicted
+  class differs from the actual one.` and `The trainings of this view, newest first; click one to set its inputs
+  again.`
+- **Method settings.** Hidden (its pane's root `display: none`, so it comes back in place, first, with its expanded
+  state) while `ModelCards.hasSettings(shownRun())` is false (the rule the card's `headKind` uses too): no model
+  shown, a shown model without a Training runs row, or a method without visible settings; `showPanes` sets it and
+  **Wrong predictions** from `render()` and `refresh()`, `hasSettingsPane` reads it. Its content (`fillSettings`) is only the shown run's
+  `TrainPanes.settingsTable(ModelCards.settingsOf(run))` (the kind stays on the card's head): a headerless
+  `ui.table` (`d4-item-table`, `forge-settings-table`), one setting a row (`MethodSetting`: the `camelCaseToSentence`
+  caption `ui.input.forProperty` gives, the value, defaults included, and the property's `description`, which its
+  Manual input shows as the tooltip on both the name and the value), names `--text-color-light`, no wrap, 10 px
+  before the value. Not `ui.tableFromMap`: its names take no pointer events (`d4-info-table`), so their descriptions
+  would never show. The content is rebuilt only when the shown run changes (`settingsRun`, as the header's
+  `headerRun`), so a refresh for the same run never replaces a hovered value; the fill takes `source.shownRun()`, as a
+  pane stored expanded fills during `render()`. `settingsLines` reads `<caption> <value>` per row (none while empty).
 - **Grids per render.** The context panel kills every widget it holds on each change of the current object, so the
   panes keep data only (the runs frame in `RunsPanel`, the mismatches frame in `ResultsPane`) and every render builds
   new grids (the public `runsGrid` / `wrongGrid`): **Training runs** is `runsPanel.grid()` (up to 10 rows high; null
   without a run) or `No trainings yet.`; **Wrong predictions** is hidden for a regression (`regression`: its pane's
-  root `display: none`, so it comes back in place, first, for a classifier; `hasWrongPane` reads it; with no model
+  root `display: none`, so it comes back in place, between **Method settings** and **Training runs**, for a classifier; `hasWrongPane` reads it; with no model
   shown it stays, with its line) and else is one line (`TrainPanes.wrongLineOf(state)`), for `rows` under
   `wrongPredictionsGrid` (up to 5 rows high) with `allowChangeCurrentObject` false: `No model is shown.` (`none`), `No
   wrong predictions on the training rows.` (`allRight`), `<k> wrong predictions on the training rows.` (`rows`, `1
   wrong prediction` for one; `<k>` is the frame's filtered count).
-  Every line of both panes is a plain `ui.divText`, as the comparison handler's line under its title (no Forge class).
+  Every line of the panes is a plain `ui.divText`, as the comparison handler's line under its title (no Forge class).
   A hover in that grid reaches the table through the frame's links.
 - **Refresh in place.** The newest render's title and hosts are remembered (`reset(rendered)`, shared by `render()`
   and `close()`); one `refresh()` (after every run the view adds, after a Table change, after a show that mounted,
-  and on `resultsPane.wrongChanged`: a hint, a clear) sets the title and the quality and refills a pane in the document
+  and on `resultsPane.wrongChanged`: a hint, a clear) sets the title and the quality, shows or hides **Method
+  settings** and refills it in the document for another shown run, and refills each of the other two in the document
   only when its grid is not over the frame it should show (`isOver`, by the frames' `dart`: the runs frame, the
   mismatches frame, or none); a mismatches frame that refills in place keeps its grid (it refits its height) and only
   the line is set again. A failure is reported once at this boundary (`reportError`) and never reaches
@@ -2869,7 +2881,7 @@ trash to remove, a click on a pinned card setting its inputs again), redesigned 
 the **Trained models** group with **Compare by**, one metric per card with its validation value and its quality state
 (one of eight words judged against a naive guess, the one Insights & Tips give, whatever metric is compared), the
 current card first, how the settings
-were chosen over a settings table, the pinned cards sorted by the metric (the best one first), the Find best model winner pinned, and the
+were chosen next to the method (the settings in the context pane **Method settings**), the pinned cards sorted by the metric (the best one first), the Find best model winner pinned, and the
 same-data rule: a card is shown only on the target and validation it was trained with (the core cleared every card on
 a data change).
 
@@ -2935,11 +2947,11 @@ The views publish their state in the DOM, so a test waits on what a view says in
   The cards are in `.forge-cards`: each card is a `.forge-card` with `data-forge-run="<number>"` (the
   run's number in the view; a pinned card has its run's number) and `data-forge-kept="true|false"` (its run's trained
   model is kept: a click shows it without training), the current one also `forge-card-current`; a card
-  of other data has `style.display` `none`. `.forge-card-title` is the method, `.forge-card-best` the badge
+  of other data has `style.display` `none`. In `.forge-card-title-row`: `.forge-card-title` is the method,
+  `.forge-card-kind` the kind (`<kind>` alone; absent for a method without settings), `.forge-card-best` the badge
   (`style.display` `none` when not best). The current card has `.forge-card-pin` ("+") only, with `style.visibility`
   `hidden` while a pinned card has its model; a pinned card has `.forge-card-unpin` (its trash) only; each icon
-  carries its tooltip as `aria-label`. Then `.forge-card-settings` (the italic `.forge-card-kind` inside,
-  `<kind>` alone) and `.forge-card-settings-table` (one `.d4-item-table`, two or four cells a row); both absent for a method without settings. Then
+  carries its tooltip as `aria-label`. No settings on the card. Then
   `.forge-card-score` with `.forge-card-metric` (the Compare by label) and `.forge-card-value`, and `.forge-card-status` with
   `forge-card-ok`, `forge-card-warn` or `forge-card-bad`, its first child the `.forge-card-mark` slot (a check icon, or
   a `!` for the last two), its last span
@@ -2953,8 +2965,9 @@ The views publish their state in the DOM, so a test waits on what a view says in
   without a leader), each in a `.forge-panel-fill` box of one `.ui-split-h`; the chart's frame is the grid's
   (`chart.dataFrame === grid.dataFrame`), its widget status has a hit area `bar <Method>` per bar. Search sits
   with the result rows in the results pane's `.ui-split-v`.
-- Train view context panes: `[name="pane-Wrong-predictions"]` and `[name="pane-Training-runs"]` in the context panel
-  (the platform's pane names); `TrainView.panes` (`runsGrid`, `wrongGrid` of the newest render), `RunsPanel.frame`,
+- Train view context panes: `[name="pane-Method-settings"]`, `[name="pane-Wrong-predictions"]` and
+  `[name="pane-Training-runs"]` in the context panel (the platform's pane names); `TrainView.panes` (`runsGrid`,
+  `wrongGrid` of the newest render, `hasSettingsPane`, `settingsLines`), `RunsPanel.frame`,
   `ResultsPane.wrongPredictions`. The results' readiness attributes are unchanged.
 - Output's probability inputs (`TrainView.outputInputs`, the group captioned `Output`): the captions **Predict
   probability** (disabled, `enabled` false, for a method
@@ -2980,8 +2993,8 @@ The views publish their state in the DOM, so a test waits on what a view says in
   `.forge-tune-bar` with **Find**.
 - `CollapsibleGroup`: `aria-expanded` on `.forge-group-header` follows `setExpanded`; `aria-invalid` on
   `.forge-group-summary` follows `setSummary` (the Apply dialog's red `N of M matched`).
-- Every table of data but the model cards' tooltips and their settings table (the user's decisions of 2026-11-05 and
-  2026-11-23) is the platform's grid, whose widget status publishes the hit areas `cell <row> of <column>`,
+- Every table of data but the model cards' tooltips and the Method settings pane's table (the user's decisions of
+  2026-11-05 and 2026-11-23) is the platform's grid, whose widget status publishes the hit areas `cell <row> of <column>`,
   `header <column>` and `row header <row>` (table rows counted from 1) and the readings `rows`, `rows shown`, `columns
   shown`, `current row`, `current column` and `text of cell <row> of <column>`.
 
@@ -3190,7 +3203,7 @@ input it names; none on Linear and PLS Regression). In `engines/engine.ts`: `giv
 type `DG.TYPE.BOOL`, else undefined), `withProbabilityInput(engine, hyperparameters)` (the hyperparameters with
 the input on: Forge always trains such a method with its class probabilities, and the method must ignore the input for
 a regression, as EDA's SVM does; unchanged without one) and `visibleHyperparametersOf(engine)` (`hyperparametersOf` without the
-input: the form, `TuneSettings`, the cards' settings table (`ModelCards.settingsOf`), the API's `hyperparametersFor`, `methodColumns`,
+input: the form, `TuneSettings`, the Method settings pane (`ModelCards.settingsOf`), the API's `hyperparametersFor`, `methodColumns`,
 `Forge:listMethods` and `searchSpaceOf`'s default, so a space naming the input is refused
 by the view and the API alike) and `visibleValuesOf(engine, values)` (the values without the input: the **Training runs** Method
 tooltip). `hyperparametersOf` and `defaultHyperparameters` keep the input (the contract).

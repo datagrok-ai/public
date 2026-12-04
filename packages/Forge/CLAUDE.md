@@ -99,7 +99,7 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   that writes from the test bundle and checks the panel starts its own `followChanges` and unsubscribes it.
 - `grok.dapi.permissions.get` reads the wrapper project; a `grant` on a row is refused in tests (`shareRow`, `grok s`).
 - Tables of data are grids (`readOnlyGrid`), never `ui.table`; the exceptions are the model cards' tooltips and
-  their settings name/value table (`ui.table`, the platform's `d4-item-table` look; the user's decisions of 2026-11-05
+  the Train view's Method settings name/value table (`ui.table`, the platform's `d4-item-table` look; the user's decisions of 2026-11-05
   and 2026-11-23). A plain `grok.shell.o =` freezes the panel for a
   second and ignores the next plain set: the catalog sets with `setCurrentObject(x, true, true)`.
 - Tests type a tag chip into `input.d4-tags-selector-input` (`typeTag`); assigning the Tags `value` skips Enter.
