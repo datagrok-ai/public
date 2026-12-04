@@ -1189,6 +1189,7 @@ export class ViewsDataSource extends HttpDataSource<ViewInfo> {
 /** A request for a permission on an entity, for a global permission (no `entityId`), or, with neither, for help
  * with a denial that came with a message only. */
 export interface AccessRequest {
+  /** Id of the request. */
   id: string;
   /** `membership` for a request to join the group `groupId`; such a row comes from {@link PermissionsDataSource.myRequests} only. */
   kind?: 'permission' | 'membership';
@@ -1200,11 +1201,15 @@ export interface AccessRequest {
   from?: {id: string};
   /** The group or role a membership request asks to join. */
   groupId?: string;
+  /** Name of that group or role. */
   groupName?: string;
+  /** True when a membership request asks for a role, not a group. */
   groupIsRole?: boolean;
+  /** Id of the entity the permission is asked on; absent for a global permission. */
   entityId?: string;
   /** Name and type of the entity, when the current user can view it. */
   entityName?: string;
+  /** Type of that entity; absent when the reader cannot view it. */
   entityType?: string;
   /** The global permission asked for; for an entity, the first of `permissions`. */
   permission?: string;
@@ -1215,11 +1220,15 @@ export interface AccessRequest {
   bundle?: 'use' | 'full';
   /** The request asks for every permission of the entity: `bundle` is `full`. */
   fullAccess?: boolean;
+  /** The note the requester left for the approver. */
   message?: string;
+  /** When the request was filed, as an ISO date. */
   createdOn?: string;
   /** Absent while the request is pending. */
   approved?: boolean;
+  /** Who approved or denied the request. */
   resolvedBy?: {id: string, friendlyName?: string};
+  /** When the request was resolved, as an ISO date. */
   resolutionDate?: string;
   /** What the approver granted. */
   granted?: AccessRequestApproval;
@@ -1227,6 +1236,7 @@ export interface AccessRequest {
 
 /** A request of a group (usually a user's personal one) for membership in a group or role. */
 export interface MembershipRequest {
+  /** Id of the request. */
   id: string;
   /** The requester. */
   author?: {id: string};
@@ -1234,6 +1244,7 @@ export interface MembershipRequest {
   from?: {id: string};
   /** The group or role to join. */
   to?: {id: string};
+  /** When the request was filed, as an ISO date. */
   createdOn?: string;
   /** Absent while the request is pending. */
   approved?: boolean;
