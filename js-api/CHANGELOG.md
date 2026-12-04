@@ -2,6 +2,7 @@
 
 ## v.next
 
+* [core#2013](https://github.com/datagrok-ai/core/issues/2013): Events: onFormCreating delivers ColumnsArgs, and assigning its columns changes the default form
 * Permissions: `grok.dapi.permissions.requestAccess` takes a list of permissions, and `{bundle: 'use' | 'full'}` as its fourth argument asks for a named set of the entity's permissions ("View and use", "Full access"; `{full: true}` is the latter); a request has `permissions`, `bundle` and `fullAccess`. Added `getRequestable(entityId)`: the permissions that apply to an entity, the ones the current user holds, the named sets of them, and the user's pending request for it
 * Permissions: Added `grok.dapi.permissions.myRequests()`: every permission and group membership request the current user made, each with its `kind` and `status` (pending, approved, denied, withdrawn), and `cancelRequest(id)`, which withdraws a pending one
 * Permissions: Added `grok.dapi.permissions.requestAccess(entity, permission, message)`, `listRequests()`, `approveRequest(id, options)` and `denyRequest(id)`: asking for a permission on an entity or a global one, and resolving the requests the current user can grant, optionally on a containing space, with more permissions, to a group, or by adding the requester to a group
