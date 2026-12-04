@@ -83,9 +83,11 @@ function syncBandColumn2(item: DG.FormulaLine, propertyName: string, axisCols: A
 /** Constant line follows its own axis directly (keeps the value on the newly selected column).
  *  An axis token already does that on its own, so rebinding it would only pin it to one column.
  *  Returns the column the line has moved to, if any. */
-function syncConstantLine(item: DG.FormulaLine, propertyName: string, axisCols: AxisColumns): string | undefined {
+export function syncConstantLine(item: DG.FormulaLine, propertyName: string,
+  axisCols: AxisColumns): string | undefined {
+  // A formula with no `${column} =`, such as `${y} - 2.9`, has no column to move
   const meta = tryGetMeta(item);
-  if (!meta || meta.argName || isAxisToken(meta.funcName))
+  if (!meta || meta.argName || !meta.funcName || isAxisToken(meta.funcName))
     return undefined;
 
   let newCol: string | undefined;

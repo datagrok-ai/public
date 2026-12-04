@@ -26,7 +26,9 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
       try {
         const itemMeta = DG.FormulaLinesHelper.getMeta(item);
         [itemY, expression] = [itemMeta.funcName!, itemMeta.expression!];
-        caption = itemMeta.argName ? ITEM_CAPTION.LINE : ITEM_CAPTION.CONST_LINE;
+        // A formula with no `${column} = ...` assignment, such as `${y} - 2.9`, parses with no
+        // column; as a constant line its Column picker would show the table's first column.
+        caption = itemMeta.argName || !itemY ? ITEM_CAPTION.LINE : ITEM_CAPTION.CONST_LINE;
       } catch {
         caption = ITEM_CAPTION.LINE;
       }
