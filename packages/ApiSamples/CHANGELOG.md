@@ -1,5 +1,9 @@
 # API Samples changelog
 
+## v.next
+
+* Added dapi/access-requests.js (`grok.dapi.permissions.listRequests`, `requestAccess`, `approveRequest`, `denyRequest`: the requests waiting for you, and asking for a permission you lack)
+
 ## 1.3.0 (2026-11-27)
 
 * Added data-frame/join-link/link-tables-detach.js (`grok.data.linkTables` returns the link, `TableLink.detach()` removes it)
