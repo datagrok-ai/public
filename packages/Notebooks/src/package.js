@@ -374,9 +374,8 @@ class NotebookView extends DG.ViewBase {
         }, 'Restart'),
         ui.iconFA('forward', () => {
           ui.dialog({title: 'Restart Kernel and run all cells'})
-            .onOK(() => sessionContext.restartKernel().then((restarted) => {
-              if (restarted) NotebookActions.runAll(nbWidget.content, nbWidget.context.sessionContext);
-            }))
+            .onOK(() => sessionContext.restartKernel().then(() =>
+              NotebookActions.runAll(nbWidget.content, nbWidget.context.sessionContext)))
             .show();
         }, 'Run all'),
         new CellTypeSwitcher(nbWidget.content).node,

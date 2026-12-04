@@ -1,5 +1,9 @@
 # Notebooks changelog
 
+## v.next
+
+* [public#4772](https://github.com/datagrok-ai/public/issues/4772): Restart kernel and run all does not run the cells
+
 ## 1.8.1 (2026-11-30)
 
 * Fixed old notebooks failing with `AttributeError` on `api.download_table` and other pre-0.1.0 `datagrok-api` calls
