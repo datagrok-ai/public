@@ -86,6 +86,8 @@ async function viewerDemoTables(viewerName: string): Promise<void> {
     df.name = name;
     await grok.data.detectSemanticTypes(df);
     const tableView = grok.shell.addTableView(df);
+    // a rerun adds these tables before the demo app closes the previous run's, so the platform suffixes them with " (2)"
+    tableView.name = df.name = name;
     tableView.loadLayout(DG.ViewLayout.fromJson(await _package.files.readAsText(`${folder}/${file}-layout.json`)));
     views.push(tableView);
   }
