@@ -6,4 +6,6 @@ import {baseConfig} from '@datagrok-libraries/test/src/playwright/base-config';
 export default defineConfig({
   ...baseConfig,
   testDir: '.',
+  // Most specs convert or run notebooks in the one Jupyter container, which times out under parallel load.
+  workers: 1,
 });

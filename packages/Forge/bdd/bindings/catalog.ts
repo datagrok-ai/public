@@ -1,20 +1,19 @@
-/* The catalog of the Forge view: its reloads (the models pane publishes aria-busy and data-forge-catalog-load,
-   ARCHITECTURE.md "Automation surface"), the gestures on a model's row, what the grid lists and shows, the top menu's
-   groups, and the Share dialog's second account. */
+/* The Models view's catalog: its reloads (the models pane publishes aria-busy and data-forge-catalog-load,
+   ARCHITECTURE.md "Automation surface"), the cards or lines it shows and marks, its counter, its remembered mode and
+   sort, what the table mode's grid draws, the top menu's groups, and the Share dialog's second account. The cards and
+   lines themselves are the `catalog card` and `catalog line` kinds (elements.ts). */
 import type {Page} from '@playwright/test';
-import {Then, When} from '@datagrok-libraries/bdd';
+import {Given, Then, When} from '@datagrok-libraries/bdd';
 import {atFeatureEnd, type ElementRef, expect, gestures, locate, menuNames, openTopMenu, pollMs, viewers}
   from '@datagrok-libraries/bdd/runtime';
-import {catalogRowOf, cellOfRow, drawnTexts, modelArea} from './catalog-grid.js';
 import {listOf, revokeSharingGrant, sharingAccount} from './grok-s.js';
-import {slidePointer} from './pointer.js';
 
 declare const DG: any;
 declare const grok: any;
 
 interface CatalogLoad {load: number; busy: string | null; isShown: boolean}
 
-/** The models pane of every open Forge view, in the order of the shell's views: the load it shows, aria-busy, whether
+/** The models pane of every open Models view, in the order of the shell's views: the load it shows, aria-busy, whether
  * it is shown. A hidden view's root is detached from the page, so the panes are read through the views. */
 function catalogLoads(page: Page): Promise<CatalogLoad[]> {
   return page.evaluate(() => Array.from(grok.shell.views as any[])
@@ -31,7 +30,7 @@ export const rememberCatalogLoads = When('user remembers the catalog loads', asy
   await expect.poll(async () => {
     loads = await catalogLoads(page);
     return loads.length > 0 && loads.every((l) => l.busy !== 'true');
-  }, {message: 'a Forge catalog on the page, none of them reloading'}).toBe(true);
+  }, {message: 'a catalog on the page, none of them reloading'}).toBe(true);
   rememberedLoads.set(page, loads);
 }, {tier: 'api', description: 'once no catalog is reloading (aria-busy not true), the load every catalog of the page shows'});
 
@@ -53,95 +52,104 @@ async function expectReloaded(page: Page, isShownOnly: boolean): Promise<void> {
 }
 
 export const everyCatalogReloaded = Then('every catalog should have reloaded', (page: Page) => expectReloaded(page, false),
-  {description: 'the models pane of every open Forge view (a hidden one too) shows a later load than remembered and is ' +
+  {description: 'the models pane of every open Models view (a hidden one too) shows a later load than remembered and is ' +
   'not reloading: the reload a change of the models starts in each open catalog has ended'});
 
 export const shownCatalogReloaded = Then('the shown catalog should have reloaded', (page: Page) => expectReloaded(page, true),
   {description: 'the shown models pane shows a later load than remembered and is not reloading (Refresh reloads one)'});
 
-export const firstCatalogShown = Then('the first Forge view should be shown', async (page: Page) => {
-  await expect.poll(async () => (await catalogLoads(page)).map((l) => l.isShown ? 'shown' : 'hidden').join(', '),
-    {message: 'the open Forge views, in the order of the shell\'s views'}).toMatch(/^shown(, hidden)*$/);
-}, {description: 'of the open Forge views, in the order the shell lists them, the first one is shown and no other'});
+interface ShownItems {busy: string | null; mode: string | null; names: string[]; marked: string[]}
 
-/** Clicks the row header of the row that shows [name] holding Control: the grid adds the row to its selection or
- * takes it out. */
-async function toggleRow(page: Page, target: ElementRef, name: string): Promise<void> {
-  const c = await modelArea(page, target, name, (row) => `row header ${row}`);
-  await gestures.withKeys(page, gestures.keysOf('Control'), () => page.mouse.click(c.x, c.y));
+/** The names of the shown catalog's cards or lines in their order, and of the ones it marks (`d4-current`: the current
+ * and the selected models). */
+function shownItems(page: Page): Promise<ShownItems | null> {
+  return page.evaluate(() => {
+    const pane = Array.from(document.querySelectorAll('.forge-catalog')).find((e) => e.getClientRects().length > 0);
+    const body = pane?.querySelector('.grok-gallery-grid');
+    if (pane === undefined || body === null || body === undefined)
+      return null;
+    const items = Array.from(body.children).filter((e) => e.matches('.grok-gallery-grid-item-wrapper, label.d4-link-label'));
+    const nameOf = (e: Element) => ((e.matches('label') ? e : e.querySelector('.grok-gallery-grid-item-title'))
+      ?.textContent ?? '').trim();
+    return {busy: pane.getAttribute('aria-busy'), mode: body.getAttribute('mode'), names: items.map(nameOf),
+      marked: items.filter((e) => e.classList.contains('d4-current')).map(nameOf)};
+  });
 }
 
-export const selectModels = When('user selects the Forge models {string} in {widget}', async (page: Page, list: string,
-  target: ElementRef) => {
-  for (const name of listOf(list))
-    await toggleRow(page, target, name);
-}, {tier: 'ui', description: 'a Control-click on the row header of each model\'s row, in the order given'});
+async function expectItems(page: Page, list: string, suffix: string, isMarked: boolean): Promise<void> {
+  const expected = listOf(list).join(', ');
+  await expect.poll(async () => {
+    const shown = await shownItems(page);
+    if (shown === null)
+      return 'no catalog is shown';
+    if (shown.busy === 'true')
+      return 'the catalog is reloading';
+    if (shown.mode === 'Grid')
+      return 'the catalog is in the table mode';
+    return (isMarked ? shown.marked : shown.names).filter((n) => n.endsWith(suffix)).join(', ');
+  }, {message: `the ${isMarked ? 'marked' : 'shown'} models of the catalog ending in "${suffix}", in order`})
+    .toBe(expected);
+}
 
-export const toggleModel = When('user toggles the selection of the Forge model {string} in {widget}', (page: Page,
-  name: string, target: ElementRef) => toggleRow(page, target, name),
-{tier: 'ui', description: 'a Control-click on the row header of the model\'s row'});
+/* The stand holds other models (other users' and other features'): a claim names the feature's own, by their suffix. */
+export const catalogShowsExactly = Then('the catalog should show exactly {string} among the models ending in {string}',
+  (page: Page, list: string, suffix: string) => expectItems(page, list, suffix, false),
+  {description: 'the cards (or the list\'s lines) of the shown catalog whose names end in the suffix, in their order, ' +
+  'are exactly the list (comma-separated; "" for none); read once the catalog is not reloading'});
 
-export const rightClickModel = When('user right-clicks on the Forge model {string} in {widget}', async (page: Page,
-  name: string, target: ElementRef) => {
-  const row = await catalogRowOf(page, target, name);
-  await viewers.openContextMenuOf(page, target, `cell ${row} of name`);
-}, {tier: 'ui', description: 'opens the context menu on the name cell of the model\'s row and leaves it open'});
+export const catalogMarksExactly = Then('the catalog should mark exactly {string} among the models ending in {string}',
+  (page: Page, list: string, suffix: string) => expectItems(page, list, suffix, true),
+  {description: 'the cards (or lines) the shown catalog marks as current or selected (d4-current) whose names end in ' +
+  'the suffix, in their order, are exactly the list'});
 
-export const hoverModel = When('user hovers over the Forge model {string} in {widget}', async (page: Page, name: string,
-  target: ElementRef) => {
-  const row = await catalogRowOf(page, target, name);
-  const box = await viewers.hitArea(page, target, `cell ${row} of name`, true);
-  const c = viewers.centerOf(box);
-  // A pointer that rests in the cell (the click that chose the row) asks for no tooltip: it enters from the left.
-  await slidePointer(page, c, {x: box.x - 8, y: c.y});
-  await viewers.settle(page, target);
-}, {tier: 'ui', description: 'the pointer enters the name cell of the model\'s row from its left in five moves, the grid ' +
-  'settled'});
+/* The counter reads "N" while every model is shown and "N / M" under a search or Applicable to; M is every model the
+   catalog loaded, the stand's other models included, so it is compared with the catalog's own frame. */
+export const counterShows = Then('the catalog counter should show {int} of the catalog\'s models', async (page: Page,
+  n: number) => {
+  await expect.poll(() => page.evaluate((shown) => {
+    const pane = Array.from(document.querySelectorAll('.forge-catalog')).find((e) => e.getClientRects().length > 0);
+    const view: any = Array.from(grok.shell.views as any[]).find((v) => v.root?.contains(pane));
+    const total = view?.models?.rowCount;
+    if (pane === undefined || typeof total !== 'number')
+      return 'no catalog is shown';
+    const text = (pane.querySelector('.grok-items-view-counts')?.textContent ?? '').trim();
+    const expected = shown === total ? `${total}` : `${shown} / ${total}`;
+    return text === expected ? 'as expected' : `"${text}", expected "${expected}"`;
+  }, n), {message: 'the catalog counter'}).toBe('as expected');
+}, {description: 'the counter of the shown catalog reads "N / M" (or "N" when N is every model), M being the rows of ' +
+  'the catalog\'s frame'});
 
-export const modelCellReads = Then('the {string} cell of the Forge model {string} in {widget} should read {string}',
-  async (page: Page, column: string, name: string, target: ElementRef, text: string) => {
-    await expect.poll(() => cellOfRow(page, target, 'name', name, column),
-      {message: `the "${column}" cell of "${name}" in ${target.phrase}`}).toBe(text);
-  }, {description: 'the drawn text of the cell of the frame\'s column (tags, engine_name, ...) in the model\'s row'});
+/** Deletes the account's setting [key] of the `grok.userSettings` storage [storage], read back gone, and writes the
+ * value it had back at feature end, read back. */
+async function resetSetting(page: Page, storage: string, key: string): Promise<void> {
+  const before = await page.evaluate(([name, k]) => grok.userSettings.getValue(name, k) ?? null, [storage, key]);
+  const write = (value: string | null) => page.evaluate(async ([name, k, v]) => {
+    if (v === null)
+      grok.userSettings.delete(name, k);
+    else
+      grok.userSettings.add(name, k, v);
+    await grok.userSettings.flush();
+    return grok.userSettings.getValue(name, k) ?? null;
+  }, [storage, key, value] as [string, string, string | null]);
+  expect(await write(null), `the "${key}" setting of "${storage}" after the reset`).toBeNull();
+  atFeatureEnd(page, async () => {
+    expect(await write(before), `the "${key}" setting of "${storage}" put back`).toBe(before);
+  });
+}
 
-/* The Methods grid sorts by name, and another package's method (Chemprop) shifts the rows: a method is found by name. */
-export const methodCellReads = Then('the {string} cell of the method {string} in {widget} should read {string}',
-  async (page: Page, column: string, method: string, target: ElementRef, text: string) => {
-    await expect.poll(() => cellOfRow(page, target, 'Method', method, column),
-      {message: `the "${column}" cell of the method "${method}" in ${target.phrase}`}).toBe(text);
-  }, {description: 'the drawn text of the column\'s cell in the row whose Method cell shows the method'});
+/* The view keeps its mode and sort in the account's settings (`gallery.ts` `store`), which outlive the page: the
+   feature starts from the defaults and puts the account's own back at its end. */
+export const catalogDefaults = Given('the Models view starts with cards sorted by Created, newest first',
+  (page: Page) => resetSetting(page, 'Forge view', 'models'),
+  {tier: 'api', description: 'deletes the account\'s "Forge view" setting of the catalog (its mode and sort), so a ' +
+  'new Models view shows cards newest first; at feature end the setting it had is written back; both read back'});
 
-export const methodAbove = Then('the method {string} should be listed above the method {string} in {widget}',
-  async (page: Page, upper: string, lower: string, target: ElementRef) => {
-    const rows = [await catalogRowOf(page, target, upper, 'Method'), await catalogRowOf(page, target, lower, 'Method')];
-    expect(rows[0] < rows[1], `the rows of "${upper}" and "${lower}" in ${target.phrase}: ${rows.join(', ')}`).toBe(true);
-  }, {description: 'both methods are drawn, the first in a row above the second'});
-
-export const hoverMethodCell = When('user hovers over the {string} cell of the method {string} in {widget}',
-  async (page: Page, column: string, method: string, target: ElementRef) => {
-    const c = await modelArea(page, target, method, (row) => `cell ${row} of ${column}`, 'Method');
-    await page.mouse.move(c.x - 3, c.y - 3);
-    await page.mouse.move(c.x, c.y);
-    await viewers.settle(page, target);
-  }, {tier: 'ui', description: 'the pointer moves onto the column\'s cell in the row whose Method cell shows the method'});
-
-/* The grid reports only the rows it draws: a negative read of them passes for a row scrolled out of sight. */
-export const catalogListsNot = Then('{widget} should not list the Forge model {string}', async (page: Page,
-  target: ElementRef, name: string) => {
-  await viewers.settle(page, target);
-  const rows = await viewers.onViewer(page, target, (el, n) => {
-    const df = DG.Widget.find(el).dataFrame;
-    const names = df.col('name');
-    let count = 0;
-    for (let i = 0; i < df.rowCount; i++) {
-      if (df.filter.get(i) && names.get(i) === n)
-        count++;
-    }
-    return count;
-  }, name);
-  expect(rows, `the rows of ${target.phrase} that show "${name}"`).toBe(0);
-}, {description: 'once the grid has settled, no row of its table that passes its filter is the model: read once, after ' +
-  'the end signal of the change (a reload, a filter)'});
+/* Find best model keeps Search options' state, metric, strategy, limit and the Candidates the user changed in the
+   account's settings (`find-settings.ts` `record`). */
+export const findDefaults = Given('Find best model starts from its default search options', (page: Page) =>
+  resetSetting(page, 'Forge Tune', 'Find best'),
+{tier: 'api', description: 'deletes the account\'s "Find best" setting of "Forge Tune", so the Train view shows Find ' +
+  'best model\'s defaults (Search options folded, Trials 100, the default Candidates); put back at feature end'});
 
 /* LIB-PROMOTE: the library scrolls the current table view's grid only; a grid in a narrow pane (the model's Activity)
    draws, and so reports, only the columns in sight. */
@@ -156,37 +164,30 @@ export const scrollGridToColumn = When('user scrolls {widget} to the {string} co
   await viewers.settle(page, target);
 }, {tier: 'api', description: 'grid.scrollToCell on the first row of the column, then the grid settles'});
 
-/* LIB-PROMOTE: the captions a grid draws over its columns, in order: what a reader sees as headers. */
+/* LIB-PROMOTE: the captions a grid draws over its columns, in order: what a reader sees as headers. Each is the text
+   of the header cell the grid's hit test finds at its `header <column>` area; with showFriendlyName on the grid draws
+   the name over the caption. */
 export const gridShowsColumns = Then('{widget} should show the columns {string}', async (page: Page, target: ElementRef,
   list: string) => {
-  await expect.poll(async () => {
-    const drawn = await drawnTexts(page, target);
-    return drawn.isFriendlyNameShown ? 'showFriendlyName is on' :
-      drawn.headers.map((h) => h ?? '(no header drawn)').join(', ');
-  }, {message: `the column captions ${target.phrase} draws`}).toBe(list);
+  await expect.poll(() => viewers.onViewer(page, target, (el) => {
+    const grid = DG.Widget.find(el);
+    if (grid.props.showFriendlyName === true)
+      return 'showFriendlyName is on';
+    const areas: Record<string, {x: number; y: number; width: number; height: number}> =
+      grid.getWidgetStatus().hitAreas ?? {};
+    const headers: string[] = [];
+    for (let i = 0; i < grid.columns.length; i++) {
+      const column = grid.columns.byIndex(i);
+      if (!column.visible || !column.column)
+        continue;
+      const area = areas[`header ${column.name}`];
+      const cell = area === undefined ? null : grid.hitTest(area.x + area.width / 2, area.y + area.height / 2);
+      headers.push(cell?.isColHeader ? String(cell.customText) : '(no header drawn)');
+    }
+    return headers.join(', ');
+  }, undefined), {message: `the column captions ${target.phrase} draws`}).toBe(list);
 }, {description: 'the visible columns of the grid in order (no row header), each by the text of the header cell the ' +
   'grid finds at its header\'s area; showFriendlyName off'});
-
-/* LIB-PROMOTE: a word that must appear nowhere a grid draws text: its drawn cells and its headers. Rows below the
-   drawn ones and tooltips are not read. */
-export const gridShowsNoText = Then('no drawn cell or header of {widget} should contain {string}', async (page: Page,
-  target: ElementRef, text: string) => {
-  await viewers.settle(page, target);
-  const drawn = await drawnTexts(page, target);
-  const texts = [...drawn.cells, ...drawn.headers.filter((h): h is string => h !== null)];
-  expect({isFriendlyNameShown: drawn.isFriendlyNameShown, hasCells: drawn.cells.length > 0},
-    `${target.phrase}: showFriendlyName and drawn cells`).toEqual({isFriendlyNameShown: false, hasCells: true});
-  expect(texts.filter((s) => s.toLowerCase().includes(text.toLowerCase())),
-    `the drawn cells and headers of ${target.phrase} holding "${text}" (ignoring case)`).toEqual([]);
-}, {description: 'once the grid has settled, no drawn cell text and no drawn header caption contains the text, ' +
-  'ignoring case; showFriendlyName off'});
-
-/* LIB-PROMOTE: a selection the steps made and took back, read from the grid's table. */
-export const gridSelectedRows = Then('{widget} should have {int} selected row(s)', async (page: Page, target: ElementRef,
-  n: number) => {
-  await expect.poll(() => viewers.onViewer(page, target, (el) => DG.Widget.find(el).dataFrame.selection.trueCount as number),
-    {message: `the selected rows of ${target.phrase}`}).toBe(n);
-}, {description: 'the selection of the grid\'s table'});
 
 /* LIB-PROMOTE: "should be current" names the view in front; a command that may open a view again is claimed by the
    count of the open views of that name. */
@@ -217,6 +218,14 @@ export const topMenuGroupExactly = Then('the {string} top menu group should list
   }
 }, {tier: 'ui', description: 'the group opened by the pointer: its visible items, in order, are exactly the list; the menu ' +
   'closes after'});
+
+/* LIB-PROMOTE: the library claims one item of the open menu at a time; a model's menu is claimed whole. */
+export const openMenuExactly = Then('the open menu should list exactly {string}', async (page: Page, list: string) => {
+  const labels = page.locator('.d4-menu-popup').filter({visible: true}).last()
+    .locator(':scope > .d4-menu-item > .d4-menu-item-label');
+  await expect.poll(async () => (await labels.allTextContents()).map((s) => s.trim()).filter((s) => s !== '').join(', '),
+    {message: 'the items of the open menu'}).toBe(listOf(list).join(', '));
+}, {description: 'the top-level items of the last open popup menu, in order, are exactly the list (comma-separated)'});
 
 /* LIB-PROMOTE: the library's sharing steps find the second account by its login with the punctuation stripped
    ("forgetester"); the platform shows the account by its friendly name ("Forge Tester"). The model shown in the
