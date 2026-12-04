@@ -1,5 +1,12 @@
 # Biostructure Viewer changelog
 
+## v.next
+
+* Molstar viewer: The Mol* plugin lifecycle moved to `viewers/molstar-viewer/plugin-lifecycle.ts`, which `utils.ts` re-exports. A package built on this one can take it from there without reaching the rest of the viewer stack, and so without inheriting a JSX build or a second copy of Mol*
+* Molstar viewer: Added `followHostSize`, which keeps a plugin's picture following its host through a drag instead of leaving the canvas empty while the drawing buffer is remade, and `disableFocusRepresentation`, which stops Mol* drawing its own ball-and-stick around a clicked atom over the residues a viewer draws itself
+* Protein-Ligand Interactions: `findCachedDiagram` and `mountInteractionDiagram` are public, so a caller can mount the diagram into an element of its own rather than only into a grid cell; `mountInteractionDiagram` takes an optional `PlCompute` to answer the script's question itself and fall back to the script when it does not
+* Protein-Ligand Interactions: Fixed residue numbers in the ProLIF diagram and the PL Interactions column, which were renumbered from 1 within the binding site (ASP25 showed as ASP4)
+* Styles: Dropped rules no source in this package uses — the objects-panel letters and the visibility rules belong to the package that draws those rows, and `bsv-sw-hidden` and the two `bsv-md-diff-*` classes are used by nothing
 ## 1.5.0 (2026-11-27)
 
 * core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns
