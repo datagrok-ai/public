@@ -237,6 +237,27 @@ category('Add new column', () => {
     dlg.uiDialog!.close();
   });
 
+  test('rename after a formula error renames the preview column', async () => {
+    const dlg = new AddNewColumnDialog(DG.Func.find({name: 'AddNewColumn'})[0].prepare({table: df}));
+    const setFormula = (text: string) =>
+      dlg.codeMirror!.dispatch({changes: {from: 0, to: dlg.codeMirror!.state.doc.length, insert: text}});
+    try {
+      await waitUntil(() => dlg.codeMirror != null, 'cannot load CodeMirror', 5000);
+      setFormula('${NoSuchColumn}');
+      await waitUntil(() => dlg.error !== '', 'the missing column is not reported');
+      dlg.inputName!.value = 'renamedA';
+      await dlg.updatePreview('${NoSuchColumn}', true);
+      setFormula('${age}+1');
+      dlg.inputName!.value = 'renamed2';
+      await dlg.updatePreview('${age}+1', true);
+      const names = dlg.gridPreview!.dataFrame.columns.names();
+      expect(names.includes('renamed2'), true, `preview columns: ${names.join(', ')}`);
+    }
+    finally {
+      dlg.close();
+    }
+  });
+
   test('function at caret becomes current object', async () => {
     const call = DG.Func.find({name: 'AddNewColumn'})[0].prepare({'table': df});
     const dlg = new AddNewColumnDialog(call);
