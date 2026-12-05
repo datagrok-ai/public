@@ -28,11 +28,7 @@ export class TestAnalysisManager {
 
             if (selectedPackage) {
                 selectedPackage.check = true;
-                await selectedPackage.package.load({ file: selectedPackage.options.file });
-                const testModule = selectedPackage.package.getModule(selectedPackage.options.file);
-                if (!testModule)
-                    console.error(`Error getting tests from '${selectedPackage.package.name}/${selectedPackage.options.file}' module.`);
-                const allPackageTests = testModule ? testModule.tests : undefined;
+                const allPackageTests = await selectedPackage.package.getTests();
                 if (allPackageTests) {
                     Object.keys(allPackageTests).forEach((cat) => {
                         const tests: IPackageTest[] = allPackageTests[cat].tests.map((t: any) => {
