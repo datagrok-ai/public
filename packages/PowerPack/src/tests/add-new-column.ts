@@ -237,6 +237,28 @@ category('Add new column', () => {
     dlg.uiDialog!.close();
   });
 
+  test('rename after a formula error renames the preview column', async () => {
+    const dlg = new AddNewColumnDialog(DG.Func.find({name: 'AddNewColumn'})[0].prepare({'table': df}));
+    try {
+      await waitUntil(() => dlg.codeMirror != null, 'cannot load CodeMirror', 5000);
+      const setExpression = (expression: string) => dlg.codeMirror!.dispatch(
+        {changes: {from: 0, to: dlg.codeMirror!.state.doc.length, insert: expression}});
+      setExpression('${NoSuchColumn}');
+      expect(dlg.error !== '', true, 'a missing column is not an error');
+      dlg.inputName!.value = 'renamed in error';
+      await dlg.updatePreview('${NoSuchColumn}', true);
+      setExpression('${age}+1');
+      expect(dlg.error, '', 'the fixed formula still has an error');
+      dlg.inputName!.value = 'renamed after error';
+      await dlg.updatePreview('${age}+1', true);
+      expect(dlg.gridPreview!.dataFrame.col('renamed after error') != null, true,
+        `preview grid shows '${dlg.gridPreview!.dataFrame.columns.names().join(', ')}' instead of the renamed column`);
+    }
+    finally {
+      dlg.close();
+    }
+  });
+
   test('function at caret becomes current object', async () => {
     const call = DG.Func.find({name: 'AddNewColumn'})[0].prepare({'table': df});
     const dlg = new AddNewColumnDialog(call);
@@ -435,6 +457,17 @@ category('Add new column', () => {
       expect(col!.isEmpty, true, `${name} has values`);
       expect(col!.getTag(DG.Tags.Formula) == null, true, `${name} has a formula`);
     }
+  });
+
+  test('the Formula panel does not edit a column outside a table', async () => {
+    const t = DG.DataFrame.fromColumns([DG.Column.fromList(DG.COLUMN_TYPE.INT, 'n', [1, 2, 3])]);
+    const calc = await t.columns.addNewCalculated('calc', '${n} * 2');
+    const detached = calc.clone();
+    detached.setTag(DG.Tags.Formula, '${n} * 3');
+    expect(await grok.functions.call('PowerPack:isFormulaColumn', {col: calc}), true);
+    expect(await grok.functions.call('PowerPack:isFormulaColumn', {col: detached}), false);
+    const widget: DG.Widget = await grok.functions.call('PowerPack:formulaWidget', {col: detached});
+    expect(widget.root.textContent, 'The column is not in a table');
   });
 
   test('insert function on click', async () => {

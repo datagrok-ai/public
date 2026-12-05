@@ -77,8 +77,12 @@ export class ExcelJSService {
 
             const namesUsed = new Set<string>();
             const headers = mapWithFor(result[0], (name, i) => {
-              const nameToUse = namesUsed.has(name ?? `col${i + 1}`) ? name + ' (1)' : name ?? `col${i + 1}`;
-              namesUsed.add(nameToUse);
+              const baseName = name ?? `col${i + 1}`;
+              let nameToUse = baseName;
+              // Column names are case-insensitive in a dataframe
+              for (let n = 1; namesUsed.has(nameToUse.toLowerCase()); n++)
+                nameToUse = `${baseName} (${n})`;
+              namesUsed.add(nameToUse.toLowerCase());
               return nameToUse;
             });
             const columnCount = headers.length;
@@ -280,7 +284,7 @@ export class PackageFunctions {
   @grok.decorators.func({})
   static isFormulaColumn(
     col: DG.Column): boolean {
-    return !!col.getTag(DG.Tags.Formula);
+    return !!col.getTag(DG.Tags.Formula) && col.dataFrame != null;
   }
 
   @grok.decorators.panel({
@@ -291,6 +295,8 @@ export class PackageFunctions {
     col: DG.Column): DG.Widget {
     const expression = col.getTag(DG.Tags.Formula);
     const table = col.dataFrame;
+    if (table == null)
+      return new DG.Widget(ui.divText('The column is not in a table'));
     const f = DG.Func.byName('AddNewColumn');
     const fc = f.prepare({
       'table': table,

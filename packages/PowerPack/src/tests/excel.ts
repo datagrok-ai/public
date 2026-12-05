@@ -45,6 +45,12 @@ category('Excel', () => {
     test('rich text test', async () => await testExcelImport('excel-rich-text-test.xlsx', 1));
     // The only multi-sheet coverage: one dataframe per worksheet.
     test('two sheets', async () => await testExcelImport('excel-two-sheets.xlsx', 2));
+    // Header row: SMILE | SMILE (1) | SMILE | smile.
+    test('repeated headers', async () => {
+      const [df] = await grok.data.files.openTables(`${FIXTURES}/excel-repeated-headers.xlsx`);
+      expectArray(df.columns.names(), ['SMILE', 'SMILE (1)', 'SMILE (2)', 'smile (3)']);
+      expectArray(df.columns.toList().map((c) => c.get(0)), ['C', 'CC', 'CCC', 'CCCC']);
+    });
     // The workbook the bdd features open (bdd/fixtures/xlsx-open-test.xlsx): a table per sheet, in their order.
     test('three sheets', async () => {
       const tables = await grok.data.files.openTables(`${FIXTURES}/xlsx-open-test.xlsx`);
