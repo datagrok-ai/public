@@ -77,8 +77,12 @@ export class ExcelJSService {
 
             const namesUsed = new Set<string>();
             const headers = mapWithFor(result[0], (name, i) => {
-              const nameToUse = namesUsed.has(name ?? `col${i + 1}`) ? name + ' (1)' : name ?? `col${i + 1}`;
-              namesUsed.add(nameToUse);
+              const baseName = name ?? `col${i + 1}`;
+              let nameToUse = baseName;
+              // Column names are case-insensitive in a dataframe
+              for (let n = 1; namesUsed.has(nameToUse.toLowerCase()); n++)
+                nameToUse = `${baseName} (${n})`;
+              namesUsed.add(nameToUse.toLowerCase());
               return nameToUse;
             });
             const columnCount = headers.length;
