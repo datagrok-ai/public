@@ -2,6 +2,7 @@
 
 ## v.next
 
+* [core#2040](https://github.com/datagrok-ai/core/issues/2040): Test analysis: Loaded package tests through Package.getTests, so a package whose tests fail to load is skipped
 * [core#1946](https://github.com/datagrok-ai/core/issues/1946): Packages: Fixed Details in the context panel failing when the Events or Functions tab had not been opened yet
 
 ## 2.8.1 (WIP)
