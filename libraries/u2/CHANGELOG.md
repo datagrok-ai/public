@@ -2,6 +2,7 @@
 
 ## v.next
 
+* [core#2023](https://github.com/datagrok-ai/core/issues/2023): ListInput: Fixed a lone or unterminated opening quote being parsed into a wrong item
 * Pick: A dropdown takes typing; Enter takes only a chosen row (`TypeAhead.explicitEnter`)
 * Lists: Added `DataTableColumn.sortable` and a lead row to `selectKeys`; fixed a delete losing the selection
 * Forms: Fixed JSON text in map and list fields, numbers rounding on blur, `1e400` as Infinity, ints past int32
