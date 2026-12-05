@@ -367,6 +367,17 @@ category('Add new column', () => {
     }
   });
 
+  test('the Formula panel of a calculated column removed from its table offers no Apply', async () => {
+    const t = DG.DataFrame.fromColumns([DG.Column.fromList(DG.COLUMN_TYPE.INT, 'n', [1, 2])]);
+    const col = await t.columns.addNewCalculated('c4', '${n} * 2');
+    expect(await grok.functions.call('PowerPack:isFormulaColumn', {col}), true, 'in the table');
+    t.columns.remove('c4');
+    expect(await grok.functions.call('PowerPack:isFormulaColumn', {col}), false, 'removed from the table');
+    // the panel builds its widget on the pane's first expand, after the condition was checked
+    const widget: DG.Widget = await grok.functions.call('PowerPack:formulaWidget', {col});
+    expect(widget.root.querySelector('[name="button-Apply"]'), null);
+  });
+
   test('a formula over the whole table is previewed on the whole table', async () => {
     const t = DG.DataFrame.fromColumns([DG.Column.fromList(DG.COLUMN_TYPE.INT, 'n',
       Array.from({length: 30}, (_, i) => i))]);

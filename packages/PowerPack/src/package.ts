@@ -280,7 +280,7 @@ export class PackageFunctions {
   @grok.decorators.func({})
   static isFormulaColumn(
     col: DG.Column): boolean {
-    return !!col.getTag(DG.Tags.Formula);
+    return !!col.getTag(DG.Tags.Formula) && col.dataFrame != null;
   }
 
   @grok.decorators.panel({
@@ -289,8 +289,10 @@ export class PackageFunctions {
   })
   static formulaWidget(
     col: DG.Column): DG.Widget {
-    const expression = col.getTag(DG.Tags.Formula);
     const table = col.dataFrame;
+    if (!table)
+      return new DG.Widget(ui.divText('The column is not in a table'));
+    const expression = col.getTag(DG.Tags.Formula);
     const f = DG.Func.byName('AddNewColumn');
     const fc = f.prepare({
       'table': table,

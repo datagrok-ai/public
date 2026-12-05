@@ -3,6 +3,7 @@
 ## v.next
 
 * core#2016: Add New Column: Fixed the preview column not following a rename made after a formula error
+* core#2015: Formula panel: Fixed Apply failing with an error for a calculated column that is no longer in a table; the panel is no longer offered for such a column
 * Tests: The input-functions Playwright test warms Chem up with `Chem:init` instead of fetching Chem's RDKit module
 * Spotlight: Fixed "Cannot read properties of null (reading 'showTipOfTheDay')" when the package has no settings loaded; the Formula Lines dialog no longer fails the same way
 
