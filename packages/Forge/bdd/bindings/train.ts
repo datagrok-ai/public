@@ -1,9 +1,8 @@
 /* How a Forge feature gets its data and its fixtures, the shown training, the train form's groups, readings noted and
    compared, and the gestures on a running training. */
-import type {Locator, Page} from '@playwright/test';
+import type {Page} from '@playwright/test';
 import {Given, Then, When} from '@datagrok-libraries/bdd';
 import {el, type ElementRef, expect, gestures, locate, pollMs, viewers} from '@datagrok-libraries/bdd/runtime';
-import {catalogRowOf, modelArea} from './catalog-grid.js';
 import {expectCreatedModel, guardIdentity, listOf, sweepAtFeatureEnd} from './grok-s.js';
 import {slidePointer} from './pointer.js';
 import {contextPanelTitle, readingText, type ResultsState, resultsState, settled, shownRun, shownSeed} from
@@ -33,10 +32,6 @@ async function expectNewResult(page: Page, ms: number): Promise<void> {
 
 export const newTrainingShown = Then('a new training\'s result should be shown', (page: Page) => expectNewResult(page, 15000),
   {description: 'the view is ready and shows the result of a run other than the one remembered; that run is remembered now'});
-
-export const newTrainingShownWithin = Then('a new training\'s result should be shown within {int} seconds',
-  (page: Page, seconds: number) => expectNewResult(page, seconds * 1000),
-  {description: 'the same, with a budget of its own (SVM on thousands of rows)'});
 
 export const sameTrainingShown = Then('the same training\'s result should be shown', async (page: Page) => {
   await settled(page);
@@ -76,17 +71,6 @@ export const readingHigher = Then('the {string} reading of {widget} should be hi
       .toBe(true);
   }, {description: 'the two readings as numbers, read once after the view is ready'});
 
-export const catalogLists = Then('{widget} should list the Forge model {string}', async (page: Page, target: ElementRef,
-  name: string) => {
-  await catalogRowOf(page, target, name);
-}, {description: 'a drawn cell of the name column shows the model\'s name'});
-
-export const clickCatalogRow = When('user clicks on the Forge model {string} in {widget}', async (page: Page, name: string,
-  target: ElementRef) => {
-  const c = await modelArea(page, target, name, (row) => `cell ${row} of name`);
-  await page.mouse.click(c.x, c.y);
-}, {tier: 'ui', description: 'clicks the name cell of the row that shows the model'});
-
 /** What the context panel shows of the Forge model [name]: 'shown', or what it is instead. */
 async function panelOfModel(page: Page, name: string): Promise<string> {
   const [current, title] = await Promise.all([page.evaluate((n) => {
@@ -109,25 +93,20 @@ export const panelShowsModel = Then('the context panel should show the Forge mod
 
 /* The context panel is built again only for a model it does not show already (`showModel` in forge-app.ts; an
    application of the shown model is followed in place): a claim that needs a model's panel built anew (Applicable to
-   after the open tables changed, a model the panel may already show) has another row shown first. */
-export const reopenModel = When('user reopens the Forge model {string} in {widget}', async (page: Page, name: string,
-  target: ElementRef) => {
-  const other = await viewers.onViewer(page, target, (el, n) => {
-    const values: Record<string, unknown> = DG.Widget.find(el).getWidgetStatus().values ?? {};
-    const names = Object.entries(values).filter(([k, v]) => /^text of cell \d+ of name$/.test(k) && v !== n)
-      .map(([, v]) => String(v));
-    return names.find((s) => s.startsWith('forge-test-')) ?? names[0] ?? null;
-  }, name);
-  if (other === null)
-    throw new Error(`${target.phrase} draws no model other than "${name}"`);
+   after the open tables changed, a model the panel may already show) has another card shown first. */
+export const reopenModel = When('user reopens the Forge model {string} in the catalog', async (page: Page, name: string) => {
+  const cards = page.locator('.forge-catalog .grok-gallery-grid > .grok-gallery-grid-item-wrapper').filter({visible: true});
+  const titles = (await cards.locator('.grok-gallery-grid-item-title').allTextContents()).map((s) => s.trim());
+  const other = titles.find((s) => s !== name && s.startsWith('forge-test-')) ?? titles.find((s) => s !== name);
+  if (other === undefined)
+    throw new Error(`the catalog shows no card other than "${name}"; it shows ${titles.join(', ') || 'none'}`);
   for (const model of [other, name]) {
-    const c = await modelArea(page, target, model, (row) => `cell ${row} of name`);
-    await page.mouse.click(c.x, c.y);
+    await gestures.click(page, el(`"${model}" catalog card`));
     await expect.poll(() => panelOfModel(page, model), {message: `the context panel and the Forge model "${model}"`})
       .toBe('shown');
   }
-}, {tier: 'ui', description: 'clicks the name cell of another drawn model (a forge-test one first) and, once the context ' +
-  'panel shows it, the model\'s; done when the panel shows the model'});
+}, {tier: 'ui', description: 'clicks the card of another shown model (a forge-test one first) and, once the context ' +
+  'panel shows it, the card of the model; done when the panel shows the model'});
 
 /* LIB-PROMOTE: the negative of "the context panel should show the Forge model". */
 export const panelShowsNotModel = Then('the context panel should not show the Forge model {string}', async (page: Page,
@@ -203,7 +182,7 @@ function shownCaptions(page: Page, group: string | null): Promise<string> {
     if (shown === undefined)
       return `(no shown "${g}" group)`;
     return Array.from(shown.querySelectorAll('.forge-group-body .ui-input-root')).filter(isShown)
-      .map((r) => caption(r.querySelector('label.ui-input-label'))).join(', ');
+      .map((r) => caption(r.querySelector('label.ui-input-label'))).filter((c) => c !== '').join(', ');
   }, group);
 }
 
@@ -219,100 +198,8 @@ export const groupShowsInputs = Then('the {string} group should show exactly the
   await expect.poll(() => shownCaptions(page, group), {message: `the shown inputs of the "${group}" group`})
     .toBe(listOf(list).join(', '));
 }, {description: 'the captions of the shown inputs of the train form\'s group, in order (comma-separated); a hidden ' +
-  'input does not count'});
+  'input, and a row without a caption (a status line under an input), do not count'});
 
-const notedReadings = new WeakMap<Page, Map<string, string>>();
-const noteKey = (name: string, target: ElementRef) => `${name}|${target.phrase}`;
-
-function notedReading(page: Page, name: string, target: ElementRef): string {
-  const noted = notedReadings.get(page)?.get(noteKey(name, target));
-  if (noted === undefined)
-    throw new Error(`"${name}" of ${target.phrase} was not noted: "user notes the … reading of …" comes first`);
-  return noted;
-}
-
-/* LIB-PROMOTE: the library's "higher / lower than remembered" compare numeric readings only (viewers.ts
-   `expectRememberedDirection`); a grid cell's reading is text ("0.882"). The direction pair over numeric text is what
-   is missing; "as remembered" is the library's. */
-export const noteReading = When('user notes the {string} reading of {widget}', async (page: Page, name: string,
-  target: ElementRef) => {
-  await expect.poll(() => readingText(page, target, name), {message: `"${name}" of ${target.phrase}`}).not.toMatch(/^\(/);
-  const map = notedReadings.get(page) ?? new Map<string, string>();
-  notedReadings.set(page, map);
-  map.set(noteKey(name, target), await readingText(page, target, name));
-}, {tier: 'api', description: 'the reading\'s text, once the viewer reports it, kept for this page'});
-
-/* Polled: a cutoff re-cuts the shown result after the view's debounce, with no busy signal of its own. */
-async function expectAgainstNoted(page: Page, name: string, target: ElementRef, isHigher: boolean): Promise<void> {
-  const noted = notedReading(page, name, target);
-  await expect.poll(async () => {
-    const text = await readingText(page, target, name);
-    return (isHigher ? Number(text) > Number(noted) : Number(text) < Number(noted)) ? 'holds' : text;
-  }, {message: `"${name}" of ${target.phrase} ${isHigher ? 'above' : 'below'} the noted ${noted}`}).toBe('holds');
-}
-
-export const readingLowerThanNoted = Then('the {string} reading of {widget} should be lower than noted',
-  (page: Page, name: string, target: ElementRef) => expectAgainstNoted(page, name, target, false),
-  {description: 'polled: the reading and the noted text as numbers, the reading strictly lower'});
-
-export const readingHigherThanNoted = Then('the {string} reading of {widget} should be higher than noted',
-  (page: Page, name: string, target: ElementRef) => expectAgainstNoted(page, name, target, true),
-  {description: 'polled: the reading and the noted text as numbers, the reading strictly higher'});
-
-/** The title of the results panel [panel]. */
-async function titleOf(page: Page, panel: ElementRef): Promise<Locator> {
-  return (await locate(page, panel)).first().locator('.forge-results-title').first();
-}
-
-/** The number in "(AUC = …)" of a panel's [title], as written; null without one. */
-async function titleAuc(title: Locator): Promise<string | null> {
-  return /\(AUC = ([\d.]+)\)/.exec((await title.textContent()) ?? '')?.[1] ?? null;
-}
-
-export const aucInTitle = Then('the AUC in the title of {element} should equal the {string} reading of {widget}',
-  async (page: Page, panel: ElementRef, name: string, target: ElementRef) => {
-    const title = await titleOf(page, panel);
-    await expect.poll(async () => {
-      const [auc, value] = await Promise.all([titleAuc(title), readingText(page, target, name)]);
-      return (auc ?? '(no AUC in the title)') === value ? 'equal' : `the title's ${auc ?? '(no AUC)'} against ${value}`;
-    }, {message: `the AUC in the title of ${panel.phrase} against "${name}" of ${target.phrase}`}).toBe('equal');
-  }, {description: 'the number in "(AUC = …)" of the panel\'s title against the reading\'s text (both with three ' +
-  'decimals), read together until they agree'});
-
-/** The area under the curve a scatter plot draws (its y over its x, the points sorted by x and closed at (0, 0) and
- * (1, 1), as a ROC curve), by the trapezoid rule. */
-function curveArea(page: Page, target: ElementRef): Promise<number> {
-  return viewers.onViewer(page, target, (el) => {
-    const v = DG.Widget.find(el);
-    const [x, y] = [v.dataFrame.col(v.props.xColumnName), v.dataFrame.col(v.props.yColumnName)];
-    const points: [number, number][] = [[0, 0], [1, 1]];
-    for (let i = 0; i < v.dataFrame.rowCount; i++) {
-      if (!x.isNone(i) && !y.isNone(i))
-        points.push([x.get(i), y.get(i)]);
-    }
-    points.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-    let area = 0;
-    for (let i = 1; i < points.length; i++)
-      area += (points[i][0] - points[i - 1][0]) * (points[i][1] + points[i - 1][1]) / 2;
-    return area;
-  });
-}
-
-export const curveAreaIsAuc = Then('the area under the curve of {widget} should equal the AUC in the title of {element} ' +
-  'within {float}', async (page: Page, target: ElementRef, panel: ElementRef, within: number) => {
-  const title = await titleOf(page, panel);
-  await expect.poll(async () => {
-    const [text, area] = await Promise.all([titleAuc(title), curveArea(page, target)]);
-    if (text === null)
-      return '(no AUC in the title)';
-    const auc = Number(text);
-    return Math.abs(area - auc) <= within ? 'equal' : `the curve's area ${area.toFixed(3)} against the title's ${auc}`;
-  }, {message: `the area under the curve of ${target.phrase} against the AUC in the title of ${panel.phrase}`})
-    .toBe('equal');
-}, {description: 'the trapezoid area of the points the plot draws (its x and y columns, closed at (0, 0) and (1, 1)) ' +
-  'against the number in "(AUC = …)" of the panel\'s title, polled until within the tolerance'});
-
-/* LIB-PROMOTE: a viewer's current row is no reading of the scatter plot's status (a grid has "current row"). */
 export const currentRowAtLeast = Then('the current row of {widget} should be its last point whose {string} is at ' +
   'least {float}', async (page: Page, target: ElementRef, column: string, min: number) => {
   await expect.poll(() => viewers.onViewer(page, target, (el, [name, least]) => {
@@ -356,23 +243,6 @@ async function awaitTableReady(page: Page, name: string): Promise<void> {
       tv.root.querySelector('[name="viewer-Grid"]')?.getClientRects().length > 0 ? 'ready' : 'its grid is not shown';
   }, name), {timeout: pollMs(60000), message: `the table "${name}" open`}).toBe('ready');
 }
-
-/* The step ends when the table's view has its grid and the table is the current one: a menu picked before the grid is
-   built left a scatter plot legend's icon over the next feature's menu. LIB-PROMOTE: the library's dataset opener reads
-   files, and the manual's console line opens a generated table; with `openTable` taking a generated table as its
-   source and the harness finding viewer chrome left after `closeAll` (the legend icon), this step goes. */
-export const demoTableOpen = Given('a demo table {string} of {int} rows is open', async (page: Page, name: string,
-  rows: number) => {
-  await page.evaluate(([n, count]) => {
-    const t = grok.data.demo.demog(count);
-    t.name = n;
-    grok.shell.addTableView(t);
-  }, [name, rows] as [string, number]);
-  await page.locator('[name="viewer-Grid"]').first().waitFor();
-  await expect.poll(() => page.evaluate(() => String(grok.shell.t?.name ?? '')), {message: 'the current table'})
-    .toBe(name);
-}, {tier: 'api', description: 'grok.data.demo.demog(rows) named and added as a table view; done when it is the ' +
-  'current table'});
 
 /* Where a scenario says "no balloon", an info balloon fails too (the library's floor counts errors and warnings).
    LIB-PROMOTE: the harness keeping the Background's balloons and errors for the first scenario (or the generator
@@ -560,3 +430,55 @@ export const changeDuringTraining = When('user sets {string} input to {string} a
     await gestures.typeInto(page, input, second, true);
   }, {tier: 'ui', description: 'types and commits the first value, and the second while a "Training …" task bar entry ' +
     'counted since "user counts the task bar entries" is shown'});
+
+/* LIB-PROMOTE: a multi-choice input (`ui.input.multiChoice`, Find best model's Candidates) is a column of checkboxes
+   with labels; the library checks one input at a time. */
+export const keepOnlyChecked = When('user keeps only {string} checked in {element}', async (page: Page, list: string,
+  target: ElementRef) => {
+  const keep = listOf(list);
+  const rows = (await locate(page, target)).filter({visible: true}).first().locator('.ui-input-multi-choice-checks > div');
+  const labels = (await rows.locator('label').allTextContents()).map((s) => s.trim());
+  const missing = keep.filter((k) => !labels.includes(k));
+  if (missing.length > 0)
+    throw new Error(`${target.phrase} has no ${missing.join(', ')}; it has: ${labels.join(', ')}`);
+  for (const [i, label] of labels.entries()) {
+    const row = rows.nth(i);
+    if (await row.locator('input').isChecked() !== keep.includes(label))
+      await row.locator('label').click();
+  }
+  await expect.poll(async () => {
+    const checked: string[] = [];
+    for (const [i, label] of labels.entries()) {
+      if (await rows.nth(i).locator('input').isChecked())
+        checked.push(label);
+    }
+    return checked.join(', ');
+  }, {message: `the checked items of ${target.phrase}`}).toBe(labels.filter((l) => keep.includes(l)).join(', '));
+}, {tier: 'ui', description: 'clicks the label of every item whose check differs from the list, then reads the checked ' +
+  'items back: exactly the list, in the input\'s order'});
+
+/* The Method list holds every method that can learn from the selection, the server ones (a package's Docker or
+   Python engine, such as Samples' PyKNN) included once their check answers: which of those a stand has is the
+   stand's, and features run no server method, so the claim is the browser methods exactly (and Auto). */
+export const offersBrowserMethods = Then('{element} should offer the browser methods {string}', async (page: Page,
+  target: ElementRef, list: string) => {
+  const server: string[] = await page.evaluate(async () => {
+    const methods = await grok.functions.call('Forge:listMethods', {table: null, target: null});
+    const names = methods.col('Method');
+    const runsOn = methods.col('Runs on');
+    const out: string[] = [];
+    for (let i = 0; i < methods.rowCount; i++) {
+      if (runsOn.get(i) === 'server')
+        out.push(String(names.get(i)));
+    }
+    return out;
+  });
+  await expect.poll(async () => {
+    const options = await (await locate(page, target)).filter({visible: true}).first().evaluate((e) =>
+      Array.from((e.matches('select') ? e : e.querySelector('select'))?.querySelectorAll('option') ?? [])
+        .map((o) => (o.textContent ?? '').trim()));
+    return options.filter((o) => !server.includes(o)).join(', ');
+  }, {message: `the browser methods ${target.phrase} offers (the server methods ${server.join(', ') || 'none'} left out)`})
+    .toBe(listOf(list).join(', '));
+}, {description: 'the options of the Method choice, less the methods Forge:listMethods says run on the server, are ' +
+  'exactly the list, in order'});

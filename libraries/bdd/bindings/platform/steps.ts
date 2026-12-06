@@ -2152,7 +2152,7 @@ export const standServesHelp = Given('the stand serves the help pages', async (p
  * resolve to one connection. */
 async function connectionTestAnswer(page: Page, name: string): Promise<string> {
   return page.evaluate(async ([n, ms]) => {
-    let found = (await grok.dapi.connections.list({pageSize: 5000})).filter((c: any) => c.friendlyName === n || c.name === n);
+    let found = (await grok.dapi.connections.list({pageSize: 5000})).filter((c: any) => c.friendlyName === n || c.name === n || c.nqName === n);
     // a name learners share (a tutorial's connection) lists other users' copies too: the running user's own is the fixture
     if (found.length > 1) {
       const me = (await grok.dapi.users.current()).id;

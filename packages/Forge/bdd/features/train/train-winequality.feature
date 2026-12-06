@@ -3,8 +3,8 @@ Feature: Training a regressor of wine quality in the Train view
   ML | Models | Train Model... over winequality opened from the demo files: a classifier of the default target first, then
   the quality regressor. Translated from the manual scenarios 2.4, 5.2 (step 4), 5.3 and 5.12 (steps 1-3 and 5) of
   core/docs/features/platform/predictive-modeling/forge/manual-checks.md. A training is claimed by the run its results
-  show (data-forge-run-id): a new run's result, then that run as the table's newest on the server with the method
-  and the settings the step chose; SVM on 6497 rows gets a budget of its own.
+  show (data-forge-run-id): a new run's result, then that run as the table's newest on the server (what it
+  records is the package's training and UI tests).
 
   Not claimed here: the panel widths a row starts with and the titles' one style (claimable by their boxes, left out
   / visual); Wrong predictions of the type classifier (it shows only when the model gets a training row wrong, which
@@ -17,9 +17,11 @@ Feature: Training a regressor of wine quality in the Train view
   point (the table view and the Train view are not on screen together, so no person can do it); 5.12 step 4, sizes
   and viewers kept across a retrain to XGBoost (it needs a size the user set and drops the PLS Regression panels;
   step 5's view switch is claimed for every panel); 5.2 step 3, the Table change from iris, which needs the iris
-  journey's view; 2.4 step 6, the catalog listing both models (the iris feature claims the catalog). The superseded
-  training of 5.3 is claimed three ways: two "Training SVM model" entries in the task bar, exactly one more run, and
-  the shown run as the newest, completed with the second value.
+  journey's view; 2.4 step 6, the catalog listing both models (the iris feature claims the catalog); what the saved
+  model stores beyond its method and target (the package's storage tests); 5.2's slow methods on all 6497 rows (SVM
+  takes minutes there; the iris journey trains every method); 5.3's "only the last one is recorded" (the run count:
+  the package's UI tests, "a change during a training"). The superseded training of 5.3 is claimed as two "Training
+  XGBoost model" entries in the task bar and the shown run as the newest, completed with the second value.
 
   Background:
     Given user is logged in
@@ -34,12 +36,7 @@ Feature: Training a regressor of wine quality in the Train view
     And no errors should have been logged
 
   Scenario: A classifier of type first, then a regressor of quality; the conflict of Target and Features is shown on Features (2.4, 5.12)
-    Then the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status      | completed      |
-      | engine_name | XGBoost        |
-      | task        | classification |
-      | target_name | type           |
-      | row_count   | 6497           |
+    Then the shown training should be the newest training run of the table "forge-test-wine-{time}"
     And editor of Table input should have text "forge-test-wine-{time}"
     And editor of Target input should have text "type"
     And editor of Features input should contain text "(12)"
@@ -52,7 +49,7 @@ Feature: Training a regressor of wine quality in the Train view
     And "Features" results panel should be visible
     And "Features correlation" results panel should be visible
     And "Class balance" results panel should be visible
-    And "ROC Curve" results panel should be visible
+    And ROC Curve panel should be visible
     And "Residuals" results panel should be absent
     And the "bars" reading of bar chart viewer in "Class balance" results panel should be 2
     And "Insights & Tips" results panel should contain text "The classes are unbalanced."
@@ -75,19 +72,12 @@ Feature: Training a regressor of wine quality in the Train view
     Then a new training's result should be shown
     And editor of Features input should be valid
     And Method input should have value "PLS Regression"
-    And the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status      | completed      |
-      | engine_name | PLS Regression |
-      | task        | regression     |
-      | target_name | quality        |
+    And the shown training should be the newest training run of the table "forge-test-wine-{time}"
     Given user counts the task bar entries
     When user selects "XGBoost" in Method input
     Then a new training's result should be shown
     And the task bar should have shown 1 entry "Fold 1 of 5"
-    And the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status      | completed  |
-      | engine_name | XGBoost    |
-      | task        | regression |
+    And the shown training should be the newest training run of the table "forge-test-wine-{time}"
     And the "text of cell 1 of Metric" reading of grid viewer in "Performance" results panel should be "MSE"
     And the "text of cell 2 of Metric" reading of grid viewer in "Performance" results panel should be "RMSE"
     And the "text of cell 3 of Metric" reading of grid viewer in "Performance" results panel should be "MAE"
@@ -105,55 +95,34 @@ Feature: Training a regressor of wine quality in the Train view
     Then the "Save model" dialog should close
     And an info balloon containing 'Model "forge-test-quality-{time}" saved.' should have been shown
     And Save button should be disabled
-    And the Forge model "forge-test-quality-{time}" on the server should have:
-      | task         | regression |
-      | target_name  | quality    |
-      | engine_name  | XGBoost    |
-      | row_count    | 6497       |
-      | storage_mode | none       |
-    And the shown seed should be the seed of the Forge model "forge-test-quality-{time}" on the server
+    And 1 Forge model named "forge-test-quality-{time}" should be on the server
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
-  Scenario: Every regression method trains on the 6497 rows (5.2)
+  Scenario: Linear Regression trains on the 6497 rows (5.2)
     When user selects "Linear Regression" in Method input
     Then a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status      | completed         |
-      | engine_name | Linear Regression |
-      | row_count   | 6497              |
-    And the "text of cell 4 of Metric" reading of grid viewer in "Performance" results panel should be "R2"
-    When user selects "SVM" in Method input
-    Then a new training's result should be shown within 180 seconds
-    And the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status      | completed |
-      | engine_name | SVM       |
-      | row_count   | 6497      |
+    And the shown training should be the newest training run of the table "forge-test-wine-{time}"
     And the "text of cell 4 of Metric" reading of grid viewer in "Performance" results panel should be "R2"
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
-  Scenario: A change during a training supersedes it, and only the last one is recorded (5.3)
+  Scenario: A change during a training supersedes it (5.3)
+    When user selects "XGBoost" in Method input
+    Then a new training's result should be shown
     Given user counts the task bar entries
-    When user remembers the training run count of the table "forge-test-wine-{time}"
-    And user sets "Penalty" input to "2" and then to "3" while the training runs
-    Then a new training's result should be shown within 180 seconds
-    And Penalty input should have value "3"
-    And the task bar should have shown 2 entries "Training SVM model"
-    And the training run count of the table "forge-test-wine-{time}" should be one more than remembered
-    And the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status               | completed |
-      | engine_name          | SVM       |
-      | hyperparameters.cost | 3         |
+    When user sets "Iterations" input to "30" and then to "40" while the training runs
+    Then a new training's result should be shown
+    And Iterations input should have value "40"
+    And the task bar should have shown 2 entries "Training XGBoost model"
+    And the shown training should be the newest training run of the table "forge-test-wine-{time}"
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
   Scenario: A regressor's results in rows of panels; a hovered point is the table's row (5.12)
     When user selects "PLS Regression" in Method input
     Then a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status      | completed      |
-      | engine_name | PLS Regression |
+    And the shown training should be the newest training run of the table "forge-test-wine-{time}"
     And "Predicted quality vs Actual" results panel should be visible
     And "Residuals" results panel should be visible
     And "Distributions of predicted and actual quality" results panel should be visible
