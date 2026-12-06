@@ -2,7 +2,7 @@
 // doesn't re-export these from its public index, so tests reach in via deep
 // paths. When files move, only this barrel needs to change.
 
-export {performNelderMeadOptimization} from
+export {performOptimization} from
   '@datagrok-libraries/compute-utils/function-views/src/fitting/optimizer';
 export {nelderMeadSettingsOpts, optimizeNM} from
   '@datagrok-libraries/compute-utils/function-views/src/fitting/optimizer-nelder-mead';
@@ -15,7 +15,7 @@ export type {Extremum, OptimizationResult, OptimizerInputsConfig, OptimizerOutpu
   '@datagrok-libraries/compute-utils/function-views/src/fitting/optimizer-misc';
 export type {EarlyStoppingSettings, ReproSettings} from
   '@datagrok-libraries/compute-utils/function-views/src/fitting/constants';
-export {LOSS} from
+export {LOSS, METHOD} from
   '@datagrok-libraries/compute-utils/function-views/src/fitting/constants';
 export {makeConstFunction} from
   '@datagrok-libraries/compute-utils/function-views/src/fitting/cost-functions';

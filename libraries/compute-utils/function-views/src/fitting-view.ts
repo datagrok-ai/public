@@ -14,7 +14,7 @@ import {getDefaultValue} from './shared/utils';
 import {STARTING_HELP, TITLE, GRID_SIZE, METHOD, methodTooltip, LOSS, lossTooltip, FITTING_UI,
   INDICES, NAME, LOSS_FUNC_CHART_OPTS, SIZE, TIMEOUT} from './fitting/constants';
 
-import {nelderMeadSettingsOpts} from './fitting/optimizer-nelder-mead';
+import {methodSettingsOpts, toMethod} from './fitting/methods';
 import {getCategoryWidget, getShowInfoWidget, getLossFuncDf, lightenRGB,
   getScalarsGoodnessOfFitViewer, getHelpIcon, getRadarTooltip, toUseRadar, getRandomSeedSettings,
   getEarlyStoppingInputs,
@@ -202,7 +202,17 @@ export class FittingView {
     const getFormulaToggleInput = (inputProp: DG.Property, key: 'min' | 'max', inputNumber: DG.InputBase, inputFormula: DG.InputBase) => {
       const formula = getRangeFormula(inputProp, key);
       const it = this;
+      const icon: HTMLElement = ui.icons.info(() => {
+        const avaliableVars = this.getAvaliableVars(inputProp.name).flatMap(([, {prop}]) => [ui.divText(prop.name), ui.divText(prop.caption)]);
+        const varsGrid = ui.div([ui.h3('Variable'), ui.h3('Caption'), ...avaliableVars], 'fit-view-formula-vars-grid');
+        const popupHeader = `Set formula for ${key} bound for ${inputProp.caption ?? inputProp.name}\n` +
+          `Avaliable variables:\n`;
+        ui.showPopup(ui.div([ui.divText(popupHeader), varsGrid], 'fit-view-formula-vars'), icon);
+      }, 'Variables available in the formula');
+      icon.classList.add('fit-view-formula-info');
+
       const toggleInputs = (val: boolean) => {
+        icon.hidden = !val;
         if (!this.allowFormulas) {
           $(boolInput.root).hide();
           $(inputFormula.root).hide();
@@ -214,6 +224,7 @@ export class FittingView {
           $(inputFormula.root).hide();
         }
       };
+
       const boolInput = ui.input.bool('Use formula', {
         value: !!formula,
         onValueChanged(val) {
@@ -221,18 +232,9 @@ export class FittingView {
           it.updateApplicabilityState();
         },
       });
+      boolInput.root.classList.add('fit-view-formula-toggle');
+      boolInput.root.prepend(icon);
       toggleInputs(!!formula);
-
-      const icon = ui.iconFA('question', () => {
-        const avaliableVars = this.getAvaliableVars(inputProp.name).flatMap(([, {prop}]) => [ui.divText(prop.name), ui.divText(prop.caption)]);
-        const varsGrid = ui.div([ui.h3('Variable'), ui.h3('Caption'), ...avaliableVars], {style: {'display': 'grid', 'gridTemplateColumns': '50% 50%'}});
-        const popupHeader = `Set formula for ${key} bound for ${inputProp.caption ?? inputProp.name}\n` +
-          `Avaliable variables:\n`;
-        ui.showPopup(ui.div([ui.divText(popupHeader), varsGrid], {
-          style: {maxWidth: '500px', maxHeight: '800px', overflowY: 'auto', userSelect: 'text', padding: '10px'},
-        }), icon);
-      }, 'Help');
-      boolInput.addOptions(icon);
       return boolInput;
     };
 
@@ -641,21 +643,14 @@ export class FittingView {
   private randInputs: ReturnType<typeof getRandomSeedSettings> = getRandomSeedSettings();
   private earlyStoppingInputs: ReturnType<typeof getEarlyStoppingInputs> = getEarlyStoppingInputs();
 
-  private showFailsBtn = ui.button('Issues', () => {
-    switch (this.method) {
-    case METHOD.NELDER_MEAD:
-      this.showNelderMeadFails();
-      break;
-
-    default:
-      throw new Error(`Not implemented the '${this.method}' method`);
-    }
-  }, 'Show issues');
+  private showFailsBtn = ui.button('Issues', () => this.showFails(), 'Show issues');
 
   private gridClickSubscription: any = null;
   private gridCellChangeSubscription: any = null;
 
   private failsDF: DG.DataFrame | null = null;
+  /** Method and settings of the run that produced `failsDF` */
+  private failsRun: {method: METHOD, settings: Map<string, number>} | null = null;
 
   private samplesCount = FITTING_UI.SAMPLES;
   private samplesCountInput = ui.input.forProperty(DG.Property.fromOptions({
@@ -687,20 +682,14 @@ export class FittingView {
   private helpDN: DG.DockNode | undefined = undefined;
 
   private method = METHOD.NELDER_MEAD;
-  private methodInput = ui.input.choice(TITLE.METHOD, {value: this.method, items: [METHOD.NELDER_MEAD], onValueChanged: (value) => {
+  private methodInput = ui.input.choice(TITLE.METHOD, {value: this.method, items: Object.values(METHOD), onValueChanged: (value) => {
     this.method = value;
     this.showHideSettingInputs();
     this.methodInput.setTooltip(methodTooltip.get(this.method)!);
+    this.updateApplicabilityState();
   }});
 
-  // The Nelder-Mead method settings
-  private nelderMeadSettings = new Map<string, number>();
-
-  // Gradient descent settings
-  private gradDescentSettings = {
-    iterCount: 10,
-    learningRate: 0.0001,
-  };
+  private methodSettings = new Map<METHOD, Map<string, number>>();
 
   private defaultsOverrides: Record<string, any> = {};
 
@@ -793,8 +782,24 @@ export class FittingView {
       return;
     }
 
-    nelderMeadSettingsOpts.forEach((vals, key) => this.nelderMeadSettings.set(key, vals.default));
     this.parseDefaultsOverrides();
+    try {
+      this.method = toMethod(this.defaultsOverrides.method ?? METHOD.NELDER_MEAD);
+    } catch (e) {
+      grok.shell.error(e instanceof Error ? e.message : String(e));
+      baseView.close();
+      this.acceptedFitting$.next(null);
+      return;
+    }
+    this.methodInput.value = this.method;
+
+    // A `fittingSettings` key applies to every method that has a setting with this name
+    for (const [method, opts] of methodSettingsOpts) {
+      const settings = new Map<string, number>();
+      for (const [key, opt] of opts)
+        settings.set(key, this.defaultsOverrides[key] ?? opt.default);
+      this.methodSettings.set(method, settings);
+    }
 
     this.randInputs = getRandomSeedSettings(this.defaultsOverrides);
     this.earlyStoppingInputs = getEarlyStoppingInputs(this.defaultsOverrides);
@@ -900,103 +905,47 @@ export class FittingView {
     return false;
   } // isOptimizationApplicable
 
-  /** Generate UI for the Nelder-Mead method settings */
-  private generateNelderMeadSettingsInputs(): void {
-    const inputs: DG.InputBase[] = [];
+  private generateSettingInputs(): void {
+    for (const [method, opts] of methodSettingsOpts) {
+      const settings = this.methodSettings.get(method)!;
+      const inputs: DG.InputBase[] = [];
 
-    let needsInitalUpdate = false;
-
-    nelderMeadSettingsOpts.forEach((opts, key) => {
-      const inp = ui.input.forProperty(DG.Property.fromOptions({
-        name: opts.caption,
-        inputType: opts.inputType,
-        defaultValue: this.defaultsOverrides[key] ?? opts.default,
-        min: opts.min,
-        max: opts.max,
-      }));
-
-      inp.setTooltip(opts.tooltipText);
-
-      inp.addCaption(opts.caption);
-      inp.nullable = false;
-
-      if (this.defaultsOverrides[key] != null) {
-        this.nelderMeadSettings.set(key, this.defaultsOverrides[key]);
-        needsInitalUpdate = true;
+      for (const [key, opt] of opts) {
+        const inp = ui.input.forProperty(DG.Property.fromOptions({
+          name: opt.caption,
+          inputType: opt.inputType,
+          defaultValue: settings.get(key),
+          min: opt.min,
+          max: opt.max,
+        }));
+        inp.setTooltip(opt.tooltipText);
+        inp.addCaption(opt.caption);
+        inp.nullable = false;
+        inp.onChanged.subscribe((value) => {
+          settings.set(key, value);
+          this.updateApplicabilityState();
+        });
+        inputs.push(inp);
       }
 
-      inp.onChanged.subscribe((value) => {
-        this.nelderMeadSettings.set(key, value);
-        this.updateApplicabilityState();
-      });
+      this.settingsInputs.set(method, inputs);
+    }
 
-      inputs.push(inp);
-    });
+    this.updateApplicabilityState();
+  } // generateSettingInputs
 
-    this.settingsInputs.set(METHOD.NELDER_MEAD, inputs);
-    if (needsInitalUpdate)
-      this.updateApplicabilityState();
-  } // generateNelderMeadSettingsInputs
-
-  /** Check correctness of the Nelder-Mead settings */
-  private areNelderMeadSettingsCorrect(): boolean {
-    for (const [key, val] of this.nelderMeadSettings) {
-      if ((val === null) || (val === undefined) || (val > nelderMeadSettingsOpts.get(key)!.max) || (val < nelderMeadSettingsOpts.get(key)!.min)) {
-        this.updateRunIconDisabledTooltip(`Invalid "${key}": check method settings`);
+  private areMethodSettingsCorrect(): boolean {
+    const opts = methodSettingsOpts.get(this.method)!;
+    for (const [key, val] of this.methodSettings.get(this.method)!) {
+      const opt = opts.get(key)!;
+      if ((val === null) || (val === undefined) || (val > opt.max) || (val < opt.min)) {
+        this.updateRunIconDisabledTooltip(`Invalid "${opt.caption}": check method settings`);
         return false;
       }
     }
 
     return true;
-  }
-
-  /** Generate UI for the gradient descent method */
-  private generateGradDescentSettingsInputs(): void {
-    const iterInp = ui.input.forProperty(DG.Property.fromOptions({
-      name: 'iterations',
-      inputType: 'Int',
-      defaultValue: this.defaultsOverrides.iterCount ?? this.gradDescentSettings.iterCount,
-      min: 1,
-      max: 10000,
-    }));
-    iterInp.onChanged.subscribe((value) => this.gradDescentSettings.iterCount = value);
-
-    const learningRateInp = ui.input.forProperty(DG.Property.fromOptions({
-      name: 'Learning rate',
-      inputType: 'Float',
-      defaultValue: this.defaultsOverrides.learningRate ?? this.gradDescentSettings.learningRate,
-      min: 1e-6,
-      max: 1000,
-    }));
-    learningRateInp.onChanged.subscribe((value) => this.gradDescentSettings.learningRate = value);
-
-    this.settingsInputs.set(METHOD.GRAD_DESC, [iterInp, learningRateInp]);
-  } // generateGradDescentSettingsInputs
-
-  /** Check correctness of the gradient descent settings */
-  private areGradDescentSettingsCorrect(): boolean {
-    return false;
-  }
-
-  /** Check correctness of the method settings */
-  private areMethodSettingsCorrect(): boolean {
-    switch (this.method) {
-    case METHOD.NELDER_MEAD:
-      return this.areNelderMeadSettingsCorrect();
-
-    case METHOD.GRAD_DESC:
-      return this.areGradDescentSettingsCorrect();
-
-    default:
-      return true;
-    }
   } // areMethodSettingsCorrect
-
-  /** Create UI for each method */
-  private generateSettingInputs(): void {
-    this.generateNelderMeadSettingsInputs();
-    this.generateGradDescentSettingsInputs();
-  }
 
   /** Show settings UI of the current method */
   private showHideSettingInputs(): void {
@@ -1619,9 +1568,20 @@ export class FittingView {
       const costTooltip = this.loss === LOSS.MAD ? 'scaled maximum absolute deviation' : 'scaled root mean square error';
 
       let fin: FinalizedFitting;
-
-      if (this.method !== METHOD.NELDER_MEAD)
-        throw new Error(`Not implemented the '${this.method}' method`);
+      const method = this.method;
+      const settings = new Map(this.methodSettings.get(method)!);
+      const runFitting = () => runOptimizerFinalized({
+        lossType: this.loss,
+        func: this.func,
+        inputBounds,
+        outputTargets,
+        samplesCount: this.samplesCount,
+        similarity: this.similarity,
+        method,
+        settings,
+        reproSettings: this.randInputs.settings,
+        earlyStoppingSettings: this.earlyStoppingInputs.settings,
+      });
 
       // Perform optimization. Both arms return a FinalizedFitting (sorted +
       // similarity-filtered + materialized FuncCalls) — no post-processing here.
@@ -1633,7 +1593,8 @@ export class FittingView {
             ivp: this.diffGrok.ivp,
             ivp2ww: this.diffGrok.ivpWW,
             pipelineCreator: this.diffGrok.pipelineCreator,
-            settings: this.nelderMeadSettings,
+            method,
+            settings,
             variedInputNames,
             bounds: inputBounds,
             fixedInputs: inputs,
@@ -1650,31 +1611,10 @@ export class FittingView {
           });
         } catch (err) { // run fitting in the main thread if in-webworker run failed
           console.error(err);
-          fin = await runOptimizerFinalized({
-            lossType: this.loss,
-            func: this.func,
-            inputBounds,
-            outputTargets,
-            samplesCount: this.samplesCount,
-            similarity: this.similarity,
-            settings: this.nelderMeadSettings,
-            reproSettings: this.randInputs.settings,
-            earlyStoppingSettings: this.earlyStoppingInputs.settings,
-          });
+          fin = await runFitting();
         }
-      } else {
-        fin = await runOptimizerFinalized({
-          lossType: this.loss,
-          func: this.func,
-          inputBounds,
-          outputTargets,
-          samplesCount: this.samplesCount,
-          similarity: this.similarity,
-          settings: this.nelderMeadSettings,
-          reproSettings: this.randInputs.settings,
-          earlyStoppingSettings: this.earlyStoppingInputs.settings,
-        });
-      }
+      } else
+        fin = await runFitting();
 
       const extrema = fin.allExtremums;
       const allExtrCount = extrema.length;
@@ -1682,6 +1622,7 @@ export class FittingView {
       // Process fails
       if (fin.fails != null) {
         this.failsDF = fin.fails;
+        this.failsRun = {method, settings};
         const cols = this.failsDF.columns;
 
         variedInputsCaptions.forEach((cap, idx) => cols.byIndex(idx).name = cols.getUnusedName(cap));
@@ -2104,25 +2045,27 @@ export class FittingView {
     }
   } // clearPrev
 
-  /** Show fails of the Nelder-Mead fails */
-  private showNelderMeadFails(): void {
-    if (this.failsDF === null)
+  private showFails(): void {
+    if (this.failsDF === null || this.failsRun === null)
       return;
+    const {method, settings} = this.failsRun;
 
     // show fails info: inputs, issue message
     const view = grok.shell.addTableView(this.failsDF);
 
     // add method's settings
+    const opts = methodSettingsOpts.get(method)!;
     view.addViewer(DG.Viewer.form(DG.DataFrame.fromColumns(
-      Object.entries(this.nelderMeadSettings).map((e) => DG.Column.fromFloat64Array(nelderMeadSettingsOpts.get(e[0])?.caption ?? e[0], new Float64Array([e[1]]))),
-    )), {description: 'The Nelder-Mead method settings', showNavigation: false});
+      Array.from(settings, ([key, val]) =>
+        DG.Column.fromFloat64Array(opts.get(key)?.caption ?? key, new Float64Array([val]))),
+    )), {description: `The ${method} method settings`, showNavigation: false});
 
     // create tooltips
     const count = this.getFittedInputs().length;
     const tooltips = new Map<string, string>();
     this.failsDF.columns.names().forEach((name, idx) => {
       if (idx < count)
-        tooltips.set(name, `Initial value of "${name}" used in the Nelder-Mead method`);
+        tooltips.set(name, `Initial value of "${name}" used in the ${method} method`);
       else if (idx > count)
         tooltips.set(name, `Value of "${name}" (fixed input)`);
       else
@@ -2141,5 +2084,5 @@ export class FittingView {
         }
       }
     });
-  } // showNelderMeadFails
+  } // showFails
 }

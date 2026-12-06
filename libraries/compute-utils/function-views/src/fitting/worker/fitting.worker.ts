@@ -9,9 +9,8 @@
 // `dayjs(...)` resolve as on the main thread.
 import dayjs from 'dayjs/esm/index.js';
 (globalThis as any).dayjs = dayjs;
-import {optimizeNM} from '../optimizer-nelder-mead';
-import {optimizeNMSync} from '../optimizer-nelder-mead-sync';
-import {LOSS} from '../constants';
+import {BoxBounds, getBoxBounds, runFittingMethod, runFittingMethodSync} from '../methods';
+import {LOSS, METHOD} from '../constants';
 import {makeBoundsChecker} from '../bounds-checker';
 import {arrowIpcToLite} from '../../../../webworkers/dg-lite/arrow-to-lite';
 import type {LiteDataFrame} from '../../../../webworkers/dg-lite/types';
@@ -104,21 +103,25 @@ function reifyFixedInputs(
 // down to `compiled()` — no microtask hops per cost evaluation. The async
 // variant only exists when the user script body contains top-level
 // `await`; in that case `fc.call` returns a Promise and `cost` awaits it.
-type SyncSession = {
+type MethodSetup = {
+  method: METHOD;
+  settings: Map<string, number>;
+  box: BoxBounds;
+  threshold?: number;
+  rngSeed?: number;
+};
+
+type SyncSession = MethodSetup & {
   kind: 'sync';
   costFunc: (x: Float64Array) => number | undefined;
-  nmSettings: Map<string, number>;
-  threshold?: number;
   // Strong reference to the funcCall so V8 keeps the compiled body and
   // decoded LiteDataFrames alive across runs.
   fc: SyncWorkerFuncCall;
 };
 
-type AsyncSession = {
+type AsyncSession = MethodSetup & {
   kind: 'async';
   costFunc: (x: Float64Array) => Promise<number | undefined>;
-  nmSettings: Map<string, number>;
-  threshold?: number;
   fc: AsyncWorkerFuncCall;
 };
 
@@ -184,24 +187,16 @@ function buildCostFunc(setup: FitSessionSetup): BuildResult {
 function handleSetup(setup: FitSessionSetup): SetupAck {
   try {
     const built = buildCostFunc(setup);
-    const nmSettings = new Map<string, number>(setup.nmSettings);
-    if (built.kind === 'async') {
-      sessions.set(setup.sessionId, {
-        kind: 'async',
-        costFunc: built.cost,
-        nmSettings,
-        threshold: setup.threshold,
-        fc: built.fc,
-      });
-    } else {
-      sessions.set(setup.sessionId, {
-        kind: 'sync',
-        costFunc: built.cost,
-        nmSettings,
-        threshold: setup.threshold,
-        fc: built.fc,
-      });
-    }
+    const methodSetup: MethodSetup = {
+      method: setup.method,
+      settings: new Map<string, number>(setup.settings),
+      box: getBoxBounds(setup.bounds, setup.variedInputNames),
+      threshold: setup.threshold,
+      rngSeed: setup.rngSeed,
+    };
+    sessions.set(setup.sessionId, built.kind === 'async' ?
+      {...methodSetup, kind: 'async', costFunc: built.cost, fc: built.fc} :
+      {...methodSetup, kind: 'sync', costFunc: built.cost, fc: built.fc});
     return {kind: 'setup-ack', sessionId: setup.sessionId, ok: true};
   } catch (e: any) {
     const msg = e instanceof Error ? e.message : String(e);
@@ -221,11 +216,15 @@ async function handleRun(run: RunDispatch): Promise<WorkerSuccess | WorkerFailur
     };
   }
   try {
-    // Sync path: fully synchronous call chain into optimizeNMSync — no
-    // microtask hops per NM cost evaluation. Async path: existing async NM.
-    const ext = session.kind === 'sync'
-      ? optimizeNMSync(session.costFunc, run.seed, session.nmSettings, session.threshold)
-      : await optimizeNM(session.costFunc, run.seed, session.nmSettings, session.threshold);
+    const options = {
+      box: session.box,
+      threshold: session.threshold,
+      seed: session.rngSeed === undefined ? undefined : session.rngSeed + run.seedIndex,
+    };
+    // Sync path: fully synchronous call chain — no microtask hops per cost evaluation.
+    const ext = session.kind === 'sync' ?
+      runFittingMethodSync(session.method, session.costFunc, run.seed, session.settings, options) :
+      await runFittingMethod(session.method, session.costFunc, run.seed, session.settings, options);
     return {
       kind: 'success',
       seedIndex: run.seedIndex,

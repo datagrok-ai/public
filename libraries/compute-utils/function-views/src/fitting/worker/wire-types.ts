@@ -2,7 +2,7 @@
 // separate from serialize.ts so the worker entry can import these without
 // pulling serialize.ts's DG-coupled deps into the worker bundle.
 
-import type {LOSS} from '../constants';
+import type {LOSS, METHOD} from '../constants';
 import type {ValueBoundsData} from '../optimizer-misc';
 
 export type SessionId = number;
@@ -42,8 +42,11 @@ export type FitSessionSetup = {
   variedInputNames: string[];
   bounds: Record<string, ValueBoundsData>;
   outputTargets: SerializedOutputTarget[];
-  nmSettings: [string, number][];
+  method: METHOD;
+  settings: [string, number][];
   threshold?: number;
+  // PRNG seed of stochastic methods; a run uses `rngSeed + seedIndex`.
+  rngSeed?: number;
 };
 
 // Main-thread description of a single seed dispatch — the structural payload
