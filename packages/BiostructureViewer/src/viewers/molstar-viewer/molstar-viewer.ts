@@ -47,7 +47,7 @@ import {CHEM_MOL3D_SELECTION_EVENT, CHEM_ATOM_SELECTION_EVENT, ChemSelectionEven
   from '@datagrok-libraries/chem-meta/src/types';
 import {MolstarHighlightController} from './molstar-highlight-controller';
 import {defaults, molecule3dFileExtensions} from './consts';
-import {createRcsbViewer, disposeRcsbViewer} from './utils';
+import {createRcsbViewer, disableFocusRepresentation, disposeRcsbViewer} from './utils';
 import {
   createBindingSiteOverlay,
   getLigandSeedExpression,
@@ -1509,17 +1509,8 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
    */
   private async _disableMolstarAutoFocusRepresentation(): Promise<void> {
     if (!this.viewer) return;
-    const plugin = this.viewer.plugin;
-    let focusBehaviorRef: string | null = null;
-    plugin.state.behaviors.cells.forEach((cell, ref) => {
-      if (cell.transform?.transformer?.id === 'ms-plugin.create-structure-focus-representation')
-        focusBehaviorRef = ref as string;
-    });
-    if (!focusBehaviorRef) return;
     try {
-      const b = plugin.state.behaviors.build();
-      b.to(focusBehaviorRef).update((old) => ({...old, components: []}));
-      await plugin.runTask(plugin.state.behaviors.updateTree(b));
+      await disableFocusRepresentation(this.viewer.plugin);
     } catch (e) {
       this.logger.warning(`_disableMolstarAutoFocusRepresentation failed: ${String(e)}`);
     }

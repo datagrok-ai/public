@@ -2,8 +2,7 @@ import * as ui from 'datagrok-api/ui';
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 
-import $ from 'cash-dom';
-import {Subject, Unsubscribable} from 'rxjs';
+import {Unsubscribable} from 'rxjs';
 
 import {Viewer as RcsbViewer, ViewerProps as RcsbViewerProps} from '@rcsb/rcsb-molstar/build/src/viewer';
 import {BuiltInTrajectoryFormat, BuiltInTrajectoryFormats} from 'molstar/lib/mol-plugin-state/formats/trajectory';
@@ -22,45 +21,15 @@ import {defaults, molecule3dFileExtensions} from './consts';
 import {parseAndVisualsData} from './molstar-viewer-open';
 import {PluginCommands} from 'molstar/lib/mol-plugin/commands';
 import {PluginLayoutControlsDisplay, PluginLayoutStateProps} from 'molstar/lib/mol-plugin/layout';
-import {testEvent} from '@datagrok-libraries/utils/src/test';
+import {createRcsbViewer, disableFocusRepresentation, disposeRcsbViewer} from './plugin-lifecycle';
 import {_package} from '../../package';
 
-/** Creates viewer, ensures to complete creation awaiting first render */
-export async function createRcsbViewer(
-  host: HTMLElement, props: Partial<RcsbViewerProps>, callLogPrefix: string = '',
-): Promise<RcsbViewer> {
-  let viewer: RcsbViewer;
-  const onEvent = new Subject<void>();
-  let eventSub: Unsubscribable;
-  const t1 = window.performance.now();
-  await testEvent(onEvent,
-    () => {
-      eventSub.unsubscribe();
-      const t2 = window.performance.now();
-      _package.logger.debug(`${callLogPrefix}, creating Mol* await ${t2 - t1} ms.`);
-    },
-    () => {
-      viewer = new RcsbViewer(host, props);
-      // @ts-ignore
-      eventSub = viewer.plugin.canvas3dInit.subscribe((value) => {
-        if (value)
-          onEvent.next();
-      });
-    });
-  return viewer!;
-}
-
-export async function disposeRcsbViewer(viewer: RcsbViewer, container: HTMLElement): Promise<void> {
-  await viewer.clear(); // alternative free
-  viewer.plugin.dispose();
-  await DG.delay(2000);
-  $(container).empty();
-}
+export {createRcsbViewer, disableFocusRepresentation, disposeRcsbViewer};
 
 export async function initViewer(viewName: string = 'Mol*'): Promise<RcsbViewer> {
   const view = grok.shell.newView(viewName);
   const viewerContainer = view.root;
-  const viewer = await createRcsbViewer(view.root, castProps(defaults), `initViewer()`);
+  const viewer = await createRcsbViewer(view.root, castProps(defaults), `initViewer()`, _package.logger);
 
   const subs: Unsubscribable[] = [];
   subs.push(grok.events.onViewRemoved.subscribe((evtView) => {
@@ -161,7 +130,7 @@ export function previewMolstarUI(file: DG.FileInfo): { view: DG.View, loadingPro
 
   const loadingPromise = new Promise<void>(async (resolve, reject) => {
     try {
-      viewer = await createRcsbViewer(view.root, castProps(defaults), 'previewMolstarUI()');
+      viewer = await createRcsbViewer(view.root, castProps(defaults), 'previewMolstarUI()', _package.logger);
       const {binary} = molecule3dFileExtensions[file.extension];
       const dataValue: string | Uint8Array = binary ? await file.readAsBytes() : await file.readAsString();
       const data: BiostructureData = {binary: binary, ext: file.extension, data: dataValue, options: {name: file.name}};
