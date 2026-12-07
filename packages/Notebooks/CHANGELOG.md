@@ -5,6 +5,7 @@
 * [public#4772](https://github.com/datagrok-ai/public/issues/4772): Restart kernel and run all does not run the cells
 * [public#4773](https://github.com/datagrok-ai/public/issues/4773): Paste cell and Open as script toolbar icons do nothing
 * [public#4779](https://github.com/datagrok-ai/public/issues/4779): Minor UI issues (tab name, file name, Restart dialog, + tooltip)
+* [public#4790](https://github.com/datagrok-ai/public/issues/4790): Open as script names the script after the internal notebook name
 
 ## 1.8.1 (2026-11-30)
 

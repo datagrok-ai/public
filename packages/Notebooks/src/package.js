@@ -390,9 +390,11 @@ class NotebookView extends DG.ViewBase {
   notebookToCode(jnb) {
     const inputRegex = /^\s*(\w+)\s*=\s*api\.tables\.download/;
     const outputRegex = /^\s*(\w+)\s*=\s*api\.tables\.upload\(/;
+    const {name, friendlyName, description} = this.notebook;
     const script = [
-      `#name: ${this.notebook.name}\n`,
-      `#description: ${this.notebook.description}\n`,
+      `#name: ${name}\n`,
+      `#friendlyName: ${friendlyName}\n`,
+      `#description: ${description}\n`,
       '#language: python\n',
       '#tags: notebook\n',
     ];
