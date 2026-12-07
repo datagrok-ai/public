@@ -150,7 +150,6 @@
                       }
                     },
                     {
-                      "visible": false,
                       "width": 200,
                       "columnName": "Character Picture",
                       "cellType": "ImageUrl",
@@ -159,7 +158,6 @@
                       }
                     },
                     {
-                      "visible": false,
                       "width": 200,
                       "columnName": "Interacts With Picture",
                       "cellType": "ImageUrl",

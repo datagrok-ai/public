@@ -98,7 +98,6 @@
                       }
                     },
                     {
-                      "visible": false,
                       "width": 200,
                       "columnName": "Substrate",
                       "cellType": "Molecule",
@@ -107,7 +106,6 @@
                       }
                     },
                     {
-                      "visible": false,
                       "width": 200,
                       "columnName": "Metabolite",
                       "cellType": "Molecule",
@@ -169,7 +167,6 @@
                       }
                     },
                     {
-                      "visible": false,
                       "width": 200,
                       "columnName": "Substrate Picture",
                       "cellType": "ImageUrl",
@@ -178,7 +175,6 @@
                       }
                     },
                     {
-                      "visible": false,
                       "width": 200,
                       "columnName": "Metabolite Picture",
                       "cellType": "ImageUrl",
