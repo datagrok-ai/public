@@ -18,7 +18,7 @@
             "containerType": "panel",
             "state": {
               "width": 373,
-              "height": 492,
+              "height": 400,
               "element": {
                 "id": "61f06a70-f003-11f1-99c2-e7a97147d164",
                 "type": "Filters",
@@ -42,7 +42,7 @@
                     },
                     {
                       "type": "histogram",
-                      "column": "Date",
+                      "column": "Distance Driven (km)",
                       "active": true,
                       "filterOutMissingValues": false,
                       "showMissingValuesOnly": false,
@@ -62,7 +62,7 @@
             "containerType": "fill",
             "state": {
               "width": 373,
-              "height": 356,
+              "height": 448,
               "documentManager": true
             },
             "children": [
@@ -70,7 +70,7 @@
                 "containerType": "panel",
                 "state": {
                   "width": 373,
-                  "height": 356,
+                  "height": 448,
                   "element": {
                     "id": "61f09180-f003-11f1-99c2-e7a97147d164",
                     "type": "Grid",
