@@ -26,16 +26,17 @@ Feature: How-to · Basics
     And user presses ArrowDown
     And user presses ArrowRight
     Then row 3 should be current
-    # caption: Ctrl+End jumps to the last row, Ctrl+Home back to the first
+    # caption: Ctrl+End jumps to the last row
     When user presses Control+End
     Then row 5850 should be current
+    # caption: Ctrl+Home back to the first
     When user presses Control+Home
     Then row 1 should be current
     # caption: Double-click a header to sort by it
     When user double-clicks on the "header AGE" area of grid
     Then the "sort column" reading of grid should be "AGE"
     And the "sort direction" reading of grid should be "descending"
-    # caption: Again for the other direction, a third time to unsort
+    # caption: Again to reverse it, a third time to unsort
     When user double-clicks on the "header AGE" area of grid
     Then the "sort direction" reading of grid should be "ascending"
     When user double-clicks on the "header AGE" area of grid
@@ -49,7 +50,7 @@ Feature: How-to · Basics
     # caption: Right-click a header to hide its column
     When user picks "Hide" from the context menu of the "header WEIGHT" area of grid
     Then grid should not have a "header WEIGHT" area
-    # caption: Order or Hide Columns lists them all: tick it to show it again
+    # caption: Order or Hide Columns: tick it to show it again
     When user picks "Order or Hide Columns..." from the context menu of the "header AGE" area of grid
     Then Order or Hide Columns dialog should be visible
     When user toggles the "WEIGHT" column in the column list of Order or Hide Columns dialog
@@ -58,10 +59,9 @@ Feature: How-to · Basics
     # caption: Drag between row numbers to make rows taller
     When user drags the "row resizer 3" area of grid by 20 pixels to the down
     Then the "row header 3" area of grid should be taller than before
-    # caption: Now a wider table: click its tab
+    # caption: A wider table: 88 columns, more than fit
     When user clicks on the tab of the "spgi-100" view
     Then the "spgi-100" view should be current
-    # caption: 88 columns: more than fit on the screen
     When user hovers over "Columns: 88" text in status bar
     # caption: Pin a column to keep it in sight
     And user picks "Pin > Pin Column" from the context menu of the "header Structure" area of grid
@@ -69,10 +69,9 @@ Feature: How-to · Basics
     # caption: Columns in the status bar lists them all
     When user clicks on "Columns: 88" text in status bar
     Then column manager should be visible
-    # caption: Type to find one by name
+    # caption: Type to find one; click it to go there
     When user types "herg" into "Search" input in column manager
     Then the "rows shown" reading of Grid viewer in column manager should be 1
-    # caption: Click it: the grid takes you there
     When user clicks on the "cell 36 of __name" area of Grid viewer in column manager
     Then the current column should be "hERG Classification"
     And no errors should have been logged

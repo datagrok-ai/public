@@ -38,8 +38,7 @@ Feature: How-to · Curves
     Then "Add Viewer" dialog should be absent
     And the open tableview should have 1 MultiCurveViewer viewer
     And the "curves" reading of MultiCurveViewer viewer should be 4
-    When the video says "The four runs overlaid, the legend names each run" at the bottom
-    And the video says "Run 3 (squares) sits left of the others: a lower IC50" at the bottom
+    When the video says "Four runs overlaid; run 3 (squares) sits left: a lower IC50" at the bottom
     # caption: Point at another row: its curve joins the comparison
     And user hovers over the "cell 38 of Compound ID" area of grid
     Then the "curves" reading of MultiCurveViewer viewer should be 5

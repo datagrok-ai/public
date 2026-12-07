@@ -1,37 +1,24 @@
 # Review: 08-end-to-end (From data to answers)
 
-Fresh-eyes review (2026-11-22, ~21:45-22:00): feature lines, descriptions.md, and contact sheets at the key lines and
-results of each clip (12-16 frames for these longer clips). Every delivered video matched its latest guide take.
-The m:ss in descriptions.md are the delivered lengths.
+Reviewed 2026-12-06/07 by an independent reviewer who did not make the clips. Every delivered take was checked in
+full (the renderer's note timeline for reading time and late notes, plus frames at each step and every few seconds),
+then checked again after the final pass, when every clip was filmed once more with the final tools. The checks follow
+the viewers' feedback: reading time 2x, notes beside the cursor, a note up until its action happens, hidden dropdowns,
+drops and file drags shown, no redundant actions, no test or customer names on screen.
 
-| NN | Clip | Verdict |
+| NN | Clip (length) | Verdict |
 |---|---|---|
-| 01 | From a file to a shared dashboard | OK. Every move is filmed, from Browse > Files > Demo to the Dashboards gallery. Needs the lead: (1) the unfiltered Dashboards gallery shows stand leftovers for ~3 s before the search narrows it ("Auto Test- Formula Refresh", "Auto Test- Add New Col", "cicd_tests", several *_demo projects); (2) the colleague the dashboard is shared with is the fixture user "bddsecond", typed and shown on screen: a test-looking name (the same in the 06 section). |
-| 02 | Explore a new dataset | refilmed (1:12): the on-screen claim "Horsepower goes with price most" was false (engine size r 0.91, horsepower and curb weight 0.83), "the most powerful" was false for the Mercedes (123 hp; mercury 175), and with all 17 columns the correlation plot ran off the right edge of its dock, so the cells the lines talk about sat at the cut edge. Now cars is cut to 8 columns off camera at the start (status bar line "30 rows, 8 columns"), the plot is 7x7 and whole, the lines point at engine size, and the scatter plot is engine size against price (the three selected cars have the three biggest engines, at the top right). "What makes them dear" became "Why so expensive". Title "...in a minute" became "Datagrok: a first look at a new dataset". The view's top-right label reads "null" after the double-click (known product bug of the correlation plot). |
-| 03 | Compare groups | text fixed (re-rendered from the same take, 1:16): "The p-value says it is not chance" overclaimed; now "Men weigh more; the tiny p-value says it is unlikely to be chance". Title was a question ("do two groups differ?"): now "Datagrok: compare two groups with a filter, a box plot and a layout"; the description's opening question is a statement now. The Layouts pane shows two stand layouts named "Table" (leftovers). |
-| 04 | Clean and reshape a table | OK. |
-| 05 | Combine two tables to answer a question | text fixed: the description opened with a question ("Which products sell the most?"); now a statement. The answer (Camembert Pierrot, 1,577 units) matches the Northwind data. Result table named "result" (platform default). |
-| 06 | From molecules to a shortlist | OK. The ribbon shows Bio next to Chem on spgi (known product bug). |
+| 01 | From a file to a shared dashboard (2:39) | PASS after a fix: a redundant re-pick of DIS_POP is gone, the colleague is the demo user Sam Rivera, and leftover test dashboards are hidden. The viewers' earlier points (Color selector, histogram column picked on camera) are solved. |
+| 02 | Explore a new dataset (2:03) | PASS after a fix: the histogram note claimed the price spread before price was picked; it now says "add a histogram, then pick price". Closing the panel has its own note. |
+| 03 | Compare groups (1:53) | PASS after a fix: "within every race the men's box sits higher" was not true for one race; it now says "In most races". A test layout card is gone. |
+| 04 | Clean and reshape a table (2:09) | PASS after a fix: the BMI formula has its own note and time to read it; a customer item left the Data menu. |
+| 05 | Combine two tables to answer a question (1:59) | PASS. "Camembert Pierrot sells the most: 1,577 units" matches the tooltip. |
+| 06 | From molecules to a shortlist (2:05) | PASS after a fix: the "most potent sit on the left" claim came before the activity column was picked; it now comes after the pick. |
 
-Verdicts: 3 OK, 2 text fixed (03 re-rendered), 1 refilmed (02), 0 need work; 01 waits on the lead's stand cleanup
-and sharing-user decision.
+Verdicts: 6 PASS.
 
-## Titles and descriptions
+## Still worth knowing
 
-Each clip states its task and walks through it in plain sentences; the series' cross-links to the single-idea
-playlists are useful. Two questions (03 title, 05 opening) and one hype phrase ("in a minute", 02) removed.
-
-## Jumps
-
-None after the start. The film.sh warning scan is clean except 02's new column removals, which are part of the
-starting state (before the first visible step). Views, panels, viewers and dialogs all come from filmed clicks;
-Browse is expanded on camera in 01.
-
-## Systematic
-
-- End-to-end clips state facts about the data on screen ("goes with price most", "the most powerful", "not chance");
-  these deserve a check against the numbers in the frame, as the clip itself is the only proof the viewer gets.
-  02 had two false ones. Worth a line in the brief: verify every data claim against the values on screen.
-- A viewer that compares every numeric column (correlation plot) needs a narrow table, or it runs off its dock at
-  1080p with the toolbox and a second viewer open.
-- Galleries (Dashboards, Layouts) show stand leftovers whenever a clip opens them unfiltered.
+- Product: the box plot's category tooltip counts unfiltered rows ("Black, 157 rows" while the filtered RA set has
+  96 Black patients) (03).
+- Product: the current-object label at the top right reads "null" after the correlation cell is opened (02).

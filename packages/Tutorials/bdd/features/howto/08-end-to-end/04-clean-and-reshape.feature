@@ -19,8 +19,8 @@ Feature: How-to · End to end
     And the toolbox pane is shown
     And the context panel is closed
     And the browse panel is closed
-    When the video says "The task: the average BMI of each race, as a table and a chart"
-    # caption: Clean first: Select > Missing Values finds the rows with no height
+    When the video says "The task: the average BMI of each race, table and chart"
+    # caption: Clean first: Select > Missing Values finds rows with no height
     And user picks "Select > Missing Values..." from the top menu
     Then Select Missing Values dialog should be visible
     When user toggles the "HEIGHT" column in the column list of Select Missing Values dialog
@@ -34,6 +34,8 @@ Feature: How-to · End to end
     Then "Add New Column" dialog should be visible
     When user types "BMI" into column name input
     And user replaces the code of code editor in "Add New Column" dialog with "${WEIGHT} / Pow(${HEIGHT} / 100, 2)"
+    # caption: The formula: weight over height in metres, squared
+    And user hovers over code editor in "Add New Column" dialog
     And user clicks on OK button in "Add New Column" dialog
     Then "Add New Column" dialog should be hidden
     And the table should have a column "BMI"
@@ -57,11 +59,12 @@ Feature: How-to · End to end
     And user clicks on the "add to workspace" area of pivot table viewer
     Then the "demog aggregation" view should be current
     And the table should have 4 rows
-    # caption: Chart it: a bar chart of the average BMI per race
+    # caption: Chart it: a bar chart, one bar per race
     When user clicks on "bar chart" icon in toolbox
     Then bar chart viewer should be visible
-    When user picks "avg(BMI)" in the "value" column selector of bar chart viewer
-    And user picks the "avg" aggregation in the "value" column selector of bar chart viewer
+    And "valueColumnName" property of bar chart viewer should be "avg(BMI)"
+    # caption: It counts rows. Switch it to the average
+    When user picks the "avg" aggregation in the "value" column selector of bar chart viewer
     Then bar chart viewer should be painted
     When the video says "From raw rows to an answer: four numbers and a chart"
     And user hovers over bar chart viewer

@@ -40,7 +40,7 @@ Feature: How-to · Molecules
     And user rests the pointer on "Chem > Analyze > Activity Cliffs..." in the top menu
     And user rests the pointer on "Chem > Analyze > Scaffold Tree" in the top menu
     Then "Activity Cliffs..." menu item should be enabled
-    # caption: Transform: change the molecules: notation, cleanup, reactions
+    # caption: Transform: change notation, clean up, run reactions
     When user rests the pointer on "Chem > Transform" in the top menu
     And user rests the pointer on "Chem > Transform > Convert Notation..." in the top menu
     And user rests the pointer on "Chem > Transform > Reactions" in the top menu

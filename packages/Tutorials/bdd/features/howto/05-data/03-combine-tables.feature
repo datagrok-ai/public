@@ -1,4 +1,4 @@
-@guide @tutorial
+@guide @tutorial @viewport:1280x720
 Feature: How-to · Data
   A short how-to of the Datagrok series (features/howto, filmed with `grok-bdd guide`: the @tutorial tag films it
   as a demo clip that outlines what each step presses). Two ways to combine tables, one clip (it took in the
@@ -26,10 +26,11 @@ Feature: How-to · Data
     And the toolbox pane is hidden
     And the context panel is closed
     And the browse panel is closed
-    When the video says "products: the name of each product ID"
+    # caption: products: the name of each product ID
+    When user hovers over the "cell 1 of ProductName" area of grid
+    # caption: Order lines refer to products only by ID
     And user clicks on the tab of the "order-details" view
-    And the video says "Order lines refer to products only by ID"
-    # caption: Join Tables: add columns from a table that shares a key
+    # caption: Join Tables adds columns from a table sharing a key
     And user picks "Data > Join Tables..." from the top menu
     Then Join Tables dialog should be visible
     # caption: With more tables open, pick the two to join
@@ -40,7 +41,7 @@ Feature: How-to · Data
     # caption: Check the key on both sides: ProductID
     When user selects "ProductID" in Key Columns input in Join Tables dialog
     Then Join Tables dialog should contain text "All key rows are matched"
-    # caption: Choose the columns to bring over from each table
+    # caption: Choose which columns to bring over
     When user clicks on 2nd columns input in Join Tables dialog
     And user clicks on "None" link in "Select columns..." dialog
     And user toggles the "ProductName" column in the column list of "Select columns..." dialog
@@ -55,10 +56,10 @@ Feature: How-to · Data
     And "ProductName" column should have no missing values
     # the result comes grouped by the key (ProductID 1 first), not in the order lines' own order
     And the value of "ProductName" column in row 1 should be "Chai"
-    When the video says "A new table: every order line with its product's name" at the bottom
-    And user hovers over the "cell 1 of ProductName" area of grid
-    When user clicks on the tab of the "plate-96-1" view
+    # caption: A new table: every order line with its product's name
+    When user hovers over the "cell 1 of ProductName" area of grid
     # caption: Two plates with the same columns: Append Tables stacks them
+    When user clicks on the tab of the "plate-96-1" view
     And user picks "Data > Append Tables..." from the top menu
     Then Append Tables dialog should be visible
     # caption: Tick the tables to stack
@@ -69,8 +70,8 @@ Feature: How-to · Data
     And the open table views should be exactly "plate-96-1, plate-96-2, order-details, products, result, result (2)"
     And the table should have 192 rows
     And the table should have the columns "barcode, row, col, pos, volume, concentration, activity, role"
-    When user scrolls the mouse wheel down 8 times over the "cell 15 of pos" area of grid
     # caption: 192 rows in one table; plate 2 starts at row 97
+    When user scrolls the mouse wheel down 8 times over the "cell 15 of pos" area of grid
     And user hovers over the "cell 97 of barcode" area of grid
     Then the value of "barcode" column in row 96 should be "1737398"
     And the value of "barcode" column in row 97 should be "5899277"

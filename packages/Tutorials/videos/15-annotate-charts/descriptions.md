@@ -21,7 +21,7 @@ is already there. The demo table is opened and the chart added off camera; nothi
 Left out: the regression line and its statistics (in 02-viewers, Configure a scatter plot) and the tooltip editor
 (02-viewers, Choose what a tooltip shows).
 
-## 01 - Draw reference lines with formula lines (1:02)
+## 01 - Draw reference lines with formula lines (1:26)
 
 Title: Reference lines and curves on a Datagrok chart (formula lines)
 
@@ -32,7 +32,7 @@ Tools > Formula Lines... in the chart's menu lists and edits them later. It uses
 
 Feature: `public/packages/Tutorials/bdd/features/howto/15-annotate-charts/01-formula-lines.feature`
 
-## 02 - Mark a group of points with an annotation region (0:44)
+## 02 - Mark a group of points with an annotation region (1:00)
 
 Title: Mark and name a group of points on a Datagrok scatter plot
 
@@ -43,19 +43,19 @@ rows. It uses the iris demo dataset, where the box goes round the petals on whic
 
 Feature: `public/packages/Tutorials/bdd/features/howto/15-annotate-charts/02-annotation-regions.feature`
 
-## 03 - Label points with structures (0:55)
+## 03 - Label points with structures (1:17)
 
 Title: Show structures as labels on a Datagrok scatter plot
 
 Description: A scatter plot can write any column's values next to its points, and a molecule column is drawn as
 the structure itself. In the plot's settings (the gear icon), Labels > Label Columns picks the structure and ID
-columns, and Label Content Size makes the drawings bigger. Show Labels For, also in the plot's right-click menu
+columns, and Label Content Size makes the drawings bigger (so fewer fit). Show Labels For, also in the plot's right-click menu
 under Labels, can keep labels for the selected points only: Shift+drag round a few points and their structures
 appear. It uses the spgi-100 demo dataset of 100 molecules.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/15-annotate-charts/03-label-points-with-structures.feature`
 
-## 04 - Color points by conditions (1:05)
+## 04 - Color points by conditions (1:29)
 
 Title: Color a Datagrok chart by ranges of values (conditional colors)
 
@@ -67,21 +67,20 @@ demog-1000 demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/15-annotate-charts/04-color-by-conditions.feature`
 
-## 05 - Compare each group with a control (0:43)
+## 05 - Compare each group with a control (0:58)
 
 Title: Compare each group with a control group on a Datagrok box plot
 
 Description: The p-value at the top of a box plot says whether the groups differ at all; the icon beside it
-compares each group with one control group instead. Pick the control in the selector that appears, and each other
-group is
-marked *** if it differs from the control or ns if it does not; pointing at a mark shows its adjusted p-value.
+compares each group with one control group instead. Pick the control in the selector that appears, and each group
+that differs from the control is marked *** under its box; pointing at a mark shows its adjusted p-value.
 Right-click the comparison and pick Add Control Comparisons Table to get the numbers as a table. The video
 compares height by race in the demog demo dataset, with Caucasian as the control: Asian and Other differ, Black
 does not.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/15-annotate-charts/05-compare-groups-with-a-control.feature`
 
-## 06 - Shade a range of values on a chart (0:55)
+## 06 - Shade a range of values on a chart (1:09)
 
 Title: Shade and name a range of values on a Datagrok chart
 
@@ -93,12 +92,12 @@ offer the same item on their value axis. It uses the demog-1000 demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/15-annotate-charts/06-shade-a-range-of-values.feature`
 
-## 07 - Add a note that explains a chart (0:44)
+## 07 - Add a note that explains a chart (1:00)
 
 Title: Add a text note next to your Datagrok charts (Markup viewer)
 
 Description: The Markup viewer puts a note next to your charts. Add it from the Add viewer gallery, then right-click
-it and pick Edit content... to type the text in Markdown. A column name written as ${COLUMN} shows that column's
+it and pick Edit content... to replace its sample text with yours, in Markdown. A column name written as ${COLUMN} shows that column's
 value for the current row, so clicking a point on the scatter plot changes the note to describe that patient. It
 uses the demog-1000 demo dataset.
 

@@ -66,12 +66,15 @@ test('every press is recorded where it landed, with its button, on the stop it w
   await page.locator('[name="div-C"]').click({position: {x: 5, y: 5}});
   await end(page);
   const [step] = manifest().steps;
-  assert.equal(step.legs.length, 2, 'the page the step began with, then the stop');
-  const presses = step.legs.map((leg) => leg.pointer.filter((p) => p.type === 'down')
+  // a press on a page an earlier press of the step changed (a button's focus ring) is a stop of its own (`pressStop`):
+  // the presses, in order, across the stops, the last on the stop the walk made at C
+  const presses = step.legs.flatMap((leg) => leg.pointer.filter((p) => p.type === 'down')
     .map((p) => `${p.button} ${p.count} ${p.x},${p.y} ${p.on}`));
-  assert.deepEqual(presses[0], ['left 1 100,55 button-A', 'left 1 105,57 button-A', 'right 1 600,200 body',
-    'left 1 100,135 button-B', 'left 2 100,135 button-B']);
-  assert.deepEqual(presses[1], ['left 1 305,305 div-C']);
+  assert.deepEqual(presses, ['left 1 100,55 button-A', 'left 1 105,57 button-A', 'right 1 600,200 body',
+    'left 1 100,135 button-B', 'left 2 100,135 button-B', 'left 1 305,305 div-C']);
+  const last = step.legs[step.legs.length - 1];
+  assert.deepEqual(last.target, {x: 300, y: 300, width: 200, height: 40}, 'the stop the walk made at C');
+  assert.deepEqual(last.pointer.filter((p) => p.type === 'down').map((p) => p.on), ['div-C']);
   for (const leg of step.legs) {
     for (let i = 1; i < leg.pointer.length; i++)
       assert.ok(!(leg.pointer[i].type === 'move' && leg.pointer[i - 1].type === 'move'), 'a pointer at rest is one move');

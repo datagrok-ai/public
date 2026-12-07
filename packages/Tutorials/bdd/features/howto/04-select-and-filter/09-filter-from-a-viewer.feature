@@ -33,14 +33,14 @@ Feature: How-to · Select and filter
     And the filter should pass exactly the rows where "DIS_POP" is "RA"
     When user clicks on the "bar UC" area of bar chart viewer
     Then 728 rows should pass the filter
-    # caption: Click empty space to let go
+    # caption: Click empty space to show all rows again
     When user clicks on empty plot space of bar chart viewer
     Then all rows should pass the filter
     # caption: Drag the end of an axis slider to zoom in
     When user drags the max handle of the "x" range slider of scatter plot viewer by -350 pixels
-    Then fewer than 4000 rows should pass the filter
-    When user moves the pointer away from scatter plot viewer
-    And the video says "Zooming a scatter plot filters the table to the points in view"
+    Then 3962 rows should pass the filter
+    # caption: The table keeps only the 3,962 rows in view
+    When user hovers over the text "Filtered" in status bar
     # caption: Reset View brings every row back
     And user picks "Reset View" from the context menu of scatter plot viewer
     Then all rows should pass the filter
