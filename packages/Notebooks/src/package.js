@@ -245,6 +245,7 @@ class NotebookView extends DG.ViewBase {
     };
     const docRegistry = new DocumentRegistry();
     const docManager = new DocumentManager({registry: docRegistry, manager, opener});
+    docManager.autosave = false;
     const mFactory = new NotebookModelFactory({});
     const editorFactory = editorServices.factoryService.newInlineEditor;
     const contentFactory = new NotebookPanel.ContentFactory({editorFactory});
