@@ -8,6 +8,10 @@
 * [public#4790](https://github.com/datagrok-ai/public/issues/4790): Open as script names the script after the internal notebook name
 * [public#4768](https://github.com/datagrok-ai/public/issues/4768): Editor changes are saved to the server without Save
 * [public#4769](https://github.com/datagrok-ai/public/issues/4769): Closing the editor tab loses unsaved changes without asking
+* Editor: Replaced the iframe with JupyterLab running in the page, its styles scoped to the editor
+* [public#4775](https://github.com/datagrok-ai/public/issues/4775): After A in command mode, the next command keys are typed into the new cell
+* [public#4778](https://github.com/datagrok-ai/public/issues/4778): LaTeX formulas in Markdown cells are not rendered in the editor
+* [public#4780](https://github.com/datagrok-ai/public/issues/4780): Clicking into a cell does not make it active, so toolbar actions hit another cell
 
 ## 1.8.1 (2026-11-30)
 

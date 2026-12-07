@@ -46,27 +46,33 @@
   background-color: var(--green-2) !important;
 }
 
-.notebooks-edit-iframe {
+/* Two classes outrank JupyterLab's body rule; Datagrok's body turns text selection off. */
+.grok-notebook-view .notebooks-editor {
+  position: relative;
+  flex-grow: 1;
+  height: 100%;
+  background-color: var(--white);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+/* Datagrok's h3 and list rules would restyle rendered Markdown. */
+.notebooks-editor .jp-RenderedHTMLCommon h3 {
+  color: inherit;
+}
+
+.notebooks-editor .jp-RenderedHTMLCommon li + li {
+  margin-top: 0;
+}
+
+/* Datagrok's drags would stall over iframes in cell outputs. */
+body.disable-selection .notebooks-editor iframe {
+  pointer-events: none;
+}
+
+.notebooks-editor > .jp-NotebookPanel {
   width: 100%;
   height: 100%;
-  border: none;
-  pointer-events: auto;
-}
-
-.notebooks-edit-html {
-  overflow: auto;
-}
-
-.notebooks-edit-body {
-  background-color: white;
-  overflow: auto;
-}
-
-.notebooks-edit-container {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: auto;
 }
 
 .notebooks-error {

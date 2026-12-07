@@ -1,8 +1,29 @@
 const path = require('path');
+const postcss = require('postcss');
 const {bundler, rspack, loaders} = require('@datagrok/build-config');
 
-// Jupyter styles are extracted to styles/jupyter-styles.css (served into the notebook iframe);
-// the package's own notebooks.css is injected like everywhere else.
+const STYLES = 'styles/jupyter-styles.css';
+// Datagrok defines these too: a second definition would replace its own.
+const DATAGROK_OWNED = /Font Awesome 5 Brands|@keyframes fadeIn\b/;
+const SCOPE_ROOT = /^(:root|html|body)$|^(?=\.jp-(Dialog|dragImage)(?![\w-]))/;
+
+// JupyterLab's CSS is global: @scope keeps it inside the editor and its popups, which are mounted on body.
+const scopeJupyterCss = (compiler) => compiler.hooks.thisCompilation.tap('ScopeJupyterCss', (compilation) =>
+  compilation.hooks.processAssets.tap('ScopeJupyterCss', () => {
+    const css = postcss.parse(compilation.getAsset(STYLES).source.source());
+    const scope = postcss.atRule({name: 'scope', params: '(.notebooks-editor, .jp-Dialog, .jp-dragImage)'});
+    css.walkAtRules(/^(font-face|keyframes)$/, (rule) => {
+      if (DATAGROK_OWNED.test(rule.toString()))
+        rule.remove();
+    });
+    css.walkRules((rule) => {
+      rule.selectors = rule.selectors.map((s) => s.replace(SCOPE_ROOT, ':scope'));
+    });
+    scope.append(css.nodes.filter((node) => !/^(charset|font-face|(-webkit-)?keyframes)$/.test(node.name)));
+    css.append(scope);
+    compilation.updateAsset(STYLES, new rspack.sources.RawSource(css.toString()));
+  }));
+
 module.exports = bundler({
   mode: 'production',
   css: false,
@@ -15,7 +36,6 @@ module.exports = bundler({
       '@jupyterlab/documentsearch/style/index.css',
       '@jupyterlab/notebook/style/index.css',
       './css/application-base.css',
-      './css/notebooks.css',
       './css/theme-light-extension-index.css',
       './css/ui-components-base.css',
     ],
@@ -40,7 +60,8 @@ module.exports = bundler({
     {test: /\.(png|jpg|gif|ttf|woff|woff2|eot)(\?v=[0-9]\.[0-9]\.[0-9])?$/, type: 'asset', parser: {dataUrlCondition: {maxSize: 10000}}},
   ],
   plugins: [
-    new rspack.CssExtractRspackPlugin({filename: 'styles/jupyter-styles.css'}),
+    new rspack.CssExtractRspackPlugin({filename: STYLES}),
+    scopeJupyterCss,
     new rspack.DefinePlugin({process: {env: {}, argv: []}}),
   ],
 });
