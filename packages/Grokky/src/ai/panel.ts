@@ -52,6 +52,8 @@ const actionButtionValues = {
 /** Silence after which a spoken phrase is sent as the prompt. */
 const VOICE_SUBMIT_DELAY_MS = 1500;
 
+const joinSpeech = (a: string, b: string) => !a || !b || /\s$/.test(a) || /^\s/.test(b) ? a + b : `${a} ${b}`;
+
 const micTooltips = {
   default: 'Voice Input',
   accessDenied: 'Microphone access denied. Please enable microphone permissions.',
@@ -153,6 +155,10 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
   private isRecognizing: boolean = false;
   /** The final results of the phrase being spoken, not yet submitted. */
   private voiceTranscript: string = '';
+  private voiceInterims: string[] = [];
+  private voiceShown: string = '';
+  private voiceBase: string = '';
+  private listeningShown: boolean = false;
   private voiceSubmitTimer?: number;
   /** `Say "cancel" to stop` caption shown next to the loader while the AI is working in voice mode. */
   private _voiceCancelHint: HTMLElement | null = null;
@@ -160,7 +166,7 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
   private _onRunRequest = new rxjs.Subject<{prevMessages: T[], currentPrompt: K}>();
   protected _messages: T[] = [];
   protected _uiMessages: UIMessage[] = [];
-  protected get placeHolder() { return 'Type your prompt here...'; }
+  protected get placeHolder() {return 'Type your prompt here...';}
   public get onRunRequest() {
     return this._onRunRequest.asObservable();
   }
@@ -169,7 +175,7 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
     return this._onClearChatRequest.asObservable();
   }
   private runButtonTooltip: typeof actionButtionValues[keyof typeof actionButtionValues] = actionButtionValues.run;
-  private get isBusy(): boolean { return this.runButtonTooltip === actionButtionValues.stop; }
+  private get isBusy(): boolean {return this.runButtonTooltip === actionButtionValues.stop;}
 
   private syncConversationButtons(): void {
     const buttons: [HTMLElement, string][] = [[this.newChatButton, 'Start New Chat'], [this.historyButton, 'Chat History...']];
@@ -205,7 +211,7 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
   private _promptDraft: string = '';
   private _dismissQuestion: (() => void) | null = null;
 
-  get sessionId(): string { return this._sessionId; }
+  get sessionId(): string {return this._sessionId;}
 
 
   private currentConversationId: string | null = null;
@@ -246,7 +252,12 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
         this.handleRun();
       }
     });
-    this.textArea.addEventListener('input', () => this._promptHistoryIndex = null);
+    this.textArea.addEventListener('input', () => {
+      this._promptHistoryIndex = null;
+      if (this.textArea.value !== this.voiceShown)
+        this.clearVoicePhrase();
+      this.syncVoiceUi();
+    });
     this.textArea.addEventListener('blur', (e) => {
       if (this.isBusy && (e as any).sourceCapabilities === null)
         Promise.resolve().then(() => this.textArea.focus());
@@ -339,8 +350,8 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
     parent.appendChild(this.root);
   }
 
-  get contextView(): DG.View | DG.ViewBase { return this.view; }
-  setContextView(view: DG.View | DG.ViewBase): void { this.view = view; }
+  get contextView(): DG.View | DG.ViewBase {return this.view;}
+  setContextView(view: DG.View | DG.ViewBase): void {this.view = view;}
 
   activate(focus: boolean = false): void {
     this.renderEmptyState();
@@ -474,7 +485,7 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
     }, 'Copy Message');
     [copyMsg, thumbsUp, thumbsDown].forEach((el) => dartLike(el.style).set('padding', '2px').set('borderRadius', '6px'));
     function handleFeedback(helpful: boolean) {
-      [thumbsUp, thumbsDown].forEach((el) => { el.style.backgroundColor = ''; });
+      [thumbsUp, thumbsDown].forEach((el) => {el.style.backgroundColor = '';});
       (helpful ? thumbsUp : thumbsDown).style.backgroundColor = helpful ? 'rgba(0, 150, 30, 0.2)' : 'rgba(200, 0, 0, 0.2)';
       onFeedback?.(helpful);
     }
@@ -528,7 +539,7 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
   protected appendMessage(
     aiMessage: T, uiMessage: {
       title: string, content: string, fromUser: boolean, onlyAddToMessages?: boolean, uiOnly?: boolean, messageOptions?: UIMessageOptions, execCode?: string[]
-    }
+    },
   ): PanelMessageRet | undefined {
     let ret: PanelMessageRet | undefined = undefined;
     this.removeChoiceBlocks();
@@ -574,14 +585,14 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
             this._uiMessages[0]?.text ?? '',
             uiMessage?.messageOptions?.finalResult!,
             this.contextId,
-            helpful
+            helpful,
           );
         }, uiMessage.execCode?.length ? {codes: uiMessage.execCode, ranThisSession: false} : undefined);
       }
 
       if (uiMessage?.messageOptions?.confirm && !uiMessage.fromUser) {
         let resolve: (value: boolean) => void = () => {};
-        const confirmPromise = new Promise<boolean>((res) => { resolve = res; });
+        const confirmPromise = new Promise<boolean>((res) => {resolve = res;});
         ret = {confirmPromise: confirmPromise};
         const confirmDiv = ui.divV([], 'd4-ai-panel-confirmation-div');
         const confirmText = ui.divText(uiMessage?.messageOptions?.confirm.message ?? 'Allow Datagrok to proceed?', 'd4-ai-panel-confirmation-text');
@@ -624,9 +635,9 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
   public startChatSession(): {session: AIPanelFuncs<T>, endSession: () => void} {
     const spinner = ui.icons.loader();
     // Speech is easy to mishear, so while the AI works in voice mode show the word that aborts the run.
-    const cancelHint = ui.divText('Say "cancel" to stop', 'd4-ai-voice-cancel-hint');
-    cancelHint.style.display = this.isRecognizing ? '' : 'none';
+    const cancelHint = ui.divText('', 'd4-ai-voice-cancel-hint');
     this._voiceCancelHint = cancelHint;
+    this.syncVoiceUi();
     this.statusRepeats = 0;
     this.dismissQuestion();
     this.setStatus('Thinking…');
@@ -655,12 +666,13 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
         this._voiceCancelHint = null;
         this.saveCurrentConversation().catch((e) => console.error('Failed to save conversation before hiding panel:', e));
         loader.remove();
-      }
+        this.onVoiceTurnEnd();
+      },
     };
   }
 
-  get rawRender(): boolean { return this._rawRender; }
-  get noPrompt(): boolean { return this._noPrompt; }
+  get rawRender(): boolean {return this._rawRender;}
+  get noPrompt(): boolean {return this._noPrompt;}
 
   public appendArtifact(node: HTMLElement): void {
     this.outputArea.appendChild(ui.divV([node], 'd4-ai-assistant-response-container'));
@@ -965,6 +977,7 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
       return;
     const inputs = this.getCurrentInputs();
     this.textArea.value = '';
+    this.restartVoicePhrase();
     this._pendingEntityContext = this.attachedEntities.length ?
       'Attached Datagrok entities (use MCP tools to fetch full details by id/nqName/path):\n' +
         this.attachedEntities.map((e) => this.describeEntity(e)).join('\n') :
@@ -1073,7 +1086,7 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
     try {
       const conversations = await ConversationStorage.listConversations(
         this.contextId,
-        10
+        10,
       ) as StoredConversationWithContext<T>[];
 
       if (conversations.length === 0) {
@@ -1174,7 +1187,7 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
     }
   }
 
-  protected afterConversationLoad(conversation: StoredConversationWithContext<T>) {
+  protected afterConversationLoad(_conversation: StoredConversationWithContext<T>) {
     // do nothing in base class
   }
 
@@ -1190,7 +1203,7 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
         await ConversationStorage.updateConversation(this.currentConversationId, this._messages, this._uiMessages, this.getConversationMeta());
       else {
         this.currentConversationId = await ConversationStorage.saveConversation(
-          this._messages, this._uiMessages, initialPrompt ?? this._uiMessages[0]?.text ?? 'No Title', this.contextId, this.getConversationMeta()
+          this._messages, this._uiMessages, initialPrompt ?? this._uiMessages[0]?.text ?? 'No Title', this.contextId, this.getConversationMeta(),
         );
       }
     } catch (error) {
@@ -1207,10 +1220,18 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
       this.startRecognition();
   }
 
-  /** The voice escape hatch only matters while the mic is live — keep the loader caption in sync. */
-  private syncVoiceCancelHint() {
-    if (this._voiceCancelHint)
+  private get hasVoicePhrase(): boolean {return this.voiceShown !== this.voiceBase;}
+
+  private syncVoiceUi() {
+    const listening = this.isRecognizing && !this.textArea.value;
+    if (listening !== this.listeningShown)
+      ui.setUpdateIndicator(this.textAreaDiv, this.listeningShown = listening, 'Listening...');
+    if (this._voiceCancelHint) {
       this._voiceCancelHint.style.display = this.isRecognizing ? '' : 'none';
+      const hint = (this.hasVoicePhrase ? 'Your prompt is sent when done. ' : '') + 'Say "cancel" to stop';
+      if (this._voiceCancelHint.textContent !== hint)
+        this._voiceCancelHint.textContent = hint;
+    }
   }
 
   private async checkMicPermission(): Promise<void> {
@@ -1237,11 +1258,11 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
 
   private startRecognition() {
     this.isRecognizing = true;
-    this.voiceTranscript = '';
+    this.clearVoicePhrase();
     this.micButton.classList.remove('fa-microphone');
     this.micButton.classList.add('fa-stop');
     this.micButton.style.color = 'orangered';
-    this.syncVoiceCancelHint();
+    this.syncVoiceUi();
     this.listen();
   }
 
@@ -1255,38 +1276,30 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
       this.recognition = new SpeechRecognition();
       this.recognition.continuous = true;
       this.recognition.interimResults = true;
+      this.recognition.maxAlternatives = 3;
       this.recognition.lang = 'en-US';
-      if (!this.voiceTranscript)
-        ui.setUpdateIndicator(this.textAreaDiv, true, 'Listening...');
+      this.voiceInterims = [];
 
       this.recognition.onresult = (event) => {
-        ui.setUpdateIndicator(this.textAreaDiv, false);
         let interim = '';
         for (let i = event.resultIndex; i < event.results.length; i++) {
-          const text = event.results[i][0].transcript;
-          if (!event.results[i].isFinal) {
-            interim += text;
+          const result = event.results[i];
+          const text = Array.from(result, (a: SpeechRecognitionAlternative) => a.transcript).find((t) => t.trim()) ??
+            this.voiceInterims[i] ?? '';
+          if (!result.isFinal) {
+            this.voiceInterims[i] = text;
+            interim = joinSpeech(interim, text);
             continue;
           }
-          const command = text.trim().replace(/[.,;:!?]+$/, '').toLowerCase();
-          if (command === 'stop' || command === 'cancel') {
+          this.voiceInterims[i] = '';
+          const words = text.toLowerCase().replace(/[.,;:!?]/g, '').trim().split(/\s+/);
+          if (words.length <= 3 && ['stop', 'cancel'].includes(words[words.length - 1])) {
             this.onVoiceCancel();
             return;
           }
-          this.voiceTranscript += text;
+          this.voiceTranscript = joinSpeech(this.voiceTranscript, text);
         }
-
-        // Speech while the AI works is not a prompt (one can't be submitted yet); only "stop"/"cancel"
-        // counts then, to abort the run.
-        if (this.isBusy) {
-          this.voiceTranscript = '';
-          return;
-        }
-
-        this._promptHistoryIndex = null;
-        this.textArea.value = (this.voiceTranscript + interim).trim();
-        window.clearTimeout(this.voiceSubmitTimer);
-        this.voiceSubmitTimer = window.setTimeout(() => this.submitVoicePrompt(), VOICE_SUBMIT_DELAY_MS);
+        this.showVoiceText(joinSpeech(this.voiceTranscript, interim));
       };
 
       this.recognition.onerror = (event) => {
@@ -1294,7 +1307,6 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
           return; // silence timeout — onend restarts the mic, no user action needed
         if (event.error !== 'aborted')
           console.error('Speech recognition error:', event.error);
-        ui.setUpdateIndicator(this.textAreaDiv, false);
 
         let errorMessage = 'Speech recognition error';
         switch (event.error) {
@@ -1324,8 +1336,10 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
       };
 
       this.recognition.onend = () => {
-        if (this.isRecognizing)
-          this.listen();
+        if (!this.isRecognizing)
+          return;
+        this.voiceTranscript = this.voiceInterims.reduce(joinSpeech, this.voiceTranscript);
+        this.listen();
       };
 
       this.recognition.start();
@@ -1336,50 +1350,82 @@ export class AIPanel<T extends MessageType = MessageType, K extends AIPanelInput
     }
   }
 
+  private showVoiceText(spoken: string) {
+    if (this.textArea.value !== this.voiceShown)
+      this.voiceBase = this.textArea.value;
+    this.voiceShown = this.textArea.value = joinSpeech(this.voiceBase, spoken).trim();
+    this._promptHistoryIndex = null;
+    this.syncVoiceUi();
+    if (spoken.trim())
+      this.armVoiceSubmit();
+  }
+
+  private armVoiceSubmit() {
+    window.clearTimeout(this.voiceSubmitTimer);
+    this.voiceSubmitTimer = window.setTimeout(() => this.handleRun(), VOICE_SUBMIT_DELAY_MS);
+  }
+
+  private clearVoicePhrase() {
+    window.clearTimeout(this.voiceSubmitTimer);
+    this.voiceTranscript = this.voiceShown = this.voiceBase = '';
+  }
+
+  private restartVoicePhrase() {
+    this.clearVoicePhrase();
+    if (!this.isRecognizing)
+      return;
+    this.dropRecognition();
+    this.listen();
+    this.syncVoiceUi();
+  }
+
+  private onVoiceTurnEnd() {
+    if (!this.isRecognizing)
+      return;
+    if (this.hasVoicePhrase)
+      this.armVoiceSubmit();
+    else
+      this.restartVoicePhrase();
+  }
+
   /** "stop"/"cancel" aborts the AI run while it works, and otherwise drops the phrase and the mic. */
   private onVoiceCancel() {
-    window.clearTimeout(this.voiceSubmitTimer);
-    this.voiceTranscript = '';
+    if (this.textArea.value === this.voiceShown) {
+      this.textArea.value = this.voiceBase;
+      this._promptHistoryIndex = null;
+    }
     if (this.isBusy) {
+      this.clearVoicePhrase();
+      this.syncVoiceUi();
       this.terminate();
       return;
     }
-    this._promptHistoryIndex = null;
-    this.textArea.value = '';
     this.stopRecognition();
     this.textArea.focus();
   }
 
-  private submitVoicePrompt() {
-    this.voiceTranscript = '';
-    this.handleRun();
+  private dropRecognition() {
+    if (!this.recognition)
+      return;
+    // A stopped session can still report late; it must not log or switch off a newer one.
+    this.recognition.onresult = this.recognition.onerror = this.recognition.onend = null;
+    this.recognition.abort();
+    this.recognition = null;
   }
 
   /** Stops listening; a phrase heard so far stays in the prompt box, unsent, to edit or send by hand. */
   private stopRecognition() {
     this.isRecognizing = false;
-    this.voiceTranscript = '';
-    window.clearTimeout(this.voiceSubmitTimer);
-    this.syncVoiceCancelHint();
-
-    if (this.recognition) {
-      // A stopped session can still report late; it must not log or switch off a newer one.
-      this.recognition.onresult = this.recognition.onerror = this.recognition.onend = null;
-      try {
-        this.recognition.stop();
-      } catch (error) {
-        console.error('Error stopping recognition:', error);
-      }
-      this.recognition = null;
-    }
+    this.clearVoicePhrase();
+    this.dropRecognition();
     this.micButton.classList.remove('fa-stop');
     this.micButton.classList.add('fa-microphone');
     this.micButton.style.color = '';
-    ui.setUpdateIndicator(this.textAreaDiv, false);
+    this.syncVoiceUi();
   }
 }
 
 
-function receiveFeedback(userPrompt: string, aiResponse: string, contextId: string, helpful: boolean) {
+function receiveFeedback(_userPrompt: string, _aiResponse: string, _contextId: string, _helpful: boolean) {
   // not implemented yet
 }

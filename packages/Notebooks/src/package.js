@@ -56,14 +56,14 @@ class NotebookView extends DG.ViewBase {
     }, 'Download'), ['As HTML', 'As PDF'], (item) => {
       if (item === 'As HTML') {
         const a = document.createElement('a');
-        a.download = `${this.notebook.name}.html`;
+        a.download = `${this.name}.html`;
         a.href = URL.createObjectURL(new Blob([this.html], {type: 'text/plain'})).toString();
         a.click();
       } else {
         const w = window.open('', '', 'height=650,width=900,top=100,left=150');
         const d = w['document'];
         d['body']['innerHTML'] = this.html;
-        d['title'] = this.notebook.name;
+        d['title'] = this.name;
         w.print();
       }
     });
@@ -84,6 +84,7 @@ class NotebookView extends DG.ViewBase {
   }
 
   async render(build) {
+    this.nbContext = null;
     ui.empty(this.root);
     try {
       ui.setUpdateIndicator(this.root, true, 'Starting Jupyter Notebook, this can take a minute...');
@@ -114,7 +115,7 @@ class NotebookView extends DG.ViewBase {
   };
 
   get name() {
-    return (this.notebook !== null && this.notebook !== undefined) ? this.notebook.name : 'Notebook';
+    return (this.notebook !== null && this.notebook !== undefined) ? this.notebook.friendlyName : 'Notebook';
   };
 
   set name(s) {
@@ -127,6 +128,19 @@ class NotebookView extends DG.ViewBase {
 
   set entity(e) {
     super.entity = e;
+  }
+
+  get unsavedWork() {
+    if (!this.nbContext?.model.dirty)
+      return null;
+    return {
+      changes: ['Edited the notebook'],
+      saveLink: 'save the notebook',
+      save: async () => {
+        await this.nbContext.save();
+        return true;
+      },
+    };
   }
 
   getIcon() {
@@ -160,7 +174,7 @@ class NotebookView extends DG.ViewBase {
 
   async initNotebook() {
     this.notebook = await grok.dapi.notebooks.find(this.id);
-    this.name = this.notebook.name;
+    this.name = this.notebook.friendlyName;
   }
 
   htmlMode(html = null) {
@@ -224,7 +238,7 @@ class NotebookView extends DG.ViewBase {
 
     this.subs.push(grok.events.onEvent('d4-entity-edited').subscribe((e) => {
       if (this.notebook !== undefined && this.notebook !== null && e.id === this.notebook.id)
-        this.name = e.name;
+        this.name = e.friendlyName;
     }));
 
     const notebookPath = await editNotebook(this.notebook, CONTAINER_ID);
@@ -245,6 +259,7 @@ class NotebookView extends DG.ViewBase {
     };
     const docRegistry = new DocumentRegistry();
     const docManager = new DocumentManager({registry: docRegistry, manager, opener});
+    docManager.autosave = false;
     const mFactory = new NotebookModelFactory({});
     const editorFactory = editorServices.factoryService.newInlineEditor;
     const contentFactory = new NotebookPanel.ContentFactory({editorFactory});
@@ -264,6 +279,7 @@ class NotebookView extends DG.ViewBase {
     docRegistry.addWidgetFactory(wFactory);
 
     const nbWidget = docManager.open(notebookPath);
+    this.nbContext = nbWidget.context;
 
     const editor = nbWidget.content.activeCell && nbWidget.content.activeCell.editor;
     const model = new CompleterModel();
@@ -350,6 +366,11 @@ class NotebookView extends DG.ViewBase {
     // if (this.environmentInput === undefined)
     //   this.environmentInput = await this.getEnvironmentsInput();
 
+    const confirmRestart = (andThen, onRestarted) => ui.dialog({title: `Restart Kernel${andThen}`})
+      .add(ui.divText(`Do you want to restart the current kernel${andThen}? All variables will be lost.`))
+      .onOK(() => sessionContext.restartKernel().then(onRestarted))
+      .show();
+
     this.setRibbonPanels([
       [
         this.openAsHtmlIcon,
@@ -361,24 +382,15 @@ class NotebookView extends DG.ViewBase {
         ui.iconFA('save', () => {
           nbWidget.context.save();
         }, 'Save notebook'),
-        ui.iconFA('plus', () => NotebookActions.insertBelow(nbWidget.content), 'Insert a cell before'),
+        ui.iconFA('plus', () => NotebookActions.insertBelow(nbWidget.content), 'Insert a cell below'),
         ui.iconFA('cut', () => NotebookActions.cut(nbWidget.content), 'Cut cell'),
         ui.iconFA('copy', () => NotebookActions.copy(nbWidget.content), 'Copy cell'),
-        ui.iconFA('paste', () => NotebookActions.copy(nbWidget.content), 'Paste cell'),
+        ui.iconFA('paste', () => NotebookActions.paste(nbWidget.content), 'Paste cell'),
         ui.iconFA('play', () => NotebookActions.runAndAdvance(nbWidget.content, nbWidget.context.sessionContext), 'Run cell'),
         ui.iconFA('stop', () => nbWidget.context.sessionContext.session.kernel.interrupt(), 'Interrupt Kernel'),
-        ui.iconFA('redo', () => {
-          ui.dialog({title: 'Restart Kernel'})
-            .onOK(() => sessionContext.restartKernel())
-            .show();
-        }, 'Restart'),
-        ui.iconFA('forward', () => {
-          ui.dialog({title: 'Restart Kernel and run all cells'})
-            .onOK(() => sessionContext.restartKernel().then((restarted) => {
-              if (restarted) NotebookActions.runAll(nbWidget.content, nbWidget.context.sessionContext);
-            }))
-            .show();
-        }, 'Run all'),
+        ui.iconFA('redo', () => confirmRestart('', () => grok.shell.info('Kernel restarted')), 'Restart'),
+        ui.iconFA('forward', () => confirmRestart(' and run all cells',
+          () => NotebookActions.runAll(nbWidget.content, nbWidget.context.sessionContext)), 'Run all'),
         new CellTypeSwitcher(nbWidget.content).node,
       ],
       // [this.environmentInput.root],
@@ -392,11 +404,13 @@ class NotebookView extends DG.ViewBase {
   }
 
   notebookToCode(jnb) {
-    const inputRegex = /(.*) = api\.tables\.download/g;
-    const outputRegex = /(.*) = api\.tables\.upload\((.*)\)/g;
+    const inputRegex = /^\s*(\w+)\s*=\s*api\.tables\.download/;
+    const outputRegex = /^\s*(\w+)\s*=\s*api\.tables\.upload\(/;
+    const {name, friendlyName, description} = this.notebook;
     const script = [
-      `#name: ${this.notebook.name}\n`,
-      `#description: ${this.notebook.description}\n`,
+      `#name: ${name}\n`,
+      `#friendlyName: ${friendlyName}\n`,
+      `#description: ${description}\n`,
       '#language: python\n',
       '#tags: notebook\n',
     ];

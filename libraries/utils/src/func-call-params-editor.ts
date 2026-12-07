@@ -22,6 +22,9 @@ export interface FuncCallParamsEditorOptions<TParams> {
   /** Stable top-level inputs whose `onChanged` should trigger a re-sync. The library editors
    * regenerate some inputs on the fly; the DOM-level listener below is the catch-all for those. */
   stableInputs?: (DG.InputBase | null | undefined)[];
+  /** Changes of the wrapped editor that no input or DOM event inside it carries, such as columns picked in the
+   * dialog a column list input opens. */
+  onChanged?: Observable<unknown>;
   /** Extra package-specific inputs appended below the wrapped editor. */
   extraInputs?: {name: string, input: DG.InputBase}[];
   /** Optional `propertyName -> InputBase` mapping backing `FuncCallEditor.inputFor`. */
@@ -53,6 +56,7 @@ export class FuncCallParamsEditor<TParams> extends DG.FuncCallEditor {
       input?.onChanged.subscribe(() => this.syncCall());
     for (const extra of opts.extraInputs ?? [])
       extra.input.onChanged.subscribe(() => this.syncCall());
+    opts.onChanged?.subscribe(() => this.syncCall());
     const domSync = () => this.syncCall();
     editorEl.addEventListener('input', domSync, true);
     editorEl.addEventListener('change', domSync, true);

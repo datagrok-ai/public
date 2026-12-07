@@ -335,6 +335,116 @@ category('Dapi: permissions', () => {
     }
   });
 
+  test('an access request: the grantee asks, the owner approves, and the grantee gets the permission', async () => {
+    const request = await asGrantee(() => grok.dapi.permissions.requestAccess(script, 'View', 'needed for a test'));
+    try {
+      expect(request.permission, 'View');
+      expect(request.entityId, script.id);
+      const again = await asGrantee(() => grok.dapi.permissions.requestAccess(script, 'View'));
+      expect(again.id, request.id, 'a pending request was filed twice');
+      const pending = await grok.dapi.permissions.listRequests();
+      expect(pending.permissionRequests.some((r) => r.id === request.id), true, 'the owner does not see the request');
+      const visibleToGrantee = await asGrantee(() => grok.dapi.permissions.listRequests());
+      expect(visibleToGrantee.permissionRequests.some((r) => r.id === request.id), false,
+        'the requester can resolve the request');
+      const approved = await grok.dapi.permissions.approveRequest(request.id);
+      expect(approved?.approved, true, 'the request is not approved');
+      expect((await held(script)).join(), 'View');
+      expect(await thrown(() => grok.dapi.permissions.approveRequest(request.id)) != null, true,
+        'a resolved request was approved again');
+      expect(await asGrantee(() => thrown(() => grok.dapi.permissions.requestAccess(script, 'View'))) != null, true,
+        'a permission the grantee has was requested');
+    }
+    finally {
+      await grok.dapi.permissions.denyRequest(request.id).catch(() => {});
+      await grok.dapi.permissions.revoke(script, grantee.group);
+    }
+  });
+
+  test('an access request: approved with options, the grant is the wider one; a denied one grants nothing', async () => {
+    // a second entity of the test's own: the shared query is deleted with the space of an earlier test
+    const other = await grok.dapi.scripts.save(DG.Script.create(
+      `//name: ApiTestsPerm${DG.Utils.randomString(6)}\n//language: javascript\nlet x = 1;`));
+    const wider = await asGrantee(() => grok.dapi.permissions.requestAccess(script, 'View'));
+    const denied = await asGrantee(() => grok.dapi.permissions.requestAccess(other, 'View'));
+    try {
+      const approved = await grok.dapi.permissions.approveRequest(wider.id, {permissions: ['View', 'Edit']});
+      expect((approved?.granted?.permissions ?? []).join(), 'View,Edit');
+      expect((await held(script)).join(), 'View,Edit');
+      expect((await grok.dapi.permissions.denyRequest(denied.id))?.approved, false, 'the request is not denied');
+      expect((await held(other, ['View'])).join(), '', 'a denied request granted the permission');
+      expect((await grok.dapi.permissions.listRequests()).permissionRequests
+        .some((r) => r.id === wider.id || r.id === denied.id), false, 'a resolved request is still pending');
+    }
+    finally {
+      await grok.dapi.permissions.denyRequest(wider.id).catch(() => {});
+      await grok.dapi.permissions.denyRequest(denied.id).catch(() => {});
+      await grok.dapi.permissions.revoke(script, grantee.group);
+      await grok.dapi.scripts.delete(other);
+    }
+  });
+
+  test('an access request: several permissions in one request, full access spelled out, and what can be asked', async () => {
+    const other = await grok.dapi.scripts.save(DG.Script.create(
+      `//name: ApiTestsPerm${DG.Utils.randomString(6)}\n//language: javascript\nlet x = 1;`));
+    let request: _DG.AccessRequest | null = null;
+    try {
+      expect(await asGrantee(() => grok.dapi.permissions.getRequestable(other.id)) == null, true,
+        'a hidden entity says what can be asked for');
+      request = await asGrantee(() => grok.dapi.permissions.requestAccess(other, undefined, 'to run it', {bundle: 'use'}));
+      expect(request.bundle, 'use');
+      await asGrantee(() => grok.dapi.permissions.cancelRequest(request!.id));
+      request = await asGrantee(() => grok.dapi.permissions.requestAccess(other, undefined, 'all of it', {full: true}));
+      expect(request.fullAccess, true, 'the request does not ask for full access');
+      expect(request.bundle, 'full');
+      const toResolve = (await grok.dapi.permissions.listRequests()).permissionRequests.find((r) => r.id === request!.id);
+      expect((toResolve?.permissions ?? []).includes('Edit'), true, 'the approver does not see what full access stands for');
+      await asGrantee(() => grok.dapi.permissions.cancelRequest(request!.id));
+
+      await grok.dapi.permissions.grant(other, grantee.group, false);
+      const requestable = await asGrantee(() => grok.dapi.permissions.getRequestable(other.id));
+      expect(requestable?.held.join(), 'View');
+      expect(['View', 'Edit', 'Share'].every((p) => requestable!.permissions.includes(p)), true,
+        `a script takes ${requestable?.permissions}`);
+      expect(requestable?.pending == null, true, 'a withdrawn request is pending');
+      expect((requestable?.bundles ?? []).map((b) => b.name).join(), 'use,full');
+      request = await asGrantee(() => grok.dapi.permissions.requestAccess(other, ['Edit', 'Share'], 'to maintain it'));
+      expect((request.permissions ?? []).join(), 'Edit,Share');
+      expect((await asGrantee(() => grok.dapi.permissions.getRequestable(other.id)))?.pending?.id, request.id);
+      const approved = await grok.dapi.permissions.approveRequest(request.id);
+      expect(approved?.approved, true, 'the request is not approved');
+      expect((await held(other, ['View', 'Edit', 'Share'])).join(), 'View,Edit,Share');
+    }
+    finally {
+      if (request != null)
+        await grok.dapi.permissions.denyRequest(request.id).catch(() => {});
+      await grok.dapi.scripts.delete(other);
+    }
+  });
+
+  test('an access request: its author lists it with its status and can withdraw it while it is pending', async () => {
+    const request = await asGrantee(() => grok.dapi.permissions.requestAccess(script, 'View'));
+    try {
+      const mine = () => asGrantee(() => grok.dapi.permissions.myRequests());
+      const listed = (await mine()).find((r) => r.id === request.id);
+      expect(listed?.status, 'pending');
+      expect(listed?.kind, 'permission');
+      expect((await grok.dapi.permissions.myRequests()).some((r) => r.id === request.id), false,
+        'the request is listed as the owner\'s own');
+      expect(await grok.dapi.permissions.cancelRequest(request.id) == null, true, 'the owner withdrew a request of the grantee');
+      expect((await asGrantee(() => grok.dapi.permissions.cancelRequest(request.id)))?.approved, false, 'the request is not withdrawn');
+      expect((await mine()).find((r) => r.id === request.id)?.status, 'withdrawn');
+      expect((await grok.dapi.permissions.listRequests()).permissionRequests.some((r) => r.id === request.id), false,
+        'a withdrawn request is still to resolve');
+      expect(await asGrantee(() => thrown(() => grok.dapi.permissions.cancelRequest(request.id))) != null, true,
+        'a resolved request was withdrawn again');
+      expect((await held(script)).join(), '', 'a withdrawn request granted the permission');
+    }
+    finally {
+      await grok.dapi.permissions.denyRequest(request.id).catch(() => {});
+    }
+  });
+
   test('a share with notifications reaches the grantee; without them it does not', async () => {
     const viewId = (await (await fetch(`${grok.dapi.root}/privileges/types/Project/permissions`)).json())
       .find((p: any) => p.name === 'View').id;

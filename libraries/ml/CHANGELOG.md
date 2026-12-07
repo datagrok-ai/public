@@ -1,6 +1,11 @@
 # ml changelog
 
-## v.next
+## 6.12.1 (2026-12-01)
+
+* [public#4473](https://github.com/datagrok-ai/public/issues/4473): MCL: The worker reports its errors, so a failed clustering rejects instead of never finishing; the viewer shows the error, and no columns is refused with a clear message
+* [public#4732](https://github.com/datagrok-ai/public/issues/4732): MCL editor: `getParams()` returns the MCL settings (replaces `params`); multi-column editor: `onColumnsChanged` fires after the column options are rebuilt
+
+## 6.12.0 (2026-11-27)
 
 * Multi-column dimensionality reduction: The UMAP random seed applies on the GPU too: the same seed gives the same coordinates (on the same GPU). If the GPU fit fails, the CPU fit that replaces it gives what a CPU run with that seed gives
 

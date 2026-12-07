@@ -9,9 +9,6 @@ import { changeOptionsSaveLayout, filterAsync, loadLayout, selectFilterChangeCur
 
 const STANDART_TIMEOUT = 30000;
 const BENCHMARK_TIMEOUT = 10800000;
-/** The shortest time between two forced garbage collections of a run. A collection of the platform's heap takes
- * a few hundred ms, so one after every test costs a suite of small tests more than the tests themselves. */
-const GC_INTERVAL = 5000;
 
 const stdLog = console.log.bind(console);
 const stdInfo = console.info.bind(console);
@@ -49,6 +46,8 @@ export interface TestOptions {
   tags?: string[];
   /** Test needs no browser: it uses only Node-available API and can run headless under the js-api Node runtime. */
   node?: boolean;
+  /** False keeps the views open after a passed test when the next test is false too, so the two share a view. */
+  closeAll?: boolean;
 }
 
 export interface TestResult {
@@ -369,7 +368,7 @@ export async function initAutoTests(package_: _DG.Package, module?: any) {
       cat = fullName.join(': ');
       if (moduleTests[cat] === undefined)
         moduleTests[cat] = { tests: [], clear: true };
-      moduleTests[cat].tests.push(new Test(cat, name, f.test, { isAggregated: false, timeout: f.options?.timeout ?? STANDART_TIMEOUT, skipReason: f.options?.skipReason, owner: f.options?.owner, benchmark: f.options?.benchmark ?? false }));
+      moduleTests[cat].tests.push(new Test(cat, name, f.test, { isAggregated: false, timeout: f.options?.timeout ?? STANDART_TIMEOUT, skipReason: f.options?.skipReason, owner: f.options?.owner, benchmark: f.options?.benchmark ?? false, closeAll: f.options?.closeAll }));
     }
   }
   const moduleAutoTests = [];
@@ -506,7 +505,6 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
   if (package_ != undefined)
     await initAutoTests(package_);
   const results:TestResultExtended[] = [];
-  let lastGc = Date.now();
   // A load test keeps its results in the run's own report: sending each one to the server under load is a
   // quarter of the requests that server gets.
   const reports = new ReportQueue(!options?.stressTest);
@@ -582,8 +580,6 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
             reports
         );
 
-        if (testRun && !testRun.skipped)
-          await collectGarbage();
         if (testRun) {
           res.push({ ...testRun,  widgetsDifference: getWidgetsCountSafe() - widgetsBefore });
           // Return early if returnOnFail is set and test failed (but ignore failure for the skipToTest test itself)
@@ -592,7 +588,10 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
         }
         // res.push({ ...testRun, memoryDelta: (window?.performance as any)?.memory?.usedJSHeapSize - memoryUsageBefore, widgetsDelta: getWidgetsCountSafe() - widgetsBefore });
 
-        if (!options.nodeOptions && options.testContext?.closeAll !== false) {
+        const next = t[i + 1];
+        const sharesViews = !options.test && testRun?.success && !testRun.skipped && test.options?.closeAll === false &&
+          next?.options?.closeAll === false && !next.options.skipReason;
+        if (!options.nodeOptions && options.testContext?.closeAll !== false && !sharesViews) {
           grok.shell.closeAll();
           DG.Balloon.closeAll();
         }
@@ -625,9 +624,6 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
             reports
         );
 
-        if (testRun && !testRun.skipped)
-          await collectGarbage();
-
         if (testRun) {
           res.push({ ...testRun, widgetsDifference: getWidgetsCountSafe() - widgetsBefore });
           // Return early if returnOnFail is set and test failed (but ignore failure for the skipToTest test itself)
@@ -639,14 +635,6 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
       }
     }
     return res;
-  }
-
-  async function collectGarbage(): Promise<void> {
-    const gc = (globalThis as any).gc;
-    if (!gc || Date.now() - lastGc < GC_INTERVAL)
-      return;
-    await gc();
-    lastGc = Date.now();
   }
 
   function getWidgetsCountSafe() {

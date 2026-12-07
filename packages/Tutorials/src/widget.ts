@@ -3,7 +3,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {TutorialRunner} from './tutorial-runner';
-import {tutorialsView} from './tutorials-view';
+import {openTutorialsView} from './tutorials-view';
 import '../css/tutorial.css';
 
 export class TutorialWidget extends DG.Widget {
@@ -44,8 +44,11 @@ export class TutorialWidget extends DG.Widget {
         ], 'widget-tutorial-track-body');
 
         const track = runners[i].track;
-        trackRoot.addEventListener('click',
-          () => grok.shell.addView(tutorialsView(runners.map((r) => r.track), track)));
+        // on Home, a click that reaches the view's root makes Home current again
+        trackRoot.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openTutorialsView(runners.map((r) => r.track), track);
+        });
 
         tracksRoot.append(ui.divV([
           trackRoot,

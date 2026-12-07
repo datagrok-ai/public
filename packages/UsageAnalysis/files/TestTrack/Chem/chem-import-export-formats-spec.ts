@@ -167,7 +167,7 @@ async function waitForGridPaint(page: Page, timeoutMs = 30_000): Promise<{table:
 }
 
 // The structure-versus-text discriminator, ported from molecule-rendering-spec.ts
-// (moleculeColumnColouredPixels, lines 83-145 there). RDKit's default palette draws
+// (moleculeColumnColouredPixels there). Chem's atom palette (either engine) draws
 // heteroatoms in saturated colour (O ~ rgb(255,0,0), N ~ rgb(0,0,255), channel spread ~255)
 // while canvas text is drawn with one grey/black fill, whose three channels are equal by
 // construction (spread 0). The 30/255 margin sits far above antialiasing noise and far below
@@ -420,10 +420,10 @@ test('Chem: Import/Export Formats (SDF/mol import, Save as SDF round-trip, InChI
         try { smiles = col ? grok.chem.convert(col.get(0), DG.chem.Notation.Unknown, DG.chem.Notation.Smiles) : null; }
         catch (e) { convertError = String(e); }
         // convert() does not throw on a parse failure: _convertMolNotation pre-seeds its result
-        // with 'MALFORMED_INPUT_VALUE' and returns that (Chem/src/utils/convert-notation-utils.ts:60),
+        // with 'MALFORMED_INPUT_VALUE' and returns that (Chem/src/utils/convert-notation-utils.ts `notConverted`),
         // which is a non-empty string free of "V30" — so the assertions on the value above are all
         // satisfied by a total V3000 parse failure. Same guard the round-trip step uses:
-        // checkSmiles runs through Chem:isSmiles (RDKit get_mol, package.ts:2289), a different
+        // checkSmiles runs through Chem:isSmiles (get_mol by the engine in effect), a different
         // platform function from Chem:convertMolNotation, so it cannot degenerate along with it.
         const smilesIsStructure = (() => {
           try { return typeof smiles === 'string' && smiles.length > 0 && !!grok.chem.checkSmiles(smiles); }
@@ -465,8 +465,8 @@ test('Chem: Import/Export Formats (SDF/mol import, Save as SDF round-trip, InChI
     // Declared gap: this step makes no structure-versus-raw-text claim about the drawn cell.
     // The colour-spread discriminator the SDF and .mol steps use cannot apply here — v3000.mol
     // is a pure hydrocarbon (M V30 COUNTS 19 19, every atom C) and Chem's atom palette paints
-    // carbon and hydrogen black (chem-common-rdkit.ts:34), so a correctly drawn structure scores
-    // zero coloured pixels and the reading is a constant rather than a discriminator. The
+    // carbon and hydrogen black (chem-common-rdkit.ts `RDKIT_COMMON_RENDER_OPTS`), so a correctly drawn
+    // structure scores zero coloured pixels and the reading is a constant rather than a discriminator. The
     // fixture is pinned by the scenario, and every threshold-free substitute (ink extent against
     // this grid's text control, a two-state contrast against a forced text fallback) rests on
     // measurements this run could not take. The step's V3000 claim is carried by the checkSmiles
@@ -576,7 +576,7 @@ test('Chem: Import/Export Formats (SDF/mol import, Save as SDF round-trip, InChI
     // table has exactly one column and the helper's control search finds no non-Molecule data
     // column, falling through to the row-number-gutter branch the recon note at the top of this
     // file records as never exercised; and the middle fixture line c1ccccc1 is all carbon, which
-    // Chem paints [0,0,0] (chem-common-rdkit.ts:34-37) — the same constant-discriminator trap
+    // Chem paints [0,0,0] (chem-common-rdkit.ts `RDKIT_COMMON_RENDER_OPTS`) — the same constant-discriminator trap
     // SR-06 documents. What the triple does and does not cover is declared in SR-08.
     const view = await moleculeColumnFacts(page);
     console.log(`[smi-render] view table="${view.table}" molCol="${view.molCol}" cellRenderer="${view.cellRenderer}"`);
@@ -665,9 +665,9 @@ test('Chem: Import/Export Formats (SDF/mol import, Save as SDF round-trip, InChI
       const canon = (s: string) => grok.chem.convert(s, DG.chem.Notation.Unknown, DG.chem.Notation.Smiles);
       // Both sides of the equality below come from `canon`, so a uniformly degenerate
       // conversion channel would make them equal without any structure being compared.
-      // checkSmiles runs through a different platform function (Chem:isSmiles, RDKit
-      // get_mol) than convert (Chem:convertMolNotation), so it cannot degenerate with it;
-      // the length test covers RDKit accepting '' as an empty molecule.
+      // checkSmiles runs through a different platform function (Chem:isSmiles, get_mol by the
+      // engine in effect) than convert (Chem:convertMolNotation), so it cannot degenerate with it;
+      // the length test covers the engine accepting '' as an empty molecule.
       const isStructure = (s: any) => {
         try { return typeof s === 'string' && s.length > 0 && !!grok.chem.checkSmiles(s); }
         catch (e) { return false; }

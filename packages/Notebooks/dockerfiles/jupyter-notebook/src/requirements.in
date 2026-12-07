@@ -14,7 +14,7 @@ nbformat==5.9.1
     # Jupyter Notebook format
 
 # DataGrok API
-datagrok-api==0.1.0
+datagrok-api==0.1.1
     # DataGrok API client library (pinned)
 
 # NLP features
