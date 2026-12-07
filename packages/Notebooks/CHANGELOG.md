@@ -7,6 +7,7 @@
 * [public#4779](https://github.com/datagrok-ai/public/issues/4779): Minor UI issues (tab name, file name, Restart dialog, + tooltip)
 * [public#4790](https://github.com/datagrok-ai/public/issues/4790): Open as script names the script after the internal notebook name
 * [public#4768](https://github.com/datagrok-ai/public/issues/4768): Editor changes are saved to the server without Save
+* [public#4769](https://github.com/datagrok-ai/public/issues/4769): Closing the editor tab loses unsaved changes without asking
 
 ## 1.8.1 (2026-11-30)
 

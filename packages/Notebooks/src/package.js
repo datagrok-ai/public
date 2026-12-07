@@ -84,6 +84,7 @@ class NotebookView extends DG.ViewBase {
   }
 
   async render(build) {
+    this.nbContext = null;
     ui.empty(this.root);
     try {
       ui.setUpdateIndicator(this.root, true, 'Starting Jupyter Notebook, this can take a minute...');
@@ -127,6 +128,19 @@ class NotebookView extends DG.ViewBase {
 
   set entity(e) {
     super.entity = e;
+  }
+
+  get unsavedWork() {
+    if (!this.nbContext?.model.dirty)
+      return null;
+    return {
+      changes: ['Edited the notebook'],
+      saveLink: 'save the notebook',
+      save: async () => {
+        await this.nbContext.save();
+        return true;
+      },
+    };
   }
 
   getIcon() {
@@ -265,6 +279,7 @@ class NotebookView extends DG.ViewBase {
     docRegistry.addWidgetFactory(wFactory);
 
     const nbWidget = docManager.open(notebookPath);
+    this.nbContext = nbWidget.context;
 
     const editor = nbWidget.content.activeCell && nbWidget.content.activeCell.editor;
     const model = new CompleterModel();
