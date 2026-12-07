@@ -97,7 +97,7 @@ export class AnnotationRegionForm extends ItemForm<DG.AnnotationRegion> {
   private inputAnnotationFormula(key: 'formula1' | 'formula2'): HTMLElement {
     const item = this.item as DG.FormulaAnnotationRegion;
 
-    // A formula is judged by its own parse: the preview fails for both while either does not parse
+    // A formula is judged by its own parse, as the preview fails for both while either does not parse
     const check = () => {
       const formula = item[key] ?? '';
       const parsed = tryGetMeta({type: ITEM_TYPE.LINE, formula}) != null;

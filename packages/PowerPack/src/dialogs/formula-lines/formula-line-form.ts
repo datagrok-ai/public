@@ -93,7 +93,7 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
 
   private inputConstant(colName: string, value: string): HTMLElement {
     const item = this.item;
-    // Checked only for an item the dialog holds invalid: a table line on another column is valid,
+    // Checked only for an item the dialog holds invalid, as a table line on another column is valid
     // though the column rule of a single-axis viewer would reject it
     const check = () => {
       const columnOk = this.markInput(ibColumn, validateLineFormula(item.formula ?? '', this.ctx.singleAxisColumnName));
