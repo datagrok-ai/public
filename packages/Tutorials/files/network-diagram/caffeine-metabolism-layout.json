@@ -57,7 +57,9 @@
                 4293394493
               ],
               "showColumnSelectors": false,
-              "title": "Caffeine metabolism: edge color = enzyme, label = transformation, ring color = methyl groups"
+              "title": "Caffeine metabolism: edge color = enzyme, label = transformation, node size and ring color = methyl groups",
+              "node1SizeColumnName": "Substrate Methyl Groups",
+              "node2SizeColumnName": "Metabolite Methyl Groups"
             },
             "title": "Caffeine metabolism: edge color = enzyme, label = transformation, ring color = methyl groups"
           }
