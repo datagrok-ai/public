@@ -8,6 +8,10 @@ export {nelderMeadSettingsOpts, optimizeNM} from
   '@datagrok-libraries/compute-utils/function-views/src/fitting/optimizer-nelder-mead';
 export {optimizeNMSync} from
   '@datagrok-libraries/compute-utils/function-views/src/fitting/optimizer-nelder-mead-sync';
+export {runFittingMethod, runFittingMethodSync} from
+  '@datagrok-libraries/compute-utils/function-views/src/fitting/methods';
+export {getLossFuncDf} from
+  '@datagrok-libraries/compute-utils/function-views/src/fitting/fitting-utils';
 export {makeBoundsChecker} from
   '@datagrok-libraries/compute-utils/function-views/src/fitting/optimizer-sampler';
 export type {Extremum, OptimizationResult, OptimizerInputsConfig, OptimizerOutputsConfig,

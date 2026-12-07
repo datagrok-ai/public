@@ -18,8 +18,7 @@ import {methodSettingsOpts, toMethod} from './fitting/methods';
 import {getCategoryWidget, getShowInfoWidget, getLossFuncDf, lightenRGB,
   getScalarsGoodnessOfFitViewer, getHelpIcon, getRadarTooltip, toUseRadar, getRandomSeedSettings,
   getEarlyStoppingInputs,
-  makeGetCalledFuncCall,
-  getRowIndex} from './fitting/fitting-utils';
+  makeGetCalledFuncCall} from './fitting/fitting-utils';
 import {ValueBoundsData, OutputTargetItem} from './fitting/optimizer-misc';
 import {getLookupChoiceInput} from './shared/lookup-tools';
 
@@ -203,10 +202,10 @@ export class FittingView {
       const formula = getRangeFormula(inputProp, key);
       const it = this;
       const icon: HTMLElement = ui.icons.info(() => {
-        const avaliableVars = this.getAvaliableVars(inputProp.name).flatMap(([, {prop}]) => [ui.divText(prop.name), ui.divText(prop.caption)]);
-        const varsGrid = ui.div([ui.h3('Variable'), ui.h3('Caption'), ...avaliableVars], 'fit-view-formula-vars-grid');
+        const availableVars = this.getAvailableVars(inputProp.name).flatMap(([, {prop}]) => [ui.divText(prop.name), ui.divText(prop.caption)]);
+        const varsGrid = ui.div([ui.h3('Variable'), ui.h3('Caption'), ...availableVars], 'fit-view-formula-vars-grid');
         const popupHeader = `Set formula for ${key} bound for ${inputProp.caption ?? inputProp.name}\n` +
-          `Avaliable variables:\n`;
+          `Available variables:\n`;
         ui.showPopup(ui.div([ui.divText(popupHeader), varsGrid], 'fit-view-formula-vars'), icon);
       }, 'Variables available in the formula');
       icon.classList.add('fit-view-formula-info');
@@ -482,6 +481,22 @@ export class FittingView {
             if (outputProp.propertyType === DG.TYPE.DATA_FRAME) {
               input.setTooltip('Target dataframe');
               dfInputIcons = input.root.querySelector('div[class = "ui-input-options"]');
+
+              // The table input lists every open table, the table of this view included
+              const tableChoice = new DG.ChoiceInput<DG.DataFrame | null>(input.dart);
+              // A run replaces the view's table with its results: exclude both
+              const initialViewTable = this.baseView.dataFrame.dart;
+              const excludeViewTable = () => {
+                const viewTables = [initialViewTable, this.baseView.dataFrame.dart];
+                const items = tableChoice.items;
+                if (items.some((df) => viewTables.includes(df?.dart)))
+                  tableChoice.items = items.filter((df) => !viewTables.includes(df?.dart));
+              };
+              excludeViewTable();
+              // The input adds a new table in its own listener: filter once it has run
+              const sub = grok.events.onTableAdded.subscribe(() => setTimeout(excludeViewTable));
+              grok.events.onViewRemoved.pipe(filter((v) => v.id === this.baseView.id), take(1))
+                .subscribe(() => sub.unsubscribe());
             } else
               input.setTooltip('Target scalar');
 
@@ -938,7 +953,8 @@ export class FittingView {
     const opts = methodSettingsOpts.get(this.method)!;
     for (const [key, val] of this.methodSettings.get(this.method)!) {
       const opt = opts.get(key)!;
-      if ((val === null) || (val === undefined) || (val > opt.max) || (val < opt.min)) {
+      if ((val === null) || (val === undefined) || (val > opt.max) || (val < opt.min) ||
+        ((opt.inputType === 'Int') && !Number.isInteger(val))) {
         this.updateRunIconDisabledTooltip(`Invalid "${opt.caption}": check method settings`);
         return false;
       }
@@ -1288,7 +1304,7 @@ export class FittingView {
     return {minInp, maxInp, min, max, minFormula, maxFormula};
   } // getStoreInputsAndBounds
 
-  private getAvaliableVars(name: string) {
+  private getAvailableVars(name: string) {
     const {nonFormulaInputs, formulaInputs} = this.splitInputs();
     const idx = formulaInputs.findIndex(([n]) => n === name);
     if (idx >= 0)
@@ -1704,13 +1720,14 @@ export class FittingView {
       // Add goodness of fit viewers
       const gofTables = new Array<Map<string, GoFtable>>(rowCount);
 
-      this.currentFuncCalls = [];
+      const calledFuncCalls: DG.FuncCall[] = [];
+      this.currentFuncCalls = calledFuncCalls;
       for (let idx = 0; idx < rowCount; ++idx) {
         const gofDfs = new Map<string, GoFtable>();
         const scalarGoFs: GoFtable[] = [];
 
         const calledFuncCall = await getCalledFuncCall(nonSimilarExtrema[idx].point);
-        this.currentFuncCalls.push(calledFuncCall);
+        calledFuncCalls.push(calledFuncCall);
 
         outputsOfInterest.forEach((output) => {
           const gofs = this.getOutputGofTable(output.prop, output.target, calledFuncCall, output.argName, toShowTableName);
@@ -1820,13 +1837,11 @@ export class FittingView {
       reportTable.currentCell = reportTable.cell(0, TITLE.LOSS);
 
       // Add grid cell effects: show funccall outputs in the context panel
-      const cellEffect = async (cell: DG.GridCell) => {
-        if ((cell === null) || (cell === undefined))
+      const cellEffect = (cell: DG.GridCell | null) => {
+        const row = (cell && !cell.isColHeader) ? cell.tableRowIndex : null;
+        const selectedRun = (row === null || row === undefined) ? undefined : calledFuncCalls[row];
+        if (selectedRun === undefined)
           return;
-
-        const row = getRowIndex(cell);
-        //const selectedRun = calledFuncCalls[row];
-        const selectedRun = await getCalledFuncCall(nonSimilarExtrema[row].point);
 
         const scalarParams = ([...selectedRun.outputParams.values()])
           .filter((param) => DG.TYPES_SCALAR.has(param.property.propertyType));

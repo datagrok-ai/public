@@ -342,6 +342,9 @@ function score(p: Prepared, dist2: number, cost: number | undefined): number {
 }
 
 function toExtremum(p: Prepared, res: SciCompResult): Extremum {
+  // An optimizer may count an iteration it does not report to onIteration (L-BFGS-B's converging step)
+  while (p.iterCosts.length < res.iterations)
+    p.iterCosts.push(p.bestCost);
   // Evaluations after the last iteration (e.g. a final line search) may still improve the cost
   if (p.iterCosts.length === 0 || p.iterCosts[p.iterCosts.length - 1] > p.bestCost)
     p.iterCosts.push(p.bestCost);
@@ -349,7 +352,7 @@ function toExtremum(p: Prepared, res: SciCompResult): Extremum {
     point: p.bestPoint,
     cost: p.bestCost,
     iterCosts: p.iterCosts,
-    iterCount: res.iterations,
+    iterCount: p.iterCosts.length,
   };
 }
 

@@ -58,6 +58,9 @@ function resolveParams(params: OptimizerParams): ResolvedParams {
   for (const [key, opts] of methodSettingsOpts.get(method)!) {
     if (settings.get(key) == null)
       settings.set(key, defaultsOverrides[key] ?? opts.default);
+    // The optimizer would reject it on every start point
+    if ((opts.inputType === 'Int') && !Number.isInteger(settings.get(key)))
+      throw new Error(`Fitting setting "${key}" must be an integer, got ${settings.get(key)}`);
   }
 
   const samplesCount = params.samplesCount ?? defaultsOverrides.samplesCount ?? 1;

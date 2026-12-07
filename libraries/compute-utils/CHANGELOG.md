@@ -8,6 +8,11 @@
 * Fitting: Renamed `FitSessionSetup.nmSettings` to `settings` and added the required `method` (breaking)
 * Fitting: Fixed the Issues view, which showed no method settings; it now shows the settings of the method that ran
 * Fitting: Replaced the "?" next to "Use formula" with an info icon, shown when the toggle is on
+* [public#4811](https://github.com/datagrok-ai/public/issues/4811): Fitting: Fixed L-BFGS-B failing with "row counts differ" and showing no charts; the loss chart of every sci-comp method now ends at the found cost
+* Fitting: Fixed the "Avaliable variables" typo in the formula info popup
+* Fitting: Fixed "Cannot read properties of undefined (reading 'point')" on a click in the results grid; a click on a fitted point shows its outputs at once, without running the model again
+* Fitting: A non-integer value of an integer method setting (e.g. `historySize` from `fittingSettings`) disables the run in the view and raises an error in the API; every start point used to fail
+* Fitting: Removed the fitting view's own table ("<model> - comparison") from the choices of a target table
 
 ## 1.48.0 (2026-11-27)
 
