@@ -94,6 +94,10 @@ async function viewerDemoTables(viewerName: string): Promise<void> {
     tableView.loadLayout(DG.ViewLayout.fromJson(await _package.files.readAsText(`${folder}/${file}-layout.json`)));
     views.push(tableView);
   }
+  // after the views are added: the demo app hides the help on the first view change
+  grok.shell.windows.showContextPanel = false;
+  grok.shell.windows.showHelp = true;
+  grok.shell.windows.help.syncCurrentObject = false;
   grok.shell.v = views[0];
   const viewer = Array.from(views[0].viewers).find((v) => v.type === viewerName);
   if (viewer)
@@ -102,9 +106,6 @@ async function viewerDemoTables(viewerName: string): Promise<void> {
 
 export async function viewerDemo(viewerName: string, options?: object | null) {
   if (viewerName in VIEWER_DEMO_TABLES) {
-    grok.shell.windows.showContextPanel = false;
-    grok.shell.windows.showHelp = true;
-    grok.shell.windows.help.syncCurrentObject = false;
     await viewerDemoTables(viewerName);
     return;
   }
