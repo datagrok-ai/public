@@ -73,8 +73,8 @@ const VIEWER_DEMO_TABLES: {[key: string]: {folder: string, tables: {[name: strin
   }},
   'Network diagram': {folder: 'network-diagram', tables: {
     'Game of Thrones, Season 1': 'game-of-thrones',
-    'Kinase Inhibitors and Their Targets': 'kinase-inhibitors',
     'Caffeine Metabolism': 'caffeine-metabolism',
+    'UK Energy Flows': 'uk-energy-flows',
   }},
 };
 
@@ -85,6 +85,9 @@ async function viewerDemoTables(viewerName: string): Promise<void> {
     const df = await grok.data.loadTable(`${_package.webRoot}files/${folder}/${file}.csv`);
     df.name = name;
     await grok.data.detectSemanticTypes(df);
+    // detection does not always recognize the picture columns, such as data URLs
+    for (const col of df.columns.toList().filter((c) => c.name.endsWith(' Picture')))
+      col.semType = 'ImageUrl';
     const tableView = grok.shell.addTableView(df);
     // a rerun adds these tables before the demo app closes the previous run's, so the platform suffixes them with " (2)"
     tableView.name = df.name = name;
