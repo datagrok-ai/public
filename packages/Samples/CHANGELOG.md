@@ -6,6 +6,7 @@
 * [public#4744](https://github.com/datagrok-ai/public/issues/4744): Removed the Sentiment Classification sample: its `sentiment` R package is no longer maintained
 * [public#4745](https://github.com/datagrok-ai/public/issues/4745): Predictive Model SVM fails on R 4: the outcome column is not converted to a factor
 * [public#4787](https://github.com/datagrok-ai/public/issues/4787): PyKNN shows "Variable not found" balloons and a wrong Metric default in Train Model
+* [public#4788](https://github.com/datagrok-ai/public/issues/4788): PyKNN Apply fails on rows with missing values
 
 ## 1.6.0 (2026-11-27)
 
