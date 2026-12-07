@@ -1,7 +1,7 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
-import {getTitleFromFormula, isAxisToken, wrapCol} from './formulas';
+import {getTitleFromFormula, isAxisToken, tryGetMeta, validateLineFormula, wrapCol} from './formulas';
 import {FormContext, ItemForm, savedColor} from './item-form';
 import {ITEM_CAPTION, ITEM_TYPE} from './types';
 
@@ -20,18 +20,13 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
 
     let caption = ITEM_CAPTION.BAND;
     let [itemY, expression] = ['', ''];
+    // An in-progress edit that does not parse keeps the form alive, so the user can fix it
+    const itemMeta = item.type === ITEM_TYPE.BAND ? undefined : tryGetMeta(item);
     if (item.type !== ITEM_TYPE.BAND) {
-      // getMeta parses the formula and throws on invalid input — keep the form alive so
-      // the user can fix an in-progress edit instead of crashing on row switch.
-      try {
-        const itemMeta = DG.FormulaLinesHelper.getMeta(item);
-        [itemY, expression] = [itemMeta.funcName!, itemMeta.expression!];
-        // A formula with no `${column} = ...` assignment, such as `${y} - 2.9`, parses with no
-        // column; as a constant line its Column picker would show the table's first column.
-        caption = itemMeta.argName || !itemY ? ITEM_CAPTION.LINE : ITEM_CAPTION.CONST_LINE;
-      } catch {
-        caption = ITEM_CAPTION.LINE;
-      }
+      [itemY, expression] = [itemMeta?.funcName ?? '', itemMeta?.expression ?? ''];
+      // A formula with no `${column} = ...` assignment, such as `${y} - 2.9`, parses with no
+      // column; as a constant line its Column picker would show the table's first column.
+      caption = !itemMeta || itemMeta.argName || !itemY ? ITEM_CAPTION.LINE : ITEM_CAPTION.CONST_LINE;
     }
 
     const mainPane = this.createPane();
@@ -42,7 +37,7 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
     // rewrite `Y = 150` into `${someColumn} = 150`; edit those as text instead.
     mainPane.append(caption === ITEM_CAPTION.CONST_LINE && !isAxisToken(itemY) ?
       this.inputConstant(itemY, expression) :
-      this.inputFormula());
+      this.inputFormula(caption === ITEM_CAPTION.BAND || itemMeta != null));
     if (caption === ITEM_CAPTION.BAND)
       mainPane.append(this.inputColumn2());
 
@@ -68,7 +63,8 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
       this.ibTitle!.value = newFormula;
   }
 
-  private inputFormula(): HTMLElement {
+  // [parsed] is false when the saved formula does not parse
+  private inputFormula(parsed: boolean): HTMLElement {
     const item = this.item;
     const isBand = item.type === ITEM_TYPE.BAND;
 
@@ -77,7 +73,7 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
         const oldFormula = item.formula!;
         item.formula = value;
         const resultOk = this.ctx.onItemChanged();
-        this.setFormulaValidationResult(resultOk, value, ibFormula, isBand);
+        this.ctx.onFormulaValidation(this.checkFormula(resultOk, value, ibFormula, isBand));
         this.setTitleIfEmpty(oldFormula, item.formula);
       }});
 
@@ -87,20 +83,30 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
 
     ui.tools.initFormulaAccelerators(ibFormula, this.ctx.dataFrame);
 
-    // Flag pre-existing invalid bands without waiting for the user to edit.
-    if (isBand)
-      this.setFormulaValidationResult(true, item.formula ?? '', ibFormula, true);
+    // A band is checked as it is shown; a line only while it is held invalid, as a valid table line may
+    // not suit this viewer's axes
+    if (isBand || this.ctx.invalid)
+      this.ctx.onFormulaValidation(this.checkFormula(parsed, item.formula ?? '', ibFormula, isBand));
 
     return ibFormula.root;
   }
 
   private inputConstant(colName: string, value: string): HTMLElement {
     const item = this.item;
+    // Checked only for an item the dialog holds invalid: a table line on another column is valid,
+    // though the column rule of a single-axis viewer would reject it
+    const check = () => {
+      const columnOk = this.markInput(ibColumn, validateLineFormula(item.formula ?? '', this.ctx.singleAxisColumnName));
+      const valueOk = this.markInput(ibValue, tryGetMeta(item) ? '' : 'Invalid formula syntax');
+      this.ctx.onFormulaValidation(columnOk && valueOk);
+    };
 
     const setFormula = (column: DG.Column, value: string) => {
       const oldFormula = item.formula!;
       item.formula = `${wrapCol(column.name)} = ${value}`;
       this.ctx.onItemChanged();
+      if (this.ctx.invalid)
+        check();
       this.setTitleIfEmpty(oldFormula, item.formula);
     };
 
@@ -110,6 +116,8 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
     const ibValue = ui.input.string('Value', {value: value,
       onValueChanged: (value) => setFormula(ibColumn.value as DG.Column, value)});
     ibValue.nullable = false;
+    if (this.ctx.invalid)
+      check();
 
     return ui.div([ibColumn.root, ibValue.root], 'ui-form');
   }

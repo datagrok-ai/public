@@ -97,12 +97,13 @@ export class FormulaLinesDialog {
     if (!this.showValueOnOpen)
       return;
 
-    // A table has no Viewer tab, and a viewer may come without the DataFrame one: the first tab stays then
-    const pane = this.tabs.getPane(this.showValueOnOpen.isDataFrame ? ITEM_SOURCE.DATAFRAME : ITEM_SOURCE.VIEWER);
+    // A table has only the DataFrame tab; without that tab (allowEditDFLines off) a table item is not shown
+    const isDataFrame = this.showValueOnOpen.isDataFrame ?? !this.host.viewerItems;
+    const pane = this.tabs.getPane(isDataFrame ? ITEM_SOURCE.DATAFRAME : ITEM_SOURCE.VIEWER);
     if (pane)
       this.tabs.currentPane = pane;
     const table = this.currentTable;
-    if (this.showValueOnOpen.index != null)
+    if (pane && this.showValueOnOpen.index != null)
       table.update(table.items.rowIdx(this.showValueOnOpen.index, !this.showValueOnOpen.isAnnotationArea));
     else
       table.setFirstItemAsCurrent();
@@ -151,6 +152,7 @@ export class FormulaLinesDialog {
         return this.preview.update(rowIdx);
       },
       (item, isValid) => this.setItemValidity(item, isValid),
+      (item) => this.invalidItems.has(item),
       this.host.singleAxisColumnName,
       this.host.defaultItemZIndex,
     );

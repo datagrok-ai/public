@@ -2,7 +2,7 @@ import * as DG from 'datagrok-api/dg';
 import {Subscription} from 'rxjs';
 
 import {Editor} from './editor';
-import {getAreaColumn, isAxisToken, replaceLeadingCol, setAreaColumn, wrapCol} from './formulas';
+import {getAreaColumn, isAxisToken, replaceLeadingCol, setAreaColumn, tryGetMeta, wrapCol} from './formulas';
 import {Preview} from './preview';
 import {Table} from './table';
 import {AxisColumns, isAnnotationRegionType, ITEM_ORIENTATION, ITEM_TYPE} from './types';
@@ -101,15 +101,6 @@ export function syncConstantLine(item: DG.FormulaLine, propertyName: string,
     return undefined;
   item.formula = `${wrapCol(newCol)} = ${meta.expression ?? '0'}`;
   return newCol;
-}
-
-/** The parsed formula of a line or band; undefined while it does not parse (an edit in progress). */
-function tryGetMeta(item: DG.FormulaLine): DG.FormulaLineMeta | undefined {
-  try {
-    return DG.FormulaLinesHelper.getMeta(item);
-  } catch {
-    return undefined;
-  }
 }
 
 /** Line/band: the leading ${column} follows its same-group sibling onto the axis.

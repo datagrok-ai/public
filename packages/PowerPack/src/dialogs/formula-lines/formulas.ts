@@ -34,12 +34,25 @@ export function getTitleFromFormula(formula: string): string {
   return title;
 }
 
-/** Returns what is wrong with the structure of a band formula, or an empty string. */
+/** The parsed formula of a line or band; undefined while it does not parse (an edit in progress). */
+export function tryGetMeta(item: DG.FormulaLine): DG.FormulaLineMeta | undefined {
+  try {
+    return DG.FormulaLinesHelper.getMeta(item);
+  } catch {
+    return undefined;
+  }
+}
+
+/** Returns what is wrong with the structure of a band formula, or an empty string. The viewers draw
+ *  `${column} in(min, max)` and `${column} > value` (also `>=`, `<`, `<=`); a bound may be a statistic such as q1. */
 export function validateBandFormula(value: string): string {
-  const bandFormulaHelp = 'Band formula should be in format: ${column} in(min, max), or X/Y in(min, max)';
+  const bandFormulaHelp = 'Band formula should be in format: ${column} in(min, max) or ${column} > value ' +
+    '(also >=, <, <=); X or Y can stand for the column';
   const v = value ?? '';
-  // The left side is a ${...} column ref or a bare axis token; a token carries no ref, hence `<= 1`.
-  const pattern = /^\s*(?:\$\{(?:\\.|[^}\\])*\}|[xXyY])\s+in\s*\(\s*[^,()]+\s*,\s*[^,()]+\s*\)\s*$/;
+  // The left side is a ${...} column ref or a bare axis token, which the viewers read only before a space;
+  // a token carries no ref, hence `<= 1`.
+  const pattern =
+    /^\s*(?:\$\{(?:\\.|[^}\\])*\}|[xXyY](?= ))(?:\s+in\s*\(\s*[^,()]+\s*,\s*[^,()]+\s*\)|\s*[<>]=?\s*[^\s,()]+)\s*$/;
   const refCount = v.match(COL_REF_REGEX)?.length ?? 0;
   return refCount <= 1 && pattern.test(v) ? '' : bandFormulaHelp;
 }

@@ -1,13 +1,16 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
-import {getAreaColumn, setAreaColumn} from './formulas';
+import {getAreaColumn, setAreaColumn, tryGetMeta} from './formulas';
 import {FormContext, ItemForm, savedColor} from './item-form';
 import {ITEM_TYPE} from './types';
 
 /** Inputs of an annotation region: an area drawn on the viewer, or the space between two formula lines. */
 export class AnnotationRegionForm extends ItemForm<DG.AnnotationRegion> {
   public readonly root: HTMLElement;
+
+  // The fields whose text is invalid; the region is valid when there are none
+  private invalidFields = new Set<'formula1' | 'formula2' | 'area'>();
 
   constructor(item: DG.AnnotationRegion, ctx: FormContext) {
     super(item, ctx);
@@ -39,6 +42,11 @@ export class AnnotationRegionForm extends ItemForm<DG.AnnotationRegion> {
     this.root = this.createAccordion({[isArea ? 'Area' : 'Formula']: mainPane, 'Description': descriptionPane});
   }
 
+  private setFieldValidity(field: 'formula1' | 'formula2' | 'area', isValid: boolean): void {
+    isValid ? this.invalidFields.delete(field) : this.invalidFields.add(field);
+    this.ctx.onFormulaValidation(this.invalidFields.size === 0);
+  }
+
   private inputAreaColumn(axis: 'x' | 'y'): HTMLElement {
     const item = this.item as DG.AreaAnnotationRegion;
 
@@ -58,28 +66,30 @@ export class AnnotationRegionForm extends ItemForm<DG.AnnotationRegion> {
     const item = this.item as DG.AreaAnnotationRegion;
     const isPoint = (p: unknown) => Array.isArray(p) && p.length === 2 &&
       typeof p[0] === 'number' && typeof p[1] === 'number';
+    const pointsError = (points: unknown): string => Array.isArray(points) && points.length < 3 ?
+      'Area must have at least 3 points' : Array.isArray(points) && points.every(isPoint) ? '' :
+        'Points should be a list of [x, y] number pairs, e.g., [1, 2], [3, 4]';
     const value = item.area ? JSON.stringify(item.area).replaceAll(',', ', ') : '';
 
     const textArea = ui.input.textArea('Points', {
       value: value.substring(1, value.length - 1),
       onValueChanged: (value) => {
-        let error = 'Points should be a list of [x, y] number pairs, e.g., [1, 2], [3, 4]';
+        let parsed: unknown;
         try {
-          const parsed: [number, number][] = JSON.parse(`[${value}]`);
-          if (parsed.length < 3)
-            error = 'Area must have at least 3 points';
-          else if (parsed.every(isPoint)) {
-            item.area = parsed;
-            this.ctx.onItemChanged();
-            error = '';
-          }
+          parsed = JSON.parse(`[${value}]`);
         } catch {}
+        const error = pointsError(parsed);
+        if (!error) {
+          item.area = parsed as [number, number][];
+          this.ctx.onItemChanged();
+        }
 
-        textArea.setTooltip(error);
-        textArea.input.classList.toggle('d4-forced-invalid', error !== '');
-        this.ctx.onFormulaValidation(error === '');
+        this.setFieldValidity('area', this.markInput(textArea, error));
       }});
     textArea.input.setAttribute('style', 'height: 75px; font-family: inherit; font-size: inherit;');
+    // the saved area: a typed one that is invalid is not saved, but a cell of the items list writes any
+    if (this.ctx.invalid)
+      this.setFieldValidity('area', pointsError(item.area) === '');
 
     return textArea.root;
   }
@@ -87,18 +97,26 @@ export class AnnotationRegionForm extends ItemForm<DG.AnnotationRegion> {
   private inputAnnotationFormula(key: 'formula1' | 'formula2'): HTMLElement {
     const item = this.item as DG.FormulaAnnotationRegion;
 
+    // A formula is judged by its own parse: the preview fails for both while either does not parse
+    const check = () => {
+      const formula = item[key] ?? '';
+      const parsed = tryGetMeta({type: ITEM_TYPE.LINE, formula}) != null;
+      this.setFieldValidity(key, this.checkFormula(parsed, formula, ibFormula));
+    };
     const ibFormula = ui.input.textArea(key === 'formula1' ? 'Formula 1' : 'Formula 2', {
       value: item[key] ? item[key] : '',
       onValueChanged: (value) => {
         item[key] = value;
-        const resultOk = this.ctx.onItemChanged();
-        this.setFormulaValidationResult(resultOk, value, ibFormula);
+        this.ctx.onItemChanged();
+        check();
       }});
 
     const elFormula = ibFormula.input as HTMLInputElement;
     elFormula.setAttribute('style', 'height: 40px; font-family: inherit; font-size: inherit;');
 
     ui.tools.initFormulaAccelerators(ibFormula, this.ctx.dataFrame);
+    if (this.ctx.invalid)
+      check();
 
     return ibFormula.root;
   }

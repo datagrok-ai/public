@@ -5,7 +5,8 @@
 * Formula Lines: Fixed the Delete button of an annotation region listed below formula lines removing another region, or none
 * Formula Lines: Fixed the Delete button removing another item after the items table is sorted
 * Formula Lines: Fixed Clone of an annotation region changing its fill opacity and landing in the formula lines history
-* Formula Lines: Fixed the OK button being enabled while another item is invalid, and staying disabled after the invalid item is removed
+* Formula Lines: Fixed the OK button being enabled while another item, or the other formula of a region, is invalid, and staying disabled after the invalid item is removed or fixed in the list
+* Formula Lines: Fixed bands such as `${WEIGHT} < 80` or `${HEIGHT} > max`, which the viewers draw, being marked invalid and left out of the preview
 * Formula Lines: Fixed an error on changing the preview's axis while the formula of the line is incomplete
 * Formula Lines: Fixed an error on opening the dialog for a table
 * Formula Lines: Fixed a line edited into a formula with no `${column} =`, such as `${y}-2.9`, opening as a constant line on another column and being saved as `${x} = 0` once the preview showed its axes; it opens as a formula and keeps what was typed

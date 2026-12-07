@@ -15,6 +15,8 @@ export interface FormContext {
   /** Shows the changed item in the table and on the preview; false if the preview failed to render it. */
   onItemChanged: () => boolean,
   onFormulaValidation: (isValid: boolean) => void,
+  /** The dialog holds the item invalid: its form checks the saved values again, so a fix made elsewhere counts. */
+  invalid: boolean,
   /** Runs [change] so that the axes it moves on the preview are not synced back to the item. */
   applyChange: (change: () => void) => void,
 }
@@ -88,17 +90,20 @@ export abstract class ItemForm<T extends EditorItem> {
     return ui.divH([ibArrange.root]);
   }
 
-  // [resultOk] is false when the preview failed to render the formula
-  protected setFormulaValidationResult(resultOk: boolean, value: string, ibFormula: DG.InputBase<string>,
-    isBand: boolean = false): void {
+  // [resultOk] is false when the formula does not parse; marks [ibFormula] and returns whether [value] is valid
+  protected checkFormula(resultOk: boolean, value: string, ibFormula: DG.InputBase<string>,
+    isBand: boolean = false): boolean {
     const structureError = isBand ?
       validateBandFormula(value) :
       validateLineFormula(value, this.ctx.singleAxisColumnName);
     // Expression syntax validation comes last
-    const validationTooltip = structureError || (resultOk ? '' : 'Invalid formula syntax');
-    resultOk = resultOk && validationTooltip === '';
-    ibFormula.setTooltip(validationTooltip);
-    (ibFormula.input as HTMLInputElement).classList.toggle('d4-forced-invalid', !resultOk);
-    this.ctx.onFormulaValidation(resultOk);
+    return this.markInput(ibFormula, structureError || (resultOk ? '' : 'Invalid formula syntax'));
+  }
+
+  // Shows [error] on [input], red while there is one; returns whether there is none
+  protected markInput(input: DG.InputBase, error: string): boolean {
+    input.setTooltip(error);
+    input.input.classList.toggle('d4-forced-invalid', error !== '');
+    return error === '';
   }
 }

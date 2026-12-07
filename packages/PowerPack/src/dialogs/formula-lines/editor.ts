@@ -27,6 +27,7 @@ export class Editor {
     private dataFrame: DG.DataFrame,
     private onItemChangedAction: (rowIdx: number) => boolean,
     private onFormulaValidation: (item: EditorItem, isValid: boolean) => void,
+    private isInvalid: (item: EditorItem) => boolean,
     private singleAxisColumnName: string | undefined,
     private defaultItemZIndex: number,
   ) {}
@@ -66,6 +67,7 @@ export class Editor {
       defaultItemZIndex: this.defaultItemZIndex,
       onItemChanged: () => this.onItemChangedAction(rowIdx),
       onFormulaValidation: (isValid) => this.onFormulaValidation(item, isValid),
+      invalid: this.isInvalid(item),
       applyChange: (change) => this.applyChange(change),
     };
   }
