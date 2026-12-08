@@ -88,14 +88,19 @@ jobs:
               { echo "::error::GitHub API call failed ($1): Claude did not run." >&2; exit 1; }
           }
           # True for admin or write, which is what the action's own check accepts
-          # (maintain is reported as write, triage as read). One lookup per login.
+          # (maintain is reported as write, triage as read). One lookup per login. A failed
+          # lookup fails the job, except for an optional login, which then counts as no access.
           has_write() {
             permission=none
             if [[ $1 =~ ^[A-Za-z0-9-]+$ ]]; then
               if [[ " $known " =~ " $1="([a-z]+)" " ]]; then
                 permission=${BASH_REMATCH[1]}
               else
-                permission=$(api "collaborators/$1/permission" --jq .permission) || exit 1
+                if ! permission=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$1/permission" --jq .permission); then
+                  [ "${2:-}" = optional ] ||
+                    { echo "::error::Could not look up the permission of $1: Claude did not run."; exit 1; }
+                  permission=none
+                fi
                 known="$known $1=$permission"
               fi
             fi
@@ -104,9 +109,10 @@ jobs:
           }
 
           # An issue_comment event does not say who opened the PR or where its branch lives.
-          pr=$(api "pulls/$PR" --jq '"\(.user.login) \(.head.repo.full_name // "-")"')
-          read -r author head <<< "$pr"
+          pr=$(api "pulls/$PR" --jq '"\(.user.login // "-") \(.user.type // "-") \(.head.repo.full_name // "-")"')
+          read -r author type head <<< "$pr"
           [ "$head" = "$GITHUB_REPOSITORY" ] || stop "Pull request #$PR is from a fork ($head)"
+          [ "$type" = User ] || stop "Pull request #$PR was not opened by a user ($author, $type)"
           has_write "$GITHUB_ACTOR" || stop "$GITHUB_ACTOR has no write access to this repository"
           has_write "$author" || stop "Pull request #$PR was opened by $author, who has no write access to this repository"
           if [ "$HAS_KEY" != "true" ]; then
@@ -126,13 +132,19 @@ jobs:
             } >> "$GITHUB_OUTPUT"
           else
             # Mention: whose comments Claude may read. Never empty, which would mean everyone.
-            # At most 30 commenters are looked up; the comments of any others are left out.
-            trusted="$GITHUB_ACTOR,github-actions[bot]"
+            # At most 100 commenters are looked up; the comments of any others are left out.
+            trusted="$GITHUB_ACTOR,$author,github-actions[bot]"
             logins=$(for list in "issues/$PR/comments" "pulls/$PR/comments" "pulls/$PR/reviews"; do
               api "$list" --paginate --jq '.[] | select(.user.type == "User") | .user.login'
-            done | sort -u | sed -n '1,30p')
+            done | sort -u)
+            lookups=0
             for login in $logins; do
-              if has_write "$login"; then trusted="$trusted,$login"; fi
+              if [ "$lookups" -ge 100 ]; then
+                echo "::notice::Pull request #$PR has more than 100 commenters: Claude does not see the comments of the rest."
+                break
+              fi
+              lookups=$((lookups + 1))
+              if has_write "$login" optional; then trusted="$trusted,$login"; fi
             done
             echo "trusted=$trusted" >> "$GITHUB_OUTPUT"
           fi
