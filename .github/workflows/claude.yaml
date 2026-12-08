@@ -12,7 +12,8 @@ name: Claude
 # - What Claude reads: a review gets the diff, the PR description and its own earlier
 #   findings; a mention also gets the comments of users with write access. What those people
 #   quote is not filtered.
-# Secret: ANTHROPIC_API_KEY (org secret). Without it the job passes with a warning.
+# Secret: CLAUDE_CODE_OAUTH_TOKEN (a subscription token from `claude setup-token`) or ANTHROPIC_API_KEY
+#   (org secrets). The token wins when both are set. Without either the job passes with a warning.
 # Token: the job's GITHUB_TOKEN, so `permissions:` below is all Claude can do on GitHub, and
 #   its comments come from github-actions[bot], which starts no further runs.
 # Tools: no shell beyond the exact `gh pr view|diff` commands below; a review also posts inline
@@ -78,7 +79,7 @@ jobs:
         id: pre
         shell: bash
         env:
-          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+          HAS_KEY: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN != '' || secrets.ANTHROPIC_API_KEY != '' }}
           GH_TOKEN: ${{ github.token }}
         run: |
           stop() { echo "::notice::$1: Claude did not run."; exit 0; }
@@ -116,7 +117,7 @@ jobs:
           has_write "$GITHUB_ACTOR" || stop "$GITHUB_ACTOR has no write access to this repository"
           has_write "$author" || stop "Pull request #$PR was opened by $author, who has no write access to this repository"
           if [ "$HAS_KEY" != "true" ]; then
-            echo "::warning::Secret ANTHROPIC_API_KEY is not set: Claude did not run."
+            echo "::warning::Neither secret CLAUDE_CODE_OAUTH_TOKEN nor ANTHROPIC_API_KEY is set: Claude did not run."
             exit 0
           fi
 
@@ -166,7 +167,8 @@ jobs:
         if: steps.pre.outputs.run == 'true'
         uses: anthropics/claude-code-action@d305b0f28abc435c6c13fb5a49abec683fbfc74f # v1.0.296
         with:
-          anthropic_api_key: ${{ secrets.ANTHROPIC_API_KEY }}
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_api_key: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN == '' && secrets.ANTHROPIC_API_KEY || '' }}
           github_token: ${{ github.token }}
           # A prompt makes it a review; without one the action answers the `@claude` mention.
           prompt: ${{ github.event_name == 'pull_request' && format('{0}{1}', env.REVIEW_PROMPT, steps.pre.outputs.reported) || '' }}
