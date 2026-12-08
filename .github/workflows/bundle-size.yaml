@@ -1,11 +1,13 @@
 name: Bundle size
 # Reports how a pull request changes the size of the package bundles: one PR comment, updated in
-# place, and the job summary. Advisory: the job passes whatever the sizes are.
-# Both sides are built here, with the same tools: the merge result (what the default checkout
-# gives) and its first parent, the base branch tip, so the diff holds the PR's changes only.
+# place, and the job summary. Advisory: sizes never fail the job; it fails only when a package
+# that builds in the base does not build in the PR.
+# Both sides are built in this job, one after the other in the same directory (bundles can embed
+# the checkout path): the merge result, then its first parent, the base branch tip, so the diff
+# holds the PR's changes only.
 on:
   pull_request:
-    paths: ['packages/**', 'libraries/**', 'js-api/**', 'tools/**', 'build-config/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json', '.github/workflows/bundle-size.yaml', '.github/scripts/bundle-size.mjs']
+    paths: ['packages/**', 'libraries/**', 'js-api/**', 'tools/**', 'build-config/**', 'package.json', '.pnpmfile.cjs', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json', '.github/workflows/bundle-size.yaml', '.github/scripts/bundle-size.mjs']
 
 concurrency:
   group: bundle-size-${{ github.event.pull_request.number }}
@@ -14,13 +16,17 @@ concurrency:
 permissions:
   contents: read
 
+defaults:
+  run:
+    shell: bash # with pipefail
+
 env:
   TURBO_TELEMETRY_DISABLED: 1
   TURBO_UI: 0
 
 jobs:
   measure:
-    name: Build base and PR, compare
+    name: Build PR and base, compare
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -29,47 +35,50 @@ jobs:
           fetch-depth: 2
           persist-credentials: false
       - uses: pnpm/action-setup@v4
+      # No pnpm cache: one saved from a PR is 700 MB that no other PR can read, and master has none
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Affected packages
-        id: affected
         run: |
           # Packages the PR can change (dependents of a changed library included), plus removed ones
+          pnpm exec turbo ls --filter='...[HEAD^1]' --output=json > "$RUNNER_TEMP/affected.json"
           {
-            pnpm exec turbo ls --filter='...[HEAD^1]' --output=json | jq -r '.packages.items[].path | select(startswith("packages/"))'
-            git diff --name-only --diff-filter=D HEAD^1 HEAD -- 'packages/*/package.json' | xargs -r -n1 dirname
+            jq -r '.packages.items[].path | select(startswith("packages/"))' "$RUNNER_TEMP/affected.json"
+            git diff --name-only --diff-filter=D HEAD^1 HEAD -- ':(glob)packages/*/package.json' | xargs -r -n1 dirname
           } | sort -u > "$RUNNER_TEMP/affected.txt"
           cat "$RUNNER_TEMP/affected.txt"
-          echo "count=$(wc -l < "$RUNNER_TEMP/affected.txt")" >> "$GITHUB_OUTPUT"
-      - name: Build PR
-        if: steps.affected.outputs.count != '0'
+          {
+            echo "count=$(($(wc -l < "$RUNNER_TEMP/affected.txt")))"
+            echo "pr_sha=$(git rev-parse --short HEAD^2)"
+            echo "base_sha=$(git rev-parse --short HEAD^1)"
+          } >> "$GITHUB_ENV"
+          cp .github/scripts/bundle-size.mjs "$RUNNER_TEMP/"
+      - name: Build and measure the PR, then the base
+        if: env.count != '0'
         run: |
-          # No turbo cache is restored and each side has its own, so every dist is built from its own source
-          start=$SECONDS
-          mapfile -t filters < <(while read -r d; do if [ -d "$d" ]; then echo "--filter={./$d}..."; fi; done < "$RUNNER_TEMP/affected.txt")
-          [ ${#filters[@]} -eq 0 ] || pnpm exec turbo run build "${filters[@]}" --concurrency=4 --continue || echo "pr_failed=1" >> "$GITHUB_ENV"
-          echo "pr_seconds=$((SECONDS - start))" >> "$GITHUB_ENV"
-      - name: Build base
-        if: steps.affected.outputs.count != '0'
-        run: |
-          start=$SECONDS
-          base="$RUNNER_TEMP/base/public"
-          git worktree add --detach "$base" HEAD^1
-          cd "$base"
-          pnpm install --frozen-lockfile
-          mapfile -t filters < <(while read -r d; do if [ -d "$d" ]; then echo "--filter={./$d}..."; fi; done < "$RUNNER_TEMP/affected.txt")
-          [ ${#filters[@]} -eq 0 ] || pnpm exec turbo run build "${filters[@]}" --concurrency=4 --continue || echo "base_failed=1" >> "$GITHUB_ENV"
-          echo "base_seconds=$((SECONDS - start))" >> "$GITHUB_ENV"
+          # $1: pr or base. A package that fails to build has no dist; the comparison reports it.
+          build_and_measure() {
+            start=$SECONDS
+            xargs -r -I{} rm -rf '{}/dist' < "$RUNNER_TEMP/affected.txt" # some are committed
+            mapfile -t filters < <(while read -r d; do if [ -f "$d/package.json" ]; then echo "--filter={./$d}..."; fi; done < "$RUNNER_TEMP/affected.txt")
+            [ ${#filters[@]} -eq 0 ] || pnpm exec turbo run build "${filters[@]}" --concurrency=4 --continue || true
+            xargs -r node "$RUNNER_TEMP/bundle-size.mjs" measure . "$RUNNER_TEMP/$1.json" < "$RUNNER_TEMP/affected.txt" &&
+              echo "$1_seconds=$((SECONDS - start))" >> "$GITHUB_ENV"
+          }
+          build_and_measure pr
+          # Nothing the PR built may survive: everything untracked goes, the turbo cache included
+          # (node_modules stays, pnpm brings it in line with the base lockfile)
+          { git checkout --force --detach HEAD^1 && git clean -fdxq -e node_modules &&
+            pnpm install --frozen-lockfile && build_and_measure base; } ||
+            echo "::warning title=Bundle size::The base side did not build; there is nothing to compare with"
       - name: Report
         run: |
           mkdir -p "$RUNNER_TEMP/report"
           cd "$RUNNER_TEMP/report"
-          count=${{ steps.affected.outputs.count }}
           if [ "$count" != 0 ]; then
-            xargs node "$GITHUB_WORKSPACE/.github/scripts/bundle-size.mjs" "$RUNNER_TEMP/base/public" "$GITHUB_WORKSPACE" < "$RUNNER_TEMP/affected.txt" > table.md
+            node "$RUNNER_TEMP/bundle-size.mjs" compare "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr.json" > table.md || echo "pr_broken=1" >> "$GITHUB_ENV"
           fi
           {
             echo '<!-- bundle-size -->'
@@ -82,8 +91,7 @@ jobs:
               echo "No size change in the affected packages ($count)."
             fi
             echo
-            [ -z "$pr_failed$base_failed" ] || printf 'The build failed for some packages (%s): sizes that are missing show as n/a.\n\n' "${pr_failed:+PR}${base_failed:+ base}"
-            echo "<sub>PR $(git -C "$GITHUB_WORKSPACE" rev-parse --short HEAD^2) merged into base $(git -C "$GITHUB_WORKSPACE" rev-parse --short HEAD^1), compared with that base. JS in <code>dist/</code> without source maps; <code>all JS</code> leaves out <code>package-test.js</code>. Built in ${pr_seconds:-0} s (PR) + ${base_seconds:-0} s (base, with install).</sub>"
+            echo "<sub>PR $pr_sha merged into base $base_sha, compared with that base. Files in <code>dist/</code> without source maps and <code>package-test.js</code>. Built in ${pr_seconds:-0} s (PR) + ${base_seconds:-0} s (base).</sub>"
           } | head -c 60000 > report.md
           rm -f table.md
           cat report.md >> "$GITHUB_STEP_SUMMARY"
@@ -92,9 +100,9 @@ jobs:
           name: bundle-size
           path: ${{ runner.temp }}/report
           retention-days: 3
-      - name: Fail when only the PR side does not build
-        if: env.pr_failed && !env.base_failed
-        run: exit 1
+      - name: Fail when a package builds in the base and not in the PR
+        if: env.pr_broken
+        run: exit 1 # the Report step named the packages
 
   # Holds the write token and runs no code from the PR. Fork and Dependabot PRs get a read-only
   # token, so they have the job summary only.
