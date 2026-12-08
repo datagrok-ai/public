@@ -1,6 +1,5 @@
 # Advisory check of the pull request description against .github/pull_request_template.md.
 # It never fails: a finding is a warning annotation plus a line in the run summary.
-# To make it fail on a finding, set ENFORCE to 'true' below.
 name: PR description
 on:
   pull_request:
@@ -18,21 +17,17 @@ jobs:
     if: ${{ !github.event.pull_request.draft && github.event.pull_request.user.type != 'Bot' }}
     runs-on: ubuntu-22.04
     timeout-minutes: 2
-    env:
-      ENFORCE: 'false'
-      # Read as a variable, never interpolated into the script: the body is untrusted text.
-      BODY: ${{ github.event.pull_request.body }}
     steps:
       - name: Check the description
         shell: bash
         run: |
-          # The body is only matched against patterns and never printed, so it cannot
-          # issue workflow commands either.
-          text=$(printf '%s' "$BODY" | perl -0pe 's/<!--.*?(?:-->|\z)//gs' | tr -d '\r')
+          # The body is untrusted text: read from the event file, matched against patterns, never printed.
+          text=$(jq -r '.pull_request.body // ""' "$GITHUB_EVENT_PATH" | perl -0pe 's/<!--.*?-->//gs' | tr -d '\r')
           missing=$(printf '%s\n' "$text" | awk '
             { h = tolower($0); sub(/^#+[ \t]*/, "", h); sub(/[ \t:]*$/, "", h) }
             /^#/ && (h == "why" || h == "what changed" || h == "how tested" || h == "notes for the reviewer") { cur = h; next }
-            cur != "" && /[^ \t]/ { filled[cur] = 1 }
+            /^##?[ \t]/ { cur = ""; next }
+            cur != "" && !/^[-*_ \t]+$/ && /[^ \t]/ { filled[cur] = 1 }
             END {
               n = split("Why,What changed,How tested", req, ",")
               for (i = 1; i <= n; i++) if (!filled[tolower(req[i])]) out = out (out ? ", " : "") req[i]
@@ -52,7 +47,5 @@ jobs:
             echo 'PR description: OK' | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          level=warning; [[ "$ENFORCE" == true ]] && level=error
-          echo "::$level title=PR description::$finding"
+          echo "::warning title=PR description::$finding"
           echo "**PR description:** $finding See \`.github/pull_request_template.md\`." >> "$GITHUB_STEP_SUMMARY"
-          [[ "$ENFORCE" != true ]]
