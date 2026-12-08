@@ -61,7 +61,8 @@
   border: none;
 }
 
-body.disable-selection .notebooks-editor iframe {
+body.disable-selection .notebooks-editor iframe,
+body.lm-mod-override-cursor .notebooks-editor iframe {
   pointer-events: none;
 }
 

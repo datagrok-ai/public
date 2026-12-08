@@ -58,8 +58,9 @@ class IsolatedHtml extends RenderedHTML {
       return super.render(model);
     const iframe = document.createElement('iframe');
     iframe.className = 'notebooks-output-frame';
-    iframe.srcdoc = `<link rel="stylesheet" href="${jupyterStylesUrl()}">` +
-      `<body class="notebooks-editor" style="margin: 0"><div class="jp-RenderedHTMLCommon">${html}</div></body>`;
+    iframe.srcdoc = `<base target="_blank"><link rel="stylesheet" href="${jupyterStylesUrl()}">` +
+      `<body class="notebooks-editor" style="display: flow-root; margin: 0; background: none; overflow: auto">` +
+      `<div class="jp-RenderedHTMLCommon">${html}</div></body>`;
     iframe.onload = () => {
       const {body} = iframe.contentDocument;
       new ResizeObserver(() => iframe.style.height = `${body.offsetHeight}px`).observe(body);
