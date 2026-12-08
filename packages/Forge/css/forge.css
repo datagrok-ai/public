@@ -1,3 +1,7 @@
+:root {
+  --forge-quality-bad: #CE2C31;
+}
+
 .forge-gallery-actions {
   display: flex;
   align-items: center;
@@ -25,7 +29,7 @@ div.forge-gallery > .grok-gallery-grid {
 }
 
 /* A current or selected card: the platform gallery marks it only with the hover's shadow (dataset_gallery.css), so it
-   also gets the tint of a current Train card (.forge-card-current) and a blue frame. List items are the platform's
+   also gets a light blue tint and a blue frame. List items are the platform's
    brief-mode links (dataset_gallery.css, .grok-gallery-grid[mode="Brief"] .d4-link-label) and keep its look. */
 div.forge-gallery .grok-gallery-grid-item-wrapper.d4-current {
   border-color: var(--blue-1);
@@ -479,103 +483,49 @@ table.forge-settings-table td:first-child {
   padding: 5px 0 0 !important;
 }
 
-/* Trained models: the cards at the end of the form; a pinned card is a click target. */
-.forge-cards {
-  gap: 8px;
-  margin-top: 6px;
-}
-
-.forge-card {
-  box-sizing: border-box;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: 8px 14px 10px;
-  border: 1px solid var(--grey-2);
-  border-radius: 4px;
-  background-color: color-mix(in srgb, var(--grey-1) 50%, var(--white));
-}
-
-.forge-card:not(.forge-card-current) {
-  cursor: pointer;
-}
-
-.forge-card:not(.forge-card-current):active {
-  background-color: var(--grey-2);
-}
-
-.forge-card.forge-card-current {
-  background-color: color-mix(in srgb, var(--blue-1) 8%, var(--white));
-  border-color: color-mix(in srgb, var(--blue-1) 25%, var(--white));
-}
-
-.forge-card-header {
-  align-items: flex-start;
-  gap: 8px;
-}
-
-.forge-card-title-row {
-  flex: 1 1 0;
-  min-width: 0;
+/* The current model's method and verdict above the results, on one baseline, over a line across the results: the
+   name's left edge at the viewer titles' (their headers' 8 px padding), its text 12 px under the panel's top and
+   10 px above the line, the line 12 px above the first title's text (that header's own padding taken back by the
+   negative bottom margin). */
+.forge-model-heading {
   align-items: baseline;
+  gap: 20px;
+  margin: -2px 0 -10px;
+  padding: 0 0 7px 9px;
+  border-bottom: 1px solid var(--grey-2);
+}
+
+.forge-model-heading > h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 500;
+  line-height: 18px;
+  color: var(--text-color);
+}
+
+.forge-model-heading > .forge-card-status {
+  align-items: baseline;
+  font-size: 15px;
+}
+
+.forge-cards-tip-head {
+  align-items: center;
   gap: 8px;
 }
 
-.forge-card-title {
-  white-space: nowrap;
-  font-size: 14px;
-  font-weight: bold;
-  color: var(--text-color);
+.forge-cards-tip-head > .forge-card-best {
+  margin-left: auto;
+}
+
+.forge-cards-tip > .forge-settings-table {
+  margin-top: 4px;
 }
 
 .forge-card-best {
   flex: none;
-  padding: 1px 6px;
-  border-radius: 3px;
-  background-color: var(--green-1);
   font-size: 11px;
   font-weight: 500;
   color: var(--green-3);
-}
-
-.forge-card-icon {
-  flex: none;
-  margin-left: auto;
-  padding: 4px 0 4px 8px;
-  font-size: larger;
-  color: var(--blue-1);
-  cursor: pointer;
-}
-
-.forge-card-kind {
-  font-size: 12px;
-  color: var(--text-color-light);
-}
-
-.forge-card-main {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-top: 10px;
-}
-
-.forge-card-score {
-  align-items: baseline;
-  gap: 6px;
-}
-
-.forge-card-metric,
-.forge-card-value {
-  font-size: 14px;
-  font-weight: 500;
-  color: var(--text-color);
-}
-
-.forge-card-value {
-  font-variant-numeric: tabular-nums;
 }
 
 .forge-card-status,
@@ -589,10 +539,6 @@ table.forge-settings-table td:first-child {
   font-size: 14px;
 }
 
-.forge-card-main > .forge-card-status {
-  margin-left: auto;
-}
-
 .forge-card-ok {
   color: var(--green-3);
 }
@@ -603,13 +549,12 @@ table.forge-settings-table td:first-child {
 
 /* The user's red of the red quality states, not a design token. */
 .forge-card-bad {
-  color: #CE2C31;
+  color: var(--forge-quality-bad);
 }
 
 .forge-card-mark {
   display: flex;
   flex: none;
-  width: 1em;
 }
 
 .forge-card-mark > .grok-icon {
@@ -619,7 +564,7 @@ table.forge-settings-table td:first-child {
 }
 
 /* In an accordion's title area (the Train view panes) the platform shifts every icon 16 px left and widens it
-   (accordion.css: .d4-accordion-title ... .grok-icon); the mark keeps its slot. */
+   (accordion.css: .d4-accordion-title ... .grok-icon); the mark keeps its own width. */
 .d4-accordion-title .forge-card-status .forge-card-mark > .grok-icon.grok-icon {
   margin: 0;
   width: auto;
@@ -710,6 +655,14 @@ div.ui-box > div.ui-div.forge-results-panel {
   overflow: hidden;
   text-overflow: ellipsis;
   pointer-events: auto;
+}
+
+/* The platform's docked viewer title (dock-manager.css), not the dialog's 18 px one. */
+.d4-dialog-header.forge-results-title {
+  padding: 0 8px;
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--grey-6);
 }
 
 .d4-dialog-header.forge-results-title:hover {

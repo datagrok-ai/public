@@ -2,7 +2,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {qualityText} from '../metrics/quality';
 import {isRecord} from '../preparation/preparation-options';
-import {MethodSetting, ModelCards} from './model-cards';
+import {ModelCards} from './model-cards';
 import {modelIcon} from './model-panes';
 import {reportError} from './report-error';
 import {PANEL_TEXTS, wrongPredictionsGrid, WrongPredictionsState} from './results-viewers';
@@ -222,20 +222,7 @@ export class TrainPanes {
     this.settingsRun = run;
     const settings = run === undefined ? [] : ModelCards.settingsOf(run);
     if (settings.length > 0)
-      host.append(TrainPanes.settingsTable(settings));
-  }
-
-  /** [settings] as a name-value table, one pair a row, each name and value with its description as the tooltip. */
-  static settingsTable(settings: MethodSetting[]): HTMLTableElement {
-    const described = (setting: MethodSetting, text: string) => {
-      const element = ui.span([text]);
-      if (setting.description !== '')
-        ui.tooltip.bind(element, setting.description);
-      return element;
-    };
-    const table = ui.table(settings, (s) => [described(s, s.caption), described(s, s.value)]);
-    table.classList.add('forge-settings-table');
-    return table;
+      host.append(ModelCards.settingsTable(settings));
   }
 
   /** **Method settings** while the shown model has settings, **Wrong predictions** but for a regression. */

@@ -36,7 +36,7 @@ an EMS schema owned by Forge, and the UI on top.
 - **Missing values reach only a method that handles them.** Rows with gaps are skipped or the gaps are imputed before
   the engine is called, unless the method has `meta.mlnativenans` (see "Missing values"); dates and very large whole
   numbers (bigint) are not numerical features.
-- **A card keeps its trained model in the browser session, within a memory budget** (see "Kept models"); nothing of it
+- **The current model and the Compared models grid keep their models in the browser session, within a memory budget** (see "Kept models"); nothing of it
   reaches the server or survives a reload.
 - **Later:** more engines, MLflow models and the migration of existing models.
 
@@ -60,9 +60,11 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
            │                    │                       ui/tune-settings.ts (TuneStatus)
            │                    ├─> ui/model-cards.ts ──> ui/metrics-table.ts (metricIdsOf, valueColumns), ui/runs-panel.ts,
            │                    │                        ui/tune-settings.ts (TuneSettings, TuneStatus), ui/collapsible-group.ts,
+           │                    │                        ui/button-gate.ts, ui/rich-tooltip.ts,
            │                    │                        training/search.ts (directionOf), metrics/, engines/,
-           │                    │                        training/k-fold.ts, training/kept-models.ts (types)
-           │                    ├─> training/kept-models.ts (KeptModels: the cards' trained models, trainingBytes,
+           │                    │                        training/k-fold.ts, training/kept-models.ts (types),
+           │                    │                        ui/data-grid.ts (readOnlyGrid), columns.ts (textColumn)
+           │                    ├─> training/kept-models.ts (KeptModels: the current and the rows' trained models, trainingBytes,
            │                    │                           isMemoryError)
            │                    ├─> ui/preparation-inputs.ts ──> preparation/, ui/missing-values-inputs.ts
            │                    │                               (ui/tune-settings.ts: TuneSettings.silently),
@@ -138,8 +140,10 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   (`DG.ObjectHandler.list()`) and every `registerOnce` call skips a handler already there, so a second `_initForge` (or
   the test bundle) registers nothing twice; the model commands and the follower are set up only with a newly
   registered handler.
-- Every table of data in the UI but the model cards' tooltips and the Method settings pane's table (plain `ui.table`
-  by the user's decisions of 2026-11-05 and 2026-11-23, see "Model cards") is `readOnlyGrid` (`ui/data-grid.ts`):
+- Every table of data in the UI but the Compared models grid's tooltips and the Method
+  settings pane's table (plain `ui.table` by the user's decisions of 2026-11-05 and 2026-11-23, see "Compared models")
+  is `readOnlyGrid`
+  (`ui/data-grid.ts`):
   `DG.Viewer.grid` without editing, row header, current-row indicator and new-row icon, as wide as its host and as tall
   as the rows its filter leaves, up to `maxRows` (15 by default, 10 for **Training runs**, 5 for the **Wrong
   predictions** pane), then it scrolls: an inline height of the header plus `rows * rowHeight` px plus the horizontal
@@ -148,9 +152,19 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   less than a row: taking the larger of the two showed a sliver of a sixth row), checked after each
   `onAfterDrawContent` and set only when the filtered rows, the header, the row height or the bar (its inline
   `display`; its height read once it is laid out) changed, so a filter or row change refits it (a header whose names wrap, as the Training runs metric
-  columns', is taller). Tooltips come from `{headers, cells}` (by column name; the cells as functions of the row)
-  through `bindTooltips` (`onCellTooltip`; `gridTooltip` reads them: a cell function's `''`
-  or none shows the cell's value, `null` no tooltip at all, as the metric values without a finding).
+  columns', is taller). It is also fitted on `onDataFrameChanged`, so a new frame has its height before its first draw:
+  a frame first drawn at the old, lower height scrolled to its current row and stayed so once the grid grew (the
+  Compared models grid after a second "+" whose model ranks second showed only that row and a vertical bar). A scroll
+  back inside `onAfterDrawContent` is no way out: it throws `Cannot fire new event. Controller is already firing an
+  event`. A grid hidden (its group
+  collapsed or hidden) keeps its last height while its rows change; the
+  show resizes it, and the draw that follows refits it, so it never stays collapsed (checked on 2026-12-08 for the
+  Compared models grid: the first "+", collapse and expand, rows added while collapsed, all rows removed and added again,
+  a Target away and back; the `UI: Compared models` ranking test checks the shown grid's height against its header and rows).
+  Tooltips come from `{headers, cells}` (by column name; the cells as functions of the row)
+  through `bindTooltips` (`onCellTooltip`: a cell function's `''`
+  or none shows the cell's value, `null` no tooltip at all, as the metric values without a finding; an element is shown
+  as it is).
   `numberColumn` builds the grids' float columns (format `0.000`); `textColumn` and `boolColumn` (`columns.ts`, not UI,
   also used by `catalog/`, `engines/method-list.ts` and `training/train-api.ts` for the API lists) their string and bool columns.
 - `ForgeApp`, the view **Models** (see "Models view" for its address and gallery), shows the catalog. Its
@@ -210,11 +224,12 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   at the start), the others expanded at the start, then the row `trainRow` (`forge-train-row`, a
   `ui.buttonsInput` with `trainButton` at its right; `position: sticky; bottom: 0` on the `--white` background, so it
   sits right under Validation on a short form and stays at the bottom edge while a taller form scrolls), and last the
-  **Trained models** group (`ModelCards.group`, see "Model cards"). The view is a
+  **Compared models** group (`ModelCards.group`, see "Compared models"). The view is a
   resizable split (`ui.splitH(..., true)`): the left box starts 400 px wide (`FORM_WIDTH`) and holds the form's panel
   (`forge-train-form`), which scrolls by itself; the results take the rest (`forge-train-results`, scrolling), with the
   training loader (`resultsStatus`) in the header of the pane's **Performance** panel.
-  The ribbon holds only **Save** (`ui.bigButton`). The platform's column inputs keep a column removed from the
+  The ribbon holds **Save** (`ui.bigButton`), then the "+" of the current model; the results panel starts with the
+  current model's heading (see "The ribbon and the heading" under "Compared models"). The platform's column inputs keep a column removed from the
   table until their dialog is opened again, so the form listens to the table's `onColumnsRemoved` (in `formSubs`) and
   empties **Target** or unchecks the **Features** that are gone (`dropRemovedColumns`), each a change as any other. A
   Table change rebuilds the form; the groups'
@@ -222,7 +237,8 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   Method change too. The view keeps the latest training in `lastTraining`: `result`, `runId`, the method, the table and the user's feature and target
   columns, the `datasetName` and `fingerprint` taken at training time, `isSaved`, the `run` it was recorded as and the
   `sourceVersions` of the user's columns (each `Column.version` when the data was prepared); any change drops it at once. The same object is
-  what a card keeps (`TrainView.keptModels`, see "Kept models"): a restore of a kept card makes it `lastTraining` again.
+  what the current model and a row keep (`TrainView.keptModels`, see "Kept models"): a restore of a kept model makes it
+  `lastTraining` again.
   **Save** is disabled until a training result exists, while a training runs, and once that result is saved: OK in
   `ui/save-model-dialog.ts` (Name, prefilled, Description, Tags and **Data storage**, see "Saving") calls
   `saveModelAs(info, choice)`, which marks the training saved before it writes (`saveTrainedModel`, see "Saving"), so
@@ -363,8 +379,11 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   `restoreThreshold`. The view merges both groups' `steps()` into the selection's `PreparationSteps`.
 - **Validation** (`ui/validation-inputs.ts`, `ValidationInputs`, Train view only) owns its `CollapsibleGroup`
   (collapsed): **Scheme** (`K-fold, stratified` | `K-fold` | `Hold-out`; `update(target)` on every Target change lists
-  the stratified one only for a classification target, turns it into `K-fold` for a regression and gives it back on
-  the next classification target unless the user picked K-fold, `isSchemeChosen`), **Folds** (`ui.input.int` 2..20,
+  the stratified one only for a classification target, turns it into `K-fold` for a regression; a switch to a
+  regression remembers the classification's scheme (`classificationScheme`; the one the switch set follows from it),
+  and the next classification target gets the remembered scheme back while the scheme is still the one the switch set,
+  else keeps the user's pick made meanwhile; the rule reads no input event, so a late `onValueChanged` cannot change
+  it), **Folds** (`ui.input.int` 2..20,
   shown for the K-fold schemes), **Test fraction** (`ui.input.float` 0.05..0.5, shown for Hold-out), **Shuffle** and
   **Split seed** (`ui.input.int` 0..`MAX_SEED`, 42, `showPlusMinus: false`, enabled while Shuffle is checked, no icons
   after it: the user removed the dice and the copy icon). Every input has a tooltip of at most five words (`How rows
@@ -650,7 +669,7 @@ was trained on (`isSourceEdited` false: no user column's `version` changed since
 added or removed rows bump it, so do a few non-value changes such as a text column's sort order, which only train
 again) is shown at once: that training becomes
 `lastTraining` (`isTrained`), `requestCheck(true)` runs one check that keeps it, `modelCards.setCurrent(run)` and
-`runsPanel.setCurrent(run)` (the frame's current row, restoring nothing) make it the current card and Training runs
+`runsPanel.setCurrent(run)` (the frame's current row, restoring nothing) make it the current model and Training runs
 row, and
 `recut()` shows it with the run's Predict probability and threshold; nothing trains, no run row or `training_run` row is
 written, and **Save** writes that training (one training, at most one model, as before). A shown or kept model of data
@@ -663,128 +682,172 @@ the view"), any other with `startTraining(false)`; the new training is a new fir
 `lastTraining` is set (after a kept restore) trains nothing outside Auto either. While the form is locked (`locked`: a
 **Train** training or a search, see "Search") `restoreRun` and `restoreLeader` set nothing.
 
-**Model cards.** `ModelCards` (`ui/model-cards.ts`, `TrainView.modelCards`) owns the `CollapsibleGroup` **Trained
-models** (`group`, expanded, hidden while no card is shown) at the end of the `ui.form`, after the **Train** row
-(`formRoot.append(...groups, trainRow, modelCards.group.root)`): **Compare by** (`compareBy`, a `ui.input.choice`)
-and the column of cards (`root`, `forge-cards`). The cards take the form's width (`ui.css` caps a `.ui-form` at
-700 px), so their right edge is the inputs', **Tune**'s and the Settings reset's in any pane width. The sticky
-**Train** row is held at the pane's bottom edge only while its place is below it, then scrolls away above the group.
-The look follows the user's mockup (2026-11-23) in tokens: a pinned card `color-mix` of `--grey-1` and `--white`, the
-current one `--blue-1` at 8% over `--white` with a `--blue-1` 25% border, **Best** `--green-1` on `--green-3`, the
-status `--green-3` (ok) / `--orange-3` (warn) / `#CE2C31` (bad: the user's colour, not a token, written on
-`.forge-card-bad` in `css/forge.css`). A card is a plain `div` (`ui.element`).
-`addRun` of a completed run calls `setCurrent(run)`: the current card (`forge-card-current`) is built from the same
-`SessionRun` as the Training runs row, and the previous current card is removed; a failed or cancelled run leaves it. A card
-is two lines. The first is a header (`forge-card-header`): the title row (`forge-card-title-row`, `flex: 1 1 0`,
-`align-items: baseline`, never wrapping: the method in a bold `forge-card-title`, then, for a method with visible
-settings, `headKind(run)` (= `kindLine(run)`) in a grey 12 px, not italic `forge-card-kind`, then the `forge-card-best`
-badge, `flex: none`), then its icon (the current card's "+", a pinned card's trash). The head's spans never shrink
-(the platform's `.d4-flex-col span {flex-shrink: 0}` wins over any `flex` of their own), so none of them wraps, has an
-ellipsis or a tooltip: the method name stays whole and the icon keeps its place, and on a very narrow card the head
-line runs under the icon. `kindLine(run)` is `run.settingsStatus` as
+**Compared models.** `ModelCards` (`ui/model-cards.ts`, `TrainView.modelCards`) owns the `CollapsibleGroup` **Compared
+models** (`group`, collapsed at first, hidden while no row of the form's data is listed, so also again once the last
+row is removed) at the end of the `ui.form`, after the **Train** row (`formRoot.append(...groups, trainRow,
+modelCards.group.root)`): **Rank by** (`rankBy`, a `ui.input.choice`, tooltip `The metric the trained models are ranked
+by.`) and right under it, with no gap, the grid of the models added to the comparison (`grid`, in a `forge-cards-grid`
+host). The first model added (`pin`, from the ribbon's "+" only: no
+training, Tune or Find winner adds itself) expands the group once per Train view (`isAdded`); after that the group keeps whatever the user sets.
+The grid takes the form's width (`ui.css` caps a `.ui-form` at 700 px), so its right edge is the inputs', **Tune**'s
+and the Settings reset's in any pane width. The sticky **Train** row is held at the pane's bottom edge only while its
+place is below it, then scrolls away above the group. There is no card of the current model (the user's decision of
+2026-12-07): the current model is `current` (`setCurrent`), shown by the heading above the results.
+
+**The ribbon and the heading.** `setRibbonPanels([[saveButton, modelCards.addButton]])`: **Save**, then the "+"
+(`addButton`, `ui.icons.add`, `forge-ribbon-add`). The "+" adds
+the current model to the grid (`addCurrent` -> `pin`); a `ButtonGate` (`addBlocker`) keeps it disabled with the reason
+as its tooltip: `Train a model first.` while there is no current model of the form's data (`shownCurrent`: the current
+model's key is the form's), `The model is already in the comparison.` while a row has its model (`isSameModel`), else
+its tooltip is `Add the model to the comparison`. The heading (`heading`, a `ui.divH` `forge-model-heading`:
+`align-items: baseline`, so the name and the verdict's word share a baseline, a 20 px gap; `padding: 0 0 7px 9px`,
+so the name's text starts at the viewer titles' (their header's 8 px padding), within 1 px; a 1 px `--grey-2`
+`border-bottom`, the separator, as wide as the results' rows; `margin: -2px 0 -10px`, so the name's text top is 12 px
+under the panel's top, the baseline about 10 px above the line, and the line 12 px above the text of the first
+title, whose header's own padding the bottom margin takes back; the `h2` without its platform margins, 18 px (the
+15 px regular viewer titles below), weight 500, `line-height: 18px`, `--text-color`; the verdict `forge-card-status` at 15 px with
+`align-items: baseline`, its mark scaled with it) is the first child of the view's results panel
+(`ui.panel([modelCards.heading, resultsPane.root])`), outside the results' `splitV`, so the rows keep their px heights
+and the panel scrolls; it holds the current model's method as the platform's `ui.h2` (tooltip `headingTooltip(run)`,
+two lines: the method bold (`forge-tooltip-title`), then `headKind(run)` or `This method has no settings.` in the
+tooltip's own text colour and weight, like the verdict tooltip's second line; no Best, no settings table) and, on the
+same line, the verdict `statusOf(qualityOfRun(run))` (the status below, with `data-forge-quality`, hidden without a
+quality; tooltip `statusTooltip(run, true)`, the short one: the state line and `qualityText` only, no table, notes or
+estimated-counts note; the user's decision of 2026-12-08: the grid's cells keep the full tooltips). It is rebuilt by every `render()` and
+hidden without a current model of the form's data; so it follows the current model (a training, a row's restore, the
+Find / Tune winner, all through `setCurrent`) and a Target or validation change (`update`).
+`addRun` of a completed run calls `setCurrent(run)`; a failed or cancelled run leaves the current model. The status
+(`forge-card-status`) is in `--green-3` (ok) / `--orange-3` (warn) / `--forge-quality-bad` (bad: `#CE2C31`, the user's
+colour, declared on `:root` in `css/forge.css` and used by `.forge-card-bad`).
+`kindLine(run)` is `run.settingsStatus` as
 `Default settings`, `Customized settings` or `Auto-tuned settings`, except `Auto-tuned model` when `run.search` is a
 Find best model (`mode` `best`) whose `methods` lists two or more — the rule of the earlier cards' `CARD_CAPTIONS`,
 narrowed to the methods count; an `Auto-tuned` retrain without a search record reads `Auto-tuned settings`. A method
-without visible settings (`settingsOf(run)` empty) has no kind on its head. The settings themselves are listed by the
-context pane **Method settings** of the shown model (see "Train view context panes"). The second line is the main row
-(`forge-card-main`, 10 px below,
-a flex row `space-between` / `align-items: center` with no left indent; every card text is 14 px but the kind, 12 px, and the **Best** badge, 11 px): at the left
-edge, flush with the title, `forge-card-score` with the metric's label (`forge-card-metric`, `METRIC_LABELS[metric]`, set by `fill` on every Compare by change) and its validation value (`forge-card-value`,
-`fixed`: 3 decimals, `-` without one), both semibold; at the right edge the status
-(`forge-card-status`, built once with the card by `statusOf(qualityOfRun(run))`, hidden without a quality, pushed
-to the right of `forge-card-main`; `qualityOfRun(run)`,
-`runQualityOf` of the run's record and search, see "Metrics > Quality": one state whatever **Compare by** shows; the
+without visible settings (`settingsOf(run)` empty) has no kind (`headKind`). The settings themselves are listed by the
+context pane **Method settings** of the shown model (see "Train view context panes"). The status
+(`forge-card-status`, 14 px, `statusOf(quality)`, hidden without a quality; `qualityOfRun(run)`,
+`runQualityOf` of the run's record and search, see "Metrics > Quality": one state whatever **Rank by** shows) has the
 colour class of
 `COLOR_CLASSES`, `forge-card-ok` for a green state, `forge-card-warn` (orange) or `forge-card-bad` (red), and
 `stateMark(quality)`: `ui.iconFA('check')` for a green state, else a plain-text `!` span (the status's colour, size
-and weight; the FA exclamation glyph looked like an outlined emoji), either in a `forge-card-mark` slot 1em wide, so
-the word starts at one place for every state (the check is 12.3 px wide, the `!` 3.8 px), then the word
+and weight; the FA exclamation glyph looked like an outlined emoji), either in a `forge-card-mark` of the mark's
+own width (no fixed slot: the line is alone, nothing aligns with its word, and a 1em slot left a hole after the narrow
+`!`), 4 px before the word, in the heading, the context pane's title and the quality tooltip's state line alike; the word
 `QUALITY_LABELS[state]`: `Reliable`, `Decent`, `Overtrained`, `Unreliable`, `Weak`, `Ineffective`, `Suspicious` or
-`Uncertain`; `data-forge-quality` holds the state id).
-The value's tooltip is `metricsTooltip(run, metric)` (a **Metric** / **Train** / **Validation** table of
-`metricIdsOf` over `valueColumns` without its `Test` column, the metric's row `forge-card-tip-selected`), bound on the
-value; the label's is `METRIC_DESCRIPTIONS[metric]`, the Performance grid's Metric tooltip; the status's
-`statusTooltip(run)` (`forge-tooltip forge-quality-tip`): the state line (`forge-quality-tip-state`: `stateMark` in
-the state's colour class, weight 500), the state's `qualityText`, the table of the `qualityRows` without a `note`
+`Uncertain`; `data-forge-quality` holds the state id.
+`metricsTooltip(run, metric)` is a **Metric** / **Train** / **Validation** table of
+`metricIdsOf` over `valueColumns` without its `Test` column, the metric's row `forge-card-tip-selected`;
+`statusTooltip(run, isShort = false)` (`forge-tooltip forge-quality-tip`): the state line (`forge-quality-tip-state`:
+`stateMark` in the state's colour class, weight 500), the state's `qualityText` (only these two when `isShort`, the
+heading's), the table of the `qualityRows` without a `note`
 under a header row of the primary metric's label (no colon, flush left with the text above; **Validation**, **Test** after a search with a hold out,
 **Train**, **Naive guess**, indented 8 px under the header; the judged split's row `forge-card-tip-selected`, the
 header being `table.rows[0]`), then one plain line per note of the other rows, in their order:
 `Less <a> for the search.` after a search judged on Validation, `Keeps <k>% of its gain over a naive guess on new rows.` for
 a gap of 0.1 or more, `May be off by up to <margin>.` for too few rows, `'<feature>' alone gives it away.` for a target
-proxy (the card's value stays the Validation one), then, for a record whose counts were recovered or whose split has
+proxy (the Score stays the Validation one), then, for a record whose counts were recovered or whose split has
 no stored dummy (`isEstimated`), the grey `ESTIMATED_COUNTS` (`Row counts estimated from the saved model.`,
 `forge-tooltip-minor`); null without a quality; all bound with `ui.tooltip.bind`, hover only. The tooltips' plain
 `ui.table`s (`forge-card-tip-table`, `align-self: flex-start` and `width: auto`, not stretched; the values
-right-aligned) and the Method settings pane's table are the exceptions to "tables of data are grids" (the user's decisions of
-2026-11-05 and 2026-11-23).
-Every mutator (`setCurrent`, `pin`, `unpin`, `update`, `clear`) ends with `render()`: the cards of the form's key are
-shown, the others hidden; **Compare by** lists the `METRIC_IDS` a shown card has by their `METRIC_LABELS` (no
-direction mark; `directionOf` still orders the cards and **Best**; each `option`'s `title` its
+right-aligned), the settings table of a row's Model tooltip and the Method settings pane's table are the exceptions to
+"tables of data are grids" (the user's decisions of 2026-11-05 and 2026-11-23).
+The current model and the rows are entries (`Entry`: the run, its key, its metric ids; `entryOf`): the current model
+is `currentEntry`, the rows `pinnedEntries`, newest added first (`pinned` gives their runs). Every mutator
+(`setCurrent`, `pin`, `unpin`, `replacePinned`, `update`, `clear`) ends with `render()`: the heading and the "+" follow
+the current model, the rows of the form's key are listed (the others kept, hidden); **Rank by** lists the
+`METRIC_IDS` a listed row has by their `METRIC_LABELS` (no direction mark; `directionOf` still orders the rows and **Best**; each
+`option`'s `title` its
 `METRIC_DESCRIPTIONS` through `TuneSettings.describeMetricOptions`, a pick read back with `metricOfLabel`); unless the user picked a metric that is still
-listed (`isMetricChosen`), the metric is `defaultMetricOf` (`metrics/metrics.ts`) the current card when it is shown,
-else the first shown card (its `search.metric`, else Balanced accuracy, else R2, else the first listed; a pick
-survives a moment without a shown card). **Compare by** never changes a state: the card and Insights
-& Tips read the same `qualityOf`. `showCompareBy` sets the items and the value with `notify` off (`TuneSettings.silently`), so
+listed (`isMetricChosen`), the metric is `defaultMetricOf` (`metrics/metrics.ts`) of the current model of the form's
+data, else of the first listed row (its `search.metric`, else Balanced accuracy, else R2, else the first listed; a
+pick survives a moment without a listed row). **Rank by** never changes a state: the heading's verdict and Insights
+& Tips read the same `qualityOf`. `showRankBy` sets the items and the value with `notify` off (`TuneSettings.silently`), so
 a programmatic set is never the user's pick, and sets the value only when it differs (a set while the input fires its
-own change throws on the platform). Each shown card is filled for the metric (skipped when it already shows it), the
-pinned cards are ranked by one key, `directionOf(metric)` times the validation value as shown
-(`roundTo3`, as for **Best**), a card without it last (the sort is stable, so ties keep the pin order, newest first).
-**Best** follows `bestMarks(values, direction)` over the shown cards: the values
-rounded to 3 decimals, every card at the best one (all of them on a full tie, the user's decision of 2026-11-23),
-none for fewer than two shown cards or when no shown card has the value. The current card is always first, then the
-ranked pinned ones, so the best pinned card heads them (the user's decision of 2026-11-26); the cards are re-appended
-only when the order changed; `update` with the same key does nothing.
-The current card's "+" (`forge-card-pin`, tooltip `Add the model to the comparison`) calls `pin(run)`, with a trash (`forge-card-unpin`) on the pinned card
-calling `unpin(run)` (the pinned card of that `SessionRun`); a pin whose model a pinned card has (`isSameModel`)
-adds nothing. `refreshPin` hides the current card's "+" (`visibility: hidden`, so the header keeps its height) while a
-pinned card has its model, as the core did for its inputs; the current card has no trash, and `unpin` of that pinned
-card shows "+" again. A click on a pinned card outside its icon calls `restoreRun` (its guards apply). Each card has a key
-(`ModelCards.keyOf`: the target, the scheme, the folds or the test fraction, stratified, shuffle and the seed when
-shuffled); `updateControls` calls `update(key)` with the form's key (undefined while there is no form or target).
-`clear()` runs in `createForm` before `ui.empty(formPane)` and in `detach`. Nothing is written: the cards, the pins
-and the Compare by pick live with the view.
-A card keeps its run's trained model (see "Kept models"): `ModelCards` takes the store's view of it (`CardModels`:
-`status(run)` and `onDropped(...runs)`) and is the owner of its runs' keys (`KeptOwner`): `isProtected(run)` holds for
-the current card's run and the runs of the shown cards **Best** marks (`bestRuns`, refilled by every `render()`).
-`onDropped` (the view releases the keys in one `release`) is called when a run loses its last card (`dropIfCardless`):
-`setCurrent` for the previous current run when it is not pinned, `unpin` and `replacePinned` for a run that is not the
-current card's, `clear()` once for every run that had a card. `replacePinned(previous, run)` builds the pinned card of `previous` again for `run` in its
-place (its number, values, quality, kind and `data-forge-kept`), so a pinned card always shows the latest run of
-its model; `render()` then sorts and marks **Best** as for any card. A card carries `data-forge-kept` (`true` while its run's model is kept), set when it is built and by
-`refreshKept()`, which the view calls on the store's `changed`. A pinned card that will train again has no sign of its
-own (the user's decision of 2026-11-30).
+own change throws on the platform). The listed rows are ranked by one key, `directionOf(metric)` times the validation value as shown
+(`roundTo3`, as for **Best**), a row without it last (the sort is stable, so ties keep the pin order, newest first).
+**Best** follows `bestMarks(values, direction)` over the ranked rows only (the user's decision of 2026-12-07): the
+values rounded to 3 decimals, every row at the best one (all of them on a full tie, the user's decision of
+2026-11-23), none for fewer than two rows or when none has the value; so one row alone is never Best. A Best row has
+its value bold and `Best` in its Model tooltip. The current run is protected whether
+or not a row has it (`isProtected`: `currentEntry.run`). The rows go to `shownRows` in their rank (`run`,
+`isCurrentModel`: `isSameModel` with the current model's run, `isBest`, and `quality`, `qualityOfRun` worked out once
+for the cell's text and colour); `rows` gives them. `update` with the same key
+does nothing.
+The grid (`fillGrid`, on every `render()` with a listed row) is a `readOnlyGrid` (at most `MAX_MODEL_ROWS` 10 rows
+tall, then it scrolls) over a new frame each time: **Model** (`MODEL`, `textColumn`, `run.engine.name`),
+**Quality** (`qualityCellText`: `✓ <word>` for a green state, `! <word>` otherwise, '' without a quality) and **Score**
+(`SCORE`, the chosen metric's validation value; `numberColumn`, `0.000`, empty without a value): the frame's column
+names are the headers, fixed whatever the metric. Its props: the current-row indicator on, `allowChangeCurrentObject`,
+sorting, row / block / column selection, column reordering and resizing off, no column grid lines, no current-cell
+outline, `showContextMenu` and `allowContentPanning` false (no platform popup, and a right mouse-down never moves the
+current row). Quality is 110 px and the value 90 px (`QUALITY_WIDTH`, `VALUE_WIDTH`), set after each frame; Model
+takes the rest, at least 60 px (`fitModelColumn`, on each fill and on the grid root's `ui.onSizeChanged`, minus the
+vertical scroll bar's width while it shows), so on a narrow pane Model shrinks first and the grid scrolls sideways below
+60 + 110 + 90 px. The frame comes in Forge's rank, with no grid sort and so no sort arrow on a header (the user's
+decision of 2026-12-07); the frame's current row, set before the frame goes to the grid, is the current model's row
+(`currentModelRow`), else -1. `prepareCell` (`onCellPrepare`) draws a Quality cell in its state's colour
+(`--green-3`, `--orange-3` and `--forge-quality-bad`, `#CE2C31` in `css/forge.css`, read once from the document's
+computed style: the verdict's three colours)
+at weight 500 (`500 13px "Roboto"`), and a Best row's value `bold 13px "Roboto"`. Tooltips through `readOnlyGrid`'s
+(an element is shown as it is, for a header too): headers `The method. Hover a name for its settings. Right-click a
+row to remove it.`, `How far the model can be trusted on new data.` and, on Score, `richTooltip` with the chosen metric's label bold and
+`METRIC_DESCRIPTIONS[metric]` under it; a Model cell `modelTooltip(run, isBest)` (`forge-tooltip
+forge-cards-tip`: the method bold at the left and, on a Best row, the word `Best` (`forge-card-best`: no fill, no
+border, `--green-3`, weight 500, 11 px) at the right edge of the tooltip (`margin-left: auto`; the tooltip is as wide
+as its widest line); then `headKind(run)` in grey (`forge-tooltip-minor`), then `settingsTable` of `settingsOf(run)`
+with the descriptions blanked, so no tooltip inside it; for a method without settings, `This method has no settings.`
+in the same grey instead of both); a Quality cell `statusTooltip(run)` (none without a quality); a value `metricsTooltip(run, metric)`.
+A `pin` whose model a row has (`isSameModel`) adds nothing. A left click on any cell of a row (`onCellClick`) calls `clickRow(row)`: `restoreRun` of its run (its
+guards apply), then the grid's current row back on the current model's row. A right-click on the grid
+(`showRowMenu`, a `contextmenu` listener on the grid's root: `preventDefault` and `stopPropagation`, so never the
+browser's menu) finds the row by `grid.hitTest` in the overlay's coordinates and, on a row, shows a `DG.Menu.popup()`
+with one item, `Remove from the comparison` (`removeRow(row)` -> `unpin`); a header or the empty area shows none.
+Each entry has a key (`ModelCards.keyOf`: the target, the scheme, the folds or the test fraction, stratified, shuffle
+and the seed when shuffled); `updateControls` calls `update(key)` with the form's key (undefined while there is no
+form or target). `clear()` runs in `createForm` before `ui.empty(formPane)` and in `detach`. Nothing is written: the
+current model, the rows and the Rank by pick live with the view.
+The current model and every row keep their run's trained model (see "Kept models"): `ModelCards` takes the store's
+release as its constructor's `onDropped(...runs)` and is the owner of its runs' keys (`KeptOwner`):
+`isProtected(run)` holds for the current model's run and the runs of the rows **Best** marks (`shownRows`, rebuilt by
+every `render()`). `onDropped` (the view releases the keys in one `release`) is called when a run is neither the current
+model's nor a row's (`dropIfUnlisted`): `setCurrent` for the previous current run when no row holds it, `unpin` and
+`replacePinned` for a run that is not the current one, `clear()` once for every run of the current model and the rows.
+`replacePinned(previous, run)` puts `run` in the row of `previous`, so a row always shows the latest run of its model;
+`render()` then ranks and marks **Best** again. A row's status is `TrainView.keptModels.status(run)`. A row that will
+train again has no sign of its own (the user's decision of 2026-11-30).
 
 **Kept models.** `KeptModels<K, V>` (`training/kept-models.ts`, no DOM) keeps values under keys within limits; the
 view's one store for the browser tab is `TrainView.keptModels` (static, `KeptModels<SessionRun, Training>`, limits
 `keptLimits(navigator.deviceMemory)`; tests replace it), shared by every open Train view, each view's `ModelCards` the
 owner of its keys. A completed training of the current selection is offered as its run's (`keepTraining`, after
-`addRun`): `keep(run, training, {bytes: () => trainingBytes(...), costMs: durationMs}, modelCards)`, `durationMs` the time
+`addRun`): `keep(run, training, {bytes: trainingBytes(...), costMs: durationMs}, modelCards)`, `durationMs` the time
 from the start of the preparation to the result, the one the `training_run` row records. Whether or not it is
-kept, the pinned card of every pinned run of the same model (`isSameModel`) whose own is not kept (quick, large,
-released, or released as stale) is rebuilt for the new run (`modelCards.replacePinned`; the old run loses its card and
-its key), so a pinned card always shows the latest run of its model, at once on the next click when that run is kept;
-the current card's "+" stays hidden. `detach` releases the view's keys (`clear()`, then `releaseOwner`). Nothing of it is written or survives a reload.
+kept, the row of every compared run of the same model (`isSameModel`) whose own is not kept (large,
+released, or released as stale) shows the new run instead (`modelCards.replacePinned`; the old run loses its row and
+its key), so a row always shows the latest run of its model, at once on the next click when that run is kept;
+the ribbon's "+" stays disabled. `detach` releases the view's keys (`clear()`, then `releaseOwner`). Nothing of it is written or survives a reload.
 - **Limits** (`keptLimits(deviceMemoryGiB?)`): a budget of 32 MiB per GiB the browser reports, at least 128 and at most
   512 MiB, 256 MiB where it reports none (`navigator.deviceMemory` exists only in Chromium); one value at most half the
-  budget (`maxEntryBytes`); at most 20 values (`maxCount`); a value that took under 1 s (`quickMs`) is not kept.
-- **Admission** (`keep`): under `quickMs` the key's status is `quick` (its size is never measured: `bytes` is a
-  function), over `maxEntryBytes` `large`, neither stored; else the value is stored with the priority `inflation + costMs` and the store evicts.
+  budget (`maxEntryBytes`); at most 20 values (`maxCount`).
+- **Admission** (`keep`): every value is measured (`bytes`); over `maxEntryBytes` the key's status is `large`, not
+  stored; else the value is stored with the priority `inflation + costMs` and the store evicts. A model however fast to
+  train is kept: a click always shows it at once (the user's decision of 2026-12-08); among unprotected values the
+  cheapest go first.
 - **Eviction** (GreedyDual): one entry per key (a `Map` in insertion order); while over the budget or the count, the
   unprotected value of the lowest priority goes (of equal ones the first kept), `inflation` becomes its priority and its
   key reads `released`. A hit (`get`) sets the priority to `inflation + costMs` again, so a model clicked lately
-  outlives a cheaper idle one. A value is protected while its key is (`KeptOwner.isProtected`: the current card's and
-  the **Best** cards' runs); with only protected values left the store stays over the budget.
+  outlives a cheaper idle one. A value is protected while its key is (`KeptOwner.isProtected`: the current model's and
+  the **Best** ones' runs); with only protected values left the store stays over the budget.
 - **Sizes** (`trainingBytes(result, request, table)`): the model file, each column reachable from the result and the
   request once (by its Dart column) but the columns of the table (the user's own, shared), each its raw buffer and, for
   text, twice the length of its categories (a bigint column counts 0: it has no raw buffer), plus the kept rows' bits.
-- **Statuses** (`status(key)`): `kept`, `quick`, `large`, `released`, undefined for a key never offered or released by
-  its owner (`release(...keys)`, `releaseOwner`). `changed` fires once per call that stored, evicted or forgot a
-  value; a `quick` or `large` refusal of a new key, or forgetting a key without a value, changes nothing kept and fires
-  nothing.
+- **Statuses** (`status(key)`): `kept`, `large`, `released`, undefined for a key never offered or released by
+  its owner (`release(...keys)`, `releaseOwner`).
 - **Memory errors** (`isMemoryError`): a `RangeError` of an allocation or an array length, or any error or text of out
   of memory or an allocation size overflow (not a stack overflow). A training, or a **Tune** or **Find** search, that
   fails with one (`releaseOnMemoryError`) releases every unprotected value (`releaseUnprotected`) and, when one went,
-  warns once `The browser ran low on memory: the kept models were released. Their cards train again when clicked.`
+  warns once `The browser ran low on memory: the kept models were released. A model trains again when its row is
+  clicked.`
   (`oneTimeKey`); the error is reported as any. A trial that fails with one is marked `Trial.isMemoryFailure` (in
   memory only, never in the search record; only its message is kept, as for any failed trial); after a completed search with such a trial
   they are released the same way, once.
@@ -831,8 +894,8 @@ becomes `TrainingResult.curves` (two classes with a positive class), both splits
 `lastTraining.result` with `recutResult(result, steps())` (the merged steps of both groups) and shows it, without a training or a run row;
 **Save** then writes the re-cut `options` and metrics. A **Predict probability** toggle (`onProbabilityToggled`)
 does the same for every method: a method with a probability input (`probabilityInput(engine)`, SVM) always trains
-with it on (`withProbabilityInput` in `selection()`, `bestCandidates` and the API), so runs, searches, cards and the
-API carry `probability: true` in `hyperparameters`; the form never shows the input: `fillMethod` and `TuneSettings`
+with it on (`withProbabilityInput` in `selection()`, `bestCandidates` and the API), so runs, searches, compared models and
+the API carry `probability: true` in `hyperparameters`; the form never shows the input: `fillMethod` and `TuneSettings`
 read `visibleHyperparametersOf`. A completed training is re-cut at
 the current steps before it is shown (they may have changed while it trained); its run row keeps the steps it trained
 with, the threshold and its metric as the training resolved them (below). An invalid threshold (`thresholdProblem`) computes nothing: `recut()` keeps the old result out of sight and
@@ -1228,7 +1291,7 @@ hides go back to their defaults silently), **Missing values** set to the search 
 winner's training is the last one and `lastTraining`; `lastTuned` of the method = the form's values with the search's table, target and features (the status
 then reads `Auto-tuned`), the balloon (`Optimal settings for <Method> found.` or
 `Search cancelled; the best so far is trained.`) and `startTraining(false, {selection, prepare})` (a
-`TrainingOverride`, built by `searchWinner`, as the restore of a winner's card: `prepare` resolves to `{request, fingerprint}` and runs inside the queue, so a reproduction's
+`TrainingOverride`, built by `searchWinner`, as the restore of a winner's row: `prepare` resolves to `{request, fingerprint}` and runs inside the queue, so a reproduction's
 preparation is cancelled and superseded as a training's): the
 override skips `prepareTraining`, records the fingerprint of all the selection's rows (as the API) and trains the search request with the chosen hyperparameters, `holdOut` and `search`, with the
 search's seed and split, so the model's Validation equals the leader's score. `trainModel` measures `metrics.test` on
@@ -1240,7 +1303,7 @@ after Tune or a Find of one method (`update` hides it; Performance and the Train
 a `readOnlyGrid`, its leaders sorted by `isRankedBefore`, as
 the chart sorts its bars (the bar chart ignores a column's category order, measured 2026-11-10), so the chosen one is
 the first row and the top bar; its own copy:
-`result.search.leaders` keeps its order for the record, Training runs and the cards), of
+`result.search.leaders` keeps its order for the record, Training runs and the compared models), of
 `#` (header `Rank by <Metric> − SE.`), `Method`, `<Metric> (CV)` (`<Metric>
 (hold-out)` when the search request's validation is a hold out), `SE`, `<Metric> − SE` (`cautiousScore`, so
 `<Metric> + SE` for a minimized metric, empty without a score; header `<Metric> minus its standard error over the
@@ -1351,17 +1414,18 @@ winner` in both the selection and the request (what `trainModel` trains and `tra
 resolves to the run `addRun` put first when the training completed (undefined when it was superseded, cancelled or
 failed, or the table changed); after it, unless the search was cancelled, the balloon `Best model: <Method> (<Metric>
 0.000): <State>.` with the word of that run's `ModelCards.qualityOfRun(run)` (with the search allowance; `Best model: XGBoost (Balanced accuracy
-0.252): Ineffective.`; the plain text ending `0.000).` without a run or a quality), and `modelCards.pin(run)`: the winner is pinned
-(its `isSameModel` guard keeps a continued search's same winner from a second pin; a Tune winner is not pinned). The
+0.252): Ineffective.`; the plain text ending `0.000).` without a run or a quality). The winner, as a Tune winner, becomes the current model
+as any training does (`addRun` -> `setCurrent`: the heading shows it, the ribbon's "+" is enabled, and as the current
+run its kept model is protected); it is not added to Compared models by itself (the user's decision of 2026-12-08,
+reversing the cycle-1 pin), "+" adds it (`isSameModel` keeps a continued search's same winner from a second row). The
 form then shows Find's `skip` / `impute` under **Missing values**, also for a winner that handles gaps (only the
-search's hold out has no input). The pinned winner's card is a second card of the run next to the current one, as a
-"+" click gives; a click on it goes through `restoreRun`, which only re-cuts while the view shows the winner's model
+search's hold out has no input). Showing the winner again (its row once added, or its Training runs row) goes through `restoreRun`, which only re-cuts while the view shows the winner's model
 (not a training of its inputs on all rows: `isSameModel`), shows its kept model at once, and otherwise trains it again
 exactly (`trainRestored`): `reproducedSearch(run)` is the form's selection with the run's method, settings and
 missing values (through `searchWinner`), whose `prepare` runs `prepareTraining`, splits the search's hold out off it again with
 `holdOutSplit(request, run.seed)` (deterministic in the seed) and trains `{...search, engine, hyperparameters,
 holdOut, search: run.search}` with the fingerprint of all the rows, as `startSearch` did, so its Rows, Validation and
-Test equal the card's; the pinned card then shows the new run (`replacePinned`). A **Search** row click (`restoreLeader`) restores the row's method, its
+Test equal the run's; its row, if added, then shows the new run (`replacePinned`). A **Search** row click (`restoreLeader`) restores the row's method, its
 settings and the missing values the shown search ran on (`shownSearchMissingValues`, set with
 `searchPanel.update({...})` and cleared with `searchPanel.update(undefined)`).
 
@@ -1589,8 +1653,8 @@ row, empty where either is.
 
 ### Quality
 
-Every trained or saved model gets one of eight states, decided in one place and only shown elsewhere (the model card,
-Insights & Tips, the Performance grid's marked value, the Find balloon, the API's `quality`, the **Quality** column).
+Every trained or saved model gets one of eight states, decided in one place and only shown elsewhere (the verdict above the results,
+the Compared models grid's Quality, Insights & Tips, the Performance grid's marked value, the Find balloon, the API's `quality`, the **Quality** column).
 The method and its sources: [MODEL-QUALITY.md](MODEL-QUALITY.md). Code: `metrics/quality.ts` (the types, the
 constants, `qualityOf`, the texts and the evidence), `metrics/dummy.ts`, `metrics/proxy.ts`,
 `training/stored-quality.ts`; no DOM.
@@ -1675,13 +1739,13 @@ equal split; a record without `r2Se` gets the formula alone; it reads the column
 migrated. The in-session callers use `runQualityOf(metrics, search)` (the record with the search's completed trials):
 `ModelCards.qualityOfRun`, the Train view's results and Find balloon, `Forge:trainModel`.
 
-**Texts and evidence.** `qualityText(q)` is the state's short text (the card's tooltip, the API's `text`; Reliable has
+**Texts and evidence.** `qualityText(q)` is the state's short text (the quality tooltip, the API's `text`; Reliable has
 two by `isFitCloser`, a gap of `FIT_GAP` 0.1 or more; Weak and Suspicious one per rule); `metricMargin(q)` the
 half-width on the metric's own scale, `halfWidth * (1 - dummy)`, and `allowanceMargin(q)` the allowance likewise;
-`qualityRows(q)` the `QualityRow`s (`caption`, `value`, `isJudged`, `note`) the card's tooltip shows: `Validation`,
+`qualityRows(q)` the `QualityRow`s (`caption`, `value`, `isJudged`, `note`) the quality tooltip shows: `Validation`,
 `Test` (when the record has it), `Train`, `Naive guess`, the judged split's row marked, then `Search allowance − <a>`,
 `Gain kept on new data <k>%` (a gap of `FIT_GAP` or more, whatever the state), `Uncertainty ± <margin>` (`fewRows`) or
-`Gives it away <feature>` (`proxy`); each of these four carries the `note` the card's tooltip shows under the table
+`Gives it away <feature>` (`proxy`); each of these four carries the `note` the quality tooltip shows under the table
 instead of the row: `Less <a> for the search.`, `Keeps <k>% of its gain over a naive guess on new rows.`, `May be off by up to
 <margin>.`, `'<feature>' alone gives it away.`; `ESTIMATED_COUNTS` is the note `Row counts estimated from the saved
 model.`; `qualityRowTexts(q)` the rows as `<caption> <value>` text, the judged caption as `<caption> (judged)` when
@@ -1750,7 +1814,7 @@ pointer), the numbers in each item's `detail`; an action item has no detail and 
    (`ESTIMATED_COUNTS`) for recovered counts), `Balanced accuracy 0.933 may be off by up to 0.179.` (`may be far off:
    a class has no validation rows.` for an infinite half-width) and `Use more rows or k-fold cross-validation.`;
    every rule's items and their details: `ruleItems` in `src/training/insights.ts` and the `Training`
-   test `qualityInsights: the items of every state and rule` (MODEL-QUALITY.md lists the states' texts and the card
+   test `qualityInsights: the items of every state and rule` (MODEL-QUALITY.md lists the states' texts and the quality
    tooltip);
 2. for Ineffective or Weak with an evaluated AUC-ROC whose skill `2 AUC - 1` is at least 0.4, the ranking tip `The
    model ranks the classes well: turn on Predict probability and optimize the threshold.` (detail `AUC-ROC 0.750 on
@@ -1808,7 +1872,9 @@ name, span})`: the title key (`classifierVsActual` / `regressionVsActual` make t
 panel with a `source` gets `descriptionPosition: 'Bottom'`, so its insights sit at the bottom with the line (a
 classifier's **Features** asks for it in its own options); **Class balance** and **Features correlation** keep theirs
 above the viewer. Every panel's title is the built-in tool's widget title, `ui.div([span], 'd4-dialog-header d4-dialog-title
-forge-results-title')`; `PANEL_TEXTS` holds each title (`<name>` for the target's or the method's name) with what the
+forge-results-title')`, restyled by `.d4-dialog-header.forge-results-title` as the platform's docked viewer title
+(`dock-manager.css`, the user's size): 15 px, normal weight (400), `--grey-6`, padding `0 8px` (the header's 34 px height kept, so the viewers
+keep theirs); `PANEL_TEXTS` holds each title (`<name>` for the target's or the method's name) with what the
 panel shows, the span's tooltip (the span takes the mouse, `d4-dialog-title` lets it through). The root holds the hint
 host (the two panels while there is no result) and the rows host (`forge-results-rows`).
 
@@ -1973,18 +2039,18 @@ it; `isClosed` reads that.
   button, says `The Train view is closed.`) and, when the panes are current, sets the current object to null.
 - **The accordion.** `ui.accordion('forge.train.panes')` (its key keeps each pane's expanded state per user). Its title
   area (`addTitle`, so the platform's title style and indent: an 18 px grey label) holds the model icon and
-  `<Method>: <table>` (`<table>` while no model is shown) and, under it, the shown run's quality as its model card
-  shows it: `ModelCards.statusOf(quality)` (the state's check or `!` and word in the state's
-  `forge-card-ok|warn|bad` colour) and `qualityText` (the card status tooltip's text), the quality taken once by
-  `ModelCards.qualityOfRun(run)` as the card does, and rebuilt only when the shown run changes; no quality (no model, no
+  `<Method>: <table>` (`<table>` while no model is shown) and, under it, the shown run's quality as the results
+  heading's verdict shows it: `ModelCards.statusOf(quality)` (the state's check or `!` and word in the state's
+  `forge-card-ok|warn|bad` colour) and `qualityText` (the quality tooltip's text), the quality taken once by
+  `ModelCards.qualityOfRun(run)` as the verdict does, and rebuilt only when the shown run changes; no quality (no model, no
   Training runs row, no state), no lines. The structure follows NCA's context panel
   (`packages/NCA/src/views/nca-mapping-pane.ts`: the title and a status host in one `addTitle(ui.divV(...))`, the
-  host's margin `8px 0`), hence `forge-train-status` (that margin, a 4 px gap; the card
-  status keeps its place at the start, as only `forge-card-main` pushes it right) and `forge-train-status-text`
+  host's margin `8px 0`), hence `forge-train-status` (that margin, a 4 px gap; the status
+  keeps its place at the start) and `forge-train-status-text`
   (wrapping). The title area's platform rule
   shifts every `.grok-icon` 16 px left and makes it 16 px wide (`accordion.css`, `.d4-accordion-title ... .grok-icon`),
   which put the check at the title icon's x and the word past the text's edge; a `forge.css` rule resets it inside
-  `forge-card-mark`, so the mark starts at the text's left edge and the word 1em + 4 px after it for every state.
+  `forge-card-mark`, so the mark starts at the text's left edge and the word 4 px after the mark.
   Then three panes, `allowDragOut: false` (a dragged-out copy would never be refreshed), lazy: **Method settings**
   (the module's `SETTINGS_TEXTS` pair), `expanded: false` the first time (no stored state for it: older stored states
   hold only the other two), filling a new `ui.divV` host; then **Wrong predictions** and **Training runs** (titles and
@@ -1994,10 +2060,10 @@ it; `isClosed` reads that.
   class differs from the actual one.` and `The trainings of this view, newest first; click one to set its inputs
   again.`
 - **Method settings.** Hidden (its pane's root `display: none`, so it comes back in place, first, with its expanded
-  state) while `ModelCards.hasSettings(shownRun())` is false (the rule the card's `headKind` uses too): no model
+  state) while `ModelCards.hasSettings(shownRun())` is false (the rule a row's `headKind` uses too): no model
   shown, a shown model without a Training runs row, or a method without visible settings; `showPanes` sets it and
   **Wrong predictions** from `render()` and `refresh()`, `hasSettingsPane` reads it. Its content (`fillSettings`) is only the shown run's
-  `TrainPanes.settingsTable(ModelCards.settingsOf(run))` (the kind stays on the card's head): a headerless
+  `ModelCards.settingsTable(ModelCards.settingsOf(run))` (the kind stays in a row's Model tooltip): a headerless
   `ui.table` (`d4-item-table`, `forge-settings-table`), one setting a row (`MethodSetting`: the `camelCaseToSentence`
   caption `ui.input.forProperty` gives, the value, defaults included, and the property's `description`, which its
   Manual input shows as the tooltip on both the name and the value), names `--text-color-light`, no wrap, 10 px
@@ -2801,7 +2867,7 @@ are the features, where the built-in tool starts with nothing selected. Problems
 concern and nothing trains until they are fixed. The live retraining and the 200 ms delay are the built-in tool's,
 but a method chosen by the user stays chosen while it applies (the built-in tool reset it on every data change), its
 hyperparameter values are kept per method, an empty method list is a red **Method** instead of a line of text, the
-ribbon holds only **Save** (no TRAIN / SAVE switch of one button; a **Train** button right under the inputs appears only
+ribbon holds **Save** and the comparison's "+" (no TRAIN / SAVE switch of one button; a **Train** button right under the inputs appears only
 for a method that does not retrain on every change), and the task bar names the method.
 Validation uses five folds that cover every row once,
 from a seed saved with the model, instead of five overlapping random samples, and it runs from 10 rows instead of
@@ -2870,20 +2936,20 @@ icon (`model-run`) is **Run prediction** as in the built-in pane, the model's me
 commands (the built-in menu had **Run** and the model's commands), the tooltip has no **Links** row, and the empty
 list says `No model fits this table.` above **Train**. The catalog view's `aiDescription` is Forge's own text.
 
-The view's history is the context pane **Training runs** and the model cards. **Training runs** has one row per
+The view's history is the context pane **Training runs** and **Compared models**. **Training runs** has one row per
 training that was not
 superseded (a cancelled or failed one too, also a failure before any run was recorded), every row side by side; a
 click on a row whose inputs differ from the form's sets them again and trains (a click on a row the form already
 matches and shows the completed result of only makes it current; a difference of only Predict probability and the
-threshold re-cuts). The model cards
-are the built-in tool's compare cards (the current model, "+" to pin, hidden while the current model is pinned, a
-trash to remove, a click on a pinned card setting its inputs again), redesigned after the user's mockup (2026-11-23):
-the **Trained models** group with **Compare by**, one metric per card with its validation value and its quality state
-(one of eight words judged against a naive guess, the one Insights & Tips give, whatever metric is compared), the
-current card first, how the settings
-were chosen next to the method (the settings in the context pane **Method settings**), the pinned cards sorted by the metric (the best one first), the Find best model winner pinned, and the
-same-data rule: a card is shown only on the target and validation it was trained with (the core cleared every card on
-a data change).
+threshold re-cuts). **Compared models** keeps the built-in tool's compare cards' model (the current model with "+",
+the compared models below, a click on one setting its inputs again), redesigned after the user's mockups (2026-11-23,
+2026-12-07): no card of the current model; the ribbon's "+" adds it, and a heading above the results shows its method and
+quality state (one of eight words judged against a naive guess, the one Insights & Tips give, whatever metric ranks);
+the **Compared models** group, shown only with a row, with **Rank by** and the compared models as a grid instead of cards (Model, Quality and
+Score, ranked best first, how the settings were chosen and the settings in the Model tooltip), removed from a row's
+right-click menu instead of a trash, the Find best model winner the current model (added only by "+"), and the
+same-data rule: a model is shown only
+on the target and validation it was trained with (the core cleared every card on a data change).
 
 The model's menu has no **Add to** (the built-in tool added a model to an open project): a model reaches a Space by
 the platform's drag (see Sharing). Forge has no Browse node of its own (no app); with Forge installed, the core opens
@@ -2942,23 +3008,20 @@ The views publish their state in the DOM, so a test waits on what a view says in
   `data-forge-catalog-load` to it and `aria-busy="false"`; a failed load sets only `aria-busy="false"`, and only while
   its number is the newest. Each change or click advances the number by one. A reload is thus a load number above the
   one remembered with `aria-busy` not true; every open catalog, hidden ones too, reloads on `modelsChanged`.
-- The model cards: the group's header label is `Trained models` (`ModelCards.group`, `style.display` `none` while no
-  card is shown); Compare by is the input captioned `Compare by` (`ModelCards.compareBy`).
-  The cards are in `.forge-cards`: each card is a `.forge-card` with `data-forge-run="<number>"` (the
-  run's number in the view; a pinned card has its run's number) and `data-forge-kept="true|false"` (its run's trained
-  model is kept: a click shows it without training), the current one also `forge-card-current`; a card
-  of other data has `style.display` `none`. In `.forge-card-title-row`: `.forge-card-title` is the method,
-  `.forge-card-kind` the kind (`<kind>` alone; absent for a method without settings), `.forge-card-best` the badge
-  (`style.display` `none` when not best). The current card has `.forge-card-pin` ("+") only, with `style.visibility`
-  `hidden` while a pinned card has its model; a pinned card has `.forge-card-unpin` (its trash) only; each icon
-  carries its tooltip as `aria-label`. No settings on the card. Then
-  `.forge-card-score` with `.forge-card-metric` (the Compare by label) and `.forge-card-value`, and `.forge-card-status` with
-  `forge-card-ok`, `forge-card-warn` or `forge-card-bad`, its first child the `.forge-card-mark` slot (a check icon, or
-  a `!` for the last two), its last span
-  the state's word (`Reliable`, `Decent`, `Overtrained`, `Unreliable`, `Weak`, `Ineffective`, `Suspicious`, `Uncertain`)
-  and `data-forge-quality` the state id (`reliable`, ...). The current card comes first, then the pinned
-  cards ranked by the metric (best first). No `.forge-card-train`, no tabs, no
-  `.forge-card-more`.
+- Compared models: the group's header label is `Compared models` (`ModelCards.group`, `style.display` `none` while
+  no row of the form's data is listed; the header's `aria-expanded` is `false` at first, `true` after the first added
+  model, then the user's); Rank by is the input captioned `Rank by` (`ModelCards.rankBy`). There is no `.forge-card`
+  in the Train view. The ribbon has **Save** and the "+" `.forge-ribbon-add` (`ModelCards.addButton`; `d4-disabled`
+  while it adds nothing, the reason its tooltip). The heading `.forge-model-heading` (`ModelCards.heading`, the first
+  child of `.forge-train-results`, `style.display` `none` without a current model of the form's data) holds an `h2`
+  with the method and one `.forge-card-status` (`style.display` `none` without a quality) with `forge-card-ok`,
+  `forge-card-warn` or `forge-card-bad`, its first child the `.forge-card-mark` (a check icon, or a `!` for the last two), its last
+  span the state's word (`Reliable`, `Decent`, `Overtrained`, `Unreliable`, `Weak`, `Ineffective`, `Suspicious`,
+  `Uncertain`) and `data-forge-quality` the state id (`reliable`, ...); the current model is `ModelCards.current`.
+  The compared models are the platform grid `ModelCards.grid` (in `.forge-cards-grid`, inside `ModelCards.group`,
+  whose `style.display` is `none` while no row is listed; columns `Model`, `Quality` and `Score`, no sorted column); their state is `ModelCards.rows` in the grid's order (`run`, `isCurrentModel`, `isBest`; a row's kept status is `TrainView.keptModels.status(run)`; the grid frame's
+  current row is the `isCurrentModel` one, else -1), a row's quality `ModelCards.qualityOfRun(rows[i].run)`;
+  `ModelCards.clickRow(row)` and `removeRow(row)` do what a row's click and its menu item do.
 - Insights & Tips: `.forge-insights .forge-insight` per item, in order (the quality's items first); a lone item sits
   directly in `.forge-insights-body`, without a `ul`.
 - **Search** (`.forge-search`): `SearchPanel.grid` (the leaderboard) and `SearchPanel.chart` (the bar chart, null
@@ -2993,8 +3056,8 @@ The views publish their state in the DOM, so a test waits on what a view says in
   `.forge-tune-bar` with **Find**.
 - `CollapsibleGroup`: `aria-expanded` on `.forge-group-header` follows `setExpanded`; `aria-invalid` on
   `.forge-group-summary` follows `setSummary` (the Apply dialog's red `N of M matched`).
-- Every table of data but the model cards' tooltips and the Method settings pane's table (the user's decisions of
-  2026-11-05 and 2026-11-23) is the platform's grid, whose widget status publishes the hit areas `cell <row> of <column>`,
+- Every table of data but the Compared models grid's tooltips and the Method settings pane's table (the
+  user's decisions of 2026-11-05 and 2026-11-23) is the platform's grid, whose widget status publishes the hit areas `cell <row> of <column>`,
   `header <column>` and `row header <row>` (table rows counted from 1) and the readings `rows`, `rows shown`, `columns
   shown`, `current row`, `current column` and `text of cell <row> of <column>`.
 

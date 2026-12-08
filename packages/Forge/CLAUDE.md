@@ -20,7 +20,7 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   and Max time / Max trials rows (platform int inputs with `min`/`max`, the platform's validation) and the
   stored-limit migration, `search-panel.ts`: the Search bar chart
   and leaderboard in a splitter, `preparation-inputs.ts`: the Preparation group, `output-inputs.ts`: the Output group,
-  `validation-inputs.ts`: the Validation group, `model-cards.ts`: the Trained models group), `evaluation-view.ts` (on `results-*.ts`), `forge-app.ts` (the Models
+  `validation-inputs.ts`: the Validation group, `model-cards.ts`: the Compared models group with its grid, the ribbon's "+" and the current model's heading above the results), `evaluation-view.ts` (on `results-*.ts`), `forge-app.ts` (the Models
   view at `/models`: the catalog gallery), `gallery.ts` (search, list/cards/table, sort and count over a frame),
   `train-launcher.ts` (the empty catalog's **Train a model...**), `apply-model-dialog.ts`, `model-*.ts`; their
   readiness attributes: ARCHITECTURE.md, "Automation surface".
@@ -87,8 +87,8 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
 - Schema change: bump `version`, `grok publish local` (destructive diffs applied; a `promotion` change is refused:
   publish a placeholder-only manifest first, which drops the data; a column `description` over 1024 characters fails
   the publish). `json` columns hold objects only; deletes are soft.
-- Quality is one state per model from `metrics/quality.ts` (`qualityOf`; `storedQualityOf` and, for a session run, `runQualityOf` in `training/stored-quality.ts`); the card,
-  Insights, the grid, the balloon and the API only show it ([MODEL-QUALITY.md](MODEL-QUALITY.md)).
+- Quality is one state per model from `metrics/quality.ts` (`qualityOf`; `storedQualityOf` and, for a session run, `runQualityOf` in `training/stored-quality.ts`); the verdict
+  above the results, Insights, the grids, the balloon and the API only show it ([MODEL-QUALITY.md](MODEL-QUALITY.md)).
 - `model` and `training_run` are eager: every insert (tests too) creates an entity, which a delete leaves with its
   grants (EMS bug); since the 2026-10-20 build the entities API no longer returns a newly deleted model's entity.
 - `model.tags` is comma-separated text (EMS refuses a list in a single-row write): convert through `tagsText`/`tagsOf`.
@@ -98,7 +98,7 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   `_initForge`; a gone model empties the panel, a new `version` rebuilds it). `modelsChanged` is per bundle: a test
   that writes from the test bundle and checks the panel starts its own `followChanges` and unsubscribes it.
 - `grok.dapi.permissions.get` reads the wrapper project; a `grant` on a row is refused in tests (`shareRow`, `grok s`).
-- Tables of data are grids (`readOnlyGrid`), never `ui.table`; the exceptions are the model cards' tooltips and
+- Tables of data are grids (`readOnlyGrid`), never `ui.table`; the exceptions are the Compared models grid's tooltips and
   the Train view's Method settings name/value table (`ui.table`, the platform's `d4-item-table` look; the user's decisions of 2026-11-05
   and 2026-11-23). A plain `grok.shell.o =` freezes the panel for a
   second and ignores the next plain set: the catalog sets with `setCurrentObject(x, true, true)`.
@@ -136,10 +136,10 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   already hold; a programmatic set reached from `setWinner` / `fillMethod` must check that the value differs, or it
   requests a check (Find's winner was trained twice). A set that must never check (the Missing values reset and
   `restore`) runs with the input's `notify` off (`TuneSettings.silently`).
-- A card keeps its run's `Training` in `TrainView.keptModels` (`training/kept-models.ts`, one store per tab). A restore
+- The current model and each Compared models row keep their run's `Training` in `TrainView.keptModels` (`training/kept-models.ts`, one store per tab). A restore
   sets the form under `isRestoring` (no input requests a check), then `requestCheck(true)`; `applyCheck` trains nothing
   while `lastTraining` is set, and trains `pendingRestore` at once. A test that needs kept models replaces
-  `TrainView.keptModels` and puts it back (the default `quickMs` of 1 s keeps no stub model).
+  `TrainView.keptModels` and puts it back (a fresh store isolates it from the tab's; `maxEntryBytes: 0` keeps nothing).
 - The view continues a search only through its kept `SearchState` (`searches`, per mode, Tune per method) while
   `searchInputs` match; a repeated `startSearch` in a test continues the earlier one (the limit adds up). It starts
   nothing while Tune's or Find's problem holds (an invalid limit included), whatever `choice` it is given.

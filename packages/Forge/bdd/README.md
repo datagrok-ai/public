@@ -56,7 +56,7 @@ only in table mode); left unedited for the BDD resume:
   removed toolbar icons.
 
 Stale since stage U2: Predict probability, Classification threshold and Best threshold by are in the **Output** group,
-the model cards in **Trained models** without tabs, and SVM always trains with class probabilities; left unedited for
+the model cards replaced by the **Compared models** grid (Rank by; the ribbon's "+"), and SVM always trains with class probabilities; left unedited for
 the BDD resume:
 
 - `train-demog`: 5.10 claims Predict probability in the **Preparation** group (`:262`) and **Positive class cutoff**
@@ -66,7 +66,7 @@ the BDD resume:
   applies.
 - `train-winequality`, `train-iris`, `train-iris-gaps`: their SVM trainings now fit class probabilities (slower; the
   stored `hyperparameters.probability` is `true`).
-- No feature claims the model cards (their tabs, Show more / Show less or captions).
+- No feature claims the model cards or the Compared models grid.
 
 Train SVM on more than 1000 rows, against the rule that tests keep SVM at 1000 rows or fewer (on resume: a smaller
 table, or a slow stub method as the UI tests use):

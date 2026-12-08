@@ -12,13 +12,13 @@ import {defaultHyperparameters, enabledRules, Engine, Hyperparameters, hyperpara
   visibleHyperparametersOf} from '../engines/engine';
 import {errorMessage, ForgeError} from '../forge-error';
 import {forgeDb} from '../generated/db';
-import {Curves, METRIC_LABELS} from '../metrics/metrics';
+import {Curves, METRIC_LABELS, MetricValues} from '../metrics/metrics';
 import {qualityText} from '../metrics/quality';
 import {deleteModel} from '../storage/model-store';
 import {evaluationInsights, qualityInsights} from '../training/insights';
 import {storedQualityOf} from '../training/stored-quality';
 import {DEFAULT_VALIDATION} from '../training/k-fold';
-import {KeptLimits, keptLimits, KeptModels, KeptStatus} from '../training/kept-models';
+import {KeptLimits, keptLimits, KeptModels} from '../training/kept-models';
 import {CandidateRecord, SearchRecord, searchSpaceOf} from '../training/search';
 import {metricsRecordOf, trainingEngines} from '../training/train-model';
 import {modelLabels} from '../ui/apply-model-dialog';
@@ -461,6 +461,16 @@ category('UI: Train', () => {
       v.update(DG.Column.fromStrings('label', ['a', 'b', 'a', 'b']));
       expectArray(v.scheme.items, ['K-fold, stratified', 'K-fold', 'Hold-out']);
       expect(v.scheme.value, 'K-fold, stratified');
+      const regression = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'y', [1, 2, 3, 4]);
+      const classification = DG.Column.fromStrings('label', ['a', 'b', 'a', 'b']);
+      v.scheme.value = 'K-fold';
+      v.update(regression);
+      v.update(classification);
+      expect(v.scheme.value, 'K-fold', 'the classification\'s K-fold is not given back');
+      v.update(regression);
+      v.scheme.value = 'Hold-out';
+      v.update(classification);
+      expect(v.scheme.value, 'Hold-out', 'the scheme picked for the regression is not kept');
 
       v.restore({...v.settings(), scheme: 'holdout'}, 7);
       expectArray([v.scheme.value, v.seed.value], ['Hold-out', 7]);
@@ -1332,7 +1342,7 @@ category('UI: Runs', () => {
   });
 
   test('restoreRun of a run whose inputs differ sets them and trains once; of the form\'s own inputs sets nothing',
-    async () => {
+    async () => withKeptModels({maxEntryBytes: 0}, async () => {
       const table = twoClassTable(100);
       const view = await openTrainView(table, [instantEngine()]);
       try {
@@ -1362,7 +1372,7 @@ category('UI: Runs', () => {
       } finally {
         await closeTrainView(view, [table]);
       }
-    }, {timeout: TIMEOUT});
+    }), {timeout: TIMEOUT});
 
   test('restoreRun of the current run after a threshold move restores the threshold without training', async () => {
     const table = twoClassTable(100);
@@ -1450,8 +1460,7 @@ category('UI: Runs', () => {
       expect(panes.wrongText, TrainPanes.wrongLineOf(wrongPaneState(view)));
       expectHeader(panes, view.runs[0], tables[0]);
       expectSettings(panes, view.modelCards.current);
-      expect(view.modelCards.root.querySelector('.forge-card-current .forge-card-kind')?.textContent,
-        'Customized settings');
+      expect(view.modelCards.current?.settingsStatus, 'Customized');
 
       const shownBefore = shownRun(view);
       view.restoreRun(first);
@@ -1676,9 +1685,8 @@ async function withKeptModels(limits: Partial<KeptLimits>, body: () => Promise<v
 
 const keptStatus = (run: SessionRun) => `${TrainView.keptModels.status(run)}`;
 
-/** The pinned card of [run] in [view]. */
-const pinnedCard = (view: TrainView, run: SessionRun) => view.modelCards.root
-  .querySelector<HTMLElement>(`.forge-card:not(.forge-card-current)[data-forge-run="${run.number}"]`);
+/** The grid row of [run] in [view]. */
+const pinnedRow = (view: TrainView, run: SessionRun) => view.modelCards.rows.find((r) => r.run === run);
 
 /** [engine] whose fits throw a memory error while [failing] is on. */
 function memoryFailing(engine: Engine, failing: {isOn: boolean}): Engine {
@@ -1691,7 +1699,7 @@ function memoryFailing(engine: Engine, failing: {isOn: boolean}): Engine {
   return {...engine, functions: {...engine.functions, train: stub}};
 }
 
-category('UI: Cards', () => {
+category('UI: Compared models', () => {
   testStorageHooks();
 
   test('bestMarks: 3 decimals, ties, all when all tie, not one card; kindLine, headKind, settingsOf, ' +
@@ -1734,21 +1742,20 @@ category('UI: Cards', () => {
     const settings = (n: number) => Array.from({length: n}, (_, i) =>
       ({caption: `Setting ${i}`, value: `${i}`, description: i === 0 ? '' : `What ${i} does`}));
     for (const n of [1, 3, 5]) {
-      expectJson(tableRows(TrainPanes.settingsTable(settings(n))),
+      expectJson(tableRows(ModelCards.settingsTable(settings(n))),
         Array.from({length: n}, (_, i) => [`Setting ${i}`, `${i}`]));
     }
   });
 
-  test('ModelCards: a run loses its kept model with its last card; the current and Best are protected', async () => {
+  test('ModelCards: a run loses its kept model when it is neither current nor compared; the current and Best are ' +
+    'protected', async () => {
     const run = (number: number, accuracy: number): SessionRun => ({number, status: 'completed',
       engine: emptyEngine('forge-test-a'), targetName: 'label', featureNames: ['a', 'b'],
       hyperparameters: {iterations: number}, missingValues: {mode: 'skip'}, steps: NO_PREPARATION_STEPS,
       twoClasses: true, featureGaps: false, rowCount: 100, validation: DEFAULT_VALIDATION, seed: 42,
       metrics: {train: {accuracy}, validation: {accuracy}}, settingsStatus: 'Default'});
     const dropped: number[] = [];
-    const statuses = new Map<SessionRun, KeptStatus>();
-    const cards = new ModelCards(() => {}, {status: (r) => statuses.get(r),
-      onDropped: (...runs) => dropped.push(...runs.map((r) => r.number))});
+    const cards = new ModelCards(() => {}, (...runs) => dropped.push(...runs.map((r) => r.number)));
     cards.update(ModelCards.keyOf('label', DEFAULT_VALIDATION, 42));
     const [r1, r2, r3] = [run(1, 0.9), run(2, 0.8), run(3, 0.7)];
     cards.setCurrent(r1);
@@ -1756,17 +1763,10 @@ category('UI: Cards', () => {
     cards.setCurrent(r2);
     cards.setCurrent(r3);
     expectArray(dropped, [2]);
-    expectArray([r1, r2, r3].map((r) => cards.isProtected(r)), [true, false, true]);
+    // One row has no Best: only the current model is protected.
+    expectArray([r1, r2, r3].map((r) => cards.isProtected(r)), [false, false, true]);
 
-    statuses.set(r1, 'quick');
-    statuses.set(r3, 'kept');
-    cards.refreshKept();
-    const kept = () => Array.from(cards.root.querySelectorAll<HTMLElement>('.forge-card'),
-      (card) => `${card.dataset.forgeRun} ${card.dataset.forgeKept}`);
-    expectArray(kept(), ['3 true', '1 false']);
-    statuses.set(r1, 'kept');
-    cards.refreshKept();
-    expectArray(kept(), ['3 true', '1 true']);
+    expectArray(cards.rows.map((r) => r.run.number), [1]);
 
     cards.pin(r3);
     cards.unpin(r3);
@@ -1775,6 +1775,108 @@ category('UI: Cards', () => {
     cards.pin(r3);
     cards.clear();
     expectArray(dropped, [2, 1, 3]);
+  });
+
+  test('ModelCards: the grid ranks the compared models, marks the current model\'s row and Best over the rows, ' +
+    'follows the key, shows all its rows each time it shows; the ribbon\'s "+" and the group', async () => {
+    const run = (number: number, metrics: MetricValues): SessionRun => ({number, status: 'completed',
+      engine: emptyEngine('forge-test-a'), targetName: 'label', featureNames: ['a', 'b'],
+      hyperparameters: {iterations: number}, missingValues: {mode: 'skip'}, steps: NO_PREPARATION_STEPS,
+      twoClasses: true, featureGaps: false, rowCount: 100, validation: DEFAULT_VALIDATION, seed: 42,
+      metrics: {train: metrics, validation: metrics}, settingsStatus: 'Default'});
+    const key = ModelCards.keyOf('label', DEFAULT_VALIDATION, 42);
+    const restored: SessionRun[] = [];
+    const newCards = () => {
+      const cards = new ModelCards((r) => restored.push(r), () => {});
+      cards.update(key);
+      document.body.append(cards.group.root);
+      return cards;
+    };
+    const showsRows = async (c: ModelCards, what: string) => {
+      const grid = c.grid;
+      const height = () => grid.colHeaderHeight + c.rows.length * grid.props.rowHeight;
+      await waitUntil(() => grid.colHeaderHeight > 0 && grid.root.offsetHeight >= height(),
+        () => `${what}: the grid is ${grid.root.offsetHeight} px for ${height()} px of header and rows`, WAIT_MS);
+    };
+    const cards = newCards();
+    const lower = newCards();
+    try {
+      const numbers = () => cards.rows.map((r) => r.run.number);
+      const [r1, r2, r3, r4] = [run(1, {accuracy: 0.9}), run(2, {accuracy: 0.8}), run(3, {accuracy: 0.7}),
+        run(4, {accuracy: 0.9})];
+      expect(isDisabled(cards.addButton), true, '"+" is enabled without a current model');
+      cards.setCurrent(r3);
+      expect(cards.rows.length, 0);
+      expect(`${isShown(cards.group.root)} ${cards.group.isExpanded}`, 'false false');
+      expect(isDisabled(cards.addButton), false, '"+" is disabled with a current model');
+
+      cards.pin(r1);
+      expect(isShown(cards.group.root) && cards.group.isExpanded, true, 'the first added model did not show the group');
+      await showsRows(cards, 'The first added model');
+      cards.pin(r2);
+      expectArray(numbers(), [1, 2]);
+      expectArray(cards.rows.map((r) => r.isCurrentModel), [false, false]);
+      expectArray(cards.rows.map((r) => r.isBest), [true, false]);
+      expectArray([r3, r1, r2].map((r) => cards.isProtected(r)), [true, true, false]);
+      expect(cards.grid.dataFrame.currentRowIdx, -1);
+
+      cards.group.setExpanded(false);
+      cards.addButton.click();
+      expect(cards.group.isExpanded, false, 'an added model expanded the group the user collapsed');
+      expect(isDisabled(cards.addButton), true, '"+" is enabled while the grid has the current model');
+      expectArray(numbers(), [1, 2, 3]);
+      expectArray(cards.rows.map((r) => r.isCurrentModel), [false, false, true]);
+      expect(cards.grid.dataFrame.currentRowIdx, 2);
+      expectArray(cards.rows.map((r) => r.isBest), [true, false, false]);
+      cards.group.setExpanded(true);
+      await showsRows(cards, 'A model added while the group was collapsed');
+      cards.pin({...r3, number: 5});
+      expect(cards.rows.length, 3);
+
+      cards.setCurrent(r4);
+      expect(cards.isProtected(r4) && !isDisabled(cards.addButton), true, 'the current model out of the grid');
+      expect(cards.grid.dataFrame.currentRowIdx, -1);
+      expectArray(Array.from(cards.grid.getRowOrder()), [0, 1, 2]);
+
+      cards.update(ModelCards.keyOf('other', DEFAULT_VALIDATION, 42));
+      expect(cards.rows.length, 0);
+      expect(isDisabled(cards.addButton), true, '"+" is enabled for a model of other data');
+      expect(isShown(cards.group.root), false, 'the group shows without a row');
+      cards.update(key);
+      expectArray(numbers(), [1, 2, 3]);
+      await showsRows(cards, 'The rows of the data shown again');
+
+      cards.clickRow(1);
+      expect(restored.length === 1 && restored[0] === r2, true, 'a row click did not restore its run');
+      expect(cards.grid.dataFrame.currentRowIdx, -1);
+      cards.removeRow(0);
+      expect(cards.pinned.includes(r1), false);
+      expectArray(numbers(), [2, 3]);
+
+      const [r6, r7] = [run(6, {accuracy: 0.9, logLoss: 0.3}), run(7, {accuracy: 0.8, logLoss: 0.2})];
+      lower.setCurrent(r6);
+      lower.pin(r6);
+      lower.pin(r7);
+      expectArray(lower.rows.map((r) => r.run.number), [6, 7]);
+      expect(lower.rows[0].isCurrentModel, true);
+      expectArray(lower.rows.map((r) => r.isBest), [true, false]);
+      lower.rankBy.value = METRIC_LABELS.logLoss;
+      expectArray(lower.rows.map((r) => r.run.number), [7, 6]);
+      expectArray(lower.rows.map((r) => r.isBest), [true, false]);
+      expectArray(Array.from(lower.grid.getRowOrder()), [0, 1]);
+      expectArray(lower.grid.dataFrame.columns.names(), ['Model', 'Quality', 'Score']);
+      lower.removeRow(1);
+      expectArray(lower.rows.map((r) => r.run.number), [7]);
+      expectArray([lower.rows[0].isBest, lower.isProtected(r6), isDisabled(lower.addButton)], [false, true, false]);
+      lower.removeRow(0);
+      expect(isShown(lower.group.root), false, 'the group shows after its last row is removed');
+      lower.pin(r7);
+      lower.pin(r6);
+      await showsRows(lower, 'Models added after the last row was removed');
+    } finally {
+      cards.group.root.remove();
+      lower.group.root.remove();
+    }
   });
 
   test('qualityOfRun gives the state of the run\'s record', async () => {
@@ -1794,39 +1896,39 @@ category('UI: Cards', () => {
     expect(`${searched?.split} ${searched?.allowance}`, 'validation 0.032', 'The search allowance of a run');
   });
 
-  test('the current card and Insights & Tips give one state, whatever Compare by', async () => {
+  test('the heading\'s verdict and Insights & Tips give one state, whatever Rank by', async () => {
     const iris = await openIris();
     const view = await openTrainView(iris);
     try {
-      const status = () => view.root.querySelector<HTMLElement>('.forge-card-current .forge-card-status');
+      const status = () => view.modelCards.heading.querySelector<HTMLElement>('.forge-card-status');
       const expectAgreement = (label: string) => {
         const run = view.modelCards.current;
         const quality = run === undefined ? undefined : ModelCards.qualityOfRun(run);
         if (quality === undefined)
           throw new Error('The current run has no quality');
-        expect(status()?.dataset.forgeQuality, quality.state, `the card's state by ${label}`);
+        expect(status()?.dataset.forgeQuality, quality.state, `the heading's state by ${label}`);
         const items = qualityInsights(quality, 'Species').map((i) => i.text);
         const shown = insightTexts(view.resultsPane.root);
         expectArray(shown.slice(0, items.length), items);
         return `${quality.state} ${items.join(' ')}`;
       };
       const first = expectAgreement('Balanced accuracy');
-      view.modelCards.compareBy.value = METRIC_LABELS.logLoss;
-      expect(expectAgreement('Log loss'), first, 'Compare by changed the state');
+      view.modelCards.rankBy.value = METRIC_LABELS.logLoss;
+      expect(expectAgreement('Log loss'), first, 'Rank by changed the state');
     } finally {
       await closeTrainView(view, [iris]);
     }
   }, {timeout: TIMEOUT});
 
-  test('a pinned card whose model is kept shows it at once as the current card and Runs row; nothing trains',
-    async () => withKeptModels({quickMs: 0}, async () => {
+  test('a compared model\'s row whose model is kept shows it at once as the current model and Runs row; nothing trains',
+    async () => withKeptModels({}, async () => {
       const table = twoClassTable(100);
       const view = await openTrainView(table, [instantEngine()]);
       try {
         const first = view.runs[0];
         const training = view.lastTraining;
         view.modelCards.pin(first);
-        expect(pinnedCard(view, first)?.dataset.forgeKept, 'true');
+        expect(`${pinnedRow(view, first) !== undefined} ${keptStatus(first)}`, 'true kept');
         await retrain(view, () => setHyperparameter(view, 'iterations', 30));
         const count = view.runs.length;
         view.restoreRun(first);
@@ -1835,7 +1937,7 @@ category('UI: Cards', () => {
         await waitUntil(() => isSettled(view) && shownRun(view) === training?.runId,
           () => `The kept model is not shown: ${trainState(view)}`, WAIT_MS);
         expect(view.lastTraining === training && view.runs.length === count, true, 'the restore trained');
-        expect(view.modelCards.current === first, true, 'the restored run is not the current card');
+        expect(view.modelCards.current === first, true, 'the restored run is not the current model');
         expect(runsFrame(view).currentRowIdx, view.runs.indexOf(first));
         expect(isDisabled(view.saveButton), false, 'Save is disabled');
       } finally {
@@ -1843,26 +1945,8 @@ category('UI: Cards', () => {
       }
     }), {timeout: TIMEOUT});
 
-  test('a pinned card of a quick model trains again once, to the same values', async () =>
-    withKeptModels({quickMs: Number.MAX_SAFE_INTEGER}, async () => {
-      const table = twoClassTable(100);
-      const view = await openTrainView(table, [instantEngine()]);
-      try {
-        const first = view.runs[0];
-        view.modelCards.pin(first);
-        expect(`${keptStatus(first)} ${pinnedCard(view, first)?.dataset.forgeKept}`, 'quick false');
-        await retrain(view, () => setHyperparameter(view, 'iterations', 30));
-        const count = view.runs.length;
-        await retrain(view, () => view.restoreRun(first));
-        expect(view.runs.length, count + 1);
-        expectJson(view.runs[0].metrics?.validation, first.metrics?.validation);
-      } finally {
-        await closeTrainView(view, [table]);
-      }
-    }), {timeout: TIMEOUT});
-
-  test('a pinned card whose model was released to stay within the budget trains again', async () =>
-    withKeptModels({quickMs: 0, budgetBytes: 1}, async () => {
+  test('a compared model\'s row whose model was released to stay within the budget trains again', async () =>
+    withKeptModels({budgetBytes: 1}, async () => {
       const table = twoClassTable(100);
       const view = await openTrainView(table, [instantEngine()]);
       try {
@@ -1871,7 +1955,7 @@ category('UI: Cards', () => {
         view.modelCards.pin(weak);
         await retrain(view, () => view.featuresInput.value = columnsOf(table, ['a', 'b']));
         expectArray([keptStatus(weak), keptStatus(view.runs[0])], ['released', 'kept']);
-        expect(pinnedCard(view, weak)?.dataset.forgeKept, 'false');
+        expect(pinnedRow(view, weak) !== undefined, true, 'the released model has no row');
         const count = view.runs.length;
         await retrain(view, () => view.restoreRun(weak));
         expect(view.runs.length, count + 1);
@@ -1880,7 +1964,7 @@ category('UI: Cards', () => {
       }
     }), {timeout: TIMEOUT});
 
-  test('a kept model of a table changed since trains again', async () => withKeptModels({quickMs: 0}, async () => {
+  test('a kept model of a table changed since trains again', async () => withKeptModels({}, async () => {
     const table = twoClassTable(100);
     const view = await openTrainView(table, [instantEngine()]);
     try {
@@ -1897,8 +1981,8 @@ category('UI: Cards', () => {
     }
   }), {timeout: TIMEOUT});
 
-  test('the pinned card of the shown model on a table changed since trains again and then shows the new run',
-    async () => withKeptModels({quickMs: 0}, async () => {
+  test('the compared model\'s row of the shown model on a table changed since trains again and then shows the new run',
+    async () => withKeptModels({}, async () => {
       const table = twoClassTable(100);
       const view = await openTrainView(table, [instantEngine()]);
       try {
@@ -1912,25 +1996,23 @@ category('UI: Cards', () => {
         expect(shownRun(view) !== shown, true, 'the shown run did not change');
         const again = view.runs[0];
         const {pinned} = view.modelCards;
-        expect(pinned.length === 1 && pinned[0] === again, true, 'the pinned card does not show the new run');
-        expect(pinnedCard(view, first) === null, true, 'the old run\'s pinned card stays');
-        const value = (card: Element | null) => card?.querySelector('.forge-card-value')?.textContent;
-        expect(`${pinnedCard(view, again)?.dataset.forgeKept} ${value(pinnedCard(view, again))}`,
-          `true ${value(view.modelCards.root.querySelector('.forge-card-current'))}`);
+        expect(pinned.length === 1 && pinned[0] === again, true, 'the row does not show the new run');
+        expect(pinnedRow(view, first) === undefined, true, 'the old run\'s row stays');
+        expect(`${keptStatus(again)} ${view.modelCards.current === again}`, 'kept true');
         expect(view.modelCards.isProtected(again), true, 'the new run is not protected');
 
         table.getCol('a').set(1, 6.5);
         await retrain(view, () => view.restoreRun(again));
         expect(view.runs.length, count + 2);
         expect(view.modelCards.pinned.length === 1 && view.modelCards.pinned[0] === view.runs[0], true,
-          'the pinned card does not show the newest run');
+          'the row does not show the newest run');
       } finally {
         await closeTrainView(view, [table]);
       }
     }), {timeout: TIMEOUT});
 
-  test('the pinned card of a model that is not kept shows the run of its model that trained last', async () =>
-    withKeptModels({quickMs: Number.MAX_SAFE_INTEGER}, async () => {
+  test('the compared model\'s row of a model that is not kept shows the run of its model that trained last', async () =>
+    withKeptModels({maxEntryBytes: 0}, async () => {
       const table = twoClassTable(100);
       const view = await openTrainView(table, [instantEngine()]);
       try {
@@ -1943,18 +2025,16 @@ category('UI: Cards', () => {
         expect(view.runs.length, count + 1);
         const again = view.runs[0];
         const {pinned} = view.modelCards;
-        expect(pinned.length === 1 && pinned[0] === again, true, 'the pinned card does not show the new run');
-        expect(pinnedCard(view, first) === null, true, 'the old run\'s pinned card stays');
-        const value = (card: Element | null) => card?.querySelector('.forge-card-value')?.textContent;
-        expect(`${pinnedCard(view, again)?.dataset.forgeKept} ${value(pinnedCard(view, again))}`,
-          `false ${value(view.modelCards.root.querySelector('.forge-card-current'))}`);
+        expect(pinned.length === 1 && pinned[0] === again, true, 'the row does not show the new run');
+        expect(pinnedRow(view, first) === undefined, true, 'the old run\'s row stays');
+        expect(`${keptStatus(again) === 'kept'} ${view.modelCards.current === again}`, 'false true');
       } finally {
         await closeTrainView(view, [table]);
       }
     }), {timeout: TIMEOUT});
 
   test('an unpinned model, the models of a Table change and of a closed view are released', async () =>
-    withKeptModels({quickMs: 0}, async () => {
+    withKeptModels({}, async () => {
       const store = TrainView.keptModels;
       const tables = [grok.shell.addTable(twoClassTable(100)), grok.shell.addTable(twoClassTable(100))];
       const view = await openTrainView(tables[0], [instantEngine()]);
@@ -1979,7 +2059,7 @@ category('UI: Cards', () => {
     }), {timeout: TIMEOUT});
 
   test('a memory error releases the kept models but the current and the Best', async () =>
-    withKeptModels({quickMs: 0}, async () => {
+    withKeptModels({}, async () => {
       const table = twoClassTable(100);
       const failing = {isOn: false};
       const view = await openTrainView(table, [memoryFailing(instantEngine(), failing)]);
@@ -2001,7 +2081,7 @@ category('UI: Cards', () => {
     }), {timeout: TIMEOUT});
 
   test('a memory error in a search trial releases the kept models but the current and the Best', async () =>
-    withKeptModels({quickMs: 0}, async () => {
+    withKeptModels({}, async () => {
       const table = twoClassTable(100);
       const failing = {isOn: false};
       const engine = memoryFailing(instantEngine(), failing);
@@ -2154,19 +2234,25 @@ category('UI: Find best', () => {
     }
   }, {timeout: TIMEOUT});
 
-  test('Find best model pins its winner once', async () => {
+  test('Find best model\'s winner is the current model, not a compared one; "+" adds it once', async () => {
     const iris = await openIris();
     const view = await openTrainView(iris);
     try {
       await findBest(view, ['XGBoost']);
       const cards = view.modelCards;
-      expect(cards.pinned.length, 1, `the winner is not pinned: runs ${JSON.stringify(view.runs.map((r) =>
+      expect(cards.current?.search?.mode, 'best', `the winner is not current: runs ${JSON.stringify(view.runs.map((r) =>
         [r.status, r.search?.mode]))}`);
-      expect(cards.pinned[0] === cards.current, true, 'the pinned card is not the winner');
+      expect(cards.pinned.length, 0, 'the winner is added to the comparison by itself');
+      expect(isShown(cards.group.root) || isDisabled(cards.addButton), false, 'the group shows or "+" is disabled');
+      cards.addButton.click();
+      expect(cards.pinned.length === 1 && cards.pinned[0] === cards.current, true, 'the row is not the winner');
+      expect(isShown(cards.group.root) && cards.group.isExpanded, true, '"+" did not show the group');
       await findBest(view, ['XGBoost']);
+      expect(cards.pinned.length, 1, 'the continued winner is added by itself');
+      cards.addButton.click();
       const current = cards.current;
       expect(current !== undefined && cards.pinned.filter((run) => isSameInputs(run, current)).length, 1,
-        'the continued winner is pinned twice or not at all');
+        'the continued winner is added twice or not at all');
     } finally {
       await closeTrainView(view, [iris]);
     }
@@ -2183,22 +2269,22 @@ category('UI: Find best', () => {
       expect(view.runs.length, before + 1, `runs ${runs()}`);
       const winner = view.runs[0];
       expect(`${winner.search?.mode} ${winner.missingValues.mode}`, 'best skip');
-      expect(view.modelCards.current === winner, true, 'the winner is not the current card');
-      expect(view.modelCards.pinned[0] === winner, true, 'the winner is not pinned');
+      expect(view.modelCards.current === winner, true, 'the winner is not the current model');
+      expect(view.modelCards.pinned.length, 0, 'the winner is added to the comparison by itself');
       expect(view.lastTraining?.result.search !== undefined, true, 'the winner is not the last training');
       expect(view.missingValuesInputs.settings().mode, 'skip');
       expect(isShown(view.missingValuesInputs.choice.root), true, 'Missing values is hidden');
 
       view.restoreRun(winner);
-      expect(resultsState(view).startsWith('false/'), true, `the pinned winner retrains: ${trainState(view)}`);
+      expect(resultsState(view).startsWith('false/'), true, `the winner retrains: ${trainState(view)}`);
       expect(view.runs.length, before + 1, `runs ${runs()}`);
     } finally {
       await closeTrainView(view, [table]);
     }
   }, {timeout: TIMEOUT * 2});
 
-  test('a pinned winner whose model is not kept trains again on its search rows to the same values, then is kept',
-    async () => withKeptModels({quickMs: 0}, async () => {
+  test('a winner\'s row whose model is not kept trains again on its search rows to the same values, then is kept',
+    async () => withKeptModels({}, async () => {
       const table = twoClassTable(600);
       const view = await openTrainView(table);
       try {
@@ -2206,6 +2292,8 @@ category('UI: Find best', () => {
         const winner = view.runs[0];
         expect(winner.search?.holdOut !== undefined && winner.metrics?.test !== undefined, true,
           'the winner has no hold out');
+        view.modelCards.addButton.click();
+        expect(view.modelCards.pinned[0] === winner, true, '"+" did not add the winner');
         TrainView.keptModels.release(winner);
         await retrain(view, () => {
           view.featuresInput.value = [table.getCol('a')];
@@ -2217,7 +2305,7 @@ category('UI: Find best', () => {
         expectJson([again.search, again.rowCount, again.metrics?.validation, again.metrics?.test],
           [winner.search, winner.rowCount, winner.metrics?.validation, winner.metrics?.test]);
         expect(view.modelCards.pinned.length === 1 && view.modelCards.pinned[0] === again, true,
-          'the pinned card does not show the new training');
+          'the row does not show the new training');
         expect(keptStatus(again), 'kept');
 
         await retrain(view, () => {
@@ -2253,7 +2341,7 @@ category('UI: Find best', () => {
       const winner = view.runs[0];
       expect(winner.search?.mode, 'best');
       expectJson(winner.missingValues, impute);
-      expect(view.modelCards.current === winner, true, 'the winner is not the current card');
+      expect(view.modelCards.current === winner, true, 'the winner is not the current model');
       expect(view.lastTraining?.result.search !== undefined, true, 'the winner is not the last training');
       expectJson(missingValues.settings(), impute);
     } finally {

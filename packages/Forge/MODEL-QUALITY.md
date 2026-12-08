@@ -1,7 +1,7 @@
 # Model quality
 
 Every trained or saved model gets one of eight states, so a user who is not an ML expert sees at a glance whether a
-model can be trusted. The same state shows everywhere: the model card (one word in the state's colour), the short
+model can be trusted. The same state shows everywhere: the heading above the Train view's results (one word in the state's colour), the Compared models grid's Quality column, the short
 items in **Insights & Tips** (their numbers in their tooltips), the marked value in the **Performance** grid, the **Find best model** balloon, `quality` of
 `Forge:trainModel`, `Forge:getModel` and `Forge:evaluateModel`, and the **Quality** column of `Forge:listModels` and
 the model comparison. Code: `src/metrics/quality.ts`.
@@ -23,7 +23,7 @@ The level on new data decides the band and the colour; the gap between the train
 between the two states of a band, and only when it is larger than the measurement's own uncertainty.
 
 - **The primary metric**: Balanced accuracy for a classifier (its chance level is 1/K whatever the class shares, so an
-  imbalanced target does not inflate it, and every classifier has it), R2 for a regressor. **Compare by** does not
+  imbalanced target does not inflate it, and every classifier has it), R2 for a regressor. **Rank by** does not
   change the state.
 - **The naive value**: for Balanced accuracy 1/K on every split (any guess that ignores the features has it on
   average; a measured dummy on unstratified folds falls below it). For R2 (and the Accuracy and RMSE shown beside the
@@ -67,7 +67,8 @@ The first rule that fires gives the state.
 | 8 | Decent | skill < `HIGH`, the rest |
 | 9 | Reliable | the rest; its second text from a gap of `FIT_GAP` (0.1), with `Keeps <k>% of its gain over a naive guess on new rows.` |
 
-The card's tooltip starts with the state's mark and word in its colour and the state's text, then a table under the
+The results heading's tooltip is the state's mark and word in its colour and the state's text, nothing more. The grid's
+Quality tooltip starts with the same two lines, then a table under the
 primary metric's label: Validation, Test (after a search with a hold out), Train and the naive guess, the split the
 state was judged on bold. Under it, one line each when it applies: `Less <a> for the search.` (in every state
 but Uncertain), `Keeps <k>% of its gain over a naive guess on new rows.` (every gap of 0.1 or more in the states that compute
@@ -90,7 +91,7 @@ Models saved before this method are judged on read; nothing is migrated. The nai
 and the stored dummy (R2; for the training split a 0.1.25 record's `baseline`), else 0; the evaluated rows come from
 the split (`row_count` for k-fold, the held-out count for a hold out, the search's held-out rows for Test), split over
 the classes by their training shares or equally. Such a state is marked estimated (`isEstimated` in the API, also when
-the split has no stored dummy; `Row counts estimated from the saved model.` in the card's tooltip and in the tooltip
+the split has no stored dummy; `Row counts estimated from the saved model.` in the grid's Quality tooltip and in the tooltip
 of the too-few-rows item). A regressor without a stored standard error of R2 gets
 the formula alone, and a record whose rows cannot be recovered reads Uncertain. They have no proxy check.
 

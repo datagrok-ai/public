@@ -73,8 +73,8 @@ const CANCELLED = 'Training was cancelled.';
 const NO_TARGET = 'Choose a target.';
 const TARGET_TOOLTIP = 'The column the model learns to predict.';
 const STALE = 'Retraining: the table changed since this model was trained.';
-const MEMORY_RELEASED = 'The browser ran low on memory: the kept models were released. Their cards train again ' +
-  'when clicked.';
+const MEMORY_RELEASED = 'The browser ran low on memory: the kept models were released. A model trains again when ' +
+  'its row is clicked.';
 /** The id of the `training_run` row whose result the results show; absent while they show a hint. */
 export const SHOWN_RUN = 'data-forge-run-id';
 
@@ -151,9 +151,10 @@ export class TrainView extends DG.ViewBase {
   /** The method and the **Training runs** row of the model whose result is shown, for the panes: set once its show
    * mounted (not outdated, not failed), so a failed show keeps the model before. */
   private shownModel: {method: string; run: SessionRun | undefined} | undefined;
-  /** The **Trained models** group under the form: the current model and the pinned ones (same data only). */
-  readonly modelCards = new ModelCards((run) => this.restoreRun(run), {
-    status: (run) => TrainView.keptModels.status(run), onDropped: (...runs) => TrainView.keptModels.release(...runs)});
+  /** The **Compared models** group under the form, the grid of the models added to the comparison (same data only),
+   * the ribbon's "+" and the current model's heading above the results. */
+  readonly modelCards = new ModelCards((run) => this.restoreRun(run),
+    (...runs) => TrainView.keptModels.release(...runs));
   lastTraining: Training | undefined;
   /** The recorded trainings of the current table, newest first; a Table change starts a new list. */
   runs: SessionRun[] = [];
@@ -236,9 +237,10 @@ export class TrainView extends DG.ViewBase {
     this.findButton = ui.button('Find', () => void this.startSearch('best', this.form.find.choice()));
     this.findGate = new ButtonGate(this.findButton, () => this.findBlocker(), () => this.searchTooltip('best'));
     this.saveButton = ui.bigButton('Save', () => this.save());
-    this.setRibbonPanels([[this.saveButton]]);
+    this.setRibbonPanels([[this.saveButton, this.modelCards.addButton]]);
     this.formPane = ui.panel([], 'forge-train-form');
-    this.results = ui.panel([this.resultsPane.root], 'forge-train-results');
+    // The heading outside the results' splitter: its rows keep their heights.
+    this.results = ui.panel([this.modelCards.heading, this.resultsPane.root], 'forge-train-results');
     this.subs.push(DG.debounce(this.changes, CHECK_DELAY_MS).subscribe(() => {
       if (this.isCheckRequested || (this.lastTraining === undefined && !this.isTraining && !this.isTrained)) {
         this.isCheckRequested = false;
@@ -246,8 +248,7 @@ export class TrainView extends DG.ViewBase {
       } else
         this.recut();
     }));
-    this.subs.push(TrainView.keptModels.changed.subscribe(() => this.modelCards.refreshKept()),
-      this.resultsPane.wrongChanged.subscribe(() => this.panes.refresh()),
+    this.subs.push(this.resultsPane.wrongChanged.subscribe(() => this.panes.refresh()),
       grok.events.onCurrentViewChanged.subscribe(() => {
         if (grok.shell.v?.dart === this.dart)
           this.showPanes();
@@ -1103,8 +1104,7 @@ export class TrainView extends DG.ViewBase {
   }
 
   /** Puts the training of [selection] whose outcome was recorded as [record] (undefined when nothing was) first in
-   * **Training runs**, numbered after the runs before it, and returns it; a completed one becomes the current model
-   * card. */
+   * **Training runs**, numbered after the runs before it, and returns it; a completed one becomes the current model. */
   private addRun(selection: TrainingSelection, record: TrainingRunRecord | undefined, status: TrainingRunStatus,
     outcome: {metrics?: MetricsRecord; error?: string}, settingsStatus: TuneStatus): SessionRun {
     const run: SessionRun = {number: this.runs.length + 1, status, ...TrainView.runInputsOf(selection),
@@ -1118,11 +1118,11 @@ export class TrainView extends DG.ViewBase {
     return run;
   }
 
-  /** Offers [training], which took [durationMs], to the kept models as [run]'s; a pinned card of the same model whose
-   * own is not kept shows [run] instead. */
+  /** Offers [training], which took [durationMs], to the kept models as [run]'s; a row of **Compared models** of the
+   * same model whose own is not kept shows [run] instead. */
   private keepTraining(run: SessionRun, training: Training, durationMs: number): void {
     const store = TrainView.keptModels;
-    store.keep(run, training, {bytes: () => trainingBytes(training.result, training.request, training.table),
+    store.keep(run, training, {bytes: trainingBytes(training.result, training.request, training.table),
       costMs: durationMs}, this.modelCards);
     for (const pinned of this.modelCards.pinned) {
       if (pinned !== run && store.status(pinned) !== 'kept' && isSameModel(pinned, run))
@@ -1134,7 +1134,7 @@ export class TrainView extends DG.ViewBase {
    * again, without a check of each input. A run whose columns the table no longer has sets nothing with a warning; a
    * run whose model the form shows, on the data it was trained on, sets nothing, or only its Predict probability and
    * threshold, which re-cut that result. A run whose model is kept, on the data it was trained on, is shown at once as
-   * the current card and Training runs row, nothing trained; any other trains again once checked, a search's winner on
+   * the current model and Training runs row, nothing trained; any other trains again once checked, a search's winner on
    * its search rows. The settings switch to Manual. Nothing is set while the form is locked. */
   restoreRun(run: SessionRun): void {
     if (this.locked !== null)
@@ -1332,8 +1332,6 @@ export class TrainView extends DG.ViewBase {
         const quality = run === undefined ? undefined : ModelCards.qualityOfRun(run);
         grok.shell.info(`Best model: ${chosen.method} (${METRIC_LABELS[plan.metric]} ${chosen.score.toFixed(3)})` +
           `${quality === undefined ? '' : `: ${QUALITY_LABELS[quality.state]}`}.`);
-        if (run !== undefined)
-          this.modelCards.pin(run);
       }
     } catch (e) {
       reportError(e);

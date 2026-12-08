@@ -1,28 +1,47 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
+import {textColumn} from '../columns';
 import {visibleHyperparametersOf} from '../engines/engine';
-import {defaultMetricOf, fixed, METRIC_DESCRIPTIONS, METRIC_IDS, METRIC_LABELS, MetricId, metricOfLabel, roundTo3}
+import {defaultMetricOf, METRIC_DESCRIPTIONS, METRIC_IDS, METRIC_LABELS, MetricId, metricOfLabel, roundTo3}
   from '../metrics/metrics';
 import {ESTIMATED_COUNTS, Quality, QUALITY_COLORS, QUALITY_LABELS, QualityColor, qualityRows, qualityText}
   from '../metrics/quality';
-import {KeptOwner, KeptStatus} from '../training/kept-models';
+import {KeptOwner} from '../training/kept-models';
 import {ValidationSettings} from '../training/k-fold';
 import {directionOf} from '../training/search';
 import {runQualityOf} from '../training/stored-quality';
+import {ButtonGate} from './button-gate';
 import {CollapsibleGroup} from './collapsible-group';
+import {GridTooltips, numberColumn, readOnlyGrid} from './data-grid';
 import {metricIdsOf, valueColumns} from './metrics-table';
+import {richTooltip} from './rich-tooltip';
 import {isSameModel, SessionRun} from './runs-panel';
 import {TuneSettings, TuneStatus} from './tune-settings';
 
-const GROUP = 'Trained models';
-const PIN_TOOLTIP = 'Add the model to the comparison';
-const UNPIN_TOOLTIP = 'Remove from the comparison';
-const COMPARE_TOOLTIP = 'The metric the cards show, sort and compare by.';
+const GROUP = 'Compared models';
+const ADD_TOOLTIP = 'Add the model to the comparison';
+const NO_MODEL = 'Train a model first.';
+const IN_COMPARISON = 'The model is already in the comparison.';
+const REMOVE_ITEM = 'Remove from the comparison';
+const RANK_TOOLTIP = 'The metric the trained models are ranked by.';
 const SETTINGS_KINDS: Record<TuneStatus, string> = {'Default': 'Default settings',
   'Customized': 'Customized settings', 'Auto-tuned': 'Auto-tuned settings'};
 const AUTO_TUNED_MODEL = 'Auto-tuned model';
+const NO_SETTINGS = 'This method has no settings.';
 const COLOR_CLASSES: Record<QualityColor, string> = {good: 'forge-card-ok', warn: 'forge-card-warn',
   bad: 'forge-card-bad'};
+const MODEL = 'Model';
+const QUALITY = 'Quality';
+const SCORE = 'Score';
+const HEADERS: {[column: string]: string} = {
+  [MODEL]: 'The method. Hover a name for its settings. Right-click a row to remove it.',
+  [QUALITY]: 'How far the model can be trusted on new data.'};
+const MAX_MODEL_ROWS = 10;
+const QUALITY_WIDTH = 110;
+const VALUE_WIDTH = 90;
+const MIN_MODEL_WIDTH = 60;
+const QUALITY_FONT = '500 13px "Roboto"';
+const BEST_FONT = 'bold 13px "Roboto"';
 
 /** A setting of a run's method as **Method settings** lists it. */
 export interface MethodSetting {
@@ -32,59 +51,100 @@ export interface MethodSetting {
   description: string;
 }
 
-interface Card {
+/** A model of the comparison: the current model or a grid row's. */
+interface Entry {
   run: SessionRun;
   key: string;
-  root: HTMLElement;
-  /** The current card's "+", hidden while a pinned card has the run's inputs. */
-  pin?: HTMLElement;
-  best: HTMLElement;
-  metric: HTMLElement;
-  value: HTMLElement;
   metricIds: MetricId[];
-  /** The metric the card was last filled with. */
-  filled?: MetricId;
 }
 
-/** The kept models of the cards' runs: a run's status, and [onDropped] when runs lose their last card. */
-export interface CardModels {
-  status(run: SessionRun): KeptStatus | undefined;
-  onDropped(...runs: SessionRun[]): void;
+/** A row of the grid of the compared models. */
+export interface ModelRow {
+  run: SessionRun;
+  /** The current model's row: the grid's current row. */
+  isCurrentModel: boolean;
+  isBest: boolean;
+  quality: Quality | undefined;
 }
 
-/** The **Trained models** group: Compare by and the cards of the form's data, sorted by the chosen metric. The owner of
- * the cards' kept models: the current card's and the **Best** ones' are protected. */
+/** The **Compared models** group (Rank by and a grid of the models added with "+", ranked by the chosen metric), the
+ * ribbon's "+" and the heading of the current model. The owner of their kept models: the current model's and the
+ * **Best** ones' are protected. */
 export class ModelCards implements KeptOwner<SessionRun> {
-  readonly root = ui.divV([], 'forge-cards');
-  readonly compareBy: DG.ChoiceInput<string | null>;
+  /** The ribbon's "+": adds the current model to the grid. */
+  readonly addButton: HTMLElement;
+  /** The current model's method and verdict, above the results; hidden without a current model. */
+  readonly heading = ui.divH([], 'forge-model-heading');
+  readonly rankBy: DG.ChoiceInput<string | null>;
   readonly group: CollapsibleGroup;
-  private currentCard: Card | undefined;
-  private pinnedCards: Card[] = [];
+  readonly grid: DG.Grid;
+  private readonly addGate: ButtonGate;
+  private readonly gridHost: HTMLDivElement;
+  private readonly tooltips: GridTooltips = {headers: {...HEADERS}, cells: {}};
+  private currentEntry: Entry | undefined;
+  /** A model was added: the group expanded at the first one and keeps the user's state since. */
+  private isAdded = false;
+  private pinnedEntries: Entry[] = [];
+  private shownRows: ModelRow[] = [];
   private key: string | undefined;
   private metric: MetricId | undefined;
   private isMetricChosen = false;
-  /** The runs of the shown cards **Best** marks. */
-  private readonly bestRuns = new Set<SessionRun>();
+  private static qualityColors: Record<QualityColor, number> | undefined;
 
-  /** [onRestore] gets a clicked pinned card's run. */
-  constructor(private readonly onRestore: (run: SessionRun) => void, private readonly kept: CardModels) {
-    this.compareBy = ui.input.choice<string | null>('Compare by', {items: [], value: null, nullable: false,
-      tooltipText: COMPARE_TOOLTIP, onValueChanged: (label) => {
+  /** [onRestore] gets a clicked row's run; [onDropped] the runs that leave the comparison and stop being current, whose
+   * kept models go. */
+  constructor(private readonly onRestore: (run: SessionRun) => void,
+    private readonly onDropped: (...runs: SessionRun[]) => void) {
+    this.rankBy = ui.input.choice<string | null>('Rank by', {items: [], value: null, nullable: false,
+      tooltipText: RANK_TOOLTIP, onValueChanged: (label) => {
         this.metric = metricOfLabel(label);
         this.isMetricChosen = true;
         this.render();
       }});
-    this.group = new CollapsibleGroup(GROUP, [this.compareBy.root, this.root]);
+    this.grid = readOnlyGrid(DG.DataFrame.create(0), this.tooltips, MAX_MODEL_ROWS);
+    const props = this.grid.props;
+    props.showCurrentRowIndicator = true;
+    props.allowChangeCurrentObject = false;
+    props.allowSorting = false;
+    props.allowRowSelection = false;
+    props.allowBlockSelection = false;
+    props.allowColSelection = false;
+    props.allowColReordering = false;
+    props.allowColResizing = false;
+    props.showColumnGridlines = false;
+    props.showCurrentCellOutline = false;
+    props.showContextMenu = false;
+    props.allowContentPanning = false;
+    this.gridHost = ui.div([this.grid.root], 'forge-cards-grid');
+    this.group = new CollapsibleGroup(GROUP, [this.rankBy.root, this.gridHost], false);
     ui.setDisplay(this.group.root, false);
+    this.addButton = ui.icons.add(() => this.addCurrent());
+    this.addButton.classList.add('forge-ribbon-add');
+    this.addGate = new ButtonGate(this.addButton, () => this.addBlocker(), ADD_TOOLTIP);
+    ui.setDisplay(this.heading, false);
+    this.addGate.update();
+    this.grid.onCellPrepare((cell) => this.prepareCell(cell));
+    this.grid.sub(this.grid.onCellClick.subscribe((cell) => {
+      const row = cell.isTableCell ? cell.tableRowIndex : null;
+      if (row !== null)
+        this.clickRow(row);
+    }));
+    this.grid.sub(ui.onSizeChanged(this.grid.root).subscribe(() => this.fitModelColumn()));
+    this.grid.root.addEventListener('contextmenu', (e) => this.showRowMenu(e));
   }
 
   get current(): SessionRun | undefined {
-    return this.currentCard?.run;
+    return this.currentEntry?.run;
   }
 
-  /** The runs of the pinned cards, newest first. */
+  /** The runs of the grid's rows, newest added first. */
   get pinned(): SessionRun[] {
-    return this.pinnedCards.map((c) => c.run);
+    return this.pinnedEntries.map((e) => e.run);
+  }
+
+  /** The grid's rows in its order. */
+  get rows(): ModelRow[] {
+    return [...this.shownRows];
   }
 
   /** The data a run or the form trains on: the target, the validation scheme with its folds or test fraction,
@@ -95,66 +155,54 @@ export class ModelCards implements KeptOwner<SessionRun> {
       shuffle ? seed : null]);
   }
 
-  /** Shows [run] as the current card, in place of the previous one. */
+  /** Makes [run] the current model, in place of the previous one. */
   setCurrent(run: SessionRun): void {
-    const card = this.build(run, false);
-    const previous = this.currentCard?.run;
-    if (this.currentCard !== undefined)
-      ui.remove(this.currentCard.root);
-    this.root.prepend(card.root);
-    this.currentCard = card;
-    this.refreshPin();
+    const previous = this.currentEntry?.run;
+    this.currentEntry = ModelCards.entryOf(run);
     this.render();
     if (previous !== undefined)
-      this.dropIfCardless(previous);
+      this.dropIfUnlisted(previous);
   }
 
-  /** Pins [run]; nothing while a pinned card has its model. */
+  /** Adds [run] to the grid as a row; nothing while a row has its model. The first added model expands the group. */
   pin(run: SessionRun): void {
-    if (this.pinnedCards.some((c) => isSameModel(c.run, run)))
+    if (this.pinnedEntries.some((e) => isSameModel(e.run, run)))
       return;
-    this.pinnedCards.unshift(this.build(run, true));
-    this.refreshPin();
+    this.pinnedEntries.unshift(ModelCards.entryOf(run));
+    if (!this.isAdded) {
+      this.isAdded = true;
+      this.group.setExpanded(true);
+    }
     this.render();
   }
 
-  /** Removes the pinned card of [run]. */
+  /** Removes the row of [run]. */
   unpin(run: SessionRun): void {
-    const index = this.pinnedCards.findIndex((c) => c.run === run);
+    const index = this.pinnedEntries.findIndex((e) => e.run === run);
     if (index < 0)
       return;
-    ui.remove(this.pinnedCards[index].root);
-    this.pinnedCards.splice(index, 1);
-    this.refreshPin();
+    this.pinnedEntries.splice(index, 1);
     this.render();
-    this.dropIfCardless(run);
+    this.dropIfUnlisted(run);
   }
 
-  /** Shows [run] on the pinned card of [previous], in its place: the card follows the model it holds. */
+  /** Shows [run] in the row of [previous], in its place: the row follows the model it holds. */
   replacePinned(previous: SessionRun, run: SessionRun): void {
-    const index = this.pinnedCards.findIndex((c) => c.run === previous);
+    const index = this.pinnedEntries.findIndex((e) => e.run === previous);
     if (index < 0)
       return;
-    const card = this.build(run, true);
-    this.pinnedCards[index].root.replaceWith(card.root);
-    this.pinnedCards[index] = card;
-    this.refreshPin();
+    this.pinnedEntries[index] = ModelCards.entryOf(run);
     this.render();
-    this.dropIfCardless(previous);
+    this.dropIfUnlisted(previous);
   }
 
-  /** The run of the current card or of a shown card **Best** marks. */
+  /** The current model's run, in the grid or not, or the run of a row **Best** marks. */
   isProtected(run: SessionRun): boolean {
-    return this.currentCard?.run === run || this.bestRuns.has(run);
+    return this.currentEntry?.run === run || this.shownRows.some((r) => r.isBest && r.run === run);
   }
 
-  /** Marks each card whether its run's model is kept (`data-forge-kept`). */
-  refreshKept(): void {
-    for (const card of this.cards())
-      ModelCards.markKept(card.root, this.kept.status(card.run));
-  }
-
-  /** Shows the cards trained on [key], the form's data ({@link keyOf}), and hides the others; undefined hides all. */
+  /** Shows the current model and the rows trained on [key], the form's data ({@link keyOf}), and hides the others;
+   * undefined hides all. */
   update(key: string | undefined): void {
     if (key === this.key)
       return;
@@ -162,18 +210,32 @@ export class ModelCards implements KeptOwner<SessionRun> {
     this.render();
   }
 
-  /** Removes every card: a Table change starts a new list. */
+  /** Forgets the current model and removes every row: a Table change starts a new list. */
   clear(): void {
-    const cards = this.cards();
-    for (const card of cards)
-      ui.remove(card.root);
-    this.currentCard = undefined;
-    this.pinnedCards = [];
+    const runs = this.entries().map((e) => e.run);
+    this.currentEntry = undefined;
+    this.pinnedEntries = [];
     this.render();
-    this.kept.onDropped(...new Set(cards.map((c) => c.run)));
+    this.onDropped(...new Set(runs));
   }
 
-  /** For each of [values] (undefined for a card without the value), whether it is at the best value as shown
+  /** Restores the model of the grid's [row]; the grid's current row stays on the current model's row. */
+  clickRow(row: number): void {
+    const r = this.shownRows[row];
+    if (r === undefined)
+      return;
+    this.onRestore(r.run);
+    this.grid.dataFrame.currentRowIdx = this.currentModelRow();
+  }
+
+  /** Removes the grid's [row] from the comparison. */
+  removeRow(row: number): void {
+    const r = this.shownRows[row];
+    if (r !== undefined)
+      this.unpin(r.run);
+  }
+
+  /** For each of [values] (undefined for a model without the value), whether it is at the best value as shown
    * ([direction] 1 the highest, -1 the lowest), ties included; none for fewer than two values. */
   static bestMarks(values: (number | undefined)[], direction: 1 | -1): boolean[] {
     const rounded = values.map((v) => v === undefined ? undefined : roundTo3(v));
@@ -198,12 +260,25 @@ export class ModelCards implements KeptOwner<SessionRun> {
       value: String(hyperparameters[p.name] ?? ''), description: p.description ?? ''}));
   }
 
+  /** [settings] as a name-value table, one pair a row, each name and value with its description as the tooltip. */
+  static settingsTable(settings: MethodSetting[]): HTMLTableElement {
+    const described = (setting: MethodSetting, text: string) => {
+      const element = ui.span([text]);
+      if (setting.description !== '')
+        ui.tooltip.bind(element, setting.description);
+      return element;
+    };
+    const table = ui.table(settings, (s) => [described(s, s.caption), described(s, s.value)]);
+    table.classList.add('forge-settings-table');
+    return table;
+  }
+
   /** Whether [run]'s method has a visible setting; false without a run. */
   static hasSettings(run: Pick<SessionRun, 'engine'> | undefined): boolean {
     return run !== undefined && visibleHyperparametersOf(run.engine).length > 0;
   }
 
-  /** The kind {@link kindLine} the card's head shows; none for a method without settings. */
+  /** The kind {@link kindLine} the model tooltip of a row shows; none for a method without settings. */
   static headKind(run: Pick<SessionRun, 'engine' | 'settingsStatus' | 'search'>): string | undefined {
     return ModelCards.hasSettings(run) ? ModelCards.kindLine(run) : undefined;
   }
@@ -223,13 +298,17 @@ export class ModelCards implements KeptOwner<SessionRun> {
     return table;
   }
 
-  /** The quality of [run]: the state's mark and word in its colour, its text, the table of its values under the
-   * primary metric's label (the judged split's row bold), the rows' notes, then, in grey, a note when the
-   * counts are estimated; null without a quality. */
-  static statusTooltip(run: SessionRun): HTMLElement | null {
+  /** The quality of [run]: the state's mark and word in its colour, its text, then, unless [isShort], the table of its
+   * values under the primary metric's label (the judged split's row bold), the rows' notes and, in grey, a note when
+   * the counts are estimated; null without a quality. */
+  static statusTooltip(run: SessionRun, isShort = false): HTMLElement | null {
     const quality = ModelCards.qualityOfRun(run);
     if (quality === undefined)
       return null;
+    const head = [ui.divH(ModelCards.stateMark(quality),
+      `forge-quality-tip-state ${COLOR_CLASSES[QUALITY_COLORS[quality.state]]}`), ui.divText(qualityText(quality))];
+    if (isShort)
+      return ui.divV(head, 'forge-tooltip forge-quality-tip');
     const all = qualityRows(quality);
     const rows = all.filter((row) => row.note === undefined);
     const table = ui.table(rows, (row) => [row.caption, row.value], [METRIC_LABELS[quality.metric], '']);
@@ -239,104 +318,221 @@ export class ModelCards implements KeptOwner<SessionRun> {
         table.rows[i + 1].classList.add('forge-card-tip-selected');
     }
     const notes = all.flatMap((row) => row.note === undefined ? [] : [ui.divText(row.note)]);
-    return ui.divV([ui.divH(ModelCards.stateMark(quality),
-      `forge-quality-tip-state ${COLOR_CLASSES[QUALITY_COLORS[quality.state]]}`), ui.divText(qualityText(quality)),
-    table, ...notes, ...(quality.isEstimated ? [ui.divText(ESTIMATED_COUNTS, 'forge-tooltip-minor')] : [])],
-    'forge-tooltip forge-quality-tip');
+    const estimated = quality.isEstimated ? [ui.divText(ESTIMATED_COUNTS, 'forge-tooltip-minor')] : [];
+    return ui.divV([...head, table, ...notes, ...estimated], 'forge-tooltip forge-quality-tip');
   }
 
-  /** The state's mark (a check for a green state, else `!`) in a slot of one width, so the word starts at one place
-   * whatever the mark, and its word. */
+  /** The state's mark (a check for a green state, else `!`) and its word. */
   private static stateMark(quality: Quality): HTMLElement[] {
     return [ui.div([QUALITY_COLORS[quality.state] === 'good' ? ui.iconFA('check') : ui.span(['!'])], 'forge-card-mark'),
       ui.span([QUALITY_LABELS[quality.state]])];
   }
 
-  private cards(): Card[] {
-    return [...(this.currentCard === undefined ? [] : [this.currentCard]), ...this.pinnedCards];
+  private entries(): Entry[] {
+    return [...(this.currentEntry === undefined ? [] : [this.currentEntry]), ...this.pinnedEntries];
   }
 
-  private dropIfCardless(run: SessionRun): void {
-    if (!this.cards().some((c) => c.run === run))
-      this.kept.onDropped(run);
+  /** The current model when it was trained on the form's data. */
+  private shownCurrent(): Entry | undefined {
+    return this.currentEntry?.key === this.key ? this.currentEntry : undefined;
   }
 
-  private static markKept(root: HTMLElement, status: KeptStatus | undefined): void {
-    root.dataset.forgeKept = String(status === 'kept');
+  /** Why the ribbon's "+" is disabled; null while it adds the current model. */
+  private addBlocker(): string | null {
+    const current = this.shownCurrent();
+    return current === undefined ? NO_MODEL :
+      this.pinnedEntries.some((e) => isSameModel(e.run, current.run)) ? IN_COMPARISON : null;
   }
 
-  private refreshPin(): void {
-    const card = this.currentCard;
-    if (card?.pin === undefined)
+  private addCurrent(): void {
+    const current = this.shownCurrent();
+    if (current !== undefined)
+      this.pin(current.run);
+  }
+
+  /** The heading of [run]: its method with {@link headingTooltip} and its verdict with the short
+   * {@link statusTooltip}; hidden without a run. */
+  private showHeading(run: SessionRun | undefined): void {
+    ui.empty(this.heading);
+    ui.setDisplay(this.heading, run !== undefined);
+    if (run === undefined)
       return;
-    // Hidden, not removed: the header keeps the icon's height.
-    card.pin.style.visibility = this.pinnedCards.some((c) => isSameModel(c.run, card.run)) ? 'hidden' : '';
+    const name = ui.h2(run.engine.name);
+    const status = ModelCards.statusOf(ModelCards.qualityOfRun(run));
+    ui.tooltip.bind(name, () => ModelCards.headingTooltip(run));
+    ui.tooltip.bind(status, () => ModelCards.statusTooltip(run, true));
+    this.heading.append(name, status);
   }
 
-  /** Shows the cards of the form's data, Compare by with their metrics, each card's values, the order and **Best**. */
+  private dropIfUnlisted(run: SessionRun): void {
+    if (!this.entries().some((e) => e.run === run))
+      this.onDropped(run);
+  }
+
+  private static entryOf(run: SessionRun): Entry {
+    return {run, key: ModelCards.keyOf(run.targetName, run.validation, run.seed),
+      metricIds: run.metrics === undefined ? [] : metricIdsOf({metrics: run.metrics})};
+  }
+
+  /** Shows the heading and the ribbon's "+" of the current model, and the rows of the form's data with Rank by of their
+   * metrics, their ranking and **Best**; the group only while it has a row. */
   private render(): void {
-    this.bestRuns.clear();
-    const visible = this.cards().filter((c) => c.key === this.key);
-    for (const card of this.cards())
-      ui.setDisplay(card.root, card.key === this.key);
-    ui.setDisplay(this.group.root, visible.length > 0);
-    if (visible.length === 0)
+    this.shownRows = [];
+    const current = this.shownCurrent();
+    const listed = this.pinnedEntries.filter((e) => e.key === this.key);
+    this.showHeading(current?.run);
+    this.addGate.update();
+    ui.setDisplay(this.group.root, listed.length > 0);
+    if (listed.length === 0)
       return;
-    const ids = METRIC_IDS.filter((id) => visible.some((c) => c.metricIds.includes(id)));
+    const ids = METRIC_IDS.filter((id) => listed.some((e) => e.metricIds.includes(id)));
     if (!this.isMetricChosen || this.metric === undefined || !ids.includes(this.metric)) {
       this.isMetricChosen = false;
-      this.metric = defaultMetricOf(ids, visible[0].run.search?.metric);
+      this.metric = defaultMetricOf(ids, (current ?? listed[0]).run.search?.metric);
     }
-    this.showCompareBy(ids);
+    this.showRankBy(ids);
     const metric = this.metric;
-    if (metric === undefined)
+    if (metric === undefined) {
+      this.grid.dataFrame = DG.DataFrame.create(0);
       return;
-    for (const card of visible)
-      ModelCards.fill(card, metric);
+    }
     const direction = directionOf(metric);
-    const rounded = new Map(this.cards().map((c): [Card, number | undefined] => {
-      const v = c.run.metrics?.validation[metric];
-      return [c, v === undefined ? undefined : roundTo3(v)];
-    }));
-    const rank = (c: Card) => {
-      const v = rounded.get(c);
+    const valueOf = (e: Entry) => {
+      const v = e.run.metrics?.validation[metric];
+      return v === undefined ? undefined : roundTo3(v);
+    };
+    const rank = (e: Entry) => {
+      const v = valueOf(e);
       return v === undefined ? -Number.MAX_VALUE : direction * v;
     };
-    const ordered = [...(this.currentCard === undefined ? [] : [this.currentCard]),
-      ...[...this.pinnedCards].sort((a, b) => rank(b) - rank(a))];
-    if (ordered.some((c, i) => this.root.children[i] !== c.root))
-      this.root.append(...ordered.map((c) => c.root));
-    const shown = ordered.filter((c) => c.key === this.key);
-    const marks = ModelCards.bestMarks(shown.map((c) => rounded.get(c)), direction);
-    for (const [i, card] of shown.entries()) {
-      ui.setDisplay(card.best, marks[i]);
-      if (marks[i])
-        this.bestRuns.add(card.run);
-    }
+    const ranked = [...listed].sort((a, b) => rank(b) - rank(a));
+    const marks = ModelCards.bestMarks(ranked.map(valueOf), direction);
+    this.shownRows = ranked.map((e, i) => ({run: e.run,
+      isCurrentModel: current !== undefined && isSameModel(e.run, current.run), isBest: marks[i],
+      quality: ModelCards.qualityOfRun(e.run)}));
+    this.fillGrid(metric);
   }
 
-  /** Lists [ids] in **Compare by** with the chosen metric, without counting it as the user's pick. */
-  private showCompareBy(ids: MetricId[]): void {
+  /** Lists [ids] in **Rank by** with the chosen metric, without counting it as the user's pick. */
+  private showRankBy(ids: MetricId[]): void {
     const labels = ids.map((id) => METRIC_LABELS[id]);
-    TuneSettings.silently(this.compareBy, () => {
-      if (labels.length !== this.compareBy.items.length || labels.some((l, i) => l !== this.compareBy.items[i])) {
-        this.compareBy.items = labels;
-        TuneSettings.describeMetricOptions(this.compareBy.input);
+    TuneSettings.silently(this.rankBy, () => {
+      if (labels.length !== this.rankBy.items.length || labels.some((l, i) => l !== this.rankBy.items[i])) {
+        this.rankBy.items = labels;
+        TuneSettings.describeMetricOptions(this.rankBy.input);
       }
       const label = this.metric === undefined ? null : METRIC_LABELS[this.metric];
       // A set while the input fires its own change (the user's pick) throws on the platform.
-      if (this.compareBy.value !== label)
-        this.compareBy.value = label;
+      if (this.rankBy.value !== label)
+        this.rankBy.value = label;
     });
   }
 
-  /** The card's metric label and validation value for [metric]. */
-  private static fill(card: Card, metric: MetricId): void {
-    if (card.filled === metric)
+  /** Fills the grid with the shown rows, already ranked, by [metric] in the Score column, and their tooltips. */
+  private fillGrid(metric: MetricId): void {
+    const rows = this.shownRows;
+    const frame = DG.DataFrame.fromColumns([textColumn(MODEL, rows.map((r) => r.run.engine.name)),
+      textColumn(QUALITY, rows.map((r) => ModelCards.qualityCellText(r.quality))),
+      numberColumn(SCORE, rows.map((r) => r.run.metrics?.validation[metric] ?? null))]);
+    frame.currentRowIdx = this.currentModelRow();
+    this.grid.dataFrame = frame;
+    for (const [name, width] of [[QUALITY, QUALITY_WIDTH], [SCORE, VALUE_WIDTH]] as const) {
+      const col = this.grid.col(name);
+      if (col !== null)
+        col.width = width;
+    }
+    this.fitModelColumn();
+    this.tooltips.headers = {...HEADERS, [SCORE]: richTooltip({title: METRIC_LABELS[metric],
+      main: [ui.divText(METRIC_DESCRIPTIONS[metric])], minor: []})};
+    const byRow = (tooltip: (r: ModelRow) => HTMLElement | null) => (row: number) => {
+      const r = this.shownRows[row];
+      return r === undefined ? null : tooltip(r);
+    };
+    this.tooltips.cells = {
+      [MODEL]: byRow((r) => ModelCards.modelTooltip(r.run, r.isBest)),
+      [QUALITY]: byRow((r) => ModelCards.statusTooltip(r.run)),
+      [SCORE]: byRow((r) => ModelCards.metricsTooltip(r.run, metric)),
+    };
+  }
+
+  /** The Quality cell's text: the state's mark (`✓` for a green state, else `!`) and word; '' without a quality. */
+  private static qualityCellText(quality: Quality | undefined): string {
+    return quality === undefined ? '' :
+      `${QUALITY_COLORS[quality.state] === 'good' ? '✓' : '!'} ${QUALITY_LABELS[quality.state]}`;
+  }
+
+  /** The grid's row of the current model; -1 when none. */
+  private currentModelRow(): number {
+    return this.shownRows.findIndex((r) => r.isCurrentModel);
+  }
+
+  /** The Quality cell in its state's colour and weight; a **Best** value bold. */
+  private prepareCell(cell: DG.GridCell): void {
+    if (!cell.isTableCell)
       return;
-    card.filled = metric;
-    card.metric.textContent = METRIC_LABELS[metric];
-    card.value.textContent = fixed(card.run.metrics?.validation[metric]);
+    const row = cell.tableRowIndex;
+    const r = row === null ? undefined : this.shownRows[row];
+    if (r === undefined)
+      return;
+    const name = cell.tableColumn?.name;
+    if (name === QUALITY && r.quality !== undefined) {
+      cell.style.textColor = ModelCards.qualityColor(QUALITY_COLORS[r.quality.state]);
+      cell.style.font = QUALITY_FONT;
+    }
+    if (name === SCORE && r.isBest)
+      cell.style.font = BEST_FONT;
+  }
+
+  /** The canvas colour of a quality [color]: the verdict's colours. */
+  private static qualityColor(color: QualityColor): number {
+    if (ModelCards.qualityColors === undefined) {
+      const style = getComputedStyle(document.documentElement);
+      const token = (name: string) => DG.Color.fromHtml(style.getPropertyValue(name).trim());
+      ModelCards.qualityColors = {good: token('--green-3'), warn: token('--orange-3'),
+        bad: token('--forge-quality-bad')};
+    }
+    return ModelCards.qualityColors[color];
+  }
+
+  /** A row's menu with one item, **Remove from the comparison**; no menu off the rows, and never the browser's. */
+  private showRowMenu(e: MouseEvent): void {
+    e.preventDefault();
+    e.stopPropagation();
+    const box = this.grid.overlay.getBoundingClientRect();
+    const cell = this.grid.hitTest(e.clientX - box.left, e.clientY - box.top);
+    const row = cell !== null && cell.isTableCell ? cell.tableRowIndex : null;
+    if (row === null || this.shownRows[row] === undefined)
+      return;
+    DG.Menu.popup().item(REMOVE_ITEM, () => this.removeRow(row)).show({causedBy: e});
+  }
+
+  /** Gives the Model column the width the Quality and the value columns leave, at least {@link MIN_MODEL_WIDTH}. */
+  private fitModelColumn(): void {
+    const width = this.grid.root.clientWidth;
+    const col = this.grid.col(MODEL);
+    if (width === 0 || col === null)
+      return;
+    const bar = this.grid.vertScroll.root;
+    col.width = Math.max(MIN_MODEL_WIDTH, width - QUALITY_WIDTH - VALUE_WIDTH -
+      (bar.style.display !== 'none' ? bar.offsetWidth : 0));
+  }
+
+  /** [run]'s method in bold with **Best** at the right when [isBest], its kind and its settings without their
+   * descriptions; {@link NO_SETTINGS} for a method without settings. */
+  private static modelTooltip(run: SessionRun, isBest: boolean): HTMLElement {
+    const kind = ModelCards.headKind(run);
+    const settings = ModelCards.settingsOf(run);
+    return ui.divV([ui.divH([ui.span([run.engine.name], 'forge-tooltip-title'),
+      ...(isBest ? [ui.span(['Best'], 'forge-card-best')] : [])], 'forge-cards-tip-head'),
+    ui.divText(kind ?? NO_SETTINGS, 'forge-tooltip-minor'),
+    ...(settings.length === 0 ? [] : [ModelCards.settingsTable(settings.map((s) => ({...s, description: ''})))])],
+    'forge-tooltip forge-cards-tip');
+  }
+
+  /** The heading's tooltip of [run]'s method: its name in bold and its kind, or {@link NO_SETTINGS}. */
+  private static headingTooltip(run: SessionRun): HTMLElement {
+    return richTooltip({title: run.engine.name, main: [ui.divText(ModelCards.headKind(run) ?? NO_SETTINGS)],
+      minor: []});
   }
 
   /** The quality of [run]'s record ({@link runQualityOf}); undefined without metrics or a quality. */
@@ -353,40 +549,6 @@ export class ModelCards implements KeptOwner<SessionRun> {
       status.dataset.forgeQuality = quality.state;
     }
     return status;
-  }
-
-  /** A card of [run]; a click on a pinned card, but on its icon, restores its run. */
-  private build(run: SessionRun, isPinned: boolean): Card {
-    const root: HTMLElement = ui.element('div', 'forge-card');
-    if (!isPinned)
-      root.classList.add('forge-card-current');
-    root.dataset.forgeRun = `${run.number}`;
-    ModelCards.markKept(root, this.kept.status(run));
-    const icon = isPinned ? ui.icons.delete(() => this.unpin(run), UNPIN_TOOLTIP) :
-      ui.icons.add(() => this.pin(run), PIN_TOOLTIP);
-    icon.classList.add('forge-card-icon', isPinned ? 'forge-card-unpin' : 'forge-card-pin');
-    const best = ui.span(['Best'], 'forge-card-best');
-    ui.setDisplay(best, false);
-    const metric = ui.span([], 'forge-card-metric');
-    const value = ui.span([], 'forge-card-value');
-    const score = ui.divH([metric, value], 'forge-card-score');
-    const status = ModelCards.statusOf(ModelCards.qualityOfRun(run));
-    ui.tooltip.bind(metric, () => this.metric === undefined ? null : METRIC_DESCRIPTIONS[this.metric]);
-    ui.tooltip.bind(value, () => this.metric === undefined ? null : ModelCards.metricsTooltip(run, this.metric));
-    ui.tooltip.bind(status, () => ModelCards.statusTooltip(run));
-    const kindText = ModelCards.headKind(run);
-    const kind = kindText === undefined ? [] : [ui.span([kindText], 'forge-card-kind')];
-    const title = ui.divH([ui.span([run.engine.name], 'forge-card-title'), ...kind, best], 'forge-card-title-row');
-    root.append(ui.divH([title, icon], 'forge-card-header'), ui.divH([score, status], 'forge-card-main'));
-    if (isPinned) {
-      root.addEventListener('click', (e) => {
-        if (e.target instanceof Element && !icon.contains(e.target))
-          this.onRestore(run);
-      });
-    }
-    return {run, key: ModelCards.keyOf(run.targetName, run.validation, run.seed), root,
-      pin: isPinned ? undefined : icon, best, metric, value,
-      metricIds: run.metrics === undefined ? [] : metricIdsOf({metrics: run.metrics})};
   }
 
   private static captionOf(p: DG.Property): string {

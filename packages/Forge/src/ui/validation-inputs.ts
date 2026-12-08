@@ -21,16 +21,14 @@ export class ValidationInputs {
   readonly shuffle: DG.InputBase<boolean>;
   readonly seed: DG.InputBase<number | null>;
   private isClassification = true;
-  /** The user picked the scheme; a target change keeps it while it is listed. */
-  private isSchemeChosen = false;
-  private isUpdating = false;
+  /** The scheme of the last classification target, given back when a classification target follows a regression;
+   * null before the first regression. */
+  private classificationScheme: string | null = null;
 
   constructor(onChanged: () => void) {
     this.scheme = ui.input.choice<string | null>('Scheme', {items: [STRATIFIED, K_FOLD, HOLD_OUT], value: STRATIFIED,
       nullable: false, tooltipText: 'How rows are split',
       onValueChanged: () => {
-        if (!this.isUpdating)
-          this.isSchemeChosen = true;
         this.updateVisibility();
         onChanged();
       }});
@@ -75,24 +73,21 @@ export class ValidationInputs {
       shuffle: this.shuffle.value};
   }
 
-  /** Lists the schemes of the [target]'s task: a regression has no stratified one, so K-fold replaces it; a
-   * classification gets its default back unless the user chose K-fold. */
+  /** Lists the schemes of the [target]'s task. A regression has no stratified one, so K-fold replaces it; the
+   * classification's scheme is remembered and comes back with the next classification target, unless the user picked
+   * another scheme meanwhile, which stays. */
   update(target: DG.Column | null): void {
     const isClassification = target === null ? this.isClassification : taskOf(target) === 'classification';
     if (isClassification === this.isClassification)
       return;
     this.isClassification = isClassification;
     const value = this.scheme.value;
-    this.isUpdating = true;
-    try {
-      this.scheme.items = isClassification ? [STRATIFIED, K_FOLD, HOLD_OUT] : [K_FOLD, HOLD_OUT];
-      if (!isClassification && value === STRATIFIED)
-        this.isSchemeChosen = false;
-      this.scheme.value = value === HOLD_OUT ? HOLD_OUT :
-        isClassification && !this.isSchemeChosen ? STRATIFIED : K_FOLD;
-    } finally {
-      this.isUpdating = false;
-    }
+    if (!isClassification)
+      this.classificationScheme = value;
+    const regressionScheme = this.classificationScheme === STRATIFIED ? K_FOLD : this.classificationScheme;
+    this.scheme.items = isClassification ? [STRATIFIED, K_FOLD, HOLD_OUT] : [K_FOLD, HOLD_OUT];
+    this.scheme.value = isClassification ?
+      (value === regressionScheme ? this.classificationScheme : value) : regressionScheme;
   }
 
   /** Sets the inputs to [validation] and [seed], as a user would. */

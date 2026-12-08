@@ -6,11 +6,11 @@ const MAX_VISIBLE_ROWS = 15;
 const TOOLTIPS = new WeakMap<HTMLElement, GridTooltips>();
 
 export interface GridTooltips {
-  /** Header tooltips by column name. */
-  headers?: {[column: string]: string};
-  /** Cell tooltips by column name, one line per `\n`. `null`: the cell has no tooltip at all; '' or no function: the
-   * cell's text. */
-  cells?: {[column: string]: (row: number) => string | null};
+  /** Header tooltips by column name; an element is shown as it is. */
+  headers?: {[column: string]: string | HTMLElement};
+  /** Cell tooltips by column name, one line per `\n`; an element is shown as it is. `null`: the cell has no tooltip at
+   * all; '' or no function: the cell's text. */
+  cells?: {[column: string]: (row: number) => string | HTMLElement | null};
 }
 
 /** The platform grid over [df] for a pane or a section: read-only, no row header, as tall as its filtered rows up to
@@ -45,6 +45,8 @@ export function readOnlyGrid(df: DG.DataFrame, tooltips: GridTooltips = {},
   };
   fit(grid.props.rowHeight);
   grid.sub(grid.onAfterDrawContent.subscribe(() => fit(grid.colHeaderHeight)));
+  // A new frame gets its height before its first draw, which would otherwise scroll to its current row at the old one.
+  grid.sub(grid.onDataFrameChanged.subscribe(() => fit(grid.colHeaderHeight)));
   bindTooltips(grid, tooltips);
   return grid;
 }
@@ -60,18 +62,14 @@ function bindTooltips(grid: DG.Grid, tooltips: GridTooltips): void {
     }
     if (text === '')
       return false;
-    ui.tooltip.show(ui.divV(text.split('\n').map((line) => ui.divText(line))), x, y);
+    ui.tooltip.show(text instanceof HTMLElement ? text :
+      ui.divV(text.split('\n').map((line) => ui.divText(line))), x, y);
     return true;
   });
 }
 
-/** The tooltip of [cell] in a {@link readOnlyGrid}; '' for none. */
-export function gridTooltip(grid: DG.Grid, cell: DG.GridCell): string {
-  return cellTooltip(grid, cell) ?? '';
-}
-
 /** The tooltip of [cell]; '' for the platform's, null for none at all. */
-function cellTooltip(grid: DG.Grid, cell: DG.GridCell): string | null {
+function cellTooltip(grid: DG.Grid, cell: DG.GridCell): string | HTMLElement | null {
   const tooltips = TOOLTIPS.get(grid.root);
   const column = cell.tableColumn;
   if (tooltips === undefined || column === null)

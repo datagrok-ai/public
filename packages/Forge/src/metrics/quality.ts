@@ -190,7 +190,7 @@ function r2HalfWidthOf(rows: number | undefined, se: number | undefined, dummy: 
     Math.max(se === undefined ? 0 : Z95 * se / (1 - dummy), Z95 * R2_SD / Math.sqrt(rows));
 }
 
-/** The state's short text (the card's tooltip, the evidence finding, the API's `text`). */
+/** The state's short text (the quality tooltip, the evidence finding, the API's `text`). */
 export function qualityText(q: Quality): string {
   const isRegression = q.metric === 'r2';
   switch (q.state) {
@@ -252,7 +252,7 @@ export function allowanceMargin(q: Quality): number | undefined {
 
 /** One row of the quality's numbers; [isJudged] marks the split the state was judged on. */
 interface QualityRow { caption: string; value: string; isJudged?: boolean;
-  /** The line the card's tooltip shows under the table instead of the row. */
+  /** The line the quality tooltip shows under the table instead of the row. */
   note?: string }
 
 /** The note under the quality's numbers when the counts were recovered from an old record. */

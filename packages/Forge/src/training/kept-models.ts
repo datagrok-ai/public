@@ -1,10 +1,9 @@
 import * as DG from 'datagrok-api/dg';
-import * as rxjs from 'rxjs';
 import type {TrainingRequest, TrainingResult} from './train-model';
 
-/** Why a key's value is or is not kept: `kept`; `quick` (trains again as fast as it shows), `large` (over the limit of
- * one entry) and `released` (to stay within the limits) are not. */
-export type KeptStatus = 'kept' | 'quick' | 'large' | 'released';
+/** Why a key's value is or is not kept: `kept`; `large` (over the limit of one entry) and `released` (to stay within
+ * the limits) are not. */
+export type KeptStatus = 'kept' | 'large' | 'released';
 
 export interface KeptLimits {
   /** The bytes all kept values may take together. */
@@ -13,8 +12,6 @@ export interface KeptLimits {
   maxEntryBytes: number;
   /** The values kept at most. */
   maxCount: number;
-  /** A value that took less to make is not kept. */
-  quickMs: number;
 }
 
 /** The owner of keys: a value is never released while one of its keys is protected. */
@@ -23,7 +20,6 @@ export interface KeptOwner<K> {
 }
 
 const MIB = 2 ** 20;
-const QUICK_MS = 1000;
 const MAX_KEPT = 20;
 const MIB_PER_GIB = 32;
 const MIN_BUDGET = 128 * MIB;
@@ -42,7 +38,6 @@ interface Entry<K, V> {
  * again goes first (GreedyDual: a value's priority is the inflation at its last use plus its cost; releasing a value
  * raises the inflation to its priority). */
 export class KeptModels<K extends object, V extends object> {
-  readonly changed = new rxjs.Subject<void>();
   private readonly entries = new Map<K, Entry<K, V>>();
   private readonly statuses = new Map<K, {status: KeptStatus; owner: KeptOwner<K>}>();
   private inflation = 0;
@@ -54,27 +49,18 @@ export class KeptModels<K extends object, V extends object> {
     return this.bytes;
   }
 
-  /** Keeps [value] under [key] unless it is quick or large; may release other values, or [value] itself, to stay
-   * within the limits. [bytes] is asked only for a value that is not quick. Returns [key]'s status. */
-  keep(key: K, value: V, {bytes: sizeOf, costMs}: {bytes: () => number; costMs: number}, owner: KeptOwner<K>):
-    KeptStatus {
-    let isChanged = this.forget(key);
-    const {quickMs, maxEntryBytes} = this.limits;
-    const isQuick = costMs < quickMs;
-    const bytes = isQuick ? 0 : sizeOf();
-    let status: KeptStatus = isQuick ? 'quick' : bytes > maxEntryBytes ? 'large' : 'kept';
-    if (status !== 'kept')
-      this.statuses.set(key, {status, owner});
-    else {
-      this.entries.set(key, {value, bytes, costMs, priority: this.inflation + costMs, owner});
-      this.bytes += bytes;
-      this.evict();
-      status = this.entries.has(key) ? 'kept' : 'released';
-      isChanged = true;
+  /** Keeps [value] under [key] unless it is large; may release other values, or [value] itself, to stay within the
+   * limits. Returns [key]'s status. */
+  keep(key: K, value: V, {bytes, costMs}: {bytes: number; costMs: number}, owner: KeptOwner<K>): KeptStatus {
+    this.forget(key);
+    if (bytes > this.limits.maxEntryBytes) {
+      this.statuses.set(key, {status: 'large', owner});
+      return 'large';
     }
-    if (isChanged)
-      this.changed.next();
-    return status;
+    this.entries.set(key, {value, bytes, costMs, priority: this.inflation + costMs, owner});
+    this.bytes += bytes;
+    this.evict();
+    return this.entries.has(key) ? 'kept' : 'released';
   }
 
   /** The value kept under [key]; a hit makes it as recent as a new one. */
@@ -92,11 +78,8 @@ export class KeptModels<K extends object, V extends object> {
 
   /** Forgets [keys] and their values. */
   release(...keys: K[]): void {
-    let isChanged = false;
     for (const key of keys)
-      isChanged = this.forget(key) || isChanged;
-    if (isChanged)
-      this.changed.next();
+      this.forget(key);
   }
 
   /** Forgets every key of [owner]. */
@@ -109,8 +92,6 @@ export class KeptModels<K extends object, V extends object> {
     const victims = [...this.entries].filter(([key, entry]) => !entry.owner.isProtected(key));
     for (const [key, entry] of victims)
       this.drop(key, entry);
-    if (victims.length > 0)
-      this.changed.next();
     return victims.length;
   }
 
@@ -136,24 +117,23 @@ export class KeptModels<K extends object, V extends object> {
     this.statuses.set(key, {status: 'released', owner: entry.owner});
   }
 
-  /** Removes [key], its value and its status. Returns whether a value went. */
-  private forget(key: K): boolean {
+  /** Removes [key], its value and its status. */
+  private forget(key: K): void {
     this.statuses.delete(key);
     const entry = this.entries.get(key);
     if (entry === undefined)
-      return false;
+      return;
     this.entries.delete(key);
     this.bytes -= entry.bytes;
-    return true;
   }
 }
 
 /** The limits for a device of [deviceMemoryGiB] (as the browser reports it): 32 MiB per GiB within 128-512 MiB, 256 MiB
- * when unknown; one value at most half of it, 20 values, none that took under 1 s. */
+ * when unknown; one value at most half of it, 20 values. */
 export function keptLimits(deviceMemoryGiB?: number): KeptLimits {
   const budgetBytes = deviceMemoryGiB === undefined ? DEFAULT_BUDGET :
     Math.min(MAX_BUDGET, Math.max(MIN_BUDGET, deviceMemoryGiB * MIB_PER_GIB * MIB));
-  return {budgetBytes, maxEntryBytes: budgetBytes / 2, maxCount: MAX_KEPT, quickMs: QUICK_MS};
+  return {budgetBytes, maxEntryBytes: budgetBytes / 2, maxCount: MAX_KEPT};
 }
 
 /** The bytes a kept training holds: the model file, each column of [result] and [request] once, but the columns of

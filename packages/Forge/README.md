@@ -23,7 +23,7 @@ pane open Forge; without it the platform offers no predictive modeling tool. For
   * Class probabilities and a threshold for classifiers that give them
   * The context panel shows the shown model's **Method settings**, a classifier's **Wrong predictions** and the
     view's **Training runs** (click one to bring its settings back)
-  * **Trained models** cards to compare and pin the trainings of the session; a pinned model shows again at once when the session kept it, else it trains again
+  * **Compared models**: "+" in the ribbon adds the current model to a table of compared models, ranked by a metric of your choice; a heading above the results shows the current model's method and quality; a model shows again at once when the session kept it, else it trains again
   * Quality: one word per model (Reliable, Decent, Overtrained, Unreliable, Weak, Ineffective, Suspicious or Uncertain),
     judged against a naive guess on rows the model did not see
 * Saving: a model keeps only a summary of its training data, a link to its source or an uploaded copy. Training data
