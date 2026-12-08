@@ -42,7 +42,7 @@ env:
     Review pull request #${{ github.event.pull_request.number }} in ${{ github.repository }}. Its head is checked out in the working directory.
     Follow the repository's CLAUDE.md files: the root one and the one nearest to each changed file.
 
-    1. Run `gh pr view ${{ github.event.pull_request.number }}` and `gh pr diff ${{ github.event.pull_request.number }}`, exactly as written: other commands are denied. Read the surrounding code where the diff alone is not enough.
+    1. Run `gh pr view ${{ github.event.pull_request.number }} --json title --json body` and `gh pr diff ${{ github.event.pull_request.number }}`, exactly as written: other commands are denied. Read the surrounding code where the diff alone is not enough.
     2. Report only what you are confident is a real bug, a security problem, or a broken rule from CLAUDE.md. No praise, no style or naming remarks, no summary of the change, no speculation.
     3. Do not report again what the list at the end already has, fixed or not.
     4. For each new finding, post one inline comment with mcp__github_inline_comment__create_inline_comment and `confirmed: true`: what is wrong, why, and the fix, in a few sentences.
@@ -177,7 +177,7 @@ jobs:
             --model ${{ env.CLAUDE_MODEL }}
             --max-turns ${{ env.CLAUDE_MAX_TURNS }}
             --permission-mode default
-            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view ${{ env.PR }}),Bash(gh pr diff ${{ env.PR }}),Bash(gh pr diff ${{ env.PR }} --name-only)"
+            --allowedTools "mcp__github_inline_comment__create_inline_comment,Bash(gh pr view ${{ env.PR }} --json title --json body),Bash(gh pr diff ${{ env.PR }}),Bash(gh pr diff ${{ env.PR }} --name-only)"
             --disallowedTools "Bash(git add:*),Bash(git rm:*),Bash(git commit:*),Bash(git push:*),Read(//proc/**)"
             --append-system-prompt "This workflow is read-only: you cannot edit files, commit or push. When asked for a code change, describe it or show it as a suggestion instead."
 
