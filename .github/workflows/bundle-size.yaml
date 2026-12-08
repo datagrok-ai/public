@@ -1,0 +1,124 @@
+name: Bundle size
+# Reports how a pull request changes the size of the package bundles: one PR comment, updated in
+# place, and the job summary. Advisory: the job passes whatever the sizes are.
+# Both sides are built here, with the same tools: the merge result (what the default checkout
+# gives) and its first parent, the base branch tip, so the diff holds the PR's changes only.
+on:
+  pull_request:
+    paths: ['packages/**', 'libraries/**', 'js-api/**', 'tools/**', 'build-config/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json', '.github/workflows/bundle-size.yaml', '.github/scripts/bundle-size.mjs']
+
+concurrency:
+  group: bundle-size-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+  TURBO_UI: 0
+
+jobs:
+  measure:
+    name: Build base and PR, compare
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Affected packages
+        id: affected
+        run: |
+          # Packages the PR can change (dependents of a changed library included), plus removed ones
+          {
+            pnpm exec turbo ls --filter='...[HEAD^1]' --output=json | jq -r '.packages.items[].path | select(startswith("packages/"))'
+            git diff --name-only --diff-filter=D HEAD^1 HEAD -- 'packages/*/package.json' | xargs -r -n1 dirname
+          } | sort -u > "$RUNNER_TEMP/affected.txt"
+          cat "$RUNNER_TEMP/affected.txt"
+          echo "count=$(wc -l < "$RUNNER_TEMP/affected.txt")" >> "$GITHUB_OUTPUT"
+      - name: Build PR
+        if: steps.affected.outputs.count != '0'
+        run: |
+          # No turbo cache is restored and each side has its own, so every dist is built from its own source
+          start=$SECONDS
+          mapfile -t filters < <(while read -r d; do if [ -d "$d" ]; then echo "--filter={./$d}..."; fi; done < "$RUNNER_TEMP/affected.txt")
+          [ ${#filters[@]} -eq 0 ] || pnpm exec turbo run build "${filters[@]}" --concurrency=4 --continue || echo "pr_failed=1" >> "$GITHUB_ENV"
+          echo "pr_seconds=$((SECONDS - start))" >> "$GITHUB_ENV"
+      - name: Build base
+        if: steps.affected.outputs.count != '0'
+        run: |
+          start=$SECONDS
+          base="$RUNNER_TEMP/base/public"
+          git worktree add --detach "$base" HEAD^1
+          cd "$base"
+          pnpm install --frozen-lockfile
+          mapfile -t filters < <(while read -r d; do if [ -d "$d" ]; then echo "--filter={./$d}..."; fi; done < "$RUNNER_TEMP/affected.txt")
+          [ ${#filters[@]} -eq 0 ] || pnpm exec turbo run build "${filters[@]}" --concurrency=4 --continue || echo "base_failed=1" >> "$GITHUB_ENV"
+          echo "base_seconds=$((SECONDS - start))" >> "$GITHUB_ENV"
+      - name: Report
+        run: |
+          mkdir -p "$RUNNER_TEMP/report"
+          cd "$RUNNER_TEMP/report"
+          count=${{ steps.affected.outputs.count }}
+          if [ "$count" != 0 ]; then
+            xargs node "$GITHUB_WORKSPACE/.github/scripts/bundle-size.mjs" "$RUNNER_TEMP/base/public" "$GITHUB_WORKSPACE" < "$RUNNER_TEMP/affected.txt" > table.md
+          fi
+          {
+            echo '<!-- bundle-size -->'
+            echo '### Bundle size'
+            echo
+            if [ -s table.md ]; then
+              cat table.md
+              touch changed
+            else
+              echo "No size change in the affected packages ($count)."
+            fi
+            echo
+            [ -z "$pr_failed$base_failed" ] || printf 'The build failed for some packages (%s): sizes that are missing show as n/a.\n\n' "${pr_failed:+PR}${base_failed:+ base}"
+            echo "<sub>PR $(git -C "$GITHUB_WORKSPACE" rev-parse --short HEAD^2) merged into base $(git -C "$GITHUB_WORKSPACE" rev-parse --short HEAD^1), compared with that base. JS in <code>dist/</code> without source maps; <code>all JS</code> leaves out <code>package-test.js</code>. Built in ${pr_seconds:-0} s (PR) + ${base_seconds:-0} s (base, with install).</sub>"
+          } | head -c 60000 > report.md
+          rm -f table.md
+          cat report.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bundle-size
+          path: ${{ runner.temp }}/report
+          retention-days: 3
+      - name: Fail when only the PR side does not build
+        if: env.pr_failed && !env.base_failed
+        run: exit 1
+
+  # Holds the write token and runs no code from the PR. Fork and Dependabot PRs get a read-only
+  # token, so they have the job summary only.
+  comment:
+    name: Comment
+    needs: measure
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: bundle-size
+      - name: Create or update the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}
+        run: |
+          id=$(gh api "$PR/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- bundle-size -->"))) | .id' | head -n1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$id" -F body=@report.md --silent
+          elif [ -f changed ]; then
+            # Nothing to say and no earlier comment to correct: stay silent
+            gh api "$PR/comments" -F body=@report.md --silent
+          fi
