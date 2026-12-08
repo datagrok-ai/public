@@ -157,10 +157,10 @@ jobs:
           # The PR head, so that inline comments land on its lines. Empty on issue_comment: the default branch.
           ref: ${{ github.event.pull_request.head.sha }}
 
-      # CLAUDE_CODE_SUBPROCESS_ENV_SCRUB needs it, and the runner image does not have it.
-      - name: Install bubblewrap
+      # CLAUDE_CODE_SUBPROCESS_ENV_SCRUB runs Claude's commands in a sandbox that needs both; the runner image has neither.
+      - name: Install the sandbox tools
         if: steps.pre.outputs.run == 'true'
-        run: sudo apt-get install -y -q bubblewrap
+        run: sudo apt-get install -y -q bubblewrap socat
 
       - name: Claude
         id: claude
@@ -198,6 +198,9 @@ jobs:
                   "- cost: $\(.total_cost_usd // "n/a")",
                   (select(.is_error == true) | "- error: \(.result // .errors // "no message" | tostring | gsub("[\r\n]+"; " ") | .[0:500])"))
               ' "$EXECUTION_FILE" || echo "The execution file could not be read."
+              failed=$(jq '[.[] | select(.type == "user") | .message.content | arrays | .[] | select(.type == "tool_result" and .is_error == true)] | length' "$EXECUTION_FILE" || echo 0)
+              echo "- failed tool calls: $failed"
+              if [ "$failed" -gt 0 ]; then echo "::warning title=Claude::$failed tool calls failed: the review may be incomplete." >&2; fi
             else
               echo "Claude did not run: skipped, or stopped before the session started."
             fi
