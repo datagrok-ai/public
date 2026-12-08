@@ -756,3 +756,8 @@ export class Completer<T> {
     })
 	}
 }
+
+/** Test probe for the API report. */
+export function sdlcApiReportProbe(count: number): number[] {
+  return Array.from({length: count}, (_, i) => 2 ** i);
+}

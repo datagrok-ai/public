@@ -4782,6 +4782,7 @@ declare namespace DG {
         _options,
         format,
         delay,
+        sdlcApiReportProbe,
         Paint,
         Utils,
         HtmlUtils,
@@ -13832,6 +13833,7 @@ declare namespace nodeApi {
         _options,
         format,
         delay,
+        sdlcApiReportProbe,
         Test,
         ClickUtils,
         Completer,
@@ -15369,6 +15371,9 @@ class ScriptView extends View {
     // (undocumented)
     get tabs(): TabControl;
 }
+
+// @public
+function sdlcApiReportProbe(count: number): number[];
 
 // @public
 type SearchProvider = {
