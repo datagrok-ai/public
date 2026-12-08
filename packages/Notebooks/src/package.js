@@ -19,7 +19,7 @@ import {Completer, CompleterModel, CompletionHandler, KernelConnector} from '@ju
 import {editorServices} from '@jupyterlab/codemirror';
 import {DocumentManager} from '@jupyterlab/docmanager';
 import {DocumentRegistry} from '@jupyterlab/docregistry';
-import {RenderedHTML, RenderMimeRegistry, standardRendererFactories as initialFactories} from '@jupyterlab/rendermime';
+import {RenderMimeRegistry, standardRendererFactories as initialFactories} from '@jupyterlab/rendermime';
 import {SetupCommands} from './commands';
 import {editNotebook, setupEnvironment, getAuthToken, getApiRoot} from './utils';
 
@@ -27,13 +27,11 @@ export const _package = new DG.Package();
 
 let jupyterStyles = null;
 
-const jupyterStylesUrl = () => `${_package.webRoot}dist/styles/jupyter-styles.css`;
-
 function loadJupyterStyles() {
   jupyterStyles ??= new Promise((resolve, reject) => {
     const link = document.createElement('link');
     link.rel = 'stylesheet';
-    link.href = jupyterStylesUrl();
+    link.href = `${_package.webRoot}dist/styles/jupyter-styles.css`;
     link.onload = resolve;
     link.onerror = () => {
       link.remove();
@@ -49,25 +47,6 @@ function attachWidget(widget, host) {
   widget.processMessage(Widget.Msg.BeforeAttach);
   host.append(widget.node);
   widget.processMessage(Widget.Msg.AfterAttach);
-}
-
-class IsolatedHtml extends RenderedHTML {
-  render(model) {
-    const html = String(model.data[this.mimeType]);
-    if (!model.trusted || !/<script/i.test(html))
-      return super.render(model);
-    const iframe = document.createElement('iframe');
-    iframe.className = 'notebooks-output-frame';
-    iframe.srcdoc = `<base target="_blank"><link rel="stylesheet" href="${jupyterStylesUrl()}">` +
-      `<body class="notebooks-editor" style="display: flow-root; margin: 0; background: none; overflow: auto">` +
-      `<div class="jp-RenderedHTMLCommon">${html}</div></body>`;
-    iframe.onload = () => {
-      const {body} = iframe.contentDocument;
-      new ResizeObserver(() => iframe.style.height = `${body.offsetHeight}px`).observe(body);
-    };
-    this.node.replaceChildren(iframe);
-    return Promise.resolve();
-  }
 }
 
 function scopeOutputStyles(container) {
@@ -320,8 +299,7 @@ class NotebookView extends DG.ViewBase {
     await manager.ready;
 
     const renderMime = new RenderMimeRegistry({
-      initialFactories: [...initialFactories,
-        {safe: true, mimeTypes: ['text/html'], defaultRank: 50, createRenderer: (options) => new IsolatedHtml(options)}],
+      initialFactories: initialFactories,
       latexTypesetter: new MathJaxTypesetter({
         url: PageConfig.getOption('mathjaxUrl'),
         config: PageConfig.getOption('mathjaxConfig'),

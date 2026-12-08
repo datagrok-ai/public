@@ -55,12 +55,6 @@
   margin-top: 0;
 }
 
-.notebooks-output-frame {
-  display: block;
-  width: 100%;
-  border: none;
-}
-
 body.disable-selection .notebooks-editor iframe,
 body.lm-mod-override-cursor .notebooks-editor iframe {
   pointer-events: none;
