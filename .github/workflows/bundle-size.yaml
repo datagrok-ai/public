@@ -1,7 +1,7 @@
 name: Bundle size
 # Reports how a pull request changes the size of the package bundles: one PR comment, updated in
 # place, and the job summary. Advisory: sizes never fail the job; it fails only when a package
-# that builds in the base does not build in the PR.
+# fails to build in the PR and is not already broken in the base.
 # Both sides are built in this job, one after the other in the same directory (bundles can embed
 # the checkout path): the merge result, then its first parent, the base branch tip, so the diff
 # holds the PR's changes only.
@@ -29,6 +29,8 @@ jobs:
     name: Build PR and base, compare
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      report: ${{ steps.upload.outcome }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,7 +48,7 @@ jobs:
           pnpm exec turbo ls --filter='...[HEAD^1]' --output=json > "$RUNNER_TEMP/affected.json"
           {
             jq -r '.packages.items[].path | select(startswith("packages/"))' "$RUNNER_TEMP/affected.json"
-            git diff --name-only --diff-filter=D HEAD^1 HEAD -- ':(glob)packages/*/package.json' | xargs -r -n1 dirname
+            git diff --name-only --diff-filter=D --no-renames HEAD^1 HEAD -- ':(glob)packages/*/package.json' | xargs -r -d '\n' -n1 dirname
           } | sort -u > "$RUNNER_TEMP/affected.txt"
           cat "$RUNNER_TEMP/affected.txt"
           {
@@ -61,10 +63,10 @@ jobs:
           # $1: pr or base. A package that fails to build has no dist; the comparison reports it.
           build_and_measure() {
             start=$SECONDS
-            xargs -r -I{} rm -rf '{}/dist' < "$RUNNER_TEMP/affected.txt" # some are committed
+            xargs -r -d '\n' -I{} rm -rf '{}/dist' < "$RUNNER_TEMP/affected.txt" # some are committed
             mapfile -t filters < <(while read -r d; do if [ -f "$d/package.json" ]; then echo "--filter={./$d}..."; fi; done < "$RUNNER_TEMP/affected.txt")
             [ ${#filters[@]} -eq 0 ] || pnpm exec turbo run build "${filters[@]}" --concurrency=4 --continue || true
-            xargs -r node "$RUNNER_TEMP/bundle-size.mjs" measure . "$RUNNER_TEMP/$1.json" < "$RUNNER_TEMP/affected.txt" &&
+            xargs -r -d '\n' node "$RUNNER_TEMP/bundle-size.mjs" measure . "$RUNNER_TEMP/$1.json" < "$RUNNER_TEMP/affected.txt" &&
               echo "$1_seconds=$((SECONDS - start))" >> "$GITHUB_ENV"
           }
           build_and_measure pr
@@ -78,7 +80,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/report"
           cd "$RUNNER_TEMP/report"
           if [ "$count" != 0 ]; then
-            node "$RUNNER_TEMP/bundle-size.mjs" compare "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr.json" > table.md || echo "pr_broken=1" >> "$GITHUB_ENV"
+            node "$RUNNER_TEMP/bundle-size.mjs" compare "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr.json" > table.md || rc=$?
+            # 3: a package fails to build in the PR; anything else is a failure of the report itself
+            if [ "${rc:-0}" = 3 ]; then echo "pr_broken=1" >> "$GITHUB_ENV"; elif [ -n "$rc" ]; then exit "$rc"; fi
           fi
           {
             echo '<!-- bundle-size -->'
@@ -92,15 +96,17 @@ jobs:
             fi
             echo
             echo "<sub>PR $pr_sha merged into base $base_sha, compared with that base. Files in <code>dist/</code> without source maps and <code>package-test.js</code>. Built in ${pr_seconds:-0} s (PR) + ${base_seconds:-0} s (base).</sub>"
-          } | head -c 60000 > report.md
+          } > report.md
+          truncate -s '<60000' report.md # a comment holds 65536 characters
           rm -f table.md
           cat report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
+        id: upload
         with:
           name: bundle-size
           path: ${{ runner.temp }}/report
           retention-days: 3
-      - name: Fail when a package builds in the base and not in the PR
+      - name: Fail when a package fails to build in the PR
         if: env.pr_broken
         run: exit 1 # the Report step named the packages
 
@@ -109,7 +115,7 @@ jobs:
   comment:
     name: Comment
     needs: measure
-    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    if: ${{ !cancelled() && needs.measure.outputs.report == 'success' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
