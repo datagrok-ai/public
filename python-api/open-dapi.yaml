@@ -306,7 +306,7 @@ paths:
     post:
       operationId: grantPermission
       summary: grant permission
-      description: "Idempotently grants body 'permission' (View|Edit|Delete|Share) on a registry entity to body 'group' (a group id — sharing with a user resolves to their personal group on the client, as everywhere). Requires Share on the entity, proven under the deploy lock the grant waits for (an apply holds it from its access check to its commit)."
+      description: "Idempotently grants body 'permission' (View|Edit|Delete|Share) on a registry entity to body 'group' (a group id — sharing with a user resolves to their personal group on the client, as everywhere). Requires Share on the entity, proven under the deploy lock the grant waits for (an apply holds it from its access check to its commit). A group the platform does not know is 400 `unknown-group` with `groups`."
       tags:
         - domains
       parameters:
@@ -362,6 +362,37 @@ paths:
           required: true
           schema:
             type: string
+      responses:
+        "200":
+          description: Successful response
+  /domains/filters/applicable:
+    post:
+      operationId: getApplicableFilters
+      summary: get applicable filters
+      description: "Presets the caller can apply, for a domain table (body {schema, table}) or any other table (body {columns}), with when the caller last used each and when it was shared with them."
+      tags:
+        - domains
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Map"
+      responses:
+        "200":
+          description: Successful response
+  /domains/filters:
+    post:
+      operationId: saveFilter
+      summary: save filter
+      tags:
+        - domains
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Map"
       responses:
         "200":
           description: Successful response
@@ -450,7 +481,7 @@ paths:
     post:
       operationId: saveSavedFilter
       summary: save saved filter
-      description: "Saves a filter for the caller: body {name, states, id?} — 'states' is the panel's state-map payload, stored verbatim; 'id' updates in place."
+      description: "Saves a filter for the caller: body {name, states, description?, columns?, id?} — 'states' is the panel's state-map payload, stored verbatim; 'id' updates in place. A null [schema] saves a preset for any table that has its 'columns'."
       tags:
         - domains
       parameters:
