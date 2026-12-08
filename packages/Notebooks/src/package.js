@@ -45,14 +45,12 @@ function loadJupyterStyles() {
   return jupyterStyles;
 }
 
-// Widget.attach refuses a host outside the page, where a hidden view's root is.
 function attachWidget(widget, host) {
   widget.processMessage(Widget.Msg.BeforeAttach);
   host.append(widget.node);
   widget.processMessage(Widget.Msg.AfterAttach);
 }
 
-// Scripts in an HTML output get a window of their own: in the page they would share Datagrok's globals.
 class IsolatedHtml extends RenderedHTML {
   render(model) {
     const html = String(model.data[this.mimeType]);
@@ -63,7 +61,7 @@ class IsolatedHtml extends RenderedHTML {
     iframe.srcdoc = `<link rel="stylesheet" href="${jupyterStylesUrl()}">` +
       `<body class="notebooks-editor" style="margin: 0"><div class="jp-RenderedHTMLCommon">${html}</div></body>`;
     iframe.onload = () => {
-      const body = iframe.contentDocument.body;
+      const {body} = iframe.contentDocument;
       new ResizeObserver(() => iframe.style.height = `${body.offsetHeight}px`).observe(body);
     };
     this.node.replaceChildren(iframe);
@@ -71,16 +69,14 @@ class IsolatedHtml extends RenderedHTML {
   }
 }
 
-// CSS in cell outputs would restyle all of Datagrok: it is scoped to the editor.
 function scopeOutputStyles(container) {
   const prefix = '@scope (.notebooks-editor)';
-  // Parsed first: a stray brace in the text would close the scope early.
   const scope = (css) => {
     const sheet = new CSSStyleSheet();
     sheet.replaceSync(css.replace(/:root\b/g, ':scope'));
     return `${prefix} {${[...sheet.cssRules].map((rule) => rule.cssText).join('')}}`;
   };
-  new MutationObserver(() => {
+  const observer = new MutationObserver(() => {
     for (const style of container.querySelectorAll('style')) {
       if (!style.textContent.startsWith(prefix))
         style.textContent = scope(style.textContent);
@@ -95,17 +91,18 @@ function scopeOutputStyles(container) {
         }
       });
     }
-  }).observe(container, {childList: true, subtree: true});
+  });
+  observer.observe(container, {childList: true, subtree: true});
+  return observer;
 }
 
 function suppressIframePointerEventsDuringDrag(view, iframe) {
-  view._dragObserver?.disconnect();
   const updatePointerEvents = () => {
     iframe.style.pointerEvents = document.body.classList.contains('disable-selection') ? 'none' : '';
   };
   const observer = new MutationObserver(updatePointerEvents);
   observer.observe(document.body, {attributes: true, attributeFilter: ['class']});
-  view._dragObserver = observer;
+  view.subs.push({unsubscribe: () => observer.disconnect()});
   updatePointerEvents();
 }
 
@@ -356,45 +353,44 @@ class NotebookView extends DG.ViewBase {
     docRegistry.addWidgetFactory(wFactory);
 
     const nbWidget = docManager.open(notebookPath);
-    this.nbContext = nbWidget.context;
+    const {content: notebook, context} = nbWidget;
+    const {sessionContext} = context;
+    this.nbContext = context;
 
-    const editor = nbWidget.content.activeCell && nbWidget.content.activeCell.editor;
+    const editor = notebook.activeCell && notebook.activeCell.editor;
     const model = new CompleterModel();
     const completer = new Completer({editor, model});
-    const sessionContext = nbWidget.context.sessionContext;
     const connector = new KernelConnector({session: sessionContext.session});
     const handler = new CompletionHandler({completer, connector});
 
     void sessionContext.ready.then(() => {
       handler.connector = new KernelConnector({session: sessionContext.session});
-      NotebookActions.runAll(nbWidget.content, nbWidget.context.sessionContext).then();
+      NotebookActions.runAll(notebook, sessionContext).then();
     });
 
     const commands = new CommandRegistry();
     const container = ui.div([], 'notebooks-editor');
     container.addEventListener('keydown', (event) => commands.processKeydownEvent(event), true);
-    // Keeps Datagrok's shortcuts (Ctrl+Z) off keys typed in the editor; the search box handles its keys on document.
     container.addEventListener('keydown', (event) => {
       if (!event.target.closest('.jp-DocumentSearch-overlay'))
         event.stopPropagation();
     });
-    scopeOutputStyles(container);
+    const outputStyles = scopeOutputStyles(container);
     this.root.appendChild(container);
     attachWidget(nbWidget, container);
     attachWidget(completer, container);
-    // The completer listens on document.
-    this.subs.push({unsubscribe: () => completer.processMessage(Widget.Msg.BeforeDetach)});
-    // JupyterLab cancels the browser's menu in a cell for its own, which is not here.
     for (const type of ['contextmenu', 'mousedown'])
-      nbWidget.content.node.removeEventListener(type, nbWidget.content, true);
-    // Editors drawn in a hidden tab stay empty until refreshed.
-    this.subs.push(ui.onSizeChanged(container).subscribe(() => {
-      for (const cell of nbWidget.content.widgets)
-        cell.editorWidget.update();
-    }));
+      notebook.node.removeEventListener(type, notebook, true);
+    this.subs.push(
+      ui.onSizeChanged(container).subscribe(() => notebook.widgets.forEach((cell) => cell.editorWidget.update())),
+      {unsubscribe: () => {
+        completer.processMessage(Widget.Msg.BeforeDetach);
+        outputStyles.disconnect();
+      }},
+    );
 
     handler.editor = editor;
-    nbWidget.content.activeCellChanged.connect((sender, cell) => {
+    notebook.activeCellChanged.connect((sender, cell) => {
       handler.editor = cell !== null && cell !== undefined ? cell.editor : null;
     });
 
@@ -409,33 +405,32 @@ class NotebookView extends DG.ViewBase {
       .onOK(() => sessionContext.restartKernel().then(onRestarted))
       .show();
 
-    // A click on the ribbon takes the focus out of the notebook.
     const cellAction = (icon, action, tooltip) => ui.iconFA(icon, () => {
-      action(nbWidget.content);
-      nbWidget.content.activate();
+      action(notebook);
+      notebook.activate();
     }, tooltip);
 
     this.setRibbonPanels([
       [
         this.openAsHtmlIcon,
         ui.iconFA('file-export', () => {
-          grok.shell.addView(DG.ScriptView.create(DG.Script.create(this.notebookToCode(nbWidget.content))));
+          grok.shell.addView(DG.ScriptView.create(DG.Script.create(this.notebookToCode(notebook))));
         }, 'Open as script'),
       ],
       [
         ui.iconFA('save', () => {
-          nbWidget.context.save();
+          context.save();
         }, 'Save notebook'),
         cellAction('plus', NotebookActions.insertBelow, 'Insert a cell below'),
         cellAction('cut', NotebookActions.cut, 'Cut cell'),
         cellAction('copy', NotebookActions.copy, 'Copy cell'),
         cellAction('paste', NotebookActions.paste, 'Paste cell'),
-        cellAction('play', (notebook) => NotebookActions.runAndAdvance(notebook, sessionContext), 'Run cell'),
+        cellAction('play', () => NotebookActions.runAndAdvance(notebook, sessionContext), 'Run cell'),
         ui.iconFA('stop', () => sessionContext.session?.kernel?.interrupt(), 'Interrupt Kernel'),
         ui.iconFA('redo', () => confirmRestart('', () => grok.shell.info('Kernel restarted')), 'Restart'),
         ui.iconFA('forward', () => confirmRestart(' and run all cells',
-          () => NotebookActions.runAll(nbWidget.content, nbWidget.context.sessionContext)), 'Run all'),
-        new CellTypeSwitcher(nbWidget.content).node,
+          () => NotebookActions.runAll(notebook, sessionContext)), 'Run all'),
+        new CellTypeSwitcher(notebook).node,
       ],
       // [this.environmentInput.root],
     ], true);

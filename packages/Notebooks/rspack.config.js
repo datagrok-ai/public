@@ -3,11 +3,9 @@ const postcss = require('postcss');
 const {bundler, rspack, loaders} = require('@datagrok/build-config');
 
 const STYLES = 'styles/jupyter-styles.css';
-// Datagrok defines these too: a second definition would replace its own.
 const DATAGROK_OWNED = /Font Awesome 5 Brands|@keyframes fadeIn\b/;
 const SCOPE_ROOT = /^(:root|html|body)$|^(?=\.jp-(Dialog|dragImage(-singlePrompt|-multipleBack)?)(?![\w-]))/;
 
-// JupyterLab's CSS is global: @scope keeps it inside the editor and its popups, which are mounted on body.
 const scopeJupyterCss = (compiler) => compiler.hooks.thisCompilation.tap('ScopeJupyterCss', (compilation) =>
   compilation.hooks.processAssets.tap('ScopeJupyterCss', () => {
     const css = postcss.parse(compilation.getAsset(STYLES).source.source());
@@ -20,7 +18,7 @@ const scopeJupyterCss = (compiler) => compiler.hooks.thisCompilation.tap('ScopeJ
       rule.selectors = rule.selectors.map((s) => s.replace(SCOPE_ROOT, ':scope')
         .replace(/^((:root|html|body)\S*) /, '$1 :scope '));
     });
-    scope.append(css.nodes.filter((node) => !/^(charset|font-face|(-webkit-)?keyframes)$/.test(node.name)));
+    scope.append(css.nodes.filter(({name}) => !/^(charset|font-face|(-webkit-)?keyframes)$/.test(name)));
     css.append(scope);
     compilation.updateAsset(STYLES, new rspack.sources.RawSource(css.toString()));
   }));
@@ -59,7 +57,6 @@ module.exports = bundler({
     {test: /\.svg(\?v=\d+\.\d+\.\d+)?$/, issuer: /\.css$/, type: 'asset/inline'},
     {test: /\.(png|jpg|gif|ttf|woff|woff2|eot)(\?v=[0-9]\.[0-9]\.[0-9])?$/, type: 'asset', parser: {dataUrlCondition: {maxSize: 10000}}},
   ],
-  // After the default asset rule, which would turn JupyterLab's icons into URLs.
   module: {rules: [{test: /\.svg$/, issuer: /\.[jt]sx?$/, type: 'asset/source'}]},
   plugins: [
     new rspack.CssExtractRspackPlugin({filename: STYLES}),

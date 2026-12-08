@@ -38,7 +38,6 @@
   background-color: var(--green-2) !important;
 }
 
-/* Two classes outrank JupyterLab's body rule; Datagrok's body turns text selection off. */
 .grok-notebook-view .notebooks-editor {
   position: relative;
   flex-grow: 1;
@@ -48,7 +47,6 @@
   user-select: text;
 }
 
-/* Datagrok's h3 and list rules would restyle rendered Markdown. */
 .notebooks-editor .jp-RenderedHTMLCommon h3 {
   color: inherit;
 }
@@ -63,7 +61,6 @@
   border: none;
 }
 
-/* Datagrok's drags would stall over iframes in cell outputs. */
 body.disable-selection .notebooks-editor iframe {
   pointer-events: none;
 }
