@@ -22,7 +22,7 @@ import {getCategoryWidget, getShowInfoWidget, getLossFuncDf, lightenRGB,
 import {ValueBoundsData, OutputTargetItem} from './fitting/optimizer-misc';
 import {getLookupChoiceInput} from './shared/lookup-tools';
 
-import {IVP, IVP2WebWorker, PipelineCreator} from 'diff-grok';
+import {IVP, IVP2WebWorker, PipelineCreator, getOutputNames} from 'diff-grok';
 import {getFittedParamsFinalized} from './fitting/diff-studio/nelder-mead';
 import {ScalarsFitRadar} from './fitting/scalars-fit-radar';
 import {getPropViewers} from '../../shared-utils/utils';
@@ -113,6 +113,13 @@ type FittingOutputsStore = {
   argName: string,
   argColInput: DG.ChoiceInput<string | null>,
   funcColsInput: DG.InputBase<DG.Column[]>,
+  /** Output columns of a Diff Studio model */
+  modelCols: ModelCols | null,
+};
+
+type ModelCols = {
+  arg: string,
+  funcs: string[],
 };
 
 type ValidationInfo = {
@@ -120,18 +127,40 @@ type ValidationInfo = {
   msg: string,
 };
 
-/** Check validness of outputs */
-function getValidation(store: FittingOutputsStore): ValidationInfo {
+const VALID: ValidationInfo = {isValid: true, msg: ''};
+
+/** Check the argument column of a dataframe target */
+function getArgValidation(store: FittingOutputsStore): ValidationInfo {
+  const modelCols = store.modelCols;
+  if ((store.prop.propertyType !== DG.TYPE.DATA_FRAME) || (modelCols === null) || (store.input.value == null))
+    return VALID;
+
+  if (store.argColInput.value !== modelCols.arg)
+    return {isValid: false, msg: `No "${modelCols.arg}" column in the target table`};
+
+  return VALID;
+}
+
+/** Check the function columns of a dataframe target */
+function getFuncsValidation(store: FittingOutputsStore): ValidationInfo {
   if (store.prop.propertyType !== DG.TYPE.DATA_FRAME)
-    return {isValid: true, msg: ''};
+    return VALID;
 
   const argName = store.argName;
   const funcColsVals = store.funcColsInput.value;
 
-  if ((funcColsVals === null) || (funcColsVals === null)) {
+  if (funcColsVals === null) {
     return {
       isValid: false,
       msg: `Incomplete the "${store.input.caption}" target`,
+    };
+  }
+
+  const modelCols = store.modelCols;
+  if ((modelCols !== null) && (store.input.value != null) && (funcColsVals.length === 0)) {
+    return {
+      isValid: false,
+      msg: `No columns of the model's output. Expected: ${modelCols.funcs.join(', ')}`,
     };
   }
 
@@ -142,7 +171,20 @@ function getValidation(store: FittingOutputsStore): ValidationInfo {
     };
   }
 
-  return {isValid: true, msg: ''};
+  return VALID;
+}
+
+/** Check validness of outputs */
+function getValidation(store: FittingOutputsStore): ValidationInfo {
+  const argValidation = getArgValidation(store);
+  return argValidation.isValid ? getFuncsValidation(store) : argValidation;
+}
+
+/** Mark the input as (in)valid; return the validator's result */
+function applyValidation(input: DG.InputBase, validation: ValidationInfo, hint: string): string | null {
+  input.input.classList.toggle('d4-invalid', !validation.isValid);
+  input.setTooltip(validation.isValid ? hint : validation.msg);
+  return validation.isValid ? null : validation.msg;
 }
 
 export type DiffGrok = {
@@ -400,6 +442,13 @@ export class FittingView {
       return acc;
     }, {} as Record<string, FittingInputsStore>);
 
+    const modelOutputNames = (this.options.diffGrok !== undefined) ? getOutputNames(this.options.diffGrok.ivp) : null;
+    const modelCols: ModelCols | null = (modelOutputNames !== null) ?
+      {arg: modelOutputNames[0], funcs: modelOutputNames.slice(1)} :
+      null;
+    const isModelArgCol = (col: DG.Column) => col.isNumerical && (col.name === modelCols?.arg);
+    const isModelFuncCol = (col: DG.Column) => col.isNumerical && (modelCols?.funcs.includes(col.name) ?? false);
+
     const outputs = func.outputs.filter((prop) => supportedOutputTypes.includes(prop.propertyType))
       .reduce((acc, outputProp) => {
         const defaultValue = (this.options.targets?.[outputProp.name]?.default != null) ?
@@ -411,7 +460,13 @@ export class FittingView {
         let defaultFuncCols: DG.Column[] | undefined = undefined;
         let defaultTable: DG.DataFrame | undefined = undefined;
 
-        if ((defaultValue != null) && (defaultValue instanceof DG.DataFrame)) {
+        if ((defaultValue != null) && (defaultValue instanceof DG.DataFrame) && (modelCols !== null)) {
+          defaultTable = defaultValue;
+          const cols = defaultTable.columns.toList();
+          defaultArgColName = cols.some(isModelArgCol) ? modelCols.arg : null;
+          defaultColNames = [defaultArgColName];
+          defaultFuncCols = cols.filter(isModelFuncCol);
+        } else if ((defaultValue != null) && (defaultValue instanceof DG.DataFrame)) {
           defaultTable = defaultValue;
           const numericalCols = defaultTable.columns.toList().filter((col) => col.isNumerical);
           defaultColNames = numericalCols.map((col) => col.name);
@@ -419,24 +474,9 @@ export class FittingView {
           defaultFuncCols =numericalCols.filter((col) => col.name !== defaultArgColName);
         }
 
-        const validator = (_: string) => {
-          const validation = getValidation(temp);
-
-          if (validation.isValid) {
-            temp.argColInput.input.classList.remove('d4-invalid');
-            temp.funcColsInput.input.classList.remove('d4-invalid');
-            ui.tooltip.bind(temp.argColInput.input, 'Independent variable');
-            ui.tooltip.bind(temp.funcColsInput.input, 'Target dependent variables');
-
-            return null;
-          }
-
-          temp.argColInput.input.classList.add('d4-invalid');
-          temp.funcColsInput.input.classList.add('d4-invalid');
-          ui.tooltip.bind(temp.argColInput.input, validation.msg);
-          ui.tooltip.bind(temp.funcColsInput.input, validation.msg);
-
-          return validation.msg;
+        const validateTargetCols = () => {
+          temp.argColInput.validate();
+          temp.funcColsInput.validate();
         };
 
         const isInterest = new BehaviorSubject(false);
@@ -529,7 +569,29 @@ export class FittingView {
               if (input.value === null)
                 clearInputs();
               else if (outputProp.propertyType === DG.TYPE.DATA_FRAME) {
-                if (temp.target) {
+                if (temp.target && (modelCols !== null)) {
+                  const table = input.value as DG.DataFrame;
+                  const cols = table.columns.toList();
+                  const hasArg = cols.some(isModelArgCol);
+
+                  temp.argColInput.items = [hasArg ? modelCols.arg : null];
+                  temp.argColInput.value = hasArg ? modelCols.arg : null;
+
+                  const funcCols = cols.filter(isModelFuncCol);
+                  ui.input.setColumnsInputTable(temp.funcColsInput, table, isModelFuncCol);
+                  temp.funcColsInput.value = funcCols;
+
+                  let issue: string | null = null;
+                  if (!hasArg && (funcCols.length === 0))
+                    issue = 'no columns of the model\'s output';
+                  else if (!hasArg)
+                    issue = `no "${modelCols.arg}" column`;
+                  else if (funcCols.length === 0)
+                    issue = `no columns of the model's output (${modelCols.funcs.join(', ')})`;
+
+                  if (issue !== null)
+                    grok.shell.warning(`Inconsistent target table: ${issue}`);
+                } else if (temp.target) {
                   const colNames: string[] = [];
                   const numericalCols: DG.Column[] = [];
 
@@ -554,6 +616,7 @@ export class FittingView {
                   clearInputs();
               }
 
+              validateTargetCols();
               this.updateApplicabilityState();
             });
 
@@ -573,6 +636,8 @@ export class FittingView {
                 else
                   temp.argName = '_';
 
+                // The functions check depends on the argument
+                temp.funcColsInput.validate();
                 this.updateApplicabilityState();
               },
             });
@@ -582,7 +647,7 @@ export class FittingView {
             const infoIcon = ui.icons.info(() => alert('Hello!'), 'Info');
             infoIcon.classList.add('sa-switch-input');
             input.nullable = false;
-            input.addValidator(validator);
+            input.addValidator(() => applyValidation(input, getArgValidation(temp), 'Independent variable'));
             isInterest.subscribe((val) => input.root.hidden = !val || (outputProp.propertyType !== DG.TYPE.DATA_FRAME));
 
             return input;
@@ -592,6 +657,7 @@ export class FittingView {
           funcColsInput: (() => {
             const input = ui.input.columns('functions', {
               table: defaultTable,
+              filter: (modelCols !== null) ? isModelFuncCol : undefined,
               value: defaultFuncCols,
               nullable: false,
               tooltipText: 'Target dependent variables',
@@ -599,10 +665,11 @@ export class FittingView {
             });
             isInterest.subscribe((val) => input.root.hidden = !val || (outputProp.propertyType !== DG.TYPE.DATA_FRAME));
             ui.tooltip.bind(input.captionLabel, 'Columns with values of target dependent variables:');
-            input.addValidator(validator);
+            input.addValidator(() => applyValidation(input, getFuncsValidation(temp), 'Target dependent variables'));
 
             return input;
           })(),
+          modelCols,
         };
 
         acc[outputProp.name] = temp;
@@ -1730,7 +1797,8 @@ export class FittingView {
         calledFuncCalls.push(calledFuncCall);
 
         outputsOfInterest.forEach((output) => {
-          const gofs = this.getOutputGofTable(output.prop, output.target, calledFuncCall, output.argName, toShowTableName);
+          const gofs = this.getOutputGofTable(output.prop, output.target, calledFuncCall, output.argName,
+            output.funcColsInput.value ?? [], toShowTableName);
           gofs.forEach((item) => {
             if (item.chart !== DG.VIEWER.BAR_CHART)
               gofDfs.set(item.caption, item);
@@ -1936,7 +2004,8 @@ export class FittingView {
   } // getScalarsGofTable
 
   /** Return output goodness of fit (GOF) table */
-  private getOutputGofTable(prop: DG.Property, target: OutputTarget, call: DG.FuncCall, argColName: string, toShowDfCaption: boolean): GoFtable[] {
+  private getOutputGofTable(prop: DG.Property, target: OutputTarget, call: DG.FuncCall, argColName: string,
+    funcCols: DG.Column[], toShowDfCaption: boolean): GoFtable[] {
     const type = prop.propertyType;
     const name = prop.name;
     const caption = prop.caption ?? name;
@@ -1968,12 +2037,12 @@ export class FittingView {
       if ((simArgCol === null) || (expArgCol === null))
         throw new Error('Creating viewer fails: incorrect argument column name');
 
-      // Create a table with results: experiment vs. simulation
-      const expCols = expDf.columns;
-      const expVsSimDf = simDf.clone(null, expCols.names());
+      // Create a table with results: experiment vs. simulation; other target columns are not fitted
+      const expCols = [expArgCol, ...funcCols];
+      const expVsSimDf = simDf.clone(null, expCols.map((col) => col.name));
 
       // Add columns from a table with experiment
-      expVsSimDf.append(DG.DataFrame.fromColumns(expCols.toList().map((col) => {
+      expVsSimDf.append(DG.DataFrame.fromColumns(expCols.map((col) => {
         // To avoid columns of different type
         const simCol = expVsSimDf.col(col.name);
 
