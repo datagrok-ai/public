@@ -50,24 +50,31 @@ function attachWidget(widget, host) {
   widget.processMessage(Widget.Msg.AfterAttach);
 }
 
-// Styles in cell outputs would restyle all of Datagrok: each is scoped to its own output.
+// CSS in cell outputs would restyle all of Datagrok: it is scoped to the editor.
 function scopeOutputStyles(container) {
-  new MutationObserver(() => {
-    for (const style of container.querySelectorAll('.jp-OutputArea style:not([data-scoped])')) {
-      style.dataset.scoped = 'true';
-      style.textContent = `@scope {${style.textContent}}`;
+  const scope = (css) => `@scope (.notebooks-editor) {${css.replace(/:root\b/g, ':scope')}}`;
+  new MutationObserver(async () => {
+    for (const style of container.querySelectorAll('style')) {
+      if (!style.textContent.startsWith('@scope'))
+        style.textContent = scope(style.textContent);
+    }
+    for (const link of container.querySelectorAll('link[rel=stylesheet]')) {
+      const style = document.createElement('style');
+      link.replaceWith(style);
+      const css = await (await grok.dapi.fetchProxy(link.href)).text();
+      style.textContent = scope(css.replace(/url\((['"]?)([^'")]+)/g,
+        (_, quote, url) => `url(${quote}${new URL(url, link.href)}`));
     }
   }).observe(container, {childList: true, subtree: true});
 }
 
 function suppressIframePointerEventsDuringDrag(view, iframe) {
-  view._dragObserver?.disconnect();
   const updatePointerEvents = () => {
     iframe.style.pointerEvents = document.body.classList.contains('disable-selection') ? 'none' : '';
   };
   const observer = new MutationObserver(updatePointerEvents);
   observer.observe(document.body, {attributes: true, attributeFilter: ['class']});
-  view._dragObserver = observer;
+  view.subs.push({unsubscribe: () => observer.disconnect()});
   updatePointerEvents();
 }
 
@@ -121,6 +128,7 @@ class NotebookView extends DG.ViewBase {
 
   async render(build) {
     this.nbContext = null;
+    this.subs.splice(0).forEach((sub) => sub.unsubscribe());
     ui.empty(this.root);
     try {
       ui.setUpdateIndicator(this.root, true, 'Starting Jupyter Notebook, this can take a minute...');
@@ -333,12 +341,20 @@ class NotebookView extends DG.ViewBase {
     const commands = new CommandRegistry();
     const container = ui.div([], 'notebooks-editor');
     container.addEventListener('keydown', (event) => commands.processKeydownEvent(event), true);
-    // Keeps Datagrok's shortcuts (Ctrl+Z) off keys typed in the editor.
-    container.addEventListener('keydown', (event) => event.stopPropagation());
+    // Keeps Datagrok's shortcuts (Ctrl+Z) off keys typed in the editor; the search box handles its keys on document.
+    container.addEventListener('keydown', (event) => {
+      if (!event.target.closest('.jp-DocumentSearch-overlay'))
+        event.stopPropagation();
+    });
     scopeOutputStyles(container);
     this.root.appendChild(container);
     attachWidget(nbWidget, container);
     attachWidget(completer, container);
+    // The completer listens on document.
+    this.subs.push({unsubscribe: () => completer.processMessage(Widget.Msg.BeforeDetach)});
+    // JupyterLab cancels the browser's menu in a cell for its own, which is not here.
+    for (const type of ['contextmenu', 'mousedown'])
+      nbWidget.content.node.removeEventListener(type, nbWidget.content, true);
     // Editors drawn in a hidden tab stay empty until refreshed.
     this.subs.push(ui.onSizeChanged(container).subscribe(() => {
       for (const cell of nbWidget.content.widgets)
@@ -363,7 +379,7 @@ class NotebookView extends DG.ViewBase {
 
     // A click on the ribbon takes the focus out of the notebook.
     const cellAction = (icon, action, tooltip) => ui.iconFA(icon, () => {
-      action(nbWidget.content, sessionContext);
+      action(nbWidget.content);
       nbWidget.content.activate();
     }, tooltip);
 
@@ -382,8 +398,8 @@ class NotebookView extends DG.ViewBase {
         cellAction('cut', NotebookActions.cut, 'Cut cell'),
         cellAction('copy', NotebookActions.copy, 'Copy cell'),
         cellAction('paste', NotebookActions.paste, 'Paste cell'),
-        cellAction('play', NotebookActions.runAndAdvance, 'Run cell'),
-        ui.iconFA('stop', () => nbWidget.context.sessionContext.session.kernel.interrupt(), 'Interrupt Kernel'),
+        cellAction('play', (notebook) => NotebookActions.runAndAdvance(notebook, sessionContext), 'Run cell'),
+        ui.iconFA('stop', () => sessionContext.session?.kernel?.interrupt(), 'Interrupt Kernel'),
         ui.iconFA('redo', () => confirmRestart('', () => grok.shell.info('Kernel restarted')), 'Restart'),
         ui.iconFA('forward', () => confirmRestart(' and run all cells',
           () => NotebookActions.runAll(nbWidget.content, nbWidget.context.sessionContext)), 'Run all'),

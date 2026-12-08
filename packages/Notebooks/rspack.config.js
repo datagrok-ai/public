@@ -17,7 +17,8 @@ const scopeJupyterCss = (compiler) => compiler.hooks.thisCompilation.tap('ScopeJ
         rule.remove();
     });
     css.walkRules((rule) => {
-      rule.selectors = rule.selectors.map((s) => s.replace(SCOPE_ROOT, ':scope'));
+      rule.selectors = rule.selectors.map((s) => s.replace(SCOPE_ROOT, ':scope')
+        .replace(/^((:root|html|body)\S*) /, '$1 :scope '));
     });
     scope.append(css.nodes.filter((node) => !/^(charset|font-face|(-webkit-)?keyframes)$/.test(node.name)));
     css.append(scope);
@@ -56,9 +57,10 @@ module.exports = bundler({
     {test: /\.md$/, type: 'asset/source'},
     {test: /\.js\.map$/, type: 'asset/resource'},
     {test: /\.svg(\?v=\d+\.\d+\.\d+)?$/, issuer: /\.css$/, type: 'asset/inline'},
-    {test: /\.svg(\?v=\d+\.\d+\.\d+)?$/, issuer: /\.[jt]sx?$/, type: 'asset/source'},
     {test: /\.(png|jpg|gif|ttf|woff|woff2|eot)(\?v=[0-9]\.[0-9]\.[0-9])?$/, type: 'asset', parser: {dataUrlCondition: {maxSize: 10000}}},
   ],
+  // After the default asset rule, which would turn JupyterLab's icons into URLs.
+  module: {rules: [{test: /\.svg$/, issuer: /\.[jt]sx?$/, type: 'asset/source'}]},
   plugins: [
     new rspack.CssExtractRspackPlugin({filename: STYLES}),
     scopeJupyterCss,
