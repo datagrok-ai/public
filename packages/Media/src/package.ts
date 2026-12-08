@@ -88,3 +88,4 @@ export function videoViewer(file: DG.FileInfo): DG.View {
 }
 
 // bundle size test: touch1
+// bundle size test: touch2
