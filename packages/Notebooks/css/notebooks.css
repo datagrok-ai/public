@@ -57,6 +57,12 @@
   margin-top: 0;
 }
 
+.notebooks-output-frame {
+  display: block;
+  width: 100%;
+  border: none;
+}
+
 /* Datagrok's drags would stall over iframes in cell outputs. */
 body.disable-selection .notebooks-editor iframe {
   pointer-events: none;
