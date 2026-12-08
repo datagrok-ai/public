@@ -8,6 +8,7 @@
     "js-api/help/**",
     "LICENSE.md",
     "packages/UsageAnalysis/files/**",
-    "**/CHANGELOG.md"
+    "**/CHANGELOG.md",
+    ".github/pull_request_template.md"
   ]
 }
