@@ -4,14 +4,14 @@ name: Claude
 # fails (API error, turn cap) stays red on purpose: it blocks nothing and should be noticed.
 # - Review: each non-draft PR from a branch of this repo, when opened, reopened, marked ready
 #   or pushed to. PRs opened by bots (Dependabot) are skipped. Findings are inline comments.
-# - Mentions: `@claude` in a PR comment, review or review comment written by an org member or
-#   collaborator; the action also checks that the writer has write access. `issue_comment`
-#   runs the default branch's copy of this file, the review events the PR merge ref's copy.
-# - Fork PRs never reach Claude: `if:` skips their runs, and Preflight stops a comment on one
-#   before the step that holds the secret.
-# - Both run only on PRs opened by an org member or collaborator. A review reads the diff, the
-#   PR description and its own earlier findings; a mention also gets the comments written by
-#   Preflight's list of members and collaborators. What those people quote is not filtered.
+# - Mentions: `@claude` in a PR comment, review or review comment. `issue_comment` runs the
+#   default branch's copy of this file, the review events the PR merge ref's copy.
+# - Who can trigger: users with write access, on PRs opened by users with write access.
+#   Preflight asks the API for both before the step that holds the secret; anyone else, and
+#   any fork PR, ends there with a notice and a green job. An API error fails the job.
+# - What Claude reads: a review gets the diff, the PR description and its own earlier
+#   findings; a mention also gets the comments of users with write access. What those people
+#   quote is not filtered.
 # Secret: ANTHROPIC_API_KEY (org secret). Without it the job passes with a warning.
 # Token: the job's GITHUB_TOKEN, so `permissions:` below is all Claude can do on GitHub, and
 #   its comments come from github-actions[bot], which starts no further runs.
@@ -53,21 +53,17 @@ env:
 
 jobs:
   claude:
-    # Only PRs opened by a member or collaborator. Review: same-repo, non-draft, not a bot's.
-    # Mention: `@claude` from a member or collaborator.
+    # Only what the event itself can say. Preflight decides who has write access.
+    # Review: same-repo, non-draft, not a bot's. Mention: `@claude` in a comment or review on a PR.
     if: >-
-      contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'),
-        github.event.pull_request.author_association || github.event.issue.author_association)
+      github.event.sender.type != 'Bot'
       && ((github.event_name == 'pull_request'
           && github.event.pull_request.head.repo.full_name == github.repository
           && !github.event.pull_request.draft
-          && github.event.pull_request.user.type != 'Bot'
-          && github.event.sender.type != 'Bot')
+          && github.event.pull_request.user.type != 'Bot')
         || (github.event_name != 'pull_request'
           && (github.event.issue.pull_request || github.event.pull_request.head.repo.full_name == github.repository)
-          && contains(github.event.comment.body || github.event.review.body, '@claude')
-          && contains(fromJSON('["OWNER", "MEMBER", "COLLABORATOR"]'),
-            github.event.comment.author_association || github.event.review.author_association)))
+          && contains(github.event.comment.body || github.event.review.body, '@claude')))
     runs-on: ubuntu-22.04
     timeout-minutes: 20
     # A new push replaces the review still running for that PR; mentions never cancel each other.
@@ -80,40 +76,67 @@ jobs:
     steps:
       - name: Preflight
         id: pre
+        shell: bash
         env:
           HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
           GH_TOKEN: ${{ github.token }}
         run: |
+          stop() { echo "::notice::$1: Claude did not run."; exit 0; }
+          known=""
+          api() {
+            gh api "repos/$GITHUB_REPOSITORY/$1" "${@:2}" ||
+              { echo "::error::GitHub API call failed ($1): Claude did not run." >&2; exit 1; }
+          }
+          # True for admin or write, which is what the action's own check accepts
+          # (maintain is reported as write, triage as read). One lookup per login.
+          has_write() {
+            permission=none
+            if [[ $1 =~ ^[A-Za-z0-9-]+$ ]]; then
+              if [[ " $known " =~ " $1="([a-z]+)" " ]]; then
+                permission=${BASH_REMATCH[1]}
+              else
+                permission=$(api "collaborators/$1/permission" --jq .permission) || exit 1
+                known="$known $1=$permission"
+              fi
+            fi
+            echo "Permission of $1: $permission"
+            [ "$permission" = admin ] || [ "$permission" = write ]
+          }
+
+          # An issue_comment event does not say who opened the PR or where its branch lives.
+          pr=$(api "pulls/$PR" --jq '"\(.user.login) \(.head.repo.full_name // "-")"')
+          read -r author head <<< "$pr"
+          [ "$head" = "$GITHUB_REPOSITORY" ] || stop "Pull request #$PR is from a fork ($head)"
+          has_write "$GITHUB_ACTOR" || stop "$GITHUB_ACTOR has no write access to this repository"
+          has_write "$author" || stop "Pull request #$PR was opened by $author, who has no write access to this repository"
           if [ "$HAS_KEY" != "true" ]; then
             echo "::warning::Secret ANTHROPIC_API_KEY is not set: Claude did not run."
             exit 0
           fi
-          # An issue_comment event does not say where the PR's branch lives, so ask.
-          head=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR" --jq '.head.repo.full_name' || true)
-          if [ -z "$head" ]; then
-            echo "::warning::Could not find out where the branch of pull request #$PR lives: Claude did not run."
-            exit 0
+
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # Review: what earlier runs reported, so that it is not reported again.
+            reported=$(api "pulls/$PR/comments" --paginate --jq '.[]
+              | select(.user.login == "github-actions[bot]" and .in_reply_to_id == null)
+              | "- \(.path):\(.line // .original_line // "?"): \(.body | split("\n")[0] | .[0:160])"')
+            {
+              echo "reported<<CLAUDE_EOF"
+              echo "${reported:-(none)}"
+              echo "CLAUDE_EOF"
+            } >> "$GITHUB_OUTPUT"
+          else
+            # Mention: whose comments Claude may read. Never empty, which would mean everyone.
+            # At most 30 commenters are looked up; the comments of any others are left out.
+            trusted="$GITHUB_ACTOR,github-actions[bot]"
+            logins=$(for list in "issues/$PR/comments" "pulls/$PR/comments" "pulls/$PR/reviews"; do
+              api "$list" --paginate --jq '.[] | select(.user.type == "User") | .user.login'
+            done | sort -u | sed -n '1,30p')
+            for login in $logins; do
+              if has_write "$login"; then trusted="$trusted,$login"; fi
+            done
+            echo "trusted=$trusted" >> "$GITHUB_OUTPUT"
           fi
-          if [ "$head" != "$GITHUB_REPOSITORY" ]; then
-            echo "::warning::Pull request #$PR is from a fork ($head): Claude did not run."
-            exit 0
-          fi
-          # Review: what earlier runs reported, so that it is not reported again.
-          reported=$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/comments" --paginate --jq '.[]
-            | select(.user.login == "github-actions[bot]" and .in_reply_to_id == null)
-            | "- \(.path):\(.line // .original_line // "?"): \(.body | split("\n")[0] | .[0:160])"')
-          # Mention: whose comments Claude may read. Never empty, which would mean everyone.
-          trusted=$(for list in "issues/$PR/comments" "pulls/$PR/comments" "pulls/$PR/reviews"; do
-            gh api "repos/$GITHUB_REPOSITORY/$list" --paginate --jq '.[]
-              | select(.author_association | IN("OWNER", "MEMBER", "COLLABORATOR")) | .user.login'
-          done | sort -u | paste -sd, -)
-          {
-            echo "reported<<CLAUDE_EOF"
-            echo "${reported:-(none)}"
-            echo "CLAUDE_EOF"
-            echo "trusted=$GITHUB_ACTOR,github-actions[bot]${trusted:+,$trusted}"
-            echo "run=true"
-          } >> "$GITHUB_OUTPUT"
+          echo "run=true" >> "$GITHUB_OUTPUT"
 
       - uses: actions/checkout@v4
         if: steps.pre.outputs.run == 'true'
