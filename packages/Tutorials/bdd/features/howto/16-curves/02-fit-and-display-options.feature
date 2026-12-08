@@ -28,7 +28,7 @@ Feature: How-to · Curves
     And "Options" pane in context panel should be visible
     When user expands Options accordion header in context panel
     Then "Level" input in context panel should have value "Column"
-    When the video says "Level: Column, so each change reaches every curve in the column"
+    When the video says "Level Column: a change here reaches every curve"
     # caption: Fit Function: the model fitted to the points
     And user selects "linear" in "Fit Function" input in context panel
     Then "Fit Function" input in context panel should have value "linear"

@@ -46,14 +46,12 @@ Feature: How-to · Basics
     And user hovers over "Community" menu item inside context menu
     And user hovers over "YouTube" menu item inside context menu
     And user presses Escape
-    When the video says "To learn by doing, take a tutorial"
-    # caption: The menu behind the logo: Help > Tutorials
-    And user clicks on "Menu" tab
+    # caption: To learn by doing: the logo's menu, Help > Tutorials
+    When user clicks on "Menu" tab
     And user picks "Help > Tutorials" from the open menu
     Then Tutorials view should be visible
-    # caption: Tutorials come in tracks, from data analysis to chemistry
+    # caption: Tutorials come in tracks; click a card to start one
     When user hovers over "Grid Customization" tutorial card
-    # caption: Click one to start it
     And user clicks on "Grid Customization" tutorial card
     Then the tutorial progress should be 1 of 30
     # caption: The bar on top says what to do next

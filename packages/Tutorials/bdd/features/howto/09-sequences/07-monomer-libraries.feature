@@ -21,7 +21,8 @@ Feature: How-to · Sequences
     And the toolbox pane is hidden
     And the context panel is closed
     And user sets the format of "Activity" column in the grid to "0.00"
-    When the video says "Monomers: the building blocks of every sequence"
+    # caption: Monomers: the building blocks of every sequence
+    When user hovers over monomer 3 of the "cell 1 of HELM" area of grid
     # caption: Bio > Manage > Monomers
     And user picks "Bio > Manage > Monomers" from the top menu
     Then the "Manage Monomers" view should be current
@@ -40,7 +41,9 @@ Feature: How-to · Sequences
     And user picks "Bio > Manage > Monomer Libraries" from the top menu
     Then the "Manage Monomer Libraries" view should be current
     And "HELMCoreLibrary.json" checkbox should be checked
-    When the video says "Library files load together; the ticked ones are in use"
-    And the video says "A symbol two files define differently: you pick one on the right"
+    When the video says "Library files load together; the ticked ones are in use" at the bottom
+    And user hovers over "HELMCoreLibrary.json" checkbox
+    When the video says "A symbol two files define differently: a click picks one" at the bottom
+    And user hovers over second duplicate monomer card
     Then no error or warning balloon should have been shown
     And no errors should have been logged

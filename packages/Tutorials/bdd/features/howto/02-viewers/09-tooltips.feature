@@ -22,9 +22,8 @@ Feature: How-to · Viewers
       | X | HEIGHT |
       | Y | WEIGHT |
     And scatter plot viewer takes 65% of the space it shares with the grid
-    When the video says "Point at a marker to see its row"
-    # caption: The tooltip lists the row's values
-    And user hovers over the "marker of row 11" area of scatter plot viewer
+    # caption: Point at a marker: the tooltip lists its row's values
+    When user hovers over the "marker of row 11" area of scatter plot viewer
     Then the tooltip should show columns "HEIGHT, WEIGHT, USUBJID, AGE, SEX, RACE, DIS_POP"
     # caption: Right-click > Tooltip > Edit... picks the columns
     When user picks "Tooltip > Edit..." from the context menu of the "view" area of scatter plot viewer
@@ -41,4 +40,5 @@ Feature: How-to · Viewers
     # caption: Now the tooltip shows just those
     When user hovers over the "marker of row 11" area of scatter plot viewer
     Then the tooltip should show columns "HEIGHT, WEIGHT, AGE, SEX, DIS_POP, STARTED, SEVERITY"
-    And no errors should have been logged
+    When the video says "It lists up to seven ticked columns, top to bottom"
+    Then no errors should have been logged

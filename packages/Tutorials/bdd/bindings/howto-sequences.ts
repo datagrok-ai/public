@@ -86,6 +86,11 @@ element('monomer form', {selector: '[data-u2-name="monomerEditor"]',
   description: 'the editor of the Manage Monomers view: the library, the sketcher, the monomer\'s symbol, name and types, a chip per R group'});
 kind('R-group chip', {selector: '.monomer-rgroup-chip', match: ['item'],
   description: 'an R group of the monomer in the editor, by its label ("R2"), reading "R2 OH"; a click opens its menu of the common caps'});
+/* Bio > Manage > Monomer Libraries: a card per definition of a symbol two library files define differently
+   (Bio src/utils/monomer-lib/monomer-manager/duplicate-monomer-manager.ts). A click picks it and saves the choice in
+   the user's settings, so a clip only points at one. */
+kind('duplicate monomer card', {selector: '.monomer-card-root', match: ['text'],
+  description: 'a definition of a duplicated monomer symbol in Manage Duplicate Monomer Symbols: its structure, name, source file and polymer type'});
 
 /** The monomer editor's sketcher has its toolbar (Ketcher), its canvas, or is initialized (any other backend). */
 export const monomerEditorReady = Then('the monomer sketcher of the Manage Monomers view should be ready', async (page: Page) => {

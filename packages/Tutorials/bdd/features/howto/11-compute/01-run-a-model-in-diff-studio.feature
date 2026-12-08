@@ -24,8 +24,9 @@ Feature: How-to · Compute
     And user clicks on Apps tree node inside browse tree
     And user double-clicks on Diff-Studio gallery card
     Then the "Diff Studio" view should be current
-    # caption: Templates to start from, and a library of ready models
-    When user hovers over "Lotka-Volterra" model card
+    # caption: Templates: starting points for a model of your own
+    When user hovers over "Extended" model card
+    When the video says "The library: ready models; double-click one to open it" at the bottom
     And user double-clicks on "Lotka-Volterra" model card
     Then the "Lotka-Volterra" view should be current
     And "Prey" input should be visible
