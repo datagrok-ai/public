@@ -26,7 +26,6 @@ jobs:
           missing=$(printf '%s\n' "$text" | awk '
             { h = tolower($0); sub(/^#+[ \t]*/, "", h); sub(/[ \t:]*$/, "", h) }
             /^#/ && (h == "why" || h == "what changed" || h == "how tested" || h == "notes for the reviewer") { cur = h; next }
-            /^##?[ \t]/ { cur = ""; next }
             cur != "" && !/^[-*_ \t]+$/ && /[^ \t]/ { filled[cur] = 1 }
             END {
               n = split("Why,What changed,How tested", req, ",")
