@@ -515,7 +515,7 @@ export function _identityInt32(length: number): Int32Array {
  * Least recently used cache.
  * Inspired by https://github.com/Yomguithereal/mnemonist/blob/master/lru-cache.js
  * */
-export class LruCache<K = any, V = any> {
+export class LruCache<TKey = any, TValue = any> {
   private capacity: number;
   /** Called with the value that was just evicted. */
   public onItemEvicted: ((value: any) => void) | null;
@@ -523,8 +523,8 @@ export class LruCache<K = any, V = any> {
   private tail: number;
   private forward: Uint16Array;
   private backward: Uint16Array;
-  private values: any[];
-  private keys: any[];
+  private V: any[];
+  private K: any[];
   private size: number;
   private head: number;
 
@@ -532,8 +532,8 @@ export class LruCache<K = any, V = any> {
     this.capacity = capacity;
     this.forward = new Uint16Array(this.capacity);
     this.backward = new Uint16Array(this.capacity);
-    this.values = new Array(this.capacity);
-    this.keys = new Array(this.capacity);
+    this.V = new Array(this.capacity);
+    this.K = new Array(this.capacity);
     this.size = 0;
     this.head = 0;
     this.tail = 0;
@@ -544,7 +544,7 @@ export class LruCache<K = any, V = any> {
   /**
    * Splays a value on top.
    * @param pointer - Pointer of the value to splay on top. */
-  splayOnTop(pointer: number): LruCache<K, V> {
+  splayOnTop(pointer: number): LruCache<TKey, TValue> {
     let oldHead = this.head;
 
     if (this.head === pointer)
@@ -588,7 +588,7 @@ export class LruCache<K = any, V = any> {
 
     if (typeof pointer !== 'undefined') {
       this.splayOnTop(pointer);
-      this.values[pointer] = value;
+      this.V[pointer] = value;
 
       return;
     }
@@ -603,16 +603,16 @@ export class LruCache<K = any, V = any> {
       pointer = this.tail;
       this.tail = this.backward[pointer];
       if (this.onItemEvicted != null)
-        this.onItemEvicted(this.values[pointer]);
+        this.onItemEvicted(this.V[pointer]);
       // @ts-ignore
-      delete this.items[this.keys[pointer]];
+      delete this.items[this.K[pointer]];
     }
 
     // Storing key & value
     // @ts-ignore
     this.items[key] = pointer;
-    this.keys[pointer] = key;
-    this.values[pointer] = value;
+    this.K[pointer] = key;
+    this.V[pointer] = value;
 
     // Moving the item at the front of the list
     this.forward[pointer] = this.head;
@@ -624,7 +624,7 @@ export class LruCache<K = any, V = any> {
    * Gets the value attached to the given key, and makes it the most recently used item.
    *
    * @param key - Key. */
-  get(key: any): V | undefined {
+  get(key: any): TValue | undefined {
     // @ts-ignore
     let pointer = this.items[key];
 
@@ -633,7 +633,7 @@ export class LruCache<K = any, V = any> {
 
     this.splayOnTop(pointer);
 
-    return this.values[pointer];
+    return this.V[pointer];
   }
 
   /**
@@ -642,7 +642,7 @@ export class LruCache<K = any, V = any> {
    *
    * @param key - Key.
    * @param createFromKey - Function to create a new item. */
-  getOrCreate(key: K, createFromKey: (key: K) => V): V {
+  getOrCreate(key: TKey, createFromKey: (key: TKey) => TValue): TValue {
     let value = this.get(key);
     if (value !== undefined)
       return value;

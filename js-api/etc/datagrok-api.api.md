@@ -12903,14 +12903,14 @@ type LogMessage = {
 };
 
 // @public
-class LruCache<K = any, V = any> {
+class LruCache<TKey = any, TValue = any> {
     constructor(capacity?: number);
-    get(key: any): V | undefined;
-    getOrCreate(key: K, createFromKey: (key: K) => V): V;
+    get(key: any): TValue | undefined;
+    getOrCreate(key: TKey, createFromKey: (key: TKey) => TValue): TValue;
     has(key: any): boolean;
     onItemEvicted: ((value: any) => void) | null;
     set(key: any, value: any): void;
-    splayOnTop(pointer: number): LruCache<K, V>;
+    splayOnTop(pointer: number): LruCache<TKey, TValue>;
 }
 
 // @public

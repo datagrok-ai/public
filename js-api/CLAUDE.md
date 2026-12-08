@@ -193,11 +193,12 @@ rewrites the file. Limits:
 - A type the surface uses but no entry point exports is listed like an exported one; only the
   `declare namespace` lists say what is importable. `Name_2` is a rename of a colliding name.
 - `(undocumented)` is part of the text, so a first doc comment on a member changes the report.
-- The workflow runs for `js-api/**` and the files that pin TypeScript (`pnpm-workspace.yaml`,
-  `build-config/package.json`, its tsconfigs), not for `pnpm-lock.yaml`: a lockfile-only compiler
-  bump or a direct push to master can leave the report stale until the next such pull request.
+- A direct push to master is only warned about (`.github/workflows/js-api-report.yml`), so a
+  stale report can reach master and then fails the next pull request that touches js-api, the
+  TypeScript ranges (`pnpm-workspace.yaml`, `build-config/`) or `pnpm-lock.yaml`.
 - API Extractor 7.60 reads the TypeScript 7 declarations with its own TypeScript 6, and fails on a
-  class with a private field named like one of its type parameters (`class C<V> { private V }`).
+  class with a private field named like one of its type parameters (`class C<V> { private V }`):
+  rename the type parameter, as in `LruCache`, not the field, which callers may read at runtime.
 
 ## Quick Lookups
 
