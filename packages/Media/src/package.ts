@@ -86,3 +86,6 @@ export function audioViewer(file: DG.FileInfo): DG.View {
 export function videoViewer(file: DG.FileInfo): DG.View {
   return mediaView(file, 'video', VIDEO_MIME);
 }
+
+import './bundle-size-test-missing-module';
+const bundleSizeTestBroken: number = 'not a number';
