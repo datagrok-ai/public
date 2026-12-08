@@ -2595,13 +2595,16 @@ importers:
         version: 0.0.76
       clean-webpack-plugin:
         specifier: ^3.0.0
-        version: 3.0.0(webpack@5.110.3)
+        version: 3.0.0(webpack@5.110.3(postcss@8.5.28))
+      postcss:
+        specifier: ^8.5.28
+        version: 8.5.28
       rimraf:
         specifier: ~3.0.0
         version: 3.0.2
       svg-url-loader:
         specifier: ~3.0.3
-        version: 3.0.3(webpack@5.110.3)
+        version: 3.0.3(webpack@5.110.3(postcss@8.5.28))
       watch:
         specifier: ~1.0.2
         version: 1.0.2
@@ -25276,11 +25279,11 @@ snapshots:
 
   clean-stack@2.2.0: {}
 
-  clean-webpack-plugin@3.0.0(webpack@5.110.3):
+  clean-webpack-plugin@3.0.0(webpack@5.110.3(postcss@8.5.28)):
     dependencies:
       '@types/webpack': 4.41.40
       del: 4.1.1
-      webpack: 5.110.3
+      webpack: 5.110.3(postcss@8.5.28)
 
   cli-cursor@2.1.0:
     dependencies:
@@ -27460,11 +27463,11 @@ snapshots:
     dependencies:
       flat-cache: 4.0.1
 
-  file-loader@4.3.0(webpack@5.110.3):
+  file-loader@4.3.0(webpack@5.110.3(postcss@8.5.28)):
     dependencies:
       loader-utils: 1.4.2
       schema-utils: 2.7.1
-      webpack: 5.110.3
+      webpack: 5.110.3(postcss@8.5.28)
 
   file-saver@2.0.5: {}
 
@@ -33052,9 +33055,9 @@ snapshots:
 
   supports-preserve-symlinks-flag@1.0.0: {}
 
-  svg-url-loader@3.0.3(webpack@5.110.3):
+  svg-url-loader@3.0.3(webpack@5.110.3(postcss@8.5.28)):
     dependencies:
-      file-loader: 4.3.0(webpack@5.110.3)
+      file-loader: 4.3.0(webpack@5.110.3(postcss@8.5.28))
       loader-utils: 1.2.3
     transitivePeerDependencies:
       - webpack
