@@ -462,7 +462,7 @@ export function range(length: number): wu.WuIterable<number> {
 }
 
 /** Returns an 'identity' array where the element in idx-th position is equals to idx. */
-export function identity(length: number) {
+export function identity(length: number, offset: number = 0) {
   let res = new Uint32Array(length);
   for (let i = 0; i < length; i++)
     res[i] = i;
