@@ -8,9 +8,19 @@ on:
       - 'release/**'
     paths:
       - 'js-api/**'
+      # What pins the TypeScript that emits the declarations the API report is built from.
+      - 'pnpm-workspace.yaml'
+      - 'build-config/package.json'
+      - 'build-config/tsconfig.base.json'
+      - 'build-config/tsconfig.lib.json'
   pull_request:
     paths:
       - 'js-api/**'
+      # What pins the TypeScript that emits the declarations the API report is built from.
+      - 'pnpm-workspace.yaml'
+      - 'build-config/package.json'
+      - 'build-config/tsconfig.base.json'
+      - 'build-config/tsconfig.lib.json'
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
@@ -101,6 +111,59 @@ jobs:
           echo -e "current_version: ${{ steps.check-version.outputs.current_version }}"
           echo -e "name: ${{ steps.check-version.outputs.name }}"
           echo -e "release_tag: ${{ steps.check-version.outputs.release_tag }}"
+
+  # Advisory: js-api/etc/datagrok-api.api.md is the committed report of the public surface, so an
+  # API change shows as a diff in the pull request. The job only reads; the developer updates the
+  # report. A push is warned, not failed: a stale report on master must not turn the branch red.
+  api-report:
+    name: API report
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm turbo run build --filter=datagrok-api
+      - name: Check that the API report is up to date
+        working-directory: ./js-api
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          report=etc/datagrok-api.api.md
+          if pnpm run api-report; then
+            echo "The API report is up to date"
+            exit 0
+          fi
+          if [ ! -f "temp/${report#etc/}" ] || diff -q "$report" "temp/${report#etc/}" > /dev/null; then
+            echo "::error title=API report::API Extractor failed before it could compare the report, see the log"
+            exit 1
+          fi
+          diff -u --label "a/js-api/$report" --label "b/js-api/$report" "$report" "temp/${report#etc/}" > "$RUNNER_TEMP/api-report.diff" || true
+          cat "$RUNNER_TEMP/api-report.diff"
+          fix="run 'pnpm run build && pnpm run api-report-update' in js-api and commit js-api/$report"
+          {
+            echo "### The API report is out of date"
+            echo
+            echo "The public surface of \`datagrok-api\` changed and \`js-api/$report\` does not show it. To update it, $fix."
+            echo
+            echo '```diff'
+            head -n 400 "$RUNNER_TEMP/api-report.diff"
+            echo '```'
+            if [ "$(wc -l < "$RUNNER_TEMP/api-report.diff")" -gt 400 ]; then
+              echo "The diff is cut at 400 lines, the job log has all of it."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$EVENT_NAME" = 'push' ]; then
+            echo "::warning title=API report::js-api/$report is out of date: $fix"
+          else
+            echo "::error title=API report::js-api/$report is out of date: $fix"
+            exit 1
+          fi
 
   build:
     name: ${{ needs.version.outputs.job_name || 'Deploy' }}

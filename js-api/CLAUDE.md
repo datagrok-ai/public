@@ -17,6 +17,8 @@ pnpm run lint           # ESLint over the TypeScript sources
 pnpm test               # Node unit tests over the built bundle
 pnpm run check-links    # every ApiSamples link in the JSDoc must resolve
 pnpm run inventory      # surface inventory ratchet (see CI/CD below)
+pnpm run api-report     # the committed API report matches the build (see CI/CD below)
+pnpm run api-report-update  # rewrite the API report after an API change
 ```
 
 ## Architecture
@@ -176,6 +178,26 @@ must arrive documented and typed; when a PR improves a number, commit the new ba
 per-class tables and the samples-per-member index (a sample's optional first line
 `//api: DG.Class.member, ui.fn` names what it demonstrates). `grok-core audit js-api` runs
 the same check from the monorepo. The audit that produced it: `core/docs/reviews/js-api-audit/`.
+
+**API report.** `etc/datagrok-api.api.md` is the public surface as one reviewable file, written by
+[API Extractor](https://api-extractor.com/) from the declarations in `dist/` (`api-extractor.json`;
+no docs model, no `.d.ts` rollup). Its entry, `etc/api.d.ts`, has one namespace per entry point:
+`DG` (with `DG.U2` = `datagrok-api/u2core`), `grok`, `ui`, `node` (`datagrok-api`) and `nodeApi`.
+After a change of the surface, hand-written or generated (`*.g.ts`), run `pnpm run build && pnpm run
+api-report-update` and commit the file; the diff is what a reviewer reads. The `API report` CI job
+fails a pull request whose report is out of date and prints the diff; it is advisory and never
+rewrites the file. Limits:
+
+- Types only: a behaviour change behind the same signature, and private members, do not show.
+- Deep imports through the `datagrok-api/*` wildcard (`datagrok-api/src/...`) are not tracked.
+- A type the surface uses but no entry point exports is listed like an exported one; only the
+  `declare namespace` lists say what is importable. `Name_2` is a rename of a colliding name.
+- `(undocumented)` is part of the text, so a first doc comment on a member changes the report.
+- The workflow runs for `js-api/**` and the files that pin TypeScript (`pnpm-workspace.yaml`,
+  `build-config/package.json`, its tsconfigs), not for `pnpm-lock.yaml`: a lockfile-only compiler
+  bump or a direct push to master can leave the report stale until the next such pull request.
+- API Extractor 7.60 reads the TypeScript 7 declarations with its own TypeScript 6, and fails on a
+  class with a private field named like one of its type parameters (`class C<V> { private V }`).
 
 ## Quick Lookups
 

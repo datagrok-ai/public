@@ -6,5 +6,5 @@
     "noImplicitAny": false,
     "noEmitOnError": true
   },
-  "exclude": ["node_modules", "dist", "scripts", "src/datagrok"]
+  "exclude": ["node_modules", "dist", "etc", "scripts", "src/datagrok"]
 }

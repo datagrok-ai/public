@@ -523,8 +523,8 @@ export class LruCache<K = any, V = any> {
   private tail: number;
   private forward: Uint16Array;
   private backward: Uint16Array;
-  private V: any[];
-  private K: any[];
+  private values: any[];
+  private keys: any[];
   private size: number;
   private head: number;
 
@@ -532,8 +532,8 @@ export class LruCache<K = any, V = any> {
     this.capacity = capacity;
     this.forward = new Uint16Array(this.capacity);
     this.backward = new Uint16Array(this.capacity);
-    this.V = new Array(this.capacity);
-    this.K = new Array(this.capacity);
+    this.values = new Array(this.capacity);
+    this.keys = new Array(this.capacity);
     this.size = 0;
     this.head = 0;
     this.tail = 0;
@@ -588,7 +588,7 @@ export class LruCache<K = any, V = any> {
 
     if (typeof pointer !== 'undefined') {
       this.splayOnTop(pointer);
-      this.V[pointer] = value;
+      this.values[pointer] = value;
 
       return;
     }
@@ -603,16 +603,16 @@ export class LruCache<K = any, V = any> {
       pointer = this.tail;
       this.tail = this.backward[pointer];
       if (this.onItemEvicted != null)
-        this.onItemEvicted(this.V[pointer]);
+        this.onItemEvicted(this.values[pointer]);
       // @ts-ignore
-      delete this.items[this.K[pointer]];
+      delete this.items[this.keys[pointer]];
     }
 
     // Storing key & value
     // @ts-ignore
     this.items[key] = pointer;
-    this.K[pointer] = key;
-    this.V[pointer] = value;
+    this.keys[pointer] = key;
+    this.values[pointer] = value;
 
     // Moving the item at the front of the list
     this.forward[pointer] = this.head;
@@ -633,7 +633,7 @@ export class LruCache<K = any, V = any> {
 
     this.splayOnTop(pointer);
 
-    return this.V[pointer];
+    return this.values[pointer];
   }
 
   /**
