@@ -1,0 +1,3 @@
+# The API report is generated: API Extractor starts it with a second-level heading.
+extends: ../../.markdownlint.yaml
+MD041: false
