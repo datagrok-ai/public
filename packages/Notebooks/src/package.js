@@ -52,29 +52,39 @@ function attachWidget(widget, host) {
 
 // CSS in cell outputs would restyle all of Datagrok: it is scoped to the editor.
 function scopeOutputStyles(container) {
-  const scope = (css) => `@scope (.notebooks-editor) {${css.replace(/:root\b/g, ':scope')}}`;
-  new MutationObserver(async () => {
+  const prefix = '@scope (.notebooks-editor)';
+  // Parsed first: a stray brace in the text would close the scope early.
+  const scope = (css) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css.replace(/:root\b/g, ':scope'));
+    return `${prefix} {${[...sheet.cssRules].map((rule) => rule.cssText).join('')}}`;
+  };
+  new MutationObserver(() => {
     for (const style of container.querySelectorAll('style')) {
-      if (!style.textContent.startsWith('@scope'))
+      if (!style.textContent.startsWith(prefix))
         style.textContent = scope(style.textContent);
     }
-    for (const link of container.querySelectorAll('link[rel=stylesheet]')) {
+    for (const link of container.querySelectorAll('link[rel~=stylesheet]')) {
       const style = document.createElement('style');
       link.replaceWith(style);
-      const css = await (await grok.dapi.fetchProxy(link.href)).text();
-      style.textContent = scope(css.replace(/url\((['"]?)([^'")]+)/g,
-        (_, quote, url) => `url(${quote}${new URL(url, link.href)}`));
+      grok.dapi.fetchProxy(link.href).then(async (response) => {
+        if (response.ok) {
+          style.textContent = scope((await response.text()).replace(/url\((['"]?)([^'")]+)/g,
+            (_, quote, url) => `url(${quote}${new URL(url, link.href)}`));
+        }
+      });
     }
   }).observe(container, {childList: true, subtree: true});
 }
 
 function suppressIframePointerEventsDuringDrag(view, iframe) {
+  view._dragObserver?.disconnect();
   const updatePointerEvents = () => {
     iframe.style.pointerEvents = document.body.classList.contains('disable-selection') ? 'none' : '';
   };
   const observer = new MutationObserver(updatePointerEvents);
   observer.observe(document.body, {attributes: true, attributeFilter: ['class']});
-  view.subs.push({unsubscribe: () => observer.disconnect()});
+  view._dragObserver = observer;
   updatePointerEvents();
 }
 

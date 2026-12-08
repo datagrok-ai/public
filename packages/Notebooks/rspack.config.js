@@ -5,13 +5,13 @@ const {bundler, rspack, loaders} = require('@datagrok/build-config');
 const STYLES = 'styles/jupyter-styles.css';
 // Datagrok defines these too: a second definition would replace its own.
 const DATAGROK_OWNED = /Font Awesome 5 Brands|@keyframes fadeIn\b/;
-const SCOPE_ROOT = /^(:root|html|body)$|^(?=\.jp-(Dialog|dragImage)(?![\w-]))/;
+const SCOPE_ROOT = /^(:root|html|body)$|^(?=\.jp-(Dialog|dragImage(-singlePrompt|-multipleBack)?)(?![\w-]))/;
 
 // JupyterLab's CSS is global: @scope keeps it inside the editor and its popups, which are mounted on body.
 const scopeJupyterCss = (compiler) => compiler.hooks.thisCompilation.tap('ScopeJupyterCss', (compilation) =>
   compilation.hooks.processAssets.tap('ScopeJupyterCss', () => {
     const css = postcss.parse(compilation.getAsset(STYLES).source.source());
-    const scope = postcss.atRule({name: 'scope', params: '(.notebooks-editor, .jp-Dialog, .jp-dragImage)'});
+    const scope = postcss.atRule({name: 'scope', params: '(.notebooks-editor, .jp-Dialog, .jp-dragImage, .jp-dragImage-multipleBack)'});
     css.walkAtRules(/^(font-face|keyframes)$/, (rule) => {
       if (DATAGROK_OWNED.test(rule.toString()))
         rule.remove();
