@@ -188,10 +188,12 @@ jobs:
                 exit 1 ;;
             esac
             echo
-            if [ "$API" = true ]; then
-              echo "<sub>${SHA::7} merged into its base, compared with that base; the whole diff and both reports are in the [run]($RUN). Names are import paths: <code>dg.Grid.sort</code> is <code>Grid.sort</code> from <code>datagrok-api/dg</code>. Declarations only: a change of behaviour behind the same signature does not show. Covers the entry points in the <code>exports</code> of <code>js-api/package.json</code> and the deeper <code>datagrok-api/src/...</code> modules that this repository imports; imports in other repositories are not scanned.</sub>"
-            else
+            if [ "$API" != true ]; then
               echo "<sub>${SHA::7} does not touch js-api.</sub>"
+            elif [ "$status" = failed ] || [ "$status" = nobase ]; then
+              echo "<sub>${SHA::7}, see the [run]($RUN).</sub>"
+            else
+              echo "<sub>${SHA::7} merged into its base, compared with that base; the whole diff and both reports are in the [run]($RUN). Names are import paths: <code>dg.Grid.sort</code> is <code>Grid.sort</code> from <code>datagrok-api/dg</code>. Declarations only: a change of behaviour behind the same signature does not show. Covers the entry points in the <code>exports</code> of <code>js-api/package.json</code> and the deeper <code>datagrok-api/src/...</code> modules that this repository imports; imports in other repositories are not scanned.</sub>"
             fi
           } > comment.md
           id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- js-api-report -->"))) | .id' | head -n1)
