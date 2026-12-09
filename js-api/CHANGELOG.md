@@ -245,3 +245,4 @@
 * GROK-20600: Added `DomainTableClient.deleteWhere(filter, {limit})` — filtered bulk delete with `{deleted, hasMore}` report.
 * GROK-20599: Added domain parity methods: `count`/`exists`/`first`/`getByKey`/`fetchFields`/`aggregateDf`/`upsert`/`auditLog`/`watch`/`unwatch`/`isWatching`.
 * GROK-20598: Introduced the typed domain surface (`src/domains.ts`): condition-tree filter types accepted uniformly, typed results, and the `DomainError` class family (`DomainValidationError`, `DomainVersionConflictError`, `DomainRestrictError`, ...) replacing message matching.
+test
