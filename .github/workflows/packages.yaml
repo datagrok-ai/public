@@ -520,6 +520,9 @@ jobs:
           c="$(docker compose -p datagrok ps -q datagrok)"
           docker exec "$c" ls -la /home/grok/datagrok/html.build/web/js/api | head -20
           docker cp ../core/client/xamgle/web/js/api/. "$c:/home/grok/datagrok/html.build/web/js/api/"
+          # The server prefers the precompressed copies, which are still the image's
+          docker exec -u root "$c" sh -c 'rm -f /home/grok/datagrok/html.build/web/js/api/js-api.js.br /home/grok/datagrok/html.build/web/js/api/js-api.js.gz /home/grok/datagrok/html.build/web/js/api/js-api.js.map.br /home/grok/datagrok/html.build/web/js/api/js-api.js.map.gz'
+          echo "after (br): $(curl -s -H 'Accept-Encoding: br, gzip' --compressed "$url" | grep -c sdlc-pr-build-probe || true)"
           echo "after: probe occurrences in the served js-api.js: $(curl -s "$url" | grep -c sdlc-pr-build-probe || true)"
       - name: Create configuration for grok command-line tool
         if: ${{ matrix.test == 'test' }}
