@@ -204,6 +204,9 @@ export class Utils {
     return !s || s === '';
   }
 
+  static nullIfEmpty(s?: string) {
+    return Utils.isEmpty(s) ? null : s;
+  }
 
   /** Shows "Open File" dialog, and lets you process the result. */
   static openFile(options: {accept: string, open: (file: File) => void}): void {
