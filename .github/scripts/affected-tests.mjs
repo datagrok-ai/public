@@ -113,7 +113,7 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
   const tools = closure('//', [JS_API]);
   const toolsChanged = [...changed].filter((c) => tools.has(c));
   const via = new Map(); // package -> {from: how it uses the change, far}
-  const reached = (name, from, far) => via.set(name, {from: [...(via.get(name)?.from ?? []), from], far: Math.min(far, via.get(name)?.far ?? 3)});
+  const reached = (name, from, far) => via.set(name, {from: [...new Set([...(via.get(name)?.from ?? []), from])], far: Math.min(far, via.get(name)?.far ?? 3)});
   const label = (far, what) => `${far === 3 ? 'tests with' : 'uses'} ${what}`;
   for (const c of changed) {
     if (!tools.has(c))
