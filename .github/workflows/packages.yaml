@@ -29,8 +29,7 @@ on:
       - 'release/**'
     paths:
       - 'packages/**'
-  # Every pull request: the first job works out which package tests the change needs (its own
-  # packages and the ones that depend on them) and says so in the job summary, also when none do.
+  # Every pull request: the matrix job selects the affected packages
   pull_request:
 
 concurrency:
@@ -62,8 +61,7 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      # A pull request is checked out as its merge commit: HEAD^1 is the base branch. The package
-      # graph needs every package.json, so no sparse checkout there.
+      # A pull request is its merge commit: HEAD^1 is the base
       - name: Checkout
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -81,7 +79,6 @@ jobs:
       - name: Test the selection script
         if: inputs.public-ref == '' && github.event_name == 'pull_request'
         run: node --test .github/scripts/affected-tests.test.mjs
-      # The changed packages and the packages that depend on them, with the reasons in the job summary
       - name: Select the affected packages
         id: affected
         if: github.event_name == 'pull_request'
@@ -167,11 +164,7 @@ jobs:
                 if [ -d "${DIR}/dockerfiles" ]; then
                   job_test_env+=',Spawner'
                 fi
-                if [[ "${unpublished_deps}" == "" ]] && [[ "$(tr '[:upper:]' '[:lower:]' <<<${PACKAGE})" != *"tests"* ]]; then
-                  job_test_env+=' latest version'
-                else
-                  job_test_env+=' bleeding-edge version'
-                fi
+                job_test_env+=' bleeding-edge version' # the stand's DATAGROK_VERSION below
               fi
               runner='ubuntu-22.04'
               # Only reserve the (billed) larger runner when tests actually run — a
@@ -512,9 +505,7 @@ jobs:
 
           token=$(.github/scripts/dev-login.sh "${{ steps.datagrok-image.outputs.apiUrl }}" admin)
           curl -s -H "Authorization: $token" -H "Content-Type": "application/json" '${{ steps.datagrok-image.outputs.apiUrl }}/admin/plugins/admin/settings' -X POST -d '{"#type":"AdminPluginSettings", "agreementDate":null}'
-      # The stand serves the js-api of its image. When the change reaches js-api, the one built from
-      # the change replaces it, so the tests run with the changed API (not with a changed platform:
-      # the image is `bleeding-edge`). Not when it changes generated `.g.ts` files: see the script.
+      # Replace the stand's js-api with the one built from the change
       - name: Serve the js-api built from this change
         if: ${{ matrix.test == 'test' && needs.matrix.outputs.js_api == 'true' }}
         timeout-minutes: 10
@@ -524,7 +515,7 @@ jobs:
           web=/home/grok/datagrok/html.build/web/js/api
           stand="$(docker compose -p datagrok ps -q datagrok)"
           docker cp "$built/." "$stand:$web/"
-          # The server prefers the precompressed copies, which are still the image's
+          # Otherwise the server serves the image's precompressed copies
           docker exec -u root "$stand" sh -c "rm -f $web/js-api.js.br $web/js-api.js.gz $web/js-api.js.map.br $web/js-api.js.map.gz"
           url='${{ steps.datagrok-image.outputs.apiUrl }}'
           curl -sf -H 'Accept-Encoding: br, gzip' --compressed "${url%/api}/js/api/js-api.js" | cmp - "$built/js-api.js"
@@ -953,8 +944,7 @@ jobs:
           echo "::error title=${{ matrix.package }}: failed tests::'Test Package' step failed - see job output"
           exit 1
 
-  # One check with a fixed name for the whole selection: red when a selected job failed or was
-  # cancelled, green when the jobs passed or the change needs none.
+  # One fixed-name check: red when a selected job failed or was cancelled
   result:
     name: Package tests
     needs:
