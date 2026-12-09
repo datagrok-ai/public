@@ -1,26 +1,8 @@
 name: Bundle size
-# Reports how a pull request changes the size of the package bundles: one PR comment, updated in
-# place, and the job summary. Advisory: sizes never fail the job; it fails only when a package
-# builds in the base and fails to build in the PR.
-# Three jobs. "Changed paths" runs for every pull request and costs seconds: it decides whether
-# anything measured changed, and says so in an earlier comment, so that it never goes stale. "Build
-# PR and base" builds both sides in one job, one after the other in the same directory (bundles can
-# embed the checkout path): the merge result, then its first parent, the base branch tip, so the
-# diff holds the PR's changes only. "Comment" holds the write token and runs no code from the PR.
-# The report script comes from the commit this workflow runs from (`job.workflow_sha`), also when
-# another repo calls it, so the two never drift apart.
-# What a pull request measures (bundle-size.mjs, `pick`):
-# - the packages it changes, and the dependents of the libraries it changes, up to `max-packages`.
-#   Above that: the packages changed directly and, in the slots left, dependents picked by the PR
-#   number among the cheaper half to build; the comment says how many of how many. 20 packages
-#   take about 6 minutes;
-# - js-api as its own row when the change reaches it: the production browser bundle and the bundle
-#   published to npm. Packages do not bundle js-api (the platform provides it), so its dependents
-#   are not rebuilt.
+# Advisory PR comment on bundle size changes; fails only when the PR breaks a build that works in the base.
 on:
   pull_request:
-  # Other repos run it too (datagrok-ai/private), from their own pull_request trigger. The caller
-  # grants `contents: read` and `pull-requests: write`.
+  # Called by other repos (datagrok-ai/private) with `contents: read` and `pull-requests: write`
   workflow_call:
     inputs:
       package-dirs:
@@ -162,8 +144,7 @@ jobs:
             echo "$1_seconds=$((SECONDS - start))" >> "$GITHUB_ENV"
           }
           build_and_measure pr
-          # Nothing the PR built may survive: everything untracked goes, the turbo cache included
-          # (node_modules stays, pnpm brings it in line with the base lockfile)
+          # Nothing the PR built may survive (node_modules stays, pnpm resets it to the base lockfile)
           { git checkout --force --detach HEAD^1 && git clean -fdxq -e node_modules &&
             pnpm install --frozen-lockfile && build_and_measure base; } || {
             rm -f "$RUNNER_TEMP/base.json"
@@ -190,7 +171,7 @@ jobs:
             elif [ "$count" = 0 ]; then
               echo 'Nothing measured.'
             else
-              echo "No size change in the measured packages ($measured)."
+              echo "No size change in the measured packages ($count)."
             fi
             echo
             if [ -n "$(pick note)" ]; then echo "**$(pick note)**"; echo; fi
@@ -214,8 +195,7 @@ jobs:
           if [ "$CAN_COMMENT" = true ]; then exit 1; fi
           echo "::warning title=Bundle size::A package fails to build in this pull request; see the job summary"
 
-  # Trusts nothing in the artifact: the marker is added here, the text is made safe here
-  # (bundle-size.mjs body, from the commit this workflow runs from).
+  # Trusts nothing in the artifact: the marker is added and the text made safe here
   comment:
     name: Comment
     needs: [scope, measure]
@@ -255,6 +235,5 @@ jobs:
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@body.md --silent
           elif [ -n "$create" ]; then
-            # Nothing to say and no earlier comment to correct: stay silent
             gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@body.md --silent
           fi

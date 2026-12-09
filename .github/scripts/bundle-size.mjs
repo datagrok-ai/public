@@ -1,29 +1,4 @@
-// Picks the packages a pull request reaches, measures their built bundles, compares two
-// measurements as a markdown table, and makes the PR comment body from the report.
-//
-//   node bundle-size.mjs pick <repo root> <files> <packages.json> <out dir> --dirs <globs> --paths <regex> --limit <n> --pr <n>
-//   node bundle-size.mjs measure <repo root> <out.json> [--summary <file>] [--browser <dir>] <package dir>...
-//   node bundle-size.mjs compare <base.json> <head.json>
-//   node bundle-size.mjs body <report.md> <run url>
-//
-// To reproduce a report: pick on the merge commit, build the picked packages on both commits
-// (`turbo run build --summarize`), measure each side, compare.
-//
-// pick: <files> is `git diff -z --name-only` of the merge commit against its first parent;
-// <packages.json> is `turbo ls --output=json`. Writes measured.txt (the folders to build and
-// measure) and pick.json (the counts and the sentence for the report).
-// measure: --summary is the JSON that `turbo run build --summarize` writes; a package is built when
-// its build task exits with 0. Without it, a package is built when it has output. A package bundles
-// when `grok build` bundles it (rspack.config.js or src/package.ts|js); the others (libraries,
-// source-only packages) are skipped by compare. Counted: every file under dist/ except source maps
-// and package-test.js, which the platform loads only to run tests and has its own row.
-// js-api (datagrok-api) is counted differently: the browser bundle, taken from --browser, and the
-// bundle published to npm, datagrok.js with its chunks.
-// compare: prints nothing when no size differs; exits 3 when a package builds in base and fails
-// in head, or is new and fails. A missing base.json means that the base side is unavailable: head
-// sizes are printed alone and nothing is blamed on head.
-// body: the report made safe to post as the bot: valid UTF-8, no HTML, no mentions, no issue
-// references, short enough for a comment.
+// Picks the packages a pull request reaches, measures their bundles, compares two measurements, makes the PR comment.
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -49,15 +24,7 @@ export function rotate(list, n, pr) {
   return [...list.slice(start), ...list.slice(0, start)].slice(0, n);
 }
 
-/**
- * Which packages a change reaches. `files`: the changed paths. `packages`: [{path, name, deps}],
- * the workspace packages (no root) with the names of their dependencies. `isPackage(dir)`: the
- * folder holds a package on either side. `cost(dir)`: how long its build takes, relatively.
- * Dependents are followed through every library but js-api: packages do not bundle js-api (the
- * platform provides it), so a change that reaches js-api gets the js-api row and stops there.
- * Returns {measured, api, direct, affected, sampled, note}: the package folders to measure, the
- * js-api folder or '' and the sentence that says what was left out.
- */
+/** Which packages a change reaches; js-api gets its own row and its dependents are not followed */
 export function pick({files, packages, dirs, paths, limit, pr, isPackage, cost}) {
   const folder = folderRegex(dirs);
   const inDirs = (p) => folder.test(`${p}/`) && folder.exec(`${p}/`)[1] === p;
@@ -152,10 +119,7 @@ const gzip = (f) => zlib.gzipSync(fs.readFileSync(f), {level: 9}).length;
 const sum = (files, size) => files.reduce((s, f) => s + size(f), 0);
 const bytes = (f) => fs.statSync(f).size;
 
-/**
- * One package on one side: {exists, bundles, built, sizes: {label: bytes}, files}.
- * `tasks` maps a package directory to the exit code of its build, null when unknown.
- */
+/** One package on one side; `tasks` maps a package folder to its build exit code */
 export function measure(root, pkgDir, tasks = null, browserDir = null) {
   const dir = path.join(root, pkgDir);
   const m = {exists: fs.existsSync(path.join(dir, 'package.json')), bundles: false, built: false, sizes: {}, files: 0};
@@ -200,8 +164,7 @@ export const signed = (n) => (n > 0 ? '+' : '') + fmt(n);
 const NONE = {exists: false, bundles: false, built: false, sizes: {}, files: 0};
 const FAILED = 'build failed in the PR';
 const ONE_SIDED = ['', 'new', 'removed', 'stopped bundling'];
-// Below this a change is noise (a hash, a reordered chunk) for any figure; it scales with the
-// figure, so a raw size, its gzip and the test bundle are each judged against their own size
+// Below this a change is noise (a hash, a reordered chunk), judged against each figure's own size
 export const FLOOR = {bytes: 1024, ratio: 0.005};
 const big = (b, h) => Math.abs(h - b) >= Math.max(FLOOR.bytes, FLOOR.ratio * b);
 const SMALL = 'changed by less than 1 KB, or 0.5% when that is more';
@@ -209,11 +172,7 @@ const SMALL = 'changed by less than 1 KB, or 0.5% when that is more';
 /** A file or package name as markdown text: no table breaks, links, images or issue references */
 export const escapeName = (s) => s.replace(/[\\|[\]!]/g, '\\$&').replace(/#(?=\d)/g, '#\u200b');
 
-/**
- * `base` and `head` map a package directory to its measurement; `base` is null when the base
- * side is unavailable. Returns {text, broken}: the markdown ('' when no size differs) and the
- * packages whose build the PR breaks.
- */
+/** `base` is null when the base side is unavailable. Returns the markdown and the packages the PR breaks. */
 export function compare(base, head) {
   const changed = [];
   const small = [];
@@ -293,11 +252,7 @@ export function compare(base, head) {
 
 // --- body --------------------------------------------------------------------------------------
 
-/**
- * The comment text for a report that may hold anything: invalid UTF-8 becomes U+FFFD, then no
- * HTML, no mentions, no issue references, then cut to `limit` characters (UTF-16 code units, never
- * half a pair) with a line that points to the run. GitHub takes 65536 characters.
- */
+/** The report made safe to post as the bot: valid UTF-8, no HTML, mentions or issue references, short enough for a comment */
 export function commentBody(report, runUrl, limit = 60000) {
   let s = Buffer.from(report).toString('utf8')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/@/g, '@\u200b').replace(/#(?=\d)/g, '#\u200b');
