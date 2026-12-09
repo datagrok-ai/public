@@ -35,7 +35,6 @@ export class CodeEditor {
   get root(): HTMLElement { return api.grok_CodeEditor_Get_Root(this.dart); }
 
   get value(): string { return api.grok_CodeEditor_Get_Value(this.dart); }
-  set value(x: string) { api.grok_CodeEditor_Set_Value(this.dart, x); }
 
-  get onValueChanged(): Observable<any> { return observeStream(api.grok_CodeEditor_OnValueChanged(this.dart)); }
+  get onChanged(): Observable<any> { return observeStream(api.grok_CodeEditor_OnValueChanged(this.dart)); }
 }
