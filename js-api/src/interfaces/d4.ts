@@ -2427,7 +2427,7 @@ export interface INetworkDiagramSettings {
   node2LabelColumnName: string;
 
   /** Column whose value is shown on each edge, such as the type of a transformation.
-   * An edge that groups several rows shows the value of its first row. */
+   * An edge that groups several rows shows the value of its first filtered row. */
   edgeLabel: string;
   edgeLabelColumnName: string;
 
@@ -3362,6 +3362,7 @@ export interface IScatterPlotSettings {
 
   defaultRenderer: boolean;
 
+  /** @deprecated Kept for plugins built before the color alpha: the alpha of the marker colors. */
   markerOpacity: number;
 
   legendVisibility: keyof typeof VisibilityMode;
