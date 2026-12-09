@@ -48,7 +48,7 @@ test('a rename is a removal and an addition, removal first', () => {
 
 test('a changed signature shows the old and the new line only', () => {
   const items = diff(BASE, report([GRID.replace('name: string;', 'name?: string;'), SETTINGS, EFFECT]));
-  assert.deepEqual(names(items), ['changed dg.Grid.static create']);
+  assert.deepEqual(names(items), ['changed dg.Grid.create (static)']);
   assert.deepEqual([items[0].minus, items[0].plus], [['        name: string;'], ['        name?: string;']]);
 });
 
