@@ -17,30 +17,35 @@ permissions:
   contents: read
 
 jobs:
+  # Runs PR code: uploads only measurements, which the comment job validates and renders
   measure:
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
       DIRS: ${{ inputs.package-dirs || 'packages/*' }}
-      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
       TURBO_TELEMETRY_DISABLED: 1
       TURBO_UI: 0
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: {fetch-depth: 2, persist-credentials: false}
-      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: {node-version: 22}
-      - name: Build and measure the PR, then the base
+      - name: Pick the packages
+        id: pick
         run: |
-          pnpm install --frozen-lockfile
-          T=$RUNNER_TEMP; mkdir -p "$T/report"
-          # Changed packages first, then their dependents, then removed ones; capped at 20
-          { for f in '[HEAD^1]' '...[HEAD^1]'; do pnpm exec turbo ls --filter="$f" --output=json | jq -r '.packages.items[].path'; done
-            git diff --name-only --diff-filter=D HEAD^1 HEAD -- "$DIRS/package.json" | xargs -r -n1 dirname; } |
+          T=$RUNNER_TEMP/m; mkdir -p "$T"; touch "$T/pr.tsv" "$T/base.tsv"
+          # Changed packages first, then their dependents; capped at 20
+          for f in '[HEAD^1]' '...[HEAD^1]'; do npx -y turbo@2.10.12 ls --filter="$f" --output=json | jq -r '.packages.items[].path'; done |
             grep -E "^$(sed 's/\*/[^\/]+/g' <<< "$DIRS")\$" | awk '!seen[$0]++' > "$T/all.txt" || true
-          head -20 "$T/all.txt" > "$T/pkgs.txt"
-          measure() { # builds the packages and writes: folder, ok|failed|absent, bytes, gzip bytes
+          head -20 "$T/all.txt" > "$T/pkgs.txt"; wc -l < "$T/all.txt" > "$T/count.tsv"
+          if [ -s "$T/pkgs.txt" ]; then echo "go=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.pick.outputs.go
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - name: Build and measure the PR, then the base
+        if: steps.pick.outputs.go
+        run: |
+          T=$RUNNER_TEMP/m
+          measure() { # builds the packages and writes: folder, ok|failed|absent, bytes
             rm -rf .turbo/runs; xargs -r -I{} rm -rf {}/dist < "$T/pkgs.txt" # some dist folders are committed
             filters=$(while read -r d; do if [ -f "$d/package.json" ]; then echo "--filter=./$d"; fi; done < "$T/pkgs.txt")
             [ -n "$filters" ] && pnpm exec turbo run build $filters --continue --summarize --output-logs=errors-only || true
@@ -48,56 +53,62 @@ jobs:
             while read -r d; do
               if [ ! -f "$d/package.json" ]; then s=absent; elif grep -qx "$d 0" "$T/codes.txt"; then s=ok; else s=failed; fi
               raw=$(find "$d/dist" -type f ! -name '*.map' -printf '%s\n' 2>/dev/null | awk '{s+=$1} END {print s+0}')
-              gz=$(find "$d/dist" -type f ! -name '*.map' -exec sh -c 'gzip -9c "$1" | wc -c' _ {} \; 2>/dev/null | awk '{s+=$1} END {print s+0}')
-              printf '%s\t%s\t%s\t%s\n' "$d" "$s" "$raw" "$gz"
+              printf '%s\t%s\t%s\n' "$d" "$s" "$raw"
             done < "$T/pkgs.txt" > "$1"
           }
+          pnpm install --frozen-lockfile
           measure "$T/pr.tsv"
           git checkout -q --force --detach HEAD^1 && git clean -fdxq -e node_modules && pnpm install --frozen-lockfile &&
-            measure "$T/base.tsv" || echo 'Base could not be built: no comparison.' > "$T/nobase"
-          touch "$T/base.tsv"
-          # Rows: build failures, new and removed packages, and changes of at least 1 KB and 0.5%
-          awk -F'\t' 'function kb(b) {return sprintf("%.1f KB", b / 1024)}
-            NR == FNR {s[$1] = $2; r[$1] = $3; g[$1] = $4; next}
-            {
-              d = $3 - r[$1]; n = $2 == "failed" ? (s[$1] == "failed" ? "fails in base too" : "**build failed**") :
-                $2 == "absent" ? (s[$1] == "ok" ? "removed" : "") : s[$1] == "" || s[$1] == "absent" ? "new" : s[$1] == "failed" ? "base build failed" : ""
-              if (n == "" && (d * d < 1024 * 1024 || d * d < (0.005 * r[$1]) ^ 2)) next
-              f = $2 == "failed"; dd = sprintf("%+.1f KB", d / 1024); dg = sprintf("%+.1f KB", ($4 - g[$1]) / 1024)
-              printf "| %s | %s | %s | %s | %s | %s |\n", $1, kb(r[$1]), f ? "–" : kb($3), f ? "–" : dd, f ? "–" : dg, n
-            }' "$T/base.tsv" "$T/pr.tsv" > "$T/rows.md"
-          {
-            echo '### Bundle size'; echo
-            if [ -s "$T/rows.md" ]; then
-              echo '| Package | Before | After | Diff | Gzip diff | Note |'; echo '|---|--:|--:|--:|--:|---|'; cat "$T/rows.md"
-              touch "$T/report/changed"
-            else echo "No change of at least 1 KB and 0.5% in the $(wc -l < "$T/pkgs.txt") measured packages."; fi
-            echo; cat "$T/nobase" 2>/dev/null || true
-            more=$(($(wc -l < "$T/all.txt") - $(wc -l < "$T/pkgs.txt")))
-            if [ "$more" -gt 0 ]; then echo "$more more affected packages not measured."; fi
-            echo "As of \`${HEAD_SHA:0:7}\`. Counted: files in \`dist/\` except \`*.map\`; gzip per file."
-          } > "$T/report/report.md"
-          cat "$T/report/report.md" >> "$GITHUB_STEP_SUMMARY"
+            measure "$T/base.tsv" || rm -f "$T/base.tsv"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        with: {name: bundle-size, path: '${{ runner.temp }}/report', retention-days: 3}
+        with: {name: bundle-size, path: '${{ runner.temp }}/m/*.tsv', retention-days: 3}
 
-  # Reads only the artifact, runs no PR code; forks and Dependabot get the job summary only
+  # Runs no PR code; forks and Dependabot get the job summary only
   comment:
     needs: measure
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       pull-requests: write
+    env:
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        with: {name: bundle-size, path: report}
+        with: {name: bundle-size, path: m}
+      - name: Render the table
+        run: |
+          # Only well-formed rows: folder, ok|failed|absent, bytes
+          for f in pr base; do
+            if [ -f "m/$f.tsv" ]; then awk -F'\t' 'NF == 3 && $1 ~ /^[A-Za-z0-9._\/-]+$/ && $2 ~ /^(ok|failed|absent)$/ && $3 ~ /^[0-9]+$/' "m/$f.tsv" > "$f.tsv"; fi
+          done
+          [ -f base.tsv ] || { nobase='Base could not be built: no comparison.'; touch base.tsv; }
+          all=$(grep -xE '[0-9]+' m/count.tsv || echo 0); n=$(wc -l < pr.tsv)
+          # Rows: build failures, new packages, and changes of at least 1 KB and 0.5%
+          awk -F'\t' 'function kb(b) {return sprintf("%.1f KB", b / 1024)}
+            NR == FNR {s[$1] = $2; r[$1] = $3; next}
+            {
+              d = $3 - r[$1]; n = $2 == "failed" ? (s[$1] == "failed" ? "fails in base too" : "**build failed**") :
+                s[$1] == "" || s[$1] == "absent" ? "new" : s[$1] == "failed" ? "base build failed" : ""
+              if (n == "" && (d * d < 1024 * 1024 || d * d < (0.005 * r[$1]) ^ 2)) next
+              f = $2 == "failed"
+              printf "| %s | %s | %s | %s | %s |\n", $1, kb(r[$1]), f ? "–" : kb($3), f ? "–" : sprintf("%+.1f KB", d / 1024), n
+            }' base.tsv pr.tsv > rows.md
+          {
+            echo '<!-- bundle-size -->'; echo '### Bundle size'; echo
+            if [ -s rows.md ]; then
+              echo '| Package | Before | After | Diff | Note |'; echo '|---|--:|--:|--:|---|'; cat rows.md; touch changed
+            else echo "No change of at least 1 KB and 0.5% in the $n measured packages."; fi
+            echo; if [ -n "$nobase" ]; then echo "$nobase"; fi
+            if [ "$all" -gt "$n" ]; then echo "$((all - n)) more affected packages not measured."; fi
+            echo "Counted: files in \`dist/\` except \`*.map\`. As of \`${HEAD_SHA:0:7}\`"
+          } > body.md
+          cat body.md >> "$GITHUB_STEP_SUMMARY"
       - name: Create or update the comment
+        if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
         run: |
-          { echo '<!-- bundle-size -->'; head -c 60000 report/report.md; } > body.md
           id=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- bundle-size -->"))) | .id' | head -1)
           if [ -n "$id" ]; then gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@body.md --silent
-          elif [ -f report/changed ]; then gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@body.md --silent; fi
+          elif [ -f changed ]; then gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@body.md --silent; fi
