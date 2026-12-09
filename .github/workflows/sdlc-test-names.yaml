@@ -5,37 +5,27 @@ jobs:
   m:
     runs-on: ubuntu-22.04
     outputs:
-      go: ${{ steps.s.outputs.go }}
-      matrix: ${{ steps.s.outputs.matrix }}
+      empty: ${{ steps.s.outputs.empty }}
+      full: ${{ steps.s.outputs.full }}
     steps:
       - id: s
         run: |
-          echo "go=no" >> "$GITHUB_OUTPUT"
-          echo 'matrix={"include": []}' >> "$GITHUB_OUTPUT"
-  a:
-    name: "${{ needs.m.outputs.go == 'yes' && format('{0}: {1}', matrix.package, matrix.job_name) || 'A static name' }}"
+          echo 'empty={"include": []}' >> "$GITHUB_OUTPUT"
+          echo 'full={"include": [{"package": "Chem", "dir": "packages/Chem", "job_name": "Build, test: Datagrok", "runner": "ubuntu-22.04"}, {"package": "Bio", "dir": "packages/Bio", "job_name": "Build", "runner": "ubuntu-22.04"}]}' >> "$GITHUB_OUTPUT"
+  d_skip:
+    name: Build and test
     needs: m
-    if: needs.m.outputs.go == 'yes'
+    if: needs.m.outputs.empty == 'never'
     runs-on: ubuntu-22.04
     strategy:
-      matrix: ${{ fromJson(needs.m.outputs.matrix) }}
+      matrix: ${{ fromJson(needs.m.outputs.empty) }}
     steps:
       - run: echo hi
-  b:
-    name: "${{ matrix.package && format('{0}: {1}', matrix.package, matrix.job_name) || 'B static name' }}"
+  d_run:
+    name: Build and test
     needs: m
-    if: needs.m.outputs.go == 'yes'
-    runs-on: ubuntu-22.04
+    runs-on: ${{ matrix.runner }}
     strategy:
-      matrix: ${{ fromJson(needs.m.outputs.matrix) }}
-    steps:
-      - run: echo hi
-  c:
-    name: "${{ matrix.package || 'C static name' }}${{ matrix.job_name && ': ' || '' }}${{ matrix.job_name }}"
-    needs: m
-    if: needs.m.outputs.go == 'yes'
-    runs-on: ubuntu-22.04
-    strategy:
-      matrix: ${{ fromJson(needs.m.outputs.matrix) }}
+      matrix: ${{ fromJson(needs.m.outputs.full) }}
     steps:
       - run: echo hi
