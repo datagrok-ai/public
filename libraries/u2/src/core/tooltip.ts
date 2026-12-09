@@ -1,10 +1,28 @@
-import {computePosition, flip, offset, shift} from '@floating-ui/dom';
+import {autoPlacement, computePosition, flip, offset, shift} from '@floating-ui/dom';
+import type {Placement} from '@floating-ui/dom';
 import {Overlay} from './overlay.js';
 import {Ownership} from './owner.js';
 import type {Owner} from './owner.js';
 
 const WARM_MS = 100;
 const TOOLTIP = Symbol.for('u2.tooltip');
+
+/** The side of its anchor a tooltip opens on; where the viewport has no room there, it opens on the opposite side.
+ * `'auto'` takes the side with the most room. */
+export type TooltipPlacement = 'top' | 'bottom' | 'left' | 'right' | 'auto';
+
+/** Options of {@link Tooltip.bind}. */
+export interface TooltipOptions {
+  /** Releases the listeners when it goes; by default whoever is building (an `each()` row). */
+  owner?: Owner;
+  /** `'bottom'` by default, the start edges lined up; `'top'` lines up the start edges too, `'left'` and `'right'`
+   * the middles — a label column takes `'right'`, so the full text covers no label under it. */
+  placement?: TooltipPlacement;
+}
+
+// below and above, the start edges line up as they always have; beside, the middles
+const PLACEMENTS: Record<Exclude<TooltipPlacement, 'auto'>, Placement> =
+  {bottom: 'bottom-start', top: 'top-start', left: 'left', right: 'right'};
 
 /** The single hover tooltip. One reused element in the shared {@link Overlay} layer — it is
  * never disposed, so a bound element only ever costs two listeners on its owner's scope.
@@ -57,12 +75,15 @@ export class Tooltip {
     }
   }
 
-  /** Shows the tooltip for `el` after a hover delay; `content` is evaluated at show time.
-   * The listeners are released with `owner` — by default whoever is building (an `each()` row). */
-  static bind(el: HTMLElement, content: string | (() => string | HTMLElement), options?: {owner?: Owner}): void {
+  /** Shows the tooltip for `el` after a hover delay; `content` is evaluated at show time, and an empty text shows
+   * none. The listeners are released with `owner` — by default whoever is building (an `each()` row).
+   * @example
+   * Tooltip.bind(label, () => text.scrollWidth > text.clientWidth ? fullText : '', {placement: 'right'}); */
+  static bind(el: HTMLElement, content: string | (() => string | HTMLElement), options?: TooltipOptions): void {
     const owner = Ownership.scopeOf(options?.owner, 'Tooltip.bind()');
+    const placement = options?.placement;
     const enter = () => {
-      const show = () => Tooltip.show(typeof content === 'function' ? content() : content, el);
+      const show = () => Tooltip.show(typeof content === 'function' ? content() : content, el, {placement});
       // Warm state: leaving one bound element and entering another switches with no delay.
       if (Tooltip.isVisible || Date.now() - Tooltip._hiddenAt < WARM_MS || Tooltip.delay <= 0)
         show();
@@ -101,7 +122,9 @@ export class Tooltip {
     });
   }
 
-  static show(content: string | HTMLElement, anchor: HTMLElement): void {
+  /** Shows `content` beside `anchor` now, below it unless `placement` says otherwise ({@link TooltipOptions}). */
+  static show(content: string | HTMLElement, anchor: HTMLElement,
+    options?: Pick<TooltipOptions, 'placement'>): void {
     window.clearTimeout(Tooltip._timer);
     Tooltip._pending = undefined;
     if (!anchor.isConnected || content === '')
@@ -113,6 +136,8 @@ export class Tooltip {
     else
       root.append(content);
     root.style.display = 'block';
+    // above every popup open now: a menu item's tooltip is over the menu, not under it
+    root.style.zIndex = String(Overlay.nextLayer());
     if (Tooltip._anchor !== undefined && Tooltip._anchor !== anchor)
       Tooltip._describe(Tooltip._anchor, false);
     Tooltip._anchor = anchor;
@@ -120,10 +145,15 @@ export class Tooltip {
     document.addEventListener('pointerdown', Tooltip._onPointerDown, true);
     document.addEventListener('keydown', Tooltip._onKeyDown);
     document.addEventListener('scroll', Tooltip._onScroll, true);
+    const placement = options?.placement ?? 'bottom';
+    // measured from the corner: a fixed box left where the last tooltip was shrinks to the room right of it
+    root.style.left = '0px';
+    root.style.top = '0px';
     computePosition(anchor, root, {
       strategy: 'fixed',
-      placement: 'bottom-start',
-      middleware: [offset(12), flip({padding: 4}), shift({padding: 4})],
+      placement: placement === 'auto' ? 'bottom' : PLACEMENTS[placement],
+      middleware: [offset(12), placement === 'auto' ? autoPlacement({padding: 4}) : flip({padding: 4}),
+        shift({padding: 4})],
     }).then(({x, y}) => {
       if (Tooltip._anchor !== anchor)
         return;
