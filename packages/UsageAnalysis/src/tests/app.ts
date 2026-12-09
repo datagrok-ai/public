@@ -103,3 +103,9 @@ category('App', () => {
     });
   }
 }, {clear: false, timeout: 60000});
+
+category('SDLC probe', () => {
+  test('the js-api of this change is on the stand', async () => {
+    expect((DG as any).SDLC_PROBE, 'sdlc-pr-build-probe');
+  });
+});

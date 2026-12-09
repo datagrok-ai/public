@@ -509,6 +509,18 @@ jobs:
 
           token=$(.github/scripts/dev-login.sh "${{ steps.datagrok-image.outputs.apiUrl }}" admin)
           curl -s -H "Authorization: $token" -H "Content-Type": "application/json" '${{ steps.datagrok-image.outputs.apiUrl }}/admin/plugins/admin/settings' -X POST -d '{"#type":"AdminPluginSettings", "agreementDate":null}'
+      - name: "[experiment] Serve the js-api built from this change"
+        if: ${{ matrix.test == 'test' }}
+        timeout-minutes: 10
+        run: |
+          url='${{ steps.datagrok-image.outputs.apiUrl }}'; url="${url%/api}/js/api/js-api.js"
+          echo "before: probe occurrences in the served js-api.js: $(curl -s "$url" | grep -c sdlc-pr-build-probe || true)"
+          (cd js-api && time pnpm run build-docker)
+          ls -la ../core/client/xamgle/web/js/api | head -20
+          c="$(docker compose -p datagrok ps -q datagrok)"
+          docker exec "$c" ls -la /home/grok/datagrok/html.build/web/js/api | head -20
+          docker cp ../core/client/xamgle/web/js/api/. "$c:/home/grok/datagrok/html.build/web/js/api/"
+          echo "after: probe occurrences in the served js-api.js: $(curl -s "$url" | grep -c sdlc-pr-build-probe || true)"
       - name: Create configuration for grok command-line tool
         if: ${{ matrix.test == 'test' }}
         id: grok-config

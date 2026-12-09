@@ -81,3 +81,5 @@ $(function () {
   });
 
 });
+
+export const SDLC_PROBE = 'sdlc-pr-build-probe';
