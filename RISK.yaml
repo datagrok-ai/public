@@ -45,7 +45,7 @@
 "packages/*/agents/**": 2
 "**/.claude/**": 2
 "**/.claude/{settings*,hooks/**,scripts/**}": 3
-".vscode/**": 3 # tasks can run on folder open
+"**/.vscode/**": 3 # tasks can run on folder open
 
 # What decides the tier, and CI.
 ".github/**": 3
