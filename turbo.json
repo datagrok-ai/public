@@ -1,6 +1,6 @@
 {
   "$schema": "https://turbo.build/schema.json",
-  "globalDependencies": ["pnpm-workspace.yaml", "build-config/index.js", "build-config/package.json", "build-config/tsconfig.base.json", "build-config/tsconfig.lib.json", "build-config/css/**"],
+  "globalDependencies": ["pnpm-workspace.yaml", ".pnpmfile.cjs", ".npmrc", "package.json", "build-config/index.js", "build-config/package.json", "build-config/tsconfig.base.json", "build-config/tsconfig.lib.json", "build-config/css/**"],
   "tasks": {
     "build": {
       "dependsOn": ["^build", "datagrok-tools#build"],

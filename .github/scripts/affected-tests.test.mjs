@@ -1,7 +1,10 @@
 // node --test .github/scripts/affected-tests.test.mjs
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {select, summary} from './affected-tests.mjs';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {select, summary, workspaceFromDisk} from './affected-tests.mjs';
 
 const pkg = (name, path, deps = [], manifest = {scripts: {test: 'grok test'}}) => ({name, path, deps, manifest});
 const workspace = [
@@ -49,11 +52,20 @@ test('two packages and a file moved between packages', () => {
   assert.deepEqual(dirs(moved), ['packages/A', 'packages/D']);
 });
 
-test('a removed package: reported, never selected', () => {
-  const r = select({files: [{status: 'D', path: 'packages/Gone/package.json'}, {status: 'D', path: 'packages/Gone/src/p.ts'}],
-    packages: workspace, affected: new Map(), packageDirs: 'packages/*'});
-  assert.deepEqual(r.run, []);
-  assert.match(r.notes.join(' '), /packages\/Gone/);
+test('a removed package: the packages that depend on it or test with it run', () => {
+  const gone = [{status: 'D', path: 'packages/Gone/package.json'}, {status: 'D', path: 'packages/Gone/src/p.ts'}];
+  const ws = [...workspace, pkg('@d/f', 'packages/F', ['datagrok-api'], {scripts: {test: 'grok test'}, dependencies: {'@d/gone': '^1.0.0'}}),
+    pkg('@d/g', 'packages/G', ['datagrok-api'], {scripts: {test: 'grok test'}, grok: {testDependencies: ['@d/gone']}})];
+  const r = select({files: gone, packages: ws, affected: new Map(), packageDirs: 'packages/*', baseManifest: () => ({name: '@d/gone'})});
+  assert.deepEqual(r.run, [{dir: 'packages/F', why: 'uses @d/gone (removed by this change)'}, {dir: 'packages/G', why: 'uses @d/gone (removed by this change)'}]);
+  assert.match(r.notes.join(' '), /Removed packages: packages\/Gone/);
+  // Nothing names it: nothing to run, and the summary does not claim the opposite
+  const alone = select({files: gone, packages: workspace, affected: new Map(), packageDirs: 'packages/*', baseManifest: () => ({name: '@d/gone'})});
+  assert.deepEqual(alone.run, []);
+  // Its package.json cannot be read: the stand-ins, as for anything the graph cannot explain
+  const lost = select({files: gone, packages: workspace, affected: new Map(), packageDirs: 'packages/*', config: {wide: ['A']}});
+  assert.deepEqual(dirs(lost), ['packages/A']);
+  assert.match(lost.notes.join(' '), /has no package.json, now or before \(packages\/Gone\)/);
 });
 
 test('a changed package without tests still gets its build and check job', () => {
@@ -61,23 +73,27 @@ test('a changed package without tests still gets its build and check job', () =>
     [{dir: 'packages/Plain', why: 'changed; it has no tests in CI: build and check only'}]);
 });
 
-test('js-api: its users are reported as not run, with the reason', () => {
-  const r = sel(['js-api/src/x.ts'], all('RootInternalDepChanged'));
-  assert.deepEqual(r.run, []);
-  assert.deepEqual(skipped(r), ['packages/A', 'packages/B', 'packages/C', 'packages/D', 'packages/E']);
-  assert.match(r.notRun[0].why, /The stand runs the copy in its own image/);
+test('js-api: a library like any other, and the test jobs are told to serve it', () => {
+  const r = sel(['js-api/src/x.ts'], all('RootInternalDepChanged'), {budget: 3, wide: ['D']});
+  assert.deepEqual(dirs(r), ['packages/A', 'packages/B', 'packages/D']); // the stand-in, then two of the other four
+  assert.deepEqual(skipped(r), ['packages/C', 'packages/E']);
+  assert.equal(r.serveJsApi, true);
+  assert.equal(r.run[0].why, 'uses datagrok-api');
+  assert.doesNotMatch(r.notes.join(' '), /Not covered here/);
 });
 
-test('js-api together with a package and a library: those still select', () => {
-  const r = sel(['js-api/src/x.ts', 'packages/D/d.ts', 'libraries/stats/s.ts'], all('RootInternalDepChanged'));
-  assert.deepEqual(dirs(r), ['packages/B', 'packages/C', 'packages/D']);
-  assert.deepEqual(skipped(r), ['packages/A', 'packages/E']);
+test('js-api: generated files of a platform change are named as not covered', () => {
+  const r = sel(['js-api/src/api/grok_api.g.ts'], all('RootInternalDepChanged'));
+  assert.match(r.notes.join(' '), /Not covered here.*js-api\/src\/api\/grok_api\.g\.ts/);
 });
 
-test('a library that js-api bundles: its direct users run, the rest see it only through js-api', () => {
-  const r = sel(['libraries/meta/m.ts'], all('RootInternalDepChanged'), {wide: ['A']});
-  assert.deepEqual(r.run, [{dir: 'packages/D', why: 'uses @l/meta'}]);
-  assert.deepEqual(skipped(r), ['packages/A', 'packages/B', 'packages/C', 'packages/E']);
+test('a library that js-api bundles: its users run and js-api is served; no js-api, nothing to serve', () => {
+  const r = sel(['libraries/meta/m.ts'], all('RootInternalDepChanged'));
+  assert.deepEqual(dirs(r), ['packages/A', 'packages/B', 'packages/C', 'packages/D', 'packages/E']);
+  assert.equal(r.run[3].why, 'uses @l/meta');
+  assert.equal(r.serveJsApi, true);
+  assert.equal(sel(['libraries/utils/x.ts'], of('@d/a')).serveJsApi, false);
+  assert.equal(sel(['packages/D/d.ts'], of('@d/d'), {}, workspace.filter((p) => p.name !== 'datagrok-api')).serveJsApi, false);
 });
 
 test('root configuration, the tools, the test setup: the stand-ins, the rest listed', () => {
@@ -112,16 +128,79 @@ test('a package too long for a pull request runs when it changes, not as a depen
   assert.deepEqual(dirs(sel(['packages/B/b.ts'], of('@d/b'), {onlyWhenChanged: ['B']})), ['packages/B', 'packages/C']);
 });
 
-test('a lockfile change Turborepo narrows to packages: those run', () => {
-  const r = sel(['pnpm-lock.yaml'], new Map([['@d/d', 'LockfileChanged']]));
+test('a lockfile change Turborepo narrows to packages: those run, the long ones still only when they change', () => {
+  const r = sel(['pnpm-lock.yaml'], new Map([['@d/d', 'LockfileChanged'], ['@d/b', 'LockfileChanged']]), {onlyWhenChanged: ['B']});
   assert.deepEqual(r.run, [{dir: 'packages/D', why: 'its dependencies changed in pnpm-lock.yaml'}]);
+  assert.deepEqual(r.notRun.map((n) => [n.kind, n.dirs]), [['late', ['packages/B']]]);
+  assert.doesNotMatch(summary(r, 't'), /no package test is needed/);
 });
 
-test('Turborepo could not tell: the changed packages and everything else, never less', () => {
-  const folders = workspace.filter((p) => p.path.startsWith('packages/')).map((p) => ({...p, deps: []}));
-  const r = sel(['packages/D/d.ts', 'libraries/utils/x.ts'], null, {}, folders);
-  assert.deepEqual(dirs(r), ['packages/A', 'packages/B', 'packages/C', 'packages/D', 'packages/E']);
-  assert.equal(r.run[3].why, 'changed');
+test('the dependents over the limit take turns by pull request, standard runners first', () => {
+  const user = (n, tests = []) => pkg(`@d/u${n}`, `packages/U${n}`, ['@l/utils'], {scripts: {test: 'grok test'}, grok: {testDependencies: tests}});
+  const ws = [pkg('//', '', [], {}), pkg('@l/utils', 'libraries/utils', [], {}), user(1, ['@datagrok/chem']), user(2), user(3), user(4)];
+  const pick = (seed) => dirs(select({files: files('libraries/utils/x.ts'), packages: ws, affected: of('@l/utils'), packageDirs: 'packages/*',
+    config: {budget: 2}, seed}));
+  assert.deepEqual(pick(0), ['packages/U2', 'packages/U3']); // U1 tests with Chem: the larger runner, so last
+  assert.deepEqual(pick(1), ['packages/U3', 'packages/U4']);
+  assert.deepEqual(pick(2), ['packages/U2', 'packages/U4']);
+  assert.deepEqual(pick(3), pick(0));
+});
+
+test('not run: the kind tells the limit from the rest, and what the nightly build does not test is named', () => {
+  const r = sel(['libraries/utils/x.ts'], of('@d/a', '@d/b'), {budget: 1, onlyWhenChanged: ['C'], nightly: ['C']});
+  assert.deepEqual(r.notRun.map((n) => [n.kind, n.dirs, n.nowhere]), [['budget', ['packages/B'], ['packages/B']], ['late', ['packages/C'], []]]);
+  assert.match(summary(r, 't'), /Tested nowhere until they change themselves \(1\):\*\* `packages\/B`[\s\S]*The nightly build tests all of them/);
+  const wide = sel(['turbo.json'], all('GlobalDepsChanged'), {wide: ['A']});
+  assert.deepEqual(wide.notRun.map((n) => n.kind), ['stand-ins']);
+  assert.doesNotMatch(summary(wide, 't'), /nightly/); // no list configured: no claim about it
+});
+
+test('no stand-in is a package with tests any more: everything that may be affected runs', () => {
+  const r = sel(['turbo.json'], all('GlobalDepsChanged'), {wide: ['Renamed', 'Skipped'], onlyWhenChanged: ['E']});
+  assert.deepEqual(dirs(r), ['packages/A', 'packages/B', 'packages/C', 'packages/D']);
+  assert.match(r.notes.join(' '), /None of the stand-ins/);
+  // A stand-in that runs because it changed still stands in
+  assert.deepEqual(dirs(sel(['turbo.json', 'packages/A/a.ts'], all('GlobalDepsChanged'), {wide: ['A']})), ['packages/A']);
+});
+
+test('names and paths from the change cannot start a line in the log or break the summary', () => {
+  const evil = 'packages/Gone\n::error::x|`y';
+  const r = select({files: [{status: 'D', path: `${evil}/a.ts`}, {status: 'M', path: '.github/scripts/a\n::warning::b.sh'}],
+    packages: [...workspace, pkg('@d/z\n::notice::z', 'packages/Z', ['@l/utils'])], affected: new Map(), packageDirs: 'packages/*'});
+  const text = summary(r, 't');
+  assert.doesNotMatch(text, /^::/m);
+  assert.doesNotMatch(text.replace(/^\|.*\|$/gm, ''), /[|`]y/);
+  const lib = select({files: files('libraries/utils/x.ts'), packages: [...workspace, pkg('@d/z', 'packages/Z', ['@l/bad\n::error::x']),
+    pkg('@l/bad\n::error::x', 'libraries/bad', ['@l/utils'], {})], affected: new Map(), packageDirs: 'packages/*'});
+  assert.doesNotMatch(summary(lib, 't'), /^::/m);
+});
+
+test('Turborepo could not tell: what the normal path selects and the stand-ins, never less', () => {
+  const r = sel(['packages/D/d.ts', 'libraries/stats/x.ts'], null, {wide: ['A']});
+  assert.deepEqual(r.run, [{dir: 'packages/A', why: 'a stand-in for every package'}, {dir: 'packages/B', why: 'uses @l/stats'},
+    {dir: 'packages/C', why: 'uses @l/stats'}, {dir: 'packages/D', why: 'changed'}]);
+  assert.deepEqual(skipped(r), ['packages/E']);
+  assert.deepEqual(dirs(sel(['pnpm-lock.yaml'], null)), ['packages/A', 'packages/B', 'packages/C', 'packages/D', 'packages/E']);
+});
+
+test('the workspace without Turborepo: folders from pnpm-workspace.yaml, dependencies from each package.json', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'affected-tests-'));
+  const write = (file, text) => {
+    fs.mkdirSync(path.dirname(path.join(root, file)), {recursive: true});
+    fs.writeFileSync(path.join(root, file), typeof text === 'string' ? text : JSON.stringify(text));
+  };
+  write('pnpm-workspace.yaml', "packages:\n  - packages/*\n  - 'libraries/*'\n  - js-api # the API\n\ncatalog:\n  - not/a/folder\n");
+  write('package.json', {name: 'root', devDependencies: {'datagrok-api': 'workspace:^', 'eslint': '^8.0.0'}});
+  write('js-api/package.json', {name: 'datagrok-api'});
+  write('libraries/utils/package.json', {name: '@l/utils', peerDependencies: {'datagrok-api': '^1.0.0'}});
+  write('packages/A/package.json', {name: '@d/a', dependencies: {'@l/utils': 'workspace:^'}, devDependencies: {'datagrok-api': 'workspace:^'}});
+  write('packages/notes/readme.md', 'no package here');
+  assert.deepEqual(workspaceFromDisk(root).map((p) => [p.name, p.path, p.deps]), [['//', '', ['datagrok-api']], ['@d/a', 'packages/A', ['@l/utils', 'datagrok-api']],
+    ['@l/utils', 'libraries/utils', ['datagrok-api']], ['datagrok-api', 'js-api', []]]);
+  write('packages/A/package.json', '{broken');
+  assert.throws(() => workspaceFromDisk(root));
+  write('pnpm-workspace.yaml', 'packages:\n  - packages/**\n');
+  assert.throws(() => workspaceFromDisk(root), /cannot read the package folders/);
 });
 
 test('docs only: nothing runs and the summary says so', () => {
@@ -135,6 +214,7 @@ test('package folders two levels deep (plugins/*/*)', () => {
     pkg('@d/bio', 'plugins/bio/Bio', [], {scripts: {test: 'grok test'}, grok: {testDependencies: ['@d/chem']}}),
     pkg('@d/pmx', 'plugins/compute/Pmx')];
   const r = sel(['plugins/chem/Chem/src/x.ts', 'plugins/chem/Old/package.json', 'plugins/README.md'], of('@d/chem'), {}, ws, 'plugins/*/*');
-  assert.deepEqual(r.run, [{dir: 'plugins/bio/Bio', why: 'uses @d/chem'}, {dir: 'plugins/chem/Chem', why: 'changed'}]);
-  assert.match(r.notes.join(' '), /plugins\/chem\/Old/);
+  assert.deepEqual(r.run, [{dir: 'plugins/bio/Bio', why: 'uses @d/chem'}, {dir: 'plugins/chem/Chem', why: 'changed'},
+    {dir: 'plugins/compute/Pmx', why: 'every package may be affected'}]);
+  assert.match(r.notes.join(' '), /plugins\/chem\/Old/); // no package.json there before either: said so
 });
