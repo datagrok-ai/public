@@ -1,30 +1,21 @@
-# Risk tier and owner of every path in this repository.
-# The format is JSON (which is YAML) plus whole-line comments. A path takes its tier from the LAST rule that
-# matches it and gives a tier, and its owner from the last one that gives an owner: general rules come first.
-# A path left without a tier counts as tier 3. Tiers and what each one requires:
-# https://github.com/datagrok-ai/.github/blob/main/risk/README.md
-#   0 docs, tests, help, release notes   1 plugins, non-core packages
-#   2 JS API, shared libraries, platform-wide plugins   3 security, auth, migrations, infrastructure
-# A pattern that starts with a wildcard directory (`**/*.md`) only refines paths that another rule already covers.
-# "samples" at the end are paths that must never fall below a tier: the file is invalid if a rule lowers one.
-# An owner that differs from the `author` of the package.json carries an "owner_note" that says why (risk/owners.js --check).
-# A change to this file is tier 3. Check: git ls-files -s -z | node <.github>/risk/resolve.js --coverage -s -z
+# Risk tier and owner of every path; the last matching rule wins.
+# Format and tiers: https://github.com/datagrok-ai/.github/blob/main/risk/README.md
 {
 "version": 1,
 "rules": [
-  # Repository root: workspace, registry, lint and secret-scan configuration.
+  # Repository root.
   {"path": "*",                                              "tier": 3, "owner": "@alex-aprm"},
   {"path": "pnpm-lock.yaml",                                 "tier": 2, "owner": "@Aleksashka11", "note": "changes with every dependency of every package"},
   {"path": ".vscode/**",                                     "tier": 1, "owner": "@LaykDimon"},
   {"path": "environments/**",                                "tier": 1, "owner": "@alex-aprm"},
 
-  # JS API and the other clients of the platform.
+  # JS API and other clients.
   {"path": "js-api/**",                                      "tier": 2, "owner": "@skalkin"},
   {"path": "python-api/**",                                  "tier": 2, "owner": "@Aleksashka11"},
   {"path": "datagrok-celery-task/**",                        "tier": 2, "owner": "@alex-aprm"},
   {"path": "datagrok-celery-worker/**",                      "tier": 2, "owner": "@alex-aprm"},
 
-  # Libraries: tier 2 for the ones most packages depend on. Owners follow package.json author.
+  # Libraries. Owners follow package.json author.
   {"path": "libraries/**",                                   "tier": 1, "owner": "@LaykDimon"},
   {"path": "libraries/arrow/**",                                        "owner": "@Aleksashka11"},
   {"path": "libraries/bdd/**",                                          "owner": "@drizhina"},
@@ -51,7 +42,7 @@
   {"path": "libraries/webcomponents-vue/**",                            "owner": "@andrey-sharapov-sc"},
   {"path": "libraries/utils/src/viewers/forms-viewer*",                 "owner": "@LaykDimon"},
 
-  # Packages: tier 2 for the ones every instance runs, tier 0 for test and sample packages.
+  # Packages.
   {"path": "packages/**",                                    "tier": 1, "owner": "@LaykDimon"},
   {"path": "packages/Admetica/**",                                      "owner": "@Aleksashka11"},
   {"path": "packages/Alation/**",                                       "owner": "@drizhina"},
@@ -150,7 +141,7 @@
   {"path": "docker/**",                                      "tier": 3, "owner": "@alex-aprm"},
   {"path": "hooks/**",                                       "tier": 3, "owner": "@alex-aprm"},
 
-  # Docs, help content and tests.
+  # Docs, help and tests.
   {"path": "*.md",                                           "tier": 0, "owner": "@datagrok-ai/core"},
   {"path": "**/*.md",                                        "tier": 0},
   {"path": "**/*.MD",                                        "tier": 0},
@@ -172,7 +163,7 @@
   {"path": "datagrok-celery-worker/src/tests/**",            "tier": 0},
   {"path": "tools/**/__tests__/**",                          "tier": 0},
 
-  # Test and sample packages: tests and data are tier 0, the manifest, configs, scripts and queries stay tier 1.
+  # Test and sample packages.
   {"path": "packages/ApiSamples/src/**",                     "tier": 0},
   {"path": "packages/ApiTests/src/**",                       "tier": 0},
   {"path": "packages/CVMTests/src/**",                       "tier": 0},
@@ -186,7 +177,7 @@
   {"path": "packages/LibTests/files/**",                     "tier": 0},
   {"path": "packages/UITests/files/**",                      "tier": 0},
 
-  # Tests that guard security (auth, permissions, sharing, credentials): an agent may write them, a human merges them.
+  # Security tests: a human merges them.
   {"path": "packages/ApiTests/src/dapi/users.ts",            "tier": 0, "agent_merge": false},
   {"path": "packages/ApiTests/src/dapi/groups.ts",           "tier": 0, "agent_merge": false},
   {"path": "packages/ApiTests/src/dapi/domain-session.ts",   "tier": 0, "agent_merge": false},
@@ -353,7 +344,7 @@
   {"path": "python-api/tests/**/*access*",                   "tier": 0, "agent_merge": false},
   {"path": "python-api/tests/**/*owner*",                    "tier": 0, "agent_merge": false},
 
-  # Build, install and run inputs under docs and test roots: what CI or a developer runs, never tier 0.
+  # Build and run inputs under docs and test roots: never tier 0.
   {"path": "playwright-public/**/package.json",              "tier": 1, "note": "manifests, lockfiles, scripts, images and build configs"},
   {"path": "playwright-public/**/package-lock.json",         "tier": 1},
   {"path": "playwright-public/**/pnpm-lock.yaml",            "tier": 1},
@@ -691,12 +682,12 @@
   {"path": "docusaurus/static/**/requirements*.txt",         "tier": 1},
   {"path": "docusaurus/static/**/Makefile",                  "tier": 1},
 
-  # What gets published or deployed from the areas above.
+  # Published or deployed.
   {"path": "libraries/bdd/package.json",                     "tier": 2, "note": "published to npm, has a bin"},
   {"path": "libraries/bdd/bin/**",                           "tier": 2},
   {"path": "libraries/bdd/tool/**",                          "tier": 2},
 
-  # Inside a package: images that run on the server, database migrations, connections and credentials.
+  # Inside a package: images, migrations, connections, credentials.
   {"path": "packages/*/dockerfiles/**",                      "tier": 3},
   {"path": "packages/*/_dockerfiles/**",                     "tier": 3},
   {"path": "packages/*/databases/**",                        "tier": 3},
@@ -704,7 +695,7 @@
   {"path": "packages/*/src/**/credentials*",                 "tier": 3},
   {"path": "python-api/datagrok_api/resources/credentials.py","tier": 3},
 
-  # What agents are told to do: instructions, skills, rules. After every rule that could lower them.
+  # Agent instructions. Keep after every rule that could lower them.
   {"path": "**/CLAUDE.md",                                   "tier": 2},
   {"path": "**/AGENTS.md",                                   "tier": 2},
   {"path": "AGENTS.md",                                      "tier": 2, "owner": "@drizhina"},
@@ -721,7 +712,7 @@
   {"path": ".github/**",                                     "tier": 3, "owner": "@alex-aprm"},
   {"path": "RISK.yaml",                                      "tier": 3, "owner": "@Aleksashka11"}
 ],
-# Paths that must never fall below these tiers, whatever rule is added later.
+# Minimum tiers.
 "samples": [
   {"path": "js-api/src/dapi.ts",                                           "min_tier": 2},
   {"path": "tools/bin/commands/publish.ts",                                "min_tier": 3},
