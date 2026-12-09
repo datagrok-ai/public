@@ -81,3 +81,6 @@ $(function () {
   });
 
 });
+
+// [test] sdlc-affected-tests: a probe for the served js-api, never merged
+export const SDLC_PROBE = 'sdlc-probe-4852';
