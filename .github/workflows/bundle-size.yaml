@@ -213,6 +213,8 @@ jobs:
             # 3: a package fails to build in the PR; anything else is a failure of the report itself
             if [ "${rc:-0}" = 3 ]; then echo "pr_broken=1" >> "$GITHUB_ENV"; elif [ -n "${rc:-}" ]; then exit "$rc"; fi
           fi
+          compared='compared with that base'
+          if [ "$count" != 0 ] && [ ! -f "$RUNNER_TEMP/base.json" ]; then compared='which could not be built'; fi
           {
             echo '### Bundle size'
             echo
@@ -225,7 +227,7 @@ jobs:
               echo "No size change in the measured packages ($count)."
             fi
             echo
-            echo -n "PR \`$pr_sha\` merged into base \`$base_sha\`, compared with that base. Counted: the files in \`dist/\` except source maps; \`package-test.js\` has its own row."
+            echo -n "PR \`$pr_sha\` merged into base \`$base_sha\`, $compared. Counted: the files in \`dist/\` except source maps; \`package-test.js\` has its own row."
             if [ -n "$api" ]; then echo -n " js-api: the production browser bundle and the bundle published to npm; packages do not bundle js-api, so its dependents were not rebuilt."; fi
             if [ "$skipped" != 0 ]; then echo -n " **$skipped packages that the change reaches through a library, the lockfile or the build tools were not measured**: more than $LIMIT are affected, so only the ones changed directly are."; fi
             echo " Built in ${pr_seconds:-0} s (PR) + ${base_seconds:-0} s (base)."
