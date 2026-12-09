@@ -287,3 +287,4 @@ export class Color {
         return 0xFFeb6767;
     }
 }
+// affected-tests check
