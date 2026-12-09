@@ -1,0 +1,41 @@
+name: "[test] skipped matrix names"
+on:
+  pull_request:
+jobs:
+  m:
+    runs-on: ubuntu-22.04
+    outputs:
+      go: ${{ steps.s.outputs.go }}
+      matrix: ${{ steps.s.outputs.matrix }}
+    steps:
+      - id: s
+        run: |
+          echo "go=no" >> "$GITHUB_OUTPUT"
+          echo 'matrix={"include": []}' >> "$GITHUB_OUTPUT"
+  a:
+    name: ${{ needs.m.outputs.go == 'yes' && format('{0}: {1}', matrix.package, matrix.job_name) || 'A static name' }}
+    needs: m
+    if: needs.m.outputs.go == 'yes'
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix: ${{ fromJson(needs.m.outputs.matrix) }}
+    steps:
+      - run: echo hi
+  b:
+    name: ${{ matrix.package && format('{0}: {1}', matrix.package, matrix.job_name) || 'B static name' }}
+    needs: m
+    if: needs.m.outputs.go == 'yes'
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix: ${{ fromJson(needs.m.outputs.matrix) }}
+    steps:
+      - run: echo hi
+  c:
+    name: "${{ matrix.package || 'C static name' }}${{ matrix.job_name && ': ' || '' }}${{ matrix.job_name }}"
+    needs: m
+    if: needs.m.outputs.go == 'yes'
+    runs-on: ubuntu-22.04
+    strategy:
+      matrix: ${{ fromJson(needs.m.outputs.matrix) }}
+    steps:
+      - run: echo hi
