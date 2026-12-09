@@ -389,9 +389,11 @@ jobs:
             fi
           fi
 
+          usage=${usage#$'\n'}
+          if [ -n "$usage" ]; then printf '%s\n' "$usage"; fi
           {
             echo "**Claude, $GITHUB_EVENT_NAME on #$PR.** $line"
-            if [ -n "$usage" ]; then printf '\n%s\n' "${usage#$'\n'}"; fi
+            if [ -n "$usage" ]; then printf '\n%s\n' "$usage"; fi
           } >> "$GITHUB_STEP_SUMMARY"
           case $line in
             Failed:*) echo "::error title=Claude::$line"; exit 1 ;;
