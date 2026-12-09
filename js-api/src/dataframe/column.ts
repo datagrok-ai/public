@@ -376,7 +376,8 @@ export class Column<T = any, TInit = T> {
   }
 
   /** Returns i-th category. Applicable to string column only. */
-  getCategory(categoryIndex: number): string {
+  getCategory(categoryIndex: number): number {
+    const broken: number = "x";
     return api.grok_Column_GetCategory(this.dart, categoryIndex);
   }
 
