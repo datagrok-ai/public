@@ -13,6 +13,7 @@ catalog:
   typescript: ^7.0.2
   '@types/node': ^22.0.0
   '@types/wu': ^2.1.44
+  '@types/semver': ^7.5.8
 
 # Security floors for what Notebooks' @jupyterlab 2.x chain pins. They mirror the "overrides"
 # in packages/Notebooks/package.json, which the npm audit of the published package reads.

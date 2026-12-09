@@ -929,7 +929,7 @@ importers:
         specifier: workspace:^
         version: link:../../libraries/test
       apache-arrow:
-        specifier: ^21.0.0
+        specifier: ^21.1.0
         version: 21.2.0
       cash-dom:
         specifier: 'catalog:'
