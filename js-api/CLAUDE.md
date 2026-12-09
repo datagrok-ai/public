@@ -17,8 +17,6 @@ pnpm run lint           # ESLint over the TypeScript sources
 pnpm test               # Node unit tests over the built bundle
 pnpm run check-links    # every ApiSamples link in the JSDoc must resolve
 pnpm run inventory      # surface inventory ratchet (see CI/CD below)
-pnpm run api-report     # build, then write the API report to temp/api-report/ (see CI/CD below)
-pnpm run api-diff origin/master  # removed, changed and added API members against a ref
 ```
 
 ## Architecture
@@ -179,23 +177,9 @@ per-class tables and the samples-per-member index (a sample's optional first lin
 `//api: DG.Class.member, ui.fn` names what it demonstrates). `grok-core audit js-api` runs
 the same check from the monorepo. The audit that produced it: `core/docs/reviews/js-api-audit/`.
 
-**API report.** `pnpm run api-report` builds js-api and writes `temp/api-report/head.api.md`: every
-declaration importable from `datagrok-api`, as text, by [API Extractor](https://api-extractor.com/).
-`pnpm run api-diff <ref>` also builds the merge base of `<ref>` and HEAD in a temporary git worktree and prints the removed,
-changed and added members (`scripts/api-report.cjs`; the classifier is `scripts/api-diff.cjs`).
-Nothing generated is committed. On a pull request `.github/workflows/js-api-report.yml` runs the
-same diff of the merged PR against its base and keeps it in one PR comment; a direct push to
-master is diffed against the commit before it, in the job summary. It is advisory and fails only
-when there is no report. Limits:
-
-- Declarations only: a change of behaviour behind the same signature, and private members, do not show.
-- A rename is one removed and one added member.
-- Covered: the `types` of every entry in `exports`, plus the modules behind the `./*` wildcard that
-  some file of this repository imports (`datagrok-api/src/grid`). Other repositories are not scanned.
-- A type the API uses but no entry point exports is listed by its bare name, without an import path,
-  and only when it changes. `Name_2` is API Extractor's rename of a colliding name.
-- Not covered: `declare global` augmentations, and the versions of rxjs, dayjs, wu and TypeScript
-  that the API's types come from (a lockfile bump). A private constructor shows as protected.
+**API report.** On a PR touching js-api, `.github/workflows/js-api-report.yml` diffs the emitted `.d.ts`
+(all public, via the `./*` export) of the merged PR against its base: one PR comment and the job summary.
+Advisory; a rename shows as removed and added, behaviour changes behind the same signature do not show.
 
 ## Quick Lookups
 

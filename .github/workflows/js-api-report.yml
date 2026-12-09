@@ -1,229 +1,78 @@
 name: JS API report
-# Diffs the JS API of a PR, or of a push to master, against its base: one PR comment and the job summary. Fails only when there is no report.
+# Diffs the .d.ts that js-api emits (all public: `exports` maps ./* to dist/*.d.ts) for the PR against its base
 on:
   pull_request:
-  push:
-    branches: [master]
-    paths:
-      - js-api/**
-      - build-config/tsconfig.base.json
-      - build-config/tsconfig.lib.json
-      - .github/workflows/js-api-report.yml
+    paths: [js-api/**, .github/workflows/js-api-report.yml]
 
 concurrency:
-  # A push to master is reported whatever comes after it
-  group: js-api-report-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: js-api-report-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
-defaults:
-  run:
-    shell: bash # with pipefail
-
-env:
-  TURBO_TELEMETRY_DISABLED: 1
-  TURBO_UI: 0
-
 jobs:
-  # Does the PR touch what the report is made from, and does it have the comment already?
-  scope:
-    name: Scope
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      pull-requests: read
-    outputs:
-      api: ${{ steps.scope.outputs.api }}
-      comment: ${{ steps.scope.outputs.comment }}
-    steps:
-      - id: scope
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
-          ISSUE: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}
-        run: |
-          # js-api and the compiler options its declarations are emitted with; not the lockfile
-          files=$(gh api "$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)')
-          api=false
-          # The list ends at 3000 files: a PR that large is taken to touch js-api
-          if [ "$(wc -l <<< "$files")" -ge 3000 ] ||
-            grep -qE '^(js-api/|build-config/tsconfig\.(base|lib)\.json$|\.github/workflows/js-api-report\.yml$)' <<< "$files"; then
-            api=true
-          fi
-          comment=$(gh api "$ISSUE/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- js-api-report -->"))) | .id' | head -n1)
-          echo "api=$api" >> "$GITHUB_OUTPUT"
-          echo "comment=${comment:+true}" >> "$GITHUB_OUTPUT"
-          echo "The PR touches js-api: $api. It has the comment: ${comment:+yes}"
-
   report:
-    name: Report against base
-    needs: scope
-    if: ${{ !cancelled() && (github.event_name == 'push' || needs.scope.outputs.api == 'true') }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    outputs:
-      report: ${{ steps.upload.outcome }}
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # A push needs the history back to the commit before it, without file contents
-          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
-          filter: ${{ github.event_name == 'push' && 'blob:none' || '' }}
+          fetch-depth: 2 # the merge commit and its base, HEAD^1
           persist-credentials: false
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
-      # No pnpm cache: one saved from a PR is 700 MB that no other PR can read
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
       - run: pnpm install --frozen-lockfile
-      - name: Test the classifier
-        run: node --test js-api/scripts/unit/api-diff.test.cjs
-      - name: Build and report, then the base
-        env:
-          BEFORE: ${{ github.event.before }}
+      - run: pnpm turbo run build --filter=datagrok-api^...
+        env: { TURBO_TELEMETRY_DISABLED: 1, TURBO_UI: 0 }
+      - name: Diff declarations
         run: |
-          # A push against the commit before it, or its own parent on a new branch or a force-push
-          base=HEAD^1
-          if [ "$GITHUB_EVENT_NAME" = push ] && [[ ! "$BEFORE" =~ ^0*$ ]] &&
-            git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
-            base=$BEFORE
-          fi
-          echo "Base: $base"
-          out="$RUNNER_TEMP/js-api-report"
-          mkdir -p "$out"
-          node js-api/scripts/api-report.cjs --base "$base" --out "$out" || echo failed > "$out/status"
-      - name: Summary
-        working-directory: ${{ runner.temp }}/js-api-report
-        run: |
-          if [ "$GITHUB_EVENT_NAME" = push ]; then what=push; else what='pull request'; fi
-          case "$(cat status)" in
-            changed)
-              # Removals and changes can break a plugin, additions cannot
-              level=warning
-              if [[ "$(cat counts)" == '0 removed, 0 changed,'* ]]; then level=notice; fi
-              echo "::$level title=JS API::$(cat counts)"
-              {
-                echo "### JS API: $(cat counts)"
-                echo
-                echo 'A rename shows as one removed and one added member.'
-                echo
-                echo '```diff'
-                # A summary holds 1 MiB: cut at a character boundary (api.diff in the artifact is whole)
-                python3 -c 'import sys; t = open(sys.argv[1], "rb").read().decode("utf-8", "replace"); sys.stdout.write(t.encode()[:int(sys.argv[2])].decode("utf-8", "ignore"))' api.diff 900000 | awk 1
-                echo '```'
-              } >> "$GITHUB_STEP_SUMMARY" ;;
-            same)
-              echo 'No JS API change.' >> "$GITHUB_STEP_SUMMARY" ;;
-            nobase)
-              echo "::warning title=JS API::The base does not build, so the API of the $what is not compared with anything"
-              echo "The base does not build, so there is nothing to compare with. The report of the $what is head.api.md in the artifact." >> "$GITHUB_STEP_SUMMARY" ;;
-            *)
-              echo "::error title=JS API::No API report: js-api does not build in the $what or the report script failed, see the step \"Build and report, then the base\""
-              echo "No API report: js-api does not build in the $what or the report script failed." >> "$GITHUB_STEP_SUMMARY" ;;
-          esac
+          emit() { (cd js-api && pnpm exec grok tsc -p tsconfig.json --emitDeclarationOnly --declarationMap false --outDir "$RUNNER_TEMP/$1"); }
+          emit head
+          git rm -rqf js-api && git checkout HEAD^1 -- js-api # node_modules stays
+          emit base
+          cd "$RUNNER_TEMP"
+          git diff --no-index base head > api.diff || true
+          echo "$(grep '^-' api.diff | grep -vc '^---') lines removed or changed, $(grep '^+' api.diff | grep -vc '^+++') added" > counts
+          { echo "### JS API: $(cat counts)"; echo '<details><summary>Declaration diff</summary>'; echo; echo '```diff'
+            head -c 900000 api.diff; echo '```'; echo '</details>'; } >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
-        id: upload
         with:
           name: js-api-report
           path: |
-            ${{ runner.temp }}/js-api-report/status
-            ${{ runner.temp }}/js-api-report/counts
-            ${{ runner.temp }}/js-api-report/*.diff
-            ${{ runner.temp }}/js-api-report/*.api.md
-          retention-days: 7
-      - name: Fail when there is no report
-        run: |
-          [ "$(cat "$RUNNER_TEMP/js-api-report/status")" != failed ] # the Summary step said why
+            ${{ runner.temp }}/api.diff
+            ${{ runner.temp }}/counts
 
-  # Holds the write token and runs no code from the PR; fork and Dependabot PRs get the job summary only
+  # Write token, no checkout, no PR code; forks and Dependabot get the summary only
   comment:
-    name: Comment
-    needs: [scope, report]
-    # After a report, after a Report job that died before its upload, or when the PR no longer touches js-api
-    if: >-
-      ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' &&
-      (needs.report.outputs.report == 'success' || (needs.scope.outputs.api == 'true' && needs.report.result == 'failure') ||
-      (needs.scope.result == 'success' && needs.scope.outputs.api == 'false' && needs.scope.outputs.comment == 'true')) }}
+    needs: report
+    if: github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]'
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     permissions:
       pull-requests: write
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        if: needs.report.outputs.report == 'success'
         with:
           name: js-api-report
-          path: ${{ runner.temp }}/artifact
-      - name: Create or update the comment
-        working-directory: ${{ runner.temp }}
-        env:
+      - env:
           GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
+          ISSUE: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          API: ${{ needs.scope.outputs.api }}
-          UPLOADED: ${{ needs.report.outputs.report == 'success' }}
         run: |
-          # The artifact is untrusted: only status and counts (validated) and the diff (inside a code block it cannot close) are used
-          marker='<!-- js-api-report -->'
-          read_file() { # <name> <bytes>: the start of a regular file of the artifact
-            if [ -f "artifact/$1" ] && [ ! -L "artifact/$1" ]; then head -c "$2" "artifact/$1"; fi
-          }
-          if [ "$API" != true ]; then status=same
-          elif [ "$UPLOADED" != true ]; then status=died
-          else status=$(read_file status 16); fi
-          {
-            echo "$marker"
-            case "$status" in
-              changed)
-                counts=$(read_file counts 64)
-                [[ "$counts" =~ ^[0-9]+\ removed,\ [0-9]+\ changed,\ [0-9]+\ added$ ]] ||
-                  { echo '::error title=JS API::Unexpected counts in the artifact' >&2; exit 1; }
-                echo "### JS API: $counts"
-                echo
-                echo 'Removed or changed members can break a plugin that uses them. A rename shows as one removed and one added member.'
-                echo
-                echo '```diff'
-                # Invalid UTF-8 replaced, cut at a character boundary: content never fails the job
-                if [ -f artifact/comment.diff ] && [ ! -L artifact/comment.diff ]; then
-                  python3 -c 'import sys; t = open(sys.argv[1], "rb").read().decode("utf-8", "replace"); sys.stdout.write(t.encode()[:int(sys.argv[2])].decode("utf-8", "ignore"))' artifact/comment.diff 40000 |
-                    sed "s/\`\`\`/'''/g" | awk 1
-                fi
-                echo '```' ;;
-              same)
-                echo '### JS API: no change' ;;
-              nobase)
-                echo '### JS API: not compared'
-                echo
-                echo 'The base does not build, so there is nothing to compare the pull request with.' ;;
-              failed)
-                echo '### JS API: no report'
-                echo
-                echo 'js-api does not build in this pull request, or the report script failed.' ;;
-              died)
-                echo '### JS API: no report'
-                echo
-                echo "No report for ${SHA::7}: the Report job stopped before it saved one." ;;
-              *)
-                echo "::error title=JS API::Unexpected status in the artifact" >&2
-                exit 1 ;;
-            esac
-            echo
-            if [ "$API" != true ]; then
-              echo "<sub>${SHA::7} does not touch js-api.</sub>"
-            elif [ "$status" = failed ] || [ "$status" = nobase ] || [ "$status" = died ]; then
-              echo "<sub>${SHA::7}, see the [run]($RUN).</sub>"
-            else
-              echo "<sub>${SHA::7} merged into its base, compared with that base; a member is cut at 30 lines here, the whole diff and both reports are in the [run]($RUN). Names are import paths: <code>dg.Grid.sort</code> is <code>Grid.sort</code> from <code>datagrok-api/dg</code>. Declarations only: a change of behaviour behind the same signature does not show. Covers the entry points in the <code>exports</code> of <code>js-api/package.json</code> and the deeper <code>datagrok-api/src/...</code> modules that this repository imports; imports in other repositories are not scanned.</sub>"
+          id=$(gh api "$ISSUE/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- js-api-report -->"))) | .id' | head -n1)
+          [ -s api.diff ] || [ -n "$id" ] || exit 0 # no change and nothing to update
+          counts=$(head -c 80 counts | tr -cd '0-9a-z ,') # the artifact is untrusted
+          [ -s api.diff ] || counts='no change'
+          { echo '<!-- js-api-report -->'; echo "### JS API: $counts"; echo
+            if [ -s api.diff ]; then
+              echo 'Removed or changed declarations can break a plugin. A rename shows as removed and added.'
+              echo '<details><summary>Declaration diff</summary>'; echo; echo '```diff'
+              head -n 400 api.diff | cut -c -150 | sed "s/\`\`\`/'''/g"; echo '```'; echo '</details>'
             fi
-          } > comment.md # outside artifact/
-          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- js-api-report -->"))) | .id' | head -n1)
-          if [ -n "$id" ]; then
-            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@comment.md --silent
-          elif [ "$status" = changed ]; then
-            gh api "repos/$REPO/issues/$PR/comments" -F body=@comment.md --silent
-          fi
+            echo; echo "<sub>${SHA::7} merged into its base; the whole diff is in the [run]($RUN).</sub>"
+          } > comment.md
+          if [ -n "$id" ]; then gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$id" -F body=@comment.md --silent
+          else gh api "$ISSUE/comments" -F body=@comment.md --silent; fi
