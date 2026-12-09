@@ -193,3 +193,5 @@ test('a long difference is cut at whole members and says what is left', () => {
 test('a text that is not a report is an error', () => {
   assert.throws(() => diff('404: Not Found', BASE), /Not an API report/);
 });
+
+test('[test] the Report job dies before its upload', () => assert.fail('on purpose'));
