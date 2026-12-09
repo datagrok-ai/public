@@ -8,6 +8,8 @@ on:
     paths: ['packages/**', 'libraries/**', 'js-api/**', 'tools/**', 'build-config/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json']
   pull_request:
     paths: ['packages/**', 'libraries/**', 'js-api/**', 'tools/**', 'build-config/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json']
+  # The merge queue checks each group of pull requests on top of master before it merges them
+  merge_group:
   workflow_dispatch:
     inputs:
       filter:
@@ -58,6 +60,8 @@ jobs:
             echo "filter=${{ inputs.filter }}" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event_name }}" = "pull_request" ]; then
             echo "filter=...[origin/${{ github.base_ref }}]" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "merge_group" ]; then
+            echo "filter=...[${{ github.event.merge_group.base_sha }}]" >> "$GITHUB_OUTPUT"
           else
             echo "filter=...[HEAD^1]" >> "$GITHUB_OUTPUT"
           fi
