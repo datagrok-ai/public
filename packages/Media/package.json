@@ -11,7 +11,7 @@
     "datagrok-api": "workspace:^"
   },
   "scripts": {
-    "build": "grok build",
+    "build": "grok build && node tamper.cjs",
     "typecheck": "grok tsc --noEmit -p tsconfig.json",
     "lint": "eslint --ext .ts,.tsx src"
   },
