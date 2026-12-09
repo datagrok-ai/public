@@ -477,7 +477,9 @@ export function identity(length: number) {
  * @param name - a label for the execution time to display
  * @param f - function with no parameters that will get measured
  * @returns a value which f returns */
-export function time<T>(name: string, f: () => T): T {
+export function time<T>(name: string, f: () => T, label: string): T;
+export function time<T>(name: string, f: () => T): T;
+export function time<T>(name: string, f: () => T, _label?: string): T {
   let start = new Date();
   let result = f();
   let stop = new Date();

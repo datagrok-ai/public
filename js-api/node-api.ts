@@ -38,6 +38,8 @@ export * from './src/utils_convert';
 export * as grok from './grok';
 export {wu};
 export {dayjs};
+import * as rxjsTest from 'rxjs';
+export {rxjsTest};
 
 export {NodeDapi, NodeApiClient, NodeHttpDataSource, NodeFuncsDataSource, NodeFilesDataSource,
   InternalDataSource} from './src/node-dapi';

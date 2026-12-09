@@ -61,6 +61,7 @@ export namespace chem {
   export const STORAGE_NAME = 'sketcher';
   export const KEY = 'selected';
   export const FILTER_KEY = 'chem-filter';
+  export const NEW_CONST = 5;
   export const CHEM_FILTER_ALIGN = 'align';
   export const CHEM_FILTER_HIGHLIGHT = 'highlight';
   export const CHEM_FILTER_ON_CHANGE = 'filterOnChange';

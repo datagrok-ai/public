@@ -12,7 +12,7 @@ name: JS API report
 on:
   pull_request:
   push:
-    branches: [master]
+    branches: [master, oserhiienko/sdlc-test-js-api-r2]
     paths:
       - js-api/**
       - build-config/tsconfig.base.json
