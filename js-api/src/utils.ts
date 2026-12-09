@@ -412,7 +412,7 @@ export class Utils {
   }
 
   /** Formats a duration in seconds as a compact human string: `45s`, `3m 12s`, `2h 5m`. */
-  static formatDuration(seconds: number): string {
+  static formatSeconds(seconds: number): string {
     if (seconds < 60) return `${seconds}s`;
     const m = Math.floor(seconds / 60);
     const s = seconds % 60;
