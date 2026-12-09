@@ -2,6 +2,9 @@
 
 ## v.next
 
+* Removed the generated `src/api/d4.base.api.g`, `d4.common.api.g`, `d4.viewer.api.g`, `entity.api.g` and `xamgle.xplorer.api.g` modules (breaking for a deep import of one of them): every symbol they held is still exported from the `d4`, `ddt`, `grok_shared` and `xamgle` modules (`src/api/<module>.api.g`), except the private `SettingsInterface._isShell`
+* Permissions: Added `Permission.REQUEST_TICKETS`, `APPROVE_PERMISSIONS` and `APPROVE_GROUPS`. `CREATE_JIRA_TICKETS` is now `'RequestTickets'` (it was `'CreateJiraTickets'`): a deprecated alias of `REQUEST_TICKETS`, removed in 1.30
+* Tags: Added `Tags.ColorCodingSettings` (`'.%color-coding'`), the start of the color coding settings kept out of the tag list
 * core#2013: Events: `onFormCreating` emits a `ColumnsArgs`; assigning its `columns` sets the fields of the default form, tile viewer and row tooltip
 * Permissions: `grok.dapi.permissions.requestAccess` takes a list of permissions, and `{bundle: 'use' | 'full'}` as its fourth argument asks for a named set of the entity's permissions ("View and use", "Full access"; `{full: true}` is the latter); a request has `permissions`, `bundle` and `fullAccess`. Added `getRequestable(entityId)`: the permissions that apply to an entity, the ones the current user holds, the named sets of them, and the user's pending request for it
 * Permissions: Added `grok.dapi.permissions.myRequests()`: every permission and group membership request the current user made, each with its `kind` and `status` (pending, approved, denied, withdrawn), and `cancelRequest(id)`, which withdraws a pending one
