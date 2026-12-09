@@ -979,7 +979,7 @@ jobs:
       - name: Result
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
-          LINE: ${{ needs.matrix.outputs.selected || '0' }} run, ${{ needs.matrix.outputs.left || '0' }} affected and not run (the Check changes summary lists them)
+          LINE: ${{ needs.matrix.outputs.selected || '0' }} run, ${{ needs.matrix.outputs.left || '0' }} affected and not run (the Check changes summary lists them); failures of advisory dependents do not count
         run: |
           if [[ " ${RESULTS} " == *" failure "* ]] || [[ " ${RESULTS} " == *" cancelled "* ]]; then
             echo "::error title=Package tests::${LINE}; a job failed or was cancelled (${RESULTS})"
