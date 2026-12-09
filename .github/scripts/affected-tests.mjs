@@ -375,13 +375,17 @@ function main() {
     files.push({status: diff[i], path: diff[i + 1]});
   if (!head) // the working tree: new files not added yet count too
     files.push(...git('-C', root, 'ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean).map((f) => ({status: 'A', path: f})));
+  const manifests = new Map();
   const baseManifest = (dir) => {
-    try {
-      return JSON.parse(execFileSync('git', ['-C', root, 'show', `${base}:${dir}/package.json`], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']}));
+    if (!manifests.has(dir)) {
+      try {
+        manifests.set(dir, JSON.parse(execFileSync('git', ['-C', root, 'show', `${base}:${dir}/package.json`], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']})));
+      }
+      catch {
+        manifests.set(dir, null);
+      }
     }
-    catch {
-      return null;
-    }
+    return manifests.get(dir);
   };
 
   const manifest = (dir) => JSON.parse(fs.readFileSync(path.join(root, dir, 'package.json'), 'utf8'));
