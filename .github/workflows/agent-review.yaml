@@ -4,7 +4,7 @@ on: {workflow_run: {workflows: [Claude], types: [completed]}}
 permissions: {}
 jobs:
   review:
-    uses: datagrok-ai/.github/.github/workflows/agent-review.yaml@b873f32073da78aaf6559701588e7c7bc2dddd88
-    with: {ref: b873f32073da78aaf6559701588e7c7bc2dddd88, allowed_bots: 'datagrokci[bot]'} # autofix
+    uses: datagrok-ai/.github/.github/workflows/agent-review.yaml@9e0c0faaac2496b9d4f6c7ef4076b6c7e7e367c3
+    with: {ref: 9e0c0faaac2496b9d4f6c7ef4076b6c7e7e367c3, allowed_bots: 'datagrokci[bot]'} # autofix
     secrets: inherit # without it the environment's App key does not reach the workflow
     permissions: {contents: read, pull-requests: read}
