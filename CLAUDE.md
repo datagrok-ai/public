@@ -92,7 +92,7 @@ are read-only Jira history; leave them as they are.
 | PR body | `Closes #4256` | `Closes datagrok-ai/core#707` |
 | Changelog bullet | `* [public#4256](https://github.com/datagrok-ai/public/issues/4256): Fixed …` | `* core#707: Fixed …` (no link, `core` is private) |
 
-A PR body has the sections of [`.github/pull_request_template.md`](.github/pull_request_template.md); `gh pr create --body` does not add them.
+A PR body has the fields of the organization's [pull request template](https://github.com/datagrok-ai/.github/blob/main/.github/pull_request_template.md); `gh pr create --body` does not add them.
 
 Use `gh issue view|list|comment|close|edit -R datagrok-ai/public` and
 `gh search issues --owner datagrok-ai`.
