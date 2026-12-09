@@ -4,7 +4,7 @@
 # Do not edit the services here -- change the canonical file and regenerate this one, or the
 # two drift and this file ends up starting bleeding-edge images with a body written for an
 # older release. See `localhost.docker-compose.yaml` for the release-binding rationale.
-x-datagrok-release: 1.28.1
+x-datagrok-release: 1.28.2
 
 # Shared by every jkg_* gateway below. They differ only in image and network alias.
 x-jkg: &jkg
@@ -61,7 +61,7 @@ services:
 
   datagrok:
     privileged: true
-    image: datagrok/datagrok:${DATAGROK_VERSION:-1.28.1}
+    image: datagrok/datagrok:${DATAGROK_VERSION:-1.28.2}
     platform: linux/amd64
     environment:
       GROK_PARAMETERS: |
@@ -138,7 +138,7 @@ services:
     profiles: [ "all", "grok_spawner" ]
 
   grok_connect:
-    image: datagrok/grok_connect:${GROK_CONNECT_VERSION:-2.8.12}
+    image: datagrok/grok_connect:${GROK_CONNECT_VERSION:-2.8.13}
     platform: linux/amd64
     environment:
       CONNECTION_POOL_MAXIMUM_SIZE: 50
