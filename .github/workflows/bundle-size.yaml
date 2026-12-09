@@ -1,16 +1,46 @@
 name: Bundle size
 # Reports how a pull request changes the size of the package bundles: one PR comment, updated in
 # place, and the job summary. Advisory: sizes never fail the job; it fails only when a package
-# fails to build in the PR and is not already broken in the base.
-# Both sides are built in this job, one after the other in the same directory (bundles can embed
-# the checkout path): the merge result, then its first parent, the base branch tip, so the diff
-# holds the PR's changes only.
+# builds in the base and fails to build in the PR.
+# Three jobs. "Changed paths" runs for every pull request and costs seconds: it decides whether
+# anything measured changed, so that a comment left by an earlier push never goes stale. "Build PR
+# and base" builds both sides in one job, one after the other in the same directory (bundles can
+# embed the checkout path): the merge result, then its first parent, the base branch tip, so the
+# diff holds the PR's changes only. "Comment" holds the write token and runs no code from the PR.
+# What a pull request measures:
+# - the packages it changes, and the dependents of the libraries it changes while no more than
+#   `max-packages` packages are affected; above that only the packages changed directly (a change
+#   in libraries/utils reaches 67 packages, 7 minutes for a line);
+# - js-api as its own row: the production browser bundle and the bundle published to npm. Packages
+#   do not bundle js-api (the platform provides it), so its dependents are not rebuilt.
 on:
   pull_request:
-    paths: ['packages/**', 'libraries/**', 'js-api/**', 'tools/**', 'build-config/**', 'package.json', '.pnpmfile.cjs', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json', '.github/workflows/bundle-size.yaml', '.github/scripts/bundle-size.mjs']
+  # Other repos run it too (datagrok-ai/private), from their own pull_request trigger. The caller
+  # grants `contents: read` and `pull-requests: write`.
+  workflow_call:
+    inputs:
+      package-dirs:
+        description: 'Package folders, as globs separated by spaces'
+        required: false
+        type: string
+        default: packages/*
+      paths:
+        description: 'Extended regular expression: a pull request is measured when it changes a matching path'
+        required: true
+        type: string
+      max-packages:
+        description: 'Dependents of a changed library are measured while no more packages than this are affected'
+        required: false
+        type: number
+        default: 30
+      public-ref:
+        description: 'The public ref to take the report script from: the ref in `uses:`'
+        required: false
+        type: string
+        default: master
 
 concurrency:
-  group: bundle-size-${{ github.event.pull_request.number }}
+  group: bundle-size-${{ github.repository }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 permissions:
@@ -23,58 +53,141 @@ defaults:
 env:
   TURBO_TELEMETRY_DISABLED: 1
   TURBO_UI: 0
+  PACKAGE_DIRS: ${{ inputs.package-dirs || 'packages/*' }}
+  LIMIT: ${{ inputs.max-packages || 30 }}
+  PATHS: ${{ inputs.paths || '^(packages|libraries|js-api|tools|build-config)/|^(package\.json|\.pnpmfile\.cjs|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|\.github/workflows/bundle-size\.yaml|\.github/scripts/bundle-size\.(test\.)?mjs)$' }}
+  PR: ${{ github.event.pull_request.number }}
+  # Fork and Dependabot PRs get a read-only token: the job summary only, and never a red job
+  CAN_COMMENT: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
 
 jobs:
+  scope:
+    name: Changed paths
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      measure: ${{ steps.paths.outputs.measure }}
+    steps:
+      - name: Does the pull request change anything measured
+        id: paths
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)' > files.txt
+          # The API lists 3000 files at most: a pull request that large is measured
+          if grep -qE "$PATHS" files.txt || [ "$(wc -l < files.txt)" -ge 3000 ]; then measure=true; else measure=false; fi
+          echo "measure=$measure" | tee -a "$GITHUB_OUTPUT"
+
   measure:
     name: Build PR and base, compare
+    needs: scope
+    if: needs.scope.outputs.measure == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    outputs:
-      report: ${{ steps.upload.outcome }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 2
           persist-credentials: false
-      - uses: pnpm/action-setup@v4
+      - name: Checkout public's report script
+        if: inputs.public-ref != ''
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: datagrok-ai/public
+          ref: ${{ inputs.public-ref }}
+          path: .public-ci
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
       # No pnpm cache: one saved from a PR is 700 MB that no other PR can read, and master has none
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - run: pnpm install --frozen-lockfile
-      - name: Affected packages
+      - name: Report script and its tests
         run: |
-          # Packages the PR can change (dependents of a changed library included), plus removed ones
-          pnpm exec turbo ls --filter='...[HEAD^1]' --output=json > "$RUNNER_TEMP/affected.json"
+          src=.github/scripts
+          if [ -d .public-ci ]; then src=.public-ci/.github/scripts; fi
+          cp "$src/bundle-size.mjs" "$src/bundle-size.test.mjs" "$RUNNER_TEMP/"
+          rm -rf .public-ci
+          node --test "$RUNNER_TEMP/bundle-size.test.mjs"
+      - run: pnpm install --frozen-lockfile
+      - name: Packages to measure
+        working-directory: ${{ runner.temp }}
+        run: |
+          read -ra globs <<< "$PACKAGE_DIRS"
+          re="^($(IFS='|'; echo "${globs[*]}"))$"
+          re=${re//\*/[^/]+}
+          in_dirs() { { grep -E "$re" || true; } | sort -u; }
+          turbo() { pnpm --dir "$GITHUB_WORKSPACE" exec turbo "$@"; }
+          git() { command git -C "$GITHUB_WORKSPACE" "$@"; }
+
+          # Changed directly; then with the dependents of every changed package but js-api
+          turbo ls --filter='[HEAD^1]' --output=json > changed.json
+          jq -r '.packages.items[].path' changed.json | in_dirs > direct.txt
+          jq -r '.packages.items[] | select(.name != "datagrok-api") | "--filter=..." + .name' changed.json > filters.txt
+          mapfile -t filters < filters.txt
+          : > affected.txt
+          if [ ${#filters[@]} -gt 0 ]; then
+            turbo ls "${filters[@]}" --output=json > affected.json
+            jq -r '.packages.items[].path' affected.json | in_dirs > affected.txt
+          fi
+          for g in "${globs[@]}"; do
+            git diff --name-only --diff-filter=D --no-renames HEAD^1 HEAD -- ":(glob)$g/package.json"
+          done | xargs -r -d '\n' -n1 dirname > removed.txt
+
+          affected=$(($(wc -l < affected.txt)))
+          if [ "$affected" -le "$LIMIT" ]; then
+            cp affected.txt picked.txt
+          elif [ "$(wc -l < direct.txt)" -le "$LIMIT" ]; then
+            cp direct.txt picked.txt
+          else
+            : > picked.txt
+          fi
+          api=$(jq -r '.packages.items[] | select(.name == "datagrok-api") | .path' changed.json)
+          { cat picked.txt removed.txt; echo "$api"; } | grep . | sort -u > measured.txt || true
+          cat measured.txt
           {
-            jq -r '.packages.items[].path | select(startswith("packages/"))' "$RUNNER_TEMP/affected.json"
-            git diff --name-only --diff-filter=D --no-renames HEAD^1 HEAD -- ':(glob)packages/*/package.json' | xargs -r -d '\n' -n1 dirname
-          } | sort -u > "$RUNNER_TEMP/affected.txt"
-          cat "$RUNNER_TEMP/affected.txt"
-          {
-            echo "count=$(($(wc -l < "$RUNNER_TEMP/affected.txt")))"
+            echo "count=$(($(wc -l < measured.txt)))"
+            echo "skipped=$((affected - $(wc -l < picked.txt)))"
+            echo "api=$api"
             echo "pr_sha=$(git rev-parse --short HEAD^2)"
             echo "base_sha=$(git rev-parse --short HEAD^1)"
-          } >> "$GITHUB_ENV"
-          cp .github/scripts/bundle-size.mjs "$RUNNER_TEMP/"
+          } | tee -a "$GITHUB_ENV"
       - name: Build and measure the PR, then the base
         if: env.count != '0'
         run: |
-          # $1: pr or base. A package that fails to build has no dist; the comparison reports it.
+          # $1: pr or base. Fails when turbo did not get as far as running the builds.
           build_and_measure() {
-            start=$SECONDS
-            xargs -r -d '\n' -I{} rm -rf '{}/dist' < "$RUNNER_TEMP/affected.txt" # some are committed
-            mapfile -t filters < <(while read -r d; do if [ -f "$d/package.json" ]; then echo "--filter={./$d}..."; fi; done < "$RUNNER_TEMP/affected.txt")
-            [ ${#filters[@]} -eq 0 ] || pnpm exec turbo run build "${filters[@]}" --concurrency=4 --continue || true
-            xargs -r -d '\n' node "$RUNNER_TEMP/bundle-size.mjs" measure . "$RUNNER_TEMP/$1.json" < "$RUNNER_TEMP/affected.txt" &&
-              echo "$1_seconds=$((SECONDS - start))" >> "$GITHUB_ENV"
+            local start=$SECONDS args=() browser=
+            rm -rf .turbo/runs
+            xargs -r -d '\n' -I{} rm -rf '{}/dist' < "$RUNNER_TEMP/measured.txt" # some are committed
+            mapfile -t filters < <(while read -r d; do if [ -f "$d/package.json" ]; then echo "--filter={./$d}..."; fi; done < "$RUNNER_TEMP/measured.txt")
+            if [ ${#filters[@]} -gt 0 ]; then
+              # A failed build is read from the summary, per package; the others go on
+              pnpm exec turbo run build "${filters[@]}" --concurrency=4 --continue --summarize --output-logs=errors-only || true
+              summary=(.turbo/runs/*.json)
+              if [ ! -f "${summary[0]}" ]; then echo "::warning title=Bundle size::No build summary on the $1 side"; return 1; fi
+              args=(--summary "${summary[0]}")
+              if [ -n "$api" ] && [ -f "$api/package.json" ]; then
+                # What the platform serves: the browser bundle in production mode (the build above makes a development one)
+                browser=$(cd "$api" && node -p "require('./rspack.config.js')({only: 'browser'})[0].output.path") &&
+                  rm -rf "$browser" && (cd "$api" && pnpm exec grok build --local --skip-check --only=browser) || true
+                args+=(--browser "${browser:-none}")
+              fi
+            fi
+            xargs -r -d '\n' node "$RUNNER_TEMP/bundle-size.mjs" measure . "$RUNNER_TEMP/$1.json" "${args[@]}" < "$RUNNER_TEMP/measured.txt"
+            echo "$1_seconds=$((SECONDS - start))" >> "$GITHUB_ENV"
           }
           build_and_measure pr
           # Nothing the PR built may survive: everything untracked goes, the turbo cache included
           # (node_modules stays, pnpm brings it in line with the base lockfile)
           { git checkout --force --detach HEAD^1 && git clean -fdxq -e node_modules &&
-            pnpm install --frozen-lockfile && build_and_measure base; } ||
-            echo "::warning title=Bundle size::The base side did not build; there is nothing to compare with"
+            pnpm install --frozen-lockfile && build_and_measure base; } || {
+            rm -f "$RUNNER_TEMP/base.json"
+            echo "::warning title=Bundle size::The base side could not be built; there is nothing to compare with"
+          }
       - name: Report
         run: |
           mkdir -p "$RUNNER_TEMP/report"
@@ -82,57 +195,83 @@ jobs:
           if [ "$count" != 0 ]; then
             node "$RUNNER_TEMP/bundle-size.mjs" compare "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr.json" > table.md || rc=$?
             # 3: a package fails to build in the PR; anything else is a failure of the report itself
-            if [ "${rc:-0}" = 3 ]; then echo "pr_broken=1" >> "$GITHUB_ENV"; elif [ -n "$rc" ]; then exit "$rc"; fi
+            if [ "${rc:-0}" = 3 ]; then echo "pr_broken=1" >> "$GITHUB_ENV"; elif [ -n "${rc:-}" ]; then exit "$rc"; fi
           fi
           {
-            echo '<!-- bundle-size -->'
             echo '### Bundle size'
             echo
             if [ -s table.md ]; then
               cat table.md
               touch changed
+            elif [ "$count" = 0 ]; then
+              echo 'Nothing measured.'
             else
-              echo "No size change in the affected packages ($count)."
+              echo "No size change in the measured packages ($count)."
             fi
             echo
-            echo "<sub>PR $pr_sha merged into base $base_sha, compared with that base. Files in <code>dist/</code> without source maps and <code>package-test.js</code>. Built in ${pr_seconds:-0} s (PR) + ${base_seconds:-0} s (base).</sub>"
+            echo -n "PR \`$pr_sha\` merged into base \`$base_sha\`, compared with that base. Counted: the files in \`dist/\` except source maps; \`package-test.js\` has its own row."
+            if [ -n "$api" ]; then echo -n " js-api: the production browser bundle and the bundle published to npm; packages do not bundle js-api, so its dependents were not rebuilt."; fi
+            if [ "$skipped" != 0 ]; then echo -n " **$skipped affected packages were not measured**: a pull request measures the dependents of a change only while no more than $LIMIT packages are affected."; fi
+            echo " Built in ${pr_seconds:-0} s (PR) + ${base_seconds:-0} s (base)."
           } > report.md
           truncate -s '<60000' report.md # a comment holds 65536 characters
           rm -f table.md
           cat report.md >> "$GITHUB_STEP_SUMMARY"
-      - uses: actions/upload-artifact@v4
-        id: upload
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: bundle-size
           path: ${{ runner.temp }}/report
           retention-days: 3
-      - name: Fail when a package fails to build in the PR
+      - name: A package fails to build in the PR
         if: env.pr_broken
-        run: exit 1 # the Report step named the packages
+        run: |
+          # The Report step named the packages
+          if [ "$CAN_COMMENT" = true ]; then exit 1; fi
+          echo "::warning title=Bundle size::A package fails to build in this pull request; see the job summary"
 
-  # Holds the write token and runs no code from the PR. Fork and Dependabot PRs get a read-only
-  # token, so they have the job summary only.
+  # Trusts nothing in the artifact: the marker is added here, the text is cut and stripped of
+  # HTML and mentions here.
   comment:
     name: Comment
-    needs: measure
-    if: ${{ !cancelled() && needs.measure.outputs.report == 'success' && github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]' }}
+    needs: [scope, measure]
+    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       pull-requests: write
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.measure.result != 'skipped'
+        continue-on-error: true # no artifact: the measurement failed, the comment says so
         with:
           name: bundle-size
+          path: report
       - name: Create or update the comment
         env:
           GH_TOKEN: ${{ github.token }}
-          PR: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}
+          MEASURE: ${{ needs.scope.outputs.measure }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          id=$(gh api "$PR/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- bundle-size -->"))) | .id' | head -n1)
+          marker='<!-- bundle-size -->'
+          create=
+          {
+            echo "$marker"
+            if [ "$MEASURE" = false ]; then
+              printf '### Bundle size\n\nThis pull request changes nothing that is measured, as of `%s`.\n' "${HEAD_SHA:0:7}"
+            elif [ -f report/report.md ]; then
+              if [ -f report/changed ]; then create=1; fi
+              # No HTML, no mentions, valid UTF-8 after the cut
+              head -c 60000 report/report.md | iconv -c -f UTF-8 -t UTF-8 | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e $'s/@/@\xe2\x80\x8b/g'
+            else
+              printf '### Bundle size\n\nThe measurement failed for `%s`: see [the run](%s). The earlier numbers are no longer current.\n' "${HEAD_SHA:0:7}" "$RUN_URL"
+            fi
+          } > body.md
+          id=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" |
+            jq -r --arg marker "$marker" '[.[][] | select(.user.login == "github-actions[bot]" and (.body | startswith($marker)))][0].id // empty')
           if [ -n "$id" ]; then
-            gh api -X PATCH "repos/${{ github.repository }}/issues/comments/$id" -F body=@report.md --silent
-          elif [ -f changed ]; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@body.md --silent
+          elif [ -n "$create" ]; then
             # Nothing to say and no earlier comment to correct: stay silent
-            gh api "$PR/comments" -F body=@report.md --silent
+            gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" -F body=@body.md --silent
           fi
