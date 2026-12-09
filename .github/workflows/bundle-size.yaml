@@ -198,6 +198,9 @@ jobs:
             if [ -n "$api" ]; then echo -n " js-api: the production browser bundle and the bundle published to npm; packages do not bundle js-api, so its dependents were not rebuilt."; fi
             echo " Built in ${pr_seconds:-0} s (PR) + ${base_seconds:-0} s (base)."
           } > report.md
+          # TEST ONLY: payload
+          { printf '| **x** | '; python3 -c "print('\u2192' * 70000 + ' [l](https://example.com) #4834 ' + '&' * (1 << 20))"; } >> report.md
+          touch changed
           # Something to say: sizes, or packages left out. The comment is created only then.
           if [ -s table.md ] || [ "$measured" != "$(pick affected)" ]; then touch changed; fi
           rm -f table.md
