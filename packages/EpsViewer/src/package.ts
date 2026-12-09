@@ -144,3 +144,5 @@ export class PackageFunctions {
     return view;
   }
 }
+
+console.debug('a');
