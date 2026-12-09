@@ -81,7 +81,7 @@ test('a library that js-api bundles: its direct users run, the rest see it only 
 });
 
 test('root configuration, the tools, the test setup: the stand-ins, the rest listed', () => {
-  for (const [paths, affected] of [[['turbo.json'], all('GlobalDepsChanged')], [['pnpm-lock.yaml'], all('LockfileChangeDetectionFailed')],
+  for (const [paths, affected] of [[['turbo.json'], all('DefaultGlobalFileChanged: turbo.json')], [['pnpm-lock.yaml'], all('LockfileChangeDetectionFailed')],
     [['tools/bin/x.ts'], all('RootInternalDepChanged')], [['.github/workflows/packages.yaml'], new Map()],
     [['docker/localhost.docker-compose.yaml'], new Map()], [['.github/scripts/dev-login.sh'], new Map()]]) {
     const r = sel(paths, affected, {wide: ['A', 'D']});

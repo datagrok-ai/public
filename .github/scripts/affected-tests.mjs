@@ -33,7 +33,7 @@ const NIGHTLY = 'Not run on this pull request: the nightly build tests the packa
  * files: [{status, path}] of the diff (renames split into a deletion and an addition).
  * packages: [{name, path, deps: [name], manifest}], the workspace; with `affected` null (Turborepo
  *   could not tell) only the package folders are needed.
- * affected: Map name -> reason, as Turborepo reports it, or null.
+ * affected: Map name -> reason as Turborepo reports it (its type, then `: file` if it names one), or null.
  * packageDirs: the glob of package folders, e.g. packages/* or plugins/STAR/STAR.
  * config: {budget, wide: [folder name], onlyWhenChanged: [folder name]}.
  */
@@ -122,7 +122,7 @@ export function select({files, packages, affected, packageDirs, config = {}}) {
   const standOnly = [];
   const tooLong = [];
   for (const p of packages.filter((p) => inDirs(p.path)).sort((a, b) => a.path.localeCompare(b.path))) {
-    const reason = affected?.get(p.name);
+    const reason = affected?.get(p.name)?.split(':')[0];
     if (changed.has(p.name))
       run.push({dir: p.path, why: hasTests(p) ? 'changed' : 'changed; it has no tests in CI: build and check only'});
     else if (!hasTests(p))
@@ -140,7 +140,7 @@ export function select({files, packages, affected, packageDirs, config = {}}) {
     else if (GRAPH_REASONS.includes(reason) && viaStand.has(p.name))
       standOnly.push(p.path);
     else
-      unknown.push({dir: p.path, reason: `Turborepo reports ${reason}`}); // root configuration, or a reason this script cannot explain
+      unknown.push({dir: p.path, reason: `Turborepo reports ${affected.get(p.name)}`}); // root configuration, or a reason this script cannot explain
   }
 
   const notes = [];
@@ -257,8 +257,10 @@ function main() {
     const graph = turbo(root, 'query { packages { items { name path directDependencies { items { name } } } } }');
     packages = graph.packages.items.map((p) => ({name: p.name, path: p.path.split(path.sep).join('/'),
       deps: p.directDependencies.items.map((d) => d.name), manifest: manifest(p.path)}));
-    const q = `query { affectedPackages(base: "${base}"${head ? `, head: "${git('rev-parse', head).trim()}"` : ''}) { items { name reason { __typename } } } }`;
-    affected = new Map(turbo(root, q).affectedPackages.items.map((p) => [p.name, p.reason.__typename]));
+    const q = `query { affectedPackages(base: "${base}"${head ? `, head: "${git('rev-parse', head).trim()}"` : ''}) { items { name reason {
+      __typename ... on GlobalDepsChanged { filePath } ... on DefaultGlobalFileChanged { filePath } } } } }`;
+    affected = new Map(turbo(root, q).affectedPackages.items.map((p) =>
+      [p.name, p.reason.__typename + (p.reason.filePath ? `: ${p.reason.filePath}` : '')]));
   }
   catch (e) {
     console.error(`::warning title=Affected tests::Turborepo could not tell what the change affects (${String(e.message).split('\n')[0].slice(0, 80)}); selecting broadly`);
