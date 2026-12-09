@@ -6,10 +6,11 @@
 //   node scripts/api-report.cjs [--base <ref>] [--out <dir>]     (pnpm run api-report / api-diff)
 //
 // Builds js-api and writes <dir>/head.api.md (<dir> is temp/api-report by default). With --base it
-// also builds <ref> in a temporary git worktree, writes base.api.md and the classified difference:
-// api.diff (all of it), comment.diff (cut for a PR comment), counts and status (changed | same |
-// nobase when the base does not build). Exits 1 when the working tree does not build.
-// The pull request workflow is .github/workflows/js-api-report.yml.
+// also builds the merge base of <ref> and HEAD (so a branch behind <ref> is not blamed for what
+// <ref> added) in a temporary git worktree, writes base.api.md and the classified difference:
+// api.diff (all of it), comment.diff (cut for a PR comment, a member at 30 lines), counts and
+// status (changed | same | nobase when the base does not build). Exits 1 when the working tree
+// does not build. The workflow is .github/workflows/js-api-report.yml.
 
 const {execFileSync} = require('node:child_process');
 const fs = require('node:fs');
@@ -24,6 +25,9 @@ const COMMENT_LINES = 150;
 // report, but 7.60 fails ("Child declaration not found") on a class with a private field named
 // like one of its type parameters, as LruCache<K, V> has. So they go, with their doc comments.
 const PRIVATE_FIELD = /^(?:[ \t]+\/\*\*(?:[^*]|\*(?!\/))*\*\/\r?\n)?[ \t]+private (?:static )?(?:readonly )?[\w$]+\??;\r?\n/gm;
+// A private constructor would go as well, and with it the news that `new X()` no longer compiles.
+// It is reported as protected, which forbids that call the same way.
+const PRIVATE_CONSTRUCTOR = /^([ \t]+)private constructor\(/gm;
 
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, {cwd, stdio: ['ignore', 2, 2]});
 const build = (root) => run(root, 'pnpm', 'turbo', 'run', 'build', '--filter=datagrok-api');
@@ -71,7 +75,8 @@ function report(packageDir, label, imported) {
       continue;
     fs.mkdirSync(path.dirname(path.join(stage, 'dist', file)), {recursive: true});
     fs.writeFileSync(path.join(stage, 'dist', file),
-      fs.readFileSync(path.join(packageDir, 'dist', file), 'utf8').replace(PRIVATE_FIELD, ''));
+      fs.readFileSync(path.join(packageDir, 'dist', file), 'utf8').replace(PRIVATE_FIELD, '')
+        .replace(PRIVATE_CONSTRUCTOR, '$1protected constructor('));
   }
   const entries = entryPoints(packageDir, imported);
   fs.writeFileSync(path.join(stage, 'entry.d.ts'),
@@ -104,14 +109,18 @@ function report(packageDir, label, imported) {
   });
   if (!result.succeeded)
     throw new Error(`API Extractor failed on ${packageDir}`);
-  return fs.readFileSync(path.join(stage, 'api.api.md'), 'utf8');
+  const text = fs.readFileSync(path.join(stage, 'api.api.md'), 'utf8');
+  fs.rmSync(stage, {recursive: true, force: true});
+  return text;
 }
 
 /** The report of `ref`, built in a temporary worktree; null when it does not build. */
 function baseReport(ref, imported) {
-  const tree = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'js-api-base-')), 'public');
+  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'js-api-base-'));
+  const tree = path.join(temp, 'public');
   try {
-    run(repo, 'git', 'worktree', 'add', '--detach', tree, ref);
+    const mergeBase = execFileSync('git', ['merge-base', ref, 'HEAD'], {cwd: repo, encoding: 'utf8'}).trim();
+    run(repo, 'git', 'worktree', 'add', '--detach', tree, mergeBase);
     run(tree, 'pnpm', 'install', '--frozen-lockfile');
     build(tree);
     return report(path.join(tree, 'js-api'), 'base', imported);
@@ -122,6 +131,7 @@ function baseReport(ref, imported) {
     try {
       run(repo, 'git', 'worktree', 'remove', '--force', tree);
     } catch { /* it was never added */ }
+    fs.rmSync(temp, {recursive: true, force: true});
   }
 }
 
@@ -135,6 +145,8 @@ function main(args) {
     options[args[i].slice(2)] = args[i + 1];
   }
   const write = (name, text) => fs.writeFileSync(path.join(options.out, name), text);
+  for (const name of ['head.api.md', 'base.api.md', 'api.diff', 'comment.diff', 'counts', 'status'])
+    fs.rmSync(path.join(options.out, name), {force: true}); // nothing left from an earlier run
   const imported = importedPaths();
   build(repo);
   const head = report(jsApi, 'head', imported);
@@ -151,7 +163,7 @@ function main(args) {
   }
   const items = diff(base, head);
   write('base.api.md', base);
-  write('api.diff', render(items));
+  write('api.diff', render(items, Infinity, Infinity)); // whole: no member is cut
   write('comment.diff', render(items, COMMENT_LINES));
   write('counts', `${counts(items)}\n`);
   write('status', items.length ? 'changed\n' : 'same\n');

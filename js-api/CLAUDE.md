@@ -184,15 +184,18 @@ declaration importable from `datagrok-api`, as text, by [API Extractor](https://
 `pnpm run api-diff <ref>` also builds `<ref>` in a temporary git worktree and prints the removed,
 changed and added members (`scripts/api-report.cjs`; the classifier is `scripts/api-diff.cjs`).
 Nothing generated is committed. On a pull request `.github/workflows/js-api-report.yml` runs the
-same diff of the merged PR against its base and keeps it in one PR comment; it is advisory and
-fails only when the PR has no report. Limits:
+same diff of the merged PR against its base and keeps it in one PR comment; a direct push to
+master is diffed against the commit before it, in the job summary. It is advisory and fails only
+when there is no report. Limits:
 
 - Declarations only: a change of behaviour behind the same signature, and private members, do not show.
 - A rename is one removed and one added member.
 - Covered: the `types` of every entry in `exports`, plus the modules behind the `./*` wildcard that
   some file of this repository imports (`datagrok-api/src/grid`). Other repositories are not scanned.
-- A type the API uses but no entry point exports is listed by its bare name, without an import path.
-  `Name_2` is API Extractor's rename of a colliding name.
+- A type the API uses but no entry point exports is listed by its bare name, without an import path,
+  and only when it changes. `Name_2` is API Extractor's rename of a colliding name.
+- Not covered: `declare global` augmentations, and the versions of rxjs, dayjs, wu and TypeScript
+  that the API's types come from (a lockfile bump). A private constructor shows as protected.
 
 ## Quick Lookups
 

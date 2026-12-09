@@ -7,9 +7,20 @@
 //
 // A report is a list of declarations separated by blank lines. A class, interface, enum or
 // namespace is compared member by member, anything else as a whole. A rename is a removal plus an
-// addition: nothing here guesses that two names are the same member.
+// addition: nothing here guesses that two names are the same member. Overloads share a name: an
+// added overload is an addition, a removed one a removal.
+//
+// Known limits:
+// - A declaration no entry point exports (API Extractor's "forgotten export", named without an
+//   import path) is reported when it changes, not when it comes or goes: that shows through the
+//   members that use it.
+// - `declare global` augmentations are not in the report, and neither are the versions of the
+//   packages whose types the API uses (rxjs, dayjs, wu, TypeScript): a lockfile bump is not reported.
+// - A local alias that shadows an exported name (`type Project = any`) makes API Extractor rename
+//   one of them `Project_2`; the suffix can move when unrelated declarations change.
 
-const MODIFIER = /^(?:export|declare|default|abstract|public|protected|static|readonly|override|async|get|set|function|const|let|var|class|interface|type|enum|namespace)\s+(?=\S)/;
+// A modifier is followed by a name: in `readonly readonly = 1` the second one is the name
+const MODIFIER = /^(?:export|declare|default|abstract|public|protected|static|readonly|override|async|get|set|function|const|let|var|class|interface|type|enum|namespace)\s+(?=[\w$#["'*])/;
 const CONTAINER = /^(?:class|interface|enum|namespace)$/;
 /** Entry points that name a declaration first when several export it. */
 const PREFERRED = ['dg', 'ui', 'grok', 'datagrok'];
@@ -22,7 +33,9 @@ function chunks(report) {
   const code = /```ts\n([\s\S]*?)\n```/.exec(report);
   if (!code)
     throw new Error('Not an API report: no ```ts block');
-  return code[1].split(/\n\s*\n/).map((chunk) => chunk.split('\n')
+  // An undocumented namespace `const // (undocumented)\n    X = 1;` is one line, as a documented one is
+  const text = code[1].replace(/^([ \t]*(?:export )?(?:const|let|var)) \/\/ \(undocumented\)\n[ \t]*/gm, '$1 ');
+  return text.split(/\n\s*\n/).map((chunk) => chunk.split('\n')
     .map((line) => isComment(line) ? line.replace(/ ?\(undocumented\)/, '') : line)
     .filter((line) => line.trim() !== '' && line.trim() !== '//'));
 }
@@ -60,7 +73,8 @@ function members(body) {
 /**
  * Name -> {text, head, members, exports}. `exports` (exported name -> local name) is set for the
  * `declare namespace X { export { a, b as c } }` list of an entry point or a re-exported namespace.
- * Declarations that share a name (overloads, a class merged with an interface) are one entry.
+ * Declarations that share a name (overloads, a class merged with an interface) are one entry;
+ * `head` and each member are lists of units, one per declaration of the name, each a list of lines.
  */
 function parse(report) {
   const decls = new Map();
@@ -75,21 +89,21 @@ function parse(report) {
     const decl = decls.get(name);
     decl.text.push(...lines);
     if (!CONTAINER.test(kind) || !lines[first].endsWith('{') || lines.length < first + 2) {
-      decl.head.push(...lines);
+      decl.head.push(lines);
       continue;
     }
-    decl.head.push(...lines.slice(0, first + 1));
+    decl.head.push(lines.slice(0, first + 1));
     const body = lines.slice(first + 1, -1);
     if (body[0]?.trim() === 'export {') {
       decl.exports ??= new Map();
       for (const line of body.slice(1, -1)) {
         const [local, exported = local] = line.trim().replace(/,$/, '').split(' as ');
         decl.exports.set(exported, local);
-        add(decl.members, exported, [`    export { ${local === exported ? local : `${local} as ${exported}`} }`]);
+        add(decl.members, exported, [[`    export { ${local === exported ? local : `${local} as ${exported}`} }`]]);
       }
     } else {
       for (const [key, text] of members(body))
-        add(decl.members, key, text);
+        add(decl.members, key, [text]);
     }
   }
   return decls;
@@ -126,6 +140,15 @@ function changedLines(minus, plus) {
   return {minus: minus.slice(start, minus.length - end), plus: plus.slice(start, plus.length - end)};
 }
 
+/** The units of `a` that `b` does not have, each as often as `a` has it more. */
+function without(a, b) {
+  const left = b.map((unit) => unit.join('\n'));
+  return a.filter((unit) => {
+    const i = left.indexOf(unit.join('\n'));
+    return i < 0 || !left.splice(i, 1);
+  });
+}
+
 /** [{type: 'removed' | 'changed' | 'added', name, minus, plus}], removed first, then changed, then added. */
 function diff(baseReport, headReport) {
   const base = parse(baseReport);
@@ -133,29 +156,48 @@ function diff(baseReport, headReport) {
   const basePaths = importPaths(base);
   const headPaths = importPaths(head);
   const items = [];
+  /** Compares the units of a name: an overload that only one side has is a removal or an addition. */
   const compare = (name, minus, plus) => {
     if (!plus)
-      items.push({type: 'removed', name, minus, plus: []});
-    else if (!minus)
-      items.push({type: 'added', name, minus: [], plus});
-    else if (minus.join('\n') !== plus.join('\n'))
-      items.push({type: 'changed', name, ...changedLines(minus, plus)});
+      return items.push({type: 'removed', name, minus: minus.flat(), plus: []});
+    if (!minus)
+      return items.push({type: 'added', name, minus: [], plus: plus.flat()});
+    if (minus.flat().join('\n') === plus.flat().join('\n'))
+      return;
+    const gone = without(minus, plus);
+    const fresh = without(plus, minus);
+    if (!gone.length && fresh.length)
+      items.push({type: 'added', name, minus: [], plus: fresh.flat()});
+    else if (gone.length && !fresh.length)
+      items.push({type: 'removed', name, minus: gone.flat(), plus: []});
+    else if (gone.length) // a changed overload
+      items.push({type: 'changed', name, ...changedLines(gone.flat(), fresh.flat())});
+    else // the same overloads in another order
+      items.push({type: 'changed', name, ...changedLines(minus.flat(), plus.flat())});
   };
   for (const name of new Set([...base.keys(), ...head.keys()])) {
     const b = base.get(name);
     const h = head.get(name);
     const path = (h ? headPaths : basePaths).get(name) ?? name;
     if (!b || !h) {
-      compare(path, b?.text, h?.text);
+      // Not importable on either side: shows through the members that use it
+      if (basePaths.has(name) || headPaths.has(name))
+        compare(path, b && [b.text], h && [h.text]);
       continue;
     }
     compare(path, b.head, h.head);
     for (const key of new Set([...b.members.keys(), ...h.members.keys()])) {
-      // A declaration that is gone or new is reported once, not once more per entry point that exports it
+      // A declaration that is gone or new is reported once, not once more per entry point that
+      // exports it. A re-export of another package's symbol (`wu_3 as wu`) is on neither side.
       const local = (b.exports?.get(key) ?? h.exports?.get(key));
-      if (local && (!base.has(local) || !head.has(local)))
+      if (local && base.has(local) !== head.has(local))
         continue;
-      compare(`${path}.${key}`, b.members.get(key), h.members.get(key));
+      const [minus, plus] = [b.members.get(key), h.members.get(key)];
+      // A class without a constructor has the implicit `constructor()`: adding one changes it
+      if (key === 'constructor' && (!minus || !plus))
+        items.push({type: 'changed', name: `${path}.${key}`, minus: minus?.flat() ?? [], plus: plus?.flat() ?? []});
+      else
+        compare(`${path}.${key}`, minus, plus);
     }
   }
   const order = ['removed', 'changed', 'added'];
@@ -168,7 +210,10 @@ function counts(items) {
   return `${count('removed')} removed, ${count('changed')} changed, ${count('added')} added`;
 }
 
-/** A unified-diff-like text: a `@@` line per member, then its `-` and `+` lines. Cut at maxLines, whole members only. */
+/**
+ * A unified-diff-like text: a `@@` line per member, then its `-` and `+` lines. A member longer
+ * than maxMemberLines is cut there; the text is cut at maxLines before a member that does not fit.
+ */
 function render(items, maxLines = Infinity, maxMemberLines = 30) {
   const out = [];
   for (const [i, item] of items.entries()) {
@@ -183,7 +228,7 @@ function render(items, maxLines = Infinity, maxMemberLines = 30) {
   return out.join('\n') + (out.length ? '\n' : '');
 }
 
-module.exports = {parse, importPaths, diff, counts, render};
+module.exports = {signature, parse, importPaths, diff, counts, render};
 
 if (require.main === module) {
   const fs = require('node:fs');
