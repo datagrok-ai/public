@@ -3849,8 +3849,6 @@ export interface IGridSettings {
 
   defaultCellFont: string;
 
-  maxFontSize: number;
-
   colHeaderFont: string;
 
   /** Orientation of the column header text.

@@ -42213,6 +42213,17 @@
     TablesClient_register() {
       return A.EntitiesClient_registerClient(B.Type_TableInfo_Ti7, new A.TablesClient_register_closure());
     },
+    TablesClient__toBytes(df, id) {
+      var t1 = df.ObservableTagMixin__tags,
+        own = t1 == null ? null : t1.delegate.$index(0, ".id");
+      df.setTag$3$notify(".id", id, false);
+      try {
+        t1 = A.TablesBlob_TablesBlob$fromTables(A._setArrayType([df], type$.JSArray_DataFrame), 0).toByteArray$0();
+        return t1;
+      } finally {
+        df.setTag$3$notify(".id", own, false);
+      }
+    },
     UserClient$() {
       var t1 = type$.String,
         t2 = type$.dynamic,
@@ -45914,7 +45925,8 @@
       if (t1.delegate.$index(0, ".id") == null)
         t1.$indexSet(0, ".id", $.$get$Model__uuid().v1$0());
       ti = A.TableInfo$();
-      ti.PackageEntityMixin_id = t.get$tags().delegate.$index(0, ".id");
+      t1 = t.get$tags().delegate.$index(0, ".id");
+      ti.PackageEntityMixin_id = t1;
       ti._friendlyName = t._ddt$_name;
       ti.dataFrame = t;
       ti.rowCount = t._rowCount;
@@ -134590,8 +134602,9 @@
           switch ($async$goto) {
             case 0:
               // Function start
-              if (tags.$index(0, ".id") == null)
-                tags.$indexSet(0, ".id", data.get$tags().delegate.$index(0, ".id"));
+              if (data instanceof A.DataFrame)
+                if (tags.$index(0, ".id") == null)
+                  tags.$indexSet(0, ".id", data.get$tags().delegate.$index(0, ".id"));
               $async$goto = 2;
               return A._asyncAwait($async$self._send$5$progress(data, socket, type, tags, progress), $async$sendDataFrame$5$progress$tags$type);
             case 2:
@@ -154086,7 +154099,7 @@
     $call$body$TablesClient_uploadDataFrame_closure(progress) {
       var $async$goto = 0,
         $async$completer = A._makeAsyncAwaitCompleter(type$.nullable_String),
-        $async$returnValue, $async$handler = 2, $async$errorStack = [], $async$next = [], $async$self = this, t1, t2, t3, exception, socket, $async$exception;
+        $async$returnValue, $async$handler = 2, $async$errorStack = [], $async$next = [], $async$self = this, data, socket, t2, t3, exception, data0, t1, $async$exception;
       var $async$call$1 = A._wrapJsFunctionForAsync(function($async$errorCode, $async$result) {
         if ($async$errorCode === 1) {
           $async$errorStack.push($async$result);
@@ -154096,24 +154109,28 @@
           switch ($async$goto) {
             case 0:
               // Function start
+              data0 = $async$self.dataFrame;
+              t1 = data0.ObservableTagMixin__tags;
+              t1 = t1 == null ? null : t1.delegate.$index(0, ".id");
+              t2 = $async$self._box_0;
+              t3 = t2.id;
+              data = t1 == t3 ? data0 : A.TablesClient__toBytes(data0, t3);
               socket = A.DapiSocket$("tables/data/stream", false);
               $async$handler = 4;
               $.globalSettings.toString;
               t1 = $.$get$log();
-              t2 = $async$self.dataFrame;
-              t3 = $async$self._box_0;
               $async$goto = 7;
-              return A._asyncAwait(new A.SocketSender(1024000, t1).sendDataFrame$4$progress$tags(t2, socket, progress, A.LinkedHashMap_LinkedHashMap$_literal([".id", t3.id], type$.String, type$.nullable_String)), $async$call$1);
+              return A._asyncAwait(new A.SocketSender(1024000, t1).sendDataFrame$4$progress$tags(data, socket, progress, A.LinkedHashMap_LinkedHashMap$_literal([".id", t2.id], type$.String, type$.nullable_String)), $async$call$1);
             case 7:
               // returning from await.
               t1 = $async$self.$this;
-              t2 = A.TableInfo_TableInfo$fromTable(t2);
-              t2.PackageEntityMixin_id = t3.id;
+              t3 = A.TableInfo_TableInfo$fromTable(data0);
+              t3.PackageEntityMixin_id = t2.id;
               $async$goto = 8;
-              return A._asyncAwait(t1._save$1$2$update(t2, true, A._instanceType(t1)._eval$1("HttpDataSource.T")), $async$call$1);
+              return A._asyncAwait(t1._save$1$2$update(t3, true, A._instanceType(t1)._eval$1("HttpDataSource.T")), $async$call$1);
             case 8:
               // returning from await.
-              t1 = t3.id;
+              t1 = t2.id;
               $async$returnValue = t1;
               $async$next = [1];
               // goto finally
@@ -201736,8 +201753,8 @@
     call$0() {
       var t1 = new self.DG.ComponentBuildInfo();
       t1.branch = "master";
-      t1.commit = "5acb68670731aee6dc2fd1b1815a1cd268ecba98";
-      t1.date = "2026-12-07T23:46:28.188Z";
+      t1.commit = "951eafe2833ca93d3151c65d7264a007c0f1227e";
+      t1.date = "2026-12-08T23:45:54.488Z";
       t1.version = "1.28.1";
       return t1;
     },
