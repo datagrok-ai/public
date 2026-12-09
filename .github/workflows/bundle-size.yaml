@@ -124,12 +124,34 @@ jobs:
           git() { command git -C "$GITHUB_WORKSPACE" "$@"; }
 
           # Changed directly: the package folders with a changed file, removed packages included.
-          # Affected: those and the dependents of every changed package but js-api.
-          git diff --name-only --no-renames HEAD^1 HEAD | sed -nE "s#^($dirs)/.*#\\1#p" | sort -u > direct.txt
-          turbo ls --filter='[HEAD^1]' --output=json > changed.json
-          jq -r '.packages.items[] | select(.name != "datagrok-api") | "--filter=..." + .name' changed.json > filters.txt
-          mapfile -t filters < filters.txt
-          if [ ${#filters[@]} -gt 0 ]; then turbo ls "${filters[@]}" --output=json > affected.json; else echo '{"packages": {"items": []}}' > affected.json; fi
+          # Affected: those and the dependents of the changed packages. Not turbo's `[HEAD^1]`: the
+          # root depends on js-api through the tools, so for turbo a js-api change changes everything,
+          # while no bundle contains js-api. The tools, the build config and the root files do
+          # reach every bundle.
+          git diff --name-only --no-renames HEAD^1 HEAD > files.txt
+          sed -nE "s#^($dirs)/.*#\\1#p" files.txt | sort -u > direct.txt
+          turbo ls --output=json > all.json
+          jq -r '.packages.items[] | select(.path != "") | [.path, .name] | @tsv' all.json > packages.tsv
+          api=
+          everything=
+          filters=()
+          while IFS=$'\t' read -r path name; do
+            if ! awk -v p="$path/" 'index($0, p) == 1 { found = 1 } END { exit !found }' files.txt; then continue; fi
+            case $name in
+              datagrok-api) api=$path ;;
+              datagrok-tools | @datagrok/build-config) everything=1 ;;
+              *) filters+=("--filter=...$name") ;;
+            esac
+          done < packages.tsv
+          if [ -n "$(grep -vF / files.txt | grep -E "$PATHS" || true)" ]; then everything=1; fi
+          if [ -n "$everything" ]; then
+            cp all.json affected.json
+            api=$(jq -r '.packages.items[] | select(.name == "datagrok-api") | .path' all.json)
+          elif [ ${#filters[@]} -gt 0 ]; then
+            turbo ls "${filters[@]}" --output=json > affected.json
+          else
+            echo '{"packages": {"items": []}}' > affected.json
+          fi
           { jq -r '.packages.items[].path' affected.json | in_dirs; cat direct.txt; } | sort -u > affected.txt
 
           affected=$(($(wc -l < affected.txt)))
@@ -140,7 +162,6 @@ jobs:
           else
             : > picked.txt
           fi
-          api=$(jq -r '.packages.items[] | select(.name == "datagrok-api") | .path' changed.json)
           { cat picked.txt; echo "$api"; } | grep . | sort -u > measured.txt || true
           cat measured.txt
           {
