@@ -1,46 +1,23 @@
 #!/usr/bin/env node
-// Which package tests a change needs: the packages it changes and the packages that depend on them.
-// The Packages workflow runs it on a pull request; a developer runs the same from the repo root:
-//
-//   node .github/scripts/affected-tests.mjs                  # the working tree against origin/master
-//   node .github/scripts/affected-tests.mjs --base HEAD^1 --head HEAD
-//
-// Source of truth: Turborepo's package graph and its list of affected packages (`turbo query`, the
-// graph `turbo run --filter=...[base]` uses in the Workspace workflow), plus `grok.testDependencies`
-// of each package.json: the packages a test run publishes to the stand next to the tested one.
-// The limits (how many dependents a pull request tests, which packages stand in for the rest) are
-// in .github/config/affected-tests.json of the repo under test.
+// The package tests a change needs. Usage: node .github/scripts/affected-tests.mjs [--base B --head H]
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-// The stand serves this package from its image; the test job replaces it with the one built from
-// the change (`serveJsApi` below). The root reaches it through the tools, but it is not one of them.
 const JS_API = 'datagrok-api';
 
-// What the test jobs run with. No package depends on these files, so the graph cannot tell.
+// Files every test job runs with
 const INFRA = [/^\.github\/workflows\/(packages|common_check)\.yaml$/, /^\.github\/(scripts|actions)\//,
   /^\.github\/config\/affected-tests\.json$/, /^docker\//];
 
-// Names and paths come from the change under test and are printed to the job log and the summary
+// Names and paths from the change go to the log and the summary
 const safe = (s) => String(s).replace(/[^\w.@/+:= -]/g, '?');
 
 const hasTests = (p) => !!p.manifest.scripts?.test && p.manifest.skipCI !== true &&
   path.basename(p.path).toLowerCase() !== 'docking'; // as Generate matrix decides
 
-/**
- * files: [{status, path}] of the diff (renames split into a deletion and an addition).
- * packages: [{name, path, deps: [name], manifest}], the workspace.
- * affected: Map name -> reason as Turborepo reports it (its type, then `: file` if it names one), or
- *   null: Turborepo could not tell.
- * packageDirs: the glob of package folders, e.g. packages/* or plugins/STAR/STAR.
- * config: {budget, wide: [folder name], onlyWhenChanged: [folder name], nightly: [folder name]}.
- * baseManifest: folder -> the package.json it had before the change, or null.
- * lockfile: the folders whose entries in pnpm-lock.yaml the change touches.
- * seed: the pull request number: which of the dependents over the limit get their turn.
- */
 export function select({files, packages, affected, packageDirs, config = {}, baseManifest = () => null, lockfile = new Set(), seed = 0}) {
   const budget = config.budget ?? 12;
   const wide = config.wide ?? [];
@@ -58,7 +35,7 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
   const removed = new Set();
   const infra = [];
   let outside = 0;
-  const held = new Map(); // folder -> whether it held a package before the change
+  const held = new Map();
   const formerPackage = (f) => f.split('/').slice(0, -1).map((_, i, s) => s.slice(0, s.length - i).join('/'))
     .find((d) => held.has(d) ? held.get(d) : held.set(d, !!baseManifest(d)?.name).get(d));
   for (const {status, path: f} of files) {
@@ -70,15 +47,14 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
     else if (f.split('/').length > glob.length && inDirs(dir))
       removed.add(dir); // a package folder with no package.json any more
     else if (former)
-      removed.add(former); // a library, or another package outside the package folders
+      removed.add(former); // a library, or a package outside packageDirs
     else if (INFRA.some((r) => r.test(f)))
       infra.push(f);
     else
       outside++;
   }
 
-  // Who uses whom. A dependency is compiled into its user's bundle, so it carries a change on to the
-  // user's users. A test dependency is published to the user's stand and carries it one step only.
+  // Dependencies carry a change transitively, test dependencies one step
   const users = new Map(packages.map((p) => [p.name, new Set()]));
   const testUsers = new Map(packages.map((p) => [p.name, []]));
   for (const p of packages) {
@@ -109,22 +85,20 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
     }
     return seen;
   };
-  // The repo's own build and test tools (what the root package depends on): every job runs with them
   const tools = closure('//', [JS_API]);
   const toolsChanged = [...changed].filter((c) => tools.has(c));
-  const via = new Map(); // package -> {from: how it uses the change, far}
+  const via = new Map();
   const reached = (name, from, far) => via.set(name, {from: [...new Set([...(via.get(name)?.from ?? []), from])], far: Math.min(far, via.get(name)?.far ?? 3)});
   const label = (far, what) => `${far === 3 ? 'tests with' : 'uses'} ${what}`;
   for (const c of changed) {
     if (!tools.has(c))
       reach(c).forEach((far, u) => reached(u, label(far, safe(c)), far));
   }
-  // A library whose own dependencies changed in the lockfile: its users, as for a change to it
   for (const p of packages) {
     if (lockfile.has(p.path) && p.path && !inDirs(p.path) && !tools.has(p.name) && !changed.has(p.name))
       reach(p.name).forEach((far, u) => reached(u, label(far, `${safe(p.name)} (its dependencies changed in pnpm-lock.yaml)`), far));
   }
-  // A removed package is in no graph any more: its users are the packages that name it now or did before
+  // A removed package: users that name it now or did before
   const gone = [];
   const lost = [];
   const moved = [];
@@ -136,7 +110,7 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
       lost.push(dir);
       continue;
     }
-    if (byName.has(m.name)) { // moved or renamed: its new folder is a changed package
+    if (byName.has(m.name)) {
       moved.push(`${safe(dir)} → ${safe(byName.get(m.name).path)}`);
       continue;
     }
@@ -161,7 +135,7 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
   const dependents = [];
   const unknown = [];
   const tooLong = [];
-  const tested = new Set(); // what runs with its tests, not build and check only
+  const tested = new Set();
   for (const p of packages.filter((p) => inDirs(p.path)).sort((a, b) => a.path.localeCompare(b.path))) {
     const reason = affected?.get(p.name)?.split(':')[0];
     let dep;
@@ -175,22 +149,21 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
       continue;
     if (via.has(p.name))
       dep = {why: via.get(p.name).from.join(', '), far: via.get(p.name).far};
-    else if ((!cause && reason === 'LockfileChanged') || lockfile.has(p.path)) // also under a global change, which hides it
+    else if ((!cause && reason === 'LockfileChanged') || lockfile.has(p.path)) // also under a global change
       dep = {why: 'its dependencies changed in pnpm-lock.yaml', far: 1};
     else if (!cause && !reason)
-      continue; // not affected
+      continue;
     if (late.includes(path.basename(p.path)))
       tooLong.push(p.path);
     else if (dep)
       dependents.push({dir: p.path, ...dep});
-    else // root configuration, or a reason this script cannot explain
+    else
       unknown.push({dir: p.path, reason: cause ?? `Turborepo reports ${safe(affected.get(p.name))}`});
   }
 
   const notes = [];
   const isWide = (d) => wide.includes(path.basename(d.dir));
-  // The stand-ins, then the nearest; among equals each pull request starts at another package, so
-  // every one of them gets its turn
+  // Stand-ins, then the nearest; among equals the seed rotates
   const order = (d) => (isWide(d) ? 0 : 100) + d.far * 10;
   const turn = (list) => [...list.slice(seed % list.length), ...list.slice(0, seed % list.length)];
   const ordered = [...new Set(dependents.map(order))].sort((a, b) => a - b)
@@ -207,7 +180,6 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
     notRun.push({kind: 'late', why: 'Affected, but run only when they change themselves: their run is too long for a pull request.', dirs: tooLong});
 
   if (unknown.length) {
-    // The stand-ins that run with their tests stand in for the rest. If none does (renamed, moved, out of CI), all run.
     const standIn = wide.length && [...run.filter((r) => tested.has(r.dir)), ...unknown].some(isWide);
     const picked = standIn ? unknown.filter(isWide) : unknown;
     run.push(...picked.map((u) => ({dir: u.dir, why: standIn ? 'a stand-in for every package' : 'every package may be affected'})));
@@ -223,7 +195,6 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
     if (rest.length)
       notRun.push({kind: 'stand-ins', why: 'May be affected; the dependency graph cannot tell. The stand-ins run for them.', dirs: rest.map((u) => u.dir)});
   }
-  // What the nightly build does not test either is tested nowhere until it changes itself
   if (config.nightly) {
     for (const n of notRun)
       n.nowhere = n.dirs.filter((d) => !config.nightly.includes(path.basename(d)));
@@ -232,7 +203,6 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
   const jsApi = byName.get(JS_API);
   const reachesJsApi = !!jsApi && [JS_API, ...closure(JS_API)].some((n) => changed.has(n));
   const generated = reachesJsApi ? files.filter((f) => f.path.startsWith(jsApi.path + '/') && f.path.endsWith('.g.ts')) : [];
-  // Generated files come with a platform change: served on a stand without it, every test could fail
   const serveJsApi = reachesJsApi && !generated.length;
   if (serveJsApi)
     notes.push(`The change reaches ${JS_API}: each test job builds it and puts it in its stand, so the tests run with the changed API.`);
@@ -279,8 +249,6 @@ export function summary({run, notRun, notes}, title, script = '.github/scripts/a
   return out.join('\n') + '\n';
 }
 
-// ---- command line ----
-
 function git(...args) {
   return execFileSync('git', args, {encoding: 'utf8', maxBuffer: 1 << 28});
 }
@@ -290,16 +258,14 @@ function turbo(root, query) {
   const env = {...process.env, TURBO_TELEMETRY_DISABLED: '1'};
   const opts = {encoding: 'utf8', maxBuffer: 1 << 28, env, stdio: ['ignore', 'pipe', 'ignore']};
   let out;
-  // In CI the checkout is the change under test: nothing in it is run, and its .npmrc is not read
+  // In CI, run nothing from the checkout under test
   if (!process.env.CI && fs.existsSync(local))
     out = execFileSync(local, ['query', query], {...opts, cwd: root});
   else {
-    // Not installed (the selection job installs nothing): the version the lockfile pins, from npm
     const version = /^ {2}turbo@(\d+\.\d+\.\d+[\w.-]*):/m.exec(fs.readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8'))?.[1];
     if (!version)
       throw new Error('pnpm-lock.yaml pins no turbo version');
     const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'affected-tests-'));
-    // --skip-infer: not a turbo binary the change committed under node_modules
     out = execFileSync('npx', ['--yes', '--registry=https://registry.npmjs.org/', `turbo@${version}`, '--skip-infer', '--cwd', root, 'query', query],
       {...opts, cwd: outside});
   }
@@ -319,8 +285,7 @@ function listDirs(root, glob) {
   return dirs.map((d) => d.split(path.sep).join('/'));
 }
 
-// The workspace without Turborepo: the folders pnpm-workspace.yaml lists and what their package.json
-// files depend on. Anything it cannot read is an error: a broken setup must not pass as nothing to test.
+// The workspace without Turborepo; unreadable setup throws
 export function workspaceFromDisk(root) {
   const lines = fs.readFileSync(path.join(root, 'pnpm-workspace.yaml'), 'utf8').split(/\r?\n/);
   const start = lines.findIndex((l) => /^packages:\s*$/.test(l));
@@ -341,7 +306,7 @@ export function workspaceFromDisk(root) {
     .flatMap((k) => Object.keys(p.manifest[k] ?? {})).filter((d) => names.has(d))}));
 }
 
-// importer folder -> its text in the `importers:` section of pnpm-lock.yaml
+// pnpm-lock.yaml importer folder -> its text
 export function importers(text) {
   const out = new Map();
   let section = false;
@@ -361,7 +326,7 @@ function main() {
   const args = process.argv.slice(2);
   const arg = (name, def) => args.includes(name) ? args[args.indexOf(name) + 1] : def;
   const root = git('rev-parse', '--show-toplevel').trim();
-  const head = arg('--head'); // none: the working tree
+  const head = arg('--head');
   const base = git('merge-base', arg('--base', 'origin/master'), head ?? 'HEAD').trim();
   const packageDirs = arg('--package-dirs', 'packages/*');
   const configPath = path.join(root, '.github', 'config', 'affected-tests.json');
@@ -373,7 +338,7 @@ function main() {
   const files = [];
   for (let i = 0; i + 1 < diff.length; i += 2)
     files.push({status: diff[i], path: diff[i + 1]});
-  if (!head) // the working tree: new files not added yet count too
+  if (!head)
     files.push(...git('-C', root, 'ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean).map((f) => ({status: 'A', path: f})));
   const manifests = new Map();
   const baseManifest = (dir) => {
@@ -421,11 +386,10 @@ function main() {
       if (before.get(k) !== after.get(k)) lockfile.add(k);
   }
   const result = select({files, packages, affected, packageDirs, config, baseManifest, lockfile, seed});
-  // The folders go into a job matrix and from there into shell commands
+  // The folders reach shell commands
   const bad = result.run.find((r) => !/^[\w.@/-]+$/.test(r.dir));
   if (bad)
     throw new Error(`Refusing a package folder with unusual characters: ${JSON.stringify(bad.dir)}`);
-  // Another repo runs public's copy of this script
   const here = path.relative(root, fileURLToPath(import.meta.url)).split(path.sep).join('/');
   const script = here === '.github/scripts/affected-tests.mjs' ? here : 'datagrok-ai/public: .github/scripts/affected-tests.mjs';
   const text = summary(result, `Package tests for this change (${base.slice(0, 8)}..${headSha ? headSha.slice(0, 8) : 'working tree'})`, script);
@@ -433,7 +397,6 @@ function main() {
   const count = (kind) => result.notRun.filter((n) => !kind || n.kind === kind).reduce((n, s) => n + s.dirs.length, 0);
   if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
-    // A warning only for what a look at the list could change: the dependents over the limit
     const over = count('budget');
     console.log(`::${over ? 'warning' : 'notice'} title=Package tests::${result.run.length} selected, ${count()} affected and not run` +
       (over ? ` (${over} of them over the limit of dependents)` : '') + '. The job summary lists them with the reasons.');
