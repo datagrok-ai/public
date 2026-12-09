@@ -41,9 +41,11 @@
 "python-api/datagrok_api/resources/credentials.py": 3
 
 # Agent instructions: after every rule that could lower them.
-"**/{CLAUDE,AGENTS}.md": 2
+"**/{CLAUDE,AGENTS}*.md": 2
+"packages/*/agents/**": 2
 "**/.claude/**": 2
 "**/.claude/{settings*,hooks/**,scripts/**}": 3
+".vscode/**": 3 # tasks can run on folder open
 
 # What decides the tier, and CI.
 ".github/**": 3
