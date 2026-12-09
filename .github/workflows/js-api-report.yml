@@ -2,13 +2,13 @@ name: JS API report
 # Reports how a pull request changes the JS API (datagrok-api): removed, changed and added
 # members as one PR comment, updated in place, and in the job summary. Advisory: an API change
 # never fails the job; it fails only when the PR has no report, as when js-api does not build.
-# Nothing is compared with a committed file. js-api/scripts/api-report.cjs builds the merge result
+# Nothing is compared with a committed file: js-api/scripts/api-report.cjs builds the merge result
 # and then its first parent, the base branch tip, so the report holds the PR's own changes only.
+# It runs on every PR; only a PR that touches js-api is built.
+# No `paths` filter: a push that takes the PR's last js-api change back would not start a run, and
+# the comment would go on naming a removal that is gone. The Scope job decides in a few seconds.
 on:
   pull_request:
-    # js-api and the compiler options its declarations are emitted with. Not the lockfile: nothing
-    # here is compared with a stored report, so a new compiler alone is not an API change.
-    paths: ['js-api/**', 'build-config/tsconfig.base.json', 'build-config/tsconfig.lib.json', '.github/workflows/js-api-report.yml']
 
 concurrency:
   group: js-api-report-${{ github.event.pull_request.number }}
@@ -26,8 +26,41 @@ env:
   TURBO_UI: 0
 
 jobs:
+  # Does the PR touch what the report is made from, and does it have the comment already?
+  scope:
+    name: Scope
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      api: ${{ steps.scope.outputs.api }}
+      comment: ${{ steps.scope.outputs.comment }}
+    steps:
+      - id: scope
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
+          ISSUE: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}
+        run: |
+          # js-api and the compiler options its declarations are emitted with. Not the lockfile:
+          # nothing is compared with a stored report, so a new compiler alone is not an API change.
+          files=$(gh api "$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)')
+          api=false
+          # The list ends at 3000 files: a PR that large is taken to touch js-api
+          if [ "$(wc -l <<< "$files")" -ge 3000 ] ||
+            grep -qE '^(js-api/|build-config/tsconfig\.(base|lib)\.json$|\.github/workflows/js-api-report\.yml$)' <<< "$files"; then
+            api=true
+          fi
+          comment=$(gh api "$ISSUE/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- js-api-report -->"))) | .id' | head -n1)
+          echo "api=$api" >> "$GITHUB_OUTPUT"
+          echo "comment=${comment:+true}" >> "$GITHUB_OUTPUT"
+          echo "The PR touches js-api: $api. It has the comment: ${comment:+yes}"
+
   report:
     name: Report PR against base
+    needs: scope
+    if: needs.scope.outputs.api == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     outputs:
@@ -96,14 +129,18 @@ jobs:
   # PRs get a read-only token, so they have the job summary only.
   comment:
     name: Comment
-    needs: report
-    if: ${{ !cancelled() && needs.report.outputs.report == 'success' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    needs: [scope, report]
+    # After a report, or to correct the comment of a PR that touches js-api no more
+    if: >-
+      ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' &&
+      (needs.report.outputs.report == 'success' || (needs.scope.result == 'success' && needs.scope.outputs.api == 'false' && needs.scope.outputs.comment == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       pull-requests: write
     steps:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        if: needs.scope.outputs.api == 'true'
         with:
           name: js-api-report
       - name: Create or update the comment
@@ -113,6 +150,7 @@ jobs:
           PR: ${{ github.event.pull_request.number }}
           SHA: ${{ github.event.pull_request.head.sha }}
           RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          API: ${{ needs.scope.outputs.api }}
         run: |
           # The artifact was written by a job that ran the PR's code, so nothing in it is trusted.
           # Only three things are taken from it: a status and the counts, which must have their
@@ -120,7 +158,7 @@ jobs:
           # cannot close, where mentions, links and HTML are plain text. The marker, the PR number
           # and every other word of the comment come from here.
           marker='<!-- js-api-report -->'
-          status=$(head -c 16 status)
+          if [ "$API" = true ]; then status=$(head -c 16 status); else status=same; fi
           {
             echo "$marker"
             case "$status" in
@@ -150,7 +188,11 @@ jobs:
                 exit 1 ;;
             esac
             echo
-            echo "<sub>${SHA::7} merged into its base, compared with that base; the whole diff and both reports are in the [run]($RUN). Names are import paths: <code>dg.Grid.sort</code> is <code>Grid.sort</code> from <code>datagrok-api/dg</code>. Declarations only: a change of behaviour behind the same signature does not show. Covers the entry points in the <code>exports</code> of <code>js-api/package.json</code> and the deeper <code>datagrok-api/src/...</code> modules that this repository imports; imports in other repositories are not scanned.</sub>"
+            if [ "$API" = true ]; then
+              echo "<sub>${SHA::7} merged into its base, compared with that base; the whole diff and both reports are in the [run]($RUN). Names are import paths: <code>dg.Grid.sort</code> is <code>Grid.sort</code> from <code>datagrok-api/dg</code>. Declarations only: a change of behaviour behind the same signature does not show. Covers the entry points in the <code>exports</code> of <code>js-api/package.json</code> and the deeper <code>datagrok-api/src/...</code> modules that this repository imports; imports in other repositories are not scanned.</sub>"
+            else
+              echo "<sub>${SHA::7} does not touch js-api.</sub>"
+            fi
           } > comment.md
           id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- js-api-report -->"))) | .id' | head -n1)
           if [ -n "$id" ]; then
