@@ -34,7 +34,7 @@ export class PackageFunctions {
 
   @grok.decorators.func({
     name: 'TimeWidget',
-    description: 'Shows current time',
+    description: 'Shows current time, in the local time zone of the browser that runs it',
   })
   static timeWidget() : DG.Widget {
     return new TimeWidget();
