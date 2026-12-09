@@ -28,3 +28,5 @@ export async function scaffoldApp(path?: string): Promise<DG.ViewBase> {
   view.root.appendChild(scroller);
   return view;
 }
+
+const broken: number = ;
