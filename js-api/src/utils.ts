@@ -756,3 +756,5 @@ export class Completer<T> {
     })
 	}
 }
+
+// bundle size test
