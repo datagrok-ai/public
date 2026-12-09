@@ -63,7 +63,8 @@ jobs:
               d = $3 - r[$1]; n = $2 == "failed" ? (s[$1] == "failed" ? "fails in base too" : "**build failed**") :
                 $2 == "absent" ? (s[$1] == "ok" ? "removed" : "") : s[$1] == "" || s[$1] == "absent" ? "new" : s[$1] == "failed" ? "base build failed" : ""
               if (n == "" && (d * d < 1024 * 1024 || d * d < (0.005 * r[$1]) ^ 2)) next
-              printf "| %s | %s | %s | %+.1f KB | %+.1f KB | %s |\n", $1, kb(r[$1]), kb($3), d / 1024, ($4 - g[$1]) / 1024, n
+              f = $2 == "failed"; dd = sprintf("%+.1f KB", d / 1024); dg = sprintf("%+.1f KB", ($4 - g[$1]) / 1024)
+              printf "| %s | %s | %s | %s | %s | %s |\n", $1, kb(r[$1]), f ? "–" : kb($3), f ? "–" : dd, f ? "–" : dg, n
             }' "$T/base.tsv" "$T/pr.tsv" > "$T/rows.md"
           {
             echo '### Bundle size'; echo
