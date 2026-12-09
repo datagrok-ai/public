@@ -55,6 +55,9 @@ jobs:
     outputs:
       matrix_publish: ${{ steps.generate-matrix.outputs.matrix_publish }}
       publish: ${{ steps.generate-matrix.outputs.publish }}
+      selected: ${{ steps.affected.outputs.selected }}
+      left: ${{ steps.affected.outputs.left }}
+      js_api: ${{ steps.affected.outputs.js_api }}
     permissions:
       contents: read
       pull-requests: read
@@ -62,13 +65,13 @@ jobs:
       # A pull request is checked out as its merge commit: HEAD^1 is the base branch. The package
       # graph needs every package.json, so no sparse checkout there.
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 2
           sparse-checkout: ${{ inputs.public-ref == '' && github.event_name != 'pull_request' && './packages' || '' }}
       - name: Checkout public's CI scripts
         if: inputs.public-ref != '' && github.event_name == 'pull_request'
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           repository: datagrok-ai/public
           ref: ${{ inputs.public-ref }}
@@ -85,10 +88,10 @@ jobs:
         run: |
           scripts=.github/scripts
           if [ -d .public ]; then scripts=.public/.github/scripts; fi
-          node "$scripts/affected-tests.mjs" --base HEAD^1 --head HEAD --package-dirs "${PACKAGE_DIRS}"
+          node "$scripts/affected-tests.mjs" --base HEAD^1 --head HEAD --package-dirs "${PACKAGE_DIRS}" --seed "${{ github.event.pull_request.number }}"
       - name: Get changed files
         if: github.event_name != 'pull_request'
-        uses: tj-actions/changed-files@v42
+        uses: tj-actions/changed-files@ac21d93904fb48e7f76ce4bd2a4d197f67e34abe # v42.0.1
         id: changed-files
         with:
           files: ${{ env.PACKAGE_DIRS }}/**
@@ -509,6 +512,23 @@ jobs:
 
           token=$(.github/scripts/dev-login.sh "${{ steps.datagrok-image.outputs.apiUrl }}" admin)
           curl -s -H "Authorization: $token" -H "Content-Type": "application/json" '${{ steps.datagrok-image.outputs.apiUrl }}/admin/plugins/admin/settings' -X POST -d '{"#type":"AdminPluginSettings", "agreementDate":null}'
+      # The stand serves the js-api of its image. When the change reaches js-api, the one built from
+      # the change replaces it, so the tests run with the changed API (not with a changed platform:
+      # the image is the released one).
+      - name: Serve the js-api built from this change
+        if: ${{ matrix.test == 'test' && needs.matrix.outputs.js_api == 'true' }}
+        timeout-minutes: 10
+        run: |
+          (cd js-api && pnpm run build-docker)
+          built=../core/client/xamgle/web/js/api
+          web=/home/grok/datagrok/html.build/web/js/api
+          stand="$(docker compose -p datagrok ps -q datagrok)"
+          docker cp "$built/." "$stand:$web/"
+          # The server prefers the precompressed copies, which are still the image's
+          docker exec -u root "$stand" sh -c "rm -f $web/js-api.js.br $web/js-api.js.gz $web/js-api.js.map.br $web/js-api.js.map.gz"
+          url='${{ steps.datagrok-image.outputs.apiUrl }}'
+          curl -sf -H 'Accept-Encoding: br, gzip' --compressed "${url%/api}/js/api/js-api.js" | cmp - "$built/js-api.js"
+          echo "::notice title=${{ matrix.package }}::The stand serves the js-api built from this change"
       - name: Create configuration for grok command-line tool
         if: ${{ matrix.test == 'test' }}
         id: grok-config
@@ -933,3 +953,29 @@ jobs:
           echo "::error title=${{ matrix.package }}: failed tests::'Test Package' step failed - see job output"
           exit 1
 
+  # One check with a fixed name for the whole selection: red when a selected job failed or was
+  # cancelled, green when the jobs passed or the change needs none.
+  result:
+    name: Package tests
+    needs:
+      - common-check
+      - matrix
+      - publish
+    if: always() && github.event_name == 'pull_request'
+    runs-on: ubuntu-22.04
+    permissions: {}
+    steps:
+      - name: Result
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+          SELECTED: ${{ needs.matrix.outputs.selected || '0' }}
+          LEFT: ${{ needs.matrix.outputs.left || '0' }}
+        run: |
+          line="${SELECTED} run, ${LEFT} affected and not run"
+          echo "### Package tests: ${line}" >> "$GITHUB_STEP_SUMMARY"
+          echo "The summary of the Check changes job lists the packages and the reasons. Jobs: ${RESULTS}." >> "$GITHUB_STEP_SUMMARY"
+          if [[ " ${RESULTS} " == *" failure "* ]] || [[ " ${RESULTS} " == *" cancelled "* ]]; then
+            echo "::error title=Package tests::${line}; a job failed or was cancelled (${RESULTS})"
+            exit 1
+          fi
+          echo "::notice title=Package tests::${line}"
