@@ -16,4 +16,5 @@ permissions:
 jobs:
   claude:
     uses: datagrok-ai/.github/.github/workflows/claude.yaml@main
-    secrets: inherit
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
