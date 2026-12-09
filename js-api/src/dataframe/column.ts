@@ -282,6 +282,11 @@ export class Column<T = any, TInit = T> {
     throw new Error(`Column '${this.name}': raw data is not a typed array`);
   }
 
+  /** Linearly maps idx-th value to the [0,1] interval, where 0 represents column minimum, and 1 represents maximum. */
+  scale(idx: number): number {
+    return api.grok_Column_Scale(this.dart, idx);
+  }
+
   /** Replaces the underlying buffer (see {@link getRawData}); [notify] fires the change event. */
   setRawData(rawData: Int32Array | Float32Array | Float64Array | Uint32Array, notify: boolean = true): void {
     api.grok_Column_SetRawData(this.dart, rawData, notify);
@@ -371,7 +376,7 @@ export class Column<T = any, TInit = T> {
   }
 
   /** Returns i-th category. Applicable to string column only. */
-  getCategory(categoryIndex: number, fallback?: string): string | null {
+  getCategory(categoryIndex: number): string {
     return api.grok_Column_GetCategory(this.dart, categoryIndex);
   }
 
@@ -449,7 +454,7 @@ export class Column<T = any, TInit = T> {
 
   /** @returns typed array of float values representing the column.
    * Does not guarantee to perform a copy of the underlying data.  */
-  asFloatList(): Float32Array {
+  asDoubleList(): Float32Array {
     return api.grok_Column_AsDoubleList(this.dart);
   }
 }
