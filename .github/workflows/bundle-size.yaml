@@ -3,17 +3,20 @@ name: Bundle size
 # place, and the job summary. Advisory: sizes never fail the job; it fails only when a package
 # builds in the base and fails to build in the PR.
 # Three jobs. "Changed paths" runs for every pull request and costs seconds: it decides whether
-# anything measured changed, so that a comment left by an earlier push never goes stale. "Build PR
-# and base" builds both sides in one job, one after the other in the same directory (bundles can
+# anything measured changed, and says so in an earlier comment, so that it never goes stale. "Build
+# PR and base" builds both sides in one job, one after the other in the same directory (bundles can
 # embed the checkout path): the merge result, then its first parent, the base branch tip, so the
 # diff holds the PR's changes only. "Comment" holds the write token and runs no code from the PR.
-# What a pull request measures:
-# - the packages it changes, and the dependents of the libraries it changes while no more than
-#   `max-packages` packages are affected; above that only the packages changed directly. With 20
-#   that is every library but chem-meta, test and utils (86, 82 and 67 packages, 7 minutes and
-#   more for a line); the widest one below it, u2 with 17 packages, takes 6.5 minutes;
-# - js-api as its own row: the production browser bundle and the bundle published to npm. Packages
-#   do not bundle js-api (the platform provides it), so its dependents are not rebuilt.
+# The report script comes from the commit this workflow runs from (`job.workflow_sha`), also when
+# another repo calls it, so the two never drift apart.
+# What a pull request measures (bundle-size.mjs, `pick`):
+# - the packages it changes, and the dependents of the libraries it changes, up to `max-packages`.
+#   Above that: the packages changed directly and, in the slots left, dependents picked by the PR
+#   number among the cheaper half to build; the comment says how many of how many. 20 packages
+#   take about 6 minutes;
+# - js-api as its own row when the change reaches it: the production browser bundle and the bundle
+#   published to npm. Packages do not bundle js-api (the platform provides it), so its dependents
+#   are not rebuilt.
 on:
   pull_request:
   # Other repos run it too (datagrok-ai/private), from their own pull_request trigger. The caller
@@ -30,15 +33,10 @@ on:
         required: true
         type: string
       max-packages:
-        description: 'Dependents of a changed library are measured while no more packages than this are affected'
+        description: 'At most this many packages are built and measured, js-api aside'
         required: false
         type: number
         default: 20
-      public-ref:
-        description: 'The public ref to take the report script from: the ref in `uses:`'
-        required: false
-        type: string
-        default: master
 
 concurrency:
   group: bundle-size-${{ github.repository }}-${{ github.event.pull_request.number }}
@@ -55,11 +53,12 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
   TURBO_UI: 0
   PACKAGE_DIRS: ${{ inputs.package-dirs || 'packages/*' }}
-  LIMIT: ${{ inputs.max-packages || 20 }}
+  LIMIT: ${{ inputs.max-packages }} # empty: 20
   PATHS: ${{ inputs.paths || '^(packages|libraries|js-api|tools|build-config)/|^(package\.json|\.pnpmfile\.cjs|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|\.github/workflows/bundle-size\.yaml|\.github/scripts/bundle-size\.(test\.)?mjs)$' }}
   PR: ${{ github.event.pull_request.number }}
   # Fork and Dependabot PRs get a read-only token: the job summary only, and never a red job
   CAN_COMMENT: ${{ github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
+  MARKER: '<!-- bundle-size -->'
 
 jobs:
   scope:
@@ -67,7 +66,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
-      pull-requests: read
+      pull-requests: write
     outputs:
       measure: ${{ steps.paths.outputs.measure }}
     steps:
@@ -75,11 +74,20 @@ jobs:
         id: paths
         env:
           GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files?per_page=100" --jq '.[] | .filename, (.previous_filename // empty)' > files.txt
           # The API lists 3000 files at most: a pull request that large is measured
           if grep -qE "$PATHS" files.txt || [ "$(wc -l < files.txt)" -ge 3000 ]; then measure=true; else measure=false; fi
           echo "measure=$measure" | tee -a "$GITHUB_OUTPUT"
+          if [ "$measure" = true ] || [ "$CAN_COMMENT" != true ]; then exit 0; fi
+          # An earlier push was measured: its comment is no longer current
+          id=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" |
+            jq -r --arg marker "$MARKER" '[.[][] | select(.user.login == "github-actions[bot]" and (.body | startswith($marker)))][0].id // empty')
+          if [ -n "$id" ]; then
+            printf '%s\n### Bundle size\n\nThis pull request changes nothing that is measured, as of `%s`.\n' "$MARKER" "${HEAD_SHA:0:7}" > body.md
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@body.md --silent
+          fi
 
   measure:
     name: Build PR and base, compare
@@ -92,13 +100,12 @@ jobs:
         with:
           fetch-depth: 2
           persist-credentials: false
-      - name: Checkout public's report script
-        if: inputs.public-ref != ''
+      - name: Checkout the report script
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          repository: datagrok-ai/public
-          ref: ${{ inputs.public-ref }}
-          path: .public-ci
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .bundle-size-ci
           persist-credentials: false
           sparse-checkout: .github/scripts
       - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
@@ -107,68 +114,25 @@ jobs:
         with:
           node-version: 22
       - name: Report script and its tests
+        env:
+          WORKFLOW_REF: ${{ job.workflow_ref }}
+          WORKFLOW_SHA: ${{ job.workflow_sha }}
         run: |
-          src=.github/scripts
-          if [ -d .public-ci ]; then src=.public-ci/.github/scripts; fi
-          cp "$src/bundle-size.mjs" "$src/bundle-size.test.mjs" "$RUNNER_TEMP/"
-          rm -rf .public-ci
+          echo "Script from $WORKFLOW_REF at $WORKFLOW_SHA: $(git -C .bundle-size-ci rev-parse HEAD)"
+          if [ -z "$WORKFLOW_SHA" ]; then echo '::error title=Bundle size::job.workflow_sha is empty'; exit 1; fi
+          cp .bundle-size-ci/.github/scripts/bundle-size.mjs .bundle-size-ci/.github/scripts/bundle-size.test.mjs "$RUNNER_TEMP/"
+          rm -rf .bundle-size-ci
           node --test "$RUNNER_TEMP/bundle-size.test.mjs"
       - run: pnpm install --frozen-lockfile
       - name: Packages to measure
-        working-directory: ${{ runner.temp }}
         run: |
-          read -ra globs <<< "$PACKAGE_DIRS"
-          dirs=$(IFS='|'; echo "${globs[*]}")
-          dirs=${dirs//\*/[^/]+} # packages/* as a regular expression
-          in_dirs() { { grep -E "^($dirs)$" || true; } | sort -u; }
-          turbo() { pnpm --dir "$GITHUB_WORKSPACE" exec turbo "$@"; }
-          git() { command git -C "$GITHUB_WORKSPACE" "$@"; }
-
-          # Changed directly: the package folders with a changed file, removed packages included.
-          # Affected: those and the dependents of the changed packages. Not turbo's `[HEAD^1]`: the
-          # root depends on js-api through the tools, so for turbo a js-api change changes everything,
-          # while no bundle contains js-api. The tools, the build config and the root files do
-          # reach every bundle.
-          git diff --name-only --no-renames HEAD^1 HEAD > files.txt
-          sed -nE "s#^($dirs)/.*#\\1#p" files.txt | sort -u > direct.txt
-          turbo ls --output=json > all.json
-          jq -r '.packages.items[] | select(.path != "") | [.path, .name] | @tsv' all.json > packages.tsv
-          api=
-          everything=
-          filters=()
-          while IFS=$'\t' read -r path name; do
-            if ! awk -v p="$path/" 'index($0, p) == 1 { found = 1 } END { exit !found }' files.txt; then continue; fi
-            case $name in
-              datagrok-api) api=$path ;;
-              datagrok-tools | @datagrok/build-config) everything=1 ;;
-              *) filters+=("--filter=...$name") ;;
-            esac
-          done < packages.tsv
-          if [ -n "$(grep -vF / files.txt | grep -E "$PATHS" || true)" ]; then everything=1; fi
-          if [ -n "$everything" ]; then
-            cp all.json affected.json
-            api=$(jq -r '.packages.items[] | select(.name == "datagrok-api") | .path' all.json)
-          elif [ ${#filters[@]} -gt 0 ]; then
-            turbo ls "${filters[@]}" --output=json > affected.json
-          else
-            echo '{"packages": {"items": []}}' > affected.json
-          fi
-          { jq -r '.packages.items[].path' affected.json | in_dirs; cat direct.txt; } | sort -u > affected.txt
-
-          affected=$(($(wc -l < affected.txt)))
-          if [ "$affected" -le "$LIMIT" ]; then
-            cp affected.txt picked.txt
-          elif [ "$(wc -l < direct.txt)" -le "$LIMIT" ]; then
-            cp direct.txt picked.txt
-          else
-            : > picked.txt
-          fi
-          { cat picked.txt; echo "$api"; } | grep . | sort -u > measured.txt || true
-          cat measured.txt
+          git -c core.quotePath=false diff -z --name-only --no-renames HEAD^1 HEAD > "$RUNNER_TEMP/files.z"
+          pnpm exec turbo ls --output=json > "$RUNNER_TEMP/all.json"
+          node "$RUNNER_TEMP/bundle-size.mjs" pick . "$RUNNER_TEMP/files.z" "$RUNNER_TEMP/all.json" "$RUNNER_TEMP" \
+            --dirs "$PACKAGE_DIRS" --paths "$PATHS" --limit "$LIMIT" --pr "$PR"
           {
-            echo "count=$(($(wc -l < measured.txt)))"
-            echo "skipped=$((affected - $(wc -l < picked.txt)))"
-            echo "api=$api"
+            echo "count=$(($(wc -l < "$RUNNER_TEMP/measured.txt")))"
+            echo "api=$(jq -r .api "$RUNNER_TEMP/pick.json")"
             echo "pr_sha=$(git rev-parse --short HEAD^2)"
             echo "base_sha=$(git rev-parse --short HEAD^1)"
           } | tee -a "$GITHUB_ENV"
@@ -209,6 +173,7 @@ jobs:
         run: |
           mkdir -p "$RUNNER_TEMP/report"
           cd "$RUNNER_TEMP/report"
+          pick() { jq -r ".$1" "$RUNNER_TEMP/pick.json"; }
           if [ "$count" != 0 ]; then
             node "$RUNNER_TEMP/bundle-size.mjs" compare "$RUNNER_TEMP/base.json" "$RUNNER_TEMP/pr.json" > table.md || rc=$?
             # 3: a package fails to build in the PR; anything else is a failure of the report itself
@@ -216,24 +181,25 @@ jobs:
           fi
           compared='compared with that base'
           if [ "$count" != 0 ] && [ ! -f "$RUNNER_TEMP/base.json" ]; then compared='which could not be built'; fi
+          measured=$(pick measured)
           {
             echo '### Bundle size'
             echo
             if [ -s table.md ]; then
               cat table.md
-              touch changed
             elif [ "$count" = 0 ]; then
               echo 'Nothing measured.'
             else
-              echo "No size change in the measured packages ($count)."
+              echo "No size change in the measured packages ($measured)."
             fi
             echo
+            if [ -n "$(pick note)" ]; then echo "**$(pick note)**"; echo; fi
             echo -n "PR \`$pr_sha\` merged into base \`$base_sha\`, $compared. Counted: the files in \`dist/\` except source maps; \`package-test.js\` has its own row."
             if [ -n "$api" ]; then echo -n " js-api: the production browser bundle and the bundle published to npm; packages do not bundle js-api, so its dependents were not rebuilt."; fi
-            if [ "$skipped" != 0 ]; then echo -n " **$skipped packages that the change reaches through a library, the lockfile or the build tools were not measured**: more than $LIMIT are affected, so only the ones changed directly are."; fi
             echo " Built in ${pr_seconds:-0} s (PR) + ${base_seconds:-0} s (base)."
           } > report.md
-          truncate -s '<60000' report.md # a comment holds 65536 characters
+          # Something to say: sizes, or packages left out. The comment is created only then.
+          if [ -s table.md ] || [ "$measured" != "$(pick affected)" ]; then touch changed; fi
           rm -f table.md
           cat report.md >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -248,19 +214,25 @@ jobs:
           if [ "$CAN_COMMENT" = true ]; then exit 1; fi
           echo "::warning title=Bundle size::A package fails to build in this pull request; see the job summary"
 
-  # Trusts nothing in the artifact: the marker is added here, the text is cut and stripped of
-  # HTML and mentions here.
+  # Trusts nothing in the artifact: the marker is added here, the text is made safe here
+  # (bundle-size.mjs body, from the commit this workflow runs from).
   comment:
     name: Comment
     needs: [scope, measure]
-    if: ${{ !cancelled() && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    if: ${{ !cancelled() && needs.scope.outputs.measure == 'true' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
       pull-requests: write
     steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .bundle-size-ci
+          persist-credentials: false
+          sparse-checkout: .github/scripts
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
-        if: needs.measure.result != 'skipped'
         continue-on-error: true # no artifact: the measurement failed, the comment says so
         with:
           name: bundle-size
@@ -268,26 +240,18 @@ jobs:
       - name: Create or update the comment
         env:
           GH_TOKEN: ${{ github.token }}
-          MEASURE: ${{ needs.scope.outputs.measure }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          marker='<!-- bundle-size -->'
           create=
-          {
-            echo "$marker"
-            if [ "$MEASURE" = false ]; then
-              printf '### Bundle size\n\nThis pull request changes nothing that is measured, as of `%s`.\n' "${HEAD_SHA:0:7}"
-            elif [ -f report/report.md ]; then
-              if [ -f report/changed ]; then create=1; fi
-              # No HTML, no mentions, valid UTF-8 after the cut
-              head -c 60000 report/report.md | iconv -c -f UTF-8 -t UTF-8 | sed -e 's/&/\&amp;/g' -e 's/</\&lt;/g' -e $'s/@/@\xe2\x80\x8b/g'
-            else
-              printf '### Bundle size\n\nThe measurement failed for `%s`: see [the run](%s). The earlier numbers are no longer current.\n' "${HEAD_SHA:0:7}" "$RUN_URL"
-            fi
-          } > body.md
+          if [ -f report/report.md ]; then
+            if [ -f report/changed ]; then create=1; fi
+            { echo "$MARKER"; node .bundle-size-ci/.github/scripts/bundle-size.mjs body report/report.md "$RUN_URL"; } > body.md
+          else
+            printf '%s\n### Bundle size\n\nThe measurement failed for `%s`: see [the run](%s). The earlier numbers are no longer current.\n' "$MARKER" "${HEAD_SHA:0:7}" "$RUN_URL" > body.md
+          fi
           id=$(gh api --paginate --slurp "repos/$GITHUB_REPOSITORY/issues/$PR/comments?per_page=100" |
-            jq -r --arg marker "$marker" '[.[][] | select(.user.login == "github-actions[bot]" and (.body | startswith($marker)))][0].id // empty')
+            jq -r --arg marker "$MARKER" '[.[][] | select(.user.login == "github-actions[bot]" and (.body | startswith($marker)))][0].id // empty')
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$GITHUB_REPOSITORY/issues/comments/$id" -F body=@body.md --silent
           elif [ -n "$create" ]; then
