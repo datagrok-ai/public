@@ -86,17 +86,14 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
     return seen;
   };
   const tools = closure('//', [JS_API]);
-  const toolsChanged = [...changed].filter((c) => tools.has(c));
+  const toolsChanged = [...[...changed].filter((c) => tools.has(c)), ...packages
+    .filter((p) => (tools.has(p.name) || p.name === '//') && lockfile.has(p.path || '.')).map((p) => `${p.path || '.'} in pnpm-lock.yaml`)];
   const via = new Map();
   const reached = (name, from, far) => via.set(name, {from: [...new Set([...(via.get(name)?.from ?? []), from])], far: Math.min(far, via.get(name)?.far ?? 3)});
   const label = (far, what) => `${far === 3 ? 'tests with' : 'uses'} ${what}`;
   for (const c of changed) {
     if (!tools.has(c))
       reach(c).forEach((far, u) => reached(u, label(far, safe(c)), far));
-  }
-  for (const p of packages) {
-    if (lockfile.has(p.path) && p.path && !inDirs(p.path) && !tools.has(p.name) && !changed.has(p.name))
-      reach(p.name).forEach((far, u) => reached(u, label(far, `${safe(p.name)} (its dependencies changed in pnpm-lock.yaml)`), far));
   }
   // A removed package: users that name it now or did before
   const gone = [];
@@ -129,6 +126,10 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
     infra.length ? `the change touches what every test job runs with (${few(infra)})` :
       toolsChanged.length ? `the change touches the build and test tools (${few(toolsChanged)})` :
         lost.length ? `the change touches a package folder that has no package.json, now or before (${few(lost)})` : null;
+  for (const p of packages) {
+    if ((lockfile.has(p.path) || (!cause && affected.get(p.name) === 'LockfileChanged')) && p.path && !tools.has(p.name) && !changed.has(p.name))
+      reach(p.name).forEach((far, u) => reached(u, label(far, `${safe(p.name)} (its dependencies changed in pnpm-lock.yaml)`), far));
+  }
 
   const run = [];
   const notRun = [];
@@ -314,8 +315,8 @@ export function importers(text) {
   for (const line of text.split(/\r?\n/)) {
     if (/^\S/.test(line))
       [section, key] = [line === 'importers:', null];
-    else if (section && /^ {2}\S.*:\s*$/.test(line))
-      out.set(key = line.trim().slice(0, -1).replace(/^(['"])(.*)\1$/, '$2'), '');
+    else if (section && /^ {2}\S.*:(\s*\{\})?\s*$/.test(line))
+      out.set(key = line.trim().replace(/:(\s*\{\})?$/, '').replace(/^(['"])(.*)\1$/, '$2'), '');
     else if (key !== null)
       out.set(key, out.get(key) + line + '\n');
   }
@@ -340,8 +341,21 @@ function main() {
     files.push({status: diff[i], path: diff[i + 1]});
   if (!head)
     files.push(...git('-C', root, 'ls-files', '--others', '--exclude-standard', '-z').split('\0').filter(Boolean).map((f) => ({status: 'A', path: f})));
+  const show = (rev) => execFileSync('git', ['-C', root, 'show', `${rev}:pnpm-lock.yaml`], {encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore']});
+  const read = (rev) => {
+    try {
+      return importers(rev ? show(rev) : fs.readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8'));
+    }
+    catch {
+      return new Map();
+    }
+  };
+  const before = read(base);
   const manifests = new Map();
+  // Only workspace members count, not a folder like docusaurus
   const baseManifest = (dir) => {
+    if (before.size && !before.has(dir))
+      return null;
     if (!manifests.has(dir)) {
       try {
         manifests.set(dir, JSON.parse(execFileSync('git', ['-C', root, 'show', `${base}:${dir}/package.json`], {encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore']})));
@@ -372,16 +386,7 @@ function main() {
 
   const lockfile = new Set();
   if (files.some((f) => f.path === 'pnpm-lock.yaml')) {
-    const show = (rev) => execFileSync('git', ['-C', root, 'show', `${rev}:pnpm-lock.yaml`], {encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'ignore']});
-    const read = (rev) => {
-      try {
-        return importers(rev ? show(rev) : fs.readFileSync(path.join(root, 'pnpm-lock.yaml'), 'utf8'));
-      }
-      catch {
-        return new Map();
-      }
-    };
-    const [before, after] = [read(base), read(headSha)];
+    const after = read(headSha);
     for (const k of new Set([...before.keys(), ...after.keys()]))
       if (before.get(k) !== after.get(k)) lockfile.add(k);
   }

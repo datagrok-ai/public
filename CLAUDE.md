@@ -99,7 +99,8 @@ Use `gh issue view|list|comment|close|edit -R datagrok-ai/public` and
 
 A pull request tests the packages it changes and the packages that depend on them, not the whole
 suite. The Packages workflow prints the selection and the reasons in its job summary; the `Package tests` check is red when a selected job
-failed. When `js-api` changes, the stand serves the js-api built from the change. The same
+failed. When `js-api` changes, the stand serves the js-api built from the change, unless the change has
+generated `.g.ts` files: then the stand keeps its own. The same
 selection locally, from the repo root:
 
 ```bash
