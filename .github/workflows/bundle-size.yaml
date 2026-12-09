@@ -227,7 +227,7 @@ jobs:
             echo
             echo -n "PR \`$pr_sha\` merged into base \`$base_sha\`, compared with that base. Counted: the files in \`dist/\` except source maps; \`package-test.js\` has its own row."
             if [ -n "$api" ]; then echo -n " js-api: the production browser bundle and the bundle published to npm; packages do not bundle js-api, so its dependents were not rebuilt."; fi
-            if [ "$skipped" != 0 ]; then echo -n " **$skipped affected packages were not measured**: a pull request measures the dependents of a change only while no more than $LIMIT packages are affected."; fi
+            if [ "$skipped" != 0 ]; then echo -n " **$skipped packages that the change reaches through a library, the lockfile or the build tools were not measured**: more than $LIMIT are affected, so only the ones changed directly are."; fi
             echo " Built in ${pr_seconds:-0} s (PR) + ${base_seconds:-0} s (base)."
           } > report.md
           truncate -s '<60000' report.md # a comment holds 65536 characters
