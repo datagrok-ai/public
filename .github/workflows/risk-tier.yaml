@@ -1,0 +1,20 @@
+# Risk tier of a pull request from the paths it changes, by RISK.yaml of the base branch; on a push, a check
+# that RISK.yaml classifies every path. The resolver and the workflow live in datagrok-ai/.github (risk/README.md).
+# Nothing of the pull request is checked out or run.
+name: Risk tier
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  push:
+    branches: [master, oserhiienko/sdlc-test-risk-base]
+
+permissions: {}
+
+jobs:
+  risk:
+    uses: datagrok-ai/.github/.github/workflows/risk-tier.yaml@oserhiienko/sdlc-risk-tier
+    with:
+      ref: oserhiienko/sdlc-risk-tier
+    permissions:
+      contents: read
+      pull-requests: write
