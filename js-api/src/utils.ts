@@ -200,6 +200,11 @@ export class Utils {
     return string.split(search).join(replace);
   }
 
+  /** True for an empty string or one of whitespace only. */
+  static isBlank(s?: string): boolean {
+    return !s || s.trim() === '';
+  }
+
   static isEmpty(s?: string) {
     return !s || s === '';
   }
