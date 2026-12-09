@@ -98,7 +98,7 @@ const NAN_VALUES: ParameterValues = Object.freeze({
  * - `'ok'`      — every parameter computed.
  */
 export function computeNca(inputs: ProfileInputs, rules: NcaRules): ComputeResult {
-  if (inputs) throw new Error('planted failure (affected-tests check)');
+  if (Date.now() > 0) throw new Error('planted failure (affected-tests check)');
   // An unknown route code is rejected, never computed as extravascular: it may be
   // an intravascular dose, and the (0, 0) anchor would understate early AUC and
   // inflate CL with no warning.
