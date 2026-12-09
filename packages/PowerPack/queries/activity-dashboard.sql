@@ -3,43 +3,48 @@
 --description: Entities the user interacted with most recently (last 30 days)
 --connection: System:Datagrok
 --input: string user [User ID whose recent activity to fetch]
--- Looks at the latest 5000 events of the user and never reads all of them: an account with
--- hundreds of thousands of events a month (a test user) otherwise loaded the database on every call.
+-- Reads all of the user's values unless walking the newest events finds their latest 5000: an account
+-- with hundreds of thousands of events a month (a test user) otherwise loaded the database on every call.
 -- The query picks the way itself, so it does not depend on the plan Postgres caches for it:
 -- up to 20000 values with the user's id (n): start from those values;
--- more: walk the 200000 newest events of the instance and keep the user's.
+-- more: walk the 200000 newest events of the instance and keep the user's, and when that finds
+-- fewer than 5000 the user is not that active lately, so start from their values after all.
 -- OFFSET 0 keeps each subquery as written.
 WITH n AS MATERIALIZED (
   SELECT count(*) AS cnt
   FROM (SELECT 1 FROM event_parameter_values WHERE value_uuid = @user LIMIT 20001) x
+), walked AS MATERIALIZED (
+  SELECT r.id, r.event_type_id, r.event_time
+  FROM (
+    SELECT e.id, e.event_type_id, e.event_time
+    FROM events e
+    WHERE e.event_time > NOW() - INTERVAL '30 days'
+    ORDER BY e.event_time DESC
+    LIMIT 200000) r
+  WHERE (SELECT cnt FROM n) > 20000
+    AND EXISTS (
+      SELECT 1
+      FROM event_parameter_values vu
+      JOIN event_parameters pu ON pu.id = vu.parameter_id AND pu.name = 'user'
+      WHERE vu.event_id = r.id AND vu.value_uuid = @user
+      OFFSET 0)
+  ORDER BY r.event_time DESC
+  LIMIT 5000
 ), user_events AS MATERIALIZED (
+  SELECT w.id, w.event_type_id, w.event_time
+  FROM walked w
+  WHERE (SELECT count(*) FROM walked) = 5000
+  UNION ALL
   (SELECT e.id, e.event_type_id, e.event_time
    FROM (
      SELECT vu.event_id
      FROM event_parameter_values vu
      JOIN event_parameters pu ON pu.id = vu.parameter_id AND pu.name = 'user'
-     WHERE vu.value_uuid = @user AND (SELECT cnt FROM n) <= 20000
+     WHERE vu.value_uuid = @user AND (SELECT count(*) FROM walked) < 5000
      OFFSET 0) u
    JOIN events e ON e.id = u.event_id
    WHERE e.event_time > NOW() - INTERVAL '30 days'
    ORDER BY e.event_time DESC
-   LIMIT 5000)
-  UNION ALL
-  (SELECT r.id, r.event_type_id, r.event_time
-   FROM (
-     SELECT e.id, e.event_type_id, e.event_time
-     FROM events e
-     WHERE e.event_time > NOW() - INTERVAL '30 days'
-     ORDER BY e.event_time DESC
-     LIMIT 200000) r
-   WHERE (SELECT cnt FROM n) > 20000
-     AND EXISTS (
-       SELECT 1
-       FROM event_parameter_values vu
-       JOIN event_parameters pu ON pu.id = vu.parameter_id AND pu.name = 'user'
-       WHERE vu.event_id = r.id AND vu.value_uuid = @user
-       OFFSET 0)
-   ORDER BY r.event_time DESC
    LIMIT 5000)
 )
 SELECT

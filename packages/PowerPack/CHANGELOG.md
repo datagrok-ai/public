@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2014: Spotlight: Fixed the Recent list missing entities for users with a long history and little recent activity
 * Formula Lines: Fixed the Delete button of an annotation region listed below formula lines removing another region, or none
 * Formula Lines: Fixed the Delete button removing another item after the items table is sorted
 * Formula Lines: Fixed Clone of an annotation region changing its fill opacity and landing in the formula lines history
