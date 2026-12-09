@@ -188,3 +188,4 @@ export class DGComboPopup extends HTMLElement {
 }
 
 export interface DGComboPopupT extends DGComboPopup {};
+// affected-tests check
