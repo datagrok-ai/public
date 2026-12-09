@@ -7,7 +7,7 @@ import {AddNewColumnDialog} from '../dialogs/add-new-column';
 import {FormulaLinesDialog} from '../dialogs/formula-lines';
 import {FormulaLineForm} from '../dialogs/formula-lines/formula-line-form';
 import {syncConstantLine} from '../dialogs/formula-lines/axis-sync';
-import {validateBandFormula} from '../dialogs/formula-lines/formulas';
+import {regionBoundary, validateBandFormula, validateLineFormula} from '../dialogs/formula-lines/formulas';
 import {FUNC_TESTS} from './utils';
 import {viewersDialog} from '../viewers-gallery';
 
@@ -52,6 +52,15 @@ category('Dialogs', () => {
       expect(validateBandFormula(band), '', band);
     for (const band of ['${weight} ~ 80', '${weight} < ${height}', '${weight} in(1)', '${weight} = 5', 'Y<=5'])
       expect(validateBandFormula(band) !== '', true, band);
+  });
+
+  // The viewers draw a region between `${height} > 185` and `${height} <= 195` as between the same lines with `=`
+  test('FormulaLines: a comparison bounds a region as an equation does', async () => {
+    for (const formula of ['${height} > 185', '${height}<=195', 'Y >= ${weight} + 1', '${height} < avg($[height])'])
+      expect(validateLineFormula(regionBoundary(formula)), '', formula);
+    for (const formula of ['${height} >> 185', '${height} <> 185', '185 < ${height}', '${height} > ${height} + 1'])
+      expect(validateLineFormula(regionBoundary(formula)) !== '', true, formula);
+    expect(regionBoundary('${height} = if(${weight} > 100, 160, 150)'), '${height} = if(${weight} > 100, 160, 150)');
   });
 
   // An item the dialog holds invalid is checked again when its form opens: a fix made in the grid counts

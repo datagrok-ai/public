@@ -630,6 +630,49 @@
         "u2/no-unowned-root": 0
       }
     },
+    "packages/Datagrid": {
+      "files": 46,
+      "u2Files": 16,
+      "valueValue": 0,
+      "valuePeek": 0,
+      "runInScope": 0,
+      "runWith": 0,
+      "runWithUndefined": 0,
+      "newScope": 0,
+      "viewZoo": 0,
+      "freeSubscribe": 0,
+      "enabledOpt": 0,
+      "okEnabled": 0,
+      "deepDgIndex": 0,
+      "deepImports": 0,
+      "controlBuild": 0,
+      "newAppHeader": 0,
+      "rawSubscribe": 0,
+      "tsInternalSelectors": 0,
+      "subclassU2": 0,
+      "subclassEms": 0,
+      "classBuildsUi": 0,
+      "cssFiles": 1,
+      "cssLines": 289,
+      "cssInternalLines": 0,
+      "cssImportant": 0,
+      "commentLines": 493,
+      "fileHeaders": 0,
+      "privateDocs": 0,
+      "classes": {
+        "subclassU2": [],
+        "subclassEms": [],
+        "classBuildsUi": []
+      },
+      "lint": {
+        "u2/comments": 0,
+        "u2/no-snapshot-in-live-slot": 0,
+        "u2/reason-text": 0,
+        "u2/no-raw-column-list": 0,
+        "u2/build-in-owner": 0,
+        "u2/no-unowned-root": 0
+      }
+    },
     "packages/DiffStudio": {
       "files": 35,
       "u2Files": 1,
@@ -1412,6 +1455,13 @@
       "reason": "PowerPack: home search placed in the tab strip or ribbon",
       "grown": [
         "packages/PowerPack cssLines: 1817 → 1824"
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "reason": "Datagrid, a new public package: its own card styles (datagrid-* classes on platform tokens), no u2 internal selectors",
+      "grown": [
+        "packages/Datagrid cssLines: 0 → 289"
       ]
     }
   ]

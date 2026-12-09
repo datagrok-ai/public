@@ -18,6 +18,12 @@ export const wrapCol = (name: string): string => `\${${escapeColName(name)}}`;
 /** True if `name` is the axis token `x`/`y` — "whatever is on that axis" rather than a column (GROK-17068). */
 export const isAxisToken = (name: string | undefined | null): boolean => /^[xy]$/i.test((name ?? '').trim());
 
+/** Matches the leading column and comparison of a region formula. */
+const LEADING_COMPARISON = /^(\s*(?:\$\{(?:\\.|[^}\\])*\}|\w+)\s*)[<>]=?(?![<>=])/;
+
+/** A region formula as the line that bounds the region: `<`, `>`, `<=` and `>=` bound it as `=` does. */
+export const regionBoundary = (formula: string): string => formula.replace(LEADING_COMPARISON, '$1=');
+
 /** Replaces the leading `${...}` column ref of `formula` with a ref to `colName`. */
 export const replaceLeadingCol = (formula: string, colName: string): string =>
   formula.replace(LEADING_COL_REF, () => wrapCol(colName));
