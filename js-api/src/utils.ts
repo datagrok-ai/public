@@ -197,6 +197,7 @@ export class Utils {
   }
 
   static replaceAll(string: string, search: string, replace: string) {
+    // split and join: no regular expression to escape
     return string.split(search).join(replace);
   }
 
