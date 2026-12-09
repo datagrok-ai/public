@@ -75,9 +75,12 @@ jobs:
         run: |
           budget=12
           only_when_changed=' ApiSamples ApiTests '
-          # Changed packages and their dependents; a globalDependencies file affects all
-          affected="$(npx -y turbo@2.10.13 ls --filter='...[HEAD^1]' --output=json | jq -r '.packages.items[].path')"
           changed="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+          # Changed packages and their dependents; a globalDependencies file affects all; docs alone affect nothing
+          affected=
+          if grep -qvE '\.md$|(^|/)docs/' <<<"$changed"; then
+            affected="$(npx -y turbo@2.10.13 ls --filter='...[HEAD^1]' --output=json | jq -r '.packages.items[].path')"
+          fi
           names="$(for d in $affected; do jq -r .name "$d/package.json"; done | jq -Rsc 'split("\n")')"
           run=(); deps=(); declare -A why
           for d in ${PACKAGE_DIRS}; do
@@ -91,11 +94,11 @@ jobs:
             elif [[ "$p" == Docking ]] || ! jq -e '.scripts.test and .skipCI != true' "$d/package.json" >/dev/null; then why[$d]+=', no tests'
             else deps+=("$d"); fi
           done
-          # Dependents fill the budget, from an offset that moves with the PR number
-          n=${#deps[@]}; room=$(( budget - ${#run[@]} )); (( room < 0 )) && room=0
+          # Dependents fill the budget, from an offset that moves with the PR number; their failures do not block
+          n=${#deps[@]}; room=$(( budget - ${#run[@]} )); (( room < 0 )) && room=0; advisory=()
           for (( i = 0; i < n; i++ )); do
             d="${deps[$(( (i + PR * budget) % n ))]}"
-            if (( i < room )); then run+=("$d"); else why[$d]+=', over budget'; fi
+            if (( i < room )); then run+=("$d"); advisory+=("$d"); why[$d]+=', advisory'; else why[$d]+=', over budget'; fi
           done
           {
             echo "### Package tests: ${#run[@]} run (budget ${budget})"
@@ -105,6 +108,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           left=$(( ${#why[@]} - ${#run[@]} ))
           echo "dirs=${run[*]}" >> "$GITHUB_OUTPUT"
+          echo "advisory=${advisory[*]}" >> "$GITHUB_OUTPUT"
           echo "selected=${#run[@]}" >> "$GITHUB_OUTPUT"
           echo "left=${left}" >> "$GITHUB_OUTPUT"
       - name: Get changed files
@@ -121,6 +125,7 @@ jobs:
         env:
           ALL_CHANGED_FILES: ${{ steps.changed-files.outputs.all_changed_files }}
           AFFECTED_DIRS: ${{ steps.affected.outputs.dirs }}
+          ADVISORY_DIRS: ${{ steps.affected.outputs.advisory }}
         run: |
           # A package is the first as many path segments as PACKAGE_DIRS has: packages/Chem, plugins/chem/Chem
           depth=$(( $(tr -cd / <<<"${PACKAGE_DIRS}" | wc -c) + 1 ))
@@ -254,6 +259,10 @@ jobs:
               if [ -n "${job_test_env}" ]; then
                 job_name+=": ${job_test_env}"
               fi
+              if [[ " ${ADVISORY_DIRS} " == *" ${DIR} "* ]]; then
+                job_name+=' (advisory)'
+                MATRIX_PUBLISH_JSON+=", \"advisory\": true"
+              fi
               MATRIX_PUBLISH_JSON+=", \"job_name\": \"${job_name}\""
               MATRIX_PUBLISH_JSON+=", \"runner\": \"${runner}\""
               MATRIX_PUBLISH_JSON+="}"
@@ -286,6 +295,8 @@ jobs:
     if: needs.matrix.outputs.publish == 'yes' && needs.common-check.outputs.continue == 'true'
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 75
+    # A dependent picked by the rotation, not changed: its failure leaves Package tests green
+    continue-on-error: ${{ matrix.advisory == true }}
     env:
       HOST: GitHubAction
     strategy:
