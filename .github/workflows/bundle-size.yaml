@@ -9,8 +9,9 @@ name: Bundle size
 # diff holds the PR's changes only. "Comment" holds the write token and runs no code from the PR.
 # What a pull request measures:
 # - the packages it changes, and the dependents of the libraries it changes while no more than
-#   `max-packages` packages are affected; above that only the packages changed directly (a change
-#   in libraries/utils reaches 67 packages, 7 minutes for a line);
+#   `max-packages` packages are affected; above that only the packages changed directly. With 20
+#   that is every library but chem-meta, test and utils (86, 82 and 67 packages, 7 minutes and
+#   more for a line); the widest one below it, u2 with 17 packages, takes 6.5 minutes;
 # - js-api as its own row: the production browser bundle and the bundle published to npm. Packages
 #   do not bundle js-api (the platform provides it), so its dependents are not rebuilt.
 on:
@@ -32,7 +33,7 @@ on:
         description: 'Dependents of a changed library are measured while no more packages than this are affected'
         required: false
         type: number
-        default: 30
+        default: 20
       public-ref:
         description: 'The public ref to take the report script from: the ref in `uses:`'
         required: false
@@ -54,7 +55,7 @@ env:
   TURBO_TELEMETRY_DISABLED: 1
   TURBO_UI: 0
   PACKAGE_DIRS: ${{ inputs.package-dirs || 'packages/*' }}
-  LIMIT: ${{ inputs.max-packages || 30 }}
+  LIMIT: ${{ inputs.max-packages || 20 }}
   PATHS: ${{ inputs.paths || '^(packages|libraries|js-api|tools|build-config)/|^(package\.json|\.pnpmfile\.cjs|pnpm-lock\.yaml|pnpm-workspace\.yaml|turbo\.json|\.github/workflows/bundle-size\.yaml|\.github/scripts/bundle-size\.(test\.)?mjs)$' }}
   PR: ${{ github.event.pull_request.number }}
   # Fork and Dependabot PRs get a read-only token: the job summary only, and never a red job
