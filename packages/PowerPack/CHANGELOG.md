@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Spotlight: Fixed a package tab's preview shrinking to a few pixels, with no scroll bar, when the page is zoomed in: the preview keeps at least 360 px and the home page scrolls
 * Formula Lines: Fixed the Delete button of an annotation region listed below formula lines removing another region, or none
 * Formula Lines: Fixed the Delete button removing another item after the items table is sorted
 * Formula Lines: Fixed Clone of an annotation region changing its fill opacity and landing in the formula lines history

@@ -20,11 +20,13 @@
     overflow: hidden;
 }
 
+/* scrolls when the page is too short for the widgets and a preview, as when zoomed in */
 .power-pack-widgets-panel {
     display: flex;
     flex-direction: column;
     height: 100%;
-    overflow: hidden;
+    overflow-x: hidden;
+    overflow-y: auto;
 }
 
 .power-pack-search-host .power-pack-search-list > span {
@@ -1518,6 +1520,8 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
     flex-direction: column;
     gap: 8px;
     flex: 1;
+    /* takes the rest of the page, but no less than this: else a short page (zoomed in) shrinks it to a few pixels */
+    min-height: 360px;
     overflow: hidden;
 }
 
