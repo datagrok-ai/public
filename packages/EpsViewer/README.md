@@ -12,3 +12,4 @@ The viewer handles two common flavors of EPS:
 
 Complex, real-world Illustrator files typically fall into the second category, so their embedded preview is used instead
 of attempting to interpret the full PostScript program.
+
