@@ -18,3 +18,4 @@ Filters on the left:
 - **Level 1–3** — drill into specific UI areas
 
 The tree map at the bottom shows click frequency by Level 1–3, with cell size proportional to count.
+
