@@ -1,91 +1,162 @@
 name: JS API report
+# Reports how a pull request changes the JS API (datagrok-api): removed, changed and added
+# members as one PR comment, updated in place, and in the job summary. Advisory: an API change
+# never fails the job; it fails only when the PR has no report, as when js-api does not build.
+# Nothing is compared with a committed file. js-api/scripts/api-report.cjs builds the merge result
+# and then its first parent, the base branch tip, so the report holds the PR's own changes only.
 on:
-  workflow_dispatch: { }
-
-  push:
-    branches:
-      - master
-    paths:
-      - 'js-api/**'
-      # What decides the TypeScript that emits the declarations the report is built from: the
-      # version ranges, the lockfile that pins them, and the compiler options.
-      - 'pnpm-workspace.yaml'
-      - 'pnpm-lock.yaml'
-      - 'build-config/package.json'
-      - 'build-config/tsconfig.base.json'
-      - 'build-config/tsconfig.lib.json'
-      - '.github/workflows/js-api-report.yml'
   pull_request:
-    paths:
-      - 'js-api/**'
-      # What decides the TypeScript that emits the declarations the report is built from: the
-      # version ranges, the lockfile that pins them, and the compiler options.
-      - 'pnpm-workspace.yaml'
-      - 'pnpm-lock.yaml'
-      - 'build-config/package.json'
-      - 'build-config/tsconfig.base.json'
-      - 'build-config/tsconfig.lib.json'
-      - '.github/workflows/js-api-report.yml'
+    # js-api and the compiler options its declarations are emitted with. Not the lockfile: nothing
+    # here is compared with a stored report, so a new compiler alone is not an API change.
+    paths: ['js-api/**', 'build-config/tsconfig.base.json', 'build-config/tsconfig.lib.json', '.github/workflows/js-api-report.yml']
+
+concurrency:
+  group: js-api-report-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash # with pipefail
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
   TURBO_UI: 0
 
-permissions:
-  contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  # Advisory: js-api/etc/datagrok-api.api.md is the committed report of the public surface, so an
-  # API change shows as a diff in the pull request. The job only reads; the developer updates the
-  # report. Only a pull request fails: a stale report on master must not turn the branch red.
-  api-report:
-    name: API report
-    runs-on: ubuntu-22.04
+  report:
+    name: Report PR against base
+    runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      report: ${{ steps.upload.outcome }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      # No pnpm cache: one saved from a PR is 700 MB that no other PR can read
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-          cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm turbo run build --filter=datagrok-api
-      - name: Check that the API report is up to date
-        working-directory: ./js-api
-        env:
-          EVENT_NAME: ${{ github.event_name }}
+      - name: Test the classifier
+        run: node --test js-api/scripts/unit/api-diff.test.cjs
+      - name: Build and report the PR, then the base
         run: |
-          report=etc/datagrok-api.api.md
-          if pnpm run api-report; then
-            echo "The API report is up to date"
-            exit 0
-          fi
-          if [ ! -f "temp/${report#etc/}" ] || diff -q "$report" "temp/${report#etc/}" > /dev/null; then
-            echo "::error title=API report::API Extractor failed before it could compare the report, see the log"
-            exit 1
-          fi
-          diff -u --label "a/js-api/$report" --label "b/js-api/$report" "$report" "temp/${report#etc/}" > "$RUNNER_TEMP/api-report.diff" || true
-          cat "$RUNNER_TEMP/api-report.diff"
-          fix="run 'pnpm run build && pnpm run api-report-update' in js-api and commit js-api/$report"
+          out="$RUNNER_TEMP/js-api-report"
+          mkdir -p "$out"
+          node js-api/scripts/api-report.cjs --base HEAD^1 --out "$out" || echo failed > "$out/status"
+      - name: Summary
+        working-directory: ${{ runner.temp }}/js-api-report
+        run: |
+          case "$(cat status)" in
+            changed)
+              # Removals and changes can break a plugin, additions cannot
+              level=warning
+              if [[ "$(cat counts)" == '0 removed, 0 changed,'* ]]; then level=notice; fi
+              echo "::$level title=JS API::$(cat counts)"
+              {
+                echo "### JS API: $(cat counts)"
+                echo
+                echo 'A rename shows as one removed and one added member.'
+                echo
+                echo '```diff'
+                head -c 900000 api.diff | iconv -c -f utf-8 -t utf-8 # a summary holds 1 MiB; api.diff in the artifact is whole
+                echo
+                echo '```'
+              } >> "$GITHUB_STEP_SUMMARY" ;;
+            same)
+              echo 'No JS API change.' >> "$GITHUB_STEP_SUMMARY" ;;
+            nobase)
+              echo '::warning title=JS API::The base does not build, so the API of the pull request is not compared with anything'
+              echo 'The base does not build, so there is nothing to compare with. The report of the pull request is head.api.md in the artifact.' >> "$GITHUB_STEP_SUMMARY" ;;
+            *)
+              echo '::error title=JS API::No API report: js-api does not build in the pull request or the report script failed, see the step "Build and report the PR, then the base"'
+              echo 'No API report: js-api does not build in the pull request or the report script failed.' >> "$GITHUB_STEP_SUMMARY" ;;
+          esac
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        id: upload
+        with:
+          name: js-api-report
+          path: |
+            ${{ runner.temp }}/js-api-report/status
+            ${{ runner.temp }}/js-api-report/counts
+            ${{ runner.temp }}/js-api-report/*.diff
+            ${{ runner.temp }}/js-api-report/*.api.md
+          retention-days: 7
+      - name: Fail when the PR has no report
+        run: |
+          [ "$(cat "$RUNNER_TEMP/js-api-report/status")" != failed ] # the Summary step said why
+
+  # Holds the write token, checks nothing out and runs no code from the PR. Fork and Dependabot
+  # PRs get a read-only token, so they have the job summary only.
+  comment:
+    name: Comment
+    needs: report
+    if: ${{ !cancelled() && needs.report.outputs.report == 'success' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: js-api-report
+      - name: Create or update the comment
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          # The artifact was written by a job that ran the PR's code, so nothing in it is trusted.
+          # Only three things are taken from it: a status and the counts, which must have their
+          # exact form, and the diff, which is cut and shown only inside a code block that it
+          # cannot close, where mentions, links and HTML are plain text. The marker, the PR number
+          # and every other word of the comment come from here.
+          marker='<!-- js-api-report -->'
+          status=$(head -c 16 status)
           {
-            echo "### The API report is out of date"
+            echo "$marker"
+            case "$status" in
+              changed)
+                counts=$(head -c 64 counts)
+                [[ "$counts" =~ ^[0-9]+\ removed,\ [0-9]+\ changed,\ [0-9]+\ added$ ]] ||
+                  { echo '::error title=JS API::Unexpected counts in the artifact' >&2; exit 1; }
+                echo "### JS API: $counts"
+                echo
+                echo 'Removed or changed members can break a plugin that uses them. A rename shows as one removed and one added member.'
+                echo
+                echo '```diff'
+                head -c 40000 comment.diff | iconv -c -f utf-8 -t utf-8 | sed "s/\`\`\`/'''/g"
+                echo
+                echo '```' ;;
+              same)
+                echo '### JS API: no change' ;;
+              nobase)
+                echo '### JS API: not compared'
+                echo
+                echo 'The base does not build, so there is nothing to compare the pull request with.' ;;
+              failed)
+                echo '### JS API: no report'
+                echo
+                echo 'js-api does not build in this pull request, or the report script failed.' ;;
+              *)
+                echo "::error title=JS API::Unexpected status in the artifact" >&2
+                exit 1 ;;
+            esac
             echo
-            echo "The public surface of \`datagrok-api\` changed and \`js-api/$report\` does not show it. To update it, $fix."
-            echo
-            echo '````diff'
-            head -n 400 "$RUNNER_TEMP/api-report.diff"
-            echo '````'
-            if [ "$(wc -l < "$RUNNER_TEMP/api-report.diff")" -gt 400 ]; then
-              echo "The diff is cut at 400 lines, the job log has all of it."
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-          if [ "$EVENT_NAME" = 'pull_request' ]; then
-            echo "::error title=API report::js-api/$report is out of date: $fix"
-            exit 1
+            echo "<sub>${SHA::7} merged into its base, compared with that base; the whole diff and both reports are in the [run]($RUN). Names are import paths: <code>dg.Grid.sort</code> is <code>Grid.sort</code> from <code>datagrok-api/dg</code>. Declarations only: a change of behaviour behind the same signature does not show. Covers the entry points in the <code>exports</code> of <code>js-api/package.json</code> and the deeper <code>datagrok-api/src/...</code> modules that this repository imports; imports in other repositories are not scanned.</sub>"
+          } > comment.md
+          id=$(gh api "repos/$REPO/issues/$PR/comments" --paginate --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- js-api-report -->"))) | .id' | head -n1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@comment.md --silent
+          elif [ "$status" = changed ]; then
+            # Nothing to say and no earlier comment to correct: stay silent
+            gh api "repos/$REPO/issues/$PR/comments" -F body=@comment.md --silent
           fi
-          echo "::warning title=API report::js-api/$report is out of date: $fix"

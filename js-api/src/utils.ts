@@ -515,7 +515,7 @@ export function _identityInt32(length: number): Int32Array {
  * Least recently used cache.
  * Inspired by https://github.com/Yomguithereal/mnemonist/blob/master/lru-cache.js
  * */
-export class LruCache<TKey = any, TValue = any> {
+export class LruCache<K = any, V = any> {
   private capacity: number;
   /** Called with the value that was just evicted. */
   public onItemEvicted: ((value: any) => void) | null;
@@ -544,7 +544,7 @@ export class LruCache<TKey = any, TValue = any> {
   /**
    * Splays a value on top.
    * @param pointer - Pointer of the value to splay on top. */
-  splayOnTop(pointer: number): LruCache<TKey, TValue> {
+  splayOnTop(pointer: number): LruCache<K, V> {
     let oldHead = this.head;
 
     if (this.head === pointer)
@@ -624,7 +624,7 @@ export class LruCache<TKey = any, TValue = any> {
    * Gets the value attached to the given key, and makes it the most recently used item.
    *
    * @param key - Key. */
-  get(key: any): TValue | undefined {
+  get(key: any): V | undefined {
     // @ts-ignore
     let pointer = this.items[key];
 
@@ -642,7 +642,7 @@ export class LruCache<TKey = any, TValue = any> {
    *
    * @param key - Key.
    * @param createFromKey - Function to create a new item. */
-  getOrCreate(key: TKey, createFromKey: (key: TKey) => TValue): TValue {
+  getOrCreate(key: K, createFromKey: (key: K) => V): V {
     let value = this.get(key);
     if (value !== undefined)
       return value;

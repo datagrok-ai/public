@@ -17,8 +17,8 @@ pnpm run lint           # ESLint over the TypeScript sources
 pnpm test               # Node unit tests over the built bundle
 pnpm run check-links    # every ApiSamples link in the JSDoc must resolve
 pnpm run inventory      # surface inventory ratchet (see CI/CD below)
-pnpm run api-report     # the committed API report matches the build (see CI/CD below)
-pnpm run api-report-update  # rewrite the API report after an API change
+pnpm run api-report     # build, then write the API report to temp/api-report/ (see CI/CD below)
+pnpm run api-diff origin/master  # removed, changed and added API members against a ref
 ```
 
 ## Architecture
@@ -179,26 +179,20 @@ per-class tables and the samples-per-member index (a sample's optional first lin
 `//api: DG.Class.member, ui.fn` names what it demonstrates). `grok-core audit js-api` runs
 the same check from the monorepo. The audit that produced it: `core/docs/reviews/js-api-audit/`.
 
-**API report.** `etc/datagrok-api.api.md` is the public surface as one reviewable file, written by
-[API Extractor](https://api-extractor.com/) from the declarations in `dist/` (`api-extractor.json`;
-no docs model, no `.d.ts` rollup). Its entry, `etc/api.d.ts`, has one namespace per entry point:
-`DG` (with `DG.U2` = `datagrok-api/u2core`), `grok`, `ui`, `node` (`datagrok-api`) and `nodeApi`.
-After a change of the surface, hand-written or generated (`*.g.ts`), run `pnpm run build && pnpm run
-api-report-update` and commit the file; the diff is what a reviewer reads. The `API report` CI job
-fails a pull request whose report is out of date and prints the diff; it is advisory and never
-rewrites the file. Limits:
+**API report.** `pnpm run api-report` builds js-api and writes `temp/api-report/head.api.md`: every
+declaration importable from `datagrok-api`, as text, by [API Extractor](https://api-extractor.com/).
+`pnpm run api-diff <ref>` also builds `<ref>` in a temporary git worktree and prints the removed,
+changed and added members (`scripts/api-report.cjs`; the classifier is `scripts/api-diff.cjs`).
+Nothing generated is committed. On a pull request `.github/workflows/js-api-report.yml` runs the
+same diff of the merged PR against its base and keeps it in one PR comment; it is advisory and
+fails only when the PR has no report. Limits:
 
-- Types only: a behaviour change behind the same signature, and private members, do not show.
-- Deep imports through the `datagrok-api/*` wildcard (`datagrok-api/src/...`) are not tracked.
-- A type the surface uses but no entry point exports is listed like an exported one; only the
-  `declare namespace` lists say what is importable. `Name_2` is a rename of a colliding name.
-- `(undocumented)` is part of the text, so a first doc comment on a member changes the report.
-- A direct push to master is only warned about (`.github/workflows/js-api-report.yml`), so a
-  stale report can reach master and then fails the next pull request that touches js-api, the
-  TypeScript ranges (`pnpm-workspace.yaml`, `build-config/`) or `pnpm-lock.yaml`.
-- API Extractor 7.60 reads the TypeScript 7 declarations with its own TypeScript 6, and fails on a
-  class with a private field named like one of its type parameters (`class C<V> { private V }`):
-  rename the type parameter, as in `LruCache`, not the field, which callers may read at runtime.
+- Declarations only: a change of behaviour behind the same signature, and private members, do not show.
+- A rename is one removed and one added member.
+- Covered: the `types` of every entry in `exports`, plus the modules behind the `./*` wildcard that
+  some file of this repository imports (`datagrok-api/src/grid`). Other repositories are not scanned.
+- A type the API uses but no entry point exports is listed by its bare name, without an import path.
+  `Name_2` is API Extractor's rename of a colliding name.
 
 ## Quick Lookups
 
