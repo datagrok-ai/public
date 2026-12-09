@@ -193,5 +193,5 @@ export class CodeInput extends InputBase {
   get value(): string { return this.editor.value; }
   set value(x: string) { this.editor.value = x; }
 
-  get onValueChanged(): Observable<any> { return this.editor.onValueChanged; }
+  get onValueChanged(): Observable<any> { return this.editor.onChanged; }
 }
