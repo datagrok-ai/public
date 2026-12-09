@@ -99,6 +99,8 @@ test('Tile Viewer — layout and project persistence', async ({page}) => {
       const was = w.__laneTop;
       return w.__poll(read, (s: any) => s.top !== was, 120, 20).then(done);
     }, armOnly);
+    // about a second after opening, the table view makes the first row current and the lane scrolls back to it
+    await page.waitForFunction(() => grok.shell.tv.dataFrame.currentRowIdx !== -1, null, {timeout: 5000});
     const lane = page.locator(`${ROOT} .d4-tile-viewer-lane-content`).first();
     const box = await lane.boundingBox();
     await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
