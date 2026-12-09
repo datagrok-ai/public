@@ -11,3 +11,5 @@ platform that previews audio and video files in the file browser using the brows
 
 Actual playback depends on the codecs the user's browser supports. Controls (play/pause, seek,
 volume, fullscreen for video) are provided natively.
+
+<!-- CI test, not for merge -->
