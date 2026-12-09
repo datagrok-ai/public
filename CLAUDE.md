@@ -95,19 +95,9 @@ are read-only Jira history; leave them as they are.
 Use `gh issue view|list|comment|close|edit -R datagrok-ai/public` and
 `gh search issues --owner datagrok-ai`.
 
-## Which package tests a change needs
-
-A pull request tests the packages it changes and the packages that depend on them, not the whole
-suite. The Packages workflow prints the selection and the reasons in its job summary; the `Package tests` check is red when a selected job
-failed. When `js-api` changes, the stand serves the js-api built from the change, unless the change has
-generated `.g.ts` files: then the stand keeps its own. The same
-selection locally, from the repo root:
-
-```bash
-node .github/scripts/affected-tests.mjs          # the working tree against origin/master
-```
-
-Then `grok test` in each listed package. The limits are in `.github/config/affected-tests.json`.
+A pull request runs the Package tests of the packages it changes plus up to 12 dependents (Turborepo
+`...[base]` and `grok.testDependencies`); the Check changes summary lists what ran and why. Locally:
+`npx turbo ls --filter='...[origin/master]'`.
 
 ## Publishing to npm
 

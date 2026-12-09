@@ -56,7 +56,6 @@ jobs:
       publish: ${{ steps.generate-matrix.outputs.publish }}
       selected: ${{ steps.affected.outputs.selected }}
       left: ${{ steps.affected.outputs.left }}
-      js_api: ${{ steps.affected.outputs.js_api }}
     permissions:
       contents: read
       pull-requests: read
@@ -67,25 +66,47 @@ jobs:
         with:
           fetch-depth: 2
           sparse-checkout: ${{ inputs.public-ref == '' && github.event_name != 'pull_request' && './packages' || '' }}
-      - name: Checkout public's CI scripts
-        if: inputs.public-ref != '' && github.event_name == 'pull_request'
-        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with:
-          repository: datagrok-ai/public
-          ref: ${{ inputs.public-ref }}
-          path: .public
-          persist-credentials: false
-          sparse-checkout: .github/scripts
-      - name: Test the selection script
-        if: inputs.public-ref == '' && github.event_name == 'pull_request'
-        run: node --test .github/scripts/affected-tests.test.mjs
       - name: Select the affected packages
         id: affected
         if: github.event_name == 'pull_request'
+        env:
+          PR: ${{ github.event.pull_request.number }}
+          TURBO_TELEMETRY_DISABLED: 1
         run: |
-          scripts=.github/scripts
-          if [ -d .public ]; then scripts=.public/.github/scripts; fi
-          node "$scripts/affected-tests.mjs" --base HEAD^1 --head HEAD --package-dirs "${PACKAGE_DIRS}" --seed "${{ github.event.pull_request.number }}"
+          budget=12
+          only_when_changed=' ApiSamples ApiTests '
+          # Changed packages and their dependents; a globalDependencies file affects all
+          affected="$(npx -y turbo@2.10.13 ls --filter='...[HEAD^1]' --output=json | jq -r '.packages.items[].path')"
+          changed="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+          names="$(for d in $affected; do jq -r .name "$d/package.json"; done | jq -Rsc 'split("\n")')"
+          run=(); deps=(); declare -A why
+          for d in ${PACKAGE_DIRS}; do
+            [ -f "$d/package.json" ] || continue
+            p="${d##*/}"
+            if grep -q "^$d/" <<<"$changed"; then run+=("$d"); why[$d]='changed'; continue; fi
+            if grep -qx "$d" <<<"$affected"; then why[$d]='depends on a change'
+            elif jq -e --argjson n "$names" 'any(.grok.testDependencies[]?; IN($n[]))' "$d/package.json" >/dev/null; then why[$d]='tests use a change'
+            else continue; fi
+            if [[ "$only_when_changed" == *" $p "* ]]; then why[$d]+=', runs only when changed'
+            elif [[ "$p" == Docking ]] || ! jq -e '.scripts.test and .skipCI != true' "$d/package.json" >/dev/null; then why[$d]+=', no tests'
+            else deps+=("$d"); fi
+          done
+          # Dependents fill the budget, from an offset that moves with the PR number
+          n=${#deps[@]}; room=$(( budget - ${#run[@]} )); (( room < 0 )) && room=0
+          for (( i = 0; i < n; i++ )); do
+            d="${deps[$(( (i + PR * budget) % n ))]}"
+            if (( i < room )); then run+=("$d"); else why[$d]+=', over budget'; fi
+          done
+          {
+            echo "### Package tests: ${#run[@]} run (budget ${budget})"
+            for d in "${run[@]}"; do echo "- ${d##*/}: ${why[$d]}"; done
+            echo "### Affected and not run"
+            for d in "${!why[@]}"; do [[ " ${run[*]} " == *" $d "* ]] || echo "- ${d##*/}: ${why[$d]}"; done | sort
+          } >> "$GITHUB_STEP_SUMMARY"
+          left=$(( ${#why[@]} - ${#run[@]} ))
+          echo "dirs=${run[*]}" >> "$GITHUB_OUTPUT"
+          echo "selected=${#run[@]}" >> "$GITHUB_OUTPUT"
+          echo "left=${left}" >> "$GITHUB_OUTPUT"
       - name: Get changed files
         if: github.event_name != 'pull_request'
         uses: tj-actions/changed-files@ac21d93904fb48e7f76ce4bd2a4d197f67e34abe # v42.0.1
@@ -164,7 +185,11 @@ jobs:
                 if [ -d "${DIR}/dockerfiles" ]; then
                   job_test_env+=',Spawner'
                 fi
-                job_test_env+=' bleeding-edge version' # the stand's DATAGROK_VERSION below
+                if [[ "${unpublished_deps}" == "" ]] && [[ "$(tr '[:upper:]' '[:lower:]' <<<${PACKAGE})" != *"tests"* ]]; then
+                  job_test_env+=' latest version'
+                else
+                  job_test_env+=' bleeding-edge version'
+                fi
               fi
               runner='ubuntu-22.04'
               # Only reserve the (billed) larger runner when tests actually run — a
@@ -505,21 +530,6 @@ jobs:
 
           token=$(.github/scripts/dev-login.sh "${{ steps.datagrok-image.outputs.apiUrl }}" admin)
           curl -s -H "Authorization: $token" -H "Content-Type": "application/json" '${{ steps.datagrok-image.outputs.apiUrl }}/admin/plugins/admin/settings' -X POST -d '{"#type":"AdminPluginSettings", "agreementDate":null}'
-      # Replace the stand's js-api with the one built from the change
-      - name: Serve the js-api built from this change
-        if: ${{ matrix.test == 'test' && needs.matrix.outputs.js_api == 'true' }}
-        timeout-minutes: 10
-        run: |
-          (cd js-api && pnpm run build-docker)
-          built=../core/client/xamgle/web/js/api
-          web=/home/grok/datagrok/html.build/web/js/api
-          stand="$(docker compose -p datagrok ps -q datagrok)"
-          docker cp "$built/." "$stand:$web/"
-          # Otherwise the server serves the image's precompressed copies
-          docker exec -u root "$stand" sh -c "rm -f $web/js-api.js.br $web/js-api.js.gz $web/js-api.js.map.br $web/js-api.js.map.gz"
-          url='${{ steps.datagrok-image.outputs.apiUrl }}'
-          curl -sf -H 'Accept-Encoding: br, gzip' --compressed "${url%/api}/js/api/js-api.js" | cmp - "$built/js-api.js"
-          echo "::notice title=${{ matrix.package }}::The stand serves the js-api built from this change"
       - name: Create configuration for grok command-line tool
         if: ${{ matrix.test == 'test' }}
         id: grok-config
@@ -958,14 +968,10 @@ jobs:
       - name: Result
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
-          SELECTED: ${{ needs.matrix.outputs.selected || '0' }}
-          LEFT: ${{ needs.matrix.outputs.left || '0' }}
+          LINE: ${{ needs.matrix.outputs.selected || '0' }} run, ${{ needs.matrix.outputs.left || '0' }} affected and not run (the Check changes summary lists them)
         run: |
-          line="${SELECTED} run, ${LEFT} affected and not run"
-          echo "### Package tests: ${line}" >> "$GITHUB_STEP_SUMMARY"
-          echo "The summary of the Check changes job lists the packages and the reasons. Jobs: ${RESULTS}." >> "$GITHUB_STEP_SUMMARY"
           if [[ " ${RESULTS} " == *" failure "* ]] || [[ " ${RESULTS} " == *" cancelled "* ]]; then
-            echo "::error title=Package tests::${line}; a job failed or was cancelled (${RESULTS})"
+            echo "::error title=Package tests::${LINE}; a job failed or was cancelled (${RESULTS})"
             exit 1
           fi
-          echo "::notice title=Package tests::${line}"
+          echo "::notice title=Package tests::${LINE}"

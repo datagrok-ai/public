@@ -1,7 +1,0 @@
-{
-  "budget": 12,
-  "wide": ["LibTests", "PowerPack", "UsageAnalysis"],
-  "onlyWhenChanged": ["ApiSamples", "ApiTests"],
-  "nightly: about": "The packages the Jenkins nightly build tests, copied by hand from requiredPackages in ops/infra build-deploy-datagrok.groovy:539-568. The summary names the affected packages that run neither here nor there.",
-  "nightly": ["ApiSamples", "Arrow", "Bio", "BiostructureViewer", "Chem", "Charts", "Chembl", "Dendrogram", "DevTools", "DiffStudio", "ClinicalCase", "Compute", "Compute2", "Curves", "EDA", "KetcherSketcher", "Notebooks", "Samples", "Peptides", "PhyloTreeViewer", "PowerGrid", "PowerPack", "PubChemApi", "Pyodide", "SequenceTranslator", "Tutorials", "UsageAnalysis", "Helm", "UITests", "NLP"]
-}
