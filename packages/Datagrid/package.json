@@ -1,0 +1,89 @@
+{
+  "name": "@datagrok/datagrid",
+  "friendlyName": "Datagrid",
+  "version": "1.0.0",
+  "description": "Cards for the rows of a table: a structure, an ID and the chosen columns, for review, cherry picking, reordering and PowerPoint",
+  "author": {
+    "name": "drizhina",
+    "email": "drizhinashvili@datagrok.ai"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/datagrok-ai/public.git",
+    "directory": "packages/Datagrid"
+  },
+  "category": "Visualizations",
+  "dependencies": {
+    "@datagrok-libraries/u2": "workspace:^",
+    "datagrok-api": "1.28.1",
+    "jszip": "^3.10.2",
+    "pptxgenjs": "^4.0.1"
+  },
+  "devDependencies": {
+    "@datagrok-libraries/test": "workspace:^",
+    "@datagrok-libraries/bdd": "workspace:^",
+    "@playwright/test": "^1.62.1",
+    "@types/node": "catalog:"
+  },
+  "scripts": {
+    "build": "grok build",
+    "typecheck": "grok tsc --noEmit -p tsconfig.json",
+    "lint": "eslint --ext .ts,.tsx src",
+    "test": "grok test"
+  },
+  "properties": [
+    {
+      "name": "structureLink",
+      "friendlyName": "Structure link",
+      "propertyType": "string",
+      "defaultValue": "",
+      "description": "A URL for the structure pictures in PowerPoint, {id} standing for the card's ID (e.g. https://reports.example.com/compound/{id}); empty: no link. A viewer may set its own"
+    },
+    {
+      "name": "curveSemType",
+      "friendlyName": "Curve semantic type",
+      "propertyType": "string",
+      "defaultValue": "",
+      "description": "The semantic type of the columns holding curve ids: their values show the Curve image URL's image in their tooltip. Empty: none. A viewer may set its own"
+    },
+    {
+      "name": "curveImageUrl",
+      "friendlyName": "Curve image URL",
+      "propertyType": "string",
+      "defaultValue": "",
+      "description": "A URL of an image for a curve-id value, {id} standing for the value; the image shows in the value's tooltip. Empty: no images. A viewer may set its own"
+    },
+    {
+      "name": "freshnessTag",
+      "friendlyName": "Freshness tag",
+      "propertyType": "string",
+      "defaultValue": "",
+      "description": "A column tag whose value links a value column to the date column it was measured on; values dated in the last 7 days get a dot. Empty: no dots. A viewer may set its own"
+    },
+    {
+      "name": "defaultColumns",
+      "friendlyName": "Default columns",
+      "propertyType": "string",
+      "defaultValue": "",
+      "description": "JSON: table name to the columns its cards show when a viewer has none chosen, e.g. {\"Compounds\": [\"IC50\", \"LogD\"]}. Empty: none. A viewer may set its own"
+    },
+    {
+      "name": "columnGroupTag",
+      "friendlyName": "Column group tag",
+      "propertyType": "string",
+      "defaultValue": "",
+      "description": "A column tag whose values group the columns in the column pickers (Columns, Order by). Empty: no groups. A viewer may set its own"
+    }
+  ],
+  "grok": {
+    "testDependencies": [
+      "@datagrok/chem"
+    ]
+  },
+  "canEdit": [
+    "Developers"
+  ],
+  "canView": [
+    "All users"
+  ]
+}
