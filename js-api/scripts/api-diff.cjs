@@ -1,23 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// Classifies the difference between two API reports (API Extractor's `*.api.md`, written by
-// api-report.cjs) into removed, changed and added API members. No dependencies.
-//
-//   node scripts/api-diff.cjs <base.api.md> <head.api.md> [--max <lines>]
-//
-// A report is a list of declarations separated by blank lines. A class, interface, enum or
-// namespace is compared member by member, anything else as a whole. A rename is a removal plus an
-// addition: nothing here guesses that two names are the same member. Overloads share a name: an
-// added overload is an addition, a removed one a removal.
-//
-// Known limits:
-// - A declaration no entry point exports (API Extractor's "forgotten export", named without an
-//   import path) is reported when it changes, not when it comes or goes: that shows through the
-//   members that use it.
-// - `declare global` augmentations are not in the report, and neither are the versions of the
-//   packages whose types the API uses (rxjs, dayjs, wu, TypeScript): a lockfile bump is not reported.
-// - A local alias that shadows an exported name (`type Project = any`) makes API Extractor rename
-//   one of them `Project_2`; the suffix can move when unrelated declarations change.
+// Classifies the difference between two API reports (api-report.cjs) into removed, changed and added members; a rename is a removal plus an addition.
 
 // A modifier is followed by a name: in `readonly readonly = 1` the second one is the name
 const MODIFIER = /^(?:export|declare|default|abstract|public|protected|static|readonly|override|async|get|set|function|const|let|var|class|interface|type|enum|namespace)\s+(?=[\w$#["'*])/;
@@ -70,12 +53,7 @@ function members(body) {
   return result;
 }
 
-/**
- * Name -> {text, head, members, exports}. `exports` (exported name -> local name) is set for the
- * `declare namespace X { export { a, b as c } }` list of an entry point or a re-exported namespace.
- * Declarations that share a name (overloads, a class merged with an interface) are one entry;
- * `head` and each member are lists of units, one per declaration of the name, each a list of lines.
- */
+/** Name -> {text, head, members, exports}; declarations that share a name (overloads, merged class and interface) are one entry */
 function parse(report) {
   const decls = new Map();
   const add = (map, key, lines) => map.set(key, [...map.get(key) ?? [], ...lines]);
@@ -187,8 +165,7 @@ function diff(baseReport, headReport) {
     }
     compare(path, b.head, h.head);
     for (const key of new Set([...b.members.keys(), ...h.members.keys()])) {
-      // A declaration that is gone or new is reported once, not once more per entry point that
-      // exports it. A re-export of another package's symbol (`wu_3 as wu`) is on neither side.
+      // A declaration that is gone or new is reported once, not once more per entry point that exports it
       const local = (b.exports?.get(key) ?? h.exports?.get(key));
       if (local && base.has(local) !== head.has(local))
         continue;
@@ -210,10 +187,7 @@ function counts(items) {
   return `${count('removed')} removed, ${count('changed')} changed, ${count('added')} added`;
 }
 
-/**
- * A unified-diff-like text: a `@@` line per member, then its `-` and `+` lines. A member longer
- * than maxMemberLines is cut there; the text is cut at maxLines before a member that does not fit.
- */
+/** A unified-diff-like text: a `@@` line per member, each cut at maxMemberLines, the whole cut at maxLines */
 function render(items, maxLines = Infinity, maxMemberLines = 30) {
   const out = [];
   for (const [i, item] of items.entries()) {

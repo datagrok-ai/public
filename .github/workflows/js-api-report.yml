@@ -1,14 +1,5 @@
 name: JS API report
-# Reports how a pull request changes the JS API (datagrok-api): removed, changed and added
-# members as one PR comment, updated in place, and in the job summary. Advisory: an API change
-# never fails the job; it fails only when the PR has no report, as when js-api does not build.
-# Nothing is compared with a committed file: js-api/scripts/api-report.cjs builds the merge result
-# and then its first parent, the base branch tip, so the report holds the PR's own changes only.
-# It runs on every PR; only a PR that touches js-api is built.
-# No `paths` filter: a push that takes the PR's last js-api change back would not start a run, and
-# the comment would go on naming a removal that is gone. The Scope job decides in a few seconds.
-# A direct push to master is reported against the commit before it, in the job summary and as an
-# annotation only (most js-api commits reach master without a PR).
+# Diffs the JS API of a PR, or of a push to master, against its base: one PR comment and the job summary. Fails only when there is no report.
 on:
   pull_request:
   push:
@@ -54,8 +45,7 @@ jobs:
           PR: repos/${{ github.repository }}/pulls/${{ github.event.pull_request.number }}
           ISSUE: repos/${{ github.repository }}/issues/${{ github.event.pull_request.number }}
         run: |
-          # js-api and the compiler options its declarations are emitted with. Not the lockfile:
-          # nothing is compared with a stored report, so a new compiler alone is not an API change.
+          # js-api and the compiler options its declarations are emitted with; not the lockfile
           files=$(gh api "$PR/files" --paginate --jq '.[] | .filename, (.previous_filename // empty)')
           api=false
           # The list ends at 3000 files: a PR that large is taken to touch js-api
@@ -79,8 +69,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
-          # A PR is its merge commit and the base tip. A push needs the history back to the
-          # commit before it, without file contents (the base worktree fetches what it needs).
+          # A push needs the history back to the commit before it, without file contents
           fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
           filter: ${{ github.event_name == 'push' && 'blob:none' || '' }}
           persist-credentials: false
@@ -96,8 +85,7 @@ jobs:
         env:
           BEFORE: ${{ github.event.before }}
         run: |
-          # A PR against its base tip. A push against the commit before it, or against its own
-          # parent when there is none (a new branch) or it is not an ancestor (a force-push).
+          # A push against the commit before it, or its own parent on a new branch or a force-push
           base=HEAD^1
           if [ "$GITHUB_EVENT_NAME" = push ] && [[ ! "$BEFORE" =~ ^0*$ ]] &&
             git merge-base --is-ancestor "$BEFORE" HEAD 2>/dev/null; then
@@ -123,8 +111,7 @@ jobs:
                 echo 'A rename shows as one removed and one added member.'
                 echo
                 echo '```diff'
-                # A summary holds 1 MiB; api.diff in the artifact is whole. Invalid UTF-8 is replaced,
-                # then the text is cut at a character boundary. awk ends a cut last line.
+                # A summary holds 1 MiB: cut at a character boundary (api.diff in the artifact is whole)
                 python3 -c 'import sys; t = open(sys.argv[1], "rb").read().decode("utf-8", "replace"); sys.stdout.write(t.encode()[:int(sys.argv[2])].decode("utf-8", "ignore"))' api.diff 900000 | awk 1
                 echo '```'
               } >> "$GITHUB_STEP_SUMMARY" ;;
@@ -151,13 +138,11 @@ jobs:
         run: |
           [ "$(cat "$RUNNER_TEMP/js-api-report/status")" != failed ] # the Summary step said why
 
-  # Holds the write token, checks nothing out and runs no code from the PR. Fork and Dependabot
-  # PRs get a read-only token, so they have the job summary only.
+  # Holds the write token and runs no code from the PR; fork and Dependabot PRs get the job summary only
   comment:
     name: Comment
     needs: [scope, report]
-    # After a report, after a Report job that died before its upload (the comment must not go on
-    # describing an older commit), or to correct the comment of a PR that touches js-api no more
+    # After a report, after a Report job that died before its upload, or when the PR no longer touches js-api
     if: >-
       ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login != 'dependabot[bot]' &&
       (needs.report.outputs.report == 'success' || (needs.scope.outputs.api == 'true' && needs.report.result == 'failure') ||
@@ -183,11 +168,7 @@ jobs:
           API: ${{ needs.scope.outputs.api }}
           UPLOADED: ${{ needs.report.outputs.report == 'success' }}
         run: |
-          # The artifact was written by a job that ran the PR's code, so nothing in it is trusted.
-          # Only three regular files (no links) are taken from it: a status and the counts, which
-          # must have their exact form, and the diff, which is cut and shown only inside a code
-          # block that it cannot close, where mentions, links and HTML are plain text. The marker,
-          # the PR number and every other word of the comment come from here.
+          # The artifact is untrusted: only status and counts (validated) and the diff (inside a code block it cannot close) are used
           marker='<!-- js-api-report -->'
           read_file() { # <name> <bytes>: the start of a regular file of the artifact
             if [ -f "artifact/$1" ] && [ ! -L "artifact/$1" ]; then head -c "$2" "artifact/$1"; fi
@@ -244,6 +225,5 @@ jobs:
           if [ -n "$id" ]; then
             gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@comment.md --silent
           elif [ "$status" = changed ]; then
-            # Nothing to say and no earlier comment to correct: stay silent
             gh api "repos/$REPO/issues/$PR/comments" -F body=@comment.md --silent
           fi

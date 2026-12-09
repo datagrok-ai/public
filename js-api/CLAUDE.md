@@ -181,7 +181,7 @@ the same check from the monorepo. The audit that produced it: `core/docs/reviews
 
 **API report.** `pnpm run api-report` builds js-api and writes `temp/api-report/head.api.md`: every
 declaration importable from `datagrok-api`, as text, by [API Extractor](https://api-extractor.com/).
-`pnpm run api-diff <ref>` also builds `<ref>` in a temporary git worktree and prints the removed,
+`pnpm run api-diff <ref>` also builds the merge base of `<ref>` and HEAD in a temporary git worktree and prints the removed,
 changed and added members (`scripts/api-report.cjs`; the classifier is `scripts/api-diff.cjs`).
 Nothing generated is committed. On a pull request `.github/workflows/js-api-report.yml` runs the
 same diff of the merged PR against its base and keeps it in one PR comment; a direct push to

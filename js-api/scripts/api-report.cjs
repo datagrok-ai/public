@@ -1,16 +1,6 @@
 #!/usr/bin/env node
 'use strict';
-// The API report: every declaration importable from datagrok-api, as one text file written by
-// API Extractor from the built declarations, and its difference from another commit.
-//
-//   node scripts/api-report.cjs [--base <ref>] [--out <dir>]     (pnpm run api-report / api-diff)
-//
-// Builds js-api and writes <dir>/head.api.md (<dir> is temp/api-report by default). With --base it
-// also builds the merge base of <ref> and HEAD (so a branch behind <ref> is not blamed for what
-// <ref> added) in a temporary git worktree, writes base.api.md and the classified difference:
-// api.diff (all of it), comment.diff (cut for a PR comment, a member at 30 lines), counts and
-// status (changed | same | nobase when the base does not build). Exits 1 when the working tree
-// does not build. The workflow is .github/workflows/js-api-report.yml.
+// Builds js-api and writes its API report; with --base <ref>, also the report of the merge base of <ref> and HEAD and the difference.
 
 const {execFileSync} = require('node:child_process');
 const fs = require('node:fs');
@@ -21,12 +11,9 @@ const {diff, counts, render} = require('./api-diff.cjs');
 const jsApi = path.resolve(__dirname, '..');
 const repo = path.resolve(jsApi, '..');
 const COMMENT_LINES = 150;
-// tsc emits a private member as a bare name. API Extractor leaves private members out of the
-// report, but 7.60 fails ("Child declaration not found") on a class with a private field named
-// like one of its type parameters, as LruCache<K, V> has. So they go, with their doc comments.
+// API Extractor 7.60 fails on a private field named like a type parameter (LruCache<K, V>), so private fields go
 const PRIVATE_FIELD = /^(?:[ \t]+\/\*\*(?:[^*]|\*(?!\/))*\*\/\r?\n)?[ \t]+private (?:static )?(?:readonly )?[\w$]+\??;\r?\n/gm;
-// A private constructor would go as well, and with it the news that `new X()` no longer compiles.
-// It is reported as protected, which forbids that call the same way.
+// A private constructor is reported as protected: both forbid `new X()`
 const PRIVATE_CONSTRUCTOR = /^([ \t]+)private constructor\(/gm;
 
 const run = (cwd, cmd, ...args) => execFileSync(cmd, args, {cwd, stdio: ['ignore', 2, 2]});
@@ -45,10 +32,7 @@ function importedPaths() {
   return [...new Set(found.split('\n').filter(Boolean).map((s) => s.slice('"datagrok-api/'.length, -1)))].sort();
 }
 
-/**
- * Declaration files to report, relative to the package: the `types` of every entry in `exports`,
- * and, as its `./*` wildcard makes any module importable, the modules that `imported` names.
- */
+/** Declaration files to report: the `types` of every `exports` entry, plus the `./*` modules that `imported` names */
 function entryPoints(packageDir, imported) {
   const exportsMap = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8')).exports;
   const explicit = Object.entries(exportsMap).filter(([key, target]) => !key.includes('*') && target.types)
