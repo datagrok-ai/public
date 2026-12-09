@@ -95,6 +95,18 @@ are read-only Jira history; leave them as they are.
 Use `gh issue view|list|comment|close|edit -R datagrok-ai/public` and
 `gh search issues --owner datagrok-ai`.
 
+## Which package tests a change needs
+
+A pull request tests the packages it changes and the packages that depend on them, not the whole
+suite. The Packages workflow prints the selection and the reasons in its job summary. The same
+selection locally, from the repo root:
+
+```bash
+node .github/scripts/affected-tests.mjs          # the working tree against origin/master
+```
+
+Then `grok test` in each listed package. The limits are in `.github/config/affected-tests.json`.
+
 ## Publishing to npm
 
 Everything published from this repo (`datagrok-api`, `datagrok-tools`,

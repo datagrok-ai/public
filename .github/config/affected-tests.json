@@ -1,0 +1,5 @@
+{
+  "budget": 12,
+  "wide": ["LibTests", "PowerPack", "UsageAnalysis"],
+  "onlyWhenChanged": ["ApiSamples", "ApiTests"]
+}

@@ -29,9 +29,9 @@ on:
       - 'release/**'
     paths:
       - 'packages/**'
+  # Every pull request: the first job works out which package tests the change needs (its own
+  # packages and the ones that depend on them) and says so in the job summary, also when none do.
   pull_request:
-    paths:
-      - 'packages/**'
 
 concurrency:
   group: packages-${{ github.repository }}-${{ github.ref }}
@@ -59,19 +59,35 @@ jobs:
       contents: read
       pull-requests: read
     steps:
-      - name: Set git fetch depth
-        run: |
-          if [[ ${{ github.event_name }} != 'pull_request' ]]; then
-              echo "FETCH_DEPTH=2" >> "$GITHUB_ENV"
-          else
-              echo "FETCH_DEPTH=0" >> "$GITHUB_ENV"
-          fi
+      # A pull request is checked out as its merge commit: HEAD^1 is the base branch. The package
+      # graph needs every package.json, so no sparse checkout there.
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          fetch-depth: ${{ env.FETCH_DEPTH }}
-          sparse-checkout: ${{ inputs.public-ref == '' && './packages' || '' }}
+          fetch-depth: 2
+          sparse-checkout: ${{ inputs.public-ref == '' && github.event_name != 'pull_request' && './packages' || '' }}
+      - name: Checkout public's CI scripts
+        if: inputs.public-ref != '' && github.event_name == 'pull_request'
+        uses: actions/checkout@v4
+        with:
+          repository: datagrok-ai/public
+          ref: ${{ inputs.public-ref }}
+          path: .public
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+      - name: Test the selection script
+        if: inputs.public-ref == '' && github.event_name == 'pull_request'
+        run: node --test .github/scripts/affected-tests.test.mjs
+      # The changed packages and the packages that depend on them, with the reasons in the job summary
+      - name: Select the affected packages
+        id: affected
+        if: github.event_name == 'pull_request'
+        run: |
+          scripts=.github/scripts
+          if [ -d .public ]; then scripts=.public/.github/scripts; fi
+          node "$scripts/affected-tests.mjs" --base HEAD^1 --head HEAD --package-dirs "${PACKAGE_DIRS}"
       - name: Get changed files
+        if: github.event_name != 'pull_request'
         uses: tj-actions/changed-files@v42
         id: changed-files
         with:
@@ -83,10 +99,14 @@ jobs:
         id: generate-matrix
         env:
           ALL_CHANGED_FILES: ${{ steps.changed-files.outputs.all_changed_files }}
+          AFFECTED_DIRS: ${{ steps.affected.outputs.dirs }}
         run: |
           # A package is the first as many path segments as PACKAGE_DIRS has: packages/Chem, plugins/chem/Chem
           depth=$(( $(tr -cd / <<<"${PACKAGE_DIRS}" | wc -c) + 1 ))
-          if [[ "${{ inputs.packages }}" == "" ]]; then
+          if [[ "${{ github.event_name }}" == "pull_request" ]]; then
+            CHANGED_DIRS="${AFFECTED_DIRS}"
+            ALL_CHANGED_FILES="$(git diff --name-only --no-renames HEAD^1 HEAD)"
+          elif [[ "${{ inputs.packages }}" == "" ]]; then
             CHANGED_DIRS="$(echo -e "${ALL_CHANGED_FILES}" | cut -d/ -f1-${depth} | sort -u)"
           else
             CHANGED_DIRS=""
@@ -200,7 +220,7 @@ jobs:
                 if [[ $publish == "publish" ]] || [[ "${{ inputs.packages }}" != "" ]]; then
                     build_docker=true
                 else
-                  if [[ "${{ steps.changed-files.outputs.all_changed_files }}" == *"${DIR}/dockerfiles"* ]]; then
+                  if [[ "${ALL_CHANGED_FILES}" == *"${DIR}/dockerfiles"* ]]; then
                     build_docker=true
                   fi
                 fi
