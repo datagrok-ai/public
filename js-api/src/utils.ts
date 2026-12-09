@@ -423,7 +423,8 @@ export class Utils {
     return rm === 0 ? `${h}h` : `${h}h ${rm}m`;
   }
 
-  static randomString(length: number, prefix: string = ''): string {
+  static randomString(length: number): string {
+    // letters and digits only
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
     let result = '';
     const charsLen = chars.length;
