@@ -202,8 +202,7 @@ export class Utils {
 
   /** True for an empty string or one of whitespace only. */
   static isBlank(s?: string): boolean {
-    const blank: number = !s || s.trim() === '';
-    return blank;
+    return !s || s.trim() === '';
   }
 
   static isEmpty(s?: string) {
