@@ -514,7 +514,7 @@ jobs:
           curl -s -H "Authorization: $token" -H "Content-Type": "application/json" '${{ steps.datagrok-image.outputs.apiUrl }}/admin/plugins/admin/settings' -X POST -d '{"#type":"AdminPluginSettings", "agreementDate":null}'
       # The stand serves the js-api of its image. When the change reaches js-api, the one built from
       # the change replaces it, so the tests run with the changed API (not with a changed platform:
-      # the image is the released one).
+      # the image is `bleeding-edge`). Not when it changes generated `.g.ts` files: see the script.
       - name: Serve the js-api built from this change
         if: ${{ matrix.test == 'test' && needs.matrix.outputs.js_api == 'true' }}
         timeout-minutes: 10

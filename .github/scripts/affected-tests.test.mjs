@@ -57,7 +57,7 @@ test('a removed package: the packages that depend on it or test with it run', ()
   const ws = [...workspace, pkg('@d/f', 'packages/F', ['datagrok-api'], {scripts: {test: 'grok test'}, dependencies: {'@d/gone': '^1.0.0'}}),
     pkg('@d/g', 'packages/G', ['datagrok-api'], {scripts: {test: 'grok test'}, grok: {testDependencies: ['@d/gone']}})];
   const r = select({files: gone, packages: ws, affected: new Map(), packageDirs: 'packages/*', baseManifest: () => ({name: '@d/gone'})});
-  assert.deepEqual(r.run, [{dir: 'packages/F', why: 'uses @d/gone (removed by this change)'}, {dir: 'packages/G', why: 'uses @d/gone (removed by this change)'}]);
+  assert.deepEqual(r.run, [{dir: 'packages/F', why: 'uses @d/gone (removed by this change)'}, {dir: 'packages/G', why: 'tests with @d/gone (removed by this change)'}]);
   assert.match(r.notes.join(' '), /Removed packages: packages\/Gone/);
   // Nothing names it: nothing to run, and the summary does not claim the opposite
   const alone = select({files: gone, packages: workspace, affected: new Map(), packageDirs: 'packages/*', baseManifest: () => ({name: '@d/gone'})});
@@ -135,15 +135,15 @@ test('a lockfile change Turborepo narrows to packages: those run, the long ones 
   assert.doesNotMatch(summary(r, 't'), /no package test is needed/);
 });
 
-test('the dependents over the limit take turns by pull request, standard runners first', () => {
+test('the dependents over the limit take turns by pull request, the larger runner included', () => {
   const user = (n, tests = []) => pkg(`@d/u${n}`, `packages/U${n}`, ['@l/utils'], {scripts: {test: 'grok test'}, grok: {testDependencies: tests}});
   const ws = [pkg('//', '', [], {}), pkg('@l/utils', 'libraries/utils', [], {}), user(1, ['@datagrok/chem']), user(2), user(3), user(4)];
   const pick = (seed) => dirs(select({files: files('libraries/utils/x.ts'), packages: ws, affected: of('@l/utils'), packageDirs: 'packages/*',
     config: {budget: 2}, seed}));
-  assert.deepEqual(pick(0), ['packages/U2', 'packages/U3']); // U1 tests with Chem: the larger runner, so last
-  assert.deepEqual(pick(1), ['packages/U3', 'packages/U4']);
-  assert.deepEqual(pick(2), ['packages/U2', 'packages/U4']);
-  assert.deepEqual(pick(3), pick(0));
+  assert.deepEqual(pick(0), ['packages/U1', 'packages/U2']); // U1 tests with Chem: the larger runner, in turn like the rest
+  assert.deepEqual(pick(1), ['packages/U2', 'packages/U3']);
+  assert.deepEqual(pick(3), ['packages/U1', 'packages/U4']);
+  assert.deepEqual(pick(4), pick(0));
 });
 
 test('not run: the kind tells the limit from the rest, and what the nightly build does not test is named', () => {
@@ -178,7 +178,7 @@ test('names and paths from the change cannot start a line in the log or break th
 test('Turborepo could not tell: what the normal path selects and the stand-ins, never less', () => {
   const r = sel(['packages/D/d.ts', 'libraries/stats/x.ts'], null, {wide: ['A']});
   assert.deepEqual(r.run, [{dir: 'packages/A', why: 'a stand-in for every package'}, {dir: 'packages/B', why: 'uses @l/stats'},
-    {dir: 'packages/C', why: 'uses @l/stats'}, {dir: 'packages/D', why: 'changed'}]);
+    {dir: 'packages/C', why: 'tests with @l/stats'}, {dir: 'packages/D', why: 'changed'}]);
   assert.deepEqual(skipped(r), ['packages/E']);
   assert.deepEqual(dirs(sel(['pnpm-lock.yaml'], null)), ['packages/A', 'packages/B', 'packages/C', 'packages/D', 'packages/E']);
 });
@@ -214,7 +214,7 @@ test('package folders two levels deep (plugins/*/*)', () => {
     pkg('@d/bio', 'plugins/bio/Bio', [], {scripts: {test: 'grok test'}, grok: {testDependencies: ['@d/chem']}}),
     pkg('@d/pmx', 'plugins/compute/Pmx')];
   const r = sel(['plugins/chem/Chem/src/x.ts', 'plugins/chem/Old/package.json', 'plugins/README.md'], of('@d/chem'), {}, ws, 'plugins/*/*');
-  assert.deepEqual(r.run, [{dir: 'plugins/bio/Bio', why: 'uses @d/chem'}, {dir: 'plugins/chem/Chem', why: 'changed'},
+  assert.deepEqual(r.run, [{dir: 'plugins/bio/Bio', why: 'tests with @d/chem'}, {dir: 'plugins/chem/Chem', why: 'changed'},
     {dir: 'plugins/compute/Pmx', why: 'every package may be affected'}]);
   assert.match(r.notes.join(' '), /plugins\/chem\/Old/); // no package.json there before either: said so
 });
