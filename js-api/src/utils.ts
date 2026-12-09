@@ -201,8 +201,7 @@ export class Utils {
   }
 
   static isEmpty(s?: string) {
-    const empty: number = !s || s === '';
-    return empty;
+    return !s || s === '';
   }
 
   static nullIfEmpty(s?: string) {
