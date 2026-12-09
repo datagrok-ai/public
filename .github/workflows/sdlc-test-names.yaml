@@ -13,7 +13,7 @@ jobs:
           echo "go=no" >> "$GITHUB_OUTPUT"
           echo 'matrix={"include": []}' >> "$GITHUB_OUTPUT"
   a:
-    name: ${{ needs.m.outputs.go == 'yes' && format('{0}: {1}', matrix.package, matrix.job_name) || 'A static name' }}
+    name: "${{ needs.m.outputs.go == 'yes' && format('{0}: {1}', matrix.package, matrix.job_name) || 'A static name' }}"
     needs: m
     if: needs.m.outputs.go == 'yes'
     runs-on: ubuntu-22.04
@@ -22,7 +22,7 @@ jobs:
     steps:
       - run: echo hi
   b:
-    name: ${{ matrix.package && format('{0}: {1}', matrix.package, matrix.job_name) || 'B static name' }}
+    name: "${{ matrix.package && format('{0}: {1}', matrix.package, matrix.job_name) || 'B static name' }}"
     needs: m
     if: needs.m.outputs.go == 'yes'
     runs-on: ubuntu-22.04
