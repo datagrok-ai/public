@@ -260,7 +260,7 @@ jobs:
                 job_name+=": ${job_test_env}"
               fi
               if [[ " ${ADVISORY_DIRS} " == *" ${DIR} "* ]]; then
-                job_name+=' (advisory)'
+                job_name+=', advisory'
                 MATRIX_PUBLISH_JSON+=", \"advisory\": true"
               fi
               MATRIX_PUBLISH_JSON+=", \"job_name\": \"${job_name}\""
