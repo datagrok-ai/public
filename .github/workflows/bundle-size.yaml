@@ -117,25 +117,20 @@ jobs:
         working-directory: ${{ runner.temp }}
         run: |
           read -ra globs <<< "$PACKAGE_DIRS"
-          re="^($(IFS='|'; echo "${globs[*]}"))$"
-          re=${re//\*/[^/]+}
-          in_dirs() { { grep -E "$re" || true; } | sort -u; }
+          dirs=$(IFS='|'; echo "${globs[*]}")
+          dirs=${dirs//\*/[^/]+} # packages/* as a regular expression
+          in_dirs() { { grep -E "^($dirs)$" || true; } | sort -u; }
           turbo() { pnpm --dir "$GITHUB_WORKSPACE" exec turbo "$@"; }
           git() { command git -C "$GITHUB_WORKSPACE" "$@"; }
 
-          # Changed directly; then with the dependents of every changed package but js-api
+          # Changed directly: the package folders with a changed file, removed packages included.
+          # Affected: those and the dependents of every changed package but js-api.
+          git diff --name-only --no-renames HEAD^1 HEAD | sed -nE "s#^($dirs)/.*#\\1#p" | sort -u > direct.txt
           turbo ls --filter='[HEAD^1]' --output=json > changed.json
-          jq -r '.packages.items[].path' changed.json | in_dirs > direct.txt
           jq -r '.packages.items[] | select(.name != "datagrok-api") | "--filter=..." + .name' changed.json > filters.txt
           mapfile -t filters < filters.txt
-          : > affected.txt
-          if [ ${#filters[@]} -gt 0 ]; then
-            turbo ls "${filters[@]}" --output=json > affected.json
-            jq -r '.packages.items[].path' affected.json | in_dirs > affected.txt
-          fi
-          for g in "${globs[@]}"; do
-            git diff --name-only --diff-filter=D --no-renames HEAD^1 HEAD -- ":(glob)$g/package.json"
-          done | xargs -r -d '\n' -n1 dirname > removed.txt
+          if [ ${#filters[@]} -gt 0 ]; then turbo ls "${filters[@]}" --output=json > affected.json; else echo '{"packages": {"items": []}}' > affected.json; fi
+          { jq -r '.packages.items[].path' affected.json | in_dirs; cat direct.txt; } | sort -u > affected.txt
 
           affected=$(($(wc -l < affected.txt)))
           if [ "$affected" -le "$LIMIT" ]; then
@@ -146,7 +141,7 @@ jobs:
             : > picked.txt
           fi
           api=$(jq -r '.packages.items[] | select(.name == "datagrok-api") | .path' changed.json)
-          { cat picked.txt removed.txt; echo "$api"; } | grep . | sort -u > measured.txt || true
+          { cat picked.txt; echo "$api"; } | grep . | sort -u > measured.txt || true
           cat measured.txt
           {
             echo "count=$(($(wc -l < measured.txt)))"
