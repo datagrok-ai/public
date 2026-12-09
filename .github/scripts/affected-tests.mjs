@@ -275,8 +275,13 @@ function main() {
     throw new Error(`Refusing a package folder with unusual characters: ${JSON.stringify(bad.dir)}`);
   const text = summary(result, `Package tests for this change (${base.slice(0, 8)}..${head ? git('rev-parse', '--short=8', head).trim() : 'working tree'})`);
   console.log(text);
-  if (process.env.GITHUB_STEP_SUMMARY)
+  if (process.env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, text);
+    // The run page and the checks show this line; a green run with packages left out must say so
+    const left = result.notRun.reduce((n, s) => n + s.dirs.length, 0);
+    console.log(`::${left ? 'warning' : 'notice'} title=Package tests::${result.run.length} selected` +
+      (left ? `, ${left} affected but not run on this pull request` : '') + '. The job summary lists them with the reasons.');
+  }
   if (process.env.GITHUB_OUTPUT)
     fs.appendFileSync(process.env.GITHUB_OUTPUT, `dirs=${result.run.map((r) => r.dir).join(' ')}\n`);
 }
