@@ -86,8 +86,8 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
     return seen;
   };
   const tools = closure('//', [JS_API]);
-  const toolsChanged = [...[...changed].filter((c) => tools.has(c)), ...packages
-    .filter((p) => (tools.has(p.name) || p.name === '//') && lockfile.has(p.path || '.')).map((p) => `${p.path || '.'} in pnpm-lock.yaml`)];
+  const toolsChanged = [...changed].filter((c) => tools.has(c));
+  const toolsLocked = packages.filter((p) => (tools.has(p.name) || p.name === '//') && lockfile.has(p.path || '.')).map((p) => `${p.path || '.'} in pnpm-lock.yaml`);
   const via = new Map();
   const reached = (name, from, far) => via.set(name, {from: [...new Set([...(via.get(name)?.from ?? []), from])], far: Math.min(far, via.get(name)?.far ?? 3)});
   const label = (far, what) => `${far === 3 ? 'tests with' : 'uses'} ${what}`;
@@ -122,12 +122,14 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
     }
   }
   const few = (list) => list.slice(0, 3).map(safe).join(', ') + (list.length > 3 ? ', ...' : '');
-  const cause = affected === null ? 'Turborepo could not tell what the change affects' :
+  const broad = affected === null ? 'Turborepo could not tell what the change affects' :
     infra.length ? `the change touches what every test job runs with (${few(infra)})` :
       toolsChanged.length ? `the change touches the build and test tools (${few(toolsChanged)})` :
         lost.length ? `the change touches a package folder that has no package.json, now or before (${few(lost)})` : null;
+  // A tools entry in the lockfile adds the stand-ins; the packages whose entries changed still run
+  const cause = broad ?? (toolsLocked.length ? `the change touches the build and test tools (${few(toolsLocked)})` : null);
   for (const p of packages) {
-    if ((lockfile.has(p.path) || (!cause && affected.get(p.name) === 'LockfileChanged')) && p.path && !tools.has(p.name) && !changed.has(p.name))
+    if ((lockfile.has(p.path) || (!broad && affected.get(p.name) === 'LockfileChanged')) && p.path && !tools.has(p.name) && !changed.has(p.name))
       reach(p.name).forEach((far, u) => reached(u, label(far, `${safe(p.name)} (its dependencies changed in pnpm-lock.yaml)`), far));
   }
 
@@ -149,8 +151,8 @@ export function select({files, packages, affected, packageDirs, config = {}, bas
     if (!hasTests(p))
       continue;
     if (via.has(p.name))
-      dep = {why: via.get(p.name).from.join(', '), far: via.get(p.name).far};
-    else if ((!cause && reason === 'LockfileChanged') || lockfile.has(p.path)) // also under a global change
+      dep = {why: via.get(p.name).from.slice(0, 3).join(', ') + (via.get(p.name).from.length > 3 ? ', ...' : ''), far: via.get(p.name).far};
+    else if ((!broad && reason === 'LockfileChanged') || lockfile.has(p.path)) // also under a global change
       dep = {why: 'its dependencies changed in pnpm-lock.yaml', far: 1};
     else if (!cause && !reason)
       continue;
