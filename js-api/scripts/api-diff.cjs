@@ -27,7 +27,7 @@ function chunks(report) {
     .filter((line) => line.trim() !== '' && line.trim() !== '//'));
 }
 
-/** Kind and name of a declaration or a member: `static get foo(): X` -> {kind: 'get', name: 'static foo'}. */
+/** Kind and name of a declaration or a member: `static get foo(): X` -> {kind: 'get', name: 'foo (static)'}. */
 function signature(line) {
   let rest = line.trim();
   let kind = '';
@@ -37,7 +37,7 @@ function signature(line) {
     isStatic ||= kind === 'static';
   }
   const name = /^(?:[\w$#]+|\[[^\]]*\]|"[^"]*"|'[^']*'|\()/.exec(rest)?.[0] ?? rest;
-  return {kind, name: (isStatic ? 'static ' : '') + (name === '(' ? '()' : name)};
+  return {kind, name: (name === '(' ? '()' : name) + (isStatic ? ' (static)' : '')};
 }
 
 /** Members of a container body: comment lines belong to the member after them, deeper or closing lines to the one before. */

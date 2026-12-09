@@ -65,8 +65,8 @@ jobs:
                 echo 'A rename shows as one removed and one added member.'
                 echo
                 echo '```diff'
-                head -c 900000 api.diff | iconv -c -f utf-8 -t utf-8 # a summary holds 1 MiB; api.diff in the artifact is whole
-                echo
+                # A summary holds 1 MiB; api.diff in the artifact is whole. awk ends a cut last line.
+                head -c 900000 api.diff | iconv -c -f utf-8 -t utf-8 | awk 1
                 echo '```'
               } >> "$GITHUB_STEP_SUMMARY" ;;
             same)
@@ -133,8 +133,7 @@ jobs:
                 echo 'Removed or changed members can break a plugin that uses them. A rename shows as one removed and one added member.'
                 echo
                 echo '```diff'
-                head -c 40000 comment.diff | iconv -c -f utf-8 -t utf-8 | sed "s/\`\`\`/'''/g"
-                echo
+                head -c 40000 comment.diff | iconv -c -f utf-8 -t utf-8 | sed "s/\`\`\`/'''/g" | awk 1
                 echo '```' ;;
               same)
                 echo '### JS API: no change' ;;
