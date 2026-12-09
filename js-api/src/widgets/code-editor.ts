@@ -24,12 +24,8 @@ export class CodeEditor {
     return toJs(api.grok_CodeEditor(script, mode, placeholder, options?.root));
   }
 
-  append(text: string): void {
-    api.grok_CodeEditor_Append(this.dart, text);
-  }
-
-  async setReadOnly(value: boolean): Promise<void> {
-    await api.grok_CodeEditor_SetReadOnly(this.dart, value);
+  append(text: string, newLine: boolean = false): void {
+    api.grok_CodeEditor_Append(this.dart, newLine ? text + '\n' : text);
   }
 
   get root(): HTMLElement { return api.grok_CodeEditor_Get_Root(this.dart); }
