@@ -34,7 +34,8 @@ env:
 
 jobs:
   build:
-    name: Build, type-check, lint (affected)
+    # The check the org ruleset requires (merge-policy/checks.json in datagrok-ai/.github), as core's
+    name: Gate
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
