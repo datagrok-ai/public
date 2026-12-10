@@ -14,8 +14,9 @@ import {GridNeighbor} from '@datagrok-libraries/gridext/src/ui/GridNeighbor';
 
 export const DENDROGRAM_NEIGHBOR_TEMP_NAME = '__dendrogram_neighbor_temp__';
 export const DENDROGRAM_INIT_FUNC = 'Dendrogram:hierarchicalClusteringInitFunction';
-/** The clustering a grid's tree was built with; a '.%' table tag is saved with the layout */
-export const DENDROGRAM_CLUSTERING_TAG = '.%dendrogram-clustering';
+/** The clustering a grid's tree was built with, kept in a tag of the grid's row header, which the layout saves;
+ * not in a dataframe '.%' tag, which platforms up to 1.27.x fail to encode into a layout */
+export const DENDROGRAM_CLUSTERING_TAG = 'dendrogram-clustering';
 
 /** Rebuilds the tree of a restored grid: clusters its own table, only while that grid's view is open,
  * since hierarchicalClusteringUI finds its view by the table, and that view may have closed or be another */
@@ -26,7 +27,7 @@ export function restoreHierarchicalClustering(v: DG.Viewer): void {
       Array.from(grok.shell.tableViews).find((tv) => tv.dataFrame?.dart === t.dart)?.grid?.root === v.root;
     let saved: {colNameList: string[], distance: DistanceMetric, linkage: string} | null = null;
     try {
-      saved = JSON.parse(t?.getTag(DENDROGRAM_CLUSTERING_TAG) ?? 'null');
+      saved = JSON.parse((v as DG.Grid).columns.rowHeader?.tags[DENDROGRAM_CLUSTERING_TAG] ?? 'null');
     } catch {}
     if (!saved || !Array.isArray(saved.colNameList) || !hosted())
       return;
@@ -226,8 +227,9 @@ export async function hierarchicalClusteringUI(
       return;
     // set only what changed, so a restored tree leaves its project unmodified
     const clustering = JSON.stringify({colNameList, distance, linkage});
-    if (tv.grid.dataFrame.getTag(DENDROGRAM_CLUSTERING_TAG) !== clustering)
-      tv.grid.dataFrame.setTag(DENDROGRAM_CLUSTERING_TAG, clustering);
+    const rowHeaderTags = tv.grid.columns.rowHeader?.tags;
+    if (rowHeaderTags && rowHeaderTags[DENDROGRAM_CLUSTERING_TAG] !== clustering)
+      rowHeaderTags[DENDROGRAM_CLUSTERING_TAG] = clustering;
     if (tv.grid.props.initializationFunction !== DENDROGRAM_INIT_FUNC)
       tv.grid.props.initializationFunction = DENDROGRAM_INIT_FUNC;
     if (tv.grid.props.onInitializedScript)
@@ -235,7 +237,9 @@ export async function hierarchicalClusteringUI(
     const forgetClustering = () => {
       if (tv.grid.props.initializationFunction === DENDROGRAM_INIT_FUNC)
         tv.grid.props.initializationFunction = '';
-      tv.grid.dataFrame?.tags.delete(DENDROGRAM_CLUSTERING_TAG);
+      const tags = tv.grid.columns.rowHeader?.tags;
+      if (tags)
+        delete tags[DENDROGRAM_CLUSTERING_TAG];
     };
     const nb = injectTreeForGridUI2(tv.grid, newickRoot, undefined, neighborWidth, undefined,
       {colNames: colNameList, distance});
