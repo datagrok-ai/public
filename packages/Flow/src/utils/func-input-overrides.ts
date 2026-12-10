@@ -7,6 +7,7 @@ import {getParamDisplayName} from './dart-proxy-utils';
 import {mpoColumnMappingEditor, mpoMappingRequirements} from '../panel/editors/mpo-mapping-editor';
 import {columnFormulaEditor, expressionRequirements, rowConditionEditor} from '../panel/editors/expression-editor';
 import {aggregationEditor} from '../panel/editors/aggregation-editor';
+import {annotatedEditor, editorAnnotation} from '../panel/editors/annotated-editor';
 import {aggregationProblems, parseAggregations} from '../ops/data-ops';
 // Type-only (erased at build time), so the scheme ↔ overrides pair avoids a runtime import cycle.
 import type {FlowNode} from '../rete/scheme';
@@ -110,8 +111,10 @@ export interface CustomInputEditor {
 /** What a custom editor may know about the node it edits — passed in (rather than the
  *  editor reaching into the graph) so the factories stay unit-testable. */
 export interface CustomEditorContext {
-  /** Current stored value of a sibling input on the same node. */
+  /** Current value of a sibling input on the same node (or, for a flow input's own editor, of the flow's input). */
   inputValue: (name: string) => unknown;
+  /** How the user sees that sibling (a flow input node's title), when it differs from its name. */
+  inputLabel?: (name: string) => string | undefined;
   /** Columns of the table wired to `tableParam`, or null. Never runs the flow. */
   columns: (tableParam: string) => DG.Column[] | null;
   /** The captured table itself, same never-runs-the-flow rule as {@link columns}. */
@@ -191,9 +194,14 @@ export function funcValidatorOf(func: DG.Func): FuncNodeValidator | undefined {
   };
 }
 
+/** The registered editor of an input, else the one its parameter names (`{inputEditor: Package:func}`). */
 export function customEditorFor(func: DG.Func, inputName: string): CustomInputEditorFactory | null {
   try {
-    return CUSTOM_FUNC_INPUT_EDITORS[func.nqName]?.[inputName] ?? null;
+    const registered = CUSTOM_FUNC_INPUT_EDITORS[func.nqName]?.[inputName];
+    if (registered) return registered;
+    const param = func.inputs.find((p) => p.name === inputName);
+    const ref = param ? editorAnnotation(param) : null;
+    return ref ? annotatedEditor(ref) : null;
   } catch {
     return null;
   }

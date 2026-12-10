@@ -1,7 +1,3 @@
-/* The `molecules` tier: what a molecule is, read through Chem's RDKit in the page (Chem:getRdKitModule), so a claim
-   holds for the molecule in any notation: a reading of a widget that holds one (a sketcher's "smiles"), a cell of a
-   column. And a table written in a feature made a table of molecules, as when a file opens. A feature using these needs
-   Chem on the stand; a package other than Chem gates on it (`the "Chem" package is installed`). */
 import {Page} from '@playwright/test';
 import {expect} from '../../../src/runtime/patience.js';
 import {Given, Then} from '../../../src/registry.js';
@@ -10,16 +6,17 @@ import * as v from '../../../src/runtime/viewers.js';
 
 declare const grok: any;
 
-/** Canonical SMILES of the molecules, read by RDKit in the page; '' for an empty one, null for one RDKit cannot read. */
+/** Canonical SMILES of the molecules, read in the page by Chem's engine in effect (`Chem:getChemModule`: Crux, or RDKit in
+ * RDKit mode); '' for an empty one, null for one the engine cannot read. */
 function canonicalOf(page: Page, molecules: string[]): Promise<(string | null)[]> {
   return page.evaluate(async (list) => {
-    const rdkit = await grok.functions.call('Chem:getRdKitModule');
+    const chemModule = await grok.functions.call('Chem:getChemModule');
     return list.map((m: string) => {
       if (!m)
         return '';
       let mol = null;
       try {
-        mol = rdkit.get_mol(m);
+        mol = chemModule.get_mol(m);
         return mol.get_smiles() as string;
       }
       catch {
@@ -59,7 +56,7 @@ export const readingIsMolecule = Then('the {string} reading of {widget} should b
   }, {message: `the "${reading}" reading as the molecule ${smiles}`}).toBe(true).catch(() => {
     throw new Error(`the "${reading}" reading holds ${seen || 'nothing'}, not ${smiles}`);
   });
-}, {description: 'a reading that holds a molecule in any notation, read by RDKit and compared with the one named'});
+}, {description: 'a reading that holds a molecule in any notation, read by Chem\'s engine and compared with the one named'});
 
 export const readingIsRowMoleculeOf = Then('the {string} reading of {widget} should be the molecule in row {int} of {string} column',
   async (page: Page, reading: string, target: ElementRef, row: number, column: string) => {
@@ -71,18 +68,18 @@ export const readingIsRowMoleculeOf = Then('the {string} reading of {widget} sho
     }, {message: `the "${reading}" reading as the molecule in row ${row} of "${column}"`}).toBe(true).catch(() => {
       throw new Error(`the "${reading}" reading holds ${seen.value || 'nothing'}, not ${seen.cell}`);
     });
-  }, {description: 'a reading that holds a molecule, read by RDKit and compared with the cell\'s'});
+  }, {description: 'a reading that holds a molecule, read by Chem\'s engine and compared with the cell\'s'});
 
 export const rowMolecule = Then('the molecule in row {int} of {string} column should be {string}', async (page: Page, row: number, column: string, smiles: string) => {
   let seen = {cell: '', want: ''};
   await expect.poll(async () => {
     const [cell, want] = await canonicalOf(page, [await cellOf(page, column, row), smiles]);
-    seen = {cell: cell ?? 'a value RDKit cannot read', want: want ?? ''};
+    seen = {cell: cell ?? 'a value Chem\'s engine cannot read', want: want ?? ''};
     return cell !== null && cell === want;
   }, {message: `the molecule in row ${row} of "${column}"`}).toBe(true).catch(() => {
     throw new Error(`the molecule in row ${row} of "${column}" is ${seen.cell || 'empty'}, not ${seen.want}`);
   });
-}, {description: 'the cell and the SMILES read by RDKit as the same molecule, stereochemistry included; polled, as a host writes the cell on its OK'});
+}, {description: 'the cell and the SMILES read by Chem\'s engine as the same molecule, stereochemistry included; polled, as a host writes the cell on its OK'});
 
 export const detectTypes = Given('the semantic types of the current table are detected', async (page: Page) => {
   await page.evaluate(async () => {

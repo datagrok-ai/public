@@ -15,7 +15,7 @@ It builds a `ViewHandler`, calls `handler.init(...)`, and returns `handler.view`
 | `ViewHandler`             | `view-handler.ts`                       | Owns a `DG.MultiView` (the tab strip); registers tabs, routing, per-tab toggles          |
 | `UaToolbox`               | `ua-toolbox.ts`                         | The single shared left toolbox (filter accordion) used by every tab                      |
 | `UaView`                  | `tabs/ua.ts`                            | Base class each tab extends                                                              |
-| Tabs                      | `tabs/*.ts`                             | One file per tab (Overview, Packages, Functions, Events, Clicks, Log, Projects, Metrics) |
+| Tabs                      | `tabs/*.ts`                             | One file per tab (Overview, Packages, Functions, Events, Clicks, Log, Projects)          |
 | `UaQueryViewer`           | `viewers/abstract/ua-query-viewer.ts`   | Runs a named UA query and builds a `DG.Viewer`                                           |
 | `UaFilterableQueryViewer` | `viewers/ua-filterable-query-viewer.ts` | A `UaQueryViewer` that re-runs on every filter change                                    |
 
@@ -25,17 +25,24 @@ Tabs are a **fixed list** in `ViewHandler.init()`:
 
 ```ts
 const viewClasses = [OverviewView, PackagesView, FunctionsView, EventsView, ClicksView, LogView,
-                     SystemActivityView, ErrorsView, ProjectsView, MetricsView, StressView, VulnerabilitiesView];
+                     SystemActivityView, AiUsageView, ErrorsView, ProjectsView, StressView, VulnerabilitiesView];
 ```
 
 `SystemActivityView` (tab `System Activity`) lists the platform-level audit records datlas writes —
 `server-started`, `user-logged-in`, `user-logged-out`, `user-login-failed`, `user-impersonated`,
 `impersonation-failed`, `admin-session-started`, `admin-session-ended`, `dev-key-generated`,
+`email-confirmation-requested`, `email-confirmed`, `email-confirmation-failed`, `password-reset-requested`,
+`password-changed`, `password-change-failed`,
 `settings-changed`, `log-settings-changed` (`LogAudit` in `grok_shared/lib/src/log_entities.dart`).
 `SystemActivitySummary` feeds a per-type timeline and `SystemActivity` the filterable grid; the grid
 resolves the record's user from its `user` parameter first (a failed login or a server start has no
 session), so the groups filter applies to records with a user and passes the rest through. The
 packages input is hidden on it, like Projects. Both queries are uncached: this is a security log.
+
+`AiUsageView` (tab `AI Usage`) shows Grokky's `ai-turn` events: one cached query, `AiUsage` (5 minutes), returns a row
+per request that every card, chart, filter and the grid share. Charts open on cost only when every request with tokens
+is priced, otherwise on tokens. `AiChatContent` (uncached; prompt and answer arrive as separate events) fills the
+context panel with the chat's prompts, answers and tool calls. The packages input is hidden on it.
 
 `ErrorsView` (tab `Errors`): Top errors and Top source come from one `grok.dapi.admin.getMetrics` call
 (`GET /admin/metrics`, `errorsBy: 'signature'`, the toolbox's date; needs `ViewTelemetry`, else both say so); a Top
@@ -49,7 +56,7 @@ table view).
 
 `VulnerabilitiesView` is toolbox-independent: it loads the published VEX index
 (`https://data.datagrok.ai/vex/index.json`) via `grok.dapi.fetchProxy` and drills into the
-selected image's per-CVE CSV; the packages/groups filter inputs are hidden on it (like Metrics).
+selected image's per-CVE CSV; the packages/groups filter inputs are hidden on it.
 
 `StressView` (tab `Stress`) is likewise toolbox-independent: `StressTestsSummary` feeds a
 median-duration-by-build line chart (split by thread count) and a metrics grid, and
@@ -80,6 +87,8 @@ Toolbox "Apply" → filterStream.next(UaFilter)
 - `filterStream` is a `BehaviorSubject<UaFilter>` on the toolbox; **one stream, all tabs subscribe**.
 - Viewers only re-query when `activated` — hidden tabs stay idle until visited.
 - `UaQueryViewer` applies shared formatting (count format, per-user color hashing) before `createViewer`.
+- Only the latest `reloadViewer` call renders: a slower earlier query's result or error is dropped, and its
+  `dataFrame` promise never resolves.
 
 ## Shared toolbox (`UaToolbox`)
 
@@ -89,7 +98,7 @@ Mounted via `this.view.toolbox = toolbox.rootAccordion.root`; every tab gets the
 + an **Apply** button.
 
 `onTabChanged` (in `ViewHandler` and the toolbox) toggles which inputs are visible per tab — e.g. categories
-only on Packages, tags only on Functions, projects only on Projects, packages/groups hidden on Metrics —
+only on Packages, tags only on Functions, projects only on Projects, packages/groups hidden on Stress and Vulnerabilities —
 lazily activates the tab's viewers on first visit, and updates the URL path.
 
 ## Drilldown

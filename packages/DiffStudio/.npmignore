@@ -29,3 +29,4 @@ node_modules/
 
 # Package-owned Playwright E2E suite — not shipped in the npm artifact
 playwright/
+bdd/

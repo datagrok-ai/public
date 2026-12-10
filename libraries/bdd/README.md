@@ -70,7 +70,13 @@ and `BDD_COMMAND_TIMEOUT` how long a top-menu command has to add its columns (18
 feature that fails on what an earlier one left behind. `BDD_MOLECULE_SKETCHER=<name>` runs the
 suite with one molecule sketcher: `Given the molecule sketcher is "…"` pins that one instead of the
 feature's own, and a feature about one sketcher's own controls, tagged `@sketcher-controls`, skips
-with its reason under an override that names another.
+with its reason under an override that names another. `BDD_EXCLUDE_PACKAGES=<names>` (comma-separated)
+keeps those packages out of every shell the run loads, through the platform's `excludePackages`
+startup parameter: a feature that needs one meets its `the "<name>" package is installed` gate and
+skips, and the others run without its autostart and handlers. Those handlers include the package's
+semantic types, which features of other packages may rely on without saying so (Chem's floating pane
+needs Chembl to type `molregno`), so a full round runs with every package and leaves the variable for
+narrowing a run down.
 
 `grok-bdd link` exists because Playwright refuses to be loaded twice in one process and the
 library's runtime resolves it from its own directory; the command moves the package's copy to
@@ -154,8 +160,9 @@ Server fixtures can use `{run}` in their names, for example `BDD-Share-Model-{ru
 unique per feature instance (including each worker and repeat) and stays the same across its
 scenarios. `{time}` is the feature instance's start in epoch milliseconds, for a name a login must
 accept (`[a-z0-9._-]`) and a reader can sort: the users a creation feature makes cannot be deleted,
-so they are named by it. String arguments, element phrases, data tables and doc strings resolve both
-at runtime;
+so they are named by it. `{login}` is the login of the account the run started as, for a name the product
+makes per user (the Sticky Meta tutorial's `molecule-tutorial-{login}`). String arguments, element phrases,
+data tables and doc strings resolve them at runtime;
 generated specs stay deterministic. Cleanup registered with `atFeatureEnd` attempts every callback
 and fails the run if any callback fails; a run that was killed never gets there, so the server
 steps that make or clear a `{run}`- or `{time}`-named fixture, the project save included, also
@@ -229,12 +236,25 @@ popup or menu over it) is audited by the harness, with no step in the feature:
   label off its editor, form editors out of their column. No screenshot is compared; a busy control
   (`aria-busy`) is waited for up to 2 s, then left out.
 - **errors** — the console errors and uncaught exceptions the scenario logged, before the reset too.
+- **balloons** — the error and warning balloons the scenario showed and no balloon step claimed (`an error
+  balloon containing … should have been shown` and the others take the balloon they read off the record).
+- **operability** — the engine's probe (`DG.U2.operability`, hit-testing on) over the view's u2 controls and
+  every u2 dialog, popup and menu, at the scenario's end and after every step that opened an overlay, so a
+  dialog the scenario opened and closed again is checked too: a control covered at its centre, taking no
+  pointer (`pointer-events: none` on it or above it), inert or off without a reason, an icon button named
+  unlike its tooltip, an option taller than its rail. A tooltip, a balloon or a layer opened later lying
+  over a control is not a finding; an older layer over a newer one is.
 - **leaks** — after the reset has closed the view: what u2 created since the scenario started and
   still holds live — scopes, timers, global listeners, each with its creation stack (`DG.U2.debug`).
   u2 tracks them only in the pages of a project that audits leaks (`__U2_DEBUG__`, set before the
   platform loads); a scenario that starts on a page not yet in the shell has no baseline and no check.
 
-A `@journey` audits layout and errors as each scenario ends and leaks once, at the end of the test;
+Every page runs u2 strict (`__U2_STRICT__`, set before the platform loads): a misuse u2 detects — a control
+built with no owner, a field that takes a control's own member — throws a `U2UsageError` naming the fix, which
+breaks the step or lands on the console-error floor. `U2_STRICT=report` logs each one instead.
+
+Balloons and operability run also where only a step showed u2 (a platform view with a u2 dialog).
+A `@journey` audits all but leaks as each scenario ends and leaks once, at the end of the test;
 a test with a `@known-failure` scenario skips its end-of-test audits, leaks included. The modes —
 `fail`, `report` (printed and annotated on the test as `bdd-audit`) or `off` — and the allowlists
 are the project's, in `bdd.config.json`:
@@ -245,16 +265,21 @@ are the project's, in `bdd.config.json`:
    "allow": {
      "layout": [{"rule": "overlap", "selector": ".my-pkg-slider", "reason": "the thumb overlaps the track on purpose"}],
      "errors": [{"message": "^Unable to get project asset", "url": "my-pkg", "reason": "the stand has no Chem"}],
+     "balloons": [{"message": "^Error adding filter", "reason": "the template's filters wait for their columns"}],
+     "operability": [{"rule": "covered", "selector": ".my-pkg-badge", "reason": "the badge sits on the icon on purpose"}],
      "leaks": [{"label": "interval timer", "stack": "pollQueue", "reason": "the queue poll outlives the view by design"}]}}}
 ```
 
-Without the block, layout and errors are `report` and leaks `off`; `BDD_AUDIT=<mode>` sets all three
-for a run, `BDD_AUDIT_LAYOUT`, `BDD_AUDIT_ERRORS` and `BDD_AUDIT_LEAKS` one each. The suite runs in a
+Without the block, every audit is `fail` but leaks, `off` (the library accepts the platform's own grid ribbon icons, off
+with no reason, until the platform says why); `BDD_AUDIT=<mode>` sets all of them
+for a run, `BDD_AUDIT_LAYOUT`, `BDD_AUDIT_ERRORS`, `BDD_AUDIT_BALLOONS`, `BDD_AUDIT_OPERABILITY` and
+`BDD_AUDIT_LEAKS` one each. The suite runs in a
 1920×1080 window; `BDD_VIEWPORT=<w>x<h>` (say `1280x800`) runs it at another size, so the layout audit
 checks every scenario's end state on a smaller screen. Every allowlist entry
-says why the finding is no defect (`reason`, required): a layout entry drops the findings of its rule
-whose element is inside `selector`; `message`, `url`, `label` and `stack` are regular expressions, a
-leak's label being the scope's label, `<kind> timer` or `<target> <type> listener`.
+says why the finding is no defect (`reason`, required): a layout or operability entry drops the findings of
+its rule whose element is inside `selector`; `message`, `url`, `label` and `stack` are regular expressions (a
+balloon's `message` over its text without markup), a leak's label being the scope's label, `<kind> timer` or
+`<target> <type> listener`.
 `node tool/audit-summary.mjs <report.json> [memory.jsonl …]` reads a run's report: which audits ran,
 the findings by rule, by feature (leaked scopes, timers and listeners apart) and by scenario, the most
 frequent ones, and with `BDD_MEMORY_LOG` files each worker's heap and renderer from its first feature
@@ -407,6 +432,8 @@ The u2 steps answer from the status alone and fail on an element that is not a u
 | `{element} should have the selection {string}`, `… should have nothing selected` | the selected items as a set, a comma-separated list of keys or labels |
 | `{element} should be on the {string} step`, `{element} should show the {string} tab` | the current step or tab, by key, else title |
 | `{element} should report the value {string}` | the raw value where the shown text formats it: as JSON when the argument parses, else as text |
+| `{element} should be disabled because {string}` | off, and the reason it gives (`disabledReason`; outside u2 its `aria-description`, else its `title`), whitespace aside |
+| `every control in {element} should be operable` | the operability audit ("Audits", above) over the element finds nothing; an element with no control fails |
 
 The geometry claims poll the box of the one visible match of each phrase, allow 1 px and fail with
 both boxes in one sentence:
@@ -512,7 +539,7 @@ a toolbar shows as a `tool <name>` area, by Crux's name for it (`tool ring.benze
 gestures settle on its `isRenderPending` and `onRendered`), Crux's controls by their test ids (`crux canvas`, `crux single bond tool`, `crux benzene tool`,
 `crux nitrogen tool`, `crux R-group tool`, `crux R1 button`, `crux clear button`, …), `the "<reading>" reading of
 <widget> should be the molecule "<SMILES>"` and `… the molecule in row N of "<column>" column`, `the molecule in row N
-of "<column>" column should be "<SMILES>"` (each read by RDKit, any notation), and `the semantic types of the current
+of "<column>" column should be "<SMILES>"` (each read by Chem's engine in effect, `Chem:getChemModule`; any notation), and `the semantic types of the current
 table are detected`. It needs Chem on the stand, so a package other than Chem gates on it (`Given the "Chem" package
 is installed`); a feature that draws on Crux pins it (`the molecule sketcher is "Crux"`) and is `@sketcher-controls`.
 
@@ -564,15 +591,18 @@ scenario into `guides/<feature slug>/<scenario slug>/`:
   starting where the previous action ended (the renderer refuses to make a video in which it
   skips); an icon-sized target
   (28 px or less each way: an icon, a checkbox) is zoomed into first, anything larger is clicked
-  where it is; a gesture on a hit area of a viewer or a widget (a grid cell, an atom of a sketcher)
+  where it is — a row as wide as its panel (an accordion pane's header, a tree node, a menu item) on its
+  caption; a gesture on a hit area of a viewer or a widget (a grid cell, an atom of a sketcher)
   lights that area, not the viewer round it; the page after the step is revealed, and a caption above the page (clear of a
   player's timeline) reads the step as an instruction ("Click on Open local file icon in browse
   toolbar"), or says what a `# caption: <text>` comment on the lines right above the step says — for a
   step whose text is for the test (an atom's index, a drag in pixels, a reading), so the video speaks as
   a person would ("Click the acid's carbon", "The centre flips from R to S"); a check with a caption is
   shown even where `HIDDEN_CHECKS` would leave it out; a caption too long for the strip is set smaller, then on two lines, and the lines of a
-  pasted text (`\n` in the step) read as values separated by commas. A choice is shown being made: a native `<select>` opens its list, the option is typed
-  so the list highlights it, Enter takes it; a column selector opens its picker, the name is typed
+  pasted text (`\n` in the step) read as values separated by commas. A choice is shown being made: a native `<select>`
+  is pressed and its list opens (drawn by the page, since headless Chromium paints no open popup into its
+  pictures) with the current option lit, the option lights as the pointer reaches it and is pressed — on film
+  only, a test takes `selectOption`; a column selector opens its picker (no tooltip over it), the name is typed
   into the search short of its last letter (a complete unique name is taken on the spot) and the
   row it leaves is clicked. A `Then` step shows what it checked with a check mark —
   when a person could see it (a dialog, a column, a row count, a value, a legend item's color);
@@ -616,19 +646,52 @@ have completed`, `… should have finished updating`), whether it is written as 
 `Then`, and a step that neither
 acted nor changed the page (its before and after pictures are the same file): a table opened
 through the API is shown under its caption. A path walked inside a step — the top menu's group,
-then each item; a context menu's groups — is a list of stops (`guide.hop`: the page as it was
-then, the element's box), and the pointer travels to each with the stop lit; a runtime path that
-does not report its stops jumps from the closed menu to the result, so a new menu walk calls
-`hop` where `pickTopMenu` and `pickMenuPath` do. Rendering is `tool/guide-render.py` (Pillow + ffmpeg: `py -m
+then each item; a context menu's groups — is a list of stops (`guide.hop`: the page as the pointer
+set off for the stop, the element's box), and the pointer travels to each with the stop lit; the
+next stop's picture is what the pointer's arrival led to (the group opened under it), and the video
+cuts to it as the pointer gets there. A menu's leaf is a stop again once the pointer is on it
+(`guide.hopLeaf`), so it is lit before the press, a way that goes round something keeps its corner
+(`guide.waypoint`: into a flyout along the group's row), and a stop tagged `menu` is held long enough
+to read. A runtime path that does not report its stops jumps from the closed menu to the result, so
+a new menu walk calls `hop` where `pickTopMenu` and `pickMenuPath` do. Rendering is `tool/guide-render.py` (Pillow + ffmpeg: `py -m
 pip install pillow imageio-ffmpeg`, or `FFMPEG=<path>`); `--fps`, `--hold`, `--travel`, `--zoom`
 tune the pace when run by hand on a `steps.json` directory.
 
+A scenario several accounts play says who is acting: `Given the video shows "User 1 · requester" as the acting
+user` keeps that name in a badge at the right end of the caption strip, tints the strip and draws a border round
+the whole frame in the name's colour (orange for the first name, blue for the second), until another name takes
+over; `…, in the act "User 1 asks for access"` also opens what follows with a full-frame card in that colour, held
+two seconds: the act, the name and the account signed in. `Given the video starts here` leaves every step before
+it out of the video (a Background's fixtures). The renderer prints the steps and the seconds each name had. A
+demo, which has no strip, shows the badge in the page's bottom right corner. None of it runs in a test.
+
 A feature tagged `@help:<page dir>` (`@help:access/files`) illustrates a help page:
 `grok-bdd guide --help-pages` films every such feature and copies each scenario's GIF and thumb
-into `<public>/help/<page dir>/img/<scenario slug>.gif` (`BDD_HELP_ROOT` names another tree), so
+into `help/<page dir>/img/<scenario slug>.gif` (`BDD_HELP_ROOT` names another tree), so
 the walkthroughs on the docs site are regenerated from features rather than recorded by hand.
 Guides live under `features/guides/` and run with the rest of the suite, in the full shell: an
 answer that stops being true fails a test.
+
+A feature tagged `@demo` (or filmed with `--demo`) is a demo clip, one of several cut into a showcase
+video, under `features/demos/`: a 1920×1080 video of a 1600×900 window filmed at twice its density
+(`@viewport:<w>x<h>` picks another window: `1920x1080` for a wide layout, `1280x720` for a close-up),
+opened by a title card — the feature's name, the scenario's name and the scenario's own description
+(the text under `Scenario:`), wrapped, never cut — then the page with no caption strip, dimming or
+zoom, its presses still marked (a key a step presses, or holds through a press, on a key cap), at a slightly
+quicker pace that rests on each step as long as its change takes to take in (a dialog it opened as long as its
+inputs take to read). The shell shows no unread-notification count, no Home widgets, no recently used viewers in Add
+Viewer, no grid column tooltips and no info balloons (transparent: on the page for the checks, not on film). Every `Given` (wherever it stands, the set-up arranging the grid included:
+`the "<col>" column of the grid is <n> px wide`, `the rows of the grid are <n> px tall`, `the column
+headers of the grid are <n> px tall`, `the grid shows only the columns "<a, b>"`, `the context panel is
+closed`, `the notification balloons are closed`, `the tooltip is hidden`, `the viewers have settled`) and
+every uncaptioned check stay off camera; an action is cut straight to the page the steps after it settled
+on. `the video says "<text>"` puts a line over the page for as long as it takes to
+read (a guide shows it as a caption; a test does nothing), at the bottom or the top — wherever it covers least of what
+the steps around it act on and change — or where `the video says "<text>" at the top|bottom` pins it. `review-sheet.png` and `timeline.json`
+beside the video are for its review. `py tool/guide-render.py --reel <out.mp4> <clip dir>…` cuts rendered
+clips together, in the order given, into one video (each clip also copied beside it as `NN -
+<scenario>.mp4`, and `<out>.md` saying where each starts). The `bdd-answer` skill, section 5, has the
+conventions.
 
 ## Generated specs
 
@@ -649,7 +712,7 @@ custom types are read from the glue). A step shown as undefined while `grok-bdd 
 means the settings file is not valid JSON or the glue globs miss the tier directories.
 
 Settings are relative to the folder opened in VS Code; nested `.vscode/settings.json` files
-are not inherited. With the core repository open, use `public/packages/*/bdd/features/**/*.feature`
+are not inherited. With the datagrok umbrella open, use `public/packages/*/bdd/features/**/*.feature`
 for features, and `public/libraries/bdd/bindings/**/*.ts` plus
 `public/packages/*/bdd/bindings/**/*.ts` for glue in the root `.vscode/settings.json`.
 Include the same `state` parameter type there. With `public/` open, omit the `public/` prefix.

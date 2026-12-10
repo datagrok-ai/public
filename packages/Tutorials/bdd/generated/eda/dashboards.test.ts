@@ -8,10 +8,24 @@ sub_features_covered: [tutorials.dashboards]
 --- */
 import {test} from '@playwright/test';
 import '../../bindings/elements.js';
+import '../../bindings/howto-basics.js';
+import '../../bindings/howto-compute.js';
+import '../../bindings/howto-curves.js';
+import '../../bindings/howto-data-2.js';
+import '../../bindings/howto-data.js';
+import '../../bindings/howto-databases.js';
+import '../../bindings/howto-filters.js';
+import '../../bindings/howto-ml.js';
+import '../../bindings/howto-molecules.js';
+import '../../bindings/howto-more-viewers.js';
+import '../../bindings/howto-scripting.js';
+import '../../bindings/howto-sequences.js';
+import '../../bindings/howto-viewers.js';
 import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
 import '@datagrok-libraries/bdd/bindings/platform/elements';
+import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {startTutorial, stepDone, stepDoneTimes, stepNotDone, tutorialCompleted, tutorialNotCompleted, tutorialProgress, tutorialServiceReported, tutorialStepsListed, tutorialsOpen} from '../../bindings/steps.js';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
 import {clickOn, doubleClickOn, enterInto, expand, insertLine, insertLineAfter} from '@datagrok-libraries/bdd/bindings/common/steps';
@@ -36,7 +50,7 @@ test.describe("The Dashboards tutorial", () => {
     await session.step(35, "And the Tutorials app is open", () => tutorialsOpen(page));
     await session.step(39, "Given the stand reports the \"Grok Connect\" service the tutorial requires", () => tutorialServiceReported(page, "Grok Connect"));
     await session.step(40, "When user starts the \"Dashboards\" tutorial", () => startTutorial(page, "Dashboards"));
-    await session.step(41, "Then the tutorial progress should be 1 of 27", () => tutorialProgress(page, 1, 27));
+    await session.step(41, "Then the tutorial progress should be 1 of 26", () => tutorialProgress(page, 1, 26));
     await session.step(42, "Given the tutorial step \"Create a connection to Postgres server\" should not be done yet", () => stepNotDone(page, "Create a connection to Postgres server"));
     await session.step(43, "When user picks \"New connection...\" from the context menu of Databases---Postgres tree node inside browse tree", () => pickFromContextMenu(page, "New connection...", el("Databases---Postgres tree node inside browse tree")));
     await session.step(44, "Then the tutorial step \"Create a connection to Postgres server\" should be done", () => stepDone(page, "Create a connection to Postgres server"));
@@ -106,8 +120,8 @@ test.describe("The Dashboards tutorial", () => {
     await session.step(110, "Then the tutorial step \"Click REFRESH button\" should be done", () => stepDone(page, "Click REFRESH button"));
     await session.step(112, "And the table should have 84 rows", () => rowCount(page, 84));
     await session.step(114, "And the \"Dashboards\" tutorial should be completed", () => tutorialCompleted(page, "Dashboards"));
-    await session.step(115, "And the tutorial should have listed 27 steps", () => tutorialStepsListed(page, 27));
-    await session.step(116, "And the tutorial progress should be 27 of 27", () => tutorialProgress(page, 27, 27));
+    await session.step(115, "And the tutorial should have listed 26 steps", () => tutorialStepsListed(page, 26));
+    await session.step(116, "And the tutorial progress should be 26 of 26", () => tutorialProgress(page, 26, 26));
     await session.step(117, "And no hint should be shown", () => noHintShown(page));
     await session.step(118, "And no errors should have been logged", () => noErrors(page));
   });

@@ -3,12 +3,12 @@
    the OK caption and `onClose`; the one overlay stack routing Escape (P9) with one listener set
    (P24); the dialog band shared with the platform's dialogs and raise on press (P76). */
 
-import {test} from 'node:test';
+import {test} from './owned-test.js';
 import assert from 'node:assert/strict';
 import {fire, flush, resetDom} from './dom-shim.js';
 import {debug} from 'datagrok-api/u2core';
 import {Scope, Control, Overlay, Dialog, Form, TextInput, NumberInput, Combobox, PropertyGrid, button, divH, span, signal,
-  computed, Tooltip}
+  computed, Tooltip, EMPTY}
   from '../src/index.js';
 
 function smoke(name, body) {
@@ -76,7 +76,7 @@ smoke('keepAlive: a closed dialog shows again with its content alive; dispose fr
   press(dialog, 'OK');
   assert.equal(dialog.isOpen.value, false);
   assert.equal(dialog.scope.isDisposed, false, 'kept');
-  name.value.value = 'v2';
+  name.value = 'v2';
   dialog.show();
   assert.equal(dialog.isOpen.value, true);
   assert.equal(name.root.querySelector('input').value, 'v2', 'its bindings still run');
@@ -104,7 +104,7 @@ smoke('a dialog shown from a row button outlives the row and is freed by close; 
   const row = new Scope();
   let dialog;
   let name;
-  const edit = Scope.runWith(row, () => button('Edit…', () => {
+  const edit = row.build(() => button('Edit…', () => {
     name = new TextInput({label: 'Name'});
     dialog = Dialog.create('Edit row').add(name).onOK(() => {}).show({modal: true});
   }));
@@ -117,7 +117,7 @@ smoke('a dialog shown from a row button outlives the row and is freed by close; 
   assert.deepEqual([dialog.scope.isDisposed, name.scope.isDisposed], [true, true], 'closing frees both');
 
   const page = new Scope();
-  const unshown = Scope.runWith(page, () => Dialog.create('Never shown'));
+  const unshown = page.build(() => Dialog.create('Never shown'));
   page.dispose();
   assert.equal(unshown.scope.isDisposed, true);
 });
@@ -126,7 +126,7 @@ smoke('plain elements passed as add(() => …) from a row keep their handlers an
   const row = new Scope();
   const count = signal(3);
   let dialog;
-  const edit = Scope.runWith(row, () => button('Edit…', () => {
+  const edit = row.build(() => button('Edit…', () => {
     dialog = Dialog.create('Edit row')
       .add(() => divH([button('Reset', () => count.value = 0), span(count, 'count')]))
       .onOK(() => {}).show();
@@ -147,7 +147,7 @@ smoke('plain elements passed as add(() => …) from a row keep their handlers an
 smoke('what the dialog adopted keeps its callbacks once the scope that built it is gone', () => {
   const builder = new Scope();
   const seen = [];
-  const {name, grid, dialog} = Scope.runWith(builder, () => {
+  const {name, grid, dialog} = builder.build(() => {
     const name = new TextInput({label: 'Name', onChanged: (v) => seen.push(`changed ${v}`),
       onEnter: () => seen.push('enter')});
     const grid = new PropertyGrid({onChanged: (c) => seen.push(`${c.name}=${c.value}`)});
@@ -155,7 +155,7 @@ smoke('what the dialog adopted keeps its callbacks once the scope that built it 
     return {name, grid, dialog: Dialog.create('Edit').add(name).add(grid).onOK(() => {}).show()};
   });
   builder.dispose();
-  name.value.value = 'Ada';
+  name.value = 'Ada';
   fire(name.root.querySelector('input'), 'keydown', {key: 'Enter'});
   const field = grid.root.querySelector('.u2-propgrid-row input');
   field.value = '5';
@@ -167,7 +167,7 @@ smoke('what the dialog adopted keeps its callbacks once the scope that built it 
 
 smoke('a keepAlive dialog stays with the scope that built it, and closes with it', () => {
   const page = new Scope();
-  const dialog = Scope.runWith(page, () => Dialog.create('Owned', {keepAlive: true}).show({modal: true}));
+  const dialog = page.build(() => Dialog.create('Owned', {keepAlive: true}).show({modal: true}));
   assert.equal(dialog.root.isConnected, true);
   page.dispose();
   assert.deepEqual([dialog.isOpen.value, dialog.scope.isDisposed], [false, true]);
@@ -177,7 +177,7 @@ smoke('a keepAlive dialog stays with the scope that built it, and closes with it
 smoke('what an OK handler builds belongs to whoever registered it, not to the dialog it closes', () => {
   const page = new Scope();
   let made;
-  const dialog = Scope.runWith(page, () => Dialog.create('Make').onOK(() => made = new TextInput({label: 'Made'})));
+  const dialog = page.build(() => Dialog.create('Make').onOK(() => made = new TextInput({label: 'Made'})));
   dialog.show();
   press(dialog, 'OK');
   assert.equal(dialog.isOpen.value, false);
@@ -188,7 +188,7 @@ smoke('what an OK handler builds belongs to whoever registered it, not to the di
   const registrant = new Scope();
   let ran = 0;
   const late = Dialog.create('Late');
-  Scope.runWith(registrant, () => late.onOK(() => ran++));
+  registrant.build(() => late.onOK(() => ran++));
   registrant.dispose();
   late.show();
   press(late, 'OK');
@@ -323,9 +323,65 @@ smoke('getButton finds OK by its caption, CANCEL, custom buttons and ✕; addBut
   press(dialog, 'APPLY');
   assert.deepEqual(pressed, [['click', dialog]]);
   assert.equal(dialog.isOpen.value, true, 'a footer button does not close by itself');
-  dialog.getButton('save').disabled = true;
+  dialog.okDisabled('Nothing to save');
   fire(dialog.root, 'keydown', {key: 'Enter'});
   assert.equal(dialog.isOpen.value, true, 'a disabled OK takes no Enter');
+  dialog.dispose();
+});
+
+smoke('an OK the form holds off is aria-disabled and focusable; a click does nothing, Enter shows every verdict', () => {
+  let accepted = 0;
+  const name = new TextInput({label: 'Name', name: 'name', required: true});
+  const code = new TextInput({label: 'Code', name: 'code', required: true});
+  const dialog = Dialog.create('New collection').add(new Form().addAll([name, code])).onOK(() => accepted++);
+  dialog.show();
+  const ok = dialog.getButton('OK');
+  const shown = (input) => input.root.querySelector('[data-u2-part="error"]').textContent;
+  assert.equal(ok.getAttribute('aria-disabled'), 'true', 'off from the first render');
+  assert.equal(ok.hasAttribute('disabled'), false, 'and a tab stop, whose tooltip names the field');
+  assert.deepEqual([shown(name), shown(code)], ['', ''], 'a fresh form shows nothing');
+  fire(ok, 'click');
+  assert.equal(accepted, 0, 'a click on it does nothing');
+  fire(code.root.querySelector('input'), 'keydown', {key: 'Enter'});
+  assert.equal(accepted, 0, 'Enter in the form never presses it');
+  assert.deepEqual([shown(name), shown(code)], [EMPTY, EMPTY], 'it shows every verdict');
+  assert.equal(document.activeElement, name.root.querySelector('input'), 'and focuses the first offender');
+  assert.equal(dialog.isOpen.value, true);
+  dialog.dispose();
+});
+
+smoke('a footer button off for a reason is aria-disabled and says why, live; a press does nothing', () => {
+  const pressed = [];
+  const reason = signal('Title is required');
+  const dialog = Dialog.create('Unsaved changes').addButton('SAVE', () => pressed.push('save'), {disabled: reason})
+    .onCancel(() => {});
+  dialog.show();
+  const save = dialog.getButton('SAVE');
+  assert.equal(save.getAttribute('aria-disabled'), 'true');
+  assert.equal(save.getAttribute('aria-description'), 'Title is required');
+  fire(save, 'click');
+  assert.deepEqual(pressed, []);
+  reason.value = null;
+  assert.equal(save.hasAttribute('aria-disabled'), false);
+  fire(save, 'click');
+  assert.deepEqual(pressed, ['save']);
+  assert.equal(dialog.getButton('CANCEL').hasAttribute('aria-disabled'), false);
+  dialog.dispose();
+});
+
+smoke('Enter on a valid form whose OK is held off for a reason focuses OK, whose tooltip says why', () => {
+  let accepted = 0;
+  const name = new TextInput({label: 'Name', name: 'name', value: 'Plates'});
+  const dialog = Dialog.create('New collection').add(new Form().add(name))
+    .okDisabled(signal('Pick a project first')).onOK(() => accepted++);
+  dialog.show();
+  const ok = dialog.getButton('OK');
+  assert.equal(ok.getAttribute('aria-description'), 'Pick a project first');
+  const editor = name.root.querySelector('input');
+  editor.focus();
+  fire(editor, 'keydown', {key: 'Enter'});
+  assert.equal(accepted, 0);
+  assert.equal(document.activeElement, ok, 'not a silent Enter');
   dialog.dispose();
 });
 
@@ -335,6 +391,7 @@ smoke('leaving an empty required field for CANCEL shows no verdict before the pr
   dialog.show();
   const cancel = dialog.getButton('CANCEL');
   const error = () => name.root.querySelector('[data-u2-part="error"]').textContent;
+  fire(name.root.querySelector('input'), 'pointerdown');
   fire(name.root.querySelector('input'), 'focusout', {relatedTarget: cancel});
   assert.equal(error(), '', 'the line would move CANCEL from under the pointer');
   fire(cancel, 'click');
@@ -342,8 +399,13 @@ smoke('leaving an empty required field for CANCEL shows no verdict before the pr
 
   const other = new TextInput({label: 'Other', name: 'other', required: true});
   document.body.append(other.root);
-  fire(other.root.querySelector('input'), 'focusout', {relatedTarget: document.body});
-  assert.notEqual(other.root.querySelector('[data-u2-part="error"]').textContent, '', 'left for anything else, it shows');
+  const editor = other.root.querySelector('input');
+  const shown = () => other.root.querySelector('[data-u2-part="error"]').textContent;
+  fire(editor, 'focusout', {relatedTarget: document.body});
+  assert.equal(shown(), '', 'focused from code and left untouched — a form starting on it — it shows nothing');
+  fire(editor, 'keydown', {key: 'Tab'});
+  fire(editor, 'focusout', {relatedTarget: document.body});
+  assert.notEqual(shown(), '', 'left by the user for anything else, it shows');
   other.dispose();
 });
 
@@ -420,7 +482,7 @@ smoke('the state block: label, open, busy, error and the validity of a form insi
   dialog.show();
   assert.equal(dialog.getState().open, true);
   assert.equal(dialog.getState().valid, false, 'the empty required field');
-  name.value.value = 'Ada';
+  name.value = 'Ada';
   assert.equal(dialog.getState().valid, true);
   dialog.dispose();
 });
@@ -429,13 +491,13 @@ smoke('one keydown and one pointerdown listener serve every popup and dialog, go
   debug.enable({orphanSeconds: 0});
   try {
     const scope = new Scope();
-    const a = Scope.runWith(scope, () => Dialog.create('A').show());
-    const b = Scope.runWith(scope, () => Dialog.create('B').show({modal: true}));
+    const a = scope.build(() => Dialog.create('A').show());
+    const b = scope.build(() => Dialog.create('B').show({modal: true}));
     const closes = [];
     for (let i = 0; i < 3; i++) {
       const anchor = document.createElement('button');
       b.add(anchor);
-      closes.push(Overlay.show(anchor, document.createElement('div'), scope));
+      closes.push(Overlay.show(anchor, document.createElement('div'), {owner: scope}));
     }
     const global = (type) => debug.listeners().filter((l) => l.type === type);
     assert.equal(global('keydown').length, 1);
@@ -468,6 +530,91 @@ smoke('dialogs share the platform dialog band: above a DG.Dialog at 3500, out of
   assert.deepEqual([backdrop.style.zIndex, dialog.root.style.zIndex], ['3501', '3502']);
   assert.equal(Overlay.nextDialogZ(), 3503, 'what opens next — the platform\'s confirm included — goes above');
   dialog.dispose();
+});
+
+/** Runs `body` with a page behind the dialogs that listens for keys as a table view does; answers what it heard. */
+async function withPage(body) {
+  const heard = [];
+  const page = (e) => heard.push(`${e.key}@${e.target === document.body ? 'body' : e.target.tagName}`);
+  window.addEventListener('keydown', page);
+  try {
+    await body();
+  }
+  finally {
+    window.removeEventListener('keydown', page);
+  }
+  return heard;
+}
+
+smoke('a focus taken out of a dialog with what held it (a row removed) goes back to the dialog: Escape closes it ' +
+  'and never reaches the page', async () => {
+  let dialog;
+  const heard = await withPage(async () => {
+    const row = button('Line actions', () => {});
+    dialog = Dialog.create('Assays').add(divH([row, button('Restore', () => {})])).onOK(() => {}).show();
+    row.focus();
+    row.remove();
+    await flush();
+    assert.equal(document.activeElement, dialog.root, 'the dialog keeps the focus, not the page');
+    fire(document.activeElement, 'keydown', {key: 'Escape'});
+  });
+  assert.equal(dialog.isOpen.value, false, 'Escape closed it');
+  assert.deepEqual(heard, [], 'the page heard nothing');
+});
+
+smoke('a focus the opener moves to the page right after showing the dialog is taken back once; after a press, ' +
+  'or into another dialog, it stays', async () => {
+  // the platform's property grid: a row's editor opens the dialog, then the row focuses its own field
+  const field = document.createElement('input');
+  document.body.append(field);
+  let find;
+  const dialog = Dialog.create('Assays').add(() => find = new TextInput({label: 'Find'})).onOK(() => {}).show();
+  field.focus();
+  assert.equal(document.activeElement, field);
+  await flush();
+  assert.equal(document.activeElement, find.root.querySelector('input'), 'the dialog has its first field back');
+
+  const pressed = Dialog.create('Lines').add(() => new TextInput({label: 'Label'})).onOK(() => {}).show();
+  fire(field, 'pointerdown');
+  field.focus();
+  await flush();
+  assert.equal(document.activeElement, field, 'the user pressed since: the focus stays where it went');
+  pressed.dispose();
+
+  const below = Dialog.create('Below').add(() => new TextInput({label: 'Below'})).onOK(() => {}).show();
+  let above;
+  const top = Dialog.create('Above').add(() => above = new TextInput({label: 'Above'})).onOK(() => {}).show();
+  await flush();
+  assert.equal(document.activeElement, above.root.querySelector('input'), 'a dialog opened over it keeps the focus');
+  top.dispose();
+  below.dispose();
+  dialog.dispose();
+  field.remove();
+});
+
+smoke('a focus the user moved to the page stays there when something in the dialog goes', async () => {
+  const outside = button('Behind', () => {});
+  document.body.append(outside);
+  const row = button('Line actions', () => {});
+  const dialog = Dialog.create('Assays').add(divH([row])).onOK(() => {}).show();
+  row.focus();
+  outside.focus();
+  row.remove();
+  await flush();
+  assert.equal(document.activeElement, outside);
+  dialog.dispose();
+});
+
+smoke('a modal dialog on top takes an Escape from a focus on the body; the page never hears it', async () => {
+  let dialog;
+  const heard = await withPage(() => {
+    dialog = Dialog.create('Assays').onOK(() => {}).show({modal: true});
+    document.activeElement.blur();
+    assert.equal(document.activeElement, document.body);
+    fire(document.body, 'keydown', {key: 'Escape'});
+  });
+  assert.equal(dialog.isOpen.value, false);
+  assert.deepEqual(heard, []);
 });
 
 smoke('a press raises the lower of two dialogs, and Escape then goes to it', () => {
@@ -513,7 +660,7 @@ smoke('okDisabled: OK is off while the reason speaks, and says why in its toolti
   };
   assert.equal(ok.disabled, true);
   assert.equal(await tip(), 'Name: Value can\'t be empty', 'the form\'s fields first, top to bottom');
-  name.value.value = 'Peptides';
+  name.value = 'Peptides';
   assert.equal(ok.disabled, true);
   assert.equal(await tip(), 'Select at least one monomer');
   picked.value = 2;

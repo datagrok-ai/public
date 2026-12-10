@@ -3,8 +3,9 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {_package} from '../../package';
-import {ClaudeRuntimeClient} from '../../claude/runtime-client';
+import {ClaudeRuntimeClient, PromptMode} from '../../claude/runtime-client';
 import {RENDERED_EVENT} from '../ui';
+import {AiFeature} from '../../claude/ai-feature';
 
 export interface QueryMatchResult {
   searchPattern: string;
@@ -149,7 +150,7 @@ Analyze the user request and return a JSON object with:
 
   try {
     const rawResult = await ClaudeRuntimeClient.getInstance().query(`${systemPrompt}\n\n${userPrompt}`,
-      {outputSchema: schema});
+      {outputSchema: schema, systemPromptMode: PromptMode.None, feature: AiFeature.QueryMatch, logPrompt: question});
     if (rawResult.searchPattern === NO_MATCH)
       return null;
     const parametersRecord: Record<string, string> = {};

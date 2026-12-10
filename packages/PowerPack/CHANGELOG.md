@@ -2,7 +2,64 @@
 
 ## v.next
 
+* Formula Lines: Added `<`, `>`, `<=` and `>=` to the formulas of an annotation region, such as `${height} > 185` and `${height} < 195`: each bounds the region as `=` does
+* Formula Lines: Fixed the Delete button of an annotation region listed below formula lines removing another region, or none
+* Formula Lines: Fixed the Delete button removing another item after the items table is sorted
+* Formula Lines: Fixed Clone of an annotation region changing its fill opacity and landing in the formula lines history
+* Formula Lines: Fixed the OK button being enabled while another item, or the other formula of a region, is invalid, and staying disabled after the invalid item is removed or fixed in the list
+* Formula Lines: Fixed bands such as `${WEIGHT} < 80` or `${HEIGHT} > max`, which the viewers draw, being marked invalid and left out of the preview
+* Formula Lines: Fixed an error on changing the preview's axis while the formula of the line is incomplete
+* Formula Lines: Fixed an error on opening the dialog for a table
+* Formula Lines: Fixed a line edited into a formula with no `${column} =`, such as `${y}-2.9`, opening as a constant line on another column and being saved as `${x} = 0` once the preview showed its axes; it opens as a formula and keeps what was typed
+* core#2016: Add New Column: Fixed the preview column not following a rename made after a formula error
+* core#2015: Formula panel: Fixed Apply failing with an error for a calculated column that is no longer in a table; the panel is no longer offered for such a column
+* core#2025: Excel: Fixed import failing when a sheet repeats a column header more than once
+* Tests: The input-functions Playwright test warms Chem up with `Chem:init` instead of fetching Chem's RDKit module
+* Spotlight: Fixed "Cannot read properties of null (reading 'showTipOfTheDay')" when the package has no settings loaded; the Formula Lines dialog no longer fails the same way
+
+## 1.9.0 (2026-11-27)
+
+* Search: a search?q= link to ids now shows their cards once the package with the identifiers has loaded; the ids are tried again only when a package load adds object handlers, and only until they are recognised or the next search
+* Views: Removed saving the scroll of every element of the page on each view change and on every edit in a view; the platform keeps the scroll of views and docked panels itself
+* Spaces: `spaceSaveRow` takes `placeholder` and `tooltip`, the empty space box's text and its tooltip, for a dialog that saves something other than a project
+* Home: Added a clear (x) button to the Search everywhere input; it empties the search and brings back the widgets, as does Esc
+* Spotlight: The Recent list reads only the user's latest 5000 events, so it stays fast for accounts with hundreds of thousands of events a month
+* [public#4668](https://github.com/datagrok-ai/public/issues/4668): Spotlight: Fixed the Recent and Shared with me lists failing with "Cannot read properties of null" when they held an entity the platform cannot show, such as a saved filter; such entities are left out
+* core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns
+* Spotlight: Packages can add tabs: a function with `meta.role: spotlightTab` that returns a widget becomes a tab after the built-in ones, named by its friendly name; `meta.spotlightDefault: true` opens the Spotlight on it the first time it appears, after which the tab the user last picked is kept. What a tab finds goes to the preview below the Spotlight, as the Workspace tab's previews do, through `PowerPack:showSpotlightPreview(content, title)`
+* [public#4640](https://github.com/datagrok-ai/public/issues/4640): Spotlight: Fixed the Interactive Tutorials links doing nothing; a new user's empty workspace shows the getting-started columns across the full width; headers sit further from their items than the items from each other; empty tabs' messages line up with the tab names
+* Search: The home page's search moves into a row that is there anyway, leaving more room below: the tab strip while Home is the only tab, otherwise the view's ribbon; the page has less padding on top
+* Spotlight: The home page's Spotlight widget is as tall as its tabs, longer tabs scroll
+* Spotlight: Added the `showTipOfTheDay` setting to hide the tip of the day on the home page
+* Search: Fixed Ctrl+Space not showing suggestions in an empty search box or after reopening the home page; the "Use Ctrl+Space" hint shows only once you type
+* Search: Fixed a table result taking only the top of its widget on the home page; it fills the widget and follows its size
+* Search: Fixed missing PDB structure images: RCSB moved them to `cdn.rcsb.org/images/structures/pdb/`
+* [core#1507](https://github.com/datagrok-ai/core/issues/1507): Fixed Down arrow in the Space row's search not moving to the first matching space
+* Spotlight: Fixed notifications staying bold after being clicked, and the Notifications tab showing the oldest notifications instead of the newest
+* Spotlight: A notification's report "Details" link opens the report in the context panel instead of the Reports app
+* [core#1352](https://github.com/datagrok-ai/core/issues/1352): Add New Column: Fixed a bigint column being rejected by functions that take a number, as `${b} * 2` and `Abs(${b})`
+* [core#1507](https://github.com/datagrok-ai/core/issues/1507): Fixed the Space row refusing to move a project into a space that links it
+* [core#1507](https://github.com/datagrok-ai/core/issues/1507): Added `spaceSaveRow` (`meta.role: spaceSaveRow`), which provides u2's Space row to the Save project dialog through `ui.spaceSaveRow()`
+* [core#637](https://github.com/datagrok-ai/core/issues/637): Formula Lines: Removed the Opacity sliders - lines and bands take one RGBA color, regions an RGBA fill, outline and title color; an opacity saved earlier is folded into the color
+* Enrichments: Fixed an enrichment saved for a catalog other than the connection's own (Databricks, Snowflake, SQL Server) being run in the connection's own catalog, where it failed or joined the rows of a table with the same name
+* DB explorer: Added catalogs to Configure Identifiers: on a database that has them (Databricks, Snowflake, SQL Server) the dialog asks for the catalog first - it opens on the connection's own, lists the others with a search, and reads the schemas of the picked catalog alone; the configuration is listed as catalog.schema, and the Explore pane of a query result explores the catalog the result came from
+* DB explorer: Fixed Configure Identifiers showing nothing until the schemas were read, and nothing at all when they could not be: the dialog opens at once and reports the error with a way to retry; a configuration that cannot be loaded says so in its view instead of loading forever; the editor opens on the configurations as the server has them now, not as they were when the page loaded
+* [public#4538](https://github.com/datagrok-ai/public/issues/4538): Add New Column: Fixed the formula `null` being rejected for a column of a chosen type
+* [public#4497](https://github.com/datagrok-ai/public/issues/4497): Search: Fixed the broken PubChem frame for "aspirin"; it now shows a link and the structure
+* [public#4475](https://github.com/datagrok-ai/public/issues/4475): Compare Columns: Fixed Add Column over two tables being false in every row
+* [public#4461](https://github.com/datagrok-ai/public/issues/4461): Add New Column: Fixed adding a column or editing its formula not being undoable
+* [core#342](https://github.com/datagrok-ai/core/issues/342): Excel import: Fixed an unreadable .xlsx file leaving its loading indicator spinning forever; it now reports the error
+* Chat: Fixed the compose box building its u2 input with no owner, which threw in strict mode (tests, dev) and leaked the input; it now lives on a root of its own that the chat disposes
+* [public#4445](https://github.com/datagrok-ai/public/issues/4445): Add New Column: Fixed the preview wrapping a long double onto two lines when the column name is short
+* [public#4404](https://github.com/datagrok-ai/public/issues/4404): Add New Column: Fixed an unknown table or column passed by name (`RowCount("nope")`, `Column("nope")`) showing no error and adding an empty column
+* [public#4405](https://github.com/datagrok-ai/public/issues/4405), [public#4406](https://github.com/datagrok-ai/public/issues/4406): Add New Column: Fixed the preview and the auto type of a formula over the whole table (`RowCount()`, `Avg($[AGE])`) being computed on the first 20 rows
+* Tests: Added BDD regression scenarios for closed formula-line issues (an axis-token line after the axes change, a band on a column with parentheses, a valid line next to an invalid one through a layout, the dialog opened from a trellis cell and after a log axis; formula-lines-regressions.feature) and a viewer over a calculated column redrawn after its formula changes ([public#434](https://github.com/datagrok-ai/public/issues/434), edit-column-formula.feature), and a table parameter in the formula editor offering the open tables (formula-editor.feature)
+* [core#1146](https://github.com/datagrok-ai/core/issues/1146): DB explorer: connections expanded before the package started get their identifier items once the configurations are loaded, instead of a scan after 1 s that marked them done with no configurations when the load was slower; Add New Column: autocomplete opens right after typing or picking a function instead of 100 ms later; search widgets set up their table view once it is in the document instead of after 200 ms; the learning widget styles its DEMO pane without a 100 ms wait
+* Spotlight: The workspace app preview finds an app's header as u2's `AppHeader` too (the utils `u2.appHeader` it looked for moved to u2), and closes the app's view and disposes that header when the selection moves on
+* Formula Lines: Marked the OK button `aria-disabled` while the formula is invalid, as the platform's dialogs mark a disabled button
+* Tests: Added BDD scenarios for the box plot's axis Annotations (Add Line, Band, Region on the value axis, none on the category axis) and a lasso region on the scatter plot, with MISSING.md for the region shape and its value span
 * [core#770](https://github.com/datagrok-ai/core/issues/770): Added `chatMessageInput` (`tags: chatInput`) — the u2 MessageInput with @-mentions of users, the compose and edit box of the platform chat
+* Tests: Added BDD scenarios for a rejected formula line (GROK-17282) and a line chart's formula line and band coming back from a layout (GROK-19943)
 * [core#859](https://github.com/datagrok-ai/core/issues/859): Viewer gallery: Fixed the Add Viewer dialog not opening when a viewer function has no package
 * Add New Column: Changed OK with an empty formula to add a plain empty column of the picked type (auto gives a string column) with no formula, where a picked type was refused as a mismatch
 * Add New Column: Fixed the value for the rows that fail being dropped on OK when the gear was opened before the preview had computed the formula's type; the gear is named "Rows that fail"

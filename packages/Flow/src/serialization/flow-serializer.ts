@@ -66,7 +66,9 @@ export async function deserializeFlow(doc: FuncFlowDocument, flow: FlowEditor): 
       continue;
     }
     node.label = docNode.label;
-    node.properties = {...docNode.properties};
+    // An input node saved before a qualifier existed gets its default, so the panel offers it.
+    node.properties = node.dgNodeType === 'input' ?
+      {...node.properties, ...docNode.properties} : {...docNode.properties};
     node.inputValues = {...docNode.inputValues};
     // Migration: older saves carried the per-node annotation in properties.description.
     node.description = docNode.description ?? String(docNode.properties?.description ?? '');
@@ -78,7 +80,13 @@ export async function deserializeFlow(doc: FuncFlowDocument, flow: FlowEditor): 
     idMap.set(docNode.id, node.id);
   }
 
-  for (const c of doc.connections) {
+  // A Property Input re-adopts on each wire unless it is still wired into the parameter it mimics: restore that wire
+  // first, so the others don't make it mimic another one.
+  const mimics = new Map(doc.nodes.map((n) => [n.id, String(n.properties?.['mimicParam'] ?? '')]));
+  const mimicWire = (c: {source: string; targetInput: string}): boolean =>
+    (mimics.get(c.source) ?? '') !== '' && mimics.get(c.source) === c.targetInput;
+  const ordered = [...doc.connections.filter(mimicWire), ...doc.connections.filter((c) => !mimicWire(c))];
+  for (const c of ordered) {
     const source = idMap.get(c.source);
     const target = idMap.get(c.target);
     if (!source || !target) continue;

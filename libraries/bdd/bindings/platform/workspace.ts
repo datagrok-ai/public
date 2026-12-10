@@ -1,14 +1,11 @@
-/* The shell's workspace and what surrounds it: the tables and table views that are open, a project
-   reached by its direct link, and files on the server (the user's own files, a space's storage, a
-   file dropped onto the window or chosen from the open menu). */
 import {readFileSync} from 'node:fs';
-import {resolve} from 'node:path';
+import {basename, resolve} from 'node:path';
 import {type Page} from '@playwright/test';
 import {expect, pollMs} from '../../src/runtime/patience.js';
 import {Given, Then, When} from '../../src/registry.js';
 import {el, type ElementRef} from '../../src/runtime/args.js';
 import {atFeatureEnd} from '../../src/runtime/harness.js';
-import {guideDir} from '../../src/runtime/guide.js';
+import {fileDragShown, fileDropShown, fileGrabShown, guideDir} from '../../src/runtime/guide.js';
 import {locate} from '../../src/runtime/locate.js';
 import {RUN_SUFFIX, fixtureFamilies, isStaleFixture} from '../../src/runtime/server.js';
 import {installViewerRuntime, pickMenuPath, settleAll} from '../../src/runtime/viewers.js';
@@ -225,12 +222,18 @@ export const dropFile = When('user drops the {string} file of the project onto {
   const cdp = await page.context().newCDPSession(page);
   const data = {items: [], files: [resolve(process.env.BDD_ROOT ?? process.cwd(), file)], dragOperationsMask: 1};
   const at = {x: box.x + box.width / 2, y: box.y + box.height / 2};
+  // filmed, the file is shown coming from the computer: picked up in a window of its own and dragged onto the page
+  const filmed = await fileGrabShown(page, basename(file));
   try {
     await cdp.send('Input.dispatchDragEvent', {type: 'dragEnter', ...at, data});
     const overlay = await locate(page, el('file drop overlay'));
     await expect(overlay.first(), 'the drop layer the platform shows while files are dragged over it').toBeVisible();
     await cdp.send('Input.dispatchDragEvent', {type: 'dragOver', ...at, data});
+    if (filmed)
+      await fileDragShown(page, at);
     await cdp.send('Input.dispatchDragEvent', {type: 'drop', ...at, data});
+    if (filmed)
+      fileDropShown(page, at);
     await expect(overlay, 'the drop layer, gone once the file is dropped').toHaveCount(0);
   }
   finally {

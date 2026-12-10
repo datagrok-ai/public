@@ -1,14 +1,9 @@
-/* `domains.grid` (2-4b) over the platform doubles: the source's frame is the grid's, the js-api
-   editor is attached with the source's edit state — decorated first — re-attached over the next
-   frame and released when the source lets go, and the `u2-domain-grid` tag. The real grid runs
-   only in the platform — U2Demo `U2: domain session` covers that. `DG` comes from tests/dg-stub.mjs. */
-
 import {emsBackends} from '../src/core/domain-backend.js';
-import {test} from 'node:test';
+import {test, testOwner} from '@datagrok-libraries/u2/tests/owned-test.js';
 import assert from 'node:assert/strict';
 import {register} from 'node:module';
 import {flush, resetDom} from '@datagrok-libraries/u2/tests/dom-shim.js';
-import {backends, Scope, signal, Registry, SpecContext, renderSpec, registerAll} from '@datagrok-libraries/u2';
+import {backends, Scope, signal, Registry, SpecContext, renderSpec, registerAll, Rows} from '@datagrok-libraries/u2';
 import {DomainSource} from '../src/core/domain-source.js';
 import {DataFrame, Property, Stream, WidgetDescriptor, platform} from '@datagrok-libraries/u2/tests/platform-doubles.mjs';
 import {backend} from './domain-fixtures.mjs';
@@ -19,6 +14,7 @@ const {DomainGrid} = await import('../src/dg/grid.js');
 const {EditorEditState} = await import('../src/dg/editor-state.js');
 const {registerDomainComponents} = await import('../src/dg/registrations.js');
 const DG = await import('datagrok-api/dg');
+const grok = await import('datagrok-api/grok');
 
 function scoped(name, body) {
   test(name, async () => {
@@ -100,8 +96,8 @@ function editorBackend(memory, columns = COLUMNS) {
 scoped('over a memory source: the frame is the grid\'s; the memory writer is not a platform editor', async () => {
   emsBackends.domain = backend();
   const table = await domains.table('grit.issue');
-  const src = table.source({pageSize: 10});
-  const grid = domains.grid(src);
+  const src = testOwner().build(() => table.source({pageSize: 10}));
+  const grid = testOwner().build(() => domains.grid(src));
   await flush();
   assert.equal(grid.root.dataset.u2, 'domain-grid');
   assert.equal(grid.root.classList.contains('u2-domain-grid'), true);
@@ -110,6 +106,35 @@ scoped('over a memory source: the frame is the grid\'s; the memory writer is not
   assert.equal(grid.grid.dataFrame, src.df.value, 'the source\'s frame reaches the viewer');
   assert.equal(grid.grid.editor, null);
   assert.equal(DG.DomainObjectHandler.decorated.length, 0, 'nothing to decorate for');
+  const items = [];
+  const id = src.df.value.get('id', 0);
+  grok.events.onContextMenu.fire({args: {context: {dart: grid.grid.dart}, menu: {item: (text, run) => items.push({text, run})},
+    item: {isTableCell: true, tableRowIndex: 0, grid: {dataFrame: src.df.value}}}});
+  const remove = items.find((x) => x.text === 'Delete');
+  assert.notEqual(remove, undefined, 'Delete is offered');
+  await remove.run();
+  await flush();
+  assert.equal(src.rows.byKey(id)[Rows.STATE], 'deleted');
+  grid.dispose();
+  src.dispose();
+});
+
+scoped('an open cell editor holds a reload off: the rows stay and the source is marked stale', async () => {
+  emsBackends.domain = backend();
+  const table = await domains.table('grit.issue');
+  const src = testOwner().build(() => table.source({pageSize: 10}));
+  const grid = testOwner().build(() => domains.grid(src));
+  await flush();
+  const editor = document.createElement('input');
+  editor.setAttribute('name', 'cell-editor');
+  grid.grid.root.append(editor);
+  await emsBackends.domain.transaction([{op: 'update', table: 'grit.issue', id: 'i1', values: {title: 'Theirs'}}]);
+  await src.refresh();
+  assert.equal(src.rows.byKey('i1').title, 'Aspirin');
+  assert.equal(src.stale.value, true);
+  editor.remove();
+  await src.refresh();
+  assert.equal(src.rows.byKey('i1').title, 'Theirs');
   grid.dispose();
   src.dispose();
 });
@@ -118,7 +143,7 @@ scoped('the js-api editor is attached with the source\'s edit state, decorated f
   const inner = editorBackend(backend());
   emsBackends.domain = inner;
   const src = new DomainSource({table: 'grit.issue', pageSize: 10}, env);
-  const grid = domains.grid(src);
+  const grid = testOwner().build(() => domains.grid(src));
   assert.equal(grid.grid.editor, null, 'nothing before the first frame');
   src.start();
   await flush();
@@ -143,7 +168,7 @@ scoped('the js-api editor is attached with the source\'s edit state, decorated f
 scoped('spec: u2-domain-grid over a bound source', async () => {
   emsBackends.domain = backend();
   const table = await domains.table('grit.issue');
-  const src = table.source();
+  const src = testOwner().build(() => table.source());
   const reg = new Registry();
   registerAll(reg);
   registerDomainComponents(reg);
@@ -151,8 +176,8 @@ scoped('spec: u2-domain-grid over a bound source', async () => {
   assert.equal(meta.category, 'Display');
   assert.deepEqual(meta.props.map((p) => p.name), ['source']);
   assert.match(meta.usage, /Save and Discard are the session's/);
-  const instance = renderSpec({$schema: 'dg-ui/1', root: {tag: 'u2-domain-grid', name: 'grid',
-    bind: {source: '$.issues'}}}, new SpecContext({data: {issues: signal(src)}}), reg);
+  const instance = testOwner().build(() => renderSpec({$schema: 'dg-ui/1', root: {tag: 'u2-domain-grid',
+    name: 'grid', bind: {source: '$.issues'}}}, new SpecContext({data: {issues: signal(src)}}), reg));
   await flush();
   const grid = instance.node('grid');
   assert.equal(grid instanceof DomainGrid, true);
@@ -166,8 +191,8 @@ scoped('on attach: the schema\'s captions as friendly names, the system columns 
   const inner = editorBackend(backend());
   emsBackends.domain = inner;
   const table = await domains.table('grit.issue');
-  const src = table.source({pageSize: 10});
-  const grid = domains.grid(src);
+  const src = testOwner().build(() => table.source({pageSize: 10}));
+  const grid = testOwner().build(() => domains.grid(src));
   await flush();
   const columns = grid.grid.columns;
   assert.deepEqual([columns.byName('id').visible, columns.byName('created_on').visible], [false, false],
@@ -186,8 +211,8 @@ scoped('hiddenColumns: what the caller hides goes with the system columns; a val
   const inner = editorBackend(backend());
   emsBackends.domain = inner;
   const table = await domains.table('grit.issue');
-  const src = table.source({pageSize: 10});
-  const grid = domains.grid(src, {hiddenColumns: ['priority']});
+  const src = testOwner().build(() => table.source({pageSize: 10}));
+  const grid = testOwner().build(() => domains.grid(src, {hiddenColumns: ['priority']}));
   await flush();
   assert.equal(grid.grid.columns.byName('priority').visible, false, 'a child grid hides its FK this way');
   assert.equal(grid.grid.columns.byName('title').visible, true);
@@ -203,8 +228,8 @@ scoped('ref cells draw the target row\'s caption; an id the platform cannot name
   emsBackends.domain = editorBackend(backend());
   DG.DomainObjectHandler.names['grit.project|p1'] = 'Grit';
   const table = await domains.table('grit.issue');
-  const src = table.source({pageSize: 10});
-  const grid = domains.grid(src);
+  const src = testOwner().build(() => table.source({pageSize: 10}));
+  const grid = testOwner().build(() => domains.grid(src));
   await flush();
   const refs = grid.grid.columns.byName('project_id');
   assert.deepEqual([refs.cellText(0), refs.cellText(1)], ['Grit', 'Grit'], 'the target row\'s name, not its id');
@@ -219,7 +244,7 @@ scoped('the frame is decorated once the GRID holds it, and again over every fram
   emsBackends.domain = inner;
   DG.DomainObjectHandler.names['grit.project|p1'] = 'Grit';
   const src = new DomainSource({table: 'grit.issue', pageSize: 10}, env);
-  const grid = domains.grid(src);
+  const grid = testOwner().build(() => domains.grid(src));
   src.start();
   await flush();
   const held = () => DG.DomainObjectHandler.decorated.every((d) => d.held);
@@ -242,8 +267,8 @@ scoped('a join table\'s two ref columns both draw captions', async () => {
   Object.assign(DG.DomainObjectHandler.names,
     {'grit.project|p1': 'Grit', 'grit.issue|i1': 'Aspirin', 'grit.issue|i2': 'Ibuprofen'});
   const table = await domains.table('grit.issue');
-  const src = table.source({pageSize: 10});
-  const grid = domains.grid(src);
+  const src = testOwner().build(() => table.source({pageSize: 10}));
+  const grid = testOwner().build(() => domains.grid(src));
   await flush();
   const columns = grid.grid.columns;
   assert.deepEqual([columns.byName('project_id').cellText(0), columns.byName('issue_id').cellText(0)],
@@ -258,8 +283,8 @@ scoped('a refusal the grid raised over a read-only cell reaches the status bar, 
   const inner = editorBackend(backend());
   emsBackends.domain = inner;
   const table = await domains.table('grit.issue');
-  const src = table.source({pageSize: 10});
-  const grid = domains.grid(src);
+  const src = testOwner().build(() => table.source({pageSize: 10}));
+  const grid = testOwner().build(() => domains.grid(src));
   await flush();
   const [editor] = inner.editors;
   assert.equal(editor.onRefused.count, 1, 'the grid host follows the editor it attached');

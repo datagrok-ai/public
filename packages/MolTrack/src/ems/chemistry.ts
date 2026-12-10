@@ -2,18 +2,8 @@
 import initCrux, * as crux from '../../vendor/crux/crux_wasm.js';
 import initInchi, * as inchi from '../../vendor/crux/inchi_wasm.js';
 import * as DG from 'datagrok-api/dg';
-
-export const MATCH_RULES = ['ALL_LAYERS', 'STEREO_INSENSITIVE_LAYERS', 'TAUTOMER_INSENSITIVE_LAYERS'] as const;
-
-export type MatchRule = typeof MATCH_RULES[number];
-
-export type HashColumn = 'hash_all_layers' | 'hash_stereo_insensitive' | 'hash_tautomer_insensitive';
-
-export const HASH_COLUMNS: Record<MatchRule, HashColumn> = {
-  ALL_LAYERS: 'hash_all_layers',
-  STEREO_INSENSITIVE_LAYERS: 'hash_stereo_insensitive',
-  TAUTOMER_INSENSITIVE_LAYERS: 'hash_tautomer_insensitive',
-};
+import {MATCH_RULES} from './lookup';
+import type {MatchRule} from './lookup';
 
 export interface CompoundIdentity {
   structure: string;
@@ -39,7 +29,7 @@ export class Chemistry {
 
   // the package-test bundle's own `_package` is never initialized: this is the published package either way
   static package(): DG.Package {
-    return Chemistry._moltrack ??= DG.Func.find({package: 'Moltrack', name: 'molTrackEmsApp'})[0].package;
+    return Chemistry._moltrack ??= DG.Func.find({package: 'Moltrack', name: 'molTrackApp'})[0].package;
   }
 
   static load(): Promise<void> {
@@ -97,6 +87,18 @@ export class Chemistry {
     return scores;
   }
 
+  /** Whether two structures are one molecule as RDKit writes it; false where either cannot be read. */
+  static async same(a: string, b: string): Promise<boolean> {
+    await Chemistry.load();
+    const [x, y] = [Chemistry._parse(a), Chemistry._parse(b)];
+    try {
+      return x !== null && y !== null && x.get_smiles() === y.get_smiles();
+    } finally {
+      x?.delete();
+      y?.delete();
+    }
+  }
+
   static tanimoto(a: Uint8Array, b: Uint8Array): number {
     let both = 0;
     let either = 0;
@@ -145,7 +147,7 @@ export class Chemistry {
   private static _read(input: string): Mol {
     const mol = Chemistry._parse(input);
     if (mol === null)
-      throw new Error('Cannot read the structure');
+      throw new Error('Structure cannot be read');
     return mol;
   }
 

@@ -1,17 +1,12 @@
-/* The domain writes that do not go through a form: the order a draft becomes observable in
-   (`domains-editor.ts` `addRow`, STATE-CONTRACT §5), a create page reached cold from the address
-   bar, and the table's validators over a write a row action made straight on the row — including
-   the rows a form never showed: a pristine parent pulled into the batch, a row the frame's filter
-   hides. */
-
 import {emsBackends} from '../src/core/domain-backend.js';
-import {test} from 'node:test';
+import {test, testOwner} from '@datagrok-libraries/u2/tests/owned-test.js';
 import assert from 'node:assert/strict';
 import {register} from 'node:module';
 import {flush, resetDom} from '@datagrok-libraries/u2/tests/dom-shim.js';
 import {backends, Scope, Rows, notify} from '@datagrok-libraries/u2';
 import {SharedSession} from '../src/core/session.js';
-import {backend} from './domain-fixtures.mjs';
+import {DomainSource} from '../src/core/domain-source.js';
+import {backend, hierarchyBackend} from './domain-fixtures.mjs';
 
 register('@datagrok-libraries/u2/tests/dg-stub.mjs', import.meta.url);
 const {domains} = await import('../src/dg/facade.js');
@@ -43,7 +38,7 @@ function scoped(name, body) {
 const BASE = '/apps/T/Issues';
 
 /** Records every row of the frame at every event it fires, so the order a draft becomes
- * observable in can be asserted (STATE-CONTRACT §5: stamped, then ONE notification). */
+ * observable in can be asserted: stamped, then ONE notification. */
 function watched(domain, seen) {
   const table = domain.table.bind(domain);
   domain.table = async (address) => {
@@ -70,7 +65,7 @@ function watched(domain, seen) {
 
 async function app(options = {}) {
   const table = await domains.table('grit.issue');
-  const a = domains.app({table, base: BASE, pageSize: 10, ...options});
+  const a = testOwner().build(() => domains.app({table, base: BASE, pageSize: 10, ...options}));
   document.body.append(a.root);
   await flush();
   return a;
@@ -116,7 +111,7 @@ scoped('the table validators refuse a save no form ever saw', async () => {
   const table = await domains.table('grit.issue');
   const off = table.validators.add('priority',
     (value, row) => value === 'high' && !row.reporter ? 'Assign before escalating' : null);
-  const source = table.source({});
+  const source = testOwner().build(() => table.source({}));
   await flush();
   const row = source.rows.byKey('i2');
   row.priority = 'high';
@@ -140,21 +135,63 @@ scoped('the table validators refuse a save no form ever saw', async () => {
   assert.equal(await source.save(), true);
   assert.equal(emsBackends.domain.tableSync('grit.issue').rows.find((r) => r.id === 'i2').priority, 'high');
   off();
+  const retired = table.validators.add('priority', (value) => value === 'low' ? 'Priority "low" is retired' : null);
+  row.priority = 'low';
+  await flush();
+  assert.equal(source.validity.value, 'Ibuprofen: Priority "low" is retired', 'Save is off before the click');
+  assert.equal(await source.save(), false);
+  assert.equal(source.error.value.message, 'Cannot save: Ibuprofen: Priority "low" is retired',
+    'a message naming its field is not prefixed again');
+  retired();
+  const short = table.validators.add('title', (value) => String(value ?? '').length < 3 ? 'Too short' : null);
+  row.title = 'Ib';
+  await flush();
+  assert.match(source.validity.value, /Too short/);
+  row.title = 'Ibuprofen 2';
+  await flush();
+  assert.equal(source.validity.value, null, 'a fix that leaves the change count as it was turns Save on');
+  row.title = 'Ib';
+  await flush();
+  assert.match(source.validity.value, /Too short/, 'and a valid changed cell made invalid turns it off');
+  short();
   source.dispose();
+});
+
+scoped('text that looks like a draft id or a reference is saved as typed; a move under its own new child is refused', async () => {
+  emsBackends.domain = backend();
+  const issues = testOwner().build(() => new DomainSource({table: 'grit.issue'}));
+  issues.start();
+  await flush();
+  Object.assign(issues.rows.byKey('i1'), {title: '~new:release notes', description: '$5 off'});
+  assert.equal(await issues.save(), true);
+  const {title, description} = emsBackends.domain.tableSync('grit.issue').rows.find((r) => r.id === 'i1');
+  assert.deepEqual([title, description], ['~new:release notes', '$5 off']);
+  emsBackends.domain = hierarchyBackend();
+  const places = testOwner().build(() => new DomainSource({table: 'stock.location'}));
+  places.start();
+  await flush();
+  places.rows.byKey('l2').parent_id = places.newRow({name: 'Crate', parent_id: 'l3'}).id;
+  assert.equal(await places.save(), false, 'the server keeps no hierarchy acyclic: the session does');
+  assert.match(places.summary.value, /Cannot move "Room" under itself/);
+  issues.dispose();
+  places.dispose();
 });
 
 scoped('the writer\'s own cell refusal names the row and the field, and marks the row', async () => {
   emsBackends.domain = backend();
   const table = await domains.table('grit.issue');
-  const source = table.source({});
+  const source = testOwner().build(() => table.source({}));
   await flush();
-  const draft = source.newRow({project_id: 'p1', number: 7});
+  const draft = source.newRow({number: 7});
   await flush();
-  assert.equal(source.validity.value, 'Value can\'t be empty', 'the writer says only what is wrong');
+  assert.equal(source.validity.value, 'New issue: Project id is required');
+  draft.project_id = 'p1';
+  await flush();
+  assert.equal(source.validity.value, 'New issue: Title is required', 'the field still empty, not the one filled');
   assert.equal(await source.save(), false);
-  assert.equal(source.error.value.message, 'Cannot save: New issue: Title: Value can\'t be empty',
+  assert.equal(source.error.value.message, 'Cannot save: New issue: Title is required',
     'the refusal names the row and the field the writer refused over');
-  assert.equal(source.summary.value, 'Cannot save: New issue: Title: Value can\'t be empty');
+  assert.equal(source.summary.value, 'Cannot save: New issue: Title is required');
   assert.equal(source.problemRow.value, draft.id, 'and marks the row');
   draft.title = 'Titled';
   await flush();
@@ -166,7 +203,7 @@ scoped('the validators run over a row the frame filter hides — the writer send
   emsBackends.domain = backend();
   const table = await domains.table('grit.issue');
   const off = table.validators.add('priority', (value) => value === 'high' ? 'Escalation needs a reviewer' : null);
-  const source = table.source({});
+  const source = testOwner().build(() => table.source({}));
   await flush();
   source.rows.byKey('i2').priority = 'high';
   const at = source.rows.items.value.findIndex((r) => r.id === 'i2');
@@ -189,8 +226,8 @@ scoped('a pristine parent the batch inserts is checked too: its validator refuse
   const projects = await domains.table('grit.project');
   const issues = await domains.table('grit.issue');
   const off = projects.validators.add('name', (value) => value === 'Pristine' ? 'Pick another name' : null);
-  const parentSource = projects.source({session});
-  const childSource = issues.source({session});
+  const parentSource = testOwner().build(() => projects.source({session}));
+  const childSource = testOwner().build(() => issues.source({session}));
   await flush();
   const parent = parentSource.newRow({key: 'NEW', name: 'Pristine'}, {pristine: true});
   childSource.newRow({project_id: parent.id, title: 'Child'});
