@@ -30,14 +30,15 @@ Feature: How-to · ML
     # caption: Alpha: how sure you want to be, 0.05 is usual
     When user hovers over Alpha input in "ANOVA" dialog
     Then Alpha input in "ANOVA" dialog should have value "0.05"
+    # caption: Run compares the groups
     When user clicks on Run button in "ANOVA" dialog
     Then "ANOVA" dialog should be hidden
     And box plot viewer should be visible
     And description of box plot viewer should contain text "affects"
     And table "ANOVA result" should have 1 row
-    When the video says "The answer is on top of the box plot, with its p-value" at the bottom
-    And user hovers over description of box plot viewer
-    And the video says "Below: F above F-critical, p below alpha, so the groups differ" at the top
+    # caption: The answer is on top of the box plot, with its p-value
+    When user hovers over description of box plot viewer
+    # caption: Below: F above F-critical, p below alpha: the groups differ
     And user hovers over second grid viewer
     Then second grid viewer should be bound to table "ANOVA result"
     And no error or warning balloon should have been shown

@@ -8,7 +8,7 @@ Feature: How-to · ML
   on all rows, predicting those same rows: all 150 right, while Performance's validation accuracy is 0.927, so the
   line says which rows it shows rather than "which species it mixes up"); another method (Random Forest) retrains by
   itself and Runs lists both trainings. Save names the model "Iris species" and keeps no data (Data storage None);
-  Browse > Platform > Machine Learning (shown when Forge is installed) opens the Models view with its card. Then the
+  Browse > Platform > Predictive models ("Machine Learning" before December 2026) opens the Models view with its card. Then the
   view tab of "new flowers" (nine iris rows without Species: rows 1, 51, 101, 11, 61, 111, 21, 81, 121, three of each
   species, interleaved) and ML > Models > Apply Model...: the dialog presets the newest model that fits the table and
   matches each of its inputs to the column of the same name; OK predicts in the browser and adds "Species
@@ -39,7 +39,8 @@ Feature: How-to · ML
     And the toolbox pane is hidden
     And the context panel is closed
     And the browse panel is closed
-    When the video says "150 flowers: four measurements and the species" at the top
+    # caption: 150 flowers: four measurements and the species
+    When user hovers over the "header Species" area of grid
     # caption: Train Model is under ML > Models
     And user picks "ML > Models > Train Model..." from the top menu
     Then the Train view should show a finished training
@@ -54,8 +55,8 @@ Feature: How-to · ML
     Then "Performance" results panel should contain text "5-fold cross-validation"
     # caption: Confusions: predicted against actual, on the rows it learned from
     When user hovers over title of "Confusions" results panel
-    # caption: Pick another method and it trains again
     And user remembers the training the Train view shows
+    # caption: Pick another method and it trains again
     And user selects "Random Forest" in Method input
     Then the Train view should show a new training
     # caption: Runs: every training so far, to compare
@@ -66,10 +67,10 @@ Feature: How-to · ML
     When user enters "Iris species" into Name input in "Save model" dialog
     And user clicks on OK button in "Save model" dialog
     Then the "Save model" dialog should close
-    # caption: Saved models are in Browse > Platform > Machine Learning
+    # caption: Saved models are in Browse > Platform > Predictive models
     When user clicks on browse tab
     And user expands "Platform" tree node inside browse tree
-    And user clicks on "Machine Learning" tree node inside browse tree
+    And user clicks on "Predictive models" tree node inside browse tree
     Then the current view should show the text "Iris species"
     # caption: Your model's card: what it predicts, from what, and how
     When user hovers over the text "Iris species" in gallery

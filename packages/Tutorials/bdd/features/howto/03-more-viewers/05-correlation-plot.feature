@@ -19,10 +19,9 @@ Feature: How-to · More viewers
     When the video says "A correlation plot compares every pair of numeric columns"
     And user clicks on correlation plot icon on toolbox
     Then correlation plot viewer should be added to the open tableview
-    # caption: Hide the toolbox to give the plot room
     When user clicks on toolbox tab
     Then toolbox should be hidden
-    When the video says "Red: the two rise together. Blue: one falls as the other rises" at the bottom
+    When the video says "Red: they rise together. Blue: one falls as the other rises" at the bottom
     # caption: Hover a cell to see that pair as a scatter plot
     And user hovers over the "cell horsepower x price" area of correlation plot viewer
     # caption: The rest is in the settings

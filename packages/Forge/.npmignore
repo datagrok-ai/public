@@ -31,3 +31,4 @@ node_modules/
 
 **/*.d.ts
 !src/package-api.d.ts
+bdd/

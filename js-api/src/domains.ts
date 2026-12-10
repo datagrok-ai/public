@@ -125,7 +125,7 @@ export interface DomainManifestIssue {
   message: string;
 }
 /** Per-row failure list of a validation-failed write ({@link DomainValidationError.rows}). */
-export interface DomainRowErrors { index: number; id?: string | null; errors: DomainColumnError[]; }
+export interface DomainRowErrors { index?: number; id?: string | null; errors: DomainColumnError[]; }
 
 /** Result of one inserted row. */
 export interface DomainInsertResult {
@@ -316,8 +316,6 @@ export interface DomainManifestColumn {
   friendlyName?: string;
   /** The remote column name where it differs from the key (external). */
   column?: string;
-  /** `'user'` on a column a user added to a plugin table (read-only). */
-  origin?: 'user';
   /** Any other key of the column vocabulary, kept as written. */
   [key: string]: unknown;
 }
@@ -337,8 +335,6 @@ export interface DomainManifestTable {
   readOnly?: boolean;
   /** Whether users holding Extend may add columns to this plugin table. */
   extensible?: boolean;
-  /** `'user'` on a table a user added to a plugin schema (read-only). */
-  origin?: 'user';
   /** Any other key of the table vocabulary, kept as written. */
   [key: string]: unknown;
 }
@@ -818,8 +814,8 @@ export interface DomainApplyPlan {
   autoNumberChanges: {[table: string]: string[]};
   /** Table-level toggles (audit, name column, relations, permissions), per kind. */
   alters: {[kind: string]: unknown};
-  /** Declared constraints dropped. */
-  constraintDrops: unknown;
+  /** Declared constraints dropped, by table. */
+  constraintDrops: {[table: string]: string[]};
   /** Data pre-checks a destructive change would violate. */
   violations: unknown[];
   /** Manifest issues that refuse the plan (empty on an answered plan — a refusal rejects). */
@@ -920,6 +916,15 @@ export interface DomainAccess {
   support: DomainSupport;
 }
 
+/** What deleting a parent row does to its children. */
+export type DomainOnDelete = 'cascade' | 'setnull' | 'restrict';
+
+/** Who declared a table or column: a package manifest, or a user through Edit properties. */
+export type DomainOrigin = 'package' | 'user';
+
+/** The op a conflict dialog asks about when it is not an edit. */
+export type DomainConflictOp = 'delete' | 'restore';
+
 /** FK-inverted reference to a child (detail) table — drives detail-table links
  * and entity-view child tabs (see `DomainRegistryClient.tableInfo`). */
 export interface DomainChildTableRef {
@@ -932,6 +937,8 @@ export interface DomainChildTableRef {
   /** Friendly label of the FK column ('issue_id' → 'Issue') — disambiguates
    * children referencing the same parent through several columns. */
   label: string;
+  /** What deleting a row of this table does to the child rows. */
+  onDelete: DomainOnDelete;
 }
 
 /** Registry metadata of one domain table (see `grok.dapi.domains.registry`). */
@@ -982,7 +989,7 @@ export interface DomainTableInfo {
 /** Per-row outcome inside a {@link DomainBatchReport}. */
 export interface DomainBatchRowResult {
   /** The row's position in the batch. */
-  index: number;
+  index?: number;
   /** The row's id; null where nothing landed. */
   id: string | null;
   /** `'merged'`: an upsert landed on a storage that cannot tell an insert from an update. */
@@ -995,22 +1002,25 @@ export interface DomainBatchRowResult {
 
 /** Base of all structured /domains failures; [body] is the server's error envelope. */
 export class DomainError extends Error {
+  /** Stays readable in minified bundles, where the class name does not. */
+  name = 'DomainError';
   constructor(message: string, public readonly status: number,
               public readonly body: {[key: string]: any}) {
     super(message);
-    this.name = new.target.name;
   }
   /** Server discriminant: 'validation' | 'version-conflict' | 'access-conflict' | 'restrict' | 'filter' |
    * 'forbidden' | 'not-found' | 'unsupported' | 'manifest-validation' | 'invalid-mode' | 'id-collision' |
    * 'destructive-confirmation-required' | 'not-user-managed' | 'not-package-managed' |
    * 'schema-management-unavailable' | 'apply-failed' | 'delete-failed' | 'unknown-group' | 'external-unreachable' |
-   * '' (transport). */
-  get code(): string { return `${this.body['error'] ?? ''}`; }
+   * 'network'. */
+  get code(): string { return `${this.body['error'] ?? (this.status === 403 ? 'forbidden' : '')}`; }
   /** Index of the failing op in a transaction ops list; undefined otherwise. */
   get opIndex(): number | undefined { return this.body['opIndex']; }
 }
 
 export class DomainValidationError extends DomainError {          // code 'validation'
+  /** Stays readable in minified bundles, where the class name does not. */
+  name = 'DomainValidationError';
   get rows(): DomainRowErrors[] { return this.body['rows'] ?? []; }
   /** True when the failure is a business-key/idempotency uniqueness conflict
    * (per-row error code 'unique' — how the server reports duplicates under errorOnDuplicate). */
@@ -1019,6 +1029,8 @@ export class DomainValidationError extends DomainError {          // code 'valid
   }
 }
 export class DomainVersionConflictError extends DomainError {     // code 'version-conflict'
+  /** Stays readable in minified bundles, where the class name does not. */
+  name = 'DomainVersionConflictError';
   get id(): string { return this.body['id']; }
   /** The row's version as the server holds it; a schema apply's conflict carries the schema's
    * apply counter, a string. */
@@ -1038,11 +1050,25 @@ export class DomainVersionConflictError extends DomainError {     // code 'versi
    * they may have moved again. */
   get current(): {[column: string]: unknown} | undefined { return this.body['current']; }
 }
-export class DomainRestrictError extends DomainError {}           // code 'restrict'
-export class DomainFilterError extends DomainError {}             // code 'filter'
-export class DomainForbiddenError extends DomainError {}          // code 'forbidden'
-export class DomainNotFoundError extends DomainError {}           // code 'not-found'
+export class DomainRestrictError extends DomainError {  // code 'restrict'
+  /** Stays readable in minified bundles, where the class name does not. */
+  name = 'DomainRestrictError';
+}
+export class DomainFilterError extends DomainError {  // code 'filter'
+  /** Stays readable in minified bundles, where the class name does not. */
+  name = 'DomainFilterError';
+}
+export class DomainForbiddenError extends DomainError {  // code 'forbidden'
+  /** Stays readable in minified bundles, where the class name does not. */
+  name = 'DomainForbiddenError';
+}
+export class DomainNotFoundError extends DomainError {  // code 'not-found'
+  /** Stays readable in minified bundles, where the class name does not. */
+  name = 'DomainNotFoundError';
+}
 export class DomainManifestValidationError extends DomainError {  // code 'manifest-validation'
+  /** Stays readable in minified bundles, where the class name does not. */
+  name = 'DomainManifestValidationError';
   /** The issues by manifest path ({@link DomainManifestIssue}). */
   get errors(): DomainManifestIssue[] { return this.body['errors'] ?? []; }
 }
@@ -1051,6 +1077,8 @@ export class DomainManifestValidationError extends DomainError {  // code 'manif
  * ({@link DomainForbiddenError}): no grant makes it succeed. {@link DomainAccess.support}
  * says the same thing BEFORE the call, so a client should never see this one. */
 export class DomainUnsupportedError extends DomainError {         // code 'unsupported'
+  /** Stays readable in minified bundles, where the class name does not. */
+  name = 'DomainUnsupportedError';
   /** The operation the table cannot do ('ancestors', 'batch', …). */
   get op(): string { return `${this.body['op'] ?? ''}`; }
 }
@@ -1060,6 +1088,8 @@ export function toDomainError(e: any): any {
   if (e == null || e['#domainError'] !== true)
     return e;
   const body = e.body ?? {};
+  if (!e.status && body['error'] == null)
+    return new DomainError('The server cannot be reached. Check the connection and try again.', 0, {error: 'network'});
   const ctor = ({
     'validation': DomainValidationError,
     'version-conflict': DomainVersionConflictError,
@@ -1333,7 +1363,7 @@ export interface DomainTransactionOp {
   ref?: string;
   values?: object;
   id?: string;
-  /** Optimistic-concurrency guard for update ops on a platform-stored table
+  /** Optimistic-concurrency guard for update, delete and restore ops on a platform-stored table
    * (`support.concurrency === 'version'`). */
   expectedVersion?: number;
   /** Old-value guard for update ops on an external table (`support.concurrency === 'expected'`):

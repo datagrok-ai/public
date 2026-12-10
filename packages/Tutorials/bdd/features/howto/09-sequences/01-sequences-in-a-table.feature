@@ -6,8 +6,9 @@ Feature: How-to · Sequences
   notation and draws residue by residue; the pointer on a residue names it; the context panel shows the column
   (notation, alphabet), then one sequence's composition. With the panel closed again, Bio > Transform > Convert
   Sequence Notation writes the column as separator text in a new column, separator(sequence), the same residues under
-  the pointer; the dialog's list offers separator, HELM and BILN (HELM, drawn as a chain of small circles in a column
-  this narrow, did not read on screen). Off camera, before the first step: the Browse tree opened down to
+  the pointer; the dialog opens on separator, its default, and the note names HELM and BILN, the other choices
+  (HELM, drawn as a chain of small circles in a column this narrow, did not read on screen; re-picking separator was
+  a redundant pick). Off camera, before the first step: the Browse tree opened down to
   Bio, the context panel closed. Nothing is made on the server. Merged from the former clips "Open sequences in a
   table" and "Convert between sequence notations".
 
@@ -29,9 +30,11 @@ Feature: How-to · Sequences
     Then the "FASTA" view should be current
     And "sequence" column should have semantic type "Macromolecule"
     And "sequence" column should have units "fasta"
-    When the video says "Recognized as sequences: every residue in its color"
+    # caption: Recognized as sequences: every residue in its color
+    When user hovers over the "header sequence" area of grid
     # caption: Drag the column's edge to see more of each sequence
     And user drags the "column resizer sequence" area of grid by 200 pixels to the right
+    # caption: Point at a residue to see its structure
     And user hovers over monomer 6 of the "cell 2 of sequence" area of grid
     # caption: The context panel: what Datagrok knows about the column
     And user clicks on "Context Panel" status bar toggle
@@ -49,11 +52,13 @@ Feature: How-to · Sequences
     # caption: Bio > Transform > Convert Sequence Notation
     And user picks "Bio > Transform > Convert Sequence Notation..." from the top menu
     Then "Convert Sequence Notation" dialog should be visible
-    # caption: Pick a notation: here, separator text
-    When user selects "separator" in "Convert to" input in "Convert Sequence Notation" dialog
-    And user clicks on OK button in "Convert Sequence Notation" dialog
+    # caption: Convert to: separator text, the default; HELM and BILN too
+    When user hovers over "Convert to" input in "Convert Sequence Notation" dialog
+    Then "Convert to" input in "Convert Sequence Notation" dialog should have value "separator"
+    # caption: OK writes it as a new column
+    When user clicks on OK button in "Convert Sequence Notation" dialog
     Then a new column "separator(sequence)" should have been added
     And "separator(sequence)" column should have units "separator"
-    When the video says "A new column: the same residues, with dashes between them"
-    And user hovers over monomer 6 of the "cell 2 of separator(sequence)" area of grid
+    # caption: The same residues, with dashes between them
+    When user hovers over monomer 6 of the "cell 2 of separator(sequence)" area of grid
     Then no errors should have been logged

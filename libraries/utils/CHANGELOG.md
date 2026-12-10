@@ -1,5 +1,13 @@
 # utils changelog
 
+## 4.8.2 (2026-12-09)
+
+* FuncCallParamsEditor: Syncs the funccall when the wrapped editor's `onParamsChanged` fires (`ParamsEditorLike.onParamsChanged`), for the editor's own changes without any event: the platform runs OK with the inputs the funccall has
+
+## 4.8.1 (2026-12-02)
+
+* [public#4732](https://github.com/datagrok-ai/public/issues/4732): FuncCallParamsEditor: Added the `onChanged` option for changes no input or DOM event of the wrapped editor carries, such as columns picked in a column list's dialog
+
 ## 4.8.0 (2026-11-27)
 
 * ngl-stage: Added `nglStageOnPage` (an NGL stage made once its host is on the page and released once the host has left it) and `releaseNglStage` (the stage's WebGL context and its listeners on the document too, which `Stage.dispose()` keeps)

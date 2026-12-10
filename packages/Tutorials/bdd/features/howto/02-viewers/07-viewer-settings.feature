@@ -21,9 +21,8 @@ Feature: How-to · Viewers
     And user adds a scatter plot viewer with:
       | Color | RACE |
     And scatter plot viewer takes 65% of the space it shares with the grid
-    When the video says "Every viewer has its settings in the context panel"
-    # caption: The gear on the title bar opens them
-    And user hovers over empty plot space of scatter plot viewer
+    # caption: The gear on a viewer's title bar opens its settings
+    When user hovers over empty plot space of scatter plot viewer
     And user clicks on settings icon of scatter plot viewer
     Then the context panel should show "Scatter plot"
     # caption: Sections group the settings. Description: title and notes

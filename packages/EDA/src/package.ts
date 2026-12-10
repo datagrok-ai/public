@@ -30,6 +30,8 @@ import {DISTANCE_TYPE} from './missing-values-imputation/knn-imputer';
 import {MCLEditor} from '@datagrok-libraries/ml/src/MCL/mcl-editor';
 import {MCLViewer} from '@datagrok-libraries/ml/src/MCL/mcl-viewer';
 import {MCLSerializableOptions} from '@datagrok-libraries/ml/src/MCL';
+import {FuncCallParamsEditor} from '@datagrok-libraries/utils/src/func-call-params-editor';
+import {PcaEditor, pcaComponentsError, pcaFeaturesError} from './pca-editor';
 
 import {isLinearRegressionApplicable, isLinearRegressionInteractive, trainLinearRegression} from './regression';
 import {isPlsApplicable, isPlsInteractive, plsRegressionViewers, trainPlsRegression} from './pls/pls-ml';
@@ -86,10 +88,25 @@ export class PackageFunctions {
     return cluster;
   }
 
+  @grok.decorators.editor({tags: ['editor'], outputs: [{name: 'result', type: 'widget'}]})
+  static GetPCAEditor(
+    @grok.decorators.param({type: 'funccall'}) call: DG.FuncCall): DG.Widget {
+    const editor = new PcaEditor(call.inputs['table'] ?? grok.shell.t);
+    return new FuncCallParamsEditor(call, {
+      inner: editor,
+      stableInputs: [editor.tableInput, editor.featuresInput, editor.componentsInput, editor.centerInput,
+        editor.scaleInput],
+      map: (p) => ({table: p.table, features: p.features, components: p.components, center: p.center, scale: p.scale}),
+      isValid: (p) => p.table !== null && pcaFeaturesError(p.features) === null &&
+        pcaComponentsError(p.components, p.features.length) === null,
+    });
+  }
+
   @grok.decorators.func({
     'top-menu': 'ML | Analyze | PCA...',
     'description': 'Principal component analysis (PCA).',
     'helpUrl': '/help/explore/dim-reduction#pca',
+    'editor': 'EDA:GetPCAEditor',
   })
   static async PCA(
     @grok.decorators.param({'type': 'dataframe', 'options': {'caption': 'Table'}}) table: DG.DataFrame,
@@ -232,29 +249,23 @@ export class PackageFunctions {
   }
 
 
-  @grok.decorators.editor({tags: ['editor']})
+  @grok.decorators.editor({tags: ['editor'], outputs: [{name: 'result', type: 'widget'}]})
   static GetMCLEditor(
-    call: DG.FuncCall): void {
-    try {
-      const funcEditor = new MCLEditor();
-      const dialog = ui.dialog('Markov clustering')
-        .add(funcEditor.getEditor())
-        .onOK(async () => {
-          const params = funcEditor.params;
-          return call.func.prepare({
-            df: params.table, cols: params.columns, metrics: params.distanceMetrics,
-            weights: params.weights, aggregationMethod: params.aggreaggregationMethod, preprocessingFuncs: params.preprocessingFunctions,
-            preprocessingFuncArgs: params.preprocessingFuncArgs, threshold: params.threshold, maxIterations: params.maxIterations,
-            useWebGPU: params.useWebGPU, inflate: params.inflateFactor, minClusterSize: params.minClusterSize,
-          }).call(true);
-        }).show();
-      dialog.history(() => ({editorSettings: funcEditor.getStringInput()}), (x: any) => funcEditor.applyStringInput(x['editorSettings']));
-    } catch (err: any) {
-      const errMsg = err instanceof Error ? err.message : err.toString();
-      const errStack = err instanceof Error ? err.stack : undefined;
-      grok.shell.error(`Get region editor error: ${errMsg}`);
-      _package.logger.error(errMsg, undefined, errStack);
-    }
+    @grok.decorators.param({type: 'funccall'}) call: DG.FuncCall): DG.Widget {
+    const funcEditor = new MCLEditor();
+    return new FuncCallParamsEditor(call, {
+      inner: funcEditor,
+      onChanged: funcEditor.onColumnsChanged,
+      stableInputs: [funcEditor.tableInput, funcEditor.aggregationMethodInput, funcEditor.similarityThresholdInput,
+        funcEditor.inflateInput, funcEditor.maxIterationsInput, funcEditor.minClusterSizeInput, funcEditor.useWebGPUInput],
+      map: (p) => ({
+        df: p.table, cols: p.columns, metrics: p.distanceMetrics, weights: p.weights,
+        aggregationMethod: p.aggreaggregationMethod, preprocessingFuncs: p.preprocessingFunctions,
+        preprocessingFuncArgs: p.options.preprocessingFuncArgs, threshold: p.threshold, maxIterations: p.maxIterations,
+        useWebGPU: p.useWebGPU, inflate: p.inflateFactor, minClusterSize: p.minClusterSize,
+      }),
+      isValid: (p) => p.columns.length > 0,
+    });
   }
 
 
@@ -533,8 +544,9 @@ export class PackageFunctions {
   })
   static async applyLinearRegression(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained linear regression model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained linear regression model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -596,8 +608,9 @@ export class PackageFunctions {
   })
   static async applySoftmax(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained softmax classifier model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained softmax classifier model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -657,8 +670,9 @@ export class PackageFunctions {
   })
   static async applyPLSRegression(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained PLS regression model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained PLS regression model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -758,8 +772,9 @@ export class PackageFunctions {
   })
   static async applyXGBooster(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained XGBoost model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained XGBoost model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -830,8 +845,9 @@ export class PackageFunctions {
   })
   static async applySVM(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained SVM model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained SVM model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -896,8 +912,9 @@ export class PackageFunctions {
   })
   static async applyRandomForest(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained random forest model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained random forest model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -962,8 +979,9 @@ export class PackageFunctions {
   })
   static async applyExtraTrees(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained extra trees model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained extra trees model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -1031,8 +1049,9 @@ export class PackageFunctions {
   })
   static async applyHistGradientBoosting(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained histogram gradient boosting model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained histogram gradient boosting model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -1097,8 +1116,9 @@ export class PackageFunctions {
   })
   static async applyCatBoost(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained CatBoost model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained CatBoost model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -1161,8 +1181,9 @@ export class PackageFunctions {
   })
   static async applyDecisionTree(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained decision tree model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained decision tree model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -1224,8 +1245,9 @@ export class PackageFunctions {
   })
   static async applyKnn(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained k-nearest neighbors model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained k-nearest neighbors model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -1283,8 +1305,9 @@ export class PackageFunctions {
   })
   static async applyNaiveBayes(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained naive Bayes classifier model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained naive Bayes classifier model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -1344,8 +1367,9 @@ export class PackageFunctions {
   })
   static async applyLda(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained LDA classifier model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained LDA classifier model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -1390,7 +1414,7 @@ export class PackageFunctions {
   static async trainMlp(
     df: DG.DataFrame,
     predictColumn: DG.Column,
-    @grok.decorators.param({'type': 'string', 'options': {'caption': 'Hidden layers', 'initialValue': '100', 'description': 'Comma-separated sizes of the hidden layers, e.g. 100 or 64,32.'}}) hiddenLayers: string,
+    @grok.decorators.param({'type': 'string', 'options': {'caption': 'Hidden layers', 'initialValue': '\'100\'', 'description': 'Comma-separated sizes of the hidden layers, e.g. 100 or 64,32.'}}) hiddenLayers: string,
     @grok.decorators.param({'type': 'string', 'options': {'caption': 'Activation', 'choices': ['ReLU', 'Tanh', 'Logistic', 'Identity'], 'initialValue': 'ReLU', 'description': 'Activation function of the hidden layers.'}}) activation: string,
     @grok.decorators.param({'type': 'int', 'options': {'caption': 'Iterations', 'min': '1', 'max': '2000', 'initialValue': '200', 'description': 'Largest number of training epochs.'}}) iterations: number,
     @grok.decorators.param({'type': 'double', 'options': {'caption': 'Learning rate', 'min': '0.00001', 'max': '1', 'initialValue': '0.001', 'description': 'Step size of the weight updates.'}}) learningRate: number,
@@ -1410,8 +1434,9 @@ export class PackageFunctions {
   })
   static async applyMlp(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained neural network model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained neural network model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -1458,7 +1483,7 @@ export class PackageFunctions {
     predictColumn: DG.Column,
     @grok.decorators.param({'type': 'string', 'options': {'caption': 'Variant', 'choices': ['TD', 'TD-S'], 'initialValue': 'TD', 'description': 'TD: the tuned defaults (numerical embeddings, parametric activations, dropout, weight decay). TD-S: the simplified variant.'}}) variant: string,
     @grok.decorators.param({'type': 'int', 'options': {'caption': 'Epochs', 'min': '1', 'max': '2000', 'initialValue': '128', 'description': 'Training epochs. The best epoch on the early-stopping rows is kept.'}}) epochs: number,
-    @grok.decorators.param({'type': 'string', 'options': {'caption': 'Hidden layers', 'initialValue': '256,256,256', 'description': 'Comma-separated sizes of the hidden layers, e.g. 256,256,256 or 128,128.'}}) hiddenLayers: string,
+    @grok.decorators.param({'type': 'string', 'options': {'caption': 'Hidden layers', 'initialValue': '\'256,256,256\'', 'description': 'Comma-separated sizes of the hidden layers, e.g. 256,256,256 or 128,128.'}}) hiddenLayers: string,
     @grok.decorators.param({'type': 'double', 'options': {'caption': 'Learning rate', 'min': '0', 'max': '1', 'initialValue': '0', 'description': 'Base learning rate. 0 keeps the RealMLP default (0.04 for classification, 0.2 for regression).'}}) learningRate: number,
     @grok.decorators.param({'type': 'int', 'options': {'caption': 'Batch size', 'min': '1', 'max': '4096', 'initialValue': '256', 'description': 'Rows per optimizer step.'}}) batchSize: number,
     @grok.decorators.param({'type': 'double', 'options': {'caption': 'Early stopping fraction', 'min': '0.05', 'max': '0.5', 'initialValue': '0.2', 'description': 'Rows held out for early stopping.'}}) validationFraction: number,
@@ -1478,8 +1503,9 @@ export class PackageFunctions {
   })
   static async applyRealMlp(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained RealMLP model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained RealMLP model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 
@@ -1549,8 +1575,9 @@ export class PackageFunctions {
   })
   static async applyTabm(
     df: DG.DataFrame,
-    @grok.decorators.param({'options': {'description': 'Trained TabM model to apply.'}}) model: any): Promise<DG.DataFrame> {
-    return cruxPredict(df, model as Uint8Array);
+    @grok.decorators.param({'options': {'description': 'Trained TabM model to apply.'}}) model: any,
+    @grok.decorators.param({'options': {'optional': true, 'description': 'Comma-separated feature names, passed by the platform\'s built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.'}}) namesKeys: string): Promise<DG.DataFrame> {
+    return cruxPredict(df, model as Uint8Array, namesKeys == null);
   }
 
 

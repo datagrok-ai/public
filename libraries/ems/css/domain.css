@@ -159,11 +159,14 @@
   font-weight: 600;
 }
 
-.u2-domain-card-description {
-  color: var(--dg-text-color-light);
+:is(.u2-domain-card > *, .u2-domain-card-description) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+:is(.u2-domain-card-description, .u2-domain-card-time) {
+  color: var(--dg-text-color-light);
 }
 
 .u2-list-row.u2-domain-list-restored,
@@ -244,10 +247,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--dg-text-color-light);
-}
-
-.u2-domain-card-time {
   color: var(--dg-text-color-light);
 }
 
@@ -430,18 +429,18 @@
 /* the search box shrinks before the view does, or the whole view scrolls sideways */
 .u2-domain-search {
   flex: 1 1 auto;
-  min-width: 72px;
+  min-width: 120px;
 }
 
 .d4-ribbon-panel:has(> .d4-ribbon-item > .u2-domain-search) {
   flex: 1 1 auto;
-  min-width: 104px;
+  min-width: 224px;
   max-width: 340px;
 }
 
 .d4-ribbon-item:has(> .u2-domain-search) {
   flex: 1 1 160px;
-  min-width: 72px;
+  min-width: 120px;
 }
 
 .d4-ribbon-item > .u2-domain-search {

@@ -7,7 +7,7 @@ set -euo pipefail
 # moment it is published (the weekly Jenkins job then skips it via the S3 delta).
 #
 # Requires on PATH: gcloud, jq, aws, docker (all preinstalled on GH ubuntu runners).
-# Env: GOOGLE_APPLICATION_CREDENTIALS (SA key file), AWS_ACCESS_KEY_ID/SECRET (env).
+# Env: GOOGLE_APPLICATION_CREDENTIALS (in Actions: the workload identity file from google-github-actions/auth), AWS credentials (in Actions: the assumed role).
 # Usage: gcp-vuln-scan.sh <image_ref> <repo> <tag>
 #   e.g. gcp-vuln-scan.sh datagrok/admetica:1.3.1 admetica 1.3.1
 
@@ -36,7 +36,8 @@ SCAN_DESCRIBE_TIMEOUT="${SCAN_DESCRIBE_TIMEOUT:-300}"
 need() { command -v "$1" >/dev/null 2>&1 || { echo "Missing $1"; exit 1; }; }
 need gcloud; need jq; need aws; need docker
 
-gcloud auth activate-service-account --key-file "${GOOGLE_APPLICATION_CREDENTIALS}" >/dev/null
+# --cred-file takes a workload identity credential file as well as a service-account key.
+gcloud auth login --cred-file="${GOOGLE_APPLICATION_CREDENTIALS}" --quiet >/dev/null
 gcloud config set project "$GCP_PROJECT" >/dev/null
 gcloud auth configure-docker "${AR_HOST}" --quiet >/dev/null 2>&1
 

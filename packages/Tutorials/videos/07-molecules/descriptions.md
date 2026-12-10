@@ -22,11 +22,12 @@ Plan, one idea per clip, in this order:
    Search box and a sort by MW (extended on 2026-11-22 from 0:29). smiles.
 7. **Activity cliffs**: similar molecules with very different activity. activity_cliffs (Chem demo).
 9. Not delivered yet: **R-group analysis** (filmed, but the trellis plot it adds draws the same pie in every cell,
-   which would confuse; feature kept as 08-r-group-analysis.feature).
+   which would confuse; refilmed on 2026-12-06: still the same pie everywhere, and every R1 reads as a six-carbon
+   chain with both ends at R1; feature kept as 07-r-group-analysis.feature).
 10. **The Chem menu**: a tour of its groups (Search, Calculate, Analyze, Transform, Admetica), one line each,
    nothing opened. smiles. Delivered as 09; feature 10-chem-menu-tour.feature.
 
-## 01 - View and edit molecules in a table (1:00)
+## 01 - View and edit molecules in a table (1:28)
 
 Title: View and edit molecules in a table in Datagrok
 
@@ -38,7 +39,7 @@ puts the new molecule into the cell: here row 1 becomes aspirin, and the panel s
 
 Feature: public/packages/Tutorials/bdd/features/howto/07-molecules/01-molecules-in-a-table.feature
 
-## 02 - Find and highlight a substructure (1:11)
+## 02 - Find and highlight a substructure (1:46)
 
 Title: Substructure search and highlighting in Datagrok
 
@@ -51,7 +52,7 @@ wherever they occur, and all 1000 rows stay. Uses the smiles demo dataset.
 
 Feature: public/packages/Tutorials/bdd/features/howto/07-molecules/02-substructure-search.feature
 
-## 03 - Find similar and diverse molecules, and map the chemical space (1:05)
+## 03 - Find similar and diverse molecules, and map the chemical space (1:38)
 
 Title: Similarity search, diversity search and chemical space in Datagrok
 
@@ -65,32 +66,34 @@ dataset.
 
 Feature: public/packages/Tutorials/bdd/features/howto/07-molecules/03-similarity-and-diversity.feature
 
-## 04 - Calculate properties for every molecule (0:57)
+## 04 - Calculate properties for every molecule (1:21)
 
 Title: Calculate molecular properties in Datagrok, then filter and sort
 
 Description: Chem > Calculate > Chemical Properties adds molecular properties as new columns of the table. Tick
 the Chemical Properties calculator and the properties you need (molecular weight, LogP, polar surface area, H-bond
 donors and acceptors, rotatable bonds, and more) and press OK; they are computed in your browser for every
-molecule. The new columns work like any other: in the Search box (Ctrl+F) type a condition such as MW > 500 and
+molecule. The new columns work like any other: in the table's Search box (in the toolbox on the left, or Ctrl+F)
+type a condition such as MW > 500 and
 press Enter to keep only those molecules (211 of 1000 here), and double-click a column header to sort by it. Uses
 the smiles demo dataset.
 
 Feature: public/packages/Tutorials/bdd/features/howto/07-molecules/04-calculate-properties.feature
 
-## 05 - Find activity cliffs (0:42)
+## 05 - Find activity cliffs (1:10)
 
 Title: Find activity cliffs in Datagrok
 
 Description: Chem > Analyze > Activity Cliffs finds pairs of similar molecules whose activity differs a lot. Check
 the molecule and activity columns it picked and press OK: the molecules are mapped by similarity, and a line joins each cliff
-pair. Show only cliffs hides the rest, pointing at a line shows both molecules with their activities, and the
+pair. Show only cliffs hides the rest; pointing at a line shows both molecules with their activities (here one
+group apart, 8.85 against 5.91), and the
 cliffs button at the top lists every pair in a table, with how far their activities differ (drag the border
-above it to give it room). Uses Chem's activity_cliffs demo file (Files > Demo > chem).
+above it to give it room, and double-click the Δ activity header to see the biggest jumps first). Uses Chem's activity_cliffs demo file (Files > Demo > chem).
 
 Feature: public/packages/Tutorials/bdd/features/howto/07-molecules/05-activity-cliffs.feature
 
-## 06 - What the Chem menu does (0:52)
+## 06 - What the Chem menu does (1:10)
 
 Title: A tour of the Chem menu in Datagrok
 

@@ -265,6 +265,7 @@ A package styles its own classes and tunes u2 with the custom properties each ki
 | `--u2-form-max-width` | form | the widest a form gets (700px; as wide as the page in a `Page`) |
 | `--u2-form-section-gap` | form | the space between two sections of the form (0) |
 | `--u2-master-detail-height` | master-detail | its height; it fills its host by default |
+| `--u2-grid-border`, `--u2-grid-bg` | grid, item-grid (`VirtualGrid`, docs/recipes/list-item-rendering.md) | its border (a hairline by default, `none` for none); the background behind its cells |
 | `--u2-row-base-bg`, `--u2-row-hover-bg`, `--u2-row-hover-stripe`, `--u2-row-selected-bg`, `--u2-section-header-bg` | table, catalog-table (`--u2-row-selected-bg`: master-detail's current row) | a row at rest, under the pointer, selected; a group's header |
 
 Three u2 classes are utilities a package puts on its own elements, and the only ones the lint and the ratchet let it
@@ -300,12 +301,19 @@ test('the pencil turns editing on', u2test(() => {
 - A usage error throws (`U2UsageError`) in u2's node runner, in bdd, in `grok test` and in dev (u2 debug on); in
   production it is reported once per call site. `U2_STRICT=report` (Node, bdd, `grok test`) or
   `localStorage['u2.strict'] = 'report'` lists them instead.
-- `user.click`, `type`, `press` and `pick` act as a user does, and refuse what a user could not do — a covered or
-  inert element, a disabled one (saying its reason), one that takes no pointer. A row action revealed on hover is
-  reached with the keyboard (`user.press(button, 'Enter')`): no script can hover.
+- `user.click`, `type`, `press`, `pick` and `drag` act as a user does, and refuse what a user could not do — a
+  covered or inert element, a disabled one (saying its reason), one that takes no pointer. A row action revealed on
+  hover is reached with the keyboard (`user.press(button, 'Enter')`): no script can hover. A field typed into fires
+  `change` as a browser's does: when it is left, or on Enter in a text input, holding new text.
+- `user.drag(byPart(byItem(lines, 'Ki'), 'handle'), byItem(lines, 'TPSA'))` grabs a row's handle and lets it go past
+  the middle of the other row (a move), `{onto: true}` over its middle (a drop onto it). It sends the pointer events
+  where a browser sends them — to the element that took the capture until it lets go or leaves the document, else the
+  one under the pointer — the same in Node and in a real browser, where a synthetic press takes no capture. It aims
+  at rects: where the DOM lays nothing out, give the elements theirs first (`tests/layout.mjs`).
 - `expectOperable(el)` fails, listing each finding, when anything offered under `el` cannot be operated as offered.
 - `byName(within, name)` finds an element by its automation name or the name a user reads; `byKind(within, kind)`
-  the controls of a kind; `state(el)` the owning control's state (`DG.U2.state`).
+  the controls of a kind; `byItem(within, keyOrLabel)` an item of a list by its key or label; `byPart(within, part)`
+  a part (a row's `handle`, a records input's `add`); `state(el)` the owning control's state (`DG.U2.state`).
 - `DG.U2.Control.forElement(el)` reaches the live control from any element; `getState()` reads its
   state, `getItems()` its items, `data-u2-name` / `data-u2-part` / `data-u2-item` address it.
 - Labels align in a microtask after a form is built, before the first paint; `form.layoutNow()`

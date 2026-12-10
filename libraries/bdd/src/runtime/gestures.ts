@@ -1,4 +1,4 @@
-import {resolve} from 'node:path';
+import {basename, resolve} from 'node:path';
 import {type Locator, type Page} from '@playwright/test';
 import {expect} from './patience.js';
 import type {ElementRef} from './args.js';
@@ -141,7 +141,10 @@ export async function chooseFile(page: Page, target: ElementRef, file: string): 
   const loc = await locate(page, target);
   const chooser = page.waitForEvent('filechooser', {timeout: 5000});
   await loc.click();
-  await (await chooser).setFiles(resolve(process.env.BDD_ROOT ?? process.cwd(), file));
+  const opened = await chooser;
+  // the browser's own chooser is never in a picture: a guide draws one, with the file picked in it
+  await guide.fileChooseShown(page, basename(file));
+  await opened.setFiles(resolve(process.env.BDD_ROOT ?? process.cwd(), file));
 }
 
 /** The page's clipboard text — headless Chromium keeps a clipboard of its own per browser. */
@@ -245,7 +248,14 @@ export async function hasFocus(loc: Locator): Promise<boolean> {
  * and so is one that refuses the text (read-only, disabled): refusing it is what the step after
  * such a typing claims. */
 export async function typeVerified(editor: Locator, text: string, what: string): Promise<void> {
+  const page = editor.page();
+  const had = guide.filming(page) ?
+    await editor.evaluate((e) => String((e as HTMLInputElement).value ?? e.textContent ?? '')).catch(() => '') : '';
   await editor.press('ControlOrMeta+A');
+  // filmed, the text a field holds is seen selected before the new text replaces it, the keys on a key cap — unless the
+  // new text goes on from it (a column picker's search opened by the name's first letter): then it is a typing going on
+  if (had.trim() && !text.startsWith(had.trim()))
+    await guide.still(page, ['ControlOrMeta+A']);
   await editor.pressSequentially(text);
   const refuses = await editor.evaluate((e) => (e as HTMLInputElement).readOnly || (e as HTMLInputElement).disabled ||
     e.getAttribute('aria-readonly') === 'true' || e.getAttribute('aria-disabled') === 'true').catch(() => false);
@@ -278,14 +288,15 @@ export async function typeInto(page: Page, target: ElementRef, text: string, com
 /** A paste, not a typing: the text goes to the page's clipboard and the platform's paste key puts
  * it into the editor over whatever it held — an editor that reads a pasted value differently from
  * typed keys (a list rewritten on paste) sees the paste. `\n` in the text is a line break. A guide
- * pictures the text going in first, as a typing is (`guide.pictureTyping`): a paste is all at once. */
+ * shows it as a person makes it, all at once: the keys as key caps, the editor before and after. */
 export async function paste(page: Page, editor: Locator, text: string): Promise<void> {
   const value = text.replace(/\\n/g, '\n');
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write']);
   await page.evaluate((t) => navigator.clipboard.writeText(t), value);
   if (!await hasFocus(editor))
     await editor.click();
-  await guide.pictureTyping(page, editor, value);
+  guide.keyPressed(page, 'ControlOrMeta+A');
+  guide.keyPressed(page, 'ControlOrMeta+V');
   await editor.press('ControlOrMeta+A');
   await editor.press('ControlOrMeta+V');
 }
@@ -294,6 +305,9 @@ export async function clear(page: Page, target: ElementRef): Promise<void> {
   const editor = await editorOf(page, target);
   await editor.click();
   await editor.press('ControlOrMeta+A');
+  // filmed, the text is seen selected (Ctrl + A on a key cap) and then deleted (Del on a key cap)
+  await guide.still(page, ['ControlOrMeta+A']);
+  guide.keyPressed(page, 'Delete');
   await editor.press('Delete');
 }
 

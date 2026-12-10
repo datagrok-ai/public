@@ -243,8 +243,11 @@ export class ViewHandler {
     return view.name.replace(/\s/g, '').toLowerCase();
   }
 
-  public getView(name: string) {
-    return this.view.getView(name) as UaView;
+  /** The tab's view once its viewers exist; a tab never opened builds them now. */
+  public async getView(name: string): Promise<UaView> {
+    const v = this.view.getView(name) as UaView;
+    await v.viewersReady;
+    return v;
   }
 
   public getCurrentView(): UaView {

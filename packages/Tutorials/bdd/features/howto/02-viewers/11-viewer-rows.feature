@@ -23,16 +23,16 @@ Feature: How-to · Viewers
       | Y | HEIGHT |
     And scatter plot viewer takes 60% of the space it shares with the grid
     Then scatter plot viewer should show 872 rows
-    When the video says "A viewer can show fewer rows than its table"
-    # caption: The gear opens the viewer's settings
-    And user hovers over empty plot space of scatter plot viewer
+    # caption: To show fewer rows in one viewer, open its settings
+    When user hovers over empty plot space of scatter plot viewer
     And user clicks on settings icon of scatter plot viewer
     Then the context panel should show "Scatter plot"
     # caption: Data > Filter: a formula picks the rows this viewer shows
     When user enters "${AGE} > 44" into "Filter" property in context panel
     Then scatter plot viewer should show 466 rows
-    # caption: The grid keeps all 1,000 rows
     And all rows should pass the filter
+    # caption: The table still has all its 1,000 rows
+    When user hovers over "Rows: 1,000" text in status bar
     # caption: Row Source: here, only the selected rows
     When user selects "Selected" in "Row Source" property in context panel
     Then scatter plot viewer should show 0 rows
