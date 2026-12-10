@@ -422,7 +422,8 @@ export class FuncCall extends Entity {
     return toJs(await api.grok_FuncCall_EvalParamValidators(this.dart, name));
   }
 
-  /** Executes the function call */
+  /** Executes the function call. The promise rejects when the function fails; with [showProgress],
+   * the error is also shown in a balloon. */
   async call(showProgress: boolean = false, progress?: ProgressIndicator, options?: {processed?: boolean, report?: boolean}): Promise<FuncCall> {
     await api.grok_FuncCall_Call(this.dart, showProgress, toDart(progress), options?.processed, options?.report);
     return this;
