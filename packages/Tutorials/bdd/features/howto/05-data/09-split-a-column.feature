@@ -1,4 +1,4 @@
-@guide @tutorial
+@guide @tutorial @viewport:1280x720
 Feature: How-to · Data
   For the maintainer: splitting a text column two ways, in one clip (it took in the former clip "Split a column by a
   pattern"). demog's DEMOG column packs three values into one text ("53 C F": age, the first letter of race, sex).
@@ -19,12 +19,12 @@ Feature: How-to · Data
     And user opens titanic dataset
     And the grid shows only the columns "pclass, survived, name, sex, age"
     And user opens demog dataset
+    And the grid shows only the columns "USUBJID, AGE, SEX, RACE, DIS_POP, DEMOG"
     And the toolbox pane is hidden
     And the context panel is closed
     And the browse panel is closed
-    When the video says "DEMOG holds three values in one text: age, race, sex"
-    # caption: Click the column to split
-    And user clicks on the "cell 1 of DEMOG" area of grid
+    # caption: DEMOG packs age, race and sex into one text
+    When user clicks on the "cell 1 of DEMOG" area of grid
     # caption: Split Column: one text column into several
     And user picks "Data > Split Column..." from the top menu
     Then Split Column dialog should be visible
@@ -37,17 +37,17 @@ Feature: How-to · Data
     And the value of "col1" column in row 1 should be "53"
     And the value of "col2" column in row 1 should be "C"
     And the value of "col3" column in row 1 should be "F"
-    When the video says "Three new columns: age, race and sex" at the bottom
-    And user hovers over the "header col1" area of grid
+    # caption: Three new columns: age, race and sex
+    When user hovers over the "header col1" area of grid
+    # caption: Titanic names hold surname, title and given names
     When user clicks on the tab of the "titanic" view
-    # caption: In titanic, each name holds a surname, a title and given names
     And user hovers over the "cell 1 of name" area of grid
-    # caption: No one separator splits these: split by a pattern
+    # caption: No one separator splits these: split name by a pattern
     And user picks "Data > Split Column by RegExp..." from the top menu
     Then Split Column by RegExp dialog should be visible
-    When user selects "name" in "Column" input in Split Column by RegExp dialog
+    And "Column" input in Split Column by RegExp dialog should have value "name"
     # caption: Each (group) in the pattern becomes a column
-    And user enters "(.+), (\w+)\. (.+)" into "RegExp" input in Split Column by RegExp dialog
+    When user enters "(.+), (\w+)\. (.+)" into "RegExp" input in Split Column by RegExp dialog
     # caption: The preview shows the parts it found
     And user hovers over "Preview result columns" dialog
     And user clicks on OK button in Split Column by RegExp dialog
@@ -57,6 +57,6 @@ Feature: How-to · Data
     And the value of "r" column in row 1 should be "Allen"
     And the value of "r (2)" column in row 1 should be "Miss"
     And the value of "r (3)" column in row 1 should be "Elisabeth Walton"
-    When the video says "Surname, title and given names, each in a column" at the bottom
-    And user hovers over the "cell 1 of r (2)" area of grid
+    # caption: Surname, title and given names, each in a column
+    When user hovers over the "cell 8 of r (2)" area of grid
     Then no errors should have been logged

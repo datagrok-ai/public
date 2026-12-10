@@ -539,7 +539,7 @@ a toolbar shows as a `tool <name>` area, by Crux's name for it (`tool ring.benze
 gestures settle on its `isRenderPending` and `onRendered`), Crux's controls by their test ids (`crux canvas`, `crux single bond tool`, `crux benzene tool`,
 `crux nitrogen tool`, `crux R-group tool`, `crux R1 button`, `crux clear button`, …), `the "<reading>" reading of
 <widget> should be the molecule "<SMILES>"` and `… the molecule in row N of "<column>" column`, `the molecule in row N
-of "<column>" column should be "<SMILES>"` (each read by RDKit, any notation), and `the semantic types of the current
+of "<column>" column should be "<SMILES>"` (each read by Chem's engine in effect, `Chem:getChemModule`; any notation), and `the semantic types of the current
 table are detected`. It needs Chem on the stand, so a package other than Chem gates on it (`Given the "Chem" package
 is installed`); a feature that draws on Crux pins it (`the molecule sketcher is "Crux"`) and is `@sketcher-controls`.
 
@@ -656,6 +656,14 @@ to read. A runtime path that does not report its stops jumps from the closed men
 a new menu walk calls `hop` where `pickTopMenu` and `pickMenuPath` do. Rendering is `tool/guide-render.py` (Pillow + ffmpeg: `py -m
 pip install pillow imageio-ffmpeg`, or `FFMPEG=<path>`); `--fps`, `--hold`, `--travel`, `--zoom`
 tune the pace when run by hand on a `steps.json` directory.
+
+A scenario several accounts play says who is acting: `Given the video shows "User 1 · requester" as the acting
+user` keeps that name in a badge at the right end of the caption strip, tints the strip and draws a border round
+the whole frame in the name's colour (orange for the first name, blue for the second), until another name takes
+over; `…, in the act "User 1 asks for access"` also opens what follows with a full-frame card in that colour, held
+two seconds: the act, the name and the account signed in. `Given the video starts here` leaves every step before
+it out of the video (a Background's fixtures). The renderer prints the steps and the seconds each name had. A
+demo, which has no strip, shows the badge in the page's bottom right corner. None of it runs in a test.
 
 A feature tagged `@help:<page dir>` (`@help:access/files`) illustrates a help page:
 `grok-bdd guide --help-pages` films every such feature and copies each scenario's GIF and thumb

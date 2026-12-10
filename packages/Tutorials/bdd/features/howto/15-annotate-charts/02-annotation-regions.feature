@@ -1,4 +1,4 @@
-@guide @tutorial
+@guide @tutorial @viewport:1440x810
 Feature: How-to · Annotations
   For the maintainer: an annotation region on a scatter plot of iris, Petal.Length against Petal.Width, colored by
   Species. The plot's context menu, Tools > Draw Annotation Region, puts it in drawing mode; a drag from (4.45, 1.85)
@@ -7,7 +7,8 @@ Feature: How-to · Annotations
   Formula Lines dialog opens on it. Its Title ("Overlap") and Description are typed there; OK keeps it on the viewer
   (its Annotation Regions property, in the browser only). Pointing at a marker-free spot inside it (4.82, 1.45,
   below the title drawn at its middle) shows the title, the description and "26 rows"; a click there selects those 26 rows. iris is opened and the plot
-  added off camera; nothing is made on the server.
+  added off camera; nothing is made on the server. Filmed in a 1440x810 window, so the dialog reads larger
+  (at 1280x720 its Title box sat below the fold and scrolled up under the press).
 
   Scenario: Mark a group of points with an annotation region
     Draw a region around points on a scatter plot, give it a name and a note, then use it to select them.
@@ -23,9 +24,8 @@ Feature: How-to · Annotations
       | Y     | Petal.Width  |
       | Color | Species      |
     And scatter plot viewer takes 65% of the space it shares with the grid
-    When the video says "An annotation region marks and names a part of a chart"
     # caption: Right-click the plot: Tools > Draw Annotation Region
-    And user picks "Tools > Draw Annotation Region" from the context menu of the "view" area of scatter plot viewer
+    When user picks "Tools > Draw Annotation Region" from the context menu of the "view" area of scatter plot viewer
     Then the "region drawing mode" reading of scatter plot viewer should be "true"
     # caption: Drag a box around the points to mark
     When user drags across scatter plot viewer from 4.45, 1.85 to 5.15, 1.35 on its axes
@@ -36,7 +36,7 @@ Feature: How-to · Annotations
     And user clicks on OK button in "Formula Lines" dialog
     Then scatter plot viewer should have a 'region "Overlap"' area
     And the "regions shown" reading of scatter plot viewer should be 1
-    # caption: Point at it: the name, the note and how many rows it holds
+    # caption: Point at it: its name, its note, its row count
     When user points at 4.82, 1.45 inside the 'region "Overlap"' area of scatter plot viewer
     Then tooltip should contain text "26 rows"
     # caption: A click selects the rows inside

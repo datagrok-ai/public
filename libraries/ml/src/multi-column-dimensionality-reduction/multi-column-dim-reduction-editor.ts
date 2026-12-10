@@ -35,14 +35,21 @@ export class UMAPOptions {
     tooltip: `The effective minimum distance between embedded points, 
   used with spread to control the clumped/dispersed nature of the embedding`};
   randomSeed: IDimReductionParam<string> = {uiName: 'Random Seed', value: null, tooltip: 'Random seed', type: 'string'};
+  // null until gpuChecked: on where the browser has WebGPU, unless set before
   useWebGPU: IDimReductionParam<boolean> =
-    {uiName: 'Use WebGPU', value: false, tooltip: 'Use WebGPU for Distance and UMAP computations', type: 'boolean',
+    {uiName: 'Use WebGPU', value: null, tooltip: 'Use WebGPU for Distance and UMAP computations', type: 'boolean',
       disableTooltip: 'WebGPU is not available'};
+  // private: the editors make an input of every field
+  #gpuChecked: Promise<void>;
+  /** Resolves once the WebGPU check has set `useWebGPU` */
+  get gpuChecked(): Promise<void> {
+    return this.#gpuChecked;
+  }
   constructor() {
-    getGPUAdapterDescription().then((desc) => {
+    this.#gpuChecked = getGPUAdapterDescription().then((desc) => {
       if (desc) {
         this.useWebGPU.tooltip += ` (${desc})`;
-        this.useWebGPU.value = true; // enable by default
+        this.useWebGPU.value ??= true;
       } else {
         this.useWebGPU.value = false;
         this.useWebGPU.disable = true;
@@ -202,60 +209,8 @@ export class MultiColumnDimReductionEditor {
       });
       const supportedColNames = Object.keys(this.columnFunctionsMap);
       const columnsInput = ui.input.columns('Columns', {table: table, onValueChanged: (value) => {
+        this.showColumnOptions(value);
         this.onColumnsChanged.next();
-        ui.empty(this.columnOptEditorsRoot);
-        if (!value || value?.length < 2)
-          this.aggregationMethodInput.root.style.display = 'none';
-        else
-          this.aggregationMethodInput.root.style.display = 'flex';
-        if (!value || value.length === 0) {
-          this.columnOptEditors = [];
-          this.columnParamsEditorAccordion.root.style.display = 'none';
-          this.vectorDistanceInput.root.style.display = 'none';
-          return;
-        }
-
-        // All-numerical columns are treated as a single vector — per-column editors
-        // are neither rendered nor needed, so skip constructing them entirely.
-        if (this.vectorizesNumericalColumns && value.every((it) => it.isNumerical)) {
-          this.columnOptEditors = [];
-          this.aggregationMethodInput.root.style.display = 'none';
-          this.columnParamsEditorAccordion.root.style.display = 'none';
-          this.vectorDistanceInput.root.style.display = 'flex';
-          return;
-        }
-        this.vectorDistanceInput.root.style.display = 'none';
-
-        this.columnOptEditors = value.map((col) => {
-          const editorClass = new DimReductionColumnEditor(col, this.columnFunctionsMap[col.name].map((it) =>
-            this.supportedFunctions[it]));
-          return editorClass;
-        });
-        const editorsRoot = ui.divV([], {style: {maxHeight: '400px', overflow: 'auto'}});
-        this.columnOptEditors.forEach((editor) => {
-          editorsRoot.appendChild(editor.accordionDiv);
-        });
-        //this.columnOptEditorsRoot.appendChild(editorsRoot);
-        const doubledColEditors = new Array<any>(this.columnOptEditors.length * 2).fill(null)
-          .map((_, i) => i % 2 === 0 ? this.columnOptEditors[i / 2].colOptEditors : []);
-        let c = 0;
-        const table = ui.table(doubledColEditors, (item) => {
-          c++;
-          if (item && item.length > 0)
-            return item;
-          const paramsEditor =
-            (this.columnOptEditors[Math.floor((c - 1) / 2)].preprocessingFuncSettingsDiv = ui.div([]));
-          return [paramsEditor, ui.div(), ui.div(), ui.div()];
-        }, ['Column', 'Encoding function', 'Similarity metric', 'Weight']);
-        this.columnOptEditors
-          .forEach((it) => {
-            it.preprocessingFuncSettingsDiv?.parentElement?.setAttribute('colspan', '4');
-            it.preprocessingFuncSettingsDiv?.parentElement?.parentElement?.style?.setProperty('height', 'unset');
-          });
-        if (this.columnOptEditors.length > 0)
-          this.columnParamsEditorAccordion.root.style.display = 'flex';
-        table.classList.add('ml-dim-reduction-column-editor-table-root');
-        this.columnOptEditorsRoot.appendChild(table);
       }, available: supportedColNames});
       columnsInput.fireChanged();
       if (!this.columnsInputRoot) {
@@ -268,6 +223,64 @@ export class MultiColumnDimReductionEditor {
           .forEach((it) => this.columnsInputRoot.appendChild(it));
       }
     }
+
+    /** The per-column options of the chosen columns, or the vector distance metric for numbers only. */
+    private showColumnOptions(value: DG.Column[]): void {
+      ui.empty(this.columnOptEditorsRoot);
+      if (!value || value?.length < 2)
+        this.aggregationMethodInput.root.style.display = 'none';
+      else
+        this.aggregationMethodInput.root.style.display = 'flex';
+      if (!value || value.length === 0) {
+        this.columnOptEditors = [];
+        this.columnParamsEditorAccordion.root.style.display = 'none';
+        this.vectorDistanceInput.root.style.display = 'none';
+        return;
+      }
+
+      // All-numerical columns are treated as a single vector — per-column editors
+      // are neither rendered nor needed, so skip constructing them entirely.
+      if (this.vectorizesNumericalColumns && value.every((it) => it.isNumerical)) {
+        this.columnOptEditors = [];
+        this.aggregationMethodInput.root.style.display = 'none';
+        this.columnParamsEditorAccordion.root.style.display = 'none';
+        this.vectorDistanceInput.root.style.display = 'flex';
+        return;
+      }
+      this.vectorDistanceInput.root.style.display = 'none';
+
+      this.columnOptEditors = value.map((col) => {
+        const editorClass = new DimReductionColumnEditor(col, this.columnFunctionsMap[col.name].map((it) =>
+          this.supportedFunctions[it]));
+        return editorClass;
+      });
+      const editorsRoot = ui.divV([], {style: {maxHeight: '400px', overflow: 'auto'}});
+      this.columnOptEditors.forEach((editor) => {
+        editorsRoot.appendChild(editor.accordionDiv);
+      });
+      //this.columnOptEditorsRoot.appendChild(editorsRoot);
+      const doubledColEditors = new Array<any>(this.columnOptEditors.length * 2).fill(null)
+        .map((_, i) => i % 2 === 0 ? this.columnOptEditors[i / 2].colOptEditors : []);
+      let c = 0;
+      const table = ui.table(doubledColEditors, (item) => {
+        c++;
+        if (item && item.length > 0)
+          return item;
+        const paramsEditor =
+          (this.columnOptEditors[Math.floor((c - 1) / 2)].preprocessingFuncSettingsDiv = ui.div([]));
+        return [paramsEditor, ui.div(), ui.div(), ui.div()];
+      }, ['Column', 'Encoding function', 'Similarity metric', 'Weight']);
+      this.columnOptEditors
+        .forEach((it) => {
+          it.preprocessingFuncSettingsDiv?.parentElement?.setAttribute('colspan', '4');
+          it.preprocessingFuncSettingsDiv?.parentElement?.parentElement?.style?.setProperty('height', 'unset');
+        });
+      if (this.columnOptEditors.length > 0)
+        this.columnParamsEditorAccordion.root.style.display = 'flex';
+      table.classList.add('ml-dim-reduction-column-editor-table-root');
+      this.columnOptEditorsRoot.appendChild(table);
+    }
+
     private createAlgorithmSettingsDiv(
       params: UMAPOptions | TSNEOptions | DBScanOptions): void {
       this.methodSettingsDivs.forEach((it) => it.remove());

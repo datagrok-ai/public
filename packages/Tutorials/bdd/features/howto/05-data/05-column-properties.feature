@@ -1,4 +1,4 @@
-@guide @tutorial
+@guide @tutorial @viewport:1280x720
 Feature: How-to · Data
   A short how-to of the Datagrok series (features/howto, filmed with `grok-bdd guide`: the @tutorial tag films it
   as a demo clip that outlines what each step presses). F2 on a price cell of cars opens the column's properties:
@@ -53,6 +53,6 @@ Feature: How-to · Data
     Then the "Change column type" dialog should close
     And "horsepower" column should have type "double"
     And the "horsepower" cell of row 1 should be displayed as "154.00"
-    When the video says "horsepower is a double now: it can hold fractions"
-    And user hovers over the "left edge of cell 1 of horsepower" area of grid
+    # caption: horsepower now holds decimals: 154 reads 154.00
+    When user hovers over the "left edge of cell 1 of horsepower" area of grid
     Then no errors should have been logged

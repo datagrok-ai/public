@@ -3,7 +3,7 @@ Feature: How-to · Dashboards
   A short how-to of the Datagrok series (features/howto, filmed with `grok-bdd guide`: the @tutorial tag films it
   as a demo clip that outlines what each step presses). The dashboard "Demographics overview" (demog with a scatter
   plot and a bar chart) is saved off camera through the ribbon's Save dialog, the Share offer cancelled, and found
-  in Browse > Dashboards. On camera its card's Share... opens the Share dialog: the fixture user bddsecond (the
+  in Browse > Dashboards. On camera its card's Share... opens the Share dialog: the demo colleague Sam Rivera (the
   library's sharing user, DATAGROK_SHARING_LOGIN) is typed and taken from the suggestions, the access levels are
   shown and left at View and use, Send notifications is unchecked (so no notification is sent), and OK shares it.
   A line over the card's Links... link says what it gives (the Links dialog is not opened: its address is the
@@ -15,15 +15,14 @@ Feature: How-to · Dashboards
   only "Save a copy" in the Save dialog: View and use does not allow saving over the original.
 
   The project, with its table, views, picture and the grant, is deleted when the feature starts and ends; the
-  sharing user's notifications are cleared now and at feature end, and the running account signs back in first
-  thing at feature end.
+  share is made with Send notifications off (nothing reaches the colleague's inbox), and the running account signs
+  back in first thing at feature end.
 
   Scenario: Share a dashboard
     Give people or groups access to a dashboard, and see where they find it.
 
     Given user is logged in
     And simple mode is off
-    And the sharing user has no notifications, now and when the feature ends
     And no project named "Demographics overview" is on the server
     And user opens demog dataset
     And user adds a scatter plot viewer with:
@@ -47,13 +46,12 @@ Feature: How-to · Dashboards
     And user clicks on Dashboards tree node inside browse tree
     And user enters "Demographics overview" into gallery search
     And "Demographics overview" gallery card should be visible
-    When the video says "A new dashboard is yours alone. Share it to let others open it"
+    When the video says "A new dashboard is yours alone until you share it"
     # caption: Right-click it, then Share...
     And user picks "Share..." from the context menu of "Demographics overview" gallery card
     Then "Share Demographics overview" dialog should be visible
     # caption: Type a user, a group or an email
-    When user types "bddsecond" into "User, group, or email" input in "Share Demographics overview" dialog
-    And user clicks on "bddsecond" table row in "Share Demographics overview" dialog
+    When user picks the sharing user from the suggestions of "User, group, or email" input in "Share Demographics overview" dialog
     # caption: Choose what they may do: view, edit, or full access
     And user clicks on share access selector
     Then privilege tree should be visible
@@ -82,9 +80,8 @@ Feature: How-to · Dashboards
     And the context panel is closed
     And user refreshes the browse tree
     And the notification balloons are closed
-    When the video says "Now signed in as the colleague it was shared with"
-    # caption: They find it in their own Browse > Dashboards
-    And user clicks on Dashboards tree node inside browse tree
+    # caption: Now as the colleague: it is in their Browse > Dashboards
+    When user clicks on Dashboards tree node inside browse tree
     And user enters "Demographics overview" into gallery search
     Then "Demographics overview" gallery card should be visible
     # caption: Double-click to open it
@@ -92,7 +89,7 @@ Feature: How-to · Dashboards
     Then the "demog" view should be current
     And scatter plot viewer should be visible
     And bar chart viewer should be visible
-    # caption: With View and use they cannot save over it, only save a copy
+    # caption: With View and use they can only save a copy
     When user clicks on Save ribbon item
     Then "Save project" dialog should be visible
     And Name text input in "Save project" dialog should have value "Copy of Demographics overview"

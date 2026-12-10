@@ -1,6 +1,6 @@
 # MLflow changelog
 
-## v.next
+## 1.2.0 (2026-11-27)
 
 * Forge: fixed the warning "MLflow model was not updated" after another tab of the same user had already removed the model's row
 * Forge: the published MLflow models you may use appear in the Forge catalog as your own rows; their containers stop after 60 idle minutes

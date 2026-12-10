@@ -22,8 +22,8 @@ Feature: How-to · End to end
     And the toolbox pane is shown
     And the context panel is closed
     And the browse panel is closed
-    When the video says "The task: a shortlist of potent compounds with a pyrrolidine ring"
-    # caption: Keep the molecules with the ring: Chem > Search > Substructure Search
+    When the video says "The task: shortlist potent compounds with a pyrrolidine ring"
+    # caption: Chem > Search > Substructure Search keeps those with the ring
     And user picks "Chem > Search > Substructure Search..." from the top menu
     Then "Substructure search" dialog should be visible
     When user clicks on OK button in "Substructure search" dialog
@@ -41,17 +41,17 @@ Feature: How-to · End to end
     And user picks "TPSA" in the "y" column selector of scatter plot viewer
     # caption: Color by activity. Lower Competition assay values are more potent
     And user picks "Competition assay" in the "color" column selector of scatter plot viewer
-    # caption: A histogram of the activity: the most potent are on the left
+    # caption: Add a histogram, then pick the activity
     And user clicks on "histogram" icon in toolbox
     Then histogram viewer should be visible
     When user picks "Competition assay" in the "value" column selector of histogram viewer
-    # caption: Shift+drag over the first bars to select the most potent
+    # caption: The most potent sit on the left: Shift+drag over the first bars
     And user drags a selection box from the "bin 1" area to the "bin 2" area of histogram viewer
     Then 7 rows should be selected
     And every selected row should pass the filter
     When the video says "The plot marks where they sit"
     And user hovers over scatter plot viewer
-    # caption: Select > Extract Selected Rows: the shortlist as a table of its own
+    # caption: Extract Selected Rows: the shortlist as its own table
     And user picks "Select > Extract Selected Rows" from the top menu
     Then the table should have 7 rows
     When the video says "The shortlist, with structures and every property"

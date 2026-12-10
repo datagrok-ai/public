@@ -199,8 +199,8 @@ class EventTargetBase {
 
 const observers = new Set();
 
-function notifyMutation(parent) {
-  queueRecord({type: 'childList', target: parent});
+function notifyMutation(parent, removedNodes = []) {
+  queueRecord({type: 'childList', target: parent, addedNodes: [], removedNodes});
 }
 
 function notifyAttribute(target, attributeName) {
@@ -468,12 +468,13 @@ class Element extends Node {
   }
 
   set textContent(value) {
-    for (const child of this.childNodes)
+    const removed = [...this.childNodes];
+    for (const child of removed)
       child.parentNode = null;
     this.childNodes.length = 0;
     if (value !== '' && value !== null && value !== undefined)
       this.appendChild(new Text(value));
-    notifyMutation(this);
+    notifyMutation(this, removed);
   }
 
   get id() {
@@ -587,12 +588,13 @@ class Element extends Node {
   }
 
   replaceChildren(...nodes) {
-    for (const child of this.childNodes)
+    const removed = [...this.childNodes];
+    for (const child of removed)
       child.parentNode = null;
     this.childNodes.length = 0;
     for (const node of nodes)
       this._insertAt(toNode(node), this.childNodes.length);
-    notifyMutation(this);
+    notifyMutation(this, removed);
   }
 
   removeChild(node) {
@@ -600,7 +602,7 @@ class Element extends Node {
     if (index >= 0) {
       this.childNodes.splice(index, 1);
       node.parentNode = null;
-      notifyMutation(this);
+      notifyMutation(this, [node]);
     }
     return node;
   }
@@ -660,9 +662,17 @@ class Element extends Node {
 
   scrollIntoView() {}
 
-  setPointerCapture() {}
+  setPointerCapture(id) {
+    (this.pointerCaptures ??= new Set()).add(id);
+  }
 
-  releasePointerCapture() {}
+  hasPointerCapture(id) {
+    return this.pointerCaptures?.has(id) ?? false;
+  }
+
+  releasePointerCapture(id) {
+    this.pointerCaptures?.delete(id);
+  }
 
   select() {}
 

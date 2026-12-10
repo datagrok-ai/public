@@ -30,10 +30,9 @@ Feature: How-to · Scripting
     When user hovers over the text "// Conditional color-coding for numerical columns" in code editor
     # caption: Change it: green up to 160 cm, dark from 160 to 190
     And user replaces the line starting with "t.col('height')" in code editor with "t.col('height').meta.colors.setConditional({'20-160': '#00FF00', '160-190': '#220505'});"
-    # caption: Run it: this play icon, or F5
-    And user hovers over "Run script (F5)" icon
     # caption: Its last line opens the table in a view
     And user hovers over the text "addTableView" in code editor
+    # caption: Run it with F5, or the play icon at the top
     And user presses F5
     Then the "demog 10000" view should be current
     And "height" column should be color-coded conditionally

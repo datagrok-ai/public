@@ -57,9 +57,11 @@ Feature: How-to · Scripting
     When user selects "demog" in Table input in "Flag outliers" dialog
     And user selects "WEIGHT" in Column input in "Flag outliers" dialog
     And user drags the slider of "Standard deviations" input in "Flag outliers" dialog to 2.5
+    # caption: The drop-down lists both choices; keep Select
     And user selects "Select" in Then input in "Flag outliers" dialog
     And user clicks on OK button in "Flag outliers" dialog
     Then the "Flag outliers" dialog should close
+    # caption: Back in demog: the rows it found are selected
     When user clicks on "demog" view tab
     Then 114 rows should be selected
     # caption: 114 weights are over 2.5 standard deviations from the average

@@ -20,7 +20,7 @@ One idea per clip, most useful first.
 6. A file's details and actions: the context panel for a file, and Download.
 7. Write a text file: Create file... in My files, type in the editor, SAVE.
 
-## 01 - Preview any file from Browse (1:17)
+## 01 - Preview any file from Browse (1:41)
 
 Title: Preview files in Datagrok: tables, images, PDFs, molecules, 3D
 
@@ -31,17 +31,17 @@ data in the Getting started playlist).
 
 Feature: `public/packages/Tutorials/bdd/features/howto/14-files/01-preview-any-file.feature`
 
-## 02 - Upload a file to your files (0:36)
+## 02 - Upload a file to your files (0:54)
 
 Title: Upload a file to your Datagrok files
 
 Description: My files (Browse > Files > My files) is your own folder on the Datagrok server. To upload a file, drag
-it from your computer onto the folder; it shows up in the folder and in the Browse tree, where one click previews
-it and a double-click opens it as a table. The video uploads a small CSV of solubility measurements.
+it from your computer onto the open folder; it shows up in the folder and in the Browse tree, where one click
+previews it and a double-click opens it as a table. The video uploads a small CSV of solubility measurements.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/14-files/02-upload-a-file-to-your-files.feature`
 
-## 03 - Organize your files (0:59)
+## 03 - Organize your files (1:13)
 
 Title: Make folders, move and rename files in Datagrok
 
@@ -51,7 +51,7 @@ and pick Rename... to give it a new name. The video works on a small CSV of solu
 
 Feature: `public/packages/Tutorials/bdd/features/howto/14-files/03-organize-your-files.feature`
 
-## 04 - Share a folder (1:04)
+## 04 - Share a folder (1:24)
 
 Title: Share a folder of your files in Datagrok
 
@@ -62,7 +62,7 @@ shared folder then shows under Files, and Share folder... on it lists who has ac
 
 Feature: `public/packages/Tutorials/bdd/features/howto/14-files/04-share-a-folder.feature`
 
-## 05 - Search files (0:37)
+## 05 - Search files (1:03)
 
 Title: Find a file by name in Datagrok
 
@@ -73,7 +73,7 @@ them with a double-click.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/14-files/05-search-files.feature`
 
-## 06 - A file's details and actions (0:38)
+## 06 - A file's details and actions (0:56)
 
 Title: See a file's details and download it in Datagrok
 
@@ -84,7 +84,7 @@ uses cars.csv from Files > Demo.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/14-files/06-a-file-in-the-context-panel.feature`
 
-## 07 - Write a text file (0:45)
+## 07 - Write a text file (1:02)
 
 Title: Write and save a text file in Datagrok
 

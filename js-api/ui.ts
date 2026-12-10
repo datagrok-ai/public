@@ -442,12 +442,13 @@ export function divH(items: (HTMLElement | null)[], options: string | ElementOpt
 }
 
 /** The Space row of the Save project dialog from the {@link FUNC_TYPES.SPACE_SAVE_ROW} function, or null without one.
- * `homeId` is the project's space, `name` is checked against the picked space, `projectId` is the saved project. */
-export async function spaceSaveRow(homeId?: string | null, name?: string, projectId?: string | null):
-  Promise<Widget | null> {
+ * `homeId` is the project's space, `name` is checked against the picked space, `projectId` is the saved project;
+ * `options` replace what the empty space box shows and its tooltip, for a dialog that saves something else. */
+export async function spaceSaveRow(homeId?: string | null, name?: string, projectId?: string | null,
+  options?: {placeholder?: string, tooltip?: string}): Promise<Widget | null> {
   const func = Func.find({meta: {role: FUNC_TYPES.SPACE_SAVE_ROW}})[0];
   return func === undefined ? null :
-    await func.apply({homeId: homeId ?? null, name: name ?? '', projectId: projectId ?? null});
+    await func.apply({homeId: homeId ?? null, name: name ?? '', projectId: projectId ?? null, ...options});
 }
 
 /** Renders content as a card. */
@@ -1800,6 +1801,13 @@ export class ObjectHandler<T = any> {
     return null;
   }
 
+  /** Whether rendering the markup ({@link markupRegexp}) may run code. Such markup shows as text where markup is
+   * sanitized (text from data or from other users); return false when {@link renderMarkup} only displays the matches.
+   * Example: {@link https://public.datagrok.ai/js/samples/ui/handlers/markup-handlers} */
+  get markupRunsCode(): boolean {
+    return true;
+  }
+
   /** Gets called once upon the registration of meta export class. */
   init(): void { }
 
@@ -1812,7 +1820,7 @@ export class ObjectHandler<T = any> {
     if (meta.markupRegexp != null)
       api.grok_MarkupHandler_Register(`${meta.markupRegexp}`, `JS object ${meta.type}`, (matches: string[]) => {
         return meta.renderMarkup(meta.fromMarkup(matches));
-      });
+      }, meta.markupRunsCode);
   }
 
   /** All registered handlers */

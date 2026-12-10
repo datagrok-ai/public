@@ -36,6 +36,17 @@ function classification(rows: number, cols: number, shift: boolean, seed?: numbe
 const sortedClasses = (target: DG.Column) => [...target.categories].sort();
 
 category('Softmax', () => {
+  test('Apply: class probabilities unless called by the built-in Predictive model tool', async () => {
+    const iris = await grok.dapi.files.readCsv('System:DemoFiles/iris.csv');
+    const df = irisMeasurements(iris);
+    const model = await softmax(df, iris.col('Species')!);
+    const apply = DG.Func.find({package: 'EDA', name: 'ApplySoftmax'})[0];
+    const forge: DG.DataFrame = await apply.apply({df, model});
+    expectArray(forge.columns.names(), ['Prediction', ...IRIS_SPECIES.map((c) => `proba_${c}`)]);
+    const builtIn: DG.DataFrame = await apply.apply({df, model, namesKeys: df.columns.names().join(',')});
+    expectArray(builtIn.columns.names(), ['Prediction']);
+  }, {timeout: TIMEOUT});
+
   test(`Performance: ${ROWS_K}K samples, ${COLS} features`, async () => {
     const {df, target} = classification(ROWS_K * 1000, COLS, false);
     await predictColumn(df, await softmax(df, target));

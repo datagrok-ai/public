@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/flow",
   "friendlyName": "Flow",
-  "version": "0.0.1",
+  "version": "1.0.2",
   "description": "Flow package",
   "author": {
     "name": "Davit Rizhinashvili",
@@ -47,8 +47,12 @@
   "grok": {
     "testDependencies": [
       "@datagrok/bio",
+      "@datagrok/biostructure-viewer",
+      "@datagrok/charts",
       "@datagrok/chem",
-      "@datagrok/curves"
+      "@datagrok/curves",
+      "@datagrok/helm",
+      "@datagrok/power-pack"
     ]
   }
 }

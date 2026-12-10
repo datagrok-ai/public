@@ -1,5 +1,16 @@
 # test changelog
 
+## v.next
+
+* A test that resolves with `skipped: <reason>` (Core's `SkipTest`, e.g. a missing fixture) is reported as skipped, not passed
+* The test runner no longer forces a garbage collection between tests: the 5-second collections cost a Core run about 58 s, and the run peaks at about 700 MB without them
+* Playwright: A package suite run from `private/plugins/<group>/<Pkg>` takes the full Chromium build like one in `public/packages`, so the CI stand's plain-HTTP origin is a secure context there too (clipboard and other secure-context APIs present)
+* A test with `closeAll: false` keeps the views open after it passes when the next test has `closeAll: false` too, so a run of tests can share one view instead of opening a view each; a failed test, the last of the run and a test run alone close everything as before. Core's `d4 | Viewers` loop groups (Properties, Non-finite values, Benchmarks) use it: 121 s to 101 s locally (median of 3 runs)
+
+## 1.6.0 (2026-11-27)
+
+* Maintenance release: build toolchain and dependency updates
+
 ## 1.5.0 (WIP)
 
 * A stress run (`stressTest`) no longer sends each test result to the server it loads; the results stay in the run's report. In the nightly sweep these were 157,000 of the server's 575,000 requests and 23% of its request time
