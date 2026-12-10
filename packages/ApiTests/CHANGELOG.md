@@ -2,7 +2,7 @@
 
 ## v.next
 
-* Functions: Added `Functions: General` 'FuncCall.call with progress rejects when the function fails'
+* core#2300: Functions: Added `Functions: General` 'FuncCall.call with progress rejects when the function fails'
 * Permissions: Added `Dapi: permissions` 'an access request: several permissions in one request, full access spelled out, and what can be asked'
 * Permissions: Added `Dapi: permissions` 'an access request: its author lists it with its status and can withdraw it while it is pending'
 * Permissions: Added `Dapi: permissions` 'an access request: the grantee asks, the owner approves, and the grantee gets the permission' and 'an access request: approved with options, the grant is the wider one; a denied one grants nothing'
