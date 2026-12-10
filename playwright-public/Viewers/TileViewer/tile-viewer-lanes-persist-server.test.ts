@@ -5,7 +5,6 @@ import {test, expect} from '@datagrok-libraries/test/src/playwright/shared-page'
 import {openDatagrok, specTestOptions, softStep} from '@datagrok-libraries/test/src/playwright/spec-login';
 import * as v from '@datagrok-libraries/test/src/playwright/viewers';
 import {saveProjectViaApi, deleteProjectWithCleanup} from '@datagrok-libraries/test/src/playwright/projects';
-import {knownOpenBug} from '@datagrok-libraries/test/src/playwright/known-open-bug';
 
 declare const grok: any;
 
@@ -35,7 +34,7 @@ test('Tile Viewer — layout and project persistence', async ({page}) => {
   const AMBIENT = /Permissions policy violation: compute-pressure/i;
   const consoleErrors: string[] = [];
   // a stand that ships no help docs 404s on the context help page, which is not the viewer's error
-  const helpDoc404 = (m: any) => /Failed to load resource/.test(m.text()) && /\/help\/.*\.md$/.test(m.location().url);
+  const helpDoc404 = (m: any) => /Failed to load resource/.test(m.text()) && /\/help\/.*\.mdx?$/.test(m.location().url);
   const onConsole = (m: any) => { if (m.type() === 'error' && !helpDoc404(m)) consoleErrors.push(m.text()); };
   const onPageError = (e: any) => { const t = String(e); if (!AMBIENT.test(t)) consoleErrors.push(t); };
   page.on('console', onConsole);
@@ -100,6 +99,8 @@ test('Tile Viewer — layout and project persistence', async ({page}) => {
       const was = w.__laneTop;
       return w.__poll(read, (s: any) => s.top !== was, 120, 20).then(done);
     }, armOnly);
+    // about a second after opening, the table view makes the first row current and the lane scrolls back to it
+    await page.waitForFunction(() => grok.shell.tv.dataFrame.currentRowIdx !== -1, null, {timeout: 5000});
     const lane = page.locator(`${ROOT} .d4-tile-viewer-lane-content`).first();
     const box = await lane.boundingBox();
     await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
@@ -144,10 +145,9 @@ test('Tile Viewer — layout and project persistence', async ({page}) => {
       await expect.poll(() => page.evaluate(() =>
         grok.shell.tv.viewers.filter((x: any) => x.type === 'Histogram').length), {timeout: 15_000, ...POLL}).toBe(0);
       const afterClose = await readLane();
-      await knownOpenBug('GROK-20912', () => {
-        expect(Math.abs(afterClose.scrollTop - after.scrollTop)).toBeLessThan(after.rowPitch);
-        expect(afterClose.age).toBe(after.age);
-      });
+      expect(Math.abs(afterClose.scrollTop - after.scrollTop), 'GROK-20912: scroll position kept after closing a neighbour')
+        .toBeLessThan(after.rowPitch);
+      expect(afterClose.age, 'GROK-20912: the lane keeps its rows').toBe(after.age);
     }
     finally {
       await page.evaluate(() => grok.shell.tv.viewers.find((x: any) => x.type === 'Histogram')?.close());

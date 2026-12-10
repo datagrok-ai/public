@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       libraries:
-        description: 'Enter short libraries names separated by spaces (e.g. bio tutorials)'
+        description: 'Enter short libraries names separated by spaces (e.g. bio tutorials), or build-config'
         required: true
         type: string
   push:
@@ -12,9 +12,11 @@ on:
       - 'release/**'
     paths:
       - 'libraries/**'
+      - 'build-config/**'
   pull_request:
     paths:
       - 'libraries/**'
+      - 'build-config/**'
 
 env:
   TURBO_TELEMETRY_DISABLED: 1
@@ -53,11 +55,14 @@ jobs:
           fetch-depth: ${{ env.FETCH_DEPTH }}
           sparse-checkout: |
             ./libraries
+            ./build-config
       - name: Get changed files
         uses: tj-actions/changed-files@v42
         id: changed-files
         with:
-          files: 'libraries/**'
+          files: |
+            libraries/**
+            build-config/**
           separator: "\n"
           dir_names: true
           dir_names_max_depth: 2
@@ -66,7 +71,7 @@ jobs:
         id: generate-matrix
         run: |
           if [[ "${{ github.event.inputs.libraries }}" == "" ]]; then
-            CHANGED_LIBS="$(echo -e "${{ steps.changed-files.outputs.all_changed_files }}" | awk -F'/' '{print $2}' | sort -u)"
+            CHANGED_LIBS="$(echo -e "${{ steps.changed-files.outputs.all_changed_files }}" | awk -F'/' '$1 == "build-config" {print $1; next} {print $2}' | sort -u)"
           else
             CHANGED_LIBS="${{ github.event.inputs.libraries }}"
           fi
@@ -75,8 +80,9 @@ jobs:
 
           for LIB in $(echo ${CHANGED_LIBS} | sort -u); do
             DIR="libraries/$LIB"
+            [ "$LIB" == 'build-config' ] && DIR='build-config'
             if [ -f "${DIR}/package.json" ]; then
-              MATRIX_PUBLISH_JSON+="{\"project\": \"${LIB}\""
+              MATRIX_PUBLISH_JSON+="{\"project\": \"${LIB}\", \"dir\": \"${DIR}\""
               current_version="$(jq -r '.version' "${DIR}/package.json")"
               MATRIX_PUBLISH_JSON+=", \"version\": \"${current_version}\""
 
@@ -144,9 +150,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Check library properties
-        working-directory: libraries/${{ matrix.project }}
+        working-directory: ${{ matrix.dir }}
         run: |
-          if [[ "$(jq '.name' package.json | sed -E 's/(^"|"$)//g')" != "@datagrok-libraries/"* ]]; then
+          if [[ "${{ matrix.dir }}" == 'build-config' ]]; then
+            if [[ "$(jq -r .name package.json)" != '@datagrok/build-config' ]]; then
+              echo "::error title=build-config: failed properties check::Package name in build-config/package.json should be '@datagrok/build-config'"
+              exit 1
+            fi
+          elif [[ "$(jq '.name' package.json | sed -E 's/(^"|"$)//g')" != "@datagrok-libraries/"* ]]; then
             echo "::error title=${{ matrix.project }}: failed properties check::Library should be in '@datagrok-libraries' scope. Change library name to '@datagrok-libraries/<name>' in ${{ matrix.project }}/package.json"
             exit 1
           fi
@@ -160,12 +171,12 @@ jobs:
       - run: |
           pnpm install --frozen-lockfile
           echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
-      - run: pnpm turbo run build --filter=./libraries/${{ matrix.project }}
+      - run: pnpm turbo run build --filter=./${{ matrix.dir }}
       - run: grok check
         id: grok_check
-        working-directory: libraries/${{ matrix.project }}
+        working-directory: ${{ matrix.dir }}
       - run: pnpm run test
-        working-directory: libraries/${{ matrix.project }}
+        working-directory: ${{ matrix.dir }}
         if: ${{ matrix.test == 'test' }}
       # Trusted publishing (OIDC) needs npm >= 11.5.1 on Node >= 22.14. Swap the
       # toolchain only for the publish step so the build keeps its pinned Node.
@@ -182,7 +193,7 @@ jobs:
       - name: npm publish
         id: publish
         if: matrix.publish == 'publish'
-        working-directory: libraries/${{ matrix.project }}
+        working-directory: ${{ matrix.dir }}
         run: |
           tgz="$(pnpm pack --pack-destination "$RUNNER_TEMP" | tail -1)"
           for dep in $(tar xzf "$tgz" -O package/package.json | jq -r '(.dependencies // {}) + (.peerDependencies // {}) | to_entries[] | select(.key | test("^(datagrok-api|datagrok-tools|@datagrok-libraries/)")) | "\(.key)@\(.value | ltrimstr("^"))"'); do
@@ -205,7 +216,7 @@ jobs:
       - name: Get owner email
         run: echo "owner=$(jq -r .author.email package.json)" >> $GITHUB_OUTPUT
         id: owner-email
-        working-directory: libraries/${{ matrix.project }}
+        working-directory: ${{ matrix.dir }}
       - name: Get owners slack
         id: owner
         continue-on-error: true
@@ -219,7 +230,7 @@ jobs:
         shell: bash
         run: |
           mentions=$(echo -e "${{ steps.actor.outputs.user-ids }}\n${{ steps.owner.outputs.user-ids }}" | sort -u)
-          header="Library *${{ matrix.project }}* version *${{ matrix.version }}* published to <https://www.npmjs.com/package/$(jq -r .name "libraries/${{ matrix.project }}/package.json")/v/${{ matrix.version }}|NPM>\n$(for value in $mentions; do echo -n "<@$value> "; done) FYI"
+          header="Library *${{ matrix.project }}* version *${{ matrix.version }}* published to <https://www.npmjs.com/package/$(jq -r .name "${{ matrix.dir }}/package.json")/v/${{ matrix.version }}|NPM>\n$(for value in $mentions; do echo -n "<@$value> "; done) FYI"
           echo "SLACK_MESSAGE_HEADER=$header" >> $GITHUB_ENV
       - name: Send to Slack
         id: slack

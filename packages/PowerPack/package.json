@@ -4,7 +4,7 @@
   "sources": [
     "css/power-pack.css"
   ],
-  "version": "1.8.3",
+  "version": "1.9.0",
   "author": {
     "name": "Andrew Skalkin",
     "email": "askalkin@datagrok.ai"
@@ -23,6 +23,7 @@
     "@codemirror/state": "^6.4.1",
     "@codemirror/view": "^6.26.3",
     "@datagrok-libraries/db-explorer": "workspace:^",
+    "@datagrok-libraries/ems": "workspace:^",
     "@datagrok-libraries/test": "workspace:^",
     "@datagrok-libraries/u2": "workspace:^",
     "@datagrok-libraries/utils": "workspace:^",
@@ -59,6 +60,13 @@
       "propertyType": "bool",
       "defaultValue": true,
       "nullable": false
+    },
+    {
+      "name": "showTipOfTheDay",
+      "propertyType": "bool",
+      "defaultValue": true,
+      "nullable": false,
+      "description": "Show the tip of the day on the home page"
     }
   ],
   "canEdit": [

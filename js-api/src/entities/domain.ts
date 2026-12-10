@@ -7,6 +7,7 @@
 import {toJs} from '../wrappers';
 import {IDartApi} from '../api/grok_api.g';
 import {Entity} from './entity';
+import type {DomainOrigin} from '../domains';
 import dayjs from 'dayjs';
 
 const api: IDartApi = (typeof window !== 'undefined' ? window : global.window) as any;
@@ -26,6 +27,9 @@ export class DomainSchema extends Entity {
 
   /** Manifest version applied at last deploy. */
   get version(): string { return api.grok_DomainSchema_Get_Version(this.dart); }
+
+  /** Free-text description of the schema (editable through `schema(name).apply({description})`). */
+  get description(): string { return api.grok_DomainSchema_Get_Description(this.dart); }
 
   /** Tables registered in this schema (populate with `.include('tables')`). */
   get tables(): DomainTable[] { return toJs(api.grok_DomainSchema_Get_Tables(this.dart)); }
@@ -50,14 +54,20 @@ export class DomainTable extends Entity {
 
   /** Whether writes leave an in-transaction audit trail. */
   get audit(): boolean { return api.grok_DomainTable_Get_Audit(this.dart); }
+
+  /** Who declared the table; undefined from a server that does not say. */
+  get origin(): DomainOrigin | undefined { return api.grok_DomainTable_Get_Origin(this.dart) ?? undefined; }
+
+  /** Needs `.include('tables.columns.property')`. */
+  get userColumns(): string[] { return toJs(api.grok_DomainTable_Get_UserColumns(this.dart)); }
 }
 
 
-/** A saved filter preset of a domain table — a small shareable entity carrying the
- * filter panel's state maps (entity-filters §7). Managed through
- * `grok.dapi.domains.table(...).filters`; wrapped here so preset entities work with
- * the standard entity machinery (sharing, favorites, {@link Dapi.getEntities}). */
-export class DomainSavedFilter extends Entity {
+/** A saved filter preset — a small shareable entity carrying the filter panel's state maps;
+ * a domain table's presets are managed through `grok.dapi.domains.table(...).filters`. Wrapped
+ * here so preset entities work with the standard entity machinery (sharing, favorites,
+ * {@link Dapi.getEntities}). */
+export class SavedFilter extends Entity {
   constructor(dart: any) {
     super(dart);
   }

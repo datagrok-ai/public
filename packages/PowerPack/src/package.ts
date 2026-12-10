@@ -22,28 +22,18 @@ import {viewersDialog} from './viewers-gallery';
 import {windowsManagerPanel} from './windows-manager';
 import {initSearch, createFuncTableViewWidget} from './search/power-search';
 import {newUsersSearch, registerDGUserHandler} from './dg-db';
-import {merge} from 'rxjs';
 import {HelpObjectHandler} from './search/help-entity';
 import {SpotlightWidget} from './spotlight/spotlight-widget';
+import {showFocusedPreview} from './spotlight/preview-host';
 import {DBExplorerEditor} from '@datagrok-libraries/db-explorer/src/editor';
-import {setupDBQueryCellHandler, setupGlobalDBExplorer, runEnrichmentFromConfig} from './db-explorer';
+import {setupDBQueryCellHandler, setupGlobalDBExplorer} from './db-explorer';
+import {runEnrichmentFromConfig} from './enrichment';
 import {FilterBuilderFilter} from './filter/filter-builder-filter';
-import {domains} from '@datagrok-libraries/u2/src/dg/index.js';
+import {ChatInputWidget} from './widgets/chat-input';
+import {domains} from '@datagrok-libraries/ems/src/dg';
+import {spaceSaveRowFor} from '@datagrok-libraries/u2/dg';
 // every sheet the domain stack paints with, in one import
-import '@datagrok-libraries/u2/src/dg/domain/styles.js';
-import '@datagrok-libraries/u2/css/tokens.css';
-import '@datagrok-libraries/u2/css/elements.css';
-import '@datagrok-libraries/u2/css/inputs.css';
-import '@datagrok-libraries/u2/css/number.css';
-import '@datagrok-libraries/u2/css/date.css';
-import '@datagrok-libraries/u2/css/tags.css';
-import '@datagrok-libraries/u2/css/choice.css';
-import '@datagrok-libraries/u2/css/buttons.css';
-import '@datagrok-libraries/u2/css/typeahead.css';
-import '@datagrok-libraries/u2/css/badge.css';
-import '@datagrok-libraries/u2/css/icons.css';
-import '@datagrok-libraries/u2/css/filter.css';
-import '@datagrok-libraries/u2/css/filter-query.css';
+import '@datagrok-libraries/ems/src/dg/styles.js';
 export * from './package.g';
 export const _package = new DG.Package();
 export let _properties: { [propertyName: string]: any };
@@ -87,8 +77,11 @@ export class ExcelJSService {
 
             const namesUsed = new Set<string>();
             const headers = mapWithFor(result[0], (name, i) => {
-              const nameToUse = namesUsed.has(name ?? `col${i + 1}`) ? name + ' (1)' : name ?? `col${i + 1}`;
-              namesUsed.add(nameToUse);
+              const base = name ?? `col${i + 1}`;
+              let nameToUse = base;
+              for (let n = 1; namesUsed.has(nameToUse.toLowerCase()); n++)
+                nameToUse = `${base} (${n})`;
+              namesUsed.add(nameToUse.toLowerCase());
               return nameToUse;
             });
             const columnCount = headers.length;
@@ -138,6 +131,7 @@ export class PackageFunctions {
   @grok.decorators.func({
     name: 'compareColumns',
     'top-menu': 'Data | Compare Columns...',
+    'requiresTable': true,
   })
   static _compareColumns(): void {
     compareColumns();
@@ -161,6 +155,17 @@ export class PackageFunctions {
   })
   static activityDashboardWidget(): DG.Widget {
     return new SpotlightWidget();
+  }
+
+  @grok.decorators.func({
+    description: 'Shows a widget below the home page\'s Spotlight, hiding the other widgets until the tab changes. ' +
+      'For Spotlight tabs that packages add (meta.role: spotlightTab).',
+  })
+  static showSpotlightPreview(
+    @grok.decorators.param({type: 'widget'}) content: DG.Widget,
+    @grok.decorators.param({options: {optional: true}}) title?: string,
+  ): void {
+    showFocusedPreview(content.root, title ?? undefined);
   }
 
   @grok.decorators.dashboard({
@@ -218,10 +223,67 @@ export class PackageFunctions {
     return domains.route(address);
   }
 
+  @grok.decorators.func({
+    name: 'createDomainBinding',
+    description: 'The "Create domain schema" dialog over an external database: Connection › Design › Review (u2)',
+    tags: ['domainAuthoring'],
+    meta: {mode: 'create'},
+    outputs: [{name: 'result', type: 'string'}],
+  })
+  static async createDomainBinding(
+    @grok.decorators.param({options: {optional: true}}) connection?: DG.DataConnection,
+    @grok.decorators.param({options: {optional: true}}) schema?: string,
+    @grok.decorators.param({options: {optional: true}}) table?: string,
+    @grok.decorators.param({options: {optional: true}}) catalog?: string): Promise<string | null> {
+    const result = await domains.authoring.createBinding({connection: connection ?? undefined,
+      schema: schema ?? undefined, table: table ?? undefined, catalog: catalog ?? undefined});
+    return result?.name ?? null;
+  }
+
+  @grok.decorators.func({
+    name: 'editDomainBinding',
+    description: 'The "Edit binding" dialog over a registered external binding: Design › Review › Saved (u2)',
+    tags: ['domainAuthoring'],
+    meta: {mode: 'edit'},
+    outputs: [{name: 'result', type: 'bool'}],
+  })
+  static async editDomainBinding(schema: string): Promise<boolean> {
+    return await domains.authoring.editBinding(schema) !== null;
+  }
+
+  @grok.decorators.func({
+    name: 'chatMessageInput',
+    description: 'The chat compose box with @-mentions of users (u2)',
+    tags: ['chatInput'],
+    outputs: [{name: 'result', type: 'widget'}],
+  })
+  static chatMessageInput(
+    @grok.decorators.param({options: {optional: true}}) value?: string,
+    @grok.decorators.param({options: {optional: true}}) placeholder?: string,
+    @grok.decorators.param({options: {optional: true}}) sendOnEnter?: boolean,
+    @grok.decorators.param({options: {optional: true}}) draftKey?: string): DG.Widget {
+    return new ChatInputWidget(value, placeholder, sendOnEnter, draftKey);
+  }
+
+  @grok.decorators.func({
+    name: 'spaceSaveRow',
+    description: 'The Space row of the Save project dialog (u2); the platform reaches it through ui.spaceSaveRow()',
+    meta: {role: 'spaceSaveRow'},
+    outputs: [{name: 'result', type: 'widget'}],
+  })
+  static async spaceSaveRow(
+    @grok.decorators.param({options: {optional: true}}) homeId?: string,
+    @grok.decorators.param({options: {optional: true}}) name?: string,
+    @grok.decorators.param({options: {optional: true}}) projectId?: string,
+    @grok.decorators.param({options: {optional: true}}) placeholder?: string,
+    @grok.decorators.param({options: {optional: true}}) tooltip?: string): Promise<DG.Widget> {
+    return spaceSaveRowFor(homeId, name, projectId, {placeholder, tooltip});
+  }
+
   @grok.decorators.func({})
   static isFormulaColumn(
     col: DG.Column): boolean {
-    return !!col.getTag(DG.Tags.Formula);
+    return !!col.getTag(DG.Tags.Formula) && col.dataFrame != null;
   }
 
   @grok.decorators.panel({
@@ -230,8 +292,10 @@ export class PackageFunctions {
   })
   static formulaWidget(
     col: DG.Column): DG.Widget {
-    const expression = col.getTag(DG.Tags.Formula);
     const table = col.dataFrame;
+    if (!table)
+      return new DG.Widget(ui.divText('The column is not in a table'));
+    const expression = col.getTag(DG.Tags.Formula);
     const f = DG.Func.byName('AddNewColumn');
     const fc = f.prepare({
       'table': table,
@@ -393,31 +457,8 @@ export class PackageFunctions {
     setupDBQueryCellHandler(); // db-explorer for any query result - lazy without await
     initSearch();
 
-    _properties = _package.settings;
+    _properties = _package.settings ?? {};
     registerDGUserHandler(); // lazy without await
-
-    // saving and restoring the scrolls when changing views
-    const maxDepth = 40;
-    const elementMap = new Map<HTMLElement, number>();
-    const getScrolledChild = (node: HTMLElement, depth = 0) => {
-      if (depth > maxDepth)
-        return;
-      if (node.scrollTop)
-        elementMap.set(node, node.scrollTop);
-      node.children && Array.from(node.children)
-        .forEach((child) => getScrolledChild(child as HTMLElement, depth + 1));
-    };
-    const setScrolls = () => {
-      elementMap.forEach((scroll, node) => {
-        if (document.body.contains(node)) {
-          node.scrollTop = scroll;
-          elementMap.delete(node);
-        }
-      });
-    };
-    merge(grok.events.onCurrentViewChanging, grok.events.onViewChanging)
-      .subscribe((_) => getScrolledChild(document.body));
-    DG.debounce(merge(grok.events.onCurrentViewChanged, grok.events.onViewChanged), 100).subscribe((_) => setScrolls());
   }
 
   @grok.decorators.autostart({description: 'Windows Manager'})

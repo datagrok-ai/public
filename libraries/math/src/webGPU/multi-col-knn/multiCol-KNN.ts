@@ -4,6 +4,13 @@ import {WEBGSLAGGREGATION, WEBGSLAGGREGATIONFUNCTIONS} from '../multi-col-distan
 import {SupportedEntryTypes, WEBGPUDISTANCE, webGPUFunctions,
   WGPUENTRYTYPE} from '../multi-col-distances/webGPU-multicol-distances';
 import {webGPUProcessInfo} from '../preprocessing/webGPU-process-info';
+import {WORKGROUP_DIM} from '../workgroup';
+import {nextSubmitWork, TARGET_SUBMIT_MS} from '../submit-size';
+
+/** Pair comparisons times their complexity in the first submission: a 64th of the fixed 10,000 rows x
+ * 10,000 / complexity candidates each one had before, during one of which Windows reset an integrated Intel GPU
+ * as hung (50 ms each on an Apple M5 Pro, 0.5-1 s on SwiftShader) */
+const FIRST_SUBMIT_WORK = 1_500_000;
 
 
 /** generate KNN based on list of lists of entries.
@@ -19,6 +26,9 @@ import {webGPUProcessInfo} from '../preprocessing/webGPU-process-info';
  * needleman-wunsch and monomer chemical distances: see {@link BioDistanceFnOptions} as for how it should be passed
  * numeric distances (Difference): {range: number} where range is the range of the values in the column (max - min).
  * in both cases, if options are not provided, they will be calculated automatically.
+ *
+ * The work goes to the GPU in submissions of about `targetSubmitMs` each (see {@link nextSubmitWork}); the neighbors
+ * found do not depend on it.
  */
 export async function multiColWebGPUKNN(
   entryList: Array<Array<SupportedEntryTypes>>, // list of lists of entries, for multiple columns
@@ -26,7 +36,8 @@ export async function multiColWebGPUKNN(
   distanceMetrics: WEBGPUDISTANCE[], // distance metrics for each column
   aggregationFunction: WEBGSLAGGREGATION, // aggregation function for the distances
   weights: number[], // weights for each column
-  options: {[key: string]: any}[] // supplementary options for each column
+  options: {[key: string]: any}[], // supplementary options for each column
+  targetSubmitMs: number = TARGET_SUBMIT_MS,
 ) {
   // first, check that all the supplementary options are provided and are the same length:
   if (options.length !== entryList.length ||
@@ -91,16 +102,15 @@ export async function multiColWebGPUKNN(
     arraySizes.set(info.arraySizes, i * listSize);
   }); // array.flat is not as optimized as this
 
-  // if we try to map large knn directly from GPU, sometimes, device disconnects. so we need to do it in chunks, a good number
-  // we found is 10000. So we will perform computations in chunks of 10000.
+  // the rows of a chunk, a thread each, whose neighbors the out buffers hold: at most this many
   const computationsPerPass = 10000;
 
-  // also, as the computation per thread takes some time, we also need to divide the work into smaller chunks. meaning
-  // that we will divide nummper of pair computations per pass. start and end of the pair comparisons will be stored in startAtEndAt buffer (vec4<u32>) as z and w coordinates.
-  const pairComparisonsPerPass = Math.ceil(10000 / combinedComplexity);
+  // a submission compares the rows of a chunk with a range of candidates (z and w of startAtEndAt); how many
+  // comparisons it does follows the time the ones before took
+  let pairsPerSubmit = Math.max(1, Math.floor(FIRST_SUBMIT_WORK / combinedComplexity));
 
 
-  const workGroupDivision = 10; // how many threads inside of one workgroup dimension (in this case 10 * 10 threads per workgroup)
+  const workGroupDivision = WORKGROUP_DIM; // threads per workgroup dimension (../workgroup.ts)
 
   const threadsPerWorkgroup = workGroupDivision * workGroupDivision;
 
@@ -202,7 +212,8 @@ export async function multiColWebGPUKNN(
         `,
   });
 
-  const pipeline = device.createComputePipeline({
+  // compiled before the first submission, which would otherwise wait for it and count it as work
+  const pipeline = await device.createComputePipelineAsync({
     label: 'hamming compute pipeline',
     layout: 'auto',
     compute: {
@@ -238,18 +249,10 @@ export async function multiColWebGPUKNN(
   });
 
   const mappedComputeInfoArrayBuffer = computeInfoBuffer.getMappedRange(); // get full buffer
-  // create vars to hold startAtEndAt
-  let startAt = 0;
-  let endAt = computationsPerPass;
-  let pairComparisonStartAt = 0;
-  let pairComparisonEndAt = pairComparisonsPerPass;
+  // copy the data into the buffer at correct places, after startAtEndAt, which each submission writes
   const startAtEndAtSize = 4;
-  // copy the data into the buffer at correct places
-  let computeInfoOffSet = 0;
-  const startAtEndAtView = new Uint32Array(mappedComputeInfoArrayBuffer, computeInfoOffSet, startAtEndAtSize); //new Uint32Array(computeInfoBuffer.getMappedRange(computeInfoOffSet, 4 * Uint32Array.BYTES_PER_ELEMENT));
-  startAtEndAtView.set([startAt, endAt, pairComparisonStartAt, pairComparisonEndAt]);
+  let computeInfoOffSet = startAtEndAtSize * Uint32Array.BYTES_PER_ELEMENT;
   // write entry sizes
-  computeInfoOffSet += startAtEndAtSize * Uint32Array.BYTES_PER_ELEMENT;
   const entrySizesView = new Uint32Array(mappedComputeInfoArrayBuffer, computeInfoOffSet, arraySizes.length); //new Uint32Array(computeInfoBuffer.getMappedRange(computeInfoOffSet, arraySizes.byteLength));
   entrySizesView.set(arraySizes);
   // write weights
@@ -355,16 +358,24 @@ export async function multiColWebGPUKNN(
     usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST,
   });
 
-  for (let iter = 0; iter < Math.ceil(listSize / computationsPerPass); iter++) {
-    startAt = iter * computationsPerPass;
-    endAt = Math.min((iter + 1) * computationsPerPass, listSize);
-    const pairComparisonPasses = Math.ceil(listSize / pairComparisonsPerPass);
-    for (let pairIter = 0; pairIter < pairComparisonPasses; pairIter++) {
-      pairComparisonStartAt = pairIter * pairComparisonsPerPass;
-      pairComparisonEndAt = Math.min(
-        (pairIter + 1) * pairComparisonsPerPass,
-        listSize
-      );
+  // the uploads above go before the first submission is timed, so that its time is that of its comparisons
+  await device.queue.onSubmittedWorkDone();
+
+  for (let startAt = 0; startAt < listSize;) {
+    const chunkCapacity = Math.min(computationsPerPass, listSize - startAt);
+    // fewer rows than a chunk holds when a candidate for each would already be more than a submission's work
+    let rows = Math.min(chunkCapacity, pairsPerSubmit);
+    for (let pairComparisonStartAt = 0; pairComparisonStartAt < listSize;) {
+      // the rows of a chunk run in parallel, and a few leave most of the GPU idle: a chunk started with fewer rows
+      // than a submission now takes starts over with more, while it has done no more than a submission's work
+      if (rows < chunkCapacity && pairsPerSubmit > rows && rows * pairComparisonStartAt <= pairsPerSubmit) {
+        rows = Math.min(chunkCapacity, pairsPerSubmit);
+        pairComparisonStartAt = 0;
+      }
+      const endAt = startAt + rows;
+      const candidates = Math.max(1, Math.floor(pairsPerSubmit / rows));
+      const pairComparisonEndAt = Math.min(pairComparisonStartAt + candidates, listSize);
+      const isLastPass = pairComparisonEndAt === listSize;
       // write only four values to the buffer, startAt, endAt, pairComparisonStartAt, pairComparisonEndAt, corresponding to vec4<u32> at the start of info struct
       device.queue.writeBuffer(
         computeInfoBuffer,
@@ -393,44 +404,26 @@ export async function multiColWebGPUKNN(
       );
       pass.end();
 
-      // if we are at the last pair comparison pass, we need to read the results
-      if (pairIter === pairComparisonPasses - 1) {
-        // Encode a command to copy the results to a mappable buffer.
-        encoder.copyBufferToBuffer(
-          bufferDistances,
-          0,
-          resultBufferDistances,
-          0,
-          resultBufferDistances.size
-        );
+      // after the last candidates, the neighbors of the chunk's rows are done: copy them to a mappable buffer
+      if (isLastPass) {
+        encoder.copyBufferToBuffer(bufferDistances, 0, resultBufferDistances, 0, resultBufferDistances.size);
+        encoder.copyBufferToBuffer(bufferIndexes, 0, resultBufferIndexes, 0, resultBufferIndexes.size);
+      }
 
-        encoder.copyBufferToBuffer(
-          bufferIndexes,
-          0,
-          resultBufferIndexes,
-          0,
-          resultBufferIndexes.size
-        );
+      const submittedAt = performance.now();
+      device.queue.submit([encoder.finish()]);
+      await device.queue.onSubmittedWorkDone();
+      // device may get lost during opperation, so in this case, we need to return null
+      if (deviceLost)
+        return null;
+      pairsPerSubmit = nextSubmitWork(pairsPerSubmit, rows * (pairComparisonEndAt - pairComparisonStartAt),
+        performance.now() - submittedAt, pairComparisonEndAt - pairComparisonStartAt === candidates, targetSubmitMs);
 
-        // Finish encoding and submit the commands
-        const commandBuffer = encoder.finish();
-        device.queue.submit([commandBuffer]);
-
-        // Read the results
-        //console.time('pass end');
-        await device.queue.onSubmittedWorkDone();
-        // console.timeEnd('pass end');
-
-        // console.time("read");
-        //const offsetBytes = startAt * bytesPerOutArrayRow;
-        //const sizeBytes = (endAt - startAt) * bytesPerOutArrayRow;
+      if (isLastPass) {
         await resultBufferDistances.mapAsync(GPUMapMode.READ);
         await resultBufferIndexes.mapAsync(GPUMapMode.READ);
-        // console.timeEnd("read");
         const indexes = resultBufferIndexes.getMappedRange();
         const distances = resultBufferDistances.getMappedRange();
-
-        // console.time("decode");
 
         for (let i = 0; i < endAt - startAt; i++) {
           const index = new Uint32Array(
@@ -449,19 +442,10 @@ export async function multiColWebGPUKNN(
 
         resultBufferIndexes.unmap();
         resultBufferDistances.unmap();
-      } else {
-        const commandBuffer = encoder.finish();
-        device.queue.submit([commandBuffer]);
-
-        // Read the results
-        // console.time('pass between');
-        await device.queue.onSubmittedWorkDone();
-        // console.timeEnd('pass between');
       }
-      // device may get lost during opperation, so in this case, we need to return null
-      if (deviceLost)
-        return null;
+      pairComparisonStartAt = pairComparisonEndAt;
     }
+    startAt += rows;
   }
 
   bufferDistances.destroy();
@@ -480,8 +464,9 @@ function getCombinedDistanceScript(distanceMetrics: WEBGPUDISTANCE[], maxEntryLe
   const distanceWgsls = distanceMetrics.map((metric, i) => {
     return `
         fn distanceScript${i}(aIndex: u32, bIndex: u32) -> f32 {
-          let a = computeInfo.data${i}[aIndex];
-          let b = computeInfo.data${i}[bIndex];
+          // references, not copies: copying both entries for every pair took most of its time
+          let a = &computeInfo.data${i}[aIndex];
+          let b = &computeInfo.data${i}[bIndex];
           let maxDistance: f32 = knnDistances[aIndex - computeInfo.startAtEndAt.x][${knnSize} - 1u];
           ${webGPUFunctions[metric](maxEntryLens[i], i)}
         }

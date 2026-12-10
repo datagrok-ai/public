@@ -2,6 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {widgetBriefings} from '../ai/view-tools';
+import {undoable} from './undoable';
 
 export interface ExecError {
   blockIndex: number;
@@ -15,9 +16,9 @@ export async function executeSingleBlock(
     // Prefer the live current view: Claude may have opened a new view earlier in the same turn.
     const liveView = grok.shell.v ?? view;
     const t = liveView?.type === DG.VIEW_TYPE.TABLE_VIEW ? (liveView as DG.TableView).dataFrame : undefined;
-    const result = await new Function('grok', 'ui', 'DG', 'view', 't',
+    const result = await new Function('grok', 'ui', 'DG', 'view', 't', 'undoable',
       'return (async () => {' + code + '})()',
-    )(grok, ui, DG, liveView, t);
+    )(grok, ui, DG, liveView, t, undoable);
     const element = result instanceof HTMLElement ? result : null;
     return {element, value: element ? undefined : result, error: null};
   } catch (e: any) {
@@ -63,6 +64,12 @@ export async function runVerification(
       error: 'assertion returned undefined — it must `return` the observed value. ' +
         'This says nothing about the action itself, which may well have succeeded: ' +
         're-read the live state with a corrected read-only assertion before redoing anything.'};
+  }
+  // A comparison can be true for the wrong reason (`undefined === undefined` when both names are wrong).
+  if (res.error == null && res.value === true) {
+    return {passed: false, observed: true,
+      error: 'assertion returned bare `true` — return the values it read (e.g. `{type: col.meta.colors.getType()}`), ' +
+        'so the observed state shows. The action itself may well have succeeded: re-read, do not redo it.'};
   }
   return {passed: res.error == null && !!res.value, observed: res.value, error: res.error?.error ?? null};
 }

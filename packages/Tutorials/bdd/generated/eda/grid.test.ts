@@ -8,10 +8,24 @@ sub_features_covered: [tutorials.grid]
 --- */
 import {test} from '@playwright/test';
 import '../../bindings/elements.js';
+import '../../bindings/howto-basics.js';
+import '../../bindings/howto-compute.js';
+import '../../bindings/howto-curves.js';
+import '../../bindings/howto-data-2.js';
+import '../../bindings/howto-data.js';
+import '../../bindings/howto-databases.js';
+import '../../bindings/howto-filters.js';
+import '../../bindings/howto-ml.js';
+import '../../bindings/howto-molecules.js';
+import '../../bindings/howto-more-viewers.js';
+import '../../bindings/howto-scripting.js';
+import '../../bindings/howto-sequences.js';
+import '../../bindings/howto-viewers.js';
 import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
 import '@datagrok-libraries/bdd/bindings/platform/elements';
+import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {startTutorial, stepDone, stepDoneTimes, stepNotDone, tutorialCompleted, tutorialNotCompleted, tutorialProgress, tutorialStepsListed, tutorialsOpen} from '../../bindings/steps.js';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
 import {clickOn, pressKey, pressKeyIn, shouldBe, typeInto} from '@datagrok-libraries/bdd/bindings/common/steps';
@@ -83,7 +97,7 @@ test.describe("The Grid Customization tutorial", () => {
     await session.step(82, "Then the tutorial step \"Remove selection by pressing \\\"Esc\\\"\" should be done", () => stepDone(page, "Remove selection by pressing \"Esc\""));
     await session.step(83, "And no rows should be selected", () => noneSelected(page));
     await session.step(84, "When user presses Control+A", () => pressKey(page, "Control+A"));
-    await session.step(85, "Then the tutorial step \"Select all rows with \\\"Ctrl+A\\\"\" should be done", () => stepDone(page, "Select all rows with \"Ctrl+A\""));
+    await session.step(85, "Then the tutorial step \"Select all rows\" should be done", () => stepDone(page, "Select all rows"));
     await session.step(86, "And all rows should be selected", () => allRowsSelected(page));
     await session.step(87, "When user presses Escape", () => pressKey(page, "Escape"));
     await session.step(88, "And user presses Control+Home", () => pressKey(page, "Control+Home"));

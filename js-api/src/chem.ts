@@ -20,7 +20,9 @@ const api: IDartApi = (typeof window !== 'undefined' ? window : global.window) a
 
 declare let grok: any;
 
-export const DEFAULT_SKETCHER = 'OpenChemLib';
+/** The sketcher a molecule editor uses before Chem's init sets the session's ({@link chem.currentSketcherType}), and
+ * when the one asked for has no function: Crux (Chem's), as Chem's Sketcher setting's default. */
+export const DEFAULT_SKETCHER = 'Crux';
 export const WHITE_MOLBLOCK = `
   Datagrok empty molecule
 
@@ -37,6 +39,20 @@ $$$$`
 
 let extractors: Func[];  // id => molecule
 
+function getExtractors(): Func[] {
+  if (extractors == null) {
+    try {
+      extractors = Func.find({meta: {role: FUNC_TYPES.CONVERTER}}).filter(it => it.outputs.filter(o => o.semType == SEMTYPE.MOLECULE).length);
+    } catch {
+      extractors = [];
+    }
+    // nameToSmiles matches almost any text, so the specific converters are tried first
+    const index = extractors.map(it => it.name.toLowerCase()).indexOf('nametosmiles');
+    if (index >= 0)
+      extractors.push(extractors.splice(index, 1)[0]);
+  }
+  return extractors;
+}
 
 /** Cheminformatics-related routines */
 export namespace chem {
@@ -73,11 +89,22 @@ export namespace chem {
   /** A common interface that all sketchers should implement */
   export abstract class SketcherBase extends Widget {
     onChanged: Subject<any> = new Subject<any>();
+    /** Fires each time a drawing the implementation shows has landed on the page, as a viewer's `onViewerRendered`
+     * does: with {@link isRenderPending}, what automated tests wait on instead of a timeout (the BDD library's settles
+     * wait on both). An implementation that draws asynchronously fires it once per drawing; the base never does. */
+    onRendered: Subject<void> = new Subject<void>();
     host?: Sketcher;
     _name: string = '';
 
     constructor() {
       super(ui.box());
+    }
+
+    /** True while a change is on its way to the page (a drawing, a held gesture), as a viewer's `isRenderPending`:
+     * what a test waits on instead of a timeout, with {@link onRendered}. Undefined when the implementation does not
+     * say, as the base does not. */
+    get isRenderPending(): boolean | undefined {
+      return undefined;
     }
 
     /**
@@ -132,6 +159,22 @@ export namespace chem {
   }
 
 
+  /** A molecule string and the notation it is in, as {@link SketcherBase.explicitMol} holds one. */
+  type NotatedMolecule = NonNullable<SketcherBase['explicitMol']>;
+
+  /** Options of a {@link Sketcher} host: its constructor's third argument. */
+  export interface ISketcherOptions {
+    /** The sketcher this host shows, by its friendly name or function name (`'Crux'`, `'OpenChemLib'`, `'Ketcher'`),
+     * whatever the session's ({@link currentSketcherType}), which the host leaves as it is. A sketcher picked in the
+     * host's ≡ menu, or set through {@link Sketcher.sketcherType}, is the host's from then on; the menu's pick is also
+     * the session's, as in any host. Unset: the session's sketcher. */
+    sketcherType?: string;
+    /** Whether the host shows its input row above the sketcher: the molecule field (SMILES, MOLBLOCK, InChI, a ChEMBL
+     * id) and its ≡ menu (copy as, recent and favorite molecules, the choice of sketcher). False leaves the row out, and
+     * the sketcher takes the whole host. Default: true. */
+    showInput?: boolean;
+  }
+
   /** Molecule sketcher with pluggable implementations (OpenChemLib, Ketcher, Marvin, ...), inplace or as a
    * thumbnail that opens the sketcher in a dialog. Read the molecule with {@link getSmiles}, {@link getMolFile}
    * or {@link getSmarts}, set it with {@link setMolecule}, listen on {@link onChanged}.
@@ -153,10 +196,22 @@ export namespace chem {
     onAlignedChanged: Subject<boolean> = new Subject<boolean>();
     /** Fires when the "highlight" substructure-filter option is toggled. */
     onHighlightChanged: Subject<boolean> = new Subject<boolean>();
+    /** Fires when an implementation is ready: initialized, listened to, and showing the molecule the host holds. It fires
+     * once for every implementation that becomes ready, so a switch of sketcher (the ≡ menu) fires it again; and it
+     * fires synchronously at that moment, so a subscriber acts before any user input reaches the implementation.
+     * See {@link sketcherReady}. */
+    onSketcherReady: Subject<SketcherBase> = new Subject<SketcherBase>();
+    /** The implementation announced ready by {@link onSketcherReady}, until the next switch of sketcher begins. */
+    private _readySketcher: SketcherBase | null = null;
+    /** Counts the switches of sketcher begun, so that only the latest one announces its implementation. */
+    private _switches = 0;
+    /** True once {@link createSketcher} has built the DOM. */
+    private _created = false;
     sketcherFunctions: Func[] = [];
     sketcherDialogOpened = false;
 
-    /** Whether the currently drawn molecule becomes the current object as you sketch it */
+    /** Whether the currently drawn molecule becomes the current object as you sketch it; never in the context panel
+     * ({@link isInContextPanel}) */
     syncCurrentObject: boolean = true;
 
     listeners: (() => void)[] = [];
@@ -185,13 +240,18 @@ export namespace chem {
     _highlight = true;
     /** Message from the validation function for the last value set, or null. */
     error: string | null = null;
+    /** Numbers the molecule lookups {@link setValue} starts: only the latest one's answer is applied. */
+    private _lookup = 0;
     errorDiv = ui.divText('Malformed molecule');
     alighInput: InputBase;
     highlightInput: InputBase;
     filterOnChangeInput: InputBase;
 
-    /** Switches the sketcher implementation by name (one of the registered sketcher functions). */
+    /** Switches the sketcher implementation by name (one of the registered sketcher functions). A host given its own
+     * sketcher ({@link ISketcherOptions.sketcherType}) keeps this one from then on. */
     set sketcherType(type: string) {
+      if (this._ownSketcherType !== null)
+        this._ownSketcherType = type;
       this._setSketcherType(type);
     }
 
@@ -326,9 +386,13 @@ export namespace chem {
       return Sketcher.isEmptyMolfile(this.sketcher?.explicitMol?.value ?? this.getMolFile());
     }
 
-    /** Sets the molecule, supports either SMILES, SMARTS or MOLBLOCK formats */
+    /** Sets the molecule, supports either SMILES, SMARTS or MOLBLOCK formats. A substructure filter's sketcher takes a
+     * SMILES with a bracket H count only a query writes (`[NH2]c1ccccc1`, `[CH3]c`) as SMARTS, so that the H count stays
+     * the query's: set as SMILES it was dropped, and the filter searched any N on benzene (264 of mol1K's rows where
+     * `[NH2]c1ccccc1` finds 11). A SMILES whose brackets the notation needs (`[C@@H]`, `[nH]`, `[NH3+]`) stays a SMILES,
+     * as it is when pasted on the canvas. */
     setMolecule(molString: string, substructure: boolean = false): void {
-      if (substructure || isSmarts(molString))
+      if (substructure || isSmarts(molString) || (this._isSubstructureFilter && hasBracketHCount(molString)))
         this.setSmarts(molString);
       else if (isMolBlock(molString))
         this.setMolFile(molString);
@@ -347,27 +411,35 @@ export namespace chem {
 
     /** Sets SMILES, MOLBLOCK, or any other molecule representation */
     setValue(x: string) {
-      const index = extractors.map(it => it.name.toLowerCase()).indexOf('nametosmiles');
-      const el = extractors.splice(index, 1)[0];
-      extractors.splice(extractors.length, 0, el);
-
-      const extractor = extractors
+      const extractor = getExtractors()
         .find((f) => new RegExp(f.options['inputRegexp']).test(x));
 
-          if (extractor != null && !checkSmiles(x) && !isMolBlock(x)) {
-            this.calculating = true;
-            extractor
-              .apply([new RegExp(extractor.options['inputRegexp']).exec(x)![1]])
-              .then((mol) => {
-                mol ? this.setMolecule(mol) : this.setMolecule('');
-              }).catch(() => {
-                this.setMolecule('');
-              }).finally(() => {
-                this.calculating = false;
-              });
+      const lookup = ++this._lookup;
+      if (extractor != null && !checkSmiles(x) && !isMolBlock(x)) {
+        this.calculating = true;
+        // a lookup answered after a newer value was set is dropped; one that finds nothing keeps the drawing
+        const recognized = (mol: string | null | undefined) => {
+          if (lookup !== this._lookup)
+            return;
+          if (mol)
+            this.setMolecule(mol);
+          else {
+            this.error = `Could not recognize "${x}"`;
+            this.updateInvalidMoleculeWarning();
           }
-          else
-            this.setMolecule(x);
+        };
+        extractor
+          .apply([new RegExp(extractor.options['inputRegexp']).exec(x)![1]])
+          .then(recognized, () => recognized(null))
+          .finally(() => {
+            if (lookup === this._lookup)
+              this.calculating = false;
+          });
+      }
+      else {
+        this.calculating = false;
+        this.setMolecule(x);
+      }
     }
 
     /** Runs the validation function from the constructor, sets {@link error} and toggles the warning. */
@@ -378,11 +450,21 @@ export namespace chem {
       this.updateInvalidMoleculeWarning();
     }
 
-    /** Creates a sketcher. [mode]: inplace (default) or external, a thumbnail that opens the sketcher in a dialog; [validationFunc] returns an error message or null. */
-    constructor(mode?: SKETCHER_MODE, validationFunc?: (s: string) => string | null) {
+    /** Creates a sketcher host.
+     * @param mode  Inplace (default), or external: a thumbnail that opens the sketcher in a dialog.
+     * @param validationFunc  Returns an error message for a molecule set, or null; the host shows "Malformed molecule".
+     * @param options  The sketcher this host shows instead of the session's, and whether it shows its input row.
+     * @example
+     * // Crux, and nothing but Crux, filling the view, whatever sketcher the session uses
+     * const sketcher = new DG.chem.Sketcher(DG.chem.SKETCHER_MODE.INPLACE, undefined, {sketcherType: 'Crux', showInput: false});
+     * sketcher.setMolecule('c1ccccc1');
+     * grok.shell.newView('Crux', [sketcher.root]); */
+    constructor(mode?: SKETCHER_MODE, validationFunc?: (s: string) => string | null, options?: ISketcherOptions) {
       super(ui.div());
       if (mode)
         this._mode = mode;
+      this._ownSketcherType = options?.sketcherType ?? null;
+      this._showInput = options?.showInput ?? true;
       this.root.style.height = '100%';
       this.extSketcherCanvas.classList.add('chem-external-sketcher-canvas');
       this.clearSketcherButton = this.createClearSketcherButton(this.extSketcherCanvas);
@@ -421,7 +503,10 @@ export namespace chem {
       this.molInput.addEventListener('keydown', (e) => {
         if (e.key == 'Enter') {
           const newSmilesValue: string = (e?.target as HTMLTextAreaElement).value;
-          if (this.getSmiles() !== newSmilesValue)
+          // A text the sketcher shows as it was set changes nothing; any other is set. Compared with that string, not with
+          // the drawing's SMILES: a query has none, and reading it warned that SMARTS cannot be converted to SMILES each
+          // time a text was entered over a query drawn
+          if (this.sketcher?.explicitMol?.value !== newSmilesValue)
             this.setValue(newSmilesValue);
           e.stopImmediatePropagation();
         }
@@ -443,9 +528,30 @@ export namespace chem {
         this._mode = SKETCHER_MODE.EXTERNAL;
     }
 
+    /** Resolves to the implementation once it is ready ({@link onSketcherReady}): at once when the current one is ready
+     * and no switch of sketcher is under way, else at the next announcement. A switch begun before the call (the ≡ menu,
+     * a thumbnail's dialog opening) is waited for. Await it instead of polling `sketcher.isInitialized`. */
+    sketcherReady(): Promise<SketcherBase> {
+      if (this._readySketcher !== null && this._readySketcher === this.sketcher)
+        return Promise.resolve(this._readySketcher);
+      return new Promise((resolve) => {
+        const sub = this.onSketcherReady.subscribe((sketcher) => {
+          sub.unsubscribe();
+          resolve(sketcher);
+        });
+      });
+    }
+
     /** True when the implementation is shown in a popup (not in the dialog a thumbnail in a popup opens). */
     isInPopupContainer(): boolean {
       return !!this.host.closest('.d4-popup-host');
+    }
+
+    /** True when the sketcher is in the context panel (a column's Filter pane, say). There a drawing is not made the
+     * current object (see {@link syncCurrentObject}): the panel would show the molecule instead of what holds the
+     * sketcher, and the sketcher would go with it at the first edit. */
+    isInContextPanel(): boolean {
+      return !!this.root.closest('.grok-prop-panel');
     }
 
     /** Resizes the current implementation to its host. */
@@ -456,7 +562,12 @@ export namespace chem {
       }
     }
 
+    /** Builds the sketcher's DOM, inplace or external, once: 100 ms after construction, or earlier when a host that needs
+     * it now calls it (the substructure filter, once its card is in the page: the mode is then known). */
     createSketcher() {
+      if (this._created)
+        return;
+      this._created = true;
       this.sketcherFunctions = Func.find({meta: {role: FUNC_TYPES.MOLECULE_SKETCHER}});
       this.setExternalModeForSubstrFilter();
       if (this._mode === SKETCHER_MODE.INPLACE)
@@ -547,8 +658,10 @@ export namespace chem {
       this.extSketcherDiv.onclick = () => {
         if (!this.sketcherDialogOpened) {
           this.sketcherDialogOpened = true;
-          //in case explicit mol has been set and hasn't been changed - use it as saved molecule
-          let savedMolFile = this.sketcher?.explicitMol?.value ?? this.getMolFile();
+          // The molecule Cancel goes back to, in its notation: the caller's string while the implementation shows it as it
+          // was set (a SMARTS or a SMILES entered, which set as a molblock no implementation read: the sketcher reopened
+          // empty after a Cancel), else the molecule held, as stored or as drawn
+          const saved = this._heldNotated();
 
           const hostDlg = ui.dialog();
           hostDlg.add(this.createInplaceModeSketcher())
@@ -561,7 +674,7 @@ export namespace chem {
             })
             .onCancel(() => {
               closeDlg();
-              this.setMolFile(savedMolFile!);
+              this._setNotated(saved);
             })
             .show({ resizable: true });
           // deferred apply relies on the OK button, so the checkbox is only shown in the dialog
@@ -588,13 +701,6 @@ export namespace chem {
       const molInputDiv = ui.div();
       $(this.molInput).attr('placeholder', 'SMILES, MOLBLOCK, Inchi, ChEMBL id, etc');
 
-      if (extractors == null) {
-        try {
-          extractors = Func.find({meta: {role: FUNC_TYPES.CONVERTER}}).filter(it => it.outputs.filter(o => o.semType == SEMTYPE.MOLECULE).length);
-        } catch {
-          extractors = [];
-        }
-      }
       let optionsIcon = ui.iconFA('bars', (event: MouseEvent) => {
         const menuHost = ui.div([], {style: {position: 'fixed', zIndex: '100'}});
         this.host.parentElement?.prepend(menuHost);
@@ -628,16 +734,22 @@ export namespace chem {
           .endGroup()
           .separator()
           .items(this.sketcherFunctions.map((f) => f.friendlyName), (friendlyName: string) => {
-            if (currentSketcherType === friendlyName)
-              return;
+            // The pick is the session's sketcher, and the account's from now on, sent to the server at once (a page
+            // reloaded right after keeps it); and this host's, which may hold another than the session's (a host made
+            // before the session's last switch): it switches unless it holds the pick already.
             currentSketcherType = friendlyName;
-            grok.userSettings.add(STORAGE_NAME, KEY, friendlyName);
-            this.sketcherType = currentSketcherType;
+            if (grok.userSettings.getValue(STORAGE_NAME, KEY) !== friendlyName) {
+              grok.userSettings.add(STORAGE_NAME, KEY, friendlyName);
+              grok.userSettings.flush();
+            }
+            if (this._sketcherType === friendlyName)
+              return;
+            this.sketcherType = friendlyName;
             if (!this.resized)
               this._autoResized = true;
           },
             {
-              isChecked: (item) => item === currentSketcherType, toString: item => item,
+              isChecked: (item) => item === this._sketcherType, toString: item => item,
               radioGroup: 'sketcher type'
             })
           .show({element: menuHost, x: this.host.parentElement ? calculatePopupPosition(this.host.parentElement) : 10, y: 10});
@@ -645,29 +757,60 @@ export namespace chem {
       $(optionsIcon).addClass('d4-input-options');
       molInputDiv.append(ui.div([this.molInput, optionsIcon], 'grok-sketcher-input'));
       this.calculating = false;
-      this.sketcherType = currentSketcherType;
+      this.sketcherType = this._ownSketcherType ?? currentSketcherType;
 
+      // A column that fills its parent: the input row takes its own height, the host what is left, and the
+      // invalid-molecule warning, drawn over the sketcher, none (css/styles.css, .chem-inplace-sketcher). It replaces a
+      // height of 90%, a fudge for the input row: in a box sized from outside (a resized dialog, a dialog shown with a
+      // size) it left a margin under the sketcher, a tenth of the box less the row, and at 100% the row pushed the
+      // sketcher's bottom under the footer. Without the input row (showInput: false) the host takes it all.
       this.inplaceSketcherDiv = ui.div([
-        molInputDiv,
+        ...(this._showInput ? [molInputDiv] : []),
         this.loader,
         this.host,
-        this.invalidMoleculeWarning], {style: {height: '90%'}});
+        this.invalidMoleculeWarning], 'chem-inplace-sketcher');
 
       return this.inplaceSketcherDiv;
     }
 
     // id that tracks id of changing sketcher type, so that multiple waitfordoms do not accumulate.
     private _sketcherChangeId = 0; 
+    /** The sketcher this host shows, or is switching to: its options menu checks it. */
+    private _sketcherType: string | null = null;
+    /** The sketcher this host shows whatever the session's ({@link ISketcherOptions.sketcherType}); null: the session's. */
+    private _ownSketcherType: string | null = null;
+    /** Whether the input row is shown ({@link ISketcherOptions.showInput}). */
+    private readonly _showInput: boolean = true;
     private _setSketcherType(sketcherType: string): void {
+      this._sketcherType = sketcherType;
       const valuesSet = this._valuesSet;
-      const getMolecule = async () => {
-        //in case explicit molecule has been set into sketcher and hasn't been changed - return as is
-        if (this.sketcher?.explicitMol)
-          return this.sketcher?.explicitMol.value;
-        return this._smiles === null ? this._molfile === null ? this._smarts === null ? this.getMolFile() :
-          await this.getSmarts() : this.getMolFile() : this.getSmiles();
+      // a switch begins: sketcherReady() waits for the implementation it brings
+      const switchId = ++this._switches;
+      this._readySketcher = null;
+      // The molecule the implementation this switch brings is to show, in its notation. While the implementation shows
+      // the caller's string as it was set (its explicitMol), that string. Once the user has drawn on it, its drawing, which
+      // the value last set no longer describes: as SMARTS when that value was a query given as SMARTS, else as a molblock,
+      // which holds whatever was drawn (a query's atom lists, its coordinates) where SMILES holds no query (a query drawn
+      // over a SMILES typed in the field came back empty, or without its query). Else, none initialized, the value stored.
+      const getMolecule = async (): Promise<NotatedMolecule | null> => {
+        const shown = this.sketcher?.explicitMol;
+        if (shown)
+          return {notation: shown.notation, value: shown.value};
+        const molblock = this.molFileUnits === Notation.MolBlock ? 'molblock' : 'molblockV3000';
+        if (this.sketcher?.isInitialized) {
+          return this._smarts !== null ? {notation: 'smarts', value: (await this.getSmarts()) ?? ''} :
+            {notation: molblock, value: this.getMolFile()};
+        }
+        return this._molfile !== null ? {notation: molblock, value: this._molfile} :
+          this._smarts !== null ? {notation: 'smarts', value: this._smarts} :
+          this._smiles !== null ? {notation: 'smiles', value: this._smiles} : null;
       };
       getMolecule().then(async (molecule) => {
+        // What the implementation shows is the host's molecule from here on, stored in its notation (unless a value was set
+        // meanwhile): an implementation that reads the host's molecule as it initializes (Ketcher) reads the drawing, not
+        // the value last set, which the drawing replaced
+        if (molecule !== null && this._valuesSet === valuesSet)
+          this._storeNotated(molecule);
         this._sketcherTypeChanged = true; //variable to check if refresh should be called on filter
         this._setSketcherSize(); //set default size to show update indicator
         ui.setUpdateIndicator(this.host, true);
@@ -678,35 +821,98 @@ export namespace chem {
         await ui.tools.waitForElementInDom(this.root);
         if (localChangeId !== this._sketcherChangeId)
           return;
-        if(currentSketcherType !== sketcherType) //in case sketcher type has been changed while previous sketcher was loading
+        // in case sketcher type has been changed while previous sketcher was loading: the session's, or this host's own
+        if ((this._ownSketcherType ?? currentSketcherType) !== sketcherType)
           return;
         const sketcher = await sketcherFunc!.apply();
+        // A later switch began while the function applied (a package not in the browser's cache loads for seconds): the
+        // sketcher chosen then is the host's, and this one, never shown, is let go
+        if (switchId !== this._switches || localChangeId !== this._sketcherChangeId) {
+          sketcher?.detach();
+          return;
+        }
         this.sketcher = sketcher; //setting this.sketcher only after ensuring that this is last selected sketcher
         ui.empty(this.host);
         this.host.appendChild(this.sketcher!.root);
         this._setSketcherSize(); //update sketcher size according to base sketcher width and height
         if (this.isInPopupContainer()) //workaround for sketcher not to be truncated when showed in a popup menu in the end of the screen (on last dataframe column)
           this.host.style.minWidth = `0px`;
-        await this.sketcher!.init(this);
+        await sketcher.init(this);
+        // A later switch began while this one initialized: the host, its change subscription and its molecule are that
+        // switch's now
+        if (switchId !== this._switches || this.sketcher !== sketcher)
+          return;
         ui.setUpdateIndicator(this.host, false);
         this._sketcherTypeChanged = false;
         this.changedSub = this.sketcher!.onChanged.subscribe((_: any) => {
+          // read before the listeners run: a filter's listener filters the table, and the context panel, rebuilt, takes
+          // the sketcher out of it; a sketcher out of the page is no one drawing
+          const sync = this.syncCurrentObject && this.root.isConnected && !this.isInContextPanel();
           const molFile = this.getMolFile();
           this.validate(molFile);
           this.onChanged.next(null);
           for (let callback of this.listeners)
             callback();
-          if (this.syncCurrentObject) {
-            if (!Sketcher.isEmptyMolfile(molFile))
-              grok.shell.o = SemanticValue.fromValueType(molFile, SEMTYPE.MOLECULE, UNITS.Molecule.MOLBLOCK);
-          }
+          if (sync && !Sketcher.isEmptyMolfile(molFile))
+            this._makeCurrent(molFile);
         });
-        // a value set while the implementation initialized was only stored, and is newer than the one taken above
-        if (this._valuesSet !== valuesSet)
+        // a value set while the implementation initialized was only stored, and is newer than the one taken above, which
+        // is set otherwise, as stored: with the setter of its notation, not guessed from the string; an empty one is not
+        // loaded: the implementation starts empty, and Ketcher takes strokes before it is ready, which loading it would wipe
+        if (this._valuesSet !== valuesSet ||
+          (molecule !== null && molecule.value && !Sketcher.isEmptyMolfile(molecule.value)))
           this._setStoredMolecule();
-        else if (molecule)
-          this.setMolecule(molecule!, this._smarts !== null);
+        // Ready: initialized, listened to, showing the host's molecule. Announced here, synchronously, so a subscriber
+        // acts before any user input; unless a later switch has begun, whose implementation will be announced instead.
+        if (switchId === this._switches && this.sketcher === sketcher) {
+          this._readySketcher = sketcher;
+          this.onSketcherReady.next(sketcher);
+        }
       });
+    }
+
+    /** The molecule the host holds, in its notation, unconverted: the caller's string while the implementation shows it
+     * as it was set; else, none initialized, the value stored (a SMARTS or a SMILES as it is); else the drawing, as a
+     * molblock (V3000 when the value last set was). */
+    private _heldNotated(): NotatedMolecule {
+      const shown = this.sketcher?.explicitMol;
+      if (shown)
+        return {notation: shown.notation, value: shown.value};
+      if (!this.sketcher?.isInitialized) {
+        if (this._smarts !== null)
+          return {notation: 'smarts', value: this._smarts};
+        if (this._smiles !== null)
+          return {notation: 'smiles', value: this._smiles};
+      }
+      return {notation: this.molFileUnits === Notation.MolBlock ? 'molblock' : 'molblockV3000', value: this.getMolFile()};
+    }
+
+    /** The molblock this host last made the current object ({@link _makeCurrent}), or null. */
+    private _currentMolFile: string | null = null;
+
+    /** Makes the drawing `molFile` the current object. An object set as current is kept for a second against other
+     * changes (`grok.shell.o` freezes it); the host's next drawing replaces its own last one all the same: a second
+     * stroke within that second left the context panel on the drawing before it. Anything else made current since
+     * (a cell, a column) is replaced only as `grok.shell.o` replaces it. */
+    private _makeCurrent(molFile: string): void {
+      const o = grok.shell.o;
+      const own = this._currentMolFile !== null && o instanceof SemanticValue && o.semType === SEMTYPE.MOLECULE &&
+        o.value === this._currentMolFile;
+      if (own && o.value === molFile)
+        return;
+      grok.shell.setCurrentObject(SemanticValue.fromValueType(molFile, SEMTYPE.MOLECULE, UNITS.Molecule.MOLBLOCK),
+        true, own);
+      this._currentMolFile = molFile;
+    }
+
+    /** Sets a molecule with the setter of its notation. */
+    private _setNotated({notation, value}: NotatedMolecule): void {
+      if (notation === 'smarts')
+        this.setSmarts(value);
+      else if (notation === 'smiles')
+        this.setSmiles(value);
+      else
+        this.setMolFile(value);
     }
 
     private _setStoredMolecule(): void {
@@ -716,6 +922,16 @@ export namespace chem {
         this.setSmarts(this._smarts);
       else if (this._smiles !== null)
         this.setSmiles(this._smiles);
+    }
+
+    /** Stores a molecule as the host's, in its notation, as its setter stores it, without setting it on the
+     * implementation or validating it again. */
+    private _storeNotated({notation, value}: NotatedMolecule): void {
+      this._smiles = notation === 'smiles' ? value : null;
+      this._smarts = notation === 'smarts' ? value : null;
+      this._molfile = notation === 'molblock' || notation === 'molblockV3000' ? value : null;
+      if (this._molfile !== null)
+        this.molFileUnits = value && value.includes('V3000') ? Notation.V3KMolBlock : Notation.MolBlock;
     }
 
     private _setSketcherSize() {
@@ -745,11 +961,13 @@ export namespace chem {
       }
     }
 
+    /** True for an empty value: '' or a molblock with no atoms, V2000 or V3000 (WHITE_MOLBLOCK_V_3000 included, whose
+     * header is two lines, not three). */
     static isEmptyMolfile(molFile: string): boolean {
       const rowWithAtomsAndNotation = molFile && molFile.split("\n").length >= 4 ? molFile.split("\n")[3] : '';
       return (molFile == null || molFile == '' ||
        (rowWithAtomsAndNotation.trimStart()[0] === '0' && rowWithAtomsAndNotation.trimEnd().endsWith('V2000')) ||
-       (rowWithAtomsAndNotation.trimEnd().endsWith('V3000') && molFile.includes('COUNTS 0')));
+       (molFile.includes('V3000') && /^M  V30 COUNTS 0 /m.test(molFile)));
     }
 
 
@@ -917,7 +1135,7 @@ export namespace chem {
   }
 
   /**
-   * Renders a molecule to canvas (using RdKit)
+   * Renders a molecule to canvas (Chem's `canvasMol`: by the Chemical Engine in effect, Crux or RDKit)
    * TODO: should NOT be async
    * See example: {@link }
    * */
@@ -933,10 +1151,14 @@ export namespace chem {
     });
   }
 
-  export function drawMolecule(molString: string, w?: number, h?: number, popupMenu: boolean = false): HTMLDivElement {
+  /** Draws a molecule (Chem's renderer). `cache: false` keeps no picture in the renderer's caches afterwards: for
+   * very large one-off drawings, such as a full-screen dialog's. */
+  export function drawMolecule(molString: string, w?: number, h?: number, popupMenu: boolean = false,
+    cache: boolean = true): HTMLDivElement {
     const molDiv = ui.div();
+    // `cache` only when off: the call stays as it was for a Chem without the parameter
     grok.functions.call('Chem:drawMolecule', {
-      'molStr': molString, 'w': w, 'h': h, 'popupMenu': popupMenu
+      'molStr': molString, 'w': w, 'h': h, 'popupMenu': popupMenu, ...(cache ? {} : {'cache': false}),
     })
       .then((res: HTMLElement) => molDiv.append(res));
     return molDiv;
@@ -964,6 +1186,18 @@ export namespace chem {
     funcCall.callSync();
     const resultBool = funcCall.getOutputParamValue();
     return resultBool;
+  }
+
+  /** Whether a one-line text has a bracket atom whose H count only a query would write: an aliphatic organic-subset
+   * element with an H count and nothing else (`[NH2]`, `[CH3]`, `[OH]`, `[NH]`), a bracket SMILES does not need. A bracket
+   * SMILES needs is a molecule's, not a query's: a stereo centre (`[C@@H]`), an aromatic N-H (`[nH]`), a charge
+   * (`[NH3+]`), an isotope (`[13CH3]`), an atom map (`[CH3:1]`); so is a bracket hydrogen (`[2H]`, `[H+]`) and an element
+   * whose symbol starts with H (`[Hg]`). RDKit writes no bracket a SMILES does not need, so a canonical SMILES copied from
+   * a table stays a molecule (pasted with its stereo it was read as SMARTS, every atom aromatic- or aliphatic-only, and
+   * Similar found nothing; reported 2026-11-23). */
+  function hasBracketHCount(s: string): boolean {
+    const text = s.trim();
+    return !/\s/.test(text) && /\[(?:Cl|Br|B|C|N|O|P|S|F|I)H\d*\]/.test(text);
   }
 
   export function isSmarts(s: string): boolean {

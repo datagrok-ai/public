@@ -20,7 +20,10 @@ export function createMCLWorker(data: any[][], threshold: number,
       resolveF = resolve;
       worker.onmessage = (event) => {
         setTimeout(() => worker.terminate(), 100);
-        resolve(event.data.res);
+        if (event.data.error)
+          reject(new Error(event.data.error));
+        else
+          resolve(event.data.res);
       };
       worker.onerror = (event) => {
         setTimeout(() => worker.terminate(), 100);

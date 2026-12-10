@@ -1,18 +1,19 @@
 import * as grok from 'datagrok-api/grok';
-import {test, category, awaitCheck, expect} from '@datagrok-libraries/test/src/test';
+import * as DG from 'datagrok-api/dg';
+import {test, category, waitUntil, expect} from '@datagrok-libraries/test/src/test';
 
 category('Chemspace', () => {
   const mol = 'Oc1ccccc1';
 
   async function expectMolCount(pane: HTMLElement, expected: number): Promise<void> {
     const count = (): number => pane.getElementsByClassName('chem-mol-box').length;
-    await awaitCheck(() => count() >= expected, `Molecules haven't been rendered`, 30000);
+    await waitUntil(() => count() >= expected, `Molecules haven't been rendered`, 30000);
     expect(count(), expected);
   }
 
   test('Prices panel', async () => {
     const widget = await grok.functions.call('Chemspace:pricesPanel', {'id': 'CSSS00102643788'});
-    await awaitCheck(() => widget.root.getElementsByClassName('chemspace-prices-grid').length > 0,
+    await waitUntil(() => widget.root.getElementsByClassName('chemspace-prices-grid').length > 0,
       'prices panel hasn\'t been created', 30000);
   });
 
@@ -28,8 +29,14 @@ category('Chemspace', () => {
   }, {timeout: 60000});
 
   test('App', async () => {
-    await grok.functions.call('Chemspace:app');
-    await awaitCheck(() => grok.shell.tv.dataFrame.rowCount > 0,
-      `Search hasn't been completed`, 30000);
+    const view: DG.TableView = await grok.functions.call('Chemspace:app');
+    grok.shell.addView(view);
+    try {
+      await waitUntil(() => view.dataFrame.rowCount > 0, `Search hasn't been completed`, 30000);
+      expect(view.dataFrame.col('smiles')?.semType, DG.SEMTYPE.MOLECULE);
+      expect(view.toolboxPage.accordion.getPane('Chemspace') !== null, true);
+    } finally {
+      view.close();
+    }
   }, {timeout: 60000});
 });
