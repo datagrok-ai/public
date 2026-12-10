@@ -336,7 +336,10 @@ class NotebookView extends DG.ViewBase {
     const {content: notebook, context} = nbWidget;
     const {sessionContext} = context;
     this.nbContext = context;
-    void context.ready.then(() => context.model.metadata.set('datagrok', metadata));
+    void context.ready.then(() => {
+      context.model.metadata.set('datagrok', metadata);
+      context.model.dirty = false;
+    });
 
     const editor = notebook.activeCell && notebook.activeCell.editor;
     const model = new CompleterModel();
