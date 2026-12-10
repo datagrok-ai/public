@@ -1,7 +1,21 @@
 # EMS changelog
 
-## v.next
+## 1.0.1 (2026-11-30)
 
+* Fixed the npm package: 1.0.0 was published with unresolved `workspace:` and `catalog:` dependency versions
+
+* Save: Stays on after a refusal another session can clear; fixed stale deletes, restores and messages
+* Save: A stored value a rule refuses holds Save only once edited; a move into its own subtree is refused
+* Refresh: Always offered; keeps the current row, the selection and unsaved edits
+* Lists: Fixed Load more, search, filters, sort and the selection around saves
+* Permissions: Fixed stale access and wrong "no access" messages
+* Forms: Fixed JSON, list and number values; deleted records are read-only
+* Delete: Asks first where a delete unlinks rows of other tables; child grids delete rows
+* Import: Fixed previews, reports, key and name mapping and large files; a user column takes a login or name
+* Properties: Pages rebuild after Edit properties; fixed concurrent edits dropping user columns
+* Search: Fixed saved searches lost across tabs
+* Table view: Sums show their unit
+* [core#611](https://github.com/datagrok-ai/core/issues/611): Domain schemas: a named error code for an unknown group on grants — the binding dialog reads `unknown-group` instead of matching the message
 * History: Fixed "Show older" turning off with no reason while it loads; it now says "Loading older entries…"
 * u2-domain-pick: Fixed a pick bound to a read-only path rendering a spec error instead of a read-only input
 * u2 v1: Moved onto u2's v1 API (plain `value`/`peek()`, `build`, owners as options, captions as `text`, `disabled` reasons, entry-point imports). Save and Discard say why they are off ("No changes to save", "Nothing to discard", "Wait for the batch being saved to finish"), as do the authoring dialogs' and the manifest editor's controls that are off, and New says "Loading…" until its table is loaded; `DomainAction` takes `disabled` (the reason) instead of `enabled`, and the `u2-domain-pick` tag's `enabled` prop is `disabled`

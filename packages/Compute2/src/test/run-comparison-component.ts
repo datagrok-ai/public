@@ -15,8 +15,10 @@ const table = (name: string, values: number[]) => {
 };
 
 // the index pickers sit above the tabs; the Compare list, toggles and chart in the shown tab
-const shownPane = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>('[role="tabpanel"]'))
-  .find((pane) => pane.style.display !== 'none') ?? null;
+const shownPane = (root: HTMLElement) => {
+  const paneId = root.querySelector('[role="tab"][aria-selected="true"]')?.getAttribute('aria-controls');
+  return paneId ? root.querySelector<HTMLElement>(`#${paneId}`) : null;
+};
 const indexSelects = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>('.c2-comparison-table'))
   .filter((table) => !table.closest('[role="tabpanel"]'))
   .flatMap((table) => Array.from(table.querySelectorAll<HTMLElement>('.c2-comparison-row')))
@@ -32,9 +34,11 @@ const chartElement = (root: HTMLElement) =>
   shownPane(root)?.querySelector('dg-viewer') as (HTMLElement & {dataFrame?: DG.DataFrame}) | null;
 const chartFrame = (root: HTMLElement) => chartElement(root)?.dataFrame;
 const hideEqual = (root: HTMLElement, value: boolean) => {
-  const toggle = Array.from(shownPane(root)!.querySelectorAll<HTMLElement & {value: boolean}>('dg-toggle-input'))
+  const toggle = Array.from(shownPane(root)!.querySelectorAll<HTMLElement>('dg-toggle-input'))
     .find((el) => el.textContent?.includes('Hide equal values'))!;
-  toggle.value = value;
+  const toggleSwitch = toggle.querySelector<HTMLElement>('.ui-input-switch')!;
+  if (toggleSwitch.getAttribute('aria-checked') !== String(value))
+    toggleSwitch.click();
 };
 const tabHeaders = (root: HTMLElement) => Array.from(root.querySelectorAll<HTMLElement>('[role="tab"]'));
 const tabTitles = (root: HTMLElement) => tabHeaders(root).map((tab) => tab.getAttribute('name'));

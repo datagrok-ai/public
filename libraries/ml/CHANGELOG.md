@@ -1,7 +1,19 @@
 # ml changelog
 
-## v.next
+## 6.12.2 (2026-12-09)
 
+* Dimensionality reduction dialogs (Chemical Space, Sequence Space, Activity Cliffs): Ran on the CPU since they moved to `FuncCallParamsEditor` (2026-07): Use WebGPU turned on after the dialog had synced its options with the funccall, which kept `useWebGPU: false`. `DimReductionBaseEditor.onParamsChanged` fires when the WebGPU check is done, and open UMAP settings show its result; `UMAPOptions.useWebGPU` is null until then, and the check (`gpuChecked`) keeps a value set before it. Chemical Space of 100K molecules from the dialog: 215 s → 4 s on an Apple M5 Pro (with math 1.3.2)
+
+## 6.12.1 (2026-12-01)
+
+* [public#4473](https://github.com/datagrok-ai/public/issues/4473): MCL: The worker reports its errors, so a failed clustering rejects instead of never finishing; the viewer shows the error, and no columns is refused with a clear message
+* [public#4732](https://github.com/datagrok-ai/public/issues/4732): MCL editor: `getParams()` returns the MCL settings (replaces `params`); multi-column editor: `onColumnsChanged` fires after the column options are rebuilt
+
+## 6.12.0 (2026-11-27)
+
+* Multi-column dimensionality reduction: The UMAP random seed applies on the GPU too: the same seed gives the same coordinates (on the same GPU). If the GPU fit fails, the CPU fit that replaces it gives what a CPU run with that seed gives
+
+* [public#4473](https://github.com/datagrok-ai/public/issues/4473): MCL editor: number columns get their per-column parameters; it skipped them for the vector path of Reduce Dimensionality, so MCL clustered no column and never finished
 * core#1146: Multi-column dimensionality reduction no longer waits 300 ms before fitting (a timer cannot make the garbage collector run)
 * Activity cliffs: The Activities input defaults to a column named like an activity or potency (Activity, IC50, Ki, ...), else the first float column, instead of the first numeric one (an ID on most tables)
 * UMAP: The CPU fit runs its epochs in slices of about a frame instead of one timer per epoch; on a few hundred rows the fit took ~3 s, mostly the browser's timer clamp

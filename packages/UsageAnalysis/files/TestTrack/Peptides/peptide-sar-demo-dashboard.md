@@ -43,7 +43,7 @@ Checks the two "getting started" entry points for Peptides: the **Bioinformatics
 ## Setup
 
 1. Start from a clean Datagrok shell — no Peptides analysis or PeptidesModel on any open DataFrame, no pre-existing `PeptidesView` TableView. The demo and app entry paths exercised by this scenario are entry-point smokes; they assume nothing pre-loaded and must succeed independently of prior state. Closing any pre-existing peptide-related TableViews and clearing `grok.shell.tableViews` from prior test runs is the operative precondition.
-2. Confirm the Peptides package is loaded and its `@init` `initPeptides` function has completed at least once during the session (the package's lifecycle init wires `MonomerWorks`, `TreeHelper`, and `PeptideUtils.loadComponents()` — the demo's `startAnalysis` call and the app's `openDemoData(...)` button handlers both depend on these singletons being resolvable). When invoking the package for the first time in a session, allow up to a few seconds after the first `Bio | Analyze | SAR...` or app open for the init handler to complete; subsequent invocations short-circuit on the cached singletons (`monomerWorks ??=`, `treeHelper ??=` per `package.ts#L82`).
+2. Confirm the Peptides package is loaded and its `@init` `initPeptides` function has completed at least once during the session (the package's lifecycle init wires `TreeHelper` and `PeptideUtils.loadComponents()` — the demo's `startAnalysis` call and the app's `openDemoData(...)` button handlers both depend on these singletons being resolvable). When invoking the package for the first time in a session, allow up to a few seconds after the first `Bio | Analyze | SAR...` or app open for the init handler to complete; subsequent invocations short-circuit on the cached singletons (`monomerWorks ??=`, `treeHelper ??=` per `package.ts#L82`).
 
 ## Scenarios
 
@@ -90,7 +90,7 @@ Expected:
 - **Why bundled together.** Both scenarios are smoke-class, independent-of-prior-state entry points registered side by side in the package, so they're covered in one file rather than two.
 - **No related bugs.** No curated bug currently anchors the demo or app-browser surfaces. The closest sibling bug class is GROK-17557 (an init-prerequisite race on the context-panel Launch SAR path) — the demo and app paths don't hit the same race, since both go through their own dedicated entry handlers rather than the context-panel button.
 - **Setup composition.** Both scenarios are expected to succeed from a clean shell with no prior state. Package init is allowed to run lazily on first invocation — the assertion is that both paths complete cleanly whether the package was already warmed up or not.
-- **See:** `public/help/datagrok/solutions/domains/bio/peptides-sar.md#Table View`; `public/packages/Peptides/README.md#Detection and usage`.
+- **See:** `help/datagrok/solutions/domains/bio/peptides-sar.md#Table View`; `public/packages/Peptides/README.md#Detection and usage`.
 
 ## Original trailing metadata
 

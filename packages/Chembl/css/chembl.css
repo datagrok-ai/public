@@ -1,0 +1,13 @@
+.chembl-settings-warning {
+  margin: 4px 0 12px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--orange-2);
+  background: var(--orange-1);
+  color: var(--orange-3);
+}
+
+.chembl-settings-links {
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 12px;
+}

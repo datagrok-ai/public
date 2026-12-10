@@ -3,6 +3,7 @@ import * as DG from 'datagrok-api/dg';
 import * as Vue from 'vue';
 import {EMPTY, Observable, defer, from, of} from 'rxjs';
 import {catchError, expand, filter, map, mergeMap, toArray} from 'rxjs/operators';
+import {placeName} from './run-storage';
 
 /** A space with its subspaces and the runs linked into it; `error` says why it couldn't be listed. */
 export type SpaceNode = {space: DG.Project, children: string[], runs: DG.FuncCall[], error?: string};
@@ -88,27 +89,46 @@ export function reloadSpaces(index: SpaceIndex, spaceIds: string[],
   }));
 }
 
-export type LocatedRun = {run: DG.FuncCall, spaceId: string};
+/** A run with the space it is in, and the spaces down to it from where the search started. */
+export type LocatedRun = {run: DG.FuncCall, spaceId: string, path: string[]};
 
 /** The matching runs of the spaces and of everything below them, each run once, with the space it is in. */
 export function subtreeRuns(index: SpaceIndex, spaceIds: string[], filter: RunFilter): LocatedRun[] {
   const visited = new Set<string>();
   const seen = new Set<string>();
   const found: LocatedRun[] = [];
+  const visit = (id: string, above: string[]) => {
+    const node = index.nodes.get(id);
+    if (!node || visited.has(id))
+      return;
+    visited.add(id);
+    const path = [...above, id];
+    for (const run of node.runs) {
+      if (!seen.has(run.id) && filter(run)) {
+        seen.add(run.id);
+        found.push({run, spaceId: id, path});
+      }
+    }
+    node.children.forEach((child) => visit(child, path));
+  };
+  spaceIds.forEach((id) => visit(id, []));
+  return found;
+}
+
+/** The space and the spaces below it that couldn't be listed, so their runs are missing. */
+export function unlistedSpaces(index: SpaceIndex, spaceId: string): SpaceNode[] {
+  const visited = new Set<string>();
+  const found: SpaceNode[] = [];
   const visit = (id: string) => {
     const node = index.nodes.get(id);
     if (!node || visited.has(id))
       return;
     visited.add(id);
-    for (const run of node.runs) {
-      if (!seen.has(run.id) && filter(run)) {
-        seen.add(run.id);
-        found.push({run, spaceId: id});
-      }
-    }
+    if (node.error)
+      found.push(node);
     node.children.forEach(visit);
   };
-  spaceIds.forEach(visit);
+  visit(spaceId);
   return found;
 }
 
@@ -136,3 +156,22 @@ export function favoriteSpaces(index: SpaceIndex, favorites: Set<string>): Set<s
 /** The spaces a run is linked into. */
 export const spacesWithRun = (index: SpaceIndex, runId: string) =>
   [...index.nodes.entries()].filter(([, node]) => node.runs.some((run) => run.id === runId)).map(([id]) => id);
+
+export type Folder = {id: string, name: string, count?: number, alsoIn?: string, error?: string};
+
+/** The subspaces of a location as folders, with the runs runFilter keeps in each and below it. */
+export function spaceFolders(index: SpaceIndex, ids: string[], parentId: string | undefined,
+  runFilter: RunFilter | undefined): Folder[] {
+  return ids.flatMap((id) => {
+    const node = index.nodes.get(id);
+    if (!node)
+      return [];
+    const others = parentsOf(index, id).filter((parent) => parent.id !== parentId);
+    return [{
+      id, name: placeName(node.space),
+      count: runFilter ? subtreeRuns(index, [id], runFilter).length : undefined,
+      alsoIn: parentId && others.length > 0 ? others.map(placeName).join(', ') : undefined,
+      error: node.error,
+    }];
+  });
+}

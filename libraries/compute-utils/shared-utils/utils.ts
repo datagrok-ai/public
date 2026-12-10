@@ -6,6 +6,7 @@ import wu from 'wu';
 import {VIEWER_PATH, viewerTypesMapping} from './consts';
 import {tryParseJson} from '@datagrok-libraries/utils/src/string-utils';
 import {readOutputOutdated} from '../reactive-tree-driver/src/runtime/funccall-utils';
+import type {ViewersHook} from '../reactive-tree-driver/src/config/PipelineConfiguration';
 import dayjs from 'dayjs';
 
 export const replaceForWindowsPath = (rawName: string, stringToInsert?: string) => {
@@ -91,7 +92,7 @@ export const getFormAsTab = (func: DG.Func): boolean => {
   return func.options['formAsTab'] === 'true';
 };
 
-export const getInputsHidden = (func: DG.Func): boolean => {
+const getInputsHidden = (func: DG.Func): boolean => {
   return func.options['inputsHidden'] === 'true';
 };
 
@@ -110,13 +111,31 @@ export const getInputToggles = (func: DG.Func): InputToggle[] => {
     (getInputsHidden(func) ? ALL_INPUTS_TOGGLES : DEFAULT_INPUT_TOGGLES);
 };
 
-export const getCustomExports = (func: DG.Func): {name: string, function: string}[] => {
+export const getCustomExports = (func: DG.Func): {name: string, function: string, preferred?: boolean}[] => {
   return parseJsonArrayOption(func.options, 'customExports') ?? [];
 };
 
 export const getViewersHook = (func: DG.Func): string | undefined => {
   return func.options['viewersHook'];
 };
+
+/** The hook a function's `viewersHook` option makes; one that can't be made is reported, and the viewers go
+ * without it. */
+export async function loadViewersHook(func: DG.Func): Promise<ViewersHook | undefined> {
+  const maker = getViewersHook(func);
+  if (!maker)
+    return undefined;
+  try {
+    const makerFunc = DG.Func.byName(maker);
+    if (!makerFunc)
+      throw new Error(`${maker} not found`);
+    return await makerFunc.apply();
+  } catch (e: any) {
+    grok.shell.warning(`The viewers hook of ${func.friendlyName || func.name} failed, so it isn't applied: ` +
+      `${e?.message ?? e}`);
+    return undefined;
+  }
+}
 
 export const getFeature = (features: Record<string, boolean> | string[], featureName: string, defaultValue: boolean) => {
   if (features instanceof Array)
@@ -201,10 +220,6 @@ export const graphicsDataUrl = (value: string) => isSvgGraphics(value) ?
   `data:image/svg+xml;charset=utf-8,${encodeURIComponent(value)}` :
   `data:image/png;base64,${value}`;
 
-export const getFuncCallDefaultFilename = (funcCall: DG.FuncCall) => {
-  return `${funcCall.func.nqName} - ${getStartedOrNull(funcCall) ?? 'Not completed'}.xlsx`;
-};
-
 export const getStarted = (call: DG.FuncCall) => {
   try {
     return call.started.toDate()
@@ -253,25 +268,3 @@ export const getRunTitle = (call: DG.FuncCall) => {
   const funcName = call.func?.friendlyName ?? call.func?.name ?? 'Run';
   return `${funcName} — ${getStarted(call)}`;
 };
-
-export const delay = (delayInms: number) => {
-  return new Promise((resolve) => setTimeout(resolve, delayInms));
-};
-
-// Compatible with both the new js-api (GROK-14159 `currentUserGroups`) and older
-// API versions that lack it; remove the fetch fallback once datagrok-api ships the method.
-export async function getCurrentUserGroups(): Promise<DG.Group[]> {
-  const groupsApi = grok.dapi.groups as any;
-  if (typeof groupsApi.currentUserGroups === 'function')
-    return await groupsApi.currentUserGroups();
-  return await (await fetch(`${window.location.origin}/api/groups/all_parents`)).json() as DG.Group[];
-}
-
-// Compatible with both the new js-api (GROK-14160 `requestMembership`) and older
-// API versions that lack it; remove the fetch fallback once datagrok-api ships the method.
-export async function requestGroupMembership(group: DG.Group, requester: DG.Group): Promise<void> {
-  const groupsApi = grok.dapi.groups as any;
-  if (typeof groupsApi.requestMembership === 'function')
-    return await groupsApi.requestMembership(group, requester);
-  await fetch(`${window.location.origin}/api/groups/${group.id}/requests/${requester.id}`, {method: 'POST'});
-}
