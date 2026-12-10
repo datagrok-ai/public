@@ -23,17 +23,16 @@ export async function editNotebook(notebook, containerId) {
     const error = (await resp.json()).error;
     throw new Error(`Jupyter Notebook is not available: ${error}`);
   }
+  // Without the datagrok metadata the container's post-save hook skips this upload, so only a user save syncs back
   const data = notebook.notebook;
-  if (!data['metadata']['datagrok'])
-    data['metadata']['datagrok'] = {};
-  const metadata = data['metadata']['datagrok'];
-  metadata['id'] = notebook.id;
-  metadata['host'] = getApiRoot();
-  metadata['user_id'] = (await grok.dapi.users.current()).id;
-  metadata['session_token'] = getAuthToken();
-  notebook.notebook = data;
+  const {datagrok: _, ...metadata} = data['metadata'];
   const fileName = `${crypto.randomUUID()}.ipynb`;
-  return await createFile(containerId, '', fileName, JSON.stringify(data));
+  return await createFile(containerId, '', fileName, JSON.stringify({...data, metadata}));
+}
+
+export async function datagrokMetadata(notebook) {
+  return {id: notebook.id, host: getApiRoot(), user_id: (await grok.dapi.users.current()).id,
+    session_token: getAuthToken()};
 }
 
 async function createFile(containerId, path, name, content = '') {
