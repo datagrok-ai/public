@@ -1,4 +1,4 @@
-@guide @tutorial
+@guide @tutorial @viewport:1280x720
 Feature: How-to · Data
   A short how-to of the Datagrok series (features/howto, filmed with `grok-bdd guide`: the @tutorial tag films it
   as a demo clip that outlines what each step presses). A walk down the table view's Data menu with one line per
@@ -16,9 +16,8 @@ Feature: How-to · Data
     And the toolbox pane is hidden
     And the context panel is closed
     And the browse panel is closed
-    When the video says "Data: commands that reshape and combine tables" at the top
     # caption: Aggregate Rows: summarize groups of rows
-    And user points at "Data > Aggregate Rows..." in the top menu
+    When user points at "Data > Aggregate Rows..." in the top menu
     # caption: Unpivot: turn columns into rows
     And user points at "Data > Unpivot..." in the top menu
     # caption: Join, Link, Append, Compare: these need a second open table

@@ -19,9 +19,8 @@ Feature: How-to · Viewers
     And the toolbox pane is hidden
     And the context panel is closed
     And the browse panel is closed
-    When the video says "Viewers are charts of the open table"
-    # caption: The toolbox: the common viewers, one click each
-    And user clicks on toolbox tab
+    # caption: Viewers are charts; the toolbox adds the common ones
+    When user clicks on toolbox tab
     Then toolbox should be visible
     When user clicks on "scatter plot" icon in toolbox
     Then scatter plot viewer should be visible
@@ -36,8 +35,8 @@ Feature: How-to · Viewers
     And user clicks on "Line chart" viewer card
     Then "Add Viewer" dialog should be absent
     And line chart viewer should be visible
+    # caption: Or search the gallery by name
     When user clicks on "Add viewer" icon in toolbar
-    # caption: Or search by name
     And user types "bar" into viewer gallery search
     And user clicks on "Bar chart" viewer card
     Then bar chart viewer should be visible

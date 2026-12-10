@@ -17,23 +17,26 @@ Feature: How-to · Files
     And the toolbox pane is hidden
     And the context panel is closed
     And the browse panel is closed
+    # caption: Browse > Files > Demo opens the folder's view
     When user clicks on browse tab
     And user expands Files tree node inside browse tree
     And user clicks on Files---Demo tree node inside browse tree
     Then the "Demo" view should be current
-    When the video says "A folder has a search box: type part of a name"
-    And user types "aspirin" into gallery search
+    # caption: A folder has a search box: type part of a name
+    When user types "aspirin" into gallery search
     Then aspirin-2d.sdf link in gallery should be visible
     And aspirin-3d.sdf link in gallery should be visible
     And aspirin.mol link in gallery should be visible
-    When the video says "It finds files in the folders inside it too"
-    And user hovers over "Search in subfolders" icon inside gallery toolbar
+    # caption: It finds files in the folders inside it too
+    When user hovers over "Search in subfolders" icon inside gallery toolbar
+    # caption: Switched off, it looks in this folder only
     And user clicks on "Search in subfolders" icon inside gallery toolbar
     Then aspirin-2d.sdf link in gallery should be absent
-    When the video says "Switched off, it looks in this folder only"
-    And user clicks on "Search in subfolders" icon inside gallery toolbar
+    # caption: Switched on again, the subfolders' files are back
+    When user clicks on "Search in subfolders" icon inside gallery toolbar
     Then aspirin-2d.sdf link in gallery should be visible
-    When the video says "Double-click a file to open it"
-    And user double-clicks on aspirin-2d.sdf link in gallery
+    # caption: Double-click a file to open it
+    When user double-clicks on aspirin-2d.sdf link in gallery
     Then the table should have 1 row
-    And no errors should have been logged
+    When user hovers over grid
+    Then no errors should have been logged

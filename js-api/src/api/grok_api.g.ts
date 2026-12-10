@@ -891,7 +891,7 @@ export interface IDartApi {
   grok_Domains_GrantsPane(entityId: String, name: String, readOnly: Bool): any;
   grok_Domains_GrantsDialog(entityId: String, name: String): Promise<any>;
   grok_Meta_RenderPreview(meta: any, x: any, params: any, path: String): any;
-  grok_MarkupHandler_Register(regexp: String, description: String, renderFromMatches: any): any;
+  grok_MarkupHandler_Register(regexp: String, description: String, renderFromMatches: any, runsCode?: Bool): any;
   grok_Route(url: String): any;
   grok_AddTableView(t: any, dockStyle: String, width: Num, preview: Bool): any;
   grok_AddTable(t: any): any;
@@ -1259,6 +1259,13 @@ export interface IDartApi {
   grok_Dapi_Check_Global_Permission(permission: String): Promise<any>;
   grok_Dapi_Set_Permission(e: any, g: any, edit: Bool): Promise<any>;
   grok_Dapi_Delete_Permission(e: any, g: any): Promise<any>;
+  grok_Dapi_Permissions_RequestAccess(e: any, options: any): Promise<any>;
+  grok_Dapi_Permissions_GetRequestable(entityId: String): Promise<any>;
+  grok_Dapi_Permissions_ListRequests(): Promise<any>;
+  grok_Dapi_Permissions_ApproveRequest(id: String, options: any): Promise<any>;
+  grok_Dapi_Permissions_DenyRequest(id: String): Promise<any>;
+  grok_Dapi_Permissions_MyRequests(): Promise<any>;
+  grok_Dapi_Permissions_CancelRequest(id: String): Promise<any>;
   grok_LayoutsDataSource_Applicable(s: any, t: any): Promise<any>;
   grok_DataSource_By(s: any, i: Num): any;
   grok_DataSource_AllPackageVersions(s: any): any;
@@ -2161,22 +2168,6 @@ export interface IDartApi {
   grok_FuncOptions_Create(): any;
   grok_FuncParamOptions_Create(): any;
 
-  // Generated from ../d4/lib/src/viewer_base/viewer_base.api.g.dart
-  grok_ViewerEvent_Create(): any;
-  grok_ViewerEvent_Get_viewer(x: any): any;
-  grok_ViewerEvent_Set_viewer(x: any, v: any): any;
-  grok_ViewerEvent_Get_type(x: any): any;
-  grok_ViewerEvent_Set_type(x: any, v: String): any;
-  grok_ViewerEvent_Get_eventFlag(x: any): any;
-  grok_ViewerEvent_Set_eventFlag(x: any, v: Bool): any;
-  grok_ViewerEvent_Get_filters(x: any): any;
-  grok_ViewerEvent_Set_filters(x: any, v: any): any;
-  grok_ViewerEvent_Get_row(x: any): any;
-  grok_ViewerEvent_Set_row(x: any, v: Num): any;
-  grok_ViewerEvent_Get_mouseEvent(x: any): any;
-  grok_ViewerEvent_Set_mouseEvent(x: any, v: any): any;
-  grok_ViewerEvent_Get_bitset(x: any): any;
-
   // Generated from ../d4/lib/src/common/common.api.g.dart
   grok_UsageType_Create(): any;
 
@@ -2229,6 +2220,22 @@ export interface IDartApi {
   grok_GridCellStyle_Get_choices(x: any): any;
   grok_GridCellStyle_Set_choices(x: any, v: any): any;
   grok_renderMultipleHistograms(g: any, bounds: any, histograms: any, categoryColumn: any, colors: any, tension: Num, normalize: Bool, markerSize: Num, fill: Bool, minBin: Num, maxBin: Num, localMaximum: Bool, highlightedHistogram: Num): any;
+
+  // Generated from ../d4/lib/src/viewer_base/viewer_base.api.g.dart
+  grok_ViewerEvent_Create(): any;
+  grok_ViewerEvent_Get_viewer(x: any): any;
+  grok_ViewerEvent_Set_viewer(x: any, v: any): any;
+  grok_ViewerEvent_Get_type(x: any): any;
+  grok_ViewerEvent_Set_type(x: any, v: String): any;
+  grok_ViewerEvent_Get_eventFlag(x: any): any;
+  grok_ViewerEvent_Set_eventFlag(x: any, v: Bool): any;
+  grok_ViewerEvent_Get_filters(x: any): any;
+  grok_ViewerEvent_Set_filters(x: any, v: any): any;
+  grok_ViewerEvent_Get_row(x: any): any;
+  grok_ViewerEvent_Set_row(x: any, v: Num): any;
+  grok_ViewerEvent_Get_mouseEvent(x: any): any;
+  grok_ViewerEvent_Set_mouseEvent(x: any, v: any): any;
+  grok_ViewerEvent_Get_bitset(x: any): any;
 
   // Generated from ../d4/lib/src/widgets/widgets.api.g.dart
   grok_InputType_Create(): any;

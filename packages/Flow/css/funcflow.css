@@ -1253,6 +1253,23 @@
   padding: 3px 0;
 }
 
+/* A suggestions typeahead (Value rows, query parameters): its field takes the row's width like any editor and its list
+   stays inside the field, a long suggestion wrapping, so the context panel never overflows and scrolls sideways. */
+.ff-suggestions-input > .typeahead-standalone {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ff-suggestions-input .ui-input-list {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.ff-suggestions-input .tt-suggestion {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 /* The addOptions table chooser must stay compact, not stretch to the pane width. */
 .funcflow-col-table-select.ui-input-root {
   width: 65px !important;

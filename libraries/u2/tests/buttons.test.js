@@ -5,6 +5,7 @@
 import {test as nodeTest} from 'node:test';
 import {test} from './owned-test.js';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {fire, flush, resetDom} from './dom-shim.js';
 import {signal, Scope, Control, SpecContext, renderSpec, registerAll, button, Tooltip} from '../src/index.js';
 import {iconButton, buttonWithIcon, dropDownButton} from '../src/components/actions/buttons.js';
@@ -575,4 +576,13 @@ ui('iconButton: the click\'s promise reaches the owner, a rejection reported the
   await flush();
   assert.deepEqual(reported, ['Offline']);
   c.dispose();
+});
+
+test('one focus ring under keyboard focus: an icon button, a check box and a radio take the text buttons\' own', () => {
+  const read = (name) => readFileSync(new URL(`../css/${name}`, import.meta.url), 'utf8');
+  const ring = /\{\s*outline: var\(--dg-focus-ring\);\s*outline-offset: 1px;/;
+  assert.match(read('elements.css'), new RegExp(/\.u2-btn:focus-visible /.source + ring.source));
+  assert.doesNotMatch(read('buttons.css'), /\.u2-icon-btn:focus-visible/, 'an icon button is a .u2-btn: no ring of its own');
+  assert.match(read('inputs.css'), new RegExp(/\.u2-input-checkbox:focus-visible /.source + ring.source));
+  assert.match(read('radio.css'), new RegExp(/\.u2-input-radio:focus-visible /.source + ring.source));
 });

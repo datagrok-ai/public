@@ -223,13 +223,7 @@ else
 fi
 
 if [[ "${check_container}" == "true" ]] ; then
-    if [[ "${alias}" == "test" ]]; then
-      key="$TEST_TEST_DEV_KEY"
-    elif [[ "${alias}" == "dev" ]]; then
-      key="$DEV_TEST_DEV_KEY"
-    else
-      key='admin'
-    fi
+    key='admin'
 
     count=0
     retries=20

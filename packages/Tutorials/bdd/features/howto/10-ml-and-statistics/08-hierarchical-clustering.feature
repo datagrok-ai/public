@@ -3,8 +3,8 @@ Feature: How-to · ML
   A short how-to of the Datagrok series (features/howto, filmed with `grok-bdd guide`: the @tutorial tag films it
   as a demo clip that outlines what each step presses). ML > Cluster > Hierarchical Clustering... is the Dendrogram
   package's dialog; for numeric features the distance matrix and the clustering run in browser workers
-  (DistanceMatrixService, getClusterMatrixWorker), no script. On iris the Features take All and leave out the row
-  number "col 1"; Euclidean distance, Ward linkage; OK draws the tree beside the grid, a leaf per row. Assign Clusters
+  (DistanceMatrixService, getClusterMatrixWorker), no script. On iris the Features take All (the four measurements;
+  the list no longer offers the row number "col 1" it once had to leave out); Euclidean distance, Ward linkage; OK draws the tree beside the grid, a leaf per row. Assign Clusters
   from the tree's context menu cuts it into 3 clusters and adds the cluster column (with Medoid Rank and Avg Distance
   to Cluster); with 3 clusters the cut is at 38.58, which names the columns. Off camera, Species is colored by
   category and the grid's rows are 6 px tall, so all 150 rows and the whole tree fit on screen and the species show
@@ -39,19 +39,19 @@ Feature: How-to · ML
     # caption: Features: the columns that make rows alike
     When user clicks on Features input in "Hierarchical Clustering" dialog
     Then "Select columns..." dialog should be visible
+    # caption: All four measurements
     When user clicks on "All" link in "Select columns..." dialog
-    # caption: Leave out the row number
-    And user toggles the "col 1" column in the column list of "Select columns..." dialog
     Then "Select columns..." dialog should contain text "4 checked"
     When user clicks on OK button in "Select columns..." dialog
-    # caption: Distance and Linkage: how closeness is measured and groups are joined
+    # caption: Distance and Linkage: how closeness is measured, groups joined
     And user hovers over Linkage input in "Hierarchical Clustering" dialog
     Given user watches the task bar
+    # caption: OK builds the tree
     When user clicks on OK button in "Hierarchical Clustering" dialog
     Then the task bar should have finished "Creating dendrogram"
     And the "tree leaves" reading of grid should be 150
-    When the video says "The tree beside the grid: one leaf per row, branches follow the species" at the bottom
-    And user hovers over the "tree" area of grid
+    # caption: The tree: one leaf per row; branches follow the species
+    When user hovers over the "tree" area of grid
     # caption: Right-click the tree to cut it into clusters
     And user picks "Assign Clusters" from the context menu of the "tree" area of grid
     Then "Assign Clusters" dialog should be visible

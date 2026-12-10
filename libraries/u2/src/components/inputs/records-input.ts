@@ -1,9 +1,10 @@
 /* RecordsInput: an editable list of typed records — a row per record, an inline u2 input per field under a
    header naming the fields, a remove button per row and an add link under them; `orderable`, a drag handle per
-   row (Alt+↑/↓ from the keyboard). Rows are keyed (`each`), so an edit in one never rebuilds another. */
+   row (Alt+↑/↓ from the keyboard); `combine`, rows dropped onto one another (Alt+Shift+↑/↓). Rows are keyed
+   (`each`), so an edit in one never rebuilds another. */
 import {Input, InputOptions} from '../../core/input-base.js';
 import {signal, computed, untracked, afterFlush, Signal, ReadonlySignal} from '../../core/signals.js';
-import {div, span, link} from '../../core/elements.js';
+import {div, span, link, effect} from '../../core/elements.js';
 import {each} from '../../core/region.js';
 import {icon} from '../display/icon.js';
 import {iconButton} from '../actions/buttons.js';
@@ -34,10 +35,21 @@ export interface RecordsInputOptions<T> extends InputOptions<T[]> {
   allowAdd?: boolean;
   /** A remove button per row (default true). */
   allowRemove?: boolean;
-  /** What a row is called where its verdict is told ("Stage 3: Value can't be empty"); `Row <n>` by default. */
+  /** What a row is called in the input's verdict, which OK and a status line read ("Stage 3: Value can't be empty");
+   * `Row <n>` by default. The row itself shows its failing cell's own words. */
   rowName?: (record: T, index: number) => string;
   /** The key a row answers to in the items block; the first column's value by default. */
   keyOf?: (record: T, index: number) => string;
+  /** Asked when the user presses a row's remove button: answers, or resolves to, whether the row goes — a
+   * `confirmDialog` for the rows worth asking about, `true` for the rest. `remove()` from code is not asked. */
+  confirmRemove?: (record: T, index: number) => boolean | Promise<boolean>;
+  /** Rows go one onto another: a row let go over the middle of another (not between two), or put onto the row above
+   * or below with Alt+Shift+↑/↓, becomes one row holding the record this answers, in the place of the row it went
+   * onto. Each row gets a drag handle for it, orderable or not. */
+  combine?: (from: T, onto: T) => T;
+  /** Why `from` cannot go onto `onto` (a group onto a group), or null where it can; every pair can by default. A
+   * refused row is no target: a drag over it moves as usual and shows the reason, as Alt+Shift+↑/↓ does. */
+  combineDisabled?: (from: T, onto: T) => string | null;
 }
 
 interface Row<T> {
@@ -45,6 +57,7 @@ interface Row<T> {
   record: T;
   cells: Input<any>[];
   el?: HTMLElement;
+  asking?: boolean;
 }
 
 export class RecordsInput<T extends object> extends Input<T[], RecordsInputOptions<T>> {
@@ -101,26 +114,50 @@ export class RecordsInput<T extends object> extends Input<T[], RecordsInputOptio
     rows.splice(index ?? rows.length, 0, row);
     this._rows.value = rows;
     this._commit();
-    // inside a handler's batch the row is built when the batch ends
-    const focus = () => row.cells[0]?.focus();
-    if (row.cells.length > 0)
-      focus();
-    else
-      afterFlush(this.scope.bind(focus));
+    this._focus(row);
   }
 
-  /** Removes the row at `index`. */
+  /** Removes the row at `index`. A focus in it goes to the same control of the row that takes its place, else of the
+   * row before, else to the add link (or the input): a keyboard user stays where they were. */
   remove(index: number): void {
     const rows = this._rows.peek().slice();
-    rows.splice(index, 1);
+    const [gone] = rows.splice(index, 1);
+    const active = document.activeElement;
+    const focused = active !== null && gone?.el?.contains(active) === true ? active : null;
     this._rows.value = rows;
     this._commit();
+    if (focused !== null) {
+      this._refocus(gone.cells.findIndex((cell) => cell.root.contains(focused)),
+        focused.closest('.u2-records-remove') !== null, rows[index] ?? rows[index - 1]);
+    }
   }
 
   /** Moves the row at `from` to `to`. */
   move(from: number, to: number): void {
     this._place(from, to);
     this._commit();
+  }
+
+  /** Puts the row at `from` onto the row at `onto`, as a drop does (a menu's "Join with"): one row holding what
+   * {@link RecordsInputOptions.combine} answers, in the place of `onto`; a focus in either row goes to the new row's
+   * first cell. False, and nothing changes, where there is no `combine` or `combineDisabled` refuses the pair. */
+  combineRows(from: number, onto: number): boolean {
+    const make = this.options.combine;
+    const rows = this._rows.peek().slice();
+    const [a, b] = [rows[from], rows[onto]];
+    if (make === undefined || a === undefined || b === undefined || a === b ||
+      (this.options.combineDisabled?.(a.record, b.record) ?? null) !== null)
+      return false;
+    const active = document.activeElement;
+    const focused = active !== null && [a.el, b.el].some((el) => el?.contains(active));
+    const row: Row<T> = {id: this._nextId++, record: make(a.record, b.record), cells: []};
+    rows[onto] = row;
+    rows.splice(from, 1);
+    this._rows.value = rows;
+    this._commit();
+    if (focused)
+      this._focus(row);
+    return true;
   }
 
   protected displayText(): string {
@@ -134,13 +171,13 @@ export class RecordsInput<T extends object> extends Input<T[], RecordsInputOptio
     this._built = signal(0);
     const editor = div([], 'u2-records');
     editor.setAttribute('role', 'grid');
-    const tracks = [o.orderable ? '16px' : null, ...o.columns.map((c) => c.width ?? '1fr'),
+    const tracks = [this._handles() ? '16px' : null, ...o.columns.map((c) => c.width ?? '1fr'),
       o.allowRemove === false ? null : '24px'].filter((t) => t !== null).join(' ');
     editor.style.setProperty('--u2-records-tracks', tracks);
 
     const head = div([], 'u2-records-row u2-records-head');
     head.setAttribute('role', 'row');
-    if (o.orderable)
+    if (this._handles())
       head.append(span(''));
     for (const c of o.columns) {
       const h = span(c.header ?? c.name, 'u2-records-header');
@@ -180,6 +217,9 @@ export class RecordsInput<T extends object> extends Input<T[], RecordsInputOptio
     });
     // registered here, before the base builds its validation effect, so the effect tracks the cells
     this.addValidator(() => this._problem.value);
+    // a cell's verdict shows at its row (`_row`); the line under the list keeps to the list's own rules
+    this.effect(() => this.root.classList.toggle('u2-records-verdict-at-row',
+      this.error.value !== null && this.error.value === this._problem.value));
     // our own edits read back as the rows they came from: only another writer reloads them
     this.effect(() => {
       const value = this.value ?? [];
@@ -197,6 +237,13 @@ export class RecordsInput<T extends object> extends Input<T[], RecordsInputOptio
     }
   }
 
+  /** Shows the verdict, and every cell's at its row: what {@link Form.validate} asks for. */
+  touch(): void {
+    super.touch();
+    for (const cell of this._cells())
+      cell.touch();
+  }
+
   private _row(row: Row<T>): HTMLElement {
     const o = this.options;
     const el = row.el = div([], 'u2-records-row');
@@ -204,7 +251,7 @@ export class RecordsInput<T extends object> extends Input<T[], RecordsInputOptio
     // the key the items block gives the row, not the row's own id `each()` keys it by
     el.dataset.u2Item = this._keyOf(row.record, this._rows.peek().indexOf(row));
     let handle: HTMLElement | undefined;
-    if (o.orderable) {
+    if (this._handles()) {
       handle = Reorder.handle();
       el.append(handle);
     }
@@ -233,16 +280,83 @@ export class RecordsInput<T extends object> extends Input<T[], RecordsInputOptio
       return cell;
     });
     if (o.allowRemove !== false) {
-      const remove = iconButton('minus', () => this.remove(this._rows.peek().indexOf(row)), {tooltip: 'Remove'});
+      const remove = iconButton('minus', () => this._removeAsked(row), {tooltip: 'Remove'});
       remove.classList.add('u2-records-remove');
       el.append(remove);
     }
+    // the first failing cell's verdict on a line of the row, from under that cell: the list's own line may be many
+    // rows away, out of view
+    const verdict = div([], 'u2-records-verdict');
+    verdict.dataset.u2Part = 'row-error';
+    el.append(verdict);
+    effect(() => {
+      const at = row.cells.findIndex((cell) => cell.error.value !== null);
+      verdict.textContent = at < 0 ? '' : row.cells[at].error.peek();
+      verdict.hidden = at < 0;
+      verdict.style.gridColumnStart = String((handle === undefined ? 1 : 2) + Math.max(at, 0));
+    });
     if (handle !== undefined) {
-      Reorder.wire(el, handle, () => Array.from(this._body.children) as HTMLElement[],
-        (from, to) => this._place(from, to), () => this._commit());
+      Reorder.wire(el, handle, {
+        rows: () => Array.from(this._body.children) as HTMLElement[],
+        move: o.orderable ? (from, to) => this._place(from, to) : undefined,
+        done: () => this._commit(),
+        onto: o.combine === undefined ? undefined : {
+          refused: (from, to) => {
+            const rows = this._rows.peek();
+            return o.combineDisabled?.(rows[from].record, rows[to].record) ?? null;
+          },
+          drop: (from, to) => void this.combineRows(from, to),
+        },
+      });
     }
     this._built.value++;
     return el;
+  }
+
+  private _handles(): boolean {
+    return this.options.orderable === true || this.options.combine !== undefined;
+  }
+
+  private _removeAsked(row: Row<T>): void | Promise<void> {
+    const ask = this.options.confirmRemove;
+    if (ask === undefined)
+      return this.remove(this._rows.peek().indexOf(row));
+    if (row.asking)
+      return;
+    row.asking = true;
+    // by the row, not its index: the rows may move or go while the question is open
+    const settle = (yes: boolean) => {
+      row.asking = false;
+      const at = this._rows.peek().indexOf(row);
+      if (yes && at >= 0)
+        this.remove(at);
+    };
+    const answer = ask(row.record, this._rows.peek().indexOf(row));
+    if (typeof answer === 'boolean')
+      return settle(answer);
+    return Promise.resolve(answer).then((yes) => void this.scope.run(() => settle(yes)), (e) => {
+      row.asking = false;
+      throw e;
+    });
+  }
+
+  private _refocus(cell: number, onRemove: boolean, row: Row<T> | undefined): void {
+    const remove = row?.el?.querySelector<HTMLElement>('.u2-records-remove');
+    if (onRemove && remove)
+      remove.focus();
+    else if (row !== undefined)
+      (row.cells[Math.max(cell, 0)] ?? row.cells[0])?.focus();
+    else
+      (this.root.querySelector<HTMLElement>('[data-u2-part="add"]') ?? this).focus();
+  }
+
+  private _focus(row: Row<T>): void {
+    // inside a handler's batch the row is built when the batch ends
+    const focus = () => row.cells[0]?.focus();
+    if (row.cells.length > 0)
+      focus();
+    else
+      afterFlush(this.scope.bind(focus));
   }
 
   private _cells(): Input<any>[] {
