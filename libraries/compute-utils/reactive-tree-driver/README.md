@@ -13,7 +13,7 @@ nodes. For example:
 ```
 
 Here an array represents a tree level, nested arrays are nested
-trees. Each tree level has one of the folowing predefined types:
+trees. Each tree level has one of the following predefined types:
 
 - `static`, an immutable sequence (nested items could be mutable).
 - `parallel`, a list of independent subtrees or FuncCallNodes, which
@@ -28,7 +28,7 @@ added on parallel/sequential levels.
 
 Data is propagated via links. Links are using queries to match against
 the current tree state FuncCallNode inputs and outputs. A handler
-funciton defined or referenced with links is used to transform inputs
+function defined or referenced with links is used to transform inputs
 and set outputs.  Multiple link instances are allowed, using base path
 expand operation.
 
