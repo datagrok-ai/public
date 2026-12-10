@@ -69,33 +69,72 @@ smoke('OK follows the validity of the form in the body, Enter included', async (
   dialog.dispose();
 });
 
-smoke('a shown dialog comes back on screen when the window shrinks; a centred one stays centred', () => {
+const observerOf = (dialog) => ResizeObserver.instances.find((o) => o.targets.includes(dialog.root) && !o.disconnected);
+const place = (dialog) => [dialog.root.style.left, dialog.root.style.top];
+
+smoke('a shown dialog keeps its place through window resizes, moving only to stay inside the window', () => {
   const dialog = Dialog.create('Resize').onOK(() => {}).show();
   layout(dialog.root, {rect: new DOMRect(0, 0, 200, 100)});
+  observerOf(dialog).callback([]);
+  assert.deepEqual(place(dialog), ['412px', '334px'], 'centred on its first layout');
   window.innerWidth = 1600;
   window.innerHeight = 1000;
   fire(window, 'resize', {bubbles: false});
-  assert.equal(dialog.root.style.left, '700px');
-  assert.equal(dialog.root.style.top, '450px');
+  assert.deepEqual(place(dialog), ['412px', '334px'], 'a wider window leaves it where it is');
   window.innerWidth = 500;
   window.innerHeight = 300;
   fire(window, 'resize', {bubbles: false});
-  assert.equal(dialog.root.style.left, '150px');
-  assert.equal(dialog.root.style.top, '100px');
+  assert.deepEqual(place(dialog), ['300px', '200px'], 'a narrower one moves it just inside');
+  window.innerWidth = 1600;
+  window.innerHeight = 1000;
+  fire(window, 'resize', {bubbles: false});
+  assert.deepEqual(place(dialog), ['412px', '334px'], 'and it goes back once there is room');
   dialog.close();
   window.innerWidth = 1024;
   window.innerHeight = 768;
 });
 
-smoke('a shown dialog whose content grows comes back on screen, as the platform\'s re-clips', () => {
+smoke('a dialog that grows keeps its top, as the platform\'s does; it moves up only to keep its footer inside', () => {
   const dialog = Dialog.create('Grows').onOK(() => {}).show();
+  // its first layout may differ from what show() measured (a form aligns its captions in a microtask)
   layout(dialog.root, {rect: new DOMRect(0, 0, 200, 100)});
-  const observer = ResizeObserver.instances.find((o) => o.targets.includes(dialog.root) && !o.disconnected);
+  const observer = observerOf(dialog);
   observer.callback([]);
-  assert.equal(dialog.root.style.top, '334px');
-  layout(dialog.root, {rect: new DOMRect(0, 0, 200, 700)});
+  assert.deepEqual(place(dialog), ['412px', '334px']);
+  layout(dialog.root, {rect: new DOMRect(0, 0, 260, 300)});
   observer.callback([]);
-  assert.equal(dialog.root.style.top, '34px', 'the taller dialog is centred again, its footer inside the window');
+  assert.deepEqual(place(dialog), ['412px', '334px'], 'a line added under the field leaves the field where it was');
+  layout(dialog.root, {rect: new DOMRect(0, 0, 260, 700)});
+  observer.callback([]);
+  assert.equal(dialog.root.style.top, '68px', 'its footer inside the window');
+  layout(dialog.root, {rect: new DOMRect(0, 0, 200, 100)});
+  observer.callback([]);
+  assert.deepEqual(place(dialog), ['412px', '334px'], 'back where it was once it fits there');
+  dialog.close();
+});
+
+smoke('a dialog of a fractional size is placed on whole pixels, as the platform places its dialogs', () => {
+  const dialog = Dialog.create('Fraction').onOK(() => {}).show();
+  layout(dialog.root, {rect: new DOMRect(0, 0, 200.6, 527.2)});
+  observerOf(dialog).callback([]);
+  assert.deepEqual(place(dialog), ['411px', '120px'], '(1024 − 200.6) / 2 and (768 − 527.2) / 2, floored');
+  dialog.close();
+});
+
+smoke('a dialog the user dragged keeps where it was dragged as it grows', () => {
+  const dialog = Dialog.create('Dragged').onOK(() => {}).show();
+  layout(dialog.root, {rect: new DOMRect(0, 0, 200, 100)});
+  const observer = observerOf(dialog);
+  observer.callback([]);
+  const bar = dialog.root.querySelector('.u2-dialog-title');
+  dialog.root.getBoundingClientRect = () => new DOMRect(412, 334, 200, 100);
+  fire(bar, 'pointerdown', {button: 0, clientX: 450, clientY: 340, pointerId: 1});
+  fire(bar, 'pointermove', {clientX: 150, clientY: 140, pointerId: 1});
+  fire(bar, 'pointerup', {clientX: 150, clientY: 140, pointerId: 1});
+  assert.deepEqual(place(dialog), ['112px', '134px']);
+  dialog.root.getBoundingClientRect = () => new DOMRect(0, 0, 200, 300);
+  observer.callback([]);
+  assert.deepEqual(place(dialog), ['112px', '134px']);
   dialog.close();
 });
 

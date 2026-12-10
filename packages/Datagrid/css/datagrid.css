@@ -1,0 +1,289 @@
+/* The Datagrid viewer (src/viewer/card-view.ts, label-column.ts): widths are inline styles; the fonts and the heights
+   of the structure box and the lines, which the grid lays the cards out by too, --datagrid-* set on .datagrid. */
+
+.datagrid {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  color: var(--text-color);
+  font-family: var(--dg-font-family);
+}
+
+.datagrid-cards {
+  --u2-grid-border: none;
+  --u2-grid-bg: var(--white);
+  /* the rest of the height, whatever the cards hold: a height following them would loop with their layout */
+  flex: 1 1 0;
+  min-height: 0;
+}
+
+/* what a card shows stays in it, however narrow it is */
+.datagrid-card {
+  --datagrid-card-fill: var(--white);
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--datagrid-card-fill);
+  cursor: pointer;
+  user-select: none;
+}
+
+.datagrid-card-marked {
+  --datagrid-card-fill: var(--dg-selection-bg);
+}
+
+.datagrid-select .datagrid-card-marked {
+  --datagrid-card-fill: var(--orange-1);
+}
+
+/* the marks' lines lie over the content, so a mark never moves what the card shows; their fills lie under it */
+.datagrid-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 1px solid transparent;
+  pointer-events: none;
+}
+
+.datagrid-card:hover::after {
+  border-color: var(--blue-1);
+}
+
+.datagrid-select .datagrid-card:hover::after {
+  border-color: var(--orange-2);
+}
+
+.datagrid-card-marked::after,
+.datagrid-card-marked:hover::after {
+  border: 2px solid var(--blue-1);
+}
+
+.datagrid-select .datagrid-card-marked::after,
+.datagrid-select .datagrid-card-marked:hover::after {
+  border: 1px solid var(--orange-2);
+}
+
+/* the current row's ring: on the edge of a card, inside the border of a marked one */
+.datagrid-card-current::after {
+  outline: 1px solid var(--grey-6);
+  outline-offset: -1px;
+}
+
+.datagrid-card-current.datagrid-card-marked::after {
+  outline-offset: -4px;
+}
+
+.datagrid-structure,
+.datagrid-structure-gap {
+  height: var(--datagrid-structure-height);
+}
+
+/* in place of the structure box without a structure column: rows of cards apart */
+.datagrid-row-gap {
+  height: var(--datagrid-row-gap);
+}
+
+.datagrid-structure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.datagrid-header,
+.datagrid-line,
+.datagrid-label {
+  box-sizing: border-box;
+  height: var(--datagrid-line-height);
+  padding: 0 4px;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+/* see-through, so a marked card's fill shows on every line */
+.datagrid-line-odd {
+  background: color-mix(in srgb, var(--grey-6) 7%, transparent);
+}
+
+.datagrid-header,
+.datagrid-header-label {
+  height: var(--datagrid-header-height);
+}
+
+/* a container, so the ID can tell when it has no room for a letter and "…" (below) */
+.datagrid-header {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  container-type: inline-size;
+  border-bottom: 1px solid var(--grey-6);
+  font: var(--datagrid-header-font);
+}
+
+.datagrid-header-value,
+.datagrid-label-text,
+.datagrid-order-caption {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* the copy icon takes no room from an ID: on hover it sits on a patch of fill at the line's end; a cut ID ends first */
+.datagrid-copy {
+  position: absolute;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  visibility: hidden;
+}
+
+.datagrid-header:hover .datagrid-copy {
+  visibility: visible;
+}
+
+.datagrid-header:hover::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: 20px;
+  background: var(--datagrid-card-fill);
+}
+
+.datagrid-header:hover .datagrid-header-cut {
+  margin-right: 16px;
+}
+
+/* narrower than a letter and "…" ("M…" is 1.62em in Roboto), the ID shows "…" alone, where the browser would keep
+   the first letter and clip the "…" after it; narrower than "…" (0.74em), nothing. Its tooltip still has it. */
+@container (width < 1.65em) {
+  .datagrid-header-value {
+    position: relative;
+    color: transparent;
+  }
+
+  .datagrid-header-value::after {
+    content: '…';
+    position: absolute;
+    inset: 0;
+    color: var(--text-color);
+    text-align: center;
+  }
+}
+
+@container (width < 0.75em) {
+  .datagrid-header-value::after {
+    content: none;
+  }
+}
+
+.datagrid-line {
+  font: var(--datagrid-value-font);
+  line-height: var(--datagrid-line-height);
+  text-align: center;
+  text-overflow: ellipsis;
+}
+
+.datagrid-separator,
+.datagrid-missing {
+  padding: 0 2px;
+  color: var(--text-color-light);
+}
+
+.datagrid-fresh {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 4px;
+  border-radius: 50%;
+  /* its centre at the digits' (0.355em above the baseline, half a cap height), not at half the x-height */
+  vertical-align: calc(0.355em - 3px);
+  background: var(--green-2);
+}
+
+.datagrid-labels {
+  font: var(--datagrid-label-font);
+  user-select: none;
+}
+
+.datagrid-label {
+  display: flex;
+  align-items: center;
+}
+
+.datagrid-header-label {
+  border-bottom: 1px solid var(--grey-6);
+}
+
+.datagrid-sort {
+  flex: none;
+  margin-left: 4px;
+  color: var(--blue-1);
+}
+
+/* above the cards whenever they show, so none moves when an order starts or ends; 25 px: the 24 px ✕ and its rule */
+.datagrid-status {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  box-sizing: border-box;
+  height: 25px;
+  padding-left: 4px;
+  border-bottom: 1px solid var(--grey-2);
+  background: var(--steel-1);
+  font-size: 12px;
+  white-space: nowrap;
+}
+
+.datagrid-order {
+  display: contents;
+}
+
+.datagrid-status[hidden],
+.datagrid-order[hidden],
+.datagrid-not-found[hidden] {
+  display: none;
+}
+
+.datagrid-order-caption {
+  margin-left: 12px;
+}
+
+.datagrid-message {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px;
+  text-align: center;
+  pointer-events: none;
+}
+
+.datagrid-message-note,
+.datagrid-count {
+  color: var(--text-color-light);
+}
+
+.datagrid-tooltip-image {
+  display: block;
+}
+
+/* Order by: the IDs no card has, a row of the form */
+.datagrid-not-found {
+  color: var(--text-color-light);
+  line-height: 1.5;
+}
+
+.datagrid-not-found-id {
+  white-space: nowrap;
+}

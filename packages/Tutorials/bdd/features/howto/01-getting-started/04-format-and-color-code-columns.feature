@@ -16,7 +16,7 @@ Feature: How-to · Basics
     And user opens demog dataset
     And the toolbox pane is hidden
     And the context panel is closed
-    # caption: Right-click a header, then Format: each choice shows a value in it
+    # caption: Right-click a header, Format: each choice shows an example
     When user picks "Format > scientific (1.60E2)" from the context menu of the "header HEIGHT" area of grid
     And user presses Escape
     Then context menu should be absent

@@ -20,10 +20,10 @@ Feature: How-to · ML
     And the context panel is closed
     And the browse panel is closed
     When the video says "ML: statistics and machine learning on the open table" at the top
-    # caption: Analyze: PCA, PLS and multivariate analysis
+    # caption: Analyze: PCA and multivariate analysis (PLS)
     And user points at "ML > Analyze > PCA..." in the top menu
     And user points at "ML > Analyze > Multivariate Analysis..." in the top menu
-    # caption: Group Comparison: t-test, ANOVA, each group against a control
+    # caption: Group Comparison: t-test, ANOVA, groups against a control
     And user points at "ML > Analyze > Group Comparison" in the top menu
     And user points at "ML > Analyze > Group Comparison > ANOVA..." in the top menu
     # caption: Reduce Dimensionality: a 2D map of the rows (UMAP, t-SNE)

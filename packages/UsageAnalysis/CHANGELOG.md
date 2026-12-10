@@ -1,5 +1,9 @@
 # Usage Analysis changelog
 
+## v.next
+
+* [core#1946](https://github.com/datagrok-ai/core/issues/1946): Packages: Fixed Details in the context panel failing when the Events or Functions tab had not been opened yet
+
 ## 2.8.1 (WIP)
 
 * BDD and TestTrack: The Hit Design campaign step, the substructure-filter step and the specs `chem-panels-chemistry-mixture` and `chem-substructure-search-top-menu` read molecules by Chem's engine in effect (`Chem:getChemModule`: Crux, or RDKit in RDKit mode) instead of RDKit.js; `st-lifecycle-molecule-column` waits for `Chem:getChemModule`

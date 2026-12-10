@@ -1,5 +1,9 @@
 # ml changelog
 
+## 6.12.2 (2026-12-09)
+
+* Dimensionality reduction dialogs (Chemical Space, Sequence Space, Activity Cliffs): Ran on the CPU since they moved to `FuncCallParamsEditor` (2026-07): Use WebGPU turned on after the dialog had synced its options with the funccall, which kept `useWebGPU: false`. `DimReductionBaseEditor.onParamsChanged` fires when the WebGPU check is done, and open UMAP settings show its result; `UMAPOptions.useWebGPU` is null until then, and the check (`gpuChecked`) keeps a value set before it. Chemical Space of 100K molecules from the dialog: 215 s → 4 s on an Apple M5 Pro (with math 1.3.2)
+
 ## 6.12.1 (2026-12-01)
 
 * [public#4473](https://github.com/datagrok-ai/public/issues/4473): MCL: The worker reports its errors, so a failed clustering rejects instead of never finishing; the viewer shows the error, and no columns is refused with a clear message

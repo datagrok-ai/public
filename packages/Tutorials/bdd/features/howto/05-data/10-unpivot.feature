@@ -1,4 +1,4 @@
-@guide @tutorial
+@guide @tutorial @viewport:1280x720
 Feature: How-to · Data
   A short how-to of the Datagrok series (features/howto, filmed with `grok-bdd guide`: the @tutorial tag films it
   as a demo clip that outlines what each step presses). Data > Unpivot turns the four measurement columns of iris
@@ -16,27 +16,27 @@ Feature: How-to · Data
     And the toolbox pane is hidden
     And the context panel is closed
     And the browse panel is closed
-    When the video says "Four measurements per flower, each in its own column"
+    # caption: Four measurements per flower, each in its own column
+    When user hovers over the "header Sepal.Width" area of grid
     # caption: Unpivot: turn columns into rows
     And user picks "Data > Unpivot..." from the top menu
     Then Unpivot dialog should be visible
     # caption: Name the column that will hold the measurement names
     When user enters "Measure" into "Category column name" input in Unpivot dialog
-    # caption: Copy: keep the column as it is in every new row
-    And user selects "Copy" in 3rd input in Unpivot dialog
-    And user selects "Copy" in 8th input in Unpivot dialog
-    # caption: Merge: fold the columns into Measure and Value
+    # caption: Copy: keep Species as it is in every new row
+    And user selects "Copy" in 7th input in Unpivot dialog
+    # caption: Merge: fold the measurements into Measure and Value
+    And user selects "Merge" in 3rd input in Unpivot dialog
     And user selects "Merge" in 4th input in Unpivot dialog
     And user selects "Merge" in 5th input in Unpivot dialog
     And user selects "Merge" in 6th input in Unpivot dialog
-    And user selects "Merge" in 7th input in Unpivot dialog
     And user clicks on OK button in Unpivot dialog
     Then Unpivot dialog should be hidden
     And the table should have 600 rows
-    And the table should have 4 columns
+    And the table should have 3 columns
     And the table should have a column "Measure"
     And the value of "Measure" column in row 1 should be "Sepal.Length"
     And the "Value" cell of row 1 should be displayed as "5.10"
-    When the video says "One row per flower and measurement: 150 × 4 = 600" at the bottom
-    And user hovers over the "cell 1 of Measure" area of grid
+    # caption: One row per flower and measurement: 150 × 4 = 600
+    When user hovers over the "cell 1 of Measure" area of grid
     Then no errors should have been logged

@@ -27,7 +27,7 @@ Feature: How-to · Select and filter
     When user clicks on the "category RA of DIS_POP" area of filter panel
     Then 2550 rows should pass the filter
     And the "selected categories of DIS_POP" reading of filter panel should be "RA"
-    # caption: The arrow keys move to the next one
+    # caption: The arrow keys step to the next category
     When user presses ArrowDown in "DIS_POP" filter card
     Then the "selected categories of DIS_POP" reading of filter panel should be "UC"
     And 728 rows should pass the filter
@@ -35,15 +35,14 @@ Feature: How-to · Select and filter
     When user clicks on the "checkbox RA of DIS_POP" area of filter panel
     Then the "selected categories of DIS_POP" reading of filter panel should be "RA, UC"
     And 3278 rows should pass the filter
-    # caption: Invert all swaps what is kept and what is hidden
+    # caption: Invert all swaps kept and hidden categories
     When user hovers over caption of "DIS_POP" filter card
     And user picks "Invert all" from the indicator menu of the "DIS_POP" filter card
     Then the "selected categories of DIS_POP" reading of filter panel should be "AS, Indigestion, PsA, Psoriasis"
     And 2572 rows should pass the filter
-    # caption: Search the card to find categories
+    # caption: The search keeps only matching categories
     When user hovers over "DIS_POP" filter card
     And user clicks on search icon of "DIS_POP" filter card
-    And user clicks on search of "DIS_POP" filter card
     And user types "Ps" into the search of the "DIS_POP" filter card
     Then 1409 rows should pass the filter
     And the filter should pass exactly the rows where "DIS_POP" contains "Ps"

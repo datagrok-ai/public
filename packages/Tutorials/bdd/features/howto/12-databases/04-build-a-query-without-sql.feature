@@ -25,6 +25,7 @@ Feature: How-to · Databases
     # caption: New Visual Query... on a table opens the builder
     And user picks "New Visual Query..." from the context menu of Databases---PostgresDart---Biologics---Schemas---biologics---expression_batches tree node inside browse tree
     Then the current view should be a DataQueryView view
+    And the visual query should preview 100 rows
     When the video says "The result under the builder follows every change" at the bottom
     And user hovers over "Grid" grid
     # caption: Group by: one row per expression system
