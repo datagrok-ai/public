@@ -1,10 +1,10 @@
-// Custom viewer initialization function.
+// Custom viewer initialization function. In a package, declare it with the viewer as its first input (//input: viewer v) to run it for every user.
 // Нou can attach bevahior to functions that could be saved in the layout, etc.
 // For JS-based initialization, see init-script.js
 
 
-// This function is dynamically registered for the sake of simplicity.
-// Normally, you would use a package function
+// This function is dynamically registered for the sake of simplicity, so it runs only for users who
+// turned on Settings > Beta > Allow event scripts.
 grok.functions.register({
   signature: 'void initScatterSquare(viewer v)',
   run: (v) => {
