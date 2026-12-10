@@ -75,6 +75,12 @@ export async function hierarchicalClustering(df: DG.DataFrame, colNameList: DG.C
   await PackageFunctions.hierarchicalClustering(df, colNameList, distance, linkage);
 }
 
+//description: Rebuilds the hierarchical clustering tree of a grid restored from a layout or project
+//input: viewer viewer 
+export function hierarchicalClusteringInitFunction(viewer: any) : void {
+  PackageFunctions.hierarchicalClusteringInitFunction(viewer);
+}
+
 //name: importNwk
 //description: Parse a Newick (.nwk/.newick) tree file into a dataframe and open it as a dendrogram.
 //input: string fileContent { description: Newick file contents }

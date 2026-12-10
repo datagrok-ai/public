@@ -13,6 +13,30 @@ import {attachLoaderDivToGrid} from '.';
 import {GridNeighbor} from '@datagrok-libraries/gridext/src/ui/GridNeighbor';
 
 export const DENDROGRAM_NEIGHBOR_TEMP_NAME = '__dendrogram_neighbor_temp__';
+export const DENDROGRAM_INIT_FUNC = 'Dendrogram:hierarchicalClusteringInitFunction';
+/** The clustering a grid's tree was built with; a '.%' table tag is saved with the layout */
+export const DENDROGRAM_CLUSTERING_TAG = '.%dendrogram-clustering';
+
+/** Rebuilds the tree of a restored grid: clusters its own table, only while that grid's view is open,
+ * since hierarchicalClusteringUI finds its view by the table, and that view may have closed or be another */
+export function restoreHierarchicalClustering(v: DG.Viewer): void {
+  setTimeout(async () => {
+    const t = v.dataFrame;
+    const hosted = () => t != null &&
+      Array.from(grok.shell.tableViews).find((tv) => tv.dataFrame?.dart === t.dart)?.grid?.root === v.root;
+    let saved: {colNameList: string[], distance: DistanceMetric, linkage: string} | null = null;
+    try {
+      saved = JSON.parse(t?.getTag(DENDROGRAM_CLUSTERING_TAG) ?? 'null');
+    } catch {}
+    if (!saved || !Array.isArray(saved.colNameList) || !hosted())
+      return;
+    await t.meta.detectSemanticTypes();
+    if (!hosted())
+      return;
+    await hierarchicalClusteringUI(t, saved.colNameList, saved.distance, saved.linkage);
+  }, 1000);
+}
+
 // Custom UI Dialog for Hierarchical Clustering
 export async function hierarchicalClusteringDialog(getDefaultCoulumn: (t: DG.DataFrame) => DG.Column | null = (_t) => null): Promise<void> {
   if (!grok.shell.tv?.table) {
@@ -200,32 +224,23 @@ export async function hierarchicalClusteringUI(
     // bail out if the table view was disposed while we were awaiting compute
     if (!tv?.grid || !tv?.grid?.dataFrame)
       return;
-    // `v` is the grid the layout restores; clustering runs only while the view of its table is that grid's,
-    // since hierarchicalClustering finds its view by the table, and that view may have closed or be another
-    tv.grid.props.onInitializedScript = `
-      setTimeout(async () => {
-        const t = v.dataFrame;
-        const hosted = () => t != null &&
-          Array.from(grok.shell.tableViews).find((tv) => tv.dataFrame?.dart === t.dart)?.grid?.root === v.root;
-        if (!hosted())
-          return;
-        await t.meta.detectSemanticTypes();
-        const func = DG.Func.find({name: 'hierarchicalClustering'})[0];
-        if (!func || !hosted())
-          return;
-        const cols = ${JSON.stringify(colNameList)};
-        func.apply({
-          df: t,
-          colNameList: cols,
-          distance: '${distance}',
-          linkage: '${linkage}'
-        });
-      }, 1000)
-    `;
+    // set only what changed, so a restored tree leaves its project unmodified
+    const clustering = JSON.stringify({colNameList, distance, linkage});
+    if (tv.grid.dataFrame.getTag(DENDROGRAM_CLUSTERING_TAG) !== clustering)
+      tv.grid.dataFrame.setTag(DENDROGRAM_CLUSTERING_TAG, clustering);
+    if (tv.grid.props.initializationFunction !== DENDROGRAM_INIT_FUNC)
+      tv.grid.props.initializationFunction = DENDROGRAM_INIT_FUNC;
+    if (tv.grid.props.onInitializedScript)
+      tv.grid.props.onInitializedScript = '';
+    const forgetClustering = () => {
+      if (tv.grid.props.initializationFunction === DENDROGRAM_INIT_FUNC)
+        tv.grid.props.initializationFunction = '';
+      tv.grid.dataFrame?.tags.delete(DENDROGRAM_CLUSTERING_TAG);
+    };
     const nb = injectTreeForGridUI2(tv.grid, newickRoot, undefined, neighborWidth, undefined,
       {colNames: colNameList, distance});
     const s = nb.onClosed.subscribe(() => {
-      tv.grid.props.onInitializedScript = '';
+      forgetClustering();
       if (tv.grid.temp[DENDROGRAM_NEIGHBOR_TEMP_NAME] === nb)
         tv.grid.temp[DENDROGRAM_NEIGHBOR_TEMP_NAME] = null;
       s.unsubscribe();
@@ -235,7 +250,7 @@ export async function hierarchicalClusteringUI(
         try {
           viewRemoveSub.unsubscribe();
           closeLoader();
-          tv.grid.props.onInitializedScript = '';
+          forgetClustering();
         } catch {}
       };
     });

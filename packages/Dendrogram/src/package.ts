@@ -8,7 +8,7 @@ import {Dendrogram} from './viewers/dendrogram';
 import {TreeHelper} from './utils/tree-helper';
 import {DendrogramApp} from './apps/dendrogram-app';
 import {HierarchicalClusteringApp} from './apps/hierarchical-clustering-app';
-import {hierarchicalClusteringDialog, hierarchicalClusteringUI} from './utils/hierarchical-clustering';
+import {hierarchicalClusteringDialog, hierarchicalClusteringUI, restoreHierarchicalClustering} from './utils/hierarchical-clustering';
 import {TreeForGridApp} from './apps/tree-for-grid-app';
 import {TreeForGridFilterApp} from './apps/tree-for-grid-filter-app';
 import {TreeForGridCutApp} from './apps/tree-for-grid-cut-app';
@@ -268,6 +268,15 @@ export class PackageFunctions {
   ): Promise<void> {
     const names = Array.isArray(colNameList) ? (colNameList as unknown as DG.Column[]).map((a) => a.name) : colNameList.names();
     await hierarchicalClusteringUI(df, names, distance, linkage);
+  }
+
+
+  @grok.decorators.func({
+    'description': 'Rebuilds the hierarchical clustering tree of a grid restored from a layout or project',
+  })
+  static hierarchicalClusteringInitFunction(
+    @grok.decorators.param({'type': 'viewer'}) viewer: DG.Viewer): void {
+    restoreHierarchicalClustering(viewer);
   }
 
 

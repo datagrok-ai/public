@@ -1,5 +1,9 @@
 # Dendrogram changelog
 
+## v.next
+
+* Hierarchical Clustering: Moved restoring the tree of a saved grid from a stored viewer script to the package function `hierarchicalClusteringInitFunction`, so it works without Settings > Beta > Allow event scripts; dendrograms saved before need clustering once more to restore for users without event scripts
+
 ## 1.5.0 (2026-11-27)
 
 * [core#1407](https://github.com/datagrok-ai/core/issues/1407): Viewer: Fixed color coding by a column passing an undefined row for a tree node with no row of its own; such a node now takes the stroke and fill colors

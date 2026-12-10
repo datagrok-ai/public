@@ -123,6 +123,13 @@ export namespace funcs {
   }
 
   /**
+   * Rebuilds the hierarchical clustering tree of a grid restored from a layout or project
+   */
+  export async function hierarchicalClusteringInitFunction(viewer: any ): Promise<void> {
+    return await grok.functions.call('Dendrogram:HierarchicalClusteringInitFunction', { viewer });
+  }
+
+  /**
    * Parse a Newick (.nwk/.newick) tree file into a dataframe and open it as a dendrogram.
    * @param {string} fileContent - Newick file contents
    */
