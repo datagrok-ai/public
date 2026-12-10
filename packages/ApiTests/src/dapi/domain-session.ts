@@ -2,7 +2,7 @@ import type * as _grok from 'datagrok-api/grok';
 import type * as _DG from 'datagrok-api/dg';
 declare let grok: typeof _grok, DG: typeof _DG;
 
-import {category, expect, test} from '@datagrok-libraries/test/src/test';
+import {category, expect, test, waitUntil} from '@datagrok-libraries/test/src/test';
 
 // The unit of work: DG.DomainSession saves several DomainFrameEditors as ONE
 // /transaction; a row that does not exist yet carries a draft id ('~new:…') the
@@ -43,11 +43,24 @@ category('Dapi: domain session', () => {
       const [insert] = parent.buildOps();
       expect(insert.op.ref, draft, 'the insert op does not name its draft id as ref');
       expect('id' in (insert.op.values as any), false, 'the draft id leaked into the insert values');
-      const [event] = child.buildOps();
+      const [event] = child.buildOps(new Set([draft]));
       expect((event.op.values as any).item_id, `$${draft}`, 'the sibling draft reference was not rewritten to $ref');
     } finally {
       parent.detach();
       child.detach();
+    }
+  });
+
+  test('draftIds lists the draft rows only', async () => {
+    const prefix = `ds-ids-${stamp()}`;
+    await items().insert({sku: `${prefix}-0`, name: 'Saved'});
+    const editor = await itemsEditor(prefix);
+    try {
+      const draft = editor.dataFrame.get('id', editor.addRow({sku: `${prefix}-1`, name: 'Draft'}));
+      expect([...editor.draftIds()].join(), draft);
+    } finally {
+      editor.detach();
+      await cleanup(prefix);
     }
   });
 
@@ -169,7 +182,7 @@ category('Dapi: domain session', () => {
       expect(parent.errorCount, 0, 'the client rejected the duplicate before the server saw it');
       const session = new DG.DomainSession([child, parent]);
       expect(await session.save(), false, 'a duplicate sku was accepted');
-      expect(parent.errorOf(row, 'sku')?.kind, 'error', 'the server error did not reach the second editor');
+      expect(parent.errorOf(row, 'sku')?.kind, 'refused', 'the server error did not reach the second editor');
       expect(child.isDirty, true, 'the first editor lost its edit');
       expect((await items().get(item.id)).name, 'Item', 'the transaction did not roll back');
     } finally {
@@ -196,6 +209,7 @@ category('Dapi: domain session', () => {
       expect(refusal.message, parent.errorOf(row, 'sku')?.message,
         'lastRefusal does not say what the cell says');
       expect(typeof refusal.opIndex, 'number', 'lastRefusal carries no opIndex');
+      expect(refusal.code, 'validation');
       parent.setValue(row, 'sku', `${prefix}-1`);
       expect(await session.save(), true, 'the corrected batch did not land');
       expect(session.lastRefusal, null, 'a successful save did not clear lastRefusal');
@@ -218,11 +232,10 @@ category('Dapi: domain session', () => {
       let saves = 0;
       session.onSaved.subscribe(() => saves++);
       const gate = DG.confirmDiscardChanges(session, {action: 'leave'});
-      await DG.delay(300);
-      const save = Array.from(document.querySelectorAll('.d4-dialog button'))
+      const saveButton = () => Array.from(document.querySelectorAll('.d4-dialog button'))
         .find((b) => b.textContent?.trim() === 'SAVE') as HTMLElement | undefined;
-      expect(save != null, true, 'the unsaved-changes dialog did not open');
-      save!.click();
+      await waitUntil(() => saveButton() != null, 'the unsaved-changes dialog did not open');
+      saveButton()!.click();
       expect(await gate, true, 'the gate did not let the caller proceed after the save');
       expect(saves, 1, 'the session did not save exactly once');
       expect(session.isDirty, false, 'the gate left the session dirty');
@@ -390,6 +403,23 @@ category('Dapi: domain session', () => {
     } finally {
       trash?.detach();
       child?.detach();
+      await cleanup(prefix);
+    }
+  });
+
+  test('a delete of a row deleted elsewhere lands, and the rest of the batch is sent', async () => {
+    const prefix = `ds-gone-${stamp()}`;
+    const [gone, other] = (await items().insert([{sku: `${prefix}-0`, name: 'Gone'}, {sku: `${prefix}-1`, name: 'Other'}]))
+      .map((r) => r.id);
+    const editor = await itemsEditor(prefix);
+    try {
+      editor.markDeleted([0, 1]);
+      await items().delete(gone);
+      expect(await new DG.DomainSession([editor]).save(), true, 'the batch was refused');
+      expect(editor.dataFrame.rowCount, 0, 'a deleted row stayed in the frame');
+      expect((await items().get(other, {deleted: 'include'}))['~is_deleted'], true, 'the other delete was not sent');
+    } finally {
+      editor.detach();
       await cleanup(prefix);
     }
   });

@@ -1,9 +1,6 @@
-/* The session is the storage state global setup writes (@datagrok-libraries/test); this step only
-   lands in the shell — once per browser page, the scenarios of a feature share it — and applies the
-   automation-friendly shell settings every suite applies, plus the viewer runtime: every viewer the
-   page holds or adds later renders immediately (no debounce, no animation-frame wait). */
 import type {BrowserContext, Page} from '@playwright/test';
 import {Given, When} from '../../src/registry.js';
+import {markLeakBaseline} from '../../src/runtime/audit.js';
 import {takeErrors} from '../../src/runtime/harness.js';
 import {expect, pollMs} from '../../src/runtime/patience.js';
 import {installViewerRuntime, takeBalloons} from '../../src/runtime/viewers.js';
@@ -34,9 +31,12 @@ async function homeWidgetsSettled(page: Page): Promise<void> {
  * runtime installed. What the page logged while it booted stays on the error floor: a widget that fails
  * to load is the claim of a scenario that reloads or signs in. */
 export async function resetShellAfterLoad(page: Page, simpleMode = guide.shellSimpleMode()): Promise<void> {
-  await page.evaluate((simple) => {
+  // the preloader goes once the start-up URL is routed; a closeAll before that is undone by the view it opens
+  await page.waitForFunction(() => !document.querySelector('#grok-preloader'), null, {timeout: 180000});
+  await page.evaluate(([simple, filmed, help, demo]) => {
     grok.shell.closeAll();
-    document.body.classList.add('selenium');
+    // the test styles (title-bar icons shown without a hover) are not what a person sees in a guide
+    document.body.classList.toggle('selenium', !filmed);
     grok.shell.windows.simpleMode = simple;
     // the console and help panels a feature leaves open share the right column with the context panel and can
     // squeeze it to its title bar; a feature that needs one opens it
@@ -44,11 +44,49 @@ export async function resetShellAfterLoad(page: Page, simpleMode = guide.shellSi
     grok.shell.windows.showHelp = false;
     if (grok.shell.windows.presentationMode)
       grok.shell.windows.presentationMode = false;
-  }, simpleMode);
-  // closeAll re-adds the Home view asynchronously; a table opened before it lands ends up behind it
-  await page.waitForFunction(() => grok.shell.v?.type === 'datagrok', null, {timeout: 60000});
+    // a help GIF starts from the bare shell, whatever panels the account keeps open; a step opens the one it needs
+    // a demo clip keeps the sidebar, so the shell is recognisable, and opens the panels it shows; the stand
+    // account's unread notifications (the sidebar's count, the Home view's badge), its Home widgets (the stand's
+    // error reports, its usage charts) and its recently used viewers (Add Viewer lists the ones a clip is about
+    // to add) are no part of any demo: Home is its search bar alone. An info balloon ("Numbering applied") sits
+    // on camera for seconds and is not filmed — kept on the page, so the balloon checks and claims read it as
+    // before, but transparent; a warning or an error is filmed. A grid's column tooltip (its stats and
+    // histogram) pops up wherever the pointer rests on a header after a sort, and is off
+    if (help || demo) {
+      grok.shell.windows.showSidebar = demo;
+      grok.shell.windows.showBrowse = false;
+      grok.shell.windows.showToolbox = false;
+      grok.shell.windows.showContextPanel = false;
+    }
+    if (demo && !document.getElementById('bdd-demo-style')) {
+      const style = document.createElement('style');
+      style.id = 'bdd-demo-style';
+      style.textContent = '.grok-notification-count, .pp-notification-badge, .power-pack-widgets-panel, ' +
+        'div:has(> [name="viewer-gallery-recent"]) {display: none !important} ' +
+        '.d4-balloon.info {opacity: 0 !important; pointer-events: none !important}';
+      document.head.append(style);
+      grok.events.onViewAdded.subscribe((v: any) => {
+        if (v?.type === 'TableView' && v.grid)
+          v.grid.props.showColumnTooltip = false;
+      });
+      grok.events.onViewerAdded.subscribe((a: any) => {
+        if (a?.args?.viewer?.type === 'Grid')
+          a.args.viewer.props.showColumnTooltip = false;
+      });
+    }
+  }, [simpleMode, !!guide.guideDir(), guide.helpMode(), guide.demoMode()] as [boolean, boolean, boolean, boolean]);
+  // closeAll re-adds the Home view asynchronously; a table opened before it lands ends up behind it, and the view a
+  // reloaded address opens (a script, a project) can land after it: that one is closed in turn
+  await page.waitForFunction(() => {
+    const v = grok.shell.v;
+    if (v != null && v.type !== 'datagrok')
+      v.close();
+    return grok.shell.v?.type === 'datagrok';
+  }, null, {timeout: 60000, polling: 100});
   await homeWidgetsSettled(page);
   await installViewerRuntime(page);
+  // a cold load or a reload starts the scenario's leak baseline here, before any app view opens
+  await markLeakBaseline(page);
 }
 
 /** The shell mode the page runs in now: a reload or a sign-in mid-feature keeps what the feature set. */

@@ -66,19 +66,22 @@ export function setModelCatalogEventHandlers(options: ModelCatalogConfig) {
     }
   });
 
-  grok.events.onCurrentViewChanged.subscribe(async () => {
-    let prevSyncState = true;
+  let hubHelpSync: boolean | null = null;
+  grok.events.onCurrentViewChanged.subscribe(() => {
+    const help = grok.shell.windows.help;
     if (grok.shell.v?.name === options.viewName) {
-      prevSyncState = grok.shell.windows.help.syncCurrentObject;
-      grok.shell.windows.help.syncCurrentObject = false;
-    } else
-      grok.shell.windows.help.syncCurrentObject = prevSyncState;
+      hubHelpSync ??= help.syncCurrentObject;
+      help.syncCurrentObject = false;
+    } else if (hubHelpSync !== null) {
+      help.syncCurrentObject = hubHelpSync;
+      hubHelpSync = null;
+    }
   });
 }
 
-export function setModelCatalogHandler() {
-  if (!(DG.ObjectHandler.list().find((handler) => handler.type === 'Model')))
-    DG.ObjectHandler.register(new ModelHandler());
+export function setModelCatalogHandler(handler: ModelHandler = new ModelHandler()) {
+  if (!(DG.ObjectHandler.list().find((registered) => registered.type === 'Model')))
+    DG.ObjectHandler.register(handler);
 }
 
 export async function renderRestPanel(func: DG.Func): Promise<DG.Widget> {

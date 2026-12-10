@@ -1,16 +1,12 @@
-/* The current table's rows and columns through the JS API: selection, filter, the current row,
-   deleting rows, calculated columns, column colors, and the tables the workspace holds. A step
-   that changes rows or colors takes every open viewer's baseline first, so the viewer checks that
-   follow ("should have repainted", "a narrower value range than before") read against the state
-   before the change, and returns once every viewer has drawn the change, so the next step's
-   baseline is the state after it. The in-page runtime's `table`, `col`, `rowFacts` and `setRows`
-   do the lookups and the row scans, and say which column or category is missing. */
 import {Locator, Page} from '@playwright/test';
 import {expect, pollMs} from '../../src/runtime/patience.js';
 import {Given, Then, When} from '../../src/registry.js';
-import {openColumnSelector, pickInColumnGrid} from '../../src/runtime/gestures.js';
+import {el} from '../../src/runtime/args.js';
+import {openColumnSelector, pickInColumnGrid, selectNative, withKeys} from '../../src/runtime/gestures.js';
+import * as guide from '../../src/runtime/guide.js';
 import {atFeatureEnd} from '../../src/runtime/harness.js';
-import {baselineAll, changeAll, evaluate, RowFacts, RowTest, settleAll} from '../../src/runtime/viewers.js';
+import {baselineAll, centerOf, changeAll, evaluate, hitArea, RowFacts, RowTest, settleAll}
+  from '../../src/runtime/viewers.js';
 
 declare const grok: any;
 declare const DG: any;
@@ -56,6 +52,21 @@ export const selectAllRows = When('user selects all rows', (page: Page) =>
 
 export const selectNoRows = When('user selects no rows', (page: Page) =>
   page.evaluate(() => { grok.shell.t.selection.setAll(false); }), {tier: 'api', description: 'the selection cleared'});
+
+/** The way a person selects a run of rows in the grid: a click on the first row's header (that row alone, made
+ * current), a Shift+click on the last one's (every row from the current one to it). A guide films two presses,
+ * each a stop of its own. */
+export const selectRowsByHeaders = When('user selects rows {int} to {int} by their row headers', async (page: Page, from: number, to: number) => {
+  const grid = el('grid');
+  const first = await hitArea(page, grid, `row header ${from}`, true);
+  await guide.hopAt(page, first);
+  await page.mouse.click(centerOf(first).x, centerOf(first).y);
+  const last = await hitArea(page, grid, `row header ${to}`, true);
+  await guide.hopAt(page, last);
+  await withKeys(page, ['Shift'], () => page.mouse.click(centerOf(last).x, centerOf(last).y));
+  await settleAll(page);
+}, {tier: 'ui', description: 'rows counted from 1 as the table counts them (the grid\'s "row header N" areas, both ' +
+  'on screen): a click on the first row\'s header, a Shift+click on the last one\'s'});
 
 export const noneSelected = Then('no rows should be selected', (page: Page) =>
   expect.poll(() => selectedCount(page), {message: 'rows selected'}).toBe(0));
@@ -522,6 +533,10 @@ export const textColorCoded = Then('the text of {string} column should be color-
   await expect.poll(() => textColorCoding(page, column), {message: `"${column}" paints its text`}).toBe(true);
 }, {description: 'the grid column applies its coloring to the letters, not the cell background'});
 
+export const textNotColorCoded = Then('the text of {string} column should not be color-coded', async (page: Page, column: string) => {
+  await expect.poll(() => textColorCoding(page, column), {message: `"${column}" paints the cell background`}).toBe(false);
+}, {description: 'the grid column applies its coloring to the cell background, not the letters'});
+
 export const colorSchemeIs = Then('the color scheme of {string} column should be {string}', async (page: Page, column: string, colors: string) => {
   const want = list(colors).map((c) => c.replace(/^#/, '').toUpperCase());
   await expect.poll(() => evaluate(page, (c) => {
@@ -791,7 +806,7 @@ export const setLinkTables = When('user sets the tables of the Link Tables dialo
   async (page: Page, left: string, right: string) => {
     for (const [side, table] of [['Left', left], ['Right', right]]) {
       const select = linkDialog(page).locator(`select[name="input-selectTable${side}"]`).first();
-      await select.selectOption({label: table});
+      await selectNative(page, select, table);
       await expect(select, `the ${side.toLowerCase()} table of the Link Tables dialog`).toHaveValue(table, {timeout: pollMs(5000)});
     }
   }, {tier: 'ui', description: 'chooses the left and the right table of the link being made and reads both back'});

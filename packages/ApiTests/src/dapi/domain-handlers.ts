@@ -2,7 +2,8 @@ import type * as _grok from 'datagrok-api/grok';
 import type * as _DG from 'datagrok-api/dg';
 declare let grok: typeof _grok, DG: typeof _DG;
 
-import {category, expect, test, before, after, awaitCheck} from '@datagrok-libraries/test/src/test';
+import {category, expect, test, before, after, waitUntil} from '@datagrok-libraries/test/src/test';
+import {withRestrictedUser} from './domain-lifecycle';
 
 // DG.DomainRow JS wrapper + ObjectHandler dispatch for domain-table rows (§8.1),
 // including ObjectHandler.renderGrid (ui-js-api WO-1) — the grid-customization
@@ -336,29 +337,27 @@ category('JS: domain handlers', () => {
     }
   });
 
-  test('DomainObjectHandler: row permissions and ribbon actions follow a real grant', async () => {
+  // A fresh user, not the caller: the caller authored the row (the author arm answers
+  // ~can_delete true whatever the grants), and a Share holder grants only what it
+  // holds, so revoking its own Delete could not be undone.
+  // eslint-disable-next-line max-len
+  test('DomainObjectHandler: row permissions and ribbon actions follow a real grant', () => withRestrictedUser('doh', async (probe) => {
     const handler = new DG.DomainObjectHandler('apitests.item');
     const sku = `SKU-DOH-${stamp()}`;
     const [ins] = await items().insert({sku, name: 'Permission probe'});
     // Everything after the insert runs inside the try — a throw in any of the
     // lookups below would otherwise leak the row.
     let group: string | undefined;
-    let hadDelete = false;
     try {
-      const current = await grok.dapi.users.current();
-      const me = await grok.dapi.users.include('group').filter(`login = "${current.login}"`).first();
-      expect(me?.group?.id != null, true, 'current user personal group not resolved');
-      group = me!.group.id;
-      // The fixture's BASELINE grants must survive: revoking a Delete grant the
-      // environment already had would 403 every later row delete in the suite.
-      hadDelete = (await items().grants())
-        .some((g) => g.group.id === group && g.permission === 'Delete');
+      group = probe.group;
+      await items().grant(group, 'View');
       const row = await handler.getById(ins.id) as _DG.DomainRow;
       const names = async () => (await handler.getRibbonActions(row)).map((a) => a.name);
       // Both directions of one real grant round-trip (grant/revoke drop the caches).
       const gate = async (granted: boolean) => {
         granted ? await items().grant(group!, 'Delete') : await items().revoke(group!, 'Delete');
-        return {row: await items().get(ins.id, {withAccess: true}), actions: await names()};
+        return probe.asUser(async () =>
+          ({row: await items().get(ins.id, {withAccess: true}), actions: await names()}));
       };
       const denied = await gate(false);
       const allowed = await gate(true);
@@ -384,20 +383,14 @@ category('JS: domain handlers', () => {
       expect(handler.deepLink(handler.newRow() as any), null,
         'an unsaved row must have no deep link');
     } finally {
-      // Delete needs the grant; restore the baseline only afterwards.
-      if (group != null)
-        try {
-          await items().grant(group, 'Delete');
-        } catch (e) {
-          // Never silent: a failed restore is exactly how a baseline grant gets lost.
-          console.error(`restoring the Delete grant on apitests.item failed: ${e}`);
-        }
       await items().delete(ins.id);
-      if (group != null && !hadDelete)
+      if (group != null) {
         await items().revoke(group, 'Delete');
+        await items().revoke(group, 'View');
+      }
       grok.dapi.domains.invalidateUiCaches();
     }
-  });
+  }));
 
   // ─────────── DG.DomainView + the dialog openers (ui-js-api WO-5) ───────────
   // Every opener enters the SAME Dart flow the built-in surfaces use, so these
@@ -407,7 +400,7 @@ category('JS: domain handlers', () => {
   /** The open dialog whose title contains [fragment]. */
   const openDialog = async (fragment: string): Promise<_DG.Dialog> => {
     const find = () => DG.Dialog.getOpenDialogs().find((d) => `${d.title}`.includes(fragment));
-    await awaitCheck(() => find() != null, `dialog "${fragment}" did not open`, 10000);
+    await waitUntil(() => find() != null, `dialog "${fragment}" did not open`, 10000);
     return find()!;
   };
   const click = (dlg: _DG.Dialog, text: string) => dlg.getButton(text).click();
@@ -431,7 +424,7 @@ category('JS: domain handlers', () => {
       grok.shell.addView(view);
       expect(view instanceof DG.DomainView, true, 'create must resolve a DG.DomainView');
       expect(view.permanentFilter, `sku = "${mine}"`, 'permanentFilter did not round-trip');
-      await awaitCheck(() => view!.root.textContent!.includes(mine),
+      await waitUntil(() => view!.root.textContent!.includes(mine),
         'the permanently filtered row never appeared in the view', 15000);
       expect(view.root.textContent!.includes(other), false,
         'a row outside permanentFilter is listed');
@@ -445,7 +438,7 @@ category('JS: domain handlers', () => {
         `permanentFilter missing from the reported query: ${JSON.stringify(q)}`);
       // ...and so is what the user typed into the search box.
       view.searchValue = 'quantity > 0';
-      await awaitCheck(() => (view!.query.filters ?? []).some((f) => f.includes('quantity > 0')),
+      await waitUntil(() => (view!.query.filters ?? []).some((f) => f.includes('quantity > 0')),
         `searchValue never reached the reported query: ${JSON.stringify(view.query)}`, 15000);
       view.searchValue = '';
       // The inherited CardView refresh() re-runs the query behind the view. The
@@ -454,10 +447,10 @@ category('JS: domain handlers', () => {
       const renamed = `Renamed ${stamp()}`;
       await items().update(inserted[0].id, {name: renamed});
       view.refresh();
-      await awaitCheck(() => view!.root.textContent!.includes(renamed),
+      await waitUntil(() => view!.root.textContent!.includes(renamed),
         'refresh() did not re-run the query', 15000);
       view.showFilters();
-      await awaitCheck(() => view!.root.querySelector('.grok-domains-filter-panel') != null,
+      await waitUntil(() => view!.root.querySelector('.grok-domains-filter-panel') != null,
         'showFilters did not dock the filter panel', 15000);
       view.showFilters();      // idempotent
       // The registry is the view's meta source — assigning one is refused by name.
@@ -530,9 +523,9 @@ category('JS: domain handlers', () => {
   });
 
   test('openers: conflict dialog resolves the decision', async () => {
-    for (const [button, expected] of [['RELOAD', 'reload'], ['OVERWRITE', 'overwrite'],
-      ['CANCEL', null]] as [string, string | null][]) {
-      const pending = DG.DomainObjectHandler.showConflictDialog('SKU-CONFLICT');
+    for (const [button, expected, op] of [['RELOAD', 'reload'], ['OVERWRITE', 'overwrite'],
+      ['CANCEL', null], ['RELOAD', 'reload', 'delete']] as [string, string | null, 'delete'?][]) {
+      const pending = DG.DomainObjectHandler.showConflictDialog('SKU-CONFLICT', op);
       try {
         click(await openDialog('Conflicting changes'), button);
         expect(await pending, expected, `${button} must resolve ${expected}`);
@@ -555,7 +548,7 @@ category('JS: domain handlers', () => {
       // The audit trail of a just-inserted row: one 'insert' event.
       const audit = handler.auditPane(row as any);
       expect(audit instanceof HTMLElement, true, 'auditPane must return an element');
-      await awaitCheck(() => audit.textContent!.includes('insert'),
+      await waitUntil(() => audit.textContent!.includes('insert'),
         `the audit pane did not render the insert event: "${audit.textContent}"`, 10000);
 
       // Grants of the table's REGISTRY entity (rows share through shareRow).
@@ -563,13 +556,13 @@ category('JS: domain handlers', () => {
       const table = schema.tables.find((t) => t.name === 'item')!;
       const grants = DG.DomainObjectHandler.grantsPane(table.id, 'apitests.item', {readOnly: true});
       expect(grants instanceof HTMLElement, true, 'grantsPane must return an element');
-      await awaitCheck(() => grants.textContent!.length > 0, 'the grants pane stayed empty', 10000);
+      await waitUntil(() => grants.textContent!.length > 0, 'the grants pane stayed empty', 10000);
 
       // Navigation goes through the platform's own routing (one spelling).
       expect(DG.DomainObjectHandler.deepLink(row), handler.deepLink(row as any),
         'the static and instance deep links disagree');
       handler.openRow(row as any);
-      await awaitCheck(() => `${grok.shell.v?.path ?? ''}`.startsWith('/domains/apitests/item/'),
+      await waitUntil(() => `${grok.shell.v?.path ?? ''}`.startsWith('/domains/apitests/item/'),
         `openRow did not open the Entity View (at "${grok.shell.v?.path}")`, 15000);
     } finally {
       closeDialogs();

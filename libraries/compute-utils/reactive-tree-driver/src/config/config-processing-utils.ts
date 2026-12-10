@@ -1,13 +1,13 @@
 import * as DG from 'datagrok-api/dg';
 import {AbstractPipelineActionConfiguration, AbstractPipelineDynamicConfiguration, AbstractPipelineStaticConfiguration, LoadedPipeline, DataActionConfiguraion, NestedItemContext, PipelineConfigurationInitial, PipelineConfigurationDynamicInitial, PipelineConfigurationStaticInitial, PipelineInitConfiguration, PipelineLinkConfigurationBase, PipelineLinkConfigurationInput, PipelineMutationConfiguration, PipelineRefInitial, PipelineSelfRef, PipelineStepConfiguration, FuncCallActionConfiguration, PipelineReturnConfiguration, PipelineDynamicItem} from './PipelineConfiguration';
 import {AnnotationLinkKind, isDynamicType, ItemId, LinkSpecString, NqName} from '../data/common-types';
-import {callHandler, indexFromEnd, Tolerance} from '../utils';
+import {callHandler, indexFromEnd, IOTolerance, ToleranceSpec} from '../utils';
 import {LinkIOParsed, LinkSelectorSegment, parseLinkIO} from './LinkSpec';
 import {normalizeIdRef} from './PipelineInstance';
-import {annotationCheckLinks, annotationRules, expandLinks} from './rule-expansion';
+import {annotationCheckLinks, annotationRules, expandLink, narrowRuleLink} from './rule-expansion';
 import {CheckOptions, isOptionalAnnotation, parseAnnotationChecks, parseChoices} from './checks';
 import wu from 'wu';
-import {getViewersHook} from '../../../shared-utils/utils';
+import {loadViewersHook} from '../../../shared-utils/utils';
 import {DriverLogger, reportError} from '../data/Logger';
 
 //
@@ -24,15 +24,17 @@ export type FuncCallIODescription = {
   /** Choices the platform evaluates (a function, query or file); `propagate` for `propagateChoice: all`. */
   dynamicChoices?: {propagate: boolean};
   /** Consistency comparison tolerance from the `consistencyTolerance`/`consistencyRelTolerance` annotations. */
-  tolerance?: Tolerance;
+  tolerance?: IOTolerance;
 }
 
 type PipelineStepConfigurationInitial = PipelineStepConfiguration<never>;
-type ConfigInitialTraverseItem = PipelineConfigurationInitial | PipelineStepConfigurationInitial | AbstractPipelineActionConfiguration;
+type ConfigInitialTraverseItem = PipelineConfigurationInitial | PipelineStepConfigurationInitial |
+  AbstractPipelineActionConfiguration;
 
 export type PipelineConfigurationStaticProcessed = AbstractPipelineStaticConfiguration<FuncCallIODescription[]>;
 export type PipelineConfigurationDynamicProcessed = AbstractPipelineDynamicConfiguration<FuncCallIODescription[]>;
-export type PipelineConfigurationProcessed = PipelineConfigurationStaticProcessed | PipelineConfigurationDynamicProcessed;
+export type PipelineConfigurationProcessed = PipelineConfigurationStaticProcessed |
+  PipelineConfigurationDynamicProcessed;
 
 export type IOType = 'input' | 'output' | 'base' | 'actions' | 'not' | 'showWhen' | 'hideWhen';
 
@@ -53,23 +55,21 @@ function isActionConfigInitial(c: ConfigInitialTraverseItem): c is AbstractPipel
 }
 
 function isStepConfigInitial(c: ConfigInitialTraverseItem): c is PipelineStepConfigurationInitial {
-  return !isPipelineStaticInitial(c) && !isPipelineDynamicInitial(c) && !isPipelineRefInitial(c) && !isActionConfigInitial(c);
+  return !isPipelineStaticInitial(c) && !isPipelineDynamicInitial(c) && !isPipelineRefInitial(c) &&
+    !isActionConfigInitial(c);
 }
 
-function isPipelineConfigInitial(c: ConfigInitialTraverseItem): c is PipelineConfigurationStaticInitial | PipelineConfigurationDynamicInitial {
+function isPipelineConfigInitial(
+  c: ConfigInitialTraverseItem,
+): c is PipelineConfigurationStaticInitial | PipelineConfigurationDynamicInitial {
   return isPipelineStaticInitial(c) || isPipelineDynamicInitial(c);
 }
 
-export async function getProcessedConfig(conf: PipelineConfigurationInitial, logger?: DriverLogger): Promise<PipelineConfigurationProcessed> {
-  const ownsCache = funcIOCache == null;
-  funcIOCache ??= new Map();
-  try {
-    const pconf = await configProcessing(conf, new Map(), logger);
-    return pconf as PipelineConfigurationProcessed;
-  } finally {
-    if (ownsCache)
-      funcIOCache = undefined;
-  }
+export async function getProcessedConfig(
+  conf: PipelineConfigurationInitial, logger?: DriverLogger,
+): Promise<PipelineConfigurationProcessed> {
+  const pconf = await configProcessing(conf, new Map(), logger);
+  return pconf as PipelineConfigurationProcessed;
 }
 
 export type PipelineRefStore<T> = Map<string, Map<string | undefined, T>>;
@@ -81,7 +81,9 @@ export function addPipelineRef<T>(store: PipelineRefStore<T>, nqName: string, ve
   versionsStore.set(version, item);
 }
 
-export function getPipelineRef<T>(store: PipelineRefStore<T>, nqName: string, version: string | undefined): T | undefined {
+export function getPipelineRef<T>(
+  store: PipelineRefStore<T>, nqName: string, version: string | undefined,
+): T | undefined {
   if (store.has(nqName))
     return store.get(nqName)!.get(version);
 }
@@ -125,9 +127,9 @@ async function processConfigItem(
   if (isPipelineConfigInitial(conf) && conf.nqName)
     addPipelineRef(loadedPipelines, conf.nqName, conf.version, null);
 
-  if (isActionConfigInitial(conf)) {
+  if (isActionConfigInitial(conf))
     return processActionConfig(conf);
-  } else if (isStepConfigInitial(conf)) {
+  else if (isStepConfigInitial(conf)) {
     const pconf = await processStepConfig(conf, logger);
     return pconf;
   } else if (isPipelineStaticInitial(conf)) {
@@ -182,7 +184,11 @@ function processDynamicConfig(conf: PipelineConfigurationDynamicInitial, logger?
 }
 
 async function processStepConfig(conf: PipelineStepConfiguration<never>, logger?: DriverLogger) {
+  const func = DG.Func.byName(conf.nqName);
+  if (!func)
+    throw new Error(`Step '${conf.id}': function '${conf.nqName}' not found, it was removed or renamed`);
   const io = getFuncCallIO(conf.nqName);
+  readTolerances(func, io, logger);
   const allLinks = [
     ...processLinks(conf.links ?? []),
     ...markAnnotation(processLinks(annotationRules(conf.nqName, io, logger)), 'rule'),
@@ -190,18 +196,14 @@ async function processStepConfig(conf: PipelineStepConfiguration<never>, logger?
   ];
   const links = allLinks.length ? allLinks : undefined;
   const actions = processActions(conf.actions ?? [], logger);
-  const func = DG.Func.byName(conf.nqName);
-  const viewersHookMakerName = getViewersHook(func);
-  let viewersHook = conf.viewersHook;
-  if (!viewersHook && viewersHookMakerName) {
-    const hookMaker = DG.Func.byName(viewersHookMakerName);
-    viewersHook = await hookMaker.apply();
-  }
+  const viewersHook = conf.viewersHook ?? await loadViewersHook(func);
   const states = conf.states?.map((s) => normalizeIdRef(s));
   return {...conf, viewersHook, io, links, actions, states};
 }
 
-function processActionConfig(conf: AbstractPipelineActionConfiguration & NestedItemContext): PipelineConfigurationStaticProcessed {
+function processActionConfig(
+  conf: AbstractPipelineActionConfiguration & NestedItemContext,
+): PipelineConfigurationStaticProcessed {
   return {
     id: conf.id,
     type: 'static',
@@ -220,14 +222,54 @@ function processActionConfig(conf: AbstractPipelineActionConfiguration & NestedI
   } as PipelineConfigurationStaticProcessed;
 }
 
-// io read from annotations, kept for one processing run; the FuncCall prepared to read them is dropped,
+function parseTolerance(value: string | undefined, isDataFrame: boolean): ToleranceSpec | undefined {
+  if (value == null)
+    return undefined;
+  const text = String(value).trim();
+  if (!text.startsWith('{')) {
+    const tolerance = Number(text);
+    if (!text || isNaN(tolerance))
+      throw new Error(`${text} is not a number`);
+    return tolerance;
+  }
+  if (!isDataFrame)
+    throw new Error('column tolerances need a dataframe input');
+  const columns: Record<string, number> = {};
+  for (const [name, tolerance] of Object.entries(JSON.parse(text))) {
+    if (typeof tolerance !== 'number')
+      throw new Error(`column ${name}: ${tolerance} is not a number`);
+    columns[name.toLowerCase()] = tolerance;
+  }
+  return columns;
+}
+
+function readTolerances(func: DG.Func, io: FuncCallIODescription[], logger?: DriverLogger) {
+  for (const prop of func.inputs) {
+    const {consistencyTolerance, consistencyRelTolerance} = prop.options ?? {};
+    if (consistencyTolerance == null && consistencyRelTolerance == null)
+      continue;
+    const isDataFrame = prop.propertyType === DG.TYPE.DATA_FRAME;
+    try {
+      if (!isDataFrame && prop.propertyType !== DG.TYPE.FLOAT)
+        throw new Error('consistency tolerance applies to double and dataframe inputs only');
+      const tolerance = {
+        abs: parseTolerance(consistencyTolerance, isDataFrame),
+        rel: parseTolerance(consistencyRelTolerance, isDataFrame),
+      };
+      io.find((d) => d.id === prop.name && d.direction === 'input')!.tolerance = tolerance;
+    } catch (e) {
+      reportError('warning', 'configProcessing', `${func.nqName}, input ${prop.name}: ${(e as Error).message}`, logger);
+    }
+  }
+}
+
+// io read from annotations; the FuncCall prepared to read them is dropped,
 // calls that are run or saved are never taken from here
-let funcIOCache: Map<NqName, FuncCallIODescription[]> | undefined;
+const funcIOCache = new DG.LruCache<NqName, FuncCallIODescription[]>();
 
 function getFuncCallIO(nqName: NqName): FuncCallIODescription[] {
-  const cached = funcIOCache?.get(nqName) ?? readFuncCallIO(nqName);
-  funcIOCache?.set(nqName, cached);
-  return cached.map((io) => ({...io}));
+  return funcIOCache.getOrCreate(nqName, readFuncCallIO)
+    .map((io) => ({...io, ...(io.checks && {checks: {...io.checks}})}));
 }
 
 function readFuncCallIO(nqName: NqName): FuncCallIODescription[] {
@@ -248,9 +290,6 @@ function readFuncCallIO(nqName: NqName): FuncCallIODescription[] {
     const scalar = DG.TYPES_SCALAR.has(p.property.propertyType);
     if (typeof choices === 'string' && choices && !parseChoices(choices) && scalar)
       io.dynamicChoices = {propagate: p.property.options.propagateChoice === 'all'};
-    const {consistencyTolerance, consistencyRelTolerance} = p.property.options ?? {};
-    if (consistencyTolerance != null || consistencyRelTolerance != null)
-      io.tolerance = {abs: Number(consistencyTolerance ?? 0), rel: Number(consistencyRelTolerance ?? 0)};
     return io;
   });
   const outputs = wu(fc.outputParams.values()).map((p) => (
@@ -269,7 +308,8 @@ function processActions<A extends ActionInput>(actionsInput: A[], logger?: Drive
 }
 
 function processLinks(links: PipelineLinkConfigurationInput<LinkSpecString>[]) {
-  return links.flatMap((link) => expandLinks([link]).map((expanded) => withOriginal(processLinkData(expanded), link)));
+  return links.flatMap((link) => expandLink(link).map((expanded) =>
+    withOriginal(narrowRuleLink(expanded, processLinkData(expanded)), link)));
 }
 
 // in place, so the links keep their originals
@@ -303,6 +343,12 @@ function processLinkData<L extends PipelineLinkConfigurationBase<LinkSpecString>
   const not = processLink(link.not ?? [], 'not');
   const actions = processLink(link.actions ?? [], 'actions');
   const linkType = (link as any).type;
+  if (linkType !== 'pipelineValidator') {
+    for (const io of to) {
+      if (io.flags?.includes('node'))
+        throw new Error(`Link ${link.id}: output ${io.name} uses (node); only rules and pipeline validators allow it.`);
+    }
+  }
   if (linkType !== 'funccall') {
     for (const io of from) {
       if (io.flags?.includes('call') && !io.flags?.includes('optional'))

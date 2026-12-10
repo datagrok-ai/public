@@ -26,8 +26,8 @@ import {IDartApi} from '../../api/grok_api.g';
 import {COLUMN_TYPE, ColumnType, TYPE} from '../../const';
 import {DomainRegistryClient, DomainTableClient} from '../../dapi';
 import {Column, DataFrame} from '../../dataframe';
-import {DomainAccess, DomainConditionTree, DomainError, DomainQuerySpec, DomainRestrictError,
-  DomainTableInfo, DomainTransactionOp, DomainValidationError, DomainVersionConflictError,
+import {DomainAccess, DomainConditionTree, DomainError, DomainForbiddenError, DomainNotFoundError, DomainQuerySpec,
+  DomainRestrictError, DomainTableInfo, DomainTransactionOp, DomainValidationError, DomainVersionConflictError,
   DOMAIN_ACCESS_COLUMNS, DOMAIN_DELETED_COLUMN} from '../../domains';
 import {DomainObjectHandler} from '../../domains-ui';
 import {Property} from '../../entities/property';
@@ -52,11 +52,10 @@ const registry = new DomainRegistryClient();
 export type DomainRowState = '' | 'new' | 'modified' | 'deleted' | 'restored';
 
 /** One cell-level problem, as stored in {@link DomainFrameEditor.ERRORS_COLUMN}: `'error'` blocks
- * {@link DomainFrameEditor.save}, `'conflict'` (a dismissed version conflict)
- * only marks the cell. */
+ * {@link DomainFrameEditor.save}, `'refused'` and `'conflict'` only mark the cell. */
 export interface DomainCellError {
   message: string;
-  kind: 'error' | 'conflict';
+  kind: 'error' | 'refused' | 'conflict';
 }
 
 /** An edit the host refused because the cell may not be edited
@@ -366,14 +365,15 @@ export class DomainFrameEditor implements IFrameEditor {
   /** Running {@link changeCount}: kept per row so a keystroke costs one row
    * recount instead of a scan of the frame. */
   private _contributions = new Map<number, number>();
-  /** `'new'` rows nobody has written to yet — see {@link addRow}. Reset with the
-   * other per-row caches, which is the safe direction: a pristine row that lost
-   * its mark counts as a change, never the other way round. */
-  private _pristine = new Set<number>();
+  /** `'new'` rows nobody has written to yet — see {@link addRow}. */
+  private _pristine = new Set<string>();
   private _changeCount = 0;
   private _suspend = false;
   private _saving = false;
   private _dirty = false;
+  /** Ids of the rows whose NEXT update goes out without an `expected` guard — an Overwrite
+   * answer, scoped to the save it was given in (see {@link resolveConflict}). */
+  private _unguarded = new Set<string>();
   private _query?: DomainQuerySpec;
   /** See {@link DomainFrameEditorOptions.quiet}. */
   readonly quiet: boolean;
@@ -408,29 +408,38 @@ export class DomainFrameEditor implements IFrameEditor {
     this._bind(df);
   }
 
-  /** The columns [access] lets the caller write, in the server's (declared) order. */
-  static writableColumns(access: DomainAccess): string[] {
-    return Object.keys(access.fields).filter((c) => access.fields[c] === 'editable');
+  /** The columns [access] lets the caller write, in the server's (declared) order: the
+   * `editable` ones, plus under `options.draft` the `immutable` ones — the key of an external
+   * table, typed once on insert and never patched. */
+  static writableColumns(access: DomainAccess, options?: {draft?: boolean}): string[] {
+    return Object.keys(access.fields).filter((c) => access.fields[c] === 'editable' ||
+      (options?.draft === true && access.fields[c] === 'immutable'));
+  }
+
+  /** {@link writableColumns} as [row] sees them: a draft takes the `immutable` ones too. */
+  private _writableOf(row: number): string[] {
+    return DomainFrameEditor.writableColumns(this.access, {draft: this.stateOf(row) === 'new'});
   }
 
   /** {@link IFrameEditor}: null when NOTHING in the frame can be edited — no
    * table-level `edit` or `insert`, and no per-row `~can_edit` to override them —
-   * otherwise the columns the field rights let anyone write, {@link canEdit}
-   * deciding the ROW dimension per cell. A row-mode frame answers the list while
-   * the table-level `edit` is false, or the whole grid would lock. */
+   * otherwise the columns the field rights let anyone write on SOME row (the
+   * `immutable` ones included where a draft may be added), {@link canEdit} deciding the
+   * ROW dimension per cell. A row-mode frame answers the list while the
+   * table-level `edit` is false, or the whole grid would lock. */
   get writableColumns(): string[] | null {
-    const columns = DomainFrameEditor.writableColumns(this.access);
+    const columns = DomainFrameEditor.writableColumns(this.access, {draft: this.access.can.insert === true});
     if (this.access.can.edit === true || this.access.can.insert === true)
       return columns;
     return this._df.columns.byName(DOMAIN_ACCESS_COLUMNS[0]) != null ? columns : null;
   }
 
   /** {@link IFrameEditor}: whether [column] of [row] may be edited — a writable
-   * column, plus the row's own right: a draft needs `insert`; a persisted row
-   * carries `~can_edit` in row mode (a `withAccess` read), and falls back to the
-   * table-level `edit` where the frame has no such column. */
+   * column (an `immutable` one on a draft only), plus the row's own right: a draft
+   * needs `insert`; a persisted row carries `~can_edit` in row mode (a `withAccess`
+   * read), and falls back to the table-level `edit` where the frame has no such column. */
   canEdit(row: number, column: string): boolean {
-    if (!DomainFrameEditor.writableColumns(this.access).includes(column))
+    if (!this._writableOf(row).includes(column))
       return false;
     // a row appended here has no server answer in `~can_edit` (a bool column has no null slot,
     // so the cell reads false): the right that governs it is `insert`
@@ -441,14 +450,24 @@ export class DomainFrameEditor implements IFrameEditor {
   }
 
   /** {@link IFrameEditor}: why [column] of [row] may not be edited, in the words the table
-   * itself uses — the column's caption where the field is read-only for everyone, the row's
-   * own name where the row is; null when the cell may be edited. */
+   * itself uses — the column's caption where the field is read-only for everyone (or a key that
+   * was typed once), the row's own name where the row is; null when the cell may be edited. */
   refusalOf(row: number, column: string): string | null {
     if (this.canEdit(row, column))
       return null;
-    if (!DomainFrameEditor.writableColumns(this.access).includes(column))
-      return `${this._captionOf(column)} is read-only`;
+    if (!this._writableOf(row).includes(column))
+      return this._fieldRefusal(column);
     return `${this._displayOf(row) ?? `This ${this._info.singularName.toLowerCase()}`} is read-only for you`;
+  }
+
+  /** Why [column] cannot be written on a persisted row, in the table's own vocabulary. */
+  private _fieldRefusal(column: string): string {
+    return this.access.fields[column] === 'immutable' ? this._frozenText(column)
+      : `${this._captionOf(column)} is read-only`;
+  }
+
+  private _frozenText(column: string): string {
+    return `${this._captionOf(column)} cannot change once the row exists`;
   }
 
   /** {@link IFrameEditor}: an edit the HOST refused ({@link refusalOf} said why) — reported on
@@ -541,7 +560,8 @@ export class DomainFrameEditor implements IFrameEditor {
   static validateCellValue(p: Property, value: any): string | null {
     if (!p.nullable && (value == null || value === ''))
       return "Value can't be empty";
-    if (value == null || p.propertyType === TYPE.STRING_LIST)
+    if (value == null || p.propertyType === TYPE.STRING_LIST ||
+        (p.propertyType === TYPE.MAP && typeof value === 'string'))
       return null;
     const type = valueTypeOf(value);
     if (isNumerical(p))
@@ -705,15 +725,21 @@ export class DomainFrameEditor implements IFrameEditor {
     if (this._busy('adding a row'))
       return -1;
     const row = this._df.rowCount;
+    const prefill: {[column: string]: any} = {};
+    for (const name of DomainFrameEditor.writableColumns(this.access, {draft: true})) {
+      const value = this._propByName.get(name)?.defaultValue;
+      if (value != null)
+        prefill[name] = value;
+    }
+    Object.assign(prefill, values);
     // Silent throughout: a frame event fired between the append and the stamp would
     // surface a row that is neither keyed nor `'new'` to every other consumer of the
     // frame (a grid, a session, a list rebuilding on each event).
     this._write(() => {
       this._df.rows.addNew(null, false);
-      if (values != null)
-        for (const name of Object.keys(values))
-          if (this._df.columns.contains(name))
-            this._col(name).set(row, values[name], false);
+      for (const name of Object.keys(prefill))
+        if (this._df.columns.contains(name))
+          this._col(name).set(row, prefill[name], false);
       if (this._df.columns.contains('id'))
         this._col('id').set(row, DomainFrameEditor.draftId(), false);
       this._col(DomainFrameEditor.STATE_COLUMN).set(row, 'new', false);
@@ -728,8 +754,8 @@ export class DomainFrameEditor implements IFrameEditor {
     this._df.rows.insertAt(row, 0, true);
     // After the notification: its cache reset would otherwise drop the mark this
     // line makes.
-    if (options?.pristine === true)
-      this._pristine.add(row);
+    if (options?.pristine === true && this._df.columns.contains('id'))
+      this._pristine.add(this._wire(row, 'id'));
     this._recount(row);
     this._fire();
     return row;
@@ -811,6 +837,8 @@ export class DomainFrameEditor implements IFrameEditor {
         this._clearRowState(row);
       }
     });
+    this._unguarded.clear();
+    this._pristine.clear();
     this._resetCaches();
     this._df.rows.requestFilter();
     this._fire();
@@ -850,27 +878,33 @@ export class DomainFrameEditor implements IFrameEditor {
   // ─────────────────────── saving ─────────────────────────
 
   /** The pending batch as transaction ops, in row order: `'new'` rows insert
-   * their writable values (naming their draft id as the op's `ref`), `'modified'`
-   * rows update ONLY their changed columns with the row's `expectedVersion`,
-   * `'deleted'` rows delete, `'restored'` rows carry their id alone and undo a
+   * their writable values, `immutable` keys included (naming their draft id as the
+   * op's `ref`), `'modified'` rows update ONLY their changed columns — never an
+   * `immutable` one — guarded as `access.support.concurrency` says: `'version'` sends
+   * the row's `expectedVersion`, `'expected'` the ORIGINAL values of the changed columns
+   * ({@link _guardOf} — a partial guard: only the columns whose declared type the warehouse can
+   * compare, so an edit touching floats, datetimes, refs or empty originals alone carries none),
+   * `'none'` nothing. `'deleted'` rows delete, `'restored'` rows undo a
    * landed soft delete. Exposed so a caller can inspect or extend the
    * payload; a {@link DomainSession} concatenates several editors' into one
    * transaction.
    *
-   * A value equal to a draft id — this editor's or another's — goes out as the
+   * A value equal to a draft id of [drafts] (by default this editor's own) goes out as the
    * `'$<draftId>'` reference the server resolves; a literal leading `$` is
    * escaped as `$$`. An empty cell of a NEW row is LEFT OUT of the insert rather
-   * than sent as an explicit null, so the column takes its server-side default; a
-   * column with no default and no value is rejected by the server's own
+   * than sent as an explicit null, so the column takes its server-side default (a
+   * bool cell has no empty state and is always sent, so a NOT NULL bool default is
+   * not preserved); a column with no default and no value is rejected by the server's own
    * nullability check (and by {@link validate} before that). Clearing a cell of a
    * MODIFIED row does send null — that is an edit, not an omission.
    *
    * Every insert carries `onDuplicate: 'error'`: a business-key conflict fails
    * the whole transaction (409) instead of silently merging the new row into an
    * existing one. */
-  buildOps(): DomainPendingOp[] {
+  buildOps(drafts: ReadonlySet<string> = this.draftIds()): DomainPendingOp[] {
     const table = this.client.table;
     const writable = DomainFrameEditor.writableColumns(this.access);
+    const insertable = DomainFrameEditor.writableColumns(this.access, {draft: true});
     const pending: DomainPendingOp[] = [];
     for (let row = 0; row < this._df.rowCount; row++) {
       const state = this.stateOf(row);
@@ -878,19 +912,19 @@ export class DomainFrameEditor implements IFrameEditor {
       if (state === 'deleted') {
         // A row that was added and then deleted never reached the server.
         if (this._isPersisted(row))
-          pending.push({row: row, op: {op: 'delete', table: table, id: `${id}`}});
+          pending.push({row: row, op: {op: 'delete', table: table, id: `${id}`, ...this._versionGuard(row)}});
       }
       else if (state === 'restored') {
         // A draft cannot have been deleted on the server.
         if (this._isPersisted(row))
-          pending.push({row: row, op: {op: 'restore', table: table, id: `${id}`}});
+          pending.push({row: row, op: {op: 'restore', table: table, id: `${id}`, ...this._versionGuard(row)}});
       }
       else if (state === 'new') {
         const values: {[column: string]: any} = {};
-        for (const name of writable) {
+        for (const name of insertable) {
           const v = this._wire(row, name);
           if (v != null && name !== 'id')
-            values[name] = DomainFrameEditor._refValue(v);
+            values[name] = DomainFrameEditor._refValue(v, drafts);
         }
         const op: DomainTransactionOp = {op: 'insert', table: table, values: values, onDuplicate: 'error'};
         if (DomainFrameEditor.isDraftId(id))
@@ -901,25 +935,75 @@ export class DomainFrameEditor implements IFrameEditor {
         const values: {[column: string]: any} = {};
         for (const name of Object.keys(this.changesOf(row)))
           if (writable.includes(name))
-            values[name] = DomainFrameEditor._refValue(this._wire(row, name));
+            values[name] = DomainFrameEditor._refValue(this._wire(row, name), drafts);
         if (Object.keys(values).length === 0)
           continue;
         const op: DomainTransactionOp = {op: 'update', table: table, id: `${id}`, values: values};
-        const version = this._wire(row, 'version');
-        if (typeof version === 'number')
-          op.expectedVersion = version;
+        if (this.access.support.concurrency === 'expected') {
+          const expected = this._guardOf(row, values);
+          if (Object.keys(expected).length > 0 && !this._unguarded.has(`${id}`))
+            op.expected = expected;
+        }
+        else
+          Object.assign(op, this._versionGuard(row));
         pending.push({row: row, op: op});
       }
     }
     return pending;
   }
 
+  private _versionGuard(row: number): {expectedVersion?: number} {
+    const version = this.access.support.concurrency === 'version' ? this._wire(row, 'version') : null;
+    return typeof version === 'number' ? {expectedVersion: version} : {};
+  }
+
+  /** A uuid-shaped string original does not guard: the connector binds such a literal as a uuid,
+   * so the server refuses it (`unsupported('literal')`). */
+  private static readonly UUID_SHAPED = /^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i;
+
+  /** The `expected` guard of an update of [row]: the ORIGINAL value of every column in [values]
+   * whose DECLARED type the server admits — an int holding an integral number, a non-empty string
+   * that is not uuid-shaped (a ref excluded: its target's key type is not known here), a bool the
+   * property declares NOT NULL. A guard is a literal, never a reference: only a leading `$` is
+   * escaped (`$$`), and an original that looks like a draft id goes out as it is. A missing
+   * original (a first touch the grid could not snapshot), a float, a datetime, null or `''`
+   * contribute nothing. */
+  private _guardOf(row: number, values: {[column: string]: any}): {[column: string]: any} {
+    const changes = this.changesOf(row);
+    const guard: {[column: string]: any} = {};
+    for (const column of Object.keys(values)) {
+      const original = changes[column];
+      const p = this._propByName.get(column);
+      if (original == null || original === '' || _isUnknown(original) || p == null ||
+          DomainFrameEditor.isReferenceProperty(p))
+        continue;
+      const t = p.propertyType;
+      const admitted = t === TYPE.INT ? Number.isInteger(original)
+        : t === TYPE.STRING ? typeof original === 'string' && !DomainFrameEditor.UUID_SHAPED.test(original)
+        : t === TYPE.BOOL ? p.nullable === false && typeof original === 'boolean' : false;
+      if (admitted)
+        guard[column] = typeof original === 'string' && original.startsWith('$') ? '$' + original : original;
+    }
+    return guard;
+  }
+
+  /** Ids of the rows added and not yet saved, deleted ones excluded. */
+  draftIds(): Set<string> {
+    const ids = new Set<string>();
+    for (let row = 0; row < this._df.rowCount; row++) {
+      const id = this._wire(row, 'id');
+      if (DomainFrameEditor.isDraftId(id) && this.stateOf(row) !== 'deleted')
+        ids.add(id);
+    }
+    return ids;
+  }
+
   /** [v] as the transaction wire wants it: a draft id becomes a `$ref`, a literal
    * leading `$` is doubled (the server's `$$` escape), lists element-wise. */
-  private static _refValue(v: any): any {
+  private static _refValue(v: unknown, drafts: ReadonlySet<string>): unknown {
     if (Array.isArray(v))
-      return v.map((x) => DomainFrameEditor._refValue(x));
-    return typeof v === 'string' && (DomainFrameEditor.isDraftId(v) || v.startsWith('$')) ? '$' + v : v;
+      return v.map((x) => DomainFrameEditor._refValue(x, drafts));
+    return typeof v === 'string' && (drafts.has(v) || v.startsWith('$')) ? '$' + v : v;
   }
 
   /**
@@ -952,7 +1036,7 @@ export class DomainFrameEditor implements IFrameEditor {
    * been resolved LOCALLY (removed from the frame: it never reached the server, so
    * it can neither survive the save as phantom pending state nor hold the batch
    * dirty). */
-  prepareSave(): DomainPendingOp[] | null {
+  prepareSave(drafts?: ReadonlySet<string>): DomainPendingOp[] | null {
     const blocking = this._firstBlockingError();
     if (blocking != null) {
       balloon.error(`Cannot save: ${blocking}`);
@@ -971,7 +1055,7 @@ export class DomainFrameEditor implements IFrameEditor {
       this._df.rows.requestFilter();
       this._fire();
     }
-    return this.buildOps();
+    return this.buildOps(drafts);
   }
 
   /** Lands this editor's slice of a successful transaction: returned ids and
@@ -1036,6 +1120,8 @@ export class DomainFrameEditor implements IFrameEditor {
       for (const row of removed)
         this._df.rows.removeAt(row, 1, false);
     });
+    for (const draft of Object.keys(result.assigned))
+      this._pristine.delete(draft);
     this._resetCaches();
     this.rebind(ids);
     this._df.rows.requestFilter();
@@ -1094,9 +1180,14 @@ export class DomainFrameEditor implements IFrameEditor {
     if (ids.length === 0)
       return;
     let rows: any[];
+    const withAccess = this._df.columns.contains(DOMAIN_ACCESS_COLUMNS[0]);
     try {
-      rows = await this.client.query({filter: {property: 'id', operator: '=', value: ids},
-        withAccess: this._df.columns.contains(DOMAIN_ACCESS_COLUMNS[0])});
+      // an external table (rows addressed by their id) refuses `id IN` on a composite key: one
+      // read per row there (a row that fails to read is left as saved), one query elsewhere
+      rows = this._info.rowAddress === 'id'
+        ? (await Promise.all(ids.map((id) => this.client.get(id, {withAccess}).catch(() => null))))
+          .filter((r) => r != null)
+        : await this.client.query({filter: {property: 'id', operator: '=', value: ids}, withAccess});
     } catch (e) {
       log.warning(`${this.table}: post-save re-read failed — ${e}`);
       return;
@@ -1110,10 +1201,7 @@ export class DomainFrameEditor implements IFrameEditor {
         for (const name of Object.keys(fresh)) {
           if (!this._df.columns.contains(name) || DomainFrameEditor.SERVICE_COLUMNS.includes(name))
             continue;
-          const v = fresh[name];
-          // jsonb cells travel as objects; the frame holds them as text. dayjs passes through.
-          const plain = v != null && typeof v === 'object' && typeof v.toISOString !== 'function';
-          this._df.set(name, row, plain ? JSON.stringify(v) : v);
+          this._df.set(name, row, DomainFrameEditor._cellOf(fresh[name]));
         }
       }
     });
@@ -1121,46 +1209,104 @@ export class DomainFrameEditor implements IFrameEditor {
     this._fire();
   }
 
-  /** The platform's standard reload/overwrite dialog for a version conflict on
-   * [failing], with the outcome applied: RELOAD takes the server's values for
-   * that ONE row (dropping its edits), OVERWRITE takes the current version.
-   * Resolves to whether the batch should be rebuilt and retried; false when the
+  private static _cellOf(v: unknown): unknown {
+    const plain = v != null && typeof v === 'object'
+      && typeof (v as {toISOString?: unknown}).toISOString !== 'function';
+    return plain ? JSON.stringify(v) : v;
+  }
+
+  /** The reload/overwrite dialog for a version conflict on [failing], with the outcome applied:
+   * RELOAD takes the server's values for that ONE row (dropping its edits); OVERWRITE takes the
+   * current version where the guard was one, and where the op carried an `expected` guard (the
+   * external shape — its own dialog, showing what was read, what is there now and what is
+   * pending per guard column) sends this row's changed values UNGUARDED on the retry, and on that
+   * retry only. Resolves to whether the batch should be rebuilt and retried; false when the
    * user dismissed it, in which case the row's changed cells say why. */
   async resolveConflict(e: DomainVersionConflictError, failing: DomainPendingOp): Promise<boolean> {
     this._onConflict.next(e);
     const row = failing.row;
     const id = `${failing.op.id ?? this._wire(row, 'id')}`;
     const subject = `${this._displayOf(row) ?? id}`;
-    const decision = await DomainObjectHandler.showConflictDialog(subject);
+    // The op's guard decides the shape, not the body: a 409 without `current` must still not
+    // reach the version dialog, whose Overwrite would retry the same stale guard.
+    const guarded = failing.op.expected != null;
+    const kind = failing.op.op === 'delete' || failing.op.op === 'restore' ? failing.op.op : undefined;
+    const decision = guarded ? await this._expectedConflictDialog(e, row, subject)
+      : await DomainObjectHandler.showConflictDialog(subject, kind);
     if (decision === 'reload') {
+      // a gone row resolves null and is reported; a read that FAILED keeps the edit, as Cancel does
       let fresh: any = null;
+      let read = true;
       try {
-        fresh = await this.client.get(id);
-      } catch (_) { /* gone or invisible — reported below */ }
-      if (fresh == null)
-        balloon.error(`${subject} no longer exists.`);
-      else
-        this._write(() => {
-          for (const name of Object.keys(fresh))
-            if (this._df.columns.contains(name))
-              this._df.set(name, row, fresh[name]);
-        });
-      this._clearRowState(row);
-      // The pre-reload values are gone: a snapshot of them would make the next
-      // in-grid edit record an "original" the cell never held.
-      this._snapshots.delete(row);
-      this._fire();
-      return true;
+        fresh = await this.client.get(id, kind === 'restore' ? {deleted: 'include'} : undefined);
+      } catch (x: any) {
+        balloon.error(`${subject} could not be reloaded: ${x?.message ?? x}`);
+        read = false;
+      }
+      if (read) {
+        if (fresh == null) {
+          balloon.error(`${subject} no longer exists.`);
+          this._write(() => this._df.rows.removeAt(row, 1, false));
+          this._resetCaches();
+        }
+        else {
+          this._write(() => {
+            for (const name of Object.keys(fresh))
+              if (this._df.columns.contains(name))
+                this._df.set(name, row, DomainFrameEditor._cellOf(fresh[name]));
+          });
+          this._clearRowState(row);
+          // The pre-reload values are gone: a snapshot of them would make the next
+          // in-grid edit record an "original" the cell never held.
+          this._snapshots.delete(row);
+        }
+        this._df.rows.requestFilter();
+        this._fire();
+        return true;
+      }
     }
     if (decision === 'overwrite') {
-      if (e.currentVersion != null)
+      if (guarded)
+        this._unguarded.add(id);
+      else if (e.currentVersion != null)
         this._write(() => this._df.set('version', row, e.currentVersion));
       return true;
     }
+    if (kind != null && decision !== 'reload')
+      balloon.warning(`${subject} changed since you read it: its ${kind} is still pending`);
     for (const column of Object.keys(this.changesOf(row)))
-      this._setError(row, column, {message: e.message, kind: 'conflict'});
+      this._setError(row, column, {message: `${subject} changed since you read it`, kind: 'conflict'});
     this._fire();
     return false;
+  }
+
+  /** "<subject> changed since you read it": a Column | You read | Now | Yours table over the guard
+   * columns (Now empty when the body carries no `current`), and the three answers. "Now" is what
+   * the server read AFTER refusing the write. A test answers it by clicking its buttons. */
+  protected _expectedConflictDialog(e: DomainVersionConflictError, row: number, subject: string):
+      Promise<'reload' | 'overwrite' | null> {
+    const text = (v: unknown): string => v == null ? '' : `${v}`;
+    const current = e.current ?? {};
+    const lines = Object.keys(e.expected ?? {}).map((c) =>
+      [this._captionOf(c), text(e.expected![c]), text(current[c]), text(this._wire(row, c))]);
+    return new Promise((resolve) => {
+      const dlg = Dialog.create({title: `${subject} changed since you read it`});
+      const decide = decideOnce<'reload' | 'overwrite' | null>(dlg, resolve, null);
+      dlg.add(ui.table(lines, (line) => line, ['Column', 'You read', 'Now', 'Yours']));
+      dlg.add(ui.divV([
+        ui.p('"Now" was read after your save was refused and may have moved again. Reload takes the'
+          + ' row as it is now and drops your edits; Overwrite saves yours over it.'),
+      ], 'ui-hint-block'));
+      dlg.addButton('RELOAD', () => {
+        decide('reload');
+        dlg.close();
+      }, 0);
+      dlg.addButton('OVERWRITE', () => {
+        decide('overwrite');
+        dlg.close();
+      }, 1);
+      dlg.show();
+    });
   }
 
   /** `rows[0].errors[{column, message}]` of a rejected op onto that row's cells;
@@ -1170,18 +1316,19 @@ export class DomainFrameEditor implements IFrameEditor {
   mapValidationError(e: DomainValidationError, failing: DomainPendingOp, duplicateText?: string): void {
     const row = failing.row;
     const errors = e.rows?.[0]?.errors ?? [];
-    const duplicate = duplicateText ?? this._duplicateText();
+    const duplicate = duplicateText ?? this._uniqueText(row, e) ?? this._duplicateText();
     let mapped = false;
     for (const columnError of errors)
       if (columnError.column != null && this._df.columns.contains(columnError.column)) {
-        const message = columnError.code === 'unique' ? duplicate : columnError.message;
-        this._setError(row, columnError.column, {message: message, kind: 'error'});
+        const message = columnError.code === 'unique' ? duplicate
+          : columnError.code === 'immutable' ? this._frozenText(columnError.column) : columnError.message;
+        this._setError(row, columnError.column, {message: message, kind: 'refused'});
         mapped = true;
       }
     if (!mapped) {
       const message = e.isDuplicate ? duplicate : e.message;
       for (const column of Object.keys(this.changesOf(row)))
-        this._setError(row, column, {message: message, kind: 'error'});
+        this._setError(row, column, {message: message, kind: 'refused'});
     }
     this._fire();
   }
@@ -1193,7 +1340,22 @@ export class DomainFrameEditor implements IFrameEditor {
     if (e instanceof DomainValidationError && e.isDuplicate)
       return this.duplicateRefusal(failing.row, e);
     if (e instanceof DomainRestrictError)
-      return this.restrictRefusal(e);
+      return typeof e.body['column'] === 'string' ? this._deletedParentRefusal(e, failing)
+        : this.restrictRefusal(e);
+    const frozen = e instanceof DomainValidationError
+      ? e.rows[0]?.errors.find((x) => x.code === 'immutable')?.column : undefined;
+    if (frozen != null)
+      return this._frozenText(frozen);
+    const named = this._displayOf(failing.row);
+    const noun = this._info.singularName.toLowerCase();
+    if (e instanceof DomainVersionConflictError)
+      return `${named ?? `This ${noun}`} changed since you read it`;
+    if (e instanceof DomainNotFoundError && failing.op.op === 'update')
+      return `${named ?? `This ${noun}`} was deleted by someone else: discard your changes to it`;
+    if (e instanceof DomainForbiddenError && e.message.toLowerCase() === 'forbidden') {
+      const verb = {insert: 'add', update: 'change', delete: 'delete', restore: 'restore'}[failing.op.op];
+      return `You do not have permission to ${verb} ${named ?? `this ${noun}`}`;
+    }
     return `${e?.message ?? e}`;
   }
 
@@ -1202,15 +1364,19 @@ export class DomainFrameEditor implements IFrameEditor {
    * the key itself where it carries none: on the UPDATE path the id is the row being SAVED
    * (`repository.dart` `_mapPgError(rt, x, id: id)`), which names the wrong row. */
   async duplicateRefusal(row: number, e?: DomainValidationError): Promise<string> {
-    const key = this._info.businessKey ?? [];
+    const unique = this._uniqueText(row, e);
+    if (unique !== null)
+      return unique;
+    const key = this._info.businessKey;
     const values = key.map((c) => this._wire(row, c)).filter((v) => v != null && `${v}` !== '');
     if (values.length !== key.length)
       return this._duplicateText();
     const self = `${this._wire(row, 'id') ?? ''}`;
     const id = `${e?.rows?.[0]?.id ?? ''}`;
     const owner = id !== '' && id !== self ? await this._nameOf(id) : await this._keyHolder(key, values, self);
-    return owner == null ? this._duplicateText()
-      : `${key.map((c) => this._captionOf(c)).join(', ')} ${values.join(', ')} already belongs to ${owner}`;
+    const said = `${key.map((c) => this._captionOf(c)).join(', ')} ${values.join(', ')}`;
+    return owner == null ? this._duplicateText() :
+      owner === values.join(', ') ? `${said} is already used` : `${said} already belongs to ${owner}`;
   }
 
   /** "Ethanol still has 3 containers; remove or reassign them first": the server names the child
@@ -1239,10 +1405,42 @@ export class DomainFrameEditor implements IFrameEditor {
       + ` remove or reassign ${count === 1 ? 'it' : 'them'} first`;
   }
 
+  private async _deletedParentRefusal(e: DomainError, failing: DomainPendingOp): Promise<string> {
+    const {column, schema, table, parentId} = e.body as {column: string, schema: string, table?: string,
+      parentId?: string};
+    let parent = (table ?? 'row').replace(/_/g, ' ');
+    let message = `${this._captionOf(column)} refers to a deleted ${parent}: restore that ${parent} first`;
+    if (table !== undefined) {
+      let name = '';
+      try {
+        const info = await registry.tableInfo(`${schema}.${table}`);
+        parent = info.singularName.toLowerCase();
+        if (info.nameColumn != null && parentId != null) {
+          const row = await new DomainTableClient(api.grok_Dapi_Domains(), schema, table)
+            .get(parentId, {deleted: 'include'}) as {[column: string]: unknown};
+          name = `${row?.[info.nameColumn] ?? ''}`;
+        }
+      } catch (x) {
+        log.warning(`${this.table}: naming the deleted ${parent} failed — ${x}`);
+      }
+      const child = this._displayOf(failing.row);
+      message = `${this._captionOf(column)}${name === '' ? '' : ` "${name}"`}${child == null ? '' : ` of "${child}"`}`
+        + (failing.op.op === 'restore' ? ` is deleted: restore that ${parent} first` : ` was deleted: pick another ${parent}`);
+    }
+    if (this._df.columns.contains(column)) {
+      this._setError(failing.row, column, {message: message, kind: 'refused'});
+      this._fire();
+    }
+    return message;
+  }
+
   /** Opens/closes the editor around a transaction (see {@link save}); a
-   * {@link DomainSession} sets it on every participant. */
+   * {@link DomainSession} sets it on every participant. Closing is the end of the save, landed or
+   * refused: an Overwrite given during it does not outlive it. */
   setSaving(saving: boolean): void {
     this._saving = saving;
+    if (!saving)
+      this._unguarded.clear();
     this._onSavingChanged.next(saving);
   }
 
@@ -1360,7 +1558,6 @@ export class DomainFrameEditor implements IFrameEditor {
     this._parsed.clear();
     this._contributions.clear();
     this._snapshots.clear();
-    this._pristine.clear();
     this._changeCount = 0;
     for (let row = 0; row < this._df.rowCount; row++)
       this._recount(row);
@@ -1371,7 +1568,7 @@ export class DomainFrameEditor implements IFrameEditor {
    * counts its changed cells. */
   private _recount(row: number): void {
     const state = this.stateOf(row);
-    const now = state === 'new' ? (this._pristine.has(row) ? 0 : 1)
+    const now = state === 'new' ? (this._pristine.has(this._wire(row, 'id')) ? 0 : 1)
       : state === 'deleted' || state === 'restored' ? 1 : Object.keys(this.changesOf(row)).length;
     this._changeCount += now - (this._contributions.get(row) ?? 0);
     if (now === 0)
@@ -1432,7 +1629,7 @@ export class DomainFrameEditor implements IFrameEditor {
 
   private _track(row: number, column: string, original: any): void {
     // The first write into a pristine new row is what makes it a pending change.
-    this._pristine.delete(row);
+    this._pristine.delete(this._wire(row, 'id'));
     const invalid = this._invalidValue(row, column);
     if (this.stateOf(row) !== 'new') {
       const changes = this.changesOf(row);
@@ -1478,20 +1675,20 @@ export class DomainFrameEditor implements IFrameEditor {
   /**
    * Whether the cell holds a pending value {@link buildOps} would DROP.
    *
-   * It sends writable columns ONLY — for a modified row it drops the change, for
-   * a NEW row it drops the value (a prefilled parent FK on a column the caller
-   * cannot write included, which would insert a child row with a null FK).
-   * Either way the value would vanish without a word, so the cell is marked
-   * instead and the save refuses loudly. Untouched cells are not a problem:
-   * nothing of theirs would be dropped.
+   * It sends writable columns ONLY — for a modified row it drops the change (a
+   * key typed once included), for a NEW row it drops the value (a prefilled
+   * parent FK on a column the caller cannot write included, which would insert a
+   * child row with a null FK). Either way the value would vanish without a word,
+   * so the cell is marked instead and the save refuses loudly. Untouched cells
+   * are not a problem: nothing of theirs would be dropped.
    */
   private _droppedValue(row: number, column: string): string | null {
-    if (DomainFrameEditor.writableColumns(this.access).includes(column))
+    if (this._writableOf(row).includes(column))
       return null;
     const pending = this.stateOf(row) === 'new'
       ? this._wire(row, column) != null && !this._isServiceValue(row, column)
       : column in this.changesOf(row);
-    return pending ? `Column '${column}' is read-only` : null;
+    return pending ? this._fieldRefusal(column) : null;
   }
 
   /** Whether the cell of a NEW row holds a value the EDITOR put there rather than
@@ -1591,8 +1788,12 @@ export class DomainFrameEditor implements IFrameEditor {
         continue;
       // A deleted row carries no originals — there is nothing between '' and
       // 'restored' for it to go back to.
-      state.set(row, restored ? 'restored' : '', false);
-      this._recount(row);
+      if (restored) {
+        state.set(row, 'restored', false);
+        this._recount(row);
+      }
+      else
+        this._clearRowState(row);
     }
     this._fire();
   }
@@ -1631,18 +1832,22 @@ export class DomainFrameEditor implements IFrameEditor {
     }
   }
 
-  /** The row's display value for a dialog caption: the registry's declared name
-   * column when the frame carries it — the same identity every other platform
-   * surface shows. Null falls the caller back to the id. */
   /** The caption a user knows [column] by. */
   private _captionOf(column: string): string {
     const caption = this._propByName.get(column)?.friendlyName;
     return caption == null || caption === '' ? column : caption;
   }
 
+  private _uniqueText(row: number, e?: DomainValidationError): string | null {
+    const column = e?.rows[0]?.errors.find((x) => x.code === 'unique')?.column;
+    if (column == null || !this._df.columns.contains(column) || this._info.businessKey.includes(column))
+      return null;
+    return `${this._captionOf(column)} ${this._wire(row, column) ?? ''} is already used`;
+  }
+
   /** The refusal a business-key clash gets where the row already holding the key is unknown. */
   private _duplicateText(): string {
-    const key = (this._info.businessKey ?? []).map((c) => this._captionOf(c)).join(', ');
+    const key = this._info.businessKey.map((c) => this._captionOf(c)).join(', ');
     return `A ${this._info.singularName.toLowerCase()} with this ${key} already exists`;
   }
 
@@ -1698,11 +1903,12 @@ export class DomainFrameEditor implements IFrameEditor {
   }
 
   private _displayOf(row: number): string | null {
-    const name = this._info.nameColumn;
-    if (name == null || !this._df.columns.contains(name))
-      return null;
-    const v = this._wire(row, name);
-    return v == null || `${v}` === '' ? null : `${v}`;
+    const text = (column?: string | null): string =>
+      column == null || !this._df.columns.contains(column) ? '' : `${this._wire(row, column) ?? ''}`;
+    const {nameColumn, businessKey, singularName} = this._info;
+    const name = text(nameColumn);
+    const keyed = businessKey.length === 1 ? text(businessKey[0]) : '';
+    return name !== '' ? name : keyed === '' ? null : `${singularName} ${keyed}`;
   }
 }
 
@@ -1730,22 +1936,8 @@ export function promptUnsavedChanges(editors: DomainFrameEditor[],
   const subject = options?.subject ?? dirty.map((e) => e.table).join(', ');
   const action = options?.action ?? 'continue';
   return new Promise<UnsavedOutcome>((resolve) => {
-    // Every path goes through one guard: a double-clicked button (or a close
-    // notification arriving after a decision) must repeat the first answer, not
-    // overwrite it.
-    let decided = false;
-    let closed: {unsubscribe(): void} | null = null;
-    const decide = (outcome: UnsavedOutcome) => {
-      // The onClose subscription outlives the dialog otherwise: its subject is
-      // the platform's, not this promise's.
-      closed?.unsubscribe();
-      closed = null;
-      if (!decided) {
-        decided = true;
-        resolve(outcome);
-      }
-    };
     const dlg = Dialog.create({title: 'Unsaved changes'});
+    const decide = decideOnce<UnsavedOutcome>(dlg, resolve, 'cancel');
     dlg.add(ui.divV([
       ui.p(`${changes} unsaved change${changes === 1 ? '' : 's'} in ${subject}.`),
       ui.p(`Save them, discard them, or cancel and do not ${action}.`),
@@ -1760,12 +1952,26 @@ export function promptUnsavedChanges(editors: DomainFrameEditor[],
       decide('discard');
       dlg.close();
     }, 1);
-    dlg.onCancel(() => decide('cancel'));
-    // A dismissal (the X, Esc, a programmatic close) is a cancel — and `onClose`
-    // fires for the decided paths too, where the guard keeps the first answer.
-    closed = dlg.onClose.subscribe(() => decide('cancel'));
     dlg.show();
   });
+}
+
+/** [dlg]'s one answer: every path goes through one guard — a double-clicked button, or the close
+ * notification arriving after a decision, repeats the first answer rather than overwriting it —
+ * and a dismissal (the X, Esc, a programmatic close) answers [dismissed]. The `onClose`
+ * subscription is dropped on the first answer: its subject is the platform's, not this promise's. */
+function decideOnce<T>(dlg: Dialog, resolve: (outcome: T) => void, dismissed: T): (outcome: T) => void {
+  let closed: {unsubscribe(): void} | null = null;
+  const decide = (outcome: T) => {
+    if (closed == null)
+      return;
+    closed.unsubscribe();
+    closed = null;
+    resolve(outcome);
+  };
+  dlg.onCancel(() => decide(dismissed));
+  closed = dlg.onClose.subscribe(() => decide(dismissed));
+  return decide;
 }
 
 /**

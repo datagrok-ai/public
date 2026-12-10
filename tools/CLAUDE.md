@@ -33,6 +33,7 @@ The CLI uses a modular command pattern. Each command is a separate module that:
 - `claude.ts` - Launch a Dockerized dev environment with Datagrok + Claude Code
 - `migrate.ts` - Update legacy packages
 - `init.ts` - Apply configuration to existing packages
+- `src.ts` - Git recipes across the repos of the datagrok umbrella (`grok src`)
 
 The commands `api`, `check`, `link`, `publish`, and `test` support the `--all` flag to run recursively across all packages in the current directory.
 
@@ -121,6 +122,18 @@ When a package has a `dockerfiles/` directory, `grok publish` automatically mana
 
 **Practical implication:** editing any file inside `dockerfiles/<name>/` will cause `grok publish` to rebuild that container image on the next publish, without needing `--rebuild-docker`.
 
+**Publish traps:**
+- `grok publish` runs `npm run build` / `pnpm run build` itself (`buildPackage`); `--skip-check`
+  only skips checks, and `--rebuild` skips the local build rather than forcing one.
+- With no local image and a transient error on the fallback lookup, CLI <= 6.5.10 published
+  `image: null` and the container went to `error`; 6.5.11+ builds instead.
+- A republish renames a package's containers to `<name>_1`.
+- Outside the pnpm workspace, a fresh `npm install` in a package may pull ts-loader 9.6.x /
+  webpack 5.109, which cannot resolve `datagrok-api/*` (tsc can); reuse a known-good
+  `node_modules` (ts-loader 9.5.7 / webpack 5.106) and junction `node_modules/datagrok-api` to a
+  built js-api (`cmd /c mklink /J`).
+- Long publishes outlive a 10-minute agent tool limit; run them detached and poll a log.
+
 ### Testing Framework
 
 Tests use Puppeteer for headless browser automation:
@@ -157,7 +170,7 @@ grok claude <project> --in-place           # Use current directory (no worktree)
 grok claude <project> --keep               # Leave containers running on exit
 grok claude <project> --version 1.22.0     # Pin Datagrok version
 grok claude <project> --profile full       # Include spawner, JKG, demo DBs
-grok claude <project> --profile scripting  # Include JKG for Python/R/Julia
+grok claude <project> --profile scripting  # Include the Python and R kernel gateways
 grok claude <project> --port 8080          # Fix Datagrok port (default: random free port)
 grok claude <project> --prompt "fix bug"   # Pass prompt to Claude Code (-p flag)
 grok claude destroy <project>              # Tear down containers + worktree + temp files
@@ -179,7 +192,7 @@ grok claude destroy-all                    # Destroy all known projects
 **Compose services (embedded template):**
 - Always started: `postgres` (pgvector:pg17), `rabbitmq`, `grok_pipe`, `datagrok`, `grok_connect`, `tools-dev`
 - Profile `full`: adds `grok_spawner`
-- Profile `scripting`/`full`: adds `jupyter_kernel_gateway`
+- Profile `scripting`/`full`: adds the `jkg_python` and `jkg_r` kernel gateways
 - Profile `demo`/`full`: adds `world`, `test_db`, `northwind` demo databases
 
 **Note:** The embedded template in `claude.ts` differs from `.devcontainer/docker-compose.yaml`:
@@ -216,11 +229,11 @@ Based on `node:22-bookworm-slim`. Pre-installed:
 | Profile | Additional services |
 |---------|-------------------|
 | (none) | postgres, rabbitmq, grok_pipe, datagrok, grok_connect, tools-dev |
-| `scripting` | + jupyter_kernel_gateway |
+| `scripting` | + jkg_python, jkg_r |
 | `demo` | + world, test_db, northwind |
 | `full` | + grok_spawner, JKG, demo DBs |
 
-See `.devcontainer/PACKAGES_DEV.md` for detailed usage docs, architecture diagram, MCP plugin setup (Jira/GitHub), and troubleshooting.
+See `.devcontainer/PACKAGES_DEV.md` for detailed usage docs, architecture diagram, MCP plugin setup (GitHub/Jira), and troubleshooting.
 
 ### `grok server` / `grok s` Command
 
@@ -236,6 +249,8 @@ grok s groups save --json group.json --save-relations
 # Share entities
 grok s shares add "JohnDoe:MyConnection" Chemists,Admins --access Edit
 grok s shares list "JohnDoe:MyConnection"      # by name or UUID; includes inherited grants
+grok s shares revoke "JohnDoe:MyConnection" Chemists [--access Edit]   # remove a group's grants
+grok s shares list Chem                        # packages and package repositories by bare name
 
 # List / count / inspect entities (--limit / --offset page, --filter is a smart filter)
 grok s users list

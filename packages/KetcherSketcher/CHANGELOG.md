@@ -1,7 +1,14 @@
 # Ketcher Sketcher changelog
 
-## v.next
+## 2.5.1 (2026-12-01)
 
+* Query structures: The SMARTS of a drawing with SMARTS-only properties or custom bond queries (what the substructure filter receives) is written by Chem's engine in effect (Crux, or RDKit in RDKit mode) instead of RDKit.js in both modes. The sketcher's init waits for the engine (`Chem:getChemModule`, while Ketcher loads) and keeps its module, so the SMARTS are Crux's from the first drawing; a query written before that uses `Chem:getChemModuleSync` (RDKit's while Crux is still loading). Tests: molecules and queries are read by the engine in effect
+
+## 2.5.0 (2026-11-27)
+
+* [core#877](https://github.com/datagrok-ai/core/issues/877): Sketcher: Fixed "couldnt find ketcher instance" when a Ketcher sketcher was closed or suspended while a SMARTS export waited for its turn
+* Fixed Ketcher staying 500 px wide in a dialog shown with a size until the dialog was resized by hand: it fills its host's width (500 px at least, which the host keeps)
+* README: known limitations: a recursive SMARTS (`$(...)`) is not held (Indigo's SMARTS reader drops it)
 * Fixed query features drawn in Datagrok's substructure filter being lost: aromatic or aliphatic, implicit H count, ring membership, ring size, connectivity and a custom atom query are written as RDKit SMARTSQ groups in a V3000 molblock, and a custom bond query MDL can say as its bond type and topology (ketcher-core's V2000 left them out, or wrote "any"); a molblock with SMARTSQ groups set on Ketcher shows them as custom queries, and one Ketcher wrote shows the drawing it was written from. Not held: an atom's chirality query, and a custom bond query MDL cannot say
 * The substructure filter offers the AH, QH, XH, MH and * generics: RDKit reads them as Ketcher writes them
 * Fixed every SMARTS and V3000 export of the page's Ketchers stopping for good once Indigo left one conversion unanswered (it does when another meets it): a conversion not answered in 15 seconds is given up, and the ones after it go on

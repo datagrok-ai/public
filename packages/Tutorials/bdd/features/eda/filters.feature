@@ -12,7 +12,7 @@ Feature: The Filters tutorial
 
   Fixed in the tutorial for this translation: the row-count and bin-selection steps completed on
   any selection event; the indicator and reset hints were captured when their step began.
-  The named filter state lives in the browser's storage and is removed before and after the walk.
+  The named filter state is a preset on the server (public#3481), removed before and after the walk.
 
   Serial, because a finished tutorial writes its completion record into the account's settings,
   which every page syncs whole.
@@ -53,7 +53,7 @@ Feature: The Filters tutorial
     And 2550 rows should pass the filter
 
     When user picks "Invert all" from the indicator menu of the "DIS_POP" filter card
-    Then the tutorial step "Invert the category set for the \"DIS_POP\" filter" should be done
+    Then the tutorial step "Invert the \"RA\" selection in the \"DIS_POP\" filter" should be done
     And the filter should pass exactly the rows where "DIS_POP" is one of "AS, Indigestion, PsA, Psoriasis, UC"
 
     When user clicks on the "count AS of DIS_POP" area of filter panel
@@ -103,14 +103,17 @@ Feature: The Filters tutorial
     And no rows where "AGE" is "39" should pass the filter
     And no rows where "AGE" is "61" should pass the filter
 
+    # the step is done once the column is made, from the menu or any other entry point
     When user picks "Filter to Column..." from the filter panel menu
+    And user clicks on OK button in dialog
     Then the tutorial step "Save the current filter as a column" should be done
-    When user clicks on OK button in dialog
-    Then the table should have a column "AGE: [40,60]"
+    And the table should have a column "AGE: [40,60]"
 
     When user picks "Save or Apply > Save..." from the filter panel menu
-    Then the tutorial step "Save the filter configuration as \"AGE: [40,60]\"" should be done
+    Then the tutorial step "Save the filter configuration" should be done
     When user clicks on OK button in dialog
+    # the dialog closes once the preset is saved and the panel's presets are listed anew
+    Then the "Save filter preset" dialog should close
 
     When user hovers over filter panel
     And user clicks on "Reset filter" icon in filter panel

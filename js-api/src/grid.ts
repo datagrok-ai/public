@@ -2,7 +2,7 @@ import {Cell, Column, DataFrame, Row} from './dataframe';
 import {Viewer} from './viewer';
 import {toDart, toJs} from './wrappers';
 import {__obs, _sub, EventData, GridCellArgs, StreamSubscription} from './events';
-import {_identityInt32, _isDartium}  from './utils';
+import {_identityInt32}  from './utils';
 import {_toIterable} from './utils_convert';
 import { MapProxy} from "./proxies";
 import {Observable} from 'rxjs';
@@ -625,8 +625,6 @@ export class GridCellWidget {
     gridCellWidget.root.style.aspectRatio = `${canvasSize.width / canvasSize.height}`;
     gridCellWidget.canvas.width = canvasSize.width;
     gridCellWidget.canvas.height = canvasSize.height;
-    if (_isDartium())
-      gridCellWidget.root.style.height = `${canvasSize.height}px`;
     return gridCellWidget;
   }
 
@@ -917,7 +915,7 @@ export interface IFrameEditor {
   beginEdit(row: number): void;
   commitEdit(row: number, column: string): void;
   isChanged(row: number, column: string): boolean;
-  errorOf(row: number, column: string): {message: string; kind: 'error' | 'conflict'} | null;
+  errorOf(row: number, column: string): {message: string; kind: 'error' | 'refused' | 'conflict'} | null;
   /** Whether this one cell may be edited — the row dimension {@link writableColumns}
    * cannot express (a per-row right, a draft the caller may not insert). */
   canEdit(row: number, column: string): boolean;
@@ -959,13 +957,14 @@ export class Grid extends Viewer<IGridSettings> {
     return new Grid(api.grok_Grid_Create(table.dart));
   }
 
-  /** Creates a new grid from a list of items (rows) and their properties (columns) */
+  /** Creates a new grid from a list of items (rows) and their properties (columns).
+   * Rows added to the grid's table later read as empty until edited, which creates a plain object item for them. */
   static fromProperties(items: any[], props: Property[]): Grid {
     const t = DataFrame.create(items.length);
     for (let p of props)
       t.columns.addNewVirtual(p.name,
-        (i: number) => p.get(items[i]), p.propertyType,
-        p.set == null ? null : ((i: number, x: any) => p.set(items[i], x)));
+        (i: number) => items[i] == null ? null : p.get(items[i]), p.propertyType,
+        p.set == null ? null : ((i: number, x: any) => p.set(items[i] ??= {}, x)));
     return Grid.create(t);
   }
 

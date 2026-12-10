@@ -21,6 +21,8 @@ export type StepFunCallInitialConfig = {
 export type InstanceConfRec<C> = {
   steps?: InstanceConfRec<C>[];
   skipOnInit?: boolean;
+  isReadonly?: boolean;
+  sourceRunId?: string;
 } & C;
 
 export type InstanceConfRecInput<C> = {
@@ -42,7 +44,9 @@ export function normalizeIdRef<T extends {id: ItemId}>(s: ItemId | T): T {
   return typeof s === 'string' ? ({id: s} as T) : s;
 }
 
-export function normalizePipelineInstanceConfig<I extends {id?: ItemId}>(c: InstanceConfBodyInput & I): InstanceConfBody & I {
+export function normalizePipelineInstanceConfig<I extends {id?: ItemId}>(
+  c: InstanceConfBodyInput & I,
+): InstanceConfBody & I {
   return {
     ...c,
     steps: c.steps?.map((s) => normalizePipelineInstanceConfig(normalizeIdRef(s))),
@@ -74,19 +78,27 @@ export function isFuncCallSerializedState(state: PipelineSerializedState): state
   return state.type === 'funccall';
 }
 
-export function isStaticPipelineState<S extends {type: 'funccall'}, T>(state: PipelineStateRec<S, T>): state is PipelineStateStatic<S, T> {
+export function isStaticPipelineState<S extends {type: 'funccall'}, T>(
+  state: PipelineStateRec<S, T>,
+): state is PipelineStateStatic<S, T> {
   return state.type === 'static';
 }
 
-export function isDynamicPipelineState<S extends {type: 'funccall'}, T>(state: PipelineStateRec<S, T>): state is PipelineStateDynamic<S, T> {
+export function isDynamicPipelineState<S extends {type: 'funccall'}, T>(
+  state: PipelineStateRec<S, T>,
+): state is PipelineStateDynamic<S, T> {
   return isDynamicType(state.type);
 }
 
-export function isStaticSerializedPipelineState(state: PipelineSerializedState): state is PipelineStateStatic<StepFunCallSerializedState, {}> {
+export function isStaticSerializedPipelineState(
+  state: PipelineSerializedState,
+): state is PipelineStateStatic<StepFunCallSerializedState, {}> {
   return state.type === 'static';
 }
 
-export function isDynamicSerializedPipelineState(state: PipelineSerializedState): state is PipelineStateDynamic<StepFunCallSerializedState, {}> {
+export function isDynamicSerializedPipelineState(
+  state: PipelineSerializedState,
+): state is PipelineStateDynamic<StepFunCallSerializedState, {}> {
   return isDynamicType(state.type);
 }
 
@@ -96,10 +108,6 @@ export type PipelineStateRec<S, T> = PipelineStateStatic<S, T> | PipelineStateDy
 
 export type ViewAction = ActionInfoBase & {
   uuid: string;
-  /** Result of evaluating showWhen / hideWhen against the current tree.
-   *  `true` when no condition is set. Compute2 uses this to decide whether
-   *  to render the action; RTD itself does not filter or gate on it. */
-  visible: boolean;
 };
 
 export type StepFunCallStateBase = {
@@ -108,6 +116,7 @@ export type StepFunCallStateBase = {
   uuid: string;
   friendlyName?: string;
   isReadonly: boolean;
+  sourceRunId?: string;
 }
 
 export type StepFunCallSerializedState = {
@@ -118,6 +127,7 @@ export type StepFunCallSerializedState = {
 
 export type StepFunCallState = {
   funcCall?: DG.FuncCall;
+  sourceRunTitle?: string;
   viewersHook?: ViewersHook;
   actions?: ViewAction[];
   enableHistory?: boolean;
@@ -129,7 +139,7 @@ export type PipelineInstanceRuntimeData = {
   actions: ViewAction[] | undefined;
   disableHistory: boolean;
   customExports: CustomExport[] | undefined;
-  disableDefaultExport?: boolean;
+  disableDefaultExport: boolean;
   compactView: boolean;
   structureCheckResults?: ValidationResult | undefined;
   forceNavigate: boolean;
@@ -143,6 +153,7 @@ export type PipelineInstanceBase<I, T> = {
   description: string | undefined;
   version: string | undefined;
   nqName: string | undefined;
+  sourceRunId?: string;
 } & I & T;
 
 // static

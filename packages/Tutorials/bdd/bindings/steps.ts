@@ -4,7 +4,7 @@
    cards and the panel are named in elements.ts. */
 import {type Page, test} from '@playwright/test';
 import {Given, Then, When} from '@datagrok-libraries/bdd';
-import {type ElementRef, atFeatureEnd, expect, locate, pollMs, reportedServices, serviceGap} from '@datagrok-libraries/bdd/runtime';
+import {type ElementRef, atFeatureEnd, expect, guideHop, locate, pollMs, reportedServices, serviceGap} from '@datagrok-libraries/bdd/runtime';
 
 declare const grok: any;
 declare const DG: any;
@@ -12,22 +12,20 @@ declare const DG: any;
 const DATA_STORAGE_KEY = 'tutorials';
 
 /** Closes the running tutorial through its own Close button (which rejects the step it waits on and
- * closes its table) and the Tutorials panel with it: the panel is not a view, so the shell reset
- * leaves it — and a tutorial left running keeps listening to the platform's events and would take
- * the next feature's gestures as its steps. */
-const TUTORIAL_CLOSE = '.tutorials-root-header button:has(.fa-times-circle)';
+ * closes its table, its bar and its steps panel) and the Tutorials views: a tutorial left running keeps
+ * listening to the platform's events and would take the next feature's gestures as its steps. */
+const TUTORIAL_CLOSE = '.tutorials-bar button:has(.fa-times-circle), .tutorials-root-header button:has(.fa-times-circle)';
 
 async function closeTutorials(page: Page): Promise<void> {
   await page.evaluate((selector) => {
-    const close = document.querySelector(selector) as HTMLElement | null;
-    close?.click();
-    const root = document.querySelector('.tutorials-root') as HTMLElement | null;
-    const node = root ? grok.shell.dockManager.findNode(root) : null;
-    if (node)
-      grok.shell.dockManager.close(node);
+    (document.querySelector(selector) as HTMLElement | null)?.click();
+    for (const v of Array.from(grok.shell.views) as any[]) {
+      if (v.root.classList.contains('tutorials-view'))
+        v.close();
+    }
   }, TUTORIAL_CLOSE);
-  await expect.poll(() => page.evaluate(() => document.querySelector('.tutorials-root') == null &&
-    document.querySelectorAll('.grok-tutorial-entry').length === 0), {message: 'the Tutorials panel closed'}).toBe(true);
+  await expect.poll(() => page.evaluate(() => document.querySelector('.tutorials-root, .tutorials-view, .tutorials-bar') == null &&
+    document.querySelectorAll('.grok-tutorial-entry').length === 0), {message: 'the Tutorials app closed'}).toBe(true);
 }
 
 const closesAtEnd = new WeakSet<Page>();
@@ -45,27 +43,44 @@ function closeAtFeatureEnd(page: Page): void {
 export const tutorialsOpen = Given('the Tutorials app is open', async (page: Page) => {
   await closeTutorials(page);
   closeAtFeatureEnd(page);
-  await page.evaluate(() => grok.functions.call('Tutorials:trackOverview'));
-  await expect(page.locator('.tutorials-root .tutorials-card').first(), 'the Tutorials panel with its cards').toBeVisible({timeout: pollMs(30000)});
-}, {tier: 'api', description: 'the app\'s function docks the panel (no running tutorial left from before); the panel closes at feature end'});
+  await openTutorialsView(page);
+}, {tier: 'api', description: 'the app\'s view is shown (no running tutorial left from before); it closes at feature end'});
+
+async function openTutorialsView(page: Page): Promise<void> {
+  await page.evaluate(async () => grok.shell.addView(await grok.functions.call('Tutorials:trackOverview')));
+  await expect(page.locator('.tutorials-view .tutorials-card').first(), 'the Tutorials view with its cards').toBeVisible({timeout: pollMs(30000)});
+}
 
 export const tutorialsClosed = Given('the Tutorials app is closed', async (page: Page) => {
   await closeTutorials(page);
   closeAtFeatureEnd(page);
-  await expect(page.locator('.tutorials-root'), 'the Tutorials panel').toHaveCount(0);
-}, {tier: 'api', description: 'no Tutorials panel on the page, so the feature opens it the way a user does; closed again at feature end'});
+}, {tier: 'api', description: 'no Tutorials view, bar or panel on the page, so the feature opens it the way a user does; closed again at feature end'});
 
 export const startTutorial = When('user starts the {string} tutorial', async (page: Page, name: string) => {
-  const card = page.locator(`.tutorials-root .tutorials-card[aria-label="${name.replace(/"/g, '\\"')}"]`);
+  const card = page.locator(`.tutorials-view .tutorials-card[aria-label="${name.replace(/"/g, '\\"')}"]`);
   if (!await card.isVisible()) {
     await closeTutorials(page);
     closeAtFeatureEnd(page);
-    await page.evaluate(() => grok.functions.call('Tutorials:trackOverview'));
+    await openTutorialsView(page);
   }
+  await guideHop(page, card);
   await card.click({timeout: pollMs(30000)});
-  await expect(page.locator('.tutorials-root-header h1'), 'the running tutorial\'s title').toHaveText(name, {timeout: pollMs(60000)});
+  await expect(page.locator('.tutorials-bar-title'), 'the running tutorial\'s title').toHaveText(name, {timeout: pollMs(60000)});
+  await expect(page.locator('.tutorials-bar-step'), 'the first step in the tutorial bar')
+    .toHaveText(/\S/, {timeout: pollMs(60000)});
+  const stepList = page.locator('.tutorials-bar .fa-list');
+  await guideHop(page, stepList);
+  await stepList.click();
   await expect(page.locator('.grok-tutorial-entry[aria-current="step"]').first(), 'the first step of the tutorial').toBeVisible({timeout: pollMs(60000)});
-}, {tier: 'ui', description: 'clicks the tutorial\'s card in the Tutorials panel (opening the panel first if needed) and waits for its first step'});
+}, {tier: 'ui', description: 'clicks the tutorial\'s card in the Tutorials view (opening the view first if needed), waits for its first step and opens its step list'});
+
+/** Opens the step list from the bar; clicked in the page, so a dialog a step opened does not block it. */
+async function showStepList(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    if (document.querySelector('.tutorials-root') == null)
+      (document.querySelector('.tutorials-bar .fa-list') as HTMLElement | null)?.click();
+  });
+}
 
 /* A tutorial with a service prerequisite reads the service health the stand reports before it starts
    (Tutorial.checkService) and refuses to start unless the service is reported running, so a dev stack,
@@ -85,24 +100,31 @@ export const tutorialNotCompleted = Given('the {string} tutorial is not complete
 
 export const tutorialProgress = Then('the tutorial progress should be {int} of {int}', async (page: Page, value: number, max: number) => {
   const read = () => page.evaluate(() => {
-    const bar = document.querySelector('.tutorials-root-progress [role="progressbar"]');
-    const caption = document.querySelector('.tutorials-root-progress > div')?.textContent ?? '';
-    return bar ? `${bar.getAttribute('aria-valuenow')} of ${bar.getAttribute('aria-valuemax')} | ${caption}` : 'no progress bar';
+    const ring = document.querySelector('.tutorials-bar [role="progressbar"]');
+    const count = document.querySelector('.tutorials-bar-count')?.textContent ?? '';
+    return ring ? `${count} | ${ring.getAttribute('aria-valuenow')} of ${ring.getAttribute('aria-valuemax')} done` +
+      (ring.classList.contains('tutorials-bar-ring-done') ? ', finished' : '') : 'no progress ring';
   });
-  await expect.poll(read, {message: 'the tutorial progress (bar | caption)'}).toBe(`${value} of ${max} | Step: ${value} of ${max}`);
-}, {description: 'the progress bar\'s value and maximum and the "Step: N of M" caption agree on N of M'});
+  await expect.poll(read, {message: 'the tutorial progress (count | ring)'})
+    .toMatch(new RegExp(`^(Step ${value}/${max} \\| ${value - 1} of ${max} done|${value}/${max} \\| ${value} of ${max} done, finished)$`));
+}, {description: 'the bar\'s "Step N/M" count is on step N, and its ring shows the N-1 steps done before it — or all M, with the finished mark, once the tutorial is completed'});
 
 export const tutorialCompleted = Then('the {string} tutorial should be completed', async (page: Page, name: string) => {
-  await expect(page.locator('.tutorials-root h3', {hasText: 'Congratulations!'}), 'the congratulations').toBeVisible();
+  await expect(page.locator('.tutorials-bar-section'), 'the congratulations in the tutorial bar')
+    .toHaveText('Congratulations!');
+  await expect(page.locator('.tutorials-bar [role="progressbar"]'), 'the finished mark on the progress ring')
+    .toHaveClass(/tutorials-bar-ring-done/);
+  await showStepList(page);
   await expect.poll(() => page.evaluate(() => Array.from(document.querySelectorAll('.grok-tutorial-entry[role="checkbox"]'))
     .filter((e) => e.getAttribute('aria-checked') !== 'true').map((e) => e.getAttribute('aria-label'))), {message: 'steps not done'}).toEqual([]);
   await expect.poll(() => page.evaluate(([key, n]) => {
     const record = grok.userSettings.getValue(key, n);
     return record ? JSON.parse(record).isCompleted === true : false;
   }, [DATA_STORAGE_KEY, name]), {message: `the completion record of "${name}"`}).toBe(true);
-}, {description: 'the congratulations are shown, every step listed is done, and the tutorial\'s record says completed'});
+}, {description: 'the congratulations are shown, the progress ring carries the finished mark, every step listed is done, and the tutorial\'s record says completed'});
 
 export const tutorialStepsListed = Then('the tutorial should have listed {int} steps', async (page: Page, count: number) => {
+  await showStepList(page);
   await expect.poll(() => page.locator('.grok-tutorial-entry[role="checkbox"]').count(), {message: 'step entries listed'}).toBe(count);
 }, {description: 'the number of step entries the running tutorial has shown so far'});
 
@@ -122,6 +144,7 @@ export const closeTutorial = When('user closes the tutorial', async (page: Page)
  * modifier as the learner's keyboard labels it (`platformKeyMap`, src/tracks/shortcuts.ts), so on a Mac
  * the Ctrl and Alt a feature writes read Command and Option. */
 async function stepEntry(page: Page, instruction: string) {
+  await showStepList(page);
   const mac = await page.evaluate(() => navigator.platform.toLowerCase().includes('mac'));
   const shown = mac ? instruction.replace(/\bCtrl\b/g, 'Command').replace(/\bAlt\b/g, 'Option') : instruction;
   return page.locator(`.grok-tutorial-entry[role="checkbox"][aria-label="${shown.replace(/"/g, '\\"')}"]`);
@@ -133,7 +156,27 @@ export const stepDone = Then('the tutorial step {string} should be done', async 
     const states = await entries.evaluateAll((els) => els.map((e) => `${e.getAttribute('aria-checked')}${e.getAttribute('aria-invalid') === 'true' ? ' invalid' : ''}`));
     return states.length === 0 ? 'not listed' : states.includes('true') ? 'done' : states.join(', ');
   }, {message: `the tutorial step "${instruction}"`}).toBe('done');
-}, {description: 'the entry with exactly this instruction is listed and checked (aria-checked) — not shown as could-not-complete'});
+  // A step listens only while it is listed (Tutorial.action lists it and subscribes in one task), and after a
+  // step is done the tutorial runs its own code before it lists the next one: a gesture made in that gap — a
+  // hover, a current-row change — is lost. So the claim also waits until the next step is listed.
+  await expect.poll(() => entries.first().evaluate((entry) => {
+    const done = Array.from(document.querySelectorAll('.grok-tutorial-entry[role="checkbox"]'))
+      .filter((e) => e.getAttribute('aria-label') === entry.getAttribute('aria-label') && e.getAttribute('aria-checked') === 'true')
+      .map((e) => Number((e as HTMLElement).dataset.step));
+    const next = Math.max(...done) + 1;
+    const max = Number(document.querySelector('.tutorials-bar [role="progressbar"]')?.getAttribute('aria-valuemax'));
+    if (next >= max || document.querySelector('.tutorials-bar-section')?.textContent === 'Congratulations!' ||
+        document.querySelector(`.grok-tutorial-entry[role="checkbox"][data-step="${next}"]`))
+      return 'listed';
+    return `step ${next + 1} of ${max} not listed yet`;
+  }), {message: `the step after "${instruction}"`, timeout: pollMs(60000)}).toBe('listed');
+}, {description: 'the entry with exactly this instruction is listed and checked (aria-checked) — not shown as could-not-complete — and the tutorial has listed the step after it, so a gesture for that step is heard'});
+
+export const stepCurrent = Then('the tutorial step {string} should be current', async (page: Page, instruction: string) => {
+  const entries = await stepEntry(page, instruction);
+  await expect.poll(() => entries.evaluateAll((els) => els.length === 0 ? 'not listed' : els.some((e) => e.getAttribute('aria-current') === 'step') ? 'current' : 'not current'),
+    {message: `the tutorial step "${instruction}"`}).toBe('current');
+}, {description: 'the entry the tutorial is waiting on (aria-current): a step listens only once it is current, so a gesture it checks comes after this'});
 
 export const stepDoneTimes = Then('the tutorial step {string} should be done {int} times', async (page: Page, instruction: string, times: number) => {
   const entries = await stepEntry(page, instruction);

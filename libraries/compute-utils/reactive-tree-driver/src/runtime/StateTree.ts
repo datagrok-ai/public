@@ -5,8 +5,8 @@ import {NodePath, BaseTree, TreeNode} from '../data/BaseTree';
 import {PipelineConfigurationProcessed} from '../config/config-processing-utils';
 import {PipelineInstanceConfig, PipelineSerializedState, PipelineState} from '../config/PipelineInstance';
 import {isPipelineStepConfig} from '../config/config-utils';
-import {FuncCallAdapter} from './FuncCallAdapters';
-import {saveFuncCall, saveInstanceState} from './funccall-utils';
+import {FuncCallAdapter, MockResults} from './FuncCallAdapters';
+import {completedOption, saveFuncCall, saveInstanceState} from './funccall-utils';
 import {FuncCallNode, isFuncCallNode, StateTreeNode, StateTreeSerializationOptions} from './StateTreeNodes';
 import {indexFromEnd, pruneByKeys} from '../utils';
 import {LinksState} from './LinksState';
@@ -24,6 +24,9 @@ export interface TreeUpdateData {
 }
 
 export class LockError extends Error {}
+
+/** Mock outputs of a step run by its config id, from the step's io values */
+export type MockRun = (configId: string, state: Record<string, any>) => Record<string, any>;
 
 export class StateTree {
   private closed$ = new Subject<true>();
@@ -146,6 +149,21 @@ export class StateTree {
 
   // --- Internal unguarded primitives (caller must hold the tree lock) ---
 
+  private findNode(uuid: string) {
+    const data = this.nodeTree.find((item) => item.uuid === uuid);
+    if (data == null)
+      throw new Error(`Node uuid ${uuid} not found`);
+    return data;
+  }
+
+  // the options a subtree built into this tree shares with it
+  private subtreeOptions() {
+    return {
+      annotationChecks: this.annotationChecks, batchLinks: this.batchLinks,
+      mockMode: this.mockMode, logger: this.logger,
+    };
+  }
+
   private addSubTreeInternal(parentPath: NodePath, id: string, pos: number): TreeUpdateMutationPayload {
     const subConfig = StateTree.getSubConfig(this.config, parentPath, id);
     if (isPipelineStepConfig(subConfig)) {
@@ -159,30 +177,21 @@ export class StateTree {
         startPath: [...parentPath, {id, idx: pos}],
         startState: this,
         isReadonly: false,
-        annotationChecks: this.annotationChecks,
-        batchLinks: this.batchLinks,
-        mockMode: this.mockMode,
-        logger: this.logger,
+        ...this.subtreeOptions(),
       });
     }
     return {mutationRootPath: parentPath, addIdx: pos, id};
   }
 
   private removeSubtreeInternal(uuid: string): TreeUpdateMutationPayload {
-    const data = this.nodeTree.find((item) => item.uuid === uuid);
-    if (data == null)
-      throw new Error(`Node uuid ${uuid} not found`);
-    const [node, path] = data;
+    const [node, path] = this.findNode(uuid);
     this.nodeTree.removeBrunch(path);
     const [mutationRootPath, removeIdx] = this.getMutationSlice(path);
     return {mutationRootPath, removeIdx, id: node.getItem().config.id};
   }
 
   private moveSubtreeInternal(uuid: string, newIdx: number): TreeUpdateMutationPayload {
-    const data = this.nodeTree.find((item) => item.uuid === uuid);
-    if (data == null)
-      throw new Error(`Node uuid ${uuid} not found`);
-    const [node, path] = data;
+    const [node, path] = this.findNode(uuid);
     this.nodeTree.removeBrunch(path);
     const [ppath, oldIdx] = this.getMutationSlice(path);
     this.nodeTree.attachBrunch(ppath, node, node.getItem().config.id, newIdx);
@@ -199,10 +208,7 @@ export class StateTree {
       instanceConfig: initConfig,
       config: this.config,
       isReadonly: false,
-      annotationChecks: this.annotationChecks,
-      batchLinks: this.batchLinks,
-      mockMode: this.mockMode,
-      logger: this.logger,
+      ...this.subtreeOptions(),
     };
     if (!last) {
       const subTree = StateTree.fromInstanceConfig(options);
@@ -240,10 +246,7 @@ export class StateTree {
 
   public duplicateSubtree(uuid: string) {
     return this.mutateTree(() => {
-      const data = this.nodeTree.find((item) => item.uuid === uuid);
-      if (data == null)
-        throw new Error(`Node uuid ${uuid} not found`);
-      const [node, path] = data;
+      const [node, path] = this.findNode(uuid);
       const [ppath, idx] = this.getMutationSlice(path);
       const parent = this.nodeTree.getItem(ppath);
       if (path.length === 0 || isFuncCallNode(parent) || !isDynamicType(parent.nodeType))
@@ -254,10 +257,7 @@ export class StateTree {
         instanceConfig: Serializer.toInstanceConfigRec(node),
         startPath: [...ppath, {id, idx: idx + 1}],
         startState: this,
-        annotationChecks: this.annotationChecks,
-        batchLinks: this.batchLinks,
-        mockMode: this.mockMode,
-        logger: this.logger,
+        ...this.subtreeOptions(),
       });
       return StateTree.loadOrCreateCalls(this, this.mockMode).pipe(
         mapTo([{isMutation: true, details: [{mutationRootPath: ppath, addIdx: idx + 1, id}]}]),
@@ -267,33 +267,42 @@ export class StateTree {
 
   public loadSubTree(puuid: string, dbId: string, id: string, pos: number, isReadonly: boolean, isReplace = false) {
     return this.mutateTree(() => {
-      const [_root, _nqName, ppath] = StateTree.findPipelineNode(this, puuid);
+      const [root, _nqName, ppath] = StateTree.findPipelineNode(this, puuid);
+      if (root.getItem().isReadonly)
+        throw new Error(`Pipeline uuid ${puuid} is read-only`);
       const subConfig = StateTree.getSubConfig(this.config, ppath, id);
-      if (isPipelineStepConfig(subConfig))
-        throw new Error(`FuncCall node ${JSON.stringify(ppath)}, but pipeline is expected`);
-      const tree = StateTree.load(
-        {
-          dbId,
-          config: subConfig,
-          mockMode: this.mockMode,
-          annotationChecks: this.annotationChecks,
-          batchLinks: this.batchLinks,
-          isReadonly,
-        },
-      ).pipe(
-        concatMap((tree) => StateTree.loadOrCreateCalls(tree, this.mockMode)),
-      ).pipe(
-        map((tree) => isReplace ?
-          this.nodeTree.replaceBrunch(ppath, tree.nodeTree.root, id, pos) :
-          this.nodeTree.attachBrunch(ppath, tree.nodeTree.root, id, pos),
-        ),
-      );
+      const subRoot$: Observable<TreeNode<StateTreeNode>> = isPipelineStepConfig(subConfig) ?
+        defer(() => {
+          const node = new FuncCallNode(subConfig, isReadonly, this.logger);
+          node.pendingId = dbId;
+          return of(new TreeNode<StateTreeNode>(node));
+        }) :
+        StateTree.load(
+          {
+            dbId,
+            config: subConfig,
+            mockMode: this.mockMode,
+            annotationChecks: this.annotationChecks,
+            batchLinks: this.batchLinks,
+            isReadonly,
+          },
+        ).pipe(map((tree) => tree.nodeTree.root));
       const details: TreeUpdateMutationPayload[] =[{
         mutationRootPath: ppath,
         addIdx: pos,
         id,
       }];
-      return tree.pipe(mapTo([{isMutation: true, details}]));
+      return subRoot$.pipe(
+        concatMap((subRoot) => {
+          subRoot.getItem().sourceRunId = dbId;
+          if (isReplace)
+            this.nodeTree.replaceBrunch(ppath, subRoot, id, pos);
+          else
+            this.nodeTree.attachBrunch(ppath, subRoot, id, pos);
+          return StateTree.loadOrCreateCalls(this, this.mockMode);
+        }),
+        mapTo([{isMutation: true, details}]),
+      );
     });
   }
 
@@ -330,12 +339,20 @@ export class StateTree {
     });
   }
 
-  public runSequence(startUuid: string, rerunWithConsistent?: boolean, includeNonNested?: boolean, includeInfo?: boolean) {
+  public runSequence(
+    startUuid: string, rerunWithConsistent?: boolean, includeNonNested?: boolean, includeInfo?: boolean,
+    mockRun?: MockRun,
+  ) {
     return this.withTreeLock(() => {
-      const startNode = includeNonNested ? this.nodeTree.root : this.nodeTree.find((item) => item.uuid === startUuid)?.[0];
+      if (!this.mockMode && mockRun)
+        throw new Error(`Mock run passed to runSequence while mock mode is off`);
+      const startNode = includeNonNested ?
+        this.nodeTree.root :
+        this.nodeTree.find((item) => item.uuid === startUuid)?.[0];
       if (startNode == null)
         return of(undefined);
-      const nodesSeq = this.nodeTree.traverse(startNode, (acc, node) => [...acc, node.getItem()], [] as StateTreeNode[]);
+      const nodesSeq = this.nodeTree.traverse(
+        startNode, (acc, node) => [...acc, node.getItem()], [] as StateTreeNode[]);
       const startIdx = nodesSeq.findIndex((node) => node.uuid === startUuid);
       if (startIdx < 0)
         return of(undefined);
@@ -343,18 +360,19 @@ export class StateTree {
         concatMap((node) => {
           if (!isFuncCallNode(node) || node.isReadonly || node.pendingDependencies$.value?.length)
             return of(undefined);
+          const mockResults: MockResults | undefined = mockRun && ((state) => mockRun(node.config.id, state));
           if (rerunWithConsistent) {
             return node.getStateStore().overrideToConsistent(includeInfo).pipe(
               concatMap(() => this.linksState.waitForLinks()),
               withLatestFrom(node.getStateStore().isRunable$, node.getStateStore().isOutputOutdated$),
               filter(([, runable, outdated]) => runable && outdated),
-              concatMap(() => node.getStateStore().run()),
+              concatMap(() => node.getStateStore().run(mockResults)),
               concatMap(() => this.linksState.waitForLinks()),
             );
           } else {
             if (!node.getStateStore().isRunable$.value || !node.getStateStore().isOutputOutdated$.value)
               return of(undefined);
-            return node.getStateStore().run().pipe(
+            return node.getStateStore().run(mockResults).pipe(
               concatMap(() => this.linksState.waitForLinks()),
             );
           }
@@ -467,7 +485,9 @@ export class StateTree {
   // locking, tree mutation and deps tracking
   //
 
-  private mutateTree<R>(fn: () => Observable<readonly [TreeUpdateData?, R?]>, waitForLinks = true, disableLinks = true) {
+  private mutateTree<R>(
+    fn: () => Observable<readonly [TreeUpdateData?, R?]>, waitForLinks = true, disableLinks = true,
+  ) {
     return defer(() => {
       if (this.logger)
         this.logger.logTreeUpdates('treeUpdateStarted');
@@ -580,10 +600,12 @@ export class StateTree {
   private treeLock() {
     if (this.globalROLocked$.value)
       throw new LockError(`Changes double lock`);
+    this.linksState.skipDebounce = true;
     this.globalROLocked$.next(true);
   }
 
   private treeUnlock() {
+    this.linksState.skipDebounce = false;
     if (this.globalROLocked$.value)
       this.globalROLocked$.next(false);
   }
@@ -610,7 +632,11 @@ export class StateTree {
       const state = StateTree.toSerializedStateRec(root, {disableNodesUUID: true});
       const item = root.getItem();
       const version = !isFuncCallNode(item) ? item.config.version : undefined;
-      return saveInstanceState(nqName, state, metaData, version);
+      const completed = this.nodeTree.traverse(root, (acc, node) => {
+        const step = node.getItem();
+        return acc && (!isFuncCallNode(step) || step.instancesWrapper.isOutputOutdated$.value === false);
+      }, true);
+      return saveInstanceState(nqName, state, metaData, version, {callOptions: completedOption(completed)});
     });
   }
 }

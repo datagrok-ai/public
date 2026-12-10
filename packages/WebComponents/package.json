@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/webcomponents",
   "friendlyName": "WebComponents",
-  "version": "1.4.6",
+  "version": "1.5.1",
   "author": {
     "name": "Andrey Sharapov",
     "email": "andrey.sharapov@softwarecountry.com"
@@ -10,11 +10,8 @@
   "dependencies": {
     "@datagrok-libraries/dock-spawn-dg": "workspace:^",
     "@datagrok-libraries/test": "workspace:^",
-    "@datagrok-libraries/utils": "workspace:^",
     "@datagrok-libraries/webcomponents": "workspace:^",
-    "cash-dom": "catalog:",
-    "datagrok-api": "workspace:^",
-    "dayjs": "catalog:"
+    "datagrok-api": "workspace:^"
   },
   "scripts": {
     "build": "grok build",
@@ -32,8 +29,5 @@
     "url": "https://github.com/datagrok-ai/public.git",
     "directory": "packages/WebComponents"
   },
-  "category": "General",
-  "meta": {
-    "dartium": false
-  }
+  "category": "General"
 }

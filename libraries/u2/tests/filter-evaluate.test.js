@@ -57,6 +57,11 @@ async function rows(nodes, options = {}) {
 
 const one = (property, operator, value, options) => rows([Filters.cond(property, operator, value, options)]);
 
+test('a pattern that is no regular expression matches nothing, either way round, and never throws', async () => {
+  assert.deepEqual(await one('s', 'matches', '('), []);
+  assert.deepEqual(await one('s', '!matches', '[a-'), []);
+});
+
 test('BitArray: fill, invert, and, or keep the tail beyond length clear', () => {
   const all = new BitArray(35, true);
   assert.equal(all.getBuffer().length, 2);
@@ -333,4 +338,21 @@ test('check: and/or/not are Kleene\'s — false and unknown is false', async () 
     'not unknown is unknown; not true is false');
   assert.deepEqual(await admits('b = null and a > 0'), [1, 2], 'a null test is never unknown');
   assert.deepEqual(await admits('b != null and a > 0'), [], 'and it can be plainly false');
+});
+
+test('a datetime without a zone is UTC for the domain target only, whatever the local zone', () => {
+  const zone = process.env.TZ;
+  process.env.TZ = 'Europe/Kyiv';
+  try {
+    const schema = {properties: [{name: 'd', type: TYPE.DATE_TIME}]};
+    const utc = 'd = "2026-09-01T00:00:00.000Z"';
+    for (const text of ['2026-09-01T00:00:00', '2026-09-01 00:00', '2026-09-01', '2026-09-01T02:00:00+02:00'])
+      assert.equal(Filters.format(Filters.parse(`d = "${text}"`, schema, 'domain').root), utc);
+    assert.notEqual(Filters.format(Filters.parse('d = "2026-09-01T00:00:00"', schema, 'dataframe').root), utc);
+  } finally {
+    if (zone === undefined)
+      delete process.env.TZ;
+    else
+      process.env.TZ = zone;
+  }
 });
