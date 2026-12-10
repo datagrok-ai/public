@@ -5,6 +5,7 @@
 * Added domains/chem samples for the Chem plugin: notations, drawing, properties, descriptors, fingerprints, similarity, search, the chemical engine module and setting, sketchers, reactions (sketcher, rendering, applying, apps), panels, 3D, standardization, SDF, and the analyses
 * Added domains/bio and domains/helm samples: macromolecule columns, the sequence handler, notation conversion, the monomer library, sequences to molecules, masses, regions, and drawing a HELM outside the grid
 * Added domains/peptides, domains/sequence-translator and domains/curves samples: the SAR dialog, panel and viewers, oligo translation, validation, weights and strands, curves in a column and on a canvas, statistics
+* Added domains/curves/curve-widget.js and domains/helm/helm-grid-cell-widget.js (a value drawn by its plugin's renderer outside the grid, in a DG.GridCellWidget, released when its host goes) and domains/bio/any-notation-to-helm.js (any notation to HELM through Bio's sequence handler)
 * Fixed domains/chem/sketcher.js, which showed an empty sketcher, and ui/inputs/helm-input-ui.js, which failed before the Helm package was loaded
 * core#2013: events/form-creation.js narrows the default form of its own table by assigning `ColumnsArgs.columns` and stops listening when its view closes
 * Added dapi/access-requests.js (`grok.dapi.permissions.listRequests`, `requestAccess`, `approveRequest`, `denyRequest`: the requests waiting for you, and asking for a permission you lack)
