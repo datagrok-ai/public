@@ -20,17 +20,17 @@ Feature: How-to · Select and filter
     And the browse panel is closed
     Then no rows should be selected
     And all rows should pass the filter
-    # caption: Click a cell, then press Shift+Enter
+    # caption: Shift+Enter on a cell selects rows with its value
     When user clicks on the "cell 4 of RACE" area of grid
     And user presses Shift+Enter
     Then 354 rows should be selected
     And only rows where "RACE" is "Other" should be selected
+    # caption: Every row with RACE = Other is selected
     When user hovers over "Selected: 354" text in status bar
-    And the video says "Every row with RACE = Other is selected"
     # caption: Esc clears the selection
     When user presses Escape in grid
     Then no rows should be selected
-    # caption: In the Search box (Ctrl+F), Shift+Enter selects the matches
+    # caption: In Search (Ctrl+F), Shift+Enter selects; Enter filters
     When user presses Control+f in grid overlay
     Then table search should be focused
     When user types "AGE > 70" into table search
@@ -38,14 +38,13 @@ Feature: How-to · Select and filter
     Then 171 rows should be selected
     And only rows where "AGE" is between 71 and 200 should be selected
     And all rows should pass the filter
-    When the video says "Enter would filter; Shift+Enter selects"
-    And user hovers over the "header AGE" area of grid
     # caption: The icon on a column header opens its options
+    When user hovers over the "header AGE" area of grid
     And user clicks on "Column options" icon in grid
     Then column popup should be visible
     And title of column popup should have text "AGE"
-    When user hovers over the "bin 1" area of histogram viewer in column popup
-    # caption: Drag an end of the range to filter by this column
+    # caption: Dragging the range's end filters by this column
+    When user hovers over the empty space above the "bin 1" area of histogram viewer in column popup
     And user drags the "range min handle" area of histogram viewer in column popup to the "bin 10" area
     Then 1889 rows should pass the filter
     And the "range min" reading of histogram viewer in column popup should be higher than before

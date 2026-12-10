@@ -31,6 +31,7 @@ import {MCLEditor} from '@datagrok-libraries/ml/src/MCL/mcl-editor';
 import {MCLViewer} from '@datagrok-libraries/ml/src/MCL/mcl-viewer';
 import {MCLSerializableOptions} from '@datagrok-libraries/ml/src/MCL';
 import {FuncCallParamsEditor} from '@datagrok-libraries/utils/src/func-call-params-editor';
+import {PcaEditor, pcaComponentsError, pcaFeaturesError} from './pca-editor';
 
 import {isLinearRegressionApplicable, isLinearRegressionInteractive, trainLinearRegression} from './regression';
 import {isPlsApplicable, isPlsInteractive, plsRegressionViewers, trainPlsRegression} from './pls/pls-ml';
@@ -87,10 +88,25 @@ export class PackageFunctions {
     return cluster;
   }
 
+  @grok.decorators.editor({tags: ['editor'], outputs: [{name: 'result', type: 'widget'}]})
+  static GetPCAEditor(
+    @grok.decorators.param({type: 'funccall'}) call: DG.FuncCall): DG.Widget {
+    const editor = new PcaEditor(call.inputs['table'] ?? grok.shell.t);
+    return new FuncCallParamsEditor(call, {
+      inner: editor,
+      stableInputs: [editor.tableInput, editor.featuresInput, editor.componentsInput, editor.centerInput,
+        editor.scaleInput],
+      map: (p) => ({table: p.table, features: p.features, components: p.components, center: p.center, scale: p.scale}),
+      isValid: (p) => p.table !== null && pcaFeaturesError(p.features) === null &&
+        pcaComponentsError(p.components, p.features.length) === null,
+    });
+  }
+
   @grok.decorators.func({
     'top-menu': 'ML | Analyze | PCA...',
     'description': 'Principal component analysis (PCA).',
     'helpUrl': '/help/explore/dim-reduction#pca',
+    'editor': 'EDA:GetPCAEditor',
   })
   static async PCA(
     @grok.decorators.param({'type': 'dataframe', 'options': {'caption': 'Table'}}) table: DG.DataFrame,

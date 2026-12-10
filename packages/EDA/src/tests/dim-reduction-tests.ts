@@ -5,7 +5,8 @@ import {_package} from '../package-test';
 
 // tests for dimensionality reduction
 
-import {category, expect, test, uiSettled} from '@datagrok-libraries/test/src/test';
+import {before, category, expect, test, uiSettled} from '@datagrok-libraries/test/src/test';
+import {PcaEditor, pcaComponentsError, pcaFeaturesError} from '../pca-editor';
 import {DimReductionMethods} from '@datagrok-libraries/ml/src/multi-column-dimensionality-reduction/types';
 import {KnownMetrics, NumberMetricsNames, StringMetricsNames, VectorMetricsNames}
   from '@datagrok-libraries/ml/src/typed-metrics';
@@ -191,3 +192,47 @@ async function testDimensionalityReductionUI(
   }
   await uiSettled(`${methodName} of ${columns}`);
 }
+
+category('PCA: Dialog', () => {
+  const IRIS_FEATURES = 4;
+  let iris: DG.DataFrame;
+
+  before(async () => {
+    iris = await grok.dapi.files.readCsv('System:DemoFiles/iris.csv');
+  });
+
+  test('Components above the features count is invalid', async () => {
+    const editor = new PcaEditor(iris);
+    expect(editor.getParams().features.length, IRIS_FEATURES, 'all numeric columns are the default features');
+    editor.componentsInput.value = IRIS_FEATURES + 2;
+    expect(editor.componentsInput.validate(), false, 'components above the features count passed');
+    editor.componentsInput.value = IRIS_FEATURES;
+    expect(editor.componentsInput.validate(), true, 'components equal to the features count failed');
+  });
+
+  test('Fewer features invalidate components', async () => {
+    const editor = new PcaEditor(iris);
+    editor.componentsInput.value = 3;
+    editor.featuresInput.value = editor.getParams().features.slice(0, 2);
+    expect(editor.componentsInput.validate(), false, 'components above the reduced features count passed');
+  });
+
+  test('No features is invalid', async () => {
+    // The input runs custom validators only on a non-empty value; OK is disabled by the editor's isValid
+    expect(pcaFeaturesError([]) !== null, true, 'no features passed');
+    expect(pcaComponentsError(0, IRIS_FEATURES) !== null, true, 'zero components passed');
+    expect(pcaComponentsError(IRIS_FEATURES, IRIS_FEATURES), null, 'valid inputs failed');
+  });
+
+  test('Features with missing values are invalid', async () => {
+    const df = iris.clone();
+    const gapped = df.col('Sepal.Width')!;
+    gapped.set(0, null);
+    const editor = new PcaEditor(df);
+    expect(editor.featuresInput.validate(), false, 'a feature with missing values passed');
+    expect(pcaFeaturesError(editor.getParams().features)?.includes(`'${gapped.name}'`), true,
+      'the message does not name the column');
+    editor.featuresInput.value = editor.getParams().features.filter((col) => col.name !== gapped.name);
+    expect(editor.featuresInput.validate(), true, 'features without missing values failed');
+  });
+});

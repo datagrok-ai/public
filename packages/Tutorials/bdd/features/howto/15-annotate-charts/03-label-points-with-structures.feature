@@ -1,4 +1,4 @@
-@guide @tutorial
+@guide @tutorial @viewport:1280x720
 Feature: How-to · Annotations
   For the maintainer: structure labels on a scatter plot of spgi-100 (100 molecules) on its Chemical Space X and Y.
   The gear opens the plot's settings; in Labels, the "..." of Label Columns opens the column picker, where Structure
@@ -9,7 +9,7 @@ Feature: How-to · Annotations
   their labels. Label Content Size 1.6 draws the structures larger (picked in the panel, before Show Labels For: a pick from the
   panel's native list left that row's description tooltip over the plot until the next press). The Configure a scatter plot clip of the Viewers playlist labels points with a text column; this
   one is about molecules and about labelling only the points that matter. spgi-100 is opened and the plot added off
-  camera; nothing is made on the server.
+  camera; nothing is made on the server. Filmed in a 1280x720 window, so the structures read larger.
 
   Scenario: Label points with structures
     Show the structure and the ID next to the points of a chart, and only for the points you select.
@@ -24,9 +24,8 @@ Feature: How-to · Annotations
       | X | Chemical Space X |
       | Y | Chemical Space Y |
     And scatter plot viewer takes 65% of the space it shares with the grid
-    When the video says "Labels put a column's values next to the points"
     # caption: The gear icon opens the plot's settings
-    And user hovers over empty plot space of scatter plot viewer
+    When user hovers over empty plot space of scatter plot viewer
     And user clicks on settings icon of scatter plot viewer
     Then the context panel should show "Scatter plot"
     # caption: Labels > Label Columns: pick what to show
@@ -40,16 +39,17 @@ Feature: How-to · Annotations
     Then "Label Columns" property of scatter plot viewer should contain "Structure"
     And "Label Columns" property of scatter plot viewer should contain "Id"
     And the "labels shown" reading of scatter plot viewer should be at least 5
-    # caption: Label Content Size: bigger structures
+    # caption: Label Content Size: bigger structures, so fewer fit
     When user enters "1.6" into "Label Content Size" property in context panel
     Then "Label Content Size" property of scatter plot viewer should be "1.6"
-    # caption: The plot's menu has them too. Show Labels For: Selected
+    # caption: Label only the points you select
     When user picks "Labels > Show Labels For > Selected" from the context menu of the "view" area of scatter plot viewer
     And user closes the context menu
     Then "Show Labels For" property of scatter plot viewer should be "Selected"
     And the "labels shown" reading of scatter plot viewer should be 0
     # caption: Shift+drag round some points: their labels appear
     When user drags a selection box on scatter plot viewer from 6.3, 6.5 to 7.5, 5.4 on its axes
+    # caption: The four selected molecules show their structures
     Then 4 rows should be selected
     And the "labels shown" reading of scatter plot viewer should be 4
     And no errors should have been logged

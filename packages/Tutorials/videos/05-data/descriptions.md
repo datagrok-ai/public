@@ -31,7 +31,7 @@ One idea per clip, most important first. Selecting and filtering are another sec
    "Split a column by a separator or a pattern"), Anonymize (demog), Compare Columns (PowerPack; tennis players' country and birthplace). Curves > Data to
    Curves is left out: it wants dose-response data with batch, assay and run columns, not a general table.
 
-## 01 - Add a calculated column (0:56)
+## 01 - Add a calculated column (1:26)
 
 Title: Add a calculated column in Datagrok
 
@@ -43,7 +43,7 @@ Uses the demog demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/01-add-a-calculated-column.feature`
 
-## 02 - Aggregate rows (0:52)
+## 02 - Aggregate rows (1:06)
 
 Title: Aggregate rows: group by, pivot and summarize in Datagrok
 
@@ -54,7 +54,7 @@ result into a table of its own. Uses the demog demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/02-aggregate-rows.feature`
 
-## 03 - Combine tables by joining or stacking them (1:30)
+## 03 - Combine tables by joining or stacking them (2:05)
 
 Title: Combine tables in Datagrok: join on a key or stack the rows
 
@@ -67,7 +67,7 @@ northwind) and the plate-96-1 and plate-96-2 files (Files > Demo > hts).
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/03-combine-tables.feature`
 
-## 04 - Link tables (0:56)
+## 04 - Link tables (1:16)
 
 Title: Link two tables so one filters the other in Datagrok
 
@@ -79,7 +79,7 @@ order-details demo files (Files > Demo > northwind).
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/04-link-tables.feature`
 
-## 05 - Column properties (1:06)
+## 05 - Column properties (1:26)
 
 Title: Rename a column, set its format and units, change its type
 
@@ -91,7 +91,7 @@ the cars demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/05-column-properties.feature`
 
-## 06 - Edit cells and rows, find and replace, edit many rows at once (1:40)
+## 06 - Edit cells and rows, find and replace, edit many rows at once (2:35)
 
 Title: Edit a table in Datagrok: cells, rows, find and replace, batch edit
 
@@ -103,7 +103,7 @@ them and open Data > Batch Edit. Uses the cars demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/06-edit-a-table.feature`
 
-## 07 - What is in the Data menu (0:39)
+## 07 - What is in the Data menu (1:12)
 
 Title: A tour of the Data menu in Datagrok
 
@@ -114,7 +114,7 @@ videos in this playlist show several of them step by step. Uses the demog demo d
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/07-the-data-menu.feature`
 
-## 08 - Export data (0:35)
+## 08 - Export data (0:57)
 
 Title: Export a table, or only its filtered rows, from Datagrok
 
@@ -125,7 +125,7 @@ holds just those. Uses the demog-1000 demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/08-export-data.feature`
 
-## 09 - Split a column by a separator or a pattern (1:03)
+## 09 - Split a column by a separator or a pattern (1:22)
 
 Title: Split a text column by a separator or a pattern in Datagrok
 
@@ -138,7 +138,7 @@ titanic demo files (Files > Demo).
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/09-split-a-column.feature`
 
-## 10 - Unpivot columns into rows (1:04)
+## 10 - Unpivot columns into rows (1:20)
 
 Title: Unpivot columns into rows in Datagrok
 
@@ -149,7 +149,7 @@ rows from 150. Uses the iris demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/10-unpivot.feature`
 
-## 11 - Categorize numbers into ranges (0:36)
+## 11 - Categorize numbers into ranges (0:50)
 
 Title: Bin a number column into ranges in Datagrok
 
@@ -159,18 +159,19 @@ column with each row's range, color-coded, ready to group, color or filter by. U
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/11-categorize-numbers.feature`
 
-## 12 - Cluster data (0:40)
+## 12 - Cluster data (0:56)
 
 Title: Cluster rows with k-means in Datagrok
 
 Description: How to group similar rows. ML > Cluster > Cluster Data runs k-means right in the browser: choose
 the feature columns (leave out IDs and row numbers), the number of clusters, the distance and normalization.
-Show Scatter Plot colors a plot by cluster while you adjust the settings, and OK adds a clusters column. Uses
-the iris demo dataset.
+Show Scatter Plot colors a plot by cluster and redraws it as you change the settings, and OK keeps the result as
+a clusters column. Uses the iris demo dataset: with two clusters, one group holds every setosa flower and three
+others.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/12-cluster-data.feature`
 
-## 13 - Fill in missing values (0:47)
+## 13 - Fill in missing values (1:14)
 
 Title: Fill in missing values with k-nearest neighbors in Datagrok
 
@@ -182,30 +183,31 @@ you can compare them. Uses the demog demo dataset, which misses 751 heights, one
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/13-impute-missing-values.feature`
 
-## 14 - Compare two versions of a table (0:42)
+## 14 - Compare two versions of a table (1:32)
 
 Title: Compare two versions of a table: added, removed, changed rows
 
 Description: How to see what changed between two versions of a table. Data > Compare Tables takes the old and the
 new table, a key column that tells which row is which, and the columns to compare (all shared ones to start
 with). OK opens a diff table with only the rows that differ: green rows are new, red rows were removed, and an
-orange cell holds a changed value; point at it to see the old one. Uses two versions of the cars demo table.
+orange cell holds a changed value; point at it to see the old one. Uses two versions of the cars demo table, cut
+down to eight columns.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/14-compare-tables.feature`
 
-## 15 - Anonymize data (0:37)
+## 15 - Anonymize data (1:07)
 
 Title: Anonymize a table before you share it in Datagrok
 
 Description: How to hide the real values of a table. Data > Anonymize lists the columns: tick the ones to
-anonymize and press OK. Text values become codes (each subject ID turns into "USUBJID 0", "USUBJID 1" and so on),
+anonymize and press OK, which changes the table itself. Text values become codes (each subject ID turns into "USUBJID 0", "USUBJID 1" and so on),
 and numbers are multiplied by a random factor; the Number randomization factor sets how far, about 25% either
 way at 0.1. Remember the columns that repeat a value, such as DEMOG here, which carries the age. Uses the demog
 demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/05-data/15-anonymize-data.feature`
 
-## 16 - Compare two columns (0:46)
+## 16 - Compare two columns (1:09)
 
 Title: Check where two columns agree, row by row, in Datagrok
 
