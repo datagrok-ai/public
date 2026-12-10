@@ -26,7 +26,7 @@ import '@datagrok-libraries/bdd/bindings/platform/datasets';
 import '@datagrok-libraries/bdd/bindings/platform/elements';
 import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
-import {clickOn, enterInto, expand, hoverText, pressKey, selectIn, shouldBe, shouldContainText, videoSays} from '@datagrok-libraries/bdd/bindings/common/steps';
+import {clickOn, enterInto, expand, hoverText, pressKey, selectIn, shouldBe, shouldContainText} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {columnType, columnUnits, displayedInRow, hasColumn} from '@datagrok-libraries/bdd/bindings/platform/columns';
 import {browsePanelClosed, contextPanelClosed, contextPanelShows, dialogCloses, openDataset, simpleModeOff, toolboxPaneHidden} from '@datagrok-libraries/bdd/bindings/platform/steps';
 import {clickArea, hoverArea, noErrors, pickFromAreaContextMenu} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
@@ -35,7 +35,7 @@ import {ds, el, feature} from '@datagrok-libraries/bdd/runtime';
 
 test.describe("How-to · Data", () => {
   const session = feature(test, "features/howto/05-data/05-column-properties.feature", import.meta.url);
-  test("Column properties", {tag: ["@guide", "@tutorial"]}, async ({browser}) => {
+  test("Column properties", {tag: ["@guide", "@tutorial", "@viewport:1280x720"]}, async ({browser}) => {
     const page = await session.page(browser);
     await session.step(16, "Given user is logged in", () => loggedIn(page));
     await session.step(17, "And simple mode is off", () => simpleModeOff(page));
@@ -72,8 +72,7 @@ test.describe("How-to · Data", () => {
     await session.step(53, "Then the \"Change column type\" dialog should close", () => dialogCloses(page, "Change column type"));
     await session.step(54, "And \"horsepower\" column should have type \"double\"", () => columnType(page, "horsepower", "double"));
     await session.step(55, "And the \"horsepower\" cell of row 1 should be displayed as \"154.00\"", () => displayedInRow(page, "horsepower", 1, "154.00"));
-    await session.step(56, "When the video says \"horsepower is a double now: it can hold fractions\"", () => videoSays(page, "horsepower is a double now: it can hold fractions"));
-    await session.step(57, "And user hovers over the \"left edge of cell 1 of horsepower\" area of grid", () => hoverArea(page, "left edge of cell 1 of horsepower", el("grid")));
+    await session.step(57, "When user hovers over the \"left edge of cell 1 of horsepower\" area of grid", () => hoverArea(page, "left edge of cell 1 of horsepower", el("grid")), undefined, "horsepower now holds decimals: 154 reads 154.00");
     await session.step(58, "Then no errors should have been logged", () => noErrors(page));
   });
 });

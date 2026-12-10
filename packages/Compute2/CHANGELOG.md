@@ -1,7 +1,16 @@
 # Compute2 changelog
 
+## 1.7.2 (2026-12-02)
+
+* Runs: Add export selected
+
+## 1.7.1 (2026-11-30)
+
+* Maintenance release: Deps updated
+
 ## 1.7.0 (2026-11-27)
 
+* Maintenance release: build toolchain and dependency updates
 * Analyses: Added `SensitivityAnalysisOfRun` and `FittingOfRun` (role `functionAnalysis`), which the platform's function view offers on functions whose `meta.features` turn on `sens-analysis` or `fitting`, as RFV does; fitting returns the accepted fit
 * Custom function view: Added `OpenRunDialog` and `SaveRunDialog`, the Open and Save run dialogs, which custom function views and `historyInput` call; the editor no longer gives the view its dialogs
 * Custom function view: Packages get `CustomFunctionView` and `historyInput` from `window.compute2`, so every custom view runs Compute2's one version

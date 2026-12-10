@@ -15,27 +15,28 @@ Feature: How-to · Files
     And the toolbox pane is hidden
     And the context panel is closed
     And the browse panel is closed
+    # caption: Browse > Files > My files: your own folder
     When user clicks on browse tab
     And user expands Files tree node inside browse tree
     And user clicks on Files---My-files tree node inside browse tree
     Then the "My files" view should be current
-    When the video says "Right-click the folder view to make a new file"
-    And user picks "Create file..." from the context menu of gallery
+    # caption: Right-click the folder view to make a new file
+    When user picks "Create file..." from the context menu of gallery
     Then "Create file" dialog should be visible
     When user enters "assay-notes.txt" into Name input in "Create file" dialog
     And user clicks on OK button in "Create file" dialog
     Then the "Create file" dialog should close
     And assay-notes.txt link in gallery should be visible
+    # caption: A text file opens in an editor
     When user expands Files---My-files tree node inside browse tree
     And user clicks on Files---My-files---assay-notes.txt tree node inside browse tree
     Then the "assay-notes.txt" view should be current
-    When the video says "A text file opens in an editor"
-    And user clicks on code editor
+    # caption: Type your notes
+    When user clicks on code editor
     And user types "Solubility assay, plate 3: re-run CMP-106 at pH 6.5" at the caret
     Then SAVE button should be visible
-    When the video says "SAVE shows once the text changes"
-    And user clicks on SAVE button
+    # caption: SAVE shows once the text changes: it saves to your files
+    When user clicks on SAVE button
     Then the file "assay-notes.txt" in the user's files should hold the text "re-run CMP-106 at pH 6.5"
     And SAVE button should be hidden
     And no errors should have been logged
-    When the video says "Saved to your files on the server"

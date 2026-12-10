@@ -2,6 +2,7 @@
 
 import {test} from './owned-test.js';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {fire, flush, resetDom} from './dom-shim.js';
 import {Scope} from '../src/index.js';
 import {RadioInput} from '../src/components/inputs/radio-input.js';
@@ -134,4 +135,13 @@ smoke('a disabled group stays disabled through setItems', () => {
   for (let i = 0; i < radios.length; i++)
     assert.equal(radios[i].disabled, true, 'rebuilt radios keep the disabled state');
   input.dispose();
+});
+
+test('the first item sits 4px under the editor\'s top, on the caption\'s line, as the platform\'s; a key shows the ring', () => {
+  const sheet = readFileSync(new URL('../css/radio.css', import.meta.url), 'utf8');
+  assert.match(sheet, /\.u2-input-editor\.u2-radio \{[^}]*padding: var\(--dg-space-s\) 0;/);
+  assert.match(sheet, /\.u2-input-editor\.u2-radio\.u2-radio-buttons \{[^}]*padding: var\(--dg-space-xs\) 0;/,
+    'the segmented variant keeps its own, a class deeper');
+  assert.match(sheet, /\.u2-input-radio:focus-visible \{\s*outline: var\(--dg-focus-ring\);\s*outline-offset: 1px;/);
+  assert.match(sheet, /\.u2-input-radio \{[^}]*border-radius: 50%;/, 'the ring follows the round button');
 });

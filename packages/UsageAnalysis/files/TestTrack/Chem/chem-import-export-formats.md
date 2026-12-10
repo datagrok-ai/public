@@ -71,11 +71,11 @@ scope_reductions:
       Declared coverage gap on Scenario 1 Step 5: the step makes no
       structure-versus-raw-text claim about the drawn V3000 cell. The
       colour-spread discriminator the SDF and .mol steps use counts a pixel as
-      structure ink when its channel spread reaches 30, which detects RDKit's
-      heteroatom palette. The pinned fixture
+      structure ink when its channel spread reaches 30, which detects Chem's
+      heteroatom palette (either engine). The pinned fixture
       System:DemoFiles/chem/mol/v3000.mol is a pure hydrocarbon (M V30 COUNTS
       19 19, all nineteen atoms carbon) and Chem maps carbon and hydrogen to
-      [0,0,0] (Chem/src/utils/chem-common-rdkit.ts:34-37), so a correctly drawn
+      [0,0,0] (Chem/src/utils/chem-common-rdkit.ts `RDKIT_COMMON_RENDER_OPTS`), so a correctly drawn
       structure scores zero: the reading was a constant, and the Gate B FAIL of
       2026-08-22 (0/3, "Expected: > 0, Received: 0") was that constant, not a
       product signal. The assertion was removed rather than re-thresholded. The
@@ -103,7 +103,7 @@ scope_reductions:
       and the conversion claim was a sentinel pass-through. This is repaired
       rather than declared: the step now also asserts that the conversion result
       parses as a structure, via grok.chem.checkSmiles, which routes through
-      Chem:isSmiles (RDKit get_mol, Chem/src/package.ts:2289) — a different
+      Chem:isSmiles (get_mol by the engine in effect) — a different
       platform function from Chem:convertMolNotation, so the sentinel cannot
       satisfy both. V3000 parsing is covered again, by that guarded assertion
       and not by the four that preceded it.
@@ -125,7 +125,7 @@ scope_reductions:
       actually establishes is weaker, in two ways that are now written down.
 
       Covered: on the molecule column's own screen rectangle, below the column
-      header and capped at 400 px of height, at least one pixel carries RDKit's
+      header and capped at 400 px of height, at least one pixel carries Chem's
       heteroatom colour, while the monochrome control column of the same grid
       measured in the same pass scores exactly zero. That discriminates "the
       molecule renderer drew structure ink somewhere in the visible strip" from
@@ -143,7 +143,7 @@ scope_reductions:
       single heteroatom-bearing cell renders passes. The obvious strengthening —
       require coloured ink inside every visible cell's own row band — was
       rejected on the evidence in SR-06, not on preference: carbon and hydrogen
-      map to [0,0,0] (chem-common-rdkit.ts:34-37), so any all-carbon structure
+      map to [0,0,0] (chem-common-rdkit.ts `RDKIT_COMMON_RENDER_OPTS`), so any all-carbon structure
       in the fixture scores zero coloured pixels while rendering perfectly, and
       a per-cell rule would red on the product being correct. A per-cell rule
       that does not depend on the palette (per-cell ink extent against a
@@ -183,7 +183,7 @@ scope_reductions:
       records as never having been exercised on any measured table — so a
       reading taken there is neither known good nor known bad. Second, the
       fixture's middle line c1ccccc1 is benzene, every atom carbon, and Chem
-      maps carbon and hydrogen to [0,0,0] (chem-common-rdkit.ts:34-37); a
+      maps carbon and hydrogen to [0,0,0] (chem-common-rdkit.ts `RDKIT_COMMON_RENDER_OPTS`); a
       per-cell rule over this fixture would therefore score zero on a
       correctly drawn cell, the same constant-discriminator trap SR-06
       documents for the V3000 fixture. Changing the fixture to heteroatom-only

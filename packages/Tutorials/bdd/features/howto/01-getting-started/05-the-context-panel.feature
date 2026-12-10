@@ -19,7 +19,7 @@ Feature: How-to · Basics
     And user opens demog dataset
     And the toolbox pane is hidden
     And the context panel is open
-    # caption: The panel on the right shows what you click: here, the table's name
+    # caption: The right panel shows what you click: here, the table
     When user clicks on "demog" text in status bar
     Then the context panel should show "demog"
     # caption: Its panes open with a click

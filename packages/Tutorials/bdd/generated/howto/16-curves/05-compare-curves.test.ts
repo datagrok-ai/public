@@ -57,11 +57,10 @@ test.describe("How-to · Curves", () => {
     await session.step(38, "Then \"Add Viewer\" dialog should be absent", () => shouldBe(page, el("\"Add Viewer\" dialog"), "absent"));
     await session.step(39, "And the open tableview should have 1 MultiCurveViewer viewer", () => viewerCount(page, 1, "MultiCurveViewer"));
     await session.step(40, "And the \"curves\" reading of MultiCurveViewer viewer should be 4", () => readingIs(page, "curves", el("MultiCurveViewer viewer"), 4));
-    await session.step(41, "When the video says \"The four runs overlaid, the legend names each run\" at the bottom", () => videoSaysAt(page, "The four runs overlaid, the legend names each run", "bottom"));
-    await session.step(42, "And the video says \"Run 3 (squares) sits left of the others: a lower IC50\" at the bottom", () => videoSaysAt(page, "Run 3 (squares) sits left of the others: a lower IC50", "bottom"));
-    await session.step(44, "And user hovers over the \"cell 38 of Compound ID\" area of grid", () => hoverArea(page, "cell 38 of Compound ID", el("grid")), undefined, "Point at another row: its curve joins the comparison");
-    await session.step(45, "Then the \"curves\" reading of MultiCurveViewer viewer should be 5", () => readingIs(page, "curves", el("MultiCurveViewer viewer"), 5));
-    await session.step(46, "When the video says \"In red: compound_id 21, against compound_id 20's runs\" at the bottom", () => videoSaysAt(page, "In red: compound_id 21, against compound_id 20's runs", "bottom"));
-    await session.step(47, "Then no errors should have been logged", () => noErrors(page));
+    await session.step(41, "When the video says \"Four runs overlaid; run 3 (squares) sits left: a lower IC50\" at the bottom", () => videoSaysAt(page, "Four runs overlaid; run 3 (squares) sits left: a lower IC50", "bottom"));
+    await session.step(43, "And user hovers over the \"cell 38 of Compound ID\" area of grid", () => hoverArea(page, "cell 38 of Compound ID", el("grid")), undefined, "Point at another row: its curve joins the comparison");
+    await session.step(44, "Then the \"curves\" reading of MultiCurveViewer viewer should be 5", () => readingIs(page, "curves", el("MultiCurveViewer viewer"), 5));
+    await session.step(45, "When the video says \"In red: compound_id 21, against compound_id 20's runs\" at the bottom", () => videoSaysAt(page, "In red: compound_id 21, against compound_id 20's runs", "bottom"));
+    await session.step(46, "Then no errors should have been logged", () => noErrors(page));
   });
 });

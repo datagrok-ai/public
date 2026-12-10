@@ -2,6 +2,10 @@
 
 ## v.next
 
+* [core#1892](https://github.com/datagrok-ai/core/issues/1892): Test manager: Fixed the Tests details panel failing to open after an unhandled exception on a node with no results of its own
+
+## 1.8.0 (2026-11-27)
+
 * core#1291: Scripts: Signature Editor removes parameter defaults and options and renames the script without any changes
 * Test Manager: Fixed the search box throwing on regular-expression characters such as "(" or "["; it now matches the typed text
 * Test Manager: Fixed "Column 'package' not found" after running tests of a package built with an older test library

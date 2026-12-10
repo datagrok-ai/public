@@ -1,4 +1,4 @@
-@guide @tutorial
+@guide @tutorial @viewport:1280x720
 Feature: How-to · Data
   A short how-to of the Datagrok series (features/howto, filmed with `grok-bdd guide`: the @tutorial tag films it
   as a demo clip that outlines what each step presses). The toolbar's Export icon offers the formats; As CSV
@@ -24,6 +24,7 @@ Feature: How-to · Data
     And the downloaded file should contain "Psoriasis"
     # caption: Filter the rows you want to keep
     When user clicks on filter icon in toolbar
+    And user scrolls "DIS_POP" filter card into view
     And user clicks on the "category RA of DIS_POP" area of filter panel
     Then 434 rows should pass the filter
     # caption: CSV with options: what goes into the file

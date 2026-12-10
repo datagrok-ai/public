@@ -1,4 +1,4 @@
-@guide @tutorial
+@guide @tutorial @viewport:1280x720
 Feature: How-to · Data
   For the maintainer: editing a table by hand on cars (30 rows), in one clip (it took in the former clips "Find and
   replace" and "Batch edit selected rows"). A double-click edits a price (16500 becomes 15900); Edit > Add Rows
@@ -18,6 +18,7 @@ Feature: How-to · Data
     Given user is logged in
     And simple mode is off
     And user opens cars dataset
+    And the grid shows only the columns "model, symbol, diesel, turbo, two.doors, horsepower, city.mpg, price"
     And the toolbox pane is hidden
     And the context panel is closed
     And the browse panel is closed
@@ -71,10 +72,13 @@ Feature: How-to · Data
     And all rows should pass the filter
     And the value of "model" column in row 22 should be "Toyota 1"
     And the value of "model" column in row 25 should be "Toyota 4"
-    # the replace's count output opens the Variables pane (a defect, in the report): closed off camera
-    Given the variables pane is closed
+    # caption: The Variables pane counts the replaced values
+    When user hovers over "Variables" dock panel
+    And user clicks on the close icon of "Variables" dock panel
+    Then "Variables" dock panel should be absent
     # caption: To set one value in many rows, select them
-    When user clicks on the "row header 22" area of grid
+    When user scrolls the mouse wheel down 3 times over the "cell 12 of model" area of grid
+    And user clicks on the "row header 22" area of grid
     And user clicks on the "row header 25" area of grid holding Shift
     Then 4 rows should be selected
     # caption: Batch Edit: edit the selected rows together
@@ -85,7 +89,8 @@ Feature: How-to · Data
     Then the "turbo" cell of row 22 should be displayed as "1"
     And the "turbo" cell of row 25 should be displayed as "1"
     And the "turbo" cell of row 26 should be displayed as "0"
-    When the video says "All four Toyotas now read 1 in turbo" at the bottom
+    # caption: All four Toyotas now read 1 in turbo
+    When user hovers over the "cell 25 of turbo" area of grid
     And user hovers over "Batch Edit" dock panel
     And user clicks on the close icon of "Batch Edit" dock panel
     Then "Batch Edit" dock panel should be absent

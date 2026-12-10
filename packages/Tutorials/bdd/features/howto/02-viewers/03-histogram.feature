@@ -21,9 +21,8 @@ Feature: How-to · Viewers
     And user adds a histogram viewer with:
       | Value | WEIGHT |
     And histogram viewer takes 65% of the space it shares with the grid
-    When the video says "A histogram shows how the values of one column are spread"
-    # caption: Pick the column under the plot
-    And user picks "AGE" in the "value" column selector of histogram viewer
+    # caption: How one column's values spread: pick it top left
+    When user picks "AGE" in the "value" column selector of histogram viewer
     Then "Value" property of histogram viewer should be "AGE"
     # caption: The slider at the top sets the number of bins
     When user drags the slider of histogram viewer to 12
