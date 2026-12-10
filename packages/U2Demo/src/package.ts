@@ -1,0 +1,157 @@
+/* Do not change these import lines to match external modules in webpack configuration */
+import * as grok from 'datagrok-api/grok';
+import * as ui from 'datagrok-api/ui';
+import * as DG from 'datagrok-api/dg';
+
+import '../css/u2demo.css';
+
+import {computed} from '@datagrok-libraries/u2';
+import {domains} from '@datagrok-libraries/ems/src/dg';
+import {ViewHost, designerView, registerControlInspector, registerPlatformComponents, registerSpecNodeHandler}
+  from '@datagrok-libraries/u2/dg';
+import {installEms} from '@datagrok-libraries/ems/src/dg';
+import {DemoShell, buildDemo} from './demo';
+import {DemoLeaf, leafForPath, pathOf} from './nav';
+import {buildBrowseTree} from './browse';
+import {demoRibbon} from './ribbon';
+import {registerDemoSourceHandler} from './source-panel';
+import {buildReportsBrowser} from './reports-browser';
+import {registerEnabledEditors} from './editors';
+import {registerPropRowHandler} from './convergence';
+import {DESIGNER_SPEC, appendRunLog, designerContext} from './designer';
+import {filterPath, readFilterPath} from './pages/filters';
+import {demoOrders as buildDemoOrders} from './demo-orders';
+
+export * from './package.g';
+// not a package function: what the e2e leak check reads after closing every view
+export {leakReport, viewers} from '@datagrok-libraries/u2/dg';
+export {sliceSymbol} from './source-panel';
+
+export const _package = new DG.Package();
+
+// JS apps own the whole path (the platform prefixes nothing); fragile: if U2Demo ever drops to a
+// single app function, Func.url returns '' and the route collapses to '/apps/U2demo'
+const APP_PATH = '/apps/U2demo/U2Demo';
+
+let demoView: DG.ViewBase | null = null;
+let demoShell: DemoShell | null = null;
+
+// compared on `.dart`: the JS wrapper ViewHost.create built is not the object shell.views hands back
+// for the same Dart view, so object identity never matches
+grok.events.onViewRemoved.subscribe((v) => {
+  if (demoView != null && v.dart === demoView.dart) {
+    demoView = null;
+    demoShell = null;
+  }
+});
+
+function openDemo(leaf: DemoLeaf): void {
+  // grok.shell.views is an Iterable, not an array (shell.ts:328)
+  if (demoView != null && [...grok.shell.views].some((v) => v.dart === demoView!.dart)) {
+    grok.shell.v = demoView;
+    demoShell!.navigate(leaf.id);
+    return;
+  }
+  grok.shell.addView(u2DemoApp(pathOf(leaf)));
+}
+
+//name: U2 Demo
+//tags: app
+//meta.browsePath: Dev
+//input: string path { meta.url: true; optional: true }
+//output: view result
+export function u2DemoApp(path?: string): DG.ViewBase {
+  registerEnabledEditors();
+  registerPropRowHandler();
+  const unregisterInspector = registerControlInspector();
+  registerDemoSourceHandler();
+  // the platform routes an app URL's query string into `meta.params`, not into the `meta.url` path
+  readFilterPath(path ?? '') || readFilterPath(location.search);
+  const view = ViewHost.create({name: 'U2 Demo', content: () => {
+    const {content, shell, status} = buildDemo({initial: leafForPath(path)?.id});
+    // the inspector's panel outlives this view otherwise, holding the control it last rendered
+    content.own(unregisterInspector);
+    demoShell = shell;
+    return {root: content, status, ribbon: [demoRibbon(shell)],
+      path: computed(() => {
+        const leaf = shell.current.value;
+        const base = APP_PATH + pathOf(leaf);
+        return leaf.id === 'filters' ? filterPath(base) : base;
+      })};
+  }}).view;
+  demoView = view;
+  return view;
+}
+
+//name: u2DemoTreeBrowser
+//input: dynamic treeNode
+//meta.role: appTreeBrowser
+//meta.app: U2 Demo
+export function u2DemoTreeBrowser(treeNode: DG.TreeViewGroup): void {
+  buildBrowseTree(treeNode, openDemo);
+}
+
+//name: Reports Browser
+//tags: app
+//meta.browsePath: Dev
+//output: view result
+export function reportsBrowserApp(): DG.ViewBase {
+  return ViewHost.create({name: 'Reports', content: () => {
+    const {content, ribbon, status} = buildReportsBrowser();
+    return {root: content, ribbon, status};
+  }}).view;
+}
+
+//name: U2 Designer
+//tags: app
+//meta.browsePath: Dev
+//output: view result
+export function u2DesignerApp(): DG.ViewBase {
+  registerPlatformComponents();
+  installEms();
+  registerSpecNodeHandler();
+  return designerView(DESIGNER_SPEC, {name: 'U2 Designer', ctx: designerContext()});
+}
+
+//name: Northwind Orders
+//description: The zero-code u2 app over the external `northwind` binding (the fixture package in core/docs/features/ems/external-bindings/fixtures/northwind) — byte-identical to Stockroom's
+//tags: app
+//meta.browsePath: Dev
+//output: view result
+export async function northwindOrdersApp(): Promise<DG.ViewBase> {
+  return (await domains.table('northwind.order')).app();
+}
+
+//name: u2AutoRegisterEditors
+//tags: autostart
+//description: Registers u2 value editors for the property types enabled in `u2.valueEditors`
+export function u2AutoRegisterEditors(): void {
+  registerEnabledEditors();
+}
+
+//name: info
+export function info() {
+  grok.shell.info(_package.webRoot);
+}
+
+/* What the designer's data sources are demonstrated against: a client-side table small enough to
+   read whole, with a parameter worth binding to an input. */
+//name: demoOrders
+//description: Demo orders placed within the last N days — the data source demo of the u2 designer
+//input: int days = 30
+//output: dataframe orders
+export function demoOrders(days: number): DG.DataFrame {
+  return buildDemoOrders(days);
+}
+
+//name: u2Record
+//description: Records a line in the U2 Designer's Run log — the function to wire a button to
+//input: string text
+//output: string entry
+export function u2Record(text: string): string {
+  const entry = `u2Record: ${text}`;
+  grok.shell.info(entry);
+  // the balloon is gone in five seconds — the Run log of the demo form is what stays
+  appendRunLog(entry);
+  return entry;
+}

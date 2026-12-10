@@ -3,13 +3,28 @@ import path from 'path';
 import {help} from '../utils/ent-helpers';
 import * as utils from '../utils/utils';
 import * as color from '../utils/color-utils';
+import {generateDomainClients, tableProp} from './api';
 
+/** What a u2 consumer package carries beside the imports (the Grit reference package is the
+ * answer key): u2 is not on npm, so the dependency is the workspace link, and `u2core` is the one
+ * external `@datagrok/build-config` does not know about. The css imports and the tsconfig need
+ * nothing — the shared bundler config carries the loaders and the tsconfig extends the base. */
+const emsDgModule = '@datagrok-libraries/ems/src/dg';
+const u2RspackExternal = `'datagrok-api/u2core': 'DG.U2'`;
+const u2RspackConfig = [
+  `const {bundler} = require('@datagrok/build-config');`,
+  '',
+  `module.exports = bundler({externals: {${u2RspackExternal}}});`,
+  ''].join('\n');
 
-export function add(args: { _: string[] }) {
-  const nOptions = Object.keys(args).length - 1;
+export function add(args: { _: string[], domain?: string | boolean }) {
+  // `--domain` is the only option any `add` entity takes (`grok add app --domain`).
+  const nOptions = Object.keys(args).length - 1 - (args.domain === undefined ? 0 : 1);
   const nArgs = args['_'].length;
   if (nArgs < 2 || nArgs > 5 || nOptions > 0) return false;
   const entity = args['_'][1];
+  if (args.domain !== undefined && entity !== 'app')
+    return color.error('`--domain` applies to `grok add app` only');
 
   const curDir = process.cwd();
   const curFolder = path.basename(curDir);
@@ -18,6 +33,7 @@ export function add(args: { _: string[] }) {
   const tsPath = path.join(srcDir, 'package.ts');
   const detectorsPath = path.join(curDir, 'detectors.js');
   const webpackConfigPath = path.join(curDir, 'webpack.config.js');
+  const rspackConfigPath = path.join(curDir, 'rspack.config.js');
   const scriptsDir = path.join(curDir, 'scripts');
   const queryDir = path.join(curDir, 'queries');
   const queryPath = path.join(queryDir, 'queries.sql');
@@ -60,6 +76,158 @@ export function add(args: { _: string[] }) {
         'package-template', 'src', 'package.js'), 'utf8');
       fs.writeFileSync(packageEntry, contents, 'utf8');
     }
+  }
+
+  /** The manifest at [manifestPath], or null when it is missing or unreadable. */
+  function readManifest(manifestPath: string): any {
+    if (!fs.existsSync(manifestPath)) return null;
+    try {
+      const manifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+      if (typeof manifest?.name !== 'string' || manifest?.tables == null) {
+        color.error(`${manifestPath} is not a domain schema manifest (no \`name\` / \`tables\`)`);
+        return null;
+      }
+      return manifest;
+    } catch (error) {
+      color.error(`Error while reading ${manifestPath}:`);
+      console.error(error);
+      return null;
+    }
+  }
+
+  /** Copies a schema manifest into `databases/<schema>/` (where `grok api` and the
+   * publisher look for it); returns its schema name and table names. */
+  function copyManifest(manifestPath: string): [string, string[]] | null {
+    const manifest = readManifest(path.resolve(curDir, manifestPath));
+    if (manifest == null) return null;
+    const target = path.join(curDir, 'databases', manifest.name, 'schema.json');
+    if (path.resolve(curDir, manifestPath) !== target) {
+      fs.mkdirSync(path.dirname(target), {recursive: true});
+      fs.copyFileSync(path.resolve(curDir, manifestPath), target);
+      console.log(`Copied the schema manifest to databases/${manifest.name}/schema.json`);
+    }
+    return [manifest.name, Object.keys(manifest.tables)];
+  }
+
+  /** Adds the u2 import and the stylesheet imports to the package entry file, after its
+   * existing imports (which webpack's externals depend on). */
+  function addU2Imports() {
+    const contents = fs.readFileSync(packageEntry, 'utf8');
+    if (contents.includes(emsDgModule)) return;
+    const eol = contents.includes('\r\n') ? '\r\n' : '\n';
+    const imports = fs.readFileSync(path.join(templateDir, 'entity-template', 'domain-app-imports.js'), 'utf8')
+      .trimEnd().split(/\r?\n/);
+    const lines = contents.split(/\r?\n/);
+    let last = -1;
+    for (let i = 0; i < lines.length; i++)
+      if (/^(import .*|export .* from .*);\s*$/.test(lines[i])) last = i;
+    lines.splice(last + 1, 0, ...imports);
+    fs.writeFileSync(packageEntry, lines.join(eol), 'utf8');
+  }
+
+  /** The u2 wiring of the build: the workspace dependency in package.json and the `u2core`
+   * external in rspack.config.js. Each edit is skipped where the file already carries it. */
+  function addU2Wiring() {
+    const packageObj = JSON.parse(fs.readFileSync(packagePath, 'utf8'));
+    packageObj.dependencies = packageObj.dependencies ?? {};
+    packageObj.dependencies['@datagrok-libraries/ems'] ??= 'workspace:^';
+    packageObj.dependencies['@datagrok-libraries/u2'] ??= 'workspace:^';
+    fs.writeFileSync(packagePath, JSON.stringify(packageObj, null, 2), 'utf8');
+
+    if (!fs.existsSync(rspackConfigPath))
+      fs.writeFileSync(rspackConfigPath, u2RspackConfig, 'utf8');
+    else if (!fs.readFileSync(rspackConfigPath, 'utf8').includes('datagrok-api/u2core'))
+      color.warn(`rspack.config.js is already there — add \`externals: {${u2RspackExternal}}\` to it by hand`);
+  }
+
+  /** Declares a one-table starter schema in `databases/<schema>/schema.json` — the fresh-package
+   * case, where the schema is the app's own. */
+  function writeStarterManifest(schema: string, table: string): void {
+    const target = path.join(curDir, 'databases', schema, 'schema.json');
+    const template = fs.readFileSync(path.join(templateDir, 'entity-template', 'domain-schema.json'), 'utf8');
+    fs.mkdirSync(path.dirname(target), {recursive: true});
+    fs.writeFileSync(target, template.replace(/#{SCHEMA}/g, schema).replace(/#{TABLE}/g, table), 'utf8');
+    console.log(`Declared a starter schema in databases/${schema}/schema.json — ` +
+      `delete it if \`${schema}\` is deployed by another package`);
+  }
+
+  /** The same app as a `dg-ui/1` spec the designer edits, over the first table; kept once written. */
+  function writeAppSpec(schema: string, table: string): void {
+    const target = path.join(srcDir, 'app.spec.json');
+    if (fs.existsSync(target)) return;
+    const template = fs.readFileSync(path.join(templateDir, 'entity-template', 'domain-app.spec.json'), 'utf8');
+    fs.writeFileSync(target, utils.replacers['DOMAIN_TABLE'](template, `${schema}.${table}`)
+      .replace(/#{SOURCE}/g, tableProp(table)), 'utf8');
+  }
+
+  /** `grok add app [name] --domain <schema>[.<table>] | <schema.json path>` — a working
+   * browse/CRUD app per table, from the u2 defaults alone (`domains.table(...).app()`). */
+  function addDomainApp(domainArg: string | boolean, appName: string | null): boolean | void {
+    if (typeof domainArg !== 'string' || domainArg === '')
+      return color.error('`--domain` needs `<schema>` or `<schema>.<table>`, ' +
+        'or a path to a schema.json manifest');
+
+    let schema: string;
+    let tables: string[];
+    if (/\.json$/i.test(domainArg)) {
+      const copied = copyManifest(domainArg);
+      if (copied == null) return false;
+      [schema, tables] = copied;
+    } else {
+      if (!/^[A-Za-z_]\w*(\.[A-Za-z_]\w*)?$/.test(domainArg))
+        return color.error(`Malformed domain address: ${domainArg}. ` +
+          'Use `<schema>`, `<schema>.<table>`, or a path to a schema.json manifest');
+      const dot = domainArg.indexOf('.');
+      schema = dot === -1 ? domainArg : domainArg.slice(0, dot);
+      if (dot !== -1) {
+        tables = [domainArg.slice(dot + 1)];
+        if (!fs.existsSync(path.join(curDir, 'databases', schema, 'schema.json')))
+          writeStarterManifest(schema, tables[0]);
+      } else {
+        // Table names of a whole schema are only known offline from its manifest.
+        const manifest = readManifest(path.join(curDir, 'databases', schema, 'schema.json'));
+        if (manifest == null)
+          return color.error(`No \`databases/${schema}/schema.json\` in this package: name a table ` +
+            `(\`--domain ${schema}.<table>\`) or pass the path to the schema manifest`);
+        tables = Object.keys(manifest.tables);
+      }
+    }
+    if (tables.length === 0)
+      return color.error(`Schema \`${schema}\` declares no tables`);
+    if (appName != null && tables.length > 1)
+      return color.error(`\`--domain ${domainArg}\` covers ${tables.length} tables — ` +
+        'name a single table to name its app');
+
+    createPackageEntryFile();
+    const template = fs.readFileSync(path.join(templateDir, 'entity-template', 'domain-app' + ext), 'utf8');
+    const entry = fs.readFileSync(packageEntry, 'utf8');
+    const added: string[] = [];
+    const addedTables: string[] = [];
+    for (const table of tables) {
+      // No 'App' postfix — `grok check` asks apps to drop it (check.ts:350-356).
+      const funcName = appName ?? utils.snakeToCamelCase(table);
+      if (!validateName(funcName)) return false;
+      if (new RegExp(`function\\s+${funcName}\\s*\\(`).test(entry)) {
+        color.warn(`${funcName} is already declared in ${path.relative(curDir, packageEntry)} — skipped`);
+        continue;
+      }
+      fs.appendFileSync(packageEntry,
+        utils.replacers['DOMAIN_TABLE'](insertName(funcName, template), `${schema}.${table}`));
+      added.push(funcName);
+      addedTables.push(`${schema}.${table}`);
+    }
+    if (added.length === 0) return true;
+
+    addU2Imports();
+    addU2Wiring();
+    writeAppSpec(schema, tables[0]);
+
+    // Manifests in the package get typed clients AND the typed u2 handles the app code can
+    // switch to; the reflective app above needs neither.
+    if (!generateDomainClients(curDir, {ui: true})) return false;
+
+    console.log(help.domainApp(added, addedTables));
+    return true;
   }
 
   let name;
@@ -120,6 +288,10 @@ export function add(args: { _: string[] }) {
     break;
 
   case 'app':
+    if (args.domain !== undefined) {
+      if (nArgs > 3) return false;
+      return addDomainApp(args.domain, nArgs === 3 ? args['_'][2] : null);
+    }
     if (nArgs !== 3) return false;
 
     // App name check

@@ -151,9 +151,9 @@ category('Utils: expectDeepEqual', async () => {
   test('map forbid additional props', async () => {
     throwTester(
       () => {
-        expectDeepEqual(new Map([['a', 1], ['b', 2]]), new Map([['a', 1]]), { forbidAdditionalProps: true });
+        expectDeepEqual(new Map([['a', 1], ['b', 2]]), new Map([['a', 1]]), {forbidAdditionalProps: true});
       },
-      `Additional key/col item in actual data found: b`
+      `Additional key/col item in actual data found: b`,
     );
   });
 
@@ -294,23 +294,23 @@ category('Utils: expectDeepEqual', async () => {
   });
 
   test('object allow additional props', async () => {
-    const o1 = { a: 2, b: 1, c: null };
-    const o2 = { a: 2, };
+    const o1 = {a: 2, b: 1, c: null};
+    const o2 = {a: 2};
     throwTester(
       () => {
-        expectDeepEqual(o1, o2, { floatTolerance: 0.1 });
+        expectDeepEqual(o1, o2, {floatTolerance: 0.1});
       },
     );
   });
 
   test('object forbid additonal props', async () => {
-    const o1 = { a: 2, b: 1, c: null };
-    const o2 = { a: 2, };
+    const o1 = {a: 2, b: 1, c: null};
+    const o2 = {a: 2};
     throwTester(
       () => {
-        expectDeepEqual(o1, o2, { floatTolerance: 0.1, forbidAdditionalProps: true });
+        expectDeepEqual(o1, o2, {floatTolerance: 0.1, forbidAdditionalProps: true});
       },
-      `Additional key/col item in actual data found: b\nAdditional key/col item in actual data found: c`
+      `Additional key/col item in actual data found: b\nAdditional key/col item in actual data found: c`,
     );
   });
 
@@ -324,12 +324,12 @@ category('Utils: expectDeepEqual', async () => {
   });
 
   test('dayjs non-equal', async () => {
-    const d1 = dayjs('2025-01-01');
-    const d2 = dayjs('2025-01-02');
+    const d1 = dayjs('2025-01-01T00:00:00Z');
+    const d2 = dayjs('2025-01-02T00:00:00Z');
     throwTester(
       () => {
         expectDeepEqual(d1, d2);
-      }, `Different date, expected 2025-01-01T21:00:00.000Z actual 2024-12-31T21:00:00.000Z`);
+      }, `Different date, expected 2025-01-02T00:00:00.000Z actual 2025-01-01T00:00:00.000Z`);
   });
 
   test('dataframe equal', async () => {

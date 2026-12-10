@@ -1,106 +1,80 @@
 ---
 feature: projects
+realizes: [views.projects]
+target_layer: manual-only
+coverage_type: regression
 companion_to: projects-copy-clone.md
-companion_spec: projects-copy-clone-spec.ts
-ui_only: true
-moved_steps_from_canonical: ["Step 1 thumbnail render verification", "Step 4d view-state customizations preservation visual check"]
-generated_at: 2026-05-01
-generated_by: D3 bucket-b classification (see decision-log + coverage-gaps/projects.md)
+manual_only_reason: |
+  Thumbnail render quality and tile-layout consistency, and the preserved
+  workspace layout on reopen, are visual judgments without an explicit
+  per-element criterion.
 ---
 
-# Projects Copy Clone — UI-only manual companion
+# Projects — tile rendering and view-state preservation (manual)
 
-This file captures the UI-only render-quality and visual-preservation
-checks from `projects-copy-clone.md` that can't be cleanly automated —
-step labels are preserved from the canonical scenario for
-cross-reference.
+Two visual checks: how project tiles render in **Dashboards**, and
+whether personal view customizations bring the customized view back on
+reopen, down to the viewer layout.
 
-These checks are NOT exercised by `projects-copy-clone-spec.ts` (which
-covers Setup, the 4a re-save, and the GROK-19750 invariant via a JS
-API approximation). Human QA must run the 2 manual verifications
-below.
+Self-contained: the scenario creates its own project and deletes it in
+Cleanup.
 
-## Pre-requisite
+## Create the test project
 
-Either: (a) `projects-copy-clone-spec.ts` has run successfully (1 source
-project + 1 linked-copy variant exist on dev), OR (b) the chain mode
-has produced upstream `multi-source-saved-projects` fixture per
-`scenario-chains/projects.yaml`.
+1. Right-click the left sidebar and select **Close All**.
+2. Go to **Browse > Files > Demo** and double-click `demog.csv`.
+3. In **Toolbox > Viewers**, click **Scatter plot**, then **Histogram**.
+4. Click **SAVE** on the ribbon, enter `testCopyClone` as the name,
+   click **OK**. In the **Share** dialog, click **CANCEL**.
+5. Go to **Browse > Dashboards** and type `testCopyClone` into the
+   search box — the `testCopyClone` tile is listed.
 
-For Step 4d verification: the Personal-View-Customizations variant
-must exist. Currently `helpers.playwright.projects.saveCopy({mode='pvc'})`
-is NOT registered, so the PVC variant must be created MANUALLY
-(via UI Save Copy → mode=Personal View Customizations) before this
-manual check, OR via UI as part of this manual session.
+## Tile rendering in Dashboards
 
-## Manual verification steps
+1. Locate the `testCopyClone` tile among the other project tiles.
+2. Its thumbnail renders as a visible preview image — not a blank box,
+   not a broken-image icon, and the same size as neighbouring tiles.
+3. The project name below the thumbnail is fully readable at the default
+   panel width — no clipping or truncation artifacts.
+4. The date under the name renders in line with the neighbouring tiles,
+   nothing shifted or overlapping.
+5. Hover the tiles and scroll the gallery — all tiles keep the same
+   dimensions, nothing overflows, is cropped, or jitters.
 
-### Step 1 — Browse > Dashboards thumbnails preview render quality
+## Personal view customizations preserved on reopen
 
-1. Browse > Dashboards.
-2. Locate the test-project tiles (`AutoTest-CopyClone-<timestamp>`,
-   its `-link` companion, and any other variants from chain mode).
-3. Verify each tile renders cleanly:
-   - **Thumbnail** (dashboard preview OR default-generated thumbnail):
-     visible image; NOT a blank box, NOT a broken-image icon, NOT
-     visibly mis-sized vs sibling tiles.
-   - **Project name** label below thumbnail: visible, no truncation
-     artifacts at standard panel widths.
-   - **Basic metadata** (creation date / owner / etc.): rendered
-     consistently across tiles; aligned with sibling-tile layout.
-4. Subjective layout check:
-   - All tiles same dimensions, no visual jitter on hover/scroll.
-   - No tile overflow / cropping issues.
+1. Right-click the left sidebar and select **Close All**. In **Browse >
+   Dashboards**, double-click the `testCopyClone` tile.
+2. Customize the view:
+   - click the filter icon on the ribbon and, in the `SEX` filter, clear
+     the check box next to `F`; note the **Filtered** count in the
+     status bar;
+   - right-click the `HEIGHT` column header and choose **Sort >
+     Descending**;
+   - right-click any column header, choose **Order or Hide Columns...**,
+     uncheck `DIS_POP` and click **CLOSE**;
+   - drag the histogram by its header to a different dock position.
+3. Click **SAVE** on the ribbon and select **Save personal view
+   customizations**. The **Name** field is greyed out and reads
+   `testCopyClone`. Click **OK**.
+4. Right-click the left sidebar and select **Close All**.
+5. In **Browse > Dashboards**, double-click the `testCopyClone` tile —
+   no new tile appeared, and the balloon *Project has personal view
+   customizations* is shown.
+6. The customized view comes back: the `SEX` filter keeps only `M` with
+   the **Filtered** count noted in step 2, the grid is sorted by
+   `HEIGHT` descending, `DIS_POP` is hidden, and the histogram sits in
+   the dock position it was moved to.
+7. The rest of the workspace matches the pre-save state — panel
+   positions and viewer sizes, with no drift.
 
-**Why UI-only:** thumbnail correctness, layout consistency across
-tiles, and absence of visual glitches require visual judgment.
-Partial DOM probe possible (`img.complete && img.naturalWidth > 0`)
-but full render-quality assessment is human.
+## Cleanup
 
-### Step 4d — View-state customizations preservation on reopen
+In **Browse > Dashboards**, right-click the `testCopyClone` tile, choose
+**Delete Project** and click **DELETE**.
 
-(Run AFTER the Personal-View-Customizations variant has been created
-either manually OR via a future PVC helper.)
-
-1. Open the source project (`AutoTest-CopyClone-<timestamp>`) from
-   Dashboards.
-2. Apply customizations to its TableView:
-   - Add a column filter (e.g., `AGE > 50`).
-   - Sort by a column (e.g., `HEIGHT desc`).
-   - Hide a column (e.g., toggle off `DIS_POP`).
-   - (Optional) Reposition a viewer or change a viewer property.
-3. File → Save Project → choose **Personal View Customizations** mode.
-   Save as `AutoTest-CopyClone-<timestamp>-pvc`. OK.
-4. closeAll.
-5. Reopen `AutoTest-CopyClone-<timestamp>-pvc` from Dashboards.
-6. Verify view-state preservation:
-   - Filter (`AGE > 50`) is active and applied (rows filtered
-     appropriately).
-   - Sort order (`HEIGHT desc`) is applied (visible row order).
-   - Hidden column (`DIS_POP`) is hidden.
-   - Viewer positions / properties match the pre-save state.
-7. Subjective layout check: panel positions, viewer dimensions, and
-   overall workspace layout match the pre-save state. No drift.
-
-**Why UI-only:** filter/sort/column-hide DOM-state IS partially
-probable via JS API (`grok.shell.tv.dataFrame.filter.trueCount`,
-`tv.grid.columns[i].visible`, sort indicators), but layout positioning
-+ viewer dimensions + workspace overall preservation is visual
-judgment without an explicit per-element automated criterion.
-
-## Sign-off
-
-PASS — Step 1 thumbnail render + Step 4d customization preservation
-both clean; no visual regressions vs prior dev release.
-FAIL — list affected step(s) + screenshot; log in
-`projects-copy-clone-run.md` under a new dated entry.
-
-## Cross-cutting notes
-
-- Step 1 thumbnail check is best done OPPORTUNISTICALLY when running
-  any other manual scenario in this section (deleting / share-project /
-  etc.) — covers all visible projects in one pass rather than per-spec.
-- Step 4d verification is gated on PVC mode being exercisable. When
-  `helpers.playwright.projects.saveCopy({mode})` is registered, PVC
-  variant creation can be automated; the visual preservation check
-  remains UI-only.
+---
+{
+  "order": 3,
+  "datasets": ["System:DemoFiles/demog.csv"]
+}

@@ -10,6 +10,8 @@ import puppeteer from 'puppeteer';
 import {Browser, Page} from 'puppeteer';
 import * as color from '../utils/color-utils';
 import Papa from 'papaparse';
+import {devKeyFetch} from './dev-key';
+import * as keypair from './keypair';
 
 const fetch = require('node-fetch');
 
@@ -37,10 +39,27 @@ export async function getToken(url: string, key: string) {
   // auth failure (valid JSON with isSuccess=false) is returned immediately, no retry.
   const maxAttempts = 15;
   const delayMs = 3000;
+  // Keypair login is the supported path; the developer key remains as a fallback
+  // for stands and CI secrets that have not been migrated yet — including when a key is
+  // configured but that stand does not know it, which must not take the run down while a
+  // working dev key is right there.
+  let privateKey = keypair.keypairFor(url, key);
   let lastError: any;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const response = await fetch(`${url}/users/login/dev/${key}`, {method: 'POST'});
+      if (privateKey) {
+        try {
+          return await keypair.keyLogin(url, privateKey);
+        } catch (error: any) {
+          const refused = error?.name === 'ServerTooOldError' ||
+            error?.message?.startsWith('Key login failed');
+          if (!key || !refused)
+            throw error;
+          color.warn(`${url}: ${error.message} Falling back to the developer key.`);
+          privateKey = undefined;
+        }
+      }
+      const response = await devKeyFetch(`${url}/users/login/dev`, `${url}/users/login/dev/${key}`, key, {method: 'POST'});
       const text = await response.text();
       let json: any;
       try {
@@ -62,6 +81,9 @@ export async function getToken(url: string, key: string) {
     } catch (error: any) {
       if (error?.message === 'Unable to login to server. Check your dev key')
         throw error;
+      // A rejected signature is a credential problem, not a readiness one.
+      if (error?.message?.startsWith('Key login failed'))
+        throw error;
       lastError = error;
       if (utils.isConnectivityError(error))
         color.warn(`Playwright: server not reachable yet (attempt ${attempt}/${maxAttempts}): ${url}`);
@@ -69,7 +91,7 @@ export async function getToken(url: string, key: string) {
         await new Promise((r) => setTimeout(r, delayMs));
     }
   }
-  throw lastError ?? new Error(`Unable to exchange dev key for token at ${url}`);
+  throw lastError ?? new Error(`Unable to obtain a token from ${url}`);
 }
 
 export async function isPackageOnServer(hostKey: string, packageName: string): Promise<boolean> {
@@ -105,7 +127,7 @@ export function getDevKey(hostKey: string): { url: string, key: string } {
   let key = '';
   let url = '';
   try {
-    let url = new URL(host).href;
+    url = new URL(host).href;
     if (url.endsWith('/')) url = url.slice(0, -1);
     if (url in urls) key = config['servers'][urls[url]]['key'];
   } catch (error) {
@@ -115,6 +137,35 @@ export function getDevKey(hostKey: string): { url: string, key: string } {
     key = config['servers'][host]['key'];
   }
   return {url, key};
+}
+
+const U2_USAGE = 'u2 usage:';
+/** The u2 usage mode a package built on u2 or ems is tested in: a misuse throws, unless `U2_STRICT` says otherwise
+ * (`report` logs each one as a `u2 usage:` line and the run does not fail on them). */
+const U2_MODE = process.env.U2_STRICT ?? 'throw';
+
+/** Whether a `u2 usage:` line the page logged fails the run: the package is tested with u2 strict. */
+function failsOnU2Usage(): boolean {
+  return U2_MODE !== 'report' && usesU2(process.cwd());
+}
+
+/** Whether a `u2 usage:` line is the tested package's: a stack frame it carries is in the package's bundle
+ * (`…/files/<package>/…`), or it carries none to tell. A line whose frames are all in other bundles is another
+ * package's misuse, reported but not failed on. */
+export function isPackageU2Usage(line: string, packageName: string | undefined): boolean {
+  const frames = line.match(/https?:\/\/[^\s()]+/g) ?? [];
+  const bundle = `/files/${packageName?.toLowerCase()}/`;
+  return packageName === undefined || frames.length === 0 || frames.some((f) => f.toLowerCase().includes(bundle));
+}
+
+function usesU2(packageDir: string): boolean {
+  try {
+    const json = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf-8'));
+    const deps = {...json.dependencies, ...json.devDependencies};
+    return '@datagrok-libraries/u2' in deps || '@datagrok-libraries/ems' in deps;
+  } catch {
+    return false;
+  }
 }
 
 function appendUrlParams(url: string, extraParams?: string): string {
@@ -158,6 +209,8 @@ export async function getBrowserPage(
     height: 1080,
   });
   page.setDefaultNavigationTimeout(0);
+  if (usesU2(process.cwd()))
+    await page.evaluateOnNewDocument((mode: string) => {(globalThis as any).__U2_STRICT__ = mode;}, U2_MODE);
   await page.goto(`${url}/oauth/`);
   await page.browser().setCookie({name: 'auth', value: token, domain: new URL(url).hostname});
   await page.evaluate((token: string) => {
@@ -219,12 +272,8 @@ export async function loadPackage(
   if (skipPublish != true) {
     process.stdout.write(`Building and publishing ${dirName}...`);
     try {
-      await utils.runScript(`npm install`, packageDir);
-      if (linkPackage)
-        await utils.runScript(`grok link`, packageDir);
-      if (skipBuild != true)
-        await utils.runScript(`npm run build`, packageDir);
-      await utils.runScript(`grok publish ${hostString}${release ? ' --release' : ''}`, packageDir);
+      const flags = `${release ? ' --release' : ''}${linkPackage ? ' --link' : ''}${skipBuild ? ' --skip-build' : ''}`;
+      await utils.runScript(`${utils.grokCommand} publish ${hostString}${flags}`, packageDir);
     }
     catch (e: any) {
       process.stdout.write(' FAILED\n');
@@ -548,6 +597,20 @@ export function printBrowsersResult(browserResult: ResultObject, verbose: boolea
     console.log('Failed tests:  ' + (browserResult?.failedAmount ?? 0));
   }
 
+  const own = browserResult.u2Usage?.filter((l) => isPackageU2Usage(l, process.env.TARGET_PACKAGE)) ?? [];
+  const others = browserResult.u2Usage?.filter((l) => !own.includes(l)) ?? [];
+  if (own.length) {
+    color.warn(failsOnU2Usage() ? `${own.length} u2 usage error(s) caught on the page (the run fails):` :
+      `${own.length} u2 usage report(s), in report mode (the run does not fail on them):`);
+    for (const line of own)
+      color.warn(`  ${line}`);
+  }
+  if (others.length) {
+    color.warn(`${others.length} u2 usage line(s) from other packages' code (the run does not fail on them):`);
+    for (const line of others)
+      color.warn(`  ${line}`);
+  }
+
   if (browserResult.failed) {
     if (browserResult.verboseFailed === 'Package not found')
       color.fail('Tests not found');
@@ -855,6 +918,8 @@ export async function runBrowser(
       }, defaultLaunchParameters);
       if (browserOptions.gui)
         params['headless'] = false;
+      if (browserOptions.skipGc)
+        params.args = params.args.filter((arg: string) => arg !== '--js-flags=--expose-gc');
       const out = await getBrowserPage(puppeteer, params, browserOptions.urlParams);
       browser = out.browser;
       page = out.page;
@@ -910,6 +975,13 @@ export async function runBrowser(
     // Subscribe to page console events for modern output formatting
     // On retry, old listeners were removed so we need to re-attach
     page.on('console', (msg) => reporter.onLine(msg.text()));
+
+    const u2Usage: string[] = [];
+    page.on('console', (msg) => {
+      const text = msg.text();
+      if (text.includes(U2_USAGE) && !u2Usage.includes(text))
+        u2Usage.push(text);
+    });
 
     const testingResults = await page.evaluate((testData, options): Promise<ResultObject> => {
 
@@ -982,8 +1054,11 @@ export async function runBrowser(
     // Return browser session for potential reuse
     return {
       ...testingResults,
+      failed: testingResults.failed ||
+        failsOnU2Usage() && u2Usage.some((l) => isPackageU2Usage(l, process.env.TARGET_PACKAGE)),
       browserSession: browserOptions.keepBrowserOpen ? {browser, page, webUrl} : undefined,
       modernOutput: reporter.modernOutput,
+      u2Usage,
     };
   }, testInvocationTimeout);
 }
@@ -1000,6 +1075,7 @@ export async function mergeBrowsersResults(browsersResults: ResultObject[]): Pro
     csv: browsersResults[0].csv,
     error: '',
     modernOutput: browsersResults.some((r) => r.modernOutput),
+    u2Usage: [...new Set(browsersResults.flatMap((r) => r.u2Usage ?? []))],
   };
 
   for (const browsersResult of browsersResults) {
@@ -1032,7 +1108,7 @@ export interface BrowserOptions {
   path?: string, catchUnhandled?: boolean, core?: boolean,
   report?: boolean, record?: boolean, verbose?: boolean, benchmark?: boolean, platform?: boolean, category?: string, test?: string,
   stressTest?: boolean, gui?: boolean, stopOnTimeout?: boolean, reproduce?: boolean, ciCd?: boolean, debug?: boolean,
-  skipToCategory?: string, skipToTest?: string, keepBrowserOpen?: boolean, urlParams?: string
+  skipToCategory?: string, skipToTest?: string, keepBrowserOpen?: boolean, urlParams?: string, skipGc?: boolean
 }
 
 export type ResultObject = {
@@ -1047,7 +1123,8 @@ export type ResultObject = {
   csv: string,
   lastFailedTest?: {category: string, test: string},
   retrySupported?: boolean,
-  modernOutput?: boolean
+  modernOutput?: boolean,
+  u2Usage?: string[]
 };
 
 export class TestContext {

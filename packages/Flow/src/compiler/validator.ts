@@ -4,6 +4,7 @@
 import {FlowEditor} from '../rete/flow-editor';
 import {FlowNode, isSetVarNode} from '../rete/scheme';
 import {topologicalSort} from './topological-sort';
+import {isReservedName} from '../utils/naming';
 
 export type ValidationSeverity = 'error' | 'warning';
 
@@ -42,7 +43,6 @@ export function validateGraph(flow: FlowEditor): ValidationResult[] {
       });
     }
 
-    // Disconnected-node warning (skip pure inputs).
     if (node.dgNodeType !== 'input' && isDisconnected(node, flow))
       results.push({
         severity: 'warning',
@@ -63,13 +63,13 @@ export function validateGraph(flow: FlowEditor): ValidationResult[] {
         results.push({severity: 'error', message: `Node '${node.label}' has an empty parameter name`, nodeId: node.id});
       else if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(paramName))
         results.push({severity: 'error', message: `Node '${node.label}' has an invalid parameter name '${paramName}' (must be a valid JS identifier)`, nodeId: node.id});
+      else if (isReservedName(paramName))
+        results.push({severity: 'error', message: `'${paramName}' is a reserved word, not a valid ${node.dgNodeType} name (node '${node.label}')`, nodeId: node.id});
     }
   }
 
-  // Duplicate input/output param names — SetVar variable names participate too:
-  // a SetVar doubles as an output (same script namespace and the same run-context
-  // registration), so two SetVars, two outputs, or a SetVar + an output sharing a
-  // name silently overwrite each other.
+  // SetVar variable names participate too — a SetVar doubles as an output, so
+  // shared names silently overwrite each other.
   const seen = new Map<string, string>();
   for (const node of nodes) {
     let name: string;

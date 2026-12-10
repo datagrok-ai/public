@@ -1,7 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 // import * as ui from 'datagrok-api/ui';
-import {before, after, category, expect, test, testViewer} from '@datagrok-libraries/test/src/test';
+import {before, after, category, expect, test, testViewer, waitUntil} from '@datagrok-libraries/test/src/test';
 
 import * as GUIUTILS from './gui-utils';
 import {SEMTYPEGIS} from '../gis-semtypes';
@@ -18,11 +18,11 @@ category('MapViewer', async () => {
 
     // await grok.functions.call('');
     // await delay(9000);
-    // const v = grok.shell.getTableView('');
+    // const v = grok.shell.tableView('');
   });
 
   test('Map', async () => {
-    await testViewer('Map', testDF2, {detectSemanticTypes: true});
+    await testViewer('Map', testDF2.clone(), {detectSemanticTypes: true});
   });
 
   test('openMapViewer', async () => {
@@ -31,7 +31,7 @@ category('MapViewer', async () => {
     // temporarily, because ids are undefined
     // expect(mapViewer.table.id, testDF.id);
 
-    // const v = grok.shell.getTableView('Map');
+    // const v = grok.shell.tableView('Map');
     // expect(v.name === 'Map', true);
     // expect(allViews.every(item => grok.shell.view(item) !== undefined), true);
     // expect(allTableViews.every(item => grok.shell.view(item) !== undefined), true);
@@ -39,6 +39,9 @@ category('MapViewer', async () => {
 
   test('viewerProperties', async () => {
     const mapViewer = (DG.Viewer.fromType('Map', testDF) as GisViewer);
+    // the package creates the viewer after fromType returns, and its properties with it
+    await waitUntil(() => (mapViewer.getOptions(true) as {look: GUIUTILS.Indexable}).look.markerOpacity !== undefined,
+      'the map viewer did not register its properties');
     let options = await GUIUTILS.getOptions(mapViewer);
     expect(options.markerOpacity, 80);
     expect(options.markerDefaultSize, 5);

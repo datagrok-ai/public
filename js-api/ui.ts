@@ -3,7 +3,7 @@
  * @module ui
  **/
 
-import {ElementOptions, IndexPredicate} from './src/const';
+import {ElementOptions, IndexPredicate, Callback, FUNC_TYPES} from './src/const';
 import {Viewer} from './src/viewer';
 import {View, VirtualView} from './src/views/view';
 import {
@@ -30,19 +30,21 @@ import {
   TypeAheadConfig,
   ChoiceInput, MultiChoiceInput, InputForm, CodeInput, CodeConfig, MarkdownInput, MarkdownConfig,
   EmailDialog, EmailDialogOptions,
+  ITabControlOptions,
 } from './src/widgets';
 import {toDart, toJs} from './src/wrappers';
 import {Functions} from './src/functions';
 import $ from 'cash-dom';
 import {__obs, DragDropArgs} from './src/events';
-import {HtmlUtils, _isDartium, _options, Utils} from './src/utils';
+import {HtmlUtils, _options, Utils} from './src/utils';
 import * as rxjs from 'rxjs';
-import {CanvasRenderer, GridCellRenderer, Rect, SemanticValue, Size} from './src/grid';
-import {Entity, FileInfo, Group, Property, User} from './src/entities';
+import {CanvasRenderer, Grid, GridCell, GridCellRenderer, Rect, SemanticValue, Size} from './src/grid';
+import {DataConnection, Entity, FileInfo, Func, Group, Property, User} from './src/entities';
 import { Column, DataFrame } from './src/dataframe';
 import dayjs from "dayjs";
 import { Wizard, WizardPage } from './src/ui/wizard';
 import {ItemsGrid} from "./src/ui/items-grid";
+import {ITooltipOptions, Tooltip, tooltip} from './src/widgets/tooltip';
 import * as d4 from './src/api/d4.api.g';
 import {IDartApi} from "./src/api/grok_api.g";
 // import {Dictionary, typeaheadConfig} from "typeahead-standalone/dist/types";
@@ -56,9 +58,7 @@ interface IRoot {
 }
 
 /** Creates an instance of the element for the specified tag, and optionally assigns it a CSS class.
- * @param {string} tagName The name of an element.
- * @param {string | null} className
- * @returns {HTMLElement} */
+ * @param tagName - The name of an element. */
 export function element(tagName: string, className: string | null = null): HTMLElement & any {
   let x = document.createElement(tagName);
   if (className !== null)
@@ -67,11 +67,7 @@ export function element(tagName: string, className: string | null = null): HTMLE
 }
 
 /** Appends multiple elements to root, and returns root.
- *  An element could be either {@link HTMLElement} or {@link Viewer}.
- *
- * @param {HTMLElement} root
- * @param {(HTMLElement | Viewer)[]} elements
- * @returns {HTMLElement} */
+ *  An element could be either {@link HTMLElement} or {@link Viewer}. */
 export function appendAll(root: HTMLElement, elements: (HTMLElement | Viewer)[]): HTMLElement {
   let fragment = document.createDocumentFragment();
   for (let e of elements)
@@ -84,12 +80,14 @@ export function appendAll(root: HTMLElement, elements: (HTMLElement | Viewer)[])
  *  might contain. See also [remove]. */
 export function empty(e: HTMLElement): HTMLElement {
   while (e.firstChild) {
-    api.grok_Widget_Kill(e.firstChild);
+    if (e.firstChild instanceof Element)
+      api.grok_Widget_Kill(e.firstChild);
     e.removeChild(e.firstChild);
   }
   return e;
 }
 
+/** Adds [classes] to [e] when [flag] is true, removes them otherwise. */
 export function setClass(e: HTMLElement, classes: string, flag: boolean) {
   if (flag)
     $(e).addClass(classes);
@@ -144,10 +142,7 @@ export function _backColor(x: HTMLElement, s: string): HTMLElement {
   return x;
 }
 
-/**
- * @param {number} height
- * @param {number} width
- * @returns {HTMLCanvasElement} */
+/** Creates a canvas element, optionally sized to `width` × `height` pixels (both CSS and bitmap size). */
 export function canvas(width: number | null = null, height: number | null = null): HTMLCanvasElement {
   let result = element('CANVAS');
   if (height != null && width != null) {
@@ -160,8 +155,7 @@ export function canvas(width: number | null = null, height: number | null = null
 }
 
 /**
- * Example: {@link https://public.datagrok.ai/js/samples/ui/components/typography}
- * @returns {HTMLHeadingElement} */
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/components/typography} */
 export function h1(s: string | Element, options: string | ElementOptions | null = null): HTMLHeadingElement {
   let x = element('h1');
   if (typeof s === 'string')
@@ -172,8 +166,7 @@ export function h1(s: string | Element, options: string | ElementOptions | null 
 }
 
 /**
- * Example: {@link https://public.datagrok.ai/js/samples/ui/components/typography}
- * @returns {HTMLHeadingElement} */
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/components/typography} */
 export function h2(s: string | Element, options: string | ElementOptions | null = null): HTMLHeadingElement {
   let x = element('h2');
   if (typeof s === 'string')
@@ -184,8 +177,7 @@ export function h2(s: string | Element, options: string | ElementOptions | null 
 }
 
 /**
- * Example: {@link https://public.datagrok.ai/js/samples/ui/components/typography}
- * @returns {HTMLHeadingElement} */
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/components/typography} */
 export function h3(s: string | Element, options: string | ElementOptions | null = null): HTMLHeadingElement {
   let x = element('h3');
   if (typeof s === 'string')
@@ -196,34 +188,34 @@ export function h3(s: string | Element, options: string | ElementOptions | null 
 }
 
 /** Creates an accordion with dynamically populated panes.
- * Example: {@link https://public.datagrok.ai/js/samples/ui/components/accordion}
- * @returns {Accordion} */
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/components/accordion} */
 export function accordion(key: any = null): Accordion {
   return Accordion.create(key);
 }
 
 /**
  * Example: {@link https://public.datagrok.ai/js/samples/ui/components/tab-control}
- * @param {Object} pages - list of page factories
- * @param {boolean} vertical
- * @param {string} key - when provided, the currently selected pane is persisted across sessions
- * @returns {TabControl} */
-export function tabControl(pages: { [key: string]: any; } | null = null, vertical: boolean = false, key: string | null = null): TabControl {
-  let tabs = TabControl.create(vertical, key);
+ * @param pages - list of page factories
+ * @param options - see {@link ITabControlOptions} */
+export function tabControl(pages?: { [key: string]: any; } | null, options?: ITabControlOptions): TabControl;
+/** @deprecated Use `tabControl(pages, {vertical, key})`. Removed in 1.29. */
+export function tabControl(pages: { [key: string]: any; } | null, vertical: boolean, key?: string | null): TabControl;
+/** @deprecated Pass the key in the options: `tabControl(pages, {key})`. Removed in 1.29. */
+export function tabControl(pages: { [key: string]: any; } | null, options: ITabControlOptions, key: string | null): TabControl;
+export function tabControl(pages: { [key: string]: any; } | null = null,
+                           options: boolean | ITabControlOptions = {}, key: string | null = null): TabControl {
+  let tabs = typeof options === 'boolean' ? TabControl.create(options, key) : TabControl.create(options, key);
   if (pages != null) {
-    for (let key of Object.keys(pages)) {
-      let value = pages[key];
-      tabs.addPane(key, value instanceof Function ? value : () => render(value));
+    for (let name of Object.keys(pages)) {
+      let value = pages[name];
+      tabs.addPane(name, value instanceof Function ? value : () => render(value));
     }
   }
   return tabs;
 }
 
 /** Returns DivElement with the specified inner text.
- * Example: {@link https://public.datagrok.ai/js/samples/ui/components/typography}
- * @param {string} text
- * @param {string | ElementOptions | null} options
- * @returns {HTMLDivElement} */
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/components/typography} */
 export function divText(text: string, options: string | ElementOptions | any | null = null): HTMLDivElement {
   let e = element('div');
   e.innerText = text;
@@ -231,23 +223,32 @@ export function divText(text: string, options: string | ElementOptions | any | n
   return e as HTMLDivElement;
 }
 
+/** Renders the tags of an entity as chips. */
 export function tags(entity: Entity): HTMLElement {
   return api.grok_UI_Tags(entity.dart);
 }
 
-/**
- * Example: {@link https://public.datagrok.ai/js/samples/ui/components/markdown}
- */
-export function markdown(text: string): HTMLElement {
-  return api.grok_UI_Markdown(text);
+/** Renders markdown. Pass `sanitize: true` for untrusted text: scripts and event handlers do not run.
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/components/markdown} */
+export function markdown(text: string, options?: {sanitize?: boolean}): HTMLElement {
+  return api.grok_UI_Markdown(text, options?.sanitize ?? false);
+}
+
+/** An icon by name: Font Awesome by default (`'plus'`), an SVG icon for `.svg` names or `style: 'svg'`,
+ * an image for a URL, an absolute path or a data URI. See also {@link icons} for the common ones.
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/components/icons} */
+export function icon(name: string, options?: {onClick?: (event: MouseEvent) => void, tooltip?: string, style?: 'fa' | 'svg' | 'image'}): HTMLElement {
+  const style = options?.style ?? (name.endsWith('.svg') ? 'svg' : /^(https?:|\/|data:)/.test(name) ? 'image' : 'fa');
+  const handler = options?.onClick ?? null;
+  const tooltipMsg = options?.tooltip ?? null;
+  return style === 'svg' ? iconSvg(name, handler, tooltipMsg)
+    : style === 'image' ? iconImage(name.split('/').pop()!.split('.')[0], name, handler, tooltipMsg)
+    : iconFA(name, handler, tooltipMsg);
 }
 
 /** Returns a font-awesome icon with the specified name, handler, and tooltip.
  * Example: {@link https://public.datagrok.ai/js/samples/ui/components/icons}
- * @param {string} name - icon name (omit the "fa-" prefix)
- * @param {Function} handler
- * @param {String} tooltipMsg
- * @returns {HTMLElement} */
+ * @param name - icon name (omit the "fa-" prefix) */
 export function iconFA(name: string, handler: ((this: HTMLElement, ev: MouseEvent) => any) | null = null, tooltipMsg: string | null = null): HTMLElement {
   let i = element('i');
   i.classList.add('grok-icon');
@@ -267,6 +268,7 @@ export function iconFAB(name: string, handler: ((this: HTMLElement, ev: MouseEve
   return _options(iconFA(name, handler, tooltipMsg), {classes: 'grok-icon-blue'});
 }
 
+/** An icon with a background image: [path] is a URL, an absolute path, a data URI, or a file name under `/images/`. */
 export function iconImage(name: string, path: string,
                           handler: ((this: HTMLElement, ev: MouseEvent) => any) | null = null,
                           tooltipMsg: string | null = null,
@@ -276,7 +278,7 @@ export function iconImage(name: string, path: string,
   i.classList.add('grok-icon');
   i.classList.add('image-icon');
   if (!path.startsWith('http') && !path.startsWith('/') && !path.startsWith('data:'))
-    path = '/images/$path';
+    path = `/images/${path}`;
   i.style.backgroundImage = `url(${path})`;
   if (handler !== null)
     i.addEventListener('click', handler);
@@ -313,6 +315,7 @@ export function iconSvg(name: string, handler: ((this: HTMLElement, ev: MouseEve
   return i;
 }
 
+/** Resolves a widget, an object with a `root`, or a cash/jQuery set to its DOM element; other values pass through. */
 export function extractRoot(x: any): HTMLElement | null {
   if (x == null)
     return null;
@@ -344,25 +347,18 @@ export function render(x: any, options?: ElementOptions): HTMLElement {
   return _options(renderImpl(), options);
 }
 
-/** Renders a table cell to html element, taking into account grid's formatting and color-coding.
- * @param {Cell} tableCell
- * @returns {HTMLElement} */
+/** Renders a table cell to html element, taking into account grid's formatting and color-coding. */
 // export function renderCell(tableCell) {
 //
 // }
 
 /** Renders a table cell to html element,
- * Takes into account grid's formatting and color-coding.
- * @param {Row} table
- * @param {string[]} columnNames
- * @returns {HTMLElement} */
+ * Takes into account grid's formatting and color-coding. */
 // export function renderForm(table, columnNames = null) {
 //   return null;
 // }
 
-/** Renders object to html card.
- * @param {object} x
- * @returns {HTMLElement}. */
+/** Renders object to html card. */
 export function renderCard(x: object, inGallery: boolean = true): HTMLElement {
   if (inGallery)
     return api.grok_UI_RenderCardInGallery(x);
@@ -374,6 +370,7 @@ export function span(x: any[], options: string | ElementOptions | null = null): 
   return _options(api.grok_UI_Span(x), options);
 }
 
+/** Renders [x] through its {@link ObjectHandler} markup renderer, falling back to {@link render}. */
 export function renderInline(x: HTMLElement): HTMLElement {
   let handler = ObjectHandler.forEntity(x);
   return handler == null ? render(x) : handler.renderMarkup(x);
@@ -381,17 +378,12 @@ export function renderInline(x: HTMLElement): HTMLElement {
 
 
 /** Renders inline text, calling [renderMarkup] for each non-HTMLElement.
- * Example: {@link https://public.datagrok.ai/js/samples/ui/components/typography}
- * @param {object[]} objects
- * @returns {HTMLElement}. */
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/components/typography} */
 export function inlineText(objects: any[]): HTMLElement {
   return span(objects.map((item) => renderInline(item)));
 }
 
-/**
- * @param {object[]} children
- * @param {string | ElementOptions} options
- * @returns {HTMLDivElement} */
+
 export function div(children: any[] | string | HTMLElement = [], options: string | ElementOptions | null = null): HTMLDivElement {
   if (!Array.isArray(children))
     children = [children];
@@ -438,21 +430,25 @@ export function info(children: HTMLElement[] | HTMLElement | string, header: str
 }
 
 /** Div flex-box container that positions child elements vertically.
- * Example: {@link https://public.datagrok.ai/js/samples/ui/containers/flexbox}
- * @param {object[]} items
- * @param {string | ElementOptions} options
- * @returns {HTMLDivElement} */
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/containers/flexbox} */
 export function divV(items: any[], options: string | ElementOptions | null = null): HTMLDivElement {
   return <HTMLDivElement>_options(api.grok_UI_DivV(items == null ? null : items.map(x => render(x)), 'ui-div'), options);
 }
 
 /** Div flex-box container that positions child elements horizontally.
- * Example: {@link https://public.datagrok.ai/js/samples/ui/containers/flexbox}
- * @param {object[]} items
- * @param {string | ElementOptions} options
- * @returns {HTMLDivElement} */
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/containers/flexbox} */
 export function divH(items: (HTMLElement | null)[], options: string | ElementOptions | null = null): HTMLDivElement {
   return <HTMLDivElement>_options(api.grok_UI_DivH(items == null ? null : items.map(x => render(x)), 'ui-div'), options);
+}
+
+/** The Space row of the Save project dialog from the {@link FUNC_TYPES.SPACE_SAVE_ROW} function, or null without one.
+ * `homeId` is the project's space, `name` is checked against the picked space, `projectId` is the saved project;
+ * `options` replace what the empty space box shows and its tooltip, for a dialog that saves something else. */
+export async function spaceSaveRow(homeId?: string | null, name?: string, projectId?: string | null,
+  options?: {placeholder?: string, tooltip?: string}): Promise<Widget | null> {
+  const func = Func.find({meta: {role: FUNC_TYPES.SPACE_SAVE_ROW}})[0];
+  return func === undefined ? null :
+    await func.apply({homeId: homeId ?? null, name: name ?? '', projectId: projectId ?? null, ...options});
 }
 
 /** Renders content as a card. */
@@ -470,26 +466,20 @@ export function loader(): any {
 /**
  * Sets an update indicator on the specified element.
  * Example: {@link https://public.datagrok.ai/js/samples/ui/components/update-indicator}
- * @param {HTMLElement} element
- * @param {boolean} updating - whether the indicator should be shown
- * @param {string} message
- */
-export function setUpdateIndicator(element: HTMLElement, updating: boolean = true, message: string = 'Updating...', onCancel?: Function): void {
+ * @param updating - whether the indicator should be shown */
+export function setUpdateIndicator(element: HTMLElement, updating: boolean = true, message: string = 'Updating...', onCancel?: Callback): void {
   return api.grok_UI_SetUpdateIndicator(element, updating, message, onCancel);
 }
 
 /**
  * Creates a button with the specified text, click handler, and tooltip.
- * Example: {@link https://public.datagrok.ai/js/samples/ui/components/buttons}
- * @param {string | Element | Array<string | Element>} content
- * @param {Function} handler
- * @param {string} tooltip
- * @returns {HTMLButtonElement} */
-export function button(content: string | Element | (string | Element)[], handler: Function, tooltip: string | null = null): HTMLButtonElement {
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/components/buttons} */
+export function button(content: string | Element | (string | Element)[], handler: Callback, tooltip: string | null = null): HTMLButtonElement {
   return api.grok_UI_Button(content, handler, tooltip);
 }
 
-export function bigButton(text: string, handler: Function, tooltip: string | null = null): HTMLButtonElement {
+/** A large (primary) button. */
+export function bigButton(text: string, handler: Callback, tooltip: string | null = null): HTMLButtonElement {
   return api.grok_UI_BigButton(text, handler, tooltip);
 }
 
@@ -499,17 +489,15 @@ export function bigButton(text: string, handler: Function, tooltip: string | nul
  * Wrap a set of these in {@link toggleButtonGroup} to get the group container styling.
  * @param caption  Button text.
  * @param handler  Invoked on click after the active state is updated.
- * @param tooltip  Tooltip shown on hover.
- */
-export function toggleButton(caption: string, handler: Function | null = null, tooltip: string | null = null): HTMLDivElement {
+ * @param tooltip  Tooltip shown on hover. */
+export function toggleButton(caption: string, handler: Callback | null = null, tooltip: string | null = null): HTMLDivElement {
   return api.grok_UI_ToggleButton(caption, handler, tooltip);
 }
 
 /**
  * Wraps a list of {@link toggleButton}s in a vertical `d4-toggle-button-group` container.
  * @param buttons      Toggle buttons to group.
- * @param toggleFirst  If true, marks the first button as `d4-current`.
- */
+ * @param toggleFirst  If true, marks the first button as `d4-current`. */
 export function toggleButtonGroup(buttons: HTMLDivElement[], toggleFirst: boolean = false): HTMLDivElement {
   return api.grok_UI_ToggleButtonGroup(buttons, toggleFirst);
 }
@@ -517,21 +505,15 @@ export function toggleButtonGroup(buttons: HTMLDivElement[], toggleFirst: boolea
 /**
  * Creates a combo popup with the specified icons and items.
  * Example: {@link https://public.datagrok.ai/js/samples/ui/components/combo-popup}
- * @param {string | HTMLElement} caption
- * @param {Array<string>} items
- * @param {Function} handler (item) => {...}
- * @param {Function} renderer (item) => {...}
- * @returns {HTMLElement} */
+ * @param handler - (item) => {...}
+ * @param renderer - (item) => {...} */
 export function comboPopup(caption: string | HTMLElement, items: string[], handler: (item: any) => void, renderer?: ((item: any) => HTMLElement) | null): HTMLElement {
   return api.grok_UI_ComboPopup(caption, items, handler, renderer ? (item: any) => renderer(toJs(item)) : null);
 }
 
 /**
- * Creates a combo popup with the specified icons and items
- * @param {string | HTMLElement} caption
- * @param {Map<string>} items
- * @returns {HTMLElement} */
-export function comboPopupItems(caption: string | HTMLElement, items: { [key: string]: Function }): HTMLElement {
+ * Creates a combo popup with the specified icons and items */
+export function comboPopupItems(caption: string | HTMLElement, items: { [key: string]: Callback }): HTMLElement {
   return api.grok_UI_ComboPopup(caption, Object.keys(items), (key: string) => items[key](), null);
 }
 
@@ -542,6 +524,50 @@ export function tableFromMap(map: { [key: string]: any }, showCopyValue: boolean
   return api.grok_UI_TableFromMap(map, showCopyValue);
 }
 
+/** Options for {@link pickFileFromFiles}. */
+export interface IPickFileOptions {
+  /** Several files at once: every file and folder selected on OK (Ctrl+click, Shift+click), as a list. */
+  multiple?: boolean;
+  /** Browses this file share alone, as the platform's file input bound to a connection does; its root is a pick too,
+   * as a folder. A file is then picked on OK only, not by a double-click. */
+  connection?: DataConnection;
+  /** What the dialog asks for: a `file` (the default), a `folder`, or `all` (either). It names it in the title, and
+   * inside a {@link connection} `folder` lists folders only; the pick itself is not checked against it. */
+  mode?: 'file' | 'folder' | 'all';
+}
+
+/** Opens the platform's 'Select a file' dialog over the file shares tree, or over the files of one share.
+ * Resolves with the file double-clicked, or the file or folder selected on OK
+ * (its {@link FileInfo.fullPath} names it on the share) — with `multiple`, with all of
+ * them — or null when the dialog is closed without a pick.
+ * @example
+ * const file = await ui.pickFileFromFiles();
+ * if (file !== null)
+ *   grok.shell.info(file.fullPath);
+ * const files = await ui.pickFileFromFiles({multiple: true});
+ * @see {@link https://public.datagrok.ai/js/samples/ui/dialogs/pick-file} */
+export function pickFileFromFiles(options: IPickFileOptions & {multiple: true}): Promise<FileInfo[] | null>;
+export function pickFileFromFiles(options?: IPickFileOptions & {multiple?: false}): Promise<FileInfo | null>;
+export function pickFileFromFiles(options?: IPickFileOptions): Promise<FileInfo | FileInfo[] | null>;
+export async function pickFileFromFiles(options: IPickFileOptions = {}): Promise<FileInfo | FileInfo[] | null> {
+  return toJs(await api.grok_UI_PickFileFromFiles(options.multiple === true, toDart(options.connection),
+    options.mode ?? 'file')) ?? null;
+}
+
+/** Opens the platform's 'Select a file' dialog over the file shares tree.
+ * Resolves with the first dataframe of the picked file, or null when the dialog
+ * is closed without a pick. */
+export async function pickTableFromFiles(): Promise<DataFrame | null> {
+  return toJs(await api.grok_UI_PickTableFromFiles()) ?? null;
+}
+
+/** Opens the platform's 'Select a database query' dialog; running a query that
+ * produces a dataframe resolves with it once all its rows have arrived, closing
+ * without one resolves with null. */
+export async function pickTableFromQuery(): Promise<DataFrame | null> {
+  return toJs(await api.grok_UI_PickTableFromQuery()) ?? null;
+}
+
 /** Creates an editable html table for the specified items (rows) and properties (columns). */
 export function tableFromProperties(items: any[], properties: Property[]) {
   return table(items,
@@ -550,9 +576,7 @@ export function tableFromProperties(items: any[], properties: Property[]) {
 }
 
 /** Creates a visual table based on [items] and [renderer].
- * BE WARE: Indexing in the renderer function, due to HTML being totally awesome starts from 1, not 0.
- * Because... What's a better way to make developers life miserable, right?
-*/
+ * Note: the `ind` passed to [renderer] is 1-based (HTML table row indexing), not 0-based. */
 export function table<T>(items: T[], renderer: ((item: T, ind: number) => any) | null, columnNames: string[] | null = null): HTMLTableElement {
   return toJs(api.grok_HtmlTable(items, renderer !== null ? (object: any, ind: number) => renderer(toJs(object), ind) : null, columnNames)).root;
 }
@@ -600,7 +624,7 @@ export function iframe(options?: {src?: string, width?: string, height?: string}
   return frame;
 }
 
-function _link(element: HTMLElement, target: string | Function, tooltipMsg?: string): void {
+function _link(element: HTMLElement, target: string | Callback, tooltipMsg?: string): void {
   if (!tooltipMsg && typeof target === 'string')
     tooltipMsg = 'Open in new tab';
 
@@ -618,7 +642,7 @@ function _link(element: HTMLElement, target: string | Function, tooltipMsg?: str
 /**
  * Example: {@link https://public.datagrok.ai/js/samples/ui/components/image}
  */
-export function image(src: string, width: number, height: number, options?: {target?: string | Function, tooltipMsg?: string}) {
+export function image(src: string, width: number, height: number, options?: {target?: string | Callback, tooltipMsg?: string}) {
   let image = element('div') as HTMLDivElement;
   image.classList.add('ui-image');
 
@@ -635,7 +659,7 @@ export function image(src: string, width: number, height: number, options?: {tar
 /** Creates an `<a>` element. */
 export function link(
     text: string,
-    target: string | Function | object,
+    target: string | Callback | object,
     tooltipMsg?: string,
     options?: string | ElementOptions | null): HTMLAnchorElement {
   let link = element('a') as HTMLAnchorElement;
@@ -685,23 +709,33 @@ export function showPopup(element: HTMLElement, anchor: HTMLElement, options?: {
   return api.grok_UI_ShowPopup(element, anchor, options?.vertical ?? false, options?.dx ?? 0, options?.dy ?? 0, options?.smart ?? true);
 }
 
-/**
- * Example: {@link https://public.datagrok.ai/js/samples/ui/components/range-slider}
- */
-export function rangeSlider(minRange: number, maxRange: number, min: number, max: number, vertical: boolean = false, style: RangeSliderStyle | SliderOptions = 'barbell'): RangeSlider {
-  let rs = RangeSlider.create(vertical, style);
-  rs.setValues(minRange, maxRange, min, max);
+/** Options of {@link rangeSlider}: [minRange]..[maxRange] is the full extent, [min]..[max] the selected part (the whole extent when omitted). */
+export interface RangeSliderOptions {
+  minRange: number;
+  maxRange: number;
+  min?: number;
+  max?: number;
+  vertical?: boolean;
+  style?: RangeSliderStyle | SliderOptions;
+}
+
+/** A two-thumb slider over [minRange]..[maxRange] with [min]..[max] selected.
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/components/range-slider} */
+export function rangeSlider(options: RangeSliderOptions): RangeSlider;
+export function rangeSlider(minRange: number, maxRange: number, min: number, max: number, vertical?: boolean, style?: RangeSliderStyle | SliderOptions): RangeSlider;
+export function rangeSlider(minRange: number | RangeSliderOptions, maxRange: number = 0, min: number = 0, max: number = 0, vertical: boolean = false, style: RangeSliderStyle | SliderOptions = 'barbell'): RangeSlider {
+  const o: RangeSliderOptions = typeof minRange === 'number' ? {minRange, maxRange, min, max, vertical, style} : minRange;
+  const rs = RangeSlider.create(o.vertical ?? false, o.style ?? 'barbell');
+  rs.setValues(o.minRange, o.maxRange, o.min ?? o.minRange, o.max ?? o.maxRange);
   return rs;
 }
 
 /**
  * Creates a virtual list widget.
  * Example: {@link https://public.datagrok.ai/js/samples/ui/views/virtual-view}
- * @param {number} length - number of elements
- * @param {Function} renderer
- * @param {boolean} verticalScroll - vertical or horizontal scrolling
- * @param {number} maxColumns - maximum number of items on the non-scrolling axis
- * @returns {VirtualView} */
+ * @param length - number of elements
+ * @param verticalScroll - vertical or horizontal scrolling
+ * @param maxColumns - maximum number of items on the non-scrolling axis */
 export function virtualView(length: number, renderer: (index: number) => HTMLElement, verticalScroll: boolean = true, maxColumns: number = 1000): VirtualView {
   let view = VirtualView.create(verticalScroll, maxColumns);
   view.setData(length, renderer);
@@ -803,6 +837,7 @@ export interface IDragAndDropOptions<T = any> {
   dropIndication?: boolean;
 }
 
+/** Makes [e] a drop target; see {@link IDragAndDropOptions} for the callbacks. */
 export function makeDroppable<T = any>(e: Element, options?: IDragAndDropOptions<T>): void {
   const wrapObj = <R>(cb?: (o: T) => R) =>
       cb ? (o: any) => cb(toJs(o)) : null;
@@ -830,6 +865,7 @@ export function makeDroppable<T = any>(e: Element, options?: IDragAndDropOptions
   );
 }
 
+/** Keeps the string values of [inputs] in sync: a change in one is copied to the others. */
 export function bindInputs(inputs: InputBase[]): rxjs.Subscription[] {
   let s: rxjs.Subscription[] = [];
   inputs.map((i) => {
@@ -845,13 +881,13 @@ export function bindInputs(inputs: InputBase[]): rxjs.Subscription[] {
   return s;
 }
 
+/** A form built from [inputs]; same as {@link form}. */
 export function inputs(inputs: Iterable<InputBase>, options: any = null) {
   return form([...inputs], options, true);
 }
 
 /** Creates new nodes tree.
- * Example: {@link https://public.datagrok.ai/js/samples/ui/components/tree-view}
- * @returns {TreeViewGroup} */
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/components/tree-view} */
 export function tree(): TreeViewGroup {
   return TreeViewGroup.tree();
 }
@@ -888,6 +924,7 @@ export namespace input {
     additionalColumnProperties: (input, x) => setAdditionalColumnProperties(input, x),
     showSelectedColsOnTop: (input, x) => api.grok_ColumnsInput_SetShowSelectedColsOnTop(input.dart, x),
     showOnlyColorBox: (input, x) => api.grok_ColorInput_SetShowOnlyColorBox(input.dart, x),
+    useAlphaChannel: (input, x) => api.grok_ColorInput_SetUseAlphaChannel(input.dart, x),
     allowNew: (input, x) => api.grok_TagsInput_Set_Allow_New(input.dart, x),
     multiValue: (input, x) => api.grok_TagsInput_Set_MultiValue(input.dart, x),
     acceptExtensions: (input, x) => api.grok_FilesInput_Set_AcceptExtensions(input.dart, x),
@@ -995,6 +1032,8 @@ export namespace input {
 
   export interface IColorInputInitOptions<T> extends IInputInitOptions<T> {
     showOnlyColorBox?: boolean;
+    /** Adds an alpha (opacity) channel to the picker; the value becomes "#rrggbbaa" for non-opaque colors. */
+    useAlphaChannel?: boolean;
   }
 
   export interface IFilesInputInitOptions<T> extends IInputInitOptions<T> {
@@ -1002,13 +1041,13 @@ export namespace input {
   }
 
   /** Set the table specifically for the column input */
-  export function setColumnInputTable(input: InputBase, table: DataFrame, filter?: Function) {
+  export function setColumnInputTable(input: InputBase, table: DataFrame, filter?: (column: Column) => boolean) {
     const columnsFilter = typeof filter === 'function' ? (x: any) => filter!(toJs(x)) : null;
     api.grok_ColumnInput_ChangeTable(input.dart, table.dart, columnsFilter);
   }
 
   /** Set the table specifically for the columns input */
-  export function setColumnsInputTable(input: InputBase, table: DataFrame, filter?: Function) {
+  export function setColumnsInputTable(input: InputBase, table: DataFrame, filter?: (column: Column) => boolean) {
     const columnsFilter = typeof filter === 'function' ? (x: any) => filter!(toJs(x)) : null;
     api.grok_ColumnsInput_ChangeTable(input.dart, table.dart, columnsFilter);
   }
@@ -1035,6 +1074,7 @@ export namespace input {
     }));
   }
 
+  /** Sets the properties edited for each additional column of a columns input. */
   export function setAdditionalColumnProperties(input: InputBase, properties: Property[]): void {
     api.grok_ColumnsInput_SetAdditionalColumnProperties(input.dart, properties.map((toDart)));
   }
@@ -1046,10 +1086,12 @@ export namespace input {
     return input;
   }
 
+  /** Creates an input of the specified {@link InputType}. */
   export function forInputType(inputType: d4.InputType | string): InputBase {
     return InputBase.forInputType(inputType);
   }
 
+  /** An editable grid of [items] with one input per property. */
   export function grid(items: any[], properties: Property[]): ItemsGrid {
     return new ItemsGrid(items, properties);
   }
@@ -1071,119 +1113,148 @@ export namespace input {
     return input;
   }
 
+  /** Integer input. */
   export function int(name: string, options?: INumberInputInitOptions<number>): InputBase<number | null> {
     return _create(d4.InputType.Int, name, options);
   }
 
+  /** BigInt input. */
   export function bigInt(name: string, options?: IInputInitOptions<BigInt>): InputBase<BigInt | null> {
     return _create(d4.InputType.BigInt, name, options);
   }
 
+  /** Qualified-number input (a value with a `<`, `=`, or `>` qualifier). */
   export function qNum(name: string, options?: IInputInitOptions): InputBase<number | null> {
     return _create(d4.InputType.QNum, name, options);
   }
 
+  /** Numeric input rendered as a slider. */
   export function slider(name: string, options?: INumberInputInitOptions<number>): InputBase<number | null> {
     return _create(d4.InputType.Slider, name, options);
   }
 
+  /** Single-choice input (combo box) over [options.items]. */
   export function choice<T>(name: string, options?: IChoiceInputInitOptions<T>): ChoiceInput<T | null> {
     return _create(d4.InputType.Choice, name, options) as ChoiceInput<T>;
   }
 
+  /** Multi-choice input (check boxes) over [options.items]. */
   export function multiChoice<T>(name: string, options?: IMultiChoiceInputInitOptions<T>): MultiChoiceInput<T> {
     return _create(d4.InputType.MultiChoice, name, options) as MultiChoiceInput<T>;
   }
 
+  /** Single-line text input. */
   export function string(name: string, options?: IStringInputInitOptions<string>): InputBase<string> {
     return _create(d4.InputType.Text, name, options);
   }
 
+  /** Search input (text with a search icon). */
   export function search(name: string, options?: IStringInputInitOptions<string>): InputBase<string> {
     return _create(d4.InputType.Search, name, options);
   }
 
+  /** Floating-point input. */
   export function float(name: string, options?: INumberInputInitOptions<number>): InputBase<number | null> {
     return _create(d4.InputType.Float, name, options);
   }
 
+  /** Date input; the value is a dayjs object. */
   export function date(name: string, options?: IInputInitOptions<dayjs.Dayjs>): DateInput {
     return _create(d4.InputType.Date, name, options);
   }
 
+  /** Key-value map editor. */
   export function map(name: string, options?: IInputInitOptions<Map<string, string>>): InputBase<Map<string, string> | null> {
     return _create(d4.InputType.Map, name, options);
   }
 
+  /** Check box. */
   export function bool(name: string, options?: IInputInitOptions<boolean>): InputBase<boolean> {
     return _create(d4.InputType.Bool, name, options);
   }
 
+  /** On/off switch. */
   export function toggle(name: string, options?: IInputInitOptions<boolean>): InputBase<boolean> {
     return _create(d4.InputType.Switch, name, options);
   }
 
+  /** Picker for one file from the file shares. */
   export function file(name: string, options?: IInputInitOptions<FileInfo>): InputBase<FileInfo | null> {
     return _create(d4.InputType.File, name, options);
   }
 
+  /** Picker for several files from the file shares. */
   export function files(name: string, options?: IFilesInputInitOptions<FileInfo[]>): InputBase<FileInfo[] | null> {
     return _create(d4.InputType.Files, name, options);
   }
 
+  /** Picker for a folder from the file shares. */
   export function folder(name: string, options?: IInputInitOptions<FileInfo>): InputBase<FileInfo | null> {
     return _create(d4.InputType.Folder, name, options);
   }
 
+  /** Input for a list of values, typed as comma-separated text (or one per line in its text-area mode). */
   export function list(name: string, options?: IInputInitOptions<Array<any>>): InputBase<Array<any> | null> {
     return _create(d4.InputType.List, name, options);
   }
 
+  /** Molecule input (opens the sketcher). */
   export function molecule(name: string, options?: IInputInitOptions<string>): InputBase<string> {
     return _create(d4.InputType.Molecule, name, options);
   }
 
+  /** Picker for one column of [options.table]. */
   export function column(name: string, options?: IColumnInputInitOptions<Column>): InputBase<Column | null> {
     return _create(d4.InputType.Column, name, options);
   }
 
+  /** Picker for several columns of [options.table]. */
   export function columns(name: string, options?: IColumnsInputInitOptions<Column[]>): InputBase<Column[]> {
     return _create(d4.InputType.Columns, name, options);
   }
 
+  /** Picker for one of the open tables. */
   export function table(name: string, options?: IChoiceInputInitOptions<DataFrame>): InputBase<DataFrame | null> {
     return _create(d4.InputType.Table, name, options);
   }
 
+  /** Multi-line text input. */
   export function textArea(name: string, options?: ITextAreaInputInitOptions<string>): InputBase<string> {
     return _create(d4.InputType.TextArea, name, options);
   }
 
+  /** Color picker; the value is an HTML color string. */
   export function color(name: string, options?: IColorInputInitOptions<string>): InputBase<string> {
     return _create(d4.InputType.Color, name, options);
   }
 
+  /** Single-choice input rendered as radio buttons. */
   export function radio(name: string, options?: IChoiceInputInitOptions<string>): InputBase<string | null> {
     return _create(d4.InputType.Radio, name, options);
   }
 
+  /** Picker for users. */
   export function user(name: string, options?: TagsInputConfig<User[]>): InputBase<User[] | null> {
     return _create(d4.InputType.User, name, options);
   }
 
 
-  export function userGroups(name: string, options?: TagsInputConfig<User[]>): InputBase<User[] | null> {
+  /** Picker for user groups. */
+  export function userGroups(name: string, options?: TagsInputConfig<Group[]>): InputBase<Group[] | null> {
     return _create(d4.InputType.UserGroups, name, options);
   }
 
+  /** Image input; the value is the image URL (or data URL). */
   export function image(name: string, options?: IInputInitOptions<string>): InputBase<string | null> {
     return _create(d4.InputType.Image, name, options);
   }
 
+  /** Markdown editor input; the editor loads lazily. */
   export function markdown(caption?: string, options?: MarkdownConfig): MarkdownInput {
     return MarkdownInput.create(caption, options);
   }
 
+  /** Code editor input. */
   export function code(name: string, options?: CodeConfig): CodeInput {
     return new CodeInput(name, options);
   }
@@ -1195,6 +1266,7 @@ export namespace input {
     return _create(d4.InputType.Tags, name, config);
   }
 
+  /** Renders [markdown] to an element (loads the renderer on first use). */
   export async function markdownPreview(markdown: string): Promise<HTMLDivElement> {
     await Utils.loadJsCss(['/js/common/quill/marked.min.js']);
     const markdownPreview = div([], { style: { padding: '12px' } });
@@ -1205,6 +1277,7 @@ export namespace input {
 
 }
 
+/** A labeled row that lays [inputs] out horizontally. */
 export function inputsRow(name: string, inputs: InputBase[]): HTMLElement {
   let d = div([label(name, 'ui-label ui-input-label')], 'ui-input-root ui-input-row');
   d.appendChild(div(inputs));
@@ -1213,48 +1286,29 @@ export function inputsRow(name: string, inputs: InputBase[]): HTMLElement {
 
 /** Creates a color picker bound to {@link colorDiv}: clicking the element opens the picker,
  * and its background updates live to preview the selected color. */
-export function colorPicker(color: number, onChanged: (color: number) => void, colorDiv: HTMLElement, onOk: Function | null, onCancel: Function | null = null): HTMLElement {
-  return api.grok_ColorPicker(color, onChanged, colorDiv, onOk, onCancel);
+export function colorPicker(color: number, onChanged: (color: number) => void, colorDiv: HTMLElement, onOk: Callback | null, onCancel: Callback | null = null, useAlphaChannel: boolean = false): HTMLElement {
+  return api.grok_ColorPicker(color, onChanged, colorDiv, onOk, onCancel, useAlphaChannel);
 }
 
 /** Opens a standalone color picker modal immediately, without a trigger element.
  * Use when there is no persistent UI element to bind to (e.g. editing a canvas-rendered grid cell). */
-export function showColorPicker(color: number, onChanged: (color: number) => void, onOk: Function | null = null, onCancel: Function | null = null): void {
-  api.grok_ColorPicker_Show(color, onChanged, onOk, onCancel);
+export function showColorPicker(color: number, onChanged: (color: number) => void, onOk: Callback | null = null, onCancel: Callback | null = null, useAlphaChannel: boolean = false): void {
+  api.grok_ColorPicker_Show(color, onChanged, onOk, onCancel, useAlphaChannel);
 }
 
+/** Legend editor for categorical color patterns ({category: color}). */
 export function patternsInput(colors: { [key: string]: string }): HTMLElement {
   return api.grok_UI_PatternsInput(colors);
 }
 
+/** Editor for a linear color scheme (a gradient of ARGB colors). */
 export function schemeInput(gradient: number[]): HTMLElement {
   return api.grok_UI_SchemeInput(gradient);
 }
 
 /**
- * Example: {@link https://public.datagrok.ai/js/samples/ui/ui-events}
- * @param {HTMLElement} element
- * @returns {rxjs.Observable} */
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/ui-events} */
 export function onSizeChanged(element: HTMLElement): rxjs.Observable<any> {
-
-  if (_isDartium()) {
-    // Polyfill for Dartium which does not have a native ResizeObserver
-    return new rxjs.Observable(function(observer: any) {
-      let width = element.clientWidth;
-      let height = element.clientHeight;
-      let interval = setInterval(() => {
-        let newWidth = element.clientWidth;
-        let newHeight = element.clientHeight;
-        if (newWidth !== width || newHeight !== height) {
-          width = newWidth;
-          height = newHeight;
-          observer.next(element);
-        }
-      }, 100);
-      return () => clearInterval(interval);
-    });
-  }
-
   return new rxjs.Observable(function (observer: { next: (arg0: ResizeObserverEntry) => void; }) {
     const resizeObserver = new ResizeObserver(observerEntries => {
       // trigger a new item on the stream when resizes happen
@@ -1304,7 +1358,7 @@ export class tools {
 
   static sendKeyboardEvent(el: HTMLElement , keyCode: number) {
     const opts = {
-      keyCode: 37,
+      keyCode: keyCode,
       bubbles: true,
       cancelable: true,
     };
@@ -1315,7 +1369,7 @@ export class tools {
   }
 
   /** Initialized onClick and sets the tooltip for the element. */
-  static bind(e: HTMLElement, onClick: Function | null = null, tooltipMsg: string | null = null): HTMLElement {
+  static bind(e: HTMLElement, onClick: ((event: MouseEvent) => void) | null = null, tooltipMsg: string | null = null): HTMLElement {
     if (onClick)
       e?.addEventListener('click', (e) => onClick(e));
     tooltip.bind(e, tooltipMsg);
@@ -1334,17 +1388,6 @@ export class tools {
 
   /** Waits until the specified element is in the DOM. */
   static waitForElementInDom(element: HTMLElement): Promise<HTMLElement> {
-    if (_isDartium()) {
-      return new Promise(resolve => {
-        const intervalId = setInterval(function() {
-          if (document.contains(element)) {
-            clearInterval(intervalId);
-            return resolve(element);
-          }
-        }, 100);
-      });
-    }
-
     tools.mutationObserver ??=  new MutationObserver((_) => {
       tools.mutationObserverElements.forEach((item, index) => {
         if (document.contains(item.element)) {
@@ -1365,7 +1408,7 @@ export class tools {
     });
   }
 
-  private static formResizeObserver = _isDartium() || (typeof ResizeObserver == 'undefined') ? null : new ResizeObserver((records, observer) => {
+  private static formResizeObserver = (typeof ResizeObserver == 'undefined') ? null : new ResizeObserver((records, observer) => {
     for (let r of records) {
       setTimeout(() => {
         let shouldHandle = tools.handleFormResize(r.target as HTMLElement);
@@ -1460,8 +1503,7 @@ export class tools {
     this.calcWidths(form);
     this.setLabelsWidth(form, tools.formMinInputWidths.get(form)!);
     this.handleFormResize(form);
-    if (!_isDartium())
-      this.formResizeObserver!.observe(form);
+    this.formResizeObserver!.observe(form);
   }
 
   private static getInputsMinWidths(form: HTMLElement): number[] {
@@ -1496,7 +1538,7 @@ export class tools {
         });
         let e = $(element).find('select')[0];
         if (e != undefined) {
-          width += 30;
+          width = Math.min(width + 30, window.innerWidth * 0.8);
           e.style.maxWidth = `${width}px`;
           e.style.width = `${width}px`;
         }
@@ -1574,86 +1616,8 @@ export class tools {
   }
 }
 
-/** Options for tooltip display. Future-proof — add fields here as tooltip features grow. */
-export interface ITooltipOptions {
-  /** Delay in milliseconds before the tooltip appears. Defaults to 0 (immediate). */
-  delay?: number;
-}
-
-/** Represents a tooltip. */
-export class Tooltip {
-  private _pendingTimer: ReturnType<typeof setTimeout> | null = null;
-
-  private _cancelPending(): void {
-    if (this._pendingTimer !== null) {
-      clearTimeout(this._pendingTimer);
-      this._pendingTimer = null;
-    }
-  }
-
-  /** Hides the tooltip. Also cancels any pending {@link showDelayed} call. */
-  hide(): void {
-    this._cancelPending();
-    api.grok_Tooltip_Hide();
-  }
-
-  /** Associated the specified visual element with the corresponding item.
-   * Example: {@link https://public.datagrok.ai/js/samples/ui/tooltips/tooltips}
-  */
-  bind(element: HTMLElement, tooltip?: string | null | (() => string | HTMLElement | null), tooltipPosition?: 'left' | 'right' | 'top' | 'bottom' | undefined | null): HTMLElement {
-    if (tooltip != null)
-      api.grok_Tooltip_SetOn(element, tooltip, tooltipPosition);
-    return element;
-  }
-
-  /** Shows the tooltip at the specified position.
-   *
-   * Any pending delayed show is cancelled first. Passing `null`/`undefined` for `content`
-   * hides the tooltip and cancels any pending show — ideal for hover handlers where a single
-   * call replaces the show+hide+debounce quartet:
-   *
-   * ```ts
-   * onMouseMove(e) {
-   *   const t = getTooltipFor(e);   // string | HTMLElement | null
-   *   ui.tooltip.show(t, e.x + 16, e.y + 16, {delay: 200});
-   * }
-   * ```
-   */
-  show(content: HTMLElement | string | null | undefined, x: number, y: number,
-       options?: ITooltipOptions): void {
-    this._cancelPending();
-    if (content == null) {
-      api.grok_Tooltip_Hide();
-      return;
-    }
-    const delay = options?.delay ?? 0;
-    if (delay <= 0) {
-      api.grok_Tooltip_Show(content, x, y);
-      return;
-    }
-    this._pendingTimer = setTimeout(() => {
-      this._pendingTimer = null;
-      api.grok_Tooltip_Show(content, x, y);
-    }, delay);
-  }
-
-  showRowGroup(dataFrame: DataFrame, indexPredicate: IndexPredicate, x: number, y: number): void {
-    api.grok_Tooltip_ShowRowGroup(dataFrame.dart, indexPredicate, x, y);
-  }
-
-  /** Returns a tooltip element. */
-  get root(): HTMLElement {
-    return api.grok_Tooltip_Get_Root();
-  }
-
-  get isVisible(): boolean { return api.grok_Tooltip_Get_IsVisible(); }
-
-  get onTooltipRequest(): rxjs.Observable<any> { return __obs('d4-tooltip-request'); }
-  get onTooltipShown(): rxjs.Observable<any> { return __obs('d4-tooltip-shown'); }
-  get onTooltipClosed(): rxjs.Observable<any> { return __obs('d4-tooltip-closed'); }
-}
-
-export let tooltip = new Tooltip();
+export {Tooltip, tooltip};
+export type {ITooltipOptions};
 
 export class ObjectHandlerResolutionArgs {
   semValue: SemanticValue;
@@ -1716,25 +1680,23 @@ export class ObjectHandler<T = any> {
   }
   /**
    * Override this method to check whether this meta class should handle the specified object.
-   * @param x - specified object.
-   * @returns {boolean} */
+   * @param x - specified object. */
   isApplicable(x: any): boolean {
     throw 'Not defined.';
   }
 
-  /** String representation of the [item], by default item.toString().
-   * @param x - item
-   * @returns {string} */
+  /** String representation of the [item]: the value of a semantic value or a grid cell, item.toString() otherwise.
+   * @param x - item */
   getCaption(x: T): string {
-    return `${x}`;
+    return x instanceof SemanticValue ? `${x.value}` : x instanceof GridCell ? `${x.cell?.value ?? ''}` : `${x}`;
   }
 
-  /** @returns {CanvasRenderer} */
+
   getCanvasRenderer(): CanvasRenderer | null {
     return null;
   }
 
-  /** @returns {GridCellRenderer} */
+
   getGridCellRenderer(): GridCellRenderer | null {
     return null;
   }
@@ -1744,7 +1706,12 @@ export class ObjectHandler<T = any> {
     return divText(this.getCaption(x));
   }
 
-  /** Renders markup for the item. */
+  /** Renders markup for the item. [context] says what the item is being rendered FOR,
+   * so one handler can serve several surfaces. The platform's many-to-many chips pass
+   * `{relation, table, input: 'tags'}` — the relation's name, the OWNER's
+   * `'<schema>.<table>'`, and the widget kind. A chip's `DG.DomainRow` is a
+   * `{id, displayName}` stub with no column values, so read its name through
+   * `getCaption(x)` / `x.displayName` — `x.values[nameColumn]` is undefined there. */
   renderMarkup(x: T, context: any = null): HTMLElement {
     return divText(this.getCaption(x));
   }
@@ -1757,6 +1724,19 @@ export class ObjectHandler<T = any> {
   /** Renders card div for the item. */
   renderCard(x: T, context: any = null): HTMLElement {
     return divText(this.getCaption(x));
+  }
+
+  /** Renders the item as a list item — used when displaying objects in lists
+   * (such as wide html grids, or popups in type-ahead boxes).
+   * By default, renders the item's name. */
+  renderListItem(x: T, context: any = null): HTMLDivElement {
+    return divText(this.getCaption(x));
+  }
+
+  /** Renders an input for the item (e.g. to be used in forms);
+   * null when the handler does not define one. */
+  renderInput(x: T, context: any = null): InputBase | null {
+    return null;
   }
 
   /** Renders properties list for the item. */
@@ -1776,6 +1756,36 @@ export class ObjectHandler<T = any> {
     return this.renderProperties(x);
   }
 
+  /** Customizes a {@link Grid} presenting a collection of this handler's objects
+   * IN PLACE: column order/visibility, captions, cell renderers, interactivity.
+   * `options.items` is the DataFrame backing the grid when the caller wants the
+   * handler to tag or (re)bind it; when omitted, operate on `grid.dataFrame`.
+   *
+   * Contract: derive presentation from column tags/semTypes only — the frame may
+   * be a pure data frame (e.g. a `queryDf` result) with NO hidden `~item` object
+   * column; never assume one. Interactivity that needs the object goes through
+   * the semType renderer/context machinery.
+   *
+   * Dispatch: OVERRIDING this member takes FULL responsibility for grid decoration
+   * of the built-in views (e.g. the Domain View grid). Any handler that does not
+   * override it — including one written against this version of the API — falls
+   * through to the platform meta for {@link type}, from EITHER side: the Dart
+   * dispatch skips the sentinel-marked base (see below), and the base itself
+   * delegates, so `ObjectHandler.forEntity(x).renderGrid(grid)` decorates exactly
+   * like the platform. To opt out of decoration entirely, override it with an
+   * empty body. */
+  renderGrid(grid: Grid, options?: {items?: DataFrame}): void {
+    let type: string;
+    try {
+      type = this.type;         // abstract on the base, and JS getters may throw
+    } catch (_) {
+      return;
+    }
+    const dart: EntityMetaDartProxy | null = toJs(api.grok_Meta_DartForType(type));
+    if (dart != null)
+      dart.renderGrid(grid, options);
+  }
+
   /** Converts object to its markup description */
   toMarkup(T: any): string | null {
     return null;
@@ -1791,6 +1801,13 @@ export class ObjectHandler<T = any> {
     return null;
   }
 
+  /** Whether rendering the markup ({@link markupRegexp}) may run code. Such markup shows as text where markup is
+   * sanitized (text from data or from other users); return false when {@link renderMarkup} only displays the matches.
+   * Example: {@link https://public.datagrok.ai/js/samples/ui/handlers/markup-handlers} */
+  get markupRunsCode(): boolean {
+    return true;
+  }
+
   /** Gets called once upon the registration of meta export class. */
   init(): void { }
 
@@ -1803,7 +1820,7 @@ export class ObjectHandler<T = any> {
     if (meta.markupRegexp != null)
       api.grok_MarkupHandler_Register(`${meta.markupRegexp}`, `JS object ${meta.type}`, (matches: string[]) => {
         return meta.renderMarkup(meta.fromMarkup(matches));
-      });
+      }, meta.markupRunsCode);
   }
 
   /** All registered handlers */
@@ -1826,6 +1843,12 @@ export class ObjectHandler<T = any> {
     return toJs(api.grok_Meta_ForEntity(toDart(object)));
   }
 
+  /** Runs what a double-click on `x` does in the platform (Browse, cards, lists): opens a project, a table,
+   * a script and so on; nothing when the platform has no default action for it. */
+  static runDefaultAction(x: any): void {
+    api.grok_Meta_RunDefaultAction(toDart(x));
+  }
+
   static forSemType(semType: string): Promise<ObjectHandler[]> {
     return new Promise((resolve, reject) => api.grok_Meta_ForSemType(semType, (t: any) => resolve(toJs(t)), (e: any) => reject(e)));
   }
@@ -1837,14 +1860,19 @@ export class ObjectHandler<T = any> {
    *
    * Example: {@link https://public.datagrok.ai/js/samples/ui/docking/docking}
    *
-   * @param {string} name - function name
-   * @param run - a function that takes exactly one parameter
-   * */
+   * @param name - function name
+   * @param run - a function that takes exactly one parameter */
   registerParamFunc(name: string, run: (param: any) => any): void {
-    // @ts-ignore
     new Functions().registerParamFunc(name, this.type, run, this.isApplicable);
   }
 }
+
+// Sentinel for the Dart dispatch guard: prototype-chain lookups find the base
+// member on EVERY class-based handler, so it is marked as the platform default
+// and treated as absent — only a real override takes over grid decoration.
+// Keeping it marked also avoids a round trip: the Dart side already knows which
+// meta the base would delegate to.
+(ObjectHandler.prototype.renderGrid as any).isPlatformDefault = true;
 
 export class EntityMetaDartProxy extends ObjectHandler {
 
@@ -1856,13 +1884,21 @@ export class EntityMetaDartProxy extends ObjectHandler {
   get type(): string { return api.grok_Meta_Get_Type(this.dart); }
   isApplicable(x: any): boolean { return api.grok_Meta_IsApplicable(this.dart, toDart(x)); }
   getCaption(x: any): string { return api.grok_Meta_Get_Name(this.dart, toDart(x)); }
+  /** Loads the object by id through the Dart meta (null when it does not exist
+   * or the meta cannot address it). */
+  async getById(id: string): Promise<any> { return await api.grok_Meta_GetById(this.dart, id); }
 
   renderIcon(x: any, context: any = null): HTMLDivElement { return api.grok_Meta_RenderIcon(this.dart, toDart(x)); }
-  renderMarkup(x: any, context: any = null): HTMLDivElement { return api.grok_Meta_RenderMarkup(this.dart, toDart(x)); }
-  renderTooltip(x: any, context: any = null): HTMLDivElement { return api.grok_Meta_RenderTooltip(this.dart, toDart(x)); }
-  renderCard(x: any, context: any = null): HTMLDivElement { return api.grok_Meta_RenderCard(this.dart, toDart(x)); }
+  renderMarkup(x: any, context: any = null): HTMLDivElement { return api.grok_Meta_RenderMarkup(this.dart, toDart(x), toDart(context)); }
+  renderTooltip(x: any, context: any = null): HTMLDivElement { return api.grok_Meta_RenderTooltip(this.dart, toDart(x), toDart(context)); }
+  renderCard(x: any, context: any = null): HTMLDivElement { return api.grok_Meta_RenderCard(this.dart, toDart(x), toDart(context)); }
+  renderListItem(x: any, context: any = null): HTMLDivElement { return api.grok_Meta_RenderListItem(this.dart, toDart(x), toDart(context)); }
+  renderInput(x: any, context: any = null): InputBase | null { return toJs(api.grok_Meta_RenderInput(this.dart, toDart(x))); }
   renderProperties(x: any, context: any = null): HTMLDivElement { return api.grok_Meta_RenderProperties(this.dart, toDart(x)); }
   renderView(x: any, context: any = null): HTMLDivElement { return api.grok_Meta_RenderView(this.dart, toDart(x)); }
+  renderGrid(grid: Grid, options?: {items?: DataFrame}): void {
+    api.grok_Meta_RenderGrid(this.dart, grid.dart, options?.items ? toDart(options.items) : null);
+  }
 }
 
 /**
@@ -1872,10 +1908,8 @@ export function box(item: Widget | InputBase | HTMLElement | null = null, option
   if (item instanceof Widget) {
     item = item.root;
   }
-  if (item instanceof InputBase) {
-    console.log('inputbase');
+  if (item instanceof InputBase)
     item = item.root;
-  }
   if (item != null && $(item).hasClass('ui-box')) {
     return item as HTMLDivElement;
   }
@@ -1885,6 +1919,7 @@ export function box(item: Widget | InputBase | HTMLElement | null = null, option
   return c;
 }
 
+/** A {@link box} that does not grow with its flex container. */
 export function boxFixed(item: Widget | InputBase | HTMLElement | null, options: ElementOptions | null = null): HTMLDivElement {
   let c = box(item, options);
   $(c).addClass('ui-box-fixed');
@@ -2197,7 +2232,8 @@ export function label(text: string | null, options: {} | null = null): HTMLLabel
   return c;
 }
 
-export function actionLink(text: string, onClick?: Function, tooltipMessage?: string): HTMLLabelElement {
+/** A link-styled label that runs [onClick]. */
+export function actionLink(text: string, onClick?: (event: MouseEvent) => void, tooltipMessage?: string): HTMLLabelElement {
   let c = document.createElement('label');
   c.textContent = text;
   $(c).addClass('d4-link-action');
@@ -2209,24 +2245,29 @@ export function actionLink(text: string, onClick?: Function, tooltipMessage?: st
 }
 
 export namespace panels {
+  /** The context panel (accordion of info panes) for [x]. */
   export function infoPanel(x: any): Accordion { return api.grok_InfoPanels_GetAccordion(toDart(x)); }
 }
 
 
 export namespace forms {
 
+  /** A form with the default layout; same as {@link form}. */
   export function normal(children: InputBase[], options: {} | null = null){
     return form(children, options, true);
   }
 
+  /** A form with labels above inputs; same as {@link narrowForm}. */
   export function condensed(children: InputBase[], options: {} | null = null){
     return narrowForm(children, options);
   }
 
+  /** A form with two columns; same as {@link wideForm}. */
   export function wide(children: InputBase[], options: {} | null = null){
     return wideForm(children, options);
   }
 
+  /** Appends a row of buttons to [form]. */
   export function addButtons(form: HTMLElement, children: HTMLButtonElement[] = []) {
     if (!Array.isArray(children))
       children = [children];
@@ -2249,6 +2290,7 @@ export namespace forms {
     }
   }
 
+  /** Appends a titled group of inputs to [form]. */
   export function addGroup(form: HTMLElement, title: string, children: InputBase[] = []) {
     if (!Array.isArray(children))
       children = [children];
@@ -2262,26 +2304,36 @@ export namespace forms {
   }
 }
 
-export function form(inputs: InputBase[], options: {} | null = null, autosize: boolean = true): HTMLElement {
+/** Creates a form: a vertical list of labeled inputs with auto-sized labels. `options.layout` picks the
+ * variant: `'narrow'` puts labels above the inputs, `'wide'` lays the inputs out in two columns.
+ * `autosize` is accepted for compatibility and ignored. */
+export function form(inputs: InputBase[], options: (ElementOptions & {layout?: 'auto' | 'narrow' | 'wide'}) | null = null, autosize: boolean = true): HTMLElement {
   const form = InputForm.forInputs(inputs);
   const d = form.root;
   _options(d, options);
   $(d).addClass('ui-form');
+  if (options?.layout === 'narrow')
+    $(d).addClass('ui-form-condensed');
+  else if (options?.layout === 'wide')
+    $(d).addClass('ui-form-wide');
   return d;
 }
 
-export function narrowForm(children: InputBase[] = [], options: {} | null = null): HTMLElement {
+/** Same as {@link form} with `layout: 'narrow'`: labels above the inputs. */
+export function narrowForm(children: InputBase[] = [], options: ElementOptions | null = null): HTMLElement {
   let d = form(children, options, false);
   $(d).addClass('ui-form-condensed');
   return d;
 }
 
-export function wideForm(children: InputBase[] = [], options: {} | null = null): HTMLElement {
+/** Same as {@link form} with `layout: 'wide'`: inputs in two columns. */
+export function wideForm(children: InputBase[] = [], options: ElementOptions | null = null): HTMLElement {
   let d = form(children, options, false);
   $(d).addClass('ui-form-wide');
   return d;
 }
 
+/** A form row holding [children] buttons, aligned with the input column. */
 export function buttonsInput(children: HTMLButtonElement[] = []): HTMLDivElement {
   if (!Array.isArray(children))
     children = [children];
@@ -2298,15 +2350,17 @@ export function buttonsInput(children: HTMLButtonElement[] = []): HTMLDivElement
   return d;
 }
 
+/** The context actions (menu commands) applicable to [x], rendered as a list. */
 export function contextActions(x: any): HTMLElement {
   return api.grok_UI_Context_Actions(x);
 }
 
+/** A "favorite" star toggle for the entity with the given [id]. */
 export function star(id: string): HTMLElement {
   return api.grok_UI_Star(id);
 }
 
-function _icon(type: string, handler: Function, tooltipMsg: string | null = null): HTMLElement {
+function _icon(type: string, handler: (event: MouseEvent) => void, tooltipMsg: string | null = null): HTMLElement {
   let e = $(`<i class="grok-icon grok-font-icon-${type}"></i>`)[0] as HTMLElement;
   e?.addEventListener('click', (e) => handler(e));
   if (tooltipMsg !== null)
@@ -2315,7 +2369,7 @@ function _icon(type: string, handler: Function, tooltipMsg: string | null = null
   return e;
 }
 
-function _iconFA(type: string, handler: Function | null, tooltipMsg: string | null = null): HTMLElement {
+function _iconFA(type: string, handler: ((event: MouseEvent) => void) | null, tooltipMsg: string | null = null): HTMLElement {
   let e = $(`<i class="grok-icon fal fa-${type}"></i>`)[0] as HTMLElement;
   if (handler != null)
     e?.addEventListener('click', (e) => handler(e));
@@ -2383,36 +2437,39 @@ export function dropDown(
 //   typeahead(typeAheadConfig);
 // }
 
+/** A text input with type-ahead suggestions; see {@link TypeAheadConfig}. */
 export function typeAhead(name: string, config: TypeAheadConfig): TypeAhead {
   return new TypeAhead(name, config);
 }
 
 export let icons = {
-  close: (handler: Function, tooltipMsg: string | null = null) => _icon('close', handler, tooltipMsg),
-  help: (handler: Function, tooltipMsg: string | null = null) => _icon('help', handler, tooltipMsg),
-  settings: (handler: Function, tooltipMsg: string | null = null) => _icon('settings', handler, tooltipMsg),
-  edit: (handler: Function, tooltipMsg: string | null = null) => _iconFA('pen', handler, tooltipMsg),
-  save: (handler: Function | null, tooltipMsg: string | null = null) => _iconFA('save', handler, tooltipMsg),
-  copy: (handler: Function, tooltipMsg: string | null = null) => _iconFA('copy', handler, tooltipMsg),
-  add: (handler: Function, tooltipMsg: string | null = null) => _iconFA('plus', handler, tooltipMsg),
-  remove: (handler: Function, tooltipMsg: string | null = null) => _iconFA('minus', handler, tooltipMsg),
-  delete: (handler: Function, tooltipMsg: string | null = null) => _iconFA('trash-alt', handler, tooltipMsg),
-  undo: (handler: Function, tooltipMsg: string | null = null) => _iconFA('undo', handler, tooltipMsg),
-  sync: (handler: Function, tooltipMsg: string | null = null) => _iconFA('sync', handler, tooltipMsg),
-  info: (handler: Function, tooltipMsg: string | null = null) => _iconFA('info-circle', handler, tooltipMsg),
-  search: (handler: Function, tooltipMsg: string | null = null) => _iconFA('search', handler, tooltipMsg),
-  filter: (handler: Function, tooltipMsg: string | null = null) => _iconFA('filter', handler, tooltipMsg),
-  play: (handler: Function, tooltipMsg: string | null = null) => _iconFA('play', handler, tooltipMsg),
-  spinner: (handler: Function | null = null, tooltipMsg: string | null = null) =>
+  close: (handler: (event: MouseEvent) => void, tooltipMsg: string | null = null) => _icon('close', handler, tooltipMsg),
+  help: (handler: (event: MouseEvent) => void, tooltipMsg: string | null = null) => _icon('help', handler, tooltipMsg),
+  settings: (handler: (event: MouseEvent) => void, tooltipMsg: string | null = null) => _icon('settings', handler, tooltipMsg),
+  edit: (handler: (event: MouseEvent) => void, tooltipMsg: string | null = null) => _iconFA('pen', handler, tooltipMsg),
+  save: (handler: ((event: MouseEvent) => void) | null, tooltipMsg: string | null = null) => _iconFA('save', handler, tooltipMsg),
+  copy: (handler: (event: MouseEvent) => void, tooltipMsg: string | null = null) => _iconFA('copy', handler, tooltipMsg),
+  add: (handler: (event: MouseEvent) => void, tooltipMsg: string | null = null) => _iconFA('plus', handler, tooltipMsg),
+  remove: (handler: (event: MouseEvent) => void, tooltipMsg: string | null = null) => _iconFA('minus', handler, tooltipMsg),
+  delete: (handler: (event: MouseEvent) => void, tooltipMsg: string | null = null) => _iconFA('trash-alt', handler, tooltipMsg),
+  undo: (handler: (event: MouseEvent) => void, tooltipMsg: string | null = null) => _iconFA('undo', handler, tooltipMsg),
+  sync: (handler: (event: MouseEvent) => void, tooltipMsg: string | null = null) => _iconFA('sync', handler, tooltipMsg),
+  info: (handler: (event: MouseEvent) => void, tooltipMsg: string | null = null) => _iconFA('info-circle', handler, tooltipMsg),
+  search: (handler: (event: MouseEvent) => void, tooltipMsg: string | null = null) => _iconFA('search', handler, tooltipMsg),
+  filter: (handler: (event: MouseEvent) => void, tooltipMsg: string | null = null) => _iconFA('filter', handler, tooltipMsg),
+  play: (handler: (event: MouseEvent) => void, tooltipMsg: string | null = null) => _iconFA('play', handler, tooltipMsg),
+  spinner: (handler: ((event: MouseEvent) => void) | null = null, tooltipMsg: string | null = null) =>
     tools.bind(tools.parseHtml('<i class="fa fa-spinner fa-pulse fa-3x fa-fw"></i>'), handler, tooltipMsg),
-  loader: (handler: Function | null = null, tooltipMsg: string | null = null) =>
+  loader: (handler: ((event: MouseEvent) => void) | null = null, tooltipMsg: string | null = null) =>
     tools.bind(tools.parseHtml('<div class="grok-loader"><div></div><div></div><div></div><div></div></div>'), handler, tooltipMsg),
 }
 
+/** Shows or hides all [elements]. */
 export function setDisplayAll(elements: HTMLElement[], show: boolean): void {
   elements.forEach((e) => setDisplay(e, show));
 }
 
+/** Shows or hides [element] by toggling its `display` style. */
 export function setDisplay(element: HTMLElement, show: boolean) {
   if (show)
     element.style.removeProperty('display');
@@ -2421,6 +2478,7 @@ export function setDisplay(element: HTMLElement, show: boolean) {
   return element;
 }
 
+/** Disables or enables [element] (adds `d4-disabled`); an optional tooltip explains why it is disabled. */
 export function setDisabled(element: HTMLElement, disabled:boolean, tooltip?: string | null | (() => string | HTMLElement | null)): void {
   if (!disabled) {
     element.classList.remove('d4-disabled');
@@ -2477,16 +2535,19 @@ export function fileBrowser(params: {path?: string, dataSourceFilter?: fileShare
 }
 
 export namespace time {
+  /** Renders [time] as a relative span ("3 hours ago") that updates itself. */
   export function timeSpan(time: dayjs.Dayjs): HTMLSpanElement {
     return api.grok_UI_Time(toDart(time));
   }
 
+  /** Renders [time] as a short timestamp. */
   export function shortTimestamp(time: dayjs.Dayjs): HTMLElement {
     return api.grok_UI_ShortTimestamp(toDart(time));
   }
 }
 
 export namespace tools {
+  /** Adds a click [handler] to [e] and returns [e]. */
   export function click<T extends HTMLElement>(e: T, handler: () => void): T {
     e.addEventListener('click', handler);
     return e;
@@ -2575,35 +2636,54 @@ export namespace hints {
     return root;
   }
 
+  let hintId = 0;
+
+  /** The reposition timer of every live hint, by its `data-target`, so [remove] can stop it. */
+  const _hintIntervals: {[name: string]: any} = {};
+
+  /** Ticks (of 50 ms, so 30 s) a hint waits for a missing target before giving up. A rebuild
+   * replaces a ribbon in a couple of seconds; a target absent this long is gone for good. */
+  const HINT_GRACE_TICKS = 600;
+
   /** Adds a hint indication to the provided element and returns it.
+   *
+   * Pass a function instead of an element when the target is rebuilt while the hint is up — a
+   * ribbon item, a re-rendered toolbar. The blob then re-resolves its target on every tick and
+   * moves with it; bound to a single node, it would be orphaned on the node that was replaced and
+   * the learner would see nothing highlighted.
+   *
+   * Returns the target — or, for a function whose target has not rendered yet, the blob itself;
+   * [remove] takes either.
+   *
    * Example: {@link https://public.datagrok.ai/js/samples/ui/interactivity/hints}
    */
-  export function addHintIndicator(el: HTMLElement, clickToClose: boolean = true, autoClose?: number): HTMLElement {
-    const id = Math.floor(Math.random() * 1000);
+  export function addHintIndicator(el: HTMLElement | (() => HTMLElement | null),
+    clickToClose: boolean = true, autoClose?: number): HTMLElement {
+    const resolve = typeof el === 'function' ? el : () => el;
+    let target: HTMLElement | null = resolve();
+    const name = 'hint-target-' + ++hintId;
     const hintIndicator = document.createElement('div');
     hintIndicator.className = 'ui-hint-blob';
 
-    hintIndicator.setAttribute('data-target', 'hint-target-' + id);
-    el.setAttribute('data-target', 'hint-target-' + id);
+    hintIndicator.setAttribute('data-target', name);
 
-    el.classList.add('ui-hint-target');
     $('body').append(hintIndicator);
 
     hintIndicator.style.position = 'fixed';
     hintIndicator.style.zIndex = '4000';
 
     let clippers: HTMLElement[] | null = null;
-    function targetClipped(): boolean {
-      const r = el.getBoundingClientRect();
+    function targetClipped(r: DOMRect): boolean {
       if (r.width === 0 && r.height === 0)
         return true;
       if (r.bottom <= 0 || r.right <= 0 || r.top >= window.innerHeight || r.left >= window.innerWidth)
         return true;
       if (clippers == null) {
         clippers = [];
-        for (let p = el.parentElement; p != null && p !== document.body; p = p.parentElement) {
+        for (let p = target!.parentElement; p != null && p !== document.body; p = p.parentElement) {
           const style = getComputedStyle(p);
-          if (/(auto|scroll)/.test(style.overflowY + style.overflowX))
+          // a collapsed ribbon menu row is `overflow: hidden`: a target on it is off screen just the same
+          if (/(auto|scroll|hidden)/.test(style.overflowY + style.overflowX))
             clippers.push(p);
         }
       }
@@ -2615,28 +2695,51 @@ export namespace hints {
       return false;
     }
 
-    let setPosition = setInterval(function () {
-      if ($('body').has(el).length != 0) {
-        const indicatorNode = el.getBoundingClientRect();
-        hintIndicator.style.left = indicatorNode.left + 'px';
-        hintIndicator.style.top = indicatorNode.top + 'px';
-        hintIndicator.style.display = targetClipped() ? 'none' : '';
-      } else {
-        hintIndicator.remove();
-        clearInterval(setPosition);
+    /** Moves the hint onto [next], which a rebuild may have made a different node than the one the
+     * hint was attached to. The scroll parents are re-read with it. */
+    function attach(next: HTMLElement): void {
+      // `data-target` stays on the node that had it: the caller holds the node it passed in, and
+      // [remove] resolves the blob - and now the class - through that attribute
+      target?.classList.remove('ui-hint-target');
+      target = next;
+      clippers = null;
+      target.setAttribute('data-target', name);
+      target.classList.add('ui-hint-target');
+      if (clickToClose)
+        $(target).off(`click.${name}`).on(`click.${name}`, () => remove(target!));
+    }
+
+    let missedTicks = 0;
+    const setPosition = setInterval(function () {
+      const next = resolve();
+      if (next == null || !document.body.contains(next)) {
+        // nothing to point at right now; a rebuild may bring the target back, and a target that
+        // has not rendered yet may arrive for the first time
+        hintIndicator.style.display = 'none';
+        if (++missedTicks > HINT_GRACE_TICKS)
+          remove(target ?? hintIndicator);
+        return;
       }
-    }, 10);
+      missedTicks = 0;
+      if (next !== target)
+        attach(next);
+      const box = target!.getBoundingClientRect();
+      hintIndicator.style.left = box.left + 'px';
+      hintIndicator.style.top = box.top + 'px';
+      hintIndicator.style.display = targetClipped(box) ? 'none' : '';
+    }, 50);
 
-    if (clickToClose) {
-      $(el).on('click', () => {
-        remove(el);
-      });
-    }
+    _hintIntervals[name] = setPosition;
+    // a resolver whose target has not rendered yet keeps the blob hidden until a tick finds it
+    hintIndicator.setAttribute('data-target', name);
+    if (target != null)
+      attach(target);
+    else
+      hintIndicator.style.display = 'none';
 
-    if (autoClose! > 0) {
-      setTimeout(() => remove(el), autoClose);
-    }
-    return el;
+    if (autoClose! > 0)
+      setTimeout(() => remove(target ?? hintIndicator), autoClose);
+    return target ?? hintIndicator;
   }
 
   /** Describes series of visual components in the wizard. Each wizard page is associated with the
@@ -2719,6 +2822,13 @@ export namespace hints {
     if (el) {
       const id = el.getAttribute('data-target');
       $(`div.ui-hint-blob[data-target="${id}"]`)[0]?.remove();
+      if (id != null) {
+        clearInterval(_hintIntervals[id]);
+        delete _hintIntervals[id];
+        // the hint may have followed its target onto a rebuilt node, which is the one wearing the
+        // class now - clearing only `el` would leave the highlight on screen for good
+        $(`[data-target="${id}"]`).removeClass('ui-hint-target ui-text-hint-target');
+      }
       el.classList.remove('ui-hint-target', 'ui-text-hint-target');
     }
     $('div.ui-hint-overlay')?.remove();

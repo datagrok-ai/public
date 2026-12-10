@@ -1,5 +1,5 @@
 /* eslint-disable max-len */
-import './polyfills'; // must run before anything else — Chrome 50 / Dartium support, see polyfills.ts
+import './polyfills'; // must run before anything else, see polyfills.ts
 /* Do not change these import lines to match external modules in webpack configuration */
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
@@ -7,6 +7,8 @@ import * as DG from 'datagrok-api/dg';
 import {findBestMatchingQuery, tableQueriesFunctionsSearchLlm} from './ai/search/query-matching';
 import {askWiki, smartExecution, setupAgentScriptsUI, setupAIQueryEditorUI, setupScriptsAIPanelUI, setupSearchUI, setupShellAIPanelUI, setupTableViewAIPanelUI, initAIWindow} from './ai/ui';
 import {CombinedAISearchAssistant} from './ai/search/combined-search';
+import {ClaudeEngine} from './ai/engine';
+import {GemmaEngine} from './ai/gemma-engine';
 import {UsageLimiter} from './ai/usage-limiter';
 import {ClaudeRuntimeClient} from './claude/runtime-client';
 import {genDBConnectionMeta, moveDBMetaToStickyMetaOhCoolItEvenRhymes} from './db/db-index-tools';
@@ -14,6 +16,7 @@ import {listDbCatalogs, listDbSchemas, listDbTables, getDbTableDetails, listDbJo
 import {biologicsIndex} from './db/indexes/biologics-index';
 import {chemblIndex} from './db/indexes/chembl-index';
 import {runBenchmark as runBenchmarkImpl, compareBenchmarks as compareBenchmarksImpl} from './ai/benchmark/benchmark';
+import {holdChatTurnTask} from './claude/queue-task';
 export * from './package.g';
 
 export class ChatGPTPackage extends DG.Package {
@@ -25,7 +28,11 @@ export const _package = new ChatGPTPackage();
 export class PackageFunctions {
   @grok.decorators.init({tags: ['init']})
   static async init() {
+    // Headless Node celery worker: skip all browser UI wiring
+    if ((globalThis as any).process?.versions?.node)
+      return;
     await UsageLimiter.getInstance().init();
+    const aiAvailable = await ClaudeRuntimeClient.getInstance().discover();
     setupSearchUI();
     initAIWindow();
     setupTableViewAIPanelUI();
@@ -33,7 +40,8 @@ export class PackageFunctions {
     setupAgentScriptsUI();
     PackageFunctions.ensureAgentsFolder();
     // Warm the WebSocket to claude-runtime so the first user turn doesn't pay container-lookup + WS handshake cost.
-    ClaudeRuntimeClient.getInstance().ensureConnected().catch(() => {});
+    if (aiAvailable)
+      ClaudeRuntimeClient.getInstance().ensureConnected().catch(() => {});
     PackageFunctions.subscribeToSyncEvents();
   }
 
@@ -48,7 +56,7 @@ export class PackageFunctions {
       const exists = await grok.dapi.files.exists(agentsPath);
       if (!exists) {
         await grok.dapi.files.writeAsText(`${agentsPath}/README.md`,
-          'Place your personal knowledge files here. Claude will use them as context.');
+          'Place your personal knowledge files here. The AI assistant will use them as context.');
         console.log('Grokky: created agents/ folder');
       }
       await PackageFunctions.seedScriptsFolder(`${agentsPath}/scripts`);
@@ -125,7 +133,7 @@ export class PackageFunctions {
     meta: {role: 'searchProvider'},
   })
   static combinedLLMSearchProvider(): DG.SearchProvider {
-    const isAiConfigured = grok.ai.config.configured;
+    const client = ClaudeRuntimeClient.getInstance();
     return {
       'home': {
         name: 'Ask AI Assistant',
@@ -134,14 +142,24 @@ export class PackageFunctions {
           return null;
         },
         getSuggestions: (_query: string) => [],
-        isApplicable: (query: string) => isAiConfigured ? query?.trim().length >= 2 : false,
+        isApplicable: (query: string) => client.available ? query?.trim().length >= 2 : false,
         description: 'Get answers form AI assistant',
         onValueEnter: async (query) => {
-          isAiConfigured && query?.trim().length >= 2 &&
+          client.available && query?.trim().length >= 2 &&
             await CombinedAISearchAssistant.instance.searchUI(query);
         }
       }
     } satisfies DG.SearchProvider;
+  }
+
+  @grok.decorators.func({meta: {role: 'aiEngine'}})
+  static gemmaEngine(): DG.AIEngine {
+    return new GemmaEngine();
+  }
+
+  @grok.decorators.func({meta: {role: 'aiEngine'}})
+  static claudeEngine(): DG.AIEngine {
+    return new ClaudeEngine();
   }
 
   @grok.decorators.func({meta: {
@@ -161,17 +179,24 @@ export class PackageFunctions {
   static async runBenchmark(
     @grok.decorators.param({type: 'string', options: {description: 'Config label for this run, e.g. baseline / medium-effort'}}) label: string,
     @grok.decorators.param({type: 'int', options: {optional: true, description: 'Repetitions per prompt (default 3)'}}) reps?: number,
+    @grok.decorators.param({type: 'string', options: {optional: true,
+      description: 'Run only part of the suite: comma-separated categories, difficulties, or prompt substrings.'}}) only?: string,
   ): Promise<string> {
-    return runBenchmarkImpl(label, reps ?? 3);
+    return runBenchmarkImpl(label, reps ?? 3, only);
+  }
+
+  @grok.decorators.func({name: 'aiChatTurnTask', meta: {queue: 'true'},
+    description: 'Holds the admission slot for one AI chat turn streaming over the browser WebSocket - see queue-task.ts'})
+  static async aiChatTurnTask(sessionId: string, taskId: string): Promise<string> {
+    return holdChatTurnTask(sessionId, taskId);
   }
 
   @grok.decorators.func({name: 'compareBenchmarks',
-    description: 'Diff two saved benchmark runs (by label) into a Markdown delta report and download it.'})
+    description: 'Compare two or more saved benchmark runs (comma-separated labels) into one Markdown report and download it.'})
   static async compareBenchmarks(
-    @grok.decorators.param({type: 'string', options: {description: 'Baseline run label'}}) labelA: string,
-    @grok.decorators.param({type: 'string', options: {description: 'Comparison run label'}}) labelB: string,
+    @grok.decorators.param({type: 'string', options: {description: 'Comma-separated run labels, the first being the reference arm'}}) labels: string,
   ): Promise<string> {
-    return compareBenchmarksImpl(labelA, labelB);
+    return compareBenchmarksImpl(labels);
   }
 
   @grok.decorators.func({meta: {
@@ -257,7 +282,7 @@ export class PackageFunctions {
   }
 
   @grok.decorators.func({meta: {viewType: 'DataQueryView'},
-    description: 'Test-execute a SELECT (auto-LIMITed) and report row count, columns, and a sample row. Use to validate SQL before set_query_and_run'})
+    description: 'Test-execute a SELECT (auto-LIMITed) and report row count, columns, and a sample row. Use to validate SQL before setQueryAndRun'})
   static async getSqlTestResult(
     @grok.decorators.param({type: 'view'}) view: any,
     @grok.decorators.param({type: 'string', options: {description: 'The SQL to test'}}) sql: string,

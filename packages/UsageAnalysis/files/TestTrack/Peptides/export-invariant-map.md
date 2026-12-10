@@ -3,8 +3,8 @@ feature: peptides
 target_layer: playwright
 coverage_type: smoke
 priority: p2
-realizes_atlas: [export-invariant-map-from-sar-viewer]
-realizes: []
+realizes_atlas: [peptides.cp.export-invariant-map-from-sar-viewer]
+realizes: [bio.menu.analyze.sar, peptides.viewer.sequence-variability-map, peptides.viewer.most-potent-residues, peptides.action.export-invariant-map]
 produced_from: atlas-driven
 realized_as:
   - export-invariant-map-spec.ts
@@ -74,7 +74,7 @@ The Export Invariant Map command is shared by both SAR viewers (Sequence Variabi
 
 - **Setup composition.** SAR is launched via the top-menu entry path, mirroring sibling `export-mutation-cliffs.md`. The context-panel `Launch SAR` button entry path is owned by `sar.md`, so this scenario avoids duplicating that coverage.
 - **No related bugs.** No curated bug currently anchors the Export Invariant Map surface.
-- **See:** `public/help/datagrok/solutions/domains/bio/peptides-sar.md#Table View`; `public/help/datagrok/solutions/domains/bio/peptides-sar.md#Sequence Variability Map`.
+- **See:** `help/datagrok/solutions/domains/bio/peptides-sar.md#Table View`; `help/datagrok/solutions/domains/bio/peptides-sar.md#Sequence Variability Map`.
 
 ## Original trailing metadata
 

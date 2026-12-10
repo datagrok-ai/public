@@ -3,8 +3,8 @@ feature: notebooks
 target_layer: playwright
 coverage_type: smoke
 priority: p0
-realizes_atlas: [delete-notebook, rename-notebook, share-notebook, apply-notebook-to-table]
-realizes: [views.notebooks]
+realizes_atlas: [notebooks.cp.delete-notebook, notebooks.cp.rename-notebook, notebooks.cp.share-notebook, notebooks.cp.apply-notebook-to-table]
+realizes: [views.notebooks, ml.menu.notebooks.new-notebook, ml.menu.notebooks.browse-notebooks, ml.menu.notebooks.open-in-notebook, notebooks.view.notebook, sharing.share-dialog]
 produced_from: atlas-driven
 realized_as:
   - notebooks-context-menu-smoke-spec.ts
@@ -209,5 +209,5 @@ Expected:
   a notebook) is not covered here — it runs in a sandboxed iframe not reachable by
   browser automation. Scenario 2 (Edit) only checks that the ribbon switches to edit
   mode, not what happens inside the editor.
-- See: public/help/compute/jupyter-notebook.md#Notebooks browser
-- See: public/help/compute/jupyter-notebook.md#Apply existing notebooks into tables
+- See: help/compute/jupyter-notebook.md#Notebooks browser
+- See: help/compute/jupyter-notebook.md#Apply existing notebooks into tables

@@ -1,0 +1,176 @@
+/* Wizard skin (see src/components/wizard.ts). Tokens only — css/tokens.css and css/elements.css
+   must be loaded alongside. */
+.u2-wizard {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  font-family: var(--dg-font-family);
+  font-size: var(--dg-font-size);
+  line-height: var(--dg-line-height);
+  color: var(--dg-text-color);
+}
+
+/* in a dialog the wizard fills the body, so its buttons sit at the bottom like the dialog's footer
+   instead of floating under a short step */
+.u2-dialog-content > .u2-wizard {
+  height: 100%;
+}
+
+/* the wizard pads its own rail, body and footer */
+.u2-dialog-content:has(> .u2-wizard) {
+  padding: 0;
+}
+
+.u2-wizard-steps {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  margin: 0;
+  padding: var(--dg-space-l) var(--dg-space-l) 0;
+  list-style: none;
+}
+
+/* margin: the platform's `li + li` top margin would drop every step but the first */
+.u2-wizard-step {
+  display: flex;
+  align-items: center;
+  gap: var(--dg-space-s);
+  margin: 0;
+  font-size: var(--dg-font-size-small);
+  color: var(--dg-text-color-light);
+  outline: none;
+  user-select: none;
+}
+
+.u2-wizard-step + .u2-wizard-step {
+  flex: 1;
+}
+
+.u2-wizard-step + .u2-wizard-step::before {
+  content: '';
+  flex: 1;
+  min-width: var(--dg-space-l);
+  height: var(--dg-border-width);
+  margin: 0 var(--dg-space-s);
+  background: var(--dg-border);
+}
+
+/* the ring goes on the circle: the step element also carries the connector line before it */
+.u2-wizard-step:focus-visible .u2-wizard-marker {
+  outline: var(--dg-focus-ring);
+  outline-offset: 0;
+}
+
+.u2-wizard-marker {
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  font-size: var(--dg-font-size-xs);
+  color: var(--dg-text-color-light);
+  background: var(--dg-bg);
+  border: var(--dg-border-width) solid var(--dg-border);
+  border-radius: 50%;
+}
+
+.u2-wizard-title {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.u2-wizard-step-done {
+  color: var(--dg-text-color);
+  cursor: pointer;
+}
+
+/* a committed step stays behind: what it registered cannot be undone from the rail */
+.u2-wizard-step-done[aria-disabled='true'] {
+  cursor: default;
+}
+
+.u2-wizard-step-done .u2-wizard-marker {
+  color: var(--dg-accent);
+  background: var(--dg-bg);
+  border-color: var(--dg-accent);
+}
+
+.u2-wizard-step-current {
+  color: var(--dg-text-color);
+  font-weight: var(--dg-font-weight-medium);
+}
+
+.u2-wizard-step-current .u2-wizard-marker {
+  color: var(--dg-white);
+  background: var(--dg-accent);
+  border-color: var(--dg-accent);
+}
+
+.u2-wizard-step-failed .u2-wizard-marker {
+  color: var(--dg-white);
+  background: var(--dg-error);
+  border-color: var(--dg-error);
+}
+
+.u2-wizard-busy .u2-wizard-steps {
+  pointer-events: none;
+  color: var(--dg-text-color-disabled);
+}
+
+.u2-wizard-content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: var(--dg-space-l);
+  overflow-wrap: anywhere;
+}
+
+/* as the dialog's footer (dialog.css .u2-dialog-buttons) */
+.u2-wizard-buttons {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-shrink: 0;
+  gap: var(--dg-space-m);
+  padding: var(--dg-space-m) var(--dg-space-l);
+  border-top: var(--dg-border-width) solid var(--dg-border-subtle);
+}
+
+/* CANCEL stands apart from BACK and NEXT */
+.u2-wizard-cancel {
+  margin-right: var(--dg-space-l);
+}
+
+/* the host's status line and the gate's reason, centred as a platform dialog's footer warning */
+.u2-wizard-left {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: var(--dg-space-m);
+  min-width: 0;
+  text-align: center;
+  font-size: var(--dg-font-size-small);
+  color: var(--dg-text-color-light);
+}
+
+.u2-wizard-status {
+  display: flex;
+  align-items: center;
+  gap: var(--dg-space-s);
+  min-width: 0;
+}
+
+.u2-wizard-status-error,
+.u2-wizard-error {
+  color: var(--dg-error);
+}
+
+.u2-wizard-reason:not(.u2-status-line-problem),
+.u2-wizard-status:empty {
+  display: none;
+}

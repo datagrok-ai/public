@@ -11,6 +11,11 @@ category('AI: Color: static helpers', () => {
     expect(DG.Color.b(c), 0x78);
   });
 
+  test('opaqueIfNoAlpha makes a color written without alpha opaque', async () => {
+    expect(DG.Color.opaqueIfNoAlpha(0x112233), 0xFF112233);
+    expect(DG.Color.opaqueIfNoAlpha(0x80112233), 0x80112233);
+  });
+
   test('argb round-trip', async () => {
     const packed = DG.Color.argb(0x12, 0x34, 0x56, 0x78);
     expect(packed, 0x12345678);
@@ -50,13 +55,13 @@ category('AI: Color: static helpers', () => {
   test('hexToPercentRgb happy path', async () => {
     const res = DG.Color.hexToPercentRgb('#00bfff');
     expect(res != null, true);
-    expectArray(res!, [0 / 256, 0xbf / 256, 0xff / 256, 0.3]);
+    expectArray(res!, [0 / 255, 0xbf / 255, 0xff / 255, 0.3]);
   });
 
   test('hexToPercentRgb with explicit alpha', async () => {
     const res = DG.Color.hexToPercentRgb('#00bfff80');
     expect(res != null, true);
-    expectArray(res!, [0 / 256, 0xbf / 256, 0xff / 256, 0x80 / 256]);
+    expectArray(res!, [0 / 255, 0xbf / 255, 0xff / 255, 0x80 / 255]);
   });
 
   test('hexToPercentRgb invalid input', async () => {

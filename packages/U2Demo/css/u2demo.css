@@ -1,0 +1,550 @@
+/* the shell reads its OWN width, not the window's: the context panel takes as much room away
+   from the demo as a narrow screen does */
+.u2demo-root {
+  height: 100%;
+  gap: 0;
+  container-type: inline-size;
+  container-name: u2demo;
+}
+
+/* Below this the nav has given way to the content down to its rail: it stays a fixed rail, so
+   every pixel the fold frees goes to the demo; the sash goes with it, since there is nothing left
+   to trade. */
+@container u2demo (max-width: 720px) {
+  .u2demo-shell > .u2-splitter-panel:first-child {
+    min-width: 148px;
+    max-width: 148px;
+  }
+
+  /* both bounds: the splitter's inline basis is whatever share the nav had before the fold */
+  .u2demo-shell > .u2-splitter-panel:nth-child(2) {
+    min-width: calc(100% - 148px);
+    max-width: calc(100% - 148px);
+  }
+
+  .u2demo-shell > .u2-sash {
+    display: none;
+  }
+}
+
+/* Narrower than the rail plus a readable column: the nav folds away deliberately rather than
+   thinning to nothing, and the ribbon's Show navigation brings the rail back (src/demo.ts NAV_FOLD). */
+@container u2demo (max-width: 460px) {
+  .u2demo-root:not(.u2demo-nav-shown) .u2demo-shell > .u2-splitter-panel:first-child {
+    display: none;
+  }
+
+  .u2demo-root:not(.u2demo-nav-shown) .u2demo-shell > .u2-splitter-panel:nth-child(2) {
+    min-width: 100%;
+    max-width: 100%;
+  }
+}
+
+.u2demo-shell {
+  flex: 1;
+  min-height: 0;
+}
+
+/* the nav tree is the splitter's left panel: splitter panels are not flex containers, so the
+   tree sizes itself off an explicit height (css/splitter.css) */
+.u2demo-nav {
+  height: 100%;
+}
+
+.u2demo-nav > .u2-list {
+  border: none;
+  border-right: var(--dg-border-width) solid var(--dg-border);
+}
+
+/* the content host: the scroller and the padding of a tab's content */
+.u2demo-content {
+  box-sizing: border-box;
+  container: u2demo-pane / inline-size;
+  height: 100%;
+  overflow: auto;
+  padding: var(--dg-space-m);
+  background: var(--dg-bg);
+}
+
+/* the ribbon's toggles (Inspect, Show navigation): the shared pressed skin is a grey a shade off
+   hover, so an armed toggle reads as a hovered button — the accent wash is what a platform ribbon
+   toggle wears */
+.d4-ribbon-item > .u2demo-toggle[aria-pressed='true'] {
+  color: var(--dg-accent);
+  background: var(--dg-selection-bg);
+  border-color: var(--dg-accent);
+}
+
+.u2demo-page {
+  padding: var(--dg-space-l);
+  gap: var(--dg-space-m);
+  overflow: auto;
+  max-width: 640px;
+  /* the floor a paragraph needs to stay readable; under it the host scrolls, words do not break */
+  min-width: 280px;
+}
+
+/* the Overview's areas: one common caption column, so the leaf lists line up and wrap beside it */
+.u2demo-overview-line {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr);
+  gap: var(--dg-space-m);
+  align-items: baseline;
+}
+
+.u2demo-overview-area {
+  font-weight: var(--dg-font-weight-medium);
+}
+
+.u2demo-row {
+  align-items: center;
+  gap: var(--dg-space-m);
+  flex-wrap: wrap;
+}
+
+/* a vertical group that keeps the page's left edge (.u2demo-row centres, for a line of controls) */
+.u2demo-stack {
+  align-items: flex-start;
+  gap: var(--dg-space-m);
+}
+
+.u2demo-status {
+  gap: var(--dg-space-s);
+  color: var(--dg-text-color-light);
+  font-family: var(--dg-font-family-mono);
+  font-size: var(--dg-font-size-small);
+}
+
+.u2demo-status > label {
+  white-space: nowrap;
+}
+
+/* a readout of a whole object (`values = {…}`) wraps inside the pane instead of running past it */
+.u2demo-status > output {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.u2demo-hint {
+  color: var(--dg-text-color-light);
+}
+
+.u2demo-error {
+  color: var(--dg-error);
+}
+
+.u2demo-dim {
+  color: var(--dg-text-color-light);
+}
+
+.u2demo-card {
+  border: var(--dg-border-width) solid var(--dg-border);
+  border-radius: var(--dg-radius);
+  padding: var(--dg-space-m);
+}
+
+/* the Display group's card rows: cards size themselves off their content, so the row gives them a
+   readable common width and wraps instead of squeezing */
+.u2demo-cards {
+  gap: var(--dg-space-l);
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+
+.u2demo-cards > * {
+  width: 220px;
+}
+
+/* the Catalog: a section per tag, its states side by side at a form column's width, wrapping */
+.u2demo-catalog-cells {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: var(--dg-space-l);
+}
+
+.u2demo-catalog-cell {
+  width: 320px;
+  gap: var(--dg-space-xs);
+}
+
+/* a splitter divides its host: at one column's width its 30% panel cannot hold a captioned input */
+.u2demo-catalog-cell-wide {
+  width: 600px;
+  max-width: 100%;
+}
+
+.u2demo-catalog-state {
+  color: var(--dg-text-color-light);
+  font-size: var(--dg-font-size-small);
+}
+
+.u2demo-list {
+  height: 220px;
+  border: var(--dg-border-width) solid var(--dg-border);
+}
+
+.u2demo-split {
+  height: 180px;
+  border: var(--dg-border-width) solid var(--dg-border);
+}
+
+.u2demo-report-split {
+  flex: 1;
+  min-height: 0;
+  border-top: var(--dg-border-width) solid var(--dg-border);
+}
+
+.u2demo-report-list {
+  height: 100%;
+  gap: 0;
+}
+
+.u2demo-report-list .u2demo-report-items {
+  flex: 1;
+  min-height: 0;
+  border: none;
+}
+
+.u2demo-report {
+  flex: 1;
+  min-width: 0;
+  gap: 0;
+}
+
+.u2demo-report-line {
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--dg-space-m);
+  min-width: 0;
+}
+
+.u2demo-report-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.u2demo-report-status {
+  min-height: var(--dg-control-height);
+  justify-content: center;
+  padding: 0 var(--dg-space-m);
+  border-top: var(--dg-border-width) solid var(--dg-border);
+}
+
+.u2demo-report-details {
+  height: 100%;
+  overflow: auto;
+  padding: var(--dg-space-l);
+}
+
+.u2demo-mol-row {
+  align-items: center;
+  gap: var(--dg-space-m);
+}
+
+.u2demo-wide {
+  max-width: none;
+}
+
+/* A/B grid: a row per property, so the Dart editor and its u2 counterpart share a baseline; the
+   leading narrow column holds the '…' that opens the property's metadata in the context panel */
+.u2demo-ab {
+  /* the width of the row's "…" button; min-content would also take the share of every note
+     spanning the row */
+  --ab-first: var(--dg-button-height);
+  display: grid;
+  grid-template-columns: var(--ab-first) repeat(2, minmax(0, 460px));
+  align-items: start;
+  column-gap: var(--dg-space-xl);
+}
+
+/* AbGrid stamps each item's row as --ab-row and the grid's row count as --ab-rows */
+.u2demo-ab > * {
+  grid-row: var(--ab-row);
+  grid-column: 1;
+}
+
+.u2demo-ab > .u2demo-ab-full {
+  grid-column: 1 / -1;
+}
+
+.u2demo-ab > .u2demo-ab-side {
+  grid-row: 1 / span var(--ab-rows);
+}
+
+.u2demo-ab > .u2demo-ab-platform {
+  grid-column: 2;
+}
+
+.u2demo-ab > .u2demo-ab-u2 {
+  grid-column: 3;
+}
+
+.u2demo-ab-side > .u2demo-ab-cells > * {
+  grid-row: var(--ab-row);
+}
+
+/* the '…' column carries the row's separator from the top of the row to its bottom */
+.u2demo-ab > :not(.u2demo-ab-side):not(.u2demo-ab-full) {
+  align-self: stretch;
+}
+
+.u2demo-ab > :not(.u2demo-ab-side),
+.u2demo-ab-side > .u2demo-ab-head,
+.u2demo-ab-side > .u2demo-ab-cells > * {
+  min-width: 0;
+  margin: 0;
+  padding: var(--dg-space-xs) 0;
+  border-bottom: var(--dg-border-width) solid var(--dg-border);
+}
+
+/* a side (pages/common.ts AbGrid) is a section over every row of the grid with the grid's rows as
+   its own, so its cells line up with the other side's; the body only groups them */
+.u2demo-ab-side {
+  display: grid;
+  grid-template-rows: subgrid;
+  align-items: start;
+  align-self: stretch;
+  min-width: 0;
+}
+
+.u2demo-ab-side > .u2demo-ab-head {
+  grid-row: 1;
+  gap: var(--dg-space-m);
+  align-self: stretch;
+}
+
+.u2demo-ab-side > .u2demo-ab-cells {
+  display: contents;
+}
+
+/* a platform input's own caption only, as wide as u2's: the platform column selector keeps a caption of its own
+   inside its editor */
+.u2demo-ab .ui-input-root > .ui-input-label {
+  min-width: 100px;
+}
+
+/* the platform side is hosted as a ui.form hosts it: its editors take the cell (ui.css:659-664) */
+.u2demo-ab-platform .ui-input-root > div.ui-input-editor,
+.u2demo-ab-platform .ui-input-root > textarea.ui-input-editor,
+.u2demo-ab-platform .ui-input-root > input.ui-input-editor:not([type='checkbox']) {
+  flex-grow: 1;
+  padding: 0 var(--dg-space-s);
+}
+
+/* the platform's checkbox outside a ui.form keeps the browser's 3px margins on a baseline line box
+   and stands 35px tall; a ui.form zeroes them and centres the box, so its row is a text row's
+   height (ui.css:445-449, 1122-1127) — the grid hosts the platform side as a form would */
+.u2demo-ab .ui-input-root.ui-input-bool > div.ui-input-editor {
+  display: flex;
+  align-items: center;
+}
+
+.u2demo-ab .ui-input-root.ui-input-bool > div.ui-input-editor > input.ui-input-editor {
+  margin: 0;
+}
+
+.u2demo-ab-note {
+  color: var(--dg-text-color-light);
+}
+
+/* the row whose metadata the context panel is editing */
+.u2demo-ab-current {
+  background: var(--dg-selection-bg);
+}
+
+/* the platform's 300x200 image preview is intrinsically wider than a cell: it fits into what its
+   label leaves (u2's own preview does so by itself) */
+.u2demo-ab .ui-input-image img {
+  max-width: 100%;
+  height: auto;
+}
+
+/* the platform's map is an auto-layout table, which never shrinks below its two 20-char editors */
+.u2demo-ab .ui-input-map table {
+  width: 100%;
+  table-layout: fixed;
+}
+
+.u2demo-ab .ui-input-map table input {
+  width: 100%;
+  min-width: 0;
+}
+
+/* FuncCall convergence: the main and gate grids stack, so the name column is fixed rather than
+   min-content — otherwise their editor columns land at different x */
+.u2demo-ab-func {
+  --ab-first: 90px;
+}
+
+/* Two columns stop fitting at the widest cell (~310px): a narrower pane — Browse and the context
+   panel both open, or a small screen — stacks each u2 cell under its platform twin, so the rows
+   still compare one to one and nothing is cut or scrolled sideways. The sides would then lie on
+   one another over the editor column, so they lose their boxes: their headers and cells are the
+   grid's own items there. */
+@container u2demo-pane (max-width: 760px) {
+  .u2demo-ab {
+    grid-template-columns: var(--ab-first) minmax(0, 1fr);
+  }
+
+  .u2demo-ab > * {
+    grid-row: calc(var(--ab-row) * 2 - 1) / span 2;
+  }
+
+  .u2demo-ab > .u2demo-ab-side {
+    display: contents;
+  }
+
+  .u2demo-ab-side > .u2demo-ab-head,
+  .u2demo-ab-side > .u2demo-ab-cells > * {
+    grid-column: 2;
+  }
+
+  .u2demo-ab-platform > .u2demo-ab-cells > * {
+    grid-row: calc(var(--ab-row) * 2 - 1);
+  }
+
+  .u2demo-ab-side.u2demo-ab-u2 > .u2demo-ab-head {
+    grid-row: 2;
+  }
+
+  .u2demo-ab-u2 > .u2demo-ab-cells > * {
+    grid-row: calc(var(--ab-row) * 2);
+  }
+
+  /* stacked, the two rows of a pair no longer sit under their side's header, so the u2 one says so */
+  .u2demo-ab-side > .u2demo-ab-cells > * {
+    position: relative;
+    padding-right: var(--dg-space-xxl);
+  }
+
+  .u2demo-ab-u2 > .u2demo-ab-cells > *::after {
+    content: 'u2';
+    position: absolute;
+    top: var(--dg-space-xs);
+    right: 0;
+    font-size: var(--dg-font-size-xs);
+    color: var(--dg-text-color-light);
+  }
+}
+
+/* the standalone funcForm section: the native form layout at its natural single-column width */
+.u2demo-standalone {
+  max-width: 480px;
+}
+
+/* FuncCall convergence: the full-width category row both forms group their params under */
+.u2demo-ab-cat {
+  font-weight: var(--dg-font-weight-medium);
+  color: var(--dg-text-color-light);
+  padding-top: var(--dg-space-m);
+}
+
+.u2demo-code {
+  font-family: var(--dg-font-family-mono);
+  font-size: var(--dg-font-size-small);
+}
+
+.u2demo-toggles {
+  align-items: center;
+  gap: var(--dg-space-xl);
+  flex-wrap: wrap;
+}
+
+.u2demo-toggles .u2-input-label {
+  min-width: 0;
+  margin-right: var(--dg-space-s);
+}
+
+/* the Function forms pane fills the host and scrolls its own columns */
+.u2demo-content:has(.u2demo-funcs) {
+  overflow: hidden;
+}
+
+.u2demo-funcs {
+  height: 100%;
+}
+
+.u2demo-funcs-split {
+  flex: 1;
+  min-height: 0;
+  gap: var(--dg-space-xl);
+  align-items: stretch;
+}
+
+.u2demo-funcs-list {
+  flex: none;
+  width: 230px;
+  overflow: hidden;
+  border-right: var(--dg-border-width) solid var(--dg-border);
+}
+
+/* the browser fills the column; its own virtualized list is the scroller */
+.u2demo-funcs-list .u2demo-funcs-browser {
+  height: 100%;
+}
+
+.u2demo-funcs-detail {
+  flex: 1;
+  min-width: 0;
+  max-width: 1080px;
+  overflow: auto;
+  gap: var(--dg-space-m);
+}
+
+.u2demo-func-history {
+  max-width: 640px;
+  gap: var(--dg-space-l);
+}
+
+.u2demo-func-history-form {
+  gap: var(--dg-space-m);
+}
+
+/* the form's editors start where the Function picker's does: its label column is sized to its own
+   longest caption, often a one-letter `x` */
+.u2demo-func-history .u2-form .u2-input-label {
+  min-width: 100px;
+}
+
+/* the old-vs-new A/B: two equal columns over one shared call (u2-div-h centers by default);
+   in a narrow host they stack instead of shrinking into a sliver under the context panel —
+   which also gives the u2 form's auto-tall room to show itself */
+.u2demo-funcs-ab {
+  gap: var(--dg-space-xxl);
+  align-items: stretch;
+  flex-wrap: wrap;
+}
+
+.u2demo-funcs-ab > * {
+  flex: 1 1 320px;
+  min-width: 280px;
+  gap: var(--dg-space-s);
+}
+
+/* the list and a 280px form no longer fit side by side: the list goes over the detail */
+@container u2demo-pane (max-width: 600px) {
+  .u2demo-funcs-split {
+    flex-direction: column;
+  }
+
+  .u2demo-funcs-list {
+    width: auto;
+    height: 240px;
+    border-right: none;
+    border-bottom: var(--dg-border-width) solid var(--dg-border);
+  }
+}
+
+/* the catalog table page: a table takes the pane's width, the heading carries the table's icons */
+.u2demo-page.u2demo-page-wide {
+  max-width: none;
+}
+
+.u2demo-catalog-heading {
+  gap: var(--dg-space-xs);
+}
+
+.u2demo-catalog-heading h1 {
+  margin: 0 var(--dg-space-m) 0 0;
+}

@@ -1,0 +1,32 @@
+{
+  "name": "@datagrok/inventory",
+  "friendlyName": "Inventory",
+  "version": "0.0.1",
+  "author": {
+    "name": "Andrew Skalkin",
+    "email": "askalkin@datagrok.ai"
+  },
+  "description": "Inventory — reference app for hybrid domain schemas: relational items + per-department jsonb columns, batch upsert by SKU, optimistic stock adjustments, aggregation",
+  "dependencies": {
+    "@datagrok-libraries/test": "workspace:^",
+    "datagrok-api": "workspace:^",
+    "dayjs": "catalog:"
+  },
+  "scripts": {
+    "build": "grok build",
+    "typecheck": "grok tsc --noEmit -p tsconfig.json",
+    "lint": "eslint --ext .ts,.tsx src",
+    "test": "grok test"
+  },
+  "canEdit": [
+    "Developers"
+  ],
+  "canView": [
+    "All users"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/datagrok-ai/public.git",
+    "directory": "packages/Inventory"
+  }
+}

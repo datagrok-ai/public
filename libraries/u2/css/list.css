@@ -1,0 +1,132 @@
+/* u2 virtualized list (see src/components/list.ts). Rows are absolutely positioned inside a
+   spacer sized to the full item count; their height comes from an inline style set by JS. */
+.u2-list {
+  position: relative;
+  overflow-y: auto;
+  border: var(--dg-border-width) solid var(--dg-border);
+  background: var(--dg-bg);
+  font-family: var(--dg-font-family);
+  font-size: var(--dg-font-size);
+  line-height: var(--dg-line-height);
+  color: var(--dg-text-color);
+  outline: none;
+}
+
+/* Keyboard focus only, and on the row rather than the scroller: a mouse click used to ring the
+   whole list, which on a full-height nav pane traces the entire pane. The ring goes where the
+   keyboard is — the selected row, which is what `aria-activedescendant` points at. */
+/* WCAG 2.4.7: the scroller is tabbable, so keyboard focus has to be visible on it even when it
+   holds no selection to outline. The tree's scroller IS a `.u2-list`, so it is covered here too. */
+.u2-list:focus-visible:not(:has(.u2-list-row-current)) {
+  outline: var(--dg-focus-ring);
+  outline-offset: calc(-1 * var(--dg-focus-ring-width));
+}
+
+.u2-list:focus-visible .u2-list-row-current {
+  outline: var(--dg-focus-ring);
+  outline-offset: calc(-1 * var(--dg-focus-ring-width));
+}
+
+/* the platform grid's look (the u2-list-no-ring class on the list): the current row's colour is
+   the only focus mark */
+.u2-list.u2-list-no-ring:focus-visible,
+.u2-list.u2-list-no-ring:focus-visible .u2-list-row-current {
+  outline: none;
+}
+
+/* the list's border and ground, for what stands in for its rows (an empty state) */
+.u2-list-frame {
+  border: var(--dg-border-width) solid var(--dg-border);
+  background: var(--dg-bg);
+}
+
+.u2-list-content {
+  position: relative;
+}
+
+.u2-list-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  padding: 0 var(--dg-space-m);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  /* the platform grid's row colours, layered; --u2-row-bg (no stripe) paints the hover actions over the row's end;
+     a row state (--u2-list-row-state, a pending delete) is drawn over the current, selected and hover fills */
+  --u2-list-row-base: var(--dg-bg);
+  --u2-list-row-state: transparent;
+  --u2-list-row-current: transparent;
+  --u2-list-row-over: transparent;
+  --u2-list-row-stripe: transparent;
+  --u2-list-row-selected: transparent;
+  --u2-row-bg: linear-gradient(var(--u2-list-row-state), var(--u2-list-row-state)),
+    linear-gradient(var(--u2-list-row-selected), var(--u2-list-row-selected)),
+    linear-gradient(var(--u2-list-row-over), var(--u2-list-row-over)),
+    linear-gradient(var(--u2-list-row-current), var(--u2-list-row-current)), var(--u2-list-row-base);
+  background: linear-gradient(var(--u2-list-row-state), var(--u2-list-row-state)),
+    linear-gradient(var(--u2-list-row-selected), var(--u2-list-row-selected)),
+    linear-gradient(to right, var(--u2-list-row-stripe) 4px, transparent 4px),
+    linear-gradient(var(--u2-list-row-over), var(--u2-list-row-over)),
+    linear-gradient(var(--u2-list-row-current), var(--u2-list-row-current)), var(--u2-list-row-base);
+}
+
+.u2-list-row-current {
+  --u2-list-row-current: var(--dg-grid-current-row);
+}
+
+.u2-list-row:hover {
+  --u2-list-row-over: var(--dg-grid-mouse-over-row);
+  --u2-list-row-stripe: var(--dg-grid-mouse-over-stripe);
+}
+
+.u2-list-row-selected {
+  --u2-list-row-selected: var(--dg-grid-selected-row);
+}
+
+/* a row picked for the user is not drawn as picked until the user picks */
+.u2-list-seeded .u2-list-row-selected {
+  --u2-list-row-selected: transparent;
+}
+
+.u2-list-seeded .u2-list-row-current {
+  --u2-list-row-current: transparent;
+}
+
+/* hover-revealed action block (src/components/actions.ts): invisible until its row — a list row
+   or any element carrying .u2-row — is hovered, or a button in it holds focus. Hidden by opacity,
+   not display: the buttons stay tabbable, so keyboard users reach them; pointer-events blocks
+   clicks on the invisible state. */
+.u2-row-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--dg-space-s);
+  margin-left: auto;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* on a list row the block floats over the row's end, in the row's colour (--u2-row-bg) */
+.u2-list-row .u2-row-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0 var(--dg-space-m) 0 var(--dg-space-s);
+  background: var(--u2-row-bg, var(--dg-hover-subtle));
+}
+
+.u2-row-actions .u2-btn.u2-icon-btn.u2-row-action-destructive {
+  color: var(--dg-error);
+}
+
+.u2-list-row:hover .u2-row-actions,
+.u2-row:hover .u2-row-actions,
+.u2-row-actions:focus-within {
+  opacity: 1;
+  pointer-events: auto;
+}

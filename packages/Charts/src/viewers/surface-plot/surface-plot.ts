@@ -3,6 +3,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 
 import {EChartViewer} from '../echart/echart-viewer';
+import {subscribeToColumnRemoval} from '../../utils/utils';
 import 'echarts-gl';
 
 type AxisArray = {data: number[], min: number, max: number, type: string}
@@ -18,7 +19,7 @@ export class SurfacePlot extends EChartViewer {
   YColumnName: string;
   ZColumnName: string;
   projection: string;
-  bkgcolor: string | number;
+  bkgcolor: number;
   visualMapComponent: boolean;
   grid: boolean;
   axisLabel: boolean;
@@ -63,7 +64,7 @@ export class SurfacePlot extends EChartViewer {
     this.YColumnName = this.string('YColumnName', null);
     this.ZColumnName = this.string('ZColumnName', null);
     this.projection = this.string('projection', 'perspective', {choices: ['perspective', 'orthographic']});
-    this.bkgcolor = this.int('backgroundColor', 0xFFF);
+    this.bkgcolor = this.int('backgroundColor', 0xFFFFFF);
     this.visualMapComponent = this.bool('legendVisualMapComponent', false);
     this.grid = this.bool('axisGrid', true);
     this.axisLabel = this.bool('axisLabel', true);
@@ -151,6 +152,15 @@ export class SurfacePlot extends EChartViewer {
     }
     this.subs.push(DG.debounce(this.dataFrame.selection.onChanged, 50).subscribe(() => this.render()));
     this.subs.push(DG.debounce(this.dataFrame.onDataChanged, 50).subscribe(() => this.render()));
+    const column = () => {
+      const names = Object.keys(this.colsDict).filter((name) => this.dataFrame.col(name));
+      return names.find((name) => ![this.XColumnName, this.YColumnName, this.ZColumnName].includes(name)) ?? names[0];
+    };
+    this.subs.push(subscribeToColumnRemoval(this, {
+      XColumnName: column,
+      YColumnName: column,
+      ZColumnName: column,
+    }));
     this.colsDict = {};
     const num = Array.from(this.dataFrame.columns);
     num.forEach((c) => {
@@ -198,17 +208,14 @@ export class SurfacePlot extends EChartViewer {
       case 'XColumnName':
         this.XColumnName = newVal;
         this.XArr = col;
-        this.option.xAxis3D.axisLabel.formatter = col.type === 'time' ? undefined : formatter;
         break;
       case 'YColumnName':
         this.YColumnName = newVal;
         this.YArr = col;
-        this.option.yAxis3D.axisLabel.formatter = col.type === 'time' ? undefined : formatter;
         break;
       case 'ZColumnName':
         this.ZColumnName = newVal;
         this.ZArr = col;
-        this.option.zAxis3D.axisLabel.formatter = col.type === 'time' ? undefined : formatter;
         break;
       }
       this.render(true);
@@ -218,7 +225,7 @@ export class SurfacePlot extends EChartViewer {
         this.projection = newVal;
         break;
       case 'backgroundColor':
-        this.bkgcolor = DG.Color.toHtml(newVal);
+        this.bkgcolor = newVal;
         break;
       case 'legendVisualMapComponent':
         this.visualMapComponent = newVal;
@@ -254,7 +261,7 @@ export class SurfacePlot extends EChartViewer {
     // }
 
     this.option.grid3D.viewControl.projection = this.projection;
-    this.option.backgroundColor = this.bkgcolor;
+    this.option.backgroundColor = DG.Color.toHtml(this.bkgcolor);
     this.option.visualMap.show = this.visualMapComponent;
     this.option.grid3D.show = this.grid;
     this.option.grid3D.axisLabel.show = this.axisLabel;
@@ -269,13 +276,15 @@ export class SurfacePlot extends EChartViewer {
       this.option.xAxis3D.type = this.XArr.type;
       this.option.yAxis3D.type = this.YArr.type;
       this.option.zAxis3D.type = this.ZArr.type;
-      const s = Math.round(Math.sqrt(this.XArr.data.length));
-      this.option.series[0].dataShape = [s, s];
+      for (const axis of [this.option.xAxis3D, this.option.yAxis3D, this.option.zAxis3D])
+        axis.axisLabel.formatter = axis.type === 'time' ? undefined : formatter;
       this.rawData = this.zip(this.XArr.data, this.YArr.data, this.ZArr.data);
     }
 
-    if (filter) this.option.series[0].data = this.plotFilter().sort(this.sort);
-    else this.option.series[0].data = this.rawData.sort(this.sort);
+    const data = filter ? this.plotFilter().sort(this.sort) : this.rawData.sort(this.sort);
+    const s = Math.round(Math.sqrt(data.length));
+    this.option.series[0].dataShape = [s, s];
+    this.option.series[0].data = data;
     this.chart.resize();
     this.chart.setOption(this.option);
   }

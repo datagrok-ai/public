@@ -163,7 +163,7 @@ export class PackagesView extends UaView {
         (await grok.dapi.users.find(filter.users[0])).friendlyName : `${filter.users.length} users`;
       uaToolbox.packagesDD.value = packageNames.length === 1 ?
         packageNames[0] : `${packageNames.length} packages`;
-      const fv = uaToolbox.viewHandler.getView('Functions');
+      const fv = await uaToolbox.viewHandler.getView('Functions');
       fv.viewers[0].reloadViewer({date: `${getTime(date[0], format)}-${getTime(date[1], format)}`,
         groups: filter.groups, packages: packageNames});
       if (!fv.viewers[0].activated)
@@ -184,7 +184,7 @@ export class PackagesView extends UaView {
           data[r.package + ':' + r.name] = r.count + (d ?? 0);
         }
         const info = fPane.root.querySelector('#info') as HTMLElement;
-        info.textContent = df.getCol('count').stats.sum.toString();
+        info.textContent = (df.rowCount ? df.getCol('count').stats.sum : 0).toString();
         info.style.removeProperty('display');
         info.after(button);
         if (!Object.keys(data).length) return ui.divText('No data');
@@ -214,7 +214,7 @@ export class PackagesView extends UaView {
       // uaToolbox.packagesDD.value = packageNames.length === 1 ?
       //   packageNames[0] : `${packageNames.length} packages`;
       uaToolbox.packagesDD.value = '';
-      const ev = uaToolbox.viewHandler.getView('Events');
+      const ev = await uaToolbox.viewHandler.getView('Events');
       ev.viewers[0].reloadViewer({date: `${getTime(date[0], format)}-${getTime(date[1], format)}`});
       ev.viewers[1].reloadViewer({date: `${getTime(date[0], format)}-${getTime(date[1], format)}`, groups: filter.groups});
       if (!ev.viewers[0].activated) {
@@ -232,7 +232,7 @@ export class PackagesView extends UaView {
         for (const r of df.rows)
           data[r.source] = r.count + (data[r.source] ?? 0);
         const info = lPane.root.querySelector('#info') as HTMLElement;
-        info.textContent = df.getCol('count').stats.sum.toString();
+        info.textContent = (df.rowCount ? df.getCol('count').stats.sum : 0).toString();
         info.style.removeProperty('display');
         info.after(button);
         return Object.keys(data).length ? ui.tableFromMap(data) : ui.divText('No data');
@@ -247,7 +247,7 @@ export class PackagesView extends UaView {
         const data: {[key: string]: number} = {};
         for (const r of df.rows) data[r.name] = r.count + (data[r.name] ?? 0);
         const info = pane.root.querySelector('#info') as HTMLElement;
-        info.textContent = df.getCol('count').stats.sum.toString();
+        info.textContent = (df.rowCount ? df.getCol('count').stats.sum : 0).toString();
         info.style.removeProperty('display');
         return Object.keys(data).length ? ui.tableFromMap(data) : ui.divText('No data');
       });

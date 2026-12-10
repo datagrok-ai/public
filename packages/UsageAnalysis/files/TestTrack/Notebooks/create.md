@@ -3,8 +3,8 @@ feature: notebooks
 target_layer: playwright
 coverage_type: smoke
 priority: p0
-realizes_atlas: [open-table-in-notebook]
-realizes: [views.notebooks]
+realizes_atlas: [notebooks.cp.open-table-in-notebook]
+realizes: [ml.menu.notebooks.open-in-notebook, notebooks.view.notebook]
 produced_from: migrated
 original_path: public/packages/UsageAnalysis/files/TestTrack/notebooks/create.md
 migration_date: 2026-06-17
@@ -124,7 +124,7 @@ importing an existing `.ipynb` file by drag-and-drop, and deleting the notebook 
 - GROK-13999: `localStorage` DOMException when rendering HTML from a `data:` URL context.
 - This is the smoke scenario for the notebooks flow: it creates the `demog` notebook that
   `edit-ui.md` and `browser.md` depend on.
-- See: `public/help/compute/jupyter-notebook.md#Create a notebook`
+- See: `help/compute/jupyter-notebook.md#Create a notebook`
 
 ---
 {

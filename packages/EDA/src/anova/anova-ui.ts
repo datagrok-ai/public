@@ -72,7 +72,7 @@ function pValueColumnFormat(p: number): string {
 /** Add one-way ANOVA results. When `showReport` is false, only the box plot is shown (no results table). */
 function addVizualization(df: DG.DataFrame, factorsName: string, featuresName: string,
   report: OneWayAnovaReport, showReport: boolean): void {
-  const view = grok.shell.getTableView(df.name);
+  const view = grok.shell.tableView(df.name);
   grok.shell.v = view;
 
   const test = report.anovaTable.fStat > report.fCritical;
@@ -251,6 +251,9 @@ export function runOneWayAnova(): void {
   const factorColNames = [] as string[];
   const featureColNames = [] as string[];
 
+  /** The rows of `col` that pass the table filter (read at call time: the dialog is not modal). */
+  const filtered = (col: DG.Column): DG.Column => col.clone(df.filter.anyFalse ? df.filter : undefined);
+
   for (const col of columns) {
     if (FEATURE_TYPES.includes(col.type))
       featureColNames.push(col.name);
@@ -311,7 +314,7 @@ export function runOneWayAnova(): void {
     value: factor,
     tooltipText: 'Column with factor values',
     onValueChanged: (col) => {factor = col; updateRunButtonState();},
-    filter: (col: DG.Column) => factorColNames.includes(col.name),
+    filter: (col: DG.Column) => FACTOR_TYPES.includes(col.type),
     nullable: false,
   });
 
@@ -331,7 +334,7 @@ export function runOneWayAnova(): void {
     value: feature,
     tooltipText: 'Column with feature values',
     onValueChanged: (col) => {feature = col; updateRunButtonState();},
-    filter: (col: DG.Column) => featureColNames.includes(col.name),
+    filter: (col: DG.Column) => FEATURE_TYPES.includes(col.type),
     nullable: false,
   });
 
@@ -339,6 +342,7 @@ export function runOneWayAnova(): void {
   const methodSource = {method: currentMethod};
   const methodProp = DG.Property.fromOptions({
     name: 'method',
+    type: DG.TYPE.STRING,
     caption: 'Method',
     inputType: 'Radio',
     choices: ['Welch', 'Fisher'],
@@ -387,13 +391,13 @@ export function runOneWayAnova(): void {
   });
 
   const dlg = ui.dialog({title: 'ANOVA', helpUrl: ANOVA_HELP_URL});
-  const view = grok.shell.getTableView(df.name);
+  const view = grok.shell.tableView(df.name);
   view.root.appendChild(dlg.root);
   dlg.addButton('Run', () => {
     dlg.close();
 
     try {
-      const res = oneWayAnova(factor!, feature!, significance, {
+      const res = oneWayAnova(filtered(factor!), filtered(feature!), significance, {
         method: currentMethod,
         toValidate: false,
       });
@@ -432,10 +436,11 @@ export function runOneWayAnova(): void {
 
     let varEqual: boolean;
     try {
-      const uniqueCount = factor!.stats.uniqueCount;
+      const factorCol = filtered(factor!);
+      const uniqueCount = factorCol.stats.uniqueCount;
       if (uniqueCount < 2)
         throw new Error('At least two categories required.');
-      const factorized = new FactorizedData(factor!, feature!, uniqueCount);
+      const factorized = new FactorizedData(factorCol, filtered(feature!), uniqueCount);
       varEqual = factorized.areVarsEqual(significance);
     } catch (err) {
       runBtn.disabled = true;

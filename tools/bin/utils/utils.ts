@@ -24,6 +24,11 @@ export function kebabToCamelCase(s: string, firstUpper: boolean = true): string 
   return (firstUpper ? s[0].toUpperCase() : s[0].toLowerCase()) + s.slice(1);
 }
 
+export function snakeToCamelCase(s: string, firstUpper: boolean = true): string {
+  s = s.replace(/_./g, (x) => x[1].toUpperCase());
+  return (firstUpper ? s[0].toUpperCase() : s[0].toLowerCase()) + s.slice(1);
+}
+
 export function descriptionToComment(s: string) {
   if (s.length === 0)
     return '';
@@ -109,6 +114,7 @@ export const replacers: Indexable = {
   NAME_TITLECASE: (s: string, name: string) => s.replace(/#{NAME_TITLECASE}/g, name[0].toUpperCase() + name.slice(1).toLowerCase()),
   NAME_LOWERCASE: (s: string, name: string) => s.replace(/#{NAME_LOWERCASE}/g, name.toLowerCase()),
   NAME_PREFIX: (s: string, name: string) => s.replace(/#{NAME_PREFIX}/g, name.slice(0, 3)),
+  DOMAIN_TABLE: (s: string, table: string) => s.replace(/#{DOMAIN_TABLE}/g, table),
   PACKAGE_DETECTORS_NAME: (s: string, name: string) => s.replace(/#{PACKAGE_DETECTORS_NAME}/g, kebabToCamelCase(name)),
   PACKAGE_NAMESPACE: (s: string, name: string) => s.replace(/#{PACKAGE_NAMESPACE}/g, name),
   FUNC_DESCRIPTION: (s: string, desc: string) => s.replace(/#{FUNC_DESCRIPTION}/g, descriptionToComment(desc)),
@@ -223,8 +229,8 @@ export const headerTags = [
 
 export const fileParamRegex = {
   py: new RegExp(`^#\\s*(?!\\s*#)([^:]+):\\s+([^\\s\\[\\{]+) ?([^\\s\\[\\{]+)?`),
-  ts: new RegExp(`^//\\s*(?!\\s*//)([^:]+):\\s+([^\\s\\[\\{]+) ?([^\\s\\[\\{]+)?`),
-  js: new RegExp(`^//\\s*(?!\\s*//)([^:]+):\\s+([^\\s\\[\\{]+) ?([^\\s\\[\\{]+)?`),
+  ts: new RegExp(`^//\\s*(?!\\s*/)([^:]+):\\s+([^\\s\\[\\{]+) ?([^\\s\\[\\{]+)?`),
+  js: new RegExp(`^//\\s*(?!\\s*/)([^:]+):\\s+([^\\s\\[\\{]+) ?([^\\s\\[\\{]+)?`),
   sql: new RegExp(`^--\\s*([^:]+):\\s+([^\\s\\[\\{]+) ?([^\\s\\[\\{]+)?`),
 };
 
@@ -309,8 +315,13 @@ export interface Config {
   servers: {
     [alias: string]: {
       url: string,
+      /** Developer key. Deprecated - see `grok login`. */
       key: string,
-      registry?: string
+      registry?: string,
+      /** Private key file written by `grok login`; defaults to ~/.grok/keys/<alias>.json. */
+      keyFile?: string,
+      /** Who the key belongs to, for the login prompt and error messages. */
+      login?: string,
     }
   },
   default: string,
@@ -323,6 +334,18 @@ export function isConnectivityError(error: any): boolean {
   return ['econnrefused', 'enotfound', 'etimedout', 'eai_again', 'econnreset', 'fetch failed', 'network error']
     .some((token) => msg.includes(token));
 }
+
+/** True when `dir` is inside a pnpm workspace (a pnpm-workspace.yaml in it or above it). */
+export function isPnpmWorkspace(dir: string): boolean {
+  for (let d = path.resolve(dir); ; d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, 'pnpm-workspace.yaml')))
+      return true;
+    if (path.dirname(d) === d)
+      return false;
+  }
+}
+
+export const grokCommand = `"${process.execPath}" "${path.join(__dirname, '..', 'grok.js')}"`;
 
 export async function runScript(script: string, path: string, verbose: boolean = false) {
   try {

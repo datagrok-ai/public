@@ -9,11 +9,7 @@ category('AI: Viewers: JsViewer', () => {
   let counter = 0;
   const uniqueName = () => `Ai-Test-JsViewer-${counter++}`;
 
-  // DG.JsViewer is browser-only; fall back to a dummy base so the bundle evaluates
-  // under the Node test runtime (this category itself never runs there).
-  const JsViewerBase: typeof DG.JsViewer = (DG as any).JsViewer ?? (class {} as any);
-
-  class TestJsViewer extends JsViewerBase {
+  class TestJsViewer extends DG.JsViewer {
     frameAttachedCount = 0;
     tableAttachedCount = 0;
     sourceRowsChangedCount = 0;
@@ -134,5 +130,25 @@ category('AI: Viewers: JsViewer', () => {
       expect(v.sourceRowsChangedCount >= 1, true);
       expect(v.onSourceRowsChangedCount >= 1, true);
     });
+  });
+
+  test('a property keeps a value inside its declared min and max', async () => {
+    class BoundedViewer extends DG.JsViewer {
+      depth: number;
+      constructor() {
+        super();
+        this.depth = this.int('depth', 5, {min: 1, max: 10});
+      }
+    }
+    const v = new BoundedViewer();
+    v.props['depth'] = 99;
+    expect(v.depth, 10);
+    v.props['depth'] = 0;
+    expect(v.depth, 1);
+    const prop = v.getProperties().find((p) => p.name === 'depth')!;
+    prop.set(v, 42);
+    expect(v.depth, 10);
+    prop.set(v, 7);
+    expect(v.depth, 7);
   });
 });

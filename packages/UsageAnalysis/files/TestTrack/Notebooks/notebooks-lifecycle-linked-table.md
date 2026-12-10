@@ -3,8 +3,8 @@ feature: notebooks
 target_layer: apitest
 coverage_type: regression
 priority: p0
-realizes_atlas: [new-blank-notebook, rename-notebook, delete-notebook]
-realizes: [views.notebooks]
+realizes_atlas: [notebooks.cp.new-blank-notebook, notebooks.cp.rename-notebook, notebooks.cp.delete-notebook]
+realizes: [ml.menu.notebooks.new-notebook]
 produced_from: atlas-driven
 related_bugs: []
 source_text_fixes: []
@@ -210,5 +210,5 @@ Expected:
   renaming by Scenario 5; deleting by Scenario 6. Sharing uses the standard platform
   sharing dialog and is exercised separately in notebooks-context-menu-smoke.md
   (Scenario 5).
-- See: public/help/compute/jupyter-notebook.md#Create a notebook
-- See: public/help/compute/jupyter-notebook.md#Apply existing notebooks into tables
+- See: help/compute/jupyter-notebook.md#Create a notebook
+- See: help/compute/jupyter-notebook.md#Apply existing notebooks into tables

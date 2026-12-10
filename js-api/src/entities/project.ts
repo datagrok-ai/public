@@ -27,25 +27,17 @@ export class Project extends Entity {
     this.meta = new MapProxy(api.grok_Project_Get_Meta(this.dart), 'meta') as any;
   }
 
+  /** Project options as key-value pairs (a {@link MapBag}: indexed access plus the map methods; typed `any` so it can be cast to a package's own shape). */
   public options: any;
 
   /** Project metadata (`metaParams`) — user-facing key:value bag, e.g. `demoPath`. */
   public meta: {[key: string]: string};
 
+  /** Creates a new, unsaved project. */
   static create(): Project {return toJs(api.grok_Project_From_Id(null)); };
 
-  /** Opens the platform "Save project" dialog for an externally assembled set of
-   * tables — the standard dashboard-publishing UI (per-table data-sync toggles,
-   * creation-script dependencies, share link, upload) without scanning the
-   * workspace: only the passed tables are offered. `views[i]`, when given, is
-   * the (possibly detached) TableView showing `tables[i]`; its layout is saved
-   * with the project and reopens with the table. When `views[i]` is absent,
-   * `layouts[i]` (a `ViewLayout.viewState` string) ships the layout without a
-   * live view. Data sync defaults on for tables whose `df` carries a creation
-   * script (`.script` tag). Pass `project` (a previously saved project or its
-   * id) to re-publish into the SAME project — its table/view children are
-   * replaced by the fresh ones instead of creating a new project per save.
-   * @returns the saved project, or null when the dialog is cancelled. */
+  /** Opens the "Save project" dialog for the given tables only (no workspace scan), with
+   * `views[i]` or `layouts[i]` as the layout. Pass `project` to re-publish into it. */
   static showSaveDialog(options: {tables: DataFrame[], views?: (TableView | null)[],
       layouts?: (string | null)[], name?: string, description?: string,
       project?: Project | string}): Promise<Project | null> {
@@ -57,6 +49,7 @@ export class Project extends Entity {
       typeof options.project === 'string' ? options.project : options.project?.id ?? '');
   }
 
+  /** URL of the project picture. */
   get pictureUrl(): string {
     return api.grok_PictureMixin_Get_PictureUrl(this.dart);
   }
@@ -65,10 +58,12 @@ export class Project extends Entity {
     return api.grok_Project_Get_Path(this.dart);
   }
 
+  /** Whether the project has been saved to the server. */
   get isOnServer(): string {
     return api.grok_Project_Get_IsOnServer(this.dart);
   }
 
+  /** Whether the project exists only in this session. */
   get isLocal(): string {
     return api.grok_Project_Get_IsLocal(this.dart);
   }
@@ -76,6 +71,10 @@ export class Project extends Entity {
   /** Project description */
   get description(): string {
     return api.grok_Project_Description(this.dart);
+  }
+
+  set description(s: string) {
+    api.grok_Project_Set_Description(this.dart, s);
   }
 
   /** Project changes flag */
@@ -88,10 +87,12 @@ export class Project extends Entity {
     return api.grok_Project_IsEmpty(this.dart);
   }
 
+  /** Whether the project is a dashboard. */
   get isDashboard(): boolean {
     return api.grok_Project_IsDashboard(this.dart);
   }
 
+  /** Whether the project belongs to a package. */
   get isPackage(): boolean {
     return api.grok_Project_IsPackage(this.dart);
   }
@@ -101,6 +102,7 @@ export class Project extends Entity {
     return api.grok_Project_Get_IsSpace(this.dart);
   }
 
+  /** The markup that references this project. */
   toMarkup(): string {
     return api.grok_Project_ToMarkup(this.dart);
   }
@@ -116,30 +118,36 @@ export class Project extends Entity {
     api.grok_Project_Close(this.dart);
   }
 
+  /** Entities linked to the project (shared, not owned). */
   get links(): Entity[] {
     return toJs(api.grok_Project_GetRelations(this.dart, true));
   }
 
+  /** Entities owned by the project. */
   get children(): Entity[] {
     return toJs(api.grok_Project_GetRelations(this.dart, false));
   }
 
+  /** Links an entity (or the table info of a DataFrame) to the project. */
   addLink(entity: Entity | DataFrame): void {
     if (entity instanceof DataFrame)
       entity = entity.getTableInfo();
     api.grok_Project_AddRelation(this.dart, entity.dart, true);
   }
 
+  /** Adds an entity (or the table info of a DataFrame) as a child of the project. */
   addChild(entity: Entity |DataFrame): void {
     if (entity instanceof DataFrame)
       entity = entity.getTableInfo();
     api.grok_Project_AddRelation(this.dart, entity.dart, false);
   }
 
+  /** Removes a link. */
   removeLink(entity: Entity): void {
     api.grok_Project_RemoveRelation(this.dart, entity.dart);
   }
 
+  /** Removes a child. */
   removeChild(entity: Entity): void {
     api.grok_Project_RemoveRelation(this.dart, entity.dart);
   }

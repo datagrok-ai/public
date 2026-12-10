@@ -1,5 +1,5 @@
 name: Docusaurus
-# https://datagrok.ai/help/develop/how-to/help-pages#github-actions-docusaurus-workflow
+# https://datagrok.ai/help/develop/help-pages/github-workflow#github-actions-docusaurus-workflow
 
 on:
   workflow_dispatch:
@@ -12,44 +12,31 @@ on:
           - 'yes'
           - 'no'
         default: 'no'
+      help_author:
+        description: 'GitHub login to notify on Slack after the deploy (set by help''s bump-public)'
+        required: false
+        type: string
+  # Sent by help's bump-public on every new help master. A DatagrokCI app token can send
+  # this event (contents: write) but cannot start a workflow_dispatch (actions: write).
+  # client_payload carries the same two values as the inputs above.
+  repository_dispatch:
+    types: [help-updated]
   push:
     branches:
       - master
       - 'release/**'
     paths:
-      - 'help/**/*.md'
-      - 'help/**/*.mdx'
-      - 'help/**/_category_.yml'
-      - 'help/**/*.gif'
-      - 'help/**/*.jpg'
-      - 'help/**/*.JPG'
-      - 'help/**/*.jpeg'
-      - 'help/**/*.png'
-      - 'help/**/*.svg'
-      - 'help/**/*.bmp'
       - 'docusaurus/**'
       - 'docusaurus-static/**'
       - 'js-api/**'
       - 'python-api/**'
-      - 'help/deploy/releases/plugins/**'
       - 'packages/*/CHANGELOG.md'
   pull_request:
     paths:
-      - 'help/**/*.md'
-      - 'help/**/*.mdx'
-      - 'help/**/_category_.yml'
-      - 'help/**/*.gif'
-      - 'help/**/*.jpg'
-      - 'help/**/*.JPG'
-      - 'help/**/*.jpeg'
-      - 'help/**/*.png'
-      - 'help/**/*.svg'
-      - 'help/**/*.bmp'
       - 'docusaurus/**'
       - 'docusaurus-static/**'
       - 'js-api/**'
       - 'python-api/**'
-      - 'help/deploy/releases/plugins/**'
       - 'packages/*/CHANGELOG.md'
 
 concurrency:
@@ -61,28 +48,28 @@ jobs:
     name: Common checks
     uses: ./.github/workflows/common_check.yaml
     with:
-      run_trigger: ${{ github.event_name }}
+      run_trigger: ${{ github.event_name == 'repository_dispatch' && 'workflow_dispatch' || github.event_name }}
 
   lint:
     name: Lint
     needs: common-check
     runs-on: ubuntu-22.04
-    if: needs.common-check.outputs.continue == 'true' && inputs.force == 'no'
+    if: needs.common-check.outputs.continue == 'true' && (inputs.force || github.event.client_payload.force) == 'no'
     outputs:
       result: ${{ steps.check.outputs.result }}
     steps:
       - uses: actions/checkout@v4
         with:
           sparse-checkout: |
-            help
+            docusaurus/blog
             .markdownlint.yaml
             .markdownlint-cli2.jsonc
       - uses: DavidAnson/markdownlint-cli2-action@v16.0.0
         if: steps.changed-files.outputs.any_changed == 'true'
         with:
           globs: |
-            help/**/*.md
-            help/**/*.mdx
+            docusaurus/blog/**/*.md
+            docusaurus/blog/**/*.mdx
             packages/*/CHANGELOG.md
           fix: true
 
@@ -96,17 +83,25 @@ jobs:
         with:
           sparse-checkout: |
             docusaurus
-            help
             packages
+            libraries
             js-api
+            tools
+            build-config
             python-api
+            pnpm-workspace.yaml
+            pnpm-lock.yaml
+            package.json
+            turbo.json
+            .npmrc
+      - name: Checkout help
+        run: git clone --depth 1 https://github.com/datagrok-ai/help.git ../help
+      - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: |
-            docusaurus/package-lock.json
-            js-api/package-lock.json
+          cache-dependency-path: docusaurus/package-lock.json
       - name: Cache Docusaurus
         uses: actions/cache@v4
         if: github.ref == 'refs/heads/master'
@@ -123,22 +118,25 @@ jobs:
         run: npm install
         working-directory: ./docusaurus
       - name: Install js-api dependencies
-        run: npm install
-        working-directory: ./js-api
-      - run: npm run lint > help/_lint-check-report.md 2>&1
+        env:
+          SHARP_IGNORE_GLOBAL_LIBVIPS: 1
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm turbo run build --filter='datagrok-api^...'
+      - run: docusaurus/node_modules/.bin/markdownlint-cli2 "../help/**/*.md" "../help/**/*.mdx" > _lint-check-report.md 2>&1
         continue-on-error: true
-        if: inputs.force == 'no' && needs.lint.outputs.result != 'success'
+        if: (inputs.force || github.event.client_payload.force) == 'no' && needs.lint.outputs.result != 'success'
       - name: Build Docusaurus website
         id: build
         run: |
-          if [[ "${{ inputs.force }}" == 'yes' ]]; then
+          if [[ "${{ inputs.force || github.event.client_payload.force }}" == 'yes' ]]; then
             echo 'Allow broken links in help for manually run action'
             sed -i "s/Links: 'throw'/Links: 'warn'/g" docusaurus.config.js
             sed -i "s/Anchors: 'throw'/Anchors: 'warn'/g" docusaurus.config.js
           fi
           chmod +x ./generate_docs_py.sh
-          npm run build > ../help/_docusaurus_build.txt 2>&1
-          cat ../help/_docusaurus_build.txt
+          npm run build > ../_docusaurus_build.txt 2>&1
+          cat ../_docusaurus_build.txt
         working-directory: ./docusaurus
         continue-on-error: true
       - uses: actions/upload-artifact@v4
@@ -146,16 +144,16 @@ jobs:
         if: always() && steps.build.outcome != 'skipped'
         with:
           name: _docusaurus_build_output
-          path: help/_docusaurus_build.txt
+          path: _docusaurus_build.txt
           retention-days: 14
       - name: Set summary
         id: build_summary
         run: |
           echo "## Summary" > "${GITHUB_STEP_SUMMARY}"
 
-          bash docusaurus/broken_links.sh help/_docusaurus_build.txt help/_broken_links.csv
-          if [ -f help/_broken_links.csv ]; then
-            line_count=$(wc -l < help/_broken_links.csv)
+          bash docusaurus/broken_links.sh _docusaurus_build.txt _broken_links.csv
+          if [ -f _broken_links.csv ]; then
+            line_count=$(wc -l < _broken_links.csv)
           else
             line_count=0
           fi
@@ -169,15 +167,15 @@ jobs:
               if [ "$line_count" -gt 1 ]; then
                 echo "## Broken links" >> ${GITHUB_STEP_SUMMARY}
                 # Add CSV as Markdown table
-                echo "|$(head -n 1 help/_broken_links.csv | sed 's/,/|/g')|" | sed -e 's/|"/|/g' -e 's/"|/|/g' >> ${GITHUB_STEP_SUMMARY}
-                echo "|$(head -n 1 help/_broken_links.csv | sed 's/[^,]/-/g' | sed 's/,/|/g')|" >> ${GITHUB_STEP_SUMMARY}
-                tail -n +2 help/_broken_links.csv | sed 's/,/|/g' | sed 's/^/|/' | sed 's/$/|/' | sed -e 's/|"/|/g' -e 's/"|/|/g' >> ${GITHUB_STEP_SUMMARY}
+                echo "|$(head -n 1 _broken_links.csv | sed 's/,/|/g')|" | sed -e 's/|"/|/g' -e 's/"|/|/g' >> ${GITHUB_STEP_SUMMARY}
+                echo "|$(head -n 1 _broken_links.csv | sed 's/[^,]/-/g' | sed 's/,/|/g')|" >> ${GITHUB_STEP_SUMMARY}
+                tail -n +2 _broken_links.csv | sed 's/,/|/g' | sed 's/^/|/' | sed 's/$/|/' | sed -e 's/|"/|/g' -e 's/"|/|/g' >> ${GITHUB_STEP_SUMMARY}
                 echo "broken_links=true" >> $GITHUB_OUTPUT
               else
                 echo "## Build output" >> ${GITHUB_STEP_SUMMARY}
-                cat help/_docusaurus_build.txt >> "${GITHUB_STEP_SUMMARY}"
+                cat _docusaurus_build.txt >> "${GITHUB_STEP_SUMMARY}"
                 echo ":no_entry_sign: Docusaurus build errors:"
-                cat help/_docusaurus_build.txt
+                cat _docusaurus_build.txt
               fi
 
               if [[ "${{ steps.build.outcome }}" == "failure" ]]; then
@@ -196,7 +194,7 @@ jobs:
         if: always() && steps.build_summary.outputs.broken_links == 'true'
         with:
           name: broken_links.csv
-          path: help/_broken_links.csv
+          path: _broken_links.csv
           retention-days: 14
       - uses: actions/upload-artifact@v4
         name: Save docusaurus build
@@ -215,26 +213,36 @@ jobs:
     if: always() && needs.convert.result == 'success' && github.ref == 'refs/heads/master'
     runs-on: ubuntu-22.04
     environment: Help
+    permissions:
+      contents: read
+      id-token: write   # AWS role for the deploy key and the help gif sync, no stored key
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: docusaurus
           path: docusaurus/build
+      # The role trusts only this repository's Help environment.
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::766822877060:role/github-actions-help-media
+          aws-region: us-east-2
+      # No stored SSH key: the job pushes a key the host accepts for one minute (EC2 Instance
+      # Connect). The gha-docs login can only rsync into the docs folder.
       - name: Deploy to server
         id: deploy
         shell: bash
         run: |
           mkdir -p ~/.ssh/
-          echo "$SSH_PRIVATE_KEY" > ~/.ssh/id_rsa
-          sudo chmod 400 ~/.ssh/id_rsa
+          ssh-keygen -t ed25519 -N '' -q -f ~/.ssh/id_deploy
           echo "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
-          rsync \
+          aws ec2-instance-connect send-ssh-public-key --instance-id "$INSTANCE_ID"             --instance-os-user "$REMOTE_USER" --ssh-public-key "file://$HOME/.ssh/id_deploy.pub" > /dev/null
+          rsync             --rsh "ssh -i $HOME/.ssh/id_deploy -o IdentitiesOnly=yes" \
             --recursive \
             --links \
             --times \
             --omit-dir-times \
             --group --owner \
-            --chown=grok:grok \
+            --chown=deploy:deploy \
             --perms --executability --acls --xattrs \
             --devices --specials \
             --checksum \
@@ -248,10 +256,10 @@ jobs:
             --human-readable \
             "docusaurus/build/" "$REMOTE_USER@$REMOTE_HOST:$TARGET"
         env:
-          SSH_PRIVATE_KEY: ${{ secrets.HELP_SSH_KEY }}
+          INSTANCE_ID: i-06d3a3fda92e5acb6
           SSH_KNOWN_HOSTS: ${{ secrets.HELP_KNOWN_HOST }}
           REMOTE_HOST: ${{ secrets.HELP_HOST }}
-          REMOTE_USER: ${{ secrets.HELP_USER }}
+          REMOTE_USER: gha-docs
           TARGET: ${{ secrets.WIKI_DOCS_TARGET }}
 
       # The platform image ships only *-thumb.png stills; the help viewer
@@ -260,12 +268,9 @@ jobs:
       - name: Checkout help for gif sync
         uses: actions/checkout@v4
         with:
-          sparse-checkout: help
-          path: help-src
+          repository: datagrok-ai/help
+          path: help-src/help
       - name: Publish help gifs to data.datagrok.ai
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_HELP_MEDIA_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_HELP_MEDIA_SECRET }}
         run: |
           aws s3 sync help-src/help s3://datagrok-data/help \
             --exclude "*" --include "*.gif" \
@@ -275,15 +280,27 @@ jobs:
         with:
           sparse-checkout: |
             ./.github
+      - name: Get help author
+        id: help-author
+        if: (inputs.help_author || github.event.client_payload.help_author) != ''
+        env:
+          LOGIN: ${{ inputs.help_author || github.event.client_payload.help_author }}
+          MAPPING: ${{ secrets.EMAIL_SLACK_ID }}
+        run: |
+          email=$(jq -r --arg l "$LOGIN" '.[$l] // empty' <<< "$MAPPING")
+          echo "email=$email" >> "$GITHUB_OUTPUT"
+          [ -n "$email" ] || echo "skip=true" >> "$GITHUB_OUTPUT"
       - name: Get actors slack
         id: actor
+        if: steps.help-author.outputs.skip != 'true'
         uses: ./.github/actions/slack-user-action
         with:
           slack-token: ${{ secrets.SLACKBOT_TOKEN }}
+          emails: ${{ steps.help-author.outputs.email }}
           email-mapping: ${{ secrets.EMAIL_SLACK_ID }}
       - name: Send to Slack
         id: slack
-        if: steps.deploy.outcome == 'success' && github.actor != 'github-actions[bot]'
+        if: steps.deploy.outcome == 'success' && github.actor != 'github-actions[bot]' && steps.help-author.outputs.skip != 'true'
         uses: ./.github/actions/slack-post-action
         with:
           channel: ${{ steps.actor.outputs.user-ids }}

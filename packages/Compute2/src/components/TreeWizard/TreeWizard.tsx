@@ -1,45 +1,46 @@
 import * as grok from 'datagrok-api/grok';
-import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import * as Vue from 'vue';
-import {BigButton, Button, DockManager, IconFA, ifOverlapping, RibbonMenu, RibbonPanel, tooltip} from '@datagrok-libraries/webcomponents-vue';
 import {
-  isDynamicPipelineState, isFuncCallState,
+  BigButton, Button, DockManager, IconFA, ifOverlapping, RibbonMenu, RibbonPanel, tooltip, useDgView,
+  RibbonMenuItem, RibbonPanelItem,
+} from '@datagrok-libraries/webcomponents-vue';
+import {
+  isFuncCallState,
   isStaticPipelineState,
   PipelineState,
   ViewAction,
 } from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/config/PipelineInstance';
-import type {StepDynamicDescription} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/config/PipelineInstance';
 import {RichFunctionView} from '../RFV/RichFunctionView';
-import {STEP_HISTORY_OPTION} from '../History/History';
 import {TreeNode} from './TreeNode';
-import {Draggable, dragContext} from '@he-tree/vue';
+import {StepsTree} from './StepsTree';
 import {AugmentedStat} from './types';
-import '@he-tree/vue/style/default.css';
-import '@he-tree/vue/style/material-design.css';
 import {PipelineView} from '../PipelineView/PipelineView';
-import {useUrlSearchParams} from '@vueuse/core';
 import {Inspector} from '../Inspector/Inspector';
+import {pressControl} from '../../utils';
 import {
   findNextStep,
-  applyCustomExport,
   findNextSubStep,
-  findNodeWithPathByUuid, findPrevStep, findTreeNodeByPath,
-  findTreeNodeParrent, getRelevantGlobalActions, getViewers, hasInconsistencies, hasSubtreeFixableInconsistencies, hasSubtreeAnyInconsistencies,
-  reportTree, resolveChosenUuid,
-} from '../../utils';
+  findPrevStep,
+  findTreeNodeParrent, hasSubtreeFixableInconsistencies,
+  hasSubtreeAnyInconsistencies,
+  nodeName, resolveSingleStep, SELECTED_STEP_BACKGROUND,
+  isDeletable, isDuplicable,
+} from './tree-utils';
+import {isKey, SCOPE_CLASS, shortcutsRibbonItem, useViewKeys} from '../../composables/use-keyboard';
 import {useReactiveTreeDriver} from '../../composables/use-reactive-tree-driver';
-import {take} from 'rxjs/operators';
-import {EditRunMetadataDialog} from '@datagrok-libraries/compute-utils/shared-components/src/history-dialogs';
-import {historyUtils} from '@datagrok-libraries/compute-utils';
 import {PipelineInstanceConfig} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/config/PipelineInstance';
 import {setHelpService} from '../../composables/use-help';
+import {useFeedbackItems} from '../../composables/use-feedback';
 import {createCompositorOverlayService} from '../../composables/use-compositor-overlay';
 import {compositorOverlay} from '../../directives/compositor-overlay';
-import {CustomExport, ExportCbInput, ViewersHook} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/config/PipelineConfiguration';
-import * as Utils from '@datagrok-libraries/compute-utils/shared-utils/utils';
-import {richFunctionViewReport} from '@datagrok-libraries/compute-utils';
-import {BehaviorSubject} from 'rxjs';
+import {compareRibbonIcon} from '../RunComparison/comparison-views';
+import {confirmAction, confirmRemove, confirmReturn, confirmSubtreeUpdate} from './tree-dialogs';
+import {useTreeRouting} from './use-tree-routing';
+import {createNodeRuns} from './node-runs';
+import {useTreeControls} from './use-tree-controls';
+import {useTreeExport} from './use-tree-export';
+import {useDockPanels} from './use-dock-panels';
 
 
 export const TreeWizard = Vue.defineComponent({
@@ -57,6 +58,10 @@ export const TreeWizard = Vue.defineComponent({
       type: Object as Vue.PropType<PipelineInstanceConfig>,
       required: false,
     },
+    initialRunId: {
+      type: String,
+      required: false,
+    },
     showReturn: {
       type: Boolean,
       default: false,
@@ -65,37 +70,26 @@ export const TreeWizard = Vue.defineComponent({
       type: String,
       required: true,
     },
-    view: {
-      type: DG.View,
-      required: true,
-    },
   },
   emits: {
     'return': (_result: any) => true,
   },
   setup(props, {emit}) {
-    Vue.onRenderTriggered((event) => {
-      console.log('TreeWizard onRenderTriggered', event);
-    });
-
     const overlayService = createCompositorOverlayService();
 
+    const driver = useReactiveTreeDriver(
+      Vue.toRef(props, 'providerFunc'), Vue.toRef(props, 'version'), Vue.toRef(props, 'instanceConfig'), overlayService,
+    );
     const {
       treeMutationsLocked,
-      isGlobalLocked,
       treeState,
-      currentMetaCallData,
-      hasNotSavedEdits,
       states,
       logs,
-      config,
       links,
       result,
       //
       loadPipeline,
-      loadAndReplaceNestedPipeline,
-      savePipeline,
-      saveDynamicItem,
+      loadAndReplaceNestedItem,
       runStep,
       runSequence,
       consistencyReset,
@@ -103,27 +97,25 @@ export const TreeWizard = Vue.defineComponent({
       addStep,
       removeStep,
       moveStep,
+      duplicateStep,
       changeFuncCall,
       returnResult,
-    } = useReactiveTreeDriver(Vue.toRef(props, 'providerFunc'), Vue.toRef(props, 'version'), Vue.toRef(props, 'instanceConfig'), overlayService);
+      inspectLinks,
+      inspectConfig,
+    } = driver;
 
     setHelpService();
 
-    const chosenStepUuid = Vue.ref<string | undefined>();
-    const currentView = Vue.computed(() => Vue.markRaw(props.view));
-    const searchParams = useUrlSearchParams<{id?: string, currentStep?: string}>('history');
+    // compact mode: a workflow that is a single script gets no tree, no navigation, and one ribbon
+    const singleStep = Vue.computed(() => treeState.value ? resolveSingleStep(treeState.value) : undefined);
+    const currentView = useDgView();
     const modelName = Vue.computed(() => props.modelName);
     const providerFunc = Vue.computed(() => {
       const func = DG.Func.byName(props.providerFunc);
       return func ? Vue.markRaw(func) : undefined;
     });
     const showReturn = Vue.computed(() => props.showReturn);
-    const reportBugUrl = Vue.computed<string | undefined>(() => {
-      return (providerFunc.value?.package?.settings)?.REPORT_BUG_URL;
-    });
-    const reqFeatureUrl = Vue.computed<string | undefined>(() => {
-      return (providerFunc.value?.package?.settings)?.REQUEST_FEATURE_URL;
-    });
+    const feedbackItems = useFeedbackItems(providerFunc);
 
     ////
     // results
@@ -138,66 +130,58 @@ export const TreeWizard = Vue.defineComponent({
       emit('return', result);
     });
 
+    const {chosenStepUuid, chosenStepState, chooseStep} = useTreeRouting(driver, {
+      currentView, singleStep, modelName, initialRunId: props.initialRunId,
+    });
+    const {
+      compareNodeWithOriginal, addNodeToComparison, addModelToComparison,
+      saveSubTreeState, saveEntireModelState, saveStepToHistory,
+    } = createNodeRuns(driver, chosenStepState);
+    const {exports, exportHandler, isTreeReportable} = useTreeExport(driver);
+
+    const stepsTree = Vue.shallowRef(
+      null as (InstanceType<typeof StepsTree> & {stepAt: (el: Element | null) => PipelineState | undefined}) | null);
+    // the collapsed workflows outlive the tree, which unmounts while its panel is hidden
+    const closedSteps = new Set<string>();
+    const inspectorInstance = Vue.ref(null as InstanceType<typeof Inspector> | null);
+    const rfvRef = Vue.ref(null as InstanceType<typeof RichFunctionView> | null);
+    const pipelineViewRef = Vue.ref(null as (InstanceType<typeof PipelineView> & {showStepsToAdd: () => void}) | null);
+    const {
+      treeHidden, inspectorHidden, rfvHidden, pipelineViewHidden,
+      toggleTree, toggleInspector, handlePanelClose, navigateTo, showStep, chooseStepToAdd, onPanelOpened,
+    } = useDockPanels(chosenStepUuid, chosenStepState, chooseStep, {
+      stepsTree, inspector: inspectorInstance, rfv: rfvRef, pipelineView: pipelineViewRef,
+    });
+
+    const {
+      isTreeLoaded, treeBusy, busyGuard, menuActions, buttonActions, whenIdle,
+      runControlOf, updateControlOf, updateControl, runControlOfChosen, runLabel,
+    } = useTreeControls(driver, chosenStepUuid, chosenStepState);
+
     ////
     // actions
     ////
 
-    const runActionWithConfirmation = (uuid: string) => {
-      const calledAction = chosenStepState.value?.actions?.find((action) => action.uuid === uuid);
-      const confirmationMessage = calledAction?.confirmationMessage;
-      if (confirmationMessage) {
-        ui.dialog(`Action confirmation`)
-          .add(ui.markdown(confirmationMessage))
-          .onOK(() => runAction(uuid))
-          .show({center: true, modal: true});
-      } else
-        runAction(uuid);
-    };
+    const runActionWithConfirmation = (uuid: string, additionalParams?: Record<string, any>) => confirmAction(
+      chosenStepState.value?.actions?.find((action) => action.uuid === uuid)?.confirmationMessage,
+      () => runAction(uuid, additionalParams));
 
-    const runSubtreeWithConfirm = (startUuid: string, rerunWithConsistent?: boolean) => {
-      const includeInfoInput = ui.input.bool('Also reset info-typed inputs', {value: false});
-      ui.dialog(`Update confirmation`)
-        .add(ui.markdown(`Do you want to update input values to consistent ones and rerun substeps? You will lose inconsistent values.`))
-        .add(includeInfoInput.root)
-        .onOK(() => runSequence(startUuid, rerunWithConsistent, undefined, includeInfoInput.value ?? false))
-        .show({center: true, modal: true});
-    };
+    const removeStepWithConfirm = (state: PipelineState) =>
+      confirmRemove(nodeName(states.descriptions, state), () => removeStep(state.uuid));
 
-    // Builds the save dialog prefilled from a node's meta states (title/description/tags),
-    // with optional overrides (e.g. the pipeline meta-call data for the whole-model save).
-    const makeNodeMetadataDialog = (uuid?: string, extra?: Record<string, any>) => {
-      const desc = uuid ? states.descriptions[uuid] : undefined;
-      return new EditRunMetadataDialog({
-        title: typeof desc?.title === 'string' ? desc.title : '',
-        description: typeof desc?.description === 'string' ? desc.description : '',
-        tags: Array.isArray(desc?.tags) ? desc.tags : [],
-        ...extra,
-      });
-    };
+    const runSubtreeWithConfirm = (startUuid: string, rerunWithConsistent?: boolean) =>
+      confirmSubtreeUpdate((includeInfo) => runSequence(startUuid, rerunWithConsistent, undefined, includeInfo));
 
-    const saveSubTreeState = (uuid: string) => {
-      const dialog = makeNodeMetadataDialog(uuid);
-      dialog.onMetadataEdit.pipe(take(1)).subscribe((editOptions) => {
-        saveDynamicItem(chosenStepUuid.value!, editOptions);
-      });
-      dialog.show({center: true, width: 500});
-    };
-
-    const saveEntireModelState = () => {
-      if (!treeState.value) return;
-      const dialog = makeNodeMetadataDialog(treeState.value.uuid, currentMetaCallData.value);
-      dialog.onMetadataEdit.pipe(take(1)).subscribe((editOptions) => {
-        savePipeline(editOptions);
-      });
-      dialog.show({center: true, width: 500});
-    };
+    const moveWhenIdle = (uuid: string, index: number) => whenIdle('moving a step', () => moveStep(uuid, index));
+    const removeWhenIdle = (state: PipelineState) =>
+      whenIdle('removing a step', () => removeStepWithConfirm(state));
 
     const goNextStep = () => {
       if (chosenStepUuid.value == null || treeState.value == null)
         return;
       const nextData = findNextStep(chosenStepUuid.value, treeState.value);
       if (nextData)
-        chosenStepUuid.value = nextData.state.uuid;
+        navigateTo(nextData.state.uuid);
       else {
         const msg = `Now you can:\n
 • Export results using top menu 'Export' options\n
@@ -210,28 +194,25 @@ export const TreeWizard = Vue.defineComponent({
       if (chosenStepUuid.value == null || treeState.value == null)
         return;
       const prevData = findPrevStep(chosenStepUuid.value, treeState.value);
-      if (prevData)
-        chosenStepUuid.value = prevData.state.uuid;
-      else
-        chosenStepUuid.value = treeState.value.uuid;
+      navigateTo(prevData ? prevData.state.uuid : treeState.value.uuid);
     };
 
     const onPipelineProceed = () => {
       if (chosenStepState.value && !isFuncCallState(chosenStepState.value)) {
         const nextStep = findNextSubStep(chosenStepState.value);
         if (nextStep)
-          chosenStepUuid.value = nextStep.state.uuid;
+          navigateTo(nextStep.state.uuid);
       }
     };
 
-    const onPipelineFuncCallUpdate = (newCall: DG.FuncCall) => {
+    const onRunChosen = (newCall: DG.FuncCall, readonly: boolean) => {
       if (isRootChoosen.value)
         loadPipeline(newCall.id);
-      else if (chosenStepState.value && chosenStepUuid.value && treeState.value && !isFuncCallState(chosenStepState.value)) {
+      else if (chosenStepState.value && chosenStepUuid.value && treeState.value) {
         const parent = findTreeNodeParrent(chosenStepUuid.value, treeState.value);
         if (parent && !isFuncCallState(parent)) {
           const position = parent.steps.findIndex((step) => step.uuid === chosenStepUuid.value);
-          loadAndReplaceNestedPipeline(parent.uuid, newCall.id, chosenStepState.value.configId, position);
+          loadAndReplaceNestedItem(parent.uuid, newCall.id, chosenStepState.value.configId, position, readonly);
         }
       }
     };
@@ -241,225 +222,27 @@ export const TreeWizard = Vue.defineComponent({
         changeFuncCall(chosenStepUuid.value, call);
     };
 
-    const onReturnClicked = () => {
-      ui.dialog(`Action confirmation`)
-        .add(ui.markdown(`Close this workflow and return its results`))
-        .onOK(() => {
-          isResultPending = true;
-          returnResult();
-        })
-        .show({center: true, modal: true});
-    };
-
-    ////
-    // DockManager related
-    ////
-
-    const treeHidden = Vue.ref(false);
-    const inspectorHidden = Vue.ref(true);
-    const rfvHidden = Vue.ref(true);
-    const pipelineViewHidden = Vue.ref(true);
-    const treeInstance = Vue.shallowRef(null as InstanceType<typeof Draggable> | null);
-    const inspectorInstance = Vue.ref(null as InstanceType<typeof Inspector> | null);
-    const rfvRef = Vue.ref(null as InstanceType<typeof RichFunctionView> | null);
-    const pipelineViewRef = Vue.ref(null as InstanceType<typeof PipelineView> | null);
-
-    const handlePanelClose = (el: HTMLElement) => {
-      if (el === treeInstance.value?.$el) treeHidden.value = true;
-      if (el === inspectorInstance.value?.$el) inspectorHidden.value = true;
-      if (el === rfvRef.value?.$el) rfvHidden.value = true;
-      if (el === pipelineViewRef.value?.$el) pipelineViewHidden.value = true;
-    };
-
-    ////
-    // routing/view integration
-    ////
-
-    const setViewName = (name: string = '') => {
-      if (props.view)
-        props.view.name = name;
-    };
-
-    const setViewPath = (path: string = '') => {
-      if (props.view)
-        props.view.path = path;
-    };
-
-    Vue.watch(searchParams, (params) => {
-      const paramsRaw = [];
-      if (params.currentStep)
-        paramsRaw.push(`currentStep=${params.currentStep.replace(' ', '+')}`);
-      if (params.id)
-        paramsRaw.push(`id=${params.id}`);
-      setViewPath(paramsRaw.length ? `?${paramsRaw.join('&')}`: '?');
+    const onReturnClicked = () => confirmReturn(() => {
+      isResultPending = true;
+      returnResult();
     });
-
-    Vue.watch([currentMetaCallData, hasNotSavedEdits], ([metadata, hasNotSavedEdits]) => {
-      if (props.view && !props.view.isPinned && hasNotSavedEdits) {
-        props.view.pin();
-      }
-      if (!metadata || hasNotSavedEdits) {
-        searchParams.id = undefined;
-        setViewName(modelName.value);
-        return;
-      }
-
-      const {id, title, started} = metadata;
-      if (id) searchParams.id = id;
-      if (title) setViewName(`${modelName.value} - ${title}`);
-      else if (started) setViewName(`${modelName.value} - ${started}`);
-      else setViewName(modelName.value);
-    });
-
-
-    const setCurrentStepByPath = (pendingStepPath: string, treeState: PipelineState) => {
-      if (pendingStepPath) {
-        const nodeWithPath = findTreeNodeByPath(
-          pendingStepPath.split(' ').map((pathSegment) => Number.parseInt(pathSegment)),
-          treeState,
-        );
-        if (nodeWithPath?.state)
-          chosenStepUuid.value = nodeWithPath.state.uuid;
-      }
-    };
-
-    let pendingStepPath: string | null = null;
-
-    Vue.watch(treeState, (treeState) => {
-      if (!treeState)
-        return;
-
-      if (pendingStepPath) {
-        setCurrentStepByPath(pendingStepPath, treeState);
-        pendingStepPath = null;
-        return;
-      }
-
-      if (globalThis.initialURLHandled)
-        return;
-
-      // Getting inital URL user entered with
-      const startUrl = new URL(grok.shell.startUri);
-      globalThis.initialURLHandled = true;
-
-      const loadingId = startUrl.searchParams.get('id');
-      pendingStepPath = startUrl.searchParams.get('currentStep');
-      if (loadingId)
-        loadPipeline(loadingId);
-      else if (pendingStepPath) {
-        setCurrentStepByPath(pendingStepPath, treeState);
-        pendingStepPath = null;
-      }
-    }, {immediate: true});
-
-    const chosenStep = Vue.computed(() => {
-      if (!treeState.value || !chosenStepUuid.value)
-        return null;
-      return findNodeWithPathByUuid(chosenStepUuid.value, treeState.value) ?? null;
-    });
-
-    // Owns chosenStepUuid: defaults it on first load and repairs it when the
-    // selected node disappears (e.g. the selected step was removed). Falls back
-    // along the old positional path to the nearest surviving ancestor, so a
-    // removed last child resolves to its parent instead of dangling.
-    Vue.watch([treeState, chosenStepUuid], ([treeState]) => {
-      if (!treeState)
-        return;
-      const fallbackPath = searchParams.currentStep ?
-        searchParams.currentStep.split(' ').map((segment) => Number.parseInt(segment)) :
-        undefined;
-      const next = resolveChosenUuid(chosenStepUuid.value, treeState, fallbackPath);
-      if (next !== chosenStepUuid.value)
-        chosenStepUuid.value = next;
-    }, {immediate: true});
-
-    Vue.watch(chosenStep, (newStep) => {
-      if (newStep)
-        searchParams.currentStep = newStep.pathSegments.join(' ');
-      else
-        searchParams.currentStep = undefined;
-    }, {immediate: true});
-
-    ////
-    // export
-    ////
-
-    const exports = Vue.computed(() => {
-      if (!treeState.value || isFuncCallState(treeState.value))
-        return [];
-      const activeExports: CustomExport[] = [];
-      if (!treeState.value.disableDefaultExport) {
-        const defaultExport: CustomExport = {
-          id: 'default',
-          friendlyName: 'Default Excel',
-          handler: () => reportTree({
-            startDownload: true,
-            treeState: treeState.value!,
-            meta: currentMetaCallData.value,
-            callInfoStates: states.calls,
-            metaStates: states.meta,
-            validationStates: states.validations,
-            consistencyStates: states.consistency,
-            descriptions: states.descriptions,
-            hasNotSavedEdits: hasNotSavedEdits.value
-          })
-        };
-        activeExports.push(defaultExport);
-      }
-      activeExports.push(...(treeState.value.customExports ?? []));
-      return activeExports;
-    });
-
-    const exportHandler = async (exportData: CustomExport) => {
-      if (!treeState.value)
-        return
-      const utils = {
-        reportFuncCallExcel: async (fc: DG.FuncCall, uuid: string, viewersHook?: ViewersHook, metaState?: Record<string, BehaviorSubject<any>>) => {
-          const viewers = await getViewers(fc, viewersHook, metaState);
-          return richFunctionViewReport(
-            'Excel',
-            fc.func,
-            fc,
-            viewers,
-            states.validations?.[uuid],
-            states.consistency?.[uuid],
-          );
-        },
-        reportStateExcel: async (state: PipelineState, cb?: (input: ExportCbInput) => Promise<void>) => {
-          return reportTree({
-            startDownload: false,
-            treeState: state,
-            meta: currentMetaCallData.value,
-            callInfoStates: states.calls,
-            metaStates: states.meta,
-            validationStates: states.validations,
-            consistencyStates: states.consistency,
-            descriptions: states.descriptions,
-            hasNotSavedEdits: hasNotSavedEdits.value,
-            cb,
-          });
-        },
-        getFuncCallCustomExports: (fc: DG.FuncCall) => {
-          return Utils.getCustomExports(fc.func).map(x => x.name);
-        },
-        runFuncCallCustomExport: async (fc: DG.FuncCall, uuid: string, exportName: string) => {
-          return applyCustomExport(fc, exportName, {
-            startDownload: false,
-            validationState: states.validations?.[uuid],
-            consistencyState: states.consistency?.[uuid],
-            isOutputOutdated: states.calls?.[uuid]?.isOutputOutdated,
-            runError: states.calls?.[uuid]?.runError,
-          });
-        },
-      };
-      return exportData.handler(treeState.value!, utils);
-    }
 
     ////
     // chosen step state
     ////
 
-    const chosenStepState = Vue.computed(() => chosenStep.value?.state);
+    const isChosenParentReadonly = Vue.computed(() => !!chosenStepUuid.value && !!treeState.value &&
+      !!findTreeNodeParrent(chosenStepUuid.value, treeState.value)?.isReadonly);
+
+    // keyed on the nqName string so a new FuncCall is prepared only when the
+    // chosen pipeline actually changes, not on every reactive state emission
+    const chosenPipelineNqName = Vue.computed(() => {
+      const state = chosenStepState.value;
+      return state && !isFuncCallState(state) ? state.nqName : undefined;
+    });
+    const chosenPipelineFuncCall = Vue.computed(() => chosenPipelineNqName.value ?
+      Vue.markRaw(DG.Func.byName(chosenPipelineNqName.value).prepare()) :
+      undefined);
 
     // per-step history is opt-in via the `enableHistory` flag on a FuncCall step
     const currentStepHistoryEnabled = Vue.computed(() => {
@@ -467,270 +250,217 @@ export const TreeWizard = Vue.defineComponent({
       return !!s && isFuncCallState(s) && !!s.enableHistory;
     });
 
-    // RFV renders the save-to-history icon and emits this with the step's FuncCall.
-    // Prefill comes from the step's node meta states, same as the workflow/subtree saves.
-    const saveStepToHistory = (fc: DG.FuncCall) => {
-      const dialog = makeNodeMetadataDialog(chosenStepUuid.value);
-      dialog.onMetadataEdit.pipe(take(1)).subscribe(async (editOptions) => {
-        if (editOptions.title) fc.options['title'] = editOptions.title;
-        if (editOptions.description) fc.options['description'] = editOptions.description;
-        if (editOptions.tags) fc.options['tags'] = editOptions.tags;
-        fc.options[STEP_HISTORY_OPTION] = 'true';
-        try {
-          await historyUtils.saveRun(fc);
-          grok.shell.info('Step saved to history');
-        } catch (e: any) {
-          grok.shell.error(e);
-        }
-      });
-      dialog.show({center: true, width: 500});
-    };
-
-    const isRunDisabled = Vue.computed(() => {
-      if (!chosenStepUuid.value)
-        return true;
-      const callState = states.calls[chosenStepUuid.value];
-      if (!callState)
-        return true;
-      return (!callState.isRunnable || callState.isRunning || treeMutationsLocked.value || chosenStepState.value?.isReadonly);
+    const rfvHistory = Vue.computed(() => {
+      if (singleStep.value && providerFunc.value)
+        return {mode: 'workflow' as const, func: providerFunc.value};
+      if (currentStepHistoryEnabled.value && !isChosenParentReadonly.value)
+        return {mode: 'step' as const};
+      return undefined;
     });
 
-    const isOutputOutdated = Vue.computed(() => {
-      if (!chosenStepUuid.value)
-        return false;
-      const callState = states.calls[chosenStepUuid.value];
-      if (!callState)
-        return false;
-      return callState.isOutputOutdated;
-    });
-
-    Vue.watch(chosenStepState, (state) => {
-      if (!state)
-        return;
-      if (isFuncCallState(state)) rfvHidden.value = false;
-      if (!isFuncCallState(state)) pipelineViewHidden.value = false;
-    });
+    const isOutputOutdated = Vue.computed(() =>
+      !!chosenStepUuid.value && !!states.calls[chosenStepUuid.value]?.isOutputOutdated);
 
     const isRootChoosen = Vue.computed(() => {
       return (!!chosenStepState.value?.uuid) && chosenStepState.value?.uuid === treeState.value?.uuid;
     });
 
-    // Ribbon controls key their visibility on tree presence only, not on the transient locks.
-    // treeMutationsLocked/isGlobalLocked cycle on every link-propagation burst and every run,
-    // which would otherwise hide/re-show the controls (flicker). treeState is buffered during
-    // the global lock, so its last-good value keeps the controls' content stable while busy.
-    const isTreeLoaded = Vue.computed(() => !!treeState.value);
-    const treeBusy = Vue.computed(() => treeMutationsLocked.value || isGlobalLocked.value);
-
-    // The ribbon teleports into the view chrome, outside the compositor overlay that covers the
-    // component body while busy, so the buttons stay clickable during a lock. Guard the mutating
-    // actions here with user-facing feedback (the driver otherwise no-ops them with a console warning).
-    const guardTreeAction = (action: string, fn: () => void) => {
-      if (treeBusy.value) {
-        grok.shell.warning(`The workflow is busy — wait for the current run to finish before ${action}.`);
-        return;
+    // Ctrl/Cmd+Enter presses Run and Ctrl/Cmd+Shift+Enter Update of the focused tree row, else of the open step;
+    // Ctrl/Cmd+S saves the workflow; Alt+PageUp/PageDown go Back and Next, except in a grid, which pages with them
+    useViewKeys(currentView, (e) => {
+      if (isKey(e, ['PageUp', 'PageDown'], {alt: true}) && !singleStep.value) {
+        e.preventDefault();
+        if (e.key === 'PageUp')
+          goBack();
+        else
+          goNextStep();
+      } else if (isKey(e, ['Enter'], {mod: true}) || isKey(e, ['Enter'], {mod: true, shift: true})) {
+        const state = stepsTree.value?.stepAt(e.target as Element) ?? chosenStepState.value;
+        if (state && (e.shiftKey ?
+          pressControl(updateControlOf(state), () => runSubtreeWithConfirm(state.uuid, true)) :
+          pressControl(runControlOf(state), () => runStep(state.uuid))))
+          e.preventDefault();
+      } else if (isKey(e, ['s'], {mod: true}) && isTreeLoaded.value) {
+        e.preventDefault();
+        whenIdle('saving', () => saveEntireModelState());
       }
-      fn();
-    };
-
-    const menuActions = Vue.computed(() => {
-      if (!treeState.value || !chosenStepUuid.value)
-        return {};
-      const globalActions = getRelevantGlobalActions(treeState.value, chosenStepUuid.value);
-      const currentStepActions = chosenStepState.value?.actions?.filter(action => action.position === 'menu') ?? [];
-      const actions = [...globalActions, ...currentStepActions].filter((action) => action.visible !== false);
-      return actions.reduce((acc, action) => {
-        const menuCategory = action.menuCategory ?? 'Actions';
-        if (action.position === 'menu' || action.position === 'globalmenu') {
-          if (acc[menuCategory])
-            acc[menuCategory].push(action);
-          else
-            acc[menuCategory] = [action];
-        }
-        return acc;
-      }, {} as Record<string, ViewAction[]>);
     });
-
-    const buttonActions = Vue.computed(() => {
-      return chosenStepState.value?.actions?.reduce((acc, action) => {
-        if (action.position === 'buttons' && action.visible !== false)
-          acc.push(action);
-
-        return acc;
-      }, [] as ViewAction[]);
-    });
-
-    ////
-    // Navigation tree related
-    ////
-
-    let oldClosed = new Set<string>();
-
-    Vue.watch(treeState, (_nextState, oldState) => {
-      if (oldState && treeInstance.value) {
-        const oldStats = treeInstance.value.statsFlat as AugmentedStat[];
-        oldClosed = oldStats.reduce((acc, stat) => {
-          if (!stat.open)
-            acc.add(stat.data.uuid);
-          return acc;
-        }, new Set<string>());
-      }
-    }, {immediate: true});
-
-    const restoreOpenedNodes = (stat: AugmentedStat) => {
-      if (oldClosed.has(stat.data.uuid))
-        stat.open = false;
-      return stat;
-    };
-
-    const isTreeReportable = Vue.computed(() => {
-      return Object.values(states.calls)
-        .map((state) => state?.isOutputOutdated)
-        .every((isOutdated) => isOutdated === false);
-    });
-
-    const isEachDraggable = (stat: AugmentedStat) => {
-      return stat.parent && !stat.parent.data.isReadonly &&
-        (isDynamicPipelineState(stat.parent.data)) &&
-        !stat.parent.data.stepTypes.find((item: StepDynamicDescription) => item.configId === stat.data.configId && item.disableUIDragging);
-    };
-
-    const isEachDroppable = (stat: AugmentedStat) => {
-      const draggedStep = dragContext?.startInfo?.dragNode as AugmentedStat | undefined;
-      return isDynamicPipelineState(stat.data) &&
-        (!draggedStep || stat.data.uuid === draggedStep.parent?.data.uuid);
-    };
-
-    const onAfterDrop = () => {
-      const draggedStep = dragContext.startInfo?.dragNode as AugmentedStat | undefined;
-      if (draggedStep) {
-        const oldIndex = dragContext.startInfo.indexBeforeDrop;
-        const newIndex = dragContext.startInfo.indexBeforeDrop < dragContext.targetInfo.indexBeforeDrop ?
-          dragContext.targetInfo.indexBeforeDrop - 1:
-          dragContext.targetInfo.indexBeforeDrop;
-        if (oldIndex !== newIndex)
-          moveStep(draggedStep.data.uuid, newIndex);
-      }
-      // he-tree skips inbound modelValue rebuilds while its `dragNode` data is set. A slow
-      // frame or a debugger pause during drag-end can strand `dragNode` truthy, which then
-      // freezes every later structural update (added/removed steps stop rendering). The
-      // library clears it in its own `dragend` handler, but that path is unreliable under
-      // interruption; `after-drop` fires reliably, so clear it here too.
-      const inst = treeInstance.value as any;
-      if (inst) {
-        inst.dragNode = null;
-        inst.dragOvering = false;
-      }
-    };
-
-    const isDeletable = (stat: AugmentedStat) => {
-      return !!stat.parent && !stat.parent.data.isReadonly &&
-        (isDynamicPipelineState(stat.parent.data)) &&
-        !stat.parent.data.stepTypes.find((item: StepDynamicDescription) => item.configId === stat.data.configId && item.disableUIRemoving);
-    };
-
-    ////
-    // additional
-    ////
-
 
     ////
     // render
     ////
 
-    return () => (
-      Vue.withDirectives(<div class='w-full h-full'>
-        <RibbonPanel view={currentView.value}>
-          <IconFA
-            name='folder-tree'
-            tooltip={treeHidden.value ? 'Show tree': 'Hide tree'}
-            onClick={() => treeHidden.value = !treeHidden.value }
-          />
-          {isTreeLoaded.value &&
-            treeState.value &&
-            (hasSubtreeFixableInconsistencies(treeState.value, states.calls, states.consistency) ?
-              <IconFA
-                name='sync'
-                tooltip={'Update tree with consistent values'}
-                style={{'padding-right': '3px'}}
-                onClick={() => guardTreeAction('updating the tree', () => runSubtreeWithConfirm(treeState.value!.uuid, true))}
-              />:
-              <IconFA
-                name='forward'
-                tooltip={'Run ready steps'}
-                style={{'padding-right': '3px'}}
-                onClick={() => guardTreeAction('running the ready steps', () => runSequence(treeState.value!.uuid, false))}
-              />
-            )}
-          {isTreeLoaded.value && <IconFA
-            name='save'
-            tooltip={'Save current state of model'}
-            style={{'padding-right': '3px'}}
-            onClick={() => guardTreeAction('saving', saveEntireModelState)}
-          /> }
-          {isTreeLoaded.value && showReturn.value && <IconFA
-            name='check'
-            tooltip={'Confirm data'}
-            style={{'padding-right': '3px'}}
-            onClick={() => guardTreeAction('confirming', onReturnClicked)}
-          />
-          }
-          <IconFA
-            name='bug'
-            tooltip={inspectorHidden.value ? 'Show inspector': 'Hide inspector'}
-            onClick={() => inspectorHidden.value = !inspectorHidden.value }
-          />
-        </RibbonPanel>
-        {isTreeLoaded.value && isTreeReportable.value &&
-          <RibbonMenu groupName='Export' view={currentView.value}>
-            {
-              exports.value.map((exportData) =>
-                <span onClick={() => exportHandler(exportData)}>
-                  <div> {exportData.friendlyName ?? exportData.id} </div>
-                </span>,
-              )
-            }
-          </RibbonMenu>
+    const ribbonItems = Vue.computed<RibbonPanelItem[]>(() => [
+      ...(singleStep.value ? [] : [{
+        icon: 'folder-tree',
+        tooltip: treeHidden.value ? 'Show tree' : 'Hide tree',
+        onClick: toggleTree,
+      }]),
+      ...(isTreeLoaded.value && treeState.value && !singleStep.value ?
+        [hasSubtreeFixableInconsistencies(treeState.value, states.calls, states.consistency) ? {
+          icon: 'sync',
+          tooltip: 'Update tree with consistent values',
+          onClick: () => runSubtreeWithConfirm(treeState.value!.uuid, true),
+          ...busyGuard('updating the tree'),
+        } : {
+          icon: 'forward',
+          tooltip: 'Run ready steps',
+          onClick: () => runSequence(treeState.value!.uuid, false),
+          ...busyGuard('running the ready steps'),
+        }] : []),
+      ...(isTreeLoaded.value && !singleStep.value ? [{
+        icon: 'save',
+        tooltip: 'Save current state of model',
+        onClick: () => saveEntireModelState(),
+        ...busyGuard('saving'),
+      }, compareRibbonIcon(addModelToComparison, busyGuard('comparing'))] : []),
+      ...(isTreeLoaded.value && showReturn.value ? [{
+        icon: 'check',
+        tooltip: 'Confirm data',
+        onClick: () => onReturnClicked(),
+        ...busyGuard('confirming'),
+      }] : []),
+      shortcutsRibbonItem(true),
+      {
+        icon: 'bug',
+        tooltip: inspectorHidden.value ? 'Show inspector' : 'Hide inspector',
+        onClick: toggleInspector,
+      },
+    ]);
+
+
+    const exportItems = Vue.computed<RibbonMenuItem[]>(() => exports.value.map((exportData) => ({
+      text: exportData.name,
+      onClick: () => exportHandler(exportData),
+      ...busyGuard('exporting'),
+    })));
+
+    const actionMenuItems = (actions: ViewAction[]): RibbonMenuItem[] => actions.map((action) => ({
+      text: action.friendlyName ?? action.id,
+      icon: action.icon,
+      tooltip: action.description,
+      onClick: () => runActionWithConfirmation(action.uuid),
+      ...busyGuard('running this action'),
+    }));
+
+    const treeNode = ({stat, isDraggable}: {stat: AugmentedStat, isDraggable: boolean}) =>
+      <TreeNode
+        stat={stat}
+        callState={states.calls[stat.data.uuid]}
+        validationStates={states.validations[stat.data.uuid]}
+        pipelineValidationState={states.pipelineValidations[stat.data.uuid]}
+        consistencyStates={states.consistency[stat.data.uuid]}
+        descriptions={states.descriptions[stat.data.uuid]}
+        style={{
+          'background-color': stat.data.uuid === chosenStepUuid.value ? SELECTED_STEP_BACKGROUND : null,
+        }}
+        isDraggable={isDraggable}
+        isDeletable={isDeletable(stat)}
+        isDuplicable={isDuplicable(stat)}
+        isReadonly={stat.data.isReadonly}
+        isSelected={stat.data.uuid === chosenStepUuid.value}
+        hasInconsistentSubsteps={
+          !!hasSubtreeAnyInconsistencies(stat.data, states.calls, states.consistency)
         }
-        {(reportBugUrl.value || reqFeatureUrl.value) &&
-          <RibbonMenu groupName='Feedback' view={currentView.value}>
-            {
-              reportBugUrl.value &&
-              <span onClick={() => window.open(reportBugUrl.value, '_blank')}>
-                <div>Report a bug</div>
-              </span>
-            }
-            {
-              reqFeatureUrl.value &&
-              <span onClick={() => window.open(reqFeatureUrl.value, '_blank')}>
-                <div>Request a feature</div>
-              </span>
-            }
-          </RibbonMenu>
+        onAddNode={({itemId, position}) => addStep(stat.data.uuid, itemId, position)}
+        onChooseStepToAdd={() => chooseStepToAdd(stat.data)}
+        onRemoveNode={() => removeWhenIdle(stat.data)}
+        onDuplicateNode={() => duplicateStep(stat.data.uuid)}
+        onToggleNode={() => stat.open = !stat.open}
+        onRunSubtree={(startUuid, rerunWithConsistent) =>
+          runSubtreeWithConfirm(startUuid, rerunWithConsistent)}
+        onRunStep={(uuid) => runStep(uuid)}
+        onSaveStep={(uuid) => saveSubTreeState(uuid)}
+        onCompareWithOriginal={() => compareNodeWithOriginal(stat.data)}
+        onAddToComparison={() => addNodeToComparison(stat.data)}
+      />;
+
+    const stepNavigation = () => (
+      <>
+        { !singleStep.value &&
+          <Button onClick={goBack}>
+            Back
+          </Button>
+        }
+        {
+          buttonActions.value?.map((action) => Vue.withDirectives(
+            <Button onClick={() => runActionWithConfirmation(action.uuid)}>
+              {action.icon && <IconFA name={action.icon} />}
+              {action.friendlyName ?? action.id}
+            </Button>
+            , [[tooltip, action.description]]))
+        }
+        { runControlOfChosen.value.shown &&
+          <BigButton
+            isDisabled={!!runControlOfChosen.value.disabledReason}
+            disabledReason={runControlOfChosen.value.disabledReason}
+            onClick={() => runStep(chosenStepUuid.value!)}
+          >
+            { isOutputOutdated.value ? runLabel.value : 'Rerun' }
+          </BigButton>
+        }
+        {
+          !singleStep.value && !isOutputOutdated.value && !updateControl.value.shown &&
+            <BigButton
+              onClick={goNextStep}
+            >
+               Next
+            </BigButton>
+        }
+        { updateControl.value.shown &&
+          <BigButton
+            isDisabled={!!updateControl.value.disabledReason}
+            disabledReason={updateControl.value.disabledReason}
+            onClick={() => runSubtreeWithConfirm(chosenStepUuid.value!, true)}
+          >
+             Update
+          </BigButton>
+        }
+      </>
+    );
+
+    const pipelineNavigation = () => {
+      const isAction = isStaticPipelineState(chosenStepState.value!) && chosenStepState.value!.isActionStep;
+      return (
+        <>
+          { !isRootChoosen.value &&
+            <Button onClick={goBack}>
+              Back
+            </Button>
+          }
+          <BigButton onClick={isAction ? goNextStep : onPipelineProceed}>
+            Next
+          </BigButton>
+        </>
+      );
+    };
+
+    return () => (
+      Vue.withDirectives(<div class={`w-full h-full ${SCOPE_CLASS}`}>
+        <RibbonPanel items={ribbonItems.value}/>
+        {isTreeLoaded.value && isTreeReportable.value && !singleStep.value &&
+          <RibbonMenu groupName='Export' items={exportItems.value}/>
+        }
+        {feedbackItems.value.length > 0 &&
+          <RibbonMenu groupName='Feedback' items={feedbackItems.value}/>
         }
         { isTreeLoaded.value && menuActions.value && Object.entries(menuActions.value).map(([category, actions]) =>
-          <RibbonMenu groupName={category} view={currentView.value}>
-            {
-              actions.map((action) => Vue.withDirectives(<span onClick={() => guardTreeAction('running this action', () => runActionWithConfirmation(action.uuid))}>
-                <div> { action.icon && <IconFA name={action.icon} style={{width: '15px', display: 'inline-block', textAlign: 'center'}}/> } { action.friendlyName ?? action.id } </div>
-              </span>, [[tooltip, action.description]]))
-            }
-          </RibbonMenu>)
+          <RibbonMenu groupName={category} items={actionMenuItems(actions)}/>)
         }
         <DockManager class='block h-full'
           style={{overflow: 'hidden !important'}}
           key={providerFunc.value?.id}
           onPanelClosed={handlePanelClose}
+          onPanelOpened={onPanelOpened}
         >
           { !inspectorHidden.value &&
             <Inspector
               key="inspector"
               treeState={treeState.value}
-              config={config.value}
               logs={logs.value}
               links={links.value}
-              selectedUuid={chosenStepUuid.value}
-              stepStates={states}
+              inspectLinks={inspectLinks}
+              inspectConfig={inspectConfig}
               ref={inspectorInstance}
               dock-spawn-title='Inspector'
               class='h-full overflow-scroll'
@@ -739,68 +469,23 @@ export const TreeWizard = Vue.defineComponent({
             ></Inspector>
           }
           {
-            treeState.value && !treeHidden.value ?
-              Vue.withDirectives(<Draggable
-                class="ui-div mtl-tree p-2 overflow-scroll h-full"
-                style={{paddingLeft: '25px'}}
+            treeState.value && !treeHidden.value && !singleStep.value ?
+              Vue.withDirectives(<StepsTree
                 key="navigation"
-
                 dock-spawn-title='Steps'
                 dock-spawn-panel-icon='folder-tree'
                 dock-spawn-dock-type='left'
                 dock-spawn-dock-ratio={0.2}
                 dock-spawn-z-index={2}
-
-                rootDroppable={false}
-                treeLine
-                updateBehavior='disabled'
-                childrenKey='steps'
-                nodeKey={(stat: AugmentedStat) => stat.data.uuid}
-                statHandler={restoreOpenedNodes}
-
-                ref={treeInstance}
-                modelValue={[treeState.value]}
-
-                eachDraggable={isEachDraggable}
-                eachDroppable={isEachDroppable}
-                onAfter-drop={onAfterDrop}
-                onClick:node={(stat) => {
-                  chosenStepUuid.value = stat.data.uuid;
-
-                  if (isFuncCallState(stat.data)) rfvHidden.value = false;
-                  if (!isFuncCallState(stat.data)) pipelineViewHidden.value = false;
-                }}
-                onClose:node={(stat) => oldClosed.add(stat.data.uuid)}
-                onOpen:node={(stat) => oldClosed.delete(stat.data.uuid)}
+                treeState={treeState.value}
+                closed={closedSteps}
+                ref={stepsTree}
+                onChoose={showStep}
+                onMove={moveWhenIdle}
+                onRemove={removeWhenIdle}
               >
-                {
-                  ({stat}: {stat: AugmentedStat}) =>
-                    (
-                      <TreeNode
-                        stat={stat}
-                        callState={states.calls[stat.data.uuid]}
-                        validationStates={states.validations[stat.data.uuid]}
-                        pipelineValidationState={states.pipelineValidations[stat.data.uuid]}
-                        consistencyStates={states.consistency[stat.data.uuid]}
-                        descriptions={states.descriptions[stat.data.uuid]}
-                        style={{
-                          'background-color': stat.data.uuid === chosenStepUuid.value ? '#f2f2f5' : null,
-                        }}
-                        isDraggable={treeInstance.value?.isDraggable(stat)}
-                        isDroppable={treeInstance.value?.isDroppable(stat)}
-                        isDeletable={isDeletable(stat)}
-                        isReadonly={stat.data.isReadonly}
-                        hasInconsistentSubsteps={!!hasSubtreeAnyInconsistencies(stat.data, states.calls, states.consistency)}
-                        onAddNode={({itemId, position}) => addStep(stat.data.uuid, itemId, position)}
-                        onRemoveNode={() => removeStep(stat.data.uuid)}
-                        onToggleNode={() => stat.open = !stat.open}
-                        onRunSubtree={(startUuid, rerunWithConsistent) => runSubtreeWithConfirm(startUuid, rerunWithConsistent)}
-                        onRunStep={(uuid) => runStep(uuid)}
-                        onSaveStep={(uuid) => saveSubTreeState(uuid)}
-                      />
-                    )
-                }
-              </Draggable>, [[ifOverlapping, treeMutationsLocked.value, 'Locked...']]): null
+                {treeNode}
+              </StepsTree>, [[ifOverlapping, treeMutationsLocked.value, 'Locked...']]): null
           }
           {
             !rfvHidden.value && chosenStepState.value && chosenStepUuid.value &&
@@ -816,104 +501,47 @@ export const TreeWizard = Vue.defineComponent({
                 validationStates={states.validations[chosenStepUuid.value]}
                 consistencyStates={states.consistency[chosenStepUuid.value]}
                 isReadonly={chosenStepState.value.isReadonly}
-                isBlocked={treeMutationsLocked.value || isGlobalLocked.value}
-                skipInit={true}
-                stepHistory={currentStepHistoryEnabled.value}
+                isBlocked={treeBusy.value}
+                history={rfvHistory.value}
+                hideDefaultExport={!!singleStep.value?.chain[0]?.disableDefaultExport}
                 onUpdate:funcCall={onFuncCallChange}
-                onSaveToHistory={saveStepToHistory}
+                onStepRunChosen={onRunChosen}
+                onHistoryRunChosen={(call) => loadPipeline(call.id)}
+                onSaveToHistory={singleStep.value ? () => saveEntireModelState() : saveStepToHistory}
+                onCompareRequested={addModelToComparison}
                 onActionRequested={runActionWithConfirmation}
                 onConsistencyReset={(ioName) => consistencyReset(chosenStepUuid.value!, ioName)}
                 dock-spawn-title='Step review'
                 ref={rfvRef}
-                view={currentView.value}
               >
-                {{
-                  navigation: ({runLabel, allowRerun}: {runLabel: string, allowRerun: boolean}) => (
-                    <>
-                      {
-                        <Button onClick={goBack}>
-                          Back
-                        </Button>
-                      }
-                      {
-                        buttonActions.value?.map((action) => Vue.withDirectives(
-                          <Button onClick={() => runActionWithConfirmation(action.uuid)}>
-                            {action.icon && <IconFA name={action.icon} />}
-                            {action.friendlyName ?? action.id}
-                          </Button>
-                          , [[tooltip, action.description]]))
-                      }
-                      {
-                        (isOutputOutdated.value || allowRerun) &&
-                          <BigButton
-                            isDisabled={isRunDisabled.value}
-                            onClick={() => runStep(chosenStepUuid.value!)}
-                          >
-                            {isOutputOutdated.value ? runLabel: 'Rerun'}
-                          </BigButton>
-                      }
-                      {
-                        !isOutputOutdated.value && !hasInconsistencies(states.consistency[chosenStepUuid.value!]) &&
-                          <BigButton
-                            onClick={goNextStep}
-                          >
-                             Next
-                          </BigButton>
-                      }
-                      { hasInconsistencies(states.consistency[chosenStepUuid.value!]) &&
-                        <BigButton
-                          onClick={() => runSubtreeWithConfirm(chosenStepUuid.value!, true)}
-                        >
-                           Update
-                        </BigButton>
-                      }
-                    </>
-                  ),
-                }}
+                {{navigation: stepNavigation}}
               </RichFunctionView>
           }
           {
-            !pipelineViewHidden.value && chosenStepUuid.value && chosenStepState.value && !isFuncCallState(chosenStepState.value) &&
+            !pipelineViewHidden.value && chosenStepUuid.value && chosenStepState.value &&
+            !isFuncCallState(chosenStepState.value) &&
             <PipelineView
-              funcCall={chosenStepState.value.nqName ?
-                DG.Func.byName(chosenStepState.value.nqName!).prepare() :
-                undefined
-              }
+              funcCall={chosenPipelineFuncCall.value}
               key={chosenStepUuid.value!}
               state={chosenStepState.value}
               uuid={chosenStepUuid.value}
               isRoot={isRootChoosen.value}
+              isParentReadonly={isChosenParentReadonly.value}
               buttonActions={buttonActions.value}
-              body={typeof states.descriptions[chosenStepUuid.value]?.body === 'string'
-                ? states.descriptions[chosenStepUuid.value]?.body as string
-                : undefined}
+              body={typeof states.descriptions[chosenStepUuid.value]?.body === 'string' ?
+                states.descriptions[chosenStepUuid.value]?.body as string :
+                undefined}
               onActionRequested={runActionWithConfirmation}
+              onCompareWithOriginal={() => compareNodeWithOriginal(chosenStepState.value!)}
               dock-spawn-title='Step sequence review'
-              onUpdate:funcCall={onPipelineFuncCallUpdate}
+              onUpdate:funcCall={onRunChosen}
               onAddNode={({itemId, position}) => {
                 if (chosenStepUuid.value)
                   addStep(chosenStepUuid.value, itemId, position);
               }}
               ref={pipelineViewRef}
-              view={currentView.value}
             >
-              {{
-                navigation: () => {
-                  const isAction = isStaticPipelineState(chosenStepState.value!) && chosenStepState.value!.isActionStep;
-                  return (
-                    <>
-                      { !isRootChoosen.value &&
-                        <Button onClick={goBack}>
-                          Back
-                        </Button>
-                      }
-                      <BigButton onClick={isAction ? goNextStep : onPipelineProceed}>
-                        Next
-                      </BigButton>
-                    </>
-                  );
-                },
-              }}
+              {{navigation: pipelineNavigation}}
             </PipelineView>
           }
         </DockManager>

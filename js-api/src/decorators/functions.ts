@@ -31,8 +31,7 @@ export namespace decorators {
    *     console.log('Viewer constructed');
    *   }
    * }
-   * ```
-   */
+   * ``` */
   export function viewer(options?: {
     name?: string,
     description?: string,
@@ -41,7 +40,7 @@ export namespace decorators {
     trellisable?: boolean,
     viewerPath?: string
   }) {
-    return function (constructor: Function) { };
+    return function (constructor: abstract new (...args: any[]) => unknown) { };
   }
 
   /** A function that registers [DG.Filter](http://datagrok.ai/js-api/dg/classes/Filter).
@@ -49,14 +48,13 @@ export namespace decorators {
    * @param description - function description in UI.
    * @param semType - semantic type name (e.g., "Molecule"). See [DG.SEMTYPE](https://datagrok.ai/js-api/enums/dg.SEMTYPE)
    * 
-   * See also: {@link https://datagrok.ai/help/develop/how-to/custom-filters}
-   */
+   * See also: {@link https://datagrok.ai/help/develop/how-to/custom-filters} */
   export function filter(options?: {
     name?: string,
     description?: string,
     semType?: string,
   }) {
-    return function (constructor: Function) { };
+    return function (constructor: abstract new (...args: any[]) => unknown) { };
   }
 
   /** A function that registers [DG.GridCellRender](https://datagrok.ai/js-api/grok/namespaces/decorators/functions/cellRenderer).
@@ -67,8 +65,7 @@ export namespace decorators {
    *   Key-value pairs look like this: "quality=Macromolecule, units=separator".
    * @param virtual - a flag to enable rendering in virtual columns.
    * 
-   * See also: {@link https://datagrok.ai/help/develop/how-to/custom-cell-renderers}
-   */
+   * See also: {@link https://datagrok.ai/help/develop/how-to/custom-cell-renderers} */
   export function cellRenderer(options?: {
     name?: string,
     description?: string,
@@ -76,7 +73,7 @@ export namespace decorators {
     columnTags?: string,
     virtual?: boolean,
   }) {
-    return function (constructor: Function) { };
+    return function (constructor: abstract new (...args: any[]) => unknown) { };
   }
 
   interface InputOptions {
@@ -185,6 +182,15 @@ export namespace decorators {
     cacheInvalidateOn?: string;
     ['top-menu']?: string;
     topMenu?: string;
+    /** Disables the menu item while no table is open. For a function that picks a table itself
+     * rather than taking one. */
+    requiresTable?: boolean;
+    /** Disables the menu item unless the current view is a table view. For a function that works on the
+     * current table rather than on a table it takes. */
+    requiresTableView?: boolean;
+    /** Disables the menu item unless the table has a column of this semantic type, such as `Molecule`: the
+     * current table view's, or any open table's with {@link requiresTable} or a table input. */
+    requiresSemType?: string;
     condition?: string;
     helpUrl?: string;
     ['help-url']?: string;

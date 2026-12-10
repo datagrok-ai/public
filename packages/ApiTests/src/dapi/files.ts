@@ -121,21 +121,28 @@ category('Dapi: files', () => {
     expect(!!res);
   }, {stressTest: true});
 
-}, {owner: 'aparamonov@datagrok.ai', node: true});
+  test('readFilesAsBlobs: connection root without a slash', async () => {
+    const withSlash = await grok.dapi.files.readFilesAsBlobs('System:DemoFiles/', false, 'csv');
+    const noSlash = await grok.dapi.files.readFilesAsBlobs('System:DemoFiles', false, 'csv');
+    expect(Object.keys(withSlash).length > 0, true, 'System:DemoFiles has no .csv files at its root');
+    expect(Object.keys(noSlash).sort().join(), Object.keys(withSlash).sort().join());
+  });
+
+}, {owner: 'aparamonov@datagrok.ai'});
 
 category('Dapi: files: formats', () => {
-  const extensions = ['csv', 'd42', 'json', 'tar', 'tar.gz', 'tsv', 'txt', 'xml', 'zip', 'kmz', 'kml'];
+  // The formats the core opens. kml and kmz are opened by the GIS package's file importer, which also
+  // adds a table view and, a second later, a map viewer to it: they belong to the GIS tests.
+  const extensions = ['csv', 'd42', 'json', 'tar', 'tar.gz', 'tsv', 'txt', 'xml', 'zip'];
 
   for (const ext of extensions) {
     test(ext, async () => {
       const df = await grok.data.files.openTable('System:AppData/ApiTests/datasets/formats/cars.' + ext);
       expect(df.rowCount, 10, 'wrong rows number');
       expect(df.columns.length, 10, 'wrong columns number');
-    }, {skipReason: typeof process !== 'undefined' ? 'NodeJS environment'
-          : ['kmz', 'kml'].includes(ext) ? 'GROK-13263'
-              : undefined});
+    }, {skipReason: typeof process !== 'undefined' ? 'NodeJS environment' : undefined});
   }
-}, {owner: 'aparamonov@datagrok.ai', node: true});
+}, {owner: 'aparamonov@datagrok.ai'});
 
 async function safeDeleteFile(path: string): Promise<void> {
   try {

@@ -3,6 +3,7 @@
  * @module widgets/tree
  */
 
+import {Callback} from "../const";
 import {toDart, toJs} from "../wrappers";
 import {Observable} from "rxjs";
 import {__obs, _sub, StreamSubscription} from "../events";
@@ -49,11 +50,11 @@ export class TagEditor {
     api.grok_TagEditor_Set_AcceptsDragDrop(this.dart, (x: any) => predicate(toJs(x, false)));
   };
 
-  set doDrop(action: Function) {
+  set doDrop(action: (item: any) => void) {
     api.grok_TagEditor_Set_DoDrop(this.dart, (x: any) => action(toJs(x, false)));
   }
 
-  onChanged(callback: Function): StreamSubscription {
+  onChanged(callback: Callback): StreamSubscription {
     return _sub(api.grok_TagEditor_OnChanged(this.dart, callback));
   }
 }
@@ -77,12 +78,12 @@ export class TagElement {
 
 
 /** Tree view node.
- * Sample: {@link https://public.datagrok.ai/js/samples/ui/tree-view}
+ * Sample: {@link https://public.datagrok.ai/js/samples/ui/components/tree-view}
  * */
 export class TreeViewNode<T = any> {
   dart: any;
 
-  /** @constructs {TreeView} from the Dart object */
+
   constructor(dart: any) {
     this.dart = dart;
   }
@@ -137,9 +138,9 @@ export class TreeViewNode<T = any> {
   /** Occurs when the selected node is changed. */
   get onSelected(): Observable<TreeViewNode> { return __obs('d4-tree-view-node-current', this.dart); }
 
-  /** Removes the node and its children from the parent */
-  remove(): void {
-    api.grok_TreeViewNode_Remove(this.dart);
+  /** Removes the node and its children from the parent; pass `kill: true` to also dispose of it when it will not be added back */
+  remove(kill: boolean = false): void {
+    api.grok_TreeViewNode_Remove(this.dart, kill);
   }
 }
 
@@ -149,6 +150,7 @@ export class TreeViewGroup extends TreeViewNode {
     return toJs(api.grok_TreeViewNode_Tree());
   }
 
+  /** Builds a tree that groups [items] by the values of [props], one level per property, with the items as leaves. */
   static fromItemCategories(items: any[], props: string[], options?: {
     removeEmpty: boolean, itemToElement?: (item:any) => Element, itemToString?: (item: any) => string, itemToValue?: (item: any) => any
   }): TreeViewGroup {
@@ -250,19 +252,31 @@ export class TreeViewGroup extends TreeViewNode {
   }
 
 
+  /** Fires before this group expands — the place to load children lazily. */
   get onNodeExpanding(): Observable<TreeViewGroup> { return __obs('d4-tree-view-node-expanding', this.dart); }
+  /** Fires after a node is added anywhere under this group. */
   get onNodeAdded(): Observable<TreeViewNode> { return __obs('d4-tree-view-node-added', this.dart); }
+  /** Fires when a check box under this group is toggled; emits the node. */
   get onNodeCheckBoxToggled(): Observable<TreeViewNode> { return __obs('d4-tree-view-node-checkbox-toggled', this.dart); }
+  /** Fires when a child group is expanded or collapsed. */
   get onChildNodeExpandedChanged(): Observable<TreeViewGroup> { return __obs('d4-tree-view-child-node-expanded-changed', this.dart); }
+  /** Fires before a child group expands. */
   get onChildNodeExpanding(): Observable<TreeViewGroup> { return __obs('d4-tree-view-child-node-expanding', this.dart); }
   // get onChildNodeContextMenu(): Observable<TreeViewNode> { return __obs('d4-tree-view-child-node-context-menu', this.dart); }
+  /** Fires when a node under this group is right-clicked. */
   get onNodeContextMenu(): Observable<TreeViewNode> { return __obs('d4-tree-view-node-context-menu', this.dart); }
+  /** Fires when the selected node changes. */
   get onSelectedNodeChanged(): Observable<TreeViewNode> { return __obs('d4-tree-view-selected-node-changed', this.dart); }
+  /** Fires when the mouse enters a node. */
   get onNodeMouseEnter(): Observable<TreeViewNode> { return __obs('d4-tree-view-child-node-mouse-enter', this.dart); }
+  /** Fires when the mouse leaves a node. */
   get onNodeMouseLeave(): Observable<TreeViewNode> { return __obs('d4-tree-view-child-node-mouse-leave', this.dart); }
+  /** Fires when Enter is pressed on the selected node. */
   get onNodeEnter(): Observable<TreeViewNode> { return __obs('d4-tree-view-node-enter', this.dart); }
 
+  /** Populates this group from a server data source (one node per entity). */
   async loadSources(source: HttpDataSource<any>): Promise<void> {
-    return api.grok_TreeViewGroup_Load_Sources(this.dart, source.dart);
+    // source.dart is shared by every copy of the source; only _prepare() puts this copy's query on it
+    return api.grok_TreeViewGroup_Load_Sources(this.dart, source._prepare());
   }
 }

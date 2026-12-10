@@ -3,18 +3,20 @@ import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 import * as grok from 'datagrok-api/grok';
 
-import {HIGHLIGHT_WIDTH, LINE_MAX_WIDTH, LINE_MIN_WIDTH, MAXIMUM_COLUMN_NUMBER, MAXIMUM_ROW_NUMBER, MAXIMUM_SERIES_NUMBER, MOUSE_OVER_GROUP_COLOR, RadarIndicator} from './constants';
+import {HIGHLIGHT_WIDTH, LINE_MAX_WIDTH, LINE_MIN_WIDTH, MAXIMUM_COLUMN_NUMBER, MAXIMUM_ROW_NUMBER, MAXIMUM_SERIES_NUMBER, MOUSE_OVER_GROUP_COLOR, RadarIndicator, WARNING_CLASS} from './constants';
 import {StringUtils} from '@datagrok-libraries/utils/src/string-utils';
 import {EChartViewer} from '../echart/echart-viewer';
 import {LegendHelper, VISIBILITY_MODE, VisibilityMode} from '../../utils/legend-utils';
-import {ERROR_CLASS, MessageHandler} from '../../utils/utils';
+import {ERROR_CLASS, MessageHandler, subscribeToColumnRemoval} from '../../utils/utils';
+import {radarStatus} from './radar-status';
+import {Observable} from 'rxjs';
 import _ from 'lodash';
 
 import '../../../css/radar-viewer.css';
 
 type MinimalIndicator = '1' | '5' | '10' | '25';
 type MaximumIndicator = '75' | '90' | '95' | '99';
-const WARNING_CLASS = 'radar-warning';
+type Normalization = 'Column' | 'Global';
 
 // Based on this example: https://echarts.apache.org/examples/en/editor.html?c=radar
 @grok.decorators.viewer({
@@ -32,6 +34,7 @@ export class RadarViewer extends EChartViewer {
   showMin: boolean;
   showMax: boolean;
   showValues: boolean;
+  normalization: Normalization;
   colorColumnName: string;
   backgroundMinColor: number;
   backgroundMaxColor: number;
@@ -39,6 +42,8 @@ export class RadarViewer extends EChartViewer {
   mouseOverRowColor: number;
   lineColor: number;
   valuesColumnNames: string[];
+  minValues: {[colName: string]: number};
+  maxValues: {[colName: string]: number};
   columns: DG.Column[] = [];
   title: string;
   legendVisibility: VisibilityMode;
@@ -47,6 +52,14 @@ export class RadarViewer extends EChartViewer {
   private static _canvas: HTMLCanvasElement | null = null;
   private static _ctx: CanvasRenderingContext2D | null = null;
 
+  get onRendered(): Observable<void> {return this.signals.rendered;}
+
+  get isRenderPending(): boolean {return this.signals.pending;}
+
+  get renderError(): string | null {return MessageHandler._getMessage(this.root);}
+
+  getWidgetStatus(): DG.IWidgetStatus {return radarStatus(this);}
+
   constructor() {
     super();
     this.title = this.string('title', 'Radar');
@@ -54,7 +67,7 @@ export class RadarViewer extends EChartViewer {
       description: 'Minimum percentile value (indicated as dark blue area)'});
     this.max = <MaximumIndicator> this.string('max', '95', {choices: ['75', '90', '95', '99'],
       description: 'Maximum percentile value (indicated as light blue area)'});
-    this.showCurrentRow = this.bool('showCurrentRow', true, {description: 'Hides max and min values', category: 'Selection'});
+    this.showCurrentRow = this.bool('showCurrentRow', true, {description: 'Highlights the current row', category: 'Selection'});
     this.showMouseOverRow = this.bool('showMouseOverRow', true, {category: 'Selection'});
     this.showMouseOverRowGroup = this.bool('showMouseOverRowGroup', true, {category: 'Selection'});
     this.showTooltip = this.bool('showTooltip', true);
@@ -67,8 +80,14 @@ export class RadarViewer extends EChartViewer {
     this.showMin = this.bool('showMin', false);
     this.showMax = this.bool('showMax', false);
     this.showValues = this.bool('showValues', false);
+    this.normalization = <Normalization> this.string('normalization', 'Column', {choices: ['Column', 'Global'],
+      category: 'Value', description: 'Column: scales each axis to its own range; Global: one scale across all columns'});
     this.valuesColumnNames = this.addProperty('valuesColumnNames', DG.TYPE.COLUMN_LIST, null,
-      {columnTypeFilter: DG.TYPE.NUMERICAL, category: 'Value'});
+      {columnTypeFilter: DG.COLUMN_TYPE_FILTER.NUMERICAL_NO_DATE_TIME, category: 'Value', groupWith: 'minValues, maxValues'});
+    this.minValues = this.addProperty('minValues', DG.TYPE.MAP, null,
+      {category: 'Value', description: 'Axis minimum per column; defaults to the column minimum'}) ?? {};
+    this.maxValues = this.addProperty('maxValues', DG.TYPE.MAP, null,
+      {category: 'Value', description: 'Axis maximum per column; defaults to the column maximum'}) ?? {};
     this.legendVisibility = <VisibilityMode> this.string('legendVisibility', VISIBILITY_MODE.AUTO,
       {choices: Object.values(VISIBILITY_MODE)});
     this.legendHelper.onCategoriesChanged = () => this.render();
@@ -116,16 +135,8 @@ export class RadarViewer extends EChartViewer {
   }
 
   init() {
-    this.option.radar.indicator = [];
-    const columnNames: string[] = [];
-    for (const column of this.dataFrame.columns.numerical)
-      columnNames.push(column.name);
-
     this.columns = this.getColumns();
-    for (const c of this.columns) {
-      const indicator = this.createRadarIndicator(c);
-      this.option.radar.indicator.push(indicator);
-    }
+    this.option.radar.indicator = this.createRadarIndicators();
 
     this.updateMin();
     this.updateMax();
@@ -176,7 +187,7 @@ export class RadarViewer extends EChartViewer {
 
     this.chart.on('click', (params: any) => {
       const idx = parseInt(params.name.replace(/\D/g, ''), 10) - 1;
-      if (idx) {
+      if (!isNaN(idx) && idx >= 0) {
         this.dataFrame.currentRowIdx = idx;
         this.render();
       }
@@ -203,8 +214,19 @@ export class RadarViewer extends EChartViewer {
     this.root.appendChild(this.legendHelper.legendDiv);
     this.updateLegend();
     this.filter = this.dataFrame.filter;
-    this.valuesColumnNames = Array.from(this.dataFrame.columns.numerical)
-      .map((c: DG.Column) => c.name).slice(0, MAXIMUM_COLUMN_NUMBER);
+    const numericalColumns = Array.from(this.dataFrame.columns.numericalNoDateTime);
+    for (const c of numericalColumns)
+      this.initMinMax(c);
+    this.valuesColumnNames = this.defaultValues();
+    this.resubscribe(() => this.addSubs());
+    this.render();
+  }
+
+  defaultValues(): string[] {
+    return [...this.dataFrame.columns.numericalNoDateTime].map((c) => c.name).slice(0, MAXIMUM_COLUMN_NUMBER);
+  }
+
+  addSubs() {
     this.subs.push(this.dataFrame.onCurrentRowChanged.subscribe((_) => this.render()));
     this.subs.push(this.dataFrame.onMouseOverRowChanged.subscribe((_) => {
       if (this.showMouseOverRow)
@@ -212,10 +234,9 @@ export class RadarViewer extends EChartViewer {
     }));
     this.subs.push(this.dataFrame.selection.onChanged.subscribe((_) => this.render()));
     this.subs.push(this.dataFrame.filter.onChanged.subscribe((_) => this.render()));
-    this.subs.push(this.dataFrame.onColumnsRemoved.subscribe((data) => {
-      const columnNamesToRemove = data.columns.map((column: DG.Column) => column.name);
-      this.valuesColumnNames = this.valuesColumnNames.filter((columnName) => !columnNamesToRemove.includes(columnName));
-      this.render();
+    this.subs.push(subscribeToColumnRemoval(this, {
+      valuesColumnNames: () => this.defaultValues(),
+      colorColumnName: null,
     }));
     this.subs.push(this.dataFrame.onValuesChanged.subscribe((_) => this.render()));
     this.subs.push(this.dataFrame.onMetadataChanged.subscribe((ev) => {
@@ -239,14 +260,15 @@ export class RadarViewer extends EChartViewer {
       }
     }));
     this.subs.push(
-      DG.debounce(ui.onSizeChanged(this.root), 50).subscribe((_) => {
+      this.signals.debounce(ui.onSizeChanged(this.root), 50).subscribe((_) => {
+        const release = this.signals.hold();
         requestAnimationFrame(() => {
           this.chart?.resize();
           this.render();
+          release();
         });
       }),
     );
-    this.render();
   }
 
   public override onPropertyChanged(property: DG.Property) {
@@ -269,11 +291,13 @@ export class RadarViewer extends EChartViewer {
   updateLegend(): void {
     const legendColumn = this.colorSourceColumn;
     if (!legendColumn) {
-      this.legendHelper.hide();
+      this.legendHelper.hide(this.chart.getDom());
+      this.chart.resize();
       return;
     }
     this.legendHelper.update(legendColumn);
-    this.legendHelper.switchVisibility(this.legendVisibility, legendColumn);
+    this.legendHelper.switchVisibility(this.legendVisibility, legendColumn, this.chart.getDom());
+    this.chart.resize();
   }
 
   refreshLegendOnColorCodingChange(): void {
@@ -282,12 +306,9 @@ export class RadarViewer extends EChartViewer {
   }
 
   getSeriesData(indexes?: number[]): void {
-    this.option.radar.indicator = [];
     this.clearData([0, 1, 2]);
     this.columns = this.getColumns();
-
-    for (const c of this.columns)
-      this.option.radar.indicator.push(this.createRadarIndicator(c));
+    this.option.radar.indicator = this.createRadarIndicators();
 
     this.option.series[2].data = this.createSeriesData(indexes);
 
@@ -320,12 +341,7 @@ export class RadarViewer extends EChartViewer {
           continue;
       }
 
-      const value = this.columns.map((c) => {
-        if (c.type === 'datetime')
-          return this.getDate(c, c.getRawData()[i]);
-        const numValue = Number(c.get(i));
-        return numValue !== -2147483648 ? numValue : 0;
-      });
+      const value = this.columns.map((c, colIdx) => this.cellValue(c, colIdx, i));
 
       const color = colorSourceColumn ? DG.Color.getRowColor(colorSourceColumn, i) : this.lineColor;
 
@@ -351,7 +367,7 @@ export class RadarViewer extends EChartViewer {
   }
 
   calculateRadarLabelWidths(n: number, padding: number = 25) {
-    const {clientWidth: canvasWidth, clientHeight: canvasHeight} = this.root;
+    const {clientWidth: canvasWidth, clientHeight: canvasHeight} = this.chart.getDom();
     const radiusPercent = parseInt(this.option.radar.radius) / 100;
     const centerX = canvasWidth / 2;
     const radius = radiusPercent * Math.min(canvasWidth, canvasHeight) / 2;
@@ -423,29 +439,40 @@ export class RadarViewer extends EChartViewer {
     }
   }
 
-  createRadarIndicator(c: DG.Column): RadarIndicator {
-    const minimalVal = c.min < 0 ? (c.min + c.min * 0.1) : 0;
-    const indicator: RadarIndicator = {name: c.name};
-
-    if (c.type === 'datetime') {
-      indicator.max = this.getYearFromDate(c.max);
-      indicator.min = this.getYearFromDate(c.min);
-    } else {
-      indicator.max = c.max;
-      indicator.min = minimalVal;
+  createRadarIndicators(): RadarIndicator[] {
+    const indicators = this.columns.map((c) => this.createRadarIndicator(c));
+    if (this.normalization === 'Global') {
+      const mins = indicators.map((i) => i.min).filter((v) => isFinite(v));
+      const maxs = indicators.map((i) => i.max).filter((v) => isFinite(v));
+      if (mins.length > 0) {
+        const min = Math.min(...mins);
+        const max = Math.max(...maxs);
+        for (const indicator of indicators) {
+          indicator.min = min;
+          indicator.max = max;
+        }
+      }
     }
-
-    return indicator;
+    return indicators;
   }
 
-  getDate(c: DG.Column, value: number) {
-    const date = this.getYearFromDate(value);
-    const isRight = date >= this.getYearFromDate(c.min) && date <= this.getYearFromDate(c.max);
-    return isRight ? date : this.getYearFromDate(c.min);
+  initMinMax(c: DG.Column): void {
+    this.minValues[c.name] ??= c.min;
+    this.maxValues[c.name] ??= c.max;
   }
 
-  getYearFromDate(value: number) {
-    return new Date(Math.floor(value) / 1000).getFullYear();
+  createRadarIndicator(c: DG.Column): Required<RadarIndicator> {
+    this.initMinMax(c);
+    return {name: c.name, min: this.minValues[c.name], max: this.maxValues[c.name]};
+  }
+
+  private cellValue(c: DG.Column, colIdx: number, rowIdx: number): number | null {
+    return c.isNone(rowIdx) ? null : this.clampToIndicator(colIdx, Number(c.get(rowIdx)));
+  }
+
+  private clampToIndicator(colIdx: number, value: number): number {
+    const indicator = this.option.radar.indicator[colIdx];
+    return indicator ? Math.min(Math.max(value, indicator.min), indicator.max) : value;
   }
 
   updateMin() {
@@ -488,12 +515,7 @@ export class RadarViewer extends EChartViewer {
 
   updateRow(color: string, currentRow: number) {
     this.option.series[2].data.push({
-      value: this.columns.map((c) => {
-        if (c.type === 'datetime')
-          return this.getDate(c, c.getRawData()[currentRow]);
-        const value = Number(c.get(currentRow));
-        return value != -2147483648 ? value : 0;
-      }),
+      value: this.columns.map((c, colIdx) => this.cellValue(c, colIdx, currentRow)),
       name: `row ${currentRow + 1}`,
       lineStyle: {
         width: 2,
@@ -519,7 +541,7 @@ export class RadarViewer extends EChartViewer {
 
   getColumns() : DG.Column<any>[] {
     const columns: DG.Column<any>[] = [];
-    const numericalColumns: DG.Column<any>[] = Array.from(this.dataFrame.columns.numerical);
+    const numericalColumns: DG.Column<any>[] = Array.from(this.dataFrame.columns.numericalNoDateTime);
     if (this.valuesColumnNames?.length > 0) {
       const selectedColumns = this.dataFrame.columns.byNames(this.valuesColumnNames);
       for (let i = 0; i < selectedColumns.length; ++i) {
@@ -536,6 +558,10 @@ export class RadarViewer extends EChartViewer {
   }
 
   render(indexes?: number[]) {
+    this.signals.render(() => this.draw(indexes));
+  }
+
+  private draw(indexes?: number[]) {
     if (!this.dataFrame)
       return;
 
@@ -565,22 +591,15 @@ export class RadarViewer extends EChartViewer {
 
   /* Going to be replaced with perc in stats */
   getQuantile(columns: DG.Column<any>[], percent: number): number[] {
-    const isValidValue = (value: any) =>
-      typeof value === 'bigint' ?
-        value !== BigInt('-2147483648') :
-        value !== -2147483648;
-
-    return columns.map((column) => {
-      const values = column.type === 'datetime' ?
-        column.getRawData().map((v: number) => this.getDate(column, v)) :
-        Array.from(column.values());
-
-      const validSorted = values
-        .filter(isValidValue)
-        .sort((a, b) => Number(a) - Number(b));
-
+    return columns.map((column, colIdx) => {
+      const validSorted: number[] = [];
+      for (let i = 0; i < column.length; i++) {
+        if (!column.isNone(i))
+          validSorted.push(Number(column.get(i)));
+      }
+      validSorted.sort((a, b) => a - b);
       const idx = Math.floor(percent * (validSorted.length - 1));
-      return Number(validSorted[idx]);
+      return this.clampToIndicator(colIdx, validSorted[idx]);
     });
   }
 }

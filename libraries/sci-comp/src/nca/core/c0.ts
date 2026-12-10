@@ -8,10 +8,8 @@
  * non-null result.
  */
 
+import type {C0Method} from './types';
 import {findCmax} from './cmax';
-
-/** Available c0 estimation strategies. */
-export type C0Method = 'c0' | 'logslope' | 'c1' | 'cmin' | 'set0';
 
 /** Default PKNCA-compatible method chain. */
 export const C0_DEFAULT_METHODS: ReadonlyArray<C0Method> =
@@ -26,41 +24,61 @@ export interface C0Options {
 }
 
 /**
- * Estimate the dose-time concentration for an IV bolus profile.
+ * Estimate the dose-time concentration for an IV bolus profile and report
+ * WHICH method of the chain produced it.
  *
- * The function never throws; on inputs where every method fails it returns
- * `null`. NaN concentrations are treated as missing.
+ * `time` is sorted ascending, `conc` has the same length, and `blqMask` marks
+ * BLQ points with 1. NaN concentrations are treated as missing. The function
+ * never throws; it returns `null` when every method in the chain fails. With
+ * the default chain that cannot happen — `'set0'` always answers — so `null`
+ * is reachable only through a caller-supplied `methods` list.
  *
- * @param time - Time vector, sorted ascending.
- * @param conc - Concentration vector, same length as `time`.
- * @param blqMask - 1 = BLQ, 0 = measurable. Same length as `time`.
- * @param options - Optional dose time and method chain.
- * @returns The estimated c0 (>= 0), or `null` if every strategy fails.
+ * `usedIndices` are the input indices the answering method read: the dose-time
+ * point (`c0`), the two post-dose points (`logslope`), the first post-dose point
+ * (`c1`), the minimum (`cmin`), none (`set0`). A caller that differentiates c0
+ * (the sparse IV-bolus SE) reads them here, so it cannot pick other points than
+ * the chain did.
+ */
+export function estimateC0Detailed(
+  time: Float64Array, conc: Float64Array, blqMask: Uint8Array,
+  options: C0Options = {},
+): {value: number; method: C0Method; usedIndices: readonly number[]} | null {
+  const timeDose = options.timeDose ?? 0;
+  const methods = options.methods ?? C0_DEFAULT_METHODS;
+  for (const m of methods) {
+    const r = applyMethod(m, time, conc, blqMask, timeDose);
+    if (r !== null) return {value: r.value, method: m, usedIndices: r.idx};
+  }
+  return null;
+}
+
+/** A selector's answer: the value and the input indices it read. */
+type Pick = {value: number; idx: number[]};
+
+/**
+ * Estimate the dose-time concentration for an IV bolus profile — the value
+ * only. A one-line wrapper over {@link estimateC0Detailed} (one chain, not
+ * two); kept for callers that do not need the method.
  */
 export function estimateC0(
   time: Float64Array, conc: Float64Array, blqMask: Uint8Array,
   options: C0Options = {},
 ): number | null {
-  const timeDose = options.timeDose ?? 0;
-  const methods = options.methods ?? C0_DEFAULT_METHODS;
-  for (const m of methods) {
-    const v = applyMethod(m, time, conc, blqMask, timeDose);
-    if (v !== null) return v;
-  }
-  return null;
+  const r = estimateC0Detailed(time, conc, blqMask, options);
+  return r === null ? null : r.value;
 }
 
 function applyMethod(
   method: C0Method,
   time: Float64Array, conc: Float64Array, blqMask: Uint8Array,
   timeDose: number,
-): number | null {
+): Pick | null {
   switch (method) {
   case 'c0': return c0AtDose(time, conc, blqMask, timeDose);
   case 'logslope': return c0LogSlope(time, conc, blqMask, timeDose);
   case 'c1': return c0FirstPostDose(time, conc, blqMask, timeDose);
   case 'cmin': return c0CMin(conc, blqMask);
-  case 'set0': return 0;
+  case 'set0': return {value: 0, idx: []};
   }
 }
 
@@ -68,12 +86,12 @@ function applyMethod(
 function c0AtDose(
   time: Float64Array, conc: Float64Array, blqMask: Uint8Array,
   timeDose: number,
-): number | null {
+): Pick | null {
   for (let i = 0; i < time.length; i++) {
     if (time[i] !== timeDose) continue;
     if (blqMask[i] !== 0) continue;
     const c = conc[i];
-    if (Number.isFinite(c) && c > 0) return c;
+    if (Number.isFinite(c) && c > 0) return {value: c, idx: [i]};
   }
   return null;
 }
@@ -89,7 +107,7 @@ function c0AtDose(
 function c0LogSlope(
   time: Float64Array, conc: Float64Array, blqMask: Uint8Array,
   timeDose: number,
-): number | null {
+): Pick | null {
   let i1 = -1;
   let i2 = -1;
   for (let i = 0; i < time.length; i++) {
@@ -107,37 +125,37 @@ function c0LogSlope(
   const t1 = time[i1];
   const t2 = time[i2];
   const slope = (Math.log(c2) - Math.log(c1)) / (t2 - t1);
-  return Math.exp(Math.log(c1) - slope * (t1 - timeDose));
+  return {value: Math.exp(Math.log(c1) - slope * (t1 - timeDose)), idx: [i1, i2]};
 }
 
 /** "c1" — use the first post-dose measurable concentration as c0. */
 function c0FirstPostDose(
   time: Float64Array, conc: Float64Array, blqMask: Uint8Array,
   timeDose: number,
-): number | null {
+): Pick | null {
   for (let i = 0; i < time.length; i++) {
     if (time[i] <= timeDose) continue;
     if (blqMask[i] !== 0) continue;
     const c = conc[i];
-    if (Number.isFinite(c)) return c;
+    if (Number.isFinite(c)) return {value: c, idx: [i]};
   }
   return null;
 }
 
 /** "cmin" — minimum non-zero, non-BLQ concentration. */
-function c0CMin(conc: Float64Array, blqMask: Uint8Array): number | null {
+function c0CMin(conc: Float64Array, blqMask: Uint8Array): Pick | null {
   let cmin = Infinity;
-  let found = false;
+  let at = -1;
   for (let i = 0; i < conc.length; i++) {
     if (blqMask[i] !== 0) continue;
     const c = conc[i];
     if (!Number.isFinite(c) || c <= 0) continue;
     if (c < cmin) {
       cmin = c;
-      found = true;
+      at = i;
     }
   }
-  return found ? cmin : null;
+  return at >= 0 ? {value: cmin, idx: [at]} : null;
 }
 
 /**
@@ -146,18 +164,17 @@ function c0CMin(conc: Float64Array, blqMask: Uint8Array): number | null {
  * before AUC and lambda_z computation.
  *
  * Re-finds Cmax on the augmented profile; for IV bolus this typically
- * shifts Tmax to `timeDose`.
- *
- * @returns The augmented profile and the new Cmax index, or `null` when
- *          c0 estimation fails entirely.
+ * shifts Tmax to `timeDose`. Returns `null` when c0 estimation fails. The
+ * returned `method` names the chain step that produced `c0`.
  */
 export function insertC0(
   time: Float64Array, conc: Float64Array, blqMask: Uint8Array,
   options: C0Options = {},
 ): {time: Float64Array; conc: Float64Array; blqMask: Uint8Array;
-    c0: number; cmaxIdx: number} | null {
-  const c0 = estimateC0(time, conc, blqMask, options);
-  if (c0 === null) return null;
+    c0: number; method: C0Method; cmaxIdx: number} | null {
+  const est = estimateC0Detailed(time, conc, blqMask, options);
+  if (est === null) return null;
+  const c0 = est.value;
   const timeDose = options.timeDose ?? 0;
   const n = time.length;
   const time2 = new Float64Array(n + 1);
@@ -165,12 +182,14 @@ export function insertC0(
   const blqMask2 = new Uint8Array(n + 1);
   time2[0] = timeDose;
   conc2[0] = c0;
-  // Original tail
   time2.set(time, 1);
   conc2.set(conc, 1);
   blqMask2.set(blqMask, 1);
 
   const cmaxR = findCmax(time2, conc2, blqMask2);
   if (cmaxR === null) return null;
-  return {time: time2, conc: conc2, blqMask: blqMask2, c0, cmaxIdx: cmaxR.cmaxIdx};
+  return {
+    time: time2, conc: conc2, blqMask: blqMask2,
+    c0, method: est.method, cmaxIdx: cmaxR.cmaxIdx,
+  };
 }

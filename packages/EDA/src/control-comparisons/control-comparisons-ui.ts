@@ -221,7 +221,7 @@ function getControlComparisonsGrid(report: ControlComparisonsReport, factor: DG.
 /** Box plot docked right + (optionally) the titled results grid docked below. */
 function addVisualization(df: DG.DataFrame, factor: DG.Column, feature: DG.Column,
   report: ControlComparisonsReport, showReport: boolean): void {
-  const view = grok.shell.getTableView(df.name);
+  const view = grok.shell.tableView(df.name);
   grok.shell.v = view;
 
   const controlLabel = labelOf(factor, report.controlCode);
@@ -323,7 +323,12 @@ export function runControlComparisons(): void {
   // --- Method ---
   const methodSource = {method: currentMethod};
   const methodProp = DG.Property.fromOptions({
-    name: 'method', caption: 'Method', inputType: 'Radio', choices: METHODS, defaultValue: 'Dunnett',
+    name: 'method',
+    type: DG.TYPE.STRING,
+    caption: 'Method',
+    inputType: 'Radio',
+    choices: METHODS,
+    defaultValue: 'Dunnett',
   });
   const methodInput = ui.input.forProperty(methodProp, methodSource);
   methodInput.onChanged.subscribe(() => {
@@ -338,7 +343,7 @@ export function runControlComparisons(): void {
     value: factor,
     tooltipText: 'Categorical column defining the groups',
     onValueChanged: (col) => {factor = col; rebuildControlChoices(); updateRunButtonState();},
-    filter: (col: DG.Column) => factorColNames.includes(col.name),
+    filter: (col: DG.Column) => FACTOR_TYPES.includes(col.type),
     nullable: false,
   });
 
@@ -358,11 +363,13 @@ export function runControlComparisons(): void {
   });
 
   function rebuildControlChoices(): void {
-    const labels = groupLabels(factor);
+    // an ID-like column has no control to pick, and a native drop-down of thousands of values flashes black when opened
+    const labels = isFactorAllUnique(factor) ? [] : groupLabels(factor);
     (controlInput as any).items = labels;
     if (!labels.includes(control))
       control = labels[0];
-    controlInput.value = control;
+    if (control != null)
+      controlInput.value = control;
   }
 
   // --- Feature ---
@@ -371,7 +378,7 @@ export function runControlComparisons(): void {
     value: feature,
     tooltipText: 'Numeric column to compare across the groups',
     onValueChanged: (col) => {feature = col; updateRunButtonState();},
-    filter: (col: DG.Column) => featureColNames.includes(col.name),
+    filter: (col: DG.Column) => FEATURE_TYPES.includes(col.type),
     nullable: false,
   });
 
@@ -392,15 +399,18 @@ export function runControlComparisons(): void {
 
 
   const dlg = ui.dialog({title: 'Control comparisons', helpUrl: HELP_URL});
-  const view = grok.shell.getTableView(df.name);
+  const view = grok.shell.tableView(df.name);
   view.root.appendChild(dlg.root);
 
   dlg.addButton('Run', () => {
     dlg.close();
     try {
-      const report = controlComparisons(factor!, feature! as NumCol, codeOf(factor!, control),
-        binCount(factor!), {method: currentMethod, alpha: significance});
-      addVisualization(df, factor!, feature!, report, fullReportInput.value!);
+      const mask = df.filter.anyFalse ? df.filter : undefined;
+      const factorCol = factor!.clone(mask);
+      const featureCol = feature!.clone(mask);
+      const report = controlComparisons(factorCol, featureCol as NumCol, codeOf(factorCol, control),
+        binCount(factorCol), {method: currentMethod, alpha: significance});
+      addVisualization(df, factorCol, featureCol, report, fullReportInput.value!);
     } catch (error) {
       if (error instanceof Error) {
         grok.shell.warning(getWarning(error.message));
@@ -428,7 +438,7 @@ export function runControlComparisons(): void {
       return;
     }
 
-    const nGroups = groupCount(factor);
+    const nGroups = groupCount(factor.clone(df!.filter.anyFalse ? df!.filter : undefined));
     if (nGroups < 2) {
       runBtn.disabled = true;
       ui.tooltip.bind(runBtn, 'The category column needs at least two groups.');

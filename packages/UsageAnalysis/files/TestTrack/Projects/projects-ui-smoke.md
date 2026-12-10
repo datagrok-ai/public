@@ -3,8 +3,8 @@ feature: projects
 target_layer: playwright
 coverage_type: smoke
 priority: p0
-realizes_atlas: [upload-save-reopen-golden, share_with_recipient_open, rename_project]
-realizes: [views.projects]
+realizes_atlas: [projects.cp.upload-save-reopen-golden, projects.op.share_with_recipient_open, projects.op.rename_project]
+realizes: [views.projects, sharing.share-dialog]
 realized_as:
   - projects-ui-smoke-spec.ts
 pyramid_layer: ui-smoke
@@ -33,146 +33,202 @@ ui_coverage_delegated_to: null
 produced_from: atlas-driven
 original_path: public/packages/UsageAnalysis/files/TestTrack/Projects/projects-ui-smoke.md
 migration_date: 2026-05-04
-related_bugs: []
+related_bugs: [GROK-20845]
 ---
 
 # Projects — UI smoke
 
-Single short UI-driven flow that exercises the right-click context
-menu, the Share / Delete / Rename dialogs, and the Browse >
-Dashboards gallery. This is the only scenario in the Projects section
-that drives those UI surfaces directly — every other scenario
-substitutes the JS API for the same operations and relies on this
-scenario for their UI coverage.
-
-Target runtime: about 5 minutes. Uses one project with one source
-(`demog.csv` from `System:DemoFiles`). The recipient for the Share
-step is a placeholder, `<RECIPIENT_GROUP_USERNAME_TBD>`, resolved to
-a real per-environment group account at automation time.
+A short pass over the main project UI: the Save dialog, the project
+tile in **Browse > Dashboards**, its right-click menu, and the Share,
+Rename and Delete dialogs. The project's description is entered in the
+**Save project** dialog and shown on its tile and in the **Context
+Panel**; a tag is added in **Context Panel > Details > Tags**, and the
+**Dashboards** search finds the project by `#tag`. The test uses one
+main project and a second one without a description, both with
+`demog.csv`.
 
 ## Setup
 
-1. Authenticate to Datagrok as the test user. The session must be UI
-   (Playwright); JS API substitution is NOT allowed in this scenario —
-   that's the whole point.
-2. Project name: pick a unique value like
-   `ui-smoke-${Date.now()}` to avoid collisions with parallel runs.
-3. Recipient placeholder: `<RECIPIENT_GROUP_USERNAME_TBD>` (resolved
-   at Automator stage). Do NOT bind to a literal user/group in this
-   `.md`.
-4. Cleanup contract: this scenario deletes its own project at
-   Step 9-11 (terminal Delete via UI) — self-cleaning by design.
+1. Log in as the test user.
+2. Names in this test: projects `uiSmoke` (renamed to `uiSmokeRenamed`
+   in step 9) and `uiSmokeOther`; tag `qatag1`.
+3. Recipient for sharing: any existing user other than yourself, for
+   example `qa_playwright`.
 
-## Scenarios
+## Scenario
 
-### Main flow — open, save, share, reopen, rename, delete
+1. **Open a table.**
+   - Go to **Browse > Files > Demo**.
+   - Right-click `demog.csv` and choose **Open**.
+   - **Verify:** the `demog` view opens.
 
-1. **Open table from File share (UI).** Navigate
-   `Browse` > `Files` > `Demo` and right-click `demog.csv` and select Open.
-    Verify the table opens in the workspace
-   (`grok.shell.tables.length > 0`).
-2. **Save Project with Data Sync ON (UI).** Trigger
-   Click the Save ribbon button — NOT the
-   Ctrl+S keybind, per `feedback_no_ctrlS_for_layouts`. In the Save
-   Project dialog: enter the unique project name from Setup, ensure
-   the **Data Sync** toggle is **ON**, click **OK**. Verify the save
-   completes (project appears in `Browse` > `Dashboards` OR the
-   underlying `POST /projects` succeeds via network log).
-3. **Cancel auto-opened Share dialog (UI).** After save, the platform
-   opens a Share dialog automatically. Click **Cancel** (or close the
-   dialog via the X button). Verify the dialog disappears and no
-   share permissions were granted (no entries on the project's
-   Sharing tab).
-4. **Browse > Dashboards — assert tile visible (UI).** Navigate to
-   `Browse` > `Dashboards`. Locate the saved project's tile in the
-   gallery (search by name if needed). Assert the tile is visible
-   and clickable.
-5. **Right-click tile → Share menu item (UI — covers `pcmdShareProject`).**
-   Right-click the project tile. From the context menu, click
-   **Share**. Verify the Share dialog opens.
-6. **Share dialog → recipient → access level → OK (UI — covers Share
-   dialog modal).** In the Share dialog:
-   - Type `<RECIPIENT_GROUP_USERNAME_TBD>` into the recipient
-     picker (covers `share-dialog-recipients`).
-   - Pick **View-and-Use** access level from the permissions editor
-     dropdown (covers `share-dialog-permissions-editor`).
-   - Click **OK**. Verify the dialog closes and the recipient appears
-     on the project's Sharing tab (Context Panel verification).
-7. **Reopen project — double-click tile (UI — covers
-   `project-double-click-open`).** Close all current views
-   (`grok.shell.closeAll()` is acceptable here as a state-reset). On
-   `Browse` > `Dashboards`, double-click the project tile. Verify
-   the project reopens and `grok.shell.tables.length > 0`.
-8. **Verify table loaded.** Assert the `demog` table is loaded with
-   non-zero row count.
-9. **Right-click tile → Delete menu item (UI — covers
-   `pcmdDeleteProject`).** Navigate back to `Browse` > `Dashboards`.
-   Right-click the project tile. From the context menu, click
-   **Delete**. Verify the DELETE confirmation dialog opens.
-10. **DELETE confirmation → DELETE button (UI — covers Delete dialog).**
-    In the confirmation dialog, click **DELETE** (the destructive-
-    action button, not Cancel). Verify the dialog closes.
-11. **Assert tile gone from gallery (UI).** Re-search Browse >
-    Dashboards for the project name. Assert the tile is no longer
-    present.
+2. **Save the project.**
+   - Click **SAVE** on the ribbon.
+   - In the **Save project** dialog, enter `uiSmoke` as the name.
+   - Click the **Description** field and type `Demog snapshot for the
+     UI smoke test`.
+   - Leave **Data sync** ON.
+   - Click **OK**.
+   - **Verify:** the balloon *Project "uiSmoke" uploaded.* appears.
 
-### Secondary coverage — context-menu items (smoke depth)
+3. **Dismiss the Share dialog.**
+   - **Verify:** the **Share** dialog opens.
+   - Click **CANCEL**.
+   - **Verify:** the dialog closes.
 
-The following context-menu items are touched as part of the smoke run
-(not the full main flow, but reachable from the right-click menu and
-asserted to open / dispatch):
+4. **Save a second project without a description.**
+   - Right-click the left sidebar and select **Close All**.
+   - Go to **Browse > Files > Demo** and double-click `demog.csv`.
+   - Click **SAVE**, enter `uiSmokeOther` without a description, click
+     **OK**, and **CANCEL** in **Share**.
+   - Right-click the left sidebar and select **Close All**.
 
-12. **Right-click tile → Rename (UI — covers `pcmdRename`,
-    `rename-dialog`).** Before the Delete in Step 9, optionally
-    perform a Rename: right-click tile > **Rename**, enter a new
-    name (e.g. `<original-name>_renamed`), click **OK**. Verify the
-    tile reflects the new name. (This step can be ordered before
-    Step 9 in the spec implementation.)
-13. **Right-click tile → Save as Zip (UI — covers `pcmdSaveAsZip`).**
-    From the context menu, click **Save as Zip**. Verify the
-    download dispatches (browser download triggered or a file blob
-    is produced via Playwright download handler).
-14. **Right-click tile → Copy submenu (UI — covers `pcmdCopy`,
-    `pcmdCopyId`, `pcmdCopyGrokName`, `pcmdCopyMarkup`,
-    `pcmdCopyUrl`).** Hover over the **Copy** submenu. Click each
-    of the 4 sub-items in turn (Copy ID, Copy Grok Name, Copy
-    Markup, Copy URL). For each, verify the clipboard receives the
-    expected payload (use `navigator.clipboard.readText()` after
-    each click).
-15. **Right-click tile → Add to favorites (UI — covers
-    `pcmdAddToFavorites`).** Click **Add to favorites**. Verify
-    the tile appears under `Browse` > `Favorites` after the click
-    (or `grok.dapi.favorites` reflects the addition).
+5. **Find the tile and its description.**
+   - Go to **Browse > Dashboards**.
+   - Type `uiSmoke` into **Search projects by name or by #tags**.
+   - **Verify:** the `uiSmoke` tile is shown.
+   - **Verify:** the `uiSmoke` tile shows *Demog snapshot for the UI
+     smoke test* over its thumbnail; the `uiSmokeOther` tile shows no
+     text there.
+   - Click the `uiSmoke` tile.
+   - **Verify:** the **Context Panel** shows the description under the
+     project picture in **Details**.
+   - In the **Context Panel**, expand **Sharing**.
+   - **Verify:** nobody but you is listed: the **Share** dialog
+     cancelled in step 3 gave no one access.
 
-### Expected results
+6. **Add a tag.**
+   - In **Details**, next to **Tags**, click the pencil icon (tooltip
+     *Edit tags and metadata*).
+   - Click the **Add tag** field, type `qatag1` and press Enter.
+   - Press Esc.
+   - **Verify:** **Tags** shows `#qatag1`.
 
-After completing the main flow (Steps 1-11):
-- The project went through the full UI lifecycle: created, saved,
-  shared, reopened, deleted — all via UI driving, no JS API
-  substitution.
-- The Sharing tab confirms the recipient grant.
-- The Browse > Dashboards gallery confirms the deletion (tile gone).
+7. **Find the project by its tag.**
+   - Clear the search box and type `#qatag1`.
+   - **Verify:** only the `uiSmoke` tile is shown.
+   - Clear the search box and type `#qatag2`.
+   - **Verify:** no tile is shown.
+   - Clear the search box and type `uiSmoke`.
 
-After completing the secondary coverage (Steps 12-15):
-- Each context-menu item dispatches its expected action (rename
-  applied, download triggered, clipboard populated, favorites
-  updated).
+8. **Share.**
+   - **Verify:** right-clicking the `uiSmoke` tile shows a menu with **Share...** and **Delete Project** (GROK-20845).
+   - Right-click the `uiSmoke` tile and choose **Share...**.
+   - Type the recipient into **User, group, or email**.
+   - Pick the recipient from the suggestion list.
+   - Leave **View and use** selected.
+   - Switch **Send notifications** off.
+   - Click **OK**.
+   - Click the `uiSmoke` tile.
+   - In the **Context Panel**, expand **Sharing**.
+   - **Verify:** the recipient is listed with the words *has special
+     permissions*.
 
-## Notes
+9. **Rename.**
+   - Right-click the `uiSmoke` tile and choose **Rename...**.
+   - Change the name to `uiSmokeRenamed`.
+   - Click **OK**.
+   - **Verify:** the tile shows `uiSmokeRenamed`.
 
-- **UI driving is the entire point.** JS API substitution is
-  explicitly out of scope here — if any step were replaced by
-  `grok.dapi.*` or `grok.shell.project = ...`, the scenario would
-  lose its purpose.
-- **UI coverage owned here.** This scenario witnesses the entire
-  right-click context menu (11 items) plus the four dialog surfaces
-  (Save, Share, Delete, Rename) plus auxiliary surfaces (auto-share
-  dialog dismiss, Browse > Dashboards tile visibility / search). It is
-  the canonical UI-coverage owner that the section's other (JS-API)
-  scenarios delegate to.
-- **Recipient placeholder convention.** Real recipient identities are
-  intentionally not hard-coded in this `.md`. The placeholders
-  (`<RECIPIENT_USERNAME_TBD>`, `<RECIPIENT_GROUP_USERNAME_TBD>`) are
-  resolved to real per-environment accounts at automation time.
-- **Self-cleaning.** Steps 9-11 delete the project. This scenario
-  doesn't produce fixtures consumed by other scenarios.
+10. **The tag and the description survive a reload.**
+    - Reload the browser tab.
+    - Go to **Browse > Dashboards**, type `#qatag1` into the search box.
+    - Click the `uiSmokeRenamed` tile.
+    - **Verify:** **Details** shows the description and `#qatag1`.
+
+11. **Copy ID.**
+    - Right-click the `uiSmokeRenamed` tile and choose **Copy > ID**.
+    - Paste the clipboard into any text field.
+    - **Verify:** the pasted text is a UUID.
+
+12. **Copy Grok name.**
+    - Right-click the tile and choose **Copy > Grok name**.
+    - Paste the clipboard into any text field.
+    - **Verify:** the pasted text is the project's namespace (for the
+      admin account, `Admin`), a colon and `UiSmokeRenamed`.
+
+13. **Copy Markup.**
+    - Right-click the tile and choose **Copy > Markup**.
+    - Paste the clipboard into any text field.
+    - **Verify:** the pasted text is `#{x.` + the Grok name +
+      `."uiSmokeRenamed"}`.
+
+14. **Copy URL.**
+    - Right-click the tile and choose **Copy > URL**.
+    - Paste the clipboard into any text field.
+    - **Verify:** the pasted text is the server address, then `/p/`,
+      the project's namespace (the part of the Grok name from step 12
+      before the colon) and `.UiSmokeRenamed`.
+
+15. **Add To Favorites.**
+    - Right-click the tile and choose **Add To Favorites > Only for me** (for an account that
+      can edit a group, Add To Favorites is a submenu of "Only for me" and the groups).
+    - Click the tile.
+    - **Verify:** the star next to the project name in the **Context
+      Panel** header is filled.
+    - Go to **Browse > My stuff > Favorites**.
+    - **Verify:** `uiSmokeRenamed` is listed.
+    - Right-click the tile and choose **Add To Favorites > Only for me** again: it takes the
+      project out of the favorites.
+    - **Verify:** `uiSmokeRenamed` is no longer listed in **Favorites**.
+
+16. **Save as Zip.**
+    - Go to **Browse > Dashboards**.
+    - Right-click the `uiSmokeRenamed` tile and choose **Save as Zip**.
+    - **Verify:** the browser downloads `uiSmokeRenamed.zip`.
+
+17. **Reopen.**
+    - Right-click the left sidebar and select **Close All**.
+    - In **Browse > Dashboards**, double-click the `uiSmokeRenamed`
+      tile.
+    - **Verify:** the `demog` view opens.
+    - **Verify:** the status bar shows **Rows: 5,850**.
+
+18. **Change the description.**
+    - Click **SAVE** on the ribbon.
+    - **Verify:** the **Description** field holds *Demog snapshot for the
+      UI smoke test*.
+    - Replace it with `Updated description`.
+    - Leave **Save original project** selected.
+    - Click **OK**.
+    - Right-click the left sidebar and select **Close All**.
+    - In **Browse > Dashboards**, type `uiSmokeRenamed` into the search
+      box and click the refresh icon.
+    - **Verify:** the `uiSmokeRenamed` tile shows *Updated description*.
+
+19. **Delete.**
+    - Right-click the left sidebar and select **Close All**.
+    - In **Browse > Dashboards**, right-click the `uiSmokeRenamed` tile
+      and choose **Delete Project**.
+    - **Verify:** the dialog *Are you sure? Delete project
+      "uiSmokeRenamed"?* opens.
+    - Click **DELETE**.
+    - Wait until the dialog closes.
+    - Click the refresh icon next to the search box.
+    - **Verify:** the `uiSmokeRenamed` tile is gone.
+
+## Cleanup
+
+- In **Browse > Dashboards**, right-click the `uiSmokeOther` tile and
+  choose **Delete Project**. Click **DELETE** and wait until the dialog
+  closes. Do the same for `uiSmokeRenamed` (or `uiSmoke`) if the run
+  stopped before step 19.
+
+## Expected results
+
+- The project is created, shared, renamed, reopened and deleted
+  entirely through the UI.
+- Every right-click menu item used in the test works as described.
+- After deletion the project no longer appears in **Dashboards**.
+- The description from the Save dialog is shown on the tile and in the
+  **Context Panel**, and can be changed by saving again.
+- A tag added in **Context Panel > Details** is kept, and `#tag` in the
+  **Dashboards** search finds the tagged project only.
+
+## Automation notes
+
+- The description placeholder *Description*, the pencil tooltip, the
+  **Add tag** field and the `#tag` chips are read from
+  `project_meta.dart`; the tile shows the description in
+  `grok-gallery-grid-item-desc`. That Esc leaves the tag editor and
+  saves the tags is read from the same file.

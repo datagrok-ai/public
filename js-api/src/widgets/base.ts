@@ -9,9 +9,13 @@ import {Subscription} from "rxjs";
 import {observeStream} from "../events";
 import {Func, Property, IProperty} from "../entities";
 import {DataFrame} from "../dataframe";
-import {Type} from "../const";
+import {Type, Callback} from "../const";
 import {MapProxy} from "../proxies";
 import {IDartApi} from "../api/grok_api.g";
+// The .js suffix keeps webpack on the same module instance the DG.U2 barrel loads —
+// an extensionless import resolves to the .ts twin and bundles a second Control.
+import {Control} from "../u2core/index.js";
+import type {PropertyChange, Scope, ObservableLike, IWidgetStatus, IControlState} from "../u2core/index.js";
 
 declare let DG: any;
 const api: IDartApi = (typeof window !== 'undefined' ? window : global.window) as any;
@@ -29,6 +33,7 @@ export class TypedEventArgs<TData> {
     return api.grok_TypedEventArgs_Get_Type(this.dart);
   }
 
+  /** Event payload, wrapped for JS. */
   get data(): TData {
     let data = api.grok_TypedEventArgs_Get_Data(this.dart);
     return toJs(data);
@@ -76,14 +81,17 @@ export class TypedEventArgs<TData> {
 export class ObjectPropertyBag {
   /** The source object whose properties are being wrapped */
   source: any;
+  /** The object the properties read and write: the look for core viewers, else the source */
+  _target: any;
 
   constructor(source: any, x: any = null) {
 
-    /** @member {Object} */
+
     this.source = source;
 
     if (x == null)
       x = source;
+    this._target = x;
 
     let props = this;
 
@@ -92,7 +100,7 @@ export class ObjectPropertyBag {
         return props.getProperties().map((p: Property) => p.name);
       },
       has(target: any, name: string) {
-        return props.getProperties().find((p: Property) => p.name === name) !== null;
+        return props.getProperties().find((p: Property) => p.name === name) !== undefined;
       },
       getOwnPropertyDescriptor(target: any, key: any) {
         return {
@@ -122,21 +130,15 @@ export class ObjectPropertyBag {
   }
 
   /**
-   * Gets the value of the specified property
-   * @param {string} propertyName
-   * @returns {object}
-   * */
+   * Gets the value of the specified property */
   get(propertyName: string): object {
-    return this.getProperty(propertyName).get(this.source);
+    return this.getProperty(propertyName).get(this._target);
   }
 
   /**
-   * Sets the value of the specified property
-   * @param {string} propertyName
-   * @param {object} propertyValue
-   * */
+   * Sets the value of the specified property */
   set(propertyName: string, propertyValue: object) {
-    this.getProperty(propertyName).set(this.source, propertyValue);
+    this.getProperty(propertyName).set(this._target, propertyValue);
   }
 
   /** Sets all properties according to the passed object containing key-value pairs */
@@ -145,14 +147,13 @@ export class ObjectPropertyBag {
       this.set(k, v);
   }
 
-  /** @returns {Property[]} */
+
+  /** Properties of the source object. */
   getProperties(): Property[] {
     return this.source.getProperties();
   }
 
-  /** Gets property by name (case-sensitive).
-   * @param {string} name
-   * @returns {Property} */
+  /** Gets property by name (case-sensitive). */
   getProperty(name: string): Property {
     let property = this.getProperties().find((p) => p.name === name);
     if (typeof property == 'undefined')
@@ -160,9 +161,8 @@ export class ObjectPropertyBag {
     return property;
   }
 
-  /**
-   * @param {string} name
-   * @returns {boolean} */
+
+  /** Whether the source object has a property with this name (case-sensitive). */
   hasProperty(name: string): boolean {
     return this.getProperties().findIndex((p) => p.name === name) !== -1;
   }
@@ -171,7 +171,7 @@ export class ObjectPropertyBag {
   * instances of this type. Equivalent to the "Pick Up / Apply | Set as Default" context menu command.
   * Read more about viewer commands: https://datagrok.ai/help/visualize/viewers/#common-actions
   * @param data indicates if data settings should be copied.
-  * @param style indicates if style (non-data) settings should be copied. */
+  * @param style indicates if style (non-data) settings should be copied.  */
   setDefault(data: boolean = false, style: boolean = true) {
     if (this.source instanceof DG.Viewer)
       api.grok_Viewer_Props_SetDefault(this.source.dart, data, style);
@@ -179,7 +179,9 @@ export class ObjectPropertyBag {
       throw 'Call failed: object is not Viewer instance';
   }
 
-  static setDefaultProperty(viewerType: string, propertyName: string, propertyValue: any) {
+  /** Sets the default value of one property for viewers of the specified type created from now on;
+   * the value must be JSON-serializable. */
+  static setDefaultProperty(viewerType: string, propertyName: string, propertyValue: unknown) {
     api.grok_Viewer_Props_SetDefaultProperty(viewerType, propertyName, propertyValue);
   }
 
@@ -193,43 +195,17 @@ export class ObjectPropertyBag {
 }
 
 
-/** Event type descriptor as returned by {@link IWidgetStatus.events}. */
-export interface IEventType {
-  name: string;
-  eventName: string;
-  description: string;
-}
+export type {IEventType, IRectBounds, IInputStatus, IWidgetStatus, IControlState} from "../u2core/index.js";
 
-/** Bounding rectangle returned by {@link IWidgetStatus.hitAreas}. */
-export interface IRectBounds {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-/**
- * Runtime snapshot of a widget's structure, used by the automated testing system.
- * Returned by {@link Widget.getWidgetStatus}.
- */
-export interface IWidgetStatus {
-  /** Named UI parts: part name → root DOM Element. */
-  parts: { [name: string]: Element };
-  /** Named interactive regions: region name → bounding rectangle. */
-  hitAreas: { [name: string]: IRectBounds };
-  /** Keyboard shortcuts: key combo string → human-readable description. */
-  shortcuts: { [key: string]: string };
-  /** Events fired by this widget. */
-  events: IEventType[];
-  /** Free-form description of the widget's current state. */
-  description: string | null;
-  /** Validation error message; null means the widget is in a valid state. */
-  error: string | null;
-}
+/** What {@link Widget.addStatusProvider} contributes on every status read; `state` is merged key-wise
+ * over the DOM-derived one. */
+export type StatusProvider = () => Partial<Pick<IWidgetStatus, 'parts' | 'hitAreas' | 'values'>> &
+  {state?: Partial<IControlState>};
 
 /** Base class for controls that have a visual root and a set of properties. */
-export class Widget<TSettings = any> {
+export class Widget<TSettings = any> extends Control {
 
+  /** Widget type name; subclasses override it. */
   public get type(): string { return 'Unknown'; }
 
   /** Contains auxiliary information */
@@ -238,17 +214,19 @@ export class Widget<TSettings = any> {
   /** Constructor function. No parameters, returns [Widget]. */
   factory: Func | null = null;
 
-  protected _root: HTMLElement;
   protected _properties: Property[] = [];
   protected _functions: Func[] = [];
+  /** Property bag over this widget's properties; read and write them by name. */
   props: TSettings & ObjectPropertyBag; //ObjectPropertyBag;
+  /** Subscriptions cancelled when the widget is detached. */
   subs: Subscription[];
   dart: any;
+  /** Whether {@link detach} has been called. */
   isDetached: boolean = false;
 
-  /** @constructs Widget and initializes its root. */
+
   constructor(widgetRoot: HTMLElement) {
-    this._root = widgetRoot;
+    super(widgetRoot);
     // @ts-ignore
     this.props = new ObjectPropertyBag(this);
     this.subs = [];
@@ -266,21 +244,26 @@ export class Widget<TSettings = any> {
     return api.grok_Widget_FromRoot(root);
   }
 
+  /** Registers a cleanup function to run when [element] is killed — i.e. when its host
+   * view or pane closes. Also marks the element so the kill-walk can find it. */
+  static registerCleanup(element: Element, cleanup: Callback): void {
+    api.grok_Widget_RegisterCleanup(element, cleanup);
+  }
+
+  /** The Dart handle of this widget, created on first use. */
   toDart() {
     if (this.dart == null)
       this.dart = api.grok_Widget_Wrap(this);
     return this.dart;
   }
 
-  /** Registers a subscription to an external event.
-   * @param {Subscription} subscription */
+  /** Registers a subscription to an external event. */
   sub(subscription: Subscription): void {
     this.subs.push(subscription);
   }
 
-  /**
-   * @param {Object} properties
-   * @returns {Widget} */
+
+  /** Sets each key of `properties` as the property of that name; returns this widget. */
   apply(properties: object): Widget {
     for (let name of Object.keys(properties))
       if (typeof name !== 'undefined')
@@ -291,23 +274,33 @@ export class Widget<TSettings = any> {
     return this;
   }
 
-  /** Returns all properties of this widget. */
-  getProperties(): Property[] { return this._properties; }
+  /** A widget wrapper minted inside somebody's effect scope must not be auto-disposed with it. */
+  protected get ambientAdoption(): boolean { return false; }
+
+  /** Every property {@link getProperties} declares is a bind step, read and written on
+   * {@link propertyTarget}. */
+  get propertyTier(): boolean { return true; }
+
+  /** Returns all properties of this widget: the meta-generated ones plus {@link addProperty}'s. */
+  getProperties(): Property[] { return (super.getProperties() as Property[]).concat(this._properties); }
 
   /** Functions that are applicable to this particular widget.
     Used in the UI to display context actions, and for the AI integrations. */
   getFunctions(): Func[] { return this._functions;  }
 
   /** Gets called when viewer's property is changed.
-   * @param {Property} property - or null, if multiple properties were changed. */
-  onPropertyChanged(property: Property | null): void {}
+   * @param property - or null, if multiple properties were changed. */
+  onPropertyChanged(property: Property | null): void { this._notifyPropertyChange(property); }
 
+  /** Dart handles of the properties that have one. */
   getDartProperties(): any[] {
-    return this.getProperties().map((p) => p.dart);
+    return this.getProperties().filter((p) => p.dart != null).map((p) => p.dart);
   }
 
+  /** Called when the rows the widget shows change; override to refresh. */
   sourceRowsChanged(): void {};
 
+  /** Called when a DataFrame is attached; override to bind data. */
   onFrameAttached(dataFrame: DataFrame): void {
     if (this.props.hasProperty('dataFrame'))
       this.props.set('dataFrame', dataFrame);
@@ -319,44 +312,104 @@ export class Widget<TSettings = any> {
   /** Parent widget up the DOM tree, or null. */
   get children(): Widget[] { return api.grok_Widget_Get_Children(this.toDart()); }
 
-  /** Widget's visual root.
-   * @type {HTMLElement} */
-  get root(): HTMLElement { return this._root; }
-  set root(r: HTMLElement) { this._root = r; }
-
   /** Gets called when a widget is detached and will no longer be used. Typically used for unsubscribing from events.
    * Be sure to call super.detach() if this method is overridden.  */
   detach(): void {
+    this._u2.detaching = true;
     this.subs.forEach((s) => s.unsubscribe());
     this.isDetached = true;
+    this._u2.scope?.dispose();
+    // A detached widget must stop showing up in Widget.getAll(): drop the Dart
+    // wrapper {@link toDart} registered. Dart-owned widgets ({@link DartWidget})
+    // keep their registration - it belongs to the Dart lifecycle.
+    if (this.dart != null)
+      api.grok_Widget_Unregister(this.dart);
+  }
+
+  protected _scopeMinted(_scope: Scope): void { this._wireLifecycle(); }
+
+  protected _wireLifecycle(): void {
+    this._wireJsLifecycle();
+  }
+
+  /** JS-owned lifecycle: disposing the scope detaches the widget, and vice versa. */
+  protected _wireJsLifecycle(): void {
+    this.scope.own(() => {
+      if (!this.isDetached && !this._u2.detaching)
+        this.detach();
+    });
+  }
+
+  /** Dart-owned lifecycle: the platform kill disposes the scope, and disposing the scope
+   * kills the widget through the kill-walk. */
+  protected _wireDartLifecycle(): void {
+    const root = this.root;
+    api.grok_Widget_RegisterCleanup(root, () => {
+      this._u2.platformKilled = true;
+      this.scope.dispose();
+    });
+    this.scope.own(() => {
+      if (!this._u2.platformKilled)
+        api.grok_Widget_Kill(root);
+    });
+  }
+
+  /** Notifies the property tier. Called from both the {@link addProperty} setter (overrides that skip
+   * super would otherwise lose `props.x =` writes) and {@link onPropertyChanged} (direct calls);
+   * the double notify collapses into one microtask refresh. */
+  protected _notifyPropertyChange(p: Property | null): void {
+    for (const next of this._u2.propertyChangeListeners ?? [])
+      next(p?.name ?? null);
+  }
+
+  protected _ownPropertyChanges(): ObservableLike<PropertyChange> {
+    return {
+      subscribe: (next: (x: PropertyChange) => void) => {
+        const listeners = this._u2.propertyChangeListeners ??= new Set();
+        listeners.add(next);
+        return {unsubscribe: () => listeners.delete(next)};
+      },
+    };
+  }
+
+  protected propertyChanges(): ObservableLike<PropertyChange> {
+    return this._ownPropertyChanges();
   }
 
   /** Registers an property with the specified type, name, and defaultValue.
    *  @see Registered property gets added to {@link properties}.
    *  Returns default value, thus allowing to combine registering a property with the initialization
    *
-   * @param {string} propertyName
-   * @param {TYPE} propertyType
-   * @param defaultValue
-   * @param {Object} options
-   * @returns {*}
-   * @private
-   */
+   *  `options.get`/`options.set` override how the property reads/writes (instead of the default
+   *  `fieldName` field access); the change notification ({@link onPropertyChanged}) always fires
+   *  on write, and a `{get}`-only options yields a custom read with the default `fieldName` write.
+   *
+   * @param defaultValue */
   addProperty(propertyName: string, propertyType: Type, defaultValue: any = null, options: { [key: string]: any } & IProperty | null = null): any {
     const fieldName = options?.fieldName ?? propertyName;
 
     let obj = this;
     // @ts-ignore
-    let p = Property.create(propertyName, propertyType, (_) => obj[fieldName], null, defaultValue);
-    p.set = function (_: any, x: any) {
+    let p: Property = Property.create(propertyName, propertyType, (_) => obj[fieldName], function (_: any, x: any) {
       // @ts-ignore
       obj[fieldName] = x;
+      obj._notifyPropertyChange(p);
       obj.onPropertyChanged(p);
-    };
+    }, defaultValue);
 
     if (options !== null) {
+      if (options.get)
+        p.get = options.get;
+      if (options.set) {
+        const custom = options.set;
+        p.set = function (t: any, x: any) {
+          custom(t, x);
+          obj._notifyPropertyChange(p);
+          obj.onPropertyChanged(p);
+        };
+      }
       for (let key of Object.keys(options))
-        if (key != 'fieldName')
+        if (key != 'fieldName' && key != 'get' && key != 'set')
           api.grok_PropMixin_SetPropertyValue(p.dart, key, options[key]);
     }
 
@@ -364,25 +417,71 @@ export class Widget<TSettings = any> {
     return p.defaultValue;
   }
 
-  /** Observes events with the specified eventId. Override in subclasses to provide actual events. */
-  onEvent(eventId: string | null = null): rxjs.Observable<any> { return rxjs.EMPTY; }
+  /** Observes events with the specified eventId: what {@link fireEvent} raises and, for an id, the DOM
+   * events of that name on the root — as on every u2 `Control`. */
+  onEvent(eventId: string | null = null): rxjs.Observable<any> {
+    return new rxjs.Observable((subscriber) => {
+      const subscription = Control.prototype.onEvent.call(this, eventId).subscribe((x) => subscriber.next(x));
+      return () => subscription.unsubscribe();
+    });
+  }
 
-  /** Returns the widget's runtime structure for automated testing and introspection. */
-  getWidgetStatus(): IWidgetStatus { return {parts: {}, hitAreas: {}, shortcuts: {}, events: [], description: null, error: null}; }
+  /** Returns the widget's runtime structure for automated testing and introspection; `state` is read off
+   * the DOM (kind, label, enabled, visible, focused …), then merged with what providers contribute. */
+  getWidgetStatus(): IWidgetStatus {
+    const status: IWidgetStatus = this.dart == null ?
+      {parts: {}, hitAreas: {}, shortcuts: {}, events: [], description: null, error: null} :
+      api.grok_Widget_GetWidgetStatus(this.dart);
+    let state: IControlState;
+    try {
+      state = {...this.getState(), kind: this.root.dataset.u2 ?? this.type};
+    }
+    catch (_) {
+      state = {kind: this.type} as IControlState;
+    }
+    status.state = state;
+    if (this.dart == null)
+      return status;
+    for (const provider of Object.values(api.grok_Widget_Get_StatusProviders(this.dart)) as StatusProvider[]) {
+      const extra = provider();
+      Object.assign(status.parts, extra.parts);
+      Object.assign(status.hitAreas, extra.hitAreas);
+      status.values = {...status.values, ...extra.values};
+      if (extra.state !== undefined)
+        status.state = {...status.state, ...extra.state};
+    }
+    return status;
+  }
+
+  /** Adds live parts, hit areas and readings to this widget's status. Providers run in registration
+   * order on every read; an existing name is replaced in place, and later providers override earlier
+   * entries. Coordinates use the widget's own hit-area system. Detaching the widget removes all
+   * providers. A subclass that overrides {@link getWidgetStatus} composes with `super.getWidgetStatus()`.
+   * @param name Stable name of the component contributing the status.
+   * @param provider Computes the contribution each time the status is requested.
+   * @example
+   * widget.addStatusProvider('selection', () => ({values: {'selected rows': table.selection.trueCount}}));
+   * console.log(widget.getWidgetStatus().values?.['selected rows']);
+   * widget.removeStatusProvider('selection');
+   * see samples/grid/custom-renderer-status*/
+  addStatusProvider(name: string, provider: StatusProvider): void {
+    api.grok_Widget_Get_StatusProviders(this.toDart())[name] = provider;
+  }
+
+  /** Removes the status contribution registered under name; an absent name is a no-op.
+   * @param name The name passed to {@link addStatusProvider}.
+   * @example
+   * widget.removeStatusProvider('selection');
+   * see samples/grid/custom-renderer-status */
+  removeStatusProvider(name: string): void {
+    if (this.dart != null)
+      delete api.grok_Widget_Get_StatusProviders(this.dart)[name];
+  }
 
   /** Creates a new widget from the root element. */
   static fromRoot(root: HTMLElement): Widget {
     return new Widget(root);
   }
-
-  // /** Creates a {@see Widget} from the specified React component. */
-  // // @ts-ignore
-  // static react(reactComponent: React.DOMElement<any, any> | Array<React.DOMElement<any, any>> | React.CElement<any, any> | Array<React.CElement<any, any>> | React.ReactElement | Array<React.ReactElement>): Widget {
-  //   let widget = Widget.fromRoot(ui.div());
-  //   // @ts-ignore=
-  //   ReactDOM.render(reactComponent, widget.root);
-  //   return widget;
-  // }
 }
 
 
@@ -394,12 +493,31 @@ export class DartWidget extends Widget {
     this.temp = new MapProxy(api.grok_Widget_Get_Temp(this.dart));
   }
 
+  /** Type name the Dart widget reports. */
   get type(): string { return api.grok_Widget_Get_Type(this.dart); }
+  /** Visual root of the Dart widget. */
   get root(): HTMLElement { return api.grok_Widget_Get_Root(this.dart); }
+  /** The Dart handle: properties are read from and written to the Dart widget. */
+  get propertyTarget(): unknown { return this.dart; }
+  protected _wireLifecycle(): void { this._wireDartLifecycle(); }
+  /** Properties of the Dart widget. */
   getProperties(): Property[] { return toJs(api.grok_PropMixin_GetProperties(this.dart)); }
+  /** Functions applicable to the Dart widget, as the context menu and the AI assistant see them. */
   getFunctions(): Func[] { return toJs(api.grok_Widget_GetFunctions(this.dart)); }
-  getWidgetStatus(): IWidgetStatus { return api.grok_Widget_GetWidgetStatus(this.dart); }
+  /** AI briefing of the underlying Dart widget. */
+  get aiDescription(): string | null {
+    const f = (api as any).grok_Widget_Get_AIDescription;
+    return f ? (f(this.dart) ?? null) : null;
+  }
 
+  set aiDescription(x: string | null) {
+    const f = (api as any).grok_Widget_Set_AIDescription;
+    if (f)
+      f(this.dart, x);
+  }
+
+  /** The platform's events of that id only: the u2 + DOM merge of {@link Widget.onEvent} would mint a
+   * scope, and register a Dart cleanup, for every `toJs` wrapper subscribed through. */
   onEvent(eventId: string | null = null): rxjs.Observable<any> {
     if (eventId === null)
       return rxjs.EMPTY;

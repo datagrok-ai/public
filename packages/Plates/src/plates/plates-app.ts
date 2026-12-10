@@ -12,20 +12,25 @@ import {filter} from 'rxjs/operators';
 import {createPlatesView} from './views/plates-create-view';
 import {AnalysisManager} from '../plate/analyses/analysis-manager';
 import {searchAnalysesView} from './views/analyses-search-view';
+import {demoPlatesSeeding} from './plates-demo';
 
-export function platesAppView(): DG.View {
-  const dummy = DG.DataFrame.create(5);
-  const view = DG.TableView.create(dummy);
+export function platesAppView(): DG.TableView {
+  const view = DG.TableView.create(DG.DataFrame.fromColumns([DG.Column.string('barcode', 0)]));
   view.name = 'Plates';
-
-
-  crud.queryPlates({plateMatchers: [], wellMatchers: [], analysisMatchers: []}).then((df: DG.DataFrame) => {
-    df.col('barcode')!.semType = 'Plate Barcode';
-    view.dataFrame = df;
-    view.grid.columns.add({gridColumnName: 'plate', cellType: 'Plate'})
-      .onPrepareValueScript = `return (await plates.getPlateByBarcode(gridCell.tableRow.get('barcode'))).data;`;
-  });
-
+  ui.setUpdateIndicator(view.root, true);
+  Promise.resolve(demoPlatesSeeding?.catch(() => {}))
+    .then(() => crud.queryPlates({plateMatchers: [], wellMatchers: [], analysisMatchers: []}))
+    .then((df: DG.DataFrame) => {
+      if (df.rowCount === 0) {
+        grok.shell.info('No plates yet. Use Create in the app tree to add plates.');
+        return;
+      }
+      df.col('barcode')!.semType = 'Plate Barcode';
+      view.dataFrame = df;
+      view.grid.columns.add({gridColumnName: 'plate', cellType: 'Plate'})
+        .onPrepareValueScript = `return (await plates.getPlateByBarcode(gridCell.tableRow.get('barcode'))).data;`;
+    })
+    .finally(() => ui.setUpdateIndicator(view.root, false));
   return view;
 }
 
@@ -34,9 +39,7 @@ export async function initPlatesAppTree(treeNode: DG.TreeViewGroup): Promise<voi
   await crud.initPlates();
 
   try {
-    console.log('Plates: Initializing AnalysisManager...');
     await AnalysisManager.instance.init();
-    console.log('Plates: AnalysisManager initialized successfully.');
   } catch (e) {
     console.error('Plates: Failed to initialize AnalysisManager:', e);
   }

@@ -18,19 +18,19 @@ function chemAvailable(): boolean {
   }
 }
 
-/** Import a creation script into a live editor and re-emit it. */
+/** Import warnings ride along: a line the importer skipped must fail the test, not just go missing. */
 async function roundTrip(script: string): Promise<CreationScriptResult> {
   const e = makeEditor();
   try {
     const g = buildCreationScriptGraph(script);
     await applyGraphToEditor(g, e.flow);
-    return emitCreationScript(e.flow);
+    const r = emitCreationScript(e.flow);
+    return {...r, warnings: [...g.warnings, ...r.warnings]};
   } finally {
     destroyEditor(e);
   }
 }
 
-/** Import a creation script, then split it back into one script per table. */
 async function splitPerTable(script: string, varNames: string[]): Promise<PerTableResult> {
   const e = makeEditor();
   try {
@@ -45,9 +45,7 @@ async function splitPerTable(script: string, varNames: string[]): Promise<PerTab
 const lines = (s: string): string[] => s.split('\n').filter((l) => l.trim() !== '');
 
 const TIMESTAMP_RE = /\s*\/\/\{"timestamp":\s*(\d+)\}\s*$/;
-/** Lines with the trailing `//{"timestamp": …}` comment stripped. */
 const stripTs = (s: string): string[] => lines(s).map((l) => l.replace(TIMESTAMP_RE, ''));
-/** Parsed timestamps, one per non-empty line. */
 const timestamps = (s: string): number[] =>
   lines(s).map((l) => Number(TIMESTAMP_RE.exec(l)?.[1] ?? NaN));
 
@@ -60,7 +58,6 @@ category('Flow: creation script emit', () => {
   test('producer → assignment, no leaked optional args', async () => {
     const r = await roundTrip('T = OpenFile("System:AppData/x.csv")');
     expect(r.warnings.length, 0, r.warnings.join(' ; '));
-    // Optional sheetName seeded by the importer must NOT leak.
     expect(r.script, 'T = OpenFile("System:AppData/x.csv")');
   });
 
@@ -164,23 +161,23 @@ category('Flow: creation script emit', () => {
     const r = await roundTrip([
       'Mol1KLocal = OpenFile("System:AppData/Chem/mol1K.csv")',
       'Mol1K = OpenFile("System:AppData/Chem/mol1K.csv")',
-      'Chem:addChemPropertiesColumns(Mol1K, "molecule", true, true, true, true, true, false, false, false, false)',
+      'Chem:addChemPropertiesColumns(Mol1K, "molecule", true, true, true, true, true, false, false, false, false, ' +
+        'false)',
       'AddNewColumn(Mol1K, "${LogP} + ${MW} + ${HBD}", "smth", subscribeOnChanges = true)',
       'Result = JoinTables("mol1K", "mol1K local", ["prID"], ["prID"], ' +
         '["molecule", "prID", "smth"], ["molecule", "prID"])',
       'Chem:addChemPropertiesColumns(Result, "molecule", false, false, false, false, ' +
-        'false, false, false, true, false)',
+        'false, false, false, true, false, false)',
       'Chem:addChemPropertiesColumns(Result, "mol1K local.molecule", false, false, ' +
-        'false, false, false, false, true, false, false)',
+        'false, false, false, false, true, false, false, false)',
     ].join('\n'));
     expect(r.warnings.length, 0, r.warnings.join(' ; '));
 
     const s = r.script;
     expect(s.includes('Mol1K = OpenFile("System:AppData/Chem/mol1K.csv")'), true, 'producer assignment');
     expect(s.includes('Chem:addChemPropertiesColumns(Mol1K, "molecule", true,'), true, 'namespaced bare mutator');
-    // GROK-20428 flipped subscribeOnChanges' default to true, so the platform
-    // serializer omits it (optionals equal to their default are dropped) —
-    // assert the call itself, agnostic of whether the named arg is present.
+    // subscribeOnChanges now defaults to true, so the serializer omits it — assert
+    // agnostic of whether the named arg is present
     expect(s.includes('AddNewColumn(Mol1K, "${LogP} + ${MW} + ${HBD}", "smth"'),
       true, 'AddNewColumn re-emits as a bare mutator call');
     expect(s.includes('Result = JoinTables("mol1K", "mol1K local"'), true, 'join produces Result');
@@ -188,8 +185,6 @@ category('Flow: creation script emit', () => {
     expect(s.includes('ResolveColumn'), false, 'no ResolveColumn leaks');
     expect(s.includes('.col('), false, 'columns are names, not JS table.col(...)');
   });
-
-  // ---------- per-table split (Save Creation Scripts) ----------
 
   const TWO_TABLES = [
     'A = OpenFile("a.csv")',
@@ -240,7 +235,6 @@ category('Flow: creation script emit', () => {
     expect(r.tables.length, 1);
     expect(r.tables[0].variableName, 'A');
     expect(stripTs(r.tables[0].script).length, 2, 'A still fully built');
-    // B's producer + mutator belong to no requested table.
     expect(r.unassigned.length, 2, `expected B's 2 lines unassigned, got: ${r.unassigned.join(' ; ')}`);
     expect(r.unassigned.some((l) => l.includes('B = OpenFile("b.csv")')), true);
   });

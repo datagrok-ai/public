@@ -1,5 +1,32 @@
 # ml changelog
 
+## 6.12.2 (2026-12-09)
+
+* Dimensionality reduction dialogs (Chemical Space, Sequence Space, Activity Cliffs): Ran on the CPU since they moved to `FuncCallParamsEditor` (2026-07): Use WebGPU turned on after the dialog had synced its options with the funccall, which kept `useWebGPU: false`. `DimReductionBaseEditor.onParamsChanged` fires when the WebGPU check is done, and open UMAP settings show its result; `UMAPOptions.useWebGPU` is null until then, and the check (`gpuChecked`) keeps a value set before it. Chemical Space of 100K molecules from the dialog: 215 s → 4 s on an Apple M5 Pro (with math 1.3.2)
+
+## 6.12.1 (2026-12-01)
+
+* [public#4473](https://github.com/datagrok-ai/public/issues/4473): MCL: The worker reports its errors, so a failed clustering rejects instead of never finishing; the viewer shows the error, and no columns is refused with a clear message
+* [public#4732](https://github.com/datagrok-ai/public/issues/4732): MCL editor: `getParams()` returns the MCL settings (replaces `params`); multi-column editor: `onColumnsChanged` fires after the column options are rebuilt
+
+## 6.12.0 (2026-11-27)
+
+* Multi-column dimensionality reduction: The UMAP random seed applies on the GPU too: the same seed gives the same coordinates (on the same GPU). If the GPU fit fails, the CPU fit that replaces it gives what a CPU run with that seed gives
+
+* [public#4473](https://github.com/datagrok-ai/public/issues/4473): MCL editor: number columns get their per-column parameters; it skipped them for the vector path of Reduce Dimensionality, so MCL clustered no column and never finished
+* core#1146: Multi-column dimensionality reduction no longer waits 300 ms before fitting (a timer cannot make the garbage collector run)
+* Activity cliffs: The Activities input defaults to a column named like an activity or potency (Activity, IC50, Ki, ...), else the first float column, instead of the first numeric one (an ID on most tables)
+* UMAP: The CPU fit runs its epochs in slices of about a frame instead of one timer per epoch; on a few hundred rows the fit took ~3 s, mostly the browser's timer clamp
+* Activity cliffs: Fixed "Cannot read properties of null (reading 'getSortedOrder')" thrown a second after a click in the cliffs table when the view was closed meanwhile
+* Activity cliffs: the scatter plot reports the number of cliffs found as a `cliffs` status reading (what its "N cliffs" button shows), whether only cliffs are shown, and the cliff-count button carries a name
+* `SearchBaseViewer`: Added `isRenderPending` / `onRendered`; a render that throws no longer leaves the viewer pending for ever
+* Added `searchResultsStatus` — the `search-results` status a card-based search viewer registers: `card <row>` hit areas plus `cards`, `current card`, `selected cards`, `target column` and `limit`, over cards marked with `data-row` and `d4-current` / `d4-selected` (Chem's similarity and diversity viewers)
+
+## 6.10.16 (2026-09-08)
+
+* Distance matrix: Fixed `DistanceMatrixService` spawning a worker per CPU thread before knowing the job's size and terminating the unused ones mid-load — every such worker's chunk import surfaced as an uncaught NetworkError on the page; workers are now spawned for the job
+* Activity cliffs: Fixed the build for consumers on TypeScript 5.x — the MCL worker's Float32Arrays did not unify with `Matrix` coming from utils' emitted `.d.ts`, which is what kept the Bio package from compiling
+
 ## 6.10.14 (2026-06-23)
 
 DistanceMatrixService: added `calcMedoids` — for each cluster, ranks members by mean distance to the rest (rank 1 = medoid) and returns their mean distances, using a dedicated worker pool that reduces distances to row sums on the fly, without materializing the distance matrix

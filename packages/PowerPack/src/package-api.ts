@@ -9,15 +9,15 @@ import * as DG from 'datagrok-api/dg';
 
 export namespace queries {
   /**
-  Entities the user interacted with most recently (last 30 days)
-  */
+   * Entities the user interacted with most recently (last 30 days)
+   */
   export async function mostRecentEntities(user: string ): Promise<DG.DataFrame> {
     return await grok.data.query('PowerPack:MostRecentEntities', { user });
   }
 
   /**
-  Entities recently shared with the user or their groups (last 30 days)
-  */
+   * Entities recently shared with the user or their groups (last 30 days)
+   */
   export async function recentlySharedWithMe(user: string ): Promise<DG.DataFrame> {
     return await grok.data.query('PowerPack:RecentlySharedWithMe', { user });
   }
@@ -44,6 +44,10 @@ export namespace funcs {
     return await grok.functions.call('PowerPack:ActivityDashboardWidget', {});
   }
 
+  export async function showSpotlightPreview(content: any , title?: string ): Promise<void> {
+    return await grok.functions.call('PowerPack:ShowSpotlightPreview', { content, title });
+  }
+
   export async function communityWidget(): Promise<any> {
     return await grok.functions.call('PowerPack:CommunityWidget', {});
   }
@@ -64,12 +68,61 @@ export namespace funcs {
     return await grok.functions.call('PowerPack:CronInput', {});
   }
 
+  /**
+   * Schema-driven query builder (u2)
+   */
+  export async function filterBuilder(): Promise<any> {
+    return await grok.functions.call('PowerPack:FilterBuilder', {});
+  }
+
+  /**
+   * The u2 app behind a /domains/<schema>/<table>[/<keyOrId>] address
+   */
+  export async function domainRouteView(address: string ): Promise<DG.View> {
+    return await grok.functions.call('PowerPack:DomainRouteView', { address });
+  }
+
+  /**
+   * The "Create domain schema" dialog over an external database: Connection › Design › Review (u2)
+   */
+  export async function createDomainBinding(connection?: any , schema?: string , table?: string , catalog?: string ): Promise<string> {
+    return await grok.functions.call('PowerPack:CreateDomainBinding', { connection, schema, table, catalog });
+  }
+
+  /**
+   * The "Edit binding" dialog over a registered external binding: Design › Review › Saved (u2)
+   */
+  export async function editDomainBinding(schema: string ): Promise<boolean> {
+    return await grok.functions.call('PowerPack:EditDomainBinding', { schema });
+  }
+
+  /**
+   * The chat compose box with @-mentions of users (u2)
+   */
+  export async function chatMessageInput(value?: string , placeholder?: string , sendOnEnter?: boolean , draftKey?: string ): Promise<any> {
+    return await grok.functions.call('PowerPack:ChatMessageInput', { value, placeholder, sendOnEnter, draftKey });
+  }
+
+  /**
+   * The Space row of the Save project dialog (u2); the platform reaches it through ui.spaceSaveRow()
+   */
+  export async function spaceSaveRow(homeId?: string , name?: string , projectId?: string , placeholder?: string , tooltip?: string ): Promise<any> {
+    return await grok.functions.call('PowerPack:SpaceSaveRow', { homeId, name, projectId, placeholder, tooltip });
+  }
+
   export async function isFormulaColumn(col: DG.Column ): Promise<boolean> {
     return await grok.functions.call('PowerPack:IsFormulaColumn', { col });
   }
 
   export async function formulaWidget(col: DG.Column ): Promise<any> {
     return await grok.functions.call('PowerPack:FormulaWidget', { col });
+  }
+
+  /**
+   * Formula editor bound to a table, editing an expression as a value
+   */
+  export async function expressionEditorWidget(call: any ): Promise<any> {
+    return await grok.functions.call('PowerPack:ExpressionEditorWidget', { call });
   }
 
   export async function getFuncTableViewWidget(func: any , inputParams: any ): Promise<any> {
@@ -89,22 +142,22 @@ export namespace funcs {
   }
 
   /**
-  Windows Manager
-  */
+   * Windows Manager
+   */
   export async function windowsManager(): Promise<void> {
     return await grok.functions.call('PowerPack:WindowsManager', {});
   }
 
   /**
-  Open 'Viewer Gallery' dialog
-  */
+   * Open 'Viewer Gallery' dialog
+   */
   export async function viewerDialog(tv: any ): Promise<void> {
     return await grok.functions.call('PowerPack:ViewerDialog', { tv });
   }
 
   /**
-  ViewerGallery
-  */
+   * ViewerGallery
+   */
   export async function viewerGallery(): Promise<void> {
     return await grok.functions.call('PowerPack:ViewerGallery', {});
   }
@@ -114,15 +167,25 @@ export namespace funcs {
   }
 
   /**
-  Opens an Excel (.xlsx) file as one or more tables (one per sheet)
-  */
+   * Opens an Excel (.xlsx) file as one or more tables (one per sheet)
+   * @param {any} bytes - Raw bytes of the .xlsx file
+   * @param {string} sheetName - Name of a single sheet to open opens all sheets if omitted
+   */
   export async function xlsxFileHandler(bytes: any , sheetName?: string ): Promise<any> {
     return await grok.functions.call('PowerPack:XlsxFileHandler', { bytes, sheetName });
   }
 
   /**
-  Enriches a table with values looked up from a database column via a linked key
-  */
+   * Enriches a table with values looked up from a database column via a linked key
+   * @param {any} conn - Data connection to the enrichment database
+   * @param {string} schema - Database schema name
+   * @param {string} table - Source table name in the database
+   * @param {string} column - Source column to pull enrichment values from
+   * @param {string} name - Name for the new enriched column
+   * @param {DG.DataFrame} df - Table to enrich
+   * @param {string} db - Database name
+   * @param {string} localColumn - Local column used as the join key (defaults to the matching column)
+   */
   export async function runEnrichment(conn: any , schema: string , table: string , column: string , name: string , df: DG.DataFrame , db: string , localColumn?: string ): Promise<void> {
     return await grok.functions.call('PowerPack:RunEnrichment', { conn, schema, table, column, name, df, db, localColumn });
   }

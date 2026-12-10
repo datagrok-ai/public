@@ -2,8 +2,132 @@
 
 ## v.next
 
-* Excel tests: moved the xlsx test/benchmark datasets out of Demo files to the public data.datagrok.ai bucket (`s3://datagrok-data/tests/excel`); tests create an anonymous S3 connection in `before()`
+* Formula Lines: Added `<`, `>`, `<=` and `>=` to the formulas of an annotation region, such as `${height} > 185` and `${height} < 195`: each bounds the region as `=` does
+* Formula Lines: Fixed the Delete button of an annotation region listed below formula lines removing another region, or none
+* Formula Lines: Fixed the Delete button removing another item after the items table is sorted
+* Formula Lines: Fixed Clone of an annotation region changing its fill opacity and landing in the formula lines history
+* Formula Lines: Fixed the OK button being enabled while another item, or the other formula of a region, is invalid, and staying disabled after the invalid item is removed or fixed in the list
+* Formula Lines: Fixed bands such as `${WEIGHT} < 80` or `${HEIGHT} > max`, which the viewers draw, being marked invalid and left out of the preview
+* Formula Lines: Fixed an error on changing the preview's axis while the formula of the line is incomplete
+* Formula Lines: Fixed an error on opening the dialog for a table
+* Formula Lines: Fixed a line edited into a formula with no `${column} =`, such as `${y}-2.9`, opening as a constant line on another column and being saved as `${x} = 0` once the preview showed its axes; it opens as a formula and keeps what was typed
+* core#2016: Add New Column: Fixed the preview column not following a rename made after a formula error
+* core#2015: Formula panel: Fixed Apply failing with an error for a calculated column that is no longer in a table; the panel is no longer offered for such a column
+* core#2025: Excel: Fixed import failing when a sheet repeats a column header more than once
+* Tests: The input-functions Playwright test warms Chem up with `Chem:init` instead of fetching Chem's RDKit module
+* Spotlight: Fixed "Cannot read properties of null (reading 'showTipOfTheDay')" when the package has no settings loaded; the Formula Lines dialog no longer fails the same way
 
+## 1.9.0 (2026-11-27)
+
+* Search: a search?q= link to ids now shows their cards once the package with the identifiers has loaded; the ids are tried again only when a package load adds object handlers, and only until they are recognised or the next search
+* Views: Removed saving the scroll of every element of the page on each view change and on every edit in a view; the platform keeps the scroll of views and docked panels itself
+* Spaces: `spaceSaveRow` takes `placeholder` and `tooltip`, the empty space box's text and its tooltip, for a dialog that saves something other than a project
+* Home: Added a clear (x) button to the Search everywhere input; it empties the search and brings back the widgets, as does Esc
+* Spotlight: The Recent list reads only the user's latest 5000 events, so it stays fast for accounts with hundreds of thousands of events a month
+* [public#4668](https://github.com/datagrok-ai/public/issues/4668): Spotlight: Fixed the Recent and Shared with me lists failing with "Cannot read properties of null" when they held an entity the platform cannot show, such as a saved filter; such entities are left out
+* core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns
+* Spotlight: Packages can add tabs: a function with `meta.role: spotlightTab` that returns a widget becomes a tab after the built-in ones, named by its friendly name; `meta.spotlightDefault: true` opens the Spotlight on it the first time it appears, after which the tab the user last picked is kept. What a tab finds goes to the preview below the Spotlight, as the Workspace tab's previews do, through `PowerPack:showSpotlightPreview(content, title)`
+* [public#4640](https://github.com/datagrok-ai/public/issues/4640): Spotlight: Fixed the Interactive Tutorials links doing nothing; a new user's empty workspace shows the getting-started columns across the full width; headers sit further from their items than the items from each other; empty tabs' messages line up with the tab names
+* Search: The home page's search moves into a row that is there anyway, leaving more room below: the tab strip while Home is the only tab, otherwise the view's ribbon; the page has less padding on top
+* Spotlight: The home page's Spotlight widget is as tall as its tabs, longer tabs scroll
+* Spotlight: Added the `showTipOfTheDay` setting to hide the tip of the day on the home page
+* Search: Fixed Ctrl+Space not showing suggestions in an empty search box or after reopening the home page; the "Use Ctrl+Space" hint shows only once you type
+* Search: Fixed a table result taking only the top of its widget on the home page; it fills the widget and follows its size
+* Search: Fixed missing PDB structure images: RCSB moved them to `cdn.rcsb.org/images/structures/pdb/`
+* [core#1507](https://github.com/datagrok-ai/core/issues/1507): Fixed Down arrow in the Space row's search not moving to the first matching space
+* Spotlight: Fixed notifications staying bold after being clicked, and the Notifications tab showing the oldest notifications instead of the newest
+* Spotlight: A notification's report "Details" link opens the report in the context panel instead of the Reports app
+* [core#1352](https://github.com/datagrok-ai/core/issues/1352): Add New Column: Fixed a bigint column being rejected by functions that take a number, as `${b} * 2` and `Abs(${b})`
+* [core#1507](https://github.com/datagrok-ai/core/issues/1507): Fixed the Space row refusing to move a project into a space that links it
+* [core#1507](https://github.com/datagrok-ai/core/issues/1507): Added `spaceSaveRow` (`meta.role: spaceSaveRow`), which provides u2's Space row to the Save project dialog through `ui.spaceSaveRow()`
+* [core#637](https://github.com/datagrok-ai/core/issues/637): Formula Lines: Removed the Opacity sliders - lines and bands take one RGBA color, regions an RGBA fill, outline and title color; an opacity saved earlier is folded into the color
+* Enrichments: Fixed an enrichment saved for a catalog other than the connection's own (Databricks, Snowflake, SQL Server) being run in the connection's own catalog, where it failed or joined the rows of a table with the same name
+* DB explorer: Added catalogs to Configure Identifiers: on a database that has them (Databricks, Snowflake, SQL Server) the dialog asks for the catalog first - it opens on the connection's own, lists the others with a search, and reads the schemas of the picked catalog alone; the configuration is listed as catalog.schema, and the Explore pane of a query result explores the catalog the result came from
+* DB explorer: Fixed Configure Identifiers showing nothing until the schemas were read, and nothing at all when they could not be: the dialog opens at once and reports the error with a way to retry; a configuration that cannot be loaded says so in its view instead of loading forever; the editor opens on the configurations as the server has them now, not as they were when the page loaded
+* [public#4538](https://github.com/datagrok-ai/public/issues/4538): Add New Column: Fixed the formula `null` being rejected for a column of a chosen type
+* [public#4497](https://github.com/datagrok-ai/public/issues/4497): Search: Fixed the broken PubChem frame for "aspirin"; it now shows a link and the structure
+* [public#4475](https://github.com/datagrok-ai/public/issues/4475): Compare Columns: Fixed Add Column over two tables being false in every row
+* [public#4461](https://github.com/datagrok-ai/public/issues/4461): Add New Column: Fixed adding a column or editing its formula not being undoable
+* [core#342](https://github.com/datagrok-ai/core/issues/342): Excel import: Fixed an unreadable .xlsx file leaving its loading indicator spinning forever; it now reports the error
+* Chat: Fixed the compose box building its u2 input with no owner, which threw in strict mode (tests, dev) and leaked the input; it now lives on a root of its own that the chat disposes
+* [public#4445](https://github.com/datagrok-ai/public/issues/4445): Add New Column: Fixed the preview wrapping a long double onto two lines when the column name is short
+* [public#4404](https://github.com/datagrok-ai/public/issues/4404): Add New Column: Fixed an unknown table or column passed by name (`RowCount("nope")`, `Column("nope")`) showing no error and adding an empty column
+* [public#4405](https://github.com/datagrok-ai/public/issues/4405), [public#4406](https://github.com/datagrok-ai/public/issues/4406): Add New Column: Fixed the preview and the auto type of a formula over the whole table (`RowCount()`, `Avg($[AGE])`) being computed on the first 20 rows
+* Tests: Added BDD regression scenarios for closed formula-line issues (an axis-token line after the axes change, a band on a column with parentheses, a valid line next to an invalid one through a layout, the dialog opened from a trellis cell and after a log axis; formula-lines-regressions.feature) and a viewer over a calculated column redrawn after its formula changes ([public#434](https://github.com/datagrok-ai/public/issues/434), edit-column-formula.feature), and a table parameter in the formula editor offering the open tables (formula-editor.feature)
+* [core#1146](https://github.com/datagrok-ai/core/issues/1146): DB explorer: connections expanded before the package started get their identifier items once the configurations are loaded, instead of a scan after 1 s that marked them done with no configurations when the load was slower; Add New Column: autocomplete opens right after typing or picking a function instead of 100 ms later; search widgets set up their table view once it is in the document instead of after 200 ms; the learning widget styles its DEMO pane without a 100 ms wait
+* Spotlight: The workspace app preview finds an app's header as u2's `AppHeader` too (the utils `u2.appHeader` it looked for moved to u2), and closes the app's view and disposes that header when the selection moves on
+* Formula Lines: Marked the OK button `aria-disabled` while the formula is invalid, as the platform's dialogs mark a disabled button
+* Tests: Added BDD scenarios for the box plot's axis Annotations (Add Line, Band, Region on the value axis, none on the category axis) and a lasso region on the scatter plot, with MISSING.md for the region shape and its value span
+* [core#770](https://github.com/datagrok-ai/core/issues/770): Added `chatMessageInput` (`tags: chatInput`) — the u2 MessageInput with @-mentions of users, the compose and edit box of the platform chat
+* Tests: Added BDD scenarios for a rejected formula line (GROK-17282) and a line chart's formula line and band coming back from a layout (GROK-19943)
+* [core#859](https://github.com/datagrok-ai/core/issues/859): Viewer gallery: Fixed the Add Viewer dialog not opening when a viewer function has no package
+* Add New Column: Changed OK with an empty formula to add a plain empty column of the picked type (auto gives a string column) with no formula, where a picked type was refused as a mismatch
+* Add New Column: Fixed the value for the rows that fail being dropped on OK when the gear was opened before the preview had computed the formula's type; the gear is named "Rows that fail"
+* Tests: Added BDD features for calculated columns in Add New Column: the result type and validation, Edit Column Formula, a script in a formula, the rows that fail and Append Tables
+* u2: Stopped bundling u2's stylesheets (nor the standalone Font Awesome fonts); u2 installs its stylesheet once per page, the newest copy any package carries
+* EMS: imports `domains` from `@datagrok-libraries/ems`
+* GROK-20298: Added `editDomainBinding` (`tags: domainAuthoring`, `meta.mode: edit`; `createDomainBinding` is `meta.mode: create`) — the u2 "Edit binding" dialog over a registered external binding (Design › Review › Saved), the function the platform's "Edit binding..." command on a binding's node runs
+* GROK-20298: `createDomainBinding` answers the created schema's name out of the dialog's `{name, access}` result (the dialog now ends on a Created step when access rows were applied)
+* GROK-20298: Added `createDomainBinding` (`tags: domainAuthoring`) — the u2 "Create domain schema" dialog over an external database (Connection › Design › Review), the function the platform's "Create domain schema..." commands on a database schema or table and "New schema over a connection..." on the Domains node run
+* [public#4226](https://github.com/datagrok-ai/public/issues/4226): Data | Compare Columns is disabled while no table is open
+* Formula Lines: Fixed the dialog opened from a viewer failing when the platform passes an unset line index as null (the Dart 3 client)
+* [#4253](https://github.com/datagrok-ai/public/issues/4253): Add New Column: Fixed the validation rejecting vector functions nested in scalar expressions (`CumSum(${x}) * 2`, `CumSum(${x}) / Sum($[x])`, `${x} * Lookup(...)`)
+* [#4293](https://github.com/datagrok-ai/public/issues/4293): Add New Column: Fixed the Edit Column Formula preview naming the edited column "<name> (2)"
+* [#4295](https://github.com/datagrok-ai/public/issues/4295): Add New Column: A numeric formula can be added with Type string or plain text, and the plain text preview shows the text the column gets
+* Tests: Added the Enrichment tests (an enrichment saved, applied and checked row by row, edited, deleted and applied again, a clashing column coming in as `result.<name>`, the foreign key lookup); the enrichment storage and apply functions moved from `db-explorer.ts` to `enrichment.ts`, and the data enrichment feature keeps to the pane and the editor
+* Tests: Added the Excel: Import "three sheets" test (the sheets, columns, types and values of the workbook the XLSX features open); the features keep to the ways of opening it
+* Tests: Added the Search tests of what "new", "use", "1+1" and "Project[0-9]+" suggest and find, over the suggestions now computed by `searchSuggestions`; the Enter-in-search feature keeps to Enter and the menu
+* GROK-20076: Home: Fixed the Spotlight widget's remove icon covering the top of the tab scrollbar, and the scrollbars showing when nothing scrolls
+* Home: The Workspace tab picks up favorites added or removed anywhere in the platform without a page reload
+* Home: Fixed the Spotlight tab of the Spotlight widget staying blank when every entity of the account's recent activity had been deleted: it shows the Interactive Tutorials and Demo Apps a new user gets
+* Tests: The Home widget features read the stored widget settings after flushing the page's settings sync, pin the running account's widgets, and reload once instead of four times
+* Add New Column: Fixed Cmd+A in the formula editor (macOS) selecting every row and column of the table behind the dialog
+* [#4286](https://github.com/datagrok-ai/public/issues/4286): Add New Column: Fixed the suggested error column name not following a result name typed after **Error column** was checked
+* Add New Column: Fixed the column type (`auto (datetime)`) being cut off next to the error behavior icon
+* Home: Fixed every Home page load writing back all the widget settings it had read, which undid a widget hidden or shown on another page of the same account
+* GROK-21108: Removed the "Group favorites" context menu; the platform's "Add to favorites" menu covers groups
+* Viewer gallery: A table view opened before the package's autostart ran kept the core Add viewer icon; every open view is configured now
+* GROK-21019: Add New Column: Fixed the dialog dropping the error behavior of the call it was opened with
+* GROK-21019: Add New Column: Added the gear next to the type that sets what happens to the rows the formula fails on: left empty or filled with a value, optionally with a column of per-row messages
+* Tests: Added the `bdd/` project: the TestTrack PowerPack section translated into features — Add New Column (the dialog, the formula editor, the functions panel, formula refreshing, persistence over a file and over Northwind query results), the Home widgets, Enter in the Home search, a project opened by its direct link, XLSX opened five ways, data enrichment; the annotation regions and formula lines features moved here from UsageAnalysis, plus the Formula Lines regressions #2487, #671 and #2747
+* Formula Lines: Added the item the dialog's preview was handed to its widget status (`current item`)
+* Home: Named the widget hosts `widget-<name>`
+* Home: Added `aria-busy` to the search results until the search paths have answered
+* Home: Fixed the Community widget throwing when the community forum cannot be reached; it now says so
+* Add New Column: Fixed the Name tooltip's "Column name.", which began with a Cyrillic С, so a search for the text missed it
+* GROK-20931: Add New Column: Resizing the dialog now widens only the formula and preview pane; the column and function lists keep their width
+* GROK-20931: Add New Column: Clicking a function in the formula makes it the current object, so its help shows in the context panel
+* GROK-20931: Add New Column: Table-name and column-name selectors pop up automatically for parameters that take a table or a column, or for string parameters with the `TableName` / `ColumnName` semantic type; a column argument is offered from the table named by the parameter's `options.table` sibling (else the call's table argument), filtered by the parameter's column type filter
+* GROK-20931: Add New Column: Autocomplete shows the highlighted function's signature and description; the hint below the editor describes the call the caret is inside of; inserted functions use parameter names as placeholders instead of types
+* GROK-20931: Add New Column: Functions marked with the `accessor` option (`Table`, `Column`) are offered in autocomplete although they return a table or a column; a column-returning call satisfies a column parameter in validation
+* Viewer gallery: Named the gallery surfaces — `viewer-card-<name>`, `card-label-<name>`, `viewer-tag-<tag>`, `viewer-gallery-root`, `viewer-gallery-controls`, `viewer-gallery-search`, `viewer-gallery-list`, `viewer-gallery-recent` — with `aria-label`, `role` and `aria-disabled` on the cards
+* Status bar: The window toggles now carry `name`, `aria-label` and `aria-pressed`, so they are addressable by what they do rather than by the FontAwesome class of their icon; the Tabs toggle no longer bypasses the shared state setter
+* GROK-20922: Apply the Learn overflow class to the Spotlight tab pane restored on start
+* GROK-20753: Added `domainRouteView` (`tags: domainRoutes`) — the platform's `/domains/<schema>/<table>[/<keyOrId>]` addresses resolve to the u2 domain app through it
+* GROK-17068: Formula Lines: The formula editor now accepts the axis tokens `X`/`Y` on the left side of a line (`Y = X + 25`) or a band (`X in(160, 190)`), not only a `${column}` reference, and no longer rewrites a token into a concrete column when the item is selected or the preview's axis changes
+* GROK-20909: Open the playlist when the Learn > VIDEO play icon is clicked
+* GROK-20899: Spotlight: Workspace no longer lists favorites that cannot be pinned there (saved layouts, saved views, tables, function calls), and the "Group favorites" context menu is offered only for entities Workspace can host — favorites written elsewhere (the platform's star icon, the context menu) bypassed the drop-target filter
+* GROK-20488: Home: Optimized the "Most Recent Entities" query — parameters and entity types are filtered through id sets instead of per-row joins (dev: 1.1 s → 0.5 s warm, 3.3 s → 0.5 s cold)
+* GROK-20753: Added the columnless "Filter Builder" filter (`PowerPack:filterBuilder`); the saved state is `{model, query}`; the status line is off by default (`showStatus`)
+* GROK-20753: Semantic-type operators are discovered from `meta.role: filterOperators` package functions; `@datagrok-libraries/u2` and `datagrok-api` are referenced in-repo by relative path
+* Search: Apps and functions are now matched ignoring case and spaces, so "modelhub" finds "Model Hub" — previously only the exact spelling with the space worked, because a package function's name is its JS export symbol and the `//name:` annotation lands in friendlyName. `meta.keywords` is searched too, and an app no longer appears under both Apps and Functions (the exclusion checked tags only, missing apps declared via `meta.role`)
+* Add New Column: Fixed a formula edit being lost when the project reopens. A table that persists as a creation script is rebuilt from it, and the edit was applied straight to the column without being recorded, so the replay brought back the original formula (and the context panel's Apply recorded a plain `AddNewColumn`, which spawned a duplicate column on every open). Edits now run through the new `EditColumnFormula` transform, and renaming a column in the same dialog goes through `RenameColumn` instead of the name setter
+* GROK-20771: Route every current-user-group lookup through getCurrentUserGroup() and handle an unavailable group instead of dereferencing it
+* GROK-20631: Fire one open per Workspace row double-click and await the in-flight project preview before opening
+
+## 1.8.3 (2026-08-18)
+
+* Add New Column: Fixed "No such column: name" when picking a column in the columns list — the ColumnGrid internal name column is now `__name`, so read it through `ColumnGrid.nameCol` instead of by hardcoded name
+* 23226: Use hasOwnProperty for function-name map lookups in getFunctionNameAtPosition to ignore inherited Object.prototype keys
+* Add New Column: Added an expression-only widget mode (`aux.expressionEditorOnly`) that edits a formula as a value — no Apply button, no preview, and the debounced text published back onto the call so a host can read it through `call.inputParams['expression'].onChanged`
+* Add New Column: The expression-only mode now validates what it is given — the formula is evaluated on the preview frame and checked against the call's declared type, so a filter/condition editor refuses anything that is not true/false. The verdict is published on the widget root (`data-expression-error` + an `expression-validated` event), the only channel that survives the package boundary
+* Add New Column: Fixed "Edit in dialog" from a hosted expression editor. The dialog shares the FuncCall, so it inherited expression-only mode and took the widget's no-preview path: its preview grid never updated, and it republished the formula on every keystroke, which made the host rebuild its panel and yank focus out of the dialog mid-word. OK now publishes the formula back to the host instead of appending a column, and the widget picks up the accepted text
+* Add New Column: A hosted widget no longer grabs focus 50ms after mounting — that is dialog behaviour, and in a context panel it steals the caret from wherever the user actually is
+* Add New Column: A condition editor's type mismatch now reads "The formula is int, not a true/false condition" instead of pointing at a column-type input that is hidden (viewer filters) or absent (hosted editors)
+* Add New Column: Fixed the widget-hosted editor always getting the DIALOG CodeMirror height (the class was chosen from `this.widget` before that field was assigned, so it always read undefined)
+* Added `PowerPack:expressionEditorWidget(call)`, the formula editor as a widget bound to a table. Used by Flow's row-condition nodes; the Dart viewer `filter` property editor is the same idea in dialog form
+* Add New Column: Fixed the preview grid ignoring column-name changes after a rename raced with a preview computation (e.g. when the dialog opens with a pre-filled expression and the name is edited right away) — the tracked preview column name could go stale, silently disabling all subsequent renames until the dialog was reopened
+* Excel tests: moved the xlsx test/benchmark datasets out of Demo files to the public data.datagrok.ai bucket (`s3://datagrok-data/tests/excel`); tests create an anonymous S3 connection in `before()`
 * Moved the PowerPack Playwright E2E suite into the package (playwright/); helpers from @datagrok-libraries/test/src/playwright
 * Workspace: Fixed the editor-header "Open" doing nothing for a pinned query/function or data connection — it now opens the entity's own view the way the Browse tree does (a query's run view, a connection's queries browser) via the handler's `renderPreview`, consistently for all entity types, instead of `Func.apply()` (which ran with empty inputs and added no view) or only setting the context object. Running the query and viewing its table result stays on Run / the bottom-preview "Open"
 * Search: Added Spaces, Plugins, Notebooks, and Models to the search provider

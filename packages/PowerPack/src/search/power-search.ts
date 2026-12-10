@@ -3,6 +3,8 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
+import * as rxjs from 'rxjs';
+import {delay} from 'rxjs/operators';
 import {widgetHost} from '../utils';
 import {initTemplates, templatesSearch} from './templates-search';
 import {matchAndParseQuery, processPowerSearchTableView}
@@ -23,24 +25,53 @@ export function initSearch() {
   initTemplates();
 }
 
-export function powerSearch(s: string, host: HTMLDivElement, inputElement: HTMLInputElement): void {
-  ui.empty(host);
-  tableQueriesFunctionsSearch(s, host);
-  // tableQueriesFunctionsSearchLlm(s, host);
-  jsEvalSearch(s, host) ||
-  viewsSearch(s, host);
+export type Track = (p: Promise<unknown>) => void;
+let searchGeneration = 0;
 
-  regexEntitiesSearch(s, host);
-  projectsSearch(s, host);
-  functionEvaluationsSearch(s, host);
-  searchFunctionsSearch(s, host);
-  /*  queriesEntitiesSearch(s, host);
-  queriesSearch(s, host);*/
-  templatesSearch(s, host);
-  widgetsSearch(s, host);
-  specificWidgetsSearch(s, host);
-  exactAppViewSearch(s);
-  searchProvidersSearch(s, host, inputElement);
+/// The host is aria-busy until every path of the latest search has settled; a path of an earlier
+/// search can still append to it afterwards. A rejection nobody handled before still surfaces unhandled.
+export function powerSearch(s: string, host: HTMLDivElement, inputElement: HTMLInputElement): void {
+  const generation = ++searchGeneration;
+  stopWaitingForHandlers();
+  let pending = 1;
+  const settle = () => {
+    if (--pending === 0 && generation === searchGeneration && inputElement.value === s)
+      host.setAttribute('aria-busy', 'false');
+  };
+  const track: Track = (p) => {
+    pending++;
+    p.then(settle, (e) => {
+      settle();
+      throw e;
+    });
+  };
+  host.setAttribute('aria-busy', 'true');
+  try {
+    ui.empty(host);
+    tableQueriesFunctionsSearch(s, host);
+    // tableQueriesFunctionsSearchLlm(s, host);
+    jsEvalSearch(s, host) ||
+    viewsSearch(s, host);
+
+    const entities = entitiesPanel(s);
+    if (entities)
+      host.append(entities);
+    else
+      showEntitiesWhenRecognized(s, host);
+    projectsSearch(s, host, track);
+    functionEvaluationsSearch(s, host, track);
+    searchFunctionsSearch(s, host, track);
+    /*  queriesEntitiesSearch(s, host);
+    queriesSearch(s, host);*/
+    templatesSearch(s, host, track);
+    widgetsSearch(s, host, track);
+    specificWidgetsSearch(s, host, track);
+    exactAppViewSearch(s, track);
+    track(searchProvidersSearch(s, host, inputElement, track));
+  }
+  finally {
+    settle();
+  }
 }
 
 
@@ -58,11 +89,12 @@ function viewsSearch(s: string, host: HTMLDivElement): boolean {
   return false;
 }
 
-function regexEntitiesSearch(s: string, host: HTMLDivElement): void {
+/// The cards of the ids the search is, when an object handler recognises them
+function entitiesPanel(s: string): HTMLElement | null {
   const ids = s.split(/,\s*/);
   const semValues = ids.map((id) => DG.SemanticValue.parse(id));
   if (semValues.length < 1 || semValues[0]?.semType == null)
-    return;
+    return null;
 
   if (semValues.every((sv) => sv?.semType && sv.semType == semValues[0].semType) &&
     DG.ObjectHandler.forEntity(semValues[0])) {
@@ -81,17 +113,49 @@ function regexEntitiesSearch(s: string, host: HTMLDivElement): void {
     ]);
     for (const sv of semValues)
       itemsPanel.append(DG.ObjectHandler.forEntity(sv)!.renderCard(sv));
-    host.append(panel);
+    return panel;
   }
+  return null;
+}
+
+/// The latest search, while no object handler recognises its ids
+let handlersWait: rxjs.Subscription | null = null;
+
+export function stopWaitingForHandlers(): void {
+  handlersWait?.unsubscribe();
+  handlersWait = null;
+}
+
+/// Shows the cards of the ids once a package that loads after the search brings handlers that recognise them: a
+/// search?q= link opens Home before the autostart of the package with the identifiers has run. An autostart registers
+/// its handlers right after its package loads, so the handlers are counted a task after each package load, and once
+/// when all autostarts have run; the ids are tried again only when the count has grown, and the cards are shown once.
+/// The wait ends with the cards, the next search (which stops it first thing), or the view.
+function showEntitiesWhenRecognized(s: string, host: HTMLDivElement): void {
+  if (!s.trim())
+    return;
+  let handlers = DG.ObjectHandler.list().length;
+  handlersWait = rxjs.merge(grok.events.onPackageLoaded.pipe(delay(0)), rxjs.from(grok.shell.autostartsCompleted))
+    .subscribe(() => {
+      const count = DG.ObjectHandler.list().length;
+      if (count === handlers)
+        return;
+      handlers = count;
+      const panel = entitiesPanel(s);
+      if (panel) {
+        stopWaitingForHandlers();
+        host.prepend(panel);
+      }
+    });
 }
 
 
-function projectsSearch(s: string, host: HTMLDivElement): void {
+function projectsSearch(s: string, host: HTMLDivElement, track: Track): void {
   if (s.length < 3)
     return;
-  grok.dapi.projects.filter(s).list({pageSize: 5}).then((projects) => {
+  track(grok.dapi.projects.filter(s).list({pageSize: 5}).then((projects) => {
     processListSearchResults(projects, host, s, {name: 'Projects'});
-  });
+  }));
 }
 
 /// Evaluates some of the JavaScript code
@@ -204,11 +268,11 @@ function processListSearchResults(
 }
 
 /// Evaluates custom search functions, specifically those that return a list of items
-function searchFunctionsSearch(s: string, host: HTMLDivElement): void {
+function searchFunctionsSearch(s: string, host: HTMLDivElement, track: Track): void {
   for (const sf of searchFunctions) {
-    sf.apply({s: s}).then((results: any[]) => {
+    track(sf.apply({s: s}).then((results: any[]) => {
       processListSearchResults(results, host, s, {name: sf.name, description: sf.description, relatedViewName: sf.options['relatedViewName']});
-    });
+    }));
   }
 }
 
@@ -230,85 +294,77 @@ async function _getSearchProviders(): Promise<void> {
   }
 }
 
+export type SearchSuggestion = {text: string, value?: string, priority?: number,
+  onValueEnter?: (s: string, view?: DG.ViewBase) => void};
+
+/** What the menu under the search box suggests for the text: the search providers' suggestions, the
+ * object handlers' identifier patterns and the table queries' search patterns. The menu orders them by priority. */
+export async function searchSuggestions(si: string): Promise<SearchSuggestion[]> {
+  _searchProvidersPromise ??= _getSearchProviders();
+  await _searchProvidersPromise;
+  const suggestions: SearchSuggestion[] = [];
+  searchProviders.forEach((sp) => {
+    if (!sp['home'])
+      return;
+    const homeSearchProviders = Array.isArray(sp.home) ? sp.home : [sp.home];
+    homeSearchProviders.forEach((pp) => {
+      for (const sug of pp.getSuggestions?.(si) ?? [])
+        suggestions.push({text: sug.suggestionText, value: sug.suggestionValue, priority: sug.priority, onValueEnter: pp.onValueEnter});
+    });
+  });
+  // handle automatic suggestions based on objecthandlers or dynamic queries
+  DG.ObjectHandler.list()
+    .filter((h) => h.regexpExample && h.regexpExample.nonVariablePart?.toLowerCase().includes(si.toLowerCase()))
+    .forEach((h) => {
+      const e = h.regexpExample!;
+      const eg = !e.example || e.example == e.regexpMarkup ? '' : `(e.g. ${e.example})`;
+      suggestions.push({text: `${e.regexpMarkup} ${eg}`, value: e.nonVariablePart, priority: 0}); // 0 order to make sure it is at the top
+    });
+  tableQueriesSearchFunctions.forEach((f) => {
+    const pattern: string = f.options['searchPattern'] ?? '';
+    if (pattern.toLowerCase().includes(si.toLowerCase()))
+      suggestions.push({text: removeTrailingQuotes(pattern), value: removeTrailingQuotes(pattern), priority: 1});
+  });
+  return suggestions;
+}
+
 let _suggestionsMenu: DG.Menu | null = null;
-let _ctrlSpaceSubscribed = false;
-async function searchProvidersSearch(s: string, host: HTMLDivElement, searchInput: HTMLInputElement): Promise<void> {
+
+/** Shows the suggestions for the text of [searchInput] in a menu under it; an empty text lists all of them. */
+export async function showSearchSuggestions(searchInput: HTMLInputElement): Promise<void> {
+  const suggestions = await searchSuggestions(searchInput.value?.trim() ?? '');
+  _suggestionsMenu?.hide();
+  const menu = _suggestionsMenu = DG.Menu.popup();
+  let any = false;
+  for (const sug of suggestions) {
+    // an exact match of the text is not worth suggesting
+    if ((sug.value ?? sug.text) === searchInput.value)
+      continue;
+    menu.item(sug.text, () => {
+      if (sug.value) {
+        searchInput.value = sug.value;
+        searchInput.dispatchEvent(new Event('input', {bubbles: true}));
+      }
+      searchInput.focus();
+      sug.onValueEnter?.(searchInput.value, grok.shell.v);
+    }, sug.priority);
+    any = true;
+  }
+  if (any) {
+    const rect = searchInput.getBoundingClientRect();
+    menu.show({element: document.body, x: rect.x,
+      y: rect.y + rect.height});
+  }
+}
+
+async function searchProvidersSearch(s: string, host: HTMLDivElement, searchInput: HTMLInputElement, track: Track): Promise<void> {
   _suggestionsMenu?.hide();
   _suggestionsMenu = null;
   if (!s?.trim())
     return;
   _searchProvidersPromise ??= _getSearchProviders();
   await _searchProvidersPromise;
-
-  let showSuggestions = false;
-  const addSuggestion = (text: string, value?: string, priority?: number, onValueEnter?: (s: string, view?: DG.ViewBase) => void) => {
-    // make sure that its not an exact match, where it does not make sense to add it as a suggestion
-    if ((value ?? text) === searchInput.value)
-      return;
-    _suggestionsMenu!.item(text, () => {
-      if (value) {
-        searchInput.value = value;
-        searchInput.dispatchEvent(new Event('input', {bubbles: true})); // Trigger input event to update the view
-      }
-      searchInput.focus();
-      if (onValueEnter)
-        onValueEnter(searchInput.value, grok.shell.v);
-    }, priority);
-    showSuggestions = true;
-  };
-
-  // separate handler for suggestions
-  const processSuggestions = () => {
-    const si = searchInput.value?.trim() ?? '';
-    _suggestionsMenu?.hide();
-    _suggestionsMenu = null;
-    _suggestionsMenu = DG.Menu.popup();
-    showSuggestions = false;
-    searchProviders.forEach((sp) => {
-      if (!sp['home'])
-        return;
-      const homeSearchProviders = Array.isArray(sp.home) ? sp.home : [sp.home];
-      homeSearchProviders.forEach((pp) => {
-      // first handle the suggestions
-        if (pp.getSuggestions) {
-          const suggestions = pp.getSuggestions(si);
-          if (suggestions && suggestions.length > 0) {
-            suggestions.forEach((sug) => {
-              addSuggestion(sug.suggestionText, sug.suggestionValue, sug.priority, pp.onValueEnter);
-            });
-          }
-        }
-      });
-    });
-    // handle automatic suggestions based on objecthandlers or dynamic queries
-    DG.ObjectHandler.list()
-      .filter((h) => h.regexpExample && h.regexpExample.nonVariablePart?.toLowerCase().includes(si.toLowerCase()))
-      .forEach((h) => {
-        const e = h.regexpExample!;
-        const eg = !e.example || e.example == e.regexpMarkup ? '' : `(e.g. ${e.example})`;
-        addSuggestion(`${e.regexpMarkup} ${eg}`, e.nonVariablePart, 0); // 0 order to make sure it is at the top
-      });
-    tableQueriesSearchFunctions.forEach((f) => {
-      const pattern: string = f.options['searchPattern'] ?? '';
-      if (pattern.toLowerCase().includes(si.toLowerCase()))
-        addSuggestion(removeTrailingQuotes(pattern), removeTrailingQuotes(pattern), 1);
-    });
-    if (showSuggestions) {
-      _suggestionsMenu.show({element: searchInput.parentElement!, x: searchInput.offsetLeft,
-        y: searchInput.offsetTop + searchInput.offsetHeight});
-    }
-  };
-  processSuggestions();
-  if (!_ctrlSpaceSubscribed) {
-    _ctrlSpaceSubscribed = true;
-    searchInput.addEventListener('keydown', (event) => {
-      if (event.ctrlKey && (event.key === ' ' || event.key === 'Spacebar')) {
-        event.preventDefault();
-        processSuggestions();
-      }
-    });
-  }
-
+  await showSearchSuggestions(searchInput);
 
   searchProviders.forEach((sp) => {
     if (!sp['home'])
@@ -318,7 +374,7 @@ async function searchProvidersSearch(s: string, host: HTMLDivElement, searchInpu
       // handle search
       if (pp.isApplicable && !pp.isApplicable(s))
         return;
-      pp.search(s, grok.shell.v).then((result) => {
+      track(pp.search(s, grok.shell.v).then((result) => {
         if (!result || !result.results)
           return;
         if (Array.isArray(result.results))
@@ -332,7 +388,7 @@ async function searchProvidersSearch(s: string, host: HTMLDivElement, searchInpu
         // TODO: Add more return types handling
       }).catch((e) => {
         console.error(`Error searching with provider ${pp.name}:`, e);
-      });
+      }));
     });
   });
 }
@@ -388,10 +444,11 @@ export function createFuncTableViewWidget(sf: DG.Func, inputParams: Record<strin
         sf.inputs.map((i: any) => i.propertyType === DG.TYPE.STRING ? `"${inputParams[i.name]}"` : inputParams[i.name]).join(',');
       if (inputParams && Object.keys(inputParams).length > 0)
         tv.dataFrame.setTag(DG.Tags.CreationScript, `Result = ${sf.nqName}(${argumentList})`);
-      setTimeout(() => {
+      // set up once its root, returned below, is in the document
+      ui.tools.waitForElementInDom(tv.root).then(() => {
         processPowerSearchTableView(tv);
         tv._onAdded();
-      }, 200);
+      });
       return tv.root;
     } catch (e) {
       console.error(e);
@@ -400,30 +457,29 @@ export function createFuncTableViewWidget(sf: DG.Func, inputParams: Record<strin
   }));
   outWidget.addProperty('caption', DG.TYPE.STRING, sf.friendlyName ?? sf.name);
   outWidget.props.caption = sf.friendlyName ?? sf.name;
-  outWidget.root.style.minHeight = '500px';
   return widgetHost(outWidget);
 }
 
 /// Special widgets
-function widgetsSearch(s: string, host: HTMLDivElement): void {
+function widgetsSearch(s: string, host: HTMLDivElement, track: Track): void {
   for (const sf of searchWidgetFunctions) {
     const inputName = sf.inputs[0]?.name;
     if (!inputName)
       continue;
-    sf.apply({[inputName]: s})
+    track(sf.apply({[inputName]: s})
       .then((result: DG.Widget) => {
         if (result)
           host.appendChild(widgetHost(result));
-      });
+      }));
   }
 }
 
 let _currentSearchAppView: DG.View | DG.ViewBase | null = null;
-function exactAppViewSearch(s: string) {
+function exactAppViewSearch(s: string, track: Track) {
   s = s.toLowerCase().trim();
   const appFunc = exactAppFuncSearch(s);
   if (appFunc) {
-    appFunc.apply({}).then((v) => {
+    track(appFunc.apply({}).then((v) => {
       if (v && (v instanceof DG.View || v instanceof DG.ViewBase)) {
         try {
           if (_currentSearchAppView && _currentSearchAppView.root && document.body.contains(_currentSearchAppView.root))
@@ -434,30 +490,30 @@ function exactAppViewSearch(s: string) {
         _currentSearchAppView = v;
         grok.shell.dockManager.dock(v.root, DG.DOCK_TYPE.DOWN, grok.shell.dockManager.findNode(grok.shell.v.root), v.name ?? capitalizeFirstLetter(v.type));
       }
-    }).catch((e) => console.error(`Error opening app view for ${s}: ${e}`));
+    }).catch((e) => console.error(`Error opening app view for ${s}: ${e}`)));
   }
 }
 
 /// Explicitly spelled widgets
 /// Example: "kpiWidget"
-function specificWidgetsSearch(s: string, host: HTMLDivElement): void {
+function specificWidgetsSearch(s: string, host: HTMLDivElement, track: Track): void {
   s = s.toLowerCase();
   for (const wf of widgetFunctions) {
     if (wf.name.toLowerCase() == s) {
-      wf.apply().then((w: DG.Widget) => {
+      track(wf.apply().then((w: DG.Widget) => {
         if (w)
           host.appendChild(ui.div([widgetHost(w)]));
-      });
+      }));
     }
   }
 }
 
-function functionEvaluationsSearch(s: string, host: HTMLDivElement): void {
+function functionEvaluationsSearch(s: string, host: HTMLDivElement, track: Track): void {
   if (!s.includes('(') || !s.includes(')'))
     return;
 
-  grok.functions
+  track(grok.functions
     .eval(s)
     .then((result) => host.appendChild(ui.span([s + ' = ', result], {style: {fontSize: '20px'}})))
-    .catch(() => {});
+    .catch(() => {}));
 }

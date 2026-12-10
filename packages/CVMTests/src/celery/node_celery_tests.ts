@@ -2,7 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import dayjs from 'dayjs';
 
-import {category, test, expect, expectTable, expectExceptionAsync} from '@datagrok-libraries/test/src/test';
+import {category, test, expect, expectTable, expectExceptionAsync, testEvent} from '@datagrok-libraries/test/src/test';
 
 import {randomString, escapingTestStrings} from '../utils/test-utils';
 
@@ -13,7 +13,8 @@ category('Celery: node worker', () => {
       expect(await grok.functions.call(`CVMTests:${func}`, {x: value}), value);
     const big = '9007199254740993'; // 2^53 + 1 — survives only as a string
     expect(String(await grok.functions.call('CVMTests:jsCvmBigInt', {x: big})), big);
-  }, {timeout: 120000 /* long timeout: first call starts the worker container */});
+    // First call pays the worker container cold start, bounded by containerStatusTimeout.
+  }, {timeout: 300000});
 
   test('String escaping', async () => {
     for (const s of escapingTestStrings)
@@ -76,11 +77,21 @@ category('Celery: node worker', () => {
 
   test('Cancellation', async () => {
     const call = DG.Func.find({package: 'CVMTests', name: 'jsCvmCancel'})[0].prepare({seconds: 60});
-    const promise = call.call().catch(() => {});
-    await DG.delay(5000);
+    const progress = DG.ProgressIndicator.create();
+    let promise: Promise<any> | undefined;
+    // jsCvmCancel reports progress while it runs: the first report means the worker has picked
+    // the task up, so the cancel below hits a running task.
+    await testEvent(progress.onProgressUpdated, () => {}, () => {
+      promise = call.call(false, progress).catch(() => {});
+    }, 90000, 'jsCvmCancel did not report progress: the worker never started the task');
     await call.cancel();
     await promise;
     expect(call.status, 'Canceled');
+    // The cancel has to free the worker, not just answer the caller: with the task still
+    // sleeping, this call would queue behind it for the rest of the minute.
+    const t0 = Date.now();
+    expect(await grok.functions.call('CVMTests:jsCvmInt', {x: 7}), 7);
+    expect(Date.now() - t0 < 30000, true, 'The worker stayed busy with the canceled task');
   }, {timeout: 120000});
 
   test('meta.server alias', async () => {
@@ -89,5 +100,5 @@ category('Celery: node worker', () => {
 
   test('Custom container', async () => {
     expect(await grok.functions.call('CVMTests:jsCvmCustomContainer', {}), 'custom');
-  }, {timeout: 240000 /* separate container cold start */});
+  }, {timeout: 300000 /* separate container cold start, bounded by containerStatusTimeout */});
 });

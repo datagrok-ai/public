@@ -1,14 +1,12 @@
-import * as grok from 'datagrok-api/grok';
-import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {v4 as uuidv4} from 'uuid';
 import {HandlerBase} from '../config/PipelineConfiguration';
 import {BaseTree, NodePath, NodePathSegment, TreeNode} from '../data/BaseTree';
 import {descriptionOutputs, isFuncCallNode, StateTreeNode} from './StateTreeNodes';
 import {ActionSpec, MatchedIO, MatchedNodePaths, MatchInfo} from './link-matching';
-import {BehaviorSubject, combineLatest, defer, EMPTY, merge, Subject, of, asapScheduler} from 'rxjs';
-import {map, filter, takeUntil, withLatestFrom, switchMap, catchError, mapTo, finalize, debounceTime, timestamp, distinctUntilChanged, take} from 'rxjs/operators';
-import {callHandler, indexFromEnd} from '../utils';
+import {BehaviorSubject, combineLatest, defer, EMPTY, merge, Subject, of, asapScheduler, timer} from 'rxjs';
+import {map, filter, takeUntil, withLatestFrom, switchMap, catchError, mapTo, finalize, debounceTime, debounce, distinctUntilChanged, take} from 'rxjs/operators';
+import {callHandler, copyDataFrame, indexFromEnd} from '../utils';
 import {defaultLinkHandler, Slot} from './default-handler';
 import {ControllerCancelled, FuncallActionController, LinkController, MetaController, MutationController, NodeMetaController, PipelineValidatorController, RuntimeReturnController, ValidatorController} from './LinkControllers';
 import {TemplateInfo} from '../RuntimeControllers';
@@ -42,6 +40,7 @@ export class Link {
   public readonly isNodeMeta = this.matchInfo.spec.type === 'nodemeta' || this.matchInfo.spec.type === 'selector';
   public readonly isFuncallAction = this.matchInfo.spec.type === 'funccall';
   public readonly isReturn = this.matchInfo.spec.type === 'return';
+  public sourceCache = new Map<string, any>();
   public readonly isBatchable: boolean;
 
   // probably a better api
@@ -55,14 +54,19 @@ export class Link {
   }[];
   public returnResult: any;
 
-  private nextScheduled$ = new BehaviorSubject(-1);
-  private lastFinished$ = new BehaviorSubject(-1);
-  public isRunning$ = combineLatest([this.nextScheduled$, this.lastFinished$]).pipe(
-    map(([next, last]) => next > last),
+  // run sequence numbers, not timestamps: wall-clock stamps collide within
+  // the same ms/frame, reporting a link as not running while a handler is in flight
+  private nextScheduled$ = new BehaviorSubject(0);
+  private lastFinished$ = new BehaviorSubject(0);
+  // inputs changed, the run is still waiting for its debounce or batch
+  private inputsPending$ = new BehaviorSubject(false);
+  public isRunning$ = combineLatest([this.inputsPending$, this.nextScheduled$, this.lastFinished$]).pipe(
+    map(([pending, next, last]) => pending || next > last),
     distinctUntilChanged(),
   );
 
   private isWired = false;
+  private linksState?: LinksState;
 
   constructor(
     public prefix: NodePath,
@@ -83,6 +87,7 @@ export class Link {
   wire(state: BaseTree<StateTreeNode>, linksState?: LinksState) {
     if (this.isWired)
       return;
+    this.linksState = linksState;
 
     const {slots: inputSlots, templates: inputTemplates} =
       this.buildSlotsAndTemplates(this.matchInfo.spec.from ?? [], this.matchInfo.inputs);
@@ -99,42 +104,39 @@ export class Link {
       state.getNode(([...this.prefix, ...this.matchInfo.basePath])) :
       undefined;
 
-    const actions: Record<string, Map<string, string>> = {};
-
-    if (linksState) {
-      for (const [name, minfos] of Object.entries(this.matchInfo.actions)) {
-        if (minfos.length > 1)
-          reportError('warning', `link:${this.matchInfo.spec.id}`, `Multiple action nodes with the same name ${name}`, this.logger, [this.matchInfo.spec.id]);
-        const nodeActions = minfos.map((minfo) => {
-          const node = state.getNode([...this.prefix, ...minfo.path]);
-          const actions = linksState.nodesActions.get(node.getItem().uuid) ?? [];
-          return new Map(actions.map((action) => [action.matchInfo.spec.id, action.uuid]));
-        })[0];
-        actions[name] = nodeActions;
-      }
+    for (const [name, minfos] of Object.entries(this.matchInfo.actions)) {
+      if (minfos.length > 1)
+        reportError('warning', `link:${this.matchInfo.spec.id}`, `Multiple action nodes with the same name ${name}`, this.logger, [this.matchInfo.spec.id]);
     }
 
     inputsChanges$.pipe(
-      timestamp(),
-      map(({timestamp}) => timestamp),
+      map((_, idx) => idx + 1),
       takeUntil(this.destroyed$),
-    ).subscribe(this.nextScheduled$);
-
-    const actionsVisibility = linksState?.actionsVisibility ?? new Map<string, boolean>();
+    ).subscribe((idx) => {
+      this.nextScheduled$.next(idx);
+      this.inputsPending$.next(false);
+    });
 
     inputsChanges$.pipe(
       switchMap(
-        ([scope, inputs]) =>
-          this.runHandler(inputs, inputSet, outputSet, callInputs, inputSlots, outputSlots, inputTemplates, outputTemplates, actions, actionsVisibility, baseNode, scope, state).pipe(
+        ([scope, inputs], runIdx) =>
+          defer(() => this.runHandler(
+            inputs, inputSet, outputSet, callInputs, inputSlots, outputSlots, inputTemplates, outputTemplates,
+            baseNode, scope, state,
+          )).pipe(
             map((controller) => this.setHandlerResults(controller, state)),
             catchError((error) => {
+              // emit on errors as well, otherwise lastFinished$ never advances,
+              // the link stays running and tree mutations deadlock on waitForLinks
+              this.lastPipelineMutations = undefined;
+              this.lastGranularMutations = undefined;
+              this.returnResult = undefined;
               reportError('recoverable', `link:${this.matchInfo.spec.id}`, error, this.logger, [this.matchInfo.spec.id]);
-              return EMPTY;
+              return of(undefined);
             }),
+            mapTo(runIdx + 1),
           ),
       ),
-      timestamp(),
-      map(({timestamp}) => timestamp),
       takeUntil(this.destroyed$),
     ).subscribe(this.lastFinished$);
 
@@ -159,14 +161,11 @@ export class Link {
 
   private makeInputsChanges(state: BaseTree<StateTreeNode>, linksState?: LinksState) {
     const inputs = Object.entries(this.matchInfo.inputs).map(([inputAlias, inputItems]) => {
-      const nodes = inputItems.map(
-        (input) => [
-          input.ioName!,
-          state.getNode([...this.prefix, ...input.path]),
-        ] as const,
-      );
-      const inputStates = nodes.map(([ioName, node]) => {
-        const item = node.getItem();
+      const inputStates = inputItems.map(({path, ioName, count}) => {
+        // a changed count changes the match, so the link is recreated rather than updated
+        if (count !== undefined)
+          return of(count);
+        const item = state.getNode([...this.prefix, ...path]).getItem();
         const {dataFrameMutations} = this.matchInfo.spec;
         const includeDFMutations = Array.isArray(dataFrameMutations) ?
           dataFrameMutations.includes(inputAlias) :
@@ -194,20 +193,27 @@ export class Link {
     const toInputsChanges = ([scope, entries]: readonly [any, any]) =>
       [scope as ScopeInfo | undefined, Object.fromEntries(entries) as Record<string, any>] as const;
 
-    if (this.isBatchable && linksState?.batchLinks) {
-      inputsEntries$.pipe(
-        filter(() => this.isActive$.value),
-        takeUntil(this.destroyed$),
-      ).subscribe(() => linksState.scheduleBatch(this.uuid));
+    const isBatched = this.isBatchable && !!linksState?.batchLinks;
+    inputsEntries$.pipe(
+      filter(() => this.isActive$.value),
+      takeUntil(this.destroyed$),
+    ).subscribe(() => {
+      this.inputsPending$.next(true);
+      if (isBatched)
+        linksState!.scheduleBatch(this.uuid);
+    });
 
+    if (isBatched)
       return inputsTriggered$.pipe(map(toInputsChanges));
-    }
 
-    const debounceVal = this.customDebounceTime ?? ((this.isValidator || this.isPipelineValidator) ? VALIDATOR_DEBOUNCE_TIME : 0);
+    const debounceVal = this.customDebounceTime ??
+      ((this.isValidator || this.isPipelineValidator) ? VALIDATOR_DEBOUNCE_TIME : 0);
 
     const activeInputs$ = inputsEntries$.pipe(
       filter(() => this.isActive$.value),
-      debounceTime(debounceVal, debounceVal === 0 ? asapScheduler : undefined),
+      debounceVal === 0 ?
+        debounceTime(0, asapScheduler) :
+        debounce(() => linksState?.skipDebounce ? timer(0, asapScheduler) : timer(debounceVal)),
       map((obs) => [undefined, obs] as const),
     );
 
@@ -223,20 +229,19 @@ export class Link {
     outputSlots: Slot[],
     inputTemplates: TemplateInfo[],
     outputTemplates: TemplateInfo[],
-    actions: Record<string, Map<string, string>>,
-    actionsVisibility: ReadonlyMap<string, boolean>,
     baseNode?: TreeNode<StateTreeNode>,
     scope?: ScopeInfo,
     state?: BaseTree<StateTreeNode>,
   ) {
-    const controller = this.getControllerInstance(inputs, inputSet, outputSet, callInputs, inputTemplates, outputTemplates, actions, actionsVisibility, baseNode, scope, state);
+    const controller = this.getControllerInstance(
+      inputs, inputSet, outputSet, callInputs, inputTemplates, outputTemplates, baseNode, scope, state);
     if (this.logger) {
       this.logger.logLink('linkRunStarted', {
         prefix: this.prefix,
         id: this.matchInfo.spec.id,
         linkUUID: this.uuid,
         basePath: this.matchInfo.basePath,
-        isDefaultValidator: this.matchInfo.isDefaultValidator,
+        annotation: this.matchInfo.spec.annotation,
       });
     }
     if (this.matchInfo.spec.handler) {
@@ -251,14 +256,17 @@ export class Link {
       );
     } else if (!this.isValidator && !this.isMeta) {
       return defer(() => of(
-        defaultLinkHandler(controller as LinkController, inputSlots, outputSlots, this.matchInfo.spec.defaultRestrictions),
+        defaultLinkHandler(
+          controller as LinkController, inputSlots, outputSlots, this.matchInfo.spec.defaultRestrictions),
       ).pipe(mapTo(controller)));
     }
 
     throw Error(`Unable to run handler for link ${this.matchInfo.spec.id}`);
   }
 
-  private resolveOutputNodes(state: BaseTree<StateTreeNode>): Record<string, {node: TreeNode<StateTreeNode>, path: NodePath}[]> {
+  private resolveOutputNodes(
+    state: BaseTree<StateTreeNode>,
+  ): Record<string, {node: TreeNode<StateTreeNode>, path: NodePath}[]> {
     const result: Record<string, {node: TreeNode<StateTreeNode>, path: NodePath}[]> = {};
     for (const [outputAlias, outputItems] of Object.entries(this.matchInfo.outputs)) {
       result[outputAlias] = outputItems.map((output) => {
@@ -276,16 +284,21 @@ export class Link {
     callInputs: Set<string>,
     inputTemplates: TemplateInfo[],
     outputTemplates: TemplateInfo[],
-    actions: Record<string, Map<string, string>>,
-    actionsVisibility: ReadonlyMap<string, boolean>,
     baseNode?: TreeNode<StateTreeNode>,
     scope?: ScopeInfo,
     state?: BaseTree<StateTreeNode>,
   ) {
-    const baseArgs = {inputs, inputsSet: inputSet, outputsSet: outputSet, callInputs, id: this.matchInfo.spec.id, scopeInfo: scope, inputTemplates, outputTemplates};
+    const baseArgs = {
+      inputs, inputsSet: inputSet, outputsSet: outputSet, callInputs,
+      id: this.matchInfo.spec.id, scopeInfo: scope, inputTemplates, outputTemplates,
+      matchedInputs: this.matchInfo.inputs, matchedOutputs: this.matchInfo.outputs,
+      basePath: this.matchInfo.basePath,
+      params: this.matchInfo.spec.params,
+      sourceCache: this.sourceCache,
+    };
 
     if (this.isValidator)
-      return new ValidatorController({...baseArgs, actions, actionsVisibility, baseNode});
+      return new ValidatorController({...baseArgs, actions: this.matchInfo.actionsUUID, baseNode});
 
     if (this.isPipelineValidator) {
       const outline = this.resolveOutline(state);
@@ -300,8 +313,11 @@ export class Link {
       return new MutationController({...baseArgs, outputNodes});
     }
 
-    if (this.isNodeMeta)
-      return new NodeMetaController({...baseArgs, outputsSet: new Set(descriptionOutputs)});
+    if (this.isNodeMeta) {
+      return new NodeMetaController({
+        ...baseArgs, outputsSet: new Set(descriptionOutputs), actions: this.matchInfo.actionsUUID,
+      });
+    }
 
     if (this.isFuncallAction)
       return new FuncallActionController(baseArgs);
@@ -338,9 +354,8 @@ export class Link {
         }
         const lastSeg = indexFromEnd(io.segments) as LinkSelectorSegment;
         tpl.ios.push({ioName: io.name, scriptIoId: lastSeg.ids[0]});
-      } else {
+      } else
         slots.push({kind: 'bare', name: io.name});
-      }
     }
     return {slots, templates};
   }
@@ -356,12 +371,16 @@ export class Link {
   private getFirstMatch(matchIO: readonly MatchedIO[]) {
     const p0 = matchIO.reduce((acc, val) => {
       const d = BaseTree.compareAddresses(acc, val.path);
-      return d < 0 ? val.path : acc;
+      return d > 0 ? val.path : acc;
     }, [{idx: Infinity, id: ''}] as readonly NodePathSegment[] );
     return p0;
   }
 
-  private setHandlerResults(controller: LinkController | ValidatorController | MetaController | MutationController | NodeMetaController | FuncallActionController | RuntimeReturnController | PipelineValidatorController, state: BaseTree<StateTreeNode>) {
+  private setHandlerResults(
+    controller: LinkController | ValidatorController | MetaController | MutationController | NodeMetaController |
+      FuncallActionController | RuntimeReturnController | PipelineValidatorController,
+    state: BaseTree<StateTreeNode>,
+  ) {
     this.lastPipelineMutations = [];
     this.lastGranularMutations = [];
     if (this.logger) {
@@ -370,7 +389,7 @@ export class Link {
         id: this.matchInfo.spec.id,
         linkUUID: this.uuid,
         basePath: this.matchInfo.basePath,
-        isDefaultValidator: this.matchInfo.isDefaultValidator,
+        annotation: this.matchInfo.spec.annotation,
       });
     }
     const outputsEntries = Object.entries(this.matchInfo.outputs).map(([outputAlias, outputItems]) => {
@@ -409,6 +428,8 @@ export class Link {
             throw new Error(`Unable to set meta to a raw memory store ${node.getItem().uuid}`);
           store.setMeta(ioName, this.uuid, controller.outputs[outputAlias]);
         } else if (controller instanceof MutationController) {
+          if (node.getItem().isReadonly)
+            continue;
           const initConfig = controller.outputs[outputAlias];
           if (initConfig)
             this.lastPipelineMutations.push({path: nodePath, initConfig});
@@ -436,14 +457,14 @@ export class Link {
           if (data) {
             const [state, restriction] = data;
             const item = node.getItem();
-            const isDf = state instanceof DG.DataFrame;
-            const nextValue = isDf ? state.clone() : state;
-            if (isDf)
-              (nextValue as DG.DataFrame).id = uuidv4();
             if (isFuncCallNode(item) && !item.instancesWrapper.isOutputOutdated$.value)
-              item.instancesWrapper.setRestriction(ioName, nextValue, restriction);
-            else
-              node.getItem().getStateStore().setState(ioName, nextValue, restriction);
+              item.instancesWrapper.setRestriction(ioName, state, restriction);
+            else if (isFuncCallNode(item) && item.instancesWrapper.isReadonly)
+              item.instancesWrapper.setState(ioName, state, restriction);
+            else {
+              item.getStateStore().setState(
+                ioName, state instanceof DG.DataFrame ? copyDataFrame(state) : state, restriction);
+            }
           }
           if (controller instanceof LinkController && controller.consistencyResets.has(outputAlias)) {
             const item = node.getItem();
@@ -452,6 +473,13 @@ export class Link {
           }
         }
       }
+    }
+    if (controller instanceof NodeMetaController && this.linksState && this.matchInfo.actionsUUID.size) {
+      for (const ids of this.matchInfo.actionsUUID.values()) {
+        for (const uuid of [...ids.values()].flat())
+          this.linksState.actions.get(uuid)?.setVisibility(this.uuid, controller.actionsVisibility.get(uuid));
+      }
+      this.linksState.updateHiddenActions();
     }
     if (controller instanceof MutationController)
       checkMutationOverlap(this.matchInfo.spec.id, this.lastPipelineMutations, this.lastGranularMutations);
@@ -463,7 +491,10 @@ function checkMutationOverlap(
   pipelineMutations?: Array<{path: NodePath}>,
   granularMutations?: Array<{path: NodePath}>,
 ) {
-  const all: NodePath[] = [...(pipelineMutations ?? []).map((m) => m.path), ...(granularMutations ?? []).map((m) => m.path)];
+  const all: NodePath[] = [
+    ...(pipelineMutations ?? []).map((m) => m.path),
+    ...(granularMutations ?? []).map((m) => m.path),
+  ];
   for (let i = 0; i < all.length; i++) {
     for (let j = i + 1; j < all.length; j++) {
       if (BaseTree.isNodeChildOrEq(all[i], all[j]) || BaseTree.isNodeChildOrEq(all[j], all[i]))
@@ -472,7 +503,13 @@ function checkMutationOverlap(
   }
 }
 
+/** The visibility entry of an action's own `showWhen`/`hideWhen`. */
+export const STRUCTURE_VISIBILITY = '$structure';
+
 export class Action extends Link {
+  // writer -> visible, merged like meta: a later writer overrides an earlier one
+  private visibility = new Map<string, boolean | undefined>();
+
   constructor(
     public prefix: NodePath,
     public matchInfo: MatchInfo,
@@ -480,6 +517,30 @@ export class Action extends Link {
     logger?: DriverLogger,
   ) {
     super(prefix, matchInfo, undefined, logger);
+  }
+
+  setVisibility(writer: string, visible: boolean | undefined) {
+    this.visibility.set(writer, visible);
+  }
+
+  removeVisibility(writer: string) {
+    this.visibility.delete(writer);
+  }
+
+  pruneVisibility(writers: ReadonlySet<string>) {
+    for (const writer of this.visibility.keys()) {
+      if (writer !== STRUCTURE_VISIBILITY && !writers.has(writer))
+        this.visibility.delete(writer);
+    }
+  }
+
+  isVisible() {
+    let visible = true;
+    for (const value of this.visibility.values()) {
+      if (value !== undefined)
+        visible = value;
+    }
+    return visible;
   }
 
   exec(additionalParams: Record<string, any>) {

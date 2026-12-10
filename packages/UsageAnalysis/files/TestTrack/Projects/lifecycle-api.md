@@ -3,8 +3,8 @@ feature: projects
 target_layer: apitest
 coverage_type: regression
 priority: p0
-realizes_atlas: [search-list-recent]
-realizes: [views.projects]
+realizes_atlas: [projects.cp.search-list-recent]
+realizes: []
 realized_as:
   - lifecycle-api-spec.ts
 pyramid_layer: integration

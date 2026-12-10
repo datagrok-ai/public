@@ -3,6 +3,22 @@ The application ${appName} has been added successfully
 Read more at https://datagrok.ai/help/develop/how-to/build-an-app
 See application examples at https://public.datagrok.ai/apps`;
 
+const domainApp = (appNames: string[], tables: string[]) => `
+The application${appNames.length > 1 ? 's' : ''} ${appNames.join(', ')} ` +
+`(over ${tables.join(', ')}) ${appNames.length > 1 ? 'have' : 'has'} been added successfully
+
+Next steps:
+  pnpm install                   link @datagrok-libraries/ems (a workspace dependency)
+  grok build && grok publish     publish the package and open the app from the browse tree
+
+The app is the u2 defaults alone — list, search, filters, entity page with children
+and history, editing under one session, permissions and deep links. src/app.spec.json
+is the same app as a designer-editable spec. To go further, run \`grok api --ui\` for
+typed handles (get<Schema>Db()) and declare on a table: actions.add(...),
+validators.add(column, ...), renderer, and app({ribbon, shortcuts, menu, setup}) for
+presets and shortcuts — the Grit package is the reference.
+Read more at https://datagrok.ai/help/develop/how-to/build-an-app`;
+
 const connection = (connectionName: string) => `
 The connection ${connectionName} has been added successfully
 Read more at https://datagrok.ai/help/access/access#data-connection,
@@ -57,6 +73,7 @@ Read more about package testing at https://datagrok.ai/help/develop/how-to/test-
 
 export const help = {
   app,
+  domainApp,
   connection,
   detector,
   func,

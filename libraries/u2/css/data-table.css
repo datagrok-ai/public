@@ -1,0 +1,182 @@
+/* u2 virtualized data table (see src/components/collections/data-table.ts). The root is the
+   scroller: the header sticks to its top, and the rows are absolutely positioned inside a spacer
+   sized to the full row count — their height and column tracks come from inline styles set by JS. */
+.u2-data-table {
+  position: relative;
+  overflow-y: auto;
+  border: var(--dg-border-width) solid var(--dg-border);
+  background: var(--dg-bg);
+  font-family: var(--dg-font-family);
+  font-size: var(--dg-font-size);
+  line-height: var(--dg-line-height);
+  color: var(--dg-text-color);
+  outline: none;
+  /* a scroll rests on a row's top edge under the header */
+  scroll-snap-type: y proximity;
+  scroll-padding-top: var(--u2-data-table-header-height, 0px);
+}
+
+/* Keyboard focus only: on the scroller, so a table with nothing selected still shows where the
+   focus is (WCAG 2.4.7), and on the selected row — the list's rule. */
+.u2-data-table:focus-visible {
+  outline: var(--dg-focus-ring);
+  outline-offset: calc(-1 * var(--dg-focus-ring-width));
+}
+
+.u2-data-table:focus-visible .u2-data-table-row-selected {
+  outline: var(--dg-focus-ring);
+  outline-offset: calc(-1 * var(--dg-focus-ring-width));
+}
+
+.u2-data-table-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: grid;
+  align-items: center;
+  box-sizing: border-box;
+  background: var(--dg-bg);
+  border-bottom: var(--dg-border-width) solid var(--dg-border);
+}
+
+.u2-data-table-head {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--dg-space-xs);
+  height: 100%;
+  color: var(--dg-text-color);
+  font-weight: var(--dg-font-weight-bold);
+}
+
+.u2-data-table-head.u2-data-table-align-right {
+  flex-direction: row-reverse;
+}
+
+.u2-data-table-head.u2-data-table-align-center {
+  justify-content: center;
+}
+
+.u2-data-table-head-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.u2-data-table-head.u2-data-table-sortable {
+  cursor: pointer;
+}
+
+.u2-data-table-sort {
+  flex: none;
+  color: var(--dg-accent);
+}
+
+/* dragged, the column's right edge sets its width */
+.u2-data-table-resize {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  width: var(--dg-space-s);
+  cursor: col-resize;
+}
+
+.u2-data-table-resize:hover {
+  border-right: var(--dg-border-width) solid var(--dg-border);
+}
+
+.u2-data-table-content {
+  position: relative;
+}
+
+.u2-data-table-row {
+  scroll-snap-align: start;
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  align-items: center;
+  box-sizing: border-box;
+  border-bottom: var(--dg-border-width) solid var(--dg-border-subtle);
+  cursor: pointer;
+}
+
+.u2-data-table-cell {
+  box-sizing: border-box;
+  padding: 0 var(--dg-space-m);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.u2-data-table-align-right {
+  text-align: right;
+}
+
+.u2-data-table-align-center {
+  text-align: center;
+}
+
+.u2-data-table-align-left {
+  text-align: left;
+}
+
+.u2-data-table-row:hover {
+  background: var(--dg-hover-subtle);
+}
+
+.u2-data-table-row-selected,
+.u2-data-table-row-selected:hover {
+  background: var(--dg-selection-bg);
+  color: var(--dg-selection-text);
+}
+
+.u2-data-table-row-current,
+.u2-data-table-row-current:hover {
+  background: var(--u2-row-current-bg);
+}
+
+.u2-data-table-row-current.u2-data-table-row-selected,
+.u2-data-table-row-current.u2-data-table-row-selected:hover {
+  background: linear-gradient(var(--u2-row-current-bg), var(--u2-row-current-bg)), var(--u2-row-selected-bg);
+}
+
+/* the editor's per-cell verdicts, the platform grid's colours in table terms: an unsaved edit is
+   the amber DIRTY_CELL_COLOR, a refusal the red INVALID_CELL_COLOR (its message is the title) */
+.u2-data-table-row .u2-cell-changed {
+  background: var(--dg-orange-1);
+}
+
+.u2-data-table-row .u2-cell-error {
+  background: var(--dg-red-1);
+  color: var(--dg-error);
+}
+
+.u2-data-table-row .u2-timestamp {
+  color: inherit;
+}
+
+.u2-data-table-row .u2-cell-readonly {
+  color: var(--dg-text-color-light);
+}
+
+/* an input in a cell fills it; its verdict has no line to go to */
+.u2-data-table-row .u2-data-table-cell > .u2-input-root {
+  flex: 1 1 auto;
+  width: 100%;
+  min-width: 0;
+}
+
+.u2-data-table-row .u2-data-table-cell > .u2-input-root > .u2-input-box {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.u2-data-table-row .u2-data-table-cell > .u2-input-root .u2-input-editor {
+  width: 100%;
+}
+
+.u2-data-table-cell > .u2-input-root > .u2-input-error {
+  display: none;
+}

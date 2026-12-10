@@ -133,6 +133,7 @@ class UMAPReducer extends MultiColumnReducer {
     protected distanceFnArgs: {[_: string]: any}[];
     protected useWebGPU: boolean = false;
     protected webGPUReducer: WebGPUUMAP | undefined;
+    protected randomSeed: string;
     /**
      * Creates an instance of UMAPReducer.
      * @param {Options} options Options to pass to the constructor.
@@ -142,6 +143,7 @@ class UMAPReducer extends MultiColumnReducer {
       const randomSeed: string = options.randomSeed ?? Date();
       const randomFn = seedRandom(randomSeed);
       super(options);
+      this.randomSeed = randomSeed;
       assert('distanceFnames' in options);
       assert('distanceFns' in options);
       this.distanceFnArgs = options.distanceFnArgs;
@@ -213,18 +215,16 @@ class UMAPReducer extends MultiColumnReducer {
           negativeSampleRate: this.reducer.negativeSampleRate,
           localConnectivity: this.reducer.localConnectivity,
           setOpMixRatio: this.reducer.setOpMixRatio,
+          // a generator of its own: should the GPU fail, the CPU fit gives what a CPU run with this seed gives
+          random: seedRandom(this.randomSeed),
         });
         this.webGPUReducer.setPrecomputedKNN(knnGraph.knnIndexes, knnGraph.knnDistances);
       } else {
         this.reducer.setPrecomputedKNN(knnGraph.knnIndexes, knnGraph.knnDistances);
       }
 
-      // needed so that garbage collector can free memory from distance matrix
-      await new Promise<void>((resolve) => {
-        setTimeout(() => {
-          resolve();
-        }, 300);
-      });
+      // yields once, so that the progress shown so far paints before the fit
+      await new Promise<void>((resolve) => setTimeout(resolve));
 
       let embedding: number[][] | Float32Array[] | undefined |null = null;
       console.time('fit');

@@ -3,8 +3,8 @@ feature: powerpack
 target_layer: playwright
 coverage_type: regression
 priority: p0
-realizes_atlas: [powerpack.cp.power-search-dispatch, welcome-view-power-search]
-realizes: []
+realizes_atlas: [powerpack.cp.power-search-dispatch, powerpack.int.welcome-view-power-search]
+realizes: [powerpack.search.power-pack, powerpack.view.welcome]
 produced_from: migrated
 original_path: public/packages/UsageAnalysis/files/TestTrack/Powerpack/power-search-enter.md
 migration_date: 2026-05-23

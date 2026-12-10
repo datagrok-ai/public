@@ -10,7 +10,7 @@ Manual test scenarios for the **Sticky Meta** feature (Browse > Platform > Stick
 
 Sticky Meta lets you attach custom metadata ("sticky meta") to any object in Datagrok.
 Metadata is stored in Postgres and shared instantly across all contexts. The feature is
-in **Beta**. Wiki: `public/help/govern/catalog/sticky-meta.md`.
+in **Beta**. Wiki: `help/govern/catalog/sticky-meta.md`.
 
 These docs are written first as **manual** scenarios. After review they are rewritten as
 Playwright autotests under this folder (`*.test.ts`), exercising the UI as much as possible
@@ -38,8 +38,11 @@ note at the top of this file — and is not present in this CI folder.
 
 ## Fixtures and naming
 
-- All test-created schemas and entity types use the prefix **`PW_SM_`** plus a unique suffix
-  (e.g. timestamp), so parallel runs and leftover state never collide.
+- All test-created schemas and entity types use a **per-file prefix** (`PW_SM1_` for
+  `01-schema-and-type`, `PW_SM2_` for `02-add-and-edit`, `PW_SM3_` for
+  `03-persistence-copy-delete`) plus a unique suffix, so parallel runs and leftover state never
+  collide. Each spec sweeps only its own prefix — the files run in different workers, and a
+  sweep over a shared prefix deletes the schema a sibling spec is using.
 - Scenarios that need a molecule-matching schema create their own (matching expression
   `semtype=molecule`) — they do **not** depend on a pre-seeded `TestSchema1`.
 - Datasets are opened from `System:DemoFiles/...` (e.g. `SPGI.csv`, which has a `Structure`

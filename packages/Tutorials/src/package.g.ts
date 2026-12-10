@@ -2,10 +2,19 @@ import {PackageFunctions} from './package';
 import * as DG from 'datagrok-api/dg';
 
 //name: Tutorials
+//input: string path { meta.url: true; optional: true }
+//output: view result
 //meta.role: app
 //top-menu: Help | Tutorials @Toolbox Help | Tutorials
-export function trackOverview() : void {
-  PackageFunctions.trackOverview();
+export function trackOverview(path?: string) : any {
+  return PackageFunctions.trackOverview(path);
+}
+
+//input: dynamic treeNode 
+//meta.role: appTreeBrowser
+//meta.app: Tutorials
+export async function tutorialsAppTreeBrowser(treeNode: any) : Promise<void> {
+  await PackageFunctions.tutorialsAppTreeBrowser(treeNode);
 }
 
 //output: widget result
@@ -64,6 +73,14 @@ export function _filesDemo() : void {
 //meta.demoPath: Data Access | Databases
 export async function _databasesDemo() : Promise<void> {
   await PackageFunctions._databasesDemo();
+}
+
+//name: domainDatabasesDemo
+//description: Domain databases turn plugin-shipped PostgreSQL schemas into platform entities with row/column security, audit history, and standard browsing UI. This demo walks through the classic Northwind database shipped with the Tutorials package: browsing schemas and tables, exploring orders with search and filters, opening an order with its line items and audit history, and querying the data from JavaScript.
+//meta.demoPath: Data Access | Domain Databases
+//meta.isDemoScript: True
+export async function _domainDatabasesDemo() : Promise<void> {
+  await PackageFunctions._domainDatabasesDemo();
 }
 
 //name: scatterPlotDemo
@@ -166,7 +183,7 @@ export async function _statisticsDemo() : Promise<void> {
 
 //name: correlationPlotDemo
 //description: A quick way to assess correlations between all columns at once. Cells are color-coded by the Pearson correlation coefficient or Spearman's rank correlation coefficient. Histograms along the diagonal show the corresponding distribution. Hover over the cell to see the corresponding scatter plot. The grid is sortable. Select columns in the view by selecting corresponding rows.
-//meta.demoPath: Visualization | Statistical |Correlation Plot
+//meta.demoPath: Visualization | Statistical | Correlation Plot
 export async function _correlationPlotDemo() : Promise<void> {
   await PackageFunctions._correlationPlotDemo();
 }

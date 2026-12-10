@@ -3,8 +3,8 @@ feature: diffstudio
 target_layer: playwright
 coverage_type: smoke
 priority: p1
-realizes_atlas: [load-library-ivp-run]
-realizes: [diffstudio]
+realizes_atlas: [diffstudio.cp.load-library-ivp-run]
+realizes: [diffstudio.app.diff-studio, diffstudio.model.acid-production]
 realized_as:
   - stages.test.ts
 related_bugs: []

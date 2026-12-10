@@ -1,6 +1,10 @@
 # Developer keys
 upload.keys.json
 
+# Claude credentials an old dev loop (the SDK runtime) kept here: never commit them
+dev/.claude/
+files/benchmarks
+
 # Dependency directories
 node_modules/
 
@@ -32,3 +36,8 @@ dist/
 src/**/*.js
 myKey.txt
 
+# bdd (grok-bdd) run artifacts
+bdd/guides/
+bdd/test-results/
+bdd/e2e/
+bdd/.auth.json

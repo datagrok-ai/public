@@ -3,8 +3,8 @@ feature: bio
 target_layer: playwright
 coverage_type: regression
 priority: p0
-realizes_atlas: [load_monomer_library, save_monomer_library]
-realizes: [bio.manage.monomer-libraries]
+realizes_atlas: [bio.op.load_monomer_library, bio.op.save_monomer_library]
+realizes: [bio.menu.manage.monomer-libraries]
 produced_from: atlas-driven
 realized_as:
   - bio-lifecycle-monomer-library-spec.ts

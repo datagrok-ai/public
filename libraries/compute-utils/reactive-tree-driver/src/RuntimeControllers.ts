@@ -1,13 +1,30 @@
 import {PipelineInstanceConfigInput, PipelineOutline} from './config/PipelineInstance';
 import {RestrictionType, StepHandle, ValidationResult} from './data/common-types';
+import {NodePath} from './data/BaseTree';
 import * as DG from 'datagrok-api/dg';
+
+export type MatchedNodeInfo = {
+  /** Node path relative to the node the link is defined on. */
+  path: Readonly<NodePath>;
+  /** Index of the matched node among its parent's children,
+   *  -1 when the match is the node the link is defined on. */
+  position: number;
+  ioName?: string;
+};
 
 export interface IControllerBase {
   getAll<T = any>(name: string): T[] | undefined;
   getFirst<T = any>(name: string): T | undefined;
   getMatchedInputs(): Readonly<Set<string>>;
   getMatchedOutputs(): Readonly<Set<string>>;
+  /** Positions of the matched nodes for a `from`/`to` query name,
+   *  in the same order as `getAll` values. */
+  getMatchedPositions(name: string): MatchedNodeInfo[];
+  /** Position of the base node for base-instantiated links. */
+  getBasePosition(): MatchedNodeInfo | undefined;
   getAdditionalParam(name: string): any | undefined;
+  /** Static per-link parameter from the link `params` config. */
+  getParam(name: string): any | undefined;
   hasCall(name: string): boolean;
 }
 
@@ -37,11 +54,6 @@ export interface IRuntimeReturnController extends IControllerBase {
 export interface IRuntimeValidatorController extends IControllerBase {
   setValidation(name: string, validation?: ValidationResult | undefined): void;
   getValidationAction(id: string, actionId: string): string | undefined;
-  /** True when the action has no `showWhen`/`hideWhen` or its condition currently matches.
-   *  Returns false if the action is not visible OR the name/actionId pair is not known.
-   *  This is a pure query — `getValidationAction` is not gated by visibility, so a validator
-   *  can still surface hidden actions in its result if it chooses to. */
-  isActionVisible(name: string, actionId: string): boolean;
 }
 
 export interface IRuntimePipelineValidatorController extends IControllerBase {
@@ -56,6 +68,10 @@ export interface IRuntimeMetaController extends IControllerBase {
 
 export interface INameSelectorController extends IControllerBase {
   setDescriptionItem(name: string, description: any): void;
+  /** Shows or hides the action `actionId` on the node of the `actions` query `name`. Like meta, a later
+   *  link overrides an earlier one, `showWhen`/`hideWhen` included. Not calling it in a run withdraws
+   *  the link's earlier call; a run that throws keeps it. */
+  setActionVisible(name: string, actionId: string, visible: boolean): void;
 }
 
 export interface IRuntimePipelineMutationController extends IControllerBase {

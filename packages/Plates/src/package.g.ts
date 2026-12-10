@@ -2,6 +2,11 @@ import {PlateGridCellRenderer} from './plate/plate-cell-renderer';
 import {PackageFunctions} from './package';
 import * as DG from 'datagrok-api/dg';
 
+//meta.role: autostart
+export async function autostart() : Promise<void> {
+  await PackageFunctions.autostart();
+}
+
 //name: Assay Plates
 //description: Assasy plates with concentration, layout and readout data
 //meta.demoPath: Plates | Assay Plates
@@ -81,8 +86,8 @@ export function checkFileIsPlate(content: string) : boolean {
 //name: Plates
 //output: view result
 //meta.role: app
-export function platesApp() : any {
-  return PackageFunctions.platesApp();
+export async function platesApp() : Promise<any> {
+  return await PackageFunctions.platesApp();
 }
 
 //input: dynamic treeNode 
@@ -90,6 +95,15 @@ export function platesApp() : any {
 //meta.app: Plates
 export async function platesAppTreeBrowser(treeNode: any) : Promise<void> {
   await PackageFunctions.platesAppTreeBrowser(treeNode);
+}
+
+//description: An interactive plate from a table with one row per well: a well column (A01) or row and col columns (0-based), and a column per layer
+//input: dataframe table 
+//input: int rows { optional: true; description: Rows of the plate. With cols, the plate keeps this size whatever wells the table holds }
+//input: int cols { optional: true; description: Columns of the plate }
+//output: widget widget
+export function plateWidget(table: DG.DataFrame, rows?: number, cols?: number) : any {
+  return PackageFunctions.plateWidget(table, rows, cols);
 }
 
 //input: string barcode 

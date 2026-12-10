@@ -1,31 +1,34 @@
-/// this file was generated automatically from grok_shared classes declarations
+// this file was generated automatically from grok_shared classes declarations
 import { toDart } from "../wrappers";
 let api = (typeof window !== 'undefined' ? window : global.window) as any;
 
 export class ServerMessageTypes {
-  /// Chat message sent.
+  /** Chat message sent. */
   static CHAT_MESSAGE_SENT = 'chat-message-sent';
 
-  /// Notification sent to a user.
+  /** Notification sent to a user. */
   static NOTIFICATION_SENT = 'notification-sent';
 
-  /// Notebook table updated.
+  /** Notebook table updated. */
   static NOTEBOOK_TABLE_UPDATED = 'notebook-table-updated';
 
-  /// Docker image built.
+  /** Docker image built. */
   static DOCKER_IMAGE_BUILT = 'docker-image-built';
 
-  /// Docker container updated.
+  /** Docker container updated. */
   static DOCKER_CONTAINER_UPDATED = 'docker-container-updated';
 
-  /// Package repository error.
+  /** Package repository error. */
   static PACKAGE_REPOSITORY_ERROR = 'package-repository-error';
 
-  /// Logger settings changed.
+  /** Logger settings changed. */
   static LOGGER_SETTINGS_CHANGED = 'logger-settings-changed';
 
-  /// Package installed.
+  /** Package installed. */
   static PACKAGE_INSTALLED = 'package-installed';
+
+  /** A step of a long-running server operation. Payload: [ServerTaskProgress]. */
+  static TASK_PROGRESS = 'task-progress';
 
 }
 export class DataSourceType {
@@ -75,6 +78,10 @@ export class DataSourceType {
 
   static Postgres = 'Postgres';
 
+  /** Virtual, credential-less source over an entity-mapped domain schema.
+   * Executed in-process by DomainDataProvider; never reaches grok_connect. */
+  static Domain = 'Domain';
+
   static Redshift = 'Redshift';
 
   static SQLite = 'SQLite';
@@ -121,13 +128,13 @@ export class DataSourceType {
 
   static fileDataSources = ['Azure Blob', 'Dropbox', 'Files', 'GitHub', 'GoogleCloud', 'S3', 'CoreWeave', 'Git', 'SharePoint', 'Amazon EFS'];
 
-  static systemDataSources = ['PostgresDart'];
+  static systemDataSources = ['PostgresDart', 'Domain'];
 
   static secureSources = ['AWS', 'GCP'];
 
 }
 export class Permission {
-  // ===== Admin =====
+  /** ===== Admin ===== */
   static CREATE_USER = 'CreateUser';
 
   static EDIT_USER = 'EditUser';
@@ -146,6 +153,8 @@ export class Permission {
 
   static DELETE_COMMENTS = 'DeleteComments';
 
+  static IMPORT_COMMENTS = 'ImportComments';
+
   static ADMIN_SYSTEM_CONNECTIONS = 'AdminSystemConnections';
 
   static ADMIN_STICKY_META = 'AdminStickyMeta';
@@ -154,13 +163,39 @@ export class Permission {
 
   static ADMIN_SYNC = 'AdminSync';
 
+  static ADMIN_URL_ALIASES = 'AdminUrlAliases';
+
+  /** Read the feedback users submit. */
+  static VIEW_FEEDBACK = 'ViewFeedback';
+
+  /** Start the garbage collector and run SQL benchmarks on demand. */
+  static RUN_SERVER_MAINTENANCE = 'RunServerMaintenance';
+
+  /** Upload Docker image vulnerability scans as reports. */
+  static POST_VULNERABILITY_REPORTS = 'PostVulnerabilityReports';
+
+  /** Export every chat and its comments to server storage. */
+  static EXPORT_CHATS = 'ExportChats';
+
+  /** Create Jira tickets from user reports. */
+  static CREATE_JIRA_TICKETS = 'CreateJiraTickets';
+
+  /** View and manage cluster workloads, nodes, resources, scaling and placement. */
+  static ADMIN_CLUSTER = 'AdminCluster';
+
+  static MANAGE_ALERTS = 'ManageAlerts';
+
+  static VIEW_TELEMETRY = 'ViewTelemetry';
+
+  static EDIT_AUDIT_LOGGING = 'EditAuditLogging';
+
   static CREATE_REPOSITORY = 'CreateRepository';
 
   static CREATE_GROUP = 'CreateGroup';
 
   static CREATE_ROLE = 'CreateRole';
 
-  // ===== Create =====
+  /** ===== Create ===== */
   static SAVE_ENTITY_TYPE = 'SaveEntityType';
 
   static CREATE_ENTITY = 'CreateEntity';
@@ -179,14 +214,21 @@ export class Permission {
 
   static CREATE_SPACE = 'CreateSpace';
 
-  // ===== General =====
+  static CREATE_DOMAIN_SCHEMA = 'CreateDomainSchema';
+
+  /** Connect a folder of your computer with `grok connect-folder`. */
+  static CONNECT_LOCAL_FOLDERS = 'ConnectLocalFolders';
+
+  /** ===== General ===== */
   static INVITE_USER = 'InviteUser';
 
   static SHARE_WITH_EVERYONE = 'ShareWithEveryone';
 
   static SEND_EMAIL = 'SendEmail';
 
-  // ===== Browse =====
+  static EDIT_ALL_USERS_FAVORITES = 'EditAllUsersFavorites';
+
+  /** ===== Browse ===== */
   static BROWSE_FILE_CONNECTIONS = 'BrowseFileConnections';
 
   static BROWSE_DATABASE_CONNECTIONS = 'BrowseDatabaseConnections';
@@ -221,7 +263,7 @@ export class Permission {
 
   static BROWSE_SHARED_DATA = 'BrowseSharedData';
 
-  // ===== Entity: Common =====
+  /** ===== Entity: Common ===== */
   static VIEW = 'View';
 
   static EDIT = 'Edit';
@@ -230,21 +272,40 @@ export class Permission {
 
   static SHARE = 'Share';
 
-  // ===== Entity: DataConnection =====
+  /** ===== Entity: DataConnection ===== */
   static DATA_CONNECTION_QUERY = 'DataConnection.Query';
 
   static DATA_CONNECTION_GET_SCHEMA = 'DataConnection.GetSchema';
 
   static DATA_CONNECTION_LIST_FILES = 'DataConnection.ListFiles';
 
-  // ===== Entity: DataQuery =====
+  /** Fine-grained structured-write privileges (UI group 'Write'). */
+  static DATA_CONNECTION_ADD_ROWS = 'DataConnection.AddRows';
+
+  static DATA_CONNECTION_CHANGE_VALUES = 'DataConnection.ChangeValues';
+
+  static DATA_CONNECTION_REMOVE_ROWS = 'DataConnection.RemoveRows';
+
+  static DATA_CONNECTION_TRUNCATE_TABLE = 'DataConnection.TruncateTable';
+
+  /** Fine-grained schema-change privileges (UI group 'Ddl'). */
+  static DATA_CONNECTION_CREATE_TABLE = 'DataConnection.CreateTable';
+
+  static DATA_CONNECTION_ALTER_SCHEMA = 'DataConnection.AlterSchema';
+
+  static DATA_CONNECTION_DROP_TABLE = 'DataConnection.DropTable';
+
+  /** ===== Entity: DataQuery ===== */
   static DATA_QUERY_EXECUTE = 'DataQuery.Execute';
 
-  // ===== Entity: DataQuery =====
+  /** ===== Entity: DataQuery ===== */
   static SCRIPT_EXECUTE = 'Script.Execute';
 
-  // ===== Entity: TableInfo =====
+  /** ===== Entity: TableInfo ===== */
   static TABLE_READ_DATA = 'Table.ReadData';
+
+  /** ===== Entity: DomainSchema ===== */
+  static EXTEND = 'Extend';
 
 }
 export class ScriptLanguage {
@@ -303,6 +364,9 @@ export class DockerImage extends Entity {
   set updatedBy(x: string) {api.grok_DockerImage_Set_updatedBy(this.dart, toDart(x)); }
   get logs(): string { return api.grok_DockerImage_Get_logs(this.dart); };
   set logs(x: string) {api.grok_DockerImage_Set_logs(this.dart, toDart(x)); }
+  /** Published image this entity points at, for packages that reference one instead of building it. */
+  get imageRef(): string { return api.grok_DockerImage_Get_imageRef(this.dart); };
+  set imageRef(x: string) {api.grok_DockerImage_Set_imageRef(this.dart, toDart(x)); }
   get completed(): boolean { return api.grok_DockerImage_Get_completed(this.dart); };
 
   get iconStatus(): string { return api.grok_DockerImage_Get_iconStatus(this.dart); };

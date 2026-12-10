@@ -1,9 +1,5 @@
-/** Datagrok selection semantics on the canvas (mirrors d4 `selectRows` /
- *  `areaSelector`): plain click selects exclusively, Shift+click adds,
- *  Ctrl+click toggles, Ctrl+Shift+click removes; Shift+drag draws a marquee
- *  that ADDS the covered nodes (Ctrl at mouse-up removes them instead);
- *  Ctrl+A / Ctrl+Shift+A select / deselect everything. Exercised through
- *  real PointerEvent / KeyboardEvent dispatch on the live editor DOM. */
+/** Datagrok selection semantics on the canvas (mirrors d4 `selectRows` / `areaSelector`),
+ *  exercised through real PointerEvent / KeyboardEvent dispatch on the live editor DOM. */
 import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
 import * as ui from 'datagrok-api/ui';
 
@@ -26,43 +22,55 @@ function pointer(target: EventTarget, type: string, init: PointerEventInit): voi
   target.dispatchEvent(new PointerEvent(type, {bubbles: true, cancelable: true, button: 0, ...init}));
 }
 
-const tick = (ms = 30): Promise<void> => new Promise((res) => setTimeout(res, ms));
+const signalCounts = new WeakMap<FlowEditor, Map<string, number>>();
 
-/** The rete area holder — where real empty-canvas pointerdowns land. Events
- *  dispatched on the container ITSELF would also fire the AreaPlugin's own
- *  same-element listeners (stopPropagation can't suppress those), starting a
- *  phantom pan whose click-release clears the selection. */
+/** How many `type` signals went through every area pipe — a pipe appended last sees a signal only after
+ *  the selectable extension and the editor's own pipes have finished with it. */
+function signalsSeen(e: TestEditor, type: string): number {
+  let counts = signalCounts.get(e.flow);
+  if (!counts) {
+    const fresh = new Map<string, number>();
+    e.flow.area.addPipe((context) => {
+      if (context && typeof context === 'object' && 'type' in context)
+        fresh.set(context.type, (fresh.get(context.type) ?? 0) + 1);
+      return context;
+    });
+    signalCounts.set(e.flow, counts = fresh);
+  }
+  return counts.get(type) ?? 0;
+}
+
+async function dispatchAndSettle(e: TestEditor, el: HTMLElement, type: string, signal: string,
+  init: PointerEventInit): Promise<void> {
+  const before = signalsSeen(e, signal);
+  pointer(el, type, init);
+  if (!await until(() => signalsSeen(e, signal) > before))
+    throw new Error(`${type}: the area never finished the '${signal}' signal`);
+}
+
+/** Dispatch on the area holder, not the container — the container's own AreaPlugin listeners would start a phantom pan whose click-release clears the selection. */
 function canvasBg(e: TestEditor): HTMLElement {
   return e.container.firstElementChild as HTMLElement;
 }
 
-/** Click a node's title area with the given modifiers. The tick between down
- *  and up lets rete's async `nodepicked` add settle, as a real click would. */
+/** Rete's async `nodepicked` add must settle before the release, as it does in a real click — a release
+ *  that beats it is read as an empty-canvas click and unselects all. */
 async function clickNode(e: TestEditor, node: FlowNode, init: PointerEventInit = {}): Promise<void> {
   const el = nodeEl(e, node);
   const r = el.getBoundingClientRect();
   const at = {clientX: r.left + r.width / 2, clientY: r.top + 8};
-  pointer(el, 'pointerdown', {...at, ...init});
-  await tick();
-  pointer(el, 'pointerup', {...at, ...init});
-  await tick();
+  await dispatchAndSettle(e, el, 'pointerdown', 'nodepicked', {...at, ...init});
+  await dispatchAndSettle(e, el, 'pointerup', 'pointerup', {...at, ...init});
 }
 
-/** Shift+drag a marquee between two client points on the empty canvas. All
- *  three events target the canvas background (not `window`): real events
- *  reach window listeners through the capture phase, so the editor's
- *  window-capture handlers must run before rete's window-bubble ones. */
-async function dragMarquee(e: TestEditor, from: {x: number; y: number}, to: {x: number; y: number},
-  upInit: PointerEventInit = {}): Promise<void> {
+/** Events target the canvas background (not `window`) so the editor's window-capture handlers run before rete's window-bubble ones, as with real events. */
+function dragMarquee(e: TestEditor, from: {x: number; y: number}, to: {x: number; y: number},
+  upInit: PointerEventInit = {}): void {
   pointer(canvasBg(e), 'pointerdown', {clientX: from.x, clientY: from.y, shiftKey: true});
-  await tick();
   pointer(canvasBg(e), 'pointermove', {clientX: to.x, clientY: to.y, shiftKey: true});
-  await tick();
   pointer(canvasBg(e), 'pointerup', {clientX: to.x, clientY: to.y, shiftKey: true, ...upInit});
-  await tick();
 }
 
-/** Client-space rectangle that covers the given nodes with a margin. */
 function marqueeOver(e: TestEditor, nodes: FlowNode[]): {from: {x: number; y: number}; to: {x: number; y: number}} {
   const rects = nodes.map((n) => nodeEl(e, n).getBoundingClientRect());
   return {
@@ -98,13 +106,10 @@ category('Flow: selection', () => {
       expect(await until(() => isSelected(e, a)), true, 'first click selects');
       expect(fires, 1, 'first click fires once');
 
-      // Re-clicks and grabs of the current node change nothing — no re-fire,
-      // so the host never rebuilds its panels for a no-op.
       await clickNode(e, a);
       await clickNode(e, a);
       expect(fires, 1, 're-clicks do not re-fire');
 
-      // Deselect all, then click again → a real change fires again.
       await flow.unselectAllNodes();
       expect(await until(() => !isSelected(e, a)), true, 'deselected');
       await clickNode(e, a);
@@ -116,13 +121,47 @@ category('Flow: selection', () => {
     }
   });
 
+  test('isNodeContextCurrent veto: a stale host context re-fires on re-click', async () => {
+    const container = ui.div([], {style: {width: '1000px', height: '700px', position: 'absolute', left: '-10000px'}});
+    document.body.appendChild(container);
+    let fires = 0;
+    let contextCurrent = true;
+    const flow = new FlowEditor(container, {
+      onNodeSelected: () => fires++,
+      isNodeContextCurrent: () => contextCurrent,
+    });
+    const e: TestEditor = {flow, container};
+    try {
+      const a = await addNode(flow, 'Inputs/String Input', 0, 0);
+      await until(() => !!container.querySelector(`.ff-node[data-node-id="${a.id}"]`));
+
+      await clickNode(e, a);
+      expect(await until(() => isSelected(e, a)), true, 'first click selects');
+      expect(fires, 1, 'first click fires once');
+
+      await clickNode(e, a);
+      expect(fires, 1, 'context current → re-click stays deduped');
+
+      contextCurrent = false;
+      await clickNode(e, a);
+      expect(fires, 2, 'context stale → re-click re-fires');
+
+      contextCurrent = true;
+      await clickNode(e, a);
+      expect(fires, 2, 'context current again → deduped again');
+    } finally {
+      flow.destroy();
+      container.remove();
+    }
+  });
+
   test('shift+drag marquee adds the covered nodes to the selection', async () => {
     const e = makeEditor();
     try {
       const [a, b, c] = await threeNodes(e);
-      await e.flow.selectNode(c.id); // pre-selected, outside the marquee
+      await e.flow.selectNode(c.id);
       const {from, to} = marqueeOver(e, [a, b]);
-      await dragMarquee(e, from, to);
+      dragMarquee(e, from, to);
       expect(await until(() => isSelected(e, a) && isSelected(e, b)), true, 'a and b selected');
       expect(isSelected(e, c), true, 'existing selection kept (additive, never replaces)');
     } finally {
@@ -136,7 +175,7 @@ category('Flow: selection', () => {
       const [a, b, c] = await threeNodes(e);
       for (const n of [a, b, c]) await e.flow.selectNode(n.id, true);
       const {from, to} = marqueeOver(e, [a, b]);
-      await dragMarquee(e, from, to, {ctrlKey: true});
+      dragMarquee(e, from, to, {ctrlKey: true});
       expect(await until(() => !isSelected(e, a) && !isSelected(e, b)), true, 'a and b removed');
       expect(isSelected(e, c), true, 'node outside the marquee stays selected');
     } finally {
@@ -197,9 +236,7 @@ category('Flow: selection', () => {
   });
 
   test('marquee, Ctrl+A, and modifier clicks report onSelectionChanged', async () => {
-    // The marquee's release is swallowed (stopImmediatePropagation) before any
-    // container/window listener sees it — hosts that track the selection (the
-    // suggestion pane) rely on this callback instead.
+    // The marquee's release is swallowed by stopImmediatePropagation — hosts must rely on this callback.
     const container = ui.div([], {style: {width: '1000px', height: '700px', position: 'absolute', left: '-10000px'}});
     document.body.appendChild(container);
     let changes = 0;
@@ -208,7 +245,7 @@ category('Flow: selection', () => {
       const [a, b] = await threeNodes(e);
       const {from, to} = marqueeOver(e, [a, b]);
       const before = changes;
-      await dragMarquee(e, from, to);
+      dragMarquee(e, from, to);
       expect(await until(() => changes > before), true, 'marquee reports a selection change');
       expect(isSelected(e, a) && isSelected(e, b), true, 'marquee selected the nodes');
 
@@ -234,6 +271,54 @@ category('Flow: selection', () => {
       window.dispatchEvent(new KeyboardEvent('keydown',
         {key: 'A', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true}));
       expect(await until(() => [a, b, c].every((n) => !isSelected(e, n))), true, 'all deselected');
+    } finally {
+      destroyEditor(e);
+    }
+  });
+
+  test('arrow keys nudge the selection; Ctrl+arrows pan the canvas instead', async () => {
+    const e = makeEditor();
+    try {
+      const [a, b] = await threeNodes(e);
+      const key = (k: string, ctrl = false): boolean => window.dispatchEvent(
+        new KeyboardEvent('keydown', {key: k, ctrlKey: ctrl, bubbles: true, cancelable: true}));
+
+      const ax = a.pos.x;
+      key('ArrowRight');
+      expect(isSelected(e, a), false, 'a is not in the selection the nudge moves');
+      expect(a.pos.x, ax, 'an unselected node does not move');
+
+      await e.flow.selectNode(a.id);
+      await e.flow.selectNode(b.id, true);
+      const [bx, by] = [b.pos.x, b.pos.y];
+      key('ArrowRight');
+      expect(await until(() => a.pos.x === ax + 10 && b.pos.x === bx + 10), true,
+        'ArrowRight nudged every selected node by 10');
+      key('ArrowUp');
+      expect(await until(() => b.pos.y === by - 10), true, 'ArrowUp nudged up');
+
+      const t0x = e.flow.area.area.transform.x;
+      const [nx, ny] = [a.pos.x, a.pos.y];
+      key('ArrowLeft', true);
+      expect(await until(() => e.flow.area.area.transform.x !== t0x), true, 'Ctrl+arrow panned the canvas');
+      expect(a.pos.x === nx && a.pos.y === ny, true, 'Ctrl+arrow left the selection in place');
+    } finally {
+      destroyEditor(e);
+    }
+  });
+
+  test('a nudge is never snapped — a clicked (picked) off-grid node moves by exactly 10', async () => {
+    const e = makeEditor();
+    try {
+      const [a] = await threeNodes(e);
+      await e.flow.translate(a.id, 537, 231); // off-grid, BEFORE picking
+      await clickNode(e, a);
+      expect(await until(() => isSelected(e, a)), true, 'the click selected the node');
+      expect(a.pos.x, 537, 'the click itself did not move it');
+      window.dispatchEvent(new KeyboardEvent('keydown',
+        {key: 'ArrowRight', bubbles: true, cancelable: true}));
+      expect(await until(() => a.pos.x === 547), true,
+        `the nudge landed on exactly 547 (got ${a.pos.x})`);
     } finally {
       destroyEditor(e);
     }

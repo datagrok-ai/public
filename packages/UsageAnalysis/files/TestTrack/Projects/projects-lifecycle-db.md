@@ -3,8 +3,8 @@ feature: projects
 target_layer: playwright
 coverage_type: regression
 priority: p0
-realizes_atlas: [share_with_recipient_open, rename_project]
-realizes: [views.projects]
+realizes_atlas: [projects.op.share_with_recipient_open]
+realizes: [views.projects, sharing.share-dialog]
 realized_as:
   - projects-lifecycle-db-spec.ts
 pyramid_layer: proactive-lifecycle
@@ -16,109 +16,152 @@ migration_date: 2026-05-04
 related_bugs: []
 ---
 
-# Projects — Database-source project lifecycle
+# Projects — lifecycle of a database-based project
 
-Covers the lifecycle of a project whose table comes from a database —
-specifically `System:Datagrok`, the platform's built-in metadata
-Postgres connection that's always present on any deploy. Verifies
-save/reopen, sharing with a second user, and project rename, for both
-a saved-query source and an ad-hoc double-clicked DB table. There's no
-known bug behind this scenario; it exists to proactively catch
-regressions in DB-connection permission handling.
-
-UI coverage delegated to `projects-ui-smoke.md`.
+Two projects built from a database: one from a saved query and one
+from a database table opened directly. Each is saved with Data sync and
+reopened; the reopened project must still carry Data sync and its
+creation script. The table project is also shared: sharing a project
+of a database table brings its connection along, so the recipient sees
+the connection and opens the project with the data (intended, operator
+2026-10-05; a project of a saved query does not bring its connection —
+see `projects-lifecycle-query.md`).
 
 ## Setup
 
-1. Authenticate as test user.
-2. Project name: `lifecycle-db-${Date.now()}`.
-3. Recipient placeholder: `<RECIPIENT_USERNAME_TBD>`.
-4. Helper 3 dependency: `helpers.playwright.session.logoutAndLoginAs`
-   (NOT YET REGISTERED).
-5. Cleanup: delete project; revoke project permissions; delete the
-   provisioned saved query (if Test 1 path) — all in `finally`.
+1. Two accounts: the **owner** (test user) and a **second user**.
+2. **NorthwindTest** exists only on dev.
+3. Before the test, the second user has no access to the
+   **NorthwindTest** Postgres connection: signed in as the second user,
+   **Browse > Databases > Postgres** does not list **NorthwindTest**. The
+   connection is not shared by hand in this test.
+4. Projects in this test: `lifecycleDbQuery` and `lifecycleDbTable`.
 
-## Scenarios
+## Scenario
 
-### Test 1 — DB query source via provisioned saved query
+### Test 1 — saved query
 
-0. **Provision saved query on `System:Datagrok`.** Use
-   `helpers/openers.ts:provisionSystemDatagrokQuery({nameStem:
-   'lifecycle_db_query', sql: SYSTEM_DATAGROK_QUERIES.GROUPS_SAMPLE})`.
-   The helper creates a Postgres query against the `groups` table in
-   the platform's metadata DB and returns `{queryId, queryNqName,
-   resolvedName, cleanup}`. The query is namespaced under the test
-   user's login, so the user has full edit/rename/delete rights.
-1. **Open table from saved query.** Use
-   `helpers/openers.ts:openTableFromDbQuery(page,
-   provisioned.queryNqName)`. Verify `df.tags['.script']` matches
-   `<Var> = <queryNqName>()`.
-2. **Save project with Data Sync ON** via `saveProjectWithProvenance`.
-3. **Reopen** via `reopenAndAssertProvenance` — verify the query
-   re-executes server-side and `.script` references the provisioned
-   query's resolved name.
-4. **Share project with second user (View-and-Use).** Use
-   `grok.dapi.permissions.grant(project, recipient, false)`.
-   Defensive skip if no second user exists (Helper 3 deferred).
-5. **Cleanup.** Delete project + invoke `provisioned.cleanup()`.
+1. **Run the query.**
+   - Go to **Browse > Databases > Postgres > NorthwindTest**.
+   - Double-click the query **PostgresAll**.
+   - **Verify:** the result view opens with 830 rows.
 
-### Test 2 — DB table source via ad-hoc DbQuery double-click
+2. **Save.**
+   - Click **SAVE** on the ribbon.
+   - Enter `lifecycleDbQuery` as the name.
+   - Leave **Data sync** ON.
+   - Expand **CREATION SCRIPT**.
+   - **Verify:** it shows a call of the **PostgresAll** query.
+   - Click **OK**.
+   - **Verify:** the balloon *Project "lifecycleDbQuery" uploaded.*
+     appears.
+   - In the **Share** dialog, click **CANCEL**.
 
-1. **Open `public.groups` ad-hoc.** Use
-   `helpers/openers.ts:openTableFromDbTable(page, {connectionNqName:
-   SYSTEM_DATAGROK_NQNAME, schemaName: 'public', tableName:
-   'groups'})`. Verify `df.tags['.script']` matches
-   `<Var> = DbQuery(System:Datagrok, "groups", ...)`.
-2. **Save project with Data Sync ON** via `saveProjectWithProvenance`.
-3. **Reopen** via `reopenAndAssertProvenance` — verify DbQuery
-   re-runs server-side.
-4. **Cleanup.** Delete project. (No external query to clean up —
-   ad-hoc DbQuery is part of project relations only.)
+3. **Reopen.**
+   - Right-click the left sidebar and select **Close All**.
+   - Go to **Browse > Dashboards**.
+   - Type `lifecycleDbQuery` into the search box.
+   - Click the refresh icon.
+   - Double-click the `lifecycleDbQuery` tile.
+   - **Verify:** the table opens with 830 rows.
+   - **Verify:** no error balloon appears.
+   - Click **SAVE** on the ribbon.
+   - **Verify:** **Data sync** is ON for the table, and **CREATION
+     SCRIPT** shows the call of **PostgresAll**.
+   - Click **CANCEL**.
+   - Right-click the left sidebar and select **Close All**.
 
-### Original scope notes (deferred)
+4. **Cleanup.**
+   - Right-click the `lifecycleDbQuery` tile and choose **Delete
+     Project**.
+   - Click **DELETE**.
+   - Wait until the dialog closes.
 
-- **Rename external dependency — N/A for db_table per chain rev 3.**
-  Per `proactive_lifecycle_specs[4].dep_lifecycle_ops_covered:
-  [share_with_recipient_open]` (NOT `rename_external_dep`).
-  Atlas rationale: rename of an external DB table renames at
-  the connection layer, not the project-relation layer; the
-  project's relation refers to the table by qualified name and
-  is not affected by table-name churn. This step is a no-op.
-- **Rename project itself.** Via JS API. Verify rename
-  persists; recipient still opens under new name (Helper 3 —
-  deferred).
-- **Recipient-side assertion (Helper 3 — deferred):** logout +
-  login as recipient; open shared project; verify the DB table
-  loads correctly under recipient's session.
+### Test 2 — database table
 
-### Expected results
+1. **Open the table.**
+   - Go to **Browse > Databases > Postgres > NorthwindTest > Schemas >
+     public**.
+   - Right-click `orders` and choose **Get All**.
+   - **Verify:** the `orders` view opens with 830 rows.
 
-- Save / reopen works for DB-sourced projects.
-- Share + recipient-open works when project is shared (recipient
-  inherits access to `System:Datagrok` via `allUsers` — built-in
-  permission model, no per-user DB credential dance required).
-- Project rename persists; share survives rename.
+2. **Save.**
+   - Click **SAVE** on the ribbon.
+   - Enter `lifecycleDbTable` as the name.
+   - Leave **Data sync** ON.
+   - Expand **CREATION SCRIPT**.
+   - **Verify:** it shows `DbQuery(Dbtests:PostgresTest,
+     "public.orders", …)`.
+   - Click **OK**.
+   - In the **Share** dialog, click **CANCEL**.
 
-## Notes
+3. **Reopen.**
+   - Right-click the left sidebar and select **Close All**.
+   - Go to **Browse > Dashboards**.
+   - Type `lifecycleDbTable` into the search box.
+   - Click the refresh icon.
+   - Double-click the `lifecycleDbTable` tile.
+   - **Verify:** the `orders` table opens with 830 rows.
+   - Click **SAVE** on the ribbon.
+   - **Verify:** **Data sync** is ON for `orders`, and **CREATION
+     SCRIPT** shows the `DbQuery(...)` call.
+   - Click **CANCEL**.
+   - Right-click the left sidebar and select **Close All**.
 
-- **Self-contained source provisioning.** Both tests create their
-  own DB-source prerequisites within the spec — Test 1 provisions
-  a saved query against `System:Datagrok` via
-  `helpers/openers.ts:provisionSystemDatagrokQuery`; Test 2 uses
-  an ad-hoc DbQuery on the same connection. No external package
-  (Samples) or env-provisioned DB connection is required.
-- **`System:Datagrok` rationale.** Built-in read-only Postgres
-  connection to the platform's metadata DB; created by
-  `ServiceConnectionsMigration` on every deploy and shared with
-  `allUsers` (or `admins` on public). The `groups` table is part
-  of the metadata schema and always non-empty.
-- **No external rename for DB-table sources.** Renaming an external
-  DB table is a connection-layer concern, not a project-relation
-  concern, so it's not in scope for this scenario.
-- **UI coverage delegated.** All UI surfaces are owned by
-  `projects-ui-smoke.md`. This scenario uses the JS API path.
-- **Deferred.** Recipient-side assertions (logging in as the second
-  user to verify their view) are blocked on a not-yet-registered
-  login-as-another-user test helper.
-- **Self-cleaning.** Cleanup deletes the project and invokes
-  `provisioned.cleanup()` for the saved query.
+4. **Share the project only.**
+   - Go to **Browse > Dashboards**.
+   - Type `lifecycleDbTable` into the search box.
+   - Right-click the `lifecycleDbTable` tile and choose **Share...**.
+   - Type the second user into **User, group, or email**.
+   - Pick the second user from the suggestion list.
+   - Leave **View and use** selected.
+   - Click **OK**.
+
+5. **The recipient sees the connection and opens the project.**
+   - Click your avatar at the bottom of the left sidebar.
+   - Click **Logout** in the profile view.
+   - Sign in with the second user's credentials.
+   - Go to **Browse > Databases > Postgres**.
+   - **Verify:** **NorthwindTest** is listed now: the share of the
+     table project brought its connection along.
+   - Go to **Browse > Dashboards**.
+   - Type `lifecycleDbTable` into the search box.
+   - Click the refresh icon.
+   - Double-click the `lifecycleDbTable` tile.
+   - **Verify:** the `orders` table opens with 830 rows, and no error
+     dialog appears.
+   - Right-click the left sidebar and select **Close All**.
+   - Click your avatar at the bottom of the left sidebar.
+   - Click **Logout** in the profile view.
+   - Sign in with the owner's credentials.
+
+6. **Cleanup.**
+   - In **Browse > Dashboards**, type `lifecycleDbTable` into the search
+     box.
+   - Right-click the `lifecycleDbTable` tile and choose **Delete
+     Project**.
+   - Click **DELETE**.
+   - Wait until the dialog closes.
+
+## Expected results
+
+- A project with a query or a database table reopens with its data and
+  keeps Data sync and its creation script.
+- Sharing a database-table project brings its connection along: the
+  recipient, who could not see the connection before, sees it and opens
+  the project with its data.
+
+## Automation notes
+
+- The tests cannot change the NorthwindTest data, so they do not prove
+  that the reopened table was read from the database again rather than
+  from a snapshot; the Save dialog of the reopened project is the
+  closest observable check. `projects-lifecycle-query.md` proves the
+  re-read by changing its own query's SQL.
+- The help page `help/datagrok/concepts/project/dashboard.md` says that
+  a recipient without the connection permission cannot run the query;
+  that is the saved-query case (`projects-lifecycle-query.md`). On dev
+  (2026-10-12) the second user, with no grant of its own on NorthwindTest,
+  does not see the connection before the share of Test 2 and sees it
+  after; the project opens with its 830 rows (intended, operator
+  2026-10-05).

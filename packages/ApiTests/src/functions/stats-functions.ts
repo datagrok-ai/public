@@ -35,7 +35,7 @@ category('Functions: Statistical', () => {
     'Med([-100, null, 100])': 0,
     'Med([null, 0.3, 0.7])': 0.5,
     'Med([null, 1, 0.7, 0.3])': 0.7,
-    'Med([null, null])': 0,
+    'Med([null, null])': null,
   }));
 
   test('Min', () => check({
@@ -68,7 +68,7 @@ category('Functions: Statistical', () => {
     'Q1([5, -5, 1, -1, 3, -3, 0])': -3,
     'Q1([1, 2, 3])': 1,
     'Q1([1, null, 2, 3])': 1,
-    'Q1([null, null])': 0,
+    'Q1([null, null])': null,
   }));
 
   test('Q2', () => check({
@@ -78,7 +78,7 @@ category('Functions: Statistical', () => {
     'Q2([-100, null, 100])': 0,
     'Q2([null, 0.3, 0.7])': 0.5,
     'Q2([null, 1, 0.7, 0.3])': 0.7,
-    'Q2([null, null])': 0,
+    'Q2([null, null])': null,
   }));
 
   test('Q3', () => check({
@@ -86,7 +86,7 @@ category('Functions: Statistical', () => {
     'Q3([5, -5, 1, -1, 3, -3, 0])': 3,
     'Q3([1, 2, 3])': 3,
     'Q3([1, null, 2, 3])': 3,
-    'Q3([null, null])': 0,
+    'Q3([null, null])': null,
   }));
 
   test('Skew', () => check({
@@ -109,7 +109,9 @@ category('Functions: Statistical', () => {
     'Sum([-1, 4, 12, 5])': 20,
     'Sum([2, null, 0, 3])': 5,
     'Sum([null, 1, 0.7, 0.3])': 2,
-    'Sum([null, null])': 0,
+    // GROK-20624: a sum over no values is empty, not 0 — a group that contributed
+    // nothing is not a group that summed to zero.
+    'Sum([null, null])': null,
     'Sum([-0])': 0,
   }));
 
@@ -139,4 +141,4 @@ category('Functions: Statistical', () => {
     'Variance([7, 14, 21])': 49,
     'Variance([-15, -5, 5, 15])': 166.667,
   }));
-}, {node: true});
+});

@@ -1,9 +1,9 @@
 # Grokky
 
-Grokky is the [AI for Datagrok](../../help/explore/ai/ai.md), enabling the following:
+Grokky is the [AI for Datagrok](../../../help/explore/ai/ai.md), enabling the following:
 1. A generic AI JS API for core and other plugins to use LLMs
 2. [Datagrok MCP server](dockerfiles/mcp-server/) so that Datagrok can be used by others
-3. [Claude Code environment](dockerfiles/claude-runtime) for
+3. [AI runtime](dockerfiles/claude-runtime) for
    - writing scripts
    - doing agentic work on behalf of the user, augmented with custom skills
    and company-specific knowledge on processes, infrastruture, etc.
@@ -17,38 +17,28 @@ Grokky is the [AI for Datagrok](../../help/explore/ai/ai.md), enabling the follo
    - Talk to your documents
 
 Ideal for enterprises. You deploy Datagrok in your private cloud, and provide 
-credentials for your enterprise Claude Code instance. Your data and tool usage
+your company's Anthropic API key. Your data and tool usage
 is safe, secure, governed, monitored and measured.
 
 See also [Grokky GitHub issues](https://github.com/datagrok-ai/public/issues/3710). 
 
-## Browser compatibility — the UI must run in Chrome 50 / Dartium
+## Browser compatibility
 
-Grokky is regularly tested in **Dartium (≈ Chromium 50)**, so every UI change — Dart-side and this
-plugin's TS/CSS — must work there. Verify before reporting UI work as done.
+The UI targets current Chrome. Dartium (≈ Chromium 50) and Dart 1 are no longer supported targets, so
+modern CSS (flexbox `gap`, unprefixed `filter`/`user-select`/`mask-image`) and modern runtime APIs
+are fine.
 
-- **CSS**: no flexbox `gap` — use sibling margins (`.container > * + * { margin-…: … }`). No
-  `scrollbar-gutter`. `filter` and `user-select` need `-webkit-` fallbacks (unprefixed = Chrome 53+/54+);
-  `mask-image` needs `-webkit-mask-image`. CSS variables (`var(--…)`) and `calc()` are fine (Chrome 49+).
-- **JS runtime APIs missing in Chrome 50** — avoid them, or rely on `src/polyfills.ts` (imported first
-  from `package.ts` / `package-test.ts`). Already polyfilled: `crypto.randomUUID`,
-  `Object.values`/`entries`/`fromEntries`, `String.prototype.trimStart`/`trimEnd`,
-  `Array.prototype.flatMap`, `Element.prototype.append`/`prepend`/`replaceWith`. If you need another
-  missing API, add it to `polyfills.ts` rather than to call sites.
-- **Clipboard**: use `copyToClipboard()` from `src/utils.ts` — never `navigator.clipboard.writeText`
-  directly (undefined in Chrome 50 and in insecure contexts).
-- **Keyboard**: use `isEnterKey(e)` from `src/utils.ts` — `KeyboardEvent.key` is `undefined` in Chrome 50;
-  use `e.keyCode` fallbacks for other keys too.
-- **Syntax is fine**: the bundle targets `es6` (Chrome 50 supports ES2015), and newer syntax (`?.`, `??`,
-  object spread, `async`/`await`) is transpiled by TypeScript. Only *runtime APIs* need attention.
+`src/polyfills.ts` covers only what current browsers lack (the unprefixed `SpeechRecognition`); the
+platform itself polyfills `crypto.randomUUID` outside a secure context. Keep using `copyToClipboard()` from `src/utils.ts` rather than `navigator.clipboard.writeText`:
+the latter is undefined in insecure (plain-HTTP) contexts.
 
 ## Source Structure
 
 ```
 src/
 ├── package.ts              # Entry point — registers functions, init, search providers
-├── polyfills.ts            # Chrome 50 / Dartium polyfills — imported first from package.ts / package-test.ts
-├── utils.ts                # Shared utilities: viewer/dataframe descriptions, events, isEnterKey/copyToClipboard
+├── polyfills.ts            # SpeechRecognition shim — imported first from package.ts / package-test.ts
+├── utils.ts                # Shared utilities: viewer/dataframe descriptions, events, copyToClipboard
 ├── ai/                     # AI panels, search, and UI wiring
 │   ├── panel.ts            # AIPanel (singleton shell chat), DBAIPanel, ScriptingAIPanel, StreamingPanel
 │   ├── ai-window.ts        # AIWindowManager — mounts panels into grok.shell.windows.ai, Ctrl+I toggle
@@ -61,6 +51,7 @@ src/
 │       └── query-matching.ts    # LLM-based matching of natural-language to DB queries
 ├── claude/                 # Browser-facing Claude runtime integration
 │   ├── runtime-client.ts   # WebSocket client to claude-runtime container
+│   ├── queue-task.ts      # Queued-task admission: aiChatTurnTask holds the celery slot; the turn streams over the WS
 │   └── exec-blocks.ts      # Executes datagrok-exec / datagrok-entities fenced blocks
 ├── db/                     # Database tooling
 │   ├── sql-tools.ts        # SQLGenerationContext — tool-call-based SQL generation
@@ -111,8 +102,8 @@ The assistant reaches a view's operations through the platform's `getFunctions()
 
 1. **Dart `View.getFunctions()`** (core) — the base returns registered functions declaring
    `meta.viewType: <viewType>`; subclasses add view-specific `CustomFunc`s on top
-   (`DataQueryView`: `get_query_info` / `set_query_and_run`; `ScriptView`: `get_script_code` /
-   `set_script_code`; `TableView` merges its commands). `JsViewHost` forwards to the JS view.
+   (`DataQueryView`: `getQueryInfo` / `setQueryAndRun`; `ScriptView`: `getScriptCode` /
+   `setScriptCode`; `TableView` merges its commands). `JsViewHost` forwards to the JS view.
 2. **JS `ViewBase.getFunctions()`** (js-api) — a JS-defined view overrides it to return its
    registered package functions; e.g. Flow's `FuncFlowView` returns the `flowViewFunction`-tagged
    Flow functions (`listFlowNodes`, `findFlowNodeTypes`, `addFlowNode`, `connectFlowNodes`,
@@ -121,16 +112,56 @@ The assistant reaches a view's operations through the platform's `getFunctions()
 3. **`meta.viewType` package functions** — any package can register a function with
    `meta: {viewType: '<viewType>'}` taking the view; Grokky registers the DataQueryView SQL set
    (`listDbCatalogs/Schemas/Tables`, `getDbTableDetails`, `listDbJoins`, `getSqlTestResult` — in
-   `db-view-functions.ts`, discovering the connection through the view's native `get_query_info`).
+   `db-view-functions.ts`, discovering the connection through the view's native `getQueryInfo`).
 
 Because a view can have hundreds of functions (TableView commands), Grokky never declares them all
-to Claude. Instead `viewFunctionTools()` declares three STATIC meta-tools every full-mode turn
-(stable defs — prompt-cache friendly): `list_view_functions(query)` (search, ≤10 results),
-`get_view_function_result(name, parameters)` (read-only invoke), and `call_view_function` (
-state-changing invoke — the verifier demands `datagrok_verify` after it). Runners resolve the live
+to Claude. Instead `viewFunctionTools()` declares four STATIC meta-tools every full-mode turn
+(stable defs — prompt-cache friendly): `list_view_functions(query, widget?)` (search, ≤10 results),
+`list_view_widgets()` (the view's widget tree: per-widget ref/type/aiDescription/function count),
+`get_view_function_result(name, parameters, widget?)` (read-only invoke), and `call_view_function`
+(state-changing invoke — the verifier demands `datagrok_verify` after it). Runners resolve the live
 `grok.shell.v` at call time, inject the `view` argument, run `func.apply()`, and serialize the
-result. Defs go to the runtime as `clientTools`; the runtime exposes them via an in-process
+result. The optional `widget` argument (a ref like `"0.2"` from `list_view_widgets`, an index path
+through `Widget.children`) retargets listing/invocation at a sub-widget's own `getFunctions()`.
+Defs go to the runtime as `clientTools`; the runtime exposes them via an in-process
 `datagrok-view` MCP server whose calls round-trip to the browser as `input_request`.
+
+`aiDescription` and `getFunctions()` are WIDGET-level concepts (Dart `Widget` in d4, js-api
+`Widget`/`DartWidget`/`Viewer`/`ViewBase`) — views inherit them; the interop surface is
+`grok_Widget_Get/Set_AIDescription` (the old `grok_View_*` pair is removed). `buildWorkspaceContext()`
+prepends the current view's briefing ("About this view") plus the briefings of sub-widgets that
+carry one ("Widgets here"). Entity gallery views (Dart `DataSourceCardView` subclasses:
+users, groups, roles, projects, connections, queries, dockers, packages, files, ...) all inherit
+`listItems` / `searchItems` / `selectItem` / `listItemCommands` / `runItemCommand` /
+`refreshItems` from the base class, plus per-view extras.
+
+Standard core widgets ship their own functions and default briefings: **dialogs** (Dart `Modal`;
+always briefed with their title) expose `getDialogInfo` (incl. the dialog body text) / `setInput` /
+`clickButton` plus the legacy per-button funcs, and complex dialogs add their own functions via
+`Modal.aiFunctions` — the **Save Project dialog** ships `getProjectSaveInfo` / `setProjectName` /
+`setProjectDescription` / `setSaveMode` / `setPresentationMode` with its entity-list child widget
+(`ProjectEntityMoveWidget`) exposing `listEntities` / `setEntityAction` / `setDataSync`, and the
+**Share dialog** ships `getShareInfo` / `addShareGrantee` / `setShareAccess` / `setShareMessage`
+(the `datagrok-projects` skill drives both), **tab controls** `listTabs` / `selectTab`, **accordions** `listPanes` /
+`expandPane`, **column selectors** (`ColumnComboBox`) `setColumn`, **range sliders** `getRange` /
+`setRange`, **viewer legends** `listCategories` / `selectCategory`, **property grids** (`PropGrid`)
+`getProperties` / `setProperty`, **per-column filters** (`GridFilterBase`) `resetFilter`,
+**membership editors** `listMembers` / `addMember` / `removeMember`, and xamgle surfaces —
+**Browse panel** `listNodes` / `expandNode` / `selectNode` (projecting its non-Widget tree),
+**chemical sketcher** `getMolecule` / `setMolecule` / `clearMolecule`, **console**, **favorites**,
+**functions widget** `searchFunctions`. Controls that are NOT `Widget` subclasses (inputs, tree
+nodes, tag editors, popups) are invisible to the widget tree and must be projected through their
+host's `getFunctions()` — see d4 `CLAUDE.md` "AI Integration" for the full conventions. **Dart viewers** ship quick commands via the `TextInterpreter` mixin (d4
+`text_interpreter.dart`): no-param `reg()` commands matched by name/synonyms (`zoomIn`, `zoomOut`,
+`resetView`) and parameterized funcs with anchored `searchPattern` regexes (`xBy`/`yBy`/`colorBy`/
+`sizeBy`/`splitBy`/`stackBy`/`valueBy`/`categoryBy`(columnName), `aggregationType`, `chartType`,
+`bins`) across scatter plot, line chart, bar chart, histogram, pie chart, box plot, density plot,
+PC plot, tree map, and 3D scatter plot. The same funcs serve the sync interpreter
+(`Prompt.process` matches `searchPattern` before the generic property interpreter) and the
+assistant (system prompt prefers a targeted widget's quick functions — soft rule, see
+`prompts.ts` "View functions"). Open dialogs live outside the view's DOM subtree, so `collectWidgets()` adds them as
+extra roots with `dlg<N>` refs — this is how the assistant fills and confirms a dialog that an
+entity command opened.
 
 #### AI window visibility (sync with core)
 
@@ -146,16 +177,18 @@ Only affects rendering — the Datagrok system prompt is still active unless `no
 
 **`!cmd`**: executes the shell command via bash without `DATAGROK_PROMPT`. The `!` prefix is stripped and
 the message is sent with `systemPromptMode: 'bash'` (a minimal "output only stdout" system prompt defined in
-`claude-runtime/src/prompts.ts`). Works in any mode, independent of `rawRender`.
+`claude-runtime/src/prompts.ts`). Nothing streams: the answer is the model's final message, so a remark it makes
+before running the command is not shown. Works in any mode, independent of `rawRender`.
 `!!cmd` escapes to a literal `!cmd` prompt through the normal AI pipeline.
 
 **`/noprompt`**: client-side slash command intercepted in `setupShellAIPanelUI()` before reaching Claude.
 Calls `panel.enableNoPrompt()`: resets the session, clears output, enables `rawRender`, sets `_noPrompt = true`.
-All subsequent messages in that session use `systemPromptMode: 'none'` (empty system prompt — pure Claude Code).
+All subsequent messages in that session use `systemPromptMode: 'none'` (no system prompt at all).
 
-**System prompt is per-message, not per-session.** `buildOptions()` in `claude-runtime/src/query-options.ts` is called
-fresh for every WebSocket message. The `resume` field carries conversation history only, so `systemPromptMode`
-can vary per turn without restarting the session.
+**System prompt is per-message, not per-session.** Each turn carries its prompt to the session's agent
+process, whose `llm_request` middleware puts it on every model request (`patch_request` in
+`claude-runtime/agent/grokky_agent/providers/anthropic.py`), so `systemPromptMode` can vary per turn without
+restarting the session.
 
 ### AI UI Wiring (`src/ai/ui.ts`)
 
@@ -187,8 +220,9 @@ per context (connection ID, view, etc.), each with full message history and UI s
 ### Claude Runtime Client (`src/claude/runtime-client.ts`)
 
 Singleton WebSocket client. Discovers `claude-runtime` and `mcp-server` containers via `grok.dapi.docker`,
-then exposes RxJS subjects for streaming events. API: `send()`, `abort()`, `respondToInput()`, and
-promise-based `query()` for one-shot structured-output calls.
+then exposes RxJS subjects for streaming events. API: `send()`, `abort()`, `respondToInput()`,
+promise-based `query()` for one-shot structured-output calls, and `models()`, the runtime's model ids with its
+default and fast model.
 
 ### Executable Blocks (`src/claude/exec-blocks.ts`)
 
@@ -196,9 +230,9 @@ Processes two types of fenced blocks in Claude responses:
 - `` ```datagrok-exec `` — runs JS with `grok`/`ui`/`DG`/`view`/`t` globals
 - `` ```datagrok-entities `` — renders interactive entity cards (files, scripts, queries, connections, projects, spaces)
 
-The block formats (globals, JSON shapes, return-value rendering) are documented as Claude Code
-skills under `dockerfiles/claude-runtime/plugin/skills/` and loaded into the runtime as a local
-plugin. The inline system prompt only points Claude at these skills, keeping the prompt small.
+The block formats (globals, JSON shapes, return-value rendering) are documented as skills under
+`dockerfiles/claude-runtime/plugin/skills/`. The full-mode system prompt inlines the two core ones
+and lists the rest, which the model loads with the `skill_view` tool, keeping the prompt small.
 
 Also provides `buildViewContext()` — serializes the current view (table columns, script code) for Claude prompts.
 
@@ -214,7 +248,7 @@ Also provides `genDBConnectionMeta()` for generating and persisting LLM-friendly
 
 ### Docker Containers (`dockerfiles/`)
 
-- `claude-runtime/` — Hono + WebSocket server wrapping `@anthropic-ai/claude-agent-sdk`. Runs Claude sessions with a Datagrok-specific system prompt and resumable session support. Streams structured events to the browser: `chunk`, `tool_activity`, `final`, `error`, `aborted`, `queued`, `input_request`, `sync_status`, `auth_url` / `auth_done` / `auth_error`. The `src/` is split into `server.ts` (transport + `/ws` dispatch, auth subprocess, provider config, startup), `prompts.ts` (system prompts), `query-options.ts` (SDK query config + browser MCP tools + tool-activity summaries), and `session.ts` (session registry, streaming, turn queue, abort). Includes the skills & knowledge sync system (`src/sync/`, `src/user/`) — see [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md) for the full spec. Ships a local Claude Code plugin (`plugin/`) with `datagrok-exec` and `datagrok-entities` skills describing the fenced-block formats; the plugin is attached for full-prompt sessions and skipped for `bash` / `none` modes.
+- `claude-runtime/` — Node server (Hono + WebSocket) driving [Hermes Agent](https://github.com/NousResearch/hermes-agent) (MIT): one `python -m grokky_agent` process per chat (`agent/grokky_agent/`) embeds Hermes' `AIAgent` and exchanges JSON lines with the server. The agent's tools are Hermes' native tools, the browser and view tools (`datagrok_exec`, `datagrok_verify`, `datagrok_show_entities`, `AskUserQuestion`, the view's `clientTools`) and the Datagrok MCP server's tools. Streams `chunk`, `tool_activity`, `revision_start`, `final`, `error`, `session_reset`, `aborted`, `queued`, `input_request` and `sync_status` to the browser. Ships the skills (`plugin/skills/`) and the skills & knowledge sync (`src/sync/`, `src/user/`, see [docs/IMPLEMENTATION.md](docs/IMPLEMENTATION.md)). Design, files and operations: [docs/CLAUDE_CODE_FLOW.md](docs/CLAUDE_CODE_FLOW.md).
 - `mcp-server/` — MCP server (`@modelcontextprotocol/sdk`, HTTP transport) exposing Datagrok operations as tools: functions (list/get/call/create), files (list/download/upload), projects, spaces, and user info. Auth via per-request `x-user-api-key` / `x-datagrok-api-url` headers.
 
 ### Deprecated Code (`src/depr/`)
@@ -229,23 +263,18 @@ by active code. All active AI features now route through `ClaudeRuntimeClient`.
 - `CombinedAISearchAssistant.instance` — AI search routing
 - `UsageLimiter.getInstance()` — daily request limit enforcement
 
-## Subscription authorization (UI)
+## Model credentials
 
-On a Claude **subscription** (mounted `~/.claude/.credentials.json`, not an API key) the token
-expires periodically. The panel renews it inline via a browser-relayed `claude auth login`: the user
-opens the OAuth page, pastes the returned code, and clicks **Submit**; on success the strip turns
-green and the message can be re-sent. Handlers `handleAuthStart` / `handleAuthCode` in
-[`server.ts`](dockerfiles/claude-runtime/src/server.ts) drive the CLI; UI in
-[`src/ai/ui.ts`](src/ai/ui.ts); `auth_*` messages in [CLAUDE_CODE_FLOW.md](docs/CLAUDE_CODE_FLOW.md).
-
-| Session expired | Code pasted | Session renewed |
-|---|---|---|
-| ![](docs/images/auth-session-expired.png) | ![](docs/images/auth-code-entered.png) | ![](docs/images/auth-session-renewed.png) |
+The model provider, key and model are the Grokky package's credentials, per group: `provider`, `apiKey`, `model`
+(the one model every turn runs on) and, where a provider needs them, `baseUrl`, `region`, `apiFormat` and
+`service`. The runtime reads the user's set with the container token of their WebSocket (`src/credentials.ts`);
+it has no other source, so a user without credentials gets an error. Wire formats are classes in `agent/grokky_agent/formats.py`, providers in `agent/grokky_agent/providers/`.
+Claude subscription logins are not supported. Details: [Credentials](docs/CLAUDE_CODE_FLOW.md#credentials).
 
 ## Rebuilding the container images
 
-`claude-runtime` and `mcp-server` code — `dockerfiles/*/src/`, the runtime `plugin/` skills and
-`prompts.ts`, the Dockerfiles — compiles **inside** the image. `grok publish` / `npm run build`
+`claude-runtime` and `mcp-server` code — `dockerfiles/*/src/`, the runtime's Python driver `agent/`,
+its `plugin/` skills and `prompts.ts`, the Dockerfiles — is built **into** the image. `grok publish` / `npm run build`
 rebuild only the browser bundle, not the images: rebuild the image (`docker build` in the container
 dir) and redeploy after any change under `dockerfiles/`, or the container keeps serving old code.
 

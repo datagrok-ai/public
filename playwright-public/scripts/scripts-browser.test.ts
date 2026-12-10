@@ -106,8 +106,10 @@ test.describe.serial('Scripts: Browser', () => {
   // scripts-run-debugged (the R compute container can cold-start for minutes, so the
   // Activity-count increment is not a reliable signal to assert here).
   test('Run script from context menu launches the script', async () => {
-    await loadCarsDemoTable(page);
     await resetToScripts(page);
+    await loadCarsDemoTable(page);
+    await page.evaluate(() => (window as any).grok.shell.route('/scripts'));
+    await expect(page.locator('.grok-gallery-search-bar')).toBeVisible({ timeout: 15_000 });
 
     const card = await searchScript(page, SCRIPT_NAME);
     await card.click();
@@ -118,6 +120,7 @@ test.describe.serial('Scripts: Browser', () => {
 
     const dialog = page.locator('.d4-dialog').first();
     await expect(dialog, 'Run dialog must open from the context menu').toBeVisible({ timeout: 8_000 });
+    await dialog.locator('select.ui-input-editor').selectOption('cars');
     const okBtn = dialog.locator('button.ui-btn-ok').first();
     await expect(okBtn, 'Run dialog must expose an OK button').toBeVisible({ timeout: 5_000 });
     await okBtn.click();
@@ -140,7 +143,13 @@ test.describe.serial('Scripts: Browser', () => {
 
     const activityHeader = page.locator('.d4-accordion-pane-header', { hasText: /Activity/i }).first();
     await expect(activityHeader).toBeVisible({ timeout: 8_000 });
-    await activityHeader.click();
+    // The context panel rebuilds its accordion as the object's panes finish loading, so a
+    // header that was visible a moment ago can be detached by the time the click lands.
+    // Re-resolve on each attempt instead of holding the stale element.
+    await expect(async () => {
+      await page.locator('.d4-accordion-pane-header', { hasText: /Activity/i }).first()
+        .click({ timeout: 3_000 });
+    }).toPass({ timeout: 20_000 });
     await expect(activityHeader).toBeVisible();
   });
 

@@ -8,25 +8,15 @@ function getFirstOfCol(col) {
   return '';
 }
 
-function prepareTicketsVerdict(
-    pivot,
-    ticketColumn,
-    resultColumnName
-) {
+function prepareTicketsVerdict(pivot, ticketColumn, resultColumnName) {
   const resultColumn = pivot.columns.getOrCreate(resultColumnName, DG.COLUMN_TYPE.STRING);
-  const ticketRegex = /GROK-\d*/;
-
-  for (let i = 0; i < ticketColumn.length; i++) {
-    const cellValue = ticketColumn.get(i);
-    if (typeof cellValue === 'string' && ticketRegex.test(cellValue))
-      resultColumn.set(i, 'Loading...');
-  }
-
-  grok.functions.call('UsageAnalysis:getTicketsVerdict', {
-    ticketColumn,
-    resultColumn
-  });
-
+  resultColumn.init((i) => ticketColumn.get(i) ? 'Loading...' : '');
+  grok.functions.call('UsageAnalysis:getTicketsVerdict', {ticketColumn})
+    .then((verdicts) => resultColumn.init((i) => verdicts.get(i)))
+    .catch((e) => {
+      grok.log.warning(`Tests dashboard: ticket verdicts are unavailable: ${e}`);
+      resultColumn.init((i) => ticketColumn.get(i) ? 'n/a' : '');
+    });
   return resultColumn;
 }
 
@@ -43,6 +33,7 @@ async function postprocess() {
     .avg('build_date')
     .add(DG.STR_AGG.CONCAT_UNIQUE, 'status')
     .add(DG.STR_AGG.CONCAT_UNIQUE, 'instance')
+    .add(DG.STR_AGG.CONCAT_UNIQUE, 'branch')
     .add(DG.STR_AGG.CONCAT_UNIQUE, 'build_commit')
     .add(DG.STR_AGG.CONCAT_UNIQUE, 'build')
     .add(DG.STR_AGG.CONCAT_UNIQUE, 'result')
@@ -102,28 +93,38 @@ async function postprocess() {
   // let ticketsStatusCol = await pivot.columns.addNewCalculated(`${builds[0]} tickets status`, `UsageAnalysis:getTicketsVerdict(\${${builds[0]} concat unique(result)})`, DG.TYPE.STRING);
   //let stickyMetaStatusCol = await pivot.columns.addNewCalculated(`ignore status`, `UsageAnalysis:getTicketsVerdict(\${ignoreReason})`, DG.TYPE.STRING);
   if (ticketsStatusCol)
-    ticketsStatusCol.colors.setCategorical({
+    ticketsStatusCol.meta.colors.setCategorical({
       'Fixed': '#2ca02c',
-      'Partially Fixed (Lowest)': '#ffe51c',
-      'Partially Fixed (Low)': '#ffa500',
-      'Partially Fixed (Medium)': '#ff5a00',
+      'Not on GitHub': '#b0b0b0',
       'Partially Fixed (Blocker)': '#7b2d24',
-      'Wasn\'t Fixed (Lowest)': '#ffe51c',
-      'Wasn\'t Fixed (Low)': '#ffa500',
-      'Wasn\'t Fixed (Medium)': '#ff5a00',
+      'Partially Fixed (Urgent)': '#7b2d24',
+      'Partially Fixed (High)': '#ff5a00',
+      'Partially Fixed (Medium)': '#ffa500',
+      'Partially Fixed (Low)': '#ffe51c',
+      'Partially Fixed (No priority)': '#ffe51c',
       'Wasn\'t Fixed (Blocker)': '#7b2d24',
+      'Wasn\'t Fixed (Urgent)': '#7b2d24',
+      'Wasn\'t Fixed (High)': '#ff5a00',
+      'Wasn\'t Fixed (Medium)': '#ffa500',
+      'Wasn\'t Fixed (Low)': '#ffe51c',
+      'Wasn\'t Fixed (No priority)': '#ffe51c',
     })
   if (stickyMetaStatusCol)
-    stickyMetaStatusCol.colors.setCategorical({
+    stickyMetaStatusCol.meta.colors.setCategorical({
       'Fixed': '#2ca02c',
-      'Partially Fixed (Lowest)': '#ffe51c',
-      'Partially Fixed (Low)': '#ffa500',
-      'Partially Fixed (Medium)': '#ff5a00',
+      'Not on GitHub': '#b0b0b0',
       'Partially Fixed (Blocker)': '#7b2d24',
-      'Wasn\'t Fixed (Lowest)': '#ffe51c',
-      'Wasn\'t Fixed (Low)': '#ffa500',
-      'Wasn\'t Fixed (Medium)': '#ff5a00',
+      'Partially Fixed (Urgent)': '#7b2d24',
+      'Partially Fixed (High)': '#ff5a00',
+      'Partially Fixed (Medium)': '#ffa500',
+      'Partially Fixed (Low)': '#ffe51c',
+      'Partially Fixed (No priority)': '#ffe51c',
       'Wasn\'t Fixed (Blocker)': '#7b2d24',
+      'Wasn\'t Fixed (Urgent)': '#7b2d24',
+      'Wasn\'t Fixed (High)': '#ff5a00',
+      'Wasn\'t Fixed (Medium)': '#ffa500',
+      'Wasn\'t Fixed (Low)': '#ffe51c',
+      'Wasn\'t Fixed (No priority)': '#ffe51c',
     })
     
 
@@ -132,7 +133,8 @@ async function postprocess() {
     let data = {build : (getFirstOfCol(pivot.columns.byName(buildName + ' concat unique(build)'))),
      build_commit : (getFirstOfCol(pivot.columns.byName(buildName + ' concat unique(build_commit)'))),
      build_date : (getFirstOfCol(pivot.columns.byName(buildName + ' avg(build_date)'))),
-     instance : (getFirstOfCol(pivot.columns.byName(buildName + ' concat unique(instance)')))}
+     instance : (getFirstOfCol(pivot.columns.byName(buildName + ' concat unique(instance)'))),
+     branch : (getFirstOfCol(pivot.columns.byName(buildName + ' concat unique(branch)')))}
     let colResult = pivot.columns.byName(i + ' concat unique(result)');
     // if (colResult !== null)
     //   colResult.semType = 'stackTrace';
@@ -150,6 +152,7 @@ async function postprocess() {
     pivot.columns.remove(buildName + ' concat unique(build_commit)');
     pivot.columns.remove(buildName + ' avg(build_date)');
     pivot.columns.remove(buildName + ' concat unique(instance)');
+    pivot.columns.remove(buildName + ' concat unique(branch)');
   }
 
   pivot.name = '0. Tests Dashboard'; 

@@ -8,8 +8,8 @@ import {
   clickContextPanelSection,
   clickMenuItemExact,
   connectionNodeName,
+  ensureConnection,
   expandDbProvider,
-  findConnectionByFriendlyName,
   goHome,
   openDbConnectionView,
   rightClickTreeNode,
@@ -26,19 +26,20 @@ import {
 // 6. Click the context dropdown arrow near the connection name — check menu
 
 const PROVIDER = 'Postgres';
-const CONNECTION = 'new_test_postgres';
+// Own subject — 05 deletes the shared new_test_postgres, and 03 renames into it.
+const CONNECTION = 'browser_new_test_postgres';
 const SEARCH_TERM = 'new_test';
+// The top "Current object" ribbon repeats the connection name as a hidden 0x0 label.
+const RESULT_LABEL = 'label:not(.grok-context-ribbon *)';
 const SHARE_TARGET = 'Admin';
 const CHAT_MESSAGE = `pw-test ${Date.now()}`;
 
-test.describe.serial('Connections / Browser (Postgres / new_test_postgres)', () => {
+test.describe.serial('Connections / Browser (Postgres / browser_new_test_postgres)', () => {
   test.beforeAll(async ({ browser }) => {
     const ctx = await browser.newContext({ storageState: AUTH_STATE });
     const page = await ctx.newPage();
     await goHome(page);
-    const c = await findConnectionByFriendlyName(page, CONNECTION);
-    if (!c)
-      throw new Error(`prerequisite: connection "${CONNECTION}" must exist (run edit.test.ts first)`);
+    await ensureConnection(page, CONNECTION);
     await ctx.close();
   });
 
@@ -69,7 +70,7 @@ test.describe.serial('Connections / Browser (Postgres / new_test_postgres)', () 
     await page.waitForTimeout(1000);
 
     // Step 4: click the result card label.
-    const resultLabel = page.locator('label', { hasText: new RegExp(`^${CONNECTION}$`) }).first();
+    const resultLabel = page.locator(RESULT_LABEL, { hasText: new RegExp(`^${CONNECTION}$`) }).first();
     await resultLabel.waitFor({ state: 'visible', timeout: 10_000 });
     await resultLabel.click();
     await page.waitForTimeout(800);
@@ -80,7 +81,7 @@ test.describe.serial('Connections / Browser (Postgres / new_test_postgres)', () 
     await applyAutomationSetup(page);
     await expandDbProvider(page, PROVIDER);
     await openDbConnectionView(page, PROVIDER, CONNECTION);
-    await page.locator('label', { hasText: new RegExp(`^${CONNECTION}$`) }).first().click();
+    await page.locator(RESULT_LABEL, { hasText: new RegExp(`^${CONNECTION}$`) }).first().click();
     await showContextPanel(page);
 
     const { paneTextContent } = await clickContextPanelSection(page, 'Details');
@@ -217,12 +218,14 @@ test.describe.serial('Connections / Browser (Postgres / new_test_postgres)', () 
     await applyAutomationSetup(page);
     await expandDbProvider(page, PROVIDER);
     await openDbConnectionView(page, PROVIDER, CONNECTION);
-    await page.locator('label', { hasText: new RegExp(`^${CONNECTION}$`) }).first().click();
+    await page.locator(RESULT_LABEL, { hasText: new RegExp(`^${CONNECTION}$`) }).first().click();
     await showContextPanel(page);
 
     const { paneTextContent } = await clickContextPanelSection(page, 'Activity');
-    const text = await paneTextContent();
-    expect(text).toMatch(/created|edited|shared|test/i);
+    // The pane paints its header and entry count first and fills the rows in afterwards, so a
+    // single read can catch it at "Activity3" — the count without the entries.
+    await expect.poll(paneTextContent, { timeout: 20_000, intervals: [500, 1000, 2000] })
+      .toMatch(/created|edited|shared|test/i);
   });
 
   test('5. Chats — send a message via the chat box', async ({ page }) => {
@@ -230,21 +233,20 @@ test.describe.serial('Connections / Browser (Postgres / new_test_postgres)', () 
     await applyAutomationSetup(page);
     await expandDbProvider(page, PROVIDER);
     await openDbConnectionView(page, PROVIDER, CONNECTION);
-    await page.locator('label', { hasText: new RegExp(`^${CONNECTION}$`) }).first().click();
+    await page.locator(RESULT_LABEL, { hasText: new RegExp(`^${CONNECTION}$`) }).first().click();
     await showContextPanel(page);
 
     const { paneTextContent } = await clickContextPanelSection(page, 'Chats');
 
-    // Real-UI typing into the chat textarea (last visible textarea inside the Chats pane).
-    const textarea = page.locator('.d4-accordion-pane:has(.d4-accordion-pane-header:has-text("Chats")) textarea').last();
-    await textarea.waitFor({ state: 'visible', timeout: 10_000 });
-    await textarea.click();
+    // The compose box is PowerPack's contenteditable editor, or a textarea without PowerPack
+    const postBox = page.locator('.d4-accordion-pane:has(.d4-accordion-pane-header:has-text("Chats")) .grok-comments-post')
+      .locator('.u2-msg-editor, textarea').last();
+    await postBox.waitFor({ state: 'visible', timeout: 10_000 });
+    await postBox.click();
     await page.keyboard.type(CHAT_MESSAGE);
     await page.keyboard.press('Enter');
-    await page.waitForTimeout(1500);
 
-    const text = await paneTextContent();
-    expect(text).toContain(CHAT_MESSAGE);
+    await expect.poll(paneTextContent, { timeout: 15_000 }).toContain(CHAT_MESSAGE);
   });
 
   test('6. Context dropdown — menu items include Edit and Delete', async ({ page }) => {
@@ -252,7 +254,7 @@ test.describe.serial('Connections / Browser (Postgres / new_test_postgres)', () 
     await applyAutomationSetup(page);
     await expandDbProvider(page, PROVIDER);
     await openDbConnectionView(page, PROVIDER, CONNECTION);
-    await page.locator('label', { hasText: new RegExp(`^${CONNECTION}$`) }).first().click();
+    await page.locator(RESULT_LABEL, { hasText: new RegExp(`^${CONNECTION}$`) }).first().click();
     await showContextPanel(page);
 
     const arrow = page.locator('[name="icon-context-arrow-down"]').first();

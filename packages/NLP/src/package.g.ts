@@ -18,6 +18,7 @@ export async function initAWS() : Promise<void> {
 //name: Compute Text Embeddings
 //description: Compute text embeddings using UMAP
 //top-menu: ML | Text Clustering...
+//meta.requiresSemType: Text
 export function computeEmbds() : void {
   PackageFunctions.computeEmbds();
 }
@@ -62,7 +63,7 @@ export function similar(query: string) : any {
 //output: object result
 //meta.supportedSemTypes: Text
 //meta.supportedDistanceFunctions: Vector Cosine, Euclidean, Manhattan
-//meta.role: dimRedPreprocessingFunction
+//meta.role: dim-red-preprocessing-function
 export async function sentenceEmbeddingsPreprocessingFunction(col: DG.Column, metric: string) {
   return await PackageFunctions.sentenceEmbeddingsPreprocessingFunction(col, metric);
 }
@@ -84,6 +85,7 @@ export function sentenceSearchViewer() : any {
 //name: sentenceSearch
 //output: viewer result
 //top-menu: ML | Sentence Similarity Search
+//meta.requiresSemType: Text
 export function sentenceSearchTopMenu() {
   return PackageFunctions.sentenceSearchTopMenu();
 }

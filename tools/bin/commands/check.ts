@@ -5,12 +5,11 @@ import * as utils from '../utils/utils';
 import * as color from '../utils/color-utils';
 import {FuncMetadata, FuncParam, FuncValidator, ValidationResult} from '../utils/interfaces';
 import {PackageFile} from '../utils/interfaces';
-import * as testUtils from '../utils/test-utils';
 import {FuncRoleDescription, functionRoles} from '../utils/const';
-import {execSync} from 'child_process';
+import {spawnSync} from 'child_process';
 
 
-const warns = ['Latest package version', 'Datagrok API version should contain'];
+const warns = ['Latest package version', 'Datagrok API version should contain', 'is served by the platform'];
 const forbiddenNames = ['function', 'class', 'export'];
 
 interface HeavyImportRule {
@@ -60,7 +59,7 @@ export function check(args: CheckArgs): boolean {
       color.error('File `package.json` not found. Run the command from the package directory');
       return false;
     }
-    return runChecks(curDir, args.soft ?? false, false);
+    return runChecks(curDir, args.soft ?? false, args['no-exit'] ?? false);
   }
 }
 
@@ -98,6 +97,8 @@ function runChecks(packagePath: string, soft: boolean = false, noExit: boolean =
       errors.push(...checkImportStatements(packagePath, jsTsFiles, externals));
   }
   errors.push(...checkDatagrokApiImports(packagePath, jsTsFiles));
+  const u2Errors = checkU2Usage(packagePath, json);
+  errors.push(...u2Errors);
   warnings.push(...checkHeavyImports(packagePath, jsTsFiles, path.basename(packagePath)));
   if (!soft)
     errors.push(...checkSourceMap(packagePath));
@@ -118,13 +119,15 @@ function runChecks(packagePath: string, soft: boolean = false, noExit: boolean =
   if (errors.length) {
     console.log(`Checking package ${path.basename(packagePath)}...`);
     showError(errors);
-    if (soft || json.version.startsWith('0') || (errors.every((w) => warns.some((ww) => w.includes(ww)))))
+    // the u2 consumer ratchet holds pre-1.0 packages too
+    if (soft || u2Errors.length === 0 &&
+      (json.version.startsWith('0') || errors.every((w) => warns.some((ww) => w.includes(ww)))))
       return true;
 
     if (noExit)
       return false;
     else
-      testUtils.exitWithCode(1);
+      process.exit(1);
   }
   color.log(`Checking package ${path.basename(packagePath)}...\t\t\t\u2713 OK`);
   return true;
@@ -214,8 +217,8 @@ export function checkDatagrokApiImports(packagePath: string, files: string[]): s
   // Regex to find all datagrok-api imports/exports (including re-exports)
   const datagrokApiImportRegex = /^\s*(import|export)\s+.*['"]datagrok-api\/[^'"]+['"]/gm;
 
-  // Regex to validate if import/export is allowed (only dg, grok, ui)
-  const allowedImportRegex = /^\s*(import|export)\s+.*['"]datagrok-api\/(dg|grok|ui|datagrok)['"]/;
+  // Regex to validate if import/export is allowed (dg, grok, ui, and the u2core entry js-api exports for U2)
+  const allowedImportRegex = /^\s*(import|export)\s+.*['"]datagrok-api\/(dg|grok|ui|datagrok|u2core)['"]/;
 
   // Regex to extract the import path for error messages
   const importPathRegex = /['"]datagrok-api\/([^'"]+)['"]/;
@@ -243,6 +246,40 @@ export function checkDatagrokApiImports(packagePath: string, files: string[]): s
     }
   }
 
+  return errors;
+}
+
+/** u2's consumer check for a package built on u2 or ems: the u2 lint rules and the shrink-only counts of
+ * `consumers-baseline.json`. Prints the ratchet line; growth and enforced rules are errors. */
+export function checkU2Usage(packagePath: string, json: PackageFile): string[] {
+  const deps = {...json.dependencies, ...json.devDependencies};
+  if (!('@datagrok-libraries/u2' in deps) && !('@datagrok-libraries/ems' in deps))
+    return [];
+  let script: string;
+  try {
+    script = path.join(path.dirname(require.resolve('@datagrok-libraries/u2/package.json', {paths: [packagePath]})),
+      'scripts', 'check-consumer.mjs');
+  } catch {
+    return [];
+  }
+  if (!fs.existsSync(script))
+    return [];
+  const run = spawnSync(process.execPath, [script, packagePath, '--json'],
+    {encoding: 'utf-8', maxBuffer: 64 * 1024 * 1024, timeout: 300000});
+  let report: {trees: {summary: string[], problems: string[], notes: string[]}[]};
+  try {
+    report = JSON.parse(run.stdout);
+  } catch {
+    return [`u2 consumer check could not run: ${(run.stderr || run.stdout || String(run.error)).trim()}`];
+  }
+  const errors: string[] = [];
+  for (const tree of report.trees) {
+    for (const line of tree.summary)
+      console.log(line);
+    for (const note of tree.notes)
+      color.log(`  ${note}`, 'warn');
+    errors.push(...tree.problems);
+  }
   return errors;
 }
 
@@ -463,14 +500,24 @@ export function checkFuncSignatures(packagePath: string, files: string[]): [stri
   return [warnings, errors];
 }
 
-const sharedLibExternals: { [lib: string]: {} } = {
-  'common/html2canvas.min.js': {'exceljs': 'ExcelJS'},
-  'common/exceljs.min.js': {'html2canvas': 'html2canvas'},
-  'common/ngl_viewer/ngl.js': {'NGL': 'NGL'},
-  'common/openchemlib-full.js': {'openchemlib/full': 'OCL'},
-  'common/codemirror/codemirror.js': {'codemirror': 'CodeMirror'},
-  'common/vue.js': {'vue': 'Vue'},
-};
+/** Libraries the platform serves at runtime; versions live in build-config/platform-deps.json. */
+function platformDeps(packagePath: string): {[name: string]: {version: string, global: string, source?: string, imports?: {[spec: string]: string}}} {
+  try {
+    return require(require.resolve('@datagrok/build-config/platform-deps.json', {paths: [packagePath]}));
+  } catch {
+    return {};
+  }
+}
+
+/** For each `common/*.js` source: the import specifiers a bundled package must externalize, with their globals. */
+function sharedLibExternals(packagePath: string): {[source: string]: {[spec: string]: string}} {
+  const result: {[source: string]: {[spec: string]: string}} = {};
+  for (const [name, d] of Object.entries(platformDeps(packagePath))) {
+    if (d.source)
+      result[d.source] = {[name]: d.global, ...d.imports};
+  }
+  return result;
+}
 
 export function checkPackageFile(packagePath: string, json: PackageFile, options?: {
   externals?:
@@ -507,7 +554,7 @@ export function checkPackageFile(packagePath: string, json: PackageFile, options
   if (api) {
     if (api === '../../js-api') { } else if (api === 'latest')
       warnings.push('File "package.json": you should specify Datagrok API version constraint (for example ^1.16.0, >=1.16.0).');
-    else if (options?.isReleaseCandidateVersion === false && (!/^(\^|>|<|~).+/.test(api)))
+    else if (options?.isReleaseCandidateVersion === false && (!/^(\^|>|<|~|workspace:|catalog:).+/.test(api)))
       warnings.push('File "package.json": Datagrok API version should starts with > | >= | ~ | ^ | < | <=');
   }
 
@@ -515,6 +562,14 @@ export function checkPackageFile(packagePath: string, json: PackageFile, options
   // if (dt && dt !== 'latest')
   //   warnings.push('File "package.json": "datagrok-tools" dependency must be "latest" version.');
 
+  const platform = platformDeps(packagePath);
+  for (const [name, spec] of Object.entries({...json.dependencies, ...json.devDependencies})) {
+    if (name in platform && !spec.startsWith('catalog:'))
+      warnings.push(`File "package.json": "${name}" is served by the platform (${platform[name].version}, ` +
+        `see build-config/platform-deps.json); "${spec}" overrides it. Use "catalog:" unless the override is intended.`);
+  }
+
+  const shared = sharedLibExternals(packagePath);
   if (Array.isArray(json.sources) && json.sources.length > 0) {
     for (const source of json.sources) {
       if (typeof source !== 'string')
@@ -524,9 +579,10 @@ export function checkPackageFile(packagePath: string, json: PackageFile, options
       if (source.startsWith('common/')) {
         if (options?.isWebpack && source.endsWith('.js')) {
           if (options?.externals) {
-            if (source in sharedLibExternals) {
-              const [lib, name] = Object.entries(sharedLibExternals[source])[0];
-              if (!(lib in options.externals && options.externals[lib] === name)) {
+            if (source in shared) {
+              const expected = Object.entries(shared[source]);
+              if (!expected.some(([lib, name]) => options.externals![lib] === name)) {
+                const [lib, name] = expected[0];
                 warnings.push(`Webpack config parsing: Consider adding source "${source}" to webpack externals:\n` +
                   `'${lib}': '${name}'\n`);
               }
@@ -535,8 +591,8 @@ export function checkPackageFile(packagePath: string, json: PackageFile, options
 
           } else {
             warnings.push('Webpack config parsing: External modules not found.\n' +
-              `Consider adding source "${source}" to webpack externals` + (source in sharedLibExternals ? ':\n' +
-                `'${Object.keys(sharedLibExternals[source])[0]}': '${Object.values(sharedLibExternals[source])[0]}'\n` : ''));
+              `Consider adding source "${source}" to webpack externals` + (source in shared ? ':\n' +
+                `'${Object.keys(shared[source])[0]}': '${Object.values(shared[source])[0]}'\n` : ''));
           }
         }
         continue;
@@ -588,10 +644,10 @@ export function checkChangelog(packagePath: string, json: PackageFile): string[]
   let regex = /^##[^#].*$/gm;
   const h2 = clf.match(regex);
   if (!h2) return ['No versions found in CHANGELOG.md\n'];
-  regex = /^## \d+\.\d+\.\d+ \((\d{4}-\d{2}-\d{2}|WIP)\)$/;
+  regex = /^## (v\.next|\d+\.\d+\.\d+ \((\d{4}-\d{2}-\d{2}|WIP)\))$/;
   for (const h of h2) {
     if (!regex.test(h))
-      warnings.push(`CHANGELOG: '${h}' does not match the h2 format, expected: ## <version> (<yyyy-mm-dd> | WIP)\n`);
+      warnings.push(`CHANGELOG: '${h}' does not match the h2 format, expected: ## <version> (<yyyy-mm-dd> | WIP) or ## v.next\n`);
   }
   regex = /^## (\d+\.\d+\.\d+)/;
   const v1 = h2[0].match(regex)?.[1];
@@ -642,7 +698,7 @@ export function checkNpmIgnore(packagePath: string): string[] {
         break;
       }
     }
-  } else
+  } else if (!JSON.parse(fs.readFileSync(path.join(packagePath, 'package.json'), {encoding: 'utf-8'})).files)
     warnings.push('.npmignore doesnt exists');
 
   return warnings;

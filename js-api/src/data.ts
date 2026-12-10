@@ -2,7 +2,7 @@ import {Column, DataFrame} from "./dataframe";
 import {toJs} from "./wrappers";
 import {FuncCall, Functions} from "./functions";
 import {CsvImportOptions, DemoDatasetName, JOIN_TYPE, JoinType, StringPredicate, SyncType, TYPE} from "./const";
-import {ColumnInfo, DataConnection, TableInfo, TableQueryBuilder, Property} from "./entities";
+import {ColumnInfo, DataConnection, DdlBuilder, TableInfo, TableQueryBuilder, TableMutationBuilder, MutationResult, Property} from "./entities";
 import {IDartApi} from "./api/grok_api.g";
 import { Grid } from "./grid";
 import {Tags} from "./api/ddt.api.g";
@@ -36,21 +36,17 @@ export class DemoDatasets {
    * "demog" - clinical study demographics data: subj, study, site, sex, race, disease, start date
    * "biosensor": wearable sensor data: time, x, y, z, temp, eda
    * "random walk": random walk data for the specified number of dimensions
-   * "geo": geographic coordinates given as latitude/longitude pairs: lat, lng, value
-   *
-   * @returns {DataFrame} */
+   * "geo": geographic coordinates given as latitude/longitude pairs: lat, lng, value */
   getDemoTable(dataset: DemoDatasetName, rows: number = 10000, columns: number = 3): DataFrame {
     return toJs(api.grok_TestData(dataset, rows, columns));
   }
 
-  /** Wearable sensor data: time, x, y, z, temp, eda
-   * @returns {DataFrame}*/
+  /** Wearable sensor data: time, x, y, z, temp, eda */
   biosensor(rows: number = 10000): DataFrame {
     return this.getDemoTable('biosensor', rows);
   }
 
-  /** Random walk
-   * @returns {DataFrame}*/
+  /** Random walk */
   randomWalk(rows: number = 10000, columns: number = 3): DataFrame {
     return this.getDemoTable('random walk', rows, columns);
   }
@@ -68,20 +64,17 @@ export class DemoDatasets {
    * - weight: float */
   demog(rows: number = 10000): DataFrame { return this.getDemoTable('demog', rows); }
 
-  /** Demographics
-   * @returns {DataFrame}*/
+  /** Demographics */
   molecules(rows: number = 10000): DataFrame {
     return this.getDemoTable('molecules', rows);
   }
 
-  /** Plate well data
-   * @returns {DataFrame}*/
+  /** Plate well data */
   wells(rows: number = 10000): DataFrame {
     return this.getDemoTable('wells', rows);
   }
 
-  /** Lat/lng of a walk around San Francisco
-   * @returns {DataFrame}*/
+  /** Lat/lng of a walk around San Francisco */
   geo(rows: number = 10000): DataFrame {
     return this.getDemoTable('geo', rows);
   }
@@ -93,8 +86,7 @@ export class DemoDatasets {
 
   /** Returns a demo dataset with the specified path (relative to the demo root)
    * @example
-   * grok.data.getDemoTable("sensors/eeg.csv").then((t) => grok.shell.addTableView(t));
-   * @returns {Promise<DataFrame>}*/
+   * grok.data.getDemoTable("sensors/eeg.csv").then((t) => grok.shell.addTableView(t)); */
   loadDemoTable(path: string): Promise<DataFrame> {
     return api.grok_GetDemoTable(path);
   }
@@ -103,9 +95,8 @@ export class DemoDatasets {
 export class Db {
 
   /** Executes a specified {@link sql} against the specified {@link connectionId}.
-   * @param {string} connectionId - fully-qualified connection name (see [nqName])
-   * @param {string} sql - SQL statement
-   */
+   * @param connectionId - fully-qualified connection name (see [nqName])
+   * @param sql - SQL statement */
   async query(connectionId: string, sql: string): Promise<DataFrame> {
     let connection: DataConnection = await new Functions().eval(connectionId);
     let q = connection.query('adhoc', sql);
@@ -115,10 +106,33 @@ export class Db {
   /**
    * Creates {@link TableQueryBuilder} that can be used to construct sql queries.
    * @param connectionId - fully-qualified connection name (see [nqName])
-   * @param tableName - database table name
-   */
+   * @param tableName - database table name */
   buildQuery(connectionId: string, tableName: string): TableQueryBuilder {
     return TableQueryBuilder.from(tableName, connectionId);
+  }
+
+  /** Returns a {@link DbTable} for structured writes (insert/upsert/update/delete)
+   * against [tableName] on the [connectionId] connection.
+   * @param connectionId - fully-qualified connection name (see [nqName])
+   * @param tableName - database table name (optionally schema-qualified, e.g. `public.orders`)  */
+  table(connectionId: string, tableName: string): DbTable {
+    return new DbTable(connectionId, tableName);
+  }
+
+  /** Creates a {@link TableMutationBuilder} for fluent `UPDATE`/`DELETE` composition.
+   * @param connectionId - fully-qualified connection name (see [nqName])
+   * @param tableName - database table name  */
+  buildMutation(connectionId: string, tableName: string): TableMutationBuilder {
+    return TableMutationBuilder.from(tableName, connectionId);
+  }
+
+  /** Creates a {@link DdlBuilder} for structured DDL (create/alter/drop tables, indexes,
+   * keys) against the [connectionId] connection. Every operation supports `dryRun()`
+   * (the exact SQL plus live-data destructive pre-checks) and the
+   * `confirmDestructive` execution contract — see {@link DdlCommand}.
+   * @param connectionId - fully-qualified connection name (see [nqName])  */
+  ddl(connectionId: string): DdlBuilder {
+    return new DdlBuilder(connectionId);
   }
 
   /** Returns database catalog (e.g. database) information for the given connection.
@@ -132,8 +146,184 @@ export class Db {
 }
 
 /**
+ * Structured write access to one database table, obtained via {@link Db.table}.
+ * All operations return a {@link MutationResult}; the matching fine-grained saved-connection
+ * privilege (`DataConnection.AddRows` for insert, `ChangeValues` for update, `RemoveRows` for
+ * delete, `AddRows`+`ChangeValues` for upsert) and per-provider write capability are enforced
+ * server-side (unsupported operations reject with a structured capability error, never a 500).
+ * An operation that fails as a whole (rolled back, nothing applied) REJECTS the returned
+ * promise with the SQL error; per-row errors under `allOrNothing: false` resolve with
+ * `errors`/`errorCount` in the {@link MutationResult}.
+ * Values are always sent as bound parameters — never interpolated SQL.
+ *
+ * `where` conditions (`update`/`delete`) are **equality by value**, plus string
+ * patterns for text columns (e.g. `contains foo`). Numeric/date range grammar (`> 5`,
+ * `10-20`) in `where` is phase B.
+ */
+export class DbTable {
+  constructor(public readonly connectionId: string, public readonly tableName: string) {}
+
+  /** Inserts rows from a DataFrame (bulk) or an array of row objects. An `object[]` is
+   * converted to a typed DataFrame at the API boundary: each column's type is inferred by
+   * scanning **all** of its values, `Date`/`dayjs` values become a real datetime column, and
+   * nulls are preserved (a genuine null lands as SQL NULL). A mixed or all-null column throws. */
+  insert(rows: DataFrame | object[],
+    options: {allOrNothing?: boolean, errorOnDuplicate?: boolean} = {}): Promise<MutationResult> {
+    return this._insert(rows, options, false);
+  }
+
+  /** Inserts or updates rows, matching existing rows on `options.keys`. An `object[]` is
+   * typed the same way as {@link insert}. */
+  upsert(rows: DataFrame | object[],
+    options: {keys: string[], allOrNothing?: boolean}): Promise<MutationResult> {
+    if (options?.keys == null || options.keys.length === 0)
+      throw new Error('upsert requires options.keys (the match-key columns)');
+    return this._insert(rows, options, true);
+  }
+
+  /** Updates the columns in `spec.set` on the rows matching `spec.where`. `where` is equality
+   * by value (string values may use string patterns, e.g. `contains foo`); numeric/date range
+   * grammar is phase B. */
+  async update(spec: {set: Record<string, any>, where: Record<string, any>}): Promise<MutationResult> {
+    return JSON.parse(await api.grok_DbTable_Update(this.connectionId, this.tableName,
+      JSON.stringify(spec.set ?? {}), JSON.stringify(spec.where ?? {})));
+  }
+
+  /** Deletes the rows matching `spec.where` (same `where` semantics as {@link update}).
+   * An empty `where` requires `allowFullTable: true`. */
+  async delete(spec: {where: Record<string, any>, allowFullTable?: boolean}): Promise<MutationResult> {
+    return JSON.parse(await api.grok_DbTable_Delete(this.connectionId, this.tableName,
+      JSON.stringify(spec.where ?? {}), spec.allowFullTable ?? false));
+  }
+
+  /** Creates the table from the DataFrame's own schema and bulk-loads [df] into it, in
+   * one operation (v1 mode is implicitly `create`; a future `replace` extends the options).
+   * The table must not already exist. Columns map dg type → native type (all nullable, no
+   * keys or indexes — for keys, run `grok.data.db.ddl(...).createTable(...)` first, then a
+   * plain {@link insert}). Requires provider DDL+write support (Postgres, MySQL/MariaDB,
+   * MSSQL, Oracle) and the `DataConnection.CreateTable` privilege. A failed load REJECTS
+   * the returned promise; on providers without transactional DDL (MySQL, Oracle) the CREATE
+   * commits first, so a failed load leaves an empty table — the leftover note rides in the
+   * rejection message, and the result's `plan.transactionalDdl` says which contract applies.
+   *
+   * With `dryRun: true`, nothing executes: the result's `plan.statements` carries the exact
+   * `CREATE TABLE` SQL derived from the DataFrame. */
+  async uploadAs(df: DataFrame, options: {dryRun?: boolean} = {}): Promise<MutationResult> {
+    return JSON.parse(await api.grok_DbTable_UploadAs(this.connectionId, this.tableName,
+      df.dart, JSON.stringify(options ?? {})));
+  }
+
+  private async _insert(rows: DataFrame | object[], options: any, upsert: boolean): Promise<MutationResult> {
+    let df: DataFrame;
+    if (rows instanceof DataFrame)
+      df = rows;
+    else if (Array.isArray(rows))
+      df = DbTable.toTypedDataFrame(rows);
+    else
+      throw new Error('rows must be a DataFrame or an array of row objects');
+    const optionsJson = JSON.stringify(options ?? {});
+    const res: string = upsert
+      ? await api.grok_DbTable_Upsert(this.connectionId, this.tableName, df.dart, optionsJson)
+      : await api.grok_DbTable_Insert(this.connectionId, this.tableName, df.dart, optionsJson);
+    return JSON.parse(res);
+  }
+
+  /** Builds a null-preserving, typed {@link DataFrame} from an array of row objects.
+   *
+   * Columns are the union of all row keys, in first-seen order. Each column's type is
+   * resolved by scanning **all** of its non-null values:
+   * - `boolean` → bool;
+   * - `Date` or `dayjs` → datetime (detected on the live value, before any serialization, so
+   *   dates round-trip as a real datetime column rather than a stringified one);
+   * - numbers → int, widened to double if any value is fractional or outside the int32 range
+   *   (so large or fractional magnitudes like `1e21` become a float column). An exact integer
+   *   beyond 2^53 can't be represented as a JS number — pass a DataFrame with a bigint or
+   *   string column if you need one;
+   * - anything else → string.
+   *
+   * A column that is entirely null, or that mixes incompatible types, throws a clear error
+   * naming the column. Nulls are preserved via {@link Column.fromList} — unlike
+   * `DataFrame.fromObjects`, which coerces a null to the empty string. */
+  private static toTypedDataFrame(rows: object[]): DataFrame {
+    const INT32_MIN = -2147483648, INT32_MAX = 2147483647;
+    // dayjs values carry a stable `$isDayjsObject` marker (what `dayjs.isDayjs` checks);
+    // duck-type it so js-api needn't import dayjs here. Both Date and dayjs expose a
+    // `valueOf()` returning epoch ms, which `Column.fromList`'s datetime branch consumes.
+    const isDateLike = (v: any) => v instanceof Date || v.$isDayjsObject === true;
+    const columns: string[] = [];
+    for (const row of rows)
+      for (const k of Object.keys(row as any))
+        if (!columns.includes(k)) columns.push(k);
+
+    const cols: Column[] = [];
+    for (const name of columns) {
+      const values = rows.map((row) => {
+        const v = (row as any)[name];
+        return v === undefined ? null : v;
+      });
+      let hasBool = false, hasDate = false, hasNumber = false, hasString = false;
+      let widen = false, sawValue = false;
+      for (const v of values) {
+        if (v === null) continue;
+        sawValue = true;
+        if (typeof v === 'boolean') hasBool = true;
+        else if (isDateLike(v)) hasDate = true;
+        else if (typeof v === 'number') {
+          hasNumber = true;
+          if (!Number.isInteger(v) || v < INT32_MIN || v > INT32_MAX) widen = true;
+        }
+        else hasString = true;
+      }
+      if (!sawValue)
+        throw new Error(`Column "${name}": every value is null, so its type cannot be inferred. ` +
+          `Pass a DataFrame with typed columns, or include at least one non-null value.`);
+      const kinds = (hasBool ? 1 : 0) + (hasDate ? 1 : 0) + (hasNumber ? 1 : 0) + (hasString ? 1 : 0);
+      if (kinds > 1)
+        throw new Error(`Column "${name}": mixed value types. Every value in a column must share one type ` +
+          `(bool, number, Date/dayjs, or string). Pass a DataFrame with typed columns to control the mapping.`);
+      const type = hasBool ? TYPE.BOOL
+        : hasDate ? TYPE.DATE_TIME
+        : hasNumber ? (widen ? TYPE.FLOAT : TYPE.INT)
+        : TYPE.STRING;
+      cols.push(Column.fromList(type as any, name, values));
+    }
+    return DataFrame.fromColumns(cols);
+  }
+}
+
+/**
  * Creating, loading, querying, manipulating, joining tables.
  * */
+
+/** Options of {@link Data.linkTables}. */
+export interface LinkTablesOptions {
+  /** Apply the link to the current state right away instead of on the first change. */
+  initialSync?: boolean;
+  /** With a selection link: filter everything out when nothing is selected. */
+  filterAllOnNoRowsSelected?: boolean;
+}
+
+/**
+ * A link between two tables, made by {@link Data.linkTables}: changes to the first table's current row, mouse-over row,
+ * filter or selection are applied to the second one until {@link detach} is called.
+ * @example
+ * const link = grok.data.linkTables(t1, t2, ['id'], ['id'], [DG.SYNC_TYPE.SELECTION_TO_FILTER]);
+ * link.detach();
+ * @see {@link https://public.datagrok.ai/js/samples/data-frame/join-link/link-tables-detach} */
+export class TableLink {
+  public dart: any;
+
+  constructor(dart: any) {
+    this.dart = dart;
+  }
+
+  /** Removes the link: changes to the first table no longer reach the second one, and what the link set there is
+   * reset. A "to filter" link refilters the second table without it (its other filters stay), a "to selection" link
+   * clears the second table's selection, and "row to row" clears its current row. Calling it again does nothing. */
+  detach(): void {
+    api.grok_DataFrameLink_Detach(this.dart);
+  }
+}
 
 export class Data {
   public demo: DemoDatasets = new DemoDatasets();
@@ -147,9 +337,7 @@ export class Data {
    * "demog" - clinical study demographics data: subj, study, site, sex, race, disease, start date
    * "biosensor": wearable sensor data: time, x, y, z, temp, eda
    * "random walk": random walk data for the specified number of dimensions
-   * "geo": geographic coordinates given as latitude/longitude pairs: lat, lng, value
-   *
-   * @returns {DataFrame} */
+   * "geo": geographic coordinates given as latitude/longitude pairs: lat, lng, value */
   testData(dataset: DemoDatasetName, rows: number = 10000, columns: number = 3): DataFrame {
     return toJs(api.grok_TestData(dataset, rows, columns));
   }
@@ -160,9 +348,7 @@ export class Data {
 
   /**
    * Parses the CSV string.
-   * @param {string} csv - The content of the comma-separated values file.
-   * @param {CsvImportOptions} options
-   * */
+   * @param csv - The content of the comma-separated values file. */
   parseCsv(csv: string, options?: CsvImportOptions): DataFrame {
     return toJs(api.grok_ParseCsv(csv, options));
   }
@@ -175,11 +361,19 @@ export class Data {
   }
 
   /**
-   * Links tables by the specified key columns using the specified link types (such as "current row to filter", see {@link DG.SYNC_TYPE}).
+   * Links tables by the specified key columns using the specified link types (such as "current row to filter", see {@link DG.SYNC_TYPE}),
+   * and returns the link; {@link TableLink.detach} removes it.
    * Tables are synchronized on the first change, set the {@link initialSync} option to reflect the current table state according to the sync type.
+   * @example
+   * const link = grok.data.linkTables(t1, t2, ['id'], ['id'], [DG.SYNC_TYPE.SELECTION_TO_FILTER]);
+   * link.detach();
+   * @see {@link https://public.datagrok.ai/js/samples/data-frame/join-link/link-tables}
    * */
-  linkTables(t1: DataFrame, t2: DataFrame, keyColumns1: string[], keyColumns2: string[], linkTypes: SyncType[], initialSync: boolean = false, filterAllOnNoRowsSelected = false): void {
-    api.grok_LinkTables(t1.dart, t2.dart, keyColumns1, keyColumns2, linkTypes, initialSync, filterAllOnNoRowsSelected);
+  linkTables(t1: DataFrame, t2: DataFrame, keyColumns1: string[], keyColumns2: string[], linkTypes: SyncType[], options?: LinkTablesOptions): TableLink;
+  linkTables(t1: DataFrame, t2: DataFrame, keyColumns1: string[], keyColumns2: string[], linkTypes: SyncType[], initialSync?: boolean, filterAllOnNoRowsSelected?: boolean): TableLink;
+  linkTables(t1: DataFrame, t2: DataFrame, keyColumns1: string[], keyColumns2: string[], linkTypes: SyncType[], initialSync: boolean | LinkTablesOptions = false, filterAllOnNoRowsSelected = false): TableLink {
+    const o: LinkTablesOptions = typeof initialSync === 'boolean' ? {initialSync, filterAllOnNoRowsSelected} : initialSync ?? {};
+    return new TableLink(api.grok_LinkTables(t1.dart, t2.dart, keyColumns1, keyColumns2, linkTypes, o.initialSync ?? false, o.filterAllOnNoRowsSelected ?? false));
   };
 
   /**
@@ -199,26 +393,35 @@ export class Data {
 
   /**
    * Merges two tables by the specified key columns.
-   * @param {DataFrame} t1 - a table to join
-   * @param {DataFrame} t2 - a table to join
-   * @param {string[]} keyColumns1 - key column names from the first table
-   * @param {string[]} keyColumns2 - key column names from the second table
-   * @param {string[]} valueColumns1 - column names to copy from the first table.
+   * @param t1 - a table to join
+   * @param t2 - a table to join
+   * @param keyColumns1 - key column names from the first table
+   * @param keyColumns2 - key column names from the second table
+   * @param valueColumns1 - column names to copy from the first table.
    * Pass null to add all columns, an empty array [] to not add any columns, or an array with column names to add them specifically.
-   * @param {string[]} valueColumns2 - column names to copy from the second table
-   * @param {JoinType} joinType - inner, outer, left, or right. See [DG.JOIN_TYPE]
-   * @param {boolean} inPlace - merges content in-place into the source table
-   * Sample: {@link https://public.datagrok.ai/js/samples/data-frame/join-link/join-tables}
-   * */
+   * @param valueColumns2 - column names to copy from the second table
+   * @param joinType - inner, outer, left, or right. See [DG.JOIN_TYPE]
+   * @param inPlace - merges content in-place into the source table
+   * Sample: {@link https://public.datagrok.ai/js/samples/data-frame/join-link/join-tables} */
   joinTables(t1: DataFrame, t2: DataFrame, keyColumns1: string[], keyColumns2: string[], valueColumns1: string[] | null = null, valueColumns2: string[] | null = null, joinType: JoinType = JOIN_TYPE.INNER, inPlace: boolean = false): DataFrame {
     return new DataFrame(api.grok_JoinTables(t1.dart, t2.dart, keyColumns1, keyColumns2, valueColumns1, valueColumns2, joinType, inPlace));
   }
 
   /**
+   * Appends [tables] on top of each other into a new table, matching columns by name, and
+   * calculates the formula columns that only some of them have. This is what `Data | Append
+   * Tables...` does, so the result carries the same recorded transformation.
+   * @example
+   * grok.shell.addTableView(await grok.data.appendTables([t1, t2]));
+   * @see {@link https://public.datagrok.ai/js/samples/data-frame/modification/append-async} */
+  async appendTables(tables: DataFrame[]): Promise<DataFrame> {
+    return api.grok_AppendTables(tables.map((t) => t.dart));
+  }
+
+  /**
    * Opens a table by its id.
    * Sample: {@link https://public.datagrok.ai/js/samples/data-access/open-table-by-id}
-   * @param {string} id - table GUID
-   */
+   * @param id - table GUID */
   openTable(id: string): Promise<DataFrame> {
     return api.grok_OpenTable(id);
   }
@@ -250,12 +453,11 @@ export class Data {
    * // Returns a DataFrame (default)
    * const df = await grok.data.query("DbTests:PostgresqlTable");
    *
-   * Sample: {@link https://public.datagrok.ai/js/samples/data-access/parameterized-query}
-   */
+   * Sample: {@link https://public.datagrok.ai/js/samples/data-access/db/parameterized-query} */
   async query<T = DataFrame>(queryName: string,
                              queryParameters: object | null = null,
                              /**
-                              * @deprecated Parameter adHoc will be removed soon.
+                              * @deprecated The parameter is ignored. Removed in 1.29.
                               */
                              adHoc: boolean = false): Promise<T> {
     return toJs(await api.grok_CallFunc(queryName, queryParameters, true, null));
@@ -264,7 +466,7 @@ export class Data {
   callQuery(queryName: string,
             queryParameters: object | null = null,
             /**
-             * @deprecated Parameter adHoc will be removed soon.
+             * @deprecated The parameter is ignored. Removed in 1.29.
              */
             adHoc: boolean = false): Promise<FuncCall> {
     return api.grok_CallQuery(queryName, queryParameters, adHoc);
@@ -280,13 +482,10 @@ export class Detector {
    * Calls [check] function against a random subset of the column values, returns true
    * if all checks return true. Useful for the efficient auto-detection of the column semantic type.
    *
-   * @param {Column} column
-   * @param {StringPredicate} check
-   * @param {number} min - minimum number of categories. Returns false if less than that.
-   * @param {number} max - number of checks to make
-   * @param {number} ratio - [0-1] range: minimum allowed number of the success/total checks.
-   * @param minStringLength - values shorter than that are not considered checks
-   * */
+   * @param min - minimum number of categories. Returns false if less than that.
+   * @param max - number of checks to make
+   * @param ratio - [0-1] range: minimum allowed number of the success/total checks.
+   * @param minStringLength - values shorter than that are not considered checks */
   static sampleCategories(column: Column, check: StringPredicate, min: number = 5, max: number = 10, ratio: number = 1, minStringLength: number = 1): boolean {
     if (column.type !== TYPE.STRING)
       return false;
@@ -327,8 +526,7 @@ export class DbSchemaInfo {
   /**
    * Creates a new `DbSchemaInfo` wrapper.
    *
-   * @param dart - The underlying Dart object representing a database schema.
-   */
+   * @param dart - The underlying Dart object representing a database schema. */
   constructor(dart: any) {
     this.dart = dart;
   }
@@ -338,8 +536,7 @@ export class DbSchemaInfo {
   /**
    * Schema name (e.g., `"public"`, `"dbo"`).
    *
-   * @returns The name of this schema.
-   */
+   * @returns The name of this schema. */
   get name(): string {
     return api.grok_DbSchemaInfo_Get_Name(this.dart);
   }
@@ -349,15 +546,13 @@ export class DbSchemaInfo {
   }
 
   /**
-   * @returns A comment string, or an empty string if none exists.
-   */
+   * @returns A comment string, or an empty string if none exists. */
   get comment(): string | undefined {
     return api.grok_DbSchemaInfo_Get_Prop(this.dart, Tags.DbComment);
   }
 
   /**
-   * @returns User-defined comment used by AI query builder.
-   */
+   * @returns User-defined comment used by AI query builder. */
   get llmComment(): string | undefined {
     return api.grok_DbSchemaInfo_Get_Prop(this.dart, Tags.LlmComment);
   }
@@ -365,8 +560,7 @@ export class DbSchemaInfo {
   /**
    * The parent `DataConnection` this schema belongs to.
    *
-   * @returns A {@link DataConnection} instance.
-   */
+   * @returns A {@link DataConnection} instance. */
   get connection(): DataConnection {
     return api.grok_DbSchemaInfo_Get_Connection(this.dart);
   }
@@ -374,8 +568,7 @@ export class DbSchemaInfo {
   /**
    * Lists all tables belonging to this schema.
    *
-   * @returns A promise resolving to an array of {@link TableInfo} objects.
-   */
+   * @returns A promise resolving to an array of {@link TableInfo} objects. */
   getTables(): Promise<TableInfo[]> {
     return api.grok_DbSchemaInfo_Get_Tables(this.dart);
   }
@@ -407,8 +600,7 @@ export class DbSchemaInfo {
    *   comment: "Master table containing customer profiles",
    *   rowCount: 120345,
    * });
-   * ```
-   */
+   * ``` */
   annotateTable(
       table: TableInfo | string,
       props: DbTableProperties,
@@ -436,8 +628,7 @@ export class DbSchemaInfo {
    *   isUnique: true,
    *   comment: "Primary key for the orders table",
    * });
-   * ```
-   */
+   * ``` */
   annotateColumn(
       table: TableInfo | string,
       column: ColumnInfo | string,
@@ -468,8 +659,7 @@ export class DbRelationInfo implements DbRelationProperties {
   /**
    * Creates a new `DbRelationInfo` wrapper.
    *
-   * @param dart - The underlying Dart object representing a relation.
-   */
+   * @param dart - The underlying Dart object representing a relation. */
   constructor(dart: any) {
     this.dart = dart;
   }
@@ -599,8 +789,7 @@ export class DbInfo {
   /**
    * Creates a new `DbInfo` wrapper.
    *
-   * @param dart - The underlying Dart object representing a database connection.
-   */
+   * @param dart - The underlying Dart object representing a database connection. */
   constructor(dart: any) {
     this.dart = dart;
   }
@@ -610,22 +799,19 @@ export class DbInfo {
   /**
    * The name of the database/catalog.
    *
-   * @returns The database name.
-   */
+   * @returns The database name. */
   get name(): string {
     return api.grok_DbInfo_Get_Name(this.dart);
   }
 
   /**
-   * @returns Connection comment text, or an empty string if none exists.
-   */
+   * @returns Connection comment text, or an empty string if none exists. */
   get comment(): string | undefined {
     return api.grok_DbInfo_Get_Prop(this.dart, Tags.DbComment);
   }
 
   /**
-   * @returns User-defined comment used by AI query builder.
-   */
+   * @returns User-defined comment used by AI query builder. */
   get llmComment(): string | undefined {
     return api.grok_DbInfo_Get_Prop(this.dart, Tags.LlmComment);
   }
@@ -633,8 +819,7 @@ export class DbInfo {
   /**
    * Lists all schemas available for this database connection.
    *
-   * @returns A promise resolving to an array of {@link DbSchemaInfo} objects.
-   */
+   * @returns A promise resolving to an array of {@link DbSchemaInfo} objects. */
   getSchemas(): Promise<DbSchemaInfo[]> {
     return api.grok_DbInfo_Get_Schemas(this.dart);
   }
@@ -642,8 +827,7 @@ export class DbInfo {
   /**
    * Lists all known relations for this connection.
    *
-   * @returns A promise resolving to an array of {@link DbRelationInfo} objects.
-   */
+   * @returns A promise resolving to an array of {@link DbRelationInfo} objects. */
   getRelations(): Promise<DbRelationInfo[]> {
     return api.grok_DbInfo_Get_Relations(this.dart);
   }
@@ -651,8 +835,7 @@ export class DbInfo {
   /**
    * The underlying `DataConnection` object.
    *
-   * @returns A {@link DataConnection} wrapper.
-   */
+   * @returns A {@link DataConnection} wrapper. */
   get connection(): DataConnection {
     return toJs(api.grok_DbInfo_Get_Connection(this.dart));
   }
@@ -695,8 +878,7 @@ export class DbInfo {
    *     cardinality: 'many-to-one'
    *   }
    * );
-   * ```
-   */
+   * ``` */
   addRelation(fromTable: string, fromColumns: string[], toTable: string, toColumns: string[],
               props?: DbRelationProperties): Promise<DbRelationInfo> {
     return api.grok_DbInfo_AddRelation(this.dart, fromTable, fromColumns, toTable, toColumns, props);
@@ -724,7 +906,7 @@ export class ConnectionDataSource {
    * Use {@link DataConnection#dataSource} as input.
    */
   static byType(type: string): ConnectionDataSource | undefined {
-    return api.grok_ConnectionDataSource_ByType(type);
+    return toJs(api.grok_ConnectionDataSource_ByType(type));
   }
 
   /**

@@ -3,6 +3,10 @@ import {runTests, tests, TestContext, initAutoTests as initTests } from '@datagr
 
 import './tests/cartridge';
 import './tests/converters';
+import './tests/enrichments';
+import './tests/db-explorer';
+import './tests/before-crux';
+import './tests/settings';
 
 export const _package = new DG.Package();
 export {tests};

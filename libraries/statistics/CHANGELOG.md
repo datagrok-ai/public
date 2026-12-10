@@ -1,5 +1,71 @@
 # statistics changelog
 
+## v.next
+
+* [core#1914](https://github.com/datagrok-ai/core/issues/1914): Pie chart, VlaaiVis: Fixed "Null check operator used on a null value" on every render of a subsector from a legacy layout saved without a desirability line
+
+## 1.13.0 (2026-11-27)
+
+* Fit: The 4PL dose-response fit (`4pl-dose-response`) starts from a Hill slope of 1 per decade, not 10: from 10, a curve sampled at dilution steps fitted as a step between two concentrations (IC50 on a concentration, Hill near -10, R squared down to 0.95)
+
+## 1.12.17 (2026-10-28)
+
+* [#4403](https://github.com/datagrok-ai/public/issues/4403): Chem: MPO: Add a "Coverage Score" option to count the number of profile parameters measured for each compound
+* Compute functions: `calculateColumns` runs the functions on a copy of the table's listed columns (none hidden behind `~`), the molecule column holding the canonical SMILES under its own name: the columns they name after it read "Acceptor (Molecule)", as `calculateCellValues` names them, not "(~Molecule.canonicalSmiles)"; what they add or change fills the table's columns of the same name instead of adding "(2)" copies (a number column takes integer results in place, so what is bound to it, a filter, stays), the table keeps no `~<column>.canonicalSmiles` column, and it fires its values changed when done, so a grid and its filters show the results
+* Compute functions: Fixed `calculateColumns` dropping the filter and the viewer bindings of a column whose results come in another type (fractions for an integer MW column), and moving it to the end: the column is replaced where it is, and the viewers and filters on the table's views that named it get their settings back
+
+## 1.12.16 (2026-10-20)
+
+* [#4291](https://github.com/datagrok-ai/public/issues/4291): Chem: MPO: Add support for qnum values
+
+## 1.12.14 (2026-09-18)
+
+* Statistics: `tTest` uses the sample variance. Every branch was built from the population variance (jStat divides by n unless told otherwise), so every p-value the platform reported was too small - by 12% for n=5 - in Charts group analysis, Peptides, Proteomics differential expression and ClinicalCase
+* Statistics: `tTest`'s equal-variance branch divides by the pooled standard deviation, not the pooled variance. A missing square root made that t statistic wrong by a factor of s_p
+* Statistics: `tTest`'s known-variance branch reports a tail probability. It read the standard-normal density where the cdf belongs, so it returned a number bounded by 0.399 that was the same for a difference in either direction
+* Statistics: `uTest` corrects for ties with the sum of t^3 - t. It summed the tie-group sizes instead, which is always n, so the correction carried no information about the ties; the one-tailed fields now hold one-tailed values rather than two copies of the two-tailed one, and a sample of fewer than two values is refused as `tTest` already refused it
+* Statistics: `calculateBoxPlotStatistics` sorts numerically on a copy. The default sort is lexicographic, so any series spanning a decade read its quartiles out of a string-ordered array - `[1, 2, 3, 4, 100]` returned q1 = 100 and q3 = 3, an inverted box - and the caller's array was reordered in place
+* Statistics: the box-plot whisker reaches the largest value inside q3 + 1.5*IQR. The binary search returned an insertion point one short, so the whisker stopped at the second largest value and the largest was drawn as an outlier; a stray comparison against 0 rather than the searched value could also match the wrong slot
+* Statistics: `fdrcorrection` marks the largest rejected hypothesis. The loop stopped one short, so it reported one fewer rejection than it found - and none at all when exactly one hypothesis passed the Benjamini-Hochberg line
+* GROK-20918: Chem: MPO profile editor keeps only the first typed character of a property name
+
+## 1.12.12 (2026-08-28)
+
+* MPO: Extracted `createMpoRow` for hosts to build property rows from; `desirabilityScore` now takes the property, not a bare line.
+
+## 1.12.11 (2026-08-28)
+
+* MPO: Rearranged the profile editor internals — the operations behind its controls and the desirability curve math are shared API now
+
+## 1.12.10 (2026-08-12)
+
+* [#2103](https://github.com/datagrok-ai/public/issues/2103): Fit: Added `IFitChartOptions.labels` for values that describe the whole plot and `showLabels` for the names to render. `IFitSeriesOptions.labels` keeps carrying per-curve values. Removed `labelOptions` and `IFitChartLabelOptions`, which nothing ever read - its `visible` is now `showLabels` and a label takes the colour of the series it belongs to. Stored JSON carrying the key is unaffected, since it never had an effect
+* GROK-17637: Fit: Added `IFitChartData.explicit`, naming the options a user set at that level. Only an explicitly set level outranks the value a series declares for itself; anything absent stays advisory, as before
+* GROK-17637: Fit: `FitConstants.TAG_FIT` moved from `.fit` to `.%fit`, the prefix the platform serializes into a layout, so column and dataframe level options survive a reopened project. The previous name is kept as `TAG_FIT_LEGACY`, read once and then removed, so only one of the two ever holds the options
+* GROK-17637: Fit: Exported the typed fit results (`SigmoidFit`, `LinearFit`, `FourPLDoseResponseFit`, etc.), which expose named parameters instead of positional indices, plus `interceptY` and the raw `parameters`
+* GROK-17637: Fit: Added `FitFunction.statisticsProperties`, describing the statistics each fit function produces
+* GROK-17637: Fit: Added precomputed data points and log options to `fillParams`, and widened its series argument to `IFitSeries`
+* GROK-17637: Fit: Fixed custom JS fit functions losing their fitted parameters, and `4pl-dose-response` reporting `ec50` instead of `ic50`
+* GROK-17637: Fit: A custom JS fit function reports `interceptY` again, derived from the fitted curve as the pre-typed API did
+* GROK-17637: Fit: Added `getSeriesFit`, `getStatistic` and `getStatisticProperty` - statistics are now derived from the typed fit, with legacy `FitStatistics` names resolved through an alias table
+* GROK-17637: Fit: Added `toDataSpace`, converting log-fitted statistics back to data space in one place for both axes; `pIC50` is derived there, assuming a molar concentration
+* GROK-17637: Fit: Added typed `getFitFunction` and `isFit`, and derived the statistic-name unions from the fit classes
+* GROK-17637: Fit: Statistic labels now come from each fit function's `parameterNames`, and `maxY`/`minY` are derived from the asymptotes instead of mislabelling parameter slots
+* GROK-17637: Fit: Tightened `IFitSeriesOptions` - removed the catch-all index signature and typed `fitFunction`, `showPoints` and `droplines`
+* GROK-17637: Fit: Fixed `FitSeries.fit` being a circular own property that made `JSON.stringify` of a series throw
+* GROK-17637: Fit: Broke the `fit-data` / `fit-engine` circular import by adding the `fit-points` leaf module and moving `fitSeries` next to the optimizer
+* GROK-17637: Fit: Moved `LogOptions` to `fit-curve` alongside the other shared types. `getDataPoints`, `getMedian`, `getMedianPoints`, `logIC50ParameterBounds` and `fitSeries` moved out of `fit-data` into the modules that own them, so deep imports of those names from `fit-data` have to be updated
+* GROK-17637: Fit: Removed the unused `getInvertedFunctions`, `FitInvertedFunctions` and `getInvError`, which inverted the sigmoid only via positional parameter indices
+* GROK-17637: Fit: Removed the unused `FitFunctions` lookup class and the `FitSeries.fit` getter, both superseded by `getFitFunction` and `getSeriesFit`
+* GROK-17637: Fit: `FitFunction` now builds `statisticsProperties` once in the base class from `statisticFields`, instead of each fit function repeating the memo
+* GROK-17637: Fit: `statisticsProperties` no longer labels `top`/`bottom` as "Max Y"/"Min Y", which now name the derived asymptote statistics
+* GROK-17637: Fit: Renamed `new-fit-API.ts` to `fit-engine.ts`, so the module is named for what it holds rather than for when it was added
+* GROK-17637: Fit: A legacy statistic name a fit function does not produce now falls back to the parameter slot the pre-typed API read, so a `top` column extracted from a linear or exponential curve keeps its value instead of turning null. `getStatisticProperty` falls back the same way, so such a statistic still renders on the plot
+* GROK-17637: Fit: `getSeriesFit` and `getSeriesConfidenceInterval` no longer write the fitted parameters back onto the series - they are in fit space, and the series contract is data space, so the next caller converted them twice
+* MPO: Re-exported `desirabilityScore` for callers that score a single value (it was inlined into the column-at-a-time path and dropped from the public surface, breaking the PowerGrid build)
+* MPO: Add ability to rename the property in the design mode
+* MPO: A numerical property's min/max now default to its bound column's actual range instead of 0-1, locking once the user sets it by hand or saves the profile
+
 ## 1.12.9 (2026-07-16)
 
 * Compute functions dialog: Optional per-function "re-run on open" checkbox (`rerunOnOpenOption`), with the flag surfaced in the dialog result and template compute types.

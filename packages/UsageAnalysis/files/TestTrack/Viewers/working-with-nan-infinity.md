@@ -1,10 +1,11 @@
 ---
 feature: working-with-nan-infinity
 target_layer: playwright
+boot_lane: server
 coverage_type: regression
 priority: p2
 realizes_atlas: []
-realizes: []
+realizes: [viewers.scatter-plot]
 realized_as:
   - working-with-nan-infinity-spec.ts
 related_bugs: []

@@ -43,6 +43,13 @@ function shorten(tag: string): string {
   return tag;
 }
 
+/** Drops empty tokens, as an empty cell splits into [''] and would paint a
+ * zero-width chip that reads as data where there is none. */
+function splitTags(value: any, col: DG.Column | null): string[] {
+  return String(value ?? '').split(col?.getTag(DG.Tags.MultiValueSeparator) ?? ',')
+    .map((s) => s.trim()).filter((s) => s.length > 0);
+}
+
 /**
  * Renders a comma-separated string value as checkboxes with options retrieved
  * from the column's `.choices` tag.
@@ -56,11 +63,26 @@ export class TagsCellRenderer extends DG.GridCellRenderer {
 
   private getValues(gridCell: DG.GridCell): string[] {
     const settings = this.getSettings(gridCell.gridColumn);
-    const customSeparator = gridCell.tableColumn?.getTag(DG.Tags.MultiValueSeparator);
     return settings ?
       settings.columnNames.filter((colName) =>
         gridCell.tableRow?.table.col(colName) != null && gridCell.tableRow?.get(colName)) :
-      (gridCell.cell.valueString?.split(customSeparator ?? ',').map((s) => s.trim()) ?? []);
+      splitTags(gridCell.value, gridCell.tableColumn);
+  }
+
+  /** The width that shows every tag of the widest cell in full. */
+  getDefaultSize(gridColumn: DG.GridColumn): {width?: number | null, height?: number | null} {
+    const col = gridColumn.column;
+    if (!col)
+      return {};
+    const g = gridColumn.grid.canvas.getContext('2d')!;
+    g.font = gridColumn.contentCellStyle.font ?? gridColumn.grid.props.defaultCellFont;
+    let width = 0;
+    for (const category of col.categories) {
+      const tags = splitTags(category, col);
+      if (tags.length > 0)
+        width = Math.max(width, tags.reduce((w, tag) => w + measure(g, tag) + 4, 0) + 4 * (tags.length - 1));
+    }
+    return width > 0 ? {width: Math.min(Math.ceil(width) + 4, 400)} : {};
   }
 
   /**
@@ -147,7 +169,40 @@ export class TagsCellRenderer extends DG.GridCellRenderer {
     return items;
   }
 
-  private getColor(gridColumn: DG.GridColumn, tag: string): number {
+  /** Tag → index in the exact list the platform's categorical color editor shows
+   * (split by the multi-value separator, trimmed, deduped, sorted when the separator
+   * tag is set; raw category order otherwise), so default colors match the editor.
+   * Cached by column version. */
+  private tagIndexes(gridColumn: DG.GridColumn, col: DG.Column): Map<string, number> {
+    const cached = gridColumn.temp['tagIndexes'];
+    if (cached?.version === col.version)
+      return cached.indexes;
+    let sep = col.getTag(DG.Tags.MultiValueSeparator);
+    let values: string[];
+    if (!sep)
+      values = col.categories;
+    else {
+      if (sep === '\\n') sep = '\n';
+      const set = new Set<string>();
+      for (const cat of col.categories)
+        for (const s of cat.split(sep).map((x: string) => x.trim()))
+          if (s) set.add(s);
+      values = [...set].sort();
+    }
+    const indexes = new Map(values.map((v, i) => [v, i]));
+    gridColumn.temp['tagIndexes'] = {version: col.version, indexes};
+    return indexes;
+  }
+
+  private getColor(gridCell: DG.GridCell, tag: string): number {
+    const gridColumn = gridCell.gridColumn;
+    const defined: number | string | undefined = gridColumn.categoryColors?.[tag];
+    if (defined != null)
+      return typeof defined === 'string' ? DG.Color.fromHtml(defined) : defined;
+    const col = gridCell.tableColumn;
+    const idx = col ? this.tagIndexes(gridColumn, col).get(tag) : undefined;
+    if (idx !== undefined)
+      return DG.Color.getCategoricalColor(idx);
     const colors = gridColumn.temp['catColors'] ??= {};
     return colors[tag] ??= DG.Color.getCategoricalColor(Object.keys(colors).length);
   }
@@ -169,8 +224,9 @@ export class TagsCellRenderer extends DG.GridCellRenderer {
     const layout = this.calculateLayout(g, w, h, values);
 
     for (const item of layout) {
-      const color = this.getColor(gridCell.gridColumn, item.tag);
+      const color = this.getColor(gridCell, item.tag);
       g.fillStyle = DG.Color.toHtml(color);
+      g.beginPath();
       g.roundRect(x + item.x, y + item.y, item.width, item.height, 4);
       g.fill();
 

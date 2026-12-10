@@ -1,8 +1,11 @@
 const fs = require('fs');
 const path = require('path');
 
-const tsParser = require('@typescript-eslint/typescript-estree');
-const generate = require('@babel/generator').default;
+// Loaded on first use: the parser and generator cost ~0.3 s, and the plugin is instantiated by every
+// bundle whether or not a file changed.
+let _tsParser; let _generate;
+const tsParser = {parse: (...a) => (_tsParser ??= require('@typescript-eslint/typescript-estree')).parse(...a)};
+const generate = (...a) => (_generate ??= require('@babel/generator').default)(...a);
 
 const {
   reservedDecorators,
@@ -15,9 +18,11 @@ const {
   inputOptionsNames,
 } = require('../bin/utils/func-generation');
 
-const {toCamelCase} = require('../bin/commands/migrate');
+// Not imported from commands/migrate: that module loads ts-morph (~1.5 s) at require time.
+const toCamelCase = (s) => s.replace(/[-_ ]+(\w)/g, (_, c) => c.toUpperCase()).replace(/^[A-Z]/, (c) => c.toLowerCase());
 
-const {api} = require('../bin/commands/api');
+let _api;
+const api = (...a) => (_api ??= require('../bin/commands/api').api)(...a);
 
 // Prebuilt CJS bundle of diff-grok's IVP parser (`getIVP` + a couple constants), tree-shaken
 // to exclude the script-code generator. Regenerate with `npm run update:ivp-parser`.
@@ -84,17 +89,23 @@ function preparseIvpModel(parser, text) {
   const viewer = `Grid(block: 100) | Line chart(block: 100, multiAxis: "${multiAxis}",${segments} ` +
     `multiAxisLegendPosition: "RightCenter", autoLayout: "false", showAggrSelectors: "false")` +
     ` | DiffStudio Facet(block: 100${facetSegment})`;
-  const outputAnnotation = `//output: dataframe df {caption: ${ivp.name}; viewer: ${viewer}}`;
-
   const metas = {runOnOpen: 'true', runOnInput: 'true', features: '{"sens-analysis": true, "fitting": true}'};
   let isModel = false;
+  let comparison = null;
   for (const meta of ivp.metas || []) {
     const m = /^(?:\/\/)?meta\.([\w-]+):\s*(.*)$/.exec(String(meta).trim());
     if (!m) continue;
     if (m[1] === 'role') {
       if (m[2].split(',').map((s) => s.trim()).includes('model')) isModel = true;
+    } else if (m[1] === 'comparison') {
+      // run comparison reads the {comparison: ...} JSON off the dataframe output's
+      // options, not off function-level meta
+      comparison = m[2];
     } else if (m[1] !== 'solver') metas[m[1]] = m[2];
   }
+
+  const outputAnnotation = `//output: dataframe df {caption: ${ivp.name}; ` +
+    `${comparison ? `comparison: ${comparison}; ` : ''}viewer: ${viewer}}`;
   // Convert a `#meta.inputs` lookup into a real `propagateChoice: all` string input. RFV renders
   // this natively (it ignores `meta.inputs`); selecting a row fills the matching inputs by name.
   // Name / brace parsing mirrors DiffStudio's getLookupsInfo (utils.ts): the name is the text
@@ -191,8 +202,8 @@ class FuncGeneratorPlugin {
       this._checkPackageFileForDecoratorsExport(packageFilePath);
       // Uncommment to add obvious import/export
       // this._writeToPackageFile(packageFilePath, genImports, genExports);
+      api({_: ['api']});
     });
-    api({_: ['api']});
   }
 
   _addNodeData(

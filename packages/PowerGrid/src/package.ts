@@ -1,3 +1,4 @@
+import {_RawPNGRenderer} from './package.g';
 import {_MultiChoiceCellRenderer} from './package.g';
 import {_ScatterPlotCellRenderer} from './package.g';
 import {_HtmlTestCellRenderer} from './package.g';
@@ -17,14 +18,14 @@ import {BarCellRenderer} from './cell-types/bar-cell-renderer';
 
 import {SparklineCellRenderer} from './sparklines/sparklines-lines';
 import {BarChartCellRenderer} from './sparklines/bar-chart';
-import {PieChartCellRenderer} from './sparklines/piechart';
+import {PieChartCellRenderer, VlaaiVisCellRenderer} from './sparklines/piechart';
 import {RadarChartCellRender} from './sparklines/radar-chart';
 import {ScatterPlotCellRenderer} from './sparklines/scatter-plot';
 import {names, SparklineType, sparklineTypes, SummarySettingsBase} from './sparklines/shared';
 import {FormsViewer} from '@datagrok-libraries/utils/src/viewers/forms-viewer';
 import {FormCellRenderer} from './forms/forms';
-import {scWebGPUPointHitTest, scWebGPURender} from './webgpu/scatterplot';
-import {getGPUDevice} from '@datagrok-libraries/math/src/webGPU/getGPUDevice';
+import {gpuPointHitTest, gpuRender, isGpuAvailable, isGpuRenderValid, setGPUDevice} from './scatterplot-gpu';
+import {getGPUDevice, getGPURenderer, isIntegratedGPU} from '@datagrok-libraries/math/src/webGPU/getGPUDevice';
 import {TagsCellRenderer, TAGS_CELL_TYPE} from './cell-types/tags-cell-renderer';
 import {ConfidenceIntervalCellRenderer} from './cell-types/confidence-interval-cell-renderer';
 import {StarsCellRenderer} from './cell-types/stars-cell-renderer';
@@ -32,8 +33,22 @@ import {StarsCellRenderer} from './cell-types/stars-cell-renderer';
 export * from './package.g';
 export const _package = new DG.Package();
 
-let gpuDevice: GPUDevice | null = null;
-let gpuErrorCounter = 0;
+// Chrome on Windows computes on the GPU Windows gives it and ignores WebGPU's powerPreference, so on a laptop that is
+// the integrated GPU, slower than the dedicated one. The browser can't tell whether a dedicated GPU exists, so the
+// tip says "if"; once per browser (localStorage).
+function tipIntegratedGPU(): void {
+  const key = 'powergrid-integrated-gpu-tip';
+  if (!navigator.userAgent.includes('Windows') || localStorage.getItem(key))
+    return;
+  const renderer = getGPURenderer();
+  if (!renderer || !isIntegratedGPU(renderer))
+    return;
+  localStorage.setItem(key, 'shown');
+  const name = renderer.match(/^ANGLE \([^,]*, (.*?)(?: \(0x|,)/)?.[1] ?? renderer;
+  grok.shell.info(`GPU calculations run on the integrated graphics (${name}). If this computer also has a ` +
+    'dedicated GPU, they run faster there: Windows Settings > System > Display > Graphics, pick your browser, ' +
+    'choose High performance and restart the browser.', {autoHide: false});
+}
 
 export class PackageFunctions {
   @grok.decorators.func({
@@ -95,6 +110,22 @@ export class PackageFunctions {
   })
   static piechartCellRenderer() {
     return new PieChartCellRenderer();
+  }
+
+
+  @grok.decorators.func({
+    meta: {
+      cellType: 'vlaaivis',
+      gridChart: 'true',
+      virtual: 'true',
+      role: 'cellRenderer'
+    },
+    tags: ['cellRenderer'],
+    name: 'VlaaiVis',
+    outputs: [{type: 'grid_cell_renderer', name: 'result'}]
+  })
+  static vlaaivisCellRenderer() {
+    return new VlaaiVisCellRenderer();
   }
 
 
@@ -325,34 +356,55 @@ export class PackageFunctions {
     DG.GridCellRenderer.register(new StarsCellRenderer());
 
     // handling column remove/rename in sparkline columns
-    grok.events.onViewerAdded.subscribe((args) => {
-      if (args.args.viewer.type !== DG.VIEWER.GRID)
-        return;
-      const grid = args.args.viewer as DG.Grid;
+    const attachSummaryColumnHandlers = (grid: DG.Grid) => {
       const dataFrame = grid.dataFrame;
       if (!dataFrame)
         return;
-      const getSparklineSettings =
-        (gridCol: DG.GridColumn) => (gridCol.settings ?? {})[gridCol.cellType] as SummarySettingsBase;
+      // the grid reports cell types in lower case; each renderer keeps its settings under its own key
+      const settingsKey = (gridCol: DG.GridColumn) =>
+        [...sparklineTypes, TAGS_CELL_TYPE].find((t) => t.toLowerCase() === gridCol.cellType?.toLowerCase());
+      const getSparklineSettings = (gridCol: DG.GridColumn) => {
+        const key = settingsKey(gridCol);
+        return key === undefined ? undefined : (gridCol.settings ?? {})[key] as SummarySettingsBase;
+      };
       const findSummaryCols = (columns: (string | DG.Column)[]) => {
         const summaryCols: DG.GridColumn[] = [];
         for (let i = 1; i < grid.columns.length; i++) {
           const gridCol = grid.columns.byIndex(i)!;
           const sparklineSettings = getSparklineSettings(gridCol);
-          if ([...sparklineTypes, TAGS_CELL_TYPE].includes(gridCol.cellType) && sparklineSettings?.columnNames?.length > 0 &&
+          if (sparklineSettings?.columnNames?.length > 0 &&
             columns.some((col) => sparklineSettings.columnNames.includes(col instanceof DG.Column ? col.name : col)))
             summaryCols[summaryCols.length] = gridCol;
         }
         return summaryCols;
       };
 
+      // names pruned on removal, per summary column, so that a column brought back (Ctrl+Z) rejoins its summary
+      const pruned = new Map<string, {name: string, index: number}[]>();
       const colsRemovedSub = dataFrame.onColumnsRemoved.subscribe((args: DG.ColumnsArgs) => {
         const summaryCols = findSummaryCols(args.columns);
         for (const col of args.columns) {
           for (const summaryCol of summaryCols) {
             const sparklineSettings = getSparklineSettings(summaryCol);
-            if (sparklineSettings.columnNames.includes(col.name))
-              sparklineSettings.columnNames = sparklineSettings.columnNames.filter((name) => name !== col.name);
+            const index = sparklineSettings.columnNames.indexOf(col.name);
+            if (index === -1)
+              continue;
+            sparklineSettings.columnNames = sparklineSettings.columnNames.filter((name) => name !== col.name);
+            pruned.set(summaryCol.name, [...pruned.get(summaryCol.name) ?? [], {name: col.name, index}]);
+          }
+        }
+      });
+      const colsAddedSub = dataFrame.onColumnsAdded.subscribe((args: DG.ColumnsArgs) => {
+        for (const col of args.columns) {
+          for (const [summaryName, names] of pruned) {
+            const i = names.findIndex((n) => n.name === col.name);
+            if (i === -1)
+              continue;
+            const [entry] = names.splice(i, 1);
+            const summaryCol = grid.columns.byName(summaryName);
+            const sparklineSettings = summaryCol ? getSparklineSettings(summaryCol) : undefined;
+            if (sparklineSettings?.columnNames && !sparklineSettings.columnNames.includes(col.name))
+              sparklineSettings.columnNames.splice(entry.index, 0, col.name);
           }
         }
       });
@@ -367,12 +419,33 @@ export class PackageFunctions {
       });
       const gridDetachedSub = grid.onDetached.subscribe(() => grid.detach());
       grid.sub(colsRemovedSub);
+      grid.sub(colsAddedSub);
       grid.sub(colsRenamedSub);
       grid.sub(gridDetachedSub);
+    };
+    grok.events.onViewerAdded.subscribe((args) => {
+      if (args.args.viewer.type === DG.VIEWER.GRID)
+        attachSummaryColumnHandlers(args.args.viewer as DG.Grid);
     });
+    // the grids of the tables opened before this autostart landed; a view still being built has none yet
+    // and gets its grid through onViewerAdded
+    for (const view of grok.shell.tableViews)
+      if (view.grid)
+        attachSummaryColumnHandlers(view.grid);
 
-    if (navigator.gpu)
-      gpuDevice = await getGPUDevice();
+    if (navigator.gpu) {
+      const device = await getGPUDevice();
+      setGPUDevice(device);
+      if (device)
+        tipIntegratedGPU();
+    }
+    // scatter plots drawn on the CPU before this autostart landed switch to the GPU
+    for (const view of grok.shell.tableViews) {
+      for (const viewer of view.viewers ?? []) {
+        if (viewer.type == DG.VIEWER.SCATTER_PLOT)
+          (viewer as DG.ScatterPlotViewer).invalidateCanvas();
+      }
+    }
   }
 
 
@@ -429,11 +502,7 @@ export class PackageFunctions {
   static async _scWebGPURender(
     sc: DG.ScatterPlotViewer,
     show: boolean) {
-    try {
-      await scWebGPURender(sc, show);
-    } catch (error) {
-      gpuErrorCounter++;
-    }
+    await gpuRender(sc, show);
   }
 
 
@@ -443,29 +512,19 @@ export class PackageFunctions {
   static async _scWebGPUPointHitTest(
     sc: DG.ScatterPlotViewer,
     pt: DG.Point) {
-    let result = -1;
-    try {
-      result = await scWebGPUPointHitTest(sc, pt);
-    } catch (error) {
-      gpuErrorCounter++;
-      throw error;
-    }
-
-    return result;
+    return await gpuPointHitTest(sc, pt);
   }
 
 
   @grok.decorators.func()
   static isWebGPUAvailable() : boolean {
-    return gpuDevice != null && !gpuErrorCounter;
+    return isGpuAvailable();
   }
 
 
   @grok.decorators.func()
   static isWebGPURenderValid(sc: DG.ScatterPlotViewer) : boolean {
-    return sc.props.zoomAndFilter != 'pack and zoom by filter' &&
-      !sc.props.markersColumnName &&// different markers not yet supported YET
-      (sc.props.jitterSize ?? 0) == 0 && (sc.props.jitterSizeY ?? 0) == 0; // jittering not supported yet
+    return isGpuRenderValid(sc);
   }
 }
 export {_ImageCellRenderer};
@@ -477,3 +536,4 @@ export {_MultiChoiceCellRenderer};
 export {_StarsCellRenderer};
 export {_ColorCellRenderer};
 export {_SvgCellRenderer};
+export {_RawPNGRenderer};

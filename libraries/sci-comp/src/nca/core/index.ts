@@ -1,8 +1,7 @@
 /**
  * Public entry point for the NCA computation core.
  *
- * Re-exports the type contract and the implemented core functions.
- * Concrete numerical functions are added incrementally by Phase 1 tasks.
+ * Re-exports the type contract and the core functions.
  */
 
 export * from './types';
@@ -10,8 +9,10 @@ export {mulberry32, deriveWorkerSeeds} from './prng';
 export {applyBlqStrategy} from './blq';
 export {findCmax} from './cmax';
 export {lambdaZBestFit, lambdaZManual} from './lambda-z';
-export {estimateC0, insertC0, C0_DEFAULT_METHODS} from './c0';
-export type {C0Method, C0Options} from './c0';
+export {estimateC0, estimateC0Detailed, insertC0, C0_DEFAULT_METHODS} from './c0';
+export type {C0Options} from './c0';
+export {augmentProfile} from './augment';
+export type {AugmentedProfile} from './augment';
 export {
   halfLifeFromLambdaZ,
   clearance,
@@ -23,6 +24,8 @@ export {
   tlag,
 } from './derived';
 export {computeNca} from './compute-nca';
+export {aucInterval} from './auc-interval';
+export type {AucIntervalResult} from './auc-interval';
 export {
   aucLinearNaive,
   aucLogLinearNaive,
@@ -42,11 +45,12 @@ export {
   aumcLinearUpLogDownCompensated,
   aumcExtrapolateToInfinity,
 } from './aumc';
-export {sparseAuc, buildCompositeProfile} from './sparse';
+export {sparseAuc, buildCompositeProfile, compositeProfileArrays} from './sparse';
 export type {
   SparseInput,
   SparseAucOptions,
   SparseAucResult,
+  CompositeProfileArrays,
   SparseWarning,
   SparseWarningCode,
   SamplingTopology,

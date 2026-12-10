@@ -135,10 +135,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.metadata.outputs.publish_matrix) }}
+    permissions:
+      contents: write
+      id-token: write
     steps:
+      # A short-lived token of the DatagrokCI GitHub App: unlike GITHUB_TOKEN, a push with it
+      # starts the workflows that should follow, and no personal access token is stored.
+      - name: DatagrokCI app token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: 4595447
+          private-key: ${{ secrets.DATAGROKCI_APP_KEY }}
       - uses: actions/checkout@v4
         with:
-          token: ${{ secrets.WRITE_TOKEN || github.token }}
+          token: ${{ steps.app-token.outputs.token }}
           sparse-checkout: |
             ./misc
             ./.github
@@ -151,7 +162,7 @@ jobs:
           fi
       - uses: actions/setup-node@v4
         with:
-          node-version: '18.x'
+          node-version: '22.x'
           registry-url: 'https://registry.npmjs.org'
           scope: '@datagrok-misc'
           cache: 'npm'
@@ -172,13 +183,23 @@ jobs:
       - run: npm run test
         working-directory: misc/${{ matrix.project }}
         if: ${{ matrix.test == 'test' }}
+      # Trusted publishing (OIDC) needs npm >= 11.5.1 on Node >= 22.14. Swap the
+      # toolchain only for the publish step so the build keeps its pinned Node.
+      - name: Setup Node for trusted publishing
+        uses: actions/setup-node@v4
+        if: matrix.publish == 'publish' && github.ref == 'refs/heads/master'
+        with:
+          node-version: '24.x'
+          registry-url: 'https://registry.npmjs.org'
+          scope: '@datagrok-misc'
+      - name: Upgrade npm for trusted publishing
+        if: matrix.publish == 'publish' && github.ref == 'refs/heads/master'
+        run: npm install -g npm@latest
       - name: npm publish
         id: publish
         run: npm publish --access public
         if: matrix.publish == 'publish' && github.ref == 'refs/heads/master'
         working-directory: misc/${{ matrix.project }}
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
       - name: Get actors slack
         id: actor
@@ -216,20 +237,29 @@ jobs:
       - name: Commit package-lock.json
         continue-on-error: true
         if: steps.publish.outcome == 'success' || steps.package-lock.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           if [ -n "$(git status -s misc/${{ matrix.project }}/package-lock.json)" ]; then
             git config --global user.name 'github-actions[bot]'
             git config --global user.email 'github-actions[bot]@users.noreply.github.com'
             git pull
             git add misc/${{ matrix.project }}/package-lock.json
-            skip_ci=""
-            if [ ${{ github.ref }} == 'refs/heads/master' ]; then
-              skip_ci="[skip ci]"
-            fi
-            git commit -m "GitHub Actions: Update misc/${{ matrix.project }}/package-lock.json $skip_ci
+            git commit -m "GitHub Actions: Update misc/${{ matrix.project }}/package-lock.json
 
             Workflow ${{ github.workflow }} ${{ github.run_number }}
             https://github.com/datagrok-ai/public/actions/runs/${{ github.run_id }}"
+            # master takes changes only through approved PRs (datagrok-ai/.github merge-policy/org.json); misc is tier 1, so agent review may approve it
+            if [ "$GITHUB_REF" = refs/heads/master ]; then
+              git switch -c "ci/misc-lock-${{ matrix.project }}"
+              git push -f origin HEAD
+              # An open PR of the branch takes the push; a newer lock file replaces the older one
+              if [ -z "$(gh pr list --head "ci/misc-lock-${{ matrix.project }}" --state open --json number --jq '.[].number')" ]; then
+                gh pr create --base master --fill
+                gh pr merge --auto --squash
+              fi
+              exit 0
+            fi
             count=0
             retries=10
             until git push; do
