@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "datagrok-api"
-version = "0.1.0"
+version = "0.1.1"
 authors = [
   { name="Andrew Skalkin", email="askalkin@datagrok.ai" },
   { name="Amelichev Konstantin", email="kamelichev@datagrok.ai" },
@@ -21,7 +21,8 @@ classifiers = [
 dependencies = [
   "pandas",
   "requests",
-  "requests_toolbelt"
+  "requests_toolbelt",
+  "typing_extensions>=4.5"
 ]
 
 [tool.hatch.build.targets.wheel]
@@ -39,12 +40,7 @@ exclude = [
 ]
 
 [project.optional-dependencies]
-test = [
-    "pytest",
-    "pytest-xml",
-    "pytest-item-dict",
-    "data_to_xml",
-]
+test = ["pytest"]
 
 [project.urls]
 Homepage = "https://github.com/datagrok-ai/public"

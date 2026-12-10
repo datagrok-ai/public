@@ -132,9 +132,9 @@ Everything re-derives from `entries` + the selections. In `RunComparison`:
 
 In each `ComparisonTab`:
 
-4. `selectedTarget`, `compatibleTargets` (multi-value candidates for the current anchor), `filteredTargets` (`listedTargets`).
-5. `charted` (`chartedTargets`: the anchor, or the multi-value selection anchor first), `gaps`, and `comparison` — `buildComparison` over `charted`, wrapped in `markRaw` (DataFrames must not be made reactive); `currentChartSpec` turns it into a `ChartSpec`.
-6. `entryStatuses` — exclusion chips, through `statusChips`.
+1. `selectedTarget`, `compatibleTargets` (multi-value candidates for the current anchor), `filteredTargets` (`listedTargets`).
+2. `charted` (`chartedTargets`: the anchor, or the multi-value selection anchor first), `gaps`, and `comparison` — `buildComparison` over `charted`, wrapped in `markRaw` (DataFrames must not be made reactive); `currentChartSpec` turns it into a `ChartSpec`.
+3. `entryStatuses` — exclusion chips, through `statusChips`.
 
 ### Notable mechanics
 
@@ -157,7 +157,7 @@ In each `ComparisonTab`:
   Single-value charts read their y column from the result's `valueColumnName` (the deduped label), not from `target.displayName`.
 
   Column multi-value mode scales the minimum chart height by the number of stacked value panels (`250px` per value, a flat `250px` for the shared panel); multi-scalar uses a flat minimum (one chart, not stacked series).
-- **Export** (`exportComparison`, per tab): `snapshotData` clones `chartDf` and captures the chart with its current options (`chartViewer.getOptions()`), so user tweaks to the chart carry over. The dialog offers OPEN IN WORKSPACE (`snapshotView` — adds a table view of the snapshot to the workspace) and SAVE & SHARE (`saveAndShare` — a serialized layout captured via `captureTableLayout` and handed with the table to the platform project-save dialog, which handles upload, layout linking, and sharing). The save-dialog plumbing (`canSaveProject`, `showProjectSaveDialog`, `captureTableLayout`) is shared with the RFV project export in `src/project-export.ts`; when the platform has no save-dialog API, the dialog degrades to OPEN IN WORKSPACE only.
+- **Export** (`exportComparison`, per tab): `snapshotData` clones `chartDf` and captures the chart with its current options (`chartViewer.getOptions()`), so user tweaks to the chart carry over. The dialog offers OPEN IN WORKSPACE (`snapshotView` — adds a table view of the snapshot to the workspace) and SAVE & SHARE (`saveAndShare` — a serialized layout captured via `captureTableLayout` and handed with the table to the platform project-save dialog, which handles upload, layout linking, and sharing). `captureTableLayout` is shared with the RFV project export in `src/project-export.ts`.
 
 ## Entry points and tests
 

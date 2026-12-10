@@ -1,5 +1,8 @@
+import {Rows} from '@datagrok-libraries/u2';
 import type {IProperty, AccessData, DomainCondition, DomainConditionTree, DataFrameLike} from '@datagrok-libraries/u2';
 import type {EditState} from './edit-state.js';
+
+export type DomainOnDelete = 'cascade' | 'setnull' | 'restrict';
 
 /** The registry's reflection of a table (js-api `DomainTableInfo`): naming, keys, and what the
  * schema declares for search, constraints, ref filters, custom permissions and the tables that
@@ -24,12 +27,27 @@ export interface DomainTableInfoLike {
   /** The custom permission names the schema declares — `can.<name>` / `~can_<name>`. */
   permissions: string[];
   /** Every table with a ref column pointing here; `label` is that column's caption. */
-  childTables: {schema: string, table: string, fkColumn: string, label: string}[];
+  childTables: {schema: string, table: string, fkColumn: string, label: string, onDelete: DomainOnDelete}[];
   /** Whether the schema declares the table a hierarchy (`hierarchy: true`): exactly one ref
    * column targets the table itself, and {@link DomainTableLike.ancestors} walks it. */
   hierarchy?: boolean;
   /** That self-referencing column, when the table is a hierarchy. */
   parentColumn?: string | null;
+  hiddenRequired?: number;
+  hiddenName?: true;
+}
+
+export function readableInfo<T extends DomainTableInfoLike>(info: T, columns: readonly IProperty[],
+  readable: (name: string) => boolean): T {
+  const hidden = columns.filter((p) => !readable(p.name!) && p.nullable === false &&
+    (p.defaultValue ?? null) === null).length;
+  const kept = (name: string | null | undefined) => name != null && readable(name) ? name : null;
+  return {...info, searchableColumns: info.searchableColumns.filter(readable), nameColumn: kept(info.nameColumn),
+    businessKey: info.businessKey.every(readable) ? info.businessKey : [],
+    ...(info.parentColumn === undefined ? {} : {parentColumn: kept(info.parentColumn)}),
+    ...(info.parentColumn != null && !readable(info.parentColumn) ? {hierarchy: false} : {}),
+    ...(hidden > 0 ? {hiddenRequired: hidden} : {}),
+    ...([info.nameColumn, ...info.businessKey].some((c) => c != null && !readable(c)) ? {hiddenName: true} : {})};
 }
 
 /** Which rows a query answers: the live ones (the default), the live and the soft-deleted, or
@@ -135,7 +153,6 @@ export interface DomainProbeLike {
  * schema or `'<schema>.<table>'`; an insert may name itself with `ref`, and any op's value
  * `'$<ref>'` — earlier or later in the batch — is replaced by that row's id. */
 export interface DomainTransactionOpLike {
-  /** A `restore` carries `id` alone and undoes a landed soft delete — the Delete grant, not a new one. */
   op: 'insert' | 'update' | 'delete' | 'restore';
   table: string;
   ref?: string;
@@ -168,6 +185,14 @@ export interface DomainBatchOptionsLike {
   errorOnDuplicate?: boolean;
 }
 
+export interface DomainBatchRowLike {
+  index?: number;
+  id?: string | null;
+  status?: string;
+  existingId?: string;
+  errors?: {column?: string, code?: string, message: string, constraint?: string}[];
+}
+
 /** What a bulk upload answers (js-api `DomainBatchReport`): the counts, one line per row, and
  * `error` where the upload failed but a per-row report survived it. A storage that cannot tell
  * an insert from an update answers an upsert as `merged` (per row `status: 'merged'`). */
@@ -179,8 +204,7 @@ export interface DomainBatchReportLike {
   merged?: number;
   skipped?: number;
   errorCount?: number;
-  rows: {index: number, id: string | null, status: string, existingId?: string,
-    errors?: {column?: string, code?: string, message: string}[]}[];
+  rows: DomainBatchRowLike[];
   error?: string;
 }
 
@@ -276,7 +300,7 @@ export interface DomainTableLike {
    * rows, FK existence — inside a transaction that is rolled back. Installed wherever `batch` is,
    * so an import preview is the backend's verdict instead of a second implementation of it. */
   validate?(rows: Record<string, unknown>[], options?: DomainBatchOptionsLike):
-    Promise<DomainBatchValidationLike>;
+    Promise<DomainBatchValidationLike | DomainBatchReportLike>;
 }
 
 /** What the platform and the memory backend must both agree on: docs/domain-backend-contract.md. */
@@ -287,27 +311,56 @@ export interface DomainBackend {
    * id is a key; an id the caller may not see, or that no row answers, maps to null. A backend
    * without one is read row by row. */
   resolveNames?(table: string, ids: readonly string[]): Promise<Record<string, string | null>>;
-  /** Every writer's pending batch as ONE transaction; resolves to whether it landed. The memory
-   * backend throws its `DomainBackendError`; the platform answers false after its own dialogs
-   * (the js-api `DomainSession` owns the conflict and validation loop). */
-  saveAll(edits: EditState[]): Promise<boolean>;
+  saveAll(edits: EditState[]): Promise<void>;
+  dropAccess(): void;
 }
 
 /** Filled by `DgDomainBackend` at dg import, by `MemoryDomainBackend` in tests. */
 export const emsBackends: {domain?: DomainBackend} = {};
 
 /** What a backend throws: the server's error family by `code` (`'version-conflict'`,
- * `'validation'`, `'not-found'`, `'bad-ref'`), the message for the user. */
+ * `'validation'`, `'not-found'`, `'forbidden'`), the message for the user. */
 export class DomainBackendError extends Error {
-  constructor(readonly code: string, message: string) {
+  constructor(readonly code: string, message: string, readonly reported = false) {
     super(message);
     this.name = 'DomainBackendError';
   }
 }
 
+export function errorCode(e: unknown): string {
+  const {code, status} = typeof e === 'object' && e !== null ? e as {code?: unknown, status?: unknown} : {};
+  return typeof code === 'string' && code !== '' ? code : status === 403 ? 'forbidden' : '';
+}
+
+export async function hierarchyCycle(table: DomainTableLike, parent: unknown,
+  among: (ids: string[]) => boolean | Promise<boolean>, moved: ReadonlyMap<unknown, unknown> = new Map(),
+  name?: unknown): Promise<string | null> {
+  const jumped = new Set<unknown>();
+  for (let from = parent; ;) {
+    const chain = typeof from !== 'string' || from === '' ? [] : Rows.isDraft(from) || table.ancestors === undefined ?
+      [from] : [from, ...(await table.ancestors(from)).map((a) => a.id).reverse()];
+    const at = chain.findIndex((id) => moved.has(id));
+    const walked = at < 0 ? chain : chain.slice(0, at + 1);
+    if (walked.length > 0 && await among(walked)) {
+      return `Cannot move ${name == null ? `a ${nounOf(table.info, true)}` : `"${name}"`} ` +
+        'under itself or one of its descendants';
+    }
+    if (at < 0 || jumped.has(chain[at]))
+      return null;
+    jumped.add(chain[at]);
+    from = moved.get(chain[at]);
+  }
+}
+
 /** The table's noun in lower case, singular for one row. */
-export function nounOf(info: {singularName?: string, pluralName?: string}, one = false): string {
+export type Nouns = {singularName?: string, pluralName?: string};
+
+export function nounOf(info: Nouns, one = false): string {
   return (one ? info.singularName || 'row' : info.pluralName || 'rows').replace(/_/g, ' ').toLowerCase();
+}
+
+export function withArticle(noun: string): string {
+  return `${/^[aeiou]/i.test(noun) ? 'an' : 'a'} ${noun}`;
 }
 
 export function capital(text: string): string {

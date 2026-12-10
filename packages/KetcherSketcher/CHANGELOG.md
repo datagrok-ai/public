@@ -1,6 +1,10 @@
 # Ketcher Sketcher changelog
 
-## v.next
+## 2.5.1 (2026-12-01)
+
+* Query structures: The SMARTS of a drawing with SMARTS-only properties or custom bond queries (what the substructure filter receives) is written by Chem's engine in effect (Crux, or RDKit in RDKit mode) instead of RDKit.js in both modes. The sketcher's init waits for the engine (`Chem:getChemModule`, while Ketcher loads) and keeps its module, so the SMARTS are Crux's from the first drawing; a query written before that uses `Chem:getChemModuleSync` (RDKit's while Crux is still loading). Tests: molecules and queries are read by the engine in effect
+
+## 2.5.0 (2026-11-27)
 
 * [core#877](https://github.com/datagrok-ai/core/issues/877): Sketcher: Fixed "couldnt find ketcher instance" when a Ketcher sketcher was closed or suspended while a SMARTS export waited for its turn
 * Fixed Ketcher staying 500 px wide in a dialog shown with a size until the dialog was resized by hand: it fills its host's width (500 px at least, which the host keeps)

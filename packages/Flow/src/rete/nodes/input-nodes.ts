@@ -9,7 +9,8 @@ import {categoricalColor, CAT, dgTypeToSlotType, isStringListType} from '../../t
 import {InputValueControl} from './input-value-control';
 import {isInputOptional, getParamDefault, getParamDescription} from '../../utils/dart-proxy-utils';
 import {isLiteralChoiceList, isChoicesRefString, isChoiceQueryRef} from '../../utils/choice-refs';
-import {propertyNameToFriendly} from '../../utils/naming';
+import {isReservedName, propertyNameToFriendly} from '../../utils/naming';
+import {paramOption} from '../../utils/param-context';
 
 const COLOR_INPUT = categoricalColor(CAT.green);
 
@@ -45,7 +46,7 @@ export class ColumnListInputNode extends InputBase {
 export class StringInputNode extends InputBase {
   constructor() {
     super('String Input', 'text', 'string', 'value',
-      {nullable: false, caption: '', choices: '', semType: ''});
+      {nullable: false, caption: '', choices: '', semType: '', suggestions: '', inputEditor: ''});
   }
 }
 
@@ -116,7 +117,9 @@ export class DynamicInputNode extends InputBase {
 }
 
 export class StringListInputNode extends InputBase {
-  constructor() { super('String List Input', 'items', 'string_list', 'value'); }
+  constructor() {
+    super('String List Input', 'items', 'string_list', 'value', {nullable: false, caption: '', inputEditor: ''});
+  }
 }
 
 export class BlobInputNode extends InputBase {
@@ -145,16 +148,21 @@ export class PropertyInputNode extends InputBase {
  *  nodes exactly: the panel's rows and the emitted header qualifiers both read
  *  key existence. Types not listed carry the plain {nullable, caption} pair. */
 const QUALIFIERS_BY_TYPE: Record<string, readonly string[]> = {
-  string: ['nullable', 'caption', 'choices', 'semType'],
+  string: ['nullable', 'caption', 'choices', 'semType', 'suggestions', 'inputEditor'],
   double: ['nullable', 'caption', 'min', 'max', 'showSlider'],
   int: ['nullable', 'caption', 'min', 'max', 'showSlider'],
   column: ['typeFilter', 'semTypeFilter'],
   column_list: ['typeFilter', 'semTypeFilter'],
   dataframe: [],
-  string_list: [],
+  // nullable: an empty pick is a value (a `list<string> {nullable: true}` parameter)
+  string_list: ['nullable', 'caption', 'inputEditor'],
 };
 const ALL_QUALIFIER_KEYS = ['nullable', 'caption', 'choices', 'semType', 'min', 'max',
-  'showSlider', 'typeFilter', 'semTypeFilter'] as const;
+  'showSlider', 'typeFilter', 'semTypeFilter', 'suggestions', 'inputEditor'] as const;
+
+/** Options a Property Input copies from the parameter it mimics only when the parameter declares them: a value the
+ *  user gave stays across a reload (the same parameter adopted again), and goes when another parameter is mimicked. */
+const OWN_OPTION_KEYS = ['suggestions', 'inputEditor'] as const;
 
 /** Re-derive a Property Input's shape (output type, socket, qualifier keys) from
  *  `properties['propertyType']`. Idempotent; must run after adoption, a manual
@@ -191,7 +199,8 @@ export function adoptInputProperty(node: FlowNode, prop: DG.Property, func?: DG.
     }
   };
   let t = String(read(() => prop.propertyType) ?? 'dynamic');
-  if (isStringListType(t)) t = 'string_list';
+  // A `list<string>` parameter reports `list` with the element type apart.
+  if (isStringListType(t) || (t === 'list' && read(() => prop.propertySubType) === 'string')) t = 'string_list';
   else if (t === 'num') t = 'double'; // no `num` editor/resolver — mimic as double
   const prevType = String(node.properties['propertyType'] ?? '');
   node.properties['propertyType'] = t;
@@ -227,6 +236,13 @@ export function adoptInputProperty(node: FlowNode, prop: DG.Property, func?: DG.
     set('choices', Array.isArray(choices) && isLiteralChoiceList(choices) ?
       choices.map((c) => String(c)).join(',') : '');
   }
+  const sameParam = String(node.properties['mimicParam'] ?? '') === String(read(() => prop.name) ?? '');
+  for (const key of OWN_OPTION_KEYS) {
+    if (!(key in node.properties)) continue;
+    const declared = paramOption(prop, key);
+    if (declared !== '') node.properties[key] = declared;
+    else if (!sameParam) node.properties[key] = '';
+  }
   const min = read(() => prop.min);
   const max = read(() => prop.max);
   set('min', typeof min === 'number' && isFinite(min) ? String(min) : '');
@@ -243,7 +259,7 @@ export function adoptInputProperty(node: FlowNode, prop: DG.Property, func?: DG.
 
   const prev = String(node.properties['mimicParam'] ?? '');
   const autoTitle = (p: string): string => `${propertyNameToFriendly(p)} Input`;
-  if (String(node.properties['paramName'] ?? '') === (prev || 'value'))
+  if (String(node.properties['paramName'] ?? '') === (prev || 'value') && !isReservedName(name))
     node.properties['paramName'] = name;
   if (node.label === (prev ? autoTitle(prev) : 'Property Input')) node.label = autoTitle(name);
   if (!node.description) node.description = getParamDescription(prop);

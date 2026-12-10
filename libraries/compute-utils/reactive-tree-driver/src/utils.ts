@@ -186,11 +186,12 @@ function makeDeepEqual({abs, rel}: Tolerance) {
     createCustomConfig: () => ({areNumbersEqual, areObjectsEqual}),
   });
 
-  const equal = (a: any, b: any): boolean => (a == null && b == null) || fastEqual(a, b);
+  // treat empty strings as null/undefined
+  const equal = (a: any, b: any): boolean => ((a == null || a === '') && (b == null || b === '')) || fastEqual(a, b);
   return equal;
 }
 
-const deepEquals = new Map<string, (a: any, b: any) => boolean>();
+const deepEquals: Map<string, (a: any, b: any) => boolean> = new Map();
 
 function getDeepEqual(tolerance: Tolerance) {
   const key = `${tolerance.abs}|${tolerance.rel}`;
