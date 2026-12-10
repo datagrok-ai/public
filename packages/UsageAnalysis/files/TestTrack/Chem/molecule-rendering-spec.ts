@@ -82,7 +82,7 @@ async function gridNonBlankPixels(page: Page, columnName?: string): Promise<numb
   }, columnName);
 }
 
-// The structure-versus-text discriminator. RDKit's default palette draws
+// The structure-versus-text discriminator. Chem's atom palette (either engine) draws
 // heteroatoms in saturated colour (O ~ rgb(255,0,0), N ~ rgb(0,0,255), channel
 // spread ~255) while canvas text is drawn with one grey/black fill, whose three
 // channels are equal by construction (spread 0). The 30/255 margin therefore

@@ -1746,7 +1746,6 @@ export class AddNewColumnDialog {
 
     if (emptyColumnType) {
       this.showEmptyPreviewColumn(colName, emptyColumnType);
-      this.currentCalculatedColName = colName;
       this.resultColumnType = emptyColumnType;
       this.previewedExpression = expression;
       this.previewFailure = null;
@@ -2079,6 +2078,7 @@ export class AddNewColumnDialog {
     const rowCount = this.gridPreview!.dataFrame.rowCount;
     this.gridPreview!.dataFrame = DG.DataFrame.fromColumns([DG.Column.fromType(type as DG.COLUMN_TYPE, colName, rowCount)]);
     this.gridPreview!.col(colName)!.backColor = this.newColumnBgColor;
+    this.currentCalculatedColName = colName;
   }
 
   /** Adds (or removes) the column auto-type caption to "Auto" item in the ChoiceBox. */

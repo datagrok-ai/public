@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/eda",
   "friendlyName": "EDA",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Exploratory Data Analysis Tools",
   "license": "MIT",
   "dependencies": {
@@ -15,7 +15,7 @@
     "@webgpu/types": "^0.1.40",
     "apache-arrow": "^21.0.0",
     "cash-dom": "catalog:",
-    "datagrok-api": "workspace:^",
+    "datagrok-api": "^1.28.1",
     "dayjs": "catalog:",
     "fast-sha256": "^1.3.0",
     "jstat": "^1.9.6",

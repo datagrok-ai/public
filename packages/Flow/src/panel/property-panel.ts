@@ -17,9 +17,11 @@ import {
   inputCaptionOf,
 } from '../utils/func-input-overrides';
 import {buildInputValueEditor} from '../utils/input-values';
+import {editorAnnotation, INPUT_EDITOR_OPTION} from './editors/annotated-editor';
 import {PROPERTY_INPUT_TYPE, applyPropertyInputShape} from '../rete/nodes/input-nodes';
 import {ColumnPickRequest} from './column-picker';
-import { processChoiceInput } from './choice-input-processor';
+import {checkChoices, processChoiceInput} from './choice-input-processor';
+import {checkFuncRef, paramOption, suggestionsFor} from '../utils/param-context';
 
 const PROP_TOOLTIPS: Record<string, string> = {
   'Title': 'Display name shown on the node',
@@ -32,7 +34,6 @@ const PROP_TOOLTIPS: Record<string, string> = {
   'SemType Filter': 'Only show columns matching this semantic type',
   'Type Filter': 'Only show columns matching this data type',
   'Show Slider': 'Display a slider control in the script run dialog',
-  'Choices (comma-sep)': 'Restrict input to predefined values, separated by commas',
   'Output Type': 'Datagrok type for this output parameter',
   'Caption': 'Display label shown to users in the script run dialog',
   'Min': 'Minimum allowed value',
@@ -301,6 +302,13 @@ export class PropertyPanel {
             continue;
           }
           if (this.flow.isInputConnected(node.id, inp.name)) {
+            // A flow input wired into an input with its own editor (`{inputEditor: ...}`) is edited here,
+            // with that editor, and keeps the value: the run dialog asks for it as a plain input.
+            const source = custom && editorAnnotation(inp) ? this.flow.getInputSource(node.id, inp.name) : null;
+            if (custom && source?.node.dgNodeType === 'input') {
+              content.appendChild(this.createCustomInputRow(custom, inp, node, tip, source.node));
+              continue;
+            }
             const row = ui.div([ui.divText(`${label}: connected`)], 'funcflow-prop-row');
             ui.tooltip.bind(row, tip);
             content.appendChild(row);
@@ -367,6 +375,7 @@ export class PropertyPanel {
       }));
 
       const valueEditor = buildInputValueEditor(node, () => this.paramsChanged());
+      if (valueEditor?.detach) this.editorDisposers.push(valueEditor);
       if (valueEditor)
         content.appendChild(this.propRow(ui.div([valueEditor.root], 'funcflow-prop-row funcflow-dg-row'), 'Value'));
 
@@ -385,8 +394,11 @@ export class PropertyPanel {
         content.appendChild(this.createCombo('SemType', semCur, semItems, (v) => {node.properties['semType'] = v;}));
       }
       if (node.properties['choices'] !== undefined)
-        content.appendChild(this.createTextarea('Choices (comma-sep)', String(node.properties['choices'] ?? ''), (v) => {node.properties['choices'] = v;},
-          'Comma-separated list of allowed values — the run dialog and the value editor show them as a dropdown', false, 'Choices'));
+        content.appendChild(this.createChoicesRow(node));
+      if (node.properties['suggestions'] !== undefined)
+        content.appendChild(this.createFuncRefRow(node, 'suggestions'));
+      if (node.properties[INPUT_EDITOR_OPTION] !== undefined)
+        content.appendChild(this.createFuncRefRow(node, 'editor'));
       if (node.properties['min'] !== undefined)
         content.appendChild(this.createTextarea('Min', String(node.properties['min'] ?? ''), (v) => {node.properties['min'] = v;}));
       if (node.properties['max'] !== undefined)
@@ -693,6 +705,62 @@ export class PropertyPanel {
     return this.propRow(ui.div([input.root], 'funcflow-prop-row funcflow-dg-row'), label);
   }
 
+  /** Choices are committed on Enter or when the field loses focus, never per keystroke: the node's value editor
+   *  (on the card and in this panel) is rebuilt from them. What can't be used is flagged on the field and not stored. */
+  private createChoicesRow(node: FlowNode): HTMLElement {
+    return this.createCommittedRow(node, 'choices', 'Choices',
+      'Allowed values separated by commas, or a function that returns them, such as ' +
+      'Package:getNames() — the run dialog and the value editor show them as a dropdown', checkChoices);
+  }
+
+  /** `suggestions` / `editor`: a function reference, committed and checked as the choices are. */
+  private createFuncRefRow(node: FlowNode, key: 'suggestions' | 'editor'): HTMLElement {
+    const tips = {
+      suggestions: 'A function that suggests values for the text typed, such as Package:getNames: the value field ' +
+        'completes as you type, here, on the card and in the run dialog. Its inputs take the flow\'s other inputs ' +
+        'of the same name; a single other input takes the text typed',
+      editor: 'A function that returns the input to edit the value with, such as Package:pickerEditor: the card and ' +
+        'this panel show it. Its inputs take the flow\'s other inputs of the same name, and it is rebuilt when ' +
+        'they change. The run dialog keeps the plain input',
+    };
+    return this.createCommittedRow(node, key === 'editor' ? INPUT_EDITOR_OPTION : key,
+      key === 'editor' ? 'Editor' : 'Suggestions', tips[key], (raw) => checkFuncRef(raw, key));
+  }
+
+  private createCommittedRow(node: FlowNode, key: string, label: string, tooltip: string,
+    check: (raw: string) => {value: string} | {error: string}): HTMLElement {
+    let committed = String(node.properties[key] ?? '');
+    let error: string | null = null;
+    const input = ui.input.string(label, {tooltipText: tooltip});
+    PropertyPanel.initInputValue(input, committed);
+    input.addValidator(() => error);
+    const commit = (): void => {
+      const verdict = check(String(input.value ?? ''));
+      error = 'error' in verdict ? verdict.error : null;
+      input.validate();
+      if ('error' in verdict || verdict.value === committed) return;
+      committed = verdict.value;
+      if (String(input.value ?? '') !== committed) input.value = committed;
+      node.properties[key] = committed;
+      this.flow.rebuildValueEditor(node.id);
+      this.paramsChanged();
+      // The Value row above follows; deferred so this event finishes before its DOM goes.
+      setTimeout(() => {
+        if (this.currentNode === node) this.showNode(node, this.currentExecState);
+      });
+    };
+    input.input.addEventListener('keydown', (ev) => {
+      if ((ev as KeyboardEvent).key === 'Enter') commit();
+    });
+    input.input.addEventListener('change', commit);
+    input.input.addEventListener('input', () => {
+      if (error == null) return;
+      error = null;
+      input.validate();
+    });
+    return this.dgRow(label, input);
+  }
+
   /** Single-line DG string row; `cosmetic` edits (Title, Description) never report an invalidating change. */
   private createTextarea(
     label: string, value: string, onChange: (v: string) => void, inputTooltip?: string, cosmetic = false,
@@ -745,17 +813,42 @@ export class PropertyPanel {
 
   private createPropertyInput(param: DG.Property, node: FlowNode, inputTooltip: string): HTMLElement {
     const report = this.changeReporter(node.inputValues[param.name]);
-    const input = ui.input.forProperty(param, null, {
-      tooltipText: inputTooltip,
-      onValueChanged: (v) => {
-        node.inputValues[param.name] = v;
-        report(v);
-        this.notifyInputChanged(param.name, v);
-      },
-    });
+    const onValue = (v: unknown): void => {
+      node.inputValues[param.name] = v;
+      report(v);
+      this.notifyInputChanged(param.name, v);
+    };
+    // Choices and suggestions that read the node's other inputs are evaluated in the node's call, as the run dialog does.
+    const host = node.dgFunc ? this.flow.funcParamHost(node, param) : null;
+    const suggests = host != null && String(param.propertyType) === 'string' && !(param.choices?.length) &&
+      paramOption(param, 'suggestions') !== '';
+    let input: DG.InputBase;
+    if (suggests) {
+      const typeAhead = ui.typeAhead(getParamDisplayName(param), {
+        source: async (text: string) => {
+          try {
+            return await suggestionsFor(host!, '', text);
+          } catch (e) {
+            console.warn('Flow: suggestions failed', e);
+            return [];
+          }
+        },
+        minLength: 1, limit: 20, debounceRemote: 250,
+      });
+      typeAhead.onChanged.subscribe(() => onValue(typeAhead.value));
+      typeAhead.root.classList.add('ff-suggestions-input');
+      if (inputTooltip) ui.tooltip.bind(typeAhead.input, inputTooltip);
+      input = typeAhead;
+    } else
+      input = ui.input.forProperty(param, null, {tooltipText: inputTooltip, onValueChanged: onValue});
     if (param.choices && input instanceof DG.ChoiceInput && node.dgFunc) {
       PropertyPanel.initInputValue(input, node.inputValues[param.name], false);
-      processChoiceInput(input, node.dgFunc, param);
+      const choiceInput = input;
+      const refill = (): void => void processChoiceInput(choiceInput, node.dgFunc!, param, host ?? undefined);
+      refill();
+      // a query's choices may read the node's other inputs (`@level1`): re-read them when one is edited here
+      for (const p of effectiveFuncInputs(node.dgFunc))
+        if (p.name !== param.name) this.watchInput(p.name, refill);
     } else {
        PropertyPanel.initInputValue(input, node.inputValues[param.name]);
     }
@@ -772,12 +865,15 @@ export class PropertyPanel {
     input.addOptions(pencil);
   }
 
+  /** `valueHost`: the flow input wired into this input; its value is the one edited, and its edit invalidates
+   *  it and everything after it. */
   private createCustomInputRow(
-    factory: CustomInputEditorFactory, param: DG.Property, node: FlowNode, tip: string,
+    factory: CustomInputEditorFactory, param: DG.Property, node: FlowNode, tip: string, valueHost?: FlowNode,
   ): HTMLElement {
-    const report = this.changeReporter(node.inputValues[param.name]);
+    const stored = valueHost ? valueHost.properties['defaultValue'] : node.inputValues[param.name];
+    const report = this.changeReporter(stored);
     const ed = factory(param, {
-      inputValue: (name) => node.inputValues[name],
+      inputValue: (name) => this.flow.funcInputValue(node, name),
       // Captured columns/tables only — resolving an uncomputed table would mean running the flow while a panel renders.
       columns: (tableParam) => this.upstreamColumns(node, tableParam),
       table: (tableParam) => this.upstreamTable(node, tableParam),
@@ -787,13 +883,22 @@ export class PropertyPanel {
       node,
     });
     this.editorDisposers.push(ed);
+    let hostValue = stored;
     ed.onChanged = (v): void => {
       if (ed.isValid && !ed.isValid()) return;
+      if (valueHost) {
+        if (PropertyPanel.sameValue(hostValue, v)) return;
+        hostValue = v;
+        valueHost.properties['defaultValue'] = v;
+        // also brings the input node's card editor in step
+        this.flow.notifyNodeParamsChanged(valueHost.id);
+        return;
+      }
       node.inputValues[param.name] = v;
       report(v);
       this.notifyInputChanged(param.name, v);
     };
-    ed.setValue(node.inputValues[param.name]);
+    ed.setValue(stored);
     ui.tooltip.bind(ed.element, tip);
     return this.propRow(ui.div([ed.element], 'funcflow-prop-row funcflow-dg-row'), param.name);
   }

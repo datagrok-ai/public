@@ -257,6 +257,11 @@ script per table** and written to each.
 `makeEditor`/`destroyEditor` (a detached, off-screen `FlowEditor` whose data layer is populated
 synchronously) and `BuiltGraph` query helpers (`nodesByFunc`, `sourceOf`, …).
 
+CI runs the suites on a fresh stand holding only Flow and its `grok.testDependencies` (package.json, read by
+`.github/workflows/packages.yaml`). A test that needs another package (Helm's editor, PowerPack's Add New Column
+dialog, a Charts viewer in a template) lists that package there; one that needs what a server keeps (Chem's saved MPO
+profiles) uses a fixture of `package-test.ts` instead (`Flow:ffTest*`).
+
 | File | Category | Covers |
 |---|---|---|
 | `type-map-tests.ts` | Flow: type-map | `areTypesCompatible` matrix, `dgTypeToSlotType`, colors, **`domainSection`/`domainCategory`/`isDomainOperation` chem/bio routing (operations only, not sources), disjoint package sets** |
@@ -275,7 +280,11 @@ synchronously) and `BuiltGraph` query helpers (`nodesByFunc`, `sourceOf`, …).
 | `function-browser-tests.ts` | Flow: function browser | allowlist-based inclusion (**known funcs on the list are in, dev/test pkgs and denylist-era helpers stay out; `shouldIncludeFunc` precedence: `includeInFlow:false` > `true` opt-in > workflow > `INCLUDED_FUNC_NQNAMES`; widgets KEPT**), `categorizeFunc` placement (JoinTables→Combine, OpenFile→Data Sources, **Chem/Bio operations→domain sections, chem/bio sources stay out, flow scripts→Workflows in every mode**), Cheminformatics section rendered, category order, `statusLabel`, queries grouped per-connection + kept out of the categories |
 | `files-tree-tests.ts` | Flow: files tree | name-based test-ids on connection/folder/file rows; lazy expand loads + stamps a connection's files (Demo → demog.csv); a dropped file's Open File node is titled with the file name |
 | `uploaded-file-tests.ts` | Flow: uploaded files | pending registry (add/read/remove, 100 MB cap asserted without allocating), csv parse + table naming, sdf parse through the registered `file-handler` func (discovery by tag-or-role — a pending sdf runs through `readUploadedFile` too), the server-file contract `OpenFile(path)` opens an sdf, `readUploadedFile` from memory (no server round-trip), actionable lost-pending error, catalog registration via `meta.includeInFlow: true`, server blob round-trip (persist → `readAsBytes` → node function → entity cleanup), creation-script import/emit round-trip |
-| `property-input-tests.ts` | Flow: property input / to semantic value | the node starts `dynamic` and leads `findNodeTypesProducingOutput` only for a function-input drag (`targetIsFuncInput`; the exact-matching Input node still leads plain drags); connecting to Gasteiger's `mol` adopts string + `semType: Molecule` (sketcher hosting, seeded declared default, auto param name/title); re-routing to `contours` re-picks int (string qualifiers dropped, numeric ones appear, the stale SMILES replaced by the int default) and user renames survive the next re-adoption; a Macromolecule param routes to the HELM box; a utility target adopts nothing and the manual `applyPropertyInputShape` path works; the panel renders Type + exactly the adopted family's qualifier rows (and no Type row on dedicated inputs); the emitted header carries the mimicked lines/qualifiers and `DG.Script.create` parses them (semType survives); save/load and duplicate restore the adopted shape; adopting Biologics' assaysByOrganism `organism` keeps its `query("…")` choices reference + connection — in the plain AND the JSON-escaped (`uery(\"…\"`) form the platform hands out — and the value editor resolves the live organism list with zero reported edits (header omits `choices:`); a mangled func-call reference (`hem:getMpoProfileNames(`) on a plain String Input resolves in the editor too; To Semantic Value: shape (dynamic in, `semantic_value` out, `Molecule` default, `semType` required), Value Output auto-types on connect, emission carries `DG.SemanticValue.fromValueType` with the configured semType, and the emitted script runs end to end |
+| `property-input-tests.ts` | Flow: property input / to semantic value | the node starts `dynamic` and leads `findNodeTypesProducingOutput` only for a function-input drag (`targetIsFuncInput`; the exact-matching Input node still leads plain drags); connecting to Gasteiger's `mol` adopts string + `semType: Molecule` (sketcher hosting, seeded declared default, auto param name/title); re-routing to `contours` re-picks int (string qualifiers dropped, numeric ones appear, the stale SMILES replaced by the int default) and user renames survive the next re-adoption; a Macromolecule param routes to the HELM box; a utility target adopts nothing and the manual `applyPropertyInputShape` path works; the panel renders Type + exactly the adopted family's qualifier rows (and no Type row on dedicated inputs); the emitted header carries the mimicked lines/qualifiers and `DG.Script.create` parses them (semType survives); save/load and duplicate restore the adopted shape; adopting Biologics' assaysByOrganism `organism` keeps its `query("…")` choices reference + connection — in the plain AND the JSON-escaped (`uery(\"…\"`) form the platform hands out — and the value editor resolves the live organism list with zero reported edits (header omits `choices:`); a mangled func-call reference (`low:ffTestChoices(`, the fixture) on a plain String Input resolves in the editor too; To Semantic Value: shape (dynamic in, `semantic_value` out, `Molecule` default, `semType` required), Value Output auto-types on connect, emission carries `DG.SemanticValue.fromValueType` with the configured semType, and the emitted script runs end to end |
+| `choices-tests.ts` | Flow: input choices | `literalChoiceItems` (quotes/brackets), `checkChoices` (literal → `a, b`, function refs spelled with the real nqName, unknown/wrong-package/too-many-args errors, `a:b` stays literal), the Choices field commits on blur/Enter (not per keystroke) and rebuilds the card + panel Value as a dropdown, an invalid ref is flagged and not stored, a function ref (the `Flow:ffTestChoices` fixture) fills the card's dropdown and rides the header (`DG.Script.create` reads it as a reference) |
+| `annotated-editor-tests.ts` | Flow: editor annotation | `editorAnnotation`/`customEditorFor` on a parsed `{inputEditor: ...}` param; the editor is the function's `InputBase` (PowerPack's cron input) with stored value in and edits out; unknown editor / uncomputed tables (Run up to here) / unwired table notices; a Property Input wired into an annotated input is edited in the function node's panel and keeps the value, and carries the editor into the header |
+| `dependent-inputs-tests.ts` | Flow: dependent inputs | fixtures `Flow:ffTestPickerEditor` / `Flow:ffTestSuggestions` (declared in package-test.ts): an input's own editor reads the flow's other inputs by name, names an unset one by its title, is rebuilt when it changes (the pick kept, no edit reported) and never by its own edits, shows in the panel and rides the header; a flow used as a step: the inputs wired into it adopt its editor, bound through the wires (an unwired source is unset again); own suggestions bind the flow's inputs and the typed text, typeahead on the card and in the panel, header; a Chembl query's suggestions reach a wired Property Input and the query node's own panel; Chembl ATC level 2 choices follow level 1 (evaluated in the query's call, the card rebuilt); `checkFuncRef`; own editor kept across a reload, dropped for another parameter; a Property Input feeding two functions keeps its parameter, also when a document restores the other wire first; the editor box fits fixed content and stops following content 100%+30px, 100%+30.5px or 112% wide; Tag Table |
+| `link-tests.ts` | Flow: table links | instrumented emission links via `grok.data.linkTables` and stashes `__link`, a clean script calls `LinkTables`; a real run: outputs and the link node's preview are the linked instances (selection filters), a rerun replaces the old link, removing the node detaches it |
 | `input-value-tests.ts` | Flow: input values | `resolveInputValue` per type (scalars/lists/map/dataframe by name + `transientValue` priority), `inputBlockReason` wording, header emission guard (table names stay out, scalar defaults stay, a brace-carrying default stays out — the param line survives bare), `runAutorun` unconfigured-skips / configured-runs-silently (no dialog), explicit Run with configured scalar needs no dialog, `autorunBlockers`, the node-body DG editor renders + panel→node sync, editor edits report `params-changed` exactly once (guarded) |
 | `toolbox-tabs-tests.ts` | Flow: toolbox tabs | the five top tabs (Files/Spaces/Queries/Workflows/Favorites) with icon-only headers (Browse-tree glyphs, no text, aria-label keeps the name), the Spaces tab lazily mounts the content-mode SpacePicker, Workflows tab lists saved flows (and they're out of the accordion), favorites store toggle/persistence/notifications, row-star → Favorites tab round-trip (star, list, dblclick-create, unstar in place), search badges (>0 count pill, 0-match dim, cleared with the query), group-by catalog-header button (label + persistence), DG-func favorite resolves back to its FuncInfo |
 | `execution-preview-tests.ts` | Flow: execution preview | widget/viewer outputs render their live `.root` and are renderable; context-panel meta names the kind (not `[object Object]`); a rootless widget is not renderable; panel state machine (hidden → expanded on first renderable output; minimize remembered — content updates never pop it up; `clear()` hides but keeps the preference; caret click toggles + fires `onStateChanged`, header body does not; disabled panels never show); same node + same state → no preview rebuild (new state / other node → rebuild); **pin**: pinning gates `showForNode` to the pinned node (others ignored), the pinned node still updates in place, the pin survives `clear()`, `unpin()` releases, user-unpin fires `onUnpinned`, `markUpdating`/`clearUpdating` overlay/release the recalculating indicator over kept content; the panel is a pane of the view splitter, disabled in embedded views; **opening the panel minimizes the overview minimap** (one-shot, hidden → visible edge) |
@@ -285,7 +294,7 @@ synchronously) and `BuiltGraph` query helpers (`nodesByFunc`, `sourceOf`, …).
 | `viewer-tests.ts` | Flow: viewers | core viewer node types registered; a viewer node's table input / viewer output / type+specs; emits `plot.fromType` + `setOptions` (clean + instrumented); no table → no emission |
 | `column-picker-tests.ts` | Flow: column picker | `column`/`column_list` inputs render a `ff-prop-pick-columns-<param>` icon; the request resolves the right dataframe input per column (JoinTables `keys1`→`table1`, `keys2`→`table2`); **viewer** axis options and **Select Column(s)** utilities get the picker too (resolving their `table` input); the request carries the icon as its menu `anchor`; `buildColumnMatchFilter` gates by `semType` / `columnTypeFilter`; no icon without an `onPickColumns` handler |
 | `connect-interaction-tests.ts` | Flow: connect interaction | `soleCompatibleInput` (drop-on-node decision): one compatible free input → its key, several/zero → null, taken inputs excluded; `soleCompatibleOutput` (reverse drop): real output wins over passthroughs, sole-passthrough fallback, ambiguous/incompatible → null |
-| `rerun-node-tests.ts` | Flow: rerun node | full run stashes each node's live outputs (`__ff_stash`, incl. passthrough table); a single-node re-run resolves external connections to `_ffLive(...)` (no `//input:`, no upstream call); a viewer re-plots the passthrough table; `canRerunNode` gating (required inputs + captured connection values; input nodes excluded) |
+| `rerun-node-tests.ts` | Flow: rerun node | full run stashes each node's live outputs (`__ff_stash`, incl. passthrough table); a single-node re-run resolves external connections to `_ffLive(...)` (no `//input:`, no upstream call); a viewer re-plots the passthrough table; `canRerunNode` gating (required inputs + captured connection values; input nodes excluded); **Run from here** (`runDownstream`: the node's cone only, other branches read from the registry, uncaptured upstream computed first) and its context-menu item |
 | `string-list-tests.ts` | Flow: string-list inputs, Flow: plain-list inputs | `string_list` inputs are seeded editable, render a text field, compile to a trimmed JS array, and omit when empty (`isStringListType`/`stringListToArrayLiteral` covered in `type-map-tests`); plain `list` inputs (incl. `list<string>` params) are seeded as arrays, render a DG List input via `forProperty`, compile to a JSON array literal, and omit when empty |
 | `func-editor-tests.ts` | Flow: func editor | `shouldUseFunctionEditor` routing (allowlist / `editor:` meta / plain majority), `editorValueToPanelValue` conversions (column→name, lists, dataframe rejected), `tableParamForColumn` ladder, `applyEditorResult` (connected inputs win, column→name write-back), the full launcher ladder live (gate refuses unconnected → captured table opens the function's own dialog → close → write-back), **the dialog-hijack race** (a concurrent same-function call while the dialog is open — the autorun scenario — must execute uncanceled and must NOT resolve the round-trip; validated by disabling `ignoreEvent` → the concurrent call gets canceled), the header icon gating (needs a live backend) |
 | `inspect-tests.ts` | Flow: inspect / slice | `sliceUpTo` (target + ancestors, excludes downstream/unrelated), `emitScript` `onlyNodeIds` filtering, `missingRequiredInputs` |
@@ -359,7 +368,7 @@ nullable); column/list/map/dynamic edit as strings; blob has no inline value.
 
 **Semantic specializations of String Input.** Sketcher Input and Helm Input are String Inputs whose `semType` qualifier is pre-set to `Molecule` and `Macromolecule` respectively. That qualifier is the whole mechanism: `inputValueProperty` passes it into the `DG.Property`, and `ui.input.forProperty` matches it against the `valueEditor` funcs packages register on (propertyType, semType) — Chem's sketcher, Helm's HELM web editor. Do NOT hand-build such an editor; tag the property and let the registry supply it. They emit an ordinary `//input: string … {semType: …}` line, so everything downstream is unchanged. `isSpecializedInput` (node-factory) reads the `semType` property generically, so a bare `string` drag still leads with the plain String Input and any new specialization is ranked correctly for free.
   - **The one sanctioned exception is the NODE body of Molecule/Macromolecule string inputs** (`hostsInlineSketcher` / `hostsHelmEditor` in scheme.ts — read the `semType` property, so a user-tagged String Input qualifies too; `buildInputValueEditor(…, {host: 'node'})` is what `InputValueControl` passes — the panel's Value row keeps the standard editors). Editors mount **inline in the card, never in a portal** — that was tried and scrapped: sketcher chrome is not built to be zoomed OR to live in a screen-space overlay.
-    - **Sketcher Input** (`buildInlineSketcherEditor`, `ff-inline-sketcher`): a **compact molecule preview** (`ff-sketcher-compact` — `grok.chem.canvasMol` render, or a "Sketch" invitation when empty) that **expands in place into an inplace `DG.chem.Sketcher` on click — no dialog** (`ff-sketcher-full`, a fixed **500×500** box — `INLINE_SKETCHER_SIZE`, mirrored in funcflow.css; lazily built; a Done button folds back). **The sketcher exists only at native zoom** — its chrome is not built to be scaled (a constant-screen-size variant and a screen-space-portal variant were both tried and scrapped): expanding calls `editorBridge.focusNodeForEditing(id, w, h)` (`FlowEditor` — snaps zoom to 1 and pans so the box is fully visible, 16px margin, top-left wins when the viewport is smaller), and a light 200ms poll watching `editorBridge.getZoom()` folds it back the moment the user zooms away (or the control unmounts). It stores **SMILES** (a molfile is multiline and would corrupt the emitted header default) and echoes programmatic sets back through `onChanged` asynchronously and canonicalized, so edits report only after a real user interaction (a `touched` flag armed by pointer/key/paste events, reset on every `sync()`) — without it, merely loading a flow marked it dirty. Sync uses `setSmiles`/`setMolFile`, never `setMolecule` (its SMARTS sniff is a sync Chem call that throws until Chem loads). Compact is row-sized, so the sketcher input never affects layout estimates.
+    - **Sketcher Input** (`buildInlineSketcherEditor`, `ff-inline-sketcher`): a **compact molecule preview** (`ff-sketcher-compact` — `grok.chem.canvasMol` render, or a "Sketch" invitation when empty) that **expands in place into an inplace `DG.chem.Sketcher` on click — no dialog** (`ff-sketcher-full`, a fixed **500×500** box — `INLINE_SKETCHER_SIZE`, mirrored in funcflow.css; lazily built; a Done button folds back). **The sketcher exists only at native zoom** — its chrome is not built to be scaled (a constant-screen-size variant and a screen-space-portal variant were both tried and scrapped): expanding calls `editorBridge.focusNodeForEditing(id, w, h)` (`FlowEditor` — snaps zoom to 1 and pans so the box is fully visible, 16px margin, top-left wins when the viewport is smaller), and a light 200ms poll watching `editorBridge.getZoom()` folds it back the moment the user zooms away (or the control unmounts). It stores the **molfile** (it keeps the drawing: coordinates, wedges, query features), while `buildInputLine` writes the header default as SMILES (`headerDefault`, `DG.chem.convert`; a molfile is multiline and would corrupt the line, and no default is written when Chem can't convert it); edits are detected on the SMILES. The sketcher echoes programmatic sets back through `onChanged` asynchronously and canonicalized, so edits report only after a real user interaction (a `touched` flag armed by pointer/key/paste events, reset on every `sync()`) — without it, merely loading a flow marked it dirty. Sync uses `setSmiles`/`setMolFile`, never `setMolecule` (its SMARTS sniff is a sync Chem call that throws until Chem loads). Compact is row-sized, so the sketcher input never affects layout estimates.
     - **Async-bind retry** (scalar branch of `buildInputValueEditor`): a semType-routed editor materializes asynchronously — a `stringValue` set on the still-unbound proxy THROWS, so the load-time sync of a stored value was silently lost and a loaded flow's helm rendered (and edited from) empty. `syncValue` now retries the application on a 200ms interval until the editor binds (skipped for empty values; each attempt under the `syncing` guard so it never reports an edit).
     - **Helm Input** (`wrapInHelmBox`, `ff-helm-box`): the registry-built HELM editor sits in a **resizable in-card box** (native CSS `resize: both`; default `INLINE_HELM_*` 300×250; size persists in `EDITOR_BOX_SIZE_PROP` via a ResizeObserver — cosmetic, no params-changed — and serializes with the flow; `editorBoxSize` feeds the `estimateNodeWidth/Height` branches). The HELM input pins its editor host to a fixed 250×250 with inline styles and never tracks a container on its own — `wrapInHelmBox` stretches `getInput()` to `100%` with inline `!important` styles (the documented consumer pattern; the input's own `onSizeChanged` then re-fits the canvas), retried on a 200ms interval until the asynchronously-materialized editor proxy binds.
     - `.ff-node:has(.ff-sketcher-expanded)` / `:has(.ff-helm-box)` lift the 280px card cap.
@@ -423,6 +432,13 @@ viewer options) adopt nothing — the panel's Input Configuration pane shows a *
 to a function node (`SuggestionContext.targetIsFuncInput`, rank −1 in
 `findNodeTypesProducingOutput`) — pick it and the wire's `connectioncreated` adopts the parameter;
 for non-function drags it ranks with the built-ins and the exact-matching Input node still leads.
+**One input, several functions**: a Property Input still wired into a parameter named like its `mimicParam` does not
+re-adopt when wired into another one (a project input that also feeds Tag Table's `value` stays the project, choices
+and name kept); once that wire is gone, the next connection is mimicked. `deserializeFlow` restores each Property
+Input's mimicked wire first, so a document listing the other wires first loads the same. `suggestions` and `inputEditor`
+(`OWN_OPTION_KEYS`) are copied only when the parameter declares them: a value the user set survives re-adopting the
+same parameter (a reload) and is cleared for another parameter. Input nodes saved before a qualifier existed get its
+default on load (`deserializeFlow` merges the constructor's properties under the saved ones), so the panel offers it.
 
 **Choices references** (this applies to EVERY input node, not just Property Input): a `choices`
 qualifier that is a **reference** — a mangled `Pkg:func()` call or a `query("…")` string
@@ -439,9 +455,20 @@ shared with the func-node panel's `processChoiceInput`) — under the `syncing` 
 never reads as a user edit. A **query reference needs a connection to run on**: Property Input
 adoption captures the owning `DG.DataQuery`'s connection id in `properties['choicesConnection']`
 (serialized; deleted whenever `choices` is dropped or replaced by a non-reference), and the resolver
-looks it up via `grok.dapi.connections.find`. References **never ride the emitted header** — their
-quotes/parens/commas would corrupt the `{…}` options block, so `buildInputLine` skips the
-`choices:` qualifier for them.
+looks it up via `grok.dapi.connections.find`. A **function reference rides the emitted header** spelled
+with the function's real nqName (`headerChoicesRef`: `{choices: Samples:getProjects()}`), so
+the run dialog shows a dropdown; one that resolves to nothing, has more than one argument (the platform
+splits a `choices:` value on commas) or is a query reference is left out, and the editors still resolve
+it live. Literal items go through `literalChoiceItems` everywhere (quotes and brackets stripped:
+`"AA", "BB"` and `["AA", "BB"]` are `AA`/`BB`).
+
+**The Choices field** (`createChoicesRow` in the panel) commits on Enter or when it loses focus, never
+per keystroke. `checkChoices` turns what was typed into the stored text (a literal list as `a, b`; a
+function reference, with or without `()`, as `<nqName>(...)`) or an error: an unknown function, one
+outside the package named, wrong argument count, no outputs. An error is shown on the field (an
+`addValidator` reading the last commit's verdict, cleared on the next keystroke) and nothing is stored;
+a valid commit rebuilds the card's value editor (`rebuildValueEditor`) and re-renders the panel so the
+Value row is a dropdown too.
 
 ### Output Nodes ([rete/nodes/output-nodes.ts](src/rete/nodes/output-nodes.ts))
 
@@ -686,7 +713,7 @@ A second, **data-free** connection type that expresses pure run-order — "node1
 
 The catalog is **allowlist-based** (`shouldIncludeFunc`): a function enters only when **any** holds — **`meta.includeInFlow: true`** declared on the function (the author opt-in; meta surfaces as `func.options.includeInFlow`, honoured as boolean or string); it is a **saved flow** (`isWorkflowFunc`) or a **query** (`DG.DataQuery`, except from a `DEV_TEST_PACKAGES` package — Dbtests alone ships ~290 test queries) — user artifacts included by kind, with their own toolbox panes; or its `nqName` ∈ [`INCLUDED_FUNC_NQNAMES`](src/rete/included-funcs.ts), the curated, hand-editable include list (~264 package/core functions). **`meta.includeInFlow: false` opts out unconditionally** (checked first, wins over the list — Flow's own `openCreationScriptFlowDialog` uses it). A zero-signature func (no inputs and no outputs) is skipped regardless. The list was frozen on 2026-07-20 from the catalog the previous deny pipeline (structural + role/tag rules + a denylist, ~2,357 → ~285) produced on a live server — see [docs/func-catalog-snapshot.md](docs/func-catalog-snapshot.md) for how that shape was derived. **For a function you own, prefer declaring `meta.includeInFlow: true` in its own metadata over editing the list.** New user-authored scripts need the meta tag to appear (saved flows and queries don't).
 
-`registerBuiltinNodes()` populates the `FACTORIES` map with all built-in types. `registerAllFunctions()` discovers DG functions via `DG.Func.find({})` and registers a per-func factory under name `DG Functions/<role>/<funcName>` (or `DG Functions/<role>/<pkg>:<funcName>` on collision). It ends with `registerVariableFuncs()`: **SetVar / GetVar are force-registered** (via `ensureFuncNodeType`) even though the primitive-only rule excludes them from the catalog scan — every imported creation script terminates in SetVar nodes and Flow treats SetVar as an output, so a saved `.flow` containing them must deserialize without a prior import having registered them as a side effect.
+`registerBuiltinNodes()` populates the `FACTORIES` map with all built-in types. `registerAllFunctions()` discovers DG functions via `DG.Func.find({})` and registers a per-func factory under name `DG Functions/<role>/<funcName>` (or `DG Functions/<role>/<pkg>:<funcName>` on collision). It ends with `registerVariableFuncs()`: **SetVar / GetVar are force-registered** (via `ensureFuncNodeType`) even though the primitive-only rule excludes them from the catalog scan — every imported creation script terminates in SetVar nodes and Flow treats SetVar as an output, so a saved `.flow` containing them must deserialize without a prior import having registered them as a side effect. `ensureFuncNodeType` finds a func's registered twin by **entity id**, falling back to the qualified name only when a side has none (core funcs): the qualified name ignores namespaces, so a fresh `DG.Script` named like a saved script in a space would otherwise get that script's node type.
 
 `createNode(typeName)` looks up the factory and stamps `dgTypeName` on the new instance — this is what the serializer persists.
 
@@ -720,6 +747,7 @@ engine — conditions are evaluated by `core:AddNewColumn`, aggregation is
 | Filter Random Rows | `(table, count, seed) → dataframe` | reproducible sample as a new table |
 | Select Random Rows | `(table, count, seed, clearSelection) → dataframe` | the selection counterpart |
 | Delete Columns | `(table, columns) → dataframe` | refuses to leave the table with none |
+| Tag Table | `(table, tag, value) → dataframe` | a tag on the table itself (what a later reader keys on: a package's ribbon action) |
 | Tag Columns | `(table, columns, tag, value) → dataframe` | tags are column metadata — the mutation IS the result |
 | Expression To Column | `(table, expression, name, type) → column` | `AddNewColumn` with the inline formula editor and no reactivity plumbing |
 | Aggregate | `(table, groupByColumns, aggregations, pivotColumns?) → dataframe` | a pivot column turns the group-by into a pivot table — also findable as "pivot" |
@@ -847,6 +875,76 @@ user gesture. `CustomInputEditor` gained an optional `detach()`, run by the pane
 before it throws the editors away (`showNode` / `clear`) — without it a hosted widget's
 subscription outlives the element it was feeding.
 
+### Editor annotation (`{inputEditor: Package:func}`) — [panel/editors/annotated-editor.ts](src/panel/editors/annotated-editor.ts)
+
+Any function input may name an editor function in its options: `//input: list<string> groups {nullable: true;
+inputEditor: Pkg:groupsEditor}`. The annotation is Flow's alone, so the platform's run dialog keeps the plain input for
+the type. **Never `editor`**: the platform already reads `{editor: Pkg:func}` on a parameter (`FuncParamOptions.Editor`,
+`addParametersToDialog`): the parameter's value becomes a call of that function, whose inputs the run dialog adds as
+fields, and a creation script prints the call as `[object Object]` (Flow 1.0 used `editor` and hit exactly that once a
+flow carried it in its header). `customEditorFor` falls back to it after the
+registered `CUSTOM_FUNC_INPUT_EDITORS`. The editor function returns a `DG.InputBase`; its own inputs are matched
+**by name** to the other parameters of the call and get their values (see "Options that read other parameters"
+below), tables through `ctx.table` (captured only). Until the tables are captured the row is a notice with **Run
+up to here** (`ctx.produceTable`, a user gesture); an unwired table input asks to connect it; a required
+(non-nullable) scalar input still blank is named ("Set Project first", by the flow input's title through
+`ctx.inputLabel`) instead of calling the function; an unknown editor says it isn't registered. A list parameter
+stores the input's `value` (the array itself, since items may hold commas); any other type its `stringValue`.
+Setting the value the editor already shows is a no-op: syncing it back from inside the editor's own change event
+made the platform throw "Cannot fire new event".
+
+**An input node's own editor.** String, String List and Property Inputs carry an `inputEditor` qualifier (panel row
+**Editor**, committed on Enter/blur and checked by `checkFuncRef`: the function must exist and return an input).
+It rides the emitted header (`{inputEditor: <nqName>}`), so a flow used as a step in another flow carries it to the
+inputs wired into it, and a Property Input adopts it from the parameter it mimics. With no function input that
+declares an editor to defer to, `FlowEditor.wiredEditor` builds the node's own, bound in the flow: the editor
+function's inputs take the flow's other inputs by parameter name. Picker inputs whose list depends only on another
+flow input (a project) work this way without running anything.
+**A flow input wired into an annotated input** (`source.node.dgNodeType === 'input'`) is edited in the
+FUNCTION node's panel with that editor, instead of the "connected" row: `createCustomInputRow(..., valueHost)`
+writes the value into the input node's `defaultValue`, rebuilds its card editor and reports params-changed on
+the INPUT node — it and its downstream go stale; with autorun off nothing reruns until Run / Run from here.
+Such a value is a list, so `string_list` inputs accept an array value (`resolveInputValue`,
+`stringListToArrayLiteral`, the card shows it joined), and a list default never rides the header (the
+platform reads none); the prepared call gets it from `configuredInputValues`.
+**The input node shows that editor too**, on its card and in its own panel's Value row (any input node, any
+function input with an editor, registered or annotated): `FlowEditor.wiredEditor(nodeId)` (on the bridge) finds the
+first function input it feeds that has one and builds the function node's context (its captured tables through the
+view's `getUpstreamTable` / `runUpstreamNode` callbacks); `buildWiredEditor` in input-values.ts stores the value in
+the input node and, on the card, puts the editor in a resizable `ff-editor-box` (`resizableBox`, shared with the helm
+box): `INLINE_EDITOR_WIDTH` (440) wide and as tall as the editor, wider if the editor needs it (measured from the
+box's scroll size as the editor builds), until the user drags the handle, which stores `editorSize`. **A side whose
+overflow after a growth is at least as large as the growth follows the box** (a 100%-wide part beside another, a part
+in percent; at a fractional zoom the overflow wobbles by a pixel, which is how the boxes once grew forever): it goes
+back to its size before that growth and stops following. A side also stops after `MAX_FIT_STEPS` growths and never
+grows past the box's CSS max size. A (dis)connection rebuilds the source input node's editor; what an editor reads
+changing rebuilds it: `WiredEditor.deps` (the other parameters' values and captured tables) against what it was
+built from (`InputValueEditor.stale`, `sameDeps`), checked by `refreshWiredEditors` after a run and, debounced
+(`DEPENDENT_REFRESH_MS`), after every params-changed and wire change (`scheduleDependentEditorsRefresh`); an edit
+in the function's panel syncs the card (`notifyNodeParamsChanged`), never rebuilds it, and a rebuild is no edit.
+
+### Options that read other parameters — [utils/param-context.ts](src/utils/param-context.ts)
+
+Choices that depend on another parameter (`Query("… WHERE level1 = @level1")`, `Pkg:f(level1)`), suggestions
+(`{suggestions: Pkg:names}`) and editors read other parameters of the call. Flow binds them **as the platform binds a
+choices function**: `FlowEditor.paramHost(inputNodeId, option)` returns the host:
+- an input node feeding a function parameter that **declares the option itself** is evaluated in that function's
+  call: `funcParamHost`, whose `value(name)` is the function node's input as its call gets it (`funcInputValue`:
+  the wired input node's resolved value, a wired node's captured live value through `getLiveValue`, else the value
+  set on the node). Choices and suggestions then come from the platform itself, `func.prepare(callValues(host))`
+  + `FuncCall.evalParamChoices` / `evalParamSuggestions` (query choices run on the query's connection; the call's
+  other parameters bound by name). The function node's own panel uses the same host for its parameters, refilling
+  dependent choices when a sibling is edited there.
+- otherwise the option is the input node's own and is evaluated **in the flow**: `value(name)` is the flow's input of
+  that parameter name. A suggestions function's inputs bind by name; a lone input the flow has no parameter for, or
+  the parameter itself, gets the text typed (`bindArgs`, the platform's rule).
+Suggestions turn the value field into a typeahead (`ui.typeAhead` with a callback source, `ff-suggestions-input`) on
+the card and in the panel; they are read at each keystroke, so nothing is rebuilt for them. String inputs carry a
+`suggestions` qualifier (panel row **Suggestions**), adopted by Property Input and emitted into the header, which
+the platform's run dialog honors. Choices evaluated in a host whose values they read rebuild with them (`depsOf`).
+Choices win over suggestions, as in the platform. A query reference resolved on its own (no host) keeps its SQL's
+case: only the `query(` prefix is matched case-insensitively.
+
 ## Uploaded Files — local file → node ([utils/uploaded-files.ts](src/utils/uploaded-files.ts))
 
 Dropping a file from the OS onto the canvas adds an **Uploaded File** node — `Flow:readUploadedFile(fileId, fileName)`, a regular package function opted into the catalog via `meta.includeInFlow: true`, so it round-trips through creation scripts and `.flow` with zero special-casing.
@@ -930,6 +1028,19 @@ Each step is wrapped in try/catch and fires `funcflow.exec.<runId>` events: `run
 **Variable hoisting**: when wrapping `let x = ...`, the declaration is hoisted before `try` and only the assignment goes inside, so downstream nodes can reference `x`.
 
 **Dataframe input snapshots (in-place isolation)**: instrumented emission compiles with `CompileOptions.cloneDataframeInputs` — every **connected dataframe input of a func step** is snapshot-cloned before the call (`<snapVar> = __ff_clone(<srcExpr>)`, declared hoisted / assigned inside `try` since a `_ffLive` source can throw). The call args, the pass-through outputs, the `__ff_stash` entries, and inlined `table.col(...)` args (the compiler rewrites the input expression **before** column pass 2) all use the snapshot. Why: many platform functions transform tables **in place**; without the clone they'd mutate the very instance stashed as the *upstream* node's live value — upstream previews would show downstream columns, a shell table picked via Select Table would get modified, and an autorun slice re-run would apply the transform twice (non-idempotent). The mutated snapshot flows on through the passthrough, so downstream sees the transformed table; the upstream capture stays "the state at that node". Clean scripts don't clone (they run once from scratch; platform in-place idiom preserved). Viewers/utilities/SetVar don't clone (non-mutating; SetVar's `value` slot is `dynamic`, and its registered output should be the live final instance).
+**Previews and outputs are the instances themselves**: `__ff_summarize` puts the table itself in a dataframe summary's
+`clone` field (the name stayed), not a copy — the snapshots above already keep it the state at its node. So a
+node's preview, an output tab (`OutputViewsManager.setValue`) and the live registry hold the SAME instance, and a
+link made in the flow (below) is visible in all of them.
+
+**Table links** (`core:LinkTables` nodes): an instrumented run links through `grok.data.linkTables` (`linkTablesCall`;
+the platform function hands nothing back) and stashes the returned `DG.TableLink` under `LINK_STASH_KEY` in the
+node's registry entry. `ExecutionController.links` keeps each link node's latest link: `adoptLinks` (at
+run-complete and `stopRun`) detaches the previous one when the node made a new link — every run links fresh
+snapshots, so links never accumulate. A stale link node keeps its link (its tables are still shown); deleting the
+node (`forgetNode`) or closing the view (`dispose`) detaches it. A clean script still calls `LinkTables`. A
+server without the handle (`linkTables` returns nothing) links as before and cannot unlink. The link joins the
+instances it is given, so put it last, right before the outputs: a later func step works on its own snapshot.
 
 **In-place / threaded table capture**: when a func node has a dataframe input but **no real *dataframe* output**, the wrapper emits a synthetic entry `'<inputName> (modified)': __ff_summarize(<inputExpr>, 'dataframe')` so the post-execution table is previewable — one per **every** connected dataframe input (a two-table mutator with no output previews both). This covers both a pure in-place mutator (no outputs at all) AND a node whose real output isn't a table but still threads one through its passthrough — e.g. AddNewColumn returns a *column*, yet a viewer / the column picker wired to its `table →` passthrough needs that modified table (it's keyed off `!hasDataframeOutput`, not zero-outputs, so `cloneForNode` finds it).
 
@@ -966,6 +1077,11 @@ The status circle is part of the title bar; CSS keyframes drive the pulse animat
 
 - **Run** — instrumented script with live visualization. Breakpoints skipped.
 - **Debug** — same as Run but breakpoint nodes pause via `await new Promise(...)` resolved on `funcflow.exec.<runId>.continue`.
+- **Run from here** (node context menu, `runDownstream`) — the node and its downstream cone
+  (`sliceDownFrom`), grown upstream to the captured boundary (`expandToLiveBoundary`): every other input is
+  read from what earlier runs captured, so a branch that doesn't depend on the node never reruns; an
+  uncaptured (never run, stale) upstream result is computed first. Offered on every node but outputs,
+  input nodes included (a changed second input reruns only its own branch and what it feeds).
 - **Run Script (Classic)** — clean (non-instrumented) script run via `DG.Script.create(script).prepare()`, outputs piped into the same `OutputPreviewPanel`.
 - **View Script** — opens a dialog with the generated source; buttons: Copy / Export `.js` / Open in ScriptView / Run.
 

@@ -278,13 +278,6 @@ export namespace scripts {
   }
 
   /**
-   * Sentiment classification of emotions and polarity
-   */
-  export async function sentimentClassification(data: DG.DataFrame , col: DG.Column ): Promise<{emotion: DG.DataFrame, polarity: DG.DataFrame, plotEmo: any, plotPol: any}> {
-    return await grok.functions.call('Samples:SentimentClassification', { data, col });
-  }
-
-  /**
    * Spectrogram plot
    */
   export async function spectrogram(data: DG.DataFrame , signal: DG.Column , sampleRate: number , windowLength: number , timeStep: number , removeDc: boolean ): Promise<any> {

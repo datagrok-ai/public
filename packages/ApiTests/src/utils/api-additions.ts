@@ -4,6 +4,26 @@ import * as DG from 'datagrok-api/dg';
 
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
+class MarkupProbe extends DG.ObjectHandler {
+  constructor(private prefix: string, private runsCode: boolean) { super(); }
+  get type(): string { return `api-tests-markup-probe-${this.prefix}`; }
+  isApplicable(_x: any): boolean { return false; }
+  get markupRegexp(): string { return `^${this.prefix}\\.(.+)$`; }
+  get markupRunsCode(): boolean { return this.runsCode; }
+  fromMarkup(matches: string[]): any { return matches[1]; }
+  renderMarkup(x: any): HTMLElement { return ui.span([x], 'api-tests-markup-probe'); }
+}
+
+// Object handlers cannot be unregistered: register the probes once per page, not on every run.
+let markupProbesRegistered = false;
+function registerMarkupProbes(): void {
+  if (markupProbesRegistered)
+    return;
+  DG.ObjectHandler.register(new MarkupProbe('apiTestsMarkupRuns', true));
+  DG.ObjectHandler.register(new MarkupProbe('apiTestsMarkupInert', false));
+  markupProbesRegistered = true;
+}
+
 // Additive surface from phase 3 of the 2026-09 JS API audit (core/docs/reviews/js-api-audit/plan.md).
 category('JS API: additions', () => {
   const table = () => DG.DataFrame.fromColumns([
@@ -152,5 +172,13 @@ category('JS API: additions', () => {
     expect(el.querySelector('a[href="https://datagrok.ai"]') != null, true);
     expect(el.querySelector('script, [onerror], a[href^="javascript"]'), null);
     expect(ui.markdown(md).querySelector('[onerror]') != null, true, 'the default stays trusted');
+  });
+
+  test('ObjectHandler.markupRunsCode: sanitized markup shows only the handlers that run no code', async () => {
+    registerMarkupProbes();
+    const sanitized = ui.markdown('#{apiTestsMarkupRuns.one} #{apiTestsMarkupInert.two}', {sanitize: true});
+    expect(sanitized.querySelector('.d4-markup-unresolved')?.textContent, 'apiTestsMarkupRuns.one');
+    expect(sanitized.querySelector('.api-tests-markup-probe')?.textContent, 'two');
+    expect(ui.markdown('#{apiTestsMarkupRuns.one}').querySelector('.api-tests-markup-probe')?.textContent, 'one', 'trusted markup runs the handler');
   });
 });

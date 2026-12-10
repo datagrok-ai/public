@@ -2,7 +2,15 @@
 
 ## v.next
 
+* Permissions: Added `Dapi: permissions` 'an access request: several permissions in one request, full access spelled out, and what can be asked'
+* Permissions: Added `Dapi: permissions` 'an access request: its author lists it with its status and can withdraw it while it is pending'
+* Permissions: Added `Dapi: permissions` 'an access request: the grantee asks, the owner approves, and the grantee gets the permission' and 'an access request: approved with options, the grant is the wider one; a denied one grants nothing'
+
+## 1.11.0 (2026-11-27)
+
+* Tests: `DataFrame: Methods: Link` 'selection to filter: detach' covers `TableLink.detach()`, the link `grok.data.linkTables` returns
 * [#4677](https://github.com/datagrok-ai/public/issues/4677): Views: Added `View: Unsaved work` for `ViewBase.unsavedWork`
+* Tests: Domains: Stale deletes and restores, draft ids, refusal codes, origin, `onDelete`, `'network'`
 * Tests: `Dapi` 'admin.getMetrics' checks the queue as the server sends it (RabbitMQ message totals, or null), and `ui: spaceSaveRow` tells an installed PowerPack by its functions: `grok.dapi.packages` lists the registry's packages too, so the test failed on a stand without PowerPack
 * [public#4627](https://github.com/datagrok-ai/public/issues/4627): Fixed `JS: domain handlers` 'row permissions and ribbon actions follow a real grant': it grants `Delete` to a probe user instead of revoking the caller's own
 * Node runner: The concurrent runs of a stress level are spread over several processes (`--workers`, by default one per 16 runs, at most a quarter of the cores) instead of sharing one thread, so that the tests wait for the server and not for the runner
