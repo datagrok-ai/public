@@ -1,13 +1,14 @@
 /* u2 virtualized grid (see src/components/collections/grid.ts). Cells are absolutely positioned
    inside a spacer sized to the row count; their size comes from an inline style set by JS. */
 /* No sideways scroll: cells still placed for the old column count would raise a scrollbar that the
-   re-flow removes, resizing the grid inside its own ResizeObserver callback (a loop error). */
+   re-flow removes, resizing the grid inside its own ResizeObserver callback (a loop error). An
+   unstretched grid scrolls sideways where it must (below). */
 .u2-grid {
   position: relative;
   overflow-x: hidden;
   overflow-y: auto;
-  border: var(--dg-border-width) solid var(--dg-border);
-  background: var(--dg-bg);
+  border: var(--u2-grid-border, var(--dg-border-width) solid var(--dg-border));
+  background: var(--u2-grid-bg, var(--dg-bg));
   font-family: var(--dg-font-family);
   font-size: var(--dg-font-size);
   color: var(--dg-text-color);
@@ -41,4 +42,141 @@
 .u2-grid-cell-selected:hover {
   background: var(--dg-selection-bg);
   color: var(--dg-selection-text);
+}
+
+/* without the grid's selection a cell offers no gesture of the grid's: its pointer and hover are
+   whatever the content it shows sets */
+.u2-grid-static .u2-grid-cell {
+  cursor: auto;
+}
+
+.u2-grid-static .u2-grid-cell:hover {
+  background: none;
+}
+
+/* `stretch: false`: a grid too narrow for the row header and one cell scrolls sideways, as far as the content's
+   min-width (grid.ts `_layout`) and no further. The content clips sideways, so a cell still placed for the old
+   column count adds no scroll width — no scrollbar the re-flow takes away inside the ResizeObserver callback (the
+   loop above). A horizontal scrollbar changes the height only, which re-flows nothing; the vertical one keeps its
+   gutter, so the width does not change either as a re-flow to fewer columns makes the rows scroll */
+.u2-grid-fixed {
+  overflow-x: auto;
+  scrollbar-gutter: stable;
+}
+
+.u2-grid-fixed > .u2-grid-content {
+  overflow-x: clip;
+}
+
+/* a row header's slot: a row high and as wide as the content, so the row header in it is sticky on its own and the
+   browser pins only the rows on screen. One column as tall as the content (a long list: 1000 cards, 192 000px) was
+   a layer the browser took seconds to paint after a resize or a sideways scroll */
+.u2-grid-row-slot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* the cells under the rest of the slot keep their clicks; the row header takes the pointer again (below) */
+  /* operable: the slot is only room for its row header to slide along */
+  pointer-events: none;
+}
+
+/* the row header: sticky at the left edge as the cells scroll under it, as the platform grid pins its row header; on
+   the grid's background and above the cells */
+.u2-grid-row-header {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: var(--u2-grid-bg, var(--dg-bg));
+  pointer-events: auto;
+}
+
+/* `reorder` (grid-drag.ts): the items being dragged stay where they are, dimmed, until the drop; nothing in the grid
+   selects text meanwhile */
+.u2-grid-cell-dragged {
+  opacity: 0.4;
+}
+
+.u2-grid-dragging {
+  user-select: none;
+}
+
+/* the slot the dragged items land in, on the boundary between two items: laid out with the cells, unseen, so the
+   line knows where to go */
+.u2-grid-drop-slot {
+  position: absolute;
+  width: 2px;
+  margin-left: -1px;
+  visibility: hidden;
+  /* operable: an unseen mark of where the line goes; the drag's events go to the grid */
+  pointer-events: none;
+}
+
+/* the line over that slot, on the page, a layer below the caption (both set by the drag): the caption reads whole
+   over it and hides a caption's height of it at most. An item's own accent border (a picked one's) can lie on that
+   boundary: a halo of the background on both sides and a ring at the line's top end keep the line apart from any
+   border. Ring and halo stay within the line's height, which is cut to the grid's visible box: none of it lies on
+   what is above or below the grid */
+.u2-grid-drop-line {
+  position: fixed;
+  width: 2px;
+  background: var(--dg-accent);
+  box-shadow: 0 0 0 1px var(--dg-bg);
+  clip-path: inset(0 -4px);
+  /* operable: a mark of where the drop lands; the drag's events go to the grid */
+  pointer-events: none;
+}
+
+.u2-grid-drop-line::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -3px;
+  box-sizing: border-box;
+  width: 8px;
+  height: 8px;
+  border: 2px solid var(--dg-accent);
+  border-radius: 50%;
+  background: var(--dg-bg);
+}
+
+/* the caption that follows the pointer, as the platform's (d4.css .d4-column-drag-host): white, in a grey frame with a
+   shadow, below right of the pointer; the count of the items dragged beside it */
+.u2-grid-drag-preview {
+  position: fixed;
+  display: flex;
+  align-items: center;
+  gap: var(--dg-space-m);
+  max-width: 240px;
+  padding: var(--dg-space-m) var(--dg-space-l);
+  font-family: var(--dg-font-family);
+  font-size: var(--dg-font-size);
+  line-height: 16px;
+  color: var(--dg-text-color);
+  white-space: nowrap;
+  background: var(--dg-bg);
+  border: var(--dg-border-width) solid var(--dg-grey-5);
+  box-shadow: 2px 2px 2px var(--dg-grey-2);
+  /* operable: it follows the pointer, whose events go to what lies under it */
+  pointer-events: none;
+}
+
+.u2-grid-drag-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.u2-grid-drag-count {
+  flex: none;
+  min-width: 18px;
+  padding: 0 var(--dg-space-s);
+  box-sizing: border-box;
+  font-size: var(--dg-font-size-small);
+  line-height: 18px;
+  text-align: center;
+  color: var(--dg-white);
+  background: var(--dg-accent);
+  border-radius: 9px;
 }

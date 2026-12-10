@@ -2,7 +2,8 @@ import * as DG from 'datagrok-api/dg';
 import {Subscription} from 'rxjs';
 
 import {Editor} from './editor';
-import {getAreaColumn, isAxisToken, replaceLeadingCol, setAreaColumn, tryGetMeta, wrapCol} from './formulas';
+import {getAreaColumn, isAxisToken, regionBoundary, replaceLeadingCol, setAreaColumn, tryGetMeta,
+  wrapCol} from './formulas';
 import {Preview} from './preview';
 import {Table} from './table';
 import {AxisColumns, isAnnotationRegionType, ITEM_ORIENTATION, ITEM_TYPE} from './types';
@@ -143,7 +144,8 @@ function syncRegion(item: DG.AnnotationRegion, axisCols: AxisColumns, df: DG.Dat
         continue;
       let candCol: DG.Column | null = null;
       try {
-        candCol = siblingAxisCol(DG.FormulaLinesHelper.getMetaByFormula(f, ITEM_TYPE.LINE).funcName, axisCols, df);
+        const meta = DG.FormulaLinesHelper.getMetaByFormula(regionBoundary(f), ITEM_TYPE.LINE);
+        candCol = siblingAxisCol(meta.funcName, axisCols, df);
       } catch {
         continue;
       }

@@ -2,8 +2,10 @@
 
 ## v.next
 
+* Consumer check: `consumers-baseline.json` can hold the CSS count of a package outside this repository, under its path from it (`../private/plugins/bio/Bio`), recorded by `check-consumer.mjs <dir> --update-baseline`; one not recorded still fails on its first u2 internal selector. Bio and PmxStudio recorded at 5 lines each, so building and publishing them locally passes again
+## 1.1.0 (2026-12-09)
+
 * [core#2023](https://github.com/datagrok-ai/core/issues/2023): ListInput: Fixed a lone or unterminated opening quote being parsed into a wrong item
-* Pick: A dropdown takes typing; Enter takes only a chosen row (`TypeAhead.explicitEnter`)
 * Lists: Added `DataTableColumn.sortable` and a lead row to `selectKeys`; fixed a delete losing the selection
 * Forms: Fixed JSON text in map and list fields, numbers rounding on blur, `1e400` as Infinity, ints past int32
 * Filters: A datetime without a zone is UTC for the `'domain'` target
@@ -11,6 +13,50 @@
 * Splitter: Fixed a pane keeping the larger share it was held at by `minSize` once the splitter grows back; it returns to the sizes asked for
 * core#1806: Overlay: A popup that grows after it opens (suggestions arriving) is re-placed in the next frame, so flipping it no longer raises "ResizeObserver loop completed with undelivered notifications"
 * core#1806: Message input: Mention suggestions are keyed by the entity id, so two users with the same name no longer log a duplicate key warning
+* VirtualGrid: Added `rowHeader` (an element at the start of every row, in a scope that ends with the row), `stretch: false` (cells exactly `cellWidth` wide, left-aligned), `selectable: false` (no selection: a list of items whose clicks are the host's and whose keys scroll it) and `setLayout({cellWidth, cellHeight, rowHeaderWidth})`, which lays the grid out again in place, keeping the top row and the cells and row headers that stay in the window
+* VirtualGrid: Added the `--u2-grid-border` and `--u2-grid-bg` styling properties
+* VirtualGrid: Changed a grid with `selectable: false` to the kind `item-grid`, a list of list items that are pressed and scrolled, so the kind catalog no longer offers to select in it
+* TypeAhead: Added `groupOf` (the candidates under a heading per group with the count of its matches, a listbox `group` named by its heading that the arrows pass over; a group with no match hidden), `keepQuery` (a pick leaves the typed query and the candidates open, an async source asked again, and `selected` empty) and `onPick(item, typeAhead)`, run for each of the user's picks and never for a write to `selected` from code: the one channel of a pick, `keepQuery`'s included
+* TypeAhead: Fixed `on('change')` also passing on the search box's DOM `change` event (an `Event`, not an item), which the browser fires when the box is left or Enter is pressed holding typed text: a handler adding what was picked added an empty item when the dialog's OK was pressed. `change` now carries only the item, or null, of a change of `selected`
+* TypeAhead: Changed `openOnFocus` to open the candidates also on a click into the box while they are closed (after Escape or a pick)
+* Pick: Changed a dropdown to take typing, Enter taking only a chosen row (`TypeAhead.explicitEnter`)
+* Dialog: Changed `show()` on a dialog already open to bring it to the front with the focus (an opener used twice), instead of doing nothing
+* confirmDialog: Changed the action button to the platform's dialog OK (flat, bold), as the platform's own confirmations draw it, instead of a filled button
+* confirmDialog: Added `owner`: the question closes as a CANCEL with the dialog or view it asks for
+* Dialog: Fixed a dialog opened from a property grid's editor showing without the focus: the grid focused its own row after the editor opened the dialog, so Escape and typing went to the page; a focus moved out right after `show()` is taken back once, unless the user pressed or typed since
+* Dialog: Fixed the focus falling onto the page when what held it in a dialog was taken out (a row removed or rebuilt), so the next Escape reached the page behind (a table view cleared its selection): the dialog takes the focus back
+* Forms: Fixed a tall form padding the inline inputs inside a control's rows (a RecordsInput's cells): the rows grew to 36px and their fields sat lower than the drag handle and the remove button
+* Inputs: Fixed the underline of an inline input with a postfix or option icons breaking where the options start: the options rail is now the inline editor's height
+* RecordsInput: Changed `remove()` and the remove button to move a focus in the removed row to the same control of the row after it, else of the row before, else to the add link
+* RecordsInput: Added `combine` and `combineDisabled`: a row let go over the middle of another, or put onto its neighbour with Alt+Shift+↑/↓, becomes one row; the target is marked while dragged over, a refused one shows its reason; `combineRows(from, onto)` does it from code
+* RecordsInput: Added `confirmRemove`: the remove button asks first (a `confirmDialog`, say) and the row goes only on a yes
+* Reorder (RecordsInput, ChecklistInput): Fixed a drag that moved a row up, or past several rows up onto another, freezing in Chrome with the row still marked and the order shown never committed, so the value kept the old order: a row put back into the DOM loses its handle's pointer capture; the drag now follows the pointer on the document, takes the capture again after each move, and ends, keeping the moves, on a release, a cancelled pointer or a move with no button held
+* Reorder (RecordsInput, ChecklistInput): Added `aria-keyshortcuts` to every row that moves (Alt+↑/↓) or combines (Alt+Shift+↑/↓) by keys
+* Tooltip: Fixed long text with no spaces (an ID, a SMILES) running out of the tooltip's box; it wraps inside it
+* Tooltip: Fixed a tooltip shown right after another being measured where the first was: near the window's edge it was squeezed into the room there and could cover its anchor's menu
+* Tooltip: Fixed a tooltip opening under an open popup: a disabled menu item's reason was hidden by the menu; it now shows above every popup, beside the menu item
+* Tooltip: Added `placement` (`'top'`, `'bottom'`, `'left'`, `'right'` or `'auto'`) to `Tooltip.bind` and `Tooltip.show`, so a label column's full text can open beside it instead of over the labels below; a tooltip with no room on its side opens on the opposite one; below by default, as before. `TooltipOptions` and `TooltipPlacement` are exported
+* Testing: Added `user.drag(from, to, {onto})`: a pointer drag from a handle to past the middle of a target, or onto it, sent where a browser sends it — to the element that took the pointer capture, which it loses when taken out of the document, else the one under the pointer — in Node and in a real browser alike; the DOM shim keeps pointer captures and gives mutation records their nodes
+* Testing: Added `byItem(within, keyOrLabel)` and `byPart(within, part)`: a list's item and a control's or an item's part (a row's drag `handle`) without a selector over u2's attributes
+* Packaging: Fixed `pnpm pack`, which CI publishes with, shipping the source maps: `files` lists what ships (`dist/src/**/*.js`, `*.d.ts`, `*.md`) instead of excluding `**/*.map`, which pnpm does not honour — 1042 files and 8.8 MB unpacked before, 618 files and 4.4 MB after
+* Testing: Changed `user.type` to make a field fire `change` as Chrome's does: when it is left (by a gesture or by code) or on Enter in a text input, after a key was typed since its last `change`, holding new text; before the blur; none for a script's write alone or an Enter the page cancels
+* Dialog: Fixed a shown dialog moving as it grew or shrank: it was centred again on every change of size, so a field moved under the pointer (a search box rose 14px with each line it added). It is centred once laid out and then keeps its place, as the platform's dialog does, moving only to stay inside the window; a dragged one keeps where it was dragged
+* Dialog: Fixed the footer's status line widening the dialog as its text changed: it wraps inside the dialog, as the error row does
+* Focus: Changed the keyboard focus ring of check boxes, radios, icon buttons and a dialog's ✕ and ? to the one text buttons show (`--dg-focus-ring`, 1px off), from the browser's own and, on icon buttons, a 1px border
+* Inputs: Fixed the focus on an input's options rail (its ⋮) underlining the rail only: the editor's underline turns blue with it
+* RadioInput: Fixed the caption sitting 4px below the first item: the items start 4px under the editor's top, as the platform's do
+* TextArea: Fixed the first line sitting 2px above the caption: it is centred in the control height, as a one-line editor's text is
+* RecordsInput: Fixed the headers starting 4px left of their cells' content: a header starts where its editor's text, or its check box, does
+* RecordsInput: Changed a failing cell's verdict to show on a line of its row, under the cell, rather than under the last row; the input's own line keeps to the rules of the whole list, and `touch()` (a form's `validate()`) shows every failing cell's
+* Reorder (RecordsInput): Fixed the editors of a dragged row, and of the row it would go onto, staying white on the row's tint
+* TypeAhead, SuggestInput, TagsInput: Changed the suggestion list to the platform popups' frame (square, a 2px steel shadow, no border) with 24px rows on whole pixels (they were 22.2px), and a type-ahead's text inset to 4px, every other field's
+* TypeAhead, SuggestInput, TagsInput: Changed the suggestion list's rows (options, group headings, hints, footer) to start their text 4px in, under the field's text, as the platform's type-ahead does; they were 8px in
+* Dialog: Changed a dialog's place to whole pixels, as the platform places its dialogs: centred at a fractional height, it put every line in it between pixels
+* RecordsInput, Forms: Fixed rows landing on fractional pixels under a cell's verdict and under a tall form's caption (12px text on a 16.8px line): both lines are a whole 16px
+* VirtualGrid: Added sideways scrolling to a grid with `stretch: false` that is too narrow for its row header and one cell: it scrolls as far as that cell, with the row header pinned at the left edge over the cells, on the grid's background, as the platform grid's row header is. A cell still placed for the old column count adds no scroll width, and the vertical scrollbar keeps its gutter, so a resize raises no ResizeObserver loop, with classic scrollbars too
+* VirtualGrid: Added `reorder: {itemsToMove, canDrop, onDrop}`: the user drags items to a slot between two others, on the platform's drag-and-drop conventions (5px to start, Escape cancels); a caption with the count keeps one place below right of the pointer, inside the window, so it never jumps. The dragged items stay in place, dimmed; a vertical line marks the slot (the left or right half of an item, held through a tremor at its middle, shown at both ends of a row break) under the caption, which reads whole over it and hides a caption's height of it at most, with a halo of the background and a ring at its top end, both inside the grid's box, that keep it apart from an item's own accent border (a picked card's); the grid scrolls near its top and bottom edges; a release outside the grid or into the items' own slot changes nothing, and an Escape pressed again within a second of the drag's end goes no further (the platform clears the selection on it). `VirtualGrid.moveItems(items, indexes, beforeIndex)` answers the new order; the item-grid and grid kinds' items take the `drag` gesture
+* VirtualGrid: Fixed the pinned row headers of a long grid (1000 cards) painting late, up to seconds, after a resize or a sideways scroll: they were one sticky column as tall as the content (192 000px). Each row header is now sticky on its own, in a slot a row high, so the browser pins only the rows on screen
+* VirtualGrid: Added `rowHeader.minWidth`: an unstretched grid too narrow for the row header and one cell narrows the row header first, down to `minWidth`, and scrolls sideways only below that. The width is resolved by the layout itself (a CSS clamp against the grid's width), where a narrower `rowHeaderWidth` set from a ResizeObserver lags the layout by a frame and loops with classic scrollbars
 
 ## 1.0.0 (2026-11-27)
 
