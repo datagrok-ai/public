@@ -92,7 +92,7 @@
     "openchemlib": "^7.2.3",
     "rxjs": "catalog:",
     "typeahead-standalone": "4.14.1",
-    "ws": "^8.18.2",
+    "ws": "^7.5.14",
     "wu": "catalog:"
   },
   "devDependencies":   {
