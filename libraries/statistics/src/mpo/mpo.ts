@@ -205,11 +205,13 @@ export function createDefaultCategorical(
 }
 
 export function migrateDesirability(raw: any): PropertyDesirability {
+  if (raw.functionType === 'numerical' && !raw.line)
+    return {...raw, line: []};
   if (raw.functionType)
     return raw;
   if (raw.categories)
     return {...raw, functionType: 'categorical'};
-  return {...raw, functionType: 'numerical'};
+  return {...raw, functionType: 'numerical', line: raw.line ?? []};
 }
 
 export function lockProfileRanges(profile: DesirabilityProfile): void {

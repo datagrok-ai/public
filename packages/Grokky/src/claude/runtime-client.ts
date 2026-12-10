@@ -3,6 +3,14 @@ import * as rxjs from 'rxjs';
 import {AiFeature} from './ai-feature';
 import {TurnLog} from './turn-log';
 
+export enum PromptMode {
+  Datagrok = 'datagrok',
+  Search = 'search',
+  Help = 'help',
+  Bash = 'bash',
+  None = 'none',
+}
+
 export type ChunkEvent = {sessionId: string, content: string};
 export type ImageAttachment = {mediaType: 'image/jpeg' | 'image/png' | 'image/gif' | 'image/webp', data: string};
 /** `name` is the bare tool name (mcp prefix stripped). */
@@ -193,7 +201,7 @@ export class ClaudeRuntimeClient {
     this._resumable.add(sessionId);
   }
 
-  send(sessionId: string, message: string, options?: {outputSchema?: object; systemPromptMode?: string;
+  send(sessionId: string, message: string, options?: {outputSchema?: object; systemPromptMode?: PromptMode;
     taskId?: string; clientTools?: {name: string; description: string; inputSchema?: object}[];
     images?: ImageAttachment[]; logPrompt?: string}): void {
     if (!this.ws || this.ws.readyState !== WebSocket.OPEN)
@@ -247,7 +255,7 @@ export class ClaudeRuntimeClient {
   }
 
   async query(message: string, options: {feature: AiFeature, sessionId?: string, outputSchema?: object,
-    systemPromptMode?: string, timeoutMs?: number, logPrompt?: string}): Promise<any> {
+    systemPromptMode?: PromptMode, timeoutMs?: number, logPrompt?: string}): Promise<any> {
     await this.ensureConnected();
     const sid = options.sessionId ?? `${options.feature}-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
     // Bounds a turn whose socket or runtime vanished: no final or error arrives then.
