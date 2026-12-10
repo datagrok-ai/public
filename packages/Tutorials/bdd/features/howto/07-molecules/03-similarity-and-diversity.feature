@@ -27,8 +27,9 @@ Feature: How-to · Molecules
     # caption: Chem > Search > Similarity Search
     When user picks "Chem > Search > Similarity Search..." from the top menu
     Then Chem Similarity Search viewer should be visible
-    When the video says "The current molecule first, then the most similar, with scores"
-    And user remembers the "scores" reading of Chem Similarity Search viewer
+    When user remembers the "scores" reading of Chem Similarity Search viewer
+    # caption: The current molecule first, then the most similar, with scores
+    And user hovers over Chem Similarity Search viewer
     # caption: Make another molecule current: the search follows
     And user clicks on the "cell 5 of canonical_smiles" area of grid
     Then row 5 should be current
@@ -39,7 +40,8 @@ Feature: How-to · Molecules
     # caption: Chem > Search > Diversity Search
     When user picks "Chem > Search > Diversity Search..." from the top menu
     Then Chem Diversity Search viewer should be visible
-    When the video says "Molecules picked to be as different from each other as possible"
+    # caption: A set of molecules as unlike each other as possible
+    When user hovers over Chem Diversity Search viewer
     # caption: Chem > Analyze > Chemical Space puts every molecule on a map
     And user picks "Chem > Analyze > Chemical Space..." from the top menu
     Then "Chem Space" dialog should be visible
@@ -50,13 +52,12 @@ Feature: How-to · Molecules
     And a new column matching "^Embed_X_" should have been added
     And scatter plot viewer should be visible
     And scatter plot viewer should be painted
-    When the video says "Each dot is a molecule; similar ones sit close together"
-    # caption: Point at a dot to see its structure
+    When user remembers the "scores" reading of Chem Similarity Search viewer
+    # caption: Each dot is a molecule; similar ones sit close together
     And user hovers over the first free "marker" area of scatter plot viewer
     Then tooltip should be visible
-    When user remembers the "scores" reading of Chem Similarity Search viewer
     # caption: Click a dot: the similarity search follows it
-    And user clicks on the "marker of row 15" area of scatter plot viewer
+    When user clicks on the "marker of row 15" area of scatter plot viewer
     Then row 15 should be current
     And the "scores" reading of Chem Similarity Search viewer should not be as remembered
     # caption: Color the map by any column

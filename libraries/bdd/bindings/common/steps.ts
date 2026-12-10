@@ -196,6 +196,13 @@ export const videoSaysAt = When('the video says {string} at the {word}', (page: 
     throw new Error(`a note goes at the top or at the bottom of the page, not at the "${where}"`);
   guide.say(page, text, where);
 }, {tier: 'api', description: 'the same line pinned to the top or the bottom of a demo\'s page, where the renderer would place it clear of what the steps around it point at'});
+export const videoShowsActor = Given('the video shows {string} as the acting user', (page: Page, name: string) => guide.persona(page, name),
+  {tier: 'api', description: 'from here on a filmed guide or demo keeps the name in a badge ("User 1 · requester") and the frame in the name\'s colour, until another one takes over — for a scenario several accounts play; an empty name takes both away; nothing in a test run'});
+export const videoShowsActorAct = Given('the video shows {string} as the acting user, in the act {string}', (page: Page, name: string, act: string) =>
+  guide.persona(page, name, act),
+{tier: 'api', description: 'the same, and the video opens what follows with a card in that colour: the act ("User 1 asks for access"), the name and the account signed in; nothing in a test run'});
+export const videoStartsHere = Given('the video starts here', (page: Page) => guide.startHere(page),
+  {tier: 'api', description: 'a filmed guide leaves out every step before this one (the fixtures of a Background, a page arranged for the first gesture); nothing in a test run'});
 export const shouldContainText = Then('{element} should contain (the )text {string}', (page: Page, target: ElementRef, text: string) => expectText(page, target, text));
 export const shouldNotContainText = Then('{element} should not contain (the )text {string}', (page: Page, target: ElementRef, text: string) => expectText(page, target, text, {negate: true}));
 export const shouldHaveText = Then('{element} should have (the )text {string}', (page: Page, target: ElementRef, text: string) => expectText(page, target, text, {exact: true}));

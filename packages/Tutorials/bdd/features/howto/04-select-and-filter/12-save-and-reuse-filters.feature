@@ -28,18 +28,18 @@ Feature: How-to · Select and filter
     When user clicks on the "category F of SEX" area of filter panel
     Then 37 rows should pass the filter
     # caption: Save or Apply > Save... keeps these filters under a name
-    When user picks "Save or Apply | Save..." from the filter panel menu
+    When user picks "Save or Apply > Save..." from the context menu of filter panel
     And user types "Asian women" into Name input in "Save filter preset" dialog
     And user clicks on OK button in "Save filter preset" dialog
     Then the "Save filter preset" dialog should close
-    # caption: Reset clears the filters
     When user hovers over filter panel
+    # caption: The reset icon clears the filters
     And user clicks on reset icon of filter panel
     Then all rows should pass the filter
     # caption: Pick the name to bring them back
-    When user picks "Save or Apply > Asian women" from the filter panel menu
+    When user picks "Save or Apply > Asian women" from the context menu of filter panel
     Then 37 rows should pass the filter
     And the "selected categories of RACE" reading of filter panel should be "Asian"
     And the "selected categories of SEX" reading of filter panel should be "F"
-    When the video says "The preset is saved, so it is there next time too"
+    When the video says "Presets are kept on the server for next time" at the top
     Then no errors should have been logged

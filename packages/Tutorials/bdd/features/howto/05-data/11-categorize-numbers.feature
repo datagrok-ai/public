@@ -1,4 +1,4 @@
-@guide @tutorial
+@guide @tutorial @viewport:1280x720
 Feature: How-to · Data
   A short how-to of the Datagrok series (features/howto, filmed with `grok-bdd guide`: the @tutorial tag films it
   as a demo clip that outlines what each step presses). Data > Categorize on demog's AGE: Bin... splits the range
@@ -12,6 +12,7 @@ Feature: How-to · Data
     Given user is logged in
     And simple mode is off
     And user opens demog dataset
+    And the grid shows only the columns "USUBJID, AGE, SEX, RACE, DIS_POP, HEIGHT, WEIGHT"
     And the toolbox pane is hidden
     And the context panel is closed
     And the browse panel is closed
@@ -32,6 +33,6 @@ Feature: How-to · Data
     And "category" column should be color-coded categorically
     When user clicks on "Close" icon in Categorize Data dialog
     Then Categorize Data dialog should be hidden
-    When the video says "Each row's age range, color-coded" at the bottom
-    And user hovers over the "header category" area of grid
+    # caption: Each row's age range, color-coded
+    When user hovers over the "header category" area of grid
     Then no errors should have been logged

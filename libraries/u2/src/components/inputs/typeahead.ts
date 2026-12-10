@@ -9,7 +9,7 @@ import {bindValue} from '../../core/bind.js';
 import {AsyncSource, AsyncFetch, AsyncState} from '../../core/async-source.js';
 import {SuggestionList} from '../../core/suggestion-list.js';
 import {ObjectRenderer} from '../../core/object-renderer.js';
-import type {IItemsState} from '../../core/widget-like.js';
+import type {IItemsState, ObservableLike} from '../../core/widget-like.js';
 
 export interface TypeAheadOptions<T> {
   source: T[] | AsyncFetch<T>;
@@ -26,8 +26,8 @@ export interface TypeAheadOptions<T> {
   /** Below it the popup shows a hint row and an async source is never queried. */
   minChars?: number;
   debounceMs?: number;
-  /** Opens the candidates on focus, the empty query listing the first of them — the platform's
-   * look-up inputs do; off by default. */
+  /** Opens the candidates on focus, and again on a click into the box while they are closed (after Escape or a
+   * pick), the empty query listing the first of them — the platform's look-up inputs do; off by default. */
   openOnFocus?: boolean;
   /** What the empty row says, per query; "No matches" by default. */
   emptyText?: string | ((query: string) => string);
@@ -43,6 +43,18 @@ export interface TypeAheadOptions<T> {
   onEnter?: (e: KeyboardEvent, typeAhead: TypeAhead<T>) => void;
   /** Escape with the popup closed: handled here (instead of clearing the selection). */
   onEscape?: (e: KeyboardEvent, typeAhead: TypeAhead<T>) => void;
+  /** The heading an item is listed under (a column's dataset), null for none: the candidates of one heading are
+   * listed together under its name and how many of them match, headings in the order they first come; a heading
+   * with no match is not shown, and the arrows pass over the headings. */
+  groupOf?: (item: T) => string | null;
+  /** For adding several items one after another: a pick runs {@link onPick} with the item and leaves the box as it
+   * was — the typed query kept, the candidates open (an async source asked again, so it can drop what was taken)
+   * and {@link TypeAhead.selected} empty, so no `change` fires. A blur keeps the query too; Escape on a closed
+   * popup clears it. */
+  keepQuery?: boolean;
+  /** Runs after each pick the user makes — a click on a candidate, or Enter — with the item; never for a write to
+   * {@link TypeAhead.selected} from code. Where items are added one by one (`keepQuery`), this is where to add. */
+  onPick?: (item: T, typeAhead: TypeAhead<T>) => void;
 }
 
 export type TypeAheadState = 'idle' | 'focused' | 'open';
@@ -52,8 +64,9 @@ type TypeAheadEvent =
   {type: 'enter'} | {type: 'escape'} | {type: 'tab'} | {type: 'dismiss'} |
   {type: 'select', index: number};
 
-/** Picks one item by typing. `on('change', (item, typeAhead) => …)` fires on every change of
- * {@link selected}. */
+/** Picks one item by typing. {@link TypeAheadOptions.onPick} runs on each of the user's picks;
+ * `on('change', (item, typeAhead) => …)` fires on every change of {@link selected}, by the user or by code, with the
+ * item or null — never with the search box's DOM `change`. */
 export class TypeAhead<T> extends Control {
   readonly selected: Signal<T | null> = signal<T | null>(null);
   readonly text: ReadonlySignal<string>;
@@ -128,9 +141,11 @@ export class TypeAhead<T> extends Control {
         return matched.length > 0 ? {kind: 'ready', items: matched} : {kind: 'empty'};
       });
     }
+    const groupOf = options.groupOf;
     this._items = computed(() => {
       const state = this._view.value;
-      return state.kind === 'ready' ? state.items : [];
+      const items = state.kind === 'ready' ? state.items : [];
+      return groupOf === undefined ? items : SuggestionList.byGroup(items, groupOf);
     });
 
     const minChars = this._minChars;
@@ -160,6 +175,7 @@ export class TypeAhead<T> extends Control {
       matchWidth: options.matchWidth,
       footer: options.footer,
       currentKey: () => selected.value === null ? null : (options.keyOf ?? itemText)(selected.value),
+      groupOf,
     });
     this.isOpen = this._list.isOpen;
     // a fast Enter: the intent was clear — the name typed, else the first candidate, once they land
@@ -170,7 +186,8 @@ export class TypeAhead<T> extends Control {
       this._pendingPick = false;
       if (view.kind !== 'ready')
         return;
-      this._commit(this.explicitEnter ? this._lone(view.items) : Math.max(this._exact(view.items), 0),
+      const items = this._items.peek();
+      this._commit(this.explicitEnter ? this._lone(items) : Math.max(this._exact(items), 0),
         document.activeElement === input);
     });
 
@@ -178,6 +195,10 @@ export class TypeAhead<T> extends Control {
     this.scope.listen(input, 'input', () => this._onInput());
     this.scope.listen(input, 'focus', () => this._send({type: 'focus'}));
     this.scope.listen(input, 'blur', () => this._send({type: 'blur'}));
+    this.scope.listen(input, 'click', () => {
+      if (this._openOnFocus && !this._list.isOpen.peek())
+        this.open();
+    });
     this.scope.listen(input, 'keydown', (e) => this._onKeyDown(e as KeyboardEvent));
 
     this.effect(() => input.setAttribute('aria-expanded', String(this._list.isOpen.value)));
@@ -195,6 +216,18 @@ export class TypeAhead<T> extends Control {
   /** Focuses the editor. */
   focus(): void {
     this._input.focus();
+  }
+
+  /** `change` carries an item (or null): the search box's own DOM `change`, which the browser fires when the box is
+   * left or Enter is pressed in it holding new text, bubbles to the root but is not passed on as one. */
+  onEvent(eventId: string | null = null): ObservableLike<unknown> {
+    const events = super.onEvent(eventId);
+    if (eventId !== 'change')
+      return events;
+    return {subscribe: (next: (x: unknown) => void) => events.subscribe((x) => {
+      if (!(x instanceof Event))
+        next(x);
+    })};
   }
 
   /** The selection (JSON-projected), the typed text, whether the popup is open, whether an async
@@ -257,7 +290,8 @@ export class TypeAhead<T> extends Control {
         // text that is not a pick never survives a blur; a host that restores a pick of its own
         // (its blur listener runs after this one) has had its say by then
         queueMicrotask(() => {
-          if (!this.scope.isDisposed && !this._pendingPick && this.selected.peek() === null && this._text.peek() !== '')
+          if (!this.scope.isDisposed && !this._pendingPick && this.selected.peek() === null &&
+            this._text.peek() !== '' && this._options.keepQuery !== true)
             this.resync();
         });
         break;
@@ -351,7 +385,8 @@ export class TypeAhead<T> extends Control {
       this._echo = false;
       return;
     }
-    this._text.value = item === null ? '' : this._itemText(item);
+    if (this._options.keepQuery !== true)
+      this._text.value = item === null ? '' : this._itemText(item);
   }
 
   private _clear(): void {
@@ -397,8 +432,15 @@ export class TypeAhead<T> extends Control {
     const item = this._items.peek()[index];
     if (item === undefined)
       return;
-    this.selected.value = item;
-    this._dismiss();
+    if (this._options.keepQuery === true)
+      this._refresh();
+    else {
+      this.selected.value = item;
+      this._dismiss();
+    }
+    const onPick = this._options.onPick;
+    if (onPick !== undefined)
+      untracked(() => onPick(item, this));
     if (focus)
       this._input.focus();
   }

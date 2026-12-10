@@ -32,7 +32,7 @@ import {colorCategorical, colorCodedCategorically} from '@datagrok-libraries/bdd
 import {taskBarFinished, watchTaskBar} from '@datagrok-libraries/bdd/bindings/platform/events';
 import {browsePanelClosed, contextPanelClosed, dialogCloses, openDataset, simpleModeOff, toolboxPaneHidden} from '@datagrok-libraries/bdd/bindings/platform/steps';
 import {closeContextMenu, hoverArea, noBalloons, noErrors, pickFromAreaContextMenu, pointerAway, readingFinite, readingIs} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
-import {gridRowHeight, toggleInColumnList} from '@datagrok-libraries/bdd/bindings/tiers/viewers/widgets';
+import {gridRowHeight} from '@datagrok-libraries/bdd/bindings/tiers/viewers/widgets';
 import {ds, el, feature} from '@datagrok-libraries/bdd/runtime';
 
 test.describe("How-to · ML", () => {
@@ -52,17 +52,15 @@ test.describe("How-to · ML", () => {
     await session.step(38, "Then \"Hierarchical Clustering\" dialog should be visible", () => shouldBe(page, el("\"Hierarchical Clustering\" dialog"), "visible"));
     await session.step(40, "When user clicks on Features input in \"Hierarchical Clustering\" dialog", () => clickOn(page, el("Features input in \"Hierarchical Clustering\" dialog")), undefined, "Features: the columns that make rows alike");
     await session.step(41, "Then \"Select columns...\" dialog should be visible", () => shouldBe(page, el("\"Select columns...\" dialog"), "visible"));
-    await session.step(42, "When user clicks on \"All\" link in \"Select columns...\" dialog", () => clickOn(page, el("\"All\" link in \"Select columns...\" dialog")));
-    await session.step(44, "And user toggles the \"col 1\" column in the column list of \"Select columns...\" dialog", () => toggleInColumnList(page, "col 1", el("\"Select columns...\" dialog")), undefined, "Leave out the row number");
-    await session.step(45, "Then \"Select columns...\" dialog should contain text \"4 checked\"", () => shouldContainText(page, el("\"Select columns...\" dialog"), "4 checked"));
-    await session.step(46, "When user clicks on OK button in \"Select columns...\" dialog", () => clickOn(page, el("OK button in \"Select columns...\" dialog")));
-    await session.step(48, "And user hovers over Linkage input in \"Hierarchical Clustering\" dialog", () => hoverOver(page, el("Linkage input in \"Hierarchical Clustering\" dialog")), undefined, "Distance and Linkage: how closeness is measured and groups are joined");
-    await session.step(49, "Given user watches the task bar", () => watchTaskBar(page));
-    await session.step(50, "When user clicks on OK button in \"Hierarchical Clustering\" dialog", () => clickOn(page, el("OK button in \"Hierarchical Clustering\" dialog")));
+    await session.step(43, "When user clicks on \"All\" link in \"Select columns...\" dialog", () => clickOn(page, el("\"All\" link in \"Select columns...\" dialog")), undefined, "All four measurements");
+    await session.step(44, "Then \"Select columns...\" dialog should contain text \"4 checked\"", () => shouldContainText(page, el("\"Select columns...\" dialog"), "4 checked"));
+    await session.step(45, "When user clicks on OK button in \"Select columns...\" dialog", () => clickOn(page, el("OK button in \"Select columns...\" dialog")));
+    await session.step(47, "And user hovers over Linkage input in \"Hierarchical Clustering\" dialog", () => hoverOver(page, el("Linkage input in \"Hierarchical Clustering\" dialog")), undefined, "Distance and Linkage: how closeness is measured, groups joined");
+    await session.step(48, "Given user watches the task bar", () => watchTaskBar(page));
+    await session.step(50, "When user clicks on OK button in \"Hierarchical Clustering\" dialog", () => clickOn(page, el("OK button in \"Hierarchical Clustering\" dialog")), undefined, "OK builds the tree");
     await session.step(51, "Then the task bar should have finished \"Creating dendrogram\"", () => taskBarFinished(page, "Creating dendrogram"));
     await session.step(52, "And the \"tree leaves\" reading of grid should be 150", () => readingIs(page, "tree leaves", el("grid"), 150));
-    await session.step(53, "When the video says \"The tree beside the grid: one leaf per row, branches follow the species\" at the bottom", () => videoSaysAt(page, "The tree beside the grid: one leaf per row, branches follow the species", "bottom"));
-    await session.step(54, "And user hovers over the \"tree\" area of grid", () => hoverArea(page, "tree", el("grid")));
+    await session.step(54, "When user hovers over the \"tree\" area of grid", () => hoverArea(page, "tree", el("grid")), undefined, "The tree: one leaf per row; branches follow the species");
     await session.step(56, "And user picks \"Assign Clusters\" from the context menu of the \"tree\" area of grid", () => pickFromAreaContextMenu(page, "Assign Clusters", "tree", el("grid")), undefined, "Right-click the tree to cut it into clusters");
     await session.step(57, "Then \"Assign Clusters\" dialog should be visible", () => shouldBe(page, el("\"Assign Clusters\" dialog"), "visible"));
     await session.step(59, "When user enters \"3\" into Clusters input in \"Assign Clusters\" dialog", () => enterInto(page, "3", el("Clusters input in \"Assign Clusters\" dialog")), undefined, "Clusters: how many groups to cut the tree into");

@@ -19,14 +19,12 @@ Feature: How-to · More viewers
     When the video says "A box plot compares a number across groups"
     And user clicks on box plot icon on toolbox
     Then box plot viewer should be added to the open tableview
-    # caption: Hide the toolbox to give the plot room
     When user clicks on toolbox tab
     Then toolbox should be hidden
-    # caption: Value: the number to compare
-    When user picks "HEIGHT" in the "Value" column selector of box plot viewer
-    # caption: Category: the groups
+    # caption: Value: the number to compare. Category: the groups
+    When user picks "WEIGHT" in the "Value" column selector of box plot viewer
     And user picks "RACE" in the "Category 1" column selector of box plot viewer
-    When the video says "Under the plot: min, max, average and median of each group" at the top
+    When the video says "Under the plot: min, max, average and median of each group"
     And user hovers over the "stats" area of box plot viewer
     # caption: The p-value tells whether the groups really differ
     And user hovers over the "p value" area of box plot viewer

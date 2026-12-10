@@ -17,14 +17,13 @@ Feature: How-to · More viewers
     When the video says "A heat map colors every value: high red, low blue"
     And user clicks on heat map icon on toolbox
     Then heat map viewer should be added to the open tableview
-    # caption: Hide the toolbox to give the map room
     When user clicks on toolbox tab
     Then toolbox should be hidden
     # caption: Double-click a header to sort the rows by it
     When user double-clicks on the "header price" area of heat map viewer
     Then the "sort column" reading of heat map viewer should be "price"
-    When the video says "Sorted by price: the big, fast cars line up at the top" at the top
-    And user hovers over the "header horsepower" area of heat map viewer
+    When the video says "Sorted by price: the big, fast cars line up at the top" at the bottom
+    And user moves the pointer away from heat map viewer
     # caption: The rest is in the settings
     And user hovers over heat map viewer
     And user clicks on settings icon of heat map viewer

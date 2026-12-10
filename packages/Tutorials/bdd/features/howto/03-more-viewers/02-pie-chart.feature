@@ -18,7 +18,6 @@ Feature: How-to · More viewers
     When the video says "A pie chart shows each category's share of the rows"
     And user clicks on pie chart icon on toolbox
     Then pie chart viewer should be added to the open tableview
-    # caption: Hide the toolbox to give the chart room
     When user clicks on toolbox tab
     Then toolbox should be hidden
     # caption: Pick the category right on the chart

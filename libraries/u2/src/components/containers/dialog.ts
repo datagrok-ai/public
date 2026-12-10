@@ -115,11 +115,14 @@ export class Dialog extends Control implements OverlayDialog {
   private _closing: DialogCloseReason | undefined;
   private _restore: HTMLElement | undefined;
   private _drag: {dx: number, dy: number} | undefined;
-  /** Where the dialog was put — an axis left undefined stays centred, through window resizes too. */
+  /** Where the dialog was put, by `show({x, y})`, a drag or its first layout; an axis undefined until then is
+   * centred. */
   private _at: {x?: number, y?: number} = {};
   private _modal = false;
   /** What one showing owns (the `visible` follow, the link to an `owner`): disposed on close. */
   private _showing: Scope | undefined;
+  private _focusHolder: HTMLElement | undefined;
+  private readonly _focusKeeper = new MutationObserver(() => this._keepFocus());
 
   constructor(title: string, options: DialogOptions = {}) {
     super();
@@ -168,11 +171,18 @@ export class Dialog extends Control implements OverlayDialog {
     scope.listen(this._backdrop, 'pointerdown', (e) => e.preventDefault());
     scope.listen(this.root, 'pointerdown', () => this._raise());
     scope.listen(this.root, 'keydown', (e) => this._onKeyDown(e as KeyboardEvent));
+    scope.listen(this.root, 'focusin', (e) => this._focusHolder = e.target as HTMLElement);
+    this.own(() => this._focusKeeper.disconnect());
     scope.listen(this._content, 'input', () => this._error.value = null);
     scope.listen(this._content, 'change', () => this._error.value = null);
+    // centred on its first layout, then kept where it is as it grows or shrinks, as the platform's dialog is:
+    // centring it again on every change of size moved the field under the pointer. It moves only to stay inside
+    // the window, and goes back once there is room
     const refit = () => {
-      if (this._unstack !== undefined)
-        this._place(this._at.x, this._at.y);
+      if (this._unstack === undefined || this.root.hidden)
+        return;
+      const at = this._place(this._at.x, this._at.y);
+      this._at = {x: this._at.x ?? at.x, y: this._at.y ?? at.y};
     };
     scope.listen(window, 'resize', refit);
     const resize = new ResizeObserver(refit);
@@ -333,8 +343,16 @@ export class Dialog extends Control implements OverlayDialog {
   }
 
   show(options: DialogShowOptions = {}): this {
-    if (this._unstack !== undefined)
+    if (this._unstack !== undefined) {
+      // shown again while open (its opener used twice): to the front, with the focus
+      this._raise();
+      const active = document.activeElement;
+      const target = active instanceof HTMLElement && this.root.contains(active) ? active :
+        Dialog._focusable(this._content).find((el) => !Dialog._readOnly(el)) ?? this._okBtn ?? this.root;
+      target.focus();
+      this._keepFirstFocus(target);
       return this;
+    }
     if (this.scope.isDisposed) {
       console.warn(`u2: dialog "${this._title.textContent}" was disposed when it closed — ` +
         'create it with {keepAlive: true} to show it again');
@@ -366,23 +384,37 @@ export class Dialog extends Control implements OverlayDialog {
       this.root.removeAttribute('aria-modal');
     }
     document.body.append(this.root);
+    this._focusKeeper.observe(this.root, {childList: true, subtree: true});
     this._unstack = Overlay.pushDialog(this);
     this._open.value = true;
     this._form.value = Dialog._formOf(this._content);
     this._alignLabels();
     this._at = {x: options.x, y: options.y};
-    this._place(options.x, options.y);
-    if (options.resizable === true) {
-      // the corner changes the size, not the place: a dialog kept centred would slide under the pointer
-      const rect = this.root.getBoundingClientRect();
-      this._at = {x: rect.left, y: rect.top};
-    }
+    const at = this._place(options.x, options.y);
+    // the corner changes the size, not the place: a resizable dialog keeps its place from the start
+    if (options.resizable === true)
+      this._at = at;
     const first = Dialog._focusable(this._content).find((el) => !Dialog._readOnly(el));
-    (first ?? this._okBtn ?? this.root).focus();
+    const target = first ?? this._okBtn ?? this.root;
+    target.focus();
     if (first instanceof HTMLInputElement || first instanceof HTMLTextAreaElement)
       first.select();
+    this._keepFirstFocus(target);
     this._pin(options.visible, options.owner);
     return this;
+  }
+
+  // the opener may move the focus out after show() (the property grid focuses its row after the row's editor
+  // opened the dialog), and Escape and typing would reach the page: taken back once, unless the user acted since
+  private _keepFirstFocus(target: HTMLElement): void {
+    const inputs = Overlay.inputs;
+    setTimeout(() => {
+      const active = document.activeElement;
+      if (Overlay.inputs !== inputs || !this._open.peek() || this.root.hidden || !this.root.contains(target) ||
+        (active !== null && active.closest('[role="dialog"], [role="alertdialog"], .u2-overlay') !== null))
+        return;
+      target.focus();
+    }, 0);
   }
 
   /** What this showing follows: `visible` hides it, a disposed `owner` closes it; both end with it. */
@@ -419,6 +451,8 @@ export class Dialog extends Control implements OverlayDialog {
       return;
     this._unstack = undefined;
     unstack();
+    this._focusKeeper.disconnect();
+    this._focusHolder = undefined;
     this._pending?.abort();
     this._setBusy(undefined);
     this._drag = undefined;
@@ -634,15 +668,20 @@ export class Dialog extends Control implements OverlayDialog {
     Overlay.raiseDialog(this);
   }
 
-  private _place(x?: number, y?: number): void {
+  // `x` and `y`, or centred where undefined, kept inside the window, on whole pixels as the platform places its
+  // dialogs (a centred dialog of a fractional height put every line in it between pixels); answers where it went
+  private _place(x?: number, y?: number): {x: number, y: number} {
     // a fixed box shrinks to the room right of its left edge: measured there, a dialog dragged
     // right would keep the width the window squeezed it to
     this.root.style.left = '0px';
     const rect = this.root.getBoundingClientRect();
-    const left = x ?? (window.innerWidth - rect.width) / 2;
-    const top = y ?? (window.innerHeight - rect.height) / 2;
-    this.root.style.left = `${Math.max(0, Math.min(left, window.innerWidth - rect.width))}px`;
-    this.root.style.top = `${Math.max(0, Math.min(top, window.innerHeight - rect.height))}px`;
+    const at = {
+      x: Math.max(0, Math.floor(Math.min(x ?? (window.innerWidth - rect.width) / 2, window.innerWidth - rect.width))),
+      y: Math.max(0, Math.floor(Math.min(y ?? (window.innerHeight - rect.height) / 2, window.innerHeight - rect.height))),
+    };
+    this.root.style.left = `${at.x}px`;
+    this.root.style.top = `${at.y}px`;
+    return at;
   }
 
   private _onPointerDown(e: PointerEvent): void {
@@ -684,6 +723,18 @@ export class Dialog extends Control implements OverlayDialog {
 
   private _endDrag(): void {
     this._drag = undefined;
+  }
+
+  // what held the focus in here was taken out (a row removed or rebuilt): the focus fell onto the page, which would
+  // take the keys meant for the dialog (an Escape clearing the selection of a table behind it)
+  private _keepFocus(): void {
+    const held = this._focusHolder;
+    const active = document.activeElement;
+    if (held === undefined || this.root.contains(held) ||
+      (active !== null && active !== document.body && active !== document.documentElement))
+      return;
+    this._focusHolder = undefined;
+    this.root.focus();
   }
 
   /** Escape here, from inside the dialog, after the control holding the focus had its say; a popup
