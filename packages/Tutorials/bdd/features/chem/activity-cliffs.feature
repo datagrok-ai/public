@@ -4,7 +4,7 @@ Feature: The Activity Cliffs tutorial
   with its default settings, the plot it draws explored — a molecule hovered, the plot narrowed to
   the cliffs, zoomed, a cliff line hovered and clicked — the pair opened from the context panel, and
   the table of cliffs docked, enlarged and clicked. Each step is claimed as ticked and as done — the
-  plot and its 15 cliffs, the tooltip, the filter, the zoom, the line under the pointer, the pair's
+  plot and its 14 cliffs (15 similar pairs, one of them of the same activity), the tooltip, the filter, the zoom, the line under the pointer, the pair's
   pane, the current row, the table and its height.
   Translated from playwright-tests/e2e/tutorials/activity-cliffs.test.ts, which looked for the green
   lines by scanning the canvas for their colour and swept the plot until a tooltip came up. The
@@ -36,7 +36,7 @@ Feature: The Activity Cliffs tutorial
     Then the tutorial step "Click OK" should be done
     And the tutorial step "Wait for analysis to complete" should be done
     And scatter plot viewer should be visible
-    And the "cliffs" reading of scatter plot viewer should be 15
+    And the "cliffs" reading of scatter plot viewer should be 14
 
     And the tutorial step "Hover over data points for molecule information" should be current
     When user hovers over the first free "marker" area of scatter plot viewer
@@ -63,8 +63,8 @@ Feature: The Activity Cliffs tutorial
     Then the tutorial step "On the Context Panel, click any molecule" should be done
     And second cliff molecule in context panel should show the current row
 
-    When user clicks on "15 cliffs" button in scatter plot viewer
-    Then the tutorial step "At the top right corner of the scatterplot, click 15 CLIFFS" should be done
+    When user clicks on "14 cliffs" button in scatter plot viewer
+    Then the tutorial step "At the top right corner of the scatterplot, click 14 CLIFFS" should be done
     And the open tableview should have 2 grid viewers
     When user drags the top border of second grid viewer by 150 pixels up
     Then the tutorial step "Drag the top border of that table upwards to create more space for it" should be done

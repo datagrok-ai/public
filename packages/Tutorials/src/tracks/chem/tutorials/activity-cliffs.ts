@@ -133,8 +133,10 @@ export class ActivityCliffsTutorial extends Tutorial {
     In Datagrok, all viewers are synchronized. This means they respond to the same filtering, selection,
     and other interactions.`);
 
-    await this.buttonClickAction(v!.root, 'At the top right corner of the scatterplot, click 15 CLIFFS', '15 cliffs',
-      'A table is added to the view');
+    // the button counts the cliffs this run found
+    const cliffs = v!.root.querySelector('button[name="button-cliffs"]')?.textContent ?? 'cliffs';
+    await this.buttonClickAction(v!.root, `At the top right corner of the scatterplot, click ${cliffs.toUpperCase()}`,
+      cliffs, 'A table is added to the view');
 
     let initH: number;
     const grid: DG.Grid = [...tv.viewers].find((v) => v.dataFrame.columns.length === 6) as DG.Grid;
