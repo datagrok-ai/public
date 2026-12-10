@@ -33,7 +33,7 @@ Many capabilities are defined as **interfaces here** but **implemented in packag
 | `PhylocanvasGlServiceBase` | `getPhylocanvasGlService()` | PhyloTreeViewer |
 | `ITreeHelper` | `getTreeHelper()` | Dendrogram |
 | `IDendrogramService` | `getDendrogramService()` | Dendrogram |
-| `RDModule` | `getRdKitModule()` | Chem |
+| `RDModule` | `getChemModule()` (the engine in effect: Crux, or RDKit in RDKit mode) | Chem |
 
 This decouples the library from concrete package implementations, allowing packages to be installed independently.
 
@@ -133,8 +133,8 @@ The core engine for converting macromolecule sequences into V3000 molfiles.
 |---|---|
 | `cell-renderer-consts.ts` | Temp/tag name constants for renderer settings (font size, color coding, max monomer length, multiline) |
 | `cell-renderer.ts` | Low-level `drawMonomer()` function — paints individual monomers on canvas with MSA/classic styles, transparency, color coding |
-| `cell-renderer-monomer-placer.ts` | `MonomerPlacer` — the core rendering engine for macromolecule sequences in grid cells. Computes per-position widths, handles single-line/multiline layout, MSA alignment, reference sequence comparison, position scrolling, hit-testing for hover/click, monomer tooltips; draws a row's connections (below) when the column's `.mm.cellRenderer.showConnections` tag or the `showConnections` prop says so and they fit the cell, printing canonical symbols then |
-| `cell-renderer-connections.ts` | Connections drawn in a sequence cell: `getDrawnConnections()` (the splitted's `graphInfo` in flat positions), `assignLanes()`, `combineHubs()` (3+ side bonds on one monomer → one comb), `layoutConnections()` (fit by cell height: normal, packed, one line per chain, or null), `drawConnections()` (brackets with R-group anchors, combs, hover), `drawBondNumbers()` (bonds a line break cuts), `measureConnectionsFont()` |
+| `cell-renderer-monomer-placer.ts` | `MonomerPlacer` — the core rendering engine for macromolecule sequences in grid cells. Computes per-position widths, handles single-line/multiline layout, MSA alignment, reference sequence comparison, position scrolling, hit-testing for hover/click, monomer tooltips; draws a row's connections (below) when the column's `.mm.cellRenderer.showConnections` tag or the `showConnections` prop says so and they fit the cell, printing canonical symbols then. `getFontSettings()` gives the monospace font and its measured character advance (`monospaceAdvance()`), by which the cells place their monomers |
+| `cell-renderer-connections.ts` | Connections drawn in a sequence cell: `getDrawnConnections()` (the splitted's `graphInfo` in flat positions; `inline` marks chains bonded side by side, the last monomer of one to the first of the next, as HELM writes a conjugate's CHEM parts), `connectionLines()` / `lineOf()` (lines: chains, side-by-side ones merged), `assignLanes()`, `combineHubs()` (3+ side bonds on one monomer → one comb), `layoutConnections()` (fit by cell height: normal, packed, one line per line of chains, or null; the side-by-side bonds in `inline`), `drawConnections()` (brackets with R-group anchors, combs, hover), `drawInlineJoins()` (a side-by-side bond in the chain break, its ends at the R-groups' heights), `drawBondNumbers()` (bonds a line break cuts), `measureConnectionsFont()` |
 | `cell-renderer-back-base.ts` | `CellRendererBackBase` — lifecycle management base class (dataframe subscriptions, dirty tracking, `IRenderer` implementation) |
 | `cell-renderer-async-base.ts` | `GridCellRendererBackAsyncBase` — async rendering with priority queue, LRU image cache, timeout/retry, stale task sweeping |
 
@@ -212,7 +212,7 @@ All viewer types follow `IXxxViewer` + property defaults pattern. Implementation
 
 | File | Purpose |
 |---|---|
-| `chem/rdkit-module.ts` | `getRdKitModule()` — dynamically loads RDKit WASM from Chem package |
+| `chem/rdkit-module.ts` | `getChemModule()` — the module of Chem's chemical engine in effect (`Chem:getChemModule`: Crux, or RDKit in RDKit mode), RDKit.js's shape; the old RDKit-only getter is deprecated |
 | `ntseq/ntseq.js` | High-performance nucleotide sequence library (4-bit encoding, complement, translation, alignment/mapping) |
 | `substructure-filter/bio-substructure-filter-types.ts` | `IBioSubstructureFilter` abstract class — framework for FASTA/HELM substructure filtering |
 
@@ -301,7 +301,7 @@ Macromolecule grid cell rendering uses a layered async architecture:
 | Sequence column input (`Macromolecule`-only) | `src/utils/sequence-column-input.ts` |
 | Substructure filter framework | `src/substructure-filter/bio-substructure-filter-types.ts` |
 | Nucleotide sequence library (fast) | `src/ntseq/ntseq.js` |
-| RDKit module accessor | `src/chem/rdkit-module.ts` |
+| Chem engine module accessor (`getChemModule`) | `src/chem/rdkit-module.ts` |
 | Test data generation | `src/utils/generator.ts` |
 | Error handling utilities | `src/utils/err-info.ts` |
 | Docker container polling | `src/utils/docker.ts` |

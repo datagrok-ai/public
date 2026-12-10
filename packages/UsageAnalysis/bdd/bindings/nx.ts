@@ -189,7 +189,7 @@ export const rowsContainPicked = Then('every row that passes the filter should c
   if (!picked)
     throw new Error('no cell was picked — "user picks … from the context menu of the drawn cell …" comes first');
   let r: {passing: number; without: number[]} = {passing: 0, without: []};
-  // read until the substructure search has settled; a read that throws (RDKit not loaded) says so
+  // read until the substructure search has settled; a read that throws (Chem's engine not loaded) says so
   await expect.poll(async () => {
     r = await rowsWithoutPicked(page, picked);
     return r.passing > 0 && r.without.length === 0;
@@ -199,20 +199,21 @@ export const rowsContainPicked = Then('every row that passes the filter should c
     throw new Error(r.passing === 0 ? 'no row passes the filter, which proves nothing' :
       `rows passing the filter (of ${r.passing}) whose molecule does not contain the picked one: ${r.without.slice(0, 20).join(', ')}`);
   });
-}, {description: 'RDKit substructure match, polled: every row that passes holds a molecule that contains the molecule of the cell the context menu was opened on, and some row passes'});
+}, {description: 'substructure match by Chem\'s engine in effect, polled: every row that passes holds a molecule that contains the molecule of the cell the context menu was opened on, and some row passes'});
 
 async function rowsWithoutPicked(page: Page, picked: {column: string; value: string}): Promise<{passing: number; without: number[]}> {
   return page.evaluate(async (p) => {
     const w = window as any;
     const df = w.grok.shell.tv.dataFrame;
-    const rdkit = await w.grok.functions.call('Chem:getRdKitModule');
+    // the module of Chem's engine in effect (Crux, or RDKit in RDKit mode)
+    const chemModule = await w.grok.functions.call('Chem:getChemModule');
     // the molecule itself as the query: a Kekulé molblock read by get_qmol matches no aromatic ring, not even its own
-    const query = rdkit.get_mol(p.value);
+    const query = chemModule.get_mol(p.value);
     const rows = Array.from(df.filter.getSelectedIndexes() as Iterable<number>);
     const without: number[] = [];
     try {
       for (const i of rows) {
-        const mol = rdkit.get_mol(String(df.get(p.column, i)));
+        const mol = chemModule.get_mol(String(df.get(p.column, i)));
         if (mol.get_substruct_match(query) === '{}')
           without.push(i + 1);
         mol.delete();

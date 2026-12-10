@@ -111,8 +111,8 @@ export class ChecklistInput extends Input<string[], ChecklistInputOptions> {
     if (this.options.orderable) {
       const handle = Reorder.handle();
       row.append(handle);
-      Reorder.wire(row, handle, () => Array.from(this._list.children) as HTMLElement[],
-        (from, to) => this._place(from, to), () => this._commit());
+      Reorder.wire(row, handle, {rows: () => Array.from(this._list.children) as HTMLElement[],
+        move: (from, to) => this._place(from, to), done: () => this._commit()});
     }
     const box = document.createElement('input');
     box.type = 'checkbox';

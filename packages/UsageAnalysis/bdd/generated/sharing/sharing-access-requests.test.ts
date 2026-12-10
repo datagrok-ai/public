@@ -1,0 +1,142 @@
+/* eslint-disable max-len */
+/* eslint-disable comma-spacing */
+/* eslint-disable quotes */
+/* ---
+generated: features/sharing/sharing-access-requests.feature
+generator: @datagrok-libraries/bdd — do not edit; run `grok-bdd compile` to regenerate
+sub_features_covered: [sharing.access-requests, core#1887]
+--- */
+import {test} from '@playwright/test';
+import '../../bindings/biostructure.js';
+import '../../bindings/connections.js';
+import '../../bindings/file-formats.js';
+import '../../bindings/flow.js';
+import '../../bindings/function-view.js';
+import '../../bindings/grid.js';
+import '../../bindings/queries.js';
+import '../../bindings/tile-viewer.js';
+import '../../bindings/trellis-plot.js';
+import '@datagrok-libraries/bdd/bindings/common/kinds';
+import '@datagrok-libraries/bdd/bindings/common/parameter-types';
+import '@datagrok-libraries/bdd/bindings/platform/datasets';
+import '@datagrok-libraries/bdd/bindings/platform/elements';
+import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
+import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
+import {clickOn, expand, isExpanded, selectIn, shouldBe, shouldContainText, shouldHaveValue, shouldOfferChoice, typeInto, videoShowsActorAct, videoStartsHere} from '@datagrok-libraries/bdd/bindings/common/steps';
+import {openAddress} from '@datagrok-libraries/bdd/bindings/platform/browse';
+import {browsePanelOpen, contextPanelOpen, contextPanelShows, dialogCloses, openScriptLink, ownerApprovesScriptRequest, requestsBadge, runningAccountSignedIn, scriptInSpace, scriptOnServer, sharingPaneLists, sharingUserNoNotifications, sharingUserSignedIn, signInAsSelf, signInAsSharingUser, simpleModeOff, spaceOnServer, unreadNotifications, urlShouldContain, viewIsCurrent} from '@datagrok-libraries/bdd/bindings/platform/steps';
+import {infoBalloonText, noBalloons} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
+import {el, feature} from '@datagrok-libraries/bdd/runtime';
+
+test.describe("Asking for access, and granting it", () => {
+  const session = feature(test, "features/sharing/sharing-access-requests.feature", import.meta.url);
+  test("One user asks for a script by its link, another approves with changes, and the first gets in", {tag: ["@serial", "@realizes:sharing.access-requests", "@realizes:core#1887"]}, async ({browser}) => {
+    const page = await session.page(browser);
+    await session.step(39, "Given user is logged in", () => loggedIn(page));
+    await session.step(40, "And simple mode is off", () => simpleModeOff(page));
+    await session.step(41, "And the sharing user has no notifications, now and when the feature ends", () => sharingUserNoNotifications(page));
+    await session.step(42, "And a script \"AskAccess{time}\" is on the server:", () => scriptOnServer(page, session.text("AskAccess{time}"), "//language: javascript\n//output: int answer\nanswer = 42;"));
+    await session.step(48, "And a space named \"AskSpace{time}\" is on the server", () => spaceOnServer(page, session.text("AskSpace{time}")));
+    await session.step(49, "And the script \"AskAccess{time}\" is in the space \"AskSpace{time}\"", () => scriptInSpace(page, session.text("AskAccess{time}"), session.text("AskSpace{time}")));
+    await session.step(52, "Given the video starts here", () => videoStartsHere(page));
+    await session.step(53, "And the video shows \"User 1 · requester\" as the acting user, in the act \"User 1 asks for access\"", () => videoShowsActorAct(page, "User 1 · requester", "User 1 asks for access"));
+    await session.step(55, "When user signs in as the sharing user", () => signInAsSharingUser(page), undefined, "User 1 signs in");
+    await session.step(57, "And user opens the address \"/u\"", () => openAddress(page, "/u"), undefined, "User 1's profile: this is who is signed in");
+    await session.step(58, "Then the sharing user should be signed in", () => sharingUserSignedIn(page));
+    await session.step(60, "When user opens the link of the script \"AskAccess{time}\"", () => openScriptLink(page, session.text("AskAccess{time}")), undefined, "User 1 follows a link to a script");
+    await session.step(61, "Then the \"No access\" view should be current", () => viewIsCurrent(page, "No access"));
+    await session.step(63, "And no access view should contain text \"You do not have access to this object\"", () => shouldContainText(page, el("no access view"), "You do not have access to this object"), undefined, "User 1 has no access, and can ask right there");
+    await session.step(65, "When user types \"I need it for the weekly report\" into \"Message\" input in no access view", () => typeInto(page, "I need it for the weekly report", el("\"Message\" input in no access view")), undefined, "User 1 says what it is for");
+    await session.step(67, "And user clicks on \"Request access\" button in no access view", () => clickOn(page, el("\"Request access\" button in no access view")), undefined, "User 1 clicks Request access");
+    await session.step(69, "Then no access view should contain text \"Request sent\"", () => shouldContainText(page, el("no access view"), "Request sent"), undefined, "User 1's request is sent");
+    await session.step(70, "Given the video shows \"User 2 · owner\" as the acting user, in the act \"User 2 approves, with changes\"", () => videoShowsActorAct(page, "User 2 · owner", "User 2 approves, with changes"));
+    await session.step(72, "When user signs in as themselves again", () => signInAsSelf(page), undefined, "User 2, the owner of the script, signs in");
+    await session.step(74, "And user opens the address \"/u\"", () => openAddress(page, "/u"), undefined, "User 2's profile: another account");
+    await session.step(75, "Then the running account should be signed in", () => runningAccountSignedIn(page));
+    await session.step(76, "Given the browse panel is open", () => browsePanelOpen(page));
+    await session.step(78, "Then Platform tree node inside browse tree should show the count of the access requests to resolve", () => requestsBadge(page, el("Platform tree node inside browse tree")), undefined, "User 2 sees one request waiting");
+    await session.step(80, "When user expands Platform tree node inside browse tree", () => expand(page, el("Platform tree node inside browse tree")), undefined, "User 2 opens Platform");
+    await session.step(82, "And user clicks on \"Access requests\" tree node inside browse tree", () => clickOn(page, el("\"Access requests\" tree node inside browse tree")), undefined, "User 2 opens Access requests");
+    await session.step(83, "Then the \"Access requests\" view should be current", () => viewIsCurrent(page, "Access requests"));
+    await session.step(85, "And \"AskAccess{time}\" access request should contain text \"asks for View on\"", () => shouldContainText(page, el(session.text("\"AskAccess{time}\" access request")), "asks for View on"), undefined, "User 2 reads who asks, and for what");
+    await session.step(87, "And \"AskAccess{time}\" access request should contain text \"I need it for the weekly report\"", () => shouldContainText(page, el(session.text("\"AskAccess{time}\" access request")), "I need it for the weekly report"), undefined, "… and why");
+    await session.step(89, "When user clicks on \"Approve with changes...\" button in \"AskAccess{time}\" access request", () => clickOn(page, el(session.text("\"Approve with changes...\" button in \"AskAccess{time}\" access request"))), undefined, "User 2 clicks Approve with changes");
+    await session.step(91, "And user selects \"AskSpace{time} (contains it)\" in \"On\" input in \"Approve with changes\" dialog", () => selectIn(page, session.text("AskSpace{time} (contains it)"), el("\"On\" input in \"Approve with changes\" dialog")), undefined, "User 2 grants View on the whole space");
+    await session.step(93, "And user clicks on OK button in \"Approve with changes\" dialog", () => clickOn(page, el("OK button in \"Approve with changes\" dialog")), undefined, "User 2 approves");
+    await session.step(95, "Then an info balloon containing \"The request is approved\" should have been shown", () => infoBalloonText(page, "The request is approved"), undefined, "User 2 has approved the request");
+    await session.step(96, "Given the video shows \"User 1 · requester\" as the acting user, in the act \"User 1 gets in\"", () => videoShowsActorAct(page, "User 1 · requester", "User 1 gets in"));
+    await session.step(98, "When user signs in as the sharing user", () => signInAsSharingUser(page), undefined, "User 1 signs in again");
+    await session.step(100, "And user opens the address \"/u\"", () => openAddress(page, "/u"), undefined, "User 1's profile again");
+    await session.step(101, "Then the signed-in user should have 1 unread notification on the server", () => unreadNotifications(page, 1));
+    await session.step(102, "Given the browse panel is open", () => browsePanelOpen(page));
+    await session.step(104, "Given \"My stuff\" tree node inside browse tree is expanded", () => isExpanded(page, el("\"My stuff\" tree node inside browse tree")), undefined, "User 1 opens My stuff");
+    await session.step(106, "When user clicks on \"My requests\" tree node inside browse tree", () => clickOn(page, el("\"My requests\" tree node inside browse tree")), undefined, "User 1 opens My requests");
+    await session.step(107, "Then the \"My requests\" view should be current", () => viewIsCurrent(page, "My requests"));
+    await session.step(109, "And \"AskAccess{time}\" access request should contain text \"Approved by\"", () => shouldContainText(page, el(session.text("\"AskAccess{time}\" access request")), "Approved by"), undefined, "User 1 sees the request approved in My requests");
+    await session.step(111, "Given Spaces tree node inside browse tree is expanded", () => isExpanded(page, el("Spaces tree node inside browse tree")), undefined, "User 1 opens Spaces");
+    await session.step(113, "Then Spaces---AskSpace{time} tree node inside browse tree should be visible", () => shouldBe(page, el(session.text("Spaces---AskSpace{time} tree node inside browse tree")), "visible"), undefined, "User 1 now sees the whole space");
+    await session.step(115, "When user opens the link of the script \"AskAccess{time}\"", () => openScriptLink(page, session.text("AskAccess{time}")), undefined, "User 1 opens the script");
+    await session.step(116, "Then the \"AskAccess{time}\" view should be current", () => viewIsCurrent(page, session.text("AskAccess{time}")));
+    await session.step(117, "And no error or warning balloon should have been shown", () => noBalloons(page));
+  });
+  test("The owner approves the request as it was asked", {tag: ["@serial", "@realizes:sharing.access-requests", "@realizes:core#1887"]}, async ({browser}) => {
+    const page = await session.page(browser);
+    await session.step(39, "Given user is logged in", () => loggedIn(page));
+    await session.step(40, "And simple mode is off", () => simpleModeOff(page));
+    await session.step(41, "And the sharing user has no notifications, now and when the feature ends", () => sharingUserNoNotifications(page));
+    await session.step(42, "And a script \"AskAccess{time}\" is on the server:", () => scriptOnServer(page, session.text("AskAccess{time}"), "//language: javascript\n//output: int answer\nanswer = 42;"));
+    await session.step(48, "And a space named \"AskSpace{time}\" is on the server", () => spaceOnServer(page, session.text("AskSpace{time}")));
+    await session.step(49, "And the script \"AskAccess{time}\" is in the space \"AskSpace{time}\"", () => scriptInSpace(page, session.text("AskAccess{time}"), session.text("AskSpace{time}")));
+    await session.step(120, "When user signs in as the sharing user", () => signInAsSharingUser(page));
+    await session.step(121, "And user opens the link of the script \"AskAccess{time}\"", () => openScriptLink(page, session.text("AskAccess{time}")));
+    await session.step(122, "Then the \"No access\" view should be current", () => viewIsCurrent(page, "No access"));
+    await session.step(123, "And the page address should contain \"/e/\"", () => urlShouldContain(page, "/e/"));
+    await session.step(124, "And no access view should contain text \"It exists, but it is not shared with you\"", () => shouldContainText(page, el("no access view"), "It exists, but it is not shared with you"));
+    await session.step(125, "And no access view should contain text \"Permission\"", () => shouldContainText(page, el("no access view"), "Permission"));
+    await session.step(126, "And no access view should contain text \"View\"", () => shouldContainText(page, el("no access view"), "View"));
+    await session.step(127, "When user clicks on \"Request access\" button in no access view", () => clickOn(page, el("\"Request access\" button in no access view")));
+    await session.step(128, "Then no access view should contain text \"Request sent\"", () => shouldContainText(page, el("no access view"), "Request sent"));
+    await session.step(129, "And \"My requests\" action in no access view should be visible", () => shouldBe(page, el("\"My requests\" action in no access view"), "visible"));
+    await session.step(130, "And \"Withdraw\" action in no access view should be visible", () => shouldBe(page, el("\"Withdraw\" action in no access view"), "visible"));
+    await session.step(131, "And \"Request access\" button in no access view should be absent", () => shouldBe(page, el("\"Request access\" button in no access view"), "absent"));
+    await session.step(132, "When user signs in as themselves again", () => signInAsSelf(page));
+    await session.step(133, "Given the browse panel is open", () => browsePanelOpen(page));
+    await session.step(134, "And the context panel is open", () => contextPanelOpen(page));
+    await session.step(135, "And Platform tree node inside browse tree is expanded", () => isExpanded(page, el("Platform tree node inside browse tree")));
+    await session.step(136, "When user clicks on \"Access requests\" tree node inside browse tree", () => clickOn(page, el("\"Access requests\" tree node inside browse tree")));
+    await session.step(137, "Then the page address should contain \"/requests\"", () => urlShouldContain(page, "/requests"));
+    await session.step(138, "When user clicks on \"Approve with changes...\" button in \"AskAccess{time}\" access request", () => clickOn(page, el(session.text("\"Approve with changes...\" button in \"AskAccess{time}\" access request"))));
+    await session.step(139, "Then \"On\" input in \"Approve with changes\" dialog should have value \"AskAccess{time}\"", () => shouldHaveValue(page, el("\"On\" input in \"Approve with changes\" dialog"), session.text("AskAccess{time}")));
+    await session.step(140, "And \"On\" input in \"Approve with changes\" dialog should offer the choice \"AskSpace{time} (contains it)\"", () => shouldOfferChoice(page, el("\"On\" input in \"Approve with changes\" dialog"), session.text("AskSpace{time} (contains it)")));
+    await session.step(141, "When user clicks on CANCEL button in \"Approve with changes\" dialog", () => clickOn(page, el("CANCEL button in \"Approve with changes\" dialog")));
+    await session.step(142, "Then the \"Approve with changes\" dialog should close", () => dialogCloses(page, "Approve with changes"));
+    await session.step(143, "When user clicks on Approve button in \"AskAccess{time}\" access request", () => clickOn(page, el(session.text("Approve button in \"AskAccess{time}\" access request"))));
+    await session.step(144, "Then an info balloon containing \"The request is approved\" should have been shown", () => infoBalloonText(page, "The request is approved"));
+    await session.step(145, "And \"AskAccess{time}\" access request should be absent", () => shouldBe(page, el(session.text("\"AskAccess{time}\" access request")), "absent"));
+    await session.step(146, "And \"Access requests\" tree node inside browse tree should show the count of the access requests to resolve", () => requestsBadge(page, el("\"Access requests\" tree node inside browse tree")));
+    await session.step(147, "Given Spaces tree node inside browse tree is expanded", () => isExpanded(page, el("Spaces tree node inside browse tree")));
+    await session.step(148, "When user clicks on Spaces---AskSpace{time} tree node inside browse tree", () => clickOn(page, el(session.text("Spaces---AskSpace{time} tree node inside browse tree"))));
+    await session.step(149, "And user clicks on \"AskAccess{time}\" link in gallery", () => clickOn(page, el(session.text("\"AskAccess{time}\" link in gallery"))));
+    await session.step(150, "Then the context panel should show \"AskAccess{time}\"", () => contextPanelShows(page, session.text("AskAccess{time}")));
+    await session.step(151, "And the sharing pane should list the sharing user", () => sharingPaneLists(page));
+  });
+  test("The No access view becomes the script when the owner approves meanwhile", {tag: ["@serial", "@realizes:sharing.access-requests", "@realizes:core#1887"]}, async ({browser}) => {
+    const page = await session.page(browser);
+    await session.step(39, "Given user is logged in", () => loggedIn(page));
+    await session.step(40, "And simple mode is off", () => simpleModeOff(page));
+    await session.step(41, "And the sharing user has no notifications, now and when the feature ends", () => sharingUserNoNotifications(page));
+    await session.step(42, "And a script \"AskAccess{time}\" is on the server:", () => scriptOnServer(page, session.text("AskAccess{time}"), "//language: javascript\n//output: int answer\nanswer = 42;"));
+    await session.step(48, "And a space named \"AskSpace{time}\" is on the server", () => spaceOnServer(page, session.text("AskSpace{time}")));
+    await session.step(49, "And the script \"AskAccess{time}\" is in the space \"AskSpace{time}\"", () => scriptInSpace(page, session.text("AskAccess{time}"), session.text("AskSpace{time}")));
+    await session.step(154, "When user signs in as the sharing user", () => signInAsSharingUser(page));
+    await session.step(155, "And user opens the link of the script \"AskAccess{time}\"", () => openScriptLink(page, session.text("AskAccess{time}")));
+    await session.step(156, "Then the \"No access\" view should be current", () => viewIsCurrent(page, "No access"));
+    await session.step(157, "When user clicks on \"Request access\" button in no access view", () => clickOn(page, el("\"Request access\" button in no access view")));
+    await session.step(158, "Then no access view should contain text \"Request sent\"", () => shouldContainText(page, el("no access view"), "Request sent"));
+    await session.step(159, "When the running account approves the access request for the script \"AskAccess{time}\" through the API", () => ownerApprovesScriptRequest(page, session.text("AskAccess{time}")));
+    await session.step(160, "Then the \"AskAccess{time}\" view should be current", () => viewIsCurrent(page, session.text("AskAccess{time}")));
+    await session.step(161, "And no access view should be absent", () => shouldBe(page, el("no access view"), "absent"));
+    await session.step(162, "And the page address should contain \"/e/\"", () => urlShouldContain(page, "/e/"));
+    await session.step(163, "And no error or warning balloon should have been shown", () => noBalloons(page));
+  });
+});

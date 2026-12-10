@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import type {AbortMessage, AgentEvent, InputResponseMessage, UserMessage, TurnMetrics} from './types';
+import type {AbortMessage, AgentEvent, InputResponseMessage, PromptMode, UserMessage, TurnMetrics} from './types';
 import {raceIdle, IDLE} from './watchdog';
 import {emit, emitFiltered, flushFenceState, clearFenceState,
   isRevising, beginRevision, endRevision} from './stream-filter';
@@ -23,6 +23,8 @@ const TURN_IDLE_TIMEOUT_MS = 90000;
 // Visible streamed text of the in-flight turn, per session — the grounding gate reads it at Stop
 // to decide whether the answer makes platform how-to claims (grounding.ts makesPlatformClaims).
 const turnText = new Map<string, string>();
+
+const FULL_TURN: Record<PromptMode, boolean> = {datagrok: true, search: true, help: true, bash: false, none: false};
 
 const TURN_LIMITS = {
   full: {maxTurns: 100, maxBudgetUsd: 2.5},
@@ -77,11 +79,15 @@ interface ActiveQuery {
 
 // Round-trips a tool call to the browser: emits input_request, resolves on the matching
 // input_response. The requestId keeps parallel calls from crossing wires; rejects on abort.
+const STOPPED = 'The user stopped this request.';
+const DISCONNECTED = 'The browser connection dropped before this call reported back. Its code may still be ' +
+  'running, or may have finished, in the user\'s tab: check the current state before running it again.';
+
 function awaitBrowserInput(
   sid: string, active: ActiveQuery, toolName: string, input: unknown, timeoutMs: number,
 ): Promise<unknown> {
   if (active.abortController.signal.aborted)
-    return Promise.reject(new Error('aborted'));
+    return Promise.reject(active.abortController.signal.reason);
   const requestId = randomUUID();
   emit(active.ws, {type: 'input_request', sessionId: sid, requestId, toolName, input});
   return new Promise((resolve, reject) => {
@@ -96,7 +102,7 @@ function awaitBrowserInput(
     active.abortController.signal.addEventListener('abort', () => {
       clearTimeout(timer);
       if (active.pendingInputs.delete(requestId))
-        reject(new Error('aborted'));
+        reject(active.abortController.signal.reason);
     }, {once: true});
   });
 }
@@ -205,9 +211,8 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
         console.warn('handleMessage: failed to sync user files:', e.message));
     }
 
-    const mode = data.systemPromptMode === 'bash' || data.systemPromptMode === 'none' ?
-      data.systemPromptMode : 'datagrok';
-    const fullPromptTurn = mode === 'datagrok';
+    const mode = (Object.keys(FULL_TURN) as PromptMode[]).find((m) => m === data.systemPromptMode) ?? 'datagrok';
+    const fullPromptTurn = FULL_TURN[mode];
     // The visible answer stays until `final` says whether the hidden revision replaces it.
     const onGateBlock = () => {
       if (!isRevising(sid)) {
@@ -217,7 +222,7 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
       }
     };
     const gates = data.gates ?? {};
-    verifier = fullPromptTurn && gates.verify !== false ? new Verifier(onGateBlock) : undefined;
+    verifier = mode === 'datagrok' && gates.verify !== false ? new Verifier(onGateBlock) : undefined;
     turnText.delete(sid); // fresh answer buffer — the gate must judge THIS turn's text only
     groundingGate = fullPromptTurn && gates.grounding !== false && !data.outputSchema &&
       !isSmallTalk(data.message ?? '') ?
@@ -227,7 +232,7 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
       sessionKey: sid, text: message, images: data.images, systemPrompt: buildSystemPrompt(mode),
       effort: fullPromptTurn ? 'high' : undefined,
       cwd: userDir || WORKSPACE, userDir, resumeExpected: data.resumeExpected,
-      outputSchema: data.outputSchema, clientTools: data.clientTools,
+      outputSchema: data.outputSchema, clientTools: data.clientTools, mode,
       datagrokMcp: mcpUrl ? {url: mcpUrl, headers: {
         ...(data.apiKey ? {'x-user-api-key': data.apiKey, 'Authorization': data.apiKey} : {}),
         ...(apiUrl ? {'x-datagrok-api-url': apiUrl} : {}),
@@ -235,6 +240,8 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
       limits: TURN_LIMITS[fullPromptTurn ? 'full' : 'bash'],
       gates: [verifier, groundingGate].filter((g) => g !== undefined),
       awaitBrowser: (toolName, input, timeoutMs) => awaitBrowserInput(sid, active, toolName, input, timeoutMs),
+      showInBrowser: (toolName, input) =>
+        emit(active.ws, {type: 'input_request', sessionId: sid, requestId: randomUUID(), toolName, input}),
       signal: abortController.signal,
       credentials: turnCredentials,
     });
@@ -288,11 +295,11 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
   }
 }
 
-function abortSessionQuery(sid: string, ws?: WsSender): boolean {
+function abortSessionQuery(sid: string, reason: string, ws?: WsSender): boolean {
   const active = activeQueries.get(sid);
   if (!active)
     return false;
-  active.abortController.abort();
+  active.abortController.abort(new Error(reason));
   unregisterActiveQuery(sid, active);
   endRevision(sid);
   turnText.delete(sid);
@@ -305,7 +312,7 @@ function abortSessionQuery(sid: string, ws?: WsSender): boolean {
 
 export function handleAbort(ws: WsSender, data: AbortMessage): void {
   const active = activeQueries.get(data.sessionId);
-  if (active?.ws === ws && abortSessionQuery(data.sessionId, ws))
+  if (active?.ws === ws && abortSessionQuery(data.sessionId, STOPPED, ws))
     emit(ws, {type: 'aborted', sessionId: data.sessionId, metrics: active.metrics});
 }
 
@@ -314,9 +321,9 @@ export function handleAbort(ws: WsSender, data: AbortMessage): void {
 export function handleDisconnect(sessionIds: Iterable<string>, ws?: WsSender): void {
   for (const sid of sessionIds) {
     const active = activeQueries.get(sid);
-    if (!ws && active && abortSessionQuery(sid))
+    if (!ws && active && abortSessionQuery(sid, STOPPED))
       emit(active.ws, {type: 'aborted', sessionId: sid, metrics: active.metrics});
     else if (ws && active?.ws === ws)
-      abortSessionQuery(sid);
+      abortSessionQuery(sid, DISCONNECTED);
   }
 }

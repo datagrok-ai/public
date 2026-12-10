@@ -37,6 +37,17 @@ export async function flowScriptHandler(scriptCall: DG.FuncCall): Promise<void> 
   await FlowEntityHandler.instance.run(scriptCall);
 }
 
+//name: flowView
+//description: Reopens a Flow view saved in a project
+//tags: view
+//input: map params
+//input: string path
+//output: view result
+//meta.includeInFlow: false
+export function flowView(params: {[key: string]: string}, path: string): DG.ViewBase {
+  return new FuncFlowView();
+}
+
 //name: readUploadedFile
 //friendlyName: Uploaded File
 //description: Reads a file uploaded into a flow and parses it into a table
@@ -344,6 +355,19 @@ export class PackageFunctions {
     @grok.decorators.param({type: 'column_list', options: {nullable: false, description: 'Columns to remove'}}) columns: DG.ColumnList,
   ): DG.DataFrame {
     return dataOps.deleteColumns(table, columns);
+  }
+
+  @grok.decorators.func({
+    name: 'tagTable',
+    description: 'Sets a tag on the table and passes it on: a tag says what the table is to whatever reads it later',
+    meta: {includeInFlow: 'true'},
+  })
+  static tagTable(
+    @grok.decorators.param({options: {nullable: false}}) table: DG.DataFrame,
+    @grok.decorators.param({options: {nullable: false, description: 'Tag name, for example source or .help-url'}}) tag: string,
+    @grok.decorators.param({options: {nullable: true, description: 'Tag value'}}) value: string,
+  ): DG.DataFrame {
+    return dataOps.tagTable(table, tag, value);
   }
 
   @grok.decorators.func({

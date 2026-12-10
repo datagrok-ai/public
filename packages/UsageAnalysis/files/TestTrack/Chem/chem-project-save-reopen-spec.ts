@@ -182,8 +182,9 @@ async function generateTreeViaMagicWand(page: any, expectedRows: number) {
   }, {rows: expectedRows, limit: MAX_DISTINCT_MOLECULES, cap: 60_000});
 }
 
-// Reaching a row count is not the claim — HOLDING it is. The substructure leg restores through an
-// RDKit worker, so the count can pass through a value on its way somewhere else. Once it hits, dwell:
+// Reaching a row count is not the claim — HOLDING it is. The substructure leg restores through a
+// worker search (Crux's, or RDKit's in RDKit mode), so the count can pass through a value on its way somewhere
+// else. Once it hits, dwell:
 // require the armed onRowsFiltered counter and the count itself to be unchanged `dwell` ms later,
 // otherwise keep waiting. Never reaching it burns the cap and fails on the caller's assertion, which
 // is what should happen.
@@ -407,8 +408,8 @@ async function closeAllAndReopen(page: any, name: string) {
     // the gap, not the round-trip. Race the dataframe's own event against a cap and record which
     // of the two ended the wait, so a silent never-fires is distinguishable from a slow apply.
     // Count the recomputes instead of waiting for the first one. The substructure filter restores
-    // ASYNCHRONOUSLY: applyState starts an RDKit worker search and the bitset is applied only when
-    // it returns (Chem/src/widgets/chem-substructure-filter.ts:576). A layout restore fires
+    // ASYNCHRONOUSLY: applyState starts a worker search (Crux's, or RDKit's in RDKit mode) and the bitset is
+    // applied only when it returns (Chem/src/widgets/chem-substructure-filter.ts `applyState`). A layout restore fires
     // onRowsFiltered well before that, so reading at the first event measures the gap, not the
     // round-trip. The settle wait lives in the step; this only arms the counter.
     if (df) {

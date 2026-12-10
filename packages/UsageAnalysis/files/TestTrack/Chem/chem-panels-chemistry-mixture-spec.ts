@@ -48,7 +48,7 @@ const CONSOLE_SETTLE_MS = 4000;
 //   panel. Bind via DG.SemanticValue.fromTableCell(...) — see chem.md.
 const CHEM_PANEL_FUNCS = ['mixtureWidget', 'mixtureTreeWidget', 'ChemistryGasteigerPartialCharges'];
 
-// The skip gate asks ONLY whether Chem/RDKit is usable on this build. It must not ask whether
+// The skip gate asks ONLY whether Chem and its engine are usable on this build. It must not ask whether
 // the mixture panel functions are registered: a Chemistry-group leaf is offered if and only if
 // its panel function is registered, so gating on the registrations turned the exact failing
 // state of `headers.includes('Mixture')` into a silent skip labelled environmental. The
@@ -62,9 +62,9 @@ async function chemRdKitReady(page: Page): Promise<{ok: boolean; detail: string}
       catch (e) { chemFuncs = 0; }
       let rdkit = false;
       let err = '';
-      try { rdkit = !!(await grok.functions.call('Chem:getRdKitModule')); }
+      try { rdkit = !!(await grok.functions.call('Chem:getChemModule')); }
       catch (e: any) { err = e && e.message ? e.message : String(e); }
-      detail = `Chem functions registered=${chemFuncs}; Chem:getRdKitModule resolved=${rdkit}` +
+      detail = `Chem functions registered=${chemFuncs}; Chem:getChemModule resolved=${rdkit}` +
         `${err ? ` (threw: ${err})` : ''}`;
       if (chemFuncs > 0 && rdkit) return {ok: true, detail};
       await new Promise((r) => setTimeout(r, 1000));
@@ -98,7 +98,7 @@ async function openContextPanes(page: Page, semType: string,
     grok.shell.windows.showContextPanel = true;
     const o = grok.shell.o;
     if (!o || o.semType !== st) {
-      grok.functions.call('Chem:getRdKitModule').catch(() => {});
+      grok.functions.call('Chem:getChemModule').catch(() => {});
       const df = grok.shell.t;
       const col = df.columns.toList().find((c: any) => c.semType === st);
       if (!col) return false;

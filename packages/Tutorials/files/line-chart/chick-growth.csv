@@ -1,0 +1,579 @@
+Chick,Diet,Age (days),Body Weight (g),Daily Gain (g/day),Feed Intake (g/day),Housing
+Chick 01,Diet 1,0,42,,10.9,Free range
+Chick 01,Diet 1,2,51,4.5,12.2,Free range
+Chick 01,Diet 1,4,59,4.0,14.1,Free range
+Chick 01,Diet 1,6,64,2.5,12.5,Free range
+Chick 01,Diet 1,8,76,6.0,14.1,Free range
+Chick 01,Diet 1,10,93,8.5,18.6,Free range
+Chick 01,Diet 1,12,106,6.5,18.6,Free range
+Chick 01,Diet 1,14,125,9.5,19.3,Free range
+Chick 01,Diet 1,16,149,12.0,20.9,Free range
+Chick 01,Diet 1,18,171,11.0,24.3,Free range
+Chick 01,Diet 1,20,199,14.0,24.4,Free range
+Chick 01,Diet 1,21,205,6.0,25.8,Free range
+Chick 02,Diet 1,0,40,,9.6,Floor pen
+Chick 02,Diet 1,2,49,4.5,10.6,Floor pen
+Chick 02,Diet 1,4,58,4.5,12.7,Floor pen
+Chick 02,Diet 1,6,72,7.0,13.1,Floor pen
+Chick 02,Diet 1,8,84,6.0,12.6,Floor pen
+Chick 02,Diet 1,10,103,9.5,13.7,Floor pen
+Chick 02,Diet 1,12,122,9.5,20.3,Floor pen
+Chick 02,Diet 1,14,138,8.0,19.9,Floor pen
+Chick 02,Diet 1,16,162,12.0,21.8,Floor pen
+Chick 02,Diet 1,18,187,12.5,23.5,Floor pen
+Chick 02,Diet 1,20,209,11.0,20.2,Floor pen
+Chick 02,Diet 1,21,215,6.0,24.1,Floor pen
+Chick 03,Diet 1,0,43,,10.8,Floor pen
+Chick 03,Diet 1,2,39,-2.0,9.0,Floor pen
+Chick 03,Diet 1,4,55,8.0,12.1,Floor pen
+Chick 03,Diet 1,6,67,6.0,12.1,Floor pen
+Chick 03,Diet 1,8,84,8.5,14.5,Floor pen
+Chick 03,Diet 1,10,99,7.5,13.1,Floor pen
+Chick 03,Diet 1,12,115,8.0,17.0,Floor pen
+Chick 03,Diet 1,14,138,11.5,19.1,Floor pen
+Chick 03,Diet 1,16,163,12.5,18.4,Floor pen
+Chick 03,Diet 1,18,187,12.0,21.2,Floor pen
+Chick 03,Diet 1,20,198,5.5,24.5,Floor pen
+Chick 03,Diet 1,21,202,4.0,25.0,Floor pen
+Chick 04,Diet 1,0,42,,9.2,Cage
+Chick 04,Diet 1,2,49,3.5,10.1,Cage
+Chick 04,Diet 1,4,56,3.5,9.4,Cage
+Chick 04,Diet 1,6,67,5.5,11.7,Cage
+Chick 04,Diet 1,8,74,3.5,12.5,Cage
+Chick 04,Diet 1,10,87,6.5,14.4,Cage
+Chick 04,Diet 1,12,102,7.5,15.9,Cage
+Chick 04,Diet 1,14,108,3.0,12.6,Cage
+Chick 04,Diet 1,16,136,14.0,16.7,Cage
+Chick 04,Diet 1,18,154,9.0,21.6,Cage
+Chick 04,Diet 1,20,160,3.0,21.6,Cage
+Chick 04,Diet 1,21,157,-3.0,16.8,Cage
+Chick 05,Diet 1,0,41,,8.9,Cage
+Chick 05,Diet 1,2,42,0.5,9.5,Cage
+Chick 05,Diet 1,4,48,3.0,9.7,Cage
+Chick 05,Diet 1,6,60,6.0,10.9,Cage
+Chick 05,Diet 1,8,79,9.5,13.2,Cage
+Chick 05,Diet 1,10,106,13.5,13.6,Cage
+Chick 05,Diet 1,12,141,17.5,16.1,Cage
+Chick 05,Diet 1,14,164,11.5,23.7,Cage
+Chick 05,Diet 1,16,197,16.5,21.1,Cage
+Chick 05,Diet 1,18,199,1.0,19.6,Cage
+Chick 05,Diet 1,20,220,10.5,23.1,Cage
+Chick 05,Diet 1,21,223,3.0,28.2,Cage
+Chick 06,Diet 1,0,41,,9.3,Cage
+Chick 06,Diet 1,2,49,4.0,9.5,Cage
+Chick 06,Diet 1,4,59,5.0,11.0,Cage
+Chick 06,Diet 1,6,74,7.5,13.1,Cage
+Chick 06,Diet 1,8,97,11.5,13.1,Cage
+Chick 06,Diet 1,10,124,13.5,18.2,Cage
+Chick 06,Diet 1,12,141,8.5,17.6,Cage
+Chick 06,Diet 1,14,148,3.5,19.5,Cage
+Chick 06,Diet 1,16,155,3.5,19.6,Cage
+Chick 06,Diet 1,18,160,2.5,21.2,Cage
+Chick 06,Diet 1,20,160,0.0,19.3,Cage
+Chick 06,Diet 1,21,157,-3.0,18.3,Cage
+Chick 07,Diet 1,0,41,,11.6,Free range
+Chick 07,Diet 1,2,49,4.0,10.6,Free range
+Chick 07,Diet 1,4,57,4.0,12.8,Free range
+Chick 07,Diet 1,6,71,7.0,14.9,Free range
+Chick 07,Diet 1,8,89,9.0,15.3,Free range
+Chick 07,Diet 1,10,112,11.5,20.6,Free range
+Chick 07,Diet 1,12,146,17.0,26.4,Free range
+Chick 07,Diet 1,14,174,14.0,21.7,Free range
+Chick 07,Diet 1,16,218,22.0,23.5,Free range
+Chick 07,Diet 1,18,250,16.0,32.8,Free range
+Chick 07,Diet 1,20,288,19.0,32.6,Free range
+Chick 07,Diet 1,21,305,17.0,44.4,Free range
+Chick 08,Diet 1,0,42,,11.6,Free range
+Chick 08,Diet 1,2,50,4.0,12.3,Free range
+Chick 08,Diet 1,4,61,5.5,13.6,Free range
+Chick 08,Diet 1,6,71,5.0,13.3,Free range
+Chick 08,Diet 1,8,84,6.5,16.2,Free range
+Chick 08,Diet 1,10,93,4.5,18.1,Free range
+Chick 08,Diet 1,12,110,8.5,16.8,Free range
+Chick 08,Diet 1,14,116,3.0,16.2,Free range
+Chick 08,Diet 1,16,126,5.0,20.2,Free range
+Chick 08,Diet 1,18,134,4.0,21.7,Free range
+Chick 08,Diet 1,20,125,-4.5,20.7,Free range
+Chick 09,Diet 1,0,42,,10.1,Floor pen
+Chick 09,Diet 1,2,51,4.5,10.3,Floor pen
+Chick 09,Diet 1,4,59,4.0,12.2,Floor pen
+Chick 09,Diet 1,6,68,4.5,13.1,Floor pen
+Chick 09,Diet 1,8,85,8.5,14.0,Floor pen
+Chick 09,Diet 1,10,96,5.5,15.3,Floor pen
+Chick 09,Diet 1,12,90,-3.0,14.4,Floor pen
+Chick 09,Diet 1,14,92,1.0,13.2,Floor pen
+Chick 09,Diet 1,16,93,0.5,17.2,Floor pen
+Chick 09,Diet 1,18,100,3.5,13.9,Floor pen
+Chick 09,Diet 1,20,100,0.0,15.4,Floor pen
+Chick 09,Diet 1,21,98,-2.0,16.3,Floor pen
+Chick 10,Diet 1,0,41,,10.6,Floor pen
+Chick 10,Diet 1,2,44,1.5,9.0,Floor pen
+Chick 10,Diet 1,4,52,4.0,11.3,Floor pen
+Chick 10,Diet 1,6,63,5.5,13.5,Floor pen
+Chick 10,Diet 1,8,74,5.5,13.3,Floor pen
+Chick 10,Diet 1,10,81,3.5,12.8,Floor pen
+Chick 10,Diet 1,12,89,4.0,14.5,Floor pen
+Chick 10,Diet 1,14,96,3.5,15.5,Floor pen
+Chick 10,Diet 1,16,101,2.5,18.3,Floor pen
+Chick 10,Diet 1,18,112,5.5,18.6,Floor pen
+Chick 10,Diet 1,20,120,4.0,15.7,Floor pen
+Chick 10,Diet 1,21,124,4.0,18.2,Floor pen
+Chick 11,Diet 1,0,43,,9.2,Cage
+Chick 11,Diet 1,2,51,4.0,9.0,Cage
+Chick 11,Diet 1,4,63,6.0,10.8,Cage
+Chick 11,Diet 1,6,84,10.5,13.2,Cage
+Chick 11,Diet 1,8,112,14.0,14.3,Cage
+Chick 11,Diet 1,10,139,13.5,20.0,Cage
+Chick 11,Diet 1,12,168,14.5,18.8,Cage
+Chick 11,Diet 1,14,177,4.5,20.4,Cage
+Chick 11,Diet 1,16,182,2.5,22.9,Cage
+Chick 11,Diet 1,18,184,1.0,22.5,Cage
+Chick 11,Diet 1,20,181,-1.5,18.2,Cage
+Chick 11,Diet 1,21,175,-6.0,20.1,Cage
+Chick 12,Diet 1,0,41,,9.3,Cage
+Chick 12,Diet 1,2,49,4.0,10.4,Cage
+Chick 12,Diet 1,4,56,3.5,9.8,Cage
+Chick 12,Diet 1,6,62,3.0,10.9,Cage
+Chick 12,Diet 1,8,72,5.0,11.3,Cage
+Chick 12,Diet 1,10,88,8.0,12.5,Cage
+Chick 12,Diet 1,12,119,15.5,14.9,Cage
+Chick 12,Diet 1,14,135,8.0,17.9,Cage
+Chick 12,Diet 1,16,162,13.5,19.6,Cage
+Chick 12,Diet 1,18,185,11.5,19.0,Cage
+Chick 12,Diet 1,20,195,5.0,22.5,Cage
+Chick 12,Diet 1,21,205,10.0,22.6,Cage
+Chick 13,Diet 1,0,41,,9.4,Cage
+Chick 13,Diet 1,2,48,3.5,8.8,Cage
+Chick 13,Diet 1,4,53,2.5,10.0,Cage
+Chick 13,Diet 1,6,60,3.5,11.0,Cage
+Chick 13,Diet 1,8,65,2.5,10.9,Cage
+Chick 13,Diet 1,10,67,1.0,10.9,Cage
+Chick 13,Diet 1,12,71,2.0,10.2,Cage
+Chick 13,Diet 1,14,70,-0.5,12.1,Cage
+Chick 13,Diet 1,16,71,0.5,13.3,Cage
+Chick 13,Diet 1,18,81,5.0,13.4,Cage
+Chick 13,Diet 1,20,91,5.0,12.0,Cage
+Chick 13,Diet 1,21,96,5.0,13.8,Cage
+Chick 14,Diet 1,0,41,,12.4,Free range
+Chick 14,Diet 1,2,49,4.0,12.2,Free range
+Chick 14,Diet 1,4,62,6.5,13.1,Free range
+Chick 14,Diet 1,6,79,8.5,14.3,Free range
+Chick 14,Diet 1,8,101,11.0,15.8,Free range
+Chick 14,Diet 1,10,128,13.5,18.6,Free range
+Chick 14,Diet 1,12,164,18.0,20.7,Free range
+Chick 14,Diet 1,14,192,14.0,22.1,Free range
+Chick 14,Diet 1,16,227,17.5,31.4,Free range
+Chick 14,Diet 1,18,248,10.5,27.6,Free range
+Chick 14,Diet 1,20,259,5.5,33.6,Free range
+Chick 14,Diet 1,21,266,7.0,36.5,Free range
+Chick 15,Diet 1,0,41,,10.5,Floor pen
+Chick 15,Diet 1,2,49,4.0,10.1,Floor pen
+Chick 15,Diet 1,4,56,3.5,12.8,Floor pen
+Chick 15,Diet 1,6,64,4.0,12.7,Floor pen
+Chick 15,Diet 1,8,68,2.0,11.9,Floor pen
+Chick 15,Diet 1,10,68,0.0,12.1,Floor pen
+Chick 15,Diet 1,12,67,-0.5,12.5,Floor pen
+Chick 15,Diet 1,14,68,0.5,13.3,Floor pen
+Chick 16,Diet 1,0,41,,8.9,Floor pen
+Chick 16,Diet 1,2,45,2.0,10.2,Floor pen
+Chick 16,Diet 1,4,49,2.0,10.9,Floor pen
+Chick 16,Diet 1,6,51,1.0,10.7,Floor pen
+Chick 16,Diet 1,8,57,3.0,11.7,Floor pen
+Chick 16,Diet 1,10,51,-3.0,10.7,Floor pen
+Chick 16,Diet 1,12,54,1.5,10.6,Floor pen
+Chick 17,Diet 1,0,42,,9.6,Floor pen
+Chick 17,Diet 1,2,51,4.5,11.7,Floor pen
+Chick 17,Diet 1,4,61,5.0,12.1,Floor pen
+Chick 17,Diet 1,6,72,5.5,13.1,Floor pen
+Chick 17,Diet 1,8,83,5.5,15.9,Floor pen
+Chick 17,Diet 1,10,89,3.0,14.4,Floor pen
+Chick 17,Diet 1,12,98,4.5,14.7,Floor pen
+Chick 17,Diet 1,14,103,2.5,16.9,Floor pen
+Chick 17,Diet 1,16,113,5.0,15.8,Floor pen
+Chick 17,Diet 1,18,123,5.0,18.6,Floor pen
+Chick 17,Diet 1,20,133,5.0,18.3,Floor pen
+Chick 17,Diet 1,21,142,9.0,19.6,Floor pen
+Chick 18,Diet 1,0,39,,9.8,Cage
+Chick 18,Diet 1,2,35,-2.0,8.8,Cage
+Chick 19,Diet 1,0,43,,9.8,Cage
+Chick 19,Diet 1,2,48,2.5,10.6,Cage
+Chick 19,Diet 1,4,55,3.5,9.8,Cage
+Chick 19,Diet 1,6,62,3.5,11.2,Cage
+Chick 19,Diet 1,8,65,1.5,11.7,Cage
+Chick 19,Diet 1,10,71,3.0,12.0,Cage
+Chick 19,Diet 1,12,82,5.5,14.4,Cage
+Chick 19,Diet 1,14,88,3.0,14.1,Cage
+Chick 19,Diet 1,16,106,9.0,13.3,Cage
+Chick 19,Diet 1,18,120,7.0,14.4,Cage
+Chick 19,Diet 1,20,144,12.0,21.1,Cage
+Chick 19,Diet 1,21,157,13.0,21.4,Cage
+Chick 20,Diet 1,0,41,,9.6,Cage
+Chick 20,Diet 1,2,47,3.0,8.6,Cage
+Chick 20,Diet 1,4,54,3.5,9.0,Cage
+Chick 20,Diet 1,6,58,2.0,9.6,Cage
+Chick 20,Diet 1,8,65,3.5,10.3,Cage
+Chick 20,Diet 1,10,73,4.0,11.7,Cage
+Chick 20,Diet 1,12,77,2.0,13.0,Cage
+Chick 20,Diet 1,14,89,6.0,13.7,Cage
+Chick 20,Diet 1,16,98,4.5,15.1,Cage
+Chick 20,Diet 1,18,107,4.5,15.7,Cage
+Chick 20,Diet 1,20,115,4.0,16.1,Cage
+Chick 20,Diet 1,21,117,2.0,15.3,Cage
+Chick 21,Diet 2,0,40,,12.1,Free range
+Chick 21,Diet 2,2,50,5.0,12.5,Free range
+Chick 21,Diet 2,4,62,6.0,15.0,Free range
+Chick 21,Diet 2,6,86,12.0,17.6,Free range
+Chick 21,Diet 2,8,125,19.5,23.7,Free range
+Chick 21,Diet 2,10,163,19.0,23.5,Free range
+Chick 21,Diet 2,12,217,27.0,30.2,Free range
+Chick 21,Diet 2,14,240,11.5,31.7,Free range
+Chick 21,Diet 2,16,275,17.5,38.9,Free range
+Chick 21,Diet 2,18,307,16.0,44.4,Free range
+Chick 21,Diet 2,20,318,5.5,40.2,Free range
+Chick 21,Diet 2,21,331,13.0,44.0,Free range
+Chick 22,Diet 2,0,41,,10.2,Floor pen
+Chick 22,Diet 2,2,55,7.0,11.0,Floor pen
+Chick 22,Diet 2,4,64,4.5,12.8,Floor pen
+Chick 22,Diet 2,6,77,6.5,14.4,Floor pen
+Chick 22,Diet 2,8,90,6.5,14.9,Floor pen
+Chick 22,Diet 2,10,95,2.5,14.2,Floor pen
+Chick 22,Diet 2,12,108,6.5,15.7,Floor pen
+Chick 22,Diet 2,14,111,1.5,19.0,Floor pen
+Chick 22,Diet 2,16,131,10.0,19.4,Floor pen
+Chick 22,Diet 2,18,148,8.5,21.8,Floor pen
+Chick 22,Diet 2,20,164,8.0,24.0,Floor pen
+Chick 22,Diet 2,21,167,3.0,22.0,Floor pen
+Chick 23,Diet 2,0,43,,11.4,Floor pen
+Chick 23,Diet 2,2,52,4.5,10.8,Floor pen
+Chick 23,Diet 2,4,61,4.5,10.8,Floor pen
+Chick 23,Diet 2,6,73,6.0,13.8,Floor pen
+Chick 23,Diet 2,8,90,8.5,12.8,Floor pen
+Chick 23,Diet 2,10,103,6.5,16.3,Floor pen
+Chick 23,Diet 2,12,127,12.0,16.0,Floor pen
+Chick 23,Diet 2,14,135,4.0,19.1,Floor pen
+Chick 23,Diet 2,16,145,5.0,21.7,Floor pen
+Chick 23,Diet 2,18,163,9.0,22.8,Floor pen
+Chick 23,Diet 2,20,170,3.5,23.0,Floor pen
+Chick 23,Diet 2,21,175,5.0,25.2,Floor pen
+Chick 24,Diet 2,0,42,,9.1,Cage
+Chick 24,Diet 2,2,52,5.0,9.4,Cage
+Chick 24,Diet 2,4,58,3.0,11.8,Cage
+Chick 24,Diet 2,6,74,8.0,12.3,Cage
+Chick 24,Diet 2,8,66,-4.0,10.1,Cage
+Chick 24,Diet 2,10,68,1.0,11.0,Cage
+Chick 24,Diet 2,12,70,1.0,12.1,Cage
+Chick 24,Diet 2,14,71,0.5,12.3,Cage
+Chick 24,Diet 2,16,72,0.5,10.8,Cage
+Chick 24,Diet 2,18,72,0.0,11.9,Cage
+Chick 24,Diet 2,20,76,2.0,13.5,Cage
+Chick 24,Diet 2,21,74,-2.0,12.3,Cage
+Chick 25,Diet 2,0,40,,8.8,Cage
+Chick 25,Diet 2,2,49,4.5,9.2,Cage
+Chick 25,Diet 2,4,62,6.5,10.5,Cage
+Chick 25,Diet 2,6,78,8.0,11.2,Cage
+Chick 25,Diet 2,8,102,12.0,14.9,Cage
+Chick 25,Diet 2,10,124,11.0,15.4,Cage
+Chick 25,Diet 2,12,146,11.0,20.1,Cage
+Chick 25,Diet 2,14,164,9.0,21.3,Cage
+Chick 25,Diet 2,16,197,16.5,23.6,Cage
+Chick 25,Diet 2,18,231,17.0,26.1,Cage
+Chick 25,Diet 2,20,259,14.0,25.3,Cage
+Chick 25,Diet 2,21,265,6.0,31.0,Cage
+Chick 26,Diet 2,0,42,,9.6,Cage
+Chick 26,Diet 2,2,48,3.0,11.2,Cage
+Chick 26,Diet 2,4,57,4.5,10.2,Cage
+Chick 26,Diet 2,6,74,8.5,11.7,Cage
+Chick 26,Diet 2,8,93,9.5,14.4,Cage
+Chick 26,Diet 2,10,114,10.5,16.7,Cage
+Chick 26,Diet 2,12,136,11.0,21.7,Cage
+Chick 26,Diet 2,14,147,5.5,21.3,Cage
+Chick 26,Diet 2,16,169,11.0,22.4,Cage
+Chick 26,Diet 2,18,205,18.0,21.6,Cage
+Chick 26,Diet 2,20,236,15.5,28.2,Cage
+Chick 26,Diet 2,21,251,15.0,33.2,Cage
+Chick 27,Diet 2,0,39,,11.1,Free range
+Chick 27,Diet 2,2,46,3.5,10.8,Free range
+Chick 27,Diet 2,4,58,6.0,12.4,Free range
+Chick 27,Diet 2,6,73,7.5,14.2,Free range
+Chick 27,Diet 2,8,87,7.0,17.5,Free range
+Chick 27,Diet 2,10,100,6.5,15.7,Free range
+Chick 27,Diet 2,12,115,7.5,21.3,Free range
+Chick 27,Diet 2,14,123,4.0,17.7,Free range
+Chick 27,Diet 2,16,144,10.5,25.0,Free range
+Chick 27,Diet 2,18,163,9.5,28.6,Free range
+Chick 27,Diet 2,20,185,11.0,27.9,Free range
+Chick 27,Diet 2,21,192,7.0,28.9,Free range
+Chick 28,Diet 2,0,39,,11.2,Free range
+Chick 28,Diet 2,2,46,3.5,13.0,Free range
+Chick 28,Diet 2,4,58,6.0,14.4,Free range
+Chick 28,Diet 2,6,73,7.5,13.8,Free range
+Chick 28,Diet 2,8,92,9.5,18.5,Free range
+Chick 28,Diet 2,10,114,11.0,22.3,Free range
+Chick 28,Diet 2,12,145,15.5,23.7,Free range
+Chick 28,Diet 2,14,156,5.5,21.6,Free range
+Chick 28,Diet 2,16,184,14.0,25.2,Free range
+Chick 28,Diet 2,18,207,11.5,23.9,Free range
+Chick 28,Diet 2,20,212,2.5,34.6,Free range
+Chick 28,Diet 2,21,233,21.0,37.2,Free range
+Chick 29,Diet 2,0,39,,10.0,Floor pen
+Chick 29,Diet 2,2,48,4.5,10.0,Floor pen
+Chick 29,Diet 2,4,59,5.5,13.0,Floor pen
+Chick 29,Diet 2,6,74,7.5,15.4,Floor pen
+Chick 29,Diet 2,8,87,6.5,15.0,Floor pen
+Chick 29,Diet 2,10,106,9.5,16.4,Floor pen
+Chick 29,Diet 2,12,134,14.0,18.9,Floor pen
+Chick 29,Diet 2,14,150,8.0,18.6,Floor pen
+Chick 29,Diet 2,16,187,18.5,22.4,Floor pen
+Chick 29,Diet 2,18,230,21.5,29.6,Floor pen
+Chick 29,Diet 2,20,279,24.5,33.2,Floor pen
+Chick 29,Diet 2,21,309,30.0,40.4,Floor pen
+Chick 30,Diet 2,0,42,,10.9,Floor pen
+Chick 30,Diet 2,2,48,3.0,12.3,Floor pen
+Chick 30,Diet 2,4,59,5.5,12.0,Floor pen
+Chick 30,Diet 2,6,72,6.5,14.0,Floor pen
+Chick 30,Diet 2,8,85,6.5,15.6,Floor pen
+Chick 30,Diet 2,10,98,6.5,14.4,Floor pen
+Chick 30,Diet 2,12,115,8.5,17.9,Floor pen
+Chick 30,Diet 2,14,122,3.5,20.1,Floor pen
+Chick 30,Diet 2,16,143,10.5,19.3,Floor pen
+Chick 30,Diet 2,18,151,4.0,21.4,Floor pen
+Chick 30,Diet 2,20,157,3.0,20.8,Floor pen
+Chick 30,Diet 2,21,150,-7.0,21.6,Floor pen
+Chick 31,Diet 3,0,42,,9.8,Cage
+Chick 31,Diet 3,2,53,5.5,11.3,Cage
+Chick 31,Diet 3,4,62,4.5,10.4,Cage
+Chick 31,Diet 3,6,73,5.5,14.5,Cage
+Chick 31,Diet 3,8,85,6.0,13.5,Cage
+Chick 31,Diet 3,10,102,8.5,14.4,Cage
+Chick 31,Diet 3,12,123,10.5,20.6,Cage
+Chick 31,Diet 3,14,138,7.5,15.5,Cage
+Chick 31,Diet 3,16,170,16.0,21.7,Cage
+Chick 31,Diet 3,18,204,17.0,25.5,Cage
+Chick 31,Diet 3,20,235,15.5,27.4,Cage
+Chick 31,Diet 3,21,256,21.0,31.8,Cage
+Chick 32,Diet 3,0,41,,9.8,Cage
+Chick 32,Diet 3,2,49,4.0,10.9,Cage
+Chick 32,Diet 3,4,65,8.0,12.1,Cage
+Chick 32,Diet 3,6,82,8.5,13.1,Cage
+Chick 32,Diet 3,8,107,12.5,14.4,Cage
+Chick 32,Diet 3,10,129,11.0,18.5,Cage
+Chick 32,Diet 3,12,159,15.0,20.0,Cage
+Chick 32,Diet 3,14,179,10.0,22.0,Cage
+Chick 32,Diet 3,16,221,21.0,22.2,Cage
+Chick 32,Diet 3,18,263,21.0,35.0,Cage
+Chick 32,Diet 3,20,291,14.0,36.8,Cage
+Chick 32,Diet 3,21,305,14.0,37.2,Cage
+Chick 33,Diet 3,0,39,,8.6,Cage
+Chick 33,Diet 3,2,50,5.5,10.9,Cage
+Chick 33,Diet 3,4,63,6.5,12.1,Cage
+Chick 33,Diet 3,6,77,7.0,13.6,Cage
+Chick 33,Diet 3,8,96,9.5,14.7,Cage
+Chick 33,Diet 3,10,111,7.5,16.6,Cage
+Chick 33,Diet 3,12,137,13.0,21.2,Cage
+Chick 33,Diet 3,14,144,3.5,20.4,Cage
+Chick 33,Diet 3,16,151,3.5,19.2,Cage
+Chick 33,Diet 3,18,146,-2.5,23.3,Cage
+Chick 33,Diet 3,20,156,5.0,21.2,Cage
+Chick 33,Diet 3,21,147,-9.0,19.5,Cage
+Chick 34,Diet 3,0,41,,11.3,Free range
+Chick 34,Diet 3,2,49,4.0,12.8,Free range
+Chick 34,Diet 3,4,63,7.0,14.4,Free range
+Chick 34,Diet 3,6,85,11.0,15.9,Free range
+Chick 34,Diet 3,8,107,11.0,18.1,Free range
+Chick 34,Diet 3,10,134,13.5,22.6,Free range
+Chick 34,Diet 3,12,164,15.0,27.0,Free range
+Chick 34,Diet 3,14,186,11.0,33.4,Free range
+Chick 34,Diet 3,16,235,24.5,37.0,Free range
+Chick 34,Diet 3,18,294,29.5,35.2,Free range
+Chick 34,Diet 3,20,327,16.5,54.3,Free range
+Chick 34,Diet 3,21,341,14.0,46.7,Free range
+Chick 35,Diet 3,0,41,,9.5,Floor pen
+Chick 35,Diet 3,2,53,6.0,11.9,Floor pen
+Chick 35,Diet 3,4,64,5.5,12.8,Floor pen
+Chick 35,Diet 3,6,87,11.5,15.5,Floor pen
+Chick 35,Diet 3,8,123,18.0,19.0,Floor pen
+Chick 35,Diet 3,10,158,17.5,21.7,Floor pen
+Chick 35,Diet 3,12,201,21.5,29.0,Floor pen
+Chick 35,Diet 3,14,238,18.5,30.7,Floor pen
+Chick 35,Diet 3,16,287,24.5,41.4,Floor pen
+Chick 35,Diet 3,18,332,22.5,46.2,Floor pen
+Chick 35,Diet 3,20,361,14.5,47.7,Floor pen
+Chick 35,Diet 3,21,373,12.0,50.1,Floor pen
+Chick 36,Diet 3,0,39,,10.5,Floor pen
+Chick 36,Diet 3,2,48,4.5,10.6,Floor pen
+Chick 36,Diet 3,4,61,6.5,12.9,Floor pen
+Chick 36,Diet 3,6,76,7.5,14.3,Floor pen
+Chick 36,Diet 3,8,98,11.0,15.0,Floor pen
+Chick 36,Diet 3,10,116,9.0,19.2,Floor pen
+Chick 36,Diet 3,12,145,14.5,22.1,Floor pen
+Chick 36,Diet 3,14,166,10.5,26.3,Floor pen
+Chick 36,Diet 3,16,198,16.0,27.6,Floor pen
+Chick 36,Diet 3,18,227,14.5,31.0,Floor pen
+Chick 36,Diet 3,20,225,-1.0,29.0,Floor pen
+Chick 36,Diet 3,21,220,-5.0,28.0,Floor pen
+Chick 37,Diet 3,0,41,,9.9,Floor pen
+Chick 37,Diet 3,2,48,3.5,11.2,Floor pen
+Chick 37,Diet 3,4,56,4.0,11.9,Floor pen
+Chick 37,Diet 3,6,68,6.0,12.4,Floor pen
+Chick 37,Diet 3,8,80,6.0,14.9,Floor pen
+Chick 37,Diet 3,10,83,1.5,15.3,Floor pen
+Chick 37,Diet 3,12,103,10.0,18.6,Floor pen
+Chick 37,Diet 3,14,112,4.5,18.1,Floor pen
+Chick 37,Diet 3,16,135,11.5,19.0,Floor pen
+Chick 37,Diet 3,18,157,11.0,20.6,Floor pen
+Chick 37,Diet 3,20,169,6.0,25.5,Floor pen
+Chick 37,Diet 3,21,178,9.0,20.4,Floor pen
+Chick 38,Diet 3,0,41,,9.9,Cage
+Chick 38,Diet 3,2,49,4.0,10.9,Cage
+Chick 38,Diet 3,4,61,6.0,11.2,Cage
+Chick 38,Diet 3,6,74,6.5,12.8,Cage
+Chick 38,Diet 3,8,98,12.0,16.7,Cage
+Chick 38,Diet 3,10,109,5.5,18.8,Cage
+Chick 38,Diet 3,12,128,9.5,20.1,Cage
+Chick 38,Diet 3,14,154,13.0,21.7,Cage
+Chick 38,Diet 3,16,192,19.0,27.6,Cage
+Chick 38,Diet 3,18,232,20.0,28.6,Cage
+Chick 38,Diet 3,20,280,24.0,27.4,Cage
+Chick 38,Diet 3,21,290,10.0,33.9,Cage
+Chick 39,Diet 3,0,42,,9.6,Cage
+Chick 39,Diet 3,2,50,4.0,10.9,Cage
+Chick 39,Diet 3,4,61,5.5,12.0,Cage
+Chick 39,Diet 3,6,78,8.5,14.8,Cage
+Chick 39,Diet 3,8,89,5.5,12.7,Cage
+Chick 39,Diet 3,10,109,10.0,14.7,Cage
+Chick 39,Diet 3,12,130,10.5,19.5,Cage
+Chick 39,Diet 3,14,146,8.0,23.2,Cage
+Chick 39,Diet 3,16,170,12.0,18.1,Cage
+Chick 39,Diet 3,18,214,22.0,23.1,Cage
+Chick 39,Diet 3,20,250,18.0,32.6,Cage
+Chick 39,Diet 3,21,272,22.0,32.5,Cage
+Chick 40,Diet 3,0,41,,10.0,Cage
+Chick 40,Diet 3,2,55,7.0,11.9,Cage
+Chick 40,Diet 3,4,66,5.5,12.3,Cage
+Chick 40,Diet 3,6,79,6.5,12.3,Cage
+Chick 40,Diet 3,8,101,11.0,15.6,Cage
+Chick 40,Diet 3,10,120,9.5,16.2,Cage
+Chick 40,Diet 3,12,154,17.0,20.6,Cage
+Chick 40,Diet 3,14,182,14.0,22.3,Cage
+Chick 40,Diet 3,16,215,16.5,24.7,Cage
+Chick 40,Diet 3,18,262,23.5,32.3,Cage
+Chick 40,Diet 3,20,295,16.5,33.1,Cage
+Chick 40,Diet 3,21,321,26.0,35.2,Cage
+Chick 41,Diet 4,0,42,,10.9,Free range
+Chick 41,Diet 4,2,51,4.5,12.4,Free range
+Chick 41,Diet 4,4,66,7.5,15.0,Free range
+Chick 41,Diet 4,6,85,9.5,16.5,Free range
+Chick 41,Diet 4,8,103,9.0,17.8,Free range
+Chick 41,Diet 4,10,124,10.5,19.8,Free range
+Chick 41,Diet 4,12,155,15.5,23.5,Free range
+Chick 41,Diet 4,14,153,-1.0,24.0,Free range
+Chick 41,Diet 4,16,175,11.0,26.1,Free range
+Chick 41,Diet 4,18,184,4.5,27.6,Free range
+Chick 41,Diet 4,20,199,7.5,24.6,Free range
+Chick 41,Diet 4,21,204,5.0,29.5,Free range
+Chick 42,Diet 4,0,42,,11.0,Floor pen
+Chick 42,Diet 4,2,49,3.5,11.4,Floor pen
+Chick 42,Diet 4,4,63,7.0,11.7,Floor pen
+Chick 42,Diet 4,6,84,10.5,15.4,Floor pen
+Chick 42,Diet 4,8,103,9.5,15.9,Floor pen
+Chick 42,Diet 4,10,126,11.5,19.7,Floor pen
+Chick 42,Diet 4,12,160,17.0,20.8,Floor pen
+Chick 42,Diet 4,14,174,7.0,28.1,Floor pen
+Chick 42,Diet 4,16,204,15.0,27.9,Floor pen
+Chick 42,Diet 4,18,234,15.0,23.7,Floor pen
+Chick 42,Diet 4,20,269,17.5,36.2,Floor pen
+Chick 42,Diet 4,21,281,12.0,35.5,Floor pen
+Chick 43,Diet 4,0,42,,9.5,Floor pen
+Chick 43,Diet 4,2,55,6.5,11.5,Floor pen
+Chick 43,Diet 4,4,69,7.0,12.6,Floor pen
+Chick 43,Diet 4,6,96,13.5,13.6,Floor pen
+Chick 43,Diet 4,8,131,17.5,17.8,Floor pen
+Chick 43,Diet 4,10,157,13.0,20.7,Floor pen
+Chick 43,Diet 4,12,184,13.5,21.6,Floor pen
+Chick 43,Diet 4,14,188,2.0,23.5,Floor pen
+Chick 43,Diet 4,16,197,4.5,22.6,Floor pen
+Chick 43,Diet 4,18,198,0.5,27.1,Floor pen
+Chick 43,Diet 4,20,199,0.5,21.6,Floor pen
+Chick 43,Diet 4,21,200,1.0,27.9,Floor pen
+Chick 44,Diet 4,0,42,,9.5,Cage
+Chick 44,Diet 4,2,51,4.5,9.8,Cage
+Chick 44,Diet 4,4,65,7.0,12.0,Cage
+Chick 44,Diet 4,6,86,10.5,13.3,Cage
+Chick 44,Diet 4,8,103,8.5,13.5,Cage
+Chick 44,Diet 4,10,118,7.5,18.8,Cage
+Chick 44,Diet 4,12,127,4.5,15.3,Cage
+Chick 44,Diet 4,14,138,5.5,16.7,Cage
+Chick 44,Diet 4,16,145,3.5,21.6,Cage
+Chick 44,Diet 4,18,146,0.5,19.5,Cage
+Chick 45,Diet 4,0,41,,9.9,Cage
+Chick 45,Diet 4,2,50,4.5,9.8,Cage
+Chick 45,Diet 4,4,61,5.5,11.6,Cage
+Chick 45,Diet 4,6,78,8.5,13.9,Cage
+Chick 45,Diet 4,8,98,10.0,16.6,Cage
+Chick 45,Diet 4,10,117,9.5,16.9,Cage
+Chick 45,Diet 4,12,135,9.0,19.4,Cage
+Chick 45,Diet 4,14,141,3.0,18.4,Cage
+Chick 45,Diet 4,16,147,3.0,20.0,Cage
+Chick 45,Diet 4,18,174,13.5,19.9,Cage
+Chick 45,Diet 4,20,197,11.5,26.4,Cage
+Chick 45,Diet 4,21,196,-1.0,21.2,Cage
+Chick 46,Diet 4,0,40,,10.0,Cage
+Chick 46,Diet 4,2,52,6.0,10.9,Cage
+Chick 46,Diet 4,4,62,5.0,10.4,Cage
+Chick 46,Diet 4,6,82,10.0,13.2,Cage
+Chick 46,Diet 4,8,101,9.5,17.1,Cage
+Chick 46,Diet 4,10,120,9.5,16.2,Cage
+Chick 46,Diet 4,12,144,12.0,19.2,Cage
+Chick 46,Diet 4,14,156,6.0,20.0,Cage
+Chick 46,Diet 4,16,173,8.5,23.5,Cage
+Chick 46,Diet 4,18,210,18.5,24.7,Cage
+Chick 46,Diet 4,20,231,10.5,20.5,Cage
+Chick 46,Diet 4,21,238,7.0,26.6,Cage
+Chick 47,Diet 4,0,41,,11.6,Free range
+Chick 47,Diet 4,2,53,6.0,12.7,Free range
+Chick 47,Diet 4,4,66,6.5,13.0,Free range
+Chick 47,Diet 4,6,79,6.5,17.1,Free range
+Chick 47,Diet 4,8,100,10.5,17.1,Free range
+Chick 47,Diet 4,10,123,11.5,22.1,Free range
+Chick 47,Diet 4,12,148,12.5,24.2,Free range
+Chick 47,Diet 4,14,157,4.5,20.7,Free range
+Chick 47,Diet 4,16,168,5.5,21.3,Free range
+Chick 47,Diet 4,18,185,8.5,29.0,Free range
+Chick 47,Diet 4,20,210,12.5,34.5,Free range
+Chick 47,Diet 4,21,205,-5.0,29.5,Free range
+Chick 48,Diet 4,0,39,,11.3,Free range
+Chick 48,Diet 4,2,50,5.5,10.8,Free range
+Chick 48,Diet 4,4,62,6.0,15.0,Free range
+Chick 48,Diet 4,6,80,9.0,15.0,Free range
+Chick 48,Diet 4,8,104,12.0,16.9,Free range
+Chick 48,Diet 4,10,125,10.5,18.3,Free range
+Chick 48,Diet 4,12,154,14.5,27.4,Free range
+Chick 48,Diet 4,14,170,8.0,25.1,Free range
+Chick 48,Diet 4,16,222,26.0,33.6,Free range
+Chick 48,Diet 4,18,261,19.5,34.8,Free range
+Chick 48,Diet 4,20,303,21.0,32.5,Free range
+Chick 48,Diet 4,21,322,19.0,41.1,Free range
+Chick 49,Diet 4,0,40,,10.8,Floor pen
+Chick 49,Diet 4,2,53,6.5,10.9,Floor pen
+Chick 49,Diet 4,4,64,5.5,11.4,Floor pen
+Chick 49,Diet 4,6,85,10.5,14.4,Floor pen
+Chick 49,Diet 4,8,108,11.5,19.0,Floor pen
+Chick 49,Diet 4,10,128,10.0,19.2,Floor pen
+Chick 49,Diet 4,12,152,12.0,25.0,Floor pen
+Chick 49,Diet 4,14,166,7.0,24.3,Floor pen
+Chick 49,Diet 4,16,184,9.0,23.1,Floor pen
+Chick 49,Diet 4,18,203,9.5,27.0,Floor pen
+Chick 49,Diet 4,20,233,15.0,24.3,Floor pen
+Chick 49,Diet 4,21,237,4.0,30.6,Floor pen
+Chick 50,Diet 4,0,41,,10.2,Floor pen
+Chick 50,Diet 4,2,54,6.5,11.9,Floor pen
+Chick 50,Diet 4,4,67,6.5,11.1,Floor pen
+Chick 50,Diet 4,6,84,8.5,13.2,Floor pen
+Chick 50,Diet 4,8,105,10.5,16.3,Floor pen
+Chick 50,Diet 4,10,122,8.5,18.1,Floor pen
+Chick 50,Diet 4,12,155,16.5,23.9,Floor pen
+Chick 50,Diet 4,14,175,10.0,24.5,Floor pen
+Chick 50,Diet 4,16,205,15.0,26.5,Floor pen
+Chick 50,Diet 4,18,234,14.5,34.2,Floor pen
+Chick 50,Diet 4,20,264,15.0,30.2,Floor pen
+Chick 50,Diet 4,21,264,0.0,32.7,Floor pen

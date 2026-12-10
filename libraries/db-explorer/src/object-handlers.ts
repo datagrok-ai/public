@@ -4,17 +4,30 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {DBValueObject, EntryPointOptions, SchemaAndConnection} from './types';
 import {DBExplorerRenderer} from './renderer';
+import {ciEquals, TableNames} from './naming';
 
 
 export const DB_EXPLORER_OBJ_HANDLER_TYPE = 'db-explorer-value';
+
+/** The associations of a value are read in the background, after its card: a database out of reach (a query that
+ * times out) leaves them out with a warning instead of an unhandled rejection; the card shows its own failure. */
+function associationsFailed(schemaName: string, tableName: string, e: any): void {
+  console.warn(`DB Explorer: no associations for ${schemaName}.${tableName}: ${e?.message ?? e}`);
+}
+
 export class DBExplorerObjectHandler extends DG.ObjectHandler {
   get type(): string {
     return DB_EXPLORER_OBJ_HANDLER_TYPE;
   }
   private renderer: DBExplorerRenderer;
+  /** The connection as the configuration names it. A card made before the connection is found carries this name,
+   * and [connectionNqName] the server's once it is: the platform spells a namespace in its own case
+   * (`Mypackage:db` for `MyPackage:db`), so the first card of a page did not open. */
+  private readonly configuredNqName: string;
   isApplicable(x: any): boolean {
-    return x && x.name === DB_EXPLORER_OBJ_HANDLER_TYPE && this.connectionNqName !== null && x.connectionNqName === this.connectionNqName && x.schemaName === this.schemaName &&
-      (x.catalogName ?? null) === (this.catalogName ?? null);
+    return x && x.name === DB_EXPLORER_OBJ_HANDLER_TYPE && this.connectionNqName !== null &&
+      (ciEquals(x.connectionNqName, this.connectionNqName) || ciEquals(x.connectionNqName, this.configuredNqName)) &&
+      x.schemaName === this.schemaName && (x.catalogName ?? null) === (this.catalogName ?? null);
   }
 
   constructor(
@@ -22,10 +35,12 @@ export class DBExplorerObjectHandler extends DG.ObjectHandler {
     protected schemaInfoPromise: () => Promise<SchemaAndConnection | null>,
     public connectionNqName: string,
     public schemaName: string,
-    public catalogName?: string
+    public catalogName?: string,
+    names?: TableNames,
   ) {
     super();
-    this.renderer = new DBExplorerRenderer(schemaInfoPromise, schemaName, options, catalogName);
+    this.configuredNqName = connectionNqName;
+    this.renderer = new DBExplorerRenderer(schemaInfoPromise, schemaName, options, catalogName, names);
   }
 
   addCustomRenderer(
@@ -52,7 +67,7 @@ export class DBExplorerObjectHandler extends DG.ObjectHandler {
   }
 
   renderInnerCard(x: DBValueObject) {
-    return ui.wait(async () => {
+    const wait = ui.wait(async () => {
       return await this.renderer.renderTable(
         x.schemaName,
         x.table,
@@ -61,6 +76,9 @@ export class DBExplorerObjectHandler extends DG.ObjectHandler {
         this.options.joinOptions
       );
     });
+    // the loader is positioned absolutely, so a card sized by its content would cut it while the value loads
+    wait.style.minWidth = wait.style.minHeight = '40px';
+    return wait;
   }
 
   renderCard(x: DBValueObject, _context?: any): HTMLElement {
@@ -79,9 +97,8 @@ export class DBExplorerObjectHandler extends DG.ObjectHandler {
     acc.addPane(paneName, () => this.renderInnerCard(x), true);
     this.renderer
       .getTable(schemaName, tableName, x.column, this.options.valueConverter(x.value ?? ''), this.options.joinOptions)
-      .then((df) => {
-        this.renderer.renderAssociations(acc, this.schemaInfoPromise, schemaName, tableName, df);
-      });
+      .then((df) => this.renderer.renderAssociations(acc, this.schemaInfoPromise, schemaName, tableName, df))
+      .catch((e) => associationsFailed(schemaName, tableName, e));
     return acc;
   }
 
@@ -92,7 +109,8 @@ export class DBExplorerObjectHandler extends DG.ObjectHandler {
     const df = tableRow.table.clone(bs);
     const acc = ui.accordion(dbTableName);
     acc.addPane('Properties', () => ui.wait(async () => this.renderer.renderDataFrame(df, dfSchemaName, dbTableName, {keepEmptyValues: true, skipCustomSelected: true})), true);
-    this.renderer.renderAssociations(acc, this.schemaInfoPromise, dfSchemaName, dbTableName, df);
+    this.renderer.renderAssociations(acc, this.schemaInfoPromise, dfSchemaName, dbTableName, df)
+      .catch((e) => associationsFailed(dfSchemaName, dbTableName, e));
     return acc.root;
   }
 
@@ -137,9 +155,10 @@ export class SemValueObjectHandler extends DBExplorerObjectHandler {
     schemaInfoPromise: () => Promise<SchemaAndConnection | null>,
     schemaName: string,
     connectionNqName: string,
-    catalogName?: string
+    catalogName?: string,
+    names?: TableNames,
   ) {
-    super(options, schemaInfoPromise, connectionNqName, schemaName, catalogName);
+    super(options, schemaInfoPromise, connectionNqName, schemaName, catalogName, names);
     if (options && options.regexpExample && options.regexpExample.nonVariablePart && options.regexpExample.regexpMarkup)
       this._rgExample = options.regexpExample;
   }
