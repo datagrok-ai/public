@@ -323,7 +323,12 @@ export function runControlComparisons(): void {
   // --- Method ---
   const methodSource = {method: currentMethod};
   const methodProp = DG.Property.fromOptions({
-    name: 'method', caption: 'Method', inputType: 'Radio', choices: METHODS, defaultValue: 'Dunnett',
+    name: 'method',
+    type: DG.TYPE.STRING,
+    caption: 'Method',
+    inputType: 'Radio',
+    choices: METHODS,
+    defaultValue: 'Dunnett',
   });
   const methodInput = ui.input.forProperty(methodProp, methodSource);
   methodInput.onChanged.subscribe(() => {
@@ -338,7 +343,7 @@ export function runControlComparisons(): void {
     value: factor,
     tooltipText: 'Categorical column defining the groups',
     onValueChanged: (col) => {factor = col; rebuildControlChoices(); updateRunButtonState();},
-    filter: (col: DG.Column) => factorColNames.includes(col.name),
+    filter: (col: DG.Column) => FACTOR_TYPES.includes(col.type),
     nullable: false,
   });
 
@@ -358,11 +363,13 @@ export function runControlComparisons(): void {
   });
 
   function rebuildControlChoices(): void {
-    const labels = groupLabels(factor);
+    // an ID-like column has no control to pick, and a native drop-down of thousands of values flashes black when opened
+    const labels = isFactorAllUnique(factor) ? [] : groupLabels(factor);
     (controlInput as any).items = labels;
     if (!labels.includes(control))
       control = labels[0];
-    controlInput.value = control;
+    if (control != null)
+      controlInput.value = control;
   }
 
   // --- Feature ---
@@ -371,7 +378,7 @@ export function runControlComparisons(): void {
     value: feature,
     tooltipText: 'Numeric column to compare across the groups',
     onValueChanged: (col) => {feature = col; updateRunButtonState();},
-    filter: (col: DG.Column) => featureColNames.includes(col.name),
+    filter: (col: DG.Column) => FEATURE_TYPES.includes(col.type),
     nullable: false,
   });
 
@@ -431,7 +438,7 @@ export function runControlComparisons(): void {
       return;
     }
 
-    const nGroups = groupCount(factor);
+    const nGroups = groupCount(factor.clone(df!.filter.anyFalse ? df!.filter : undefined));
     if (nGroups < 2) {
       runBtn.disabled = true;
       ui.tooltip.bind(runBtn, 'The category column needs at least two groups.');

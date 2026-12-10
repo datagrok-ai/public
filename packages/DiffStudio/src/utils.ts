@@ -5,7 +5,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
 import {MISC, INPUTS_DF, LOOKUP_DF_FAIL, LOOKUP_EXPR_FAIL, TITLE, PATH, UI_TIME,
-  LIBRARY_CHANGED_EVENT} from './ui-constants';
+  LIBRARY_CHANGED_EVENT, ERROR_MSG} from './ui-constants';
 import {CONTROL_EXPR, CONTROL_TAG, METHOD_KEY_WORD} from './constants';
 import {CONTROL_SEP, BRACE_OPEN, BRACE_CLOSE, BRACKET_OPEN, BRACKET_CLOSE, ANNOT_SEPAR} from './scripting-tools';
 import {DEFAULT_OPTIONS} from './solver-tools';
@@ -55,18 +55,49 @@ export function sanitizeModelFileName(name: string): string {
   return cleaned.length > 0 ? cleaned : 'model';
 }
 
-/** Return unused IVP-file name */
+/** Return unused IVP-file name. Compared ignoring case: a file storage that ignores it (a local one on
+ *  Windows) would otherwise take "PK-PD.ivp" for a new file and overwrite the library's "pk-pd.ivp". */
 export function unusedFileName(name: string, files: string[]): string {
-  if (!files.includes(`${name}.${MISC.MODEL_FILE_EXT}`))
+  const taken = new Set(files.map((f) => f.toLowerCase()));
+  const isTaken = (candidate: string) => taken.has(`${candidate}.${MISC.MODEL_FILE_EXT}`.toLowerCase());
+  if (!isTaken(name))
     return name;
 
   let num = 1;
 
-  while (files.includes(`${name}(${num}).${MISC.MODEL_FILE_EXT}`))
+  while (isTaken(`${name}(${num})`))
     ++num;
 
   return `${name}(${num})`;
 }
+
+/** Values or captions of the argument inputs, keyed as `ARG_INPUT_KEYS` */
+export type ArgSpec<T> = {initial: T, final: T, step: T};
+
+/** Broken constraint of the argument range: the inputs that break it, their caption for a message,
+ *  the full rule and its short form (without the subject) */
+export type ArgIssue = {keys: (keyof ArgSpec<unknown>)[], culprit: string, rule: string, shortRule: string};
+
+/** Return the constraint that the argument range breaks, or null if it is valid.
+ *  Negated comparisons also reject NaN-s, e.g. coming from a malformed link. */
+export function getArgIssue(values: ArgSpec<number>, captions: ArgSpec<string>): ArgIssue | null {
+  if (!(values.final > values.initial)) {
+    const shortRule = `${captions.final} ${ERROR_MSG.MUST_BE_GREATER} ${captions.initial}`;
+    return {keys: ['initial', 'final'], culprit: `${captions.initial}/${captions.final}`, rule: shortRule, shortRule};
+  }
+
+  if (!(values.step > 0)) {
+    return {keys: ['step'], culprit: captions.step, rule: `${captions.step} ${ERROR_MSG.MUST_BE_POSITIVE}`,
+      shortRule: ERROR_MSG.MUST_BE_POSITIVE};
+  }
+
+  if (values.step > values.final - values.initial) {
+    return {keys: ['step'], culprit: captions.step, rule: `${captions.step} ${ERROR_MSG.EXCEEDS_INTERVAL}`,
+      shortRule: ERROR_MSG.EXCEEDS_INTERVAL};
+  }
+
+  return null;
+} // getArgIssue
 
 /** Index of the `?params:` marker (plain or percent-encoded `?params%3a`), or -1. */
 export function findParamsIdx(path: string): number {
@@ -760,13 +791,10 @@ export function removeTitle(node: DG.DockNode) {
   }, UI_TIME.TITLE_REMOVING);
 }
 
-/** Remove titlebar of dock node*/
+/** Remove titlebar of dock node: at once, since the dock creates it with the node, and removing it later
+ * moved the docked inputs up under the pointer half a second after they had shown */
 export function removeTitleBar(node: DG.DockNode) {
-  setTimeout(() => {
-    const head = node.container.containerElement.querySelector('div[class="panel-titlebar disable-selection"]');
-    if (head)
-      head.remove();
-  }, UI_TIME.TITLE_REMOVING);
+  node.container.containerElement.querySelector('div[class="panel-titlebar disable-selection"]')?.remove();
 }
 
 /** No models message */

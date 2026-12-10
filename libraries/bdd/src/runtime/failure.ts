@@ -1,6 +1,3 @@
-/* What a failed step reports: the feature line, the step as written, and the reason in one plain
-   sentence — never a matcher diff, an in-page stack or a harness line. Pure, so it is unit-tested. */
-
 const PROGRAMMING_ERRORS = ['TypeError', 'ReferenceError', 'RangeError', 'SyntaxError'];
 const INTERNAL_FRAME = /node_modules[\\/]+(?:playwright|@playwright)|UtilityScript|eval at evaluate|node:internal|node:async_hooks/;
 const ANSI = new RegExp(String.fromCharCode(27) + '\\[[0-9;]*m', 'g');
@@ -34,13 +31,21 @@ export function reasonOf(e: unknown): string {
   return s;
 }
 
-/** Whether the error is Playwright giving up on an element — the case where what the page shows
- * instead is the missing half of the report. */
+/** Whether the error is Playwright giving up on an element, or finding several where the gesture
+ * needs one (strict mode) — the cases where what the page shows instead is the missing half of the
+ * report. */
 export function isWaitFailure(e: unknown): boolean {
   // Playwright colours its matcher output, and a check that names itself puts its message before
   // the "expect(locator)… failed" line
   const text = (e instanceof Error ? e.message : String(e)).replace(/\x1b\[[0-9;]*m/g, '');
-  return (e instanceof Error && e.name === 'TimeoutError') || /Timeout \d+ms exceeded|(^|\n)expect\(/.test(text);
+  return (e instanceof Error && e.name === 'TimeoutError') || /Timeout \d+ms exceeded|(^|\n)expect\(|strict mode violation/.test(text);
+}
+
+/** A `test.skip()` a capability gate raised (the stand has not got Jupyter, an outside host): Playwright's
+ * own control flow, which must travel untouched or the run reports a failure where it should report a skip. */
+export function isSkip(e: unknown): boolean {
+  const err = e as {message?: string; constructor?: {name?: string}} | null;
+  return !!err && (err.constructor?.name === 'TestSkipError' || /Test is skipped/i.test(String(err.message ?? '')));
 }
 
 export function failure(at: string, step: string, e: unknown, shown = '', frame = ''): StepFailure {
@@ -50,11 +55,11 @@ export function failure(at: string, step: string, e: unknown, shown = '', frame 
   return new StepFailure(at, step, shown ? `${reason}\n${shown}` : reason, e, frame);
 }
 
-/** The journey's verdict: every failed scenario with its step report; the first failure's feature
- * line is the only frame. */
-export function journeyFailure(failed: {name: string; error: unknown}[], scenarios: number): Error {
+/** The journey's verdict: every failed scenario with its step report, and where a capability gate
+ * skipped the rest, if one did; the first failure's feature line is the only frame. */
+export function journeyFailure(failed: {name: string; error: unknown}[], scenarios: number, skipped = ''): Error {
   const list = failed.map((f) => `${f.name}\n${indent(f.error instanceof StepFailure ? f.error.message : reasonOf(f.error))}`);
-  const e = new Error(`${failed.length} of ${scenarios} scenarios failed\n\n${list.join('\n\n')}`);
+  const e = new Error(`${failed.length} of ${scenarios} scenarios failed\n\n${list.join('\n\n')}${skipped ? `\n\n${skipped}` : ''}`);
   const first = failed.map((f) => f.error).find((x): x is StepFailure => x instanceof StepFailure && x.frame !== '');
   e.stack = e.message + (first ? `\n    at ${first.frame}` : '');
   return e;

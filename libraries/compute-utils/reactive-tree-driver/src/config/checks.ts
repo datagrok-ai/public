@@ -1,5 +1,5 @@
 import * as DG from 'datagrok-api/dg';
-import {RuleEffect, RuleExpr, RuleSource, RuleValidatorEffect} from './PipelineConfiguration';
+import {RuleEffect, RuleExpr, RuleLogic, RuleSource} from './PipelineConfiguration';
 
 /** The annotation options the driver validates. Keys and values match the function
  *  annotation syntax; `check` links use the same object. */
@@ -13,13 +13,13 @@ export type CheckOptions = {
   validator?: string;
   /** GrokScript expression; the input is hidden while it is `false`. */
   visible?: string;
-  /** Named validator functions, evaluated by the platform (1.28+). */
+  /** Named validator functions, evaluated by the platform. */
   validators?: string[];
   choices?: any[];
   /** Column kind, column type or semantic type. */
   type?: string;
   semType?: string;
-  /** Id of the dataframe io the column belongs to. */
+  /** Query of the dataframe io the column belongs to. */
   table?: string;
   allowNulls?: boolean;
 };
@@ -27,7 +27,8 @@ export type CheckOptions = {
 export type CheckSeverity = 'error' | 'warning' | 'notification';
 
 export type CheckKey =
-  'required' | 'min' | 'max' | 'validator' | 'validators' | 'visible' | 'choices' | 'type' | 'semType' | 'table' | 'allowNulls';
+  'required' | 'min' | 'max' | 'validator' | 'validators' | 'visible' | 'choices' | 'type' | 'semType' | 'table' |
+  'allowNulls';
 
 export type CheckFamily = 'validator' | 'meta';
 
@@ -39,24 +40,28 @@ export type ExpandedCheck = {
   needsCall: boolean;
   /** The check's expression reads the step's other inputs by name. */
   needsInputs: boolean;
-  params: {when: RuleExpr, effects: RuleEffect[], sources?: Record<string, RuleSource>};
+  params: {when: RuleLogic, effects: RuleEffect[], sources?: Record<string, RuleSource>};
 };
 
 export type CheckExtras = {
-  when?: RuleExpr;
+  when?: RuleLogic;
   message?: RuleExpr;
   severity?: CheckSeverity;
+  /** Run `validators` through the step's FuncCall, as the platform does for annotations. */
+  validatorsViaCall?: boolean;
 };
 
 export const checkOptionKeys: (keyof CheckOptions)[] =
-  ['nullable', 'optional', 'min', 'max', 'validator', 'validators', 'visible', 'choices', 'type', 'semType', 'table', 'allowNulls'];
+  ['nullable', 'optional', 'min', 'max', 'validator', 'validators', 'visible', 'choices', 'type', 'semType', 'table',
+    'allowNulls'];
 
 // aliases shared by annotation-derived and config checks
+// `value` follows the platform's validator expressions; the rest are the driver's own names
 export const VALUE = 'value';
-export const TABLE = 'table';
-export const TARGET = 'target';
-export const CALL = 'call';
-const VERDICTS = 'verdicts';
+export const TABLE = '$table';
+export const TARGET = '$target';
+export const CALL = '$call';
+const VERDICTS = '$verdicts';
 
 const present = {'!': {missing: [VALUE]}};
 const value = {var: VALUE};
@@ -74,7 +79,7 @@ type Condition = {
   needsTable: boolean;
   needsCall: boolean;
   needsInputs?: boolean;
-  when: RuleExpr;
+  when: RuleLogic;
   /** Ready-made effects for non-validator families. */
   effects?: RuleEffect[];
   /** A fixed message, or the alias of a source whose verdicts carry the messages. */
@@ -85,12 +90,15 @@ type Condition = {
   sources?: Record<string, RuleSource>;
 };
 
-function conditions(options: CheckOptions): Condition[] {
+function conditions(options: CheckOptions, validatorsViaCall: boolean): Condition[] {
   const out: Condition[] = [];
-  const add = (key: CheckKey, when: RuleExpr, message: string, needsTable = false) =>
+  const add = (key: CheckKey, when: RuleLogic, message: string, needsTable = false) =>
     out.push({key, needsTable, needsCall: false, when: {and: [present, when]}, message});
-  if (options.nullable === false)
-    out.push({key: 'required', needsTable: false, needsCall: false, when: {missing: [VALUE]}, message: 'Missing value'});
+  if (options.nullable === false) {
+    out.push({
+      key: 'required', needsTable: false, needsCall: false, when: {missing: [VALUE]}, message: 'Missing value',
+    });
+  }
   if (options.min != null)
     add('min', {'<': [value, options.min]}, `Must be at least ${options.min}`);
   if (options.max != null)
@@ -116,8 +124,9 @@ function conditions(options: CheckOptions): Condition[] {
   }
   if (options.validators?.length) {
     out.push({
-      key: 'validators', needsTable: false, needsCall: false,
-      sources: {[VERDICTS]: {validators: {input: VALUE, names: options.validators}}},
+      key: 'validators', needsTable: false, needsCall: validatorsViaCall,
+      sources: {[VERDICTS]: {validators: validatorsViaCall ?
+        {input: VALUE, call: CALL} : {input: VALUE, names: options.validators}}},
       when: present, verdicts: VERDICTS,
     });
   }
@@ -159,11 +168,11 @@ export function validateCheckOptions(id: string, options: CheckOptions) {
 }
 
 /** Expands annotation-style options into one validator per option, in the rule params shape.
- *  Values are read from the `value` alias, the table from `table`, results go to `target`. */
+ *  Values are read from the `value` alias, the table from `$table`, results go to `$target`. */
 export function expandChecks(options: CheckOptions, extras: CheckExtras = {}): ExpandedCheck[] {
   if (options.optional != null)
     options = {...options, nullable: options.optional};
-  return conditions(options).map((condition) => {
+  return conditions(options, !!extras.validatorsViaCall).map((condition) => {
     const {key, needsTable, needsCall, when, message, verdicts, verdictMessage, sources} = condition;
     const family = condition.family ?? 'validator';
     let effects: RuleEffect[] = [];
@@ -172,7 +181,7 @@ export function expandChecks(options: CheckOptions, extras: CheckExtras = {}): E
     else if (verdicts != null && extras.message == null && extras.severity == null)
       effects.push({effect: 'verdicts', targets: [TARGET], source: verdicts});
     else {
-      const text = extras.message ?? verdictMessage ?? message ?? {map: [{var: verdicts}, {var: 'message'}]};
+      const text = extras.message ?? verdictMessage ?? message ?? {map: [{var: verdicts!}, {var: 'message'}]};
       effects.push({effect: extras.severity ?? 'error', targets: [TARGET], message: text});
     }
     return {
@@ -203,7 +212,7 @@ function parseNumber(val: string | undefined): number | undefined {
   return Number.isNaN(num) ? undefined : num;
 }
 
-function parseChoices(val: string | undefined): any[] | undefined {
+export function parseChoices(val: string | undefined): any[] | undefined {
   if (val == null)
     return undefined;
   try {
@@ -230,22 +239,21 @@ export function parseAnnotationChecks(prop: DG.Property): CheckOptions {
   }
   if (options.validator)
     checks.validator = options.validator;
-  if (options.visible)
-    checks.visible = options.visible;
+  // workflows hide an input the form would disable: a disable without a value has no place in data links
+  const shown = [options.visible, options.enabled].filter(Boolean);
+  if (shown.length)
+    checks.visible = shown.length > 1 ? `(${shown[0]}) && (${shown[1]})` : shown[0];
   // the platform keeps `validators` as an array; other options arrive as strings
   const validators = Array.isArray(options.validators) ? options.validators : parseChoices(options.validators);
   if (validators?.length && validators.every((name: unknown) => typeof name === 'string'))
     checks.validators = validators;
-  const choices = parseChoices(options.choices);
-  if (choices && DG.TYPES_SCALAR.has(prop.propertyType))
-    checks.choices = choices;
+  // `choices` and a column's `table` only shape the picker, so checking them is left to explicit check links
   if (isColumn) {
     // the platform stores a column `type:` annotation as the `columns` option and the type filter
     const type = options.type ?? options.columns ?? prop.columnTypeFilter;
     if (type) checks.type = type;
     const semType = options.semType || prop.semType;
     if (semType) checks.semType = semType;
-    if (options.table) checks.table = options.table;
     if (parseBool(options.allowNulls) === false) checks.allowNulls = false;
   }
   return checks;

@@ -1,22 +1,14 @@
-/* The `viewers` tier, part two: steps that were written for one viewer and turned out to say
-   nothing about it. A phrase belongs here as soon as a second viewer wants it — the tile viewer's
-   description placement is every viewer's Description Position, the pie chart's category selector
-   is the scatter plot's X selector under another name, the trellis plot's cells are the matrix
-   plot's. Each one reads a hit area or a reading the viewer reports, so a viewer joins simply by
-   reporting the same key; where a name is a convention rather than a rectangle, the convention is
-   written next to the step.
-   What stays in a package binding is a gesture that only that viewer's DOM has (the tile viewer's
-   sketch designer, the pc plot's axis-label drag) or an arithmetic only it can check (the pivot's
-   aggregation against a groupBy). */
 import {Locator, Page} from '@playwright/test';
 import {expect, pollMs} from '../../../src/runtime/patience.js';
 import {Then, When} from '../../../src/registry.js';
 import type {ElementRef} from '../../../src/runtime/args.js';
 import {el} from '../../../src/runtime/args.js';
+import {atFeatureEnd} from '../../../src/runtime/harness.js';
 import {cssString, exactText, locate} from '../../../src/runtime/locate.js';
 import * as g from '../../../src/runtime/gestures.js';
 import * as guide from '../../../src/runtime/guide.js';
 import * as v from '../../../src/runtime/viewers.js';
+import {openContextMenuAt} from '../../../src/runtime/viewer-menus.js';
 
 const settle = v.settle;
 
@@ -258,8 +250,14 @@ async function openColumnSelector(page: Page, target: ElementRef, which: string)
   // the selector is named by its property without spaces: "Category 1" is category1
   const selector = loc.locator(`[name="div-column-combobox-${which.toLowerCase().replace(/\s+/g, '')}"]`);
   await selector.waitFor({state: 'visible', timeout: 5000});
-  // the guide lights the selector, not the whole viewer the phrase named
-  await guide.located(page, selector);
+  // the guide lights the selector, not the whole viewer the phrase named — on a picture taken once the hover revealed
+  // it: the pointer goes over the viewer first, the selectors come up, then the pointer goes to the one it presses
+  if (guide.filming(page)) {
+    await guide.waypoint(page);
+    await guide.hop(page, selector);
+  }
+  else
+    await guide.located(page, selector);
   await g.openColumnSelector(page, selector, false);
   return selector;
 }
@@ -267,10 +265,56 @@ async function openColumnSelector(page: Page, target: ElementRef, which: string)
 export const pickInColumnSelector = When('user picks {string} in the {string} column selector of {widget}',
   async (page: Page, column: string, which: string, target: ElementRef) => {
     const selector = await openColumnSelector(page, target, which);
+    const shown = await selector.locator('.d4-column-selector-column').first().textContent({timeout: 500})
+      .catch(() => null);
+    if (shown?.trim() === column)
+      guide.filmWarning(page, `picks "${column}" in the "${which}" selector, which already shows it: a redundant action`);
     await g.pickInColumnGrid(page, column, `the "${which}" column selector of ${target.phrase}`, selector);
     await expect(selector.locator('.d4-column-selector-column')).toHaveText(column, {timeout: pollMs(5000)});
     await settle(page, target);
   }, {tier: 'ui', description: 'the column re-picked on the chart itself, the way a user re-picks it'});
+
+/* The trellis plot's axis selectors all carry the same empty name (`div-column-combobox-`), so they
+   are told apart by the hit area each one reports (`x selector 1`, `y selector 2`). */
+export const pickInAreaSelector = When('user picks {string} in the column selector at the {string} area of {widget}',
+  async (page: Page, column: string, area: string, target: ElementRef) => {
+    const c = v.centerOf(await v.hitArea(page, target, area, true));
+    const loc = await v.viewerLocator(page, target);
+    const found = await loc.evaluate((root, p) => {
+      for (const marked of Array.from(document.querySelectorAll('[data-bdd-selector]')))
+        marked.removeAttribute('data-bdd-selector');
+      for (const s of Array.from(root.querySelectorAll('.d4-column-selector')) as HTMLElement[]) {
+        const r = s.getBoundingClientRect();
+        if (p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom) {
+          s.setAttribute('data-bdd-selector', '');
+          return true;
+        }
+      }
+      return false;
+    }, c);
+    if (!found)
+      throw new Error(`${target.phrase}: no column selector lies under its "${area}" area`);
+    const selector = loc.locator('[data-bdd-selector]');
+    await guide.located(page, selector);
+    const shown = await selector.locator('.d4-column-selector-column').first().textContent({timeout: 500})
+      .catch(() => null);
+    if (shown?.trim() === column)
+      guide.filmWarning(page, `picks "${column}" at the "${area}" selector, which already shows it: a redundant action`);
+    await g.openColumnSelector(page, selector, false);
+    await g.pickInColumnGrid(page, column, `the column selector at the "${area}" area of ${target.phrase}`, selector);
+    // the viewer rebuilds its selectors after a pick: read the one that now lies under the area
+    await expect.poll(async () => {
+      const at = v.centerOf(await v.hitArea(page, target, area, true));
+      return loc.evaluate((root, p) => {
+        const s = (Array.from(root.querySelectorAll('.d4-column-selector')) as HTMLElement[]).find((e) => {
+          const r = e.getBoundingClientRect();
+          return p.x >= r.left && p.x <= r.right && p.y >= r.top && p.y <= r.bottom;
+        });
+        return s?.querySelector('.d4-column-selector-column')?.textContent ?? 'no selector';
+      }, at);
+    }, {timeout: pollMs(5000), message: `the column selector at the "${area}" area of ${target.phrase}`}).toBe(column);
+    await settle(page, target);
+  }, {tier: 'ui', description: 'a column selector the viewer names only by its hit area'});
 
 /** The same selector, typed into and committed, with no claim about the result: a selector that
  * offers only some columns leaves the column it had, and the feature reads it afterwards. */
@@ -391,6 +435,143 @@ export const scrollGridTo = When('user scrolls the grid to the {string} column',
   }, column);
   await v.settleAll(page);
 }, {tier: 'api', description: 'grid.scrollToCell on the first row of the column, then the viewers settle'});
+
+/** The pointer on one monomer of a sequence cell, where the cell's renderer drew it: a renderer back that places
+ * monomers answers `getMonomerPoint(gridCell, position)` (Bio's sequence renderers, kept in the grid column's
+ * `temp.rendererBack` or a notation provider's on the table column, and Helm's). Its tooltip shows, and a molecule
+ * column made with Highlight monomers lights the monomer's atoms. */
+export const hoverMonomer = When('user hovers over monomer {int} of the {string} area of {widget}',
+  async (page: Page, monomer: number, area: string, target: ElementRef) => {
+    const cellOf = /^cell (\d+) of (.+)$/.exec(area);
+    if (!cellOf)
+      throw new Error(`"${area}" is no grid cell: a monomer is hovered in "cell <row> of <column>"`);
+    const cell = await v.hitArea(page, target, area, true);
+    // a renderer made by the paint before has its library and helper on the way: it answers once they are in
+    let found: unknown = null;
+    await expect.poll(async () => {
+      found = await v.onViewer(page, target, (el, [row, column, pos]) => {
+        const grid = (window as any).__bdd.viewerOf(el);
+        const gridCell = grid.cell(column, grid.tableRowToGrid(row - 1));
+        const back = gridCell.gridColumn.temp.rendererBack ?? gridCell.cell.column.temp.rendererBack;
+        if (!back?.getMonomerPoint)
+          return 'its renderer places no monomers';
+        try {
+          return back.getMonomerPoint(gridCell, pos - 1);
+        }
+        catch (e) {
+          return `its renderer is not ready: ${(e as Error).message}`;
+        }
+      }, [Number(cellOf[1]), cellOf[2], monomer]);
+      return typeof found === 'object' && found !== null;
+    }, {message: `monomer ${monomer} of ${area} of ${target.phrase}`}).toBe(true).catch(() => undefined);
+    const point = found as {x: number, y: number} | string | null;
+    if (point === null || typeof point === 'string')
+      throw new Error(`${area} of ${target.phrase} draws no monomer ${monomer}${point ? `: ${point}` : ''}`);
+    await page.mouse.move(cell.x + point.x - 3, cell.y + point.y - 3);
+    await page.mouse.move(cell.x + point.x, cell.y + point.y);
+    await expect(page.locator('.d4-tooltip').filter({visible: true}), `the tooltip of monomer ${monomer}`).toHaveCount(1);
+  }, {tier: 'ui', description: 'monomer counted from 1 as the sequence counts it; done when its tooltip shows'});
+
+/** A viewer just added or switched to a new row can still render (a deferred pass, a structure loading): a
+ * gesture on its own controls then lands on what the pass replaces, and a filmed step pictures it unfinished. */
+export const viewersSettled = When('the viewers have settled', async (page: Page) => {
+  guide.silent(page);
+  await v.settleAll(page);
+}, {tier: 'api', description: 'no viewer of an open table view has a render or a load pending (`isRenderPending`), off camera in a filmed guide'});
+
+// What a filmed guide or demo needs the grid to look like (wide sequences, tall rows, fewer columns) is set
+// up off camera: a person would not watch the columns being sized.
+export const gridColumnWidth = When('the {string} column of the grid is {int} px wide', async (page: Page, column: string, width: number) => {
+  guide.silent(page);
+  await page.evaluate(([c, w]) => {
+    const col = (window as any).grok.shell.tv?.grid?.columns.byName(c);
+    if (!col)
+      throw new Error(`the grid of the current view has no "${c}" column`);
+    col.width = w;
+  }, [column, width] as [string, number]);
+  await v.settleAll(page);
+}, {tier: 'api', description: 'set-up a filmed guide leaves out: the width of the column in the current view\'s grid'});
+/** The header and the cells of a long sequence column show a window of its positions, from the column's
+ * `.positionShift` tag (Bio's sequence-scrolling widget), named by its position names or numbered from 1;
+ * a numbered column starts in the N-terminal flank, so a clip moves it to the scheme's first position. */
+export const headerStartsAt = When('the header of the {string} column starts at position {string}',
+  async (page: Page, column: string, position: string) => {
+    guide.silent(page);
+    await page.evaluate(([c, p]) => {
+      const col = (window as any).grok.shell.tv?.dataFrame.col(c);
+      if (!col)
+        throw new Error(`the table has no "${c}" column`);
+      const tag: string = col.getTag('.positionLabels') || col.getTag('.positionNames') || '';
+      const names = tag ? tag.split(',').map((n: string) => n.trim()) : [];
+      const index = names.length ? names.indexOf(p) : Number(p) - 1;
+      if (!(index >= 0))
+        throw new Error(`"${c}" has no position "${p}"; it starts: ${names.slice(0, 30).join(', ')}`);
+      col.setTag('.positionShift', String(index));
+      (window as any).grok.shell.tv.grid.invalidate();
+    }, [column, position] as [string, string]);
+    await v.settleAll(page);
+  }, {tier: 'api', description: 'set-up a filmed demo leaves out: the column\'s position window starts at the named position'});
+export const gridRowHeight = When('the rows of the grid are {int} px tall', async (page: Page, height: number) => {
+  guide.silent(page);
+  await page.evaluate((h) => { (window as any).grok.shell.tv.grid.props.rowHeight = h; }, height);
+  await v.settleAll(page);
+}, {tier: 'api', description: 'set-up a filmed guide leaves out: the row height of the current view\'s grid'});
+export const gridHeaderHeight = When('the column headers of the grid are {int} px tall', async (page: Page, height: number) => {
+  guide.silent(page);
+  await page.evaluate((h) => { (window as any).grok.shell.tv.grid.props.colHeaderHeight = h; }, height);
+  await v.settleAll(page);
+}, {tier: 'api', description: 'set-up a filmed guide leaves out: the column header height of the current view\'s grid (room for a header a package draws, Bio\'s WebLogo)'});
+export const gridShowsColumns = When('the grid shows only the columns {string}', async (page: Page, columns: string) => {
+  guide.silent(page);
+  await page.evaluate((names) => {
+    const grid = (window as any).grok.shell.tv.grid;
+    const missing = names.filter((n) => !grid.dataFrame.col(n));
+    if (missing.length)
+      throw new Error(`the table has no column ${missing.join(', ')}`);
+    grid.columns.setVisible(names);
+    grid.columns.setOrder(names);
+  }, columns.split(',').map((c) => c.trim()));
+  await v.settleAll(page);
+}, {tier: 'api', description: 'set-up a filmed guide leaves out: the grid shows these columns, in this order, and hides the others (the table keeps them)'});
+
+/** The grid draws nothing to the right of its last column when the columns are narrower than the
+ * view: a right-click there, in a row, once failed. The point is the middle of that
+ * space, at the height of the row's cells. */
+export const rightClickRowSpace = When('user right-clicks on empty space of row {int} of {widget}', async (page: Page, row: number, target: ElementRef) => {
+  const areas = await v.hitAreas(page, target);
+  const cells = Object.entries(areas).filter(([name]) => name.startsWith(`cell ${row} of `)).map(([, box]) => box);
+  if (cells.length === 0)
+    throw new Error(`${target.phrase} shows no cell of row ${row}`);
+  const right = Math.max(...cells.map((b) => b.x + b.width));
+  const canvas = await (await v.viewerLocator(page, target)).locator('canvas[name="canvas"]').first().boundingBox();
+  if (!canvas || canvas.x + canvas.width - right < 8)
+    throw new Error(`row ${row} of ${target.phrase} has no empty space past its last column`);
+  await openContextMenuAt(page, (right + canvas.x + canvas.width) / 2, cells[0].y + cells[0].height / 2);
+}, {tier: 'ui', description: 'the space past the last column of a grid narrower than its view, in that row; leaves the menu open'});
+
+/** A header dragged on a grid wider than its view brings up drop zones beside the grid
+ * (`grid_column_reordering.dart`): ⇤ puts the column first and scrolls to it, ⇥ last. They exist only
+ * while the drag is on, so the header is pressed and moved before the zone is looked for. */
+export const dragColumnToEdge = When('user drags the {string} area of {widget} to the {word} position',
+  async (page: Page, area: string, target: ElementRef, edge: string) => {
+    const icon = {first: 'fa-arrow-to-left', last: 'fa-arrow-to-right'}[edge.toLowerCase()];
+    if (!icon)
+      throw new Error(`a column is dragged to the first or the last position, not the "${edge}" one`);
+    const a = v.centerOf(await v.hitArea(page, target, area, true));
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(a.x - 12, a.y, {steps: 2});
+      const zone = page.locator(`.d4-grid-scroll-drop-zone:has(.${icon})`).first();
+      await zone.waitFor({timeout: pollMs(3000)});
+      const box = (await zone.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {steps: 8});
+    }
+    finally {
+      await page.mouse.up();
+    }
+    await settle(page, target);
+  }, {tier: 'ui', description: 'a column header onto the ⇤ or ⇥ drop zone a grid wider than its view shows beside itself during the drag'});
 
 export const gridPins = Then('the grid should pin the columns {string}', async (page: Page, list: string) => {
   const want = list.split(/\s*,\s*/).filter(Boolean);
@@ -619,8 +800,9 @@ export const moveAcrossPlace = When('user moves the pointer across the remembere
  * in steps; a single jump drops nothing. */
 export const dragAreaOntoWidget = When('user drags the {string} area of {widget} onto the {string} area of {widget}',
   async (page: Page, from: string, source: ElementRef, to: string, target: ElementRef) => {
-    const a = v.centerOf(await v.hitArea(page, source, from, true));
+    // the drop target is read first: the area read last is the one a guide lights, and the press is on the source
     const b = v.centerOf(await v.hitArea(page, target, to, true));
+    const a = v.centerOf(await v.hitArea(page, source, from, true));
     await page.mouse.move(a.x, a.y);
     await page.mouse.down();
     for (let i = 1; i <= 10; i++)
@@ -649,45 +831,77 @@ export const dragAreaOntoElement = When('user drags the {string} area of {widget
    None, and a grid whose rows are the table's columns — `__name` holds the column name and `x` the
    check box. The grid reports `cell <r> of <col>` and `text of cell <r> of <col>` like any grid, so a
    row is found by its name and its box is clicked where the grid says it is. */
-interface ColumnListRow {row: number; name: string; checked: boolean; x: number; y: number}
+/* `cut`: the list's bottom edge cuts the row, and the grid reports only the part it shows, whose middle
+   is off the middle of the box a click must land near. */
+interface ColumnListRow {row: number; name: string; checked: boolean; x: number; y: number; height: number; cut: boolean}
 
-async function columnListRows(page: Page, target: ElementRef): Promise<ColumnListRow[]> {
-  await v.installViewerRuntime(page);
+async function columnListGrid(page: Page, target: ElementRef): Promise<Locator> {
   const host = (await locate(page, target)).filter({visible: true}).first();
   const grid = host.locator('[name="viewer-Grid"]').filter({visible: true}).first();
   await grid.waitFor({timeout: pollMs(5000)});
-  return grid.evaluate((el) => {
+  return grid;
+}
+
+async function columnListRows(page: Page, target: ElementRef): Promise<ColumnListRow[]> {
+  await v.installViewerRuntime(page);
+  return (await columnListGrid(page, target)).evaluate((el) => {
     const w = (window as any).__bdd.viewerOf(el);
     const s = w.getWidgetStatus();
     const canvas = (s.parts?.canvas ?? el.querySelector('canvas')) as Element;
     const c = canvas.getBoundingClientRect();
-    const rows: ColumnListRow[] = [];
+    const found: {row: number; box: {x: number; y: number; width: number; height: number}}[] = [];
     for (const key of Object.keys(s.hitAreas)) {
       const m = /^cell (\d+) of __name$/.exec(key);
       const box = m ? s.hitAreas[`cell ${m[1]} of x`] : undefined;
-      if (!m || !box)
-        continue;
-      rows.push({row: Number(m[1]), name: String(s.values[`text of cell ${m[1]} of __name`] ?? ''),
-        checked: s.values[`text of cell ${m[1]} of x`] === 'true', x: c.x + box.x + box.width / 2, y: c.y + box.y + box.height / 2});
+      if (m && box)
+        found.push({row: Number(m[1]), box});
     }
-    return rows.sort((a, b) => a.row - b.row);
+    const full = Math.max(0, ...found.map((f) => f.box.height));
+    return found.map(({row, box}): ColumnListRow => ({row, name: String(s.values[`text of cell ${row} of __name`] ?? ''),
+      checked: s.values[`text of cell ${row} of x`] === 'true', x: c.x + box.x + box.width / 2, y: c.y + box.y + box.height / 2,
+      height: box.height, cut: box.height < full - 0.5})).sort((a, b) => a.row - b.row);
   });
 }
 
 const rowNamed = (rows: ColumnListRow[], name: string): ColumnListRow | undefined => rows.find((r) => r.name === name);
 const namesOf = (rows: ColumnListRow[]): string => rows.map((r) => r.name).join(', ');
 
+/** The row, wheeled into full view first when the list has scrolled it out of sight or cuts it, as a person
+ *  scrolls the list to it: the list's order says which way and how far. */
+async function revealInColumnList(page: Page, target: ElementRef, column: string): Promise<ColumnListRow> {
+  let rows: ColumnListRow[] = [];
+  await expect.poll(async () => (rows = await columnListRows(page, target)).length,
+    {timeout: pollMs(5000), message: `the column list of ${target.phrase} shows no rows`}).toBeGreaterThan(0);
+  const order = await g.columnGridNames(await columnListGrid(page, target));
+  const at = order.indexOf(column);
+  if (at < 0)
+    throw new Error(`no "${column}" row in the column list of ${target.phrase}; it holds: ${order.join(', ')}`);
+  for (let turn = 0; turn < 5; turn++) {
+    const row = rowNamed(rows, column);
+    if (row && !row.cut)
+      return row;
+    const whole = rows.filter((r) => !r.cut);
+    const shown = whole.map((r) => order.indexOf(r.name));
+    const by = at > Math.max(...shown) ? at - Math.max(...shown) : at - Math.min(...shown);
+    // the grid scrolls a row per row height the wheel turned past one
+    const height = Math.max(...rows.map((r) => r.height));
+    const before = rows.map((r) => r.row).join();
+    await page.mouse.move(whole[0].x, whole[0].y);
+    await page.mouse.wheel(0, (by + Math.sign(by) / 2) * height);
+    await expect.poll(async () => (rows = await columnListRows(page, target)).map((r) => r.row).join(),
+      {timeout: pollMs(2000), message: `the column list of ${target.phrase} did not scroll towards "${column}"`}).not.toBe(before);
+  }
+  throw new Error(`the column list of ${target.phrase} did not bring "${column}" into full view; it shows: ${namesOf(rows)}`);
+}
+
 export const toggleInColumnList = When('user toggles the {string} column in the column list of {element}',
   async (page: Page, column: string, target: ElementRef) => {
-    let rows: ColumnListRow[] = [];
-    await expect.poll(async () => rowNamed(rows = await columnListRows(page, target), column) !== undefined,
-      {timeout: pollMs(5000), message: `no "${column}" row in the column list of ${target.phrase}; it shows: ${namesOf(rows)}`}).toBe(true);
-    let row = rowNamed(rows, column)!;
+    let row = await revealInColumnList(page, target, column);
     // a list in a dialog that just opened is still finding its place: the box is clicked where
     // two reads in a row agree it is
     await expect.poll(async () => {
       const again = rowNamed(await columnListRows(page, target), column);
-      const still = again !== undefined && again.x === row.x && again.y === row.y;
+      const still = again !== undefined && !again.cut && again.x === row.x && again.y === row.y;
       row = again ?? row;
       return still;
     }, {timeout: pollMs(3000), message: `the "${column}" row of the column list of ${target.phrase} keeps moving`}).toBe(true);
@@ -704,8 +918,13 @@ export const toggleInColumnList = When('user toggles the {string} column in the 
 
 async function expectChecked(page: Page, column: string, target: ElementRef, checked: boolean): Promise<void> {
   let rows: ColumnListRow[] = [];
-  await expect.poll(async () => rowNamed(rows = await columnListRows(page, target), column)?.checked,
-    {timeout: pollMs(5000), message: `"${column}" in the column list of ${target.phrase} (it shows: ${namesOf(rows)})`}).toBe(checked);
+  try {
+    await expect.poll(async () => rowNamed(rows = await columnListRows(page, target), column)?.checked, {timeout: pollMs(5000)}).toBe(checked);
+  }
+  catch {
+    const row = rowNamed(rows, column);
+    throw new Error(`"${column}" in the column list of ${target.phrase} is ${row ? (row.checked ? 'checked' : 'not checked') : 'not shown'}; it shows: ${namesOf(rows)}`);
+  }
 }
 
 export const checkedInColumnList = Then('the {string} column should be checked in the column list of {element}',
@@ -714,23 +933,56 @@ export const checkedInColumnList = Then('the {string} column should be checked i
 export const uncheckedInColumnList = Then('the {string} column should not be checked in the column list of {element}',
   (page: Page, column: string, target: ElementRef) => expectChecked(page, column, target, false));
 
+/** Every column the list holds, in its order. */
+async function columnListNames(page: Page, target: ElementRef): Promise<string[]> {
+  return g.columnGridNames(await columnListGrid(page, target));
+}
+
+export const columnListExactly = Then('the column list of {element} should be exactly {string}',
+  async (page: Page, target: ElementRef, list: string) => {
+    const want = list.split(/\s*,\s*/).filter(Boolean);
+    await expect.poll(() => columnListNames(page, target), {message: `the column list of ${target.phrase}`}).toEqual(want);
+  }, {description: 'every column the list offers, comma-separated and in its order'});
+
+export const columnListLacks = Then('the column list of {element} should not list {string}',
+  async (page: Page, target: ElementRef, column: string) => {
+    const message = `the column list of ${target.phrase}`;
+    await expect.poll(async () => (await columnListNames(page, target)).length, {message: `${message}: any`}).toBeGreaterThan(0);
+    await expect.poll(() => columnListNames(page, target), {message}).not.toContain(column);
+  }, {description: 'a column the list leaves out; the list must hold others, so an empty one cannot pass'});
+
+export const offersColumns = Then('{element} should offer the columns {string}', async (page: Page, target: ElementRef, list: string) => {
+  const want = list.split(/\s*,\s*/).filter(Boolean);
+  expect((await g.columnSelectorChoices(page, target)).filter((c) => c !== ''), `the columns ${target.phrase} offers`).toEqual(want);
+}, {tier: 'ui', description: 'opens the column picker of a column property or selector, reads every column it offers in its order and dismisses it; the empty choice of a nullable property is left out (claim it with "should not offer the column \'\'")'});
+
+export const doesNotOfferColumn = Then('{element} should not offer the column {string}', async (page: Page, target: ElementRef, column: string) => {
+  const offered = await g.columnSelectorChoices(page, target);
+  expect(offered.length, `the columns ${target.phrase} offers`).toBeGreaterThan(0);
+  expect(offered, `the columns ${target.phrase} offers`).not.toContain(column);
+}, {tier: 'ui', description: 'opens the column picker, reads what it offers and dismisses it; "" is the empty choice of a nullable column property'});
+
 export const columnListStartsWith = Then('the column list of {element} should start with {string}',
   async (page: Page, target: ElementRef, column: string) => {
-    let rows: ColumnListRow[] = [];
-    await expect.poll(async () => namesOf((rows = await columnListRows(page, target)).slice(0, 1)),
-      {timeout: pollMs(5000), message: `the first row of the column list of ${target.phrase} (it shows: ${namesOf(rows)})`}).toBe(column);
+    await expect.poll(async () => namesOf((await columnListRows(page, target)).slice(0, 1)),
+      {timeout: pollMs(5000), message: `the first row of the column list of ${target.phrase}`}).toBe(column);
   }, {description: 'the row the search puts first'});
 
 // --- one element inside another -------------------------------------------------------------------
 
 export const liesWithin = Then('{element} should lie within {element}', async (page: Page, inner: ElementRef, outer: ElementRef) => {
-  const a = await (await locate(page, inner)).filter({visible: true}).first().boundingBox();
-  const b = await (await locate(page, outer)).filter({visible: true}).first().boundingBox();
-  if (!a || !b)
-    throw new Error(`${!a ? inner.phrase : outer.phrase} has no box on the page`);
-  const inside = a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.width <= b.x + b.width + 0.5 && a.y + a.height <= b.y + b.height + 0.5;
-  expect(inside, `${inner.phrase} spans ${Math.round(a.x)},${Math.round(a.y)}..${Math.round(a.x + a.width)},${Math.round(a.y + a.height)}, ` +
-    `outside ${outer.phrase} at ${Math.round(b.x)},${Math.round(b.y)}..${Math.round(b.x + b.width)},${Math.round(b.y + b.height)}`).toBe(true);
+  const innerLoc = (await locate(page, inner)).filter({visible: true}).first();
+  const outerLoc = (await locate(page, outer)).filter({visible: true}).first();
+  // a dialog resized a moment ago lays its parts out again over the next frames
+  await expect.poll(async () => {
+    const a = await innerLoc.boundingBox();
+    const b = await outerLoc.boundingBox();
+    if (!a || !b)
+      return `${!a ? inner.phrase : outer.phrase} has no box on the page`;
+    const inside = a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.width <= b.x + b.width + 0.5 && a.y + a.height <= b.y + b.height + 0.5;
+    return inside ? 'inside' : `${inner.phrase} spans ${Math.round(a.x)},${Math.round(a.y)}..${Math.round(a.x + a.width)},${Math.round(a.y + a.height)}, ` +
+      `outside ${outer.phrase} at ${Math.round(b.x)},${Math.round(b.y)}..${Math.round(b.x + b.width)},${Math.round(b.y + b.height)}`;
+  }, {timeout: pollMs(5000), message: `${inner.phrase} within ${outer.phrase}`}).toBe('inside');
 }, {description: 'the first box wholly inside the second (half a pixel of rounding allowed)'});
 
 // --- the text an element shows ----------------------------------------------------------------------
@@ -784,6 +1036,7 @@ async function dockViewer(page: Page, target: ElementRef, side: string, over: El
     throw new Error(`${over ? over.phrase : 'the table view'} has no box to dock against`);
   const aim = centreOf(view);
   const what = over ? `the "${side}" item of the dock compass over ${over.phrase}` : `the "${side}" edge item of the view`;
+  await guide.located(page, title);
   await page.mouse.move(t.x + Math.min(30, t.width / 4), t.y + t.height / 2);
   await page.mouse.down();
   await page.mouse.move(t.x + Math.min(30, t.width / 4) + 20, t.y + t.height / 2 + 20, {steps: 4});
@@ -1040,3 +1293,171 @@ export const areaLies = Then('the {string} area of {widget} should lie {word} th
 export const areaLiesBeside = Then('the {string} area of {widget} should lie to the {word} of the {string} area',
   (page: Page, a: string, target: ElementRef, side: string, b: string) => expectAreaRelation(page, target, a, side, b),
   {description: 'left or right — a vertical band title in the strip the layout reserved to the right of the plot'});
+
+// --- the row a click made current -------------------------------------------------------------------
+
+/* A click on a crowded canvas makes current whatever row the viewer hit-tests on top at that point,
+   not necessarily the marker aimed at. What the click claims is that the row under the pointer — the
+   viewer's own `hovered row` (from 1, 0 for none) — is the table's current row now. */
+export const currentRowIsHovered = Then('the {string} reading of {widget} should be the current row', async (page: Page, name: string, target: ElementRef) => {
+  await expect.poll(async () => {
+    const reading = await v.readingOf(page, target, name);
+    if (reading instanceof v.MissingReading)
+      return String(reading);
+    const current = await page.evaluate(() => (window as any).grok.shell.t?.currentRowIdx + 1);
+    return Number(reading) > 0 && Number(reading) === current ? 'same' : `the ${name} is ${reading}, the current row is ${current}`;
+  }, {message: `the ${name} of ${target.phrase} against the current row`}).toBe('same');
+}, {description: 'a row reading counted from 1 (`hovered row`) names the table\'s current row, and is not 0'});
+
+// --- result cards ---------------------------------------------------------------------------------
+
+/* A search viewer (similarity, diversity) reports each result card as `card <row>`, the table row it
+   shows (from 0), in the order the cards are laid out; which rows they are depends on the data, so a
+   card is named by its place: "card 2 of <viewer>" is the second card drawn. */
+async function nthCard(page: Page, target: ElementRef, n: number): Promise<{name: string; row: number}> {
+  let names: string[] = [];
+  // a search viewer lays its cards out again after a click: their order is read off a finished frame
+  await settle(page, target);
+  await expect.poll(async () => {
+    names = Object.keys(await v.hitAreas(page, target)).filter((k) => /^card \d+$/.test(k));
+    return names.length >= n;
+  }, {message: `${target.phrase} showing ${n} result card(s)`, timeout: pollMs(10000)}).toBe(true);
+  const name = names[n - 1];
+  return {name, row: Number(name.slice('card '.length))};
+}
+
+const clickedCardRow = new WeakMap<Page, number>();
+
+function rememberClickedCard(page: Page, row: number): void {
+  if (!clickedCardRow.has(page))
+    atFeatureEnd(page, async () => { clickedCardRow.delete(page); });
+  clickedCardRow.set(page, row);
+}
+
+/* A click on the molecule drawing of a card makes the molecule current through `grok.shell.o`, which
+   freezes the context panel for a second and drops a gear or a card clicked within it; a click on the
+   card beside the drawing (its score, its margin) only moves the current row. */
+export const clickNthCardBesideDrawing = When('user clicks on card {int} of {widget} beside its drawing', async (page: Page, n: number, target: ElementRef) => {
+  const {name, row} = await nthCard(page, target, n);
+  rememberClickedCard(page, row);
+  const r = await v.hitArea(page, target, name, true);
+  const point = await page.evaluate(([x, y, w, h]) => {
+    const card = document.elementFromPoint(x + w / 2, y + h / 2)?.closest('[name^="card-"]');
+    // from the bottom up, where the score and the properties sit under the drawing
+    for (let dy = h - 2; dy > 1; dy -= 2) {
+      for (const dx of [w / 2, w / 4, 3 * w / 4, 2, w - 2]) {
+        const e = document.elementFromPoint(x + dx, y + dy);
+        if (e && card?.contains(e) && e.tagName !== 'CANVAS' && !e.closest('.chem-canvas'))
+          return {x: x + dx, y: y + dy};
+      }
+    }
+    return null;
+  }, [r.x, r.y, r.width, r.height]);
+  if (!point)
+    throw new Error(`${name} of ${target.phrase} has no point outside its drawing`);
+  await page.mouse.click(point.x, point.y);
+  await settle(page, target);
+}, {tier: 'ui', description: 'the Nth result card, clicked on a point of the card that is not the molecule drawing (its score, its margin); its row is remembered'});
+
+/* A click on a similarity card makes its row current, and the viewer then searches again around it,
+   so the claim is made against the row the card showed when it was clicked. */
+export const currentRowIsClickedCard = Then('the current row should be the row of the clicked card', async (page: Page) => {
+  const row = clickedCardRow.get(page);
+  if (row === undefined)
+    throw new Error('no result card was clicked in this scenario');
+  await expect.poll(() => page.evaluate(() => (window as any).grok.shell.t?.currentRowIdx), {message: `the current row against the clicked card (row ${row + 1})`}).toBe(row);
+}, {description: 'the table row the last clicked result card showed is the current row'});
+
+export const hoverNthCard = When('user hovers over card {int} of {widget}', async (page: Page, n: number, target: ElementRef) => {
+  const {name} = await nthCard(page, target, n);
+  const c = v.centerOf(await v.hitArea(page, target, name, true));
+  await page.mouse.move(c.x, c.y);
+}, {tier: 'ui', description: 'the pointer on the Nth result card, which shows the icons a card reveals on hover'});
+
+// --- the grid's current cell -----------------------------------------------------------------------
+
+/* A column far to the right is reached the way a user reaches it from the keyboard: the current cell
+   walks there one arrow press at a time and the grid scrolls to keep it in view. */
+export const walkToColumn = When('user moves the current cell of {widget} to the {string} column', async (page: Page, target: ElementRef, column: string) => {
+  const steps = await v.onViewer(page, target, (root, column) => {
+    const grid = (window as any).DG.Widget.find(root);
+    const names: string[] = [];
+    for (let i = 0; i < grid.columns.length; i++) {
+      const c = grid.columns.byIndex(i);
+      if (c.visible && c.column != null)
+        names.push(c.name);
+    }
+    const to = names.indexOf(column);
+    if (to < 0)
+      throw new Error(`the grid shows no "${column}" column; it shows: ${names.join(', ')}`);
+    return to - names.indexOf(grid.dataFrame.currentCol?.name);
+  }, column) as number;
+  for (let i = 0; i < Math.abs(steps); i++)
+    await g.pressIn(page, target, steps > 0 ? 'ArrowRight' : 'ArrowLeft');
+  await expect.poll(() => v.onViewer(page, target, (root) => (window as any).DG.Widget.find(root).dataFrame.currentCol?.name),
+    {message: `the current column of ${target.phrase}`}).toBe(column);
+  await settle(page, target);
+}, {tier: 'ui', description: 'arrow presses in the grid from the current column; the grid scrolls the column into view'});
+
+/* Where the grid is scrolled depends on the row a card or a search made current, so the cell is the
+   first one of the column the grid shows, skipping the current row: a click must move the current cell. */
+export const clickOtherCell = When('user clicks on a {string} cell of {widget} other than the current one', async (page: Page, column: string, target: ElementRef) => {
+  await settle(page, target);
+  const current = await v.onViewer(page, target, (root) => (window as any).DG.Widget.find(root).dataFrame.currentRowIdx + 1) as number;
+  const re = new RegExp(`^cell (\\d+) of ${column.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`);
+  const cells = Object.keys(await v.hitAreas(page, target)).filter((k) => re.test(k) && Number(re.exec(k)![1]) !== current);
+  if (cells.length === 0)
+    throw new Error(`${target.phrase} shows no "${column}" cell other than the current row's`);
+  const c = v.centerOf(await v.hitArea(page, target, cells[0], true));
+  await page.mouse.click(c.x, c.y);
+  await settle(page, target);
+}, {tier: 'ui', description: 'a click on the first cell of the column the grid shows that is not in the current row'});
+
+// --- the dock around a viewer ----------------------------------------------------------------------
+
+/* The border between a docked viewer and what is docked beside it is the dock manager's splitbar: a sibling of the
+   container the viewer sits in, or of one of that container's ancestors. The step drags it and claims the viewer's
+   size changed. */
+async function dragDockBorder(page: Page, target: ElementRef, side: 'top' | 'right', px: number): Promise<void> {
+  const top = side === 'top';
+  const loc = await v.viewerLocator(page, target);
+  const before = (await loc.boundingBox())!;
+  const bar = await loc.evaluate((root, top) => {
+    const rect = root.getBoundingClientRect();
+    for (let e: Element | null = root; e != null; e = e.parentElement) {
+      const sibling = (top ? e.previousElementSibling : e.nextElementSibling) as HTMLElement | null;
+      if (sibling != null && sibling.classList.contains(top ? 'splitbar-horizontal' : 'splitbar-vertical')) {
+        const r = sibling.getBoundingClientRect();
+        if (Math.abs(top ? r.bottom - rect.top : r.left - rect.right) < 40)
+          return {x: r.left, y: r.top, width: r.width, height: r.height};
+      }
+    }
+    return null;
+  }, top);
+  if (bar == null)
+    throw new Error(`${target.phrase} has no dock border on its ${side}: nothing is docked there`);
+  guide.locatedArea(page, bar);
+  const at = centreOf(bar);
+  const [dx, dy] = top ? [0, -px] : [-px, 0];
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  await page.mouse.move(at.x + dx / 2, at.y + dy / 2);
+  await page.mouse.move(at.x + dx, at.y + dy);
+  await page.mouse.up();
+  const size = async () => {
+    const box = await loc.boundingBox();
+    return Math.round((top ? box?.height : box?.width) ?? 0);
+  };
+  const was = Math.round(top ? before.height : before.width);
+  const message = `the ${top ? 'height' : 'width'} of ${target.phrase} after the drag (was ${was})`;
+  await (top ? expect.poll(size, {message}).toBeGreaterThan(was + px / 2 - 1) : expect.poll(size, {message}).toBeLessThan(was - px / 2 + 1));
+  await settle(page, target);
+}
+
+export const dragTopBorder = When('user drags the top border of {widget} by {int} pixels up', (page: Page, target: ElementRef, px: number) =>
+  dragDockBorder(page, target, 'top', px),
+  {tier: 'ui', description: 'the dock splitbar right above the viewer dragged up; the viewer is claimed taller by at least half the distance'});
+
+export const dragRightBorder = When('user drags the right border of {widget} by {int} pixels left', (page: Page, target: ElementRef, px: number) =>
+  dragDockBorder(page, target, 'right', px),
+  {tier: 'ui', description: 'the dock splitbar right of the viewer dragged left; the viewer is claimed narrower by at least half the distance'});

@@ -3,9 +3,13 @@ import type * as _DG from 'datagrok-api/dg';
 declare let grok: typeof _grok, DG: typeof _DG;
 
 //@ts-ignore
-import {assure, before, category, expect, test} from '@datagrok-libraries/test/src/test';
+import {after, assure, before, category, expect, test} from '@datagrok-libraries/test/src/test';
 
-category('Dapi: sticky meta', () => { 
+const idOf = (x: {dart: any}) => new DG.Entity(x.dart).id;
+
+category('Dapi: sticky meta', () => {
+  const name = `apitests-sm-${DG.Utils.randomString(6)}`;
+  const semType = `${name}-semtype`;
   let schema: _DG.Schema;
   let entityType: _DG.EntityType;
   let property: _DG.EntityProperty;
@@ -15,51 +19,27 @@ category('Dapi: sticky meta', () => {
   let valDf: _DG.DataFrame;
 
   before(async () => {
-    let schemas = await grok.dapi.stickyMeta.getSchemas();
-    for (let i = 0; i < schemas.length; i++) {
-      if (schemas[i].name == "default") {
-        schema = schemas[i];
-        break;
-      }
-    }
-    if (schema == undefined) {
-      schema = DG.Schema.create('default');
-      await grok.dapi.stickyMeta.saveSchema(schema);
-    }
-    for (let i = 0; i < schema.entityTypes.length; i++) {
-      if (schema.entityTypes[i].matching == 'semtype=test') {
-        entityType = schema.entityTypes[i];
-        break;
-      }
-    }
-    if (entityType == undefined) {
-      entityType = DG.EntityType.create('apiTest', 'semtype=test');
-      const et = schema.entityTypes;
-      et.push(entityType);
-      schema.entityTypes = et;
-      await grok.dapi.stickyMeta.saveSchema(schema);
-    }
-    for (let i = 0; i < schema.properties.length; i++) {
-      if (schema.properties[i].name == 'apiTest') {
-        property = schema.properties[i];
-      }
-    }
-    if (property == undefined) {
-      property = DG.EntityProperty.create('apiTest', 'string');
-      const props = schema.properties;
-      props.push(property);
-      schema.properties = props;
-      await grok.dapi.stickyMeta.saveSchema(schema);
-    }
+    schema = DG.Schema.create(name);
+    entityType = DG.EntityType.create(`${name}-type`, `semtype=${semType}`);
+    property = DG.EntityProperty.create('apiTest', 'string');
+    schema.entityTypes = [entityType];
+    schema.properties = [property];
+    await grok.dapi.stickyMeta.saveSchema(schema);
+    schema = (await grok.dapi.stickyMeta.getSchemas()).find((s) => s.name === name)!;
     assure.notNull(schema);
-    assure.notNull(entityType);
-    assure.notNull(property);
     col = DG.Column.string('key', 1);
-    col.semType = 'test';
+    col.semType = semType;
     col.set(0, handle);
     valDf = DG.DataFrame.create(1);
     valDf.columns.addNewString(property.name);
     valDf.set(property.name, 0, value);
+  });
+
+  after(async () => {
+    if (schema)
+      await grok.dapi.stickyMeta.deleteSchema(idOf(schema));
+    for (const t of (await grok.dapi.entityTypes.list()).filter((t) => t.name === entityType.name))
+      await grok.dapi.entityTypes.delete(t);
   });
 
   test('save values', async () => {
@@ -85,3 +65,65 @@ category('Dapi: sticky meta', () => {
 }, {
   owner: 'aparamonov@datagrok.ai'
 });
+
+// Sticky meta keyed by a canonical form: the platform runs the key through the canonicalizer registered
+// for the entity type's semantic type, on write and on read, so the values follow the key, not its
+// spelling or the table that holds it. Read the way the grid's "Sticky meta" columns read them
+// (AddStickyPropertiesColumns). The semantic type, its detector (detectors.js) and its canonicalizer
+// (ApiTests:canonicalizeApiTestsKey: trimmed, lower case) are this package's own, as Chem's are for molecules.
+category('Dapi: sticky meta: canonical keys', () => {
+  const name = `apitests-sm-${DG.Utils.randomString(6)}`;
+  const typeName = `${name}-type`;
+  const semType = 'apitests-key';
+  const keyColumn = 'apitests_key';
+  let schema: _DG.Schema;
+
+  function keys(values: string[]): _DG.DataFrame {
+    const df = DG.DataFrame.fromColumns([DG.Column.fromStrings(keyColumn, values)]);
+    df.col(keyColumn)!.semType = semType;
+    return df;
+  }
+
+  async function valuesOf(df: _DG.DataFrame): Promise<string> {
+    const before = df.columns.names();
+    await grok.functions.call('AddStickyPropertiesColumns', {table: df, column: df.col(keyColumn),
+      entityTypeName: typeName, propertyIds: schema.properties.map(idOf)});
+    const added = df.columns.toList().filter((c) => !before.includes(c.name));
+    return added.map((c) => `${c.name}: ${c.toList().join(', ')}`).sort().join('; ');
+  }
+
+  const written = 'notes: excellent, good; rating: 5, 4';
+
+  before(async () => {
+    expect(await grok.functions.call('ApiTests:canonicalizeApiTestsKey', {key: ' Compound-A '}), 'compound-a');
+    await grok.dapi.stickyMeta.createSchema(name, [{name: typeName, matchBy: `semtype=${semType}`}],
+      [{name: 'rating', type: 'int'}, {name: 'notes', type: 'string'}]);
+    schema = (await grok.dapi.stickyMeta.getSchemas()).find((s) => s.name === name)!;
+    await grok.dapi.stickyMeta.setAllValues(schema, keys(['Compound-A', 'Compound-B']).col(keyColumn)!,
+      DG.DataFrame.fromColumns([DG.Column.fromList('int', 'rating', [5, 4]),
+        DG.Column.fromList('string', 'notes', ['excellent', 'good'])]));
+  });
+
+  after(async () => {
+    if (schema)
+      await grok.dapi.stickyMeta.deleteSchema(idOf(schema));
+    for (const t of (await grok.dapi.entityTypes.list()).filter((t) => t.name === typeName))
+      await grok.dapi.entityTypes.delete(t);
+  });
+
+  test('A clone of the table shows the values', async () => {
+    expect(await valuesOf(keys(['Compound-A', 'Compound-B']).clone()), written);
+  });
+
+  test('A table exported to CSV and read back shows the values', async () => {
+    const df = DG.DataFrame.fromCsv(keys(['Compound-A', 'Compound-B']).toCsv());
+    await grok.data.detectSemanticTypes(df);
+    expect(df.col(keyColumn)!.semType, semType);
+    expect(await valuesOf(df), written);
+  });
+
+  test('Another spelling of the same key shows its values, another key none', async () => {
+    expect(await valuesOf(keys([' COMPOUND-a', 'compound-b '])), written);
+    expect(await valuesOf(keys(['Compound-C'])), 'notes: ; rating: ');
+  });
+}, {owner: 'aparamonov@datagrok.ai'});

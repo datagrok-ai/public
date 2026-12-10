@@ -26,17 +26,15 @@ export class Model {
     this.info = modelInfo.info;
   }
 
-  private async showHelpPanel(): Promise<void> {
-    const helpMD = ui.markdown(this.info);
-    helpMD.classList.add('diff-studio-demo-app-div-md');
-    const divHelp = ui.div([helpMD], 'diff-studio-demo-app-div-help');
-
-    await new Promise<void>((r) => setTimeout(r, 1000));
-    grok.shell.windows.help.showHelp(divHelp);
+  private showHelpPanel(): void {
     grok.shell.windows.context.visible = true;
     grok.shell.windows.showContextPanel = false;
-    grok.shell.windows.showContextPanel = false;
     grok.shell.windows.help.visible = true;
+
+    // Last: showing the panel switches it to the view's help, which would replace the demo info
+    const helpMD = ui.markdown(this.info);
+    helpMD.classList.add('diff-studio-demo-app-div-md');
+    grok.shell.windows.help.showHelp(ui.div([helpMD], 'diff-studio-demo-app-div-help'));
   }
 
   public run(): Promise<void> {
@@ -47,6 +45,6 @@ export class Model {
   public async runDemo(): Promise<void> {
     const solver = new DiffStudio(true, undefined, undefined, undefined, this.uiOptions);
     await solver.runModel(this.model);
-    await this.showHelpPanel();
+    this.showHelpPanel();
   }
 }; // Model

@@ -1,5 +1,5 @@
 /* eslint-disable max-len */
-import './polyfills'; // must run before anything else — Chrome 50 / Dartium support, see polyfills.ts
+import './polyfills'; // must run before anything else, see polyfills.ts
 /* Do not change these import lines to match external modules in webpack configuration */
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
@@ -56,7 +56,7 @@ export class PackageFunctions {
       const exists = await grok.dapi.files.exists(agentsPath);
       if (!exists) {
         await grok.dapi.files.writeAsText(`${agentsPath}/README.md`,
-          'Place your personal knowledge files here. Claude will use them as context.');
+          'Place your personal knowledge files here. The AI assistant will use them as context.');
         console.log('Grokky: created agents/ folder');
       }
       await PackageFunctions.seedScriptsFolder(`${agentsPath}/scripts`);
@@ -179,12 +179,10 @@ export class PackageFunctions {
   static async runBenchmark(
     @grok.decorators.param({type: 'string', options: {description: 'Config label for this run, e.g. baseline / medium-effort'}}) label: string,
     @grok.decorators.param({type: 'int', options: {optional: true, description: 'Repetitions per prompt (default 3)'}}) reps?: number,
-    @grok.decorators.param({type: 'string', options: {optional: true, choices: ['haiku', 'sonnet', 'opus'],
-      description: 'Pin every turn to this model — produces the control arms for a model comparison. Omit for the runtime default.'}}) model?: string,
     @grok.decorators.param({type: 'string', options: {optional: true,
       description: 'Run only part of the suite: comma-separated categories, difficulties, or prompt substrings.'}}) only?: string,
   ): Promise<string> {
-    return runBenchmarkImpl(label, reps ?? 3, model, only);
+    return runBenchmarkImpl(label, reps ?? 3, only);
   }
 
   @grok.decorators.func({name: 'aiChatTurnTask', meta: {queue: 'true'},

@@ -1,6 +1,6 @@
 {
   "name": "@datagrok-libraries/bdd",
-  "version": "0.1.0",
+  "version": "1.0.2",
   "description": "Behavioral automation for Datagrok: Gherkin features bound to the u2 and platform vocabulary, compiled into Playwright specs that packages own",
   "type": "module",
   "bin": {
@@ -45,7 +45,9 @@
     "list-steps": "tsx src/cli.ts list-steps",
     "typecheck": "grok tsc --noEmit -p .",
     "test:unit": "tsx --test tests/*.test.ts",
-    "test": "npm run build && npm run check && npm run test:unit",
+    "vocab": "node tool/gen-u2-kinds.mjs",
+    "vocab:check": "node tool/gen-u2-kinds.mjs --check",
+    "test": "npm run build && npm run vocab:check && npm run check && npm run test:unit",
     "test:suite": "npm run build && node bin/grok-bdd.js run",
     "prepublishOnly": "npm run build"
   },

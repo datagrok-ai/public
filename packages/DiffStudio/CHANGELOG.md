@@ -1,5 +1,16 @@
 # Diff Studio changelog
 
+## 1.8.0 (2026-11-27)
+
+* Fixed Start, Finish and Step accepting an invalid range silently
+* Demos: Fixed the empty help panel in the Diff Studio, PK-PD and Bioreactor demos
+* [core#1407](https://github.com/datagrok-ai/core/issues/1407): Loop models: Fixed the accumulated solution starting from untyped empty columns
+* Dependencies: Pinned `uuid` to ^11.1.1 through `overrides`, so the `uuid` 8.3.2 that exceljs 4.4.0 brings is no longer resolved (GHSA-w5hq-g745-h8pq)
+* Hub: The header is u2's `AppHeader` (moved out of `@datagrok-libraries/utils`): the same icon, bullets and Learn more
+* Tests: The catalog feature puts the library manifest back at feature end; fitting and sensitivity analysis no longer repeat open-model's and LibTests' claims
+* Fixed the model inputs jumping up half a second after a model or a preview opened: the inputs dock loses its title bar as it is docked, not 500 ms later
+* Save to Library: Fixed overwriting a library model on a file storage that ignores case — the unused name is now picked ignoring case (a saved PK-PD landed on the library's pk-pd.ivp)
+
 ## 1.7.0 (2026-09-14)
 
 * Compute `#output` expressions inside the per-stage solver so they work in `#loop` / `#update` models

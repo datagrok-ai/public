@@ -1,16 +1,12 @@
-/* The current table's rows and columns through the JS API: selection, filter, the current row,
-   deleting rows, calculated columns, column colors, and the tables the workspace holds. A step
-   that changes rows or colors takes every open viewer's baseline first, so the viewer checks that
-   follow ("should have repainted", "a narrower value range than before") read against the state
-   before the change, and returns once every viewer has drawn the change, so the next step's
-   baseline is the state after it. The in-page runtime's `table`, `col`, `rowFacts` and `setRows`
-   do the lookups and the row scans, and say which column or category is missing. */
 import {Locator, Page} from '@playwright/test';
 import {expect, pollMs} from '../../src/runtime/patience.js';
 import {Given, Then, When} from '../../src/registry.js';
-import {openColumnSelector, pickInColumnGrid} from '../../src/runtime/gestures.js';
+import {el} from '../../src/runtime/args.js';
+import {openColumnSelector, pickInColumnGrid, selectNative, withKeys} from '../../src/runtime/gestures.js';
+import * as guide from '../../src/runtime/guide.js';
 import {atFeatureEnd} from '../../src/runtime/harness.js';
-import {baselineAll, changeAll, evaluate, RowFacts, RowTest, settleAll} from '../../src/runtime/viewers.js';
+import {baselineAll, centerOf, changeAll, evaluate, hitArea, RowFacts, RowTest, settleAll}
+  from '../../src/runtime/viewers.js';
 
 declare const grok: any;
 declare const DG: any;
@@ -56,6 +52,21 @@ export const selectAllRows = When('user selects all rows', (page: Page) =>
 
 export const selectNoRows = When('user selects no rows', (page: Page) =>
   page.evaluate(() => { grok.shell.t.selection.setAll(false); }), {tier: 'api', description: 'the selection cleared'});
+
+/** The way a person selects a run of rows in the grid: a click on the first row's header (that row alone, made
+ * current), a Shift+click on the last one's (every row from the current one to it). A guide films two presses,
+ * each a stop of its own. */
+export const selectRowsByHeaders = When('user selects rows {int} to {int} by their row headers', async (page: Page, from: number, to: number) => {
+  const grid = el('grid');
+  const first = await hitArea(page, grid, `row header ${from}`, true);
+  await guide.hopAt(page, first);
+  await page.mouse.click(centerOf(first).x, centerOf(first).y);
+  const last = await hitArea(page, grid, `row header ${to}`, true);
+  await guide.hopAt(page, last);
+  await withKeys(page, ['Shift'], () => page.mouse.click(centerOf(last).x, centerOf(last).y));
+  await settleAll(page);
+}, {tier: 'ui', description: 'rows counted from 1 as the table counts them (the grid\'s "row header N" areas, both ' +
+  'on screen): a click on the first row\'s header, a Shift+click on the last one\'s'});
 
 export const noneSelected = Then('no rows should be selected', (page: Page) =>
   expect.poll(() => selectedCount(page), {message: 'rows selected'}).toBe(0));
@@ -110,13 +121,23 @@ export const rowsRangeSelected = Then('rows {int} to {int} should be selected', 
   await expect.poll(() => page.evaluate(([a, b]) => {
     const df = grok.shell.t;
     let inRange = 0;
-    for (let i = a - 1; i < b && i < df.rowCount; i++) {
+    for (let i = a - 1; i < b && i < df.rowCount; i++)
       if (df.selection.get(i))
         inRange++;
-    }
     return `${inRange} of ${b - a + 1} in the range, ${df.selection.trueCount} in all`;
   }, [from, to] as [number, number]), {message: `rows ${from} to ${to} selected`}).toBe(`${to - from + 1} of ${to - from + 1} in the range, ${to - from + 1} in all`);
 }, {description: 'rows counted from 1 as the grid shows them, every row of the range and nothing else'});
+
+export const rowsRangeAllSelected = Then('rows {int} to {int} should all be selected', async (page: Page, from: number, to: number) => {
+  await expect.poll(() => page.evaluate(([a, b]) => {
+    const df = grok.shell.t;
+    let inRange = 0;
+    for (let i = a - 1; i < b && i < df.rowCount; i++)
+      if (df.selection.get(i))
+        inRange++;
+    return `${inRange} of ${b - a + 1} in the range`;
+  }, [from, to] as [number, number]), {message: `rows ${from} to ${to} selected`}).toBe(`${to - from + 1} of ${to - from + 1} in the range`);
+}, {description: 'every row of the range is selected, whatever else is — pair it with the total count when a selection spans several ranges'});
 
 export const selectedPassFilter = Then('every selected row should pass the filter', async (page: Page) => {
   const off = await page.evaluate(() => {
@@ -130,6 +151,13 @@ export const selectedPassFilter = Then('every selected row should pass the filte
   });
   expect(off, 'selected rows the filter drops').toBe(0);
 });
+
+export const selectedPassingCount = Then('{int} selected row(s) should pass the filter', async (page: Page, count: number) => {
+  await expect.poll(() => page.evaluate(() => {
+    const df = grok.shell.t;
+    return df.selection.clone().and(df.filter).trueCount;
+  }), {message: 'rows both selected and passing the filter'}).toBe(count);
+}, {description: 'what the status bar\'s "filtered and selected" counts: a selection the filter partly hides'});
 
 /** The names of the selected grid columns of the current table view, in grid order. */
 const selectedColumns = (page: Page): Promise<string[]> => page.evaluate(() => {
@@ -325,7 +353,8 @@ export const cellIsCurrentObject = Given('the {string} cell of row {int} is the 
     if (!col)
       throw new Error(`no "${c}" column in ${grok.shell.t.name}`);
     grok.shell.t.currentCell = grok.shell.t.cell(Number(r) - 1, c as string);
-    grok.shell.setCurrentObject(DG.SemanticValue.fromTableCell(grok.shell.t.currentCell), true, true);
+    // not frozen: a click does not freeze the current object, and a frozen one drops the next gesture's change for 1 s
+    grok.shell.setCurrentObject(DG.SemanticValue.fromTableCell(grok.shell.t.currentCell), false, true);
     return grok.shell.t.name;
   }, [column, row] as [string, number]);
   await expect.poll(() => page.evaluate(() => {
@@ -504,6 +533,10 @@ export const textColorCoded = Then('the text of {string} column should be color-
   await expect.poll(() => textColorCoding(page, column), {message: `"${column}" paints its text`}).toBe(true);
 }, {description: 'the grid column applies its coloring to the letters, not the cell background'});
 
+export const textNotColorCoded = Then('the text of {string} column should not be color-coded', async (page: Page, column: string) => {
+  await expect.poll(() => textColorCoding(page, column), {message: `"${column}" paints the cell background`}).toBe(false);
+}, {description: 'the grid column applies its coloring to the cell background, not the letters'});
+
 export const colorSchemeIs = Then('the color scheme of {string} column should be {string}', async (page: Page, column: string, colors: string) => {
   const want = list(colors).map((c) => c.replace(/^#/, '').toUpperCase());
   await expect.poll(() => evaluate(page, (c) => {
@@ -585,9 +618,10 @@ export const tableFilterCount = Then('{int} rows of table {string} should pass t
 /** The filters of the current view's filter panel, by column name. */
 const filterColumns = (page: Page): Promise<string[]> => page.evaluate(() => {
   // getFiltersGroup creates one when the view has none, which would make "0 filters" resurrect a panel
-  const open = Array.from(grok.shell.tv?.viewers ?? []).some((v: any) => String(v.type) === 'Filters');
-  const group = open ? grok.shell.tv.getFiltersGroup({createDefaultFilters: false}) : null;
-  return group ? (group.filters as any[]).map((f) => String(f.columnName ?? f.column?.name ?? '')) : [];
+  const panel: any = Array.from(grok.shell.tv?.viewers ?? []).find((v: any) => String(v.type) === 'Filters');
+  // the look lists every card by its column; a card added from the panel's menu has a JS wrapper
+  // with no columnName, so the wrappers alone read it as ""
+  return panel ? ((panel.getOptions().look.filters ?? []) as any[]).map((f) => String(f.column ?? f.columnName ?? '')) : [];
 });
 
 export const filterPanelCount = Then('the filter panel should have {int} filter(s)', async (page: Page, count: number) => {
@@ -772,7 +806,7 @@ export const setLinkTables = When('user sets the tables of the Link Tables dialo
   async (page: Page, left: string, right: string) => {
     for (const [side, table] of [['Left', left], ['Right', right]]) {
       const select = linkDialog(page).locator(`select[name="input-selectTable${side}"]`).first();
-      await select.selectOption({label: table});
+      await selectNative(page, select, table);
       await expect(select, `the ${side.toLowerCase()} table of the Link Tables dialog`).toHaveValue(table, {timeout: pollMs(5000)});
     }
   }, {tier: 'ui', description: 'chooses the left and the right table of the link being made and reads both back'});

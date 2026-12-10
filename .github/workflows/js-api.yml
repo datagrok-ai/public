@@ -113,9 +113,17 @@ jobs:
     env:
       HOST: GitHubAction
     steps:
+      # A short-lived token of the DatagrokCI GitHub App: unlike GITHUB_TOKEN, a push with it
+      # starts the workflows that should follow, and no personal access token is stored.
+      - name: DatagrokCI app token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: 4595447
+          private-key: ${{ secrets.DATAGROKCI_APP_KEY }}
       - uses: actions/checkout@v4
         with:
-          token: ${{ secrets.WRITE_TOKEN || github.token }}
+          token: ${{ steps.app-token.outputs.token }}
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -126,7 +134,12 @@ jobs:
       - run: pnpm turbo run build --filter=datagrok-api
       - run: pnpm run check-links
         working-directory: ./js-api
+      # The inventory counts API members mentioned in help/develop.
+      - run: git clone --depth 1 https://github.com/datagrok-ai/help.git ../help
+        if: github.event_name == 'pull_request'
+      # A ratchet guards what gets merged; once a regression is on master it must not block every publish.
       - run: pnpm run inventory
+        if: github.event_name == 'pull_request'
         working-directory: ./js-api
       - run: pnpm run lint
         working-directory: ./js-api
@@ -198,6 +211,8 @@ jobs:
       - name: Commit js-api version json for compatibility-tool
         if: ${{ steps.publish.outcome == 'success' }}
         working-directory: docusaurus
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           npm install
           if [[ "${{ needs.version.outputs.release_tag }}" == 'patch' ]] || [[ "${{ needs.version.outputs.release_tag }}" == 'latest' ]]; then
@@ -212,6 +227,14 @@ jobs:
 
             Workflow ${{ github.workflow }} ${{ github.run_number }}
             https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}'
+            # master takes changes only through approved PRs (datagrok-ai/.github merge-policy/org.json): a person approves this one
+            if [ "$GITHUB_REF" = refs/heads/master ]; then
+              git switch -c "ci/js-api-versions-$GITHUB_RUN_ID"
+              git push origin HEAD
+              gh pr create --base master --fill
+              gh pr merge --auto --squash
+              exit 0
+            fi
             count=0
             until git push; do
               exit=$?

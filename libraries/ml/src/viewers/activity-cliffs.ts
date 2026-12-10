@@ -184,7 +184,7 @@ export async function getActivityCliffs(df: DG.DataFrame, seqCol: DG.Column,
 
   const listCliffsLink = ui.button(`${linesRes.linesDf.rowCount} cliffs`, () => {
     if (!linesDfGrid.root.isConnected) {
-      const viewerExists = wu(view.viewers).some((v: DG.Viewer) => v.dataFrame.name === `${CLIFFS_DF_NAME}${activityCliffsIdx}`);
+      const viewerExists = wu(view.viewers).some((v: DG.Viewer) => v.dataFrame?.name === `${CLIFFS_DF_NAME}${activityCliffsIdx}`);
       if (demo && !viewerExists) // Ensure the grid viewer is added only once if not already present in the demo app
         view.addViewer(linesDfGrid);
       view.dockManager.dock(linesDfGrid, 'down', null, 'Activity cliffs', cliffsDockRatio ?? 0.2);
@@ -268,6 +268,8 @@ export async function getActivityCliffs(df: DG.DataFrame, seqCol: DG.Column,
       if (filterCliffsButton.enabled === true)
         df.filter.setAll(true);
       setTimeout(() => {
+        if (sp.dataFrame == null)
+          return;
         updatePropertyPanel(df, acc, linesRes.lines.from[lineIdx], linesRes.lines.to[lineIdx], lineIdx,
           seqCol, activities, linesRes.linesDf.get(LINES_DF_SALI_COL_NAME, lineIdx), propertyPanelFunc);
         const order = sp.dataFrame.getSortedOrder(view.grid.sortByColumns, view.grid.sortTypes);
@@ -373,7 +375,7 @@ export async function getActivityCliffsEmbeddings(df: DG.DataFrame, seqCol: DG.C
   if (embeddingsMatrix.length !== axesNames.length)
     throw new Error('Number of axes names should be equal to number of embedding dimensions');
   for (let i = 0; i < embeddingsMatrix.length; ++i)
-    df.columns.addNewFloat(axesNames[i]).init((idx) => embeddingsMatrix[i][idx]);
+    df.columns.getOrCreate(axesNames[i], DG.TYPE.FLOAT).init((idx) => embeddingsMatrix[i][idx]);
 }
 
 
@@ -445,7 +447,7 @@ export async function runActivityCliffs(sp: DG.ScatterPlotViewer, df: DG.DataFra
     //open cliffs grid in case it was closed or not opened yet
     if (!linesDfGrid?.dataFrame) {
       linesDfGrid = createLinesGrid();
-      const viewerExists = wu(view.viewers).some((v) => v.dataFrame.name === `${CLIFFS_DF_NAME}${activityCliffsIdx}`);
+      const viewerExists = wu(view.viewers).some((v) => v.dataFrame?.name === `${CLIFFS_DF_NAME}${activityCliffsIdx}`);
       if (demo && !viewerExists) // Ensure the grid viewer is added only once if not already present in the demo app
         view.addViewer(linesDfGrid);
       view.dockManager.dock(linesDfGrid, 'down', undefined, 'Activity cliffs', cliffsDockRatio ?? 0.2);
@@ -531,6 +533,8 @@ export async function runActivityCliffs(sp: DG.ScatterPlotViewer, df: DG.DataFra
       if (filterCliffsButton.enabled === true)
         df.filter.setAll(true);
       setTimeout(() => {
+        if (sp.dataFrame == null)
+          return;
         updatePropertyPanel(df, acc, linesRes.lines.from[lineIdx], linesRes.lines.to[lineIdx], lineIdx,
           seqCol, activities, linesRes.linesDf.get(LINES_DF_SALI_COL_NAME, lineIdx), propertyPanelFunc);
         const order = sp.dataFrame.getSortedOrder(view.grid.sortByColumns, view.grid.sortTypes);
