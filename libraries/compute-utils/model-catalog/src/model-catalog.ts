@@ -4,7 +4,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {take} from 'rxjs/operators';
 import {ModelCatalogView} from './model-catalog-view';
-import {ModelHandler, MODEL_FILTER, isModel} from './model-handler';
+import {ModelHandler, getModelFilter, isModel} from './model-handler';
 
 export interface ModelCatalogConfig {
   segment: string,
@@ -14,6 +14,7 @@ export interface ModelCatalogConfig {
   ViewClass: typeof ModelCatalogView,
   setStartUriLoaded: () => void,
   getStartUriLoaded: () => boolean,
+  roleOnlyFilter?: boolean,
 }
 
 function fixParentCall(view:DG.View, options: ModelCatalogConfig) {
@@ -65,19 +66,22 @@ export function setModelCatalogEventHandlers(options: ModelCatalogConfig) {
     }
   });
 
-  grok.events.onCurrentViewChanged.subscribe(async () => {
-    let prevSyncState = true;
+  let hubHelpSync: boolean | null = null;
+  grok.events.onCurrentViewChanged.subscribe(() => {
+    const help = grok.shell.windows.help;
     if (grok.shell.v?.name === options.viewName) {
-      prevSyncState = grok.shell.windows.help.syncCurrentObject;
-      grok.shell.windows.help.syncCurrentObject = false;
-    } else
-      grok.shell.windows.help.syncCurrentObject = prevSyncState;
+      hubHelpSync ??= help.syncCurrentObject;
+      help.syncCurrentObject = false;
+    } else if (hubHelpSync !== null) {
+      help.syncCurrentObject = hubHelpSync;
+      hubHelpSync = null;
+    }
   });
 }
 
-export function setModelCatalogHandler() {
-  if (!(DG.ObjectHandler.list().find((handler) => handler.type === 'Model')))
-    DG.ObjectHandler.register(new ModelHandler());
+export function setModelCatalogHandler(handler: ModelHandler = new ModelHandler()) {
+  if (!(DG.ObjectHandler.list().find((registered) => registered.type === 'Model')))
+    DG.ObjectHandler.register(handler);
 }
 
 export async function renderRestPanel(func: DG.Func): Promise<DG.Widget> {
@@ -85,12 +89,12 @@ export async function renderRestPanel(func: DG.Func): Promise<DG.Widget> {
   func.inputs.forEach((i) => (<any>params)[i.name] = null);
   const curl = `
 curl --location --request POST '${(<any>grok.settings).apiUrl}/v1/func/${func.nqName}/run' \\
---header 'Authorization: ${getCookie('auth')}' \\
+--header 'Authorization: ${grok.dapi.token}' \\
 --header 'Content-Type: application/json' \\
 --data-raw '${JSON.stringify(params)}'`;
   const js = `
 var myHeaders = new Headers();
-myHeaders.append("Authorization", "${getCookie('auth')}");
+myHeaders.append("Authorization", "${grok.dapi.token}");
 myHeaders.append("Content-Type", "applicati4on/json");
 
 var raw = JSON.stringify(${JSON.stringify(params)});
@@ -110,29 +114,22 @@ fetch("${(<any>grok.settings).apiUrl}/v1/func/${func.nqName}/run", requestOption
   return DG.Widget.fromRoot(tabs.root);
 }
 
-function getCookie(name: string): string | undefined {
-  const matches = document.cookie.match(new RegExp(
-    '(?:^|; )' + name.replace(/([\.$?*|{}\(\)\[\]\\\/\+^])/g, '\\$1') + '=([^;]*)',
-  ));
-  return matches ? decodeURIComponent(matches[1]) : undefined;
-}
-
 export function startModelCatalog(options: ModelCatalogConfig) {
   const {
-    segment, viewName, ViewClass, setStartUriLoaded, getStartUriLoaded,
+    segment, viewName, ViewClass, setStartUriLoaded, getStartUriLoaded, roleOnlyFilter,
   } = options;
-  const view = ViewClass.findOrCreateCatalogView(viewName);
+  const view = ViewClass.findOrCreateCatalogView(viewName, roleOnlyFilter);
   fixParentCall(view, options);
 
   if (!getStartUriLoaded()) {
     setStartUriLoaded();
-    setTimeout(async () => await handleInitialUri(segment));
+    setTimeout(async () => await handleInitialUri(segment, roleOnlyFilter));
   }
 
   return view;
 }
 
-async function handleInitialUri(segment: string) {
+async function handleInitialUri(segment: string, roleOnlyFilter = false) {
   const url = new URL(grok.shell.startUri);
   const startPathSegments = url.pathname.split('/');
   const catlogUriSegmentIdx = startPathSegments.findIndex((x) => x.toLocaleLowerCase() === segment.toLocaleLowerCase());
@@ -140,7 +137,7 @@ async function handleInitialUri(segment: string) {
   if (catlogUriSegmentIdx > 0) {
     if (catlogUriSegmentIdx + 1 < startPathSegments.length) {
       const shortName = startPathSegments[catlogUriSegmentIdx + 1];
-      const lst = await grok.dapi.functions.filter(`shortName = "${shortName}" and ${MODEL_FILTER}`).list();
+      const lst = await grok.dapi.functions.filter(`shortName = "${shortName}" and ${getModelFilter(roleOnlyFilter)}`).list();
       if (lst.length == 1) {
         const func = lst[0];
         const userGroups = await ModelHandler.getUserGroups();
@@ -154,10 +151,10 @@ async function handleInitialUri(segment: string) {
   }
 }
 
-export async function makeModelTreeBrowser(treeNode: DG.TreeViewGroup) {
+export async function makeModelTreeBrowser(treeNode: DG.TreeViewGroup, roleOnlyFilter = false) {
   const NO_CATEGORY = 'Uncategorized' as const;
 
-  const modelList = await grok.dapi.functions.filter(MODEL_FILTER).list();
+  const modelList = await grok.dapi.functions.filter(getModelFilter(roleOnlyFilter)).list();
   const departments = modelList.reduce((acc, model) => {
     if (model.options.department)
       acc.add(model.options.department);
@@ -213,7 +210,7 @@ export async function makeModelTreeBrowser(treeNode: DG.TreeViewGroup) {
 
         const processNode = process !== NO_CATEGORY ? hlNode.getOrCreateGroup(process, null, false): hlNode;
         processNode.onNodeExpanding.pipe(take(1)).subscribe(() => {
-          const modelRule = MODEL_FILTER;
+          const modelRule = getModelFilter(roleOnlyFilter);
           const depRules = department === NO_CATEGORY ? `(options.department = null)`: `(options.department in ("${department}"))`;
           const hlProcessRules = hlProcess === NO_CATEGORY ? `(options.HL_process = null)`: `(options.HL_process in ("${hlProcess}"))`;
           const processRules = process === NO_CATEGORY ? `(options.process = null)`: `(options.process in ("${process}"))`;

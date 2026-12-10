@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/notebooks",
   "fullName": "Notebooks",
-  "version": "1.5.0",
+  "version": "1.8.1",
   "author": {
     "name": "Alexander Paramonov",
     "email": "aparamonov@datagrok.ai"
@@ -14,6 +14,8 @@
   },
   "licence": "MIT",
   "dependencies": {
+    "@datagrok-libraries/test": "workspace:^",
+    "@jupyterlab/application": "~2.3.1",
     "@jupyterlab/apputils": "~2.3.1",
     "@jupyterlab/codemirror": "~2.3.1",
     "@jupyterlab/completer": "~2.3.1",
@@ -26,41 +28,36 @@
     "@jupyterlab/rendermime": "~2.3.1",
     "@jupyterlab/services": "~5.1.0",
     "@jupyterlab/theme-light-extension": "~2.3.1",
+    "@jupyterlab/ui-components": "~2.3.1",
     "@lumino/commands": "^1.10.1",
     "@lumino/widgets": "^1.11.1",
     "bufferutil": "^4.0.1",
-    "datagrok-api": "^1.26.0",
+    "datagrok-api": "workspace:^",
     "es6-promise": "~4.2.8",
-    "utf-8-validate": "^5.0.2",
-    "@datagrok-libraries/test": "^1.1.0"
+    "marked": "^4.3.0",
+    "utf-8-validate": "^5.0.2"
+  },
+  "overrides": {
+    "url-parse": "^1.5.10",
+    "marked": "^4.3.0",
+    "sanitize-html": "^2.17.0",
+    "codemirror": "^5.58.2"
   },
   "devDependencies": {
+    "@playwright/test": "^1.48.0",
     "@types/codemirror": "^0.0.76",
-    "@typescript-eslint/eslint-plugin": "^5.32.0",
-    "@typescript-eslint/parser": "^5.32.0",
     "clean-webpack-plugin": "^3.0.0",
-    "css-loader": "^7.1.2",
-    "eslint": "^8.21.0",
-    "eslint-config-google": "^0.14.0",
-    "file-loader": "~5.0.2",
-    "mini-css-extract-plugin": "^2.9.1",
-    "raw-loader": "~4.0.0",
+    "postcss": "^8.5.28",
     "rimraf": "~3.0.0",
-    "style-loader": "^3.3.4",
     "svg-url-loader": "~3.0.3",
-    "typescript": "~3.9.2",
-    "url-loader": "~3.0.0",
     "watch": "~1.0.2",
-    "webpack": "^5.0.0",
     "webpack-bundle-analyzer": "^4.10.2",
-    "webpack-cli": "^5.1.4",
     "whatwg-fetch": "^3.0.0"
   },
   "scripts": {
-    "lint": "eslint src --ext .ts",
-    "lint-fix": "eslint src --ext .ts --fix",
-    "link-api": "npm link datagrok-api",
-    "build": "NODE_OPTIONS=--openssl-legacy-provider webpack",
+    "build": "grok build",
+    "typecheck": "grok tsc --noEmit -p tsconfig.json",
+    "lint": "eslint --ext .ts,.tsx src",
     "clean": "rimraf build",
     "prepublishOnly": "npm run build",
     "upload-debug": "datagrok-upload http://localhost:8082 debug rebuild",
@@ -73,7 +70,5 @@
     "All users"
   ],
   "category": "Compute",
-  "overrides": {
-    "datagrok-api": "$datagrok-api"
-  }
+  "playwrightTests": "playwright"
 }

@@ -1,5 +1,276 @@
 # Datagrok-tools changelog
 
+## 6.7.13 (2026-12-09)
+
+* Added `grok s shares revoke <entity> <group>[,<group>...] [--access <permission>]`: removes a group's grants on an entity
+* `grok s shares add|list|revoke`: Accept a package or a package repository by its bare name (`Chem`, `DatagrokPublic`)
+* `grok s shares` and `grok s share` print the usage of the shares commands instead of connecting to the server; an unknown `grok s` command no longer needs a reachable server to be reported
+* `grok check`: Accepts imports from `datagrok-api/u2core`, and a `files` list in `package.json` in place of `.npmignore`
+* `grok test`: Removed the Dartium runner (`--dartium`, `grok test list`, `--logfailed`): the Dart 3 client does not run in Dartium
+* [core#1801](https://github.com/datagrok-ai/core/issues/1801): `grok s shares add --access` accepts `Use` (view and use), `Full` and any single permission name
+* `grok claude`: The `scripting` and `full` profiles start the `jkg_python` and `jkg_r` kernel gateways instead of the retired `jupyter_kernel_gateway` image
+* `grok publish`: Fixed uploading a package's `bdd/` folder (its filmed guides, a gigabyte for Bio, and its login token): the walk read only the package's own ignore files, not the repository root's
+* `grok report ticket`: Requests a GitHub issue through the instance (`POST /reports/{id}/ticket`) instead of creating a Jira ticket
+* `grok s push --creds`: Fixed a pushed connection getting the login and password as ordinary parameters instead of its credentials
+
+## 6.7.12 (2026-11-18)
+
+* `grok src clone`: Clones the whole umbrella by default; children you cannot read are skipped
+* Added `grok s o metrics [overview|routes|statements [reset]|instances [--isolates]|database|growth|sessions|queue|failures|request-log|disk|storage]`, `grok s o health [--instances]` and `grok s o metric-alerts get|put`: every view of the Health center from the command line, as tables or `--output json`
+* Added `grok s o metrics export` (the gauges a Metrics log group pushes) and `grok s o groups add --kind metrics`
+
+## 6.7.11 (2026-11-11)
+
+* `grok src`: Clones over HTTPS by default, leaves no empty folders for children not cloned; `grok src --help` prints the help
+* `grok test`: Fixed finding DevTools when run from a core Dart library (d4, xamgle, ddt, dml): it is in the umbrella's `public/` next to core
+
+## 6.7.10 (2026-11-06)
+
+* Added `grok src`: git recipes across the repos of the datagrok umbrella (`clone`, `add`, `sparse`, `switch`, `status`, `pull`, `at`, `bump`, `wt add`, `doctor`)
+* Kept positionals, `--url` and `--dir` verbatim (`1.10` no longer becomes 1.1), and an explicit boolean such as `--force` now reaches every command instead of being dropped
+* Added `grok s o groups list|get|add|set|rm|put|reset`, `endpoints list|rm`, `logs match '<filter>'` (with `--space`) and `logs activations [stop]`: log groups and endpoints of Settings > Logger
+* `grok publish`: A local container build that fails for the host platform on Apple Silicon is retried for linux/amd64, so a package whose base image has no arm64 variant (the Chembl ChEMBL database) builds
+* `grok test`: A package built on u2 or ems runs with u2 strict — a u2 misuse throws a `U2UsageError` naming the fix, and one the page caught and logged fails the run when it is the package's own (a stack frame in its bundle, or none to tell; another package's prints as a warning); `U2_STRICT=report` lists them instead without failing
+* `grok check`: A package built on u2 or ems fails on a problem of u2's consumer check whatever its version (a 0.x package only printed it), so a CSS rule over a new `.u2-*` class or `[data-u2…]` attribute fails the check
+* Added `grok s o problems severity <id|kind:key> <info|warning|critical|none>`: pins the severity a problem's raises use (`none` unpins it)
+* Added `grok connect-folder`: connects a local folder as a connection, served from a Docker container; the agent image tag is pulled on every connect, so a moved tag replaces a stale local agent
+* `grok connect-folder`: Runs only the Docker Hub `datagrok/proxy_storage` agent image whatever image the server names; `--image` runs another, such as a copy in a private registry
+* Added `grok s ... --log [<spec>]` on every `grok s` command (`grok s o` included): its requests share a `datlas-log-id`, every server instance keeps what they log at the spec (`verbose`, `standard`, levels, debug flags or `all`) in memory only, and at the end the command gathers it and prints it to stderr
+* Added `grok s functions run ... --debug`: a debug call (`?debug=true`) whose own log, a query's stages as the query debugger shows them, is kept and printed the same way
+* Added `grok s o logs request <logId>`: gathers what the requests of one `--log` command logged
+* `grok s status`: server build, uptime, DB pool and HTTP connections from `/info/server`; for admins also the requests in flight (`?extended=true`)
+* `grok api`: Fixed double plurals in table accessors (`categorieses` → `categories`)
+* Build: Fixed `package-api.ts` of a decorator package lagging one build behind `package.g.ts`
+* Added a `restore` arm per soft-delete table to the `<Schema>TransactionOp` that `grok api` generates, so the typed `transaction()` accepts the restore ops the server runs
+* Made `grok api` type a required column with a `default` as optional on `<Table>Insert`: the server fills it when an insert omits it
+* Fixed `grok api` emitting a choices type that does not compile, or holds a different value, when a choice contains `'` or `\`
+
+## 6.7.9 (2026-10-16)
+
+* Upgraded Puppeteer to v25, which drops the vulnerable `extract-zip` and `basic-ftp` transitive dependencies; Node.js 22.12+ is now required
+* `grok add app --domain`, `grok api --ui`: scaffold against `@datagrok-libraries/ems`
+* GROK-20884: Added `grok s o errors get <signature|problem>`: each occurrence of an error with its time, user, function and session, so an error incident leads to its calls
+* GROK-20884: Added `grok s o logs container [<name|id>]`: a docker container's log lines cut by `--since`/`--from`/`--to` and `--grep`; no name lists the containers
+* GROK-20884: `grok s o problems get` prints one field per line with every detail in full, and `errors top --limit` returns that many rows instead of the top of every source
+* GROK-20884: Added `grok s observe` (alias `grok s o`): problems and their alerts, problem rules, logger settings with expiring user and group entries, errors, the timeline and cloud logs (CloudWatch and the log archive)
+* GROK-20884: Added `grok s o logs capture <login|group> [--for 30m]`: saves every API request of a user or a group until the entry expires (a `logger set` of `saveHttpRequests`; an entry that expires later keeps its time); `logs capture stop` removes an expiring entry that holds only the capture, `logs capture` lists the active ones
+* GROK-20298: `grok s domains apply` sends the manifest JSON's `version` as the now-required `ifVersion` of a user-managed schema, accepts `--if-version current` to take the registered one, refuses such an apply without either, and forwards `friendlyName`, `description` and `storage` from the JSON for a user-managed schema (a package schema keeps its key set)
+* GROK-20298: `domain-schema.schema.json` accepts the root `storage` key (`{kind: external, connection, schema?, catalog?}`) and the remote-name keys `table`/`column`; `grok api` types an external table's rows with `id` only, an empty expand map, and emits no `<Schema>TransactionOp`/`transaction` for an external schema
+
+## 6.7.8 (2026-10-13)
+
+* Fixed `grok api` (and every command other than `grok s`) exiting with code 1 and its usage text in 6.7.7: the new `--send-email` flag reached every command as `send-email: false`, which `grok api` rejected as an unknown option
+
+## 6.7.7 (2026-10-09)
+
+* GROK-21156: `grok s users invite [<email>] [--prefix <P>] [--send-email]`: invites a user and prints a link that logs them in (no email sent; the email may be omitted); `--prefix` starts the code with `<P>`; `--send-email` mails the invitation instead
+* `grok test --skip-gc` launches the browser without `--expose-gc`, so the test runner skips its garbage collection after every test; a suite of small unit tests runs several times faster (ComputeUtils driver tests: 92 s to 19 s)
+* `grok setup` installs corepack when it is missing instead of asking for it by hand: Node 25 no longer bundles corepack, so every fresh checkout on current Node stopped at that step
+* `grok setup` also removes the `.js`/`.d.ts` files the npm-era tsc emitted beside js-api and library sources: the workspace emits into `dist/`, and a leftover `js-api/grok.js` shadowed the `grok` command in cmd.exe
+* GROK-20753: `domain-schema.schema.json` accepts the `hierarchy` table key (the table is a tree: exactly one ref column targeting itself) — without it `grok api` / `grok check` refused a manifest the server accepts
+* GROK-20753: `grok api --ui` emits typed u2 handles instead of the retired `@datagrok-libraries/domain-ui` sugar: `src/generated/db-ui.ts` is now `get<Schema>Db(): Promise<<Schema>Db>` → `{schema, data: <schema>Db, tables: {<plural>: DomainTable<Row>, ...}}`, every table opened in parallel behind one await and cached per page (presence-persisted as before). `grok add app --domain <schema>.<table>` scaffolds the u2 zero-code tier the way the Stockroom package is built: a three-line `//tags: app` function over `domains.table(...).app()`, `src/app.spec.json` (the same app as a designer-editable `dg-ui/1` spec), a one-table starter `databases/<schema>/schema.json` when the package declares none, the `@datagrok-libraries/u2` workspace dependency and an `rspack.config.js` carrying the `u2core` external (everything else — the css loaders, the tsconfig — comes from `@datagrok/build-config`)
+* GROK-20298: `grok s domains access <schema.table>` replaces `capabilities` — the server's `{can, fields, ...}` access shape
+
+## 6.7.5 (2026-09-17)
+
+* `grok create` works outside the pnpm workspace and new packages use `@datagrok/build-config` 1.x
+
+## 6.7.4 (2026-09-17)
+
+* `grok create`, `grok publish`, `grok test` and `grok run` work inside the pnpm workspace
+
+## 6.7.3 (2026-09-17)
+
+* The function-metadata plugin emits decorator roles in camel case again (`fileHandler`, `app`, `viewer`, ...); since 6.7.1 it capitalised them, which broke JS code comparing `options.role` with `DG.FUNC_TYPES`.
+* `grok check` accepts `## v.next` as the top changelog heading, the section the repository keeps unreleased changes in.
+
+## 6.7.2 (2026-09-16)
+
+* `grok publish` marks a bundled package for servers older than 1.28.0, which detect one only by a `webpack.config.js` in the archive; the marker is generated at publish time and never written to the package folder.
+
+## 6.7.1 (2026-09-15)
+
+* `grok login <server>` — keypair authentication, the replacement for the developer key. Generates an EC P-256 key, registers only its public half (in the browser, or with a one-shot `--code` from Profile > Public keys...), and keeps the private half in `~/.grok/keys/<alias>.json`. Logging in signs a server-issued nonce, so nothing reusable crosses the wire; keys can carry an expiry (`--expires`) and are revoked one at a time. `grok publish`, `grok test`, `grok stresstest` and `grok s` use it automatically whenever one is configured for the server, and fall back to the developer key otherwise. For CI, `GROK_PRIVATE_KEY` holds the private JWK (raw or base64) instead of a config file. Needs a server from 1.28 on; see https://datagrok.ai/help/govern/access-control/keypair-authentication
+* `grok s token` — prints a session token for the configured server, so shell scripts stop curling `/users/login/dev` with a long-lived key.
+* `grok config add` — `--key` is now optional: a server reached with a keypair has no developer key to record.
+* Against a server older than 1.28 — which has no keypair endpoints and refuses their paths before routing — the CLI names the version needed instead of reporting a bare 401, and falls back to the developer key when one is still configured for that server.
+* `grok login` reports its progress step by step (spinner on a terminal, one line per step in a log), including while it waits for the browser approval.
+* `grok check` — warns when a package pins its own version of a platform-served library (`build-config/platform-deps.json`) instead of `catalog:`; the `common/*.js` shared-library map is read from the same manifest.
+* `grok s push/migrate` — a migrated entity is stamped in its `metaParams` with `migrated_from` (the source stand URL) and `migrated_on`, so on the target it is clear the entity came from another stand. Written wherever the entity already carries `metaParams` (as `sync_id` is) and stripped before the idempotency comparison, so a re-push of an unchanged entity still reads as identical.
+
+## 6.6.0 (2026-09-13)
+
+* The developer key is sent in the `Authorization` header (`Dev <key>`) instead of the URL path. `POST /users/login/dev/<key>` and `POST /packages/dev/<key>/<package>` put a long-lived credential into every nginx access log, proxy log and shell history along the way; the key-less routes (`/users/login/dev`, `/packages/dev/<package>`) take it as a header. Servers that predate the header form answer 404/401 and the old URL is used instead, so publishing to an older server still works - but a server from 1.28 on rejects the URL form and asks for datagrok-tools 6.6.0 or later.
+
+## 6.5.10 (2026-09-11)
+
+* `grok s pull` — a bundle file name is capped at 200 bytes plus a digest of the full name, so it stays unique and stable across pulls. A nested view under a long space spells a longer name than a path component may hold (255 bytes on ext4 and NTFS): one TWIG snapshot reached 268 and the write failed with `ENAMETOOLONG`, taking down the whole part rather than the entity — a `--by-namespace` part that only touched the space as a dependency died with it.
+
+## 6.5.9 (2026-09-11)
+
+* `grok s push/migrate` — placement no longer claims an entity the walk refused. Containment is exclusive, so asserting a project's relation to a platform entity takes it away from whatever holds it on the target: migrating a dashboard built on demo data moved `System:DemoFiles` into the migrated space, and every reference to it by name broke stand-wide until its `System` row was restored by hand. The guard covered a space's own `Files` connection but not `System:` connections, personal `Home` shares, package projects or built-in groups; it now defers to the same `untransferableReason` the walk uses.
+
+## 6.5.8 (2026-09-10)
+
+* `grok setup [--check] [--global]`: gets a public/ checkout ready (Node check, pnpm via corepack at the pinned version, removal of npm-era per-package node_modules and lockfiles, `pnpm install`, global grok version check). `grok tsc ...` runs the workspace TypeScript compiler; `grok build` inside a package or a Turborepo task builds just that package (bundle + metadata + check, or a library emit). `grok --version`.
+* Workspace toolchain: `public/` is a pnpm workspace with a Turborepo task graph and the shared `@datagrok/build-config` package (rspack + swc bundling, TypeScript 7 type-checking). `grok build` is now a front for Turborepo: the package in cwd and its dependencies in order, cached, never prompting; `--all`, `--affected`, `--typecheck`, `--filter`. `grok link` is a no-op inside a workspace (`pnpm install` links everything). `grok check` accepts `workspace:` and `catalog:` for the `datagrok-api` range. `grok publish` recognises packages built by `grok build --skip-check` (no `webpack.config.js`). `grok create` emits the new package shape (runtime deps only, `extends` tsconfig, four scripts); outside a workspace it pins published ranges and adds `@datagrok/build-config` as a devDependency. Command modules load lazily: `grok` starts in ~0.6 s instead of ~6 s. The webpack `FuncGeneratorPlugin` is also used by rspack builds; `@babel/generator` is a declared dependency now.
+* `grok s` — correctness pass from the CLI audit: every server failure now exits 1 with one line on stderr (a 200 carrying an `ApiError` — missing entity, duplicate login or group name, unknown function — used to print as data with exit 0); `--limit`/`--offset` are honoured for users, groups, connections and functions (their public routes ignore paging, so `list` and the new `count` verb go through the internal routers); `files list` works (the public files route only downloads; listing goes through the connection's file route) and prints `path, kind, size`; `tables list|get|delete` no longer throw, and `tables download|get|delete` accept the bare table name, the full `Project:Table` name or the id; `describe <entity|type>` works (registry record plus the fields of a live sample; it called a nonexistent endpoint before); positional `functions run 'F(1, 2)'` maps the values onto the function's inputs instead of silently sending `{"0": 1}` (which ran the function with nulls); `raw` takes API-relative paths (a leading `/api` is accepted), sends a body from `--json <file>` or `--data '<json>'`, and fails on non-2xx — so it, and `healthcheck`, now work against a bare-Datlas `--host` too; `shares list` accepts a name and shows the grants inherited through project links; `groups` name resolution prefers an exact match (`admin` no longer collides with `Administrators`) and `--user` works on `list-members`/`list-memberships`; `connections delete` of an unknown id fails instead of reporting success; a bad `--host` URL or alias reports the reason without the help dump. `users delete` refuses with a pointer at `users block`: the platform has no user deletion, and removing the entity record leaves the login unusable. `functions delete` covers scripts and queries.
+
+* GROK-20298: `grok s domains` — entity-mapped domain schemas and their rows from the CLI, addressed as `<schema>` or `<schema>.<table>`: `list`, `get` (manifest, a table's columns, or one row), `query` (`--filter`, `--columns`, `--sort`, `--expand`, `--limit`, `--offset`), `count`, `aggregate` (`--measures 'count,sum(x) as t' --group-by a`), `insert` / `update` (from `--json` or inline `col=value`, `--version` for optimistic concurrency), `delete` (one row, `--filter` bulk, or a whole user schema with `--force`), `upload` (csv, d42, json; `--upsert`, `--no-all-or-nothing`), `download` (csv to stdout or `-O out.csv|out.d42`), `transaction`, `audit`, `capabilities`, `grants` / `grant` / `revoke` (groups by name), `create`, and `apply` (`--dry-run`, `--confirm-destructive`, `--if-version`). Validation errors print per row; a destructive plan awaiting confirmation is printed with the error.
+* GROK-20298: `grok api` — the `autoNumber` column key (`true`, or `{"scope": "<ref column>", "start": N}`; int columns only, implies `immutable`): the engine assigns the number on insert when the payload leaves it blank and keeps a supplied one, so `<Table>Row` emits the column without `?` while `<Table>Insert` keeps it optional. `domain-schema.schema.json` validates the key.
+* GROK-20298: `grok api` — a domain column may reference any registered table with `"ref": "<Schema>.<table>"` (`Core.queries`, `Core.users`, another plugin's `grit.issue`); the target is resolved at build time — Core tables from the sealed `Core.json` shipped with the CLI, other schemas from a dependency's `databases/<schema>/schema.json` in `node_modules` — and the referrer's `<Table>Expand` entry lists the target's columns with the same types a same-schema ref gets. An unresolvable target fails the run naming the missing package. `domain-schema.schema.json` accepts the qualified form.
+* `grok s pull/push/migrate/diff` + `grok s bundle ls`: move UI-built entities between Datagrok instances through a git-friendly bundle directory — connections (never their secrets), queries, scripts, dashboards and spaces with their tables, views, layouts, files, jobs, notebooks and models, plus the groups, memberships, grants and tags they need. Consecutive pulls merge into one bundle; a push is idempotent (an unchanged bundle writes nothing), merges project relations instead of replacing them, and resolves name clashes per `--on-conflict fail|skip|duplicate|adopt`. `grok s migrate <selection> --from dev --to prod` does both ends in one command, and `--creds creds.yaml` (with `${ENV}` substitution) supplies the target-side connection secrets that never travel in a bundle.
+* `grok s --admin` — asks the server for an admin session for the duration of one command, so a stand-wide pull sees entities the key's own account cannot: other people's team spaces, and personal spaces addressed by the user's project id. The server authorises it (`START_ADMIN_SESSION`) and signs the flag into the token; a dev key mints a fresh session per invocation, so it cannot outlive the command.
+* `grok s` — a session the server rejects mid-run is replaced rather than losing the run: the developer key takes a fresh one and the request is replayed once, restoring admin mode if the run asked for it. A stand serving several isolates can reject a session one of them does not know, which killed a full pull of release after 11 minutes with a bare "Invalid session" and an empty bundle.
+* `grok s pull` — a table whose data file is missing on the source answers 200 with an ApiError body as `text/plain`, which used to be written into the bundle as the table's `.d42` and only fail on the far stand at push time. It is now `warn(no_data)` at pull time, and absent bytes no longer count as an incomplete pull: the entity travels, and a datasync table that was never materialised refreshes on the target.
+* `grok s pull/push` — a project the platform keeps for itself never travels: the namespace an installed package occupies (which collides by name on any target with the same packages) and the wrapper it maintains around a saved entity (which the target accepts and then does not have). On a real 1.27.9 → 1.27.9 push these were 84 name conflicts and 113 failed saves.
+* `grok s pull/migrate` — a request now has a 60s deadline and retries a dropped socket (`GROK_HTTP_TIMEOUT` / `GROK_HTTP_RETRIES`), and an entity the server will not answer for is a `warn(fetch_failed)` row naming the route instead of a `fetch failed` that discards the whole run.
+* `grok s migrate` — refuses to push a bundle whose pull dropped entities, instead of promoting less than was asked for, and byte transfers get their own 10-minute deadline (`GROK_HTTP_BYTES_TIMEOUT`) so a large table is not cut off by the request one.
+* `grok s push/migrate` — an id the bundle points at but does not carry is now resolved against the target: `info(orphan_ref)` when the target holds that id itself, and `warn(dependency_missing)` naming the entity that needs it when neither side has it. A reference left dangling on the source used to plan as a clean `create` and then fail the save with the server's own opaque error.
+* `grok s push/migrate` — `warn(namespace_not_preserved)` when an entity lands outside the namespace it was pulled from, which happens when its owning space is not in the bundle.
+* `grok s migrate --by-namespace` — moves a whole instance one space at a time instead of in a single bundle. Placement is exclusive on the server, so one bundle holding every space has its projects taking entities from each other; scoped to a space that contention stays inside it. Checks the instance-level prerequisites once up front (users and packages the target lacks) and refuses a whole-instance run until they are fixed, keeps going when a space fails, and records what finished so a re-run resumes. Three spaces, 1,946 entities, 4m44s; the same content inside a 15,778-entity bundle did not finish.
+* `grok s migrate --by-namespace` — a full run ends with a sweep for the leaf entities no space owns (a layout under no namespace would otherwise never travel), refuses a name in `--only`/`--skip` that matches no space rather than migrating nothing, needs `--admin` so it cannot enumerate a subset of the instance and call it whole, and leaves the platform's own `System` space alone. A part whose pull dropped entities is not pushed and stays re-runnable; `--dry-run` records nothing.
+* `grok s push` — a share file now answers to `--on-conflict` instead of overwriting whatever the target has, and reports `update` rather than `create` when it replaces one. `skip(dead_on_source)` is no longer applied to a timeout or a dropped connection, which said nothing about the entity. Placement falls back to the project's own relations when `/projects/relations` fails on a project linking domain-table rows, instead of reading it as holding nothing.
+* `grok s push/migrate` — relation placement is idempotent. Containment is exclusive on the server (a non-link relation deletes the entity's other non-link rows), so a project the plan called `identical` was skipped for relation writing while the projects that did write took its entities away, and a stale `isLink` flag carried over from the target was deleted by the real owner and never re-examined. Pushing the same bundle twice used to cut a stand from 273 placed relation rows to 90; three consecutive pushes now leave the same state, and a run repairs what an earlier one stripped.
+* `grok s pull/push` — a reference the source itself can no longer resolve is recorded in the bundle (`warn(source_dangling_refs)`) and whatever depends on it is reported as `skip(dead_on_source)` rather than `failed`, so a stand full of saved views whose tables were deleted no longer fails the run. A reference the source keeps and the target lacks stays a real failure.
+* `grok s pull` — outside references are resolved against the entity as the bundle stores it, not as the server returns it: embedded copies used to look like rows the bundle carried, which both hid dead references and left package entities pointing at ids the target has never seen.
+* `grok s pull` — selection, dependency expansion and reference resolution overlap their requests instead of one round trip at a time; a 90-day slice of a large stand went from tens of minutes to minutes, and a whole-instance pull is now bounded by the server rather than by latency.
+* `grok s pull/push/migrate` — progress on stderr for the long walks, so a stand-sized run is distinguishable from a hang; `--output json` keeps one parseable document.
+* `grok s pull` — a datasync table's share file travels with it, and `--namespace X` selects `X` itself as well as its contents, so what is pulled has somewhere to be placed.
+* `grok s pull` — the default selection now lists root spaces, which only the `--type space` alias asked for before.
+* `grok s pull` — a datasync table backed by a query or script (`Ns:Name(...)`) brings it along, as file-backed ones already did.
+* `grok s pull` — `AllUsers`, `Administrators` and `Developers` stay on the instance that owns them (their ids differ across stands, so pushing one was a name conflict); grants on them still travel by name.
+* `grok s <entity> <verb>` — a usage error under `--output json` no longer prints the help block on stdout (it goes to stderr for the other formats), so the JSON error on stderr is all a caller has to parse.
+* `grok s` — errors are one plain-text line on stderr (the Dart stack only with `--verbose`), and a JSON object only under `--output json`.
+
+## 6.5.7 (2026-08-28)
+
+* GROK-20789: `grok s packages` — full package lifecycle from the CLI: `install <name>... [--version <v>]` (server pulls released versions from the configured package repository / npm, `latest` by default), `uninstall`, `update <name>... | --all` (preserves `latest` auto-update tracking; pins pinned packages to the concrete registry-latest), `outdated`, `versions`, `set-version`, and `share`. Multi-package install/update runs sequentially with a per-package status table; a nonexistent package or version is a per-package `error` and exit code 1. Also fixed the generic `packages delete`, which was hitting a nonexistent `/public/v1` endpoint.
+* `grok s` — handler errors now print a clean `{"error": ...}` and exit 1 instead of a raw stack trace with exit 255 (handler dispatch was not awaited, so rejections escaped the error boundary).
+* `--version` values are no longer numerically coerced (`--version 1.10` used to arrive as `1.1`; affected `grok claude` too).
+* `grok test` — a Playwright pass that fails before running specs now reports a failing test instead of nothing. It returned an empty CSV, and the caller drops an empty Playwright result whenever the Puppeteer pass produced rows, so a suite whose config would not load (or that collected zero specs) was indistinguishable from a clean run — Build-Deploy #1277 printed "Playwright: no JSON report produced" and then "Tests passed", exit 0, for six packages. Every early exit now writes one failing row to `test-report-playwright.csv` and the merged report, and a report containing no specs is treated as a failure rather than a pass.
+
+## 6.5.6 (2026-08-20)
+
+* `grok report` (`ticket`, `comment`, `label`, `attach`) — support Atlassian **service-account** tokens alongside user API tokens, chosen by the token itself. A user token (`ATATT...`) keeps HTTP Basic with `JIRA_USER` + `JIRA_TOKEN` against the site. A service-account token (`ATSTT...`, minted at admin.atlassian.com) is a scoped token that the site host will not accept — Basic returns 401 and Bearer returns 403 `"Failed to parse Connect Session Auth Token"` — so it is sent as Bearer to the API gateway at `api.atlassian.com/ex/jira/<cloudId>`, with the cloud id read once from the site's public `/_edge/tenant_info` (override with `$JIRA_CLOUD_ID`). `$JIRA_URL` and `--jira-url` still mean the SITE; the gateway address is derived from it, never substituted for it. A service token needs no `JIRA_USER`, so the credential checks no longer demand one.
+
+## 6.5.5 (2026-08-12)
+
+* `grok test` — added a Node (browserless) pass: tests annotated `{node: true}` run headless under the js-api Node runtime before the browser launches; the browser pass excludes them and is skipped entirely when nothing browser-only matches. New flags: `--skip-node`, `--node-only`. Packages opt in by exporting `testNode()` from `package-test.ts`; others keep the previous behavior.
+* GROK-20298: `grok api --ui` — a relation-bearing table's `<Table>Ui` handle carries `<Table>Update` as its fifth generic too (`<Table>Ui.client`, `.table()` and the `<Schema>UiDb` property), so `<table>Ui.client.update(id, {labels: [...]})` compiles instead of failing the excess-property check.
+* GROK-20298: `grok api` — typed many-to-many relations: a table's `relations` block is validated with the server's rules (via/target declared in the same manifest, junction distinct from both sides, self-referential relations explicit, FK sides unique-or-explicit, junction `businessKey` covering both) and emitted as an expand-map entry `'<name>': {<name>?: {id: string; name: string}[]}`, a `<name>?: string[]` link set on `<Table>Insert`, and a new `<Table>Update` type (`Partial<<Table>Row>` plus the link sets) used by the transaction op union and passed as the client's fifth generic, so `update()` takes the link sets directly. Manifests without relations generate byte-identically.
+* GROK-20298: `grok api --ui` — also emits the typed SCHEMA handle: `export function <schema>UiDb(): Promise<<Schema>UiDb>` (a typed `domains.db(...)`), and the `<Schema>UiDb` interface types each table property (`const db = await gritUiDb(); db.issues.form({values: {...}})` is compile-checked).
+* GROK-20298: **BREAKING** — `grok api` schema clients name their table properties with the camelCase PLURAL of the table name (`<schema>Db.issues`, `.issueLabels`; same rule as domain-ui's `DomainDb`), and no longer pass `datetimeColumns` config — datetime materialization is registry-driven in `DomainTableClient` itself. Regenerate and rename call sites (`<schema>Db.issue` → `<schema>Db.issues`); transaction op `table:` values keep the declared singular names.
+* GROK-20298: `grok add app --domain <schema>[.<table>]` — scaffolds a working browse/CRUD app over an entity-mapped domain table into an existing package: a one-expression `#app` function per table (`return (await domains.table('<schema>.<table>')).app();`, giving list/search/entity page/editing/permissions/deep links from the `@datagrok-libraries/domain-ui` defaults), the domain-ui dependency, and the typed clients for manifests the package declares. `--domain <schema>` covers every table of a schema the package declares; `--domain <path to schema.json>` copies the manifest into `databases/<schema>/` first. A fresh app package is `grok create <Name>` + this command.
+* GROK-20298: `grok api --ui` — emits `src/generated/db-ui.ts` next to `db.ts`: a `<table>Ui` wrapper per domain table over the reflective `@datagrok-libraries/domain-ui` components, with this table's columns, expand keys and insert payloads checked at compile time. `<Table>Ui.table()` resolves the TYPED `DomainTable` handle (all four client generics), and `form`, `formDialog`, `grid`, `list`, `listView`, `app` and `entityView` are built on it; `edit`, `pick`, `row`, `query` and the typed `client` are unchanged, and the address moved from `<Table>Ui.table` to `<Table>Ui.address` to free the name for the handle. Opt-in and separate on purpose — data-only consumers keep `db.ts` free of any UI dependency; once the file exists, plain `grok api` keeps it up to date (delete it to opt out).
+* GROK-20603: `grok api` — the generated `<schema>Db.transaction` signature is now mapped-tuple generic (`<T extends <Schema>TransactionOp[]>(ops: [...T])` with per-op result types); regenerating produces a different file, and positional `as DG.DomainUpdateResult`-style casts on transaction results become unnecessary.
+* GROK-20602: **BREAKING** — `grok api` domain codegen v2: **datetime columns (including `created_on`/`updated_on`) are now typed as dayjs `Dayjs`** in `<Table>Row` (`Dayjs | string` on inserts) and generated clients pass `datetimeColumns` so JSON reads materialize dayjs objects — code that treated these fields as strings no longer compiles (untyped `table('s.t')` clients are unchanged). Also: `choices` columns emit named literal-union aliases used in Row/Insert; `<Table>Column` unions and NEW `<Table>Expand` maps are threaded through the client generics (filters/columns/expand keys compile-checked); a typed `<Schema>TransactionOp` union powers `<schema>Db.transaction`; the client map now uses LAZY getters — importing db.ts no longer touches `grok.dapi` at import time. Regenerate with `grok api` and fix datetime call sites. Migration note: choices-alias names are derived as `<Table><Column>`; when two tables' aliases collide with different value sets, the LATER table (manifest order) gets a `<Table>`-suffixed name — reordering manifest tables can therefore rename such aliases; keep table order stable or update imports after reordering.
+* GROK-20319: `grok api` — generated domain clients now pass the `<Table>Insert` interface as the second `DG.DomainTableClient` generic, so `insert()` enforces required columns at compile time (e.g. `insert({})` no longer compiles); over-long client lines wrap before the type.
+* GROK-20317: `grok api` — typed domain-table clients: for packages that declare `databases/<schema>/schema.json` manifests, generates `src/generated/db.ts` with per-table `<Table>Row`/`<Table>Insert` interfaces, `<Table>Column` name unions, and a per-schema `<schema>Db` client map over `grok.dapi.domains` (manifests are validated against `domain-schema.schema.json` first; packages without manifests are untouched).
+## 6.5.4 (2026-08-07)
+
+* func-gen-plugin — `#meta.comparison` in an `.ivp` model now lands as the `comparison` option on the generated dataframe output (run comparison reads index/split/mode/units defaults from there) instead of function-level meta.
+
+## 6.5.3 (2026-08-04)
+
+* GROK-18695: Security — bumped `adm-zip` to 0.6.0 (CVE-2026-39244). Below 0.6.0 it sized a buffer from the ZIP header's declared uncompressed size before validating it, so a ~120-byte crafted archive forced a multi-GB allocation; `grok report` opens archives fetched from a server. The APIs it uses are unchanged. Also refreshed the lockfile to clear five more high-severity audit findings (`brace-expansion`, `fast-uri`, `ip-address`, `js-yaml`, `postcss`), all within existing ranges.
+
+## 6.5.2 (2026-07-27)
+
+* `grok publish` — a failed `docker push` is no longer reported as a successful one. `image.json` claimed the tag regardless, so the server recorded a container image that was never published and the spawner failed validation forever ("Image ... not found in any registry") with no recovery short of another publish. The push failure now falls back to an image that is actually in the registry, and says so.
+
+## 6.5.1 (2026-07-22)
+
+* `grok test` — the Node-pass report now merges into the browser report by column name. The line-wise merge assumed identical column order, so node rows landed misaligned (string values in the integer `ms` column) and the CI test-report upload failed with `invalid input syntax for type integer`.
+
+## 6.4.8 (2026-07-22)
+
+* GROK-20452: `grok publish` — always `docker build` the tools-generated worker dirs (`dockerfiles/queue`, `dockerfiles/celery`, `dockerfiles/<app>-celery`) instead of reusing a cached local tag. The "found local image" shortcut froze the worker at whatever stock base the daemon had when the tag was first built (CI ran day-old worker code with a fresh base available); the layer cache keeps an unchanged rebuild near-instant.
+* `grok test` — `--no-retry` is now honored for Playwright runs. minimist parsed `--no-retry` as `{retry:false}`, so the flag was silently dropped and failed specs were still retried once; normalized so `--retries=0` reaches Playwright.
+
+## 6.4.7 (2026-07-22)
+
+* GROK-20452: `grok publish` — generate `dockerfiles/celery` / `dockerfiles/queue` **before** gathering files for the zip. They were generated after, so the generated Dockerfile never reached the server: `meta.queue` functions fell back to a server-side container named `<pkg>-queue-celery` while the client had built `<pkg>-queue` — image validation 404'd and the worker container never started ("Container is not started" on every call).
+
+## 6.4.6 (2026-07-22)
+
+* `grok test` — the whole-run Puppeteer cap (60 min) is now overridable via `GROK_TEST_INVOCATION_TIMEOUT_MS`. When the cap fires mid-pass all collected results are discarded (empty `test-report.csv`, "Passed tests: 0"), which CI reports as "no results produced"; loaded CI agents can now raise the cap instead.
+
+## 6.4.5 (2026-06-23)
+
+* `grok test` — screen recording (`--record`) is now optional: if `page.screencast()` can't start (e.g. `ffmpeg` is missing on the runner, `spawnSync ffmpeg ENOENT`), the run warns and continues instead of failing the whole Puppeteer pass with 0 tests executed.
+
+## 6.4.4 (2026-06-22)
+
+* `grok publish` — fixed every publish failing with a silent `exit 1` after a successful upload: a stray `fs.unlinkSync('zip')` threw `ENOENT` (the archive is streamed in-memory, no `zip` file is ever written), and the surrounding `catch` only logged under `--verbose`. The errant unlink is removed and publish errors are now always surfaced.
+
+## 6.4.3 (2026-06-22)
+
+* `grok api` — numeric IVP model inputs are now generated with `nullable: false`, so an emptied input field fails form validation instead of running the solver with a null.
+
+## 6.4.2 (2026-06-18)
+
+* `grok publish` — registry-aware Docker fallback: when a package's image isn't built locally and the target server has no compatible record, `grok publish` now checks the configured registry and Docker Hub (`docker manifest inspect`) for the expected `datagrok/<name>:<version>` (and content-hashed) tag and uses it, instead of reporting "No fallback available" and failing. Fixes dependency publishes (e.g. Bio → @datagrok/chem) on CI runners where the image exists in the registry but not locally.
+
+## 6.4.1 (2026-06-18)
+
+* Fixed `grok` failing with `Cannot find module './commands/build'` — the `.npmignore` `build.js` rule was unanchored and excluded the compiled `bin/commands/build.js` from the published package; anchored it to `/build.js`.
+* Pinned `ignore-walk` to ^6.0.5 so the package still supports Node 18 (9.x requires Node 22+).
+
+## 6.4.0 (2026-06-18)
+
+* Dependencies: sanitized and updated all dependencies; `npm install` is now warning-free and `npm audit` reports 0 vulnerabilities (was 24).
+* Dependencies: migrated linting to ESLint 9 flat config (`eslint.config.mjs` + `typescript-eslint` + `@stylistic`), dropping the archived `eslint-config-google`.
+* Dependencies: upgraded Puppeteer to v24 and migrated to its native `page.screencast()` for `--record`, removing `puppeteer-screen-recorder` and the deprecated `fluent-ffmpeg`.
+* Dependencies: replaced `archiver-promise` with `archiver` directly, and replaced `@babel/cli` with a small `@babel/core` build script (`build.js`) to drop deprecated transitive packages (glob@7, inflight).
+
+## 6.3.3 (2026-06-16)
+
+* Fixed Celery Docker image generation — the image wasn't built locally on publish.
+
+## 6.3.2 (2026-06-15)
+
+* `func-gen` webpack plugin — generated RichFunctionView model inputs now use the script-form names (argument bounds/step `_t0`/`_t1`/`_h`, loop count `_count`) instead of the deprefixed forms, so the run, fitting, and sensitivity-analysis paths share one set of input names with diff-grok's pipeline. Fixes `Inconsistent inputs: "_t0" is missing` when starting fitting/SA from a Rich Function View.
+* `func-gen` webpack plugin — the generated RichFunctionView model output annotation appends the `DiffStudio Facet` viewer (last), alongside Grid and Line chart.
+* `grok stresstest` — run the ApiTests Node test runner directly via tsx (`src/package-test-node.ts`) instead of a compiled `dist-node` bundle; dropped the obsolete `npm run build-node` step and the `tsconfig-paths-bootstrap.js` / `dist-node` invocation.
+
+## 6.3.0 (2026-06-12)
+
+* `func-gen` webpack plugin — generates RichFunctionView model wrappers from Diff Studio `#meta.role: model` `.ivp` files. Inputs/output are derived from the parsed IVP, `#meta.icon` becomes the model icon, and `#meta.inputs` lookups are emitted as real `propagateChoice: all` inputs (rendered natively by the Rich Function View, unlike `meta.inputs`). Ships a prebuilt, tree-shaken CJS bundle of diff-grok's IVP parser (`plugins/ivp-parser.bundle.cjs`); regenerate with `npm run update:ivp-parser`.
+
+## 6.2.6 (2026-05-26)
+
+* `grok s tables upload` — accepts `.d42` binary blobs in addition to `.csv`. Content-Type is auto-detected from the file extension (`application/octet-stream` for d42, `text/csv` otherwise); server content-negotiates and persists either form against the same `/public/v1/tables/{name}` endpoint.
+
+## 6.2.5 (2026-05-21)
+
+* `grok report read` — renamed `--extract-actions` to `--extract-client-log`; sidecar is now `<stem>_client_log.json`. The old flag is no longer accepted.
+* `grok report read` — legacy `actions` field in pre-consolidation report zips is folded into `clientLog` at read time (stderr warning emitted), so downstream consumers see one canonical field. Companion to the platform-side merge that drops `reports_data.actions` in favor of `client_log`.
+
+## 6.2.4 (2026-05-13)
+
+* GROK-20097: package template — replaced deprecated `"moduleResolution": "node"` in `tsconfig.json` with `"bundler"`, suppressing the TypeScript warning for new packages.
+
+## 6.2.3 (2026-05-06)
+
+* `grok test` — added `--skip-puppeteer` flag (symmetric counterpart of `--skip-playwright`). Bypasses `loadPackages()` and the Puppeteer/`DG.Test` runner so Playwright-only test directories (e.g. `public/playwright-public`) can run end-to-end via `grok test --skip-puppeteer` without tripping the Dart/JS package loader.
+
+## 6.2.2 (2026-05-05)
+
+* `grok test` — Playwright runner now writes `test-report-playwright.csv` next to the existing merged `test-report.csv`, so CI can ship Playwright rows to a dedicated Datlas reporting bucket without disturbing the legacy `package` flow.
+
+## 6.2.1 (2026-05-05)
+
+* Reports: `grok report attach <ticket> <file>` — upload a file as a JIRA issue attachment via REST v2 multipart POST.
+
+## 6.2.0 (2026-05-04)
+
+* `grok test` — Playwright support: when a package's `package.json` declares `"playwrightTests": "<path>"`, `grok test` runs `npx playwright test` against that directory in addition to the existing Puppeteer pass and merges results into a single `test-report.csv`. Auth is unified with the Puppeteer pass (dev key from `~/.grok/config.yaml` → session token → cookie + `localStorage` injection — no login form). Optional `DATAGROK_DEV_KEY_2` env var enables a second-user identity for specs that need it (`DATAGROK_AUTH_TOKEN_2` exposed to specs). New `--skip-playwright` flag opts out of the Playwright pass for a single run.
+
+## 6.1.14 (2026-05-01)
+
+* Reports: `grok report comment` now converts Markdown body to JIRA wiki markup before POSTing, fixing rendered headings/list/HTML-entity mismatches in JIRA UI.
+
 ## 6.1.13 (2026-04-30)
 
 * Reports: `grok report ticket` now uses direct JIRA REST honoring `$JIRA_PROJECT`, replacing the Datlas-mediated path that hardcoded GROK.

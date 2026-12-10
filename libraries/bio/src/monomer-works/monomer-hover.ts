@@ -3,23 +3,16 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 
-import wu from 'wu';
-import {LRUCache} from 'lru-cache';
-
 import {RDModule} from '@datagrok-libraries/chem-meta/src/rdkit-api';
 import {ChemTags} from '@datagrok-libraries/chem-meta/src/consts';
 import {addSubstructProvider, getMonomerHover, ISubstruct, setMonomerHover} from '@datagrok-libraries/chem-meta/src/types';
 
 import {IMonomerLibBase} from '../types/monomer-library';
 import {ISeqMonomer} from '../helm/types';
-import {PolymerTypes} from '../helm/consts';
-import {ALPHABET} from '../utils/macromolecule';
-import {getMonomersDictFromLib} from './to-atomic-level';
-import {monomerSeqToMolfile} from './to-atomic-level-utils';
 import {MonomerHoverLink} from './utils';
 import {getMolHighlight} from './seq-to-molfile';
-import {MonomerMap} from './types';
-import {IHelmToMolfileConverter, ISeqHelper} from '../utils/seq-helper';
+import {ISeqHelper} from '../utils/seq-helper';
+import {AsmLayoutName, getSeqSrcLayout, MonomerMapProvider} from './assembler';
 
 export const MonomerHoverLinksTemp = 'MonomerHoverLinks';
 
@@ -31,72 +24,54 @@ export function addMonomerHoverLink(seqColTemp: any, resLink: MonomerHoverLink) 
   seqColTemp[MonomerHoverLinksTemp] = mhhList;
 }
 
+/** Invalidates the grids that may show {@link molCol}: the table views of its data frame and the last grid a
+ * hover came from. */
+function invalidateMolGrids(molCol: DG.Column<string>, lastGrid: DG.Grid | null): void {
+  lastGrid?.invalidate();
+  const df = molCol.dataFrame;
+  if (!df) return;
+  for (const tv of grok.shell.tableViews)
+    if (tv.dataFrame?.id === df.id) tv.grid?.invalidate();
+}
+
 /**
- * Builds a monomer hover link between sequence and molecule columns
- * throughPOM specifies if the sequence is translated through seqhelper using POM (default is false)
+ * Builds a monomer hover link between sequence and molecule columns. The monomer maps come from the macromolecule
+ * assembler per row, on demand (D6): the first hover of a row requests its map and redraws the molecule cell when it
+ * arrives (no highlight until then); with the `.sequence-src-highlight-monomers` tag on, the rows the renderer draws
+ * get their maps requested and their grids redrawn when they arrive. The maps are built with the layout in the
+ * molecule column's `.sequence-src-layout` tag (any value but 'linear' is non-linear). Molfiles not made by the
+ * assembler (stored by the old JavaScript conversion) do not match its maps (D7).
+ * @param {DG.Column<string>} seqCol the sequence column the molecules were made from
+ * @param {DG.Column<string>} molCol the molecule column
+ * @param {IMonomerLibBase} monomerLib the library the molecules were made with
+ * @param {ISeqHelper} seqHelper
+ * @param {RDModule} rdKitModule deprecated and unused: the maps come from the assembler
+ * @param {boolean} throughPOM the layout for a molecule column without the layout tag: non-linear when true
+ * @return {Promise<MonomerHoverLink>} the registered link
  */
 export async function buildMonomerHoverLink(
   seqCol: DG.Column<string>, molCol: DG.Column<string>,
-  monomerLib: IMonomerLibBase, seqHelper: ISeqHelper, rdKitModule: RDModule, throughPOM: boolean = false
+  monomerLib: IMonomerLibBase, seqHelper: ISeqHelper, rdKitModule?: RDModule | null, throughPOM: boolean = false,
 ): Promise<MonomerHoverLink> {
-  const seqSH = seqHelper.getSeqHandler(seqCol);
-  const isNucleotide = (seqSH.alphabet == ALPHABET.RNA || seqSH.alphabet == ALPHABET.DNA);
-  const isNucleotideHelmSequence = seqSH.isHelm() && isNucleotide;
-  // if the conversion goes through polymer object model, it is aware that DNA/RNA need sugars and phosphates, therefore, for fasta
-  // of length 15, it will return 45 monomers. so we need to handle this case separately
-  const isNucleotideNonHelmSequence = !seqSH.isHelm() && isNucleotide;
+  const defaultLayout: AsmLayoutName = throughPOM ? 'nonlinear' : 'linear';
+  const maps = new MonomerMapProvider(seqCol, monomerLib, seqHelper, () => getSeqSrcLayout(molCol, defaultLayout));
 
-  const getSeqMonomerCorrectedPosition = (pos?: number) => {
-    if (pos == undefined) return null;
-    // if its dna or rna, we need to correct position as it will contain sugar and phosphate
-    // toAtomicLevel returns 15 monomers for 15 nucleotides (r(n)p is one monmer), while helm converter returns 45
-    if (isNucleotideHelmSequence)
-      return throughPOM ? pos : Math.floor(pos / 3);
-    if (isNucleotideNonHelmSequence)
-      return throughPOM ? pos * 3 + 1 : pos;
-    return pos;
+  let lastGrid: DG.Grid | null = null;
+  let invalidateTimer: number | null = null;
+  /** Maps of the whole-molecule highlight arrive one by one; one redraw for those arriving together */
+  const scheduleInvalidate = (): void => {
+    if (invalidateTimer !== null) return;
+    invalidateTimer = window.setTimeout(() => {
+      invalidateTimer = null;
+      invalidateMolGrids(molCol, lastGrid);
+    }, 50);
   };
-
-  const helmToMolfileConverter: IHelmToMolfileConverter | null = throughPOM ? await seqHelper.getHelmToMolfileConverter(monomerLib) : null;
-  function buildMonomerMap(seqCol: DG.Column<string>, tableRowIdx: number): MonomerMap {
-    const seqSH = seqHelper.getSeqHandler(seqCol);
-    if (!throughPOM) {
-      const seqSS = seqSH.getSplitted(tableRowIdx);
-      const biotype = seqSH.defaultBiotype;
-      const seqMList: ISeqMonomer[] = wu.count(0).take(seqSS.length)
-        .map((posIdx) => { return {position: posIdx, symbol: seqSS.getCanonical(posIdx), biotype: biotype} as ISeqMonomer; })
-        .toArray();
-
-      const alphabet = seqSH.alphabet as ALPHABET;
-      const polymerType = alphabet == ALPHABET.RNA || alphabet == ALPHABET.DNA ? PolymerTypes.RNA : PolymerTypes.PEPTIDE;
-      const monomersDict = getMonomersDictFromLib([seqMList], [undefined], polymerType, alphabet, monomerLib, rdKitModule);
-      // Call seq-to-molfile worker core directly
-      const molWM = monomerSeqToMolfile(seqMList, monomersDict, alphabet, polymerType);
-      return molWM.monomers;
-    } else {
-      const helm = seqSH.getHelm(tableRowIdx);
-      const molWM = seqHelper.helmToAtomicLevelSingle(helm, helmToMolfileConverter!, false, false); // skip mol beautification step. not needed.
-      return molWM.monomers;
-    }
-  }
-
-  const monomerMapLruCache = new LRUCache<string, MonomerMap>({max: 100});
-
-  function getMonomerMap(seqCol: DG.Column<string>, tableRowIdx: number): MonomerMap | null {
-    const seq = seqCol.get(tableRowIdx);
-    if (seq == null) return null;
-
-    let resMonomerMap = monomerMapLruCache.get(seq);
-    if (!resMonomerMap)
-      monomerMapLruCache.set(seq, resMonomerMap = buildMonomerMap(seqCol, tableRowIdx));
-
-    return resMonomerMap;
-  }
 
   const resLink: MonomerHoverLink = {
     targetCol: molCol,
     handler: (seqGridCell: DG.GridCell, seqMonomer: ISeqMonomer | null, targetGridCol: DG.GridColumn): boolean => {
       const grid = targetGridCol.grid;
+      lastGrid = grid;
       const tableRowIdx = seqGridCell.tableRowIndex!;
       const gridRowIdx = seqGridCell.gridRow;
       const targetGridCell = grid.cell(targetGridCol.name, gridRowIdx);
@@ -113,27 +88,38 @@ export async function buildMonomerHoverLink(
           setMonomerHover(null);
           return true;
         }
+        const seqPosition = seqMonomer.position;
         setMonomerHover({
           gridCell: targetGridCell,
           dataFrameId: seqCol.dataFrame.id,
           gridRowIdx: gridRowIdx,
           seqColName: seqCol.name,
-          seqPosition: getSeqMonomerCorrectedPosition(seqMonomer?.position) ?? -1,
+          // The assembler keys maps by the sequence position the renderers report (a FASTA/separator nucleotide's
+          // sugar, base and phosphate share the base's position), so no remapping is needed
+          seqPosition: seqPosition ?? -1,
           getSubstruct: (): ISubstruct | undefined => { // Gets monomer highlight
             if (!seqMonomer || seqMonomer.symbol === '*')
               return undefined;
 
-            const molMonomerMap = getMonomerMap(seqCol, tableRowIdx);
+            const molMonomerMap = maps.get(tableRowIdx); // undefined until the map arrives
             if (!molMonomerMap)
               return undefined;
 
-            const monomerMap = molMonomerMap.get(getSeqMonomerCorrectedPosition(seqMonomer?.position)!); // single monomer
+            const monomerMap = molMonomerMap.get(seqPosition); // single monomer
             if (!monomerMap) return {atoms: [], bonds: [], highlightAtomColors: [], highlightBondColors: []};
 
-            const res: ISubstruct = getMolHighlight([monomerMap], monomerLib);
+            const res: ISubstruct = getMolHighlight([monomerMap], monomerLib, 0.6);
             return res;
           }
         });
+
+        // Request the hovered row's map first; redraw the molecule cell when it arrives, if still hovered
+        maps.get(tableRowIdx, () => {
+          const cur = getMonomerHover();
+          if (cur && cur.dataFrameId == seqCol.dataFrame?.id && cur.gridRowIdx == gridRowIdx &&
+            cur.seqColName == seqCol.name && cur.seqPosition == seqPosition)
+            targetGridCell.render();
+        }, true);
 
         // TODO: Invalidate targetGridCell
         //grid.invalidate();
@@ -148,7 +134,8 @@ export async function buildMonomerHoverLink(
       const seq = seqCol.get(tableRowIdx);
       if (!seq) return undefined;
 
-      const molMonomerMap = getMonomerMap(seqCol, tableRowIdx);
+      // Prefetch: the rows the renderer draws get their maps requested; their grids redraw when the maps arrive
+      const molMonomerMap = maps.get(tableRowIdx, scheduleInvalidate);
       if (!molMonomerMap) return undefined;
       const res: ISubstruct = getMolHighlight(molMonomerMap.values(), monomerLib);
       return res;

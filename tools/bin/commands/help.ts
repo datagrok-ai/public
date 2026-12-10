@@ -1,4 +1,5 @@
 import { migrate } from "./migrate";
+import { HELP_SERVER } from "./server";
 import { testAll } from "./test-all";
 
 const HELP = `
@@ -9,14 +10,17 @@ Datagrok's package management tool
 Commands:
     add         Add an object template
     api         Create wrapper functions
-    build       Build a package or multiple packages
-    check       Check package content (function signatures, etgc.)
+    setup       Get a public/ checkout ready to build (pnpm, install, npm-era clean-up)
+    build       Build a package and its dependencies (Turborepo), or just this package
+    tsc         Run the workspace TypeScript compiler
+    check       Check package content (function signatures, etc.)
     claude      Launch Claude Code in a Datagrok dev container
     config      Create and manage config files
     create      Create a package
     docker-gen  Generate Celery Docker artifacts from Python functions
     init        Modify a package template
     link        Link \`datagrok-api\` and libraries for local development
+    login       Log in to a server with a keypair (replaces the developer key)
     publish     Upload a package
     report      Manage user error reports (fetch, resolve, create ticket)
     run         Build, publish, and open in browser
@@ -24,6 +28,8 @@ Commands:
     testall     Run packages tests
     migrate     Migrate legacy tags to meta.role
     server (s)  Manage a Datagrok server (list/get/delete entities, run functions)
+    src         Work across the repos of an umbrella checkout (git submodules)
+    connect-folder  Connect a local folder to Datagrok as a connection (runs a Docker container)
 
 To get help on a particular command, use:
     grok <command> --help
@@ -58,7 +64,7 @@ Options:
 --in-place              Use current directory instead of creating a git worktree
 --grok-connect-version  grok_connect image version (default: latest)
 --grok-spawner-version  grok_spawner image version (default: latest)
---jkg-version           jupyter_kernel_gateway image version (default: latest)
+--jkg-version           jkg_python and jkg_r image version (default: latest)
 --tools-dev-version     tools-dev image version (default: latest)
 
 Examples:
@@ -77,6 +83,8 @@ Usage: grok add <entity> <name>
 Add an object template to your package:
 
 grok add app <name>
+grok add app [name] --domain <schema>[.<table>]
+grok add app [name] --domain <path to schema.json>
 grok add connection <name>
 grok add detector <semantic-type-name>
 grok add function [tag] <name>
@@ -87,6 +95,17 @@ grok add viewer <name>
 grok add tests
 
 Please note that entity names may only include letters and numbers
+
+--domain scaffolds a working browse/CRUD app over an entity-mapped domain table
+(\`grok.dapi.domains\`) from the EMS defaults (\`@datagrok-libraries/ems\`): a three-line
+app function, a \`src/app.spec.json\` the designer edits, and — for a schema the package
+does not declare yet — a one-table starter \`databases/<schema>/schema.json\`. Give it
+one table (\`--domain tracker.issue\`), a whole schema the package declares in
+\`databases/<schema>/schema.json\` (one app per table), or the path to a schema
+manifest to copy into the package. A fresh app package is two commands:
+
+grok create MyTracker
+cd MyTracker && grok add app --domain tracker.issue
 
 Supported languages for scripts:
 javascript, julia, node, octave, python, r
@@ -114,12 +133,74 @@ Options:
 const HELP_API = `
 Usage: grok api
 
-Create wrapper functions for package scripts and queries
+Create wrapper functions for package scripts and queries.
+Packages with \`databases/<schema>/schema.json\` manifests also get typed domain
+clients in \`src/generated/db.ts\`.
 
 Options:
-[-v | --verbose]
+[-v | --verbose] [--ui]
 
 --verbose         Print detailed output
+--ui              Also generate \`src/generated/db-ui.ts\` — typed u2 handles
+                  (\`get<Schema>Db()\` → a \`DomainTable<Row>\` per table, opened in
+                  parallel behind one await) over \`@datagrok-libraries/ems\`. Once the
+                  file exists, plain \`grok api\` keeps it up to date; delete it to
+                  opt out again
+`;
+
+const HELP_LOGIN = `
+Usage: grok login <server>
+
+Log in to a Datagrok server with a keypair. Generates an EC P-256 key, registers
+its public half on your account, and stores the private half in
+~/.grok/keys/<alias>.json. Nothing reusable is ever copied out of the UI, and the
+key can be given an expiry and revoked on its own.
+
+grok login https://dev.datagrok.ai      Approve the key in the browser
+grok login dev --code AB12CD34          Use a code from your profile page
+                                        (Profile > Public keys...), no browser
+
+Options:
+[--code] [--name] [--expires] [--alias]
+
+--code      One-shot enrollment code from your profile page. Skips the browser
+--name      Key name shown in your profile (default: user@host)
+--expires   Days from now, or an ISO date (2027-01-31). Default: never
+--alias     Config alias to write (default: the server's first host label)
+
+For CI, set GROK_PRIVATE_KEY to the private key JWK (raw or base64) instead of a
+config file. Read more: https://datagrok.ai/help/govern/access-control/keypair-authentication
+`;
+
+const HELP_CONNECT_FOLDER = `
+Usage: grok connect-folder <folder> [--host <alias>] [--read-only] [--foreground] [--image <ref>] [--force]
+       grok connect-folder list [--host <alias>] [--output table|json|csv]
+       grok connect-folder start|stop|logs <connection> [-f]
+       grok connect-folder rm <connection> [--host <alias>]
+
+Connect a local folder to Datagrok as a connection. The folder agent runs in
+Docker, survives closing the terminal, and dials out to the server: no inbound
+port is opened. Connecting the same folder again resumes the same connection.
+
+grok connect-folder ~/data                Read-write, on the default server
+grok connect-folder D:\\data --read-only   Others with access can only read
+grok connect-folder list                  Your connected folders and their containers
+grok connect-folder stop "laptop data"    Stop serving; stays stopped after a reboot
+grok connect-folder rm 7ff0714e           Remove the container and delete the connection
+
+<connection> is the connection name, a connection id prefix (8+ characters), or
+the folder.
+
+Options:
+--host        Server alias from ~/.grok/config.yaml (default: the default server)
+--read-only   Mount the folder read-only; writes are refused
+--foreground  Run attached, removed on Ctrl+C (CI, debugging)
+--image       Agent image (default: the one the server names)
+--force       Allow a drive root or the home folder
+-f            With logs: follow
+
+Requires Docker and a keypair (grok login <server>), which never leaves this
+machine: the container holds a key of its own that can only serve this folder.
 `;
 
 const HELP_CONFIG = `
@@ -134,6 +215,7 @@ Options:
 --server    Use to add a server to the config (\`grok config add --alias alias --server url --key key\`)
 --alias     Use in conjunction with the \`server\` option to set the server name
 --key       Use in conjunction with the \`server\` option to set the developer key
+            (deprecated - prefer \`grok login\`, which needs no key here)
 --default   Use in conjunction with the \`server\` option to set the added server as default
 --registry  Docker registry URL (default: registry.{server hostname})
 `;
@@ -165,15 +247,17 @@ Uploads a package
 Checks for errors before publishing — the package won't be published if there are any.
 
 Options:
-[--all] [--refresh] [--link] [--build] [--release] [--rebuild-docker] [--skip-docker-rebuild] [--skip-check] [-v | --verbose]
+[--all] [--refresh] [--link] [--build] [--release] [--rebuild-docker] [--skip-docker-rebuild] [--skip-docker-push] [--skip-check] [-v | --verbose]
 
 --all                  Publish all available packages (run in packages directory)
 --refresh              Publish all available already loaded packages (run in packages directory)
---link                 Link the package to local packages
---build                Builds the package
+--link                 Link the package to local packages (no effect in a pnpm workspace checkout)
+--build                Builds the package (the default; kept for compatibility)
+--skip-build           Upload the existing dist/ without rebuilding
 --release              Publish package as release version
 --rebuild-docker       Force rebuild Docker images locally before pushing to registry
 --skip-docker-rebuild  Skip auto-rebuild when Dockerfile folder has changed
+--skip-docker-push     Build and push no Docker image: each container keeps the image the server has
 --skip-check           Skip check stage
 --verbose              Print detailed output
 
@@ -211,7 +295,12 @@ Options:
 --report            Report failed tests to audit, notifies package author (default=false)
 --skip-build        Skip the package build step
 --skip-publish      Skip the package publication step
---link  	        Link the package to local utils
+--skip-puppeteer    Skip the Puppeteer/DG.Test pass; only run Playwright (for playwright-only test directories)
+--skip-playwright   Skip the Playwright pass; only run Puppeteer/DG.Test
+--skip-node         Skip the Node (browserless) pass; run all tests in the browser
+--skip-gc           Do not collect garbage after each test (faster for suites of small unit tests)
+--node-only         Run only tests annotated {node: true} headless under Node, no browser
+--link  	        Link the package to local utils (no effect in a pnpm workspace checkout)
 --record            Records the test execution process in mp4 format
 --platform          Runs only platform tests (applicable for ApiTests package only)
 --core              Runs package & auto tests & core tests (core tests run only from DevTools package)
@@ -269,6 +358,9 @@ https://datagrok.ai/help/develop/how-to/test-packages#local-testing
 const HELP_LINK = `
 Usage: grok link
 
+In a pnpm workspace checkout (public/) this is a no-op: \`pnpm install\` at the repository root
+links every in-repo dependency (workspace:^). The options below apply to standalone checkouts only.
+
 Links \`datagrok-api\`, all necessary libraries and packages for local development.
 Uses \`npm link\` unless the --path option specified. 
 By default, it links packages from the parent directory of the repository's root.
@@ -305,27 +397,64 @@ Example:
   meta: { role: 'viewer,ml' }
 `;
 
+const HELP_SETUP = `
+Usage: grok setup [--check] [--global]
+
+Gets a public/ checkout (or a fresh worktree) ready to build, and keeps it that way after a pull:
+  1. Node 20+ (22 recommended); pnpm through corepack, at the version the workspace pins
+  2. removes per-package node_modules left by the npm era, stray package-lock.json files and the .js/.d.ts
+     files the npm-era tsc emitted beside js-api and library sources
+  3. pnpm install at the workspace root
+  4. reports a global grok older than the workspace one
+
+--check     Report only, change nothing
+--global    Also update the global datagrok-tools to the workspace version
+
+Examples:
+  grok setup            After cloning, after a pull that changed dependencies, in a new worktree
+  grok setup --check    What would change
+`;
+
+const HELP_TSC = `
+Usage: grok tsc [tsc arguments]
+
+Runs the workspace TypeScript compiler (the version @datagrok/build-config pins) with the given arguments,
+so a package never needs its own tsc. After an emitting run in a library, the css/wasm/json assets its
+sources import are mirrored into dist/.
+
+Examples:
+  grok tsc --noEmit -p tsconfig.json     Type-check (what the \`typecheck\` script runs)
+  grok tsc -p tsconfig.build.json        A library with a custom build config
+`;
+
 const HELP_BUILD = `
 Usage: grok build
 
-Build a package in the current directory, or recursively build multiple packages.
+Inside the public/ workspace: build the package in the current directory and everything it depends
+on, in dependency order, through Turborepo (cached: unchanged packages take milliseconds). Never prompts.
+Inside a Turborepo task, in a standalone package, or with --local: build just this package — an rspack
+bundle (src/package.ts -> dist/package.js, function metadata generated, \`grok check --soft\`) for a
+plugin, a TypeScript emit into dist/ for a library.
 
 Options:
-[-r | --recursive] [-s | --silent] [--filter] [--no-incremental] [--parallel N] [-v | --verbose]
+[--all] [--affected] [--typecheck] [--filter <turbo filter>] [--parallel N] [--force] [--local] [--skip-check] [-v | --verbose]
 
---recursive       Build all packages in the current directory
---silent          Skip confirmation prompt (for recursive builds)
---filter          Filter packages by package.json fields (e.g. --filter "category:Cheminformatics")
---no-incremental  Run a full build instead of the default incremental build
---parallel N      Max parallel builds (default: 4)
---verbose         Print detailed output
+--all             Build the whole workspace
+--affected        Build everything the diff against origin/master affects, dependents included
+--typecheck       Also run the type-check task
+--filter          Extra Turborepo filter (e.g. --filter "@datagrok/chem...")
+--parallel N      Max parallel builds (default: 3)
+--force           Ignore the build cache
+--local           Build only this package, without Turborepo
+--skip-check      Local build: skip \`grok check\`
+--verbose         Show full build output instead of errors only
 
 Examples:
-  grok build                                          Build the current package
-  grok build -r                                       Build all packages in the current directory
-  grok build -r -s                                    Build all packages without confirmation
-  grok build -r --filter "category:Cheminformatics"   Build only matching packages
-  grok build -r --parallel 8                          Build with 8 parallel jobs
+  grok build                    This package and its dependencies
+  grok build --all              Everything
+  grok build --affected         What my change touches (CI does the same)
+  grok build --typecheck        Bundle and type-check
+  grok build --local            Just this package (what the package's build script runs)
 `;
 
 // const HELP_MIGRATE = `
@@ -361,15 +490,20 @@ Usage: grok report <subcommand> [args]
 Manage Datagrok user error reports
 
 Subcommands:
-    fetch    Download a report zip from a managed instance
+    fetch    Download a report zip from a managed instance (writes <stem>_meta.json next to it)
     read     Normalize a report (zip or json) into one JSON object on stdout
-    resolve  Mark a report as resolved
-    ticket   Create a JIRA ticket for a report via the Datlas API
+    resolve  Mark a report as resolved (needs the _meta.json written by fetch)
+    ticket   Request a GitHub issue for a report (POST /reports/{id}/ticket; the monitoring stack files it)
+    comment  Add a comment to a JIRA ticket (--body <text> | --body-file <path>)
+    label    Add labels to a JIRA ticket
+    attach   Attach a file to a JIRA ticket
+
+JIRA subcommands need JIRA_TOKEN (plus JIRA_USER for a user API token).
 
 Read flags:
     --extract-screenshot <path>  Write the screenshot binary to <path>
     --extract-d42 <dir>          Unpack .d42 sidecar tables into <dir>
-    --extract-actions            Write a sibling <stem>_actions.json
+    --extract-client-log         Write a sibling <stem>_client_log.json
 
 Examples:
   grok report fetch dev 1528             Download report #1528 from the 'dev' instance
@@ -378,74 +512,48 @@ Examples:
   grok report read dev 1528              Fetch + normalize report #1528 from 'dev'
   grok report read /tmp/report.zip --extract-screenshot ./shot.png
   grok report resolve dev 1528           Resolve report #1528 on the 'dev' instance
-  grok report ticket dev <report-uuid>   Create a JIRA ticket for a report
+  grok report ticket dev <report-uuid>   Request a GitHub issue for a report
 
 The instance name must match a server alias in ~/.grok/config.yaml.
 `;
 
-const HELP_SERVER = `
-Usage: grok server <entity> <verb> [args] [options]
-       grok s <entity> <verb> [args] [options]
+const HELP_SRC = `
+Usage: grok src <command> [options]
 
-Manage a Datagrok server from the command line.
+Git recipes across the repos of the datagrok umbrella (git submodules). Runs from anywhere
+in the tree; paths are relative to the umbrella root. Every git command that changes
+something is printed; a repo that fails is listed and the exit code is 1. A child you cannot read
+(not found, or no credentials) is skipped and listed, not failed, unless you typed its path.
+Children that are not cloned get no folder: the umbrella's sparse checkout leaves them out.
 
-Entities:
-  users, groups, functions, connections, queries, scripts, packages, reports, files, tables
-
-Verbs:
-  list      List entities
-  get       Get a single entity by ID or name
-  delete    Delete an entity by ID
-
-Special commands:
-  grok s functions run <Name:func(args)>             Call a function
-  grok s functions list [--type <t>] [--language <l>] [--package <p>] [--filter <expr>]
-                                                     Type: script|query|function|package; language applies to scripts
-  grok s files list [path] [-r]                      List files (recursive with -r)
-  grok s shares add <entity> <group>[,<group>...] [--access View|Edit]
-                                                     Share an entity with groups
-  grok s shares list <entity-id>                     List who an entity (UUID) is shared with
-  grok s users save --json user.json                 Create or update a user from JSON
-  grok s users block <id-or-login>                   Block a user from the platform
-  grok s users unblock <id-or-login>                 Unblock a previously blocked user
-  grok s groups save --json group.json [--save-relations]
-                                                     Create or update a group from JSON
-  grok s connections save --json conn.json [--save-credentials]
-                                                     Create or update a connection from JSON
-  grok s connections test <id-or-name>               Test connectivity of an existing connection
-  grok s connections test --json conn.json           Test connectivity of a connection defined in JSON
-  grok s tables upload <name> <file.csv>             Upload a CSV as a Datagrok table
-  grok s tables download <name-or-id> [-O <file>]    Download a table as CSV (stdout by default)
-  grok s raw <METHOD> <path>                         Hit any API endpoint
-  grok s describe <entity-type>                      Show entity JSON schema
+Commands:
+    clone [profile | path...]   Clone the umbrella and the given children (profiles: .gitprofiles;
+                                none: profile "default", every child you can read)
+    add <profile | path>...     Clone more children, each on its branch
+    sparse <path> <glob>...     Clone a child with only the matching files
+    switch                      Put every child on its branch from .gitmodules
+    status                      Branch, unpushed commits and changes of every repo
+    pull                        git pull --ff-only in every repo
+    at <ref>                    Check out an umbrella ref with its pinned children
+    bump [path...]              Pin children to their branch tip on origin and move clean checkouts
+                                there; commit in each umbrella (never pushes)
+    wt add <name> <path>...     Worktrees of the umbrella and the given children on branch <name>
+    doctor [--fix]              Detached HEADs, unpushed commits, stale URLs, empty folders of children
+                                not cloned; --fix resets those URLs and the sparse patterns
 
 Options:
-  --host <alias|url>    Server alias from config or full URL
-  --output <format>     Output format: table (default), json, csv, quiet
-  --filter <text>       Smart filter expression
-  --limit <n>           Page size (default: 50)
-  --offset <n>          Start offset (default: 0)
-  -r, --recursive       Recursive (for files list)
-  --json <file>         Read function parameters from JSON file
+    --explain     Print the git commands without running them
+    --url <url>   clone: the umbrella (default https://github.com/datagrok-ai/datagrok.git;
+                  over SSH: git@github.com:datagrok-ai/datagrok.git)
+    --dir <dir>   clone: target directory; wt add: worktree root (default <umbrella>-worktrees/<name>)
 
 Examples:
-  grok s users list
-  grok s connections list --filter "PostgreSQL" --output json
-  grok s connections get <id>
-  grok s connections delete <id>
-  grok s connections save --json conn.json --save-credentials
-  grok s connections test "JohnDoe:MyConnection"
-  grok s connections test --json conn.json
-  grok s users save --json user.json
-  grok s groups save --json group.json --save-relations
-  grok s shares add "JohnDoe:MyConnection" Chemists,Admins --access Edit
-  grok s shares list <entity-uuid>
-  grok s functions run 'Chem:smilesToMw("ccc")'
-  grok s files list "System:AppData" -r
-  grok s raw GET /api/users/current
-  grok s describe connections
-  grok s users list --host dev
+    grok src clone platform
+    grok src sparse help '*.md'
+    grok src bump core public
+    grok src wt add fix-login core public
 `;
+
 
 export const help = {
   add: HELP_ADD,
@@ -458,13 +566,18 @@ export const help = {
   'docker-gen': HELP_DOCKER_GEN,
   init: HELP_INIT,
   link: HELP_LINK,
+  login: HELP_LOGIN,
   publish: HELP_PUBLISH,
   report: HELP_REPORT,
   run: HELP_RUN,
   test: HELP_TEST,
+  tsc: HELP_TSC,
   testall: HELP_TESTALL,
   migrate: HELP_MIGRATE,
   server: HELP_SERVER,
   s: HELP_SERVER,
+  setup: HELP_SETUP,
+  src: HELP_SRC,
+  'connect-folder': HELP_CONNECT_FOLDER,
   help: HELP,
 };

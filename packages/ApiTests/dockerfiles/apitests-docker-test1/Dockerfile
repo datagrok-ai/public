@@ -1,4 +1,4 @@
-FROM python:3.8-alpine3.18 as pip_builder
+FROM python:3.12-alpine as pip_builder
 
 ARG VIRTUAL_ENV=/app/venv
 ENV PATH "${VIRTUAL_ENV}/bin:$PATH"
@@ -6,13 +6,21 @@ ENV PATH "${VIRTUAL_ENV}/bin:$PATH"
 COPY requirements.txt ${VIRTUAL_ENV}/requirements.txt
 
 RUN python -m venv ${VIRTUAL_ENV} && \
+    pip install --no-cache-dir --upgrade pip setuptools wheel && \
     pip install --timeout 3600 --no-cache-dir --requirement ${VIRTUAL_ENV}/requirements.txt && \
+    pip uninstall -y setuptools wheel pip && \
     rm -rf /tmp/*
 
 
-FROM python:3.8-alpine3.18
+FROM python:3.12-alpine
 
 WORKDIR /app
+
+# Patch base-image CVEs with apk upgrade, and drop pip/setuptools/wheel and ensurepip's
+# bundled wheels: nothing installs at runtime.
+RUN apk upgrade --no-cache && \
+    python -m pip uninstall -y pip setuptools wheel && \
+    rm -rf /usr/local/lib/python3*/ensurepip
 
 ARG HOME_DIR=/home/grok
 ARG VIRTUAL_ENV=/app/venv

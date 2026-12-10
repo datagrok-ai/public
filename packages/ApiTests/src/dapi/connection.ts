@@ -10,29 +10,72 @@ category('Dapi: connection', () => {
     dataSource: 'PostgresDart', server: 'localhost:5432', db: 'datagrok_dev', login: 'datagrok_dev', password: '123'
   };
 
+  test('isDatabase', async () => {
+    expect(DG.DataConnection.create('db', dcParams).isDatabase, true);
+    expect(DG.DataConnection.create('share', {dataSource: 'S3'}).isDatabase, false);
+  });
+
   test('Create, save, delete, share', async () => {
-    let dc = DG.DataConnection.create('Local DG Test', dcParams);
-    expect(dc.credentials.parameters['login'], dcParams.login);
-    expect(dc.credentials.parameters['password'], dcParams.password);
-    dc = await grok.dapi.connections.save(dc);
-    expect((dc.parameters as any)['schema'], null);
-    expect((dc.parameters as any)['db'], dcParams.db);
-    expect(dc.friendlyName, 'Local DG Test');
-    expect((await grok.dapi.connections.find(dc.id)).id, dc.id);
-    // changing credentials
-    dc.credentials.parameters['login'] = 'changed_login';
-    dc = await grok.dapi.connections.save(dc);
-    expect(dc.credentials.openParameters['login'], 'changed_login');
+    // Unique name + id per run, and clean up only THIS connection. A shared name
+    // ('Local DG Test') plus a category-wide cleanup made concurrent stress runs
+    // create same-named connections and cross-delete each other mid-operation,
+    // racing credential/permission setup -> transient "Insufficient privileges".
+    const dcName = `Local DG Test ${DG.Utils.randomString(8)}`;
+    let dc: _DG.DataConnection | null = DG.DataConnection.create(dcName, dcParams);
+    dc.newId();
+    try {
+      expect(dc.credentials.parameters['login'], dcParams.login);
+      expect(dc.credentials.parameters['password'], dcParams.password);
+      dc = await grok.dapi.connections.save(dc);
+      expect((dc.parameters as any)['schema'], null);
+      expect((dc.parameters as any)['db'], dcParams.db);
+      expect(dc.friendlyName, dcName);
+      expect((await grok.dapi.connections.find(dc.id)).id, dc.id);
+      // changing credentials
+      dc.credentials.parameters['login'] = 'changed_login';
+      dc = await grok.dapi.connections.save(dc);
+      expect(dc.credentials.openParameters['login'], 'changed_login');
 
-    // changing credentials forEntity
-    let credentials = await grok.dapi.credentials.forEntity(dc);
-    credentials.parameters['login'] = 'datagrok_dev';
-    credentials = await grok.dapi.credentials.save(credentials);
-    expect(credentials.openParameters['login'], 'datagrok_dev');
+      // changing credentials forEntity
+      let credentials = await grok.dapi.credentials.forEntity(dc);
+      credentials.parameters['login'] = 'datagrok_dev';
+      credentials = await grok.dapi.credentials.save(credentials);
+      expect(credentials.openParameters['login'], 'datagrok_dev');
 
-    await grok.dapi.connections.delete(dc);
-    expect(await grok.dapi.connections.find(dc.id) == undefined);
+      const dcId = dc.id;
+      await grok.dapi.connections.delete(dc);
+      dc = null;
+      expect(await grok.dapi.connections.find(dcId) == undefined);
+    } finally {
+      try {
+        if (dc)
+          await grok.dapi.connections.delete(dc);
+      } catch (_) {}
+    }
   }, {stressTest: true});
+
+  test('deleting a connection deletes its queries', async () => {
+    const dcName = `Local DG Test ${DG.Utils.randomString(8)}`;
+    let dc: _DG.DataConnection | null = DG.DataConnection.create(dcName, dcParams);
+    dc.newId();
+    let query: _DG.DataQuery | null = null;
+    try {
+      dc = await grok.dapi.connections.save(dc);
+      const q = dc.query(`${dcName} query`, 'select 1');
+      q.newId();
+      query = await grok.dapi.queries.save(q);
+      expect((await grok.dapi.queries.find(query.id))?.id, query.id);
+      await grok.dapi.connections.delete(dc);
+      dc = null;
+      expect(await grok.dapi.queries.find(query.id) == undefined);
+      query = null;
+    } finally {
+      if (query)
+        await grok.dapi.queries.delete(query);
+      if (dc)
+        await grok.dapi.connections.delete(dc);
+    }
+  });
 
   test('JS postprocess', async () => {
     const script = `//language: javascript
@@ -65,15 +108,17 @@ FROM generate_series(1, 10) AS s(i);
     await grok.dapi.queries.delete(query);
   });
 
-  after(async () => {
-    const connections: _DG.DataConnection[] = await grok.dapi.connections.filter(`name="Local DG Test"`).list();
-    for (const conn of connections) {
-      try {
-        await grok.dapi.connections.delete(conn);
-      } catch (_) {}
-    }
-  });
-}, { owner: 'ppolovyi@datagrok.ai'});
+  test('getCatalogs lists the databases of the server, the connection\'s own among them', async () => {
+    const dc = await grok.dapi.connections.filter('shortName = "CatalogsDemo"').first();
+    expect(dc != null, true, 'the CatalogsDemo connection');
+    const own = (dc.parameters as any)['db'];
+    expect(own, 'archive');
+    const catalogs = await grok.dapi.connections.getCatalogs(dc);
+    for (const catalog of [own, 'research', 'sales'])
+      expect(catalogs.includes(catalog), true, `${catalog} is not among the ${catalogs.length} catalogs`);
+  }, {skipReason: 'Development only: needs the CatalogsDemo connection to the SQL Server fixture that ' +
+    'PowerPack/bdd/features/identifiers/catalogs-db.mjs makes; unskip while working on catalogs'});
+}, { owner: 'oserhiienko@datagrok.ai'});
 
 category('Dapi: connection cache', () => {
   const testFilePath1: string = 'System:AppData/ApiTests/test_files.txt';
@@ -163,7 +208,7 @@ category('Dapi: connection cache', () => {
       await grok.dapi.files.delete(testFilePath2);
     } catch (_) { }
   });
-}, { owner: 'ppolovyi@datagrok.ai'});
+}, { owner: 'oserhiienko@datagrok.ai'});
 
 category('Dapi: TableQuery', () => {
   let dc: _DG.DataConnection;
@@ -255,7 +300,7 @@ category('Dapi: TableQuery', () => {
     const dtqb = DG.TableQuery.from(from);
     expect(dtqb instanceof DG.TableQueryBuilder, true);
   });
-}, { owner: 'ppolovyi@datagrok.ai'});
+}, { owner: 'oserhiienko@datagrok.ai'});
 
 /*
 category('Dapi: TableQueryBuilder', () => {

@@ -20,7 +20,8 @@ import {MIN_SAMPLES_COUNT, PMPO_NON_APPLICABLE, DescriptorStatistics, P_VAL_TRES
   EQUALITY_SIGN, SIGN_OPTIONS, THRESHOLDED_DESIRABILITY_COL_NAME, PMPO_COMPUTE_FAILED,
   PmpoInputId, TooltipContent, PmpoValidationResult} from './pmpo-defs';
 import {addSelectedDescriptorsCol, getDescriptorStatisticsTable, getFilteredByPvalue, getFilteredByCorrelations,
-  getModelParams, getDescrTooltip, saveModel, getScoreTooltip, getDesirabilityProfileJson, getCorrelationTriples,
+  getModelParams, getDescrTooltip, saveModel, savePmpoFile, getScoreTooltip, getDesirabilityProfileJson,
+  getCorrelationTriples,
   addCorrelationColumns, setPvalColumnColorCoding, setCorrColumnColorCoding, PmpoError, getInitCol,
   getBoolDesirabilityColData, isDesirabilityValid,
   getDesirabilityColumnFromCategories,
@@ -39,7 +40,7 @@ export type PmpoTrainingResult = {
 };
 
 /** Type for pMPO training controls */
-export type Controls = {form: HTMLElement, saveBtn: HTMLButtonElement};
+export type Controls = {form: HTMLElement};
 
 /** Type for pMPO elements */
 export type PmpoAppItems = {
@@ -47,7 +48,8 @@ export type PmpoAppItems = {
   rocCurve: DG.Viewer;
   confusionMatrix: DG.Viewer;
   controls: Controls;
-  profile: DesirabilityProfile | null;
+  getProfile: () => DesirabilityProfile | null;
+  savePmpoFile: (name: string, description: string) => Promise<string>;
 };
 
 /** Class implementing probabilistic MPO (pMPO) model training and prediction */
@@ -246,6 +248,7 @@ export class Pmpo {
 
   private params: Map<string, PmpoParams> | null = null;
   private desirabilityProfile: DesirabilityProfile | null = null;
+  private fitReady: Promise<void> = Promise.resolve();
 
   private table: DG.DataFrame;
   private view: DG.TableView;
@@ -634,7 +637,7 @@ export class Pmpo {
     this.setNulls(prediction, indecesOfMissingVals);
 
     // Mark predictions with a color
-    prediction.colors.setLinear(getOutputPalette(OPT_TYPE.MAX), {min: prediction.stats.min, max: prediction.stats.max});
+    prediction.meta.colors.setLinear(getOutputPalette(OPT_TYPE.MAX), {min: prediction.stats.min, max: prediction.stats.max});
 
     // Remove existing prediction column and add the new one
     df.columns.remove(this.predictionName);
@@ -691,13 +694,16 @@ export class Pmpo {
   } // runTrainingApp
 
   /** Runs the pMPO model training application */
-  public getPmpoAppItems(): PmpoAppItems {
+  public async getPmpoAppItems(): Promise<PmpoAppItems> {
+    const controls = this.getInputForm(false);
+    await this.fitReady;
     return {
       statsGrid: this.statGrid,
       rocCurve: this.rocCurve,
       confusionMatrix: this.confusionMatrix,
-      controls: this.getInputForm(false),
-      profile: this.desirabilityProfile,
+      controls,
+      getProfile: () => this.desirabilityProfile,
+      savePmpoFile: (name, description) => savePmpoFile(this.params!, name, description),
     };
   } // getViewers
 
@@ -1134,35 +1140,35 @@ export class Pmpo {
       qInput.enabled = toEnable;
     };
 
-    setTimeout(() => {
-      runComputations();
-
-      if (toUseAutoTune)
-        autoTuneInput.value = true; // this will trigger setting optimal parameters and running computations
-      else
+    this.fitReady = new Promise<void>((resolve) => {
+      setTimeout(() => {
         runComputations();
-    }, 10);
 
-    // Save model button
-    const saveBtn = ui.button('Save', async () => {
-      if (this.params == null) {
-        grok.shell.warning('Failed to save pMPO model: null parameters.');
-        return;
-      }
+        if (toUseAutoTune)
+          autoTuneInput.value = true; // this will trigger setting optimal parameters and running computations
+        else
+          runComputations();
 
-      saveModel(this.params, this.table.name, useSigmoidInput.value);
-    }, 'Save model as platform file.');
+        resolve();
+      }, 10);
+    });
 
-    if (addBtn)
+    if (addBtn) {
+      const saveBtn = ui.button('Save', async () => {
+        if (this.params == null) {
+          grok.shell.warning('Failed to save pMPO model: null parameters.');
+          return;
+        }
+
+        saveModel(this.params, this.table.name, useSigmoidInput.value);
+      }, 'Save model as platform file.');
       form.append(saveBtn);
+    }
 
     const div = ui.div([form]);
     div.classList.add('eda-pmpo-input-form');
 
-    return {
-      form: div,
-      saveBtn: saveBtn,
-    };
+    return {form: div};
   } // getInputForm
 
   /** Validates all pMPO inputs and returns structured errors without mutating the DOM */

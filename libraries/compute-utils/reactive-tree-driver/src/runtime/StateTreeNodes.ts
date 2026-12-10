@@ -1,20 +1,17 @@
-import * as grok from 'datagrok-api/grok';
-import * as ui from 'datagrok-api/ui';
-import * as DG from 'datagrok-api/dg';
 import {BehaviorSubject, combineLatest, merge, Observable, Subject, of} from 'rxjs';
 import dayjs from 'dayjs';
 import {v4 as uuidv4} from 'uuid';
-import {PipelineStateDynamic, PipelineStateStatic, StepFunCallInitialConfig, StepFunCallSerializedState, StepFunCallState, PipelineSerializedState, isFuncCallSerializedState, ViewAction, PipelineInstanceRuntimeData, PipelineOutline} from '../config/PipelineInstance';
+import {PipelineStateDynamic, PipelineStateStatic, StepFunCallInitialConfig, StepFunCallSerializedState, StepFunCallState, PipelineSerializedState, isFuncCallSerializedState, ViewAction, PipelineInstanceRuntimeData, PipelineInstanceBase} from '../config/PipelineInstance';
 import {PipelineConfigurationDynamicProcessed, PipelineConfigurationProcessed, PipelineConfigurationStaticProcessed} from '../config/config-processing-utils';
 import {IFuncCallAdapter, IStateStore, MemoryStore} from './FuncCallAdapters';
 import {FuncCallInstancesBridge, RestrictionState} from './FuncCallInstancesBridge';
 import {isPipelineConfig, isPipelineStepConfig, PipelineStepConfigurationProcessed} from '../config/config-utils';
 import {map, mapTo, scan, skip, switchMap, takeUntil, withLatestFrom} from 'rxjs/operators';
-import {RestrictionType, ValidationResult} from '../data/common-types';
-import {DriverLogger, reportError} from '../data/Logger';
-import {customDeepEqual, mergeValidationResults} from '../utils';
+import {isDynamicType, RestrictionType, ValidationResult} from '../data/common-types';
+import {DriverLogger} from '../data/Logger';
+import {customDeepEqual, mergeValidationResults, pruneByKeys} from '../utils';
 
-export const descriptionOutputs = ['title', 'description', 'tags'] as const;
+export const descriptionOutputs = ['title', 'description', 'tags', 'body'] as const;
 const descriptionStates = descriptionOutputs.map((id) => ({id}));
 
 export type StateTreeSerializationOptions = {
@@ -41,7 +38,6 @@ export type MetaCallInfo = {
   id?: string,
   title?: string,
   description?: string,
-  isFavorite?: boolean,
   tags?: string[],
   started?: dayjs.Dayjs
 }
@@ -74,6 +70,9 @@ export class FuncCallNode implements IStoreProvider {
   public funcCallState$ = new BehaviorSubject<FuncCallStateInfo | undefined>(undefined);
   public pendingDependencies$ = new BehaviorSubject<string[]>([]);
   public nodeDescription = new NodeMetaDescription(descriptionStates, false);
+  public sourceRunId?: string;
+  // not saved, resolved from the source run when the node is loaded; null when it has no title
+  public sourceRunTitle?: string | null;
 
   private closed$ = new Subject<true>();
 
@@ -82,13 +81,14 @@ export class FuncCallNode implements IStoreProvider {
     public isReadonly: boolean,
     private logger?: DriverLogger,
   ) {
-    this.instancesWrapper = new FuncCallInstancesBridge(this.config.io!, this.config.states ?? [], this.isReadonly, this.logger);
+    this.instancesWrapper = new FuncCallInstancesBridge(
+      this.config.io!, this.config.states ?? [], this.isReadonly, this.logger);
     this.getConsistencyChanges().pipe(
       takeUntil(this.closed$),
     ).subscribe(this.consistencyInfo$);
 
-    this.instancesWrapper.validations$.pipe(
-      map((validations) => this.convertValidations(validations)),
+    combineLatest([this.instancesWrapper.validations$, this.instancesWrapper.hiddenIOs$]).pipe(
+      map(([validations, hidden]) => this.convertValidations(validations, hidden)),
       takeUntil(this.closed$),
     ).subscribe(this.validationInfo$);
 
@@ -116,6 +116,15 @@ export class FuncCallNode implements IStoreProvider {
     data: AdapterInitData,
     initValues: boolean,
   ) {
+    const missing = this.config.io!.filter((io) => !data.adapter.hasState(io.id));
+    if (missing.length) {
+      const names = (direction: string) =>
+        missing.filter((io) => io.direction === direction).map((io) => io.id).join(', ');
+      const params = [['inputs', names('input')], ['outputs', names('output')]]
+        .filter(([, list]) => list).map(([kind, list]) => `${kind} ${list}`).join(' and ');
+      throw new Error(`Step '${this.config.id}': saved run ${data.adapter.id} does not match ` +
+        `'${this.config.nqName}', missing ${params}. The function was changed or removed after the run was saved`);
+    }
     this.instancesWrapper.init({...data, initValues});
   }
 
@@ -141,9 +150,11 @@ export class FuncCallNode implements IStoreProvider {
     this.pendingId = state.funcCallId;
     if (state.uuid)
       this.uuid = state.uuid;
+    this.sourceRunId = state.sourceRunId;
   }
 
-  initState(initialConfig: StepFunCallInitialConfig) {
+  initState(initialConfig: Omit<StepFunCallInitialConfig, 'id'> & {sourceRunId?: string}) {
+    this.sourceRunId = initialConfig.sourceRunId;
     const initialRestrictions: Record<string, RestrictionState> = {};
     for (const [k, restrictionType] of Object.entries(initialConfig.inputRestrictions ?? {})) {
       const initalVal = (initialConfig.initialValues ?? {})[k];
@@ -167,7 +178,10 @@ export class FuncCallNode implements IStoreProvider {
       friendlyName: this.config.friendlyName,
       funcCall: options?.skipFuncCalls ? undefined : instance?.getFuncCall(),
       isReadonly: this.isReadonly,
+      sourceRunId: this.sourceRunId,
+      sourceRunTitle: this.sourceRunTitle ?? undefined,
       viewersHook: this.config.viewersHook,
+      enableHistory: this.config.enableHistory,
       actions,
     };
     if (options.disableNodesUUID)
@@ -184,6 +198,7 @@ export class FuncCallNode implements IStoreProvider {
       friendlyName: this.config.friendlyName,
       funcCallId: this.instancesWrapper.id,
       isReadonly: this.isReadonly,
+      sourceRunId: this.sourceRunId,
     };
     if (options.disableNodesUUID)
       res.uuid = '';
@@ -196,15 +211,9 @@ export class FuncCallNode implements IStoreProvider {
     for (const meta$ of Object.values(this.instancesWrapper.metaStates ?? {})) {
       if (!meta$?.value)
         continue;
-      let needsUpdate = false;
-      for (const handlerId of Object.keys(meta$.value)) {
-        if (!currentIds.has(handlerId)) {
-          delete meta$.value[handlerId];
-          needsUpdate = true;
-        }
-      }
-      if (needsUpdate)
-        meta$.next(Object.keys(meta$.value).length === 0 ? undefined : meta$.value);
+      const next = pruneByKeys(meta$.value, currentIds);
+      if (next)
+        meta$.next(Object.keys(next).length === 0 ? undefined : next);
     }
   }
 
@@ -213,17 +222,9 @@ export class FuncCallNode implements IStoreProvider {
   }
 
   clearOldValidations(currentIds: Set<string>) {
-    const cval = this.instancesWrapper.validations$.value;
-    const nval: Record<string, Record<string, ValidationResult | undefined>> = {};
-    let needsUpdate = false;
-    for (const [k, v] of Object.entries(cval)) {
-      if (currentIds.has(k))
-        nval[k] = v;
-      else
-        needsUpdate = true;
-    }
-    if (needsUpdate)
-      this.instancesWrapper.validations$.next(nval);
+    const next = pruneByKeys(this.instancesWrapper.validations$.value, currentIds);
+    if (next)
+      this.instancesWrapper.validations$.next(next);
   }
 
   close() {
@@ -233,10 +234,11 @@ export class FuncCallNode implements IStoreProvider {
 
   private convertValidations(
     validationsIn: Record<string, Record<string, ValidationResult | undefined>>,
+    hidden: Set<string>,
   ) {
     const validationArrays = Object.values(validationsIn).reduce((acc, val) => {
       for (const [k, v] of Object.entries(val)) {
-        if (v) {
+        if (v && !hidden.has(k)) {
           if (acc[k])
             acc[k].push(v);
           else
@@ -293,7 +295,8 @@ export class FuncCallNode implements IStoreProvider {
     else {
       const {assignedValue, type} = restriction;
       const currentVal = this.instancesWrapper.getState(inputName);
-      const inconsistent = !customDeepEqual(currentVal, assignedValue);
+      const io = this.config.io?.find((d) => d.id === inputName);
+      const inconsistent = !customDeepEqual(currentVal, assignedValue, io?.tolerance, io?.type);
       return {
         restriction: type,
         inconsistent,
@@ -325,6 +328,9 @@ export class PipelineNodeBase implements IStoreProvider {
   public uuid = uuidv4();
   private store: MemoryStore;
   public nodeDescription = new NodeMetaDescription(descriptionStates, false);
+  public pipelineValidations$ = new BehaviorSubject<Record<string, ValidationResult | undefined>>({});
+  public skipOnInit = false;
+  public sourceRunId?: string;
 
   constructor(
     public readonly config: PipelineConfigurationProcessed,
@@ -339,34 +345,45 @@ export class PipelineNodeBase implements IStoreProvider {
       throw new Error(`Wrong pipeline node state ${JSON.stringify(state)}`);
     if (state.uuid)
       this.uuid = state.uuid;
+    this.sourceRunId = state.sourceRunId;
+  }
+
+  initState(initialConfig: {initialValues?: Record<string, any>, skipOnInit?: boolean, sourceRunId?: string}) {
+    for (const [k, val] of Object.entries(initialConfig.initialValues ?? {}))
+      this.store.setState(k, val);
+    this.skipOnInit = !!initialConfig.skipOnInit;
+    this.sourceRunId = initialConfig.sourceRunId;
   }
 
   getStateStore() {
     return this.store;
   }
 
-  clearOldTags(currentIds: Set<string>) {
-    const cval = this.nodeDescription.getState<Record<string, string[]>>('tags') ?? [];
-    const nval: Record<string, string[]> = {};
-    let needsUpdate = false;
-    for (const [k, v] of Object.entries(cval)) {
-      if (currentIds.has(k))
-        nval[k] = v;
-      else
-        needsUpdate = true;
-    }
-    if (needsUpdate)
-      this.nodeDescription.setState('tags', nval);
+  setPipelineValidation(uuid: string, r?: ValidationResult) {
+    const cur = {...this.pipelineValidations$.value};
+    if (r === undefined)
+      delete cur[uuid];
+    else
+      cur[uuid] = r;
+    this.pipelineValidations$.next(cur);
+  }
+
+  clearOldPipelineValidations(currentIds: Set<string>) {
+    const next = pruneByKeys(this.pipelineValidations$.value, currentIds);
+    if (next)
+      this.pipelineValidations$.next(next);
   }
 
   toSerializedState(options: StateTreeSerializationOptions) {
-    const res = {
+    const res: PipelineInstanceBase<{}, {}> = {
       configId: this.config.id,
       uuid: this.uuid,
       version: this.config.version,
       nqName: this.config.nqName,
       friendlyName: this.config.friendlyName,
+      description: this.config.description,
       isReadonly: this.isReadonly,
+      sourceRunId: this.sourceRunId,
     };
     if (options.disableNodesUUID)
       res.uuid = '';
@@ -378,22 +395,13 @@ export class PipelineNodeBase implements IStoreProvider {
     const res = {
       ...state,
       nqName: this.config.nqName,
-      approversGroup: this.config.approversGroup,
       disableHistory: !!this.config.disableHistory,
       customExports: this.config.customExports,
+      disableDefaultExport: !!this.config.disableDefaultExport,
       forceNavigate: !!this.config.forceNavigate,
+      compactView: !!this.config.compactView,
     };
     return res;
-  }
-
-  getStructureCheck(state: PipelineOutline) {
-    if (this.config.structureCheck) {
-      try {
-        return this.config.structureCheck(state);
-      } catch (e: any) {
-        reportError('warning', 'structureCheck', e instanceof Error ? e : new Error(String(e)), this.logger);
-      }
-    }
   }
 }
 
@@ -408,7 +416,9 @@ export class StaticPipelineNode extends PipelineNodeBase {
     super(config, isReadonly, logger);
   }
 
-  toState(options: StateTreeSerializationOptions, actions?: ViewAction[]): PipelineStateStatic<StepFunCallState, PipelineInstanceRuntimeData> {
+  toState(
+    options: StateTreeSerializationOptions, actions?: ViewAction[],
+  ): PipelineStateStatic<StepFunCallState, PipelineInstanceRuntimeData> {
     const state = super.toState(options);
     return {
       ...state,
@@ -441,7 +451,9 @@ export class DynamicPipelineNode extends PipelineNodeBase {
     super(config, isReadonly, logger);
   }
 
-  toState(options: StateTreeSerializationOptions, actions?: ViewAction[]): PipelineStateDynamic<StepFunCallState, PipelineInstanceRuntimeData> {
+  toState(
+    options: StateTreeSerializationOptions, actions?: ViewAction[],
+  ): PipelineStateDynamic<StepFunCallState, PipelineInstanceRuntimeData> {
     const state = super.toState(options);
     const res: PipelineStateDynamic<StepFunCallState, PipelineInstanceRuntimeData> = {
       ...state,
@@ -465,15 +477,6 @@ export class DynamicPipelineNode extends PipelineNodeBase {
   }
 }
 
-/** @deprecated Use DynamicPipelineNode */
-export type ParallelPipelineNode = DynamicPipelineNode;
-/** @deprecated Use DynamicPipelineNode */
-export type SequentialPipelineNode = DynamicPipelineNode;
-/** @deprecated Use DynamicPipelineNode */
-export const ParallelPipelineNode = DynamicPipelineNode;
-/** @deprecated Use DynamicPipelineNode */
-export const SequentialPipelineNode = DynamicPipelineNode;
-
 export type StateTreeNode = FuncCallNode | StaticPipelineNode | DynamicPipelineNode;
 
 export function isFuncCallNode(node: StateTreeNode): node is FuncCallNode {
@@ -485,13 +488,8 @@ export function isStaticPipelineNode(node: StateTreeNode): node is StaticPipelin
 }
 
 export function isDynamicPipelineNode(node: StateTreeNode): node is DynamicPipelineNode {
-  return node.nodeType === 'dynamic';
+  return isDynamicType(node.nodeType);
 }
-
-/** @deprecated Use isDynamicPipelineNode */
-export const isParallelPipelineNode = isDynamicPipelineNode;
-/** @deprecated Use isDynamicPipelineNode */
-export const isSequentialPipelineNode = isDynamicPipelineNode;
 
 function getStepTypes(conf: PipelineConfigurationDynamicProcessed) {
   return conf.stepTypes.map((s) => {

@@ -190,6 +190,16 @@ progress[value]::-webkit-progress-value::after {
   background-color: var(--green-2);
 }
 
+.tutorials-failure {
+  gap: 8px;
+  margin: 10px 0;
+  padding: 12px;
+  border-left: 3px solid var(--red-3);
+  border-radius: 4px;
+  background-color: var(--red-1);
+  color: var(--grey-6);
+}
+
 .grok-tutorial-step-description {
   -webkit-user-select: text;
   -moz-user-select: text;
@@ -220,6 +230,77 @@ progress[value]::-webkit-progress-value::after {
   margin-bottom: 15px;
   border-bottom: 1px solid var(--grey-1);
   color: var(--grey-4);
+}
+
+/* Tutorial Bar */
+.tutorials-bar {
+  overflow-y: auto;
+}
+
+.panel-base:has(> .panel-content > .tutorials-bar) > .panel-titlebar {
+  display: none;
+}
+
+.tutorials-bar-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  column-gap: 12px;
+  align-items: center;
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 6px 12px;
+}
+
+.tutorials-bar-meta {
+  max-width: 220px;
+  padding-right: 12px;
+  border-right: 1px solid var(--grey-2);
+}
+
+.tutorials-bar .d4-flex-row {
+  align-items: center;
+  gap: 6px;
+}
+
+.tutorials-bar-title,
+.tutorials-bar-section {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tutorials-bar-title {
+  font-weight: 500;
+}
+
+.tutorials-bar-section {
+  color: var(--grey-5);
+}
+
+.tutorials-bar-ring {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: radial-gradient(var(--white) 4.5px, transparent 5px),
+    conic-gradient(var(--blue-1) var(--tutorials-progress), var(--grey-2) 0);
+}
+
+.tutorials-bar-ring-done {
+  position: relative;
+  background: var(--green-2);
+}
+
+.tutorials-bar-ring-done::after {
+  content: '';
+  position: absolute;
+  left: 5.5px;
+  top: 2.5px;
+  width: 3px;
+  height: 7px;
+  border: solid var(--white);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
 }
 
 /* Animation */
@@ -338,10 +419,16 @@ progress[value]::-webkit-progress-value::after {
   width: 160px;
 }
 
-.tutorials-code-section {  
+.tutorials-code-section-wide {  
   font-weight: bold;
   text-align: center;
   margin-left: 30px;
+}
+
+.tutorials-code-section-narrow {  
+  font-weight: bold;
+  text-align: left;
+  margin-left: 5px;
 }
 
 .tutorials-copy-icon {  
@@ -359,4 +446,34 @@ progress[value]::-webkit-progress-value::after {
 .ui-hint-popup.ui-hint-popup-green-1::before {
   background: var(--green-1) !important;
   box-shadow: 0 0 1px 1px var(--green-1), -1px 1px 2px var(--grey-3) !important;
+}
+
+kbd[data-keys] {
+  font: inherit;
+  font-weight: bold;
+  border-bottom: 1px dotted var(--grey-3);
+  cursor: pointer;
+}
+
+/* Tutorials view: the tracks side by side */
+.tutorials-view-tracks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.tutorials-tutorial-view .ui-image {
+  border: 1px solid var(--grey-1);
+  background-size: cover;
+}
+
+.tutorials-tutorial-view-track {
+  color: var(--grey-4);
+  margin-bottom: 8px;
+}
+
+.tutorials-tutorial-view-status {
+  color: var(--green-2);
+  margin: 8px 0;
 }

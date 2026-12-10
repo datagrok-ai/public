@@ -15,8 +15,6 @@ public/
 ├── packages/        # Extension packages (viewers, connectors, scientific tools)
 ├── tools/           # CLI tool "grok" (datagrok-tools)
 ├── python-api/      # Python API bindings
-├── help/            # Documentation (Docusaurus)
-├── connectors/      # GrokConnect Java/Maven JDBC connectors
 ├── docker/          # Docker deployment configs
 ├── environments/    # Environment configurations
 └── misc/            # ESLint config, utilities
@@ -73,11 +71,47 @@ grok s users save --json user.json                   # create / update from JSON
 grok s groups add-members Chemists alice bob         # membership (idempotent)
 grok s shares add "Me:MyConn" Chemists --access Edit # sharing
 grok s functions run 'Chem:smilesToMw("CCO")'        # call a function
+grok s packages install Chem Bio                     # install latest plugins from the registry
 grok s raw GET /api/users/current                    # any endpoint
 ```
 
 Full reference with JSON shapes, batch operations, and scripting patterns:
 [`tools/GROK_S.md`](tools/GROK_S.md).
+
+## Issues and references
+
+Tickets are GitHub issues: [datagrok-ai/public](https://github.com/datagrok-ai/public/issues)
+for JS API, plugins, libraries, tools, help and every client request; `datagrok-ai/core` (private)
+for the platform itself. A ticket goes to the repo whose code it changes. Old `GROK-NNNNN` keys
+are read-only Jira history; leave them as they are.
+
+| Where | Issue in this repo | Issue in `core` |
+|---|---|---|
+| Commit header (max 70 chars) | `#4256: Scope: what was done` | `Scope: what was done`, body `Refs datagrok-ai/core#707` |
+| Branch | `claude/public-4256` | `claude/core-707` (same name in both repos) |
+| PR body | `Closes #4256` | `Closes datagrok-ai/core#707` |
+| Changelog bullet | `* [public#4256](https://github.com/datagrok-ai/public/issues/4256): Fixed …` | `* core#707: Fixed …` (no link, `core` is private) |
+
+A PR body has the fields of the organization's [pull request template](https://github.com/datagrok-ai/.github/blob/main/.github/pull_request_template.md); `gh pr create --body` does not add them.
+
+Use `gh issue view|list|comment|close|edit -R datagrok-ai/public` and
+`gh search issues --owner datagrok-ai`.
+
+## Publishing to npm
+
+Everything published from this repo (`datagrok-api`, `datagrok-tools`,
+`@datagrok-libraries/*`, `@datagrok-misc/*`, `@datagrok/*`) authenticates with
+OIDC trusted publishing and ships npm provenance. There is no npm token in CI.
+
+Two consequences when adding or moving a package:
+
+- `package.json` must carry `"repository": { "type": "git", "url": "https://github.com/datagrok-ai/public.git" }`
+  — provenance rejects a publish whose repository does not match.
+- A new package's first version is published **by hand**, then enrolled with
+  `npm trust`, before merging. CI publishes every version after that.
+
+Manual and bulk-enrollment script:
+[`.github/NPM_TRUSTED_PUBLISHING.md`](.github/NPM_TRUSTED_PUBLISHING.md).
 
 ## Code Style
 

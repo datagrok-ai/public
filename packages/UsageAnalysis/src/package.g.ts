@@ -33,24 +33,47 @@ export async function TestAnalysisReportForCurrentDay(date: any) : Promise<any> 
 //input: string categories { optional: true }
 //input: string projects { optional: true }
 //output: view result
-//meta.role: app
+//meta.role: adminApp,app
 //meta.url: /
-//meta.browsePath: Admin
 export function usageAnalysisApp(path?: string, date?: string, groups?: string, packages?: string, tags?: string, categories?: string, projects?: string) : any {
   return PackageFunctions.usageAnalysisApp(path, date, groups, packages, tags, categories, projects);
 }
 
+//name: Release
+//input: string path { optional: true; meta.url: true }
+//output: view result
+//meta.role: adminApp,app
+//meta.url: /release
+export function releaseDashboardApp(path?: string) : any {
+  return PackageFunctions.releaseDashboardApp(path);
+}
+
 //input: column<string> ticketColumn 
-//input: column<string> resultColumn 
+//output: column result
 //meta.vectorFunc: true
-export async function getTicketsVerdict(ticketColumn: DG.Column, resultColumn: DG.Column) : Promise<void> {
-  await PackageFunctions.getTicketsVerdict(ticketColumn, resultColumn);
+export async function getTicketsVerdict(ticketColumn: DG.Column<any>) : Promise<any> {
+  return await PackageFunctions.getTicketsVerdict(ticketColumn);
+}
+
+//output: dataframe result
+export async function vexImages() : Promise<any> {
+  return await PackageFunctions.vexImages();
+}
+
+//output: dataframe result
+export async function stressSummaryDashboard() : Promise<any> {
+  return await PackageFunctions.stressSummaryDashboard();
+}
+
+//output: dataframe result
+export async function stressRawDashboard() : Promise<any> {
+  return await PackageFunctions.stressRawDashboard();
 }
 
 //name: Test Track
-//meta.role: app
+//meta.role: adminApp,app
 //meta.url: /tests/manager
-//meta.browsePath: Admin
+//meta.icon: images/icons/test-track.svg
 export function testTrackApp() : void {
   PackageFunctions.testTrackApp();
 }
@@ -58,30 +81,12 @@ export function testTrackApp() : void {
 //name: Reports
 //input: string path { optional: true; meta.url: true }
 //output: view result
-//meta.role: app
+//meta.role: adminApp,app
+//meta.browsePath: Observability
 //meta.url: /reports
-//meta.browsePath: Admin
+//meta.icon: images/icons/reports.svg
 export async function reportsApp(path?: string) : Promise<any> {
   return await PackageFunctions.reportsApp(path);
-}
-
-//name: Service Logs
-//input: string path { optional: true; meta.url: true }
-//input: map params { optional: true }
-//input: int limit { optional: true }
-//output: view result
-//meta.role: app
-//meta.url: /service-logs
-//meta.browsePath: Admin
-export function serviceLogsApp(path?: string, params?: any, limit?: number) : any {
-  return PackageFunctions.serviceLogsApp(path, params, limit);
-}
-
-//input: dynamic treeNode 
-//meta.role: appTreeBrowser
-//meta.app: Service Logs
-export async function serviceLogsAppTreeBrowser(treeNode: any) : Promise<void> {
-  await PackageFunctions.serviceLogsAppTreeBrowser(treeNode);
 }
 
 //input: dynamic treeNode 
@@ -132,10 +137,4 @@ export function _specificClicksPanel() : any {
 //meta.role: autostart
 export function describeCurrentObj() : void {
   PackageFunctions.describeCurrentObj();
-}
-
-//name: Create JIRA ticket
-//description: Creates JIRA ticket using current error log
-export function createJiraTicket() : void {
-  PackageFunctions.createJiraTicket();
 }

@@ -7,7 +7,7 @@ import {GridNeighbor} from '@datagrok-libraries/gridext/src/ui/GridNeighbor';
 import {TreeHelper} from '../../src/utils/tree-helper';
 import {GridTreeRendererBase} from './tree-renderers/grid-tree-renderer-base';
 import {LeafRangeGridTreeRenderer} from '../../src/viewers/tree-renderers/grid-tree-renderer';
-import {NodeCuttedType, NodeType} from '@datagrok-libraries/bio/src/trees';
+import {DistanceMetric, NodeCuttedType, NodeType} from '@datagrok-libraries/bio/src/trees';
 import {TreeCutOptions} from '@datagrok-libraries/bio/src/trees/dendrogram';
 import {markupNode, MarkupNodeType} from './tree-renderers/markup';
 import {attachDivToGrid} from '../utils';
@@ -23,8 +23,76 @@ import {ITreeHelper} from '@datagrok-libraries/bio/src/trees/tree-helper';
 //@ts-ignore
 import '../css/injected-dendrogram.css';
 
+/** Options enabling the "mark cluster representatives (medoids)" feature in the Assign Clusters
+ * dialog. `colNames` are the feature columns the tree was built on; `distance` is the metric used. */
+export type MedoidOptions = {colNames: string[], distance: DistanceMetric};
+
+const TREE_STATUS_NAME = 'dendrogram';
+
+type Box = {x: number, y: number, width: number, height: number};
+
+/** What the tree injected next to the grid shows, for automation, relative to the grid's canvas.
+ * Readings: `tree leaves` (distinct leaf names), `tree height`, `tree current node`, `tree mouse over node`,
+ * `tree selected leaves`, `tree zoom`, `tree top row` and, while Assign Clusters is open, `cut threshold`.
+ * Areas: `tree`, a `leaf <name>` per leaf tip in
+ * view, a `node <first leaf>-<last leaf>` per inner node whose branch is wide enough to point at, and
+ * `cut line` while Assign Clusters is open. */
+function treeStatus(
+  grid: DG.Grid, treeNb: GridNeighbor, renderer: GridTreeRendererBase<MarkupNodeType>,
+  placer: GridTreePlacer<MarkupNodeType>, th: ITreeHelper,
+): {values: {[name: string]: number | string}, hitAreas?: {[name: string]: Box}} {
+  const root = renderer.treeRoot;
+  const selectedLeaves = new Set(renderer.selections.flatMap((s) => th.getLeafList(s.node).map((l) => l.name)));
+  const values: {[name: string]: number | string} = {
+    'tree leaves': root ? new Set(th.getLeafList(root).map((l) => l.name)).size : 0,
+    'tree height': root ? Math.round((root.subtreeLength ?? 0) * 100) / 100 : 0,
+    'tree current node': renderer.current?.node.name ?? '',
+    'tree mouse over node': renderer.mouseOverNode?.name ?? '',
+    'tree selected leaves': selectedLeaves.size,
+    'tree zoom': renderer.xZoom,
+    'tree top row': Math.round(placer.top + 0.5),
+  };
+  if (renderer.cutThreshold !== null)
+    values['cut threshold'] = Math.round(renderer.cutThreshold * 100) / 100;
+  const treeCanvas = treeNb.root?.querySelector('canvas');
+  const gridCanvas = grid.root.querySelector('canvas[name="canvas"]');
+  if (!treeCanvas || !gridCanvas || !root)
+    return {values};
+
+  const origin = gridCanvas.getBoundingClientRect();
+  const bounds = treeCanvas.getBoundingClientRect();
+  const dx = bounds.left - origin.left;
+  const dy = bounds.top - origin.top;
+  const hitAreas: {[name: string]: Box} = {
+    'tree': {x: dx, y: dy, width: bounds.width, height: bounds.height},
+  };
+  const radius = Math.max(renderer.mainStyler.nodeSize, 4) / 2;
+  const rowY = (index: number) => treeCanvas.clientHeight * (index - placer.top) / placer.height;
+  const inView = (index: number) => index >= placer.top && index <= placer.bottom;
+  (function addNodes(node: MarkupNodeType, height: number) {
+    const tipHeight = height + (node.branch_length ?? 0);
+    if (!node.children?.length) {
+      if (inView(node.index))
+        hitAreas[`leaf ${node.name}`] = {x: dx + renderer.treeXToCanvasX(tipHeight) - radius, y: dy + rowY(node.index) - radius, width: 2 * radius, height: 2 * radius};
+      return;
+    }
+    const left = renderer.treeXToCanvasX(height);
+    const right = renderer.treeXToCanvasX(tipHeight);
+    if (right - left >= 6 && inView(node.index)) {
+      const leaves = th.getLeafList(node);
+      hitAreas[`node ${leaves[0].name}-${leaves[leaves.length - 1].name}`] = {x: dx + left + 2, y: dy + rowY(node.index) - 1, width: right - left - 4, height: 2};
+    }
+    for (const child of node.children)
+      addNodes(child as MarkupNodeType, tipHeight);
+  })(root, 0);
+  if (renderer.cutThreshold !== null)
+    hitAreas['cut line'] = {x: dx + renderer.treeXToCanvasX(renderer.cutThreshold) - 1, y: dy, width: 2, height: bounds.height};
+  return {values, hitAreas};
+}
+
 export function injectTreeForGridUI2(
-  grid: DG.Grid, treeRoot: NodeType | null, leafColName?: string, neighborWidth: number = 100, cut?: TreeCutOptions
+  grid: DG.Grid, treeRoot: NodeType | null, leafColName?: string, neighborWidth: number = 100,
+  cut?: TreeCutOptions, medoidOptions?: MedoidOptions
 ): GridNeighbor {
   const th: ITreeHelper = new TreeHelper();
   const treeNb: GridNeighbor = attachDivToGrid(grid, neighborWidth);
@@ -59,7 +127,7 @@ export function injectTreeForGridUI2(
   function assingClusters() {
     if (!treeRoot)
       return;
-    showClusterAsignmentDialog(treeRoot, th, grid.dataFrame, renderer);
+    showClusterAsignmentDialog(treeRoot, th, grid.dataFrame, renderer, medoidOptions);
   }
 
   treeNb.root?.addEventListener('contextmenu', (ev) => {
@@ -115,6 +183,10 @@ export function injectTreeForGridUI2(
   }
 
   function alignGridWithTree(): void {
+    // grid.dataFrame is null once the table view is closed; deferred callers
+    // (onFilterChanged / onRowsResized via setTimeout) may run after that.
+    if (!grid.dataFrame)
+      return;
     const [viewedRoot] = th.setGridOrder(treeRoot, grid, leafColName);
     if (viewedRoot) markupNode(viewedRoot);
 
@@ -123,6 +195,8 @@ export function injectTreeForGridUI2(
 
   // initial alignment tree with grid
   alignGridWithTree();
+
+  grid.addStatusProvider(TREE_STATUS_NAME, () => treeStatus(grid, treeNb, renderer, placer, th));
 
   // -- Handling events --
 
@@ -348,12 +422,14 @@ export function injectTreeForGridUI2(
   }
 
   function treeNeighborOnClosed() {
+    grid.removeStatusProvider(TREE_STATUS_NAME);
     for (const sub of subs)
       sub.unsubscribe();
   }
 
   const subs: Unsubscribable[] = [];
   subs.push(treeNb.onClosed.subscribe(treeNeighborOnClosed));
+  subs.push(grid.onDetached.subscribe(treeNeighborOnClosed));
   subs.push(renderer.onCurrentChanged.subscribe(rendererOnCurrentChanged));
   subs.push(renderer.onMouseOverChanged.subscribe(rendererOnMouseOverChanged));
   subs.push(renderer.onSelectionChanged.subscribe(rendererOnSelectionChanged));
@@ -371,7 +447,8 @@ export function injectTreeForGridUI2(
 }
 
 function showClusterAsignmentDialog(
-  treeRoot: NodeType, th: ITreeHelper, dataFrame: DG.DataFrame, renderer: GridTreeRendererBase<MarkupNodeType>
+  treeRoot: NodeType, th: ITreeHelper, dataFrame: DG.DataFrame, renderer: GridTreeRendererBase<MarkupNodeType>,
+  medoidOptions?: MedoidOptions
 ) {
   const dialog = ui.dialog('Assign Clusters');
   const treeHeight = (treeRoot as MarkupNodeType).subtreeLength!;
@@ -381,6 +458,8 @@ function showClusterAsignmentDialog(
   const cutSlider = ui.input.float('Threshold', {value: treeHeight / 2, min: 0, max: treeHeight,
     showSlider: true, tooltipText: 'Cutting threshold for clusters (height of dendrogram from the root)'});
   const clusterInput = ui.input.int('Clusters', {value: 1, min: 1, tooltipText: 'Number of clusters after cutting'});
+  const medoidInput = ui.input.bool('Medoid columns', {value: true,
+    tooltipText: 'Add per-cluster medoid rank (1 = most representative) and average distance-to-cluster columns'});
   let processing = false;
 
   const getClusterCount = (threshold: number) => {
@@ -425,6 +504,8 @@ function showClusterAsignmentDialog(
     }
   }));
 
+  renderer.cutThreshold = cutSlider.value;
+  subs.push(cutSlider.onChanged.subscribe((value) => { renderer.cutThreshold = value; }));
   subs.push(DG.debounce(cutSlider.onChanged, 20).subscribe(() => {
     renderer.render('Invalidate');
   }));
@@ -441,28 +522,63 @@ function showClusterAsignmentDialog(
 
   dialog.add(cutSlider.root);
   dialog.add(clusterInput.root);
+  if (medoidOptions)
+    dialog.add(medoidInput.root);
   cutSlider.fireChanged();
 
-  dialog.addButton('Assign', () => {
+  dialog.addButton('Assign', async () => {
     const threshold = cutSlider.value ?? 0;
     const clusters = th.treeCutAsLeaves(treeRoot, threshold);
     const colName = dataFrame.columns.getUnusedName(`Cluster (${threshold.toFixed(2)})`);
     const clusterCol = DG.Column.fromType(DG.TYPE.STRING, colName, dataFrame.rowCount);
 
+    // collect the row indices of each cluster while writing the cluster id column
+    const clusterRowIndexes: number[][] = [];
     clusters.forEach((node, idx) => {
       const clusterId = (idx + 1).toString();
       const leaves = th.getLeafList(node);
+      const rows: number[] = [];
       for (const leaf of leaves) {
         const row = parseInt(leaf.name);
-        if (row !== undefined && !Number.isNaN(row))
+        if (row !== undefined && !Number.isNaN(row)) {
           clusterCol.set(row, clusterId, false);
+          rows.push(row);
+        }
       }
+      clusterRowIndexes.push(rows);
     });
     const categoryOrder = clusters.map((_, idx) => (idx + 1).toString());
     clusterCol.setCategoryOrder(categoryOrder);
 
+    clusterCol.setTag(DG.TAGS.DESCRIPTION,
+      `Cluster assignment from cutting the dendrogram at height ${threshold.toFixed(2)}.`);
     clusterCol.fireValuesChanged();
     dataFrame.columns.add(clusterCol);
+
+    if (medoidOptions && medoidInput.value) {
+      const pi = DG.TaskBarProgressIndicator.create('Finding cluster representatives ...');
+      try {
+        const treeHelper = new TreeHelper();
+        const {rankByRow, avgDistByRow} = await treeHelper.calcMedoids(
+          dataFrame, medoidOptions.colNames, clusterRowIndexes, medoidOptions.distance);
+        const rankColName = dataFrame.columns.getUnusedName(`Medoid Rank (${threshold.toFixed(2)})`);
+        const rankCol = DG.Column.fromList(DG.TYPE.INT, rankColName, rankByRow);
+        rankCol.setTag(DG.TAGS.DESCRIPTION,
+          'Representativeness rank within the cluster (1 = medoid, the most central member). ' +
+          'Filter to rank ≤ N to extract the top-N representatives per cluster.');
+        dataFrame.columns.add(rankCol);
+        const distColName = dataFrame.columns.getUnusedName(`Avg Distance to Cluster (${threshold.toFixed(2)})`);
+        const distCol = DG.Column.fromList(DG.TYPE.FLOAT, distColName, avgDistByRow);
+        distCol.setTag(DG.TAGS.DESCRIPTION,
+          'Mean distance from this row to the other members of its cluster (lower = more central).');
+        dataFrame.columns.add(distCol);
+      } catch (e) {
+        grok.shell.error('Failed to compute cluster representatives. See console for details.');
+        console.error(e);
+      } finally {
+        pi.close();
+      }
+    }
     dialog.close();
   });
 
@@ -482,6 +598,7 @@ function showClusterAsignmentDialog(
   }));
 
   const closeSub = dialog.onClose.subscribe(() => {
+    renderer.cutThreshold = null;
     for (const sub of subs)
       sub.unsubscribe();
     closeSub.unsubscribe();

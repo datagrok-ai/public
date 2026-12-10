@@ -1,19 +1,29 @@
 import {Grammars, Parser, IToken} from 'ebnf';
-import {ItemId} from '../data/common-types';
+import {ItemId, NqName} from '../data/common-types';
 import {indexFromEnd} from '../utils';
 import {IOType} from './config-processing-utils';
 
+/* eslint-disable max-len */
 const linkSpecGrammar = `
-Link ::= Name FlagList? (':' Segment)? ('/' Segment)*
+Link ::= Name FlagList? (':' Tail?)?
+Tail ::= '.' '/' Segments? | '.' '/'? | Segments {fragment=true}
+Segments ::= (Segment '/')* (IOSegment | Segment) {fragment=true}
 FlagList ::= WS* '(' WS* Flag WS* (',' WS* Flag WS*)* ')' WS* {fragment=true}
-Flag ::= "call" | "optional" | "template"
-Segment ::=  WS* (Selector | TargetIds | TagSpec) WS* {fragment=true}
-TagSpec ::=  WS* '#' WS* TagSelectorType '(' TagSelectorArgs ')' WS*
-TagSelectorArgs ::= ((RefArg ',' TagIds) | TagIds) {fragment=true}
+Flag ::= "call" | "optional" | "template" | "node"
+Segment ::= WS* (Selector | TargetIds | TagSpec) WS* {fragment=true}
+IOSegment ::= WS* IOSelector WS* {fragment=true}
+TagSpec ::= WS* '#' WS* TagSelectorType '(' TagSelectorArgs ')' WS*
+TagSelectorArgs ::= (RefArg (',' TagIds)?) | TagIds {fragment=true}
 TagSelectorType ::= "after*" | "after" | "before*" | "before" | "same" | "first" | "last" | "all" | "expand"
-Selector ::= SelectorType '(' SelectorArgs ')'
-SelectorArgs ::= ((RefArg ',' TargetIds) | TargetIds) (',' StopIds)? {fragment=true}
-SelectorType ::= "after+" | "after*" | "after" | "before+" | "before*" | "before" | "same" | "first" | "last" | "all" | "expand"
+IOSelector ::= IOSelectorType '(' WS* IOSelectorNqName WS* (',' WS* ExcludeIds?)? WS* ')'
+ExcludeIds ::= WS* ExcludeArg WS* ('|' WS* ExcludeArg WS*)*
+ExcludeArg ::= Id | ExcludeKind {fragment=true}
+ExcludeKind ::= '$' Id
+IOSelectorType ::= "inputs" | "outputs"
+IOSelectorNqName ::= Id ':' Id
+Selector ::= SelectorType '(' SelectorArgs? ')'
+SelectorArgs ::= (RefArg (',' TargetIds (',' StopIds)?)?) | (TargetIds (',' StopIds)?) {fragment=true}
+SelectorType ::= "after+" | "after*" | "after" | "before+" | "before*" | "before" | "same" | "first" | "last" | "all" | "expand" | "count"
 TargetIds ::= ArgsOr
 StopIds ::= ArgsOr
 TagIds ::= ArgsAnd
@@ -22,17 +32,21 @@ ArgsAnd ::= WS* Id WS* ('&' WS* Id WS*)* {fragment=true}
 RefArg ::= WS* '@' Ref WS* {fragment=true}
 Ref ::= IDENTIFIER
 Id ::= IDENTIFIER
-Name ::= IDENTIFIER
+Name ::= '$'? IDENTIFIER
 IDENTIFIER ::= [_a-zA-Z][a-zA-Z_0-9]*
 WS ::= ' '
 `;
+/* eslint-enable max-len */
 
 const linkParser = new Parser(Grammars.Custom.getRules(linkSpecGrammar));
 
 export type LinkRefSelectors = 'after+' | 'after*' | 'after' | 'before+' | 'before*' | 'before' | 'same';
 export type TagRefSelectors = 'after*' | 'after' | 'before*' | 'before' | 'same';
-export type LinkNonRefSelectors = 'first' | 'last' | 'all' | 'expand';
-export type LinkFlags = 'call' | 'optional' | 'template';
+export type LinkNonRefSelectors = 'first' | 'last' | 'all' | 'expand' | 'count';
+export type IOExpandSelectors = 'inputs' | 'outputs';
+const ioExcludeKinds = ['nonscalar', 'linked'] as const;
+export type IOExcludeKind = typeof ioExcludeKinds[number];
+export type LinkFlags = 'call' | 'optional' | 'template' | 'node';
 export type LinkSelectors = LinkRefSelectors | LinkNonRefSelectors;
 export type TagSelectors = LinkNonRefSelectors | TagRefSelectors;
 
@@ -42,6 +56,14 @@ export type LinkSelectorSegment = {
   ids: ItemId[],
   stopIds: ItemId[],
   ref?: string | undefined,
+  // Set on the last segment of a `(template)` query that used `inputs(...)`
+  // or `outputs(...)`. Consumed at config-processing time, where the
+  // deferred entry is replaced with N concrete bare-list LinkIOParsed
+  // entries. The runtime never sees this.
+  ioExpand?: IOExpandSelectors,
+  nqName?: NqName,
+  excludeIds?: ItemId[],
+  excludeKinds?: IOExcludeKind[],
 }
 
 export type LinkTagSegment = {
@@ -55,9 +77,19 @@ export type LinkIOParsed = {
   name: string;
   segments: (LinkSelectorSegment | LinkTagSegment)[];
   flags?: LinkFlags[] | undefined,
+  // Canonical slot id for the controller API (propagateTemplatePair,
+  // getInputTemplates/getOutputTemplates). For prefixed operators
+  // (e.g. `in_(template)`) it is the prefix string `'in_'`. For the
+  // anonymous form `_(template)` it is the 0-based numeric index of the
+  // anonymous operator on its side — using a number prevents any collision
+  // with user-typed prefix strings (grammar identifiers cannot be pure digits).
+  templateName?: string | number;
+  // Set on entries expanded from a wildcard with `$linked`: after matching, the ios
+  // that other data links write are dropped from the link's outputs.
+  unlinked?: boolean;
 }
 
-const nonRefSelectors = ['first', 'last', 'all', 'expand'];
+const nonRefSelectors = ['first', 'last', 'all', 'expand', 'count'];
 
 export function isNonRefSelector(sel: LinkSelectors): sel is LinkNonRefSelectors {
   return nonRefSelectors.includes(sel);
@@ -65,6 +97,10 @@ export function isNonRefSelector(sel: LinkSelectors): sel is LinkNonRefSelectors
 
 export function isRefSelector(sel: LinkSelectors): sel is LinkRefSelectors {
   return !nonRefSelectors.includes(sel);
+}
+
+export function isDeferredIOSegment(seg: LinkSelectorSegment | LinkTagSegment): boolean {
+  return seg.type === 'selector' && !!seg.ioExpand;
 }
 
 export function refSelectorAdjacent(sel: LinkRefSelectors) {
@@ -94,42 +130,104 @@ export function parseLinkIO(io: string, ioType: IOType): LinkIOParsed[] {
   const flags = ast.children.filter((cnode) => cnode.type === 'Flag').map((cnode) => cnode.text as LinkFlags);
   const isBase = ioType === 'base';
   const isAction = ioType === 'actions';
-  const segments = ast.children.map((node) => {
+  const isNot = ioType === 'not';
+  const isVisibility = ioType === 'showWhen' || ioType === 'hideWhen';
+  const isTemplate = flags.includes('template');
+  if (flags.includes('call')) {
+    if (isTemplate)
+      throw new Error(`Link io ${io}: (call) and (template) flags cannot be combined`);
+    if (isBase || isVisibility)
+      throw new Error(`Link io ${io}: (call) flag is not allowed in ${ioType} queries`);
+  }
+  if (flags.includes('node') && ioType !== 'output')
+    throw new Error(`Link io ${io}: (node) flag is not allowed in ${ioType} queries`);
+
+  type Segment = LinkSelectorSegment | LinkTagSegment;
+  const segments = ast.children.map((node): Segment | undefined => {
     if (node.type === 'Selector') {
       const selector = node.children[0].text as LinkSelectors;
       const ref = node.children.find((cnode) => cnode.type === 'Ref')?.text;
       const targetIdsNode = node.children.find((cnode) => cnode.type === 'TargetIds');
       const stopIdsNode = node.children.find((cnode) => cnode.type === 'StopIds');
       checkSelector(io, selector, isBase, ref);
-      const ids = targetIdsNode!.children.map((cnode) => cnode.text);
+      const ids = targetIdsNode ? targetIdsNode.children.map((cnode) => cnode.text) : [];
       const stopIds = stopIdsNode ? stopIdsNode.children.map((cnode) => cnode.text) : [];
+      if (ids.length === 0 && selector !== 'same' && selector !== 'count')
+        throw new Error(`Link io ${io} is using ${selector} without an id list`);
       return {type: 'selector' as const, selector, ids, stopIds, ref};
+    } else if (node.type === 'IOSelector') {
+      const ioExpand = node.children[0].text as IOExpandSelectors;
+      const nqName = node.children.find((c) => c.type === 'IOSelectorNqName')!.text.trim();
+      const excludeArgs = node.children.find((c) => c.type === 'ExcludeIds')?.children ?? [];
+      const excludeIds = excludeArgs.filter((c) => c.type === 'Id').map((c) => c.text);
+      const excludeKinds = excludeArgs.filter((c) => c.type === 'ExcludeKind').map((c) => c.text.slice(1).trim());
+      const unknownKind = excludeKinds.find((kind) => !ioExcludeKinds.includes(kind as IOExcludeKind));
+      if (unknownKind) {
+        const kindList = ioExcludeKinds.map((k) => '$' + k).join(' or ');
+        throw new Error(`Link io ${io}: unknown exclusion $${unknownKind}, use ${kindList}`);
+      }
+      if (isBase || isAction || isNot || isVisibility)
+        throw new Error(`Link io ${io}: '${ioExpand}' selector is not allowed in ${ioType} queries`);
+      return {
+        type: 'selector' as const, selector: 'first', ids: [], stopIds: [], ioExpand, nqName, excludeIds,
+        ...(excludeKinds.length ? {excludeKinds: excludeKinds as IOExcludeKind[]} : {}),
+      };
     } else if (node.type === 'TargetIds') {
-      const selector = 'first' as const;
       const ids = node.children.map((cnode) => cnode.text);
-      return {type: 'selector' as const, ids, selector, stopIds: []};
+      return {type: 'selector' as const, ids, selector: 'first', stopIds: []};
     } else if (node.type === 'TagSpec') {
       const selector = node.children[0].text as TagSelectors;
       const ref = node.children.find((cnode) => cnode.type === 'Ref')?.text;
       const tagsNode = node.children.find((cnode) => cnode.type === 'TagIds');
       const tags = tagsNode ? tagsNode.children.map((cnode) => cnode.text) : [];
       checkSelector(io, selector, isBase, ref);
+      if (tags.length === 0 && selector !== 'same')
+        throw new Error(`Link io ${io} is using ${selector} without a tag list`);
       return {type: 'tag' as const, selector, tags, ref};
     } else if (node.type === 'Name' || node.type === 'Flag')
       return;
     throw new Error(`Link ${io}, unknown AST node type ${node.type}`);
-  }).filter((x) => !!x);
-  const lastSegment = indexFromEnd(segments);
-  if (lastSegment && !isBase && !isAction && (lastSegment.selector !== 'first'))
+  }).filter((x): x is Segment => !!x);
+
+  // a count is a number, not an io, so it ends an input query
+  const countIdx = segments.findIndex((seg) => seg.type === 'selector' && seg.selector === 'count');
+  if (countIdx >= 0) {
+    if (ioType !== 'input')
+      throw new Error(`Link io ${io}: count selector is allowed only in input queries`);
+    if (countIdx !== segments.length - 1)
+      throw new Error(`Link io ${io}: count selector must be the last segment`);
+    const flag = flags.find((item) => item !== 'optional');
+    if (flag)
+      throw new Error(`Link io ${io}: (${flag}) flag is not allowed with count`);
+    return [{name, segments, flags}];
+  }
+
+  const lastSeg = indexFromEnd(segments);
+  const isDeferred = !!(lastSeg && lastSeg.type === 'selector' && lastSeg.ioExpand);
+
+  // Grammar guarantees IO selectors only appear as the last segment. We still
+  // need to enforce that they require the (template) flag.
+  if (isDeferred && !isTemplate)
+    throw new Error(`Link io ${io}: '${(lastSeg as LinkSelectorSegment).ioExpand}' selector requires the (template) flag`);
+
+  if (lastSeg && !isBase && !isAction && lastSeg.type === 'selector' &&
+      lastSeg.selector !== 'first' && !isDeferred)
     throw new Error(`Link io ${io} is not ending with input/output selector`);
-  if (lastSegment && flags.includes('template')) {
-    return lastSegment.ids!.map((id) => {
+
+  // Deferred IO: emit a single LinkIOParsed; expansion happens at config-time.
+  if (isDeferred)
+    return [{name, segments, flags}];
+
+  // Existing bare-list template expansion (unchanged).
+  if (lastSeg && lastSeg.type === 'selector' && isTemplate) {
+    return lastSeg.ids!.map((id) => {
       const nname = name === '_' ? id : name + id;
       const nlastSegment: LinkSelectorSegment = {type: 'selector', selector: 'first', ids: [id], stopIds: []};
       const nsegments = [...segments.slice(0, -1), nlastSegment];
       return {name: nname, segments: nsegments, flags};
     });
   }
+
   return [{name, segments, flags}];
 }
 

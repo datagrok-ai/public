@@ -1,197 +1,235 @@
-/** Singleton docked output preview panel.
- *
- * After a flow run completes, this module creates a docked panel at the bottom
- * of the Datagrok shell showing output previews as tabs.  DataFrames get a
- * full grid viewer; other supported types get lightweight representations.
- *
- * The panel is a singleton: if already docked, content is updated in-place.
- * Users can close individual tabs or the whole panel — re-running the flow
- * recreates everything. */
+/** In-view bottom output panel — a pane of the Flow view's vertical splitter,
+ *  never a dock-manager dock (a dock outlives and overlaps views). */
 
-import * as grok from 'datagrok-api/grok';
-import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 
-/** Output types we know how to preview */
-type PreviewableOutput =
-  | {type: 'dataframe'; name: string; value: DG.DataFrame}
-  | {type: 'viewer'; name: string; value: DG.Viewer}
-  | {type: 'graphics'; name: string; value: string} // image data as string
-  | {type: 'widget'; name: string; value: DG.Widget}
-  | {type: 'primitive'; name: string; value: any};
+import {NodeExecState} from './execution-state';
+import {buildValuePreviews, hasRenderablePreview} from './value-inspector';
+import {setTid} from '../utils/test-ids';
+
+export type OutputPanelState = 'hidden' | 'minimized' | 'expanded';
+
+/** Height of the header strip — the whole panel when minimized. */
+const HEADER_HEIGHT = 30;
+const DEFAULT_EXPANDED_HEIGHT = 260;
 
 export class OutputPreviewPanel {
-  private rootNode: DG.DockNode | null = null;
-  /** Track ALL docked elements so close() can remove every tab */
-  private dockedElements: HTMLElement[] = [];
-  /** The view root to dock relative to */
-  private viewRoot: HTMLElement | null = null;
+  readonly root: HTMLElement;
+  private readonly contentEl: HTMLElement;
+  private readonly nodeLabelEl: HTMLElement;
+  private readonly caretEl: HTMLElement;
+  private readonly pinEl: HTMLElement;
 
-  /** Set the Flow view root so panels dock relative to it */
-  setViewRoot(root: HTMLElement): void {
-    this.viewRoot = root;
+  private state: OutputPanelState = 'hidden';
+  /** Remembered for the view's lifetime — new content never pops the panel back up. */
+  private userMinimized = false;
+  private expandedHeight = DEFAULT_EXPANDED_HEIGHT;
+  private enabled: boolean;
+
+  /** `ExecutionState.setNodeStatus` always builds a fresh state object, so
+   *  reference identity of the state IS value identity — same pair means the
+   *  preview must not rebuild (grids re-mount, scroll resets). */
+  private lastNodeId: string | null = null;
+  private lastState: NodeExecState | null = null;
+
+  /** Pinned node: other clicks don't switch the preview; survives `clear()`. */
+  private pinnedId: string | null = null;
+
+  private updating = false;
+
+  /** Called when the user clicks the gear on a viewer preview. */
+  onEditViewer?: (node: {id: string; label: string}, viewer: unknown) => void;
+
+  /** Fired on every hidden/minimized/expanded transition. */
+  onStateChanged?: (state: OutputPanelState) => void;
+
+  /** Fired on a user unpin via the header icon (not on programmatic `unpin()`). */
+  onUnpinned?: () => void;
+
+  constructor(options: {enabled?: boolean} = {}) {
+    this.enabled = options.enabled !== false;
+
+    // Only the caret toggles — a fully clickable header would sit right under
+    // the splitter divider and swallow near-miss resize clicks.
+    this.caretEl = setTid(ui.div([], 'ff-output-panel-caret'), 'output-panel-caret');
+    this.caretEl.addEventListener('click', () => this.toggle());
+    ui.tooltip.bind(this.caretEl, () => this.state === 'minimized' ? 'Expand outputs' : 'Minimize outputs');
+    this.nodeLabelEl = setTid(ui.div([], 'ff-output-panel-node'), 'output-panel-node');
+    this.pinEl = setTid(ui.iconFA('thumbtack', () => this.togglePin()), 'output-panel-pin');
+    this.pinEl.classList.add('ff-output-panel-pin');
+    ui.tooltip.bind(this.pinEl, () => this.pinnedId != null ?
+      'Unpin — clicking a node switches the preview again' :
+      'Pin this preview — keep it while you adjust other nodes');
+    const title = ui.div([], 'ff-output-panel-title');
+    title.textContent = 'Preview';
+    const header = setTid(
+      ui.div([title, this.nodeLabelEl, this.pinEl, this.caretEl], 'ff-output-panel-header'), 'output-panel-header');
+
+    this.contentEl = setTid(ui.div([], 'ff-output-panel-content'), 'output-panel-content');
+
+    this.root = setTid(ui.box(), 'output-panel');
+    this.root.classList.add('ff-output-panel');
+    // The canvas (flex: 1 1 0) absorbs all remaining space; the pane's height IS its size.
+    this.root.style.flex = '0 0 auto';
+    this.root.appendChild(header);
+    this.root.appendChild(this.contentEl);
+    this.applyState();
+    this.updatePinVisual();
   }
 
-  /** Clear previous outputs and show new ones.
-   *  @param outputs — named output values from fc.outputs
-   *  @param typeHints — optional map of output name → declared DG type (e.g. 'graphics', 'dataframe') */
-  showOutputs(outputs: Record<string, any>, typeHints?: Record<string, string>): void {
-    this.close();
+  get pinnedNodeId(): string | null {
+    return this.pinnedId;
+  }
 
-    const entries = Object.entries(outputs);
-    if (entries.length === 0) return;
+  togglePin(): void {
+    if (this.pinnedId != null) {
+      this.unpin();
+      this.onUnpinned?.();
+      return;
+    }
+    if (this.lastNodeId != null) {
+      this.pinnedId = this.lastNodeId;
+      this.updatePinVisual();
+    }
+  }
 
-    const previews = entries
-      .map(([name, value]) => this.classifyOutput(name, value, typeHints?.[name]))
-      .filter((p): p is PreviewableOutput => p !== null);
+  unpin(): void {
+    this.pinnedId = null;
+    this.updatePinVisual();
+  }
 
-    if (previews.length === 0) {
-      for (const [name, value] of entries)
-        console.log(`Flow output [${name}]:`, value);
+  /** Overlay a spinner on the kept (stale) content while the pinned node recomputes. */
+  markUpdating(message = 'Recalculating...'): void {
+    if (!this.enabled || this.state === 'hidden' || this.lastNodeId == null) return;
+    this.updating = true;
+    ui.setUpdateIndicator(this.contentEl, true, message);
+  }
+
+  clearUpdating(): void {
+    if (!this.updating) return;
+    this.updating = false;
+    ui.setUpdateIndicator(this.contentEl, false);
+  }
+
+  private updatePinVisual(): void {
+    this.pinEl.dataset.pinned = this.pinnedId != null ? 'true' : 'false';
+    // A pinned-but-cleared panel keeps the icon so the user can still unpin.
+    this.pinEl.style.display = this.lastNodeId != null || this.pinnedId != null ? '' : 'none';
+  }
+
+  get panelState(): OutputPanelState {
+    return this.state;
+  }
+
+  get isEnabled(): boolean {
+    return this.enabled;
+  }
+
+  get currentNodeId(): string | null {
+    return this.lastNodeId;
+  }
+
+  /** Off = never shows (embedded hosts). */
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (!enabled) this.clear();
+  }
+
+  /** Show the runtime values for one node; no-op when disabled or nothing renderable. */
+  showForNode(node: {id: string; label: string}, state: NodeExecState | undefined): void {
+    if (!this.enabled || !state) return;
+    if (this.pinnedId != null && node.id !== this.pinnedId) return;
+    if (!hasRenderablePreview(state)) return;
+
+    // Same node, same captured state → rebuilding would re-mount the grids and
+    // reset their scroll.
+    if (this.state !== 'hidden' && node.id === this.lastNodeId && state === this.lastState) {
+      this.clearUpdating();
       return;
     }
 
-    // Find the flow view's dock node to dock relative to
-    const refNode = this.viewRoot ?
-      grok.shell.dockManager.findNode(this.viewRoot) ?? null :
-      null;
+    this.clearUpdating();
+    const inner = buildValuePreviews(state, (viewer) => this.onEditViewer?.(node, viewer));
+    inner.style.padding = '8px 12px';
+    this.contentEl.innerHTML = '';
+    this.contentEl.appendChild(inner);
+    this.nodeLabelEl.textContent = node.label;
+    this.lastNodeId = node.id;
+    this.lastState = state;
+    this.updatePinVisual();
 
-    // Dock the first output at the bottom of the flow view
-    const first = previews[0];
-    const firstEl = this.buildPreview(first);
-    this.dockedElements.push(firstEl);
+    if (this.state === 'hidden')
+      this.setState(this.userMinimized ? 'minimized' : 'expanded');
+  }
 
-    try {
-      this.rootNode = grok.shell.dockManager.dock(
-        firstEl, DG.DOCK_TYPE.DOWN, refNode, first.name, 0.4,
-      );
-    } catch (e) {
-      console.warn('OutputPreview: failed to dock first output', e);
+  /** Rebuild the shown node's preview from its kept state — for when what a
+   *  block renders depends on outside state (the in-node preview toggled). */
+  refresh(): void {
+    const nodeId = this.lastNodeId;
+    const state = this.lastState;
+    if (nodeId == null || state == null) return;
+    this.lastState = null; // defeat the identity gate — same state must rebuild
+    this.showForNode({id: nodeId, label: this.nodeLabelEl.textContent ?? ''}, state);
+  }
+
+  minimize(): void {
+    this.userMinimized = true;
+    if (this.state === 'expanded') {
+      const h = this.root.offsetHeight;
+      if (h > HEADER_HEIGHT + 10) this.expandedHeight = h;
+      this.setState('minimized');
+    }
+  }
+
+  expand(): void {
+    this.userMinimized = false;
+    if (this.state === 'minimized') this.setState('expanded');
+  }
+
+  toggle(): void {
+    if (this.state === 'minimized') this.expand();
+    else if (this.state === 'expanded') this.minimize();
+  }
+
+  /** Empty and hide; the user's minimized preference AND the pin survive. */
+  clear(): void {
+    this.clearUpdating();
+    this.contentEl.innerHTML = '';
+    this.nodeLabelEl.textContent = '';
+    this.lastNodeId = null;
+    this.lastState = null;
+    this.setState('hidden');
+    this.updatePinVisual();
+  }
+
+  private setState(state: OutputPanelState): void {
+    if (state === this.state) return;
+    this.state = state;
+    this.applyState();
+    this.onStateChanged?.(state);
+  }
+
+  private applyState(): void {
+    const s = this.root.style;
+    if (this.state === 'hidden') {
+      s.display = 'none';
       return;
     }
-
-    // Dock remaining outputs as tabs (FILL) onto the first panel
-    for (let i = 1; i < previews.length; i++) {
-      const p = previews[i];
-      const el = this.buildPreview(p);
-      this.dockedElements.push(el);
-      try {
-        grok.shell.dockManager.dock(
-          el, DG.DOCK_TYPE.FILL, this.rootNode, p.name,
-        );
-      } catch (e) {
-        console.warn(`OutputPreview: failed to dock output "${p.name}"`, e);
-      }
+    s.display = '';
+    // `ui.splitV` keeps rewriting `style.height` on every pane; min/max clamp
+    // the rendered size so its resize handling can't drift a minimized strip.
+    if (this.state === 'minimized') {
+      s.height = `${HEADER_HEIGHT}px`;
+      s.maxHeight = `${HEADER_HEIGHT}px`;
+      this.contentEl.style.display = 'none';
+      this.caretEl.textContent = '▴';
+      s.minHeight = `${HEADER_HEIGHT}px`;
+    } else {
+      s.height = `${this.expandedHeight}px`;
+      s.maxHeight = '';
+      this.contentEl.style.display = '';
+      this.caretEl.textContent = '▾';
+      s.minHeight = `${180}px`;
     }
-  }
-
-  /** Close all docked output panels */
-  close(): void {
-    for (const el of this.dockedElements) {
-      try {
-        const node = grok.shell.dockManager.findNode(el);
-        if (node)
-          grok.shell.dockManager.close(node);
-      } catch {/* already closed by user */}
-    }
-    this.rootNode = null;
-    this.dockedElements = [];
-  }
-
-  private classifyOutput(name: string, value: any, typeHint?: string): PreviewableOutput | null {
-    if (value == null) return null;
-
-    // DataFrame
-    if (value.rowCount !== undefined && value.columns !== undefined)
-      return {type: 'dataframe', name, value: value as DG.DataFrame};
-
-    // Viewer
-    if (value instanceof DG.Viewer)
-      return {type: 'viewer', name, value};
-
-    // Widget
-    if (value instanceof DG.Widget)
-      return {type: 'widget', name, value};
-
-    // Graphics — detected by type hint or by content inspection
-    if (typeHint === 'graphics' && typeof value === 'string')
-      return {type: 'graphics', name, value};
-    if (typeof value === 'string' && (value.startsWith('data:image') || value.startsWith('<svg')))
-      return {type: 'graphics', name, value};
-
-    // Primitives (string, number, bool) — only if simple enough to display
-    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean')
-      return {type: 'primitive', name, value};
-
-    // Unknown complex types — just log
-    console.log(`Flow output [${name}]:`, value);
-    return null;
-  }
-
-  private buildPreview(preview: PreviewableOutput): HTMLElement {
-    switch (preview.type) {
-    case 'dataframe':
-      return this.buildDataframePreview(preview.name, preview.value);
-    case 'viewer':
-      return preview.value.root;
-    case 'widget':
-      return preview.value.root;
-    case 'graphics':
-      return this.buildGraphicsPreview(preview.value);
-    case 'primitive':
-      return this.buildPrimitivePreview(preview.name, preview.value);
-    }
-  }
-
-  private buildDataframePreview(_name: string, df: DG.DataFrame): HTMLElement {
-    const container = ui.div([], {style: {width: '100%', height: '100%', display: 'flex', flexDirection: 'column'}});
-
-    // Toolbar with + button
-    const toolbar = ui.div([], {style: {
-      display: 'flex', alignItems: 'center', gap: '6px',
-      padding: '4px 8px', flexShrink: '0',
-    }});
-    const addBtn = ui.div([ui.iconFA('plus'), ui.inlineText(['Add to workspace'])], {style: {
-      display: 'flex', alignItems: 'center', gap: '4px',
-      cursor: 'pointer', color: '#1976d2', fontSize: '12px',
-    }});
-    addBtn.addEventListener('click', () => {
-      grok.shell.addTableView(df);
-      try {
-        const node = grok.shell.dockManager.findNode(container);
-        if (node) grok.shell.dockManager.close(node);
-      } catch { /* already closed */}
-    });
-    toolbar.appendChild(addBtn);
-    container.appendChild(toolbar);
-
-    const grid = DG.Viewer.grid(df);
-    grid.root.style.width = '100%';
-    grid.root.style.flex = '1';
-    container.appendChild(grid.root);
-    return container;
-  }
-
-  private buildGraphicsPreview(imageData: string): HTMLElement {
-    const container = ui.div([], {style: {width: '100%', height: '100%', overflow: 'auto',
-      position: 'relative',
-      backgroundPosition: 'left',
-      backgroundRepeat: 'no-repeat',
-      backgroundSize: 'contain',
-    }});
-    if (imageData.startsWith('<svg'))
-      container.innerHTML = imageData;
-    else
-      container.style.backgroundImage = `url('data:image/png;base64,${imageData}')`;
-
-    return container;
-  }
-
-  private buildPrimitivePreview(name: string, value: any): HTMLElement {
-    const container = ui.div([]);
-    container.appendChild(ui.divText(`${name} = ${JSON.stringify(value)}`));
-    container.style.padding = '12px';
-    container.style.fontSize = '14px';
-    return container;
   }
 }

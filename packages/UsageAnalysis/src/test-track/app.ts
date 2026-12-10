@@ -3,13 +3,16 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import dayjs from 'dayjs';
 
-import { colors, CRITICALFAIL, MINORFAIL, BLOCKFAIL, getIcon, getStatusIcon, PASSED, SKIPPED, Status, errorSeverityLevels, errorSeverityLevelJiraNames, TicketPriorityLevel as ticketPriorityLevel } from './utils';
+import { colors, CRITICALFAIL, MINORFAIL, BLOCKFAIL, getIcon, getStatusIcon, PASSED, SKIPPED, Status, errorSeverityLevels } from './utils';
 import { _package } from '../package';
 import { Subscription } from 'rxjs';
 import { testSchema } from '../test-analysis/sticky-meta-initialization';
 
 const NEW_TESTING = 'New Testing';
 const BATCHNAME_STORAGE_KEY = 'Datagrok/UsageAnalysis/TestTrack/BatchName';
+const TEST_TRACK_FOLDER = 'TestTrack';
+const TEST_TRACK_PATH = `UsageAnalysis/${TEST_TRACK_FOLDER}`;
+const TEST_CASE_SUFFIX = '-ui.md';
 
 interface TestCase extends Options {
   name: string;
@@ -232,7 +235,7 @@ export class TestTrack extends DG.ViewBase {
     };
 
     // Generate tree
-    const filesP = _package.files.list('TestTrack', true);
+    const filesP = _package.files.list(TEST_TRACK_FOLDER, true);
     const namePFromDb: string = (await grok.functions.call('UsageAnalysis:TestingName',
       { uid: this.uid, version: this.version, start: this.start })) || NEW_TESTING;
     const nameP: string = this.testingName || namePFromDb;
@@ -287,13 +290,14 @@ export class TestTrack extends DG.ViewBase {
     for (const file of files) {
       if (file.isDirectory)
         this.processDir(file);
-      else {
+      else if (file.path.endsWith(TEST_CASE_SUFFIX)) {
         let filepath = file.path.substring(0, file.path.lastIndexOf('/'));
         if (!this.filesToLoad.has(filepath))
           this.filesToLoad.set(filepath, []);
         this.filesToLoad.get(filepath)!.push(file)
       }
     }
+    this.list = this.pruneEmptyCategories(this.list, TEST_TRACK_PATH);
     this.list.forEach((c) => this.sortCategoryRecursive(c));
     let onExpandingSubscription = this.tree.onChildNodeExpanding.subscribe(async (node: DG.TreeViewGroup) => {
       node.root.children[0].appendChild(ui.loader());
@@ -449,24 +453,23 @@ export class TestTrack extends DG.ViewBase {
 
   private async loadFilesByNode(node: DG.TreeViewGroup){
     let nodePath = this.getNodePath(node).join('/');
-      if (this.filesToLoad.has(nodePath)) {
-        let files = await _package.files.readFilesAsString(nodePath.replace(`${_package.name}/`, ''));
-        let category = node.value;
+      let category = node.value;
+      if (category && this.filesToLoad.has(nodePath)) {
+        let files = await _package.files.readFilesAsString(nodePath.replace(`${_package.name}/`, ''), false, 'md');
         for (const key in files) {
+          if (!key.endsWith(TEST_CASE_SUFFIX))
+            continue;
           let name = key.replace(/\.md$/, '')
           category.children.push(await this.processFileData(files[key], `${nodePath}/${name}`, name));
         }
         this.sortCategoryRecursive(category)
-        for (const testCase of category.children) {   
-          if (testCase.name === '')
-            debugger
-          if (isTestCase(testCase)) {
+        for (const testCase of category.children) {
+          if (isTestCase(testCase))
             this.addTestCaseNode(testCase, node);
-          }
         }
         this.updateBatchData()
+        this.filesToLoad.delete(nodePath);
       }
-      this.filesToLoad.delete(nodePath);
   }
 
   private addOnTestTrackCaseSubscription() {
@@ -543,7 +546,7 @@ export class TestTrack extends DG.ViewBase {
 
   private addOnReportSubscription() {
     if (this.tableViewReport !== null) {
-      this.reportSelection = this.tableViewReport?.dataFrame.onCurrentRowChanged.subscribe((e: Event) => {
+      this.reportSelection = this.tableViewReport?.dataFrame.onCurrentRowChanged.subscribe(() => {
         this.testTrackSelection?.unsubscribe();
         let selected = this.tableViewReport?.dataFrame?.currentRowIdx;
         if (selected !== undefined)
@@ -591,13 +594,13 @@ export class TestTrack extends DG.ViewBase {
 
   private searchTreeItems(stringToSearch: string) {
     const dom = this.tree.root.getElementsByClassName('d4-tree-view-node');
-    const regExpToSearch = new RegExp(stringToSearch.toLowerCase());
+    const searchString = stringToSearch.toLowerCase();
     const listToShow: HTMLElement[] = [];
 
     function isFitsSearchString(stringToCheck: string, description?: string): boolean {
-      var result = regExpToSearch.test(stringToCheck.toLocaleLowerCase());
+      var result = stringToCheck.toLocaleLowerCase().includes(searchString);
       if (description) {
-        result = result || regExpToSearch.test(description.toLocaleLowerCase())
+        result = result || description.toLocaleLowerCase().includes(searchString)
       }
       return result;
     }
@@ -672,24 +675,49 @@ export class TestTrack extends DG.ViewBase {
 
   async processFileData(data: string, filepath: string, name: string): Promise<TestCase> {
     const pathL = filepath.replace(/\.[^.]+$/, '').split('/').slice(2);
-    // if (pathL.length < 2)
-    //   grok.shell.error('Root test case');
-    const [textS, jsonS] = data.split('---', 3);
+    // Two metadata formats are supported, and may be combined in one file:
+    //   - YAML front matter: `---\n<yaml>\n---\n<markdown>` (not consumed by the UI)
+    //   - trailing JSON: `<markdown>\n---\n{json}`
+    const frontMatter = data.match(/^\s*---\r?\n[\s\S]*?\r?\n---\r?\n([\s\S]*)$/);
+    let textS = '';
+    let jsonS: string | undefined = undefined;
+    if (frontMatter) {
+      textS = frontMatter[1];
+      const trailing = textS.match(/\r?\n---\s*\r?\n(\{[\s\S]*\})\s*$/);
+      if (trailing) {
+        jsonS = trailing[1];
+        textS = textS.slice(0, trailing.index);
+      }
+    }
+    else
+      [textS, jsonS] = data.split('---', 3);
     const text = ui.markdown(textS);
     const path = pathL.join(': ');
-    
-    let el: TestCase;
-   
-      el = {
-        name, path, text, status: null, history: ui.divH([], 'tt-history'),
-        icon: ui.div(), reason: ui.div('', 'tt-reason'), datasets: [], projects: [], layouts: [],
-      };
-      
-    if (jsonS)
-      el = { ...el, ...JSON.parse(jsonS) };
+
+    let el: TestCase = {
+      name, path, text, status: null, history: ui.divH([], 'tt-history'),
+      icon: ui.div(), reason: ui.div('', 'tt-reason'), datasets: [], projects: [], layouts: [],
+    };
+
+    if (jsonS) {
+      try {
+        el = { ...el, ...JSON.parse(jsonS) };
+      }
+      catch (e) {
+        console.warn(`TestTrack: skipping unparsable metadata in ${filepath}`, e);
+      }
+    }
     this.loadingFiles[path] = el;
     this.map[path] = el;
     return el;
+  }
+
+  pruneEmptyCategories(cats: Category[], path: string): Category[] {
+    return cats.filter((cat) => {
+      const catPath = `${path}/${cat.name}`;
+      cat.children = this.pruneEmptyCategories(cat.children as Category[], catPath);
+      return cat.children.length > 0 || this.filesToLoad.has(catPath);
+    });
   }
 
   sortCategoryRecursive(cat: Category): void {
@@ -790,7 +818,7 @@ export class TestTrack extends DG.ViewBase {
       path.unshift(currentNode.value.name);
       currentNode = currentNode.parent;
     }
-    path.unshift('Test Track');
+    path.unshift('TestTrack');
     path.unshift('UsageAnalysis');
     return path;
   }
@@ -833,69 +861,10 @@ export class TestTrack extends DG.ViewBase {
     dialog.root.classList.add('tt-dialog', 'tt-reason-dialog');
     const value = edit ? (node.value.fullReason) || '' : '';
 
-    const ticketSummary = ui.input.string('Summary');
-    const ticketDescription = ui.input.textArea('Description');
-    const createTicketBtn = ui.button('Create Ticket', () => {
-      createTicketBtn.disabled = true;
-      let errorLabel = 'CriticalError';
-      if (errorTypeSelector.value === BLOCKFAIL)
-        errorLabel = 'Blocker'
-      if (errorTypeSelector.value === MINORFAIL)
-        errorLabel = 'MinorError'
-      console.log(ticketPriorityLevel[errorLabel]);
-      console.log(errorTypeSelector.value);
-      grok.functions.call('UsageAnalysis:JiraCreateIssue', {
-        'createRequest': JSON.stringify({
-          'fields': {
-            'project': {
-              'key': 'GROK',
-            },
-            'summary': (ticketSummary?.value || '').toString(),
-            'description': `Test Track\n Test Case: ${node.value.path.replace(/:\s[^:]+$/, '')} \n${(ticketDescription?.value ?? '').toString()}`,
-            'issuetype': {
-              'name': 'Bug',
-            },
-            'labels': [
-              'TestTrack'
-            ],
-            'priority': {
-              'name': ticketPriorityLevel[errorTypeSelector.value]
-            },
-            'customfield_10439': this.testingName
-          },
-        }),
-        'updateHistory': false,
-      }).then((t) => {
-        var ticketResult = JSON.parse(t.stringResult)
-        console.log(t);
-        window.open(this.jiraBaseUrl + ticketResult.key, "_blank");
-        ticketSummary.value = '';
-        ticketDescription.value = '';
-        if (textInput.value.length > 0)
-          textInput.value = `${textInput.value}\n`;
-        textInput.value = `${textInput.value}${ticketResult.key}`;
-        createTicketBtn.disabled = false;
-      });
-    })
-
-    createTicketBtn.disabled = true;
-    const errorTypeSelector = ui.input.choice('Severity', {
-      value: '', items: ['', ...errorSeverityLevels], nullable: false, onValueChanged: (e) => {
-        createTicketBtn.disabled = ticketSummary.value.length === 0 || errorTypeSelector.value == '';
-      }
-    });
+    const errorTypeSelector = ui.input.choice('Severity', {value: '', items: ['', ...errorSeverityLevels], nullable: false});
 
     const textInput = ui.input.textArea(errorSeverityLevels.includes(status) ? 'Tickets' : 'Reasons', { value: value, nullable: false });
     textInput.classList.add('ui-input-reason');
-    ticketSummary.onChanged.subscribe((value) => {
-      createTicketBtn.disabled = value.length === 0 || errorTypeSelector.value == '';
-    })
-
-    const createTicketButtonTooltip = ui.tooltip.bind(createTicketBtn, 'Ensure that you selected severity level and wrote ticket summary.')
-
-    createTicketBtn.classList.add('create-ticket-button');
-    const jiraTicketsTab = ui.divH([ui.divV([ticketSummary, ticketDescription]), createTicketBtn]);
-
     errorTypeSelector.addValidator((value) => {
       if (value == '')
         return 'Can\'t be null';
@@ -917,11 +886,7 @@ export class TestTrack extends DG.ViewBase {
     dialog.onOK(() => {
       edit ? this.changeNodeReason(node, status, textInput.value) : this.changeNodeStatus(node, status, textInput.value);
     });
-    if (errorSeverityLevels.includes(status)) {
-      const accordion = ui.accordion();
-      accordion.addPane('Jira Tickets', () => jiraTicketsTab)
-      dialog.add(accordion);
-    }
+    // TODO: creating a ticket for a failure goes to GitHub issues with the observability work; Jira is gone.
 
     dialog.show({ resizable: false });
     dialog.initDefaultHistory();
@@ -1041,7 +1006,7 @@ export class TestTrack extends DG.ViewBase {
     const params = {
       success: status === PASSED, result: reason, skipped: status === SKIPPED, type: 'manual',
       package: 'Test Track',
-      category: node.value.path.replace(/:\s[^:]+$/, ''), name: node.text, version: this.version, uid: this.uid, start: this.start, ms: 0, batchName: this.testingName,
+      category: node.value.path.replace(/:\s[^:]+$/, ''), name: node.text, version: this.version, uid: uid, start: this.start, ms: 0, batchName: this.testingName,
       severityLevel: errorSeverityLevels.includes(status) ? status : null
     };
 
@@ -1049,7 +1014,7 @@ export class TestTrack extends DG.ViewBase {
     grok.dapi.users.find(params['uid']).then((user) => {
       const map: StatusInfo = {
         'User': user,
-        'Date': Date.now().toString(),
+        'Date': this.dateTooltip(new Date()),
         'Version': params['version'],
         'Batch': this.testingName
       };

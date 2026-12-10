@@ -1,5 +1,4 @@
-// @ts-ignore
-import archiver from 'archiver-promise';
+import archiver from 'archiver';
 import crypto from 'crypto';
 import fs from 'fs';
 // @ts-ignore
@@ -15,6 +14,9 @@ import {loadPackages} from '../utils/test-utils';
 import * as color from '../utils/color-utils';
 import {check} from './check';
 import {generateCeleryArtifacts} from '../utils/python-celery-gen';
+import {generateQueueArtifacts} from '../utils/queue-worker-gen';
+import {devKeyFetch, keypairToken} from '../utils/dev-key';
+import * as keypair from '../utils/keypair';
 
 const {exec, execSync} = require('child_process');
 
@@ -85,6 +87,26 @@ function discoverDockerfiles(packageName: string, version: string, debug: boolea
   return results;
 }
 
+// Folders that name a published image in container.json instead of shipping a Dockerfile.
+// Nothing is built or pushed for them; the server resolves the reference on deploy.
+function referencedImageDirs(): {name: string, image: string}[] {
+  const dockerfilesDir = path.join(curDir, 'dockerfiles');
+  if (!fs.existsSync(dockerfilesDir))
+    return [];
+  const results: {name: string, image: string}[] = [];
+  for (const entry of fs.readdirSync(dockerfilesDir, {withFileTypes: true})) {
+    if (!entry.isDirectory() || fs.existsSync(path.join(dockerfilesDir, entry.name, 'Dockerfile')))
+      continue;
+    const configPath = path.join(dockerfilesDir, entry.name, 'container.json');
+    if (!fs.existsSync(configPath))
+      continue;
+    const image = JSON.parse(fs.readFileSync(configPath, 'utf-8')).image;
+    if (image)
+      results.push({name: entry.name, image});
+  }
+  return results;
+}
+
 function dockerCommand(args: string): string {
   return execSync(`docker ${args}`, {encoding: 'utf-8', stdio: ['pipe', 'pipe', 'pipe']}).trim();
 }
@@ -106,6 +128,32 @@ function localImageExists(fullName: string, checkPlatform: boolean = true): bool
   } catch {
     return false;
   }
+}
+
+function imageExistsInRegistry(ref: string): boolean {
+  try {
+    execSync(`docker manifest inspect ${ref}`, {stdio: ['pipe', 'pipe', 'pipe']});
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Looks for an already-published image in the configured registry and on Docker Hub,
+// without pulling it. Prefers the content-hashed release tag (exact dockerfile match),
+// then the plain version tag. Returns the canonical `datagrok/<name>:<tag>` reference
+// for image.json, or null when nothing usable is published.
+function resolveRegistryImage(imageName: string, registryTag: string, versionTag: string,
+  registry: string | undefined): string | null {
+  const tags = registryTag === versionTag ? [versionTag] : [registryTag, versionTag];
+  for (const tag of tags) {
+    const canonical = `datagrok/${imageName}:${tag}`;
+    if (registry && imageExistsInRegistry(`${registry}/${canonical}`))
+      return canonical;
+    if (imageExistsInRegistry(canonical))
+      return canonical;
+  }
+  return null;
 }
 
 function dockerLogin(registry: string, devKey: string): boolean {
@@ -146,8 +194,7 @@ function dockerRemove(imageName: string): boolean {
   try {
     dockerCommand(`rmi ${imageName}`);
     return true;
-  }
-  catch {
+  } catch {
     return false;
   }
 }
@@ -162,6 +209,12 @@ function dockerBuild(imageName: string, dockerfilePath: string, context: string,
     });
     return true;
   } catch (e: any) {
+    // A local build targets the host platform, which fails on Apple Silicon for a base
+    // published only for linux/amd64 (datagrok/demo_db_*).
+    if (!usePlatform && process.arch !== 'x64') {
+      color.warn(`Building ${imageName} for the host platform failed. Retrying for linux/amd64...`);
+      return dockerBuild(imageName, dockerfilePath, context, true);
+    }
     color.error(`Failed to build ${imageName}: ${e.message || e}`);
     return false;
   }
@@ -175,8 +228,7 @@ function calculateFolderHash(dirPath: string): string {
     if (entry.isDir) {
       color.log(`  Hash entry: dir:${entry.relPath}:`);
       hash.update(`dir:${entry.relPath}:`);
-    }
-    else {
+    } else {
       // Normalize CRLF to LF to match server-side storage
       const raw = fs.readFileSync(entry.fullPath);
       const content = raw.includes(0x0d) && !raw.includes(0x00)
@@ -201,25 +253,28 @@ function listRecursive(basePath: string, rel: string): {relPath: string, fullPat
     if (entry.isDirectory()) {
       results.push({relPath, fullPath, isDir: true});
       results.push(...listRecursive(basePath, relPath));
-    }
-    else
+    } else
       results.push({relPath, fullPath, isDir: false});
   }
   return results;
 }
 
 async function getUserLogin(host: string, devKey: string): Promise<{login: string, token: string} | null> {
-  let loginResp;
+  let token: string | null;
   try {
-    loginResp = await fetch(`${host}/users/login/dev/${devKey}`, {method: 'POST'});
+    token = await keypairToken(host, devKey);
+    if (token == null) {
+      const loginResp = await devKeyFetch(`${host}/users/login/dev`, `${host}/users/login/dev/${devKey}`, devKey, {method: 'POST'});
+      if (loginResp.status !== 200)
+        return null;
+      token = (await loginResp.json()).token;
+    }
   } catch (e: any) {
     color.warn(`Cannot reach server ${host}: ${e.message || e}`);
     return null;
   }
-  if (loginResp.status !== 200)
+  if (token == null)
     return null;
-  const loginData = await loginResp.json();
-  const token = loginData.token;
   try {
     const userResp = await fetch(`${host}/users/current`, {headers: {'Authorization': token}});
     if (userResp.status !== 200)
@@ -272,7 +327,12 @@ async function processDockerImages(
   localTimestamps: Indexable,
   debug: boolean,
   skipDockerRebuild: boolean = false,
+  generatedDirs: string[] = [],
+  skipDockerPush: boolean = false,
 ): Promise<void> {
+  for (const dir of referencedImageDirs())
+    color.log(`dockerfiles/${dir.name} runs ${dir.image} — nothing to build`);
+
   const dockerImages = discoverDockerfiles(packageName, version, debug);
   if (dockerImages.length === 0)
     return;
@@ -301,8 +361,7 @@ async function processDockerImages(
         if (registry) {
           const remoteTag = `${registry}/datagrok/${remoteFullName}`;
           dockerTag(img.fullLocalName, remoteTag);
-        }
-        else
+        } else
           dockerTag(img.fullLocalName, `datagrok/${remoteFullName}`);
         color.success(`Built and tagged ${img.fullLocalName}`);
         return pushImage(img.imageName, registryTag, registry);
@@ -310,14 +369,38 @@ async function processDockerImages(
       return null;
     };
 
-    if (rebuildDocker) {
+    if (skipDockerPush) {
+      // Neither build nor push: the container keeps the image the server already has for it, built from this
+      // Dockerfile folder or an older one. A server that cannot be asked stops the publish, so that no container is
+      // left without the image it runs.
+      const fallback = await fallbackImage(img, host, devKey, registry, version, contentHash);
+      if (fallback.serverError)
+        throw new Error(`--skip-docker-push: cannot read the server's image for ${img.imageName}: ${fallback.serverError}`);
+      if (fallback.image) {
+        result = fallback;
+        color.warn(`--skip-docker-push: ${img.imageName} keeps ${fallback.image}` +
+          `${fallback.hashMatch === false ? ' (built from an older Dockerfile folder)' : ''}`);
+      } else {
+        // As without the flag: an image already in the registry or on Docker Hub, looked up without pulling.
+        const registryImage = resolveRegistryImage(img.imageName, registryTag, img.imageTag, registry);
+        result = {image: registryImage, fallback: true, requestedVersion: registryTag};
+        color.warn(registryImage ? `--skip-docker-push: ${img.imageName} uses the registry's ${registryImage}` :
+          `--skip-docker-push: no image anywhere for ${img.imageName}; none is built or pushed`);
+      }
+    } else if (rebuildDocker) {
       // Delete old images before rebuilding
       dockerRemove(img.fullLocalName);
       if (registry)
         dockerRemove(`${registry}/datagrok/${remoteFullName}`);
       result = buildAndPush() ?? await fallbackImage(img, host, devKey, registry, version, contentHash);
-    }
-    else {
+    } else if (generatedDirs.includes(img.dirName)) {
+      // Generated worker dirs are just FROM the stock base: a cached local tag
+      // pins whatever base the daemon had when it was first built (CI served a
+      // day-old worker this way). Always run docker build — the layer cache
+      // makes an unchanged rebuild near-instant, and a refreshed base lands.
+      color.log(`Rebuilding generated image ${img.fullLocalName} against the current base...`);
+      result = buildAndPush() ?? await fallbackImage(img, host, devKey, registry, version, contentHash);
+    } else {
       // Look for registry-qualified image first, then unqualified
       let foundLocalName: string | null = null;
       if (registry) {
@@ -334,45 +417,59 @@ async function processDockerImages(
           const remoteTag = `${registry}/datagrok/${remoteFullName}`;
           if (foundLocalName !== remoteTag)
             dockerTag(foundLocalName, remoteTag);
-        }
-        else {
+        } else {
           const canonicalTag = `datagrok/${remoteFullName}`;
           dockerTag(foundLocalName, canonicalTag);
           color.log(`  Tagged as ${canonicalTag}`);
         }
         result = pushImage(img.imageName, registryTag, registry);
-      }
-      else {
+        if (!result) {
+          const fallback = await fallbackImage(img, host, devKey, registry, version, contentHash);
+          if (fallback.serverError)
+            color.error(`Cannot resolve fallback: ${fallback.serverError}`);
+          else if (fallback.image) {
+            color.warn(`Falling back to ${fallback.image}` +
+              `${fallback.hashMatch === false ? ' (hash mismatch — container will run older code)' : ''}`);
+          } else
+            color.error(`No published image available for ${img.imageName}. No container will be available.`);
+          result = fallback;
+        }
+      } else {
         color.warn(`Local image not found. Expected: ${img.fullLocalName}`);
         color.log(`  Build it with: docker build -t ${img.fullLocalName} -f ${dockerfilePath} ${dockerfileDir}`);
         const fallback = await fallbackImage(img, host, devKey, registry, version, contentHash);
         if (fallback.serverError) {
           color.error(`Cannot resolve fallback: ${fallback.serverError}`);
           result = {image: null, fallback: true, requestedVersion: registryTag};
-        }
-        else if (fallback.image && fallback.hashMatch === true) {
+        } else if (fallback.image && fallback.hashMatch === true) {
           result = fallback;
           color.success(`Falling back to ${fallback.image} (dockerfile unchanged)`);
-        }
-        else if (fallback.image && fallback.hashMatch === false && !skipDockerRebuild) {
+        } else if (fallback.image && fallback.hashMatch === false && !skipDockerRebuild) {
           color.warn(`Dockerfile folder has changed. Rebuilding image...`);
           result = buildAndPush() ?? {image: fallback.image, fallback: true, requestedVersion: registryTag};
           if (!result || result.fallback)
-            color.warn(`Build failed. Falling back to ${fallback.image} (hash mismatch)`);
-        }
-        else if (skipDockerRebuild) {
-          color.warn(`No fallback available. Skipping docker build (--skip-docker-rebuild).`);
-          result = {image: null, fallback: true, requestedVersion: registryTag};
-        }
-        else {
-          // No fallback and no local image — must build
-          color.warn(`No fallback available. Building ${img.fullLocalName}...`);
-          const built = buildAndPush();
-          if (built)
-            result = built;
-          else {
+            color.warn(`Could not publish a new image. Falling back to ${fallback.image} (hash mismatch)`);
+        } else {
+          // The server has no compatible record, but the image may already be
+          // published in the configured registry / Docker Hub (e.g. pushed by an
+          // earlier CI run). Use it directly rather than failing or rebuilding.
+          const registryImage = resolveRegistryImage(img.imageName, registryTag, img.imageTag, registry);
+          if (registryImage) {
+            result = {image: registryImage, fallback: true, requestedVersion: registryTag};
+            color.success(`Falling back to registry image ${registryImage}`);
+          } else if (skipDockerRebuild) {
+            color.warn(`No fallback available. Skipping docker build (--skip-docker-rebuild).`);
             result = {image: null, fallback: true, requestedVersion: registryTag};
-            color.error(`Failed to build ${img.fullLocalName}. No container will be available.`);
+          } else {
+            // No fallback and no local image — must build
+            color.warn(`No fallback available. Building ${img.fullLocalName}...`);
+            const built = buildAndPush();
+            if (built)
+              result = built;
+            else {
+              result = {image: null, fallback: true, requestedVersion: registryTag};
+              color.error(`Failed to publish ${img.fullLocalName}. No container will be available.`);
+            }
           }
         }
       }
@@ -385,15 +482,20 @@ async function processDockerImages(
   }
 }
 
-function pushImage(imageName: string, tag: string, registry: string | undefined): DockerImageResult {
+// Returns null when the push failed. Never claim a tag that was not published: the server
+// records it as the container's image and the spawner then fails validation forever
+// ("not found in any registry") with no way back except another publish.
+// With no registry configured the local tag is all there is — dev stacks share the host
+// docker daemon and the spawner resolves local images, so that stays a warning.
+function pushImage(imageName: string, tag: string, registry: string | undefined): DockerImageResult | null {
   const canonicalImage = `datagrok/${imageName}:${tag}`;
   if (registry) {
     const remoteTag = `${registry}/${canonicalImage}`;
     // Image should already be tagged from build or retag step
     if (dockerPush(remoteTag))
       return {image: canonicalImage, fallback: false};
-    color.warn(`Push failed, image tagged locally only: ${remoteTag}`);
-    return {image: canonicalImage, fallback: false};
+    color.error(`${remoteTag} was not published — check \`docker login ${registry}\` and your developer key.`);
+    return null;
   }
   color.warn(`No registry configured. Image tagged locally only. Run \`grok config --registry\` to configure.`);
   return {image: canonicalImage, fallback: false};
@@ -420,12 +522,33 @@ async function fallbackImage(
   return {image: null, fallback: true, requestedVersion: img.imageTag};
 }
 
-export async function processPackage(debug: boolean, rebuild: boolean, host: string, devKey: string, packageName: any, dropDb: boolean, suffix?: string, hostAlias?: string, registry?: string, rebuildDocker?: boolean, skipDockerRebuild?: boolean) {
+export const BUNDLE_MARKER_NAME = 'webpack.config.js';
+export const BUNDLE_MARKER = '// Generated by `grok publish` for servers before 1.28.0, which detect a ' +
+  'bundled\n// package by this file. The bundle itself is built by @datagrok/build-config.\nmodule.exports = {};\n';
+
+export function predatesBundleDetection(version: string): boolean {
+  const [major, minor, patch] = (version ?? '').split('.').map(Number);
+  if ([major, minor, patch].some(isNaN))
+    return true;
+  return major < 1 || (major === 1 && minor < 28);
+}
+
+async function serverPredatesBundleDetection(host: string): Promise<boolean> {
+  try {
+    const resp = await fetch(`${host}/info/server`);
+    return predatesBundleDetection(((await resp.json()) as any)?.Version);
+  } catch {
+    return true;
+  }
+}
+
+export async function processPackage(debug: boolean, rebuild: boolean, host: string, devKey: string, packageName: any, dropDb: boolean, suffix?: string, hostAlias?: string, registry?: string, rebuildDocker?: boolean, skipDockerRebuild?: boolean, skipDockerPush?: boolean) {
   // Validate server connectivity and dev key
   let timestamps: Indexable = {};
-  let url = `${host}/packages/dev/${devKey}/${packageName}`;
+  const url = `${host}/packages/dev/${packageName}`;
+  const legacyUrl = `${host}/packages/dev/${devKey}/${packageName}`;
   try {
-    const checkResp = await fetch(url + '/timestamps');
+    const checkResp = await devKeyFetch(`${url}/timestamps`, `${legacyUrl}/timestamps`, devKey, {}, host);
     const checkData = await checkResp.json();
     if (checkData['#type'] === 'ApiError') {
       color.error(checkData.message);
@@ -433,9 +556,9 @@ export async function processPackage(debug: boolean, rebuild: boolean, host: str
     }
     if (debug)
       timestamps = checkData;
-  } catch (error) {
-    if (utils.isConnectivityError(error))
-      color.error(`Server is possibly offline: ${host}`);
+  } catch (error: any) {
+    color.error(utils.isConnectivityError(error) ? `Server is possibly offline: ${host}`
+      : `Failed to validate package on ${host}: ${error?.message ?? error}`);
     if (color.isVerbose())
       console.error(error);
     return 1;
@@ -445,16 +568,28 @@ export async function processPackage(debug: boolean, rebuild: boolean, host: str
   const chunks = [];
   zip.on('data', (chunk: any) => chunks.push(chunk));
 
+  // Generate Celery / Node-worker Docker artifacts BEFORE gathering files: the
+  // generated dockerfiles/<dir>/Dockerfile must land in the zip, or the server
+  // never binds the queue funcs to the client-built image and falls back to a
+  // differently-named server-side container that never starts
+  // (<pkg>-queue-celery vs the built <pkg>-queue).
+  const generatedDockerDirs = [...generateCeleryArtifacts(curDir), ...generateQueueArtifacts(curDir)];
+
   // Gather the files
   const localTimestamps: Indexable = {};
-  const files = await walk({
+  // a package's bdd/ suite never runs on the server, and the walk reads only the package's own ignore files, not the
+  // repository root's: without this, its filmed guides (a gigabyte for Bio's demos) and its login token were uploaded
+  const files = (await walk({
     path: '.',
     ignoreFiles: ['.npmignore', '.gitignore', '.grokignore'],
     includeEmpty: false,
     follow: true,
-  });
+  })).filter((f: string) => !f.replace(/\\/g, '/').startsWith('bdd/'));
 
-  const isWebpack = fs.existsSync('webpack.config.js');
+  // A bundled package ships dist/package.js: built by webpack (legacy) or by `grok build`
+  // (rspack via @datagrok/build-config, which needs no config file at all).
+  const isWebpack = fs.existsSync('webpack.config.js') || fs.existsSync('rspack.config.js') ||
+    fs.existsSync('dist/package.js') || fs.existsSync(path.join(curDir, 'src', 'package.ts'));
   if (!rebuild && isWebpack) {
     if (fs.existsSync('dist/package.js')) {
       const distFiles = await walk({
@@ -479,11 +614,6 @@ export async function processPackage(debug: boolean, rebuild: boolean, host: str
   const jsTsFiles = files.filter((f) => !f.startsWith('dist/') && (f.endsWith('.js') || f.endsWith('.ts')));
   const packageFilePath = path.join(curDir, 'package.json');
   const json = JSON.parse(fs.readFileSync(packageFilePath, {encoding: 'utf-8'}));
-
-  if (isWebpack) {
-    const webpackConfigPath = path.join(curDir, 'webpack.config.js');
-    const content = fs.readFileSync(webpackConfigPath, {encoding: 'utf-8'});
-  }
 
   const funcFiles = jsTsFiles.filter((f) => packageFiles.includes(f));
   color.log(`Checks finished in ${Date.now() - checkStart} ms`);
@@ -539,9 +669,6 @@ export async function processPackage(debug: boolean, rebuild: boolean, host: str
     return 1;
   }
 
-  // Generate Celery Docker artifacts from python/ if present
-  generateCeleryArtifacts(curDir);
-
   // Process Docker images and inject image.json into the ZIP
   let dockerVersion = json.version;
   if (debug) {
@@ -549,25 +676,30 @@ export async function processPackage(debug: boolean, rebuild: boolean, host: str
     if (userInfo)
       dockerVersion = userInfo.login;
   }
-  await processDockerImages(packageName, dockerVersion, registry, devKey, host, rebuildDocker ?? false, zip, localTimestamps, debug, skipDockerRebuild ?? false);
+  await processDockerImages(packageName, dockerVersion, registry, devKey, host, rebuildDocker ?? false, zip, localTimestamps, debug, skipDockerRebuild ?? false, generatedDockerDirs, skipDockerPush ?? false);
+
+  const bundledWithoutMarker = !rebuild && fs.existsSync('dist/package.js') && !fs.existsSync(BUNDLE_MARKER_NAME);
+  if (bundledWithoutMarker && await serverPredatesBundleDetection(host)) {
+    zip.append(BUNDLE_MARKER, {name: BUNDLE_MARKER_NAME});
+    localTimestamps[BUNDLE_MARKER_NAME] = new Date().toUTCString();
+  }
 
   zip.append(JSON.stringify(localTimestamps), {name: 'timestamps.json'});
 
   // Upload
-  url += `?debug=${debug.toString()}&rebuild=${rebuild.toString()}&dropDb=${(dropDb ?? false).toString()}`;
+  let query = `?debug=${debug.toString()}&rebuild=${rebuild.toString()}&dropDb=${(dropDb ?? false).toString()}`;
   if (suffix)
-    url += `&suffix=${suffix.toString()}`;
+    query += `&suffix=${suffix.toString()}`;
   await zip.finalize();
   const zipBuffer = Buffer.concat(chunks);
 
   try {
-    const body = await fetch(url, {
+    const body = await devKeyFetch(url + query, legacyUrl + query, devKey, {
       method: 'POST',
       body: zipBuffer,
-    });
+    }, host);
     const log = JSON.parse(await body.text());
 
-    fs.unlinkSync('zip');
     if (log != undefined) {
       if (log['#type'] === 'ApiError') {
         color.error(log['message']);
@@ -580,9 +712,9 @@ export async function processPackage(debug: boolean, rebuild: boolean, host: str
         color.success(`✓ Published to ${hostAlias || new URL(host).hostname}`);
       }
     }
-  } catch (error) {
-    if (utils.isConnectivityError(error))
-      color.error(`Server is possibly offline: ${url}`);
+  } catch (error: any) {
+    color.error(utils.isConnectivityError(error) ? `Server is possibly offline: ${url}`
+      : `Publish failed: ${error?.message ?? error}`);
     if (color.isVerbose())
       console.error(error);
     return 1;
@@ -624,29 +756,32 @@ export async function publish(args: PublishArgs) {
     }
     color.log('Loading packages:');
     await loadPackages(curDir, packagesToLoad.join(' '), host, false, false, args.link, args.release);
-  } else {
-    if (args.link) {
-      color.log('Linking');
-
-      await utils.runScript(`npm install`, curDir);
-      await utils.runScript(`grok link`, curDir);
-      await utils.runScript(`npm run build`, curDir);
-    }
+  } else
     return await publishPackage(args);
-  }
   return true;
+}
+
+// --link means nothing inside the pnpm workspace: the root install already linked every in-repo dependency
+async function buildPackage(args: PublishArgs) {
+  const workspace = utils.isPnpmWorkspace(curDir);
+  const link = args.link && !workspace;
+  if (!link && (args['skip-build'] || args.rebuild || !fs.existsSync(path.join(curDir, 'src'))))
+    return;
+  color.log(link ? 'Linking and building' : 'Building');
+  if (link || (!workspace && !fs.existsSync(path.join(curDir, 'node_modules'))))
+    await utils.runScript('npm install', curDir);
+  if (link)
+    await utils.runScript(`${utils.grokCommand} link`, curDir);
+  await utils.runScript(workspace ? 'pnpm run build' : 'npm run build', curDir);
 }
 
 async function publishPackage(args: PublishArgs) {
   const nArgs = args['_'].length;
 
-  if (!args.link) {
-    if (args.build || args.rebuild) {
-      color.log('Building');
-      await utils.runScript('npm install', curDir, false);
-      await utils.runScript('npm run build', curDir, false);
-    }
-  }
+  await buildPackage(args);
+  if (args['skip-build'] && !args.rebuild && fs.existsSync(path.join(curDir, 'src')) &&
+    !fs.existsSync(path.join(curDir, 'dist', 'package.js')))
+    return color.error('dist/package.js not found: build the package first, or run without --skip-build');
 
   if (args.debug && args.release) {
     color.error('Incompatible options: --debug and --release');
@@ -683,7 +818,10 @@ async function publishPackage(args: PublishArgs) {
 
   // Update the developer key
   if (args.key) key = args.key;
-  if (key === '') return color.warn('Please provide the key with `--key` option or add it by running `grok config`');
+  if (!key && !keypair.keypairFor(url)) {
+    return color.warn(`No credentials for ${url}. Run \`grok login ${host}\`, ` +
+      'or pass a developer key with `--key` (deprecated).');
+  }
 
   // Get the package name
   if (!fs.existsSync(packDir)) return color.error('`package.json` doesn\'t exist');
@@ -709,7 +847,7 @@ async function publishPackage(args: PublishArgs) {
           args.suffix = stdout.toString().substring(0, 8);
       });
       await utils.delay(100);
-      code = await processPackage(!args.release, Boolean(args.rebuild), url, key, packageName, args.dropDb ?? false, args.suffix, host, registry, args['rebuild-docker'], args['skip-docker-rebuild']);
+      code = await processPackage(!args.release, Boolean(args.rebuild), url, key, packageName, args.dropDb ?? false, args.suffix, host, registry, args['rebuild-docker'], args['skip-docker-rebuild'], args['skip-docker-push']);
     } catch (error) {
       console.error(error);
       code = 1;
@@ -725,9 +863,11 @@ interface PublishArgs {
   _: string[],
   build?: boolean,
   ['skip-check']?: boolean,
+  ['skip-build']?: boolean,
   rebuild?: boolean,
   ['rebuild-docker']?: boolean,
   ['skip-docker-rebuild']?: boolean,
+  ['skip-docker-push']?: boolean,
   debug?: boolean,
   release?: boolean,
   key?: string,

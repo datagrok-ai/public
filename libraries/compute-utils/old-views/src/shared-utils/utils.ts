@@ -2,11 +2,11 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import $ from 'cash-dom';
-import {ACTIONS_COLUMN_NAME, AUTHOR_COLUMN_NAME, COMPLETE_COLUMN_NAME, DESC_COLUMN_NAME, EXP_COLUMN_NAME, FAVORITE_COLUMN_NAME, ID_COLUMN_NAME, STARTED_COLUMN_NAME, TAGS_COLUMN_NAME, TITLE_COLUMN_NAME} from '../../../shared-utils/consts';
+import {ACTIONS_COLUMN_NAME, AUTHOR_COLUMN_NAME, COMPLETE_COLUMN_NAME, DESC_COLUMN_NAME, EXP_COLUMN_NAME, FAVORITE_COLUMN_NAME, ID_COLUMN_NAME, STARTED_COLUMN_NAME, TAGS_COLUMN_NAME, TITLE_COLUMN_NAME} from '../../../old-components/src/consts';
 import {FuncCallInput, isInputLockable, SubscriptionLike} from './input-wrappers';
 import {ValidationResultBase, Validator, getValidationIcon, mergeValidationResults, nonNullValidator} from './validation';
 import {FunctionView, RichFunctionView} from '../../';
-import {getColumnName, getVisibleProps, setGridColumnsRendering} from '../../../shared-utils/history';
+import {getColumnName, getVisibleProps, setGridColumnsRendering} from '../../../old-components/src/history';
 import {Observable} from 'rxjs';
 import {getPropViewers} from '../../../shared-utils/utils';
 import {SYNC_FIELD, SyncFields, syncParams, ValidationRequestPayload} from './consts';
@@ -384,7 +384,9 @@ export async function fcToSerializable(fc: DG.FuncCall, view: FunctionView | Ric
 async function fcInputToSerializable(property: DG.Property, value: any, view: FunctionView | RichFunctionView) {
   if ((property.propertyType as any) === 'file' && (view as any)!.getInput) {
     const fileInput = (view as any).getInput(property.name);
-    return fileInput.value.arrayBuffer();
+    // A freshly uploaded file is a browser File; a loaded historical run holds a DG.FileInfo.
+    const v = fileInput.value;
+    return v instanceof DG.FileInfo ? (await v.readAsBytes()).buffer : await v.arrayBuffer();
   }
   return value;
 }

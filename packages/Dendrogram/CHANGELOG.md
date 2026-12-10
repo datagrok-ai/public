@@ -1,5 +1,45 @@
 # Dendrogram changelog
 
+## 1.5.0 (2026-11-27)
+
+* [core#1407](https://github.com/datagrok-ai/core/issues/1407): Viewer: Fixed color coding by a column passing an undefined row for a tree node with no row of its own; such a node now takes the stroke and fill colors
+* [core#1146](https://github.com/datagrok-ai/core/issues/1146): Heatmap demo: adjusts the tree height at once instead of 100 ms later
+* [core#1112](https://github.com/datagrok-ai/core/issues/1112): Hierarchical Clustering: Fixed the dendrogram still appearing, or an error being raised, after the user removed it with Remove Dendrogram while clustering was running
+* [core#1111](https://github.com/datagrok-ai/core/issues/1111): Hierarchical Clustering: Fixed "Not a table id: null" when clustering a table that has no name
+* [core#1001](https://github.com/datagrok-ai/core/issues/1001): Hierarchical Clustering: Fixed the dialog clustering a closed table, or showing no Features for a newly opened one, when tables were closed or opened while it was open
+* [core#916](https://github.com/datagrok-ai/core/issues/916): Dendrogram: Fixed hovering a viewer in another view of the table throwing "Cannot read properties of null (reading 'mouseOverRowIdx')" after the view with the tree was closed
+* [public#4226](https://github.com/datagrok-ai/public/issues/4226): Chem and Bio | Analyze | Hierarchical Clustering are disabled until the current table has a molecule or macromolecule column, and ML | Cluster | Hierarchical Clustering unless the current view is a table view, instead of warning
+* Dendrogram viewer: Fixed a tree with nodes that have no branch length (most newick strings leave it off the root) drawing nothing and taking no hover or click
+* Tests: Added centroid and median linkage tests over merges that invert (GROK-19595): the wasm cluster matrix keeps merge order and every leaf, and hierarchical clustering attaches a full tree; they replace the BDD centroid scenario
+* Fixed a layout's restored tree clustering another open table with the same name, or reopening a table whose view had closed: the saved grid script now clusters its own grid's table, only while that grid's view is open
+* GROK-19595: Fixed centroid linkage attaching no tree: the clustering wasm sorted the centroid merges by height while their cluster references kept the merge order (in `@datagrok-libraries/math`)
+* Automation: The tree injected next to a grid reports `tree leaves`, `tree height`, `tree current node`, `tree mouse over node`, `tree selected leaves`, `tree zoom`, `tree top row`, `cut threshold` and its `tree`, `leaf`, `node` and `cut line` areas through the grid's status
+* Automation: Dendrogram viewer reports the tree it draws (`getWidgetStatus`, `isRenderPending`, `onRendered`)
+* Automation: Named the Phylocanvas GL viewer in the .nwk file preview
+* Added BDD features for hierarchical clustering, Assign Clusters, the tree under a filter and a sort, the newick file preview and handler; in review every clustering run waits for the task bar's "Creating dendrogram" entry to finish (a 120 s budget under four workers) before its tree is read
+* GROK-20828: Answer a missing DataFrame in hierarchical clustering with the no-table warning instead of dereferencing it
+* GROK-20807: Open a table view for an unattached DataFrame in hierarchicalClusteringUI
+
+## 1.4.16 (2026-07-12)
+
+* Moved the Dendrogram Playwright E2E suite into the package (playwright/); helpers from @datagrok-libraries/test/src/playwright
+
+## 1.4.15 (2026-06-23)
+
+* Assign Clusters: optionally add per-cluster medoid columns — `Medoid Rank` (1 = most representative, enabling Top-N extraction) and `Avg Distance to Cluster` (each member's mean distance to the other cluster members). Computed per cluster without materializing the full distance matrix.
+
+## 1.4.14 (2026-05-19)
+
+* GROK-20143 Demo: Heatmap: cells are editable due to incorrect demo setup
+
+## 1.4.13 (2026-05-19)
+
+* GROK-20140: Dendrogram: errors on switching beetween chem space and molecule activity cliffs demos
+
+## 1.4.12 (2026-05-14)
+
+* Hierarchical Clustering: Fixed errors when the table view is closed during compute (e.g. quickly switching demos) — bail out before injecting the tree and avoid double-closing the loader neighbor
+
 ## 1.4.8 (2026-02-03)
 
 * Horizontal zooming of dendrogram with mouse wheel and pinch gesture.

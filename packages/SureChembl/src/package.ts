@@ -29,14 +29,6 @@ type PatentInfo = {
 }
 
 
-let _rdkitPromise: Promise<any> | null = null;
-function getRdkitModule(): Promise<any> {
-  if (!_rdkitPromise)
-    _rdkitPromise = grok.functions.call('Chem:getRdKitModule');
-  return _rdkitPromise;
-}
-
-
 function patentSearch(molecule: string, searchType: SearchType): DG.Widget {
   const isSimilarity = searchType === SearchType.similarity;
   const fnName = isSimilarity ?
@@ -192,14 +184,13 @@ async function patentDataSearch(molecule: string, limit: number, searchType: Sea
   try {
     if (!grok.chem.isMolBlock(molecule) && molecule?.length > MAX_SMILES_LENGTH)
       throw new Error(`SMILES string longer than ${MAX_SMILES_LENGTH} characters not supported`);
-    const rdkit = await getRdkitModule();
-    const mol = rdkit.get_mol(molecule);
-    let pattern: string;
-    try {
-      pattern = searchType === SearchType.substructure ? mol.get_smarts() : mol.get_smiles();
-    } finally {
-      mol?.delete();
-    }
+    // Chem converts with the engine in effect (Crux, or RDKit in RDKit mode), once Crux has loaded (Crux mode)
+    await grok.functions.call('Chem:getChemModule');
+    const pattern: string = await grok.functions.call('Chem:convertMolNotation', {molecule,
+      sourceNotation: DG.chem.Notation.Unknown,
+      targetNotation: searchType === SearchType.substructure ? DG.chem.Notation.Smarts : DG.chem.Notation.Smiles});
+    if (!pattern || pattern === 'MALFORMED_INPUT_VALUE')
+      throw new Error(`Cannot read the molecule: ${molecule}`);
     const queryName = searchType === SearchType.substructure ? 'searchPatentBySubstructure' : 'searchPatentBySimilarity';
     const params: {[key: string]: any} = {pattern: pattern, maxMols: limit};
     if (searchType === SearchType.similarity)
@@ -221,6 +212,8 @@ function buildSearchWidget(molecule: string, searchType: SearchType): DG.Widget 
 
 export class PackageFunctions {
   @grok.decorators.func({
+    'name': 'SureChEMBL Substructure Search',
+    'description': 'Searches SureCHEMBL patents for molecules containing the query structure as a substructure.',
     'meta': {
       'cache': 'all',
       'cache.invalidateOn': '0 0 * * *',
@@ -228,12 +221,14 @@ export class PackageFunctions {
   })
   static async sureChemblSubstructureSearch(
     @grok.decorators.param({'options': {'semType': 'Molecule'}}) molecule: string,
-    @grok.decorators.param({'type': 'int'}) limit: number): Promise<DG.DataFrame | null> {
+    @grok.decorators.param({'type': 'int', 'options': {'description': 'Maximum number of matching molecules to return'}}) limit: number): Promise<DG.DataFrame | null> {
     return patentDataSearch(molecule, limit, SearchType.substructure);
   }
 
 
   @grok.decorators.func({
+    'name': 'SureChEMBL Similarity Search',
+    'description': 'Searches SureCHEMBL patents for molecules similar to the query structure.',
     'meta': {
       'cache': 'all',
       'cache.invalidateOn': '0 0 * * *',
@@ -241,8 +236,8 @@ export class PackageFunctions {
   })
   static async sureChemblSimilaritySearch(
     @grok.decorators.param({'options': {'semType': 'Molecule'}}) molecule: string,
-    @grok.decorators.param({'type': 'int'}) limit: number,
-      similarityThreshold?: number): Promise<DG.DataFrame | null> {
+    @grok.decorators.param({'type': 'int', 'options': {'description': 'Maximum number of matching molecules to return'}}) limit: number,
+    @grok.decorators.param({'options': {'description': 'Minimum Tanimoto similarity, 0-1 (default 0.6)'}}) similarityThreshold?: number): Promise<DG.DataFrame | null> {
     return patentDataSearch(molecule, limit, SearchType.similarity, similarityThreshold);
   }
 

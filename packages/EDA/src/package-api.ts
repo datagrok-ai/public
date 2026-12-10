@@ -12,24 +12,33 @@ export namespace funcs {
     return await grok.functions.call('EDA:Info', {});
   }
 
-  export async function init(): Promise<void> {
-    return await grok.functions.call('EDA:Init', {});
-  }
-
   /**
-  Density-based spatial clustering of applications with noise (DBSCAN)
-  */
+   * Density-based spatial clustering of applications with noise (DBSCAN)
+   * @param {number} epsilon - The maximum distance between two samples for them to be considered as in the same neighborhood.
+   * @param {number} minPts - The number of samples (or total weight) in a neighborhood for a point to be considered as a core point.
+   */
   export async function dbScan(df: DG.DataFrame , xCol: DG.Column , yCol: DG.Column , epsilon: number , minPts: number ): Promise<DG.Column> {
     return await grok.functions.call('EDA:DbScan', { df, xCol, yCol, epsilon, minPts });
   }
 
+  export async function getPCAEditor(call: any ): Promise<any> {
+    return await grok.functions.call('EDA:GetPCAEditor', { call });
+  }
+
   /**
-  Principal component analysis (PCA)
-  */
+   * Principal component analysis (PCA).
+   * @param {number} components - Number of components.
+   * @param {boolean} center - Indicating whether the variables should be shifted to be zero centered.
+   * @param {boolean} scale - Indicating whether the variables should be scaled to have unit variance.
+   */
   export async function pca(table: DG.DataFrame , features: string[] , components: number , center: boolean , scale: boolean ): Promise<void> {
     return await grok.functions.call('EDA:PCA', { table, features, components, center, scale });
   }
 
+  /**
+   * @param {number} epsilon - Minimum distance between two points to be considered as in the same neighborhood.
+   * @param {number} minimumPoints - Minimum number of points to form a dense region.
+   */
   export async function dbscanPostProcessingFunction(col1: DG.Column , col2: DG.Column , epsilon: number , minimumPoints: number ): Promise<void> {
     return await grok.functions.call('EDA:DbscanPostProcessingFunction', { col1, col2, epsilon, minimumPoints });
   }
@@ -46,159 +55,157 @@ export namespace funcs {
     return await grok.functions.call('EDA:ReduceDimensionality', {});
   }
 
-  export async function getMCLEditor(call: any ): Promise<void> {
+  export async function getMCLEditor(call: any ): Promise<any> {
     return await grok.functions.call('EDA:GetMCLEditor', { call });
   }
 
   /**
-  Markov clustering (MCL) is an unsupervised clustering algorithm for graphs based on simulation of stochastic flow.
-  */
+   * Markov clustering (MCL) is an unsupervised clustering algorithm for graphs based on simulation of stochastic flow.
+   * @param {any} metrics - Distance metric per column used to measure similarity between rows.
+   * @param {any} weights - Relative weight of each column when combining per-column distances.
+   * @param {string} aggregationMethod - How per-column distances are aggregated into a single distance.
+   * @param {any} preprocessingFuncs - Preprocessing function applied to each column before distances are computed.
+   * @param {any} preprocessingFuncArgs - Arguments passed to the preprocessing functions.
+   * @param {number} threshold - Similarity threshold (percentile): edges below it are dropped before clustering.
+   * @param {number} maxIterations - Maximum number of expansion/inflation iterations.
+   * @param {boolean} useWebGPU - Run the computation on the GPU via WebGPU when available.
+   * @param {number} inflate - Inflation factor controlling cluster granularity: higher values yield more, smaller clusters.
+   * @param {number} minClusterSize - Clusters smaller than this are merged into noise.
+   */
   export async function mclclustering(df: DG.DataFrame , cols: any , metrics: any , weights: any , aggregationMethod: string , preprocessingFuncs: any , preprocessingFuncArgs: any , threshold: number , maxIterations: number , useWebGPU: boolean , inflate: number , minClusterSize: number ): Promise<void> {
     return await grok.functions.call('EDA:MCLClustering', { df, cols, metrics, weights, aggregationMethod, preprocessingFuncs, preprocessingFuncArgs, threshold, maxIterations, useWebGPU, inflate, minClusterSize });
   }
 
   /**
-  Markov clustering viewer
-  */
+   * Markov clustering viewer
+   */
   export async function markovClusteringViewer(): Promise<any> {
     return await grok.functions.call('EDA:MarkovClusteringViewer', {});
   }
 
   /**
-  Compute partial least squares (PLS) regression analysis components: prediction, regression coefficients, T- & U-scores, X-loadings.
-  */
+   * Compute partial least squares (PLS) regression analysis components: prediction, regression coefficients, T- & U-scores, X-loadings.
+   * @param {number} components - Number of latent factors the model extracts from the predictors.
+   */
   export async function pls(table: DG.DataFrame , features: string[] , predict: DG.Column , components: number , names: DG.Column ): Promise<any> {
     return await grok.functions.call('EDA:PLS', { table, features, predict, components, names });
   }
 
   /**
-  Compute partial least squares (PLS) regression components. They maximally summarize the variation of the predictors while maximizing correlation with the response variable.
-  */
+   * Compute partial least squares (PLS) regression components. They maximally summarize the variation of the predictors while maximizing correlation with the response variable.
+   */
   export async function topMenuPLS(): Promise<void> {
     return await grok.functions.call('EDA:TopMenuPLS', {});
   }
 
   /**
-  Multidimensional data analysis using partial least squares (PLS) regression.
-  */
+   * Multidimensional data analysis using partial least squares (PLS) regression.
+   */
   export async function mva(): Promise<void> {
     return await grok.functions.call('EDA:MVA', {});
   }
 
   /**
-  Multidimensional data analysis using partial least squares (PLS) regression. It identifies latent factors and constructs a linear model based on them.
-  */
+   * Add the PLS-based multivariate analysis results to the table.
+   * @param {number} components - Number of latent factors the model extracts from the predictors.
+   * @param {boolean} isQuadratic - Include squared terms as additional predictors.
+   * @param {boolean} componentsOnly - Add just the PLS components.
+   */
+  export async function multivariateAnalysisTransform(table: DG.DataFrame , featureNames: any , predict: DG.Column , components: number , isQuadratic: boolean , componentsOnly: boolean , xScoreNames: any , yScoreNames: any , predictionName: string , analysisTableName: string , explVarTableName: string ): Promise<void> {
+    return await grok.functions.call('EDA:MultivariateAnalysisTransform', { table, featureNames, predict, components, isQuadratic, componentsOnly, xScoreNames, yScoreNames, predictionName, analysisTableName, explVarTableName });
+  }
+
+  /**
+   * Restore the multivariate analysis model viewer.
+   */
+  export async function mvaModelInitFunction(viewer: any ): Promise<void> {
+    return await grok.functions.call('EDA:MvaModelInitFunction', { viewer });
+  }
+
+  /**
+   * Multidimensional data analysis using partial least squares (PLS) regression. It identifies latent factors and constructs a linear model based on them.
+   */
   export async function demoMultivariateAnalysis(): Promise<void> {
     return await grok.functions.call('EDA:DemoMultivariateAnalysis', {});
   }
 
-  export async function trainLinearKernelSVM(df: DG.DataFrame , predictColumn: DG.Column , gamma: number ): Promise<any> {
-    return await grok.functions.call('EDA:TrainLinearKernelSVM', { df, predictColumn, gamma });
-  }
-
-  export async function applyLinearKernelSVM(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyLinearKernelSVM', { df, model });
-  }
-
-  export async function isApplicableLinearKernelSVM(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
-    return await grok.functions.call('EDA:IsApplicableLinearKernelSVM', { df, predictColumn });
-  }
-
-  export async function isInteractiveLinearKernelSVM(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
-    return await grok.functions.call('EDA:IsInteractiveLinearKernelSVM', { df, predictColumn });
-  }
-
-  export async function visualizeLinearKernelSVM(df: DG.DataFrame , targetColumn: DG.Column , predictColumn: DG.Column , model: any ): Promise<any> {
-    return await grok.functions.call('EDA:VisualizeLinearKernelSVM', { df, targetColumn, predictColumn, model });
-  }
-
-  export async function trainRBFkernelSVM(df: DG.DataFrame , predictColumn: DG.Column , gamma: number , sigma: number ): Promise<any> {
-    return await grok.functions.call('EDA:TrainRBFkernelSVM', { df, predictColumn, gamma, sigma });
-  }
-
-  export async function applyRBFkernelSVM(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyRBFkernelSVM', { df, model });
-  }
-
-  export async function isApplicableRBFkernelSVM(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
-    return await grok.functions.call('EDA:IsApplicableRBFkernelSVM', { df, predictColumn });
-  }
-
-  export async function isInteractiveRBFkernelSVM(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
-    return await grok.functions.call('EDA:IsInteractiveRBFkernelSVM', { df, predictColumn });
-  }
-
-  export async function visualizeRBFkernelSVM(df: DG.DataFrame , targetColumn: DG.Column , predictColumn: DG.Column , model: any ): Promise<any> {
-    return await grok.functions.call('EDA:VisualizeRBFkernelSVM', { df, targetColumn, predictColumn, model });
-  }
-
-  export async function trainPolynomialKernelSVM(df: DG.DataFrame , predictColumn: DG.Column , gamma: number , c: number , d: number ): Promise<any> {
-    return await grok.functions.call('EDA:TrainPolynomialKernelSVM', { df, predictColumn, gamma, c, d });
-  }
-
-  export async function applyPolynomialKernelSVM(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyPolynomialKernelSVM', { df, model });
-  }
-
-  export async function isApplicablePolynomialKernelSVM(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
-    return await grok.functions.call('EDA:IsApplicablePolynomialKernelSVM', { df, predictColumn });
-  }
-
-  export async function isInteractivePolynomialKernelSVM(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
-    return await grok.functions.call('EDA:IsInteractivePolynomialKernelSVM', { df, predictColumn });
-  }
-
-  export async function visualizePolynomialKernelSVM(df: DG.DataFrame , targetColumn: DG.Column , predictColumn: DG.Column , model: any ): Promise<any> {
-    return await grok.functions.call('EDA:VisualizePolynomialKernelSVM', { df, targetColumn, predictColumn, model });
-  }
-
-  export async function trainSigmoidKernelSVM(df: DG.DataFrame , predictColumn: DG.Column , gamma: number , kappa: number , theta: number ): Promise<any> {
-    return await grok.functions.call('EDA:TrainSigmoidKernelSVM', { df, predictColumn, gamma, kappa, theta });
-  }
-
-  export async function applySigmoidKernelSVM(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplySigmoidKernelSVM', { df, model });
-  }
-
-  export async function isApplicableSigmoidKernelSVM(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
-    return await grok.functions.call('EDA:IsApplicableSigmoidKernelSVM', { df, predictColumn });
-  }
-
-  export async function isInteractiveSigmoidKernelSVM(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
-    return await grok.functions.call('EDA:IsInteractiveSigmoidKernelSVM', { df, predictColumn });
-  }
-
-  export async function visualizeSigmoidKernelSVM(df: DG.DataFrame , targetColumn: DG.Column , predictColumn: DG.Column , model: any ): Promise<any> {
-    return await grok.functions.call('EDA:VisualizeSigmoidKernelSVM', { df, targetColumn, predictColumn, model });
+  /**
+   * Two-sample t-test (Welch or Student) compares the means of a feature between two groups.
+   */
+  export async function tTest(): Promise<void> {
+    return await grok.functions.call('EDA:TTest', {});
   }
 
   /**
-  One-way analysis of variances (ANOVA) determines whether the examined factor has a significant impact on the explored feature.
-  */
+   * One-way analysis of variances (ANOVA) determines whether the examined factor has a significant impact on the explored feature.
+   */
   export async function anova(): Promise<void> {
     return await grok.functions.call('EDA:Anova', {});
   }
 
   /**
-  Missing values imputation using the k-nearest neighbors method (KNN)
-  */
+   * Compare several groups against a single control (Dunnett's test or Holm-corrected Welch's t-tests).
+   */
+  export async function controlComparisons(): Promise<void> {
+    return await grok.functions.call('EDA:ControlComparisons', {});
+  }
+
+  /**
+   * Missing values imputation using the k-nearest neighbors method (KNN)
+   */
   export async function kNNImputation(): Promise<void> {
     return await grok.functions.call('EDA:KNNImputation', {});
   }
 
   /**
-  Missing values imputation using the k-nearest neighbors method
-  */
+   * Missing values imputation using the k-nearest neighbors method
+   */
   export async function kNNImputationForTable(table: DG.DataFrame ): Promise<void> {
     return await grok.functions.call('EDA:KNNImputationForTable', { table });
   }
 
-  export async function trainLinearRegression(df: DG.DataFrame , predictColumn: DG.Column ): Promise<any> {
-    return await grok.functions.call('EDA:TrainLinearRegression', { df, predictColumn });
+  /**
+   * Fills missing values in place using the k-nearest neighbors method; cells with no usable neighbors stay empty
+   * @param {any} columns - Columns to fill, an empty list fills every feature with missing values
+   * @param {any} features - Columns used to find the nearest rows
+   * @param {number} neighbors - Nearest rows used to fill a value.
+   * @param {string} distance - How the distance between rows is measured.
+   *   choices: ["Euclidean","Manhattan"]
+   */
+  export async function knnImpute(table: DG.DataFrame , columns: any , features: any , neighbors: number , distance: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:KnnImpute', { table, columns, features, neighbors, distance });
   }
 
-  export async function applyLinearRegression(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyLinearRegression', { df, model });
+  /**
+   * Classification quality of predicted vs actual classes from Crux (scikit-learn metrics): accuracy, balanced accuracy, MCC, precision, recall, F1, the confusion matrix, per-class values and, with class probabilities, AUC-ROC, average precision and the ROC and precision-recall curves of the positive class. Used by Forge
+   * @param {DG.Column} actual - The actual classes
+   * @param {DG.Column} predicted - The predicted classes
+   * @param {string} positiveClass - The positive class of two classes - its precision, recall, F1, AUC-ROC, average precision and curves. Empty for none
+   * @param {any} classes - The classes the probability columns stand for, in column order
+   * @param {DG.DataFrame} probabilities - One column per entry of classes - the probability of the class per row
+   * @param {boolean} curves - Also the ROC and precision-recall curves of the positive class
+   */
+  export async function classificationReport(actual: DG.Column , predicted: DG.Column , positiveClass: string | undefined, classes: any | undefined, probabilities: DG.DataFrame | undefined, curves: boolean ): Promise<any> {
+    return await grok.functions.call('EDA:ClassificationReport', { actual, predicted, positiveClass, classes, probabilities, curves });
+  }
+
+  /**
+   * @param {number} iterations - Largest number of solver iterations. Used only when L1 > 0 (elastic net).
+   * @param {number} alpha - L1 (Lasso) regularization term. 0 means plain ordinary least squares.
+   * @param {number} lambda - L2 (Ridge) regularization term. 0 means plain ordinary least squares.
+   * @param {number} seed - Random seed of the ridge and elastic net solvers. The solvers used here are deterministic, so with these settings the model does not depend on it.
+   */
+  export async function trainLinearRegression(df: DG.DataFrame , predictColumn: DG.Column , iterations: number , alpha: number , lambda: number , seed: number ): Promise<any> {
+    return await grok.functions.call('EDA:TrainLinearRegression', { df, predictColumn, iterations, alpha, lambda, seed });
+  }
+
+  /**
+   * Predict the target for a table using a trained linear regression model.
+   * @param {any} model - Trained linear regression model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applyLinearRegression(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyLinearRegression', { df, model, namesKeys });
   }
 
   export async function isApplicableLinearRegression(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -209,12 +216,22 @@ export namespace funcs {
     return await grok.functions.call('EDA:IsInteractiveLinearRegression', { df, predictColumn });
   }
 
-  export async function trainSoftmax(df: DG.DataFrame , predictColumn: DG.Column , rate: number , iterations: number , penalty: number , tolerance: number ): Promise<any> {
-    return await grok.functions.call('EDA:TrainSoftmax', { df, predictColumn, rate, iterations, penalty, tolerance });
+  /**
+   * @param {number} iterations - Largest number of training steps before training stops.
+   * @param {number} penalty - Regularization rate.
+   * @param {number} tolerance - Smallest improvement worth continuing training for.
+   */
+  export async function trainSoftmax(df: DG.DataFrame , predictColumn: DG.Column , iterations: number , penalty: number , tolerance: number ): Promise<any> {
+    return await grok.functions.call('EDA:TrainSoftmax', { df, predictColumn, iterations, penalty, tolerance });
   }
 
-  export async function applySoftmax(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplySoftmax', { df, model });
+  /**
+   * Classify the rows of a table using a trained softmax (multinomial logistic regression) model.
+   * @param {any} model - Trained softmax classifier model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applySoftmax(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplySoftmax', { df, model, namesKeys });
   }
 
   export async function isApplicableSoftmax(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -225,12 +242,20 @@ export namespace funcs {
     return await grok.functions.call('EDA:IsInteractiveSoftmax', { df, predictColumn });
   }
 
+  /**
+   * @param {number} components - Number of latent components.
+   */
   export async function trainPLSRegression(df: DG.DataFrame , predictColumn: DG.Column , components: number ): Promise<any> {
     return await grok.functions.call('EDA:TrainPLSRegression', { df, predictColumn, components });
   }
 
-  export async function applyPLSRegression(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyPLSRegression', { df, model });
+  /**
+   * Predict the target for a table using a trained partial least squares (PLS) regression model.
+   * @param {any} model - Trained PLS regression model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applyPLSRegression(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyPLSRegression', { df, model, namesKeys });
   }
 
   export async function isApplicablePLSRegression(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -245,12 +270,27 @@ export namespace funcs {
     return await grok.functions.call('EDA:IsInteractivePLSRegression', { df, predictColumn });
   }
 
-  export async function trainXGBooster(df: DG.DataFrame , predictColumn: DG.Column , iterations: number , eta: number , maxDepth: number , lambda: number , alpha: number ): Promise<any> {
-    return await grok.functions.call('EDA:TrainXGBooster', { df, predictColumn, iterations, eta, maxDepth, lambda, alpha });
+  /**
+   * @param {number} iterations - Number of boosting rounds. Each round adds one tree (one per class for a multiclass target). More rounds fit the training data more closely. Use a lower Rate with more rounds.
+   * @param {number} eta - Step-size shrinkage (eta) applied to the weights of each new tree. Lower values are more conservative and need more rounds.
+   * @param {number} maxDepth - Maximum depth of a tree. Deeper trees capture more feature interactions and overfit more easily.
+   * @param {number} lambda - L2 regularization on the leaf weights. Larger values give a more conservative model.
+   * @param {number} alpha - L1 regularization on the leaf weights. Larger values give a more conservative model and can zero out leaves.
+   * @param {number} subsample - Share of the rows sampled for each tree. Below 1 adds randomness that Model seed controls.
+   * @param {number} colsample - Share of the features sampled for each tree. Below 1 adds randomness that Model seed controls.
+   * @param {number} seed - Random seed of the row and column sampling. Has an effect only when Row sample or Column sample is below 1.
+   */
+  export async function trainXGBooster(df: DG.DataFrame , predictColumn: DG.Column , iterations: number , eta: number , maxDepth: number , lambda: number , alpha: number , subsample: number , colsample: number , seed: number ): Promise<any> {
+    return await grok.functions.call('EDA:TrainXGBooster', { df, predictColumn, iterations, eta, maxDepth, lambda, alpha, subsample, colsample, seed });
   }
 
-  export async function applyXGBooster(df: DG.DataFrame , model: any ): Promise<DG.DataFrame> {
-    return await grok.functions.call('EDA:ApplyXGBooster', { df, model });
+  /**
+   * Predict the target for a table using a trained XGBoost gradient-boosting model.
+   * @param {any} model - Trained XGBoost model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applyXGBooster(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyXGBooster', { df, model, namesKeys });
   }
 
   export async function isInteractiveXGBooster(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
@@ -262,22 +302,361 @@ export namespace funcs {
   }
 
   /**
-  Perform optimization across multiple objectives: analyze trade-offs between conflicting objectives and identify Pareto-optimal points.
-  */
+   * @param {string} kernel - Kernel function: linear, polynomial, RBF (radial basis function), or sigmoid.
+   *   choices: ["Linear","Polynomial","RBF","Sigmoid"]
+   * @param {number} cost - Penalty for misclassifying training points. Higher values fit the training data more tightly and risk overfitting, lower values give a smoother, more general model.
+   * @param {number} gamma - Kernel coefficient. Used by the RBF, polynomial, and sigmoid kernels. Leave 0 to use 1/number-of-features.
+   * @param {number} degree - Degree of the polynomial kernel. Higher values give a more flexible, curved decision boundary. Used by the polynomial kernel only.
+   * @param {number} coef0 - Constant added inside the kernel before the polynomial power or the sigmoid. Used by the polynomial and sigmoid kernels only.
+   * @param {number} epsilon - Width of the error-insensitive tube in SVR regression. Training errors smaller than this are not penalized, so larger values give a smoother model with fewer support vectors. Used for regression targets only.
+   * @param {number} maxIterations - Solver iterations before it stops unconverged. The model is still returned, so a slow fit cannot hang.
+   * @param {boolean} probability - Also estimates the probability of each class (Platt scaling: an internal 5-fold cross-validation, about 5 times the training time). Classification targets only.
+   */
+  export async function trainSVM(df: DG.DataFrame , predictColumn: DG.Column , kernel: string , cost: number , gamma: number , degree: number , coef0: number , epsilon: number , maxIterations: number , probability: boolean ): Promise<any> {
+    return await grok.functions.call('EDA:TrainSVM', { df, predictColumn, kernel, cost, gamma, degree, coef0, epsilon, maxIterations, probability });
+  }
+
+  /**
+   * Predict the target for a table using a trained support vector machine (SVM) model.
+   * @param {any} model - Trained SVM model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applySVM(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplySVM', { df, model, namesKeys });
+  }
+
+  export async function isApplicableSVM(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsApplicableSVM', { df, predictColumn });
+  }
+
+  export async function isInteractiveSVM(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsInteractiveSVM', { df, predictColumn });
+  }
+
+  /**
+   * @param {number} trees - Number of trees in the forest.
+   * @param {number} maxDepth - Largest depth of a tree. Bounds the model size.
+   * @param {number} minSamplesLeaf - Smallest number of training rows a leaf may hold.
+   * @param {string} maxFeatures - Features tried at each split: auto is sqrt for classification and all for regression.
+   *   choices: ["auto","sqrt","log2","all"]
+   * @param {number} seed - Random seed. The same seed gives the same model.
+   */
+  export async function trainRandomForest(df: DG.DataFrame , predictColumn: DG.Column , trees: number , maxDepth: number , minSamplesLeaf: number , maxFeatures: string , seed: number ): Promise<any> {
+    return await grok.functions.call('EDA:TrainRandomForest', { df, predictColumn, trees, maxDepth, minSamplesLeaf, maxFeatures, seed });
+  }
+
+  /**
+   * Predict the target for a table using a trained random forest model.
+   * @param {any} model - Trained random forest model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applyRandomForest(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyRandomForest', { df, model, namesKeys });
+  }
+
+  export async function isApplicableRandomForest(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsApplicableRandomForest', { df, predictColumn });
+  }
+
+  export async function isInteractiveRandomForest(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsInteractiveRandomForest', { df, predictColumn });
+  }
+
+  /**
+   * @param {number} trees - Number of trees in the forest.
+   * @param {number} maxDepth - Largest depth of a tree. Bounds the model size.
+   * @param {number} minSamplesLeaf - Smallest number of training rows a leaf may hold.
+   * @param {string} maxFeatures - Features tried at each split: auto is sqrt for classification and all for regression.
+   *   choices: ["auto","sqrt","log2","all"]
+   * @param {number} seed - Random seed. The same seed gives the same model.
+   */
+  export async function trainExtraTrees(df: DG.DataFrame , predictColumn: DG.Column , trees: number , maxDepth: number , minSamplesLeaf: number , maxFeatures: string , seed: number ): Promise<any> {
+    return await grok.functions.call('EDA:TrainExtraTrees', { df, predictColumn, trees, maxDepth, minSamplesLeaf, maxFeatures, seed });
+  }
+
+  /**
+   * Predict the target for a table using a trained extra trees model.
+   * @param {any} model - Trained extra trees model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applyExtraTrees(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyExtraTrees', { df, model, namesKeys });
+  }
+
+  export async function isApplicableExtraTrees(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsApplicableExtraTrees', { df, predictColumn });
+  }
+
+  export async function isInteractiveExtraTrees(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsInteractiveExtraTrees', { df, predictColumn });
+  }
+
+  /**
+   * @param {number} iterations - Boosting iterations (trees per class).
+   * @param {number} learningRate - Shrinkage of each tree's contribution.
+   * @param {number} maxLeafNodes - Largest number of leaves per tree.
+   * @param {number} maxDepth - Largest depth of a tree. 0 means no limit.
+   * @param {number} minSamplesLeaf - Smallest number of training rows a leaf may hold.
+   * @param {number} l2 - L2 penalty of the leaf values.
+   * @param {number} seed - Random seed. The same seed gives the same model.
+   */
+  export async function trainHistGradientBoosting(df: DG.DataFrame , predictColumn: DG.Column , iterations: number , learningRate: number , maxLeafNodes: number , maxDepth: number , minSamplesLeaf: number , l2: number , seed: number ): Promise<any> {
+    return await grok.functions.call('EDA:TrainHistGradientBoosting', { df, predictColumn, iterations, learningRate, maxLeafNodes, maxDepth, minSamplesLeaf, l2, seed });
+  }
+
+  /**
+   * Predict the target for a table using a trained histogram gradient boosting model.
+   * @param {any} model - Trained histogram gradient boosting model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applyHistGradientBoosting(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyHistGradientBoosting', { df, model, namesKeys });
+  }
+
+  export async function isApplicableHistGradientBoosting(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsApplicableHistGradientBoosting', { df, predictColumn });
+  }
+
+  export async function isInteractiveHistGradientBoosting(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsInteractiveHistGradientBoosting', { df, predictColumn });
+  }
+
+  /**
+   * @param {number} iterations - Boosting iterations (trees).
+   * @param {number} learningRate - Shrinkage of each tree's contribution.
+   * @param {number} depth - Depth of the symmetric trees.
+   * @param {number} l2LeafReg - L2 regularization of the leaf values.
+   * @param {number} seed - Random seed. The same seed gives the same model.
+   */
+  export async function trainCatBoost(df: DG.DataFrame , predictColumn: DG.Column , iterations: number , learningRate: number , depth: number , l2LeafReg: number , seed: number ): Promise<any> {
+    return await grok.functions.call('EDA:TrainCatBoost', { df, predictColumn, iterations, learningRate, depth, l2LeafReg, seed });
+  }
+
+  /**
+   * Predict the target for a table using a trained CatBoost gradient-boosting model.
+   * @param {any} model - Trained CatBoost model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applyCatBoost(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyCatBoost', { df, model, namesKeys });
+  }
+
+  export async function isApplicableCatBoost(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsApplicableCatBoost', { df, predictColumn });
+  }
+
+  export async function isInteractiveCatBoost(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsInteractiveCatBoost', { df, predictColumn });
+  }
+
+  /**
+   * @param {number} maxDepth - Largest depth of the tree. Bounds the model size.
+   * @param {number} minSamplesLeaf - Smallest number of training rows a leaf may hold.
+   * @param {number} seed - Random seed. The same seed gives the same model.
+   */
+  export async function trainDecisionTree(df: DG.DataFrame , predictColumn: DG.Column , maxDepth: number , minSamplesLeaf: number , seed: number ): Promise<any> {
+    return await grok.functions.call('EDA:TrainDecisionTree', { df, predictColumn, maxDepth, minSamplesLeaf, seed });
+  }
+
+  /**
+   * Predict the target for a table using a trained decision tree model.
+   * @param {any} model - Trained decision tree model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applyDecisionTree(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyDecisionTree', { df, model, namesKeys });
+  }
+
+  export async function isApplicableDecisionTree(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsApplicableDecisionTree', { df, predictColumn });
+  }
+
+  export async function isInteractiveDecisionTree(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsInteractiveDecisionTree', { df, predictColumn });
+  }
+
+  /**
+   * @param {number} neighbors - Training rows that vote for a prediction.
+   * @param {string} weights - Uniform: every neighbor counts the same. Distance: closer neighbors count more.
+   *   choices: ["Uniform","Distance"]
+   */
+  export async function trainKnn(df: DG.DataFrame , predictColumn: DG.Column , neighbors: number , weights: string ): Promise<any> {
+    return await grok.functions.call('EDA:TrainKnn', { df, predictColumn, neighbors, weights });
+  }
+
+  /**
+   * Predict the target for a table using a trained k-nearest neighbors model.
+   * @param {any} model - Trained k-nearest neighbors model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applyKnn(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyKnn', { df, model, namesKeys });
+  }
+
+  export async function isApplicableKnn(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsApplicableKnn', { df, predictColumn });
+  }
+
+  export async function isInteractiveKnn(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsInteractiveKnn', { df, predictColumn });
+  }
+
+  export async function trainNaiveBayes(df: DG.DataFrame , predictColumn: DG.Column ): Promise<any> {
+    return await grok.functions.call('EDA:TrainNaiveBayes', { df, predictColumn });
+  }
+
+  /**
+   * Classify the rows of a table using a trained Gaussian naive Bayes model.
+   * @param {any} model - Trained naive Bayes classifier model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applyNaiveBayes(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyNaiveBayes', { df, model, namesKeys });
+  }
+
+  export async function isApplicableNaiveBayes(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsApplicableNaiveBayes', { df, predictColumn });
+  }
+
+  export async function isInteractiveNaiveBayes(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsInteractiveNaiveBayes', { df, predictColumn });
+  }
+
+  /**
+   * @param {number} shrinkage - Covariance shrinkage from 0 (none) to 1. Helps when features outnumber rows.
+   */
+  export async function trainLda(df: DG.DataFrame , predictColumn: DG.Column , shrinkage: number ): Promise<any> {
+    return await grok.functions.call('EDA:TrainLda', { df, predictColumn, shrinkage });
+  }
+
+  /**
+   * Classify the rows of a table using a trained linear discriminant analysis (LDA) model.
+   * @param {any} model - Trained LDA classifier model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applyLda(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyLda', { df, model, namesKeys });
+  }
+
+  export async function isApplicableLda(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsApplicableLda', { df, predictColumn });
+  }
+
+  export async function isInteractiveLda(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsInteractiveLda', { df, predictColumn });
+  }
+
+  /**
+   * @param {string} hiddenLayers - Comma-separated sizes of the hidden layers, e.g. 100 or 64,32.
+   * @param {string} activation - Activation function of the hidden layers.
+   *   choices: ["ReLU","Tanh","Logistic","Identity"]
+   * @param {number} iterations - Largest number of training epochs.
+   * @param {number} learningRate - Step size of the weight updates.
+   * @param {number} alpha - L2 penalty of the weights.
+   * @param {number} seed - Random seed. The same seed gives the same model.
+   */
+  export async function trainMlp(df: DG.DataFrame , predictColumn: DG.Column , hiddenLayers: string , activation: string , iterations: number , learningRate: number , alpha: number , seed: number ): Promise<any> {
+    return await grok.functions.call('EDA:TrainMlp', { df, predictColumn, hiddenLayers, activation, iterations, learningRate, alpha, seed });
+  }
+
+  /**
+   * Predict the target for a table using a trained neural network (multilayer perceptron) model.
+   * @param {any} model - Trained neural network model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applyMlp(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyMlp', { df, model, namesKeys });
+  }
+
+  export async function isApplicableMlp(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsApplicableMlp', { df, predictColumn });
+  }
+
+  export async function isInteractiveMlp(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsInteractiveMlp', { df, predictColumn });
+  }
+
+  /**
+   * @param {string} variant - TD: the tuned defaults (numerical embeddings, parametric activations, dropout, weight decay). TD-S: the simplified variant.
+   *   choices: ["TD","TD-S"]
+   * @param {number} epochs - Training epochs. The best epoch on the early-stopping rows is kept.
+   * @param {string} hiddenLayers - Comma-separated sizes of the hidden layers, e.g. 256,256,256 or 128,128.
+   * @param {number} learningRate - Base learning rate. 0 keeps the RealMLP default (0.04 for classification, 0.2 for regression).
+   * @param {number} batchSize - Rows per optimizer step.
+   * @param {number} validationFraction - Rows held out for early stopping.
+   * @param {number} seed - Random seed. The same seed gives the same model.
+   */
+  export async function trainRealMlp(df: DG.DataFrame , predictColumn: DG.Column , variant: string , epochs: number , hiddenLayers: string , learningRate: number , batchSize: number , validationFraction: number , seed: number ): Promise<any> {
+    return await grok.functions.call('EDA:TrainRealMlp', { df, predictColumn, variant, epochs, hiddenLayers, learningRate, batchSize, validationFraction, seed });
+  }
+
+  /**
+   * Predict the target for a table using a trained RealMLP (tuned-default tabular MLP) model.
+   * @param {any} model - Trained RealMLP model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applyRealMlp(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyRealMlp', { df, model, namesKeys });
+  }
+
+  export async function isApplicableRealMlp(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsApplicableRealMlp', { df, predictColumn });
+  }
+
+  export async function isInteractiveRealMlp(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsInteractiveRealMlp', { df, predictColumn });
+  }
+
+  /**
+   * @param {number} ensembleSize - Weight-sharing MLPs averaged at prediction (the TabM paper uses 32).
+   * @param {number} width - Units per hidden layer (the paper uses 512).
+   * @param {string} embeddings - Embeddings of the numerical features. Piecewise linear over quantile bins is the paper's best.
+   *   choices: ["Piecewise linear","Periodic","Linear-ReLU","None"]
+   * @param {number} epochs - Largest number of training epochs. Early stopping may end training sooner.
+   * @param {number} patience - Epochs without a better score on the early-stopping rows before training stops.
+   * @param {number} learningRate - AdamW learning rate.
+   * @param {number} dropout - Dropout rate of the hidden layers.
+   * @param {number} validationFraction - Rows held out for early stopping.
+   * @param {number} seed - Random seed. The same seed gives the same model.
+   */
+  export async function trainTabm(df: DG.DataFrame , predictColumn: DG.Column , ensembleSize: number , width: number , embeddings: string , epochs: number , patience: number , learningRate: number , dropout: number , validationFraction: number , seed: number ): Promise<any> {
+    return await grok.functions.call('EDA:TrainTabm', { df, predictColumn, ensembleSize, width, embeddings, epochs, patience, learningRate, dropout, validationFraction, seed });
+  }
+
+  /**
+   * Predict the target for a table using a trained TabM (ensemble tabular MLP) model.
+   * @param {any} model - Trained TabM model to apply.
+   * @param {string} namesKeys - Comma-separated feature names, passed by the platform's built-in Predictive model tool only. When set, only the prediction column is returned, without class probabilities.
+   */
+  export async function applyTabm(df: DG.DataFrame , model: any , namesKeys?: string ): Promise<DG.DataFrame> {
+    return await grok.functions.call('EDA:ApplyTabm', { df, model, namesKeys });
+  }
+
+  export async function isApplicableTabm(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsApplicableTabm', { df, predictColumn });
+  }
+
+  export async function isInteractiveTabm(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
+    return await grok.functions.call('EDA:IsInteractiveTabm', { df, predictColumn });
+  }
+
+  /**
+   * Perform optimization across multiple objectives: analyze trade-offs between conflicting objectives and identify Pareto-optimal points.
+   */
   export async function paretoFront(): Promise<void> {
     return await grok.functions.call('EDA:ParetoFront', {});
   }
 
   /**
-  Pareto front viewer
-  */
+   * Pareto front viewer
+   */
   export async function paretoFrontViewer(): Promise<any> {
     return await grok.functions.call('EDA:ParetoFrontViewer', {});
   }
 
   /**
-  Train probabilistic multi-parameter optimization (pMPO) model
-  */
+   * Train probabilistic multi-parameter optimization (pMPO) model
+   */
   export async function trainPmpo(): Promise<void> {
     return await grok.functions.call('EDA:TrainPmpo', {});
   }
@@ -287,8 +666,9 @@ export namespace funcs {
   }
 
   /**
-  Generates syntethetic dataset oriented on the pMPO modeling
-  */
+   * Generate a synthetic dataset oriented on probabilistic multi-parameter optimization (pMPO) modeling.
+   * @param {number} samples - Number of rows (samples) to generate.
+   */
   export async function generatePmpoDataset(samples: number ): Promise<DG.DataFrame> {
     return await grok.functions.call('EDA:GeneratePmpoDataset', { samples });
   }

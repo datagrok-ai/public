@@ -2,7 +2,8 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {u2} from '@datagrok-libraries/utils/src/u2';
+import {AppHeader} from '@datagrok-libraries/u2';
+import {ViewHost} from '@datagrok-libraries/u2/dg';
 import {getKnimeClient} from './knime-client-factory';
 import {getOrRegisterFunc, sanitizeFuncName} from './function-registry';
 import {loadCachedEntries, registerFromCache, refreshAndUpdateCache} from './function-cache';
@@ -16,6 +17,7 @@ export const _package = new DG.Package();
 const TEST_WORKFLOW = 'test_inputs';
 
 export class PackageFunctions {
+
   @grok.decorators.autostart({description: 'KnimeLink function registration'})
   static async knimeLinkAutostart(): Promise<void> {
     let client;
@@ -43,16 +45,19 @@ export class PackageFunctions {
     name: 'KNIME',
   })
   static async knimeLinkApp(): Promise<DG.ViewBase> {
-    const appHeader = u2.appHeader({
-      iconPath: _package.webRoot + '/images/knime.png',
-      learnMoreUrl: 'https://github.com/datagrok-ai/public/blob/master/packages/KnimeLink/README.md',
-      description: '- Connect to your KNIME Business Hub.\n' +
-        '- Browse available deployments.\n' +
-        '- Pass tables, parameters, and files as input.\n' +
-        '- Execute workflows and view results as DataFrames.\n',
-    });
+    const view = DG.View.create();
+    const appHeader = ViewHost.of(view).build(() => new AppHeader({
+      icon: _package.webRoot + '/images/knime.png',
+      learnMore: 'https://github.com/datagrok-ai/public/blob/master/packages/KnimeLink/README.md',
+      items: [
+        'Connect to your KNIME Business Hub.',
+        'Browse available deployments.',
+        'Pass tables, parameters, and files as input.',
+        'Execute workflows and view results as DataFrames.',
+      ],
+    }));
 
-    const view = DG.View.fromRoot(appHeader);
+    view.root.append(appHeader.root);
     view.name = 'KNIME';
     return view;
   }
@@ -140,34 +145,40 @@ export class PackageFunctions {
     };
 
     // Phase 1: Create tree items from cached functions
-    const cached = loadCachedEntries();
     const cachedItemsByName = new Map<string, DG.TreeViewNode>();
     const cachedTestItemsByName = new Map<string, DG.TreeViewNode>();
     let testGroup: DG.TreeViewGroup | null = null;
 
-    const cachedTest: typeof cached = [];
-    for (const entry of cached) {
-      if (entry.deployment.name.toLowerCase() === TEST_WORKFLOW) {
-        cachedTest.push(entry);
-        continue;
-      }
-      const funcName = sanitizeFuncName(entry.deployment.name, entry.deployment.id);
-      const existing = DG.Func.find({package: 'KnimeLink', name: funcName});
-      cachedItemsByName.set(entry.deployment.name,
-        addNode(entry.deployment, treeNode, existing.length > 0 ? existing[0] : undefined));
-    }
-    if (cachedTest.length > 0) {
-      testGroup = treeNode.group('Test workflows', undefined, false);
-      for (const entry of cachedTest) {
+    try {
+      const cached = loadCachedEntries();
+      const cachedTest: typeof cached = [];
+      for (const entry of cached) {
+        if (entry.deployment.name.toLowerCase() === TEST_WORKFLOW) {
+          cachedTest.push(entry);
+          continue;
+        }
         const funcName = sanitizeFuncName(entry.deployment.name, entry.deployment.id);
         const existing = DG.Func.find({package: 'KnimeLink', name: funcName});
-        cachedTestItemsByName.set(entry.deployment.name,
-          addNode(entry.deployment, testGroup, existing.length > 0 ? existing[0] : undefined));
+        cachedItemsByName.set(entry.deployment.name,
+          addNode(entry.deployment, treeNode, existing.length > 0 ? existing[0] : undefined));
+      }
+      if (cachedTest.length > 0) {
+        testGroup = treeNode.group('Test workflows', undefined, false);
+        for (const entry of cachedTest) {
+          const funcName = sanitizeFuncName(entry.deployment.name, entry.deployment.id);
+          const existing = DG.Func.find({package: 'KnimeLink', name: funcName});
+          cachedTestItemsByName.set(entry.deployment.name,
+            addNode(entry.deployment, testGroup, existing.length > 0 ? existing[0] : undefined));
+        }
       }
     }
+    catch (e: any) {
+      errors.push(`Failed to load cached functions: ${e?.message ?? e}`);
+    }
 
-    // Phase 2: Refresh from live API with progress
-    const pi = DG.TaskBarProgressIndicator.create('Updating KNIME deployments...');
+    // Phase 2: Refresh from live API with an inline tree-node loader
+    const loader = ui.loader();
+    treeNode.root.children[0].appendChild(loader);
     try {
       const deployments = await client.listDeployments('rest');
       const liveNames = new Set(deployments.map((d) => d.name));
@@ -199,10 +210,41 @@ export class PackageFunctions {
       errors.push(e?.message ?? e);
     }
     finally {
-      pi.close();
+      loader.remove();
     }
     if (errors.length > 0)
       grok.shell.warning(`KNIME: Failed to load some workflows:\n${errors.join('\n')}`);
+  }
+
+    @grok.decorators.func({
+    name: 'knimeListDeployments',
+    outputs: [{name: 'deployments', type: 'list'}],
+  })
+  static async knimeListDeployments(typeFilter: string): Promise<KnimeDeployment[]> {
+    return await getKnimeClient().listDeployments(typeFilter);
+  }
+
+  /** Register (or fetch existing) Datagrok function for a KNIME deployment. */
+  @grok.decorators.func({
+    name: 'knimeGetOrRegisterFunc',
+    outputs: [{name: 'func', type: 'func'}],
+  })
+  static async knimeGetOrRegisterFunc(
+    deploymentId: string,
+    deploymentName: string,
+    deploymentType: string,
+  ): Promise<DG.Func> {
+    const dep: KnimeDeployment = {id: deploymentId, name: deploymentName, type: deploymentType};
+    return await getOrRegisterFunc(dep, getKnimeClient());
+  }
+
+  /** Resolve the proxy URL for a workflow's SVG image (the diagram shown in the context panel). */
+  @grok.decorators.func({
+    name: 'knimeGetWorkflowImageUrl',
+    outputs: [{name: 'url', type: 'string'}],
+  })
+  static async knimeGetWorkflowImageUrl(workflowId: string): Promise<string | null> {
+    return await getKnimeClient().getWorkflowImageUrl(workflowId);
   }
 }
 

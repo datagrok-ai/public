@@ -1,11 +1,15 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import dayjs from 'dayjs';
-import {after, awaitCheck, before, category, expect, expectArray, expectFloat,
+import {after, waitUntil, before, category, expect, expectArray, expectFloat,
   expectObject, isDialogPresent, test} from '@datagrok-libraries/test/src/test';
 import {AddNewColumnDialog} from '../dialogs/add-new-column';
 import {FormulaLinesDialog} from '../dialogs/formula-lines';
+import {FormulaLineForm} from '../dialogs/formula-lines/formula-line-form';
+import {syncConstantLine} from '../dialogs/formula-lines/axis-sync';
+import {regionBoundary, validateBandFormula, validateLineFormula} from '../dialogs/formula-lines/formulas';
 import {FUNC_TESTS} from './utils';
+import {viewersDialog} from '../viewers-gallery';
 
 
 category('Dialogs', () => {
@@ -18,7 +22,66 @@ category('Dialogs', () => {
   
   test('FormulaLines', async () => {
     const dlg = new FormulaLinesDialog(df);
-    await awaitCheck(() => isDialogPresent(dlg.dialog.title));
+    await waitUntil(() => isDialogPresent(dlg.dialog.title), 'timed out waiting for isDialogPresent(dlg.dialog.title)');
+  });
+
+  // A formula with no `${column} =`, such as `${height}-2.9`, has no column: it is edited as text
+  // and is not moved to an axis column, which would rewrite it into `${weight} = 0`.
+  test('FormulaLines: a formula with no column on the left opens as a formula', async () => {
+    const ctx = {dataFrame: df, defaultItemZIndex: 100, onItemChanged: () => true,
+      onFormulaValidation: () => {}, invalid: false, applyChange: (change: () => void) => change()};
+    const form = new FormulaLineForm({type: 'line', formula: '${height}-2.9'}, ctx);
+    expect(form.columnInput == null, true, 'a Column input for "${height}-2.9"');
+    expect(form.root.querySelector('textarea')?.value, '${height}-2.9');
+    expect(new FormulaLineForm({type: 'line', formula: '${height} = 150'}, ctx).columnInput?.value?.name, 'height');
+  });
+
+  test('FormulaLines: a formula with no column on the left keeps it when an axis changes', async () => {
+    const axes = {x: df.col('weight'), y: df.col('height')};
+    const line: DG.FormulaLine = {type: 'line', formula: '${height}-2.9'};
+    expect(syncConstantLine(line, 'xColumnName', axes) == null, true, '"${height}-2.9" moved to an axis column');
+    expect(line.formula, '${height}-2.9');
+    const constant: DG.FormulaLine = {type: 'line', formula: '${height} = 150'};
+    expect(syncConstantLine(constant, 'xColumnName', axes), 'weight');
+    expect(constant.formula, '${weight} = 150');
+  });
+
+  // The viewers draw these bands (help, ApiSamples), so the dialog must not hold them invalid
+  test('FormulaLines: the bands the viewers draw are valid', async () => {
+    for (const band of ['${weight} in(80, 100)', '${weight} < 80', '${height} > max', '${weight}>=q3', 'Y <= 5'])
+      expect(validateBandFormula(band), '', band);
+    for (const band of ['${weight} ~ 80', '${weight} < ${height}', '${weight} in(1)', '${weight} = 5', 'Y<=5'])
+      expect(validateBandFormula(band) !== '', true, band);
+  });
+
+  // The viewers draw a region between `${height} > 185` and `${height} <= 195` as between the same lines with `=`
+  test('FormulaLines: a comparison bounds a region as an equation does', async () => {
+    for (const formula of ['${height} > 185', '${height}<=195', 'Y >= ${weight} + 1', '${height} < avg($[height])'])
+      expect(validateLineFormula(regionBoundary(formula)), '', formula);
+    for (const formula of ['${height} >> 185', '${height} <> 185', '185 < ${height}', '${height} > ${height} + 1'])
+      expect(validateLineFormula(regionBoundary(formula)) !== '', true, formula);
+    expect(regionBoundary('${height} = if(${weight} > 100, 160, 150)'), '${height} = if(${weight} > 100, 160, 150)');
+  });
+
+  // An item the dialog holds invalid is checked again when its form opens: a fix made in the grid counts
+  test('FormulaLines: a held-invalid line that is fixed is reported valid when its form opens', async () => {
+    const reports: boolean[] = [];
+    const ctx = {dataFrame: df, defaultItemZIndex: 100, onItemChanged: () => true,
+      onFormulaValidation: (v: boolean) => reports.push(v), invalid: true,
+      applyChange: (change: () => void) => change()};
+    new FormulaLineForm({type: 'line', formula: '${height} = ${weight} + 1'}, ctx);
+    new FormulaLineForm({type: 'line', formula: '${height} = ${height} + 1'}, ctx);
+    new FormulaLineForm({type: 'line', formula: '${height} = 150'}, ctx);
+    new FormulaLineForm({type: 'line', formula: '${height} = ${weight} +'}, {...ctx, invalid: false});
+    expectArray(reports, [true, false, true]);
+  });
+
+  test('Viewer gallery with a package-less viewer', async () => {
+    grok.functions.register({signature: 'viewer PowerPackTestNoPackageViewer()',
+      run: () => DG.Viewer.grid(df), options: {role: DG.FUNC_TYPES.VIEWER}});
+    viewersDialog(grok.shell.tv, df);
+    await waitUntil(() => isDialogPresent('Add Viewer'), 'timed out waiting for isDialogPresent(\'Add Viewer\')');
+    DG.Dialog.getOpenDialogs().find((d) => d.title === 'Add Viewer')?.close();
   });
 }, {clear: false});
 

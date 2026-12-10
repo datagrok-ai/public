@@ -26,7 +26,7 @@ export class Slot {
   ) {
     // Webpack's worker bundler only recognizes this exact `new Worker(new URL(...))`
     // literal; parameterizing the URL breaks static analysis.
-    this.worker = new Worker(new URL('./fitting.worker.ts', import.meta.url));
+    this.worker = new Worker(new URL('./fitting.worker', import.meta.url));
     this.worker.onmessage = (ev: MessageEvent<WorkerInbound>) => onMessage(ev.data);
     this.worker.onerror = onError;
   }
@@ -34,6 +34,11 @@ export class Slot {
   isIdle(): boolean { return this.runState.phase === 'idle'; }
   hasSession(id: SessionId): boolean { return this.sessions.has(id); }
   hasPendingSetup(id: SessionId): boolean { return this.pendingSetups.has(id); }
+
+  // Session of the in-flight job, for attributing a worker crash to its cause.
+  runningSessionId(): SessionId | null {
+    return this.runState.phase === 'running' ? this.runState.job.spec.sessionId : null;
+  }
 
   claim(job: RunJob, runTimeoutMs: number, onTimeout: () => void): void {
     const runTimer = setTimeout(onTimeout, runTimeoutMs);

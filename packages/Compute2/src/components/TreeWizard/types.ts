@@ -2,7 +2,8 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {PipelineState} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/config/PipelineInstance';
-import {Stat} from '@he-tree/vue/dist/v3/components/TreeProcessorVue';
+import type {Stat} from '@he-tree/tree-utils';
+import type {StepStatus} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/config/PipelineConfiguration';
 
 type RestrictedStat = Stat<PipelineState>
 
@@ -12,8 +13,4 @@ export type AugmentedStat = RestrictedStat & {
 };
 
 
-export type Status = 'next' | 'next warn' | 'next error' |
-'pending' | 'pending executed' |
-'running' |
-'succeeded' | 'succeeded info' | 'succeeded warn' | 'succeeded inconsistent' |
-'failed';
+export type Status = StepStatus;

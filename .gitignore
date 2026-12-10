@@ -21,6 +21,25 @@ test-record.mp4
 test-report.csv
 test-console-output.log
 
+# Playwright run artifacts left in a package by `grok test` / a local run.
+# .auth.json holds a live auth token — it must never be committed.
+packages/*/.auth.json
+packages/*/e2e/
+packages/*/playwright/test-output/
+
+# grok-bdd run artifacts of every bdd project (packages, libraries): filmed guides, Playwright
+# results, the login storage state. Features and generated specs stay tracked.
+**/bdd/guides/
+**/bdd/test-results/
+**/bdd/e2e/
+**/bdd/.auth.json
+
+# Dev auth + Playwright test outputs (UsageAnalysis test automation)
+packages/UsageAnalysis/auth-dev.json
+packages/UsageAnalysis/test-playwright-output/
+packages/UsageAnalysis/test-playwright-report.json
+packages/UsageAnalysis/test-report-playwright.csv
+
 # Build results
 dist/
 zip
@@ -80,13 +99,6 @@ docusaurus/output.csv
 _lint-check-report.md
 
 
-help/deploy/releases/plugins/*.md
-help/deploy/releases/plugins/plugins.json
-!help/deploy/releases/plugins/_category_.yml
-!help/deploy/releases/plugins/_plugins.md
-!help/deploy/releases/plugins/plugins.mdx
-!help/deploy/releases/plugins/TableFromJson.js
-
 tools/.cache/
 
 .history
@@ -96,3 +108,23 @@ CLAUDE.local.md
 
 test-console-output-?.log
 test-record-?.mp4
+.claude/settings.local.json
+
+# Internal Playwright CI planning notes — local-only, must not be published to the public repo
+playwright-public/MIGRATION-PROMPT.md
+playwright-public/PLAYWRIGHT-CI-PORT-SUMMARY.md
+playwright-public/PLAYWRIGHT-SWEEP-SUMMARY.md
+playwright-public/migration-report.html
+
+# local-only test findings/summary docs (do not merge)
+playwright-public/CORE-TESTS-SUMMARY.md
+playwright-public/PACKAGE-PLAYWRIGHT-CODE-FINDINGS.md
+.claude/.tmp
+
+__pycache__
+# pnpm dry run
+.turbo/
+
+# js-api node bundle (built by grok build)
+/js-api/datagrok.js
+/js-api/datagrok.js.map

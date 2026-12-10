@@ -1,0 +1,11 @@
+{
+  "extends": "@datagrok/build-config/tsconfig.lib.json",
+  "include": [
+    "src"
+  ],
+  "exclude": [
+    "node_modules",
+    "dist",
+    "__tests__"
+  ]
+}

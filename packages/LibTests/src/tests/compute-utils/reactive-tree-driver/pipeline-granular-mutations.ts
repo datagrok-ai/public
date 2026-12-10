@@ -3,10 +3,8 @@ import {category, test, before} from '@datagrok-libraries/test/src/test';
 import {PipelineConfiguration} from '@datagrok-libraries/compute-utils';
 import {getProcessedConfig} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/config/config-processing-utils';
 import {StateTree} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/runtime/StateTree';
-import {LinksState} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/runtime/LinksState';
 import {TestScheduler} from 'rxjs/testing';
 import {expectDeepEqual} from '@datagrok-libraries/utils/src/expect';
-import {delay, filter, take} from 'rxjs/operators';
 import {createTestScheduler} from '../../../test-utils';
 
 // --- Configs ---
@@ -191,6 +189,51 @@ const emptyDynamicConfig: PipelineConfiguration = {
   ],
 };
 
+const overlapConfig: PipelineConfiguration = {
+  id: 'root',
+  type: 'static',
+  steps: [
+    {
+      id: 'outerPipe',
+      type: 'dynamic',
+      stepTypes: [
+        {
+          id: 'innerPipe',
+          type: 'dynamic',
+          stepTypes: [{id: 'leaf', nqName: 'LibTests:TestAdd2'}],
+          initialSteps: [{id: 'leaf'}],
+        },
+      ],
+      initialSteps: [{id: 'innerPipe'}],
+    },
+  ],
+  actions: [
+    {
+      id: 'outer-replace-and-inner-add',
+      type: 'pipeline',
+      from: [],
+      to: ['outer:outerPipe', 'inner:outerPipe/first(innerPipe)'],
+      position: 'none',
+      handler({controller}) {
+        controller.setPipelineState('outer', {id: 'outerPipe', steps: []});
+        controller.addStep('inner', 'leaf');
+      },
+    },
+    {
+      id: 'outer-remove-and-inner-add',
+      type: 'pipeline',
+      from: [],
+      to: ['outer:outerPipe', 'inner:outerPipe/first(innerPipe)'],
+      position: 'none',
+      handler({controller}) {
+        const outerSteps = controller.getSteps('outer');
+        controller.removeStep('outer', outerSteps[0]);
+        controller.addStep('inner', 'leaf');
+      },
+    },
+  ],
+};
+
 // --- Helpers ---
 
 function getAction(tree: StateTree, actionId: string) {
@@ -216,10 +259,10 @@ category('ComputeUtils: Driver pipeline granular: getSteps', async () => {
 
   test('Returns children with configId and position', async () => {
     const pconf = await getProcessedConfig(dynamicConfig);
-    testScheduler.run(({cold}) => {
+    testScheduler.run(() => {
       const tree = StateTree.fromPipelineConfig({config: pconf, mockMode: true});
       tree.init().subscribe();
-      const action = getAction(tree, 'add-regression');
+      getAction(tree, 'add-regression');
       // Access controller's getSteps by running a probe action
       const analysesNode = getAnalysesNode(tree);
       const children = analysesNode.getChildren();
@@ -463,6 +506,52 @@ category('ComputeUtils: Driver pipeline granular: exclusivity', async () => {
   });
 });
 
+category('ComputeUtils: Driver pipeline granular: overlap', async () => {
+  let testScheduler: TestScheduler;
+
+  before(async () => {
+    testScheduler = createTestScheduler();
+  });
+
+  test('Outer setPipelineState + inner addStep is rejected', async () => {
+    const pconf = await getProcessedConfig(overlapConfig);
+    testScheduler.run(({cold}) => {
+      const tree = StateTree.fromPipelineConfig({config: pconf, mockMode: true});
+      tree.init().subscribe();
+      const action = getAction(tree, 'outer-replace-and-inner-add');
+      const outerNode = tree.nodeTree.getNode([{idx: 0}]);
+      const innerBefore = outerNode.getChildren().length;
+      cold('-a').subscribe(() => {
+        tree.runAction(action.uuid).subscribe();
+      });
+      cold('--a').subscribe(() => {
+        const after = tree.nodeTree.getNode([{idx: 0}]).getChildren();
+        expectDeepEqual(after.length, innerBefore, {prefix: 'Tree unchanged after overlap rejection'});
+        expectDeepEqual(after[0].id, 'innerPipe', {prefix: 'innerPipe still present'});
+      });
+    });
+  });
+
+  test('Outer removeStep + inner addStep is rejected', async () => {
+    const pconf = await getProcessedConfig(overlapConfig);
+    testScheduler.run(({cold}) => {
+      const tree = StateTree.fromPipelineConfig({config: pconf, mockMode: true});
+      tree.init().subscribe();
+      const action = getAction(tree, 'outer-remove-and-inner-add');
+      const outerNode = tree.nodeTree.getNode([{idx: 0}]);
+      const innerBefore = outerNode.getChildren().length;
+      cold('-a').subscribe(() => {
+        tree.runAction(action.uuid).subscribe();
+      });
+      cold('--a').subscribe(() => {
+        const after = tree.nodeTree.getNode([{idx: 0}]).getChildren();
+        expectDeepEqual(after.length, innerBefore, {prefix: 'Tree unchanged after overlap rejection'});
+        expectDeepEqual(after[0].id, 'innerPipe', {prefix: 'innerPipe still present'});
+      });
+    });
+  });
+});
+
 category('ComputeUtils: Driver pipeline granular: link interaction', async () => {
   let testScheduler: TestScheduler;
 
@@ -472,7 +561,7 @@ category('ComputeUtils: Driver pipeline granular: link interaction', async () =>
 
   test('Data link to all() picks up added step', async () => {
     const pconf = await getProcessedConfig(dynamicWithLinkConfig);
-    testScheduler.run(({cold, expectObservable}) => {
+    testScheduler.run(({cold}) => {
       const tree = StateTree.fromPipelineConfig({config: pconf, mockMode: true});
       tree.init().subscribe();
       const step1Node = tree.nodeTree.getNode([{idx: 0}]);
@@ -506,8 +595,6 @@ category('ComputeUtils: Driver pipeline granular: link interaction', async () =>
     testScheduler.run(({cold}) => {
       const tree = StateTree.fromPipelineConfig({config: pconf, mockMode: true});
       tree.init().subscribe();
-      const initialLinks = [...tree.linksState.links.values()];
-      const initialCount = initialLinks.length;
       // Remove the only regression step
       cold('-a').subscribe(() => {
         const action = getAction(tree, 'remove-first-regression');

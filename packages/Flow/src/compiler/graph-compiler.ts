@@ -1,215 +1,366 @@
-import {LGraph, LGraphNode} from 'litegraph.js';
+/** Compiles the FuncFlow graph into a flat ordered list of `CompiledStep`s
+ *  whose expressions are JS snippets the script-emitter inserts into the body. */
+
+import {FlowEditor} from '../rete/flow-editor';
+import {FlowNode, FlowConnection, isExecKey} from '../rete/scheme';
+import {FuncNode, defaultTableParam} from '../rete/nodes/func-node';
 import {topologicalSort} from './topological-sort';
-import {FuncFlowNode} from '../types/funcflow-node';
+import {stringListToArrayLiteral} from '../types/type-map';
+import {effectiveFuncInputs} from '../utils/func-input-overrides';
+import {isInputOptional} from '../utils/dart-proxy-utils';
+import {isReservedName} from '../utils/naming';
+
+export type StepKind = 'input' | 'output' | 'utility' | 'func';
 
 export interface CompiledStep {
-  nodeId: number;
-  nodeType: 'func' | 'input' | 'output' | 'utility';
+  nodeId: string;
+  nodeType: StepKind;
+  /** Qualified DG function name for `func` steps; node title for utilities. */
   funcName: string;
+  /** Variable name we declared in the body (or empty for non-producing steps). */
   variableName: string;
-  inputs: Map<string, string>; // paramName → source expression
-  outputs: Map<string, string>; // paramName → variable name
-  properties: Record<string, any>; // node.properties snapshot for widget values
+  /** input slot key → source expression to feed in. */
+  inputs: Map<string, string>;
+  /** real output slot key → expression that yields its value: the call variable,
+   *  or `<var>.<outputName>` for a multi-output func (`grok.functions.call`
+   *  returns an object keyed by the declared output names). */
+  outputs: Map<string, string>;
+  /** With `cloneDataframeInputs`: snapshot variable → source expression, one per
+   *  connected dataframe input — an in-place function mutates its own copy,
+   *  never the upstream node's captured value. */
+  cloneInputs?: Map<string, string>;
+  /** Snapshot of node.properties at compile time. */
+  properties: Record<string, unknown>;
+  /** Snapshot of node.inputValues (hardcoded primitive defaults). */
+  inputValues: Record<string, unknown>;
+  /** The real `grok.functions.call` arguments when a FUNC_WRAPPER reshaped the
+   *  node's inputs; `inputs` stays keyed by the exposed slots. */
+  callInputs?: Map<string, string>;
 }
 
-/** Compiles the graph into an ordered list of execution steps */
-export function compileGraph(graph: LGraph): CompiledStep[] {
-  const sortedIds = topologicalSort(graph);
-  const links = graph.links || {};
+const PASSTHROUGH_SUFFIX = '__pt';
+
+/** The target plus all its transitive predecessors — closed under "ancestors",
+ *  so emitting only these steps yields a self-contained sub-script. */
+export function sliceUpTo(flow: FlowEditor, targetId: string): Set<string> {
+  const connections = flow.getConnections();
+  const result = new Set<string>();
+  const stack = [targetId];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (result.has(id)) continue;
+    result.add(id);
+    for (const c of connections)
+      if (c.target === id) stack.push(c.source);
+  }
+  return result;
+}
+
+/** The node plus all its transitive successors — the mirror of {@link sliceUpTo}. */
+export function sliceDownFrom(flow: FlowEditor, rootId: string): Set<string> {
+  const connections = flow.getConnections();
+  const result = new Set<string>();
+  const stack = [rootId];
+  while (stack.length > 0) {
+    const id = stack.pop()!;
+    if (result.has(id)) continue;
+    result.add(id);
+    for (const c of connections)
+      if (c.source === id) stack.push(c.target);
+  }
+  return result;
+}
+
+export interface CompileOptions {
+  /** Snapshot-clone every connected dataframe input of a func step — many
+   *  platform functions transform tables in place and would otherwise mutate
+   *  the instance stashed as the upstream node's live value, making slice
+   *  re-runs non-idempotent. Off for clean scripts, which run once from scratch. */
+  cloneDataframeInputs?: boolean;
+}
+
+export function compileGraph(
+  flow: FlowEditor, liveBoundary?: Set<string>, opts?: CompileOptions,
+): CompiledStep[] {
+  const sortedIds = topologicalSort(flow);
+  const connections = flow.getConnections();
+
+  const incoming = new Map<string, Map<string, FlowConnection>>();
+  for (const c of connections) {
+    let perNode = incoming.get(c.target);
+    if (!perNode) incoming.set(c.target, perNode = new Map());
+    perNode.set(String(c.targetInput), c);
+  }
 
   const steps: CompiledStep[] = [];
-  // Map: nodeId:outputSlotIndex → variable name expression
+  /** "<nodeId>:<outputKey>" → expression that yields its value. */
   const outputVarMap = new Map<string, string>();
   const usedVarNames = new Set<string>();
 
   for (const nodeId of sortedIds) {
-    const node = graph.getNodeById(nodeId);
+    const node = flow.getNodeById(nodeId);
     if (!node) continue;
 
-    const n = node as FuncFlowNode;
-    const nodeType = n.dgNodeType || 'func';
+    const kind = node.dgNodeType;
 
-    if (nodeType === 'input') {
-      // Input nodes produce a variable from their param name
-      const paramName = node.properties['paramName'] || 'input';
+    if (kind === 'input') {
+      const paramName = String(node.properties['paramName'] ?? 'input');
       usedVarNames.add(paramName);
-      // Map all output slots to this param name
-      if (node.outputs) {
-        for (let i = 0; i < node.outputs.length; i++)
-          outputVarMap.set(`${nodeId}:${i}`, paramName);
-      }
+      const outKeys = Object.keys(node.outputs).filter((k) => !isExecKey(k));
+      for (const key of outKeys)
+        outputVarMap.set(`${nodeId}:${key}`, paramName);
+      const firstOutKey = outKeys[0] ?? 'value';
       steps.push({
-        nodeId,
-        nodeType: 'input',
-        funcName: '',
+        nodeId, nodeType: 'input', funcName: '',
         variableName: paramName,
         inputs: new Map(),
-        outputs: new Map([[node.outputs?.[0]?.name || 'value', paramName]]),
+        outputs: new Map([[firstOutKey, paramName]]),
         properties: {...node.properties},
+        inputValues: {...node.inputValues},
       });
       continue;
     }
 
-    if (nodeType === 'output') {
-      // Output nodes just capture their input as the output variable
-      const paramName = node.properties['paramName'] || 'result';
-      const inputExpr = resolveInputExpression(node, 0, links, outputVarMap);
+    if (kind === 'output') {
+      const paramName = String(node.properties['paramName'] ?? 'result');
+      const firstInKey = Object.keys(node.inputs).find((k) => !isExecKey(k)) ?? 'value';
+      const inputExpr = resolveInputExpr(nodeId, firstInKey, incoming, outputVarMap, liveBoundary);
       steps.push({
-        nodeId,
-        nodeType: 'output',
-        funcName: '',
+        nodeId, nodeType: 'output', funcName: '',
         variableName: paramName,
-        inputs: new Map([['value', inputExpr]]),
+        inputs: new Map([[firstInKey, inputExpr]]),
         outputs: new Map(),
         properties: {...node.properties},
+        inputValues: {...node.inputValues},
       });
       continue;
     }
 
-    if (nodeType === 'utility') {
-      // Breakpoint is a pure pass-through: its output resolves to its input expression
-      if (node.title === 'Breakpoint') {
-        const inputExpr = resolveInputExpression(node, 0, links, outputVarMap);
-        if (node.outputs) {
-          for (let i = 0; i < node.outputs.length; i++)
-            outputVarMap.set(`${nodeId}:${i}`, inputExpr);
-        }
+    if (kind === 'utility') {
+      // Breakpoint: pure pass-through — output slot resolves to its input expr.
+      if (utilityKind(node) === 'Breakpoint') {
+        const inputExpr = resolveInputExpr(nodeId, 'in', incoming, outputVarMap, liveBoundary);
+        for (const key of Object.keys(node.outputs))
+          if (!isExecKey(key)) outputVarMap.set(`${nodeId}:${key}`, inputExpr);
         steps.push({
-          nodeId,
-          nodeType: 'utility',
-          funcName: 'Breakpoint',
+          nodeId, nodeType: 'utility', funcName: 'Breakpoint',
           variableName: '',
           inputs: new Map([['in', inputExpr]]),
           outputs: new Map(),
           properties: {...node.properties},
+          inputValues: {...node.inputValues},
         });
         continue;
       }
 
-      const step = compileUtilityNode(node, links, outputVarMap, usedVarNames);
-      if (step) {
-        steps.push(step);
-        // Map outputs
-        if (node.outputs) {
-          for (let i = 0; i < node.outputs.length; i++)
-            outputVarMap.set(`${nodeId}:${i}`, step.variableName);
-        }
-      }
+      const step = compileUtilityNode(node, incoming, outputVarMap, usedVarNames, liveBoundary);
+      steps.push(step);
+      for (const key of Object.keys(node.outputs))
+        if (!isExecKey(key)) outputVarMap.set(`${nodeId}:${key}`, step.variableName);
       continue;
     }
 
-    // Function node
-    const funcName = n.dgFuncName || node.title;
+    const funcName = node.dgFuncName || node.label;
+    const ptCount = node.passthroughCount;
+    const inputKeys = Object.keys(node.inputs).filter((k) => !isExecKey(k));
+    const outputKeys = Object.keys(node.outputs).filter((k) => !isExecKey(k));
 
-    // Generate variable name from func name + first real output (skip pass-throughs)
-    const ptCount = node.properties['_passthroughCount'] ?? 0;
-    let varBase = toCamelCase(node.title);
-    const firstRealOut = node.outputs?.[ptCount];
-    if (firstRealOut)
-      varBase = `${toCamelCase(node.title)}_${firstRealOut.name}`;
-
+    const realOutputKeys = outputKeys.filter((k) => !k.endsWith(PASSTHROUGH_SUFFIX));
+    const firstRealKey = realOutputKeys[0];
+    let varBase = toCamelCase(node.label);
+    if (firstRealKey) varBase = `${toCamelCase(node.label)}_${firstRealKey}`;
     const varName = uniqueVarName(varBase, usedVarNames);
     usedVarNames.add(varName);
 
-    // Resolve inputs
+    // Column / column-list values are deferred to a second pass: they compile
+    // to `table.col(...)` against a dataframe input that must be resolved first.
+    const optionalInputs = new Set(node.dgFunc ?
+      effectiveFuncInputs(node.dgFunc).filter((p) => isInputOptional(p)).map((p) => p.name) : []);
     const inputMap = new Map<string, string>();
-    if (node.inputs) {
-      for (let i = 0; i < node.inputs.length; i++) {
-        const inp = node.inputs[i];
-        if (node.isInputConnected(i)) {
-          const expr = resolveInputExpression(node, i, links, outputVarMap);
-          inputMap.set(inp.name, expr);
-        } else {
-          // Use hardcoded value from widget
-          const val = node.properties[`_input_${inp.name}`];
-          if (val !== undefined)
-            inputMap.set(inp.name, formatLiteral(val, inp.type as string));
-        }
+    for (const key of inputKeys) {
+      const conn = incoming.get(nodeId)?.get(key);
+      if (conn) {
+        inputMap.set(key, resolveConnExpr(conn, outputVarMap, liveBoundary));
+        continue;
+      }
+      if (!(key in node.inputValues)) continue;
+      const slotType = slotTypeOf(node, key);
+      if (slotType === 'column' || slotType === 'column_list') continue; // pass 2
+      const val = node.inputValues[key];
+      // An untouched optional scalar (seeded ''/null) stays OUT of the call so
+      // the function's own default applies — passing '' where the default is
+      // null changes behavior.
+      if (optionalInputs.has(key) && (val == null || String(val).trim() === '')) continue;
+      // OpenFile forwards any non-null sheetName to the importer, and only the
+      // Excel importer takes one — a sheet name on a non-xlsx path crashes the import.
+      if (key === 'sheetName' && funcName.split(':').pop()!.toLowerCase() === 'openfile' &&
+          !/\.xlsx$/i.test(String(node.inputValues['fullPath'] ?? ''))) continue;
+      if (slotType === 'string_list') {
+        // Empty → omit so the function falls back to its own default.
+        const lit = stringListToArrayLiteral(val);
+        if (lit !== '[]') inputMap.set(key, lit);
+        continue;
+      }
+      if (slotType === 'list') {
+        if (Array.isArray(val) && val.length > 0) inputMap.set(key, JSON.stringify(val));
+        continue;
+      }
+      if (val !== undefined)
+        inputMap.set(key, formatLiteral(val, slotType ?? 'dynamic'));
+    }
+    // Snapshot-clone rewrite must run BEFORE pass 2, so inlined `table.col(...)`
+    // args select from the very instance the call receives.
+    const cloneMap = new Map<string, string>();
+    if (opts?.cloneDataframeInputs) {
+      for (const key of inputKeys) {
+        if (!incoming.get(nodeId)?.get(key)) continue; // literals aren't shared
+        if (slotTypeOf(node, key) !== 'dataframe') continue;
+        const srcExpr = inputMap.get(key);
+        if (!srcExpr || srcExpr === 'undefined') continue;
+        const snapVar = uniqueVarName(`${varName}_${key}_in`, usedVarNames);
+        usedVarNames.add(snapVar);
+        cloneMap.set(snapVar, srcExpr);
+        inputMap.set(key, snapVar);
       }
     }
 
-    // Map output slots to variable names
-    // Layout: pass-throughs first (indices 0.._passthroughCount-1), then real outputs
+    // Pass 2: inline unconnected column / column-list values as `table.col(...)`.
+    for (const key of inputKeys) {
+      if (inputMap.has(key) || !(key in node.inputValues)) continue;
+      const slotType = slotTypeOf(node, key);
+      if (slotType !== 'column' && slotType !== 'column_list') continue;
+      const raw = String(node.inputValues[key] ?? '').trim();
+      if (raw === '') continue;
+      const tableExpr = tableExprForColumnParam(node, key, inputMap);
+      if (tableExpr) inputMap.set(key, columnSelectionExpr(slotType, raw, tableExpr));
+    }
+
     const outputMap = new Map<string, string>();
-    if (node.outputs) {
-      for (let i = 0; i < node.outputs.length; i++) {
-        if (i < ptCount) {
-          // Pass-through output: resolves to the corresponding input's variable
-          const inputExpr = inputMap.get(node.inputs?.[i]?.name || '') || 'undefined';
-          outputVarMap.set(`${nodeId}:${i}`, inputExpr);
-        } else {
-          const realCount = node.outputs.length - ptCount;
-          const outVarName = realCount === 1 ? varName : `${varName}_${node.outputs[i].name}`;
-          outputMap.set(node.outputs[i].name, outVarName);
-          outputVarMap.set(`${nodeId}:${i}`, outVarName);
-        }
+    for (const key of outputKeys) {
+      const ptInput = key.endsWith(PASSTHROUGH_SUFFIX)
+        ? FuncNode.passthroughInputName(key)
+        : null;
+      if (ptInput) {
+        const inExpr = inputMap.get(ptInput) ?? 'undefined';
+        outputVarMap.set(`${nodeId}:${key}`, inExpr);
+      } else {
+        // `grok.functions.call` returns the value directly for a single-output
+        // func, but an object keyed by the declared output names for a multi-output one.
+        const outExpr = realOutputKeys.length === 1 ? varName : `${varName}${propertyAccessor(key)}`;
+        outputMap.set(key, outExpr);
+        outputVarMap.set(`${nodeId}:${key}`, outExpr);
       }
     }
+
+    // Runs after the clone rewrite, so the wrapper sees the snapshot variables
+    // the call must receive.
+    const callInputs = node.funcWrapper ?
+      new Map(Object.entries(node.funcWrapper.mapInputs(Object.fromEntries(inputMap)))) : undefined;
 
     steps.push({
-      nodeId,
-      nodeType: 'func',
-      funcName,
+      nodeId, nodeType: 'func', funcName,
       variableName: varName,
-      inputs: inputMap,
-      outputs: outputMap,
-      properties: {...node.properties},
+      inputs: inputMap, outputs: outputMap,
+      cloneInputs: cloneMap.size > 0 ? cloneMap : undefined,
+      properties: {...node.properties, _passthroughCount: ptCount},
+      inputValues: {...node.inputValues},
+      callInputs,
     });
   }
 
   return steps;
 }
 
-function resolveInputExpression(
-  node: LGraphNode,
-  slotIndex: number,
-  links: Record<number, any>,
-  outputVarMap: Map<string, string>,
-): string {
-  const inp = node.inputs[slotIndex];
-  if (!inp || inp.link === null || inp.link === undefined) return 'undefined';
-
-  const link = links[inp.link];
-  if (!link) return 'undefined';
-
-  const key = `${link.origin_id}:${link.origin_slot}`;
-  return outputVarMap.get(key) || 'undefined';
-}
-
 function compileUtilityNode(
-  node: LGraphNode,
-  links: Record<number, any>,
+  node: FlowNode,
+  incoming: Map<string, Map<string, FlowConnection>>,
   outputVarMap: Map<string, string>,
   usedVarNames: Set<string>,
-): CompiledStep | null {
-  const title = node.title;
-  const varName = uniqueVarName(toCamelCase(title), usedVarNames);
+  liveBoundary?: Set<string>,
+): CompiledStep {
+  const varName = uniqueVarName(toCamelCase(node.label), usedVarNames);
   usedVarNames.add(varName);
 
   const inputMap = new Map<string, string>();
-  if (node.inputs) {
-    for (let i = 0; i < node.inputs.length; i++) {
-      const inp = node.inputs[i];
-      if (node.isInputConnected(i))
-        inputMap.set(inp.name, resolveInputExpression(node, i, links, outputVarMap));
-    }
+  for (const key of Object.keys(node.inputs)) {
+    if (isExecKey(key)) continue;
+    const conn = incoming.get(node.id)?.get(key);
+    if (conn) inputMap.set(key, resolveConnExpr(conn, outputVarMap, liveBoundary));
   }
 
-  // Map outputs
-  if (node.outputs) {
-    for (let i = 0; i < node.outputs.length; i++)
-      outputVarMap.set(`${node.id}:${i}`, varName);
-  }
-
+  // A side-effect-only utility's step must declare NO outputs, or downstream
+  // instrumentation would reference an undeclared variable.
+  const firstOutKey = Object.keys(node.outputs).find((k) => !isExecKey(k));
   return {
-    nodeId: node.id,
-    nodeType: 'utility',
-    funcName: title,
+    nodeId: node.id, nodeType: 'utility', funcName: utilityKind(node),
     variableName: varName,
     inputs: inputMap,
-    outputs: new Map([[node.outputs?.[0]?.name || 'value', varName]]),
+    outputs: new Map(firstOutKey ? [[firstOutKey, varName]] : []),
     properties: {...node.properties},
+    inputValues: {...node.inputValues},
   };
+}
+
+/** Stable utility node kind (`Constants/String` → `String`) — labels are
+ *  user-editable, so emission dispatch must not read `node.label`. */
+function utilityKind(node: FlowNode): string {
+  return node.dgTypeName?.split('/').pop() ?? node.label;
+}
+
+function slotTypeOf(node: FlowNode, key: string): string | undefined {
+  return (node.inputs as Record<string, {socket: {dgType: string}} | undefined>)[key]?.socket.dgType;
+}
+
+/** The table expression a column/column-list input selects from: the node's
+ *  `columnTables` association, falling back to the numeric-suffix pairing then
+ *  the first connected dataframe input. */
+function tableExprForColumnParam(
+  node: FlowNode, paramName: string, inputMap: Map<string, string>,
+): string | undefined {
+  const associations = node.properties['columnTables'] as Record<string, string> | undefined;
+  const explicit = associations?.[paramName];
+  if (explicit && inputMap.has(explicit)) return inputMap.get(explicit);
+
+  const dataframeKeys = (Object.entries(node.inputs) as Array<[string, {socket: {dgType: string}} | undefined]>)
+    .filter(([, inp]) => inp?.socket.dgType === 'dataframe')
+    .map(([k]) => k);
+  if (dataframeKeys.length === 0) return undefined;
+  const fallback = defaultTableParam(paramName, dataframeKeys);
+  if (fallback && inputMap.has(fallback)) return inputMap.get(fallback);
+  for (const k of dataframeKeys) if (inputMap.has(k)) return inputMap.get(k);
+  return undefined;
+}
+
+/** `table.col('name')` / `[table.col('a'), …]` — identical to the Select
+ *  Column(s) utility emission. */
+function columnSelectionExpr(slotType: string, raw: string, tableExpr: string): string {
+  if (slotType === 'column') return `${tableExpr}.col('${escapeColumnName(raw)}')`;
+  const names = raw.split(',').map((s) => s.trim()).filter(Boolean);
+  return `[${names.map((n) => `${tableExpr}.col('${escapeColumnName(n)}')`).join(', ')}]`;
+}
+
+function escapeColumnName(name: string): string {
+  return name.replace(/\\/g, '\\\\').replace(/'/g, '\\\'');
+}
+
+function resolveInputExpr(
+  nodeId: string, inputKey: string,
+  incoming: Map<string, Map<string, FlowConnection>>,
+  outputVarMap: Map<string, string>,
+  liveBoundary?: Set<string>,
+): string {
+  const conn = incoming.get(nodeId)?.get(inputKey);
+  if (!conn) return 'undefined';
+  return resolveConnExpr(conn, outputVarMap, liveBoundary);
+}
+
+function resolveConnExpr(
+  c: FlowConnection, outputVarMap: Map<string, string>, liveBoundary?: Set<string>,
+): string {
+  // Source outside the compiled slice → read its captured value from the live registry.
+  if (liveBoundary && !liveBoundary.has(c.source))
+    return `_ffLive(${JSON.stringify(c.source)}, ${JSON.stringify(String(c.sourceOutput))})`;
+  return outputVarMap.get(`${c.source}:${String(c.sourceOutput)}`) ?? 'undefined';
 }
 
 function toCamelCase(s: string): string {
@@ -217,19 +368,31 @@ function toCamelCase(s: string): string {
     .replace(/[^a-zA-Z0-9]+/g, ' ')
     .trim()
     .split(' ')
-    .map((word, i) => i === 0 ? word.toLowerCase() : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .map((word, i) => i === 0
+      ? word.toLowerCase()
+      : word.charAt(0).toUpperCase() + word.slice(1).toLowerCase(),
+    )
     .join('');
+}
+
+const JS_IDENTIFIER_RE = /^[A-Za-z_$][A-Za-z0-9_$]*$/;
+
+/** `.name` for a valid identifier, else `['name']`. */
+function propertyAccessor(key: string): string {
+  return JS_IDENTIFIER_RE.test(key) ? `.${key}` : `[${JSON.stringify(key)}]`;
 }
 
 function uniqueVarName(base: string, used: Set<string>): string {
   if (!base) base = 'v';
+  // `toCamelCase` keeps a leading digit and makes a reserved word of a node titled "Class": both illegal.
+  if (/^[0-9]/.test(base) || isReservedName(base)) base = `_${base}`;
   if (!used.has(base)) return base;
   let i = 2;
   while (used.has(`${base}${i}`)) i++;
   return `${base}${i}`;
 }
 
-function formatLiteral(value: any, type: string): string {
+function formatLiteral(value: unknown, type: string): string {
   if (value === null || value === undefined) return 'null';
   switch (type) {
   case 'string':

@@ -1,5 +1,6 @@
 import {toJs} from './wrappers';
 import {IDartApi} from "./api/grok_api.g";
+import {levenshteinDistance, jaroWinklerDistance} from './utils/string-distances';
 
 const api: IDartApi = (typeof window !== 'undefined' ? window : global.window) as any;
 
@@ -11,8 +12,10 @@ export interface FormulaLine {
   type?: string;
   title?: string;
   description?: string;
+  /** HTML color; `#rrggbbaa` sets the opacity. A band color without an alpha (`#rrggbb`) is drawn at 30%. */
   color?: string;
   visible?: boolean;
+  /** @deprecated Use the alpha of {@link color} (`#rrggbbaa`); when set, it scales that alpha. */
   opacity?: number;
   zIndex?: number;
   min?: number;
@@ -35,18 +38,25 @@ export interface FormulaLine {
  * Represents a core annotation region parameters.
  */
 export interface AnnotationRegion {
+  id?: string;
   type?: string;
   header?: string;
-  headerColor?: string;
-  fillColor?: string;
+  /** ARGB integer or HTML color. */
+  headerColor?: number | string;
+  /** Fill color with its alpha as the opacity: an ARGB integer or `#rrggbbaa`. */
+  fill?: number | string;
+  /** @deprecated Use {@link fill}. A fill saved before the alpha, drawn at {@link opacity} (30% when missing). */
+  fillColor?: number | string;
   outlineWidth?: number;
   outlineColor?: number;
   xMap?: string;
   yMap?: string;
   hidden?: boolean;
   description?: string;
+  /** @deprecated Use the alpha of {@link fill}. Opacity (0..100) of {@link fillColor}. */
   opacity?: number;
   isDataFrameRegion?: boolean;
+  zIndex?: number;
 }
 
 /**
@@ -121,7 +131,9 @@ export abstract class FormulaLinesHelper {
   }
 
   removeAt(idx: number, count: number = 1) {
-    this.items = this.items.slice(idx, idx + count - 1);
+    const items = this.items;
+    items.splice(idx, count);
+    this.items = items;
   }
 
   removeWhere(predicate: (value: FormulaLine, index: number, array: FormulaLine[]) => boolean) {
@@ -144,6 +156,10 @@ export abstract class AnnotationRegionsHelper {
   // The place where Annotation Regions are saved must be defined in the descendant class.
   abstract get storage(): string;
   abstract set storage(value: string);
+
+  /** The ARGB color the viewers fill [region] with: {@link AnnotationRegion.fill} as is, or the deprecated
+   *  {@link AnnotationRegion.fillColor} at {@link AnnotationRegion.opacity} (30% when missing). */
+  static getFillColor(region: AnnotationRegion): number { return api.grok_AnnotationRegion_GetFillColor(region); }
 
   get items(): AnnotationRegion[] {
     let json = this.storage;
@@ -169,7 +185,9 @@ export abstract class AnnotationRegionsHelper {
   }
 
   removeAt(idx: number, count: number = 1) {
-    this.items = this.items.slice(idx, idx + count - 1);
+    const items = this.items;
+    items.splice(idx, count);
+    this.items = items;
   }
 
   removeWhere(predicate: (value: AnnotationRegion, index: number, array: AnnotationRegion[]) => boolean) {
@@ -197,5 +215,15 @@ export class StringUtils {
 
   public static camelCaseToSentence(s: string, o?: {capitalizeFirst?: boolean, capitalizeNext?: boolean, capitalizeConjunctions?: boolean}) {
     return api.grok_StringUtils_CamelCaseToSentence(s, o?.capitalizeFirst ?? true, o?.capitalizeNext ?? false, o?.capitalizeConjunctions ?? false);
+  }
+
+  /** Normalized Levenshtein distance in [0, 1]. */
+  public static levenshteinDistance(a: string, b: string): number {
+    return levenshteinDistance(a, b);
+  }
+
+  /** 1 − Jaro-Winkler similarity (standard definition, p = 0.1, prefix ≤ 4). */
+  public static jaroWinklerDistance(a: string, b: string): number {
+    return jaroWinklerDistance(a, b);
   }
 }

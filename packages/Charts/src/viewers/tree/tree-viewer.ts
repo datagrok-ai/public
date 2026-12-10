@@ -10,6 +10,8 @@ import {TreeUtils, TreeDataType} from '../../utils/tree-utils';
 import * as utils from '../../utils/utils';
 import * as echarts from 'echarts';
 import _ from 'lodash';
+import {Observable} from 'rxjs';
+import {treeStatus} from './tree-status';
 
 type onClickOptions = 'Select' | 'Filter' | 'None';
 const rowSourceMap: Record<onClickOptions, string> = {
@@ -79,8 +81,6 @@ export class TreeViewer extends EChartViewer {
     ].filter((f) => f !== DG.AGG.KEY && f !== DG.AGG.PIVOT)),
   ];
   selectionColor = DG.Color.toRgb(DG.Color.selectedRows);
-  applySizeAggr: boolean = false;
-  applyColorAggr: boolean = false;
   onClick: onClickOptions;
   includeNulls: boolean;
   labelRotate: number;
@@ -93,9 +93,22 @@ export class TreeViewer extends EChartViewer {
   private hoveredPath: string | null = null;
   private selectedPaths: string[] | null = null;
   private moleculeRenderQueue: Promise<void> = Promise.resolve();
-  viewerFilter: DG.BitSet | null = null;
-  capturedFilterState: DG.BitSet | null = null;
-  initialDfFilter: DG.BitSet | null = null;
+  private moleculeRenderErrorLogged: boolean = false;
+  // the branches animate into place for `animationDurationUpdate` (500 ms), past the default cap
+  protected signals = new utils.RenderSignals(() => this.frameOwed(), 120);
+
+  get onRendered(): Observable<void> {return this.signals.rendered;}
+
+  get isRenderPending(): boolean {return this.signals.pending;}
+
+  get renderError(): string | null {return utils.MessageHandler._getMessage(this.root);}
+
+  getWidgetStatus(): DG.IWidgetStatus {return treeStatus(this);}
+
+  protected frameOwed(): boolean {
+    return this.renderError === null && (super.frameOwed() || !this.chart.getZr().animation.isFinished());
+  }
+
   constructor() {
     super();
 
@@ -158,14 +171,16 @@ export class TreeViewer extends EChartViewer {
     this.onPropertyChanged(null);
   }
 
-  applySelectionFilter(bitset: DG.BitSet, path: string[], event: any): DG.BitSet {
-    bitset.handleClick((index: number) => {
-      return path.every((segment, j) => {
-        const columnValue = this.dataFrame.getCol(this.eligibleHierarchyNames[j]).get(index);
-        return (columnValue !== null && columnValue.toString() === segment) || (columnValue == null && segment === ' ');
-      });
-    }, event);
-    return bitset;
+  matchesPath(index: number, path: string[]): boolean {
+    return path.every((segment, j) => {
+      const columnValue = this.dataFrame.getCol(this.eligibleHierarchyNames[j]).get(index);
+      return (columnValue !== null && columnValue.toString() === segment) || (columnValue == null && segment === ' ');
+    });
+  }
+
+  applySelectionFilter(bitset: DG.BitSet, path: string[], event: any): void {
+    bitset.handleClick((index: number) =>
+      (this.filter.get(index) || this.rowSource === 'Selected') && this.matchesPath(index, path), event);
   }
 
   initChartEventListeners(): void {
@@ -183,19 +198,9 @@ export class TreeViewer extends EChartViewer {
           selectedSectors.push(pathString);
       }
 
-      if (this.onClick === 'Filter') {
-        const filterClone = this.initialDfFilter!.clone();
-        const viewerFilter = this.applySelectionFilter(isMultiSelect ? this.viewerFilter! : filterClone, path, event.event);
-        if (this.viewerFilter === null)
-          this.viewerFilter = viewerFilter.clone();
-        else
-          this.viewerFilter = viewerFilter;
-
-        if (this.viewerFilter.trueCount === 0)
-          this.viewerFilter.setAll(true);
-
-        this.dataFrame.filter.copyFrom(this.viewerFilter);
-      } else if (this.onClick === 'Select')
+      if (this.onClick === 'Filter')
+        this.filterByClick((index) => this.matchesPath(index, path), event.event);
+      else if (this.onClick === 'Select')
         this.applySelectionFilter(this.dataFrame.selection, path, event.event);
     };
 
@@ -269,9 +274,12 @@ export class TreeViewer extends EChartViewer {
 
     this.chart.on('mouseover', showTooltip);
     this.chart.on('mouseout', () => ui.tooltip.hide());
+    // echarts has folded or unfolded the node by now; its branches animate in or out
     this.chart.on('click', (params: any) => {
-      if (params.componentType === 'series')
+      if (params.componentType === 'series') {
         params.data.collapsed = !params.data.collapsed;
+        this.signals.settle();
+      }
     });
     this.chart.getZr().on('click', handleZrClick);
     this.chart.getZr().on('mouseover', handleZrHover);
@@ -469,24 +477,23 @@ export class TreeViewer extends EChartViewer {
       break;
 
     case 'onClick':
+      this.clearViewerFilter();
+      // falls through
     case 'rowSource':
       this.rowSource = rowSourceMap[this.onClick as onClickOptions] || this.rowSource;
       break;
 
+    // a click filter holds the rows of a branch of the old hierarchy; a removed column changes the hierarchy too
     case 'hierarchyColumnNames':
+      this.clearViewerFilter();
       this.chart.clear();
       this.render(false);
       break;
 
     case 'colorColumnName':
     case 'colorAggrType':
-      this.applyColorAggr = this.shouldApplyAggregation(this.colorColumnName, this.colorAggrType);
-      this.render();
-      break;
-
     case 'sizeColumnName':
     case 'sizeAggrType':
-      this.applySizeAggr = this.shouldApplyAggregation(this.sizeColumnName, this.sizeAggrType);
       this.render();
       break;
 
@@ -510,6 +517,7 @@ export class TreeViewer extends EChartViewer {
     case 'initialTreeDepth':
       this.option.series[0].initialTreeDepth = p.get(this);
       this.render(false);
+      break;
 
     case 'symbolSize':
       this.option.series[0].symbolSize = p.get(this);
@@ -574,6 +582,14 @@ export class TreeViewer extends EChartViewer {
     }
   }
 
+  get applySizeAggr(): boolean {
+    return this.shouldApplyAggregation(this.sizeColumnName, this.sizeAggrType);
+  }
+
+  get applyColorAggr(): boolean {
+    return this.shouldApplyAggregation(this.colorColumnName, this.colorAggrType);
+  }
+
   shouldApplyAggregation(columnName: string, aggrType: string): boolean {
     const column = this.dataFrame.col(columnName);
     if (!column) return false;
@@ -602,20 +618,25 @@ export class TreeViewer extends EChartViewer {
 
   addSubs(): void {
     if (!this.dataFrame) return;
-    this.subs.push(this.dataFrame.onColumnsRemoved.subscribe((data) => {
-      const columnNamesToRemove = data.columns.map((column: DG.Column) => column.name);
-      this.hierarchyColumnNames = this.hierarchyColumnNames.filter((columnName) => !columnNamesToRemove.includes(columnName));
-      this.setChartOption();
-      this.render();
+    this.subs.push(this.signals.debounce(this.dataFrame.onDataChanged, 50).subscribe((_) => this.render()));
+    this.subs.push(utils.subscribeToColumnRemoval(this, {
+      hierarchyColumnNames: () => this.defaultHierarchy(),
+      sizeColumnName: null,
+      colorColumnName: null,
     }));
     this.subs.push(ui.onSizeChanged(this.root).subscribe((_) => {
-      requestAnimationFrame(() => this.chart?.resize());
+      const release = this.signals.hold();
+      requestAnimationFrame(() => {
+        this.chart?.resize();
+        release();
+        this.signals.settle();
+      });
     }));
-    this.subs.push(DG.debounce(grok.events.onResetFilterRequest, 10).subscribe(() => {
+    this.subs.push(this.signals.debounce(grok.events.onResetFilterRequest, 10).subscribe(() => {
       if (this.filteredPaths)
         this.cleanTree(this.filteredPaths);
-      this.viewerFilter = null;
-      this.capturedFilterState = null;
+      this.clearViewerFilter();
+      this.signals.settle();
     }));
     this.subs.push(this.dataFrame.selection.onChanged.subscribe(() => {
       this.applySelectionFilterChange(this.selectedPaths, this.dataFrame.selection);
@@ -623,10 +644,7 @@ export class TreeViewer extends EChartViewer {
     this.subs.push(this.dataFrame.onFilterChanged.subscribe(() => {
       this.applySelectionFilterChange(this.filteredPaths, this.dataFrame.filter, false, true);
     }));
-    this.subs.push(this.dataFrame.onRowsFiltering.subscribe((args) => {
-      if (this.viewerFilter)
-        this.dataFrame.filter.and(this.viewerFilter);
-    }));
+    this.addViewerFilterSub();
   }
 
   applySelectionFilterChange(paths: string[] | null, bitset: DG.BitSet, changedProp: boolean = false, isFilter: boolean = false): void {
@@ -669,11 +687,12 @@ export class TreeViewer extends EChartViewer {
       if (!newSet.has(path))
         this.paintBranchByPath([path], otherColor);
     }
+    this.signals.settle();
   }
 
 
   getSelectionFilterData(bitset: DG.BitSet): SelectionData {
-    if (!this.eligibleHierarchyNames || this.eligibleHierarchyNames.length === 0)
+    if (!this.eligibleHierarchyNames?.length || !this.eligibleHierarchyNames.every((name) => this.dataFrame.col(name)))
       return {};
 
     const rowMask = bitset.clone();
@@ -694,25 +713,28 @@ export class TreeViewer extends EChartViewer {
     return treeData;
   }
 
-  onTableAttached(): void {
-    const categoricalColumns = [...this.dataFrame.columns.categorical]
+  defaultHierarchy(): string[] {
+    return [...this.dataFrame.columns.categorical]
       .filter((col) => !col.name.startsWith('~'))
       .sort((col1, col2) =>
         col1.categories.length - col2.categories.length || col1.name.localeCompare(col2.name),
-      );
+      )
+      .slice(0, 3).map((col) => col.name);
+  }
 
-    if (categoricalColumns.length < 1)
+  onTableAttached(): void {
+    const hierarchy = this.defaultHierarchy();
+    if (hierarchy.length < 1)
       return;
 
-    this.hierarchyColumnNames = categoricalColumns.slice(0, 3).map((col) => col.name);
+    this.hierarchyColumnNames = hierarchy;
     this.sizeColumnName = '';
     this.colorColumnName = '';
-    this.initialDfFilter = this.dataFrame.filter.clone();
 
     super.onTableAttached();
     this.addSubs();
     this.initChartEventListeners();
-    this.helpUrl = 'https://datagrok.ai/help/visualize/viewers/tree';
+    this.helpUrl = '/help/visualize/viewers/tree.md';
   }
 
   colorCodeTree(data: TreeDataType): void {
@@ -766,7 +788,12 @@ export class TreeViewer extends EChartViewer {
   async renderMoleculeQueued(params: any, width: number, height: number): Promise<void> {
     this.moleculeRenderQueue = this.moleculeRenderQueue.then(() =>
       this.renderMolecule(params, width, height),
-    );
+    ).catch((e) => {
+      if (!this.moleculeRenderErrorLogged) {
+        this.moleculeRenderErrorLogged = true;
+        console.error(e);
+      }
+    });
     await this.moleculeRenderQueue;
   }
 
@@ -874,8 +901,7 @@ export class TreeViewer extends EChartViewer {
   }
 
   render(preserveCollapsed: boolean = true): void {
-    this.renderQueue = this.renderQueue
-      .then(() => this._render(preserveCollapsed));
+    this.renderQueue = this.signals.track(this.renderQueue.then(() => this._render(preserveCollapsed)));
   }
 
   async _render(preserveCollapsed: boolean = true): Promise<void> {
@@ -883,13 +909,10 @@ export class TreeViewer extends EChartViewer {
       return;
 
     this.eligibleHierarchyNames = this.hierarchyColumnNames?.filter((name) => {
-      if (name.startsWith('~'))
+      const col = this.dataFrame.col(name);
+      if (!col || name.startsWith('~'))
         return false;
-      if (this.filter.trueCount >= CATEGORIES_NUMBER) {
-        const col = this.dataFrame.col(name);
-        return col ? col.categories.length <= CATEGORIES_NUMBER : false;
-      }
-      return true;
+      return this.filter.trueCount < CATEGORIES_NUMBER || col.categories.length <= CATEGORIES_NUMBER;
     }) ?? [];
 
     if (this.eligibleHierarchyNames == null || this.eligibleHierarchyNames.length === 0) {
@@ -920,13 +943,14 @@ export class TreeViewer extends EChartViewer {
     if (this.chart) {
       this.chart.clear();
       this.chart.dispose();
-      this.detach();
       this.chart = null;
     }
 
     this.chart = echarts.init(this.root);
-    this.initChartEventListeners();
-    this.addSubs();
+    this.resubscribe(() => {
+      this.initChartEventListeners();
+      this.addSubs();
+    });
 
     this.option.series[0].label.formatter = (params: any) => this.formatLabel(params);
     this.chart.setOption(this.option, false, true);

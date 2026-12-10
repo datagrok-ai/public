@@ -36,7 +36,7 @@ async function postprocess() {
     replaceColumn(batchNames[i], ' concat unique(result)', ' verdict');
     let statusCol = pivot.col(`${batchNames[i]} concat unique(status)`);
     if (statusCol)
-      statusCol.colors.setCategorical({
+      statusCol.meta.colors.setCategorical({
         'passed': '#2ca02c',
         'skipped': '#ffa500',
         'failed': '#8e342a',
@@ -48,16 +48,21 @@ async function postprocess() {
     }
     let ticketsStatusCol = await pivot.columns.addNewCalculated(`${batchNames[i]} tickets status`, `UsageAnalysis:getTicketsVerdict(\${${batchNames[i]} concat unique(result)})`, DG.TYPE.STRING);
     if (ticketsStatusCol)
-      ticketsStatusCol.colors.setCategorical({
+      ticketsStatusCol.meta.colors.setCategorical({
         'Fixed': '#2ca02c',
-        'Partially Fixed (Lowest)': '#ffe51c',
-        'Partially Fixed (Low)': '#ffa500',
-        'Partially Fixed (Medium)': '#ff5a00',
+        'Not on GitHub': '#b0b0b0',
         'Partially Fixed (Blocker)': '#7b2d24',
-        'Wasn\'t Fixed (Lowest)': '#ffe51c',
-        'Wasn\'t Fixed (Low)': '#ffa500',
-        'Wasn\'t Fixed (Medium)': '#ff5a00',
+        'Partially Fixed (Urgent)': '#7b2d24',
+        'Partially Fixed (High)': '#ff5a00',
+        'Partially Fixed (Medium)': '#ffa500',
+        'Partially Fixed (Low)': '#ffe51c',
+        'Partially Fixed (No priority)': '#ffe51c',
         'Wasn\'t Fixed (Blocker)': '#7b2d24',
+        'Wasn\'t Fixed (Urgent)': '#7b2d24',
+        'Wasn\'t Fixed (High)': '#ff5a00',
+        'Wasn\'t Fixed (Medium)': '#ffa500',
+        'Wasn\'t Fixed (Low)': '#ffe51c',
+        'Wasn\'t Fixed (No priority)': '#ffe51c',
       })
     order.push(`${batchNames[i]} concat unique(result)`);
     order.push(`${batchNames[i]} tickets status`);

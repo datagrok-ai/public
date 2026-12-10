@@ -1,5 +1,44 @@
 # utils changelog
 
+## 4.8.2 (2026-12-09)
+
+* FuncCallParamsEditor: Syncs the funccall when the wrapped editor's `onParamsChanged` fires (`ParamsEditorLike.onParamsChanged`), for the editor's own changes without any event: the platform runs OK with the inputs the funccall has
+
+## 4.8.1 (2026-12-02)
+
+* [public#4732](https://github.com/datagrok-ai/public/issues/4732): FuncCallParamsEditor: Added the `onChanged` option for changes no input or DOM event of the wrapped editor carries, such as columns picked in a column list's dialog
+
+## 4.8.0 (2026-11-27)
+
+* ngl-stage: Added `nglStageOnPage` (an NGL stage made once its host is on the page and released once the host has left it) and `releaseNglStage` (the stage's WebGL context and its listeners on the document too, which `Stage.dispose()` keeps)
+* BREAKING (release it as 5.0.0): Removed the `u2` namespace (`src/u2.ts`, `src/u2.css`); it moved to `@datagrok-libraries/u2`. `u2.appHeader({iconPath, learnMoreUrl, appTitle, appSubTitle, description, iconSize, bottomLine})` is `new AppHeader({icon, learnMore, title, subtitle, items | description, iconSize, bottomLine}).root`; `u2.panels.vert/horz` are u2's `divV`/`divH`; `u2.tools.runAsync(root, f)` is `ui.setUpdateIndicator` around the call, or u2's `AsyncValue` / `AsyncView`
+* string-utils: Added `StringUtils.escapeRegExp`
+* string-utils: `tryParseJson` takes an optional `warning` to log on malformed JSON, and a `reviver`
+* validation-utils: Added `isLinkedRestriction` and `hasValidationIssue`
+* Forms viewer: Fixed the mouse-over row staying set after the pointer left the viewer when the card under it had been re-rendered
+* [#4647](https://github.com/datagrok-ai/public/issues/4647): Forms viewer: Fixed colour-coded fields keeping the dark text colour on a dark background
+* format-version-utils: Added `isClientAtLeast(version)`
+
+## 4.7.10 (WIP)
+
+* `ScatterPlotLinesRenderer`: Added the automation surface — a `lines-on-scatter-plot` status provider on the scatter plot the lines are drawn onto, reporting a `line <i>` / `line <from>-<to>` hit area per line the frame actually stroked plus `lines`, `lines drawn`, `current line` and `hovered line`
+* Forms viewer: Command-click toggles selection on macOS, and Command-Shift-click clears a row range.
+* Forms viewer: `getWidgetStatus` now also reports `record of pinned card <n>`
+* Forms viewer: `getWidgetStatus` now also reports `align of` / `font of <COL> of <label>`, `header labels`, `record of card <n>`, `card kind of card <n>`, `pinned pane shown`, `pinned values` and `pinned by`
+* GROK-20849: `BitArray` is a compatibility wrapper over `DG.BitArray` (old names kept); `trueCount()` is no longer stale after raw-buffer writes; callerless members removed
+
+## 4.7.9 (2026-08-27)
+
+* Added FuncCallParamsEditor: adapts a `getParams()`-style dialog editor to the canonical `DG.FuncCallEditor` contract
+
+## 4.7.8 (2026-08-07)
+
+* #3765: Forms viewer: Added ability to pin the rows
+
+## 4.7.7 (2026-07-09)
+
+* GROK-20367: Forms viewer: Number formatting does not match grid in some cases
+
 ## 4.7.2 (2026-04-08)
 
 Added method to ensure the table view for the given dataframe is active

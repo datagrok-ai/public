@@ -1,7 +1,6 @@
 /* eslint-disable max-len */
 /* Do not change these import lines to match external modules in webpack configuration */
 import * as grok from 'datagrok-api/grok';
-import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
 import {
@@ -10,18 +9,16 @@ import {
   performChemicalPropertyPredictions,
   setProperties,
 } from './utils/admetica-utils';
-import { properties } from './utils/admetica-utils';
-import { AdmeticaBaseEditor } from './utils/admetica-editor';
-import { Model, Subgroup } from './utils/constants';
-import { AdmeticaViewApp } from './utils/admetica-app';
+import {properties} from './utils/admetica-utils';
+import {admeticaFuncCallEditor} from './utils/admetica-editor';
+import {MessageFuncCallEditor} from '@datagrok-libraries/utils/src/func-call-params-editor';
+import {Model, Subgroup} from './utils/constants';
+import {AdmeticaViewApp} from './utils/admetica-app';
 
 export * from './package.g';
 export const _package = new DG.Package();
 
 export class PackageFunctions {
-  // @grok.decorators.init()
-  // static async init() { }
-
   @grok.decorators.func()
   static info() {
     grok.shell.info(_package.webRoot);
@@ -35,7 +32,7 @@ export class PackageFunctions {
   static async admeticaWidget(
     @grok.decorators.param({name: 'smiles', options: {semType: 'Molecule', description: 'Molecule to predict.'}}) semValue: DG.SemanticValue): Promise<DG.Widget<any>> {
     const smiles = await grok.functions.call('Chem:convertMolNotation',
-      { molecule: semValue.value, sourceNotation: DG.chem.Notation.Unknown, targetNotation: DG.chem.Notation.Smiles });
+      {molecule: semValue.value, sourceNotation: DG.chem.Notation.Unknown, targetNotation: DG.chem.Notation.Smiles});
     return await getModelsSingle(smiles, semValue);
   }
 
@@ -64,39 +61,35 @@ export class PackageFunctions {
     @grok.decorators.param({options: {choices: 'Admetica:getModels(\'Excretion\')', nullable: true}}) excretion: string[],
   ): Promise<void> {
     const models: string[] = [
-      ...absorption,
-      ...distribution,
-      ...metabolism,
-      ...excretion,
+      ...(absorption ?? []),
+      ...(distribution ?? []),
+      ...(metabolism ?? []),
+      ...(excretion ?? []),
     ];
+    if (models.length === 0) {
+      grok.shell.warning('Admetica: no properties selected');
+      return;
+    }
     await performChemicalPropertyPredictions(molecules, table, models);
   }
 
-  @grok.decorators.editor({name: 'AdmeticaEditor'})
-  static admeticaEditor(call: DG.FuncCall): void {
-    const funcEditor = new AdmeticaBaseEditor();
-    ui.dialog({ title: 'Admetica' })
-      .add(funcEditor.getEditor())
-      .onOK(async () => {
-        const params = funcEditor.getParams();
-        call.func
-          .prepare({
-            table: params.table,
-            molecules: params.col,
-            template: params.templateContent,
-            models: params.models,
-            addPiechart: params.addPiechart,
-            addForm: params.addForm,
-          })
-          .call(true);
-      })
-      .show();
+  @grok.decorators.editor({
+    name: 'AdmeticaEditor',
+    outputs: [{name: 'result', type: 'widget'}],
+  })
+  static admeticaEditor(call: DG.FuncCall): DG.Widget {
+    const dataFrame = grok.shell.tv?.dataFrame;
+    if (!dataFrame || !dataFrame.columns.bySemTypeAll(DG.SEMTYPE.MOLECULE).length)
+      return new MessageFuncCallEditor('Admetica requires an open table with a Molecule column');
+    return admeticaFuncCallEditor(call, dataFrame);
   }
 
   @grok.decorators.func({
     'name': 'AdmeticaMenu',
+    'friendlyName': 'Admetica',
     'description': 'Predicts ADMET properties and appends result columns.',
-    'top-menu': 'Chem | Admetica | Сalculate...',
+    'top-menu': 'Chem | Admetica | Calculate...',
+    'requiresTableView': true,
     'editor': 'Admetica:AdmeticaEditor',
   })
   static async admeticaMenu(
@@ -121,19 +114,10 @@ export class PackageFunctions {
     @grok.decorators.param({options: {semType: 'Molecule', description: 'Molecule column.'}}) molecules: DG.Column,
     @grok.decorators.param({type: 'list<string>', options: {optional: true, description: 'Properties to compute. All if omitted.'}}) props?: string[],
   ): Promise<DG.DataFrame> {
-    const isMolblock = molecules.meta.units === DG.UNITS.Molecule.MOLBLOCK ||
-      (!molecules.meta.units && DG.Detector.sampleCategories(molecules, (s) => s.includes('M  END'), 1));
-
-    const values = new Array(molecules.length + 1);
-    values[0] = molecules.name;
-    for (let i = 0; i < molecules.length; i++) {
-      const value = molecules.get(i);
-      values[i + 1] = isMolblock ? `"${value}"` : value;
-    }
-    const csv = values.join('\n');
+    const csv = table.toCsv({columns: [molecules.name]});
 
     // If no properties specified, use all available models
-    const models = (props ?? await this.getModels()).join(',');
+    const models = (props?.length ? props : await this.getModels()).join(',');
     const result = await grok.functions.call('Admetica:run_admetica', {csv, models, raiseException: false}) as DG.DataFrame;
     return await convertLD50(result, molecules);
   }
@@ -162,13 +146,16 @@ export class PackageFunctions {
     outputs: [],
   })
   static async admeticaDemo(): Promise<DG.ViewBase | null> {
-    return await initializeAdmeticaApp(false);
+    const demoView = await initializeAdmeticaApp(false, null, false);
+    return grok.shell.addPreview(demoView!);
   }
 }
 
-async function initializeAdmeticaApp(addPath: boolean = true, parent: DG.FuncCall | null = null): Promise<DG.ViewBase | null> {
+async function initializeAdmeticaApp(addPath: boolean = true, parent: DG.FuncCall | null = null,
+  persistSketcherValue: boolean = true): Promise<DG.ViewBase | null> {
   const app = new AdmeticaViewApp(parent);
   app.addPath = addPath;
+  app.persistSketcherValue = persistSketcherValue;
   await app.init();
   return app.tableView!;
 }

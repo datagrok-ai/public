@@ -1,4 +1,6 @@
 name: Packages
+# Other repos run it too (datagrok-ai/private): a caller workflow there passes where its packages
+# live, and this workflow checks out public's CI scripts, actions and test stand next to it.
 on:
   workflow_dispatch:
     inputs:
@@ -6,12 +8,37 @@ on:
         description: 'Packages separated by spaces'
         required: true
         type: string
+  workflow_call:
+    inputs:
+      packages:
+        description: 'Packages separated by spaces (default: the changed ones)'
+        required: false
+        type: string
+      package-dirs:
+        description: 'Package folders, as a glob (default: packages/*)'
+        required: false
+        type: string
+      public-ref:
+        description: 'The public ref to take CI scripts, actions and the test stand from: the ref in `uses:`'
+        required: false
+        type: string
+        default: master
   push:
+    branches:
+      - master
+      - 'release/**'
     paths:
       - 'packages/**'
   pull_request:
     paths:
       - 'packages/**'
+
+concurrency:
+  group: packages-${{ github.repository }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/release/') }}
+
+env:
+  PACKAGE_DIRS: ${{ inputs.package-dirs || 'packages/*' }}
 
 jobs:
   common-check:
@@ -29,6 +56,7 @@ jobs:
       matrix_publish: ${{ steps.generate-matrix.outputs.matrix_publish }}
       publish: ${{ steps.generate-matrix.outputs.publish }}
     permissions:
+      contents: read
       pull-requests: read
     steps:
       - name: Set git fetch depth
@@ -42,13 +70,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: ${{ env.FETCH_DEPTH }}
-          sparse-checkout: |
-            ./packages
+          sparse-checkout: ${{ inputs.public-ref == '' && './packages' || '' }}
       - name: Get changed files
         uses: tj-actions/changed-files@v42
         id: changed-files
         with:
-          files: 'packages/**'
+          files: ${{ env.PACKAGE_DIRS }}/**
           separator: "\n"
           dir_names: true
           safe_output: false
@@ -57,18 +84,25 @@ jobs:
         env:
           ALL_CHANGED_FILES: ${{ steps.changed-files.outputs.all_changed_files }}
         run: |
-          if [[ "${{ github.event.inputs.packages }}" == "" ]]; then
-            CHANGED_PACKAGES="$(echo -e "${ALL_CHANGED_FILES}" | awk -F'/' '{print $2}' | sort -u)"
+          # A package is the first as many path segments as PACKAGE_DIRS has: packages/Chem, plugins/chem/Chem
+          depth=$(( $(tr -cd / <<<"${PACKAGE_DIRS}" | wc -c) + 1 ))
+          if [[ "${{ inputs.packages }}" == "" ]]; then
+            CHANGED_DIRS="$(echo -e "${ALL_CHANGED_FILES}" | cut -d/ -f1-${depth} | sort -u)"
           else
-            CHANGED_PACKAGES="${{ github.event.inputs.packages }}"
+            CHANGED_DIRS=""
+            for name in ${{ inputs.packages }}; do
+              for d in ${PACKAGE_DIRS}; do
+                [[ "$(basename "$d")" == "$name" ]] && CHANGED_DIRS+=" $d"
+              done
+            done
           fi
 
           MATRIX_PUBLISH_JSON="["
 
-          for PACKAGE in $(echo ${CHANGED_PACKAGES} | sort -u); do
-            DIR="packages/${PACKAGE}"
+          for DIR in ${CHANGED_DIRS}; do
+            PACKAGE="$(basename "${DIR}")"
             if [ -f "${DIR}/package.json" ]; then
-              MATRIX_PUBLISH_JSON+="{\"package\": \"${PACKAGE}\""
+              MATRIX_PUBLISH_JSON+="{\"package\": \"${PACKAGE}\", \"dir\": \"${DIR}\""
               current_version="$(jq -r '.version' "${DIR}/package.json")"
               MATRIX_PUBLISH_JSON+=", \"version\": \"${current_version}\""
 
@@ -81,7 +115,7 @@ jobs:
                 job_name='Build'
               fi
 
-              unpublished_deps="$(jq -r '. | to_entries | map(select(.value | match("\\.\\./.*")))[] | "\(.key)=\(.value)"' <<<$dependencies | tr '\n' ' ')"
+              unpublished_deps=""
 
               job_test_env=''
               if [ -n "$(jq  '. | select( has("test") == true )' <<< "$scripts")" ] && \
@@ -90,7 +124,7 @@ jobs:
                 MATRIX_PUBLISH_JSON+=", \"test\": \"test\""
                 job_name='Build, test'
                 job_test_env='Datagrok'
-                grok_deps="$(jq  -r '. | select( has("devDependencies") == true ).devDependencies | to_entries[] | .key | select(test("@datagrok/.*")?)' ${DIR}/package.json)"
+                grok_deps="$(jq -r '.grok.testDependencies // [] | .[]' ${DIR}/package.json)"
                 if [[ "$(tr '[:upper:]' '[:lower:]' <<<${PACKAGE})" == "chem" ]] || \
                    [[ "$(tr '[:upper:]' '[:lower:]' <<<${PACKAGE})" == "simpkpd" ]] || \
                    [[ "$(tr '[:upper:]' '[:lower:]' <<<${PACKAGE})" == "dendrogram" ]] || \
@@ -117,11 +151,13 @@ jobs:
                 fi
               fi
               runner='ubuntu-22.04'
-              if [[ "${job_test_env}" == *"JKG"* ]] || \
+              # Only reserve the (billed) larger runner when tests actually run — a
+              # build-only chem/admetica-dependent package fits the free standard runner.
+              if [ -n "${job_test_env}" ] && { [[ "${job_test_env}" == *"JKG"* ]] || \
                  [[ "$(tr '[:upper:]' '[:lower:]' <<<${PACKAGE})" == "admetica" ]] || \
                  [[ "$(tr '[:upper:]' '[:lower:]' <<<${PACKAGE})" == "chem" ]] || \
                  [[ "$(tr '[:upper:]' '[:lower:]' <<<${grok_deps})" == *"chem"* ]] || \
-                 [[ "$(tr '[:upper:]' '[:lower:]' <<<${grok_deps})" == *"admetica"* ]]; then
+                 [[ "$(tr '[:upper:]' '[:lower:]' <<<${grok_deps})" == *"admetica"* ]]; }; then
                 runner='ubuntu-latest-m'
               fi
 
@@ -161,7 +197,7 @@ jobs:
           
               if [[ -d "${DIR}/dockerfiles" ]]; then
                 build_docker=false
-                if [[ $publish == "publish" ]] || [[ "${{ github.event.inputs.packages }}" != "" ]]; then
+                if [[ $publish == "publish" ]] || [[ "${{ inputs.packages }}" != "" ]]; then
                     build_docker=true
                 else
                   if [[ "${{ steps.changed-files.outputs.all_changed_files }}" == *"${DIR}/dockerfiles"* ]]; then
@@ -208,6 +244,7 @@ jobs:
       - common-check
     if: needs.matrix.outputs.publish == 'yes' && needs.common-check.outputs.continue == 'true'
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 75
     env:
       HOST: GitHubAction
     strategy:
@@ -215,56 +252,80 @@ jobs:
       matrix: ${{ fromJson(needs.matrix.outputs.matrix_publish) }}
     permissions:
       actions: write
+      contents: read
+      id-token: write
     steps:
       - uses: actions/checkout@v4
+        if: inputs.public-ref == ''
         with:
-          token: ${{ secrets.WRITE_TOKEN || github.token }}
           sparse-checkout: |
             ./libraries
             ./packages
             ./js-api
+            ./tools
+            ./build-config
             ./.github
             ./docker
+            ./pnpm-workspace.yaml
+            ./pnpm-lock.yaml
+            ./package.json
+            ./turbo.json
+            ./.npmrc
+      - uses: actions/checkout@v4
+        if: inputs.public-ref != ''
+      - name: Checkout public's CI scripts, actions and test stand
+        if: inputs.public-ref != ''
+        uses: actions/checkout@v4
+        with:
+          repository: datagrok-ai/public
+          ref: ${{ inputs.public-ref }}
+          path: .public
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            .github/actions
+            docker
+      - name: Put public's CI files where the steps below expect them
+        if: inputs.public-ref != ''
+        run: |
+          mkdir -p .github
+          cp -r .public/.github/scripts .public/.github/actions .github/
+          cp -r .public/docker .
+      - uses: pnpm/action-setup@v4
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: '20.x'
+          node-version: 22
           registry-url: 'https://registry.npmjs.org'
           scope: '@datagrok'
-          cache: 'npm'
-          cache-dependency-path: |
-            packages/${{ matrix.package }}/package-lock.json
-      - name: Upgrade npm
-        run: npm install -g npm@x
-      - name: npm version
-        run: npm version
-      - name: unpublished dependencies in package-lock.json
-        id: package-lock
-        if: ${{ matrix.unpublished_deps == '' }}
-        run: grep -q '\.\./\.\./' package-lock.json && rm -f package-lock.json || true
-        working-directory: packages/${{ matrix.package }}
-      - name: npm install
+          cache: pnpm
+      - name: pnpm install (whole workspace, one lockfile)
+        id: install
         env:
           SHARP_IGNORE_GLOBAL_LIBVIPS: 1
           SHARP_FORCE_GLOBAL_LIBVIPS: false
+          TURBO_TELEMETRY_DISABLED: 1
         run: |
-          npm config set fetch-retries 5
-          npm config set fetch-retry-factor 2
-          npm config set fetch-retry-mintimeout 20000
-          npm config set fetch-retry-maxtimeout 120000
-          npm install
-        id: install
-        working-directory: packages/${{ matrix.package }}
+          pnpm install --frozen-lockfile
+          echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
       - name: Get build info
         id: info
         run: |
           commit_sha=$(echo ${{ github.sha }} | cut -c1-8)
           echo "commit_sha=$commit_sha" >> $GITHUB_OUTPUT
 
+      # The ChEMBL database image and the volume Docker copies from it fill the runner's disk:
+      # the container fails to start with "no space left on device" and its tests fail.
+      - name: Free disk space
+        if: matrix.package == 'Chembl' && matrix.test == 'test'
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /usr/share/swift /opt/hostedtoolcache/CodeQL
+          df -h /
+
       - name: Get docker image version
         if: matrix.docker != '' && (matrix.test == 'test' || matrix.build_docker == 'true')
         id: docker_name_ver
-        working-directory: packages/${{ matrix.package }}
+        working-directory: ${{ matrix.dir }}
         run: |
           image_ver=$(jq -r .version package.json)
           base_ver=$image_ver
@@ -307,9 +368,10 @@ jobs:
       - name: Run datagrok stand
         id: datagrok-image
         if: ${{ matrix.test == 'test' }}
+        timeout-minutes: 15
         run: |
           echo "Find grok dependencies packages"
-          grok_deps="$(jq  -r '. | select( has("devDependencies") == true ).devDependencies | to_entries[] | .key | select(test("@datagrok/.*")?)' packages/${{ matrix.package }}/package.json)"
+          grok_deps="$(jq -r '.grok.testDependencies // [] | .[]' ${{ matrix.dir }}/package.json)"
 
           # if [[ "$(tr '[:upper:]' '[:lower:]' <<<${{ matrix.package }})" == "chem" ]] ||
           #    [[ "$(tr '[:upper:]' '[:lower:]' <<<${grok_deps})" == *"chem"* ]] ||
@@ -326,7 +388,7 @@ jobs:
           #   fi
           # else
 
-          profiles='--profile datagrok --profile db --profile grok_connect'
+          profiles='--profile datagrok --profile db --profile grok_connect --profile grok_connect_adbc'
           echo "Check if CVM is required for the package"
           if [[ "$(tr '[:upper:]' '[:lower:]' <<<${{ matrix.package }})" == "chem" ]] || \
              [[ "$(tr '[:upper:]' '[:lower:]' <<<${{ matrix.package }})" == "simpkpd" ]] || \
@@ -347,7 +409,7 @@ jobs:
             }    
           fi
           echo "Check if Grok Spawner is required for the package"
-          if [ -d "packages/${{ matrix.package }}/dockerfiles" ]; then
+          if [ -d "${{ matrix.dir }}/dockerfiles" ]; then
             profiles+=' --profile grok_spawner'
           else
             sed -i '/"grokSpawnerHost": "grok_spawner"/a\ \ \ \ \ \ \ \ \ \ "useGrokSpawner": false,' docker/localhost.docker-compose.yaml || {
@@ -368,7 +430,6 @@ jobs:
           # fi
           export DATAGROK_VERSION
           export GROK_SPAWNER_VERSION="$DATAGROK_VERSION"
-          export GROK_JUPYTER_KERNEL_GATEWAY_VERSION="$DATAGROK_VERSION"
 
           # Skip initial setup in CI
           sed -i '/"dbServer": "database"/a\ \ \ \ \ \ \ \ \ \ "initialSetupCompleted": true,' docker/localhost.docker-compose.yaml
@@ -386,28 +447,31 @@ jobs:
 
           echo "apiUrl=$apiUrl" >> $GITHUB_OUTPUT
           echo "alias=$alias" >> $GITHUB_OUTPUT
-      - id: datagrok-tools
-        run: npm install -g datagrok-tools@latest
-      - if: ${{ matrix.unpublished_deps != '' }}
-        run: grok link
-        working-directory: packages/${{ matrix.package }}
-      - name: webpack cache
+      - name: Turborepo cache
         uses: actions/cache@v4
         with:
-          path: packages/${{ matrix.package }}/node_modules/.cache/webpack/
-          key: ${{ matrix.package }}-${{ github.ref_name }}-webpack-build
+          path: .turbo
+          key: turbo-${{ matrix.package }}-${{ github.sha }}
           restore-keys: |
-            ${{ matrix.package }}-master-webpack-build
-      - name: Build package
+            turbo-${{ matrix.package }}-
+            turbo-
+      - name: Build package, its dependencies and its test dependencies
         if: ${{ matrix.build == 'build' }}
         id: build
+        timeout-minutes: 25
+        env:
+          TURBO_TELEMETRY_DISABLED: 1
+          TURBO_UI: 0
         run: |
-          if [[ $(jq -r '. | select( has("scripts") == true ).scripts | select( has("build") == true ).build' "package.json") == "webpack" ]]; then
-            npm run build -- --mode=production
-          else
-            npm run build
-          fi
-        working-directory: packages/${{ matrix.package }}
+          filters="--filter={./${{ matrix.dir }}}..."
+          workspace="$(pnpm ls -r --depth -1 --json | jq -r '.[].name')"
+          for dep in $(jq -r '.grok.testDependencies // [] | .[]' ${{ matrix.dir }}/package.json); do
+            # A test dependency from another repo is installed from npm (the next steps)
+            if grep -Fqx "$dep" <<<"$workspace"; then
+              filters+=" --filter=${dep}..."
+            fi
+          done
+          pnpm turbo run build $filters --cache-dir=.turbo --concurrency=4
       - name: Wait for Datagrok to become available
         if: ${{ matrix.test == 'test' }}
         timeout-minutes: 5
@@ -423,35 +487,40 @@ jobs:
           curl -s ${{ steps.datagrok-image.outputs.apiUrl }}/info/server
           curl -s ${{ steps.datagrok-image.outputs.apiUrl }}/admin/health
 
-          token=$(curl -s -X POST ${{ steps.datagrok-image.outputs.apiUrl }}/users/login/dev/admin | jq -r .token)
+          token=$(.github/scripts/dev-login.sh "${{ steps.datagrok-image.outputs.apiUrl }}" admin)
           curl -s -H "Authorization: $token" -H "Content-Type": "application/json" '${{ steps.datagrok-image.outputs.apiUrl }}/admin/plugins/admin/settings' -X POST -d '{"#type":"AdminPluginSettings", "agreementDate":null}'
       - name: Create configuration for grok command-line tool
         if: ${{ matrix.test == 'test' }}
         id: grok-config
-        env:
-          DEV_TEST_DEV_KEY: ${{ secrets.DEV_TEST_DEV_KEY }}
-          TEST_TEST_DEV_KEY: ${{ secrets.TEST_TEST_DEV_KEY }}
         run: |
-          if [[ "${{ steps.datagrok-image.outputs.alias }}" == "test" ]]; then
-            key="$TEST_TEST_DEV_KEY"
-          elif [[ "${{ steps.datagrok-image.outputs.alias }}" == "dev" ]]; then
-            key="$DEV_TEST_DEV_KEY"
-          else
-            key='admin'
-          fi
-          grok config add --default --alias ${{ steps.datagrok-image.outputs.alias }} --server '${{ steps.datagrok-image.outputs.apiUrl }}' --key "$key"
+          # The stand is this job's own throwaway container with its built-in 'admin'
+          # developer key. No workflow logs in to a shared stand.
+          grok config add --default --alias '${{ steps.datagrok-image.outputs.alias }}' --server '${{ steps.datagrok-image.outputs.apiUrl }}' --key admin
       - name: Install Grok Dependencies before package publish to Datagrok
         if: ${{ matrix.test == 'test' }}
+        timeout-minutes: 20
         run: |
-          grok_deps="$(jq  -r '. | select( has("devDependencies") == true ).devDependencies | to_entries[] | .key | select(test("@datagrok/.*")?)' package.json)"
+          grok_deps="$(jq -r '.grok.testDependencies // [] | .[]' package.json)"
           if [ -n "$grok_deps" ]; then
+            workspace="$(pnpm ls -r --depth -1 --json)"
             for dep in $grok_deps; do
               current_dir=$(pwd)
-              cd node_modules/$dep
+              dep_dir="$(jq -r --arg n "$dep" '.[] | select(.name == $n) | .path' <<<"$workspace")"
+              publish_args='--release --skip-docker-rebuild'
+              if [ -z "$dep_dir" ]; then
+                # Not in this workspace (a package of another repo): its latest release from npm, built
+                echo "::notice title=${{ matrix.package }}::Test dependency $dep is not in this workspace: its latest release from npm"
+                dep_dir="$RUNNER_TEMP/test-dependencies/$dep"
+                mkdir -p "$dep_dir"
+                tgz="$(cd "$RUNNER_TEMP" && npm pack -q "$dep@latest" | tail -1)"
+                tar xzf "$RUNNER_TEMP/$tgz" -C "$dep_dir" --strip-components=1
+                publish_args+=' --skip-build --skip-check'
+              fi
+              cd "$dep_dir"
               count=0
               retries=5
               echo "Publishing $dep to ${{ steps.datagrok-image.outputs.alias }}..."
-              until grok publish ${{ steps.datagrok-image.outputs.alias }} --release --skip-docker-rebuild; do
+              until grok publish ${{ steps.datagrok-image.outputs.alias }} $publish_args; do
                 exit=$?
                 wait=$((2 ** count))
                 count=$((count + 1))
@@ -466,9 +535,10 @@ jobs:
               cd $current_dir
             done
           fi
-        working-directory: packages/${{ matrix.package }}
+        working-directory: ${{ matrix.dir }}
       - name: Publish package to Datagrok
         if: ${{ matrix.test == 'test' }}
+        timeout-minutes: 20
         run: |
           count=0
           retries=5
@@ -487,7 +557,7 @@ jobs:
               exit $exit
             fi
           done
-        working-directory: packages/${{ matrix.package }}
+        working-directory: ${{ matrix.dir }}
       - name: Set required credentials
         if: ${{ matrix.test == 'test' }}
         env:
@@ -495,17 +565,14 @@ jobs:
         run: |
           if [[ "${{ steps.datagrok-image.outputs.apiUrl }}" == *"127.0.0.1"* ]]; then
             if [[ "${{ matrix.package }}" == "Chemspace" ]]; then
-              token=$(curl -s -X POST ${{ steps.datagrok-image.outputs.apiUrl }}/users/login/dev/admin | jq -r .token)
-              curl -s -H "Authorization: $token" -H "Content-Type": "application/json" '${{ steps.datagrok-image.outputs.apiUrl }}/credentials/for/Chemspace.Chemspace' -X POST -d "{\"apiKey\": \"$CHEMSPACE_APIKEY\"}"
+              token=$(.github/scripts/dev-login.sh "${{ steps.datagrok-image.outputs.apiUrl }}" admin)
+              curl -s -H "Authorization: $token" -H "Content-Type": "application/json" '${{ steps.datagrok-image.outputs.apiUrl }}/credentials/for/Chemspace' -X POST -d "{\"apiKey\": \"$CHEMSPACE_APIKEY\"}"
             fi
           fi
 
       - name: Wait for published docker to become available
         id: docker-wait
         if: matrix.docker != '' && steps.datagrok-image.outcome == 'success'
-        env:
-          DEV_TEST_DEV_KEY: ${{ secrets.DEV_TEST_DEV_KEY }}
-          TEST_TEST_DEV_KEY: ${{ secrets.TEST_TEST_DEV_KEY }}
         timeout-minutes: 20
         run: |
           check_container=false
@@ -526,15 +593,9 @@ jobs:
           done
 
           if [[ "${check_container}" == "true" ]] ; then
-            if [[ "${{ steps.datagrok-image.outputs.alias }}" == "test" ]]; then
-              key="$TEST_TEST_DEV_KEY"
-            elif [[ "${{ steps.datagrok-image.outputs.alias }}" == "dev" ]]; then
-              key="$DEV_TEST_DEV_KEY"
-            else
-              key='admin'
-            fi
+            key='admin'
             for i in $(seq 1 30); do
-              token=$(curl -s -X POST ${{ steps.datagrok-image.outputs.apiUrl }}/users/login/dev/$key | jq -r .token)
+              token=$(.github/scripts/grok-token.sh "${{ steps.datagrok-image.outputs.apiUrl }}" "$key")
               if [[ "$token" != "null" && -n "$token" ]]; then
                 break
               fi
@@ -567,13 +628,63 @@ jobs:
               done
             fi
           fi
+      - name: Install Chromium for grok test
+        if: ${{ matrix.test == 'test' }}
+        # datagrok-tools is a workspace package in public and a dependency from npm elsewhere
+        run: |
+          pkg="$(node -p "require.resolve('puppeteer/package.json', {paths: [require('path').dirname(require.resolve('datagrok-tools/package.json'))]})")"
+          node "$(dirname "$pkg")/$(jq -r '.bin | strings // .puppeteer' "$pkg")" browsers install chrome
+      - name: Install Chromium for the Playwright pass
+        if: ${{ matrix.test == 'test' }}
+        run: |
+          if [ -n "$(jq -r '.playwrightTests // empty' ${{ matrix.dir }}/package.json)" ]; then
+            pnpm --filter "./${{ matrix.dir }}" exec playwright install --with-deps chromium
+          fi
       - name: Configuration setuid sandbox
+        if: ${{ matrix.test == 'test' }}
         run: |
           linux_version=$(ls ~/.cache/puppeteer/chrome | grep linux- | sort -V | tail -n 1)
           cd ~/.cache/puppeteer/chrome/$linux_version/chrome-linux64/
           sudo chown root:root chrome_sandbox
           sudo chmod 4755 chrome_sandbox
           sudo cp -p chrome_sandbox /usr/local/sbin/chrome-devel-sandbox
+      - name: Install ffmpeg
+        # `grok test --record` records the run via Puppeteer page.screencast(),
+        # which spawns ffmpeg. The runner image doesn't ship it, so install it
+        # here — otherwise the whole Puppeteer pass fails with `spawnSync ffmpeg ENOENT`.
+        # Non-interactive: a package that asks a setup question otherwise waits for an
+        # answer forever, which hung this step when no earlier step had installed the deps.
+        if: ${{ matrix.test == 'test' }}
+        timeout-minutes: 5
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+      - name: Attach DBTests Athena credentials
+        # The AthenaDBTests connection ships without credentials: AWS keys cannot live in this repo.
+        # They bind to the connection's bid; posting the connection itself would rename it.
+        if: ${{ matrix.test == 'test' && matrix.package == 'DBTests' && contains(steps.datagrok-image.outputs.apiUrl, '127.0.0.1') }}
+        env:
+          ATHENA_AK: ${{ secrets.DBTESTS_ATHENA_AWS_ACCESS_KEY_ID }}
+          ATHENA_SK: ${{ secrets.DBTESTS_ATHENA_AWS_SECRET_ACCESS_KEY }}
+        run: |
+          if [ -z "$ATHENA_AK" ]; then
+            echo "::warning::DBTESTS_ATHENA_AWS_* secrets are unavailable; the Athena tests will fail"
+            exit 0
+          fi
+          api='${{ steps.datagrok-image.outputs.apiUrl }}'
+          token=$(.github/scripts/grok-token.sh "$api" admin)
+          bid=$(curl -s "$api/public/v1/connections/Dbtests.AthenaDBTests" -H "Authorization: $token" | jq -r '.bid // empty')
+          if [ -z "$bid" ]; then
+            echo "::warning::Dbtests:AthenaDBTests not found; the Athena tests will fail"
+            exit 0
+          fi
+          jq -n --arg id "$bid" --arg ak "$ATHENA_AK" --arg sk "$ATHENA_SK" \
+              '{entityBindId: $id, parameters: {accessKey: $ak, secretKey: $sk}}' \
+            | curl -s -o /dev/null -w "AthenaDBTests credentials: HTTP %{http_code}\n" -X POST "$api/public/v1/credentials" \
+                -H "Content-Type: application/json" -H "Authorization: $token" --data-binary @-
       - name: Test Package
         if: ${{ matrix.test == 'test' }}
         continue-on-error: ${{ contains(matrix.package, 'Tests') || matrix.package == 'Chemspace' || matrix.package == 'DevTools' || matrix.package == 'ApiSamples' }}
@@ -581,24 +692,28 @@ jobs:
         id: test-package
         env:
           CHROME_DEVEL_SANDBOX: /usr/local/sbin/chrome-devel-sandbox
+          # A hosted runner has 2 vCPU (4 on the -m tier); the shared base config defaults to
+          # 4 Playwright workers, so four browsers competed for them. CPU-bound analyses then
+          # never finish: Peptides SAR sat 300 s with MCL clustering producing no columns.
+          PLAYWRIGHT_WORKERS: 2
         run: |
           npm list -g --depth=0 --json
           if [ "${{ matrix.package }}" == "DevTools" ]; then
-            npm run test -- --skip-build --skip-publish --record --core --csv --host ${{ steps.datagrok-image.outputs.alias }} --verbose
+            npm run test -- --skip-build --skip-publish --record --core --csv --host ${{ steps.datagrok-image.outputs.alias }} --verbose --ci-cd
           else
-            npm run test -- --skip-build --skip-publish --record --csv --host ${{ steps.datagrok-image.outputs.alias }} --verbose
+            npm run test -- --skip-build --skip-publish --record --csv --host ${{ steps.datagrok-image.outputs.alias }} --verbose --ci-cd
           fi
-        working-directory: packages/${{ matrix.package }}
+        working-directory: ${{ matrix.dir }}
       - name: Upload Artifact
         if: always() && steps.test-package.outcome != 'skipped'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.package }}.test-results
-          path: packages/${{ matrix.package }}/test-*
-          retention-days: 14
+          path: ${{ matrix.dir }}/test-*
+          retention-days: 7
           if-no-files-found: warn
       - name: Create error notification
-        if: failure() && (steps.test-package.outcome == 'failure' || steps.docker-wait.outcome == 'failure')
+        if: ${{ !cancelled() && (steps.test-package.outcome == 'failure' || steps.docker-wait.outcome == 'failure') }}
         run: |
           if [[ "${{ steps.datagrok-image.outputs.apiUrl }}" == *"127.0.0.1"* ]]; then
             docker compose -p datagrok logs --no-color --timestamps
@@ -611,31 +726,55 @@ jobs:
       - name: General checks
         run: |
           if [[ "$(jq '.name' package.json | sed -E 's/(^"|"$)//g')" != "@datagrok/"* ]]; then
-            echo "::error title=${{ matrix.package }}: failed properties check::Package should be in '@datagrok' scope. Change package name to '@datagrok/<name>' in ${{ matrix.package }}/package.json"
+            echo "::error title=${{ matrix.package }}: failed properties check::Package should be in '@datagrok' scope. Change package name to '@datagrok/<name>' in ${{ matrix.dir }}/package.json"
             exit 1
           fi
           if [ ! -z "$(jq '. | select( has("beta") == true ).beta' package.json)" ]; then
-            echo "::error title=${{ matrix.package }}: failed properties check::Remove beta property in ${{ matrix.package }}/package.json. It is deprecated."
+            echo "::error title=${{ matrix.package }}: failed properties check::Remove beta property in ${{ matrix.dir }}/package.json. It is deprecated."
             exit 1
           fi
         id: gen_checks
-        working-directory: packages/${{ matrix.package }}
+        working-directory: ${{ matrix.dir }}
 
       - run: grok check
         if: ${{ !contains(matrix.package, 'Tests') && !contains(matrix.package, 'Meta') && matrix.beta != 'true' }}
         id: check
-        working-directory: packages/${{ matrix.package }}
+        working-directory: ${{ matrix.dir }}
+
+      # Trusted publishing (OIDC) needs npm >= 11.5.1 on Node >= 22.14. Swap the
+      # toolchain only for the publish step so the build keeps its pinned Node.
+      - name: Setup Node for trusted publishing
+        uses: actions/setup-node@v4
+        if: matrix.publish == 'publish'
+        with:
+          node-version: '24.x'
+          registry-url: 'https://registry.npmjs.org'
+          scope: '@datagrok'
+      - name: Upgrade npm for trusted publishing
+        if: matrix.publish == 'publish'
+        run: npm install -g npm@latest
 
       - name: Publish to npm
-        run: npm publish --access public
         id: publish
-        working-directory: packages/${{ matrix.package }}
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        working-directory: ${{ matrix.dir }}
+        run: |
+          # Servers before 1.28.0 install an npm package as bundled only when it ships webpack.config.js (see BUNDLE_MARKER in grok publish)
+          if [ -f dist/package.js ] && [ ! -f webpack.config.js ]; then
+            printf '%s\n' '// Generated at npm publish for servers before 1.28.0, which detect a bundled' '// package by this file. The bundle itself is built by @datagrok/build-config.' 'module.exports = {};' > webpack.config.js
+          fi
+          tgz="$(pnpm pack --pack-destination "$RUNNER_TEMP" | tail -1)"
+          for dep in $(tar xzf "$tgz" -O package/package.json | jq -r '(.dependencies // {}) + (.peerDependencies // {}) | to_entries[] | select(.key | test("^(datagrok-api|datagrok-tools|@datagrok-libraries/)")) | "\(.key)@\(.value | ltrimstr("^"))"'); do
+            if [ "$(npm view "$dep" version 2>/dev/null)" != "${dep##*@}" ]; then
+              echo "::error title=${{ matrix.package }}::depends on $dep, which is not on npm yet; publish it first"
+              exit 1
+            fi
+          done
+          npm publish --access public "$tgz"
         if: matrix.publish == 'publish' && (steps.build.outcome == 'success' || steps.build.outcome == 'skipped') && steps.gen_checks.outcome == 'success' && (steps.check.outcome == 'success' || steps.check.outcome == 'skipped') && steps.install.outcome == 'success' && (steps.test-package.outcome == 'success' || steps.test-package.outcome == 'skipped' || (contains(matrix.package, 'Tests') || matrix.package == 'Chemspace' || matrix.package == 'DevTools' || matrix.package == 'ApiSamples'))
 
       - name: Get actors slack
         id: actor
+        continue-on-error: true
         uses: ./.github/actions/slack-user-action
         with:
           slack-token: ${{ secrets.SLACKBOT_TOKEN }}
@@ -643,15 +782,17 @@ jobs:
       - name: Get owner email
         run: echo "owner=$(jq -r .author.email package.json)" >> $GITHUB_OUTPUT
         id: owner-email
-        working-directory: packages/${{ matrix.package }}
+        working-directory: ${{ matrix.dir }}
       - name: Get owners slack
         id: owner
+        continue-on-error: true
         uses: ./.github/actions/slack-user-action
         with:
           slack-token: ${{ secrets.SLACKBOT_TOKEN }}
           emails: ${{ steps.owner-email.outputs.owner }}
       - name: Get QA slack
         id: qa
+        continue-on-error: true
         uses: ./.github/actions/slack-user-action
         if: ${{ (matrix.package == 'Tutorials' || matrix.package == 'Chem' || matrix.package == 'DiffStidio' || matrix.package == 'PowerPack') }}
         with:
@@ -663,7 +804,7 @@ jobs:
         shell: bash
         run: |
           mentions=$(echo -e "${{ steps.actor.outputs.user-ids }}\n${{ steps.owner.outputs.user-ids }}\n${{ steps.qa.outputs.user-ids }}" | sort -u)
-          header="Package *${{ matrix.package }}* version *${{ matrix.version }}* published to <https://www.npmjs.com/package/$(jq -r .name "packages/${{ matrix.package }}/package.json")/v/${{ matrix.version }}|NPM>\n$(for value in $mentions; do echo -n "<@$value> "; done) FYI"
+          header="Package *${{ matrix.package }}* version *${{ matrix.version }}* published to <https://www.npmjs.com/package/$(jq -r .name "${{ matrix.dir }}/package.json")/v/${{ matrix.version }}|NPM>\n$(for value in $mentions; do echo -n "<@$value> "; done) FYI"
           echo "SLACK_MESSAGE_HEADER=$header" >> $GITHUB_ENV
 
       - name: Send to Slack
@@ -686,7 +827,7 @@ jobs:
         with:
           path: /tmp/${{ matrix.package }}.docker.tar
           name: ${{ matrix.package }}.docker.tar
-          retention-days: 14
+          retention-days: 3
           if-no-files-found: warn
 
       - name: Publish package Docker image
@@ -697,49 +838,78 @@ jobs:
             docker push $image
           done
 
-      - name: Commit package-lock.json
-        id: git
+      # Both scans publish to S3 with a role that trusts only this repository's
+      # master branch: no stored AWS key.
+      - name: AWS role for VEX publishing
+        if: steps.publish.outcome == 'success'
         continue-on-error: true
-        if: steps.publish.outcome == 'success' || steps.package-lock.outcome == 'success'
-        run: |
-          git config --global user.name 'github-actions[bot]'
-          git config --global user.email 'github-actions[bot]@users.noreply.github.com'
-          git pull
-          continue=false
-          if [ -n "$(git status -s packages/${{ matrix.package }}/package-lock.json)" ]; then
-            git add packages/${{ matrix.package }}/package-lock.json
-            skip_ci=""
-            if [ ${{ github.ref }} == 'refs/heads/master' ]; then
-              skip_ci="[skip ci]"
-            fi
-            git commit -m "GitHub Actions: Update packages/${{ matrix.package }}/package-lock.json $skip_ci
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::766822877060:role/github-actions-vex-publish
+          aws-region: us-east-2
 
-            Workflow ${{ github.workflow }} ${{ github.run_number }}
-            https://github.com/datagrok-ai/public/actions/runs/${{ github.run_id }}"
-            continue=true
-          fi
-          if [[ "${continue}" == "true" ]]; then
-            count=0
-            retries=10
-            until git push; do
-              exit=$?
-              wait=$((2 ** count))
-              count=$((count + 1))
-              if [ $count -lt "$retries" ]; then
-                echo "Retry $count/$retries exited $exit, retrying 'git push' in $wait seconds..."
-                sleep $wait
-                git pull --rebase
-              else
-                echo "Retry $count/$retries exited $exit, no more retries left for 'git push'."
-                exit $exit
-              fi
-            done
-          fi
+      # Vulnerability scan of the published package image(s) via GCP Container
+      # Analysis — the same scan as the weekly Vulnerability-Scan Jenkins job
+      # (GROK-18695): push to Artifact Registry, poll the scan, publish OpenVEX +
+      # CSV to the public datagrok-data S3 bucket, then delete the GAR copy.
+      # Report-only: continue-on-error never blocks the publish.
+      # See core/docs/VULNERABILITY_MANAGEMENT.md.
+      # No stored key: Google trusts this repository's GitHub id token (workload identity
+      # pool github-actions) and lets it act as the scanner service account. The step
+      # sets GOOGLE_APPLICATION_CREDENTIALS for the scan below.
+      - name: Google Cloud identity for the vulnerability scan
+        if: steps.publish-docker.outcome == 'success'
+        continue-on-error: true
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: projects/575622244993/locations/global/workloadIdentityPools/github-actions/providers/github
+          service_account: ar-vuln-reporter@axial-reference-466209-j9.iam.gserviceaccount.com
+      - name: Scan published Docker image for vulnerabilities
+        if: steps.publish-docker.outcome == 'success'
+        id: scan-docker
+        continue-on-error: true
+        env:
+          AWS_REGION: us-east-2
+        run: |
+          chmod +x ./.github/scripts/gcp-vuln-scan.sh
+          for image in $(echo -e ${{ steps.build-docker.outputs.images }}); do
+            repo="${image#datagrok/}"; repo="${repo%%:*}"; tag="${image##*:}"
+            echo "::group::GCP vuln scan $image"
+            ./.github/scripts/gcp-vuln-scan.sh "$image" "$repo" "$tag" || echo "scan failed for $image"
+            echo "::endgroup::"
+          done
+          rm -f "$GOOGLE_APPLICATION_CREDENTIALS"
+
+      # Vulnerability audit of the just-published package's PRODUCTION npm
+      # dependency tree (npm audit) — published as OpenVEX + CSV + HTML to the
+      # same public VEX surface as the docker scans (vex/npm/<safe>/…), so the
+      # package's npm VEX is available the moment it is published. Report-only:
+      # continue-on-error never blocks the publish.
+      # See core/docs/VULNERABILITY_MANAGEMENT.md.
+      - name: Scan published package npm dependencies
+        if: steps.publish.outcome == 'success'
+        id: scan-npm
+        continue-on-error: true
+        env:
+          AWS_REGION: us-east-2
+        run: |
+          chmod +x ./.github/scripts/npm-audit-vex.sh
+          ./.github/scripts/npm-audit-vex.sh "${{ matrix.dir }}"
 
       - name: Trigger help update
         continue-on-error: true
-        if: steps.publish.outcome == 'success'
+        if: steps.publish.outcome == 'success' && inputs.public-ref == ''
         run: gh workflow run docusaurus.yaml --ref ${{ github.ref }}
         env:
           GH_TOKEN: ${{ github.token }}
+
+      # `Test Package` is continue-on-error for *Tests / Chemspace / DevTools / ApiSamples
+      # so that publishing and notifications still run after a red test run. That used to
+      # leave the whole job green — failing tests were invisible at the workflow level.
+      # This final gate keeps the publish path intact but fails the job.
+      - name: Fail job on test failures
+        if: ${{ !cancelled() && steps.test-package.outcome == 'failure' }}
+        run: |
+          echo "::error title=${{ matrix.package }}: failed tests::'Test Package' step failed - see job output"
+          exit 1
 

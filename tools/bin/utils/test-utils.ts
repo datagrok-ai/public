@@ -5,12 +5,13 @@ import yaml from 'js-yaml';
 import * as utils from '../utils/utils';
 import {PuppeteerNode} from 'puppeteer';
 import type * as DG from 'datagrok-api/dg';
-import {PuppeteerScreenRecorder} from 'puppeteer-screen-recorder';
 import {spaceToCamelCase} from '../utils/utils';
 import puppeteer from 'puppeteer';
 import {Browser, Page} from 'puppeteer';
 import * as color from '../utils/color-utils';
 import Papa from 'papaparse';
+import {devKeyFetch} from './dev-key';
+import * as keypair from './keypair';
 
 const fetch = require('node-fetch');
 
@@ -25,25 +26,72 @@ export const defaultLaunchParameters: utils.Indexable = {
     '--window-size=1920,1080',
     '--js-flags=--expose-gc',
   ],
-  ignoreHTTPSErrors: true,
-  headless: 'new',
+  acceptInsecureCerts: true,
+  headless: true,
   protocolTimeout: 0,
 };
 
 export async function getToken(url: string, key: string) {
-  let response;
-  try {
-    response = await fetch(`${url}/users/login/dev/${key}`, {method: 'POST'});
-  } catch (error: any) {
-    if (utils.isConnectivityError(error))
-      color.error(`Server is possibly offline: ${url}`);
-    throw error;
+  // Retry transient failures: on a freshly-provisioned CI stack the datlas behind nginx may not
+  // be serving /api as JSON yet, so the dev-key exchange briefly returns an HTML error page
+  // (`Unexpected token '<'` from response.json()) or the node is momentarily unreachable. These
+  // are stack-readiness races, not bad credentials — re-poll for ~45s before giving up. A real
+  // auth failure (valid JSON with isSuccess=false) is returned immediately, no retry.
+  const maxAttempts = 15;
+  const delayMs = 3000;
+  // Keypair login is the supported path; the developer key remains as a fallback
+  // for stands and CI secrets that have not been migrated yet — including when a key is
+  // configured but that stand does not know it, which must not take the run down while a
+  // working dev key is right there.
+  let privateKey = keypair.keypairFor(url, key);
+  let lastError: any;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      if (privateKey) {
+        try {
+          return await keypair.keyLogin(url, privateKey);
+        } catch (error: any) {
+          const refused = error?.name === 'ServerTooOldError' ||
+            error?.message?.startsWith('Key login failed');
+          if (!key || !refused)
+            throw error;
+          color.warn(`${url}: ${error.message} Falling back to the developer key.`);
+          privateKey = undefined;
+        }
+      }
+      const response = await devKeyFetch(`${url}/users/login/dev`, `${url}/users/login/dev/${key}`, key, {method: 'POST'});
+      const text = await response.text();
+      let json: any;
+      try {
+        json = JSON.parse(text);
+      } catch {
+        // Non-JSON body (HTML error page) => stack not ready yet; retry.
+        lastError = new Error(`non-JSON response from ${url}/users/login/dev (status ${response.status})`);
+        if (attempt < maxAttempts) {
+          color.warn(`Playwright: token exchange not ready (attempt ${attempt}/${maxAttempts}), retrying...`);
+          await new Promise((r) => setTimeout(r, delayMs));
+          continue;
+        }
+        throw lastError;
+      }
+      if (json.isSuccess == true)
+        return json.token;
+      // Valid JSON but login rejected => definitive failure, do not retry.
+      throw new Error('Unable to login to server. Check your dev key');
+    } catch (error: any) {
+      if (error?.message === 'Unable to login to server. Check your dev key')
+        throw error;
+      // A rejected signature is a credential problem, not a readiness one.
+      if (error?.message?.startsWith('Key login failed'))
+        throw error;
+      lastError = error;
+      if (utils.isConnectivityError(error))
+        color.warn(`Playwright: server not reachable yet (attempt ${attempt}/${maxAttempts}): ${url}`);
+      if (attempt < maxAttempts)
+        await new Promise((r) => setTimeout(r, delayMs));
+    }
   }
-  const json = await response.json();
-  if (json.isSuccess == true)
-    return json.token;
-  else
-    throw new Error('Unable to login to server. Check your dev key');
+  throw lastError ?? new Error(`Unable to obtain a token from ${url}`);
 }
 
 export async function isPackageOnServer(hostKey: string, packageName: string): Promise<boolean> {
@@ -79,7 +127,7 @@ export function getDevKey(hostKey: string): { url: string, key: string } {
   let key = '';
   let url = '';
   try {
-    let url = new URL(host).href;
+    url = new URL(host).href;
     if (url.endsWith('/')) url = url.slice(0, -1);
     if (url in urls) key = config['servers'][urls[url]]['key'];
   } catch (error) {
@@ -89,6 +137,35 @@ export function getDevKey(hostKey: string): { url: string, key: string } {
     key = config['servers'][host]['key'];
   }
   return {url, key};
+}
+
+const U2_USAGE = 'u2 usage:';
+/** The u2 usage mode a package built on u2 or ems is tested in: a misuse throws, unless `U2_STRICT` says otherwise
+ * (`report` logs each one as a `u2 usage:` line and the run does not fail on them). */
+const U2_MODE = process.env.U2_STRICT ?? 'throw';
+
+/** Whether a `u2 usage:` line the page logged fails the run: the package is tested with u2 strict. */
+function failsOnU2Usage(): boolean {
+  return U2_MODE !== 'report' && usesU2(process.cwd());
+}
+
+/** Whether a `u2 usage:` line is the tested package's: a stack frame it carries is in the package's bundle
+ * (`…/files/<package>/…`), or it carries none to tell. A line whose frames are all in other bundles is another
+ * package's misuse, reported but not failed on. */
+export function isPackageU2Usage(line: string, packageName: string | undefined): boolean {
+  const frames = line.match(/https?:\/\/[^\s()]+/g) ?? [];
+  const bundle = `/files/${packageName?.toLowerCase()}/`;
+  return packageName === undefined || frames.length === 0 || frames.some((f) => f.toLowerCase().includes(bundle));
+}
+
+function usesU2(packageDir: string): boolean {
+  try {
+    const json = JSON.parse(fs.readFileSync(path.join(packageDir, 'package.json'), 'utf-8'));
+    const deps = {...json.dependencies, ...json.devDependencies};
+    return '@datagrok-libraries/u2' in deps || '@datagrok-libraries/ems' in deps;
+  } catch {
+    return false;
+  }
 }
 
 function appendUrlParams(url: string, extraParams?: string): string {
@@ -132,8 +209,10 @@ export async function getBrowserPage(
     height: 1080,
   });
   page.setDefaultNavigationTimeout(0);
+  if (usesU2(process.cwd()))
+    await page.evaluateOnNewDocument((mode: string) => {(globalThis as any).__U2_STRICT__ = mode;}, U2_MODE);
   await page.goto(`${url}/oauth/`);
-  await page.setCookie({name: 'auth', value: token});
+  await page.browser().setCookie({name: 'auth', value: token, domain: new URL(url).hostname});
   await page.evaluate((token: string) => {
     window.localStorage.setItem('auth', token);
   }, token);
@@ -181,24 +260,6 @@ export function exitWithCode(code: number): void {
   process.exit(code);
 }
 
-export const recorderConfig = {
-  followNewTab: true,
-  fps: 25,
-  ffmpeg_Path: null,
-  videoFrame: {
-    width: 1280,
-    height: 630,
-  },
-  videoCrf: 18,
-  videoCodec: 'libx264',
-  videoPreset: 'ultrafast',
-  videoBitrate: 1000,
-  autopad: {
-    color: 'black',
-  },
-  // aspectRatio: '16:9',
-};
-
 export async function loadPackage(
     packageDir: string,
     dirName: string,
@@ -211,12 +272,8 @@ export async function loadPackage(
   if (skipPublish != true) {
     process.stdout.write(`Building and publishing ${dirName}...`);
     try {
-      await utils.runScript(`npm install`, packageDir);
-      if (linkPackage)
-        await utils.runScript(`grok link`, packageDir);
-      if (skipBuild != true)
-        await utils.runScript(`npm run build`, packageDir);
-      await utils.runScript(`grok publish ${hostString}${release ? ' --release' : ''}`, packageDir);
+      const flags = `${release ? ' --release' : ''}${linkPackage ? ' --link' : ''}${skipBuild ? ' --skip-build' : ''}`;
+      await utils.runScript(`${utils.grokCommand} publish ${hostString}${flags}`, packageDir);
     }
     catch (e: any) {
       process.stdout.write(' FAILED\n');
@@ -296,13 +353,17 @@ export async function loadTestsList(packages: string[], core: boolean = false, r
       const logsDir = `./load-test-console-output${suffix}.log`;
       const recordDir = `./load-test-record${suffix}.mp4`;
 
-      recorder = new PuppeteerScreenRecorder(page, recorderConfig);
-      await recorder.start(recordDir);
+      try {
+        recorder = await page.screencast({path: recordDir as `${string}.mp4`});
+      } catch (e: any) {
+        recorder = null;
+        color.warn(`Screen recording disabled: ${e?.message || e}`);
+      }
       await page.exposeFunction('addLogsToFile', addLogsToFile);
 
       fs.writeFileSync(logsDir, ``);
       page.on('console', (msg) => {addLogsToFile(logsDir, `CONSOLE LOG ENTRY: ${msg.text()}\n`);});
-      page.on('pageerror', (error) => {addLogsToFile(logsDir, `CONSOLE LOG ERROR: ${error.message}\n`);});
+      page.on('pageerror', (error: any) => {addLogsToFile(logsDir, `CONSOLE LOG ERROR: ${error.message}\n`);});
       page.on('response', (response) => {
         addLogsToFile(logsDir, `CONSOLE LOG REQUEST: ${response.status()}, ${response.url()}\n`);
       });
@@ -370,6 +431,137 @@ export function addLogsToFile(filePath: string, stringToSave: string) {
   fs.appendFileSync(filePath, `${stringToSave}`);
 }
 
+/**
+ * Parses the `Package testing: ...` progress lines emitted by the
+ * @datagrok-libraries/test runner and prints live per-category summaries.
+ * Used for both the Puppeteer console stream and the Node-pass worker stdout.
+ */
+export class TestProgressReporter {
+  modernOutput = false;
+  private categoryResults: Map<string, {passed: number, failed: number, skipped: number}> = new Map();
+  private currentCategory: string | null = null;
+  private pendingFailures: {testName: string, error: string | null}[] = [];
+  private pendingSkipped: string[] = [];
+  private pendingBeforeFailure: {error: string | null} | null = null;
+  private pendingAfterFailure: {error: string | null} | null = null;
+
+  constructor(private verbose: boolean = false) {}
+
+  private printCategorySummary(category: string): void {
+    const results = this.categoryResults.get(category);
+    if (!results) return;
+    const passedCount = results.passed;
+    const skippedSuffix = results.skipped > 0 ? `, \x1b[33m${results.skipped} skipped\x1b[0m` : '';
+    if (results.failed > 0 || this.pendingBeforeFailure || this.pendingAfterFailure) {
+      console.log(`\x1b[31m❌ ${category}\x1b[31m (\x1b[32m${passedCount} passed${skippedSuffix}\x1b[31m)\x1b[0m`);
+      if (this.pendingBeforeFailure) {
+        console.log(`  \x1b[31m❌ before\x1b[0m`);
+        if (this.pendingBeforeFailure.error)
+          console.log(`    \x1b[31m${this.pendingBeforeFailure.error}\x1b[0m`);
+        console.log(`    \x1b[33mTo run this category separately use --category "${category}"\x1b[0m`);
+      }
+      if (this.pendingAfterFailure) {
+        console.log(`  \x1b[31m❌ after\x1b[0m`);
+        if (this.pendingAfterFailure.error)
+          console.log(`    \x1b[31m${this.pendingAfterFailure.error}\x1b[0m`);
+        console.log(`    \x1b[33mTo run this category separately use --category "${category}"\x1b[0m`);
+      }
+      for (const skippedName of this.pendingSkipped)
+        console.log(`  \x1b[33m⊘ ${skippedName}\x1b[0m`);
+      for (const failure of this.pendingFailures) {
+        console.log(`  \x1b[31m❌ ${failure.testName}\x1b[0m`);
+        if (failure.error)
+          console.log(`    \x1b[31m${failure.error}\x1b[0m`);
+        console.log(`    \x1b[33mTo run this test separately use --category "${category}" --test "${failure.testName}"\x1b[0m`);
+      }
+    } else {
+      console.log(`\x1b[32m✅ ${category} (${passedCount} passed${skippedSuffix}\x1b[32m)\x1b[0m`);
+      for (const skippedName of this.pendingSkipped)
+        console.log(`  \x1b[33m⊘ ${skippedName}\x1b[0m`);
+    }
+    this.pendingFailures = [];
+    this.pendingSkipped = [];
+    this.pendingBeforeFailure = null;
+    this.pendingAfterFailure = null;
+  }
+
+  onLine(text: string): void {
+    if (!text.startsWith('Package testing: '))
+      return;
+    this.modernOutput = true;
+    // Extract tokens in {{...}} format
+    const tokens: string[] = [];
+    const tokenRegex = /\{\{([^}]+)\}\}/g;
+    let match;
+    while ((match = tokenRegex.exec(text)) !== null)
+      tokens.push(match[1]);
+
+    // Category start: "Package testing: Started {{Category}}" or "Package testing: Started {{Category}} skipped {{N}}"
+    if (text.includes('Started') && (tokens.length === 1 || (tokens.length === 2 && text.includes('skipped')))) {
+      if (this.currentCategory && this.categoryResults.has(this.currentCategory))
+        this.printCategorySummary(this.currentCategory);
+      this.currentCategory = tokens[0];
+      const skippedCount = tokens.length === 2 ? parseInt(tokens[1]) || 0 : 0;
+      this.categoryResults.set(this.currentCategory, {passed: 0, failed: 0, skipped: skippedCount});
+      this.pendingFailures = [];
+      this.pendingSkipped = [];
+      this.pendingBeforeFailure = null;
+      this.pendingAfterFailure = null;
+    } else if (text.includes('Skipped') && tokens.length === 2 && !text.includes('benchmark')) {
+      // Individual skipped test: "Package testing: Skipped {{Category}} {{TestName}}"
+      if (tokens[0] === this.currentCategory)
+        this.pendingSkipped.push(tokens[1]);
+    } else if (text.includes('Started') && tokens.length === 2) {
+      // Test start: "Package testing: Started {{Category}} {{TestName}}"
+      process.stdout.write(`${tokens[0]}: ${tokens[1]}...`);
+    } else if (text.includes('Finished') && tokens.length === 3) {
+      // Test finish: "Package testing: Finished {{Category}} {{TestName}} with {{success/error}} for X ms"
+      const results = this.categoryResults.get(tokens[0]);
+      if (!this.verbose)
+        process.stdout.write('\r\x1b[K');
+      if (tokens[2] === 'success') {
+        if (results) results.passed++;
+      } else {
+        if (results) results.failed++;
+        this.pendingFailures.push({testName: tokens[1], error: null});
+      }
+    } else if (text.includes('Result for') && tokens.length === 2) {
+      // Error result: "Package testing: Result for {{Category}} {{TestName}}: error message"
+      const errorMsg = text.split(': ').slice(-1)[0];
+      if (this.pendingFailures.length > 0)
+        this.pendingFailures[this.pendingFailures.length - 1].error = errorMsg;
+    } else if (text.includes('Category before()') && text.includes('failed') && tokens.length >= 1) {
+      // Category before() failed: "Package testing: Category before() {{Category}} failed"
+      process.stdout.write('\r\x1b[K');
+      this.pendingBeforeFailure = {error: null};
+    } else if (text.includes('Result for') && text.includes('before:') && tokens.length >= 1) {
+      // Before error result: "Package testing: Result for {{Category}} before: error message"
+      const errorMsg = text.split('before: ').slice(-1)[0];
+      if (this.pendingBeforeFailure)
+        this.pendingBeforeFailure.error = errorMsg;
+    } else if (text.includes('Category after()') && text.includes('failed') && tokens.length >= 1) {
+      // Category after() failed: "Package testing: Category after() {{Category}} failed"
+      process.stdout.write('\r\x1b[K');
+      this.pendingAfterFailure = {error: null};
+    } else if (text.includes('Result for') && text.includes('after:') && tokens.length >= 1) {
+      // After error result: "Package testing: Result for {{Category}} after: error message"
+      const errorMsg = text.split('after: ').slice(-1)[0];
+      if (this.pendingAfterFailure)
+        this.pendingAfterFailure.error = errorMsg;
+    } else if (text.includes('Unhandled Exception')) {
+      process.stdout.write('\r\x1b[K\n');
+      const errorMsg = text.replace('Package testing: Unhandled Exception: ', '');
+      if (errorMsg && errorMsg !== 'null')
+        console.log(`\x1b[31m❌ Unhandled Exception: ${errorMsg}\x1b[0m`);
+    }
+  }
+
+  finish(): void {
+    if (this.currentCategory && this.categoryResults.has(this.currentCategory))
+      this.printCategorySummary(this.currentCategory);
+  }
+}
+
 export function printBrowsersResult(browserResult: ResultObject, verbose: boolean = false) {
   // Skip detailed summary if modernOutput was used (already printed per-category)
   if (!browserResult.modernOutput) {
@@ -405,6 +597,20 @@ export function printBrowsersResult(browserResult: ResultObject, verbose: boolea
     console.log('Failed tests:  ' + (browserResult?.failedAmount ?? 0));
   }
 
+  const own = browserResult.u2Usage?.filter((l) => isPackageU2Usage(l, process.env.TARGET_PACKAGE)) ?? [];
+  const others = browserResult.u2Usage?.filter((l) => !own.includes(l)) ?? [];
+  if (own.length) {
+    color.warn(failsOnU2Usage() ? `${own.length} u2 usage error(s) caught on the page (the run fails):` :
+      `${own.length} u2 usage report(s), in report mode (the run does not fail on them):`);
+    for (const line of own)
+      color.warn(`  ${line}`);
+  }
+  if (others.length) {
+    color.warn(`${others.length} u2 usage line(s) from other packages' code (the run does not fail on them):`);
+    for (const line of others)
+      color.warn(`  ${line}`);
+  }
+
   if (browserResult.failed) {
     if (browserResult.verboseFailed === 'Package not found')
       color.fail('Tests not found');
@@ -435,13 +641,15 @@ async function runTests(testParams: { package: any, params: any }): Promise<any>
     let countFailed = 0;
 
     try {
-        // Check if retry is supported by looking for skipToCategory parameter
+        // Check feature support by looking at the test function's declared inputs
         let retrySupported = false;
+        let excludeNodeSupported = false;
         try {
             const funcs = (<any>window).DG.Func.find({package: testParams.package, name: 'test'});
             if (funcs && funcs.length > 0) {
                 const testFunc = funcs[0];
                 retrySupported = testFunc.inputs?.some((input: any) => input.name === 'skipToCategory') === true;
+                excludeNodeSupported = testFunc.inputs?.some((input: any) => input.name === 'excludeNodeTests') === true;
             }
         } catch (e) {
             retrySupported = false;
@@ -452,6 +660,9 @@ async function runTests(testParams: { package: any, params: any }): Promise<any>
             testCallParams.category = testParams.params.category;
         if (testParams.params?.test)
             testCallParams.test = testParams.params.test;
+        // Skip node-marked tests in the browser only when the Node pass already ran them
+        if (testParams.params?.excludeNodeTests && excludeNodeSupported)
+            testCallParams.excludeNodeTests = true;
         // Only pass retry-related params if supported
         if (retrySupported) {
             if (testParams.params?.skipToCategory)
@@ -707,83 +918,40 @@ export async function runBrowser(
       }, defaultLaunchParameters);
       if (browserOptions.gui)
         params['headless'] = false;
+      if (browserOptions.skipGc)
+        params.args = params.args.filter((arg: string) => arg !== '--js-flags=--expose-gc');
       const out = await getBrowserPage(puppeteer, params, browserOptions.urlParams);
       browser = out.browser;
       page = out.page;
       webUrl = await getWebUrlFromPage(page);
     }
-    const recorder = new PuppeteerScreenRecorder(page, recorderConfig);
+    let recorder = null;
     const currentBrowserNum = browsersId;
     const logsDir = `./test-console-output-${currentBrowserNum}.log`;
     const recordDir = `./test-record-${currentBrowserNum}.mp4`;
 
     if (browserOptions.record && !existingBrowserSession) {
-      // Only set up recording on initial browser creation, not on retry
-      await recorder.start(recordDir);
+      // Only set up recording on initial browser creation, not on retry.
+      // Recording is an optional diagnostic — if it can't start (e.g. ffmpeg is
+      // missing on the runner), warn and keep testing instead of failing the pass.
+      try {
+        recorder = await page.screencast({path: recordDir as `${string}.mp4`});
+      } catch (e: any) {
+        recorder = null;
+        color.warn(`Screen recording disabled: ${e?.message || e}`);
+      }
       await page.exposeFunction('addLogsToFile', addLogsToFile);
 
       fs.writeFileSync(logsDir, ``);
       page.on('console', (msg) => {addLogsToFile(logsDir, `CONSOLE LOG ENTRY: ${msg.text()}\n`);});
-      page.on('pageerror', (error) => {addLogsToFile(logsDir, `CONSOLE LOG ERROR: ${error.message}\n`);});
+      page.on('pageerror', (error: any) => {addLogsToFile(logsDir, `CONSOLE LOG ERROR: ${error.message}\n`);});
       page.on('response', (response) => {
         addLogsToFile(logsDir, `CONSOLE LOG REQUEST: ${response.status()}, ${response.url()}\n`);
       });
     }
 
-    // State tracking for test output formatting
-    const categoryResults: Map<string, {passed: number, failed: number, skipped: number}> = new Map();
-    let currentCategory: string | null = null;
-    let currentTestName: string | null = null;
-    // Store failed tests with their errors to print after category header
-    let pendingFailures: {testName: string, error: string | null}[] = [];
-    let pendingSkipped: string[] = [];
-    let pendingBeforeFailure: {error: string | null} | null = null;
-    let pendingAfterFailure: {error: string | null} | null = null;
-    let modernOutput = false;
-
-    const printCategorySummary = (category: string) => {
-      const results = categoryResults.get(category);
-      if (!results) return;
-      const formattedCategory = category;
-      const passedCount = results.passed;
-      const skippedSuffix = results.skipped > 0 ? `, \x1b[33m${results.skipped} skipped\x1b[0m` : '';
-      if (results.failed > 0 || pendingBeforeFailure || pendingAfterFailure) {
-        console.log(`\x1b[31m❌ ${formattedCategory}\x1b[31m (\x1b[32m${passedCount} passed${skippedSuffix}\x1b[31m)\x1b[0m`);
-        // Print before() failure first
-        if (pendingBeforeFailure) {
-          console.log(`  \x1b[31m❌ before\x1b[0m`);
-          if (pendingBeforeFailure.error)
-            console.log(`    \x1b[31m${pendingBeforeFailure.error}\x1b[0m`);
-          console.log(`    \x1b[33mTo run this category separately use --category "${category}"\x1b[0m`);
-        }
-        // Print after() failure
-        if (pendingAfterFailure) {
-          console.log(`  \x1b[31m❌ after\x1b[0m`);
-          if (pendingAfterFailure.error)
-            console.log(`    \x1b[31m${pendingAfterFailure.error}\x1b[0m`);
-          console.log(`    \x1b[33mTo run this category separately use --category "${category}"\x1b[0m`);
-        }
-        // Print skipped tests
-        for (const skippedName of pendingSkipped)
-          console.log(`  \x1b[33m⊘ ${skippedName}\x1b[0m`);
-        // Print test failures
-        for (const failure of pendingFailures) {
-          console.log(`  \x1b[31m❌ ${failure.testName}\x1b[0m`);
-          if (failure.error)
-            console.log(`    \x1b[31m${failure.error}\x1b[0m`);
-          console.log(`    \x1b[33mTo run this test separately use --category "${category}" --test "${failure.testName}"\x1b[0m`);
-        }
-      } else {
-        console.log(`\x1b[32m✅ ${formattedCategory} (${passedCount} passed${skippedSuffix}\x1b[32m)\x1b[0m`);
-        // Print skipped tests
-        for (const skippedName of pendingSkipped)
-          console.log(`  \x1b[33m⊘ ${skippedName}\x1b[0m`);
-      }
-      pendingFailures = [];
-      pendingSkipped = [];
-      pendingBeforeFailure = null;
-      pendingAfterFailure = null;
-    };
+    // Live test-output formatting (shared with the Node pass)
+    const reporter = new TestProgressReporter(browserOptions.verbose ?? false);
 
     // Print all console messages when verbose mode is enabled
     if (browserOptions.verbose) {
@@ -799,103 +967,21 @@ export async function runBrowser(
         else
           console.log(`[console.log] ${text}`);
       });
-      page.on('pageerror', (error) => {
+      page.on('pageerror', (error: any) => {
         console.log(`\x1b[31m[page error] ${error.message}\x1b[0m`);
       });
     }
 
     // Subscribe to page console events for modern output formatting
     // On retry, old listeners were removed so we need to re-attach
+    page.on('console', (msg) => reporter.onLine(msg.text()));
+
+    const u2Usage: string[] = [];
     page.on('console', (msg) => {
       const text = msg.text();
-      if (!text.startsWith('Package testing: '))
-        return;
-      modernOutput = true;
-      // Extract tokens in {{...}} format
-      const tokens: string[] = [];
-      const tokenRegex = /\{\{([^}]+)\}\}/g;
-      let match;
-      while ((match = tokenRegex.exec(text)) !== null)
-        tokens.push(match[1]);
-
-      // Category start: "Package testing: Started {{Category}}" or "Package testing: Started {{Category}} skipped {{N}}"
-      if (text.includes('Started') && (tokens.length === 1 || (tokens.length === 2 && text.includes('skipped')))) {
-        // Print summary of previous category if exists
-        if (currentCategory && categoryResults.has(currentCategory))
-          printCategorySummary(currentCategory);
-        currentCategory = tokens[0];
-        const skippedCount = tokens.length === 2 ? parseInt(tokens[1]) || 0 : 0;
-        categoryResults.set(currentCategory, {passed: 0, failed: 0, skipped: skippedCount});
-        pendingFailures = [];
-        pendingSkipped = [];
-        pendingBeforeFailure = null;
-        pendingAfterFailure = null;
-      } else if (text.includes('Skipped') && tokens.length === 2 && !text.includes('benchmark')) {
-        // Individual skipped test: "Package testing: Skipped {{Category}} {{TestName}}"
-        // Only collect if the test belongs to the current active category
-        if (tokens[0] === currentCategory)
-          pendingSkipped.push(tokens[1]);
-      } else if (text.includes('Started') && tokens.length === 2) {
-        // Test start: "Package testing: Started {{Category}} {{TestName}}"
-        const category = tokens[0];
-        currentTestName = tokens[1];
-        process.stdout.write(`${category}: ${currentTestName}...`);
-      } else if (text.includes('Finished') && tokens.length === 3) {
-        // Test finish: "Package testing: Finished {{Category}} {{TestName}} with {{success/error}} for X ms"
-        const category = tokens[0];
-        const testName = tokens[1];
-        const status = tokens[2];
-        const results = categoryResults.get(category);
-
-        // Clear the current test line
-          if (!browserOptions.verbose)
-            process.stdout.write('\r\x1b[K');
-
-        if (status === 'success') {
-          if (results) results.passed++;
-        } else {
-          if (results) results.failed++;
-          pendingFailures.push({testName, error: null});
-        }
-        currentTestName = null;
-      } else if (text.includes('Result for') && tokens.length === 2) {
-        // Error result: "Package testing: Result for {{Category}} {{TestName}}: error message"
-        const errorMsg = text.split(': ').slice(-1)[0];
-        // Attach error to the last pending failure
-        if (pendingFailures.length > 0)
-          pendingFailures[pendingFailures.length - 1].error = errorMsg;
-      } else if (text.includes('Category before()') && text.includes('failed') && tokens.length >= 1) {
-        // Category before() failed: "Package testing: Category before() {{Category}} failed"
-        process.stdout.write('\r\x1b[K');
-        pendingBeforeFailure = {error: null};
-      } else if (text.includes('Result for') && text.includes('before:') && tokens.length >= 1) {
-        // Before error result: "Package testing: Result for {{Category}} before: error message"
-        const errorMsg = text.split('before: ').slice(-1)[0];
-        if (pendingBeforeFailure)
-          pendingBeforeFailure.error = errorMsg;
-      } else if (text.includes('Category after()') && text.includes('failed') && tokens.length >= 1) {
-        // Category after() failed: "Package testing: Category after() {{Category}} failed"
-        process.stdout.write('\r\x1b[K');
-        pendingAfterFailure = {error: null};
-      } else if (text.includes('Result for') && text.includes('after:') && tokens.length >= 1) {
-        // After error result: "Package testing: Result for {{Category}} after: error message"
-        const errorMsg = text.split('after: ').slice(-1)[0];
-        if (pendingAfterFailure)
-          pendingAfterFailure.error = errorMsg;
-      } else if (text.includes('Unhandled Exception')) {
-        // Unhandled exception: "Package testing: Unhandled Exception: ..."
-        // Clear any pending test line and move to new line
-        process.stdout.write('\r\x1b[K\n');
-        const errorMsg = text.replace('Package testing: Unhandled Exception: ', '');
-        if (errorMsg && errorMsg !== 'null')
-          console.log(`\x1b[31m❌ Unhandled Exception: ${errorMsg}\x1b[0m`);
-      }
+      if (text.includes(U2_USAGE) && !u2Usage.includes(text))
+        u2Usage.push(text);
     });
-
-    const printFinalCategorySummary = () => {
-      if (currentCategory && categoryResults.has(currentCategory))
-        printCategorySummary(currentCategory);
-    };
 
     const testingResults = await page.evaluate((testData, options): Promise<ResultObject> => {
 
@@ -950,12 +1036,12 @@ export async function runBrowser(
     }, testsToRun, browserOptions);
 
     // Print the final category summary
-    printFinalCategorySummary();
+    reporter.finish();
 
     if (browserOptions.record && !existingBrowserSession)
-      await recorder.stop();
+      await recorder?.stop();
 
-    if (modernOutput) {
+    if (reporter.modernOutput) {
       testingResults.verbosePassed = '';
       testingResults.verboseSkipped = '';
       testingResults.verboseFailed = '';
@@ -968,8 +1054,11 @@ export async function runBrowser(
     // Return browser session for potential reuse
     return {
       ...testingResults,
+      failed: testingResults.failed ||
+        failsOnU2Usage() && u2Usage.some((l) => isPackageU2Usage(l, process.env.TARGET_PACKAGE)),
       browserSession: browserOptions.keepBrowserOpen ? {browser, page, webUrl} : undefined,
-      modernOutput,
+      modernOutput: reporter.modernOutput,
+      u2Usage,
     };
   }, testInvocationTimeout);
 }
@@ -986,6 +1075,7 @@ export async function mergeBrowsersResults(browsersResults: ResultObject[]): Pro
     csv: browsersResults[0].csv,
     error: '',
     modernOutput: browsersResults.some((r) => r.modernOutput),
+    u2Usage: [...new Set(browsersResults.flatMap((r) => r.u2Usage ?? []))],
   };
 
   for (const browsersResult of browsersResults) {
@@ -1018,7 +1108,7 @@ export interface BrowserOptions {
   path?: string, catchUnhandled?: boolean, core?: boolean,
   report?: boolean, record?: boolean, verbose?: boolean, benchmark?: boolean, platform?: boolean, category?: string, test?: string,
   stressTest?: boolean, gui?: boolean, stopOnTimeout?: boolean, reproduce?: boolean, ciCd?: boolean, debug?: boolean,
-  skipToCategory?: string, skipToTest?: string, keepBrowserOpen?: boolean, urlParams?: string
+  skipToCategory?: string, skipToTest?: string, keepBrowserOpen?: boolean, urlParams?: string, skipGc?: boolean
 }
 
 export type ResultObject = {
@@ -1033,7 +1123,8 @@ export type ResultObject = {
   csv: string,
   lastFailedTest?: {category: string, test: string},
   retrySupported?: boolean,
-  modernOutput?: boolean
+  modernOutput?: boolean,
+  u2Usage?: string[]
 };
 
 export class TestContext {
@@ -1074,11 +1165,30 @@ export type OrganizedTests = {
     skipToCategory?: string,
     skipToTest?: string,
     returnOnFail?: boolean,
+    excludeNodeTests?: boolean,
     options: {
       catchUnhandled: boolean | undefined,
       report: boolean | undefined
     }
   }
+}
+
+/**
+ * Merges two test-result CSVs by column NAME (union of headers), unlike
+ * mergeBrowsersResults' line concatenation which assumes identical column order.
+ * Used to merge the Node-pass report into the browser report.
+ */
+export function mergeCsvByHeader(a: string, b: string): string {
+  const hasRows = (csv: string) => csv && csv.trim().split('\n').length >= 2;
+  if (!hasRows(a)) return hasRows(b) ? b : (a || b || '');
+  if (!hasRows(b)) return a;
+  const pa = Papa.parse(a.trim(), {header: true, skipEmptyLines: true});
+  const pb = Papa.parse(b.trim(), {header: true, skipEmptyLines: true});
+  const columns = [...(pa.meta.fields ?? [])];
+  for (const f of pb.meta.fields ?? [])
+    if (!columns.includes(f))
+      columns.push(f);
+  return Papa.unparse([...(pa.data as any[]), ...(pb.data as any[])], {columns});
 }
 
 export function addColumnToCsv(

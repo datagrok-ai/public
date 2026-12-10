@@ -25,6 +25,21 @@ export function getCurrentUser(): Promise<unknown> {
   return request('GET', '/public/v1/users/current');
 }
 
+export function listConnections(filter?: string): Promise<unknown[]> {
+  const qs = filter ? `?text=${encodeURIComponent(filter)}` : '';
+  return request('GET', `/public/v1/connections${qs}`);
+}
+
+export function listGroups(filter?: string): Promise<unknown[]> {
+  const qs = filter ? `?text=${encodeURIComponent(filter)}` : '';
+  return request('GET', `/public/v1/groups${qs}`);
+}
+
+export function listUsers(filter?: string): Promise<unknown[]> {
+  const qs = filter ? `?text=${encodeURIComponent(filter)}` : '';
+  return request('GET', `/public/v1/users${qs}`);
+}
+
 // --- Projects ---
 
 export function listProjects(filter?: string): Promise<unknown[]> {
@@ -52,6 +67,29 @@ export function listRecentProjects(): Promise<unknown[]> {
   return request('GET', '/projects/recent');
 }
 
+export function attachEntityToProject(
+  projectId: string, entityId: string, link: boolean = false,
+): Promise<unknown> {
+  return request('POST', '/projects/relations', {
+    id: randomUUID(),
+    project: {id: projectId},
+    entity: {id: entityId},
+    isLink: link,
+  });
+}
+
+export function shareProject(
+  projectId: string, groups: string[], access: 'View' | 'Edit' = 'View',
+): Promise<unknown> {
+  const name = encodeURIComponent(projectId.replace(/:/g, '.'));
+  const qs = new URLSearchParams({groups: groups.join(','), access}).toString();
+  return request('POST', `/public/v1/entities/${name}/shares?${qs}`);
+}
+
+export function listProjectShares(projectId: string): Promise<unknown[]> {
+  return request('GET', `/privileges/permissions?entityId=${encodeURIComponent(projectId)}`);
+}
+
 // --- Spaces ---
 
 export function listSpaces(filter?: string): Promise<unknown[]> {
@@ -63,8 +101,16 @@ export function getSpace(id: string): Promise<unknown> {
   return request('GET', `/spaces/${id}`);
 }
 
+// A space is a project the platform marks as one; without these fields the server stores a plain project
+// (core SpacesClient.createRootSpace / SpaceClient.addSubspace).
+function space(friendlyName: string, isRoot: boolean): Record<string, unknown> {
+  const name = friendlyName.trim().replace(/^[^A-Za-z]+/, '').split(/[^A-Za-z0-9]+/).filter(Boolean)
+    .map((w) => w[0].toUpperCase() + w.slice(1)).join('');
+  return {name, friendlyName, isRoot, isDashboard: false};
+}
+
 export function createRootSpace(name: string): Promise<unknown> {
-  return request('POST', '/spaces', {name});
+  return request('POST', '/spaces', space(name, true));
 }
 
 export function deleteSpace(id: string): Promise<unknown> {
@@ -73,7 +119,7 @@ export function deleteSpace(id: string): Promise<unknown> {
 
 export function createSubspace(spaceId: string, name: string, link?: boolean): Promise<unknown> {
   const qs = link ? '?link=true' : '';
-  return request('POST', `/spaces/${spaceId}/subspaces${qs}`, {name});
+  return request('POST', `/spaces/${spaceId}/subspaces${qs}`, space(name, false));
 }
 
 export function listSpaceChildren(

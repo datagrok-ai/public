@@ -9,7 +9,17 @@ import * as DG from 'datagrok-api/dg';
 
 export namespace queries {
   /**
-   * "Get comprehensive antibody profile filtered by organism and target, including structure, HC/LC regions, and all assay data."
+   * "Find ADCs in biologics database linked to a specified drug identifier."
+   * @param {string} drugID
+   *   choices: query("SELECT distinct identifier FROM biologics.drugs")
+   *   semType: DG_BIOLOGICS_DRUG_ID
+   */
+  export async function adcsLinkedToDrug(drugID: string ): Promise<DG.DataFrame> {
+    return await grok.data.query('Biologics:ADCsLinkedToDrug', { drugID });
+  }
+
+  /**
+   * "Get comprehensive antibody profile filtered by organism and target, including HC/LC chains, dose-response curves, and all assay data."
    * @param {string} organism
    *   choices: query("SELECT DISTINCT name FROM biologics.target_organisms")
    * @param {string} target
@@ -17,6 +27,13 @@ export namespace queries {
    */
   export async function antibodyProfileByOrganismAndTarget(organism: string , target: string ): Promise<DG.DataFrame> {
     return await grok.data.query('Biologics:AntibodyProfileByOrganismAndTarget', { organism, target });
+  }
+
+  /**
+   * "Retrieve the SMILES of a biologics drug (a small molecule) given its identifier that follows the pattern GROKMOL-######. As a converter it turns the identifier into the molecule wherever one is typed for a molecule, such as the molecule field of a sketcher."
+   */
+  export async function biologicsDrugIdToSmiles(drugIdentifier: string ): Promise<string> {
+    return await grok.data.query('Biologics:BiologicsDrugIdToSmiles', { drugIdentifier });
   }
 
   /**
@@ -45,19 +62,17 @@ export namespace queries {
   }
 
   /**
-   * "Find ADCs in biologics database linked to a specified drug identifier."
-   * @param {string} drugID
-   *   choices: query("SELECT distinct identifier FROM biologics.drugs")
-   */
-  export async function adcsLinkedToDrug(drugID: string ): Promise<DG.DataFrame> {
-    return await grok.data.query('Biologics:AdcsLinkedToDrug', { drugID });
-  }
-
-  /**
    * "Retrieve the HELM sequence of a biologics peptide given its identifier that should follow the pattern GROKPEP-######."
    */
   export async function getBiologicsPeptideHelmByIdentifier(peptideIdentifier: string ): Promise<string> {
     return await grok.data.query('Biologics:GetBiologicsPeptideHelmByIdentifier', { peptideIdentifier });
+  }
+
+  /**
+   * "Retrieve the dose-response curve JSON for a biologics assay curve identifier (GROKCRV-######)."
+   */
+  export async function getBiologicsCurveByAssayResultIdentifier(curveIdentifier: string ): Promise<string> {
+    return await grok.data.query('Biologics:GetBiologicsCurveByAssayResultIdentifier', { curveIdentifier });
   }
 }
 

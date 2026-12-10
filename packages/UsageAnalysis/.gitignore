@@ -1,11 +1,16 @@
 # Developer keys
 upload.keys.json
+files/TestTrack/auth-dev.json
 
 # Dependency directories
 node_modules/
 
 # Webpack outputs
 dist/
+
+# Playwright runtime artifacts (per-developer; never committed)
+test-results/
+playwright-report/
 
 # IDEs
 # VS Code (https://github.com/github/gitignore/blob/master/Global/VisualStudioCode.gitignore)
@@ -28,3 +33,12 @@ dist/
 .idea/**/shelf
 .idea/codeStyles/
 
+
+# bdd (grok-bdd) run artifacts
+bdd/test-results/
+bdd/guides/
+bdd/e2e/
+bdd/.auth.json
+
+# bdd run history page, built from bdd/history/runs by `node bdd/history/history.mjs html`
+bdd/history/history.html

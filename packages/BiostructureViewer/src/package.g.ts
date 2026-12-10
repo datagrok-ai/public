@@ -46,6 +46,7 @@ export async function viewBiostructure(content: string, format?: string, name?: 
   await PackageFunctions.viewBiostructure(content, format, name);
 }
 
+//name: Import PDB
 //description: Opens PDB file
 //input: string fileContent 
 //output: list<dataframe> result
@@ -55,6 +56,7 @@ export async function importPdb(fileContent: string) : Promise<any> {
   return await PackageFunctions.importPdb(fileContent);
 }
 
+//name: Import XYZ
 //description: Opens XYZ file
 //input: string fileContent 
 //output: list<dataframe> result
@@ -64,6 +66,7 @@ export async function importXYZ(fileContent: string) : Promise<any> {
   return await PackageFunctions.importXYZ(fileContent);
 }
 
+//name: Import Structure (NGL)
 //description: Opens biostructure files supported with NGL
 //input: string fileContent 
 //output: list<dataframe> result
@@ -73,6 +76,7 @@ export async function importWithNgl(fileContent: string) : Promise<any> {
   return await PackageFunctions.importWithNgl(fileContent);
 }
 
+//name: Import PDBQT (Docking Poses)
 //description: Opens .pdbqt file with docking result ligand poses
 //input: string fileContent 
 //input: bool test = false { optional: true }
@@ -150,6 +154,44 @@ export function pdbIdNglPanelWidget(pdbId: string) : any {
 //meta.role: panel
 export async function pdbInfoPanel(pdbId: string) : Promise<any> {
   return await PackageFunctions.pdbInfoPanel(pdbId);
+}
+
+//input: string molecule 
+//output: bool result
+export function hasNonWaterHetatm(molecule: string) : boolean {
+  return PackageFunctions.hasNonWaterHetatm(molecule);
+}
+
+//name: Protein-Ligand Interactions
+//input: semantic_value molecule { semType: Molecule3D }
+//output: widget result
+//meta.role: panel
+//condition: BiostructureViewer:hasNonWaterHetatm(molecule)
+export async function pdbInteractionsWidget(molecule: DG.SemanticValue) : Promise<any> {
+  return await PackageFunctions.pdbInteractionsWidget(molecule);
+}
+
+//input: string molecule 
+//output: bool result
+export function isAutoDockPose(molecule: string) : boolean {
+  return PackageFunctions.isAutoDockPose(molecule);
+}
+
+//name: Protein-Ligand Interactions
+//input: semantic_value molecule { semType: Molecule3D }
+//output: widget result
+//meta.role: panel
+//condition: BiostructureViewer:isAutoDockPose(molecule)
+export async function dockingInteractionsWidget(molecule: DG.SemanticValue) : Promise<any> {
+  return await PackageFunctions.dockingInteractionsWidget(molecule);
+}
+
+//name: Protein-Ligand Interactions
+//input: string pdbId { semType: PDB_ID }
+//output: widget result
+//meta.role: panel
+export async function pdbIdInteractionsWidget(pdbId: string) : Promise<any> {
+  return await PackageFunctions.pdbIdInteractionsWidget(pdbId);
 }
 
 //description: Example app for NGL drawing in grid cells
@@ -270,7 +312,6 @@ export async function openTableResiduesMenuItem(fi: DG.FileInfo) : Promise<void>
 //description: Display ligand poses along the structure
 //meta.demoPath: Bioinformatics | Docking Conformations
 //meta.path: /apps/Tutorials/Demo/Bioinformatics/Docking%20Conformations
-//meta.demoWait: 3000
 //test: demoBioDockingConformations() //wait: 3000 , timeout: 60000 
 export async function demoBioDockingConformations() : Promise<void> {
   await PackageFunctions.demoBioDockingConformations();
@@ -279,7 +320,6 @@ export async function demoBioDockingConformations() : Promise<void> {
 //description: View structures PDB in grids
 //meta.demoPath: Bioinformatics | Proteins
 //meta.path: /apps/Tutorials/Demo/Bioinformatics/Proteins
-//meta.demoWait: 3000
 //test: demoBioProteins() //wait: 3000 , timeout: 60000 
 export async function demoBioProteins() : Promise<void> {
   await PackageFunctions.demoBioProteins();
@@ -374,7 +414,8 @@ export function pdbFileInfoPanel(molecule: DG.SemanticValue) : any {
   return PackageFunctions.pdbFileInfoPanel(molecule);
 }
 
-//input: column mol3DCol 
+//name: Link With Molecule Column
+//input: column mol3DCol { semType: Molecule3D }
 //output: widget result
 export function mol3dAtomPickerLinkWidget(mol3DCol: DG.Column) : any {
   return PackageFunctions.mol3dAtomPickerLinkWidget(mol3DCol);

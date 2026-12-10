@@ -6,7 +6,8 @@ import dayjs from 'dayjs';
 import {getMyGroupFavorites, getAdminGroups, getMyPersonalFavorites, sortGroupsByFriendlyName, pinEntityToGroup}
   from './group-favorites';
 import {showManageFavoritesDialog} from './manage-favorites-dialog';
-import {SpotlightWidget} from './spotlight-widget';
+import type {SpotlightWidget} from './spotlight-widget';
+import {isApp, isModel, isRunnable, isSpotlightEntity} from './entity-kinds';
 import {
   clearWorkspacePreview, getWorkspacePreviewHost, showWorkspacePreview,
 } from './preview-host';
@@ -15,32 +16,49 @@ import type {GroupFavorites} from './group-favorites';
 
 /** Returns the platform icon for an entity via its registered EntityMeta handler. */
 export function entityIcon(entity: DG.Entity): HTMLElement {
-  return DG.ObjectHandler.forEntity(entity)?.renderIcon(entity.dart) ?? ui.iconFA('file');
+  return DG.ObjectHandler.forEntity(entity)?.renderIcon(entity) ?? ui.iconFA('file');
 }
 
-export function isApp(entity: DG.Entity): entity is DG.Func {
-  return entity instanceof DG.Func && entity.options['role'] === DG.FUNC_TYPES.APP;
+/** Launches an app — apps return their View, which must be added to the shell to become visible. */
+async function openApp(func: DG.Func): Promise<void> {
+  const result = await func.apply();
+  if (result instanceof DG.ViewBase)
+    grok.shell.addView(result);
 }
 
-function isRunnable(entity: DG.Entity): entity is DG.Func {
-  return entity instanceof DG.Func && !isApp(entity);
+async function openModel(func: DG.Func): Promise<void> {
+  try {
+    await func.package?.load();
+  }
+  catch (e) {
+    console.error('Failed to load model package', e);
+  }
+  if (func.options['editor'])
+    func.prepare().edit();
+  else
+    await func.apply();
+}
+
+/** Opens an entity's own view via its handler — the query's run view (TableView with its input form), a
+ * connection's queries browser, a file's preview, etc. — the same view the Browse tree opens. */
+async function openEntityView(entity: DG.Entity): Promise<void> {
+  const view = await DG.ObjectHandler.forEntity(entity)?.renderPreview(entity);
+  if (view?.root)
+    grok.shell.addView(view);
+  else
+    grok.shell.o = entity;
 }
 
 /** Opens an entity in the appropriate way. */
 function openEntity(entity: DG.Entity): void {
   if (entity instanceof DG.Project)
     entity.open();
-  else if (entity instanceof DG.Func)
-    entity.apply();
-  else if (entity instanceof DG.FileInfo) {
-    const handler = DG.ObjectHandler.forEntity(entity);
-    if (handler)
-      handler.renderPreview(entity).then((view) => { if (view?.root) grok.shell.addView(view); }).catch(() => { grok.shell.o = entity; });
-    else
-      grok.shell.o = entity;
-  }
+  else if (isApp(entity))
+    openApp(entity);
+  else if (isModel(entity))
+    openModel(entity);
   else
-    grok.shell.o = entity;
+    openEntityView(entity);
 }
 
 
@@ -63,6 +81,14 @@ export class WorkspaceTab {
   private activeSpaceView?: DG.SpaceView;
   /** Subscription on the embedded space view's selection event. */
   private activeSpaceSub?: rxjs.Subscription;
+  /** Project currently opened in preview mode for the bottom preview — closed when we move on / open it. */
+  private previewedProject?: DG.Project;
+  // never added to the shell: closed when we move on, so what the app built for it goes too
+  private previewedAppView?: DG.ViewBase;
+  // moved out of the view into the details pane, where the view's closing does not reach it
+  private previewedAppHeader?: DG.U2.Control;
+  /** In-flight project preview — a project can only be closed once its preview has finished opening it. */
+  private previewOpening?: Promise<void>;
 
   constructor(spotlight: SpotlightWidget) {
     this.spotlight = spotlight;
@@ -71,7 +97,6 @@ export class WorkspaceTab {
   build(): HTMLElement {
     try
     {
-      grok.shell.info('building');
       const root = ui.divV([], 'pp-workspace-root');
 
       const user = DG.User.current();
@@ -115,17 +140,41 @@ export class WorkspaceTab {
         getAdminGroups(),
         getMyPersonalFavorites(),
       ]);
+      this.listPane.style.display = '';
       personalContainer.innerHTML = '';
       groupContainer.innerHTML = '';
       this.renderPersonalSection(personalContainer, freshPersonal);
       this.renderGroupSections(groupContainer, freshFavorites, freshAdminGroups);
       this.rebuildOverlayZones(freshAdminGroups);
 
-      // If the current selection was unpinned, clear it.
-      if (this.selectedEntity && !this.listPane.querySelector(
-          `.pp-workspace-item[data-entity-id="${this.selectedEntity.id}"]`))
+      if (!this.selectedEntity || this.listPane.contains(this.selectedRow!))
+        return;
+      const row = this.listPane.querySelector<HTMLElement>(
+        `.pp-workspace-item[data-entity-id="${this.selectedEntity.id}"]`);
+      if (row) {
+        this.selectedRow = row;
+        row.classList.add('pp-workspace-item-selected');
+      }
+      else
         this.clearSelection();
     };
+
+    // Favorites change from anywhere in the platform (the star, Browse, the Favorites panel); a hidden
+    // Workspace is detached from the DOM, so it re-fetches once it is shown again.
+    let stale = false;
+    const refresh = (): void => {
+      stale = !root.isConnected;
+      if (!stale)
+        this.rebuildSections!();
+    };
+    const favoritesChanged = rxjs.merge(
+      grok.events.onEvent('d4-entity-added'), grok.events.onEvent('d4-entity-removed'));
+    this.spotlight.subs.push(
+      DG.debounce(favoritesChanged, 300).subscribe(refresh),
+      ui.onSizeChanged(root).subscribe(() => {
+        if (stale)
+          refresh();
+      }));
 
     this.renderPersonalSection(personalContainer, personalFavorites);
     this.renderGroupSections(groupContainer, groupFavorites, adminGroups);
@@ -136,6 +185,8 @@ export class WorkspaceTab {
         const onboarding = await this.spotlight.getNewUserInfoColumns();
         this.editorPane.innerHTML = '';
         this.editorPane.appendChild(onboarding);
+        if (this.spotlight.recentEntities.length === 0)
+          this.listPane.style.display = 'none';
       }
       else {
         this.renderEmptyEditor(
@@ -167,7 +218,6 @@ export class WorkspaceTab {
     groupFavorites: GroupFavorites[],
     adminGroups: DG.Group[],
   ): void {
-    const rebuild = this.rebuildSections!;
     const displayedGroupIds = new Set<string>();
 
     if (groupFavorites.length > 0) {
@@ -176,7 +226,7 @@ export class WorkspaceTab {
         if (entities.length > 0) {
           displayedGroupIds.add(group.id);
           const onEdit = isAdmin ? () => {
-            showManageFavoritesDialog(group, [...entities], rebuild);
+            showManageFavoritesDialog(group, [...entities]);
           } : undefined;
           container.appendChild(
             this.renderSection(group.friendlyName, 'star', entities, isAdmin ? group : undefined, onEdit),
@@ -191,7 +241,7 @@ export class WorkspaceTab {
     //     const menu = DG.Menu.popup();
     //     for (const g of extraGroups) {
     //       menu.item(g.friendlyName || g.name, () => {
-    //         showManageFavoritesDialog(g, [], rebuild);
+    //         showManageFavoritesDialog(g, []);
     //       });
     //     }
     //     menu.show();
@@ -224,6 +274,17 @@ export class WorkspaceTab {
     return ui.divV([header, rows], 'pp-workspace-section');
   }
 
+  /** Makes a row select on click and open on double-click. Our dblclick listener has to be registered
+   * before `ui.bind`, which installs the platform's default double-click action on the same element. */
+  private bindRow(entity: DG.Entity, row: HTMLElement): void {
+    row.addEventListener('click', () => this.selectEntity(entity, row));
+    row.addEventListener('dblclick', (e) => {
+      e.stopImmediatePropagation();
+      this.open(entity);
+    });
+    ui.bind(entity, row, {contextMenu: true});
+  }
+
   private renderItemRow(entity: DG.Entity, group?: DG.Group): HTMLElement {
     const icon = entityIcon(entity);
     icon.classList.add('pp-workspace-item-icon');
@@ -231,16 +292,10 @@ export class WorkspaceTab {
     const row = ui.divH([icon, label], 'pp-workspace-item');
     row.dataset.entityId = entity.id;
     ui.tooltip.bind(row, entity.friendlyName);
-    ui.bind(entity, row, {contextMenu: true});
-
-    row.addEventListener('click', () => this.selectEntity(entity, row));
-    row.addEventListener('dblclick', () => openEntity(entity));
+    this.bindRow(entity, row);
 
     if (group) {
-      const removeBtn = ui.icons.close(async () => {
-        await DG.Favorites.remove(entity, group);
-        await this.rebuildSections?.();
-      }, `Unpin from ${group.friendlyName}`);
+      const removeBtn = ui.icons.close(() => DG.Favorites.remove(entity, group), group.personal ? 'Unpin' : `Unpin from ${group.friendlyName}`);
       removeBtn.classList.add('pp-workspace-item-remove');
       removeBtn.addEventListener('click', (e: MouseEvent) => e.stopPropagation());
       row.appendChild(removeBtn);
@@ -267,10 +322,7 @@ export class WorkspaceTab {
       const label = ui.div([entity.friendlyName], 'pp-workspace-item-label');
       const row = ui.divH([icon, label], 'pp-workspace-item pp-workspace-item-recent');
       row.dataset.entityId = entity.id;
-
-      row.addEventListener('click', () => this.selectEntity(entity, row));
-      row.addEventListener('dblclick', () => openEntity(entity));
-      ui.bind(entity, row, {contextMenu: true});
+      this.bindRow(entity, row);
 
       const time = times[i];
       if (time) {
@@ -299,8 +351,11 @@ export class WorkspaceTab {
     this.selectedEntity = undefined;
     this.activeFuncCall = undefined;
     this.activePreviewToken = undefined;
+    this.previewOpening = undefined;
     this.statusEl = undefined;
     this.detachSpaceView();
+    this.closePreviewedProject();
+    this.closePreviewedAppView();
     clearWorkspacePreview();
     this.renderEmptyEditor();
   }
@@ -309,6 +364,75 @@ export class WorkspaceTab {
     this.activeSpaceSub?.unsubscribe();
     this.activeSpaceSub = undefined;
     this.activeSpaceView = undefined;
+  }
+
+  /** Closes the project opened in preview mode (if any), so a later open isn't seen as "already open". */
+  private closePreviewedProject(): void {
+    if (!this.previewedProject)
+      return;
+    const project = this.previewedProject;
+    this.previewedProject = undefined;
+    this.closeProject(project);
+  }
+
+  private closePreviewedAppView(): void {
+    const view = this.previewedAppView;
+    const header = this.previewedAppHeader;
+    this.previewedAppView = undefined;
+    this.previewedAppHeader = undefined;
+    WorkspaceTab.closeAppPreview(view, header);
+  }
+
+  private static closeAppPreview(view: DG.ViewBase | undefined, header?: DG.U2.Control): void {
+    // an app may answer a view it already has open in the shell: that one stays
+    if (view && ![...grok.shell.views].some((v) => v.dart === view.dart)) {
+      header?.dispose();
+      view.close();
+    }
+  }
+
+  private static u2AppHeader(root: HTMLElement): DG.U2.Control | undefined {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT);
+    for (let el = walker.nextNode() as Element | null; el !== null; el = walker.nextNode() as Element | null) {
+      const control = DG.U2.control(el);
+      if (control?.root === el && DG.U2.state(el)?.kind === 'app-header')
+        return control;
+    }
+    return undefined;
+  }
+
+  private closeProject(project?: DG.Project): void {
+    if (!project)
+      return;
+    try {
+      if (project.isOnServer) {
+        for (const child of project.children)
+          if (child instanceof DG.ViewInfo)
+            project.removeChild(child);
+      }
+      project.close();
+    }
+    catch (e) {
+      console.error('Failed to close project', e);
+    }
+  }
+
+  /** Opens an entity, first dropping any preview-opened project so a project opens fresh with all its views. */
+  private async open(entity: DG.Entity): Promise<void> {
+    await this.previewOpening;
+    this.closePreviewedProject();
+    openEntity(entity);
+  }
+
+  /** The function's own result views (e.g. a query's TableView with its saved layout), or [] if not run. */
+  private resultViews(fc: DG.FuncCall): DG.ViewBase[] {
+    try {
+      return fc.getResultViews() ?? [];
+    }
+    catch (e) {
+      console.warn('FuncCall.getResultViews threw', e);
+      return [];
+    }
   }
 
   private renderEmptyEditor(message?: string): void {
@@ -326,20 +450,25 @@ export class WorkspaceTab {
     this.editorPane.innerHTML = '';
     this.statusEl = undefined;
     this.activePreviewToken = undefined;
+    this.previewOpening = undefined;
     this.detachSpaceView();
+    this.closePreviewedProject();
+    this.closePreviewedAppView();
     clearWorkspacePreview();
 
     const title = ui.divH([
       entityIcon(entity),
       ui.span([entity.friendlyName]),
     ], 'pp-workspace-editor-title');
-    const openBtn = ui.button('Open', () => openEntity(entity));
+    const openBtn = ui.button('Open', () => this.open(entity));
     openBtn.classList.add('pp-workspace-editor-open');
     const header = ui.divH([title, openBtn], 'pp-workspace-editor-header');
     this.editorPane.appendChild(header);
 
     if (isApp(entity))
       this.renderAppEditor(entity);
+    else if (isModel(entity))
+      this.renderModelEditor(entity);
     else if (isRunnable(entity))
       this.renderRunnableEditor(entity);
     else if (entity instanceof DG.Project && entity.isSpace)
@@ -372,7 +501,7 @@ export class WorkspaceTab {
     showWorkspacePreview(
       ui.div([ui.loader()], 'pp-workspace-preview-loader'),
       title,
-      () => openEntity(item),
+      () => this.open(item),
     );
 
     try {
@@ -384,14 +513,14 @@ export class WorkspaceTab {
         showWorkspacePreview(
           ui.div([view.root], 'pp-workspace-preview-view'),
           title,
-          () => openEntity(item),
+          () => this.open(item),
         );
       }
       else {
         showWorkspacePreview(
           ui.divText('No preview available.', 'pp-workspace-preview-text'),
           title,
-          () => openEntity(item),
+          () => this.open(item),
         );
       }
     }
@@ -407,43 +536,42 @@ export class WorkspaceTab {
   }
 
   private renderProjectEditor(project: DG.Project): void {
-    const handler = DG.ObjectHandler.forEntity(project);
-    const card = handler?.renderCard(project);
-    if (card instanceof HTMLElement) {
-      const wrap = ui.div([card], 'pp-workspace-project-card');
-      this.editorPane.appendChild(wrap);
-    }
-    else {
-      this.editorPane.appendChild(ui.divText(
-        'No card renderer available for this project.',
-        'pp-workspace-editor-hint',
-      ));
-    }
-    this.renderProjectPreview(project);
+    if (project.description)
+      this.editorPane.appendChild(ui.divText(project.description, 'pp-workspace-app-description'));
+    this.previewOpening = this.renderProjectPreview(project);
   }
 
   private async renderProjectPreview(project: DG.Project): Promise<void> {
-    const token = (this.activePreviewToken = Symbol('preview'));
-
-    const loaderContent = ui.div([ui.loader()], 'pp-workspace-preview-loader');
-    showWorkspacePreview(loaderContent, project.friendlyName);
+    const token = (this.activePreviewToken = Symbol('project-preview'));
+    showWorkspacePreview(ui.div([ui.loader()], 'pp-workspace-preview-loader'), project.friendlyName);
 
     try {
       const handler = DG.ObjectHandler.forEntity(project);
-      const view: DG.View | undefined = await handler?.renderPreview(project);
-      if (token !== this.activePreviewToken)
-        return;
-      if (view?.root instanceof HTMLElement) {
-        const wrap = ui.div([view.root], 'pp-workspace-preview-project');
-        showWorkspacePreview(wrap, project.friendlyName, () => project.open());
+      const widget = await handler?.renderPreview(project);
+      let found: DG.Project | undefined;
+      for (let i = 0; i < 60; i++) {
+        if (token !== this.activePreviewToken)
+          break;
+        found = grok.shell.projects.find((p) => p.id === project.id);
+        if (found && found.children.some((c) => c instanceof DG.ViewInfo))
+          break;
+        await new Promise((r) => setTimeout(r, 250));
       }
-      else {
+      if (token !== this.activePreviewToken) {
+        this.closeProject(found);
+        return;
+      }
+      const opened = found ?? project;
+      this.previewedProject = opened;
+
+      const onOpen = (): void => { this.open(opened); };
+      const root = widget?.root;
+      if (root instanceof HTMLElement)
+        showWorkspacePreview(ui.div([root], 'pp-workspace-preview-project'), project.friendlyName, onOpen);
+      else
         showWorkspacePreview(
           ui.divText('No preview available for this project.', 'pp-workspace-preview-text'),
-          project.friendlyName,
-          () => project.open(),
-        );
-      }
+          project.friendlyName, onOpen);
     }
     catch (e: any) {
       if (token !== this.activePreviewToken)
@@ -452,6 +580,7 @@ export class WorkspaceTab {
       showWorkspacePreview(
         ui.divText(`Preview failed: ${e?.message ?? e}`, 'pp-workspace-preview-error'),
         project.friendlyName,
+        () => this.open(project),
       );
     }
   }
@@ -472,18 +601,25 @@ export class WorkspaceTab {
       const fc = func.prepare();
       fc.adHoc = true;
       await fc.call(false, undefined, {processed: true, report: false});
-      if (token !== this.activePreviewToken)
-        return;
       const view = fc.getOutputParamValue();
+      if (token !== this.activePreviewToken) {
+        WorkspaceTab.closeAppPreview(view instanceof DG.ViewBase ? view : undefined);
+        return;
+      }
+      if (view instanceof DG.ViewBase)
+        this.previewedAppView = view;
       if (view?.root instanceof HTMLElement) {
         (<HTMLElement>view.root).classList.remove('ui-box');
-        const appHeader = view.root.querySelector('.ui-app-header');
+        const header = WorkspaceTab.u2AppHeader(view.root);
+        // .ui-app-header: an app built before its header moved to u2's AppHeader
+        const appHeader = header?.root ?? view.root.querySelector('.ui-app-header');
         if (appHeader) {
           appHeader.remove();
           detailsSlot.innerHTML = '';
           detailsSlot.appendChild(appHeader);
         }
-        showWorkspacePreview(ui.div([view.root], 'pp-workspace-preview-app'), func.friendlyName, () => func.apply());
+        this.previewedAppHeader = header;
+        showWorkspacePreview(ui.div([view.root], 'pp-workspace-preview-app'), func.friendlyName, () => this.open(func));
       }
       else
         showWorkspacePreview(ui.divText('No preview available.', 'pp-workspace-preview-text'), func.friendlyName);
@@ -495,6 +631,39 @@ export class WorkspaceTab {
       showWorkspacePreview(
         ui.divText(`Preview failed: ${e?.message ?? e}`, 'pp-workspace-preview-error'),
         func.friendlyName,
+      );
+    }
+  }
+
+  private renderModelEditor(func: DG.Func): void {
+    if (func.description)
+      this.editorPane.appendChild(ui.divText(func.description, 'pp-workspace-app-description'));
+    this.renderModelPreview(func);
+  }
+
+  /** Renders the model's own preview (from the model-catalog handler) — not the generic Func runner, which
+   * would auto-run the model and fail. "Open" launches the model via `prepare().edit()`. */
+  private async renderModelPreview(func: DG.Func): Promise<void> {
+    const token = (this.activePreviewToken = Symbol('model-preview'));
+    showWorkspacePreview(ui.div([ui.loader()], 'pp-workspace-preview-loader'), func.friendlyName);
+    try {
+      const handler = DG.ObjectHandler.forEntity(func);
+      const view: DG.View | undefined = await handler?.renderPreview(func);
+      if (token !== this.activePreviewToken)
+        return;
+      if (view?.root instanceof HTMLElement)
+        showWorkspacePreview(ui.div([view.root], 'pp-workspace-preview-view'), func.friendlyName, () => this.open(func));
+      else
+        showWorkspacePreview(ui.divText('No preview available.', 'pp-workspace-preview-text'), func.friendlyName, () => this.open(func));
+    }
+    catch (e: any) {
+      if (token !== this.activePreviewToken)
+        return;
+      console.error('Workspace model preview failed', e);
+      showWorkspacePreview(
+        ui.divText(`Preview failed: ${e?.message ?? e}`, 'pp-workspace-preview-error'),
+        func.friendlyName,
+        () => this.open(func),
       );
     }
   }
@@ -571,13 +740,7 @@ export class WorkspaceTab {
 
   private renderPreviewResult(fc: DG.FuncCall): void {
     // Prefer the function's own result views (e.g. a query's TableView with its saved layout applied).
-    let views: DG.ViewBase[] = [];
-    try {
-      views = fc.getResultViews() ?? [];
-    }
-    catch (e) {
-      console.warn('FuncCall.getResultViews threw', e);
-    }
+    const views = this.resultViews(fc);
 
     if (views.length === 1) {
       const v = views[0];
@@ -643,7 +806,7 @@ export class WorkspaceTab {
       if (token !== this.activePreviewToken)
         return;
       if (view?.root instanceof HTMLElement)
-        showWorkspacePreview(ui.div([view.root], 'pp-workspace-preview-file'), file.friendlyName, () => openEntity(file));
+        showWorkspacePreview(ui.div([view.root], 'pp-workspace-preview-file'), file.friendlyName, () => this.open(file));
       else
         showWorkspacePreview(ui.divText('No preview available.', 'pp-workspace-preview-text'), file.friendlyName);
     }
@@ -667,7 +830,7 @@ export class WorkspaceTab {
     ui.makeDroppable(root, {
       acceptDrag: (args) => {
         const o = args.dragObject;
-        if (o instanceof DG.Entity && SpotlightWidget.isSpotlightEntity(o))
+        if (o instanceof DG.Entity && isSpotlightEntity(o))
           this.showOverlay();
         return false;
       },
@@ -687,7 +850,7 @@ export class WorkspaceTab {
       ], 'pp-workspace-drop-zone');
       ui.makeDroppable(zone, {
         acceptDrop: (o) =>
-          o instanceof DG.Entity && SpotlightWidget.isSpotlightEntity(o),
+          o instanceof DG.Entity && isSpotlightEntity(o),
         doDrop: async (args) => {
           const entity = args.dragObject;
           if (!(entity instanceof DG.Entity))
@@ -699,7 +862,6 @@ export class WorkspaceTab {
             else {
               await pinEntityToGroup(entity, group);
               grok.shell.info(`Pinned "${entity.friendlyName}" to ${label}`);
-              await this.rebuildSections!();
             }
           }
           catch (e) {

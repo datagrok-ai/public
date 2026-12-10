@@ -1,69 +1,9 @@
 import {category, test, expect} from '@datagrok-libraries/test/src/test';
+import {PipelineState} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/config/PipelineInstance';
 import {
-  PipelineState,
-  PipelineInstanceRuntimeData,
-  PipelineStateStatic,
-  PipelineStateDynamic,
-  StepFunCallState,
-} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/config/PipelineInstance';
-import {findNextStep, findPrevStep, findNextSubStep} from '../utils';
-
-function mockFuncCall(uuid: string, opts?: {isReadonly?: boolean}): StepFunCallState {
-  return {
-    type: 'funccall',
-    uuid,
-    configId: uuid,
-    isReadonly: opts?.isReadonly ?? false,
-  };
-}
-
-const defaultPipelineRuntimeData: PipelineInstanceRuntimeData = {
-  actions: undefined,
-  approversGroup: undefined,
-  disableHistory: false,
-  customExports: undefined,
-  forceNavigate: false,
-};
-
-function mockStaticPipeline(
-  uuid: string,
-  steps: PipelineState[],
-  opts?: {isReadonly?: boolean; isActionStep?: boolean; forceNavigate?: boolean},
-): PipelineStateStatic<StepFunCallState, PipelineInstanceRuntimeData> {
-  return {
-    type: 'static',
-    uuid,
-    configId: uuid,
-    friendlyName: undefined,
-    version: undefined,
-    nqName: undefined,
-    isReadonly: opts?.isReadonly ?? false,
-    steps,
-    isActionStep: opts?.isActionStep,
-    ...defaultPipelineRuntimeData,
-    forceNavigate: opts?.forceNavigate ?? false,
-  };
-}
-
-function mockDynamicPipeline(
-  uuid: string,
-  steps: PipelineState[],
-  opts?: {isReadonly?: boolean; forceNavigate?: boolean; type?: 'dynamic' | 'parallel' | 'sequential'},
-): PipelineStateDynamic<StepFunCallState, PipelineInstanceRuntimeData> {
-  return {
-    type: opts?.type ?? 'dynamic',
-    uuid,
-    configId: uuid,
-    friendlyName: undefined,
-    version: undefined,
-    nqName: undefined,
-    isReadonly: opts?.isReadonly ?? false,
-    steps,
-    stepTypes: [],
-    ...defaultPipelineRuntimeData,
-    forceNavigate: opts?.forceNavigate ?? false,
-  };
-}
+  findNextStep, findPrevStep, findNextSubStep, resolveChosenUuid, resolveSingleStep,
+} from '../components/TreeWizard/tree-utils';
+import {mockDynamicPipeline, mockFuncCall, mockStaticPipeline} from './state-fixtures';
 
 function collectSequence(startUuid: string, tree: PipelineState, direction: 'forward' | 'backward'): string[] {
   const fn = direction === 'forward' ? findNextStep : findPrevStep;
@@ -484,6 +424,65 @@ category('Navigation: findNextSubStep', () => {
 });
 
 // ============================================================
+// resolveChosenUuid (selection repair after structural change)
+// ============================================================
+
+category('Navigation: resolveChosenUuid', () => {
+  test('alive uuid is returned unchanged', async () => {
+    const tree = buildDefaultTree();
+    expect(resolveChosenUuid('step2', tree, [0, 1, 0]), 'step2');
+  });
+
+  test('alive uuid wins over a stale fallback path (reorder)', async () => {
+    const tree = mockStaticPipeline('root', [
+      mockFuncCall('step1'),
+      mockFuncCall('step2'),
+      mockFuncCall('step3'),
+    ]);
+    // step2 is alive but its old path pointed at index 2 — uuid must still win
+    expect(resolveChosenUuid('step2', tree, [0, 2]), 'step2');
+  });
+
+  test('removed middle step resolves to the neighbor at the same index', async () => {
+    // step2 (was at [0,1]) removed; index 1 now holds step3
+    const afterRemoval = mockStaticPipeline('root', [
+      mockFuncCall('step1'),
+      mockFuncCall('step3'),
+    ]);
+    expect(resolveChosenUuid('step2', afterRemoval, [0, 1]), 'step3');
+  });
+
+  test('removed last step climbs to its parent (root)', async () => {
+    // step2 (was last at [0,1]) removed; index 1 is now out of bounds
+    const afterRemoval = mockStaticPipeline('root', [
+      mockFuncCall('step1'),
+    ]);
+    expect(resolveChosenUuid('step2', afterRemoval, [0, 1]), 'root');
+  });
+
+  test('removed nested last step climbs to its parent pipeline', async () => {
+    // step3 (was last at [0,1,1]) removed; pipeA still present
+    const afterRemoval = mockStaticPipeline('root', [
+      mockFuncCall('step1'),
+      mockStaticPipeline('pipeA', [
+        mockFuncCall('step2'),
+      ]),
+    ]);
+    expect(resolveChosenUuid('step3', afterRemoval, [0, 1, 1]), 'pipeA');
+  });
+
+  test('unknown uuid with no fallback path defaults to root', async () => {
+    const tree = buildDefaultTree();
+    expect(resolveChosenUuid('does-not-exist', tree), 'root');
+  });
+
+  test('undefined uuid defaults to root', async () => {
+    const tree = buildDefaultTree();
+    expect(resolveChosenUuid(undefined, tree), 'root');
+  });
+});
+
+// ============================================================
 // Dynamic pipeline variants
 // ============================================================
 
@@ -525,5 +524,52 @@ category('Navigation: dynamic pipelines', () => {
       mockFuncCall('step3'),
     ]);
     expect(findPrevStep('step2', tree)?.state.uuid, 'dynPipe');
+  });
+});
+
+// ============================================================
+// resolveSingleStep: compact TreeWizard detection
+// ============================================================
+
+category('Navigation: resolveSingleStep', () => {
+  const compact = {compactView: true};
+
+  test('root with one funccall resolves to it', async () => {
+    const tree = mockStaticPipeline('root', [mockFuncCall('step1')], compact);
+    const res = resolveSingleStep(tree);
+    expect(res?.step.uuid, 'step1');
+    expect(res?.chain.map((p) => p.uuid).join(','), 'root');
+  });
+
+  test('chain of one-step static pipelines resolves to the leaf', async () => {
+    const tree = mockStaticPipeline('root', [mockStaticPipeline('inner', [mockFuncCall('step1')])], compact);
+    const res = resolveSingleStep(tree);
+    expect(res?.step.uuid, 'step1');
+    expect(res?.chain.map((p) => p.uuid).join(','), 'root,inner');
+  });
+
+  test('single-step workflow without compactView keeps the full view', async () => {
+    expect(resolveSingleStep(mockStaticPipeline('root', [mockFuncCall('step1')])) === undefined, true);
+    const nested = mockStaticPipeline('root', [mockStaticPipeline('inner', [mockFuncCall('step1')], compact)]);
+    expect(resolveSingleStep(nested) === undefined, true);
+  });
+
+  test('dynamic pipeline with one step is not single-step', async () => {
+    const tree = mockDynamicPipeline('root', [mockFuncCall('step1')]);
+    expect(resolveSingleStep(tree) === undefined, true);
+  });
+
+  test('static pipeline with two steps is not single-step', async () => {
+    const tree = mockStaticPipeline('root', [mockFuncCall('step1'), mockFuncCall('step2')], compact);
+    expect(resolveSingleStep(tree) === undefined, true);
+  });
+
+  test('action step is not single-step', async () => {
+    const tree = mockStaticPipeline('root', [mockStaticPipeline('action1', [], {isActionStep: true})], compact);
+    expect(resolveSingleStep(tree) === undefined, true);
+  });
+
+  test('bare funccall root has no workflow to opt in', async () => {
+    expect(resolveSingleStep(mockFuncCall('step1')) === undefined, true);
   });
 });

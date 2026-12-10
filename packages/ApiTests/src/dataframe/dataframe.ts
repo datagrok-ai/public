@@ -1,5 +1,6 @@
 import * as DG from 'datagrok-api/dg';
-// import * as grok from 'datagrok-api/grok';
+import * as grok from 'datagrok-api/grok';
+import dayjs from 'dayjs';
 
 import {category, expect, expectArray, test, expectTable, expectFloat} from '@datagrok-libraries/test/src/test';
 
@@ -14,6 +15,21 @@ const createDf2 = (): DG.DataFrame => {
   const df = DG.DataFrame.create(4);
   df.columns.add(DG.Column.fromStrings('countries', ['USA', 'Canada', 'France', 'Mexico']));
   df.columns.add(DG.Column.fromInt32Array('population', Int32Array.from([1, 4, 2, 3])));
+  return df;
+};
+
+const createDfTail = (): DG.DataFrame => {
+  const df = DG.DataFrame.create(2);
+  df.columns.add(DG.Column.fromStrings('countries', ['France', 'Mexico']));
+  df.columns.add(DG.Column.fromInt32Array('population', Int32Array.from([2, 3])));
+  return df;
+};
+
+// doubled[0] no longer matches its formula, so recalculating the original rows would show up
+const createDfWithFormula = async (): Promise<DG.DataFrame> => {
+  const df = createDf();
+  await df.columns.addNewCalculated('doubled', '${population} * 2');
+  df.col('doubled')!.set(0, 100);
   return df;
 };
 
@@ -32,6 +48,41 @@ category('DataFrame: Methods', () => {
     df2.columns.add(DG.Column.fromInt32Array('population', Int32Array.from([2, 3])));
     df1.append(df2, true);
     expectTable(df1, createDf2());
+  });
+
+  test('appendAsync', async () => {
+    const df1 = await createDfWithFormula();
+    await df1.appendAsync(createDfTail(), true);
+    expectArray(df1.col('doubled')!.toList(), [100, 8, 4, 6]);
+  });
+
+  test('appendAsync: new table', async () => {
+    const df1 = await createDfWithFormula();
+    const appended = await df1.appendAsync(createDfTail());
+    expectArray(appended.col('doubled')!.toList(), [100, 8, 4, 6]);
+    expect(df1.rowCount, 2);
+  });
+
+  test('appendMergeAsync', async () => {
+    const df1 = await createDfWithFormula();
+    await df1.appendMergeAsync(createDfTail());
+    expectArray(df1.col('doubled')!.toList(), [100, 8, 4, 6]);
+  });
+
+  test('recalculateFormulaColumns', async () => {
+    const df1 = await createDfWithFormula();
+    df1.append(createDfTail(), true);
+    await df1.recalculateFormulaColumns();
+    expectArray(df1.col('doubled')!.toList(), [2, 8, 4, 6]);
+  });
+
+  test('appendTables', async () => {
+    const df1 = createDf();
+    await df1.columns.addNewCalculated('doubled', '${population} * 2');
+    const views = Array.from(grok.shell.views).length;
+    const appended = await grok.data.appendTables([df1, createDfTail()]);
+    expectArray(appended.col('doubled')!.toList(), [2, 8, 4, 6]);
+    expect(Array.from(grok.shell.views).length, views, 'appendTables must not open a view');
   });
 
   test('cell', async () => {
@@ -156,7 +207,7 @@ category('DataFrame: Methods', () => {
     expect(t2.columns.byName('x').getNumber(0) === 9);
     expect(t2.columns.byName('z').getNumber(1) === 7);
     expect(t2.columns.byName('y').getNumber(2) === 6);
-  });
+  }, {skipReason: typeof process !== 'undefined' ? 'NodeJS environment' : undefined});
 
   test('toJson | fromJson', async () => {
     const t = createDf();
@@ -179,6 +230,23 @@ category('DataFrame: Methods', () => {
     df1.columns.add(DG.Column.fromStrings('Category', ['population', 'population']));
     df1.columns.add(DG.Column.fromInt32Array('Value', Int32Array.from([1, 4])));
     expectTable(df.unpivot(['countries'], ['population']), df1);
+  });
+
+  test('compareTables', async () => {
+    const t1 = DG.DataFrame.fromCsv('name,city\nAnn,Oslo\nBob,Rome\nCid,Oslo');
+    const t2 = DG.DataFrame.fromCsv('name,city\nAnn,Oslo\nBob,Paris\nDan,Oslo');
+    const names = (t: DG.DataFrame): string =>
+      Array.from({length: t.rowCount}, (_, i) => t.get('name', i)).sort().join();
+    const r = grok.data.compareTables(t1, t2, ['name'], ['name'], ['city'], ['city']);
+    expect(names(r.diffTable), 'Bob,Cid,Dan');
+    expect(r.changedValues, 1);
+    expect(r.changedColumns, 1);
+    expect(r.t1MissingRows, 1);
+    expect(r.t2MissingRows, 1);
+    expect(r.missingRows, 2);
+    const keysOnly = grok.data.compareTables(t1, t2, ['name'], ['name'], [], []);
+    expect(names(keysOnly.diffTable), 'Cid,Dan');
+    expect(keysOnly.changedValues, 0);
   });
 
   test('create', async () => {
@@ -424,6 +492,14 @@ category('DataFrame: Column', () => {
   test('fromList', async () => {
     const col = DG.Column.fromList('string', 'col', ['a', 'b', 'c']);
     expect(col.get(0), 'a');
+  });
+
+  test('fromList bigint', async () => {
+    const col = DG.Column.fromList('bigint', 'col', [12345678901234567890n, 0n, null]);
+    expect(col.get(0), 12345678901234567890n);
+    expect(col.get(1), 0n);
+    expect(col.isNone(2), true);
+    expect(DG.Column.fromBigInt64Array('col', BigInt64Array.from([-5n])).get(0), -5n);
   });
 
   test('fromStrings', async () => {
@@ -780,6 +856,18 @@ category('DataFrame: RowList', () => {
     const df = createDf();
     df.rows.setValues(0, ['France', 2]);
     expectArray([...df.rows.get(0).cells].map((i) => i.value), ['France', 2]);
+  });
+
+  test('setValues and addNew take the values column.set takes', async () => {
+    const ms = Date.UTC(2024, 0, 15, 10, 30);
+    const df = DG.DataFrame.fromColumns([DG.Column.fromType(DG.COLUMN_TYPE.DATE_TIME, 'date', 1),
+      DG.Column.fromType(DG.COLUMN_TYPE.BIG_INT, 'big', 1)]);
+    df.rows.setValues(0, [ms, 12345678901234567890n]);
+    for (const date of [dayjs(ms), new Date(ms), '2024-01-15T10:30:00Z'])
+      df.rows.addNew([date, 5n]);
+    for (let i = 0; i < df.rowCount; i++)
+      expect(df.col('date')!.get(i)!.valueOf(), ms);
+    expect(df.col('big')!.get(0)!.toString(), '12345678901234567890');
   });
 
   test('toString', async () => {

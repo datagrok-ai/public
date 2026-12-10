@@ -54,6 +54,8 @@ export class BaseTree<T> {
   public static compareAddresses(a1: Readonly<NodeAddress>, a2: Readonly<NodeAddress>): number {
     for (const [level, {idx}] of a1.entries()) {
       const idx2 = a2[level]?.idx;
+      if (idx2 == null)
+        break;
       if (idx === idx2)
         continue;
       return idx - idx2;
@@ -66,7 +68,8 @@ export class BaseTree<T> {
   }
 
   traverse<A>(start: TreeNode<T>, handler: TraverseHandler<A, TreeNode<T>, NodePath>, acc: A) {
-    const fn = buildTraverseD([] as NodePath, (item: TreeNode<T>, path: NodePath) => item.getChildren().map(({id, item}, idx) => [item, [...path, {id, idx}] as NodePath] as const));
+    const fn = buildTraverseD([] as NodePath, (item: TreeNode<T>, path: NodePath) =>
+      item.getChildren().map(({id, item}, idx) => [item, [...path, {id, idx}] as NodePath] as const));
     return fn(start, handler, acc);
   }
 
@@ -134,7 +137,8 @@ export class TreeNode<T> {
   constructor(private item: T) {}
 
   public traverse<A>(handler: TraverseHandler<A, TreeNode<T>, NodePath>, acc: A) {
-    const fn = buildTraverseD([] as NodePath, (item: TreeNode<T>, path: NodePath) => item.getChildren().map(({id, item}, idx) => [item, [...path, {id, idx}] as NodePath] as const));
+    const fn = buildTraverseD([] as NodePath, (item: TreeNode<T>, path: NodePath) =>
+      item.getChildren().map(({id, item}, idx) => [item, [...path, {id, idx}] as NodePath] as const));
     return fn(this, handler, acc);
   }
 

@@ -19,12 +19,12 @@ type Package = any;
 
 
 /** Represents a function
- * @extends Entity
- * {@link https://datagrok.ai/help/datagrok/functions/function}
- * */
+ * {@link https://datagrok.ai/help/datagrok/functions/function} */
 export class Func extends Entity {
+  /** Auxiliary data associated with the function, not persisted (a {@link MapBag}: indexed access plus the map methods; typed `any` so it can be cast to a package's own shape). */
   public aux: any;
-  public options: { [key: string]: any; };
+  /** Function options (the `meta.*` annotations) as key-value pairs (a {@link MapBag}: indexed access plus the map methods; typed `any` so it can be cast to a package's own shape). */
+  public options: {[key: string]: any};
 
   constructor(dart: any) {
     super(dart);
@@ -34,6 +34,7 @@ export class Func extends Entity {
   }
 
   get description(): string { return api.grok_Func_Get_Description(this.dart); }
+  set description(s: string) { api.grok_Func_Set_Description(this.dart, s); }
 
   get type(): string { return api.grok_Func_Get_Type(this.dart); }
 
@@ -44,13 +45,22 @@ export class Func extends Entity {
 
   set helpUrl(url: string) { api.grok_Func_Set_HelpUrl(this.dart, url); }
 
-  /** A package this function belongs to. */
+  /** A package this function belongs to, or `null` for core functions (e.g. `Sin`). */
   get package(): Package { return api.grok_Func_Get_Package(this.dart); }
 
   /** Indicates that the function (or script) is already vector, meaning it
    * accepts vector input (an entire column) and processes it in a single call,
    * rather than being executed separately for each scalar element (row) */
   get isVectorFunc(): boolean { return api.grok_Func_Get_IsVectorFunc(this.dart); }
+
+  /** The main-menu path the function is registered under (`//top-menu: Bio | Analyze | MSA...`),
+   * or null; the way to tell which function a menu item runs. */
+  get topMenu(): string | null { return api.grok_Func_Get_TopMenu(this.dart); }
+
+  /** Function tags. Every function kind carries them (scripts, queries, package
+   * functions). See also: https://datagrok.ai/help/datagrok/concepts/functions/func-params-annotation */
+  get tags(): string[] { return api.grok_Func_Get_Tags(this.dart); }
+  set tags(tags: string[]) { api.grok_Func_Set_Tags(this.dart, tags); }
 
   /** Returns {@link FuncCall} object in a stand-by state */
   prepare(parameters: {[name: string]: any} = {}): FuncCall {
@@ -102,7 +112,7 @@ export class Func extends Entity {
   }
 
   /**
-   * @deprecated Use find, it's the same now but does not make a server query and synchronous.
+   * @deprecated Use {@link find}: the same result, synchronous, without a server query. Removed in 1.29.
    */
   static async findAll(params?: { package?: string, name?: string, tags?: string[], meta?: any, returnType?: string, returnSemType?: string}): Promise<Func[]> {
     let functions = Func.find(params);
@@ -119,14 +129,13 @@ export class Func extends Entity {
 }
 
 
-/** @extends Func
- * Represents a Script
- * */
+/**
+ * Represents a Script */
 export class Script extends Func {
   public static readonly vecInputTableName = 'in_vec_table';
   public static readonly vecOutputTableName = 'out_vec_table';
 
-  /** @constructs Script */
+
   constructor(dart: any) {
     super(dart);
   }
@@ -165,9 +174,6 @@ export class Script extends Func {
   get sample(): string { return api.grok_Script_Get_Sample(this.dart); }
   set sample(s: string) { api.grok_Script_Set_Sample(this.dart, s); }
 
-  /** Script tags. See also: https://datagrok.ai/help/datagrok/concepts/functions/func-params-annotation */
-  get tags(): string[] { return api.grok_Script_Get_Tags(this.dart); }
-  set tags(tags: string[]) { api.grok_Script_Set_Tags(this.dart, tags); }
 }
 
 

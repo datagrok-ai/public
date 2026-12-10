@@ -6,7 +6,6 @@ import {StateTree} from '@datagrok-libraries/compute-utils/reactive-tree-driver/
 import {LinksState} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/runtime/LinksState';
 import {PipelineConfiguration} from '@datagrok-libraries/compute-utils';
 import {TestScheduler} from 'rxjs/testing';
-import {expectDeepEqual} from '@datagrok-libraries/utils/src/expect';
 import {of} from 'rxjs';
 import {delay, mapTo} from 'rxjs/operators';
 import {FuncCallInstancesBridge} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/runtime/FuncCallInstancesBridge';
@@ -56,7 +55,8 @@ category('ComputeUtils: Driver links reactivity: data', async () => {
         inNode.getItem().getStateStore().setState('b', 1);
         link.trigger();
       });
-      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !').toBe('a b', {a: undefined, b: 1});
+      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !')
+        .toBe('a b', {a: undefined, b: 1});
     });
   });
 
@@ -72,7 +72,8 @@ category('ComputeUtils: Driver links reactivity: data', async () => {
       cold('-a').subscribe(() => {
         inNode.getItem().getStateStore().setState('b', 1);
       });
-      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !').toBe('a b', {a: undefined, b: 1});
+      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !')
+        .toBe('a b', {a: undefined, b: 1});
     });
   });
 
@@ -108,7 +109,8 @@ category('ComputeUtils: Driver links reactivity: data', async () => {
         inNode.getItem().getStateStore().setState('b', 1);
         inNode.getItem().getStateStore().setState('b', 2);
       });
-      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !').toBe('a b', {a: undefined, b: 2});
+      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !')
+        .toBe('a b', {a: undefined, b: 2});
     });
   });
 
@@ -148,7 +150,8 @@ category('ComputeUtils: Driver links reactivity: data', async () => {
       cold('-a').subscribe(() => {
         inNode.getItem().getStateStore().setState('b', 1);
       });
-      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !').toBe('a b', {a: undefined, b: 2});
+      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !')
+        .toBe('a b', {a: undefined, b: 2});
     });
   });
 
@@ -189,7 +192,8 @@ category('ComputeUtils: Driver links reactivity: data', async () => {
       cold('-a').subscribe(() => {
         inNode.getItem().getStateStore().setState('b', 1);
       });
-      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !').toBe('a 100ms b', {a: undefined, b: 2});
+      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !')
+        .toBe('a 100ms b', {a: undefined, b: 2});
     });
   });
 
@@ -233,7 +237,8 @@ category('ComputeUtils: Driver links reactivity: data', async () => {
       cold('50ms a').subscribe(() => {
         inNode.getItem().getStateStore().setState('b', 2);
       });
-      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !').toBe('a 149ms b', {a: undefined, b: 3});
+      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !')
+        .toBe('a 149ms b', {a: undefined, b: 3});
     });
   });
 
@@ -271,7 +276,8 @@ category('ComputeUtils: Driver links reactivity: data', async () => {
       cold('-a').subscribe(() => {
         inNode.getItem().getStateStore().setState('b', 1);
       });
-      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !').toBe('a b', {a: undefined, b: 1});
+      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !')
+        .toBe('a b', {a: undefined, b: 1});
       expectObservable((outNode.getItem().getStateStore() as FuncCallInstancesBridge).inputRestrictions$).toBe('a b', {
         a: {},
         b: {
@@ -280,6 +286,150 @@ category('ComputeUtils: Driver links reactivity: data', async () => {
             'assignedValue': 1,
           },
         },
+      });
+    });
+  });
+
+  test('clearRestriction drops a previously set restriction', async () => {
+    const config: PipelineConfiguration = {
+      id: 'pipeline1',
+      type: 'static',
+      steps: [
+        {id: 'step1', nqName: 'LibTests:TestAdd2'},
+        {id: 'step2', nqName: 'LibTests:TestMul2'},
+      ],
+      links: [{
+        id: 'link1',
+        from: 'in1:step1/b',
+        to: 'out1:step2/a',
+        handler({controller}) {
+          controller.clearRestriction('out1');
+        },
+      }],
+    };
+    const pconf = await getProcessedConfig(config);
+
+    testScheduler.run((helpers) => {
+      const {cold, expectObservable} = helpers;
+      const tree = StateTree.fromPipelineConfig({config: pconf, mockMode: true});
+      tree.init().subscribe();
+      const inNode = tree.nodeTree.getNode([{idx: 0}]);
+      const outNode = tree.nodeTree.getNode([{idx: 1}]);
+      const outBridge = outNode.getItem().getStateStore() as FuncCallInstancesBridge;
+      outBridge.setRestriction('a', 2, 'restricted');
+      cold('-a').subscribe(() => {
+        inNode.getItem().getStateStore().setState('b', 1);
+      });
+      expectObservable(outBridge.inputRestrictions$, '^ 1000ms !').toBe('a b', {
+        a: {a: {type: 'restricted', assignedValue: 2}},
+        b: {a: undefined},
+      });
+    });
+  });
+
+  test('clearRestriction without prior restriction is a no-op', async () => {
+    const config: PipelineConfiguration = {
+      id: 'pipeline1',
+      type: 'static',
+      steps: [
+        {id: 'step1', nqName: 'LibTests:TestAdd2'},
+        {id: 'step2', nqName: 'LibTests:TestMul2'},
+      ],
+      links: [{
+        id: 'link1',
+        from: 'in1:step1/b',
+        to: 'out1:step2/a',
+        handler({controller}) {
+          controller.clearRestriction('out1');
+        },
+      }],
+    };
+    const pconf = await getProcessedConfig(config);
+
+    testScheduler.run((helpers) => {
+      const {cold, expectObservable} = helpers;
+      const tree = StateTree.fromPipelineConfig({config: pconf, mockMode: true});
+      tree.init().subscribe();
+      const inNode = tree.nodeTree.getNode([{idx: 0}]);
+      const outNode = tree.nodeTree.getNode([{idx: 1}]);
+      cold('-a').subscribe(() => {
+        inNode.getItem().getStateStore().setState('b', 1);
+      });
+      expectObservable((outNode.getItem().getStateStore() as FuncCallInstancesBridge).inputRestrictions$, '^ 1000ms !')
+        .toBe('a', {a: {}});
+      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !').toBe('a', {a: undefined});
+    });
+  });
+
+  test('clearRestriction after setAll wins in the same handler', async () => {
+    const config: PipelineConfiguration = {
+      id: 'pipeline1',
+      type: 'static',
+      steps: [
+        {id: 'step1', nqName: 'LibTests:TestAdd2'},
+        {id: 'step2', nqName: 'LibTests:TestMul2'},
+      ],
+      links: [{
+        id: 'link1',
+        from: 'in1:step1/b',
+        to: 'out1:step2/a',
+        handler({controller}) {
+          controller.setAll('out1', 7, 'restricted');
+          controller.clearRestriction('out1');
+        },
+      }],
+    };
+    const pconf = await getProcessedConfig(config);
+
+    testScheduler.run((helpers) => {
+      const {cold, expectObservable} = helpers;
+      const tree = StateTree.fromPipelineConfig({config: pconf, mockMode: true});
+      tree.init().subscribe();
+      const inNode = tree.nodeTree.getNode([{idx: 0}]);
+      const outNode = tree.nodeTree.getNode([{idx: 1}]);
+      cold('-a').subscribe(() => {
+        inNode.getItem().getStateStore().setState('b', 1);
+      });
+      expectObservable((outNode.getItem().getStateStore() as FuncCallInstancesBridge).inputRestrictions$, '^ 1000ms !')
+        .toBe('a', {a: {}});
+      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !').toBe('a', {a: undefined});
+    });
+  });
+
+  test('setAll after clearRestriction wins in the same handler', async () => {
+    const config: PipelineConfiguration = {
+      id: 'pipeline1',
+      type: 'static',
+      steps: [
+        {id: 'step1', nqName: 'LibTests:TestAdd2'},
+        {id: 'step2', nqName: 'LibTests:TestMul2'},
+      ],
+      links: [{
+        id: 'link1',
+        from: 'in1:step1/b',
+        to: 'out1:step2/a',
+        handler({controller}) {
+          controller.clearRestriction('out1');
+          controller.setAll('out1', 7, 'restricted');
+        },
+      }],
+    };
+    const pconf = await getProcessedConfig(config);
+
+    testScheduler.run((helpers) => {
+      const {cold, expectObservable} = helpers;
+      const tree = StateTree.fromPipelineConfig({config: pconf, mockMode: true});
+      tree.init().subscribe();
+      const inNode = tree.nodeTree.getNode([{idx: 0}]);
+      const outNode = tree.nodeTree.getNode([{idx: 1}]);
+      cold('-a').subscribe(() => {
+        inNode.getItem().getStateStore().setState('b', 1);
+      });
+      expectObservable(
+        (outNode.getItem().getStateStore() as FuncCallInstancesBridge).inputRestrictions$, '^ 1000ms !',
+      ).toBe('a b', {
+        a: {},
+        b: {a: {type: 'restricted', assignedValue: 7}},
       });
     });
   });
@@ -319,7 +469,8 @@ category('ComputeUtils: Driver links reactivity: data', async () => {
       cold('-a').subscribe(() => {
         inNode.getItem().getStateStore().setState('b', 1);
       });
-      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !').toBe('a b', {a: undefined, b: 2});
+      expectObservable(outNode.getItem().getStateStore().getStateChanges('a'), '^ 1000ms !')
+        .toBe('a b', {a: undefined, b: 2});
       expectObservable((outNode.getItem().getStateStore() as FuncCallInstancesBridge).inputRestrictions$).toBe('a b', {
         a: {},
         b: {

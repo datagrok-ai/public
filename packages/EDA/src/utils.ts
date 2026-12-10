@@ -6,22 +6,13 @@ import * as DG from 'datagrok-api/dg';
 
 //Limitation constants
 const COMP_MIN = 1;
-const SAMPLES_COUNT_MIN = 1;
-const FEATURES_COUNT_MIN = 1;
-const PERCENTAGE_MIN = 0;
-const PERCENTAGE_MAX = 100;
 const MAX_ELEMENTS_COUNT = 100000000;
-export const NIPALS_PREFER_COLS_COUNT = 900;
 
 const TINY = 0.000001;
 
 // Error messages
 const COMP_POSITVE_MES = 'components must be positive.';
 const COMP_EXCESS = 'components must not be greater than features count.';
-const INCORERRECT_MIN_MAX_MES = 'min must be less than max.';
-const INCORERRECT_FEATURES_MES = 'features must be positive.';
-const INCORERRECT_SAMPLES_MES = 'samples must be positive.';
-const INCORERRECT_PERCENTAGE_MES = 'violators percentage must be from the range from 0 to 100.';
 const DATAFRAME_IS_TOO_BIG_MES = 'dataframe is too big.';
 const UNSUPPORTED_COLUMN_TYPE_MES = 'unsupported column type: ';
 const INCORRECT_MIN_DIST_MES = 'min distance must be positive.';
@@ -59,6 +50,9 @@ export function checkDimensionReducerInputs(features: DG.ColumnList, components:
     checkColumnType(col);
     checkMissingVals(col);
   }
+
+  if (features.length * features.byIndex(0).length > MAX_ELEMENTS_COUNT)
+    throw new Error(DATAFRAME_IS_TOO_BIG_MES);
 }
 
 // Check UMAP inputs
@@ -66,10 +60,6 @@ export function checkUMAPinputs(features: DG.ColumnList, components: number, epo
   neighbors: number, minDist: number, spread: number): void {
   // General dim reducer checks
   checkDimensionReducerInputs(features, components);
-
-  // Check data total size
-  if (features.length * features.byIndex(0).length > MAX_ELEMENTS_COUNT)
-    throw new Error(DATAFRAME_IS_TOO_BIG_MES);
 
   // UMAP specific checks
 
@@ -92,10 +82,6 @@ export function checkTSNEinputs(features: DG.ColumnList, components: number,
   // General dim reducer checks
   checkDimensionReducerInputs(features, components);
 
-  // Check data total size
-  if (features.length * features.byIndex(0).length > MAX_ELEMENTS_COUNT)
-    throw new Error(DATAFRAME_IS_TOO_BIG_MES);
-
   // t-SNE specific checks
 
   if (learningRate < 0)
@@ -114,10 +100,6 @@ export function checkSPEinputs(features: DG.ColumnList, dimension: number,
   // General dim reducer checks
   checkDimensionReducerInputs(features, dimension);
 
-  // Check data total size
-  if (features.length * features.byIndex(0).length > MAX_ELEMENTS_COUNT)
-    throw new Error(DATAFRAME_IS_TOO_BIG_MES);
-
   // SPE specific checks
 
   if (steps < 0)
@@ -131,32 +113,6 @@ export function checkSPEinputs(features: DG.ColumnList, dimension: number,
 
   if (lambda <= 0)
     throw new Error(INCORRECT_LEARNING_RATE_MES);
-}
-
-// Check wasm dimension reducer inputs
-export function checkWasmDimensionReducerInputs(features: DG.ColumnList, components: number): void {
-  // General dim reducer checks
-  checkDimensionReducerInputs(features, components);
-
-  // Check data total size
-  if (features.length * features.byIndex(0).length > MAX_ELEMENTS_COUNT)
-    throw new Error(DATAFRAME_IS_TOO_BIG_MES);
-}
-
-// Check inputs of data for SVM testing generator
-export function checkGeneratorSVMinputs(samplesCount: number, featuresCount: number,
-  min: number, max: number, violatorsPercentage: number): void {
-  if (min >= max)
-    throw new Error(INCORERRECT_MIN_MAX_MES);
-
-  if (featuresCount < FEATURES_COUNT_MIN)
-    throw new Error(INCORERRECT_FEATURES_MES);
-
-  if (samplesCount < SAMPLES_COUNT_MIN)
-    throw new Error(INCORERRECT_SAMPLES_MES);
-
-  if ((violatorsPercentage < PERCENTAGE_MIN) || (violatorsPercentage > PERCENTAGE_MAX))
-    throw new Error(INCORERRECT_PERCENTAGE_MES);
 }
 
 // Returns rows of column data
@@ -225,6 +181,26 @@ function centerScaleDf(df: DG.DataFrame): DG.DataFrame {
   return df;
 }
 
+/** Row-major matrix of the columns standardised by the mean and the population sigma; sigma 0 only centers */
+export function standardizedRows(cols: DG.Column[]): Float64Array {
+  const n = cols[0].length;
+  const m = cols.length;
+  const data = new Float64Array(n * m);
+  for (let j = 0; j < m; ++j) {
+    const raw = cols[j].getRawData();
+    const avg = cols[j].stats.avg;
+    const sigma = cols[j].stats.stdev * Math.sqrt((n - 1) / n) || 1;
+    for (let i = 0; i < n; ++i)
+      data[i * m + j] = (raw[i] - avg) / sigma;
+  }
+  return data;
+}
+
+/** The rows where every column of `cols` has a value */
+export function nonNullRows(cols: DG.Column[]): DG.BitSet {
+  return DG.BitSet.create(cols[0].length, (i) => cols.every((c) => !c.isNone(i)));
+}
+
 /** Return scaled data */
 function scaleDf(df: DG.DataFrame): DG.DataFrame {
   const rowCount = df.rowCount;
@@ -272,7 +248,8 @@ export function extractNonConstantColsDf(features: DG.ColumnList): DG.DataFrame 
 }
 
 /** Describe viewers and return the Done button */
-export function describeElements(roots: HTMLElement[], description: string[], position: string[]): HTMLButtonElement {
+export function describeElements(roots: HTMLElement[], description: string[], position: string[],
+  parent?: HTMLElement): HTMLButtonElement {
   if (roots.length !== description.length)
     throw new Error('Non-equal size of viewer roots and descriptions');
 
@@ -288,7 +265,7 @@ export function describeElements(roots: HTMLElement[], description: string[], po
   }, 'Go to the next viewer');
 
   const prevBtn = ui.button('prev', () => {
-    idx -= 1;    
+    idx -= 1;
     popup.remove();
     step();
   }, 'Go to the previous viewer');
@@ -296,17 +273,18 @@ export function describeElements(roots: HTMLElement[], description: string[], po
   const doneBtn = ui.button('done', () => popup.remove(), 'Go to the next step');
 
   const btnsDiv = ui.divH([prevBtn, nextBtn, doneBtn]);
- btnsDiv.style.marginLeft = 'auto';
- btnsDiv.style.marginRight = '0px';
+  btnsDiv.style.marginLeft = 'auto';
+  btnsDiv.style.marginRight = '0px';
 
   const step = () => {
     if (idx < roots.length) {
       msg = ui.divV([ui.markdown(description[idx]), btnsDiv]);
       popup = ui.hints.addHint(roots[idx], msg, position[idx] as ui.hints.POSITION);
+      parent?.appendChild(popup);
       doneBtn.hidden = (idx < roots.length - 1);
       nextBtn.hidden = (idx === roots.length - 1);
       prevBtn.hidden = (idx < 1);
-      
+
       closeIcn = popup.querySelector('i') as HTMLElement;
       closeIcn.onclick = () => doneBtn.click();
     }

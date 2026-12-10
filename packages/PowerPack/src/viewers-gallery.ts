@@ -82,6 +82,42 @@ const BIOCHEM_VIEWERS_TEST_DATA: {[key: string] : ViewersTestData} = {
     tooltip: 'Chem Similarity Search viewer needs at least 1 sequence column'},
   'Sequence Diversity Search': {checkFunc: (table) => table.columns.bySemType(DG.SEMTYPE.MACROMOLECULE) !== null,
     tooltip: 'Chem Diversity Search viewer needs at least 1 sequence column'},
+  'WebLogo': {checkFunc: (table) => table.columns.bySemType(DG.SEMTYPE.MACROMOLECULE) !== null,
+    tooltip: 'WebLogo viewer needs at least 1 macromolecule column'},
+  'VdRegions': {checkFunc: (table) => table.columns.bySemType(DG.SEMTYPE.MACROMOLECULE) !== null,
+    tooltip: 'VdRegions viewer needs at least 1 macromolecule column'},
+  'Sequence Variability Map': {checkFunc: (table) => table.columns.bySemType(DG.SEMTYPE.MACROMOLECULE) !== null &&
+    [...table.columns.numerical].length >= 1,
+    tooltip: 'Sequence Variability Map viewer needs a macromolecule and a numeric column'},
+  'Most Potent Residues': {checkFunc: (table) => table.columns.bySemType(DG.SEMTYPE.MACROMOLECULE) !== null &&
+    [...table.columns.numerical].length >= 1,
+    tooltip: 'Most Potent Residues viewer needs a macromolecule and a numeric column'},
+  'Sequence Mutation Cliffs': {checkFunc: (table) => table.columns.bySemType(DG.SEMTYPE.MACROMOLECULE) !== null &&
+    [...table.columns.numerical].length >= 1,
+    tooltip: 'Sequence Mutation Cliffs viewer needs a macromolecule and a numeric column'},
+  'Sequence Position Statistics': {checkFunc: (table) => table.columns.bySemType(DG.SEMTYPE.MACROMOLECULE) !== null &&
+    [...table.columns.numerical].length >= 1,
+    tooltip: 'Sequence Position Statistics viewer needs a macromolecule and a numeric column'},
+  'Logo Summary Table': {checkFunc: (table) => table.columns.bySemType(DG.SEMTYPE.MACROMOLECULE) !== null &&
+    [...table.columns.numerical].length >= 1 &&
+    ([...table.columns.numerical].length >= 2 || [...table.columns.categorical].length >= 2),
+    tooltip: 'Logo Summary Table viewer needs a macromolecule, a numeric, and a numeric or categorical column'},
+  'Active peptide selection': {checkFunc: (table) => table.columns.bySemType(DG.SEMTYPE.MACROMOLECULE) !== null &&
+    [...table.columns.numerical].length >= 1 &&
+    ([...table.columns.numerical].length >= 2 || [...table.columns.categorical].length >= 2),
+    tooltip: 'Active peptide selection viewer needs a macromolecule, a numeric, and a numeric or categorical column'},
+};
+
+const TREE_VIEWERS_TEST_DATA: {[key: string] : ViewersTestData} = {
+  'Dendrogram': {checkFunc: (table) => table.columns.bySemType(DG.SEMTYPE.NEWICK) !== null || table.getTag('.newick') != null,
+    tooltip: 'Dendrogram viewer needs a phylogenetic tree (a Newick column or tree tag)'},
+  'PhylocanvasGL': {checkFunc: (table) => table.columns.bySemType(DG.SEMTYPE.NEWICK) !== null || table.getTag('.newick') != null,
+    tooltip: 'PhylocanvasGL viewer needs a phylogenetic tree (a Newick column or tree tag)'},
+};
+
+const CURVES_VIEWERS_TEST_DATA: {[key: string] : ViewersTestData} = {
+  'MultiCurveViewer': {checkFunc: (table) => table.columns.bySemType('fit') !== null,
+    tooltip: 'Multi Curve viewer needs at least 1 curve column'},
 };
 
 const viewers: any = {};
@@ -134,6 +170,8 @@ export function viewersDialog(currentView: DG.TableView, currentTable: DG.DataFr
   searchIcon.classList.add('vg-search-icon');
 
   recentViewersRoot.innerHTML = '';
+  recentViewersRoot.setAttribute('name', 'viewer-gallery-recent');
+  rootViewers.setAttribute('name', 'viewer-gallery-list');
   const recentNames = getRecentViewersList();
 
   if (recentNames.length > 0) {
@@ -145,7 +183,7 @@ export function viewersDialog(currentView: DG.TableView, currentTable: DG.DataFr
     let hasValidRecents = false;
     for (const name of recentNames) {
       if (allViewersMap[name]) {
-        recentViewersRoot.append(renderCard(allViewersMap[name].list, allViewersMap[name].idx));
+        recentViewersRoot.append(renderCard(allViewersMap[name].list, allViewersMap[name].idx, true));
         hasValidRecents = true;
       }
     }
@@ -167,13 +205,16 @@ export function viewersDialog(currentView: DG.TableView, currentTable: DG.DataFr
     ui.label('Relative tags:'),
     generateTags(),
   ], 'vg-tags');
+  tags.setAttribute('name', 'viewer-gallery-tag-panel');
 
-  const root = ui.divH([
-    ui.block([recentBlock, viewersCount, rootViewers], 'viewer-gallery-root'),
-    tags,
-  ]);
+  const gallery = ui.block([recentBlock, viewersCount, rootViewers], 'viewer-gallery-root');
+  gallery.setAttribute('name', 'viewer-gallery-root');
+  const root = ui.divH([gallery, tags]);
 
-  dlg.add(ui.block([ui.div([searchIcon, search.input], 'd4-search-ba')], 'vg-controls grok-gallery-search-bar'));
+  const controls = ui.block([ui.div([searchIcon, search.input], 'd4-search-ba')], 'vg-controls grok-gallery-search-bar');
+  controls.setAttribute('name', 'viewer-gallery-controls');
+  search.input.setAttribute('name', 'viewer-gallery-search');
+  dlg.add(controls);
   dlg.add(root);
   dlg.showModal(true);
 
@@ -221,7 +262,9 @@ function getJsViewers(jsViewers: { [v: string]: { [k: string]: any } }, table: D
   let i = 0;
   for (const v of list) {
     let isViewerEnabled = true;
-    if (v.package.name === 'Charts') {
+    const pkg = v.package;
+    const pkgName = pkg?.name ?? '';
+    if (pkgName === 'Charts') {
       const viewerTestData = CHARTS_VIEWERS_TEST_DATA[v.friendlyName];
       if (viewerTestData !== undefined) {
         if (!viewerTestData.checkFunc(table))
@@ -229,8 +272,12 @@ function getJsViewers(jsViewers: { [v: string]: { [k: string]: any } }, table: D
       }
       else
         isViewerEnabled = false;
-    } else if ((v.package.name === 'Chem' || v.package.name === 'Bio') && BIOCHEM_VIEWERS_TEST_DATA[v.friendlyName])
+    } else if ((pkgName === 'Chem' || pkgName === 'Bio' || pkgName === 'Peptides') && BIOCHEM_VIEWERS_TEST_DATA[v.friendlyName])
       isViewerEnabled = BIOCHEM_VIEWERS_TEST_DATA[v.friendlyName].checkFunc(table);
+    else if ((pkgName === 'Dendrogram' || pkgName === 'PhyloTreeViewer') && TREE_VIEWERS_TEST_DATA[v.friendlyName])
+      isViewerEnabled = TREE_VIEWERS_TEST_DATA[v.friendlyName].checkFunc(table);
+    else if (pkgName === 'Curves' && CURVES_VIEWERS_TEST_DATA[v.friendlyName])
+      isViewerEnabled = CURVES_VIEWERS_TEST_DATA[v.friendlyName].checkFunc(table);
     else {
       if (v.options['showInGallery'] === 'false')
         continue;
@@ -241,13 +288,15 @@ function getJsViewers(jsViewers: { [v: string]: { [k: string]: any } }, table: D
         enabled: isViewerEnabled,
         tooltip: isViewerEnabled ? '' : CHARTS_VIEWERS_TEST_DATA[v.friendlyName] ?
           CHARTS_VIEWERS_TEST_DATA[v.friendlyName].tooltip : BIOCHEM_VIEWERS_TEST_DATA[v.friendlyName] ?
-          BIOCHEM_VIEWERS_TEST_DATA[v.friendlyName].tooltip : 'Viewer cannot be created from viewer gallery',
-        icon: (v.options['icon'] != undefined) ? `${v.package.webRoot.endsWith('/') ?
-          v.package.webRoot : v.package.webRoot + '/'}${v.options['icon']}` : 'svg-project',
+          BIOCHEM_VIEWERS_TEST_DATA[v.friendlyName].tooltip : TREE_VIEWERS_TEST_DATA[v.friendlyName] ?
+          TREE_VIEWERS_TEST_DATA[v.friendlyName].tooltip : CURVES_VIEWERS_TEST_DATA[v.friendlyName] ?
+          CURVES_VIEWERS_TEST_DATA[v.friendlyName].tooltip : 'Viewer cannot be created from viewer gallery',
+        icon: (v.options['icon'] != undefined && pkg != null) ? `${pkg.webRoot.endsWith('/') ?
+          pkg.webRoot : pkg.webRoot + '/'}${v.options['icon']}` : 'svg-project',
         description: v.description,
         keywords: (v.options['keywords'] != null) ? v.options['keywords'] : '',
         group: '',
-        package: v.package.name,
+        package: pkgName,
         type: 'js-viewer',
       },
     });
@@ -300,7 +349,7 @@ function setTabIndex(root: HTMLDivElement) {
     root.children[i].setAttribute('tabindex', String(i + 1));
 }
 
-function renderCard(viewers: { [v: string]: { [k: string]: any } }, index: string) {
+function renderCard(viewers: { [v: string]: { [k: string]: any } }, index: string, recent = false) {
   let icon: HTMLElement;
   const viewer = viewers[index];
 
@@ -320,9 +369,15 @@ function renderCard(viewers: { [v: string]: { [k: string]: any } }, index: strin
   }
   const name = ui.label(viewer.name);
   name.classList.add('card-label');
+  name.setAttribute('name', `card-label-${recent ? 'recent-' : ''}${viewer.name}`);
   const card = ui.div([
     ui.divH([icon!, name]),
   ], `d4-item-card viewer-gallery vg-card-small${viewer.enabled ? '' : ' disabled'}`);
+  card.setAttribute('name', `viewer-card-${recent ? 'recent-' : ''}${viewer.name}`);
+  card.setAttribute('role', 'button');
+  card.setAttribute('aria-label', viewer.name);
+  if (!viewer.enabled)
+    card.setAttribute('aria-disabled', 'true');
 
   if (viewer.enabled) {
     card.addEventListener('click', () => {
@@ -352,6 +407,7 @@ function renderCard(viewers: { [v: string]: { [k: string]: any } }, index: strin
 
 function generateTags() {
   const root = ui.div([]);
+  root.setAttribute('name', 'viewer-gallery-tags');
   const list = [];
   for (const i in viewers)
     list.push(viewers[i].group);
@@ -359,13 +415,18 @@ function generateTags() {
   for (const i in jsViewers)
     list.push(jsViewers[i].group);
 
-  for (const i in jsViewers)
-    list.push(jsViewers[i].package);
+  for (const i in jsViewers) {
+    if (jsViewers[i].package)
+      list.push(jsViewers[i].package);
+  }
 
   const tags = [...new Set(list)];
 
   for (const i in tags) {
     const tag = ui.div(tags[i], 'd4-tag');
+    tag.setAttribute('name', `viewer-tag-${tags[i]}`);
+    tag.setAttribute('role', 'button');
+    tag.setAttribute('aria-label', tags[i]);
     tag.addEventListener('click', () => {
       search.value = tags[i];
       search.fireChanged();

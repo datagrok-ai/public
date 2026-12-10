@@ -4,7 +4,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import $ from 'cash-dom';
-import {BehaviorSubject, Subject} from 'rxjs';
+import {BehaviorSubject, ReplaySubject, Subject} from 'rxjs';
 import {RunComparisonView} from './run-comparison-view';
 import {combineLatest} from 'rxjs';
 import {take, filter, debounceTime} from 'rxjs/operators';
@@ -609,19 +609,18 @@ export class FittingView {
 
       this.isFittingRunning = false;
       this.updateApplicabilityState();
+      this.updateAcceptIconState();
     }
   }, 'Run');
 
-  private acceptIcon = ui.iconFA('ballot-check', async () => {
+  private acceptIcon = ui.iconFA('check-double', async () => {
     const choiceItems = Array.from({length: this.currentFuncCalls.length}, (_, i) => i + 1);
-    if (choiceItems.length === 0) {
-      grok.shell.warning('No fittings');
+    if (choiceItems.length === 0) // disabled state: nothing to apply yet
       return;
-    }
     let chosenItem = 1;
     const input = ui.input.choice('Select fitting', {items: choiceItems, value: chosenItem, onValueChanged: (x) => chosenItem = x});
     const confirmed = await new Promise((resolve, _reject) => {
-      ui.dialog({title: 'Accept fitting'})
+      ui.dialog({title: 'Select fitted parameters'})
         .add(ui.div([input]))
         .onOK(() => resolve(true))
         .onCancel(() => resolve(false))
@@ -635,7 +634,7 @@ export class FittingView {
     this.isFittingAccepted = true;
     this.acceptedFitting$.next(chosenCall);
     this.baseView.close();
-  }, 'Accept');
+  }, 'Apply fitted parameters to the model');
 
   private helpIcon = getHelpIcon();
 
@@ -721,7 +720,8 @@ export class FittingView {
 
   private currentFuncCalls: DG.FuncCall[] = [];
   private isFittingAccepted = false;
-  public acceptedFitting$ = new Subject<DG.FuncCall | null>();
+  // replays, so a caller that subscribes after fromEmpty still hears a fit refused in the constructor
+  public acceptedFitting$ = new ReplaySubject<DG.FuncCall | null>(1);
 
   static async fromEmpty(
     func: DG.Func,
@@ -729,6 +729,7 @@ export class FittingView {
       parentView?: DG.View,
       parentCall?: DG.FuncCall,
       inputsLookup?: string,
+      disableLookupDefault?: boolean,
       ranges?: Record<string, RangeDescription>,
       targets?: Record<string, TargetDescription>,
       acceptMode?: boolean,
@@ -737,6 +738,7 @@ export class FittingView {
       parentView: undefined,
       parentCall: undefined,
       inputsLookup: undefined,
+      disableLookupDefault: false,
       ranges: undefined,
       targets: undefined,
       acceptMode: false,
@@ -767,6 +769,7 @@ export class FittingView {
       parentCall?: DG.FuncCall,
       configFunc?: undefined,
       inputsLookup?: string,
+      disableLookupDefault?: boolean,
       ranges?: Record<string, RangeDescription>,
       targets?: Record<string, TargetDescription>,
       acceptMode?: boolean,
@@ -776,6 +779,7 @@ export class FittingView {
       parentCall: undefined,
       configFunc: undefined,
       inputsLookup: undefined,
+      disableLookupDefault: false,
       ranges: undefined,
       targets: undefined,
       acceptMode: false,
@@ -785,6 +789,7 @@ export class FittingView {
     if (!this.isOptimizationApplicable(func)) {
       grok.shell.warning('Fitting is not applicable: the function has no scalar outputs.');
       baseView.close();
+      this.acceptedFitting$.next(null);
       return;
     }
 
@@ -834,6 +839,7 @@ export class FittingView {
 
       const rbnPanels = [[this.helpIcon, this.runIcon, ...(this.options.acceptMode ? [this.acceptIcon] : [])]];
       this.comparisonView.setRibbonPanels(rbnPanels);
+      this.updateAcceptIconState();
       this.fittingSettingsDiv.hidden = true;
 
       this.comparisonView.name = this.comparisonView.name.replace('comparison', 'fitting');
@@ -1005,7 +1011,7 @@ export class FittingView {
     const constIputs = new Map<string, DG.InputBase>();
     Object.keys(this.store.inputs).forEach((name) => constIputs.set(name, this.store.inputs[name].constForm[0]));
 
-    const lookupElement = await getLookupChoiceInput(inputsLookup, constIputs);
+    const lookupElement = await getLookupChoiceInput(inputsLookup, constIputs, this.options.disableLookupDefault);
 
     return lookupElement;
   }
@@ -1101,10 +1107,18 @@ export class FittingView {
 
     //1. Inputs of the function
 
+    // The lookup choice input doubles as the scenario selector for the func input of the same
+    // name (e.g. `mode`); skip that input below so it is not rendered twice.
+    const lookupElement = await this.getLookupElement(inputsLookup);
+
     // group inputs by categories
     Object.values(this.store.inputs).forEach((inputConfig) => {
       const category = inputConfig.prop.category;
       const propName = inputConfig.prop.name;
+
+      if (lookupElement !== null && propName === lookupElement.name)
+        return;
+
       const roots = [
         ...(inputConfig.isChangingInput ? [inputConfig.isChangingInput.root] : []),
         ...inputConfig.constForm.map((input) => input.root),
@@ -1120,7 +1134,6 @@ export class FittingView {
         inputsByCategories.set(category, roots);
     });
 
-    const lookupElement = await this.getLookupElement(inputsLookup);
     let topCategory: string | null = null;
 
     if (lookupElement !== null) {
@@ -1281,6 +1294,22 @@ export class FittingView {
     } else
       this.runIcon.style.color = 'var(--grey-3)';
   } // updateRunIconStyle
+
+  /** Reflect fitting availability on the accept icon: green/enabled when there are fitted results
+   *  to apply, grey/disabled otherwise. Mirrors the run (play) icon convention. */
+  private updateAcceptIconState(): void {
+    if (this.currentFuncCalls.length > 0) {
+      this.acceptIcon.style.color = 'var(--green-2)';
+      ui.tooltip.bind(this.acceptIcon, 'Apply fitted parameters to the model');
+    } else {
+      this.acceptIcon.style.color = 'var(--grey-3)';
+      ui.tooltip.bind(this.acceptIcon, () => {
+        const label = ui.label('Run fitting first to apply parameters');
+        label.style.color = '#FF0000';
+        return label;
+      });
+    }
+  } // updateAcceptIconState
 
   private getInputValue(input: DG.InputBase) {
     return input.inputType === 'Choice' ? input.stringValue : input.value;
@@ -1696,7 +1725,9 @@ export class FittingView {
 
       if (allExtrCount < 1) {
         this.currentFuncCalls = [];
-        this.comparisonView.dataFrame = DG.DataFrame.fromColumns([DG.Column.fromFloat64Array(TITLE.LOSS, [] as any)]);
+        this.comparisonView.dataFrame = DG.DataFrame.fromColumns([
+          DG.Column.fromFloat64Array(TITLE.LOSS, new Float64Array(0)),
+        ]);
         return;
       }
 
@@ -2021,7 +2052,7 @@ export class FittingView {
         const color = colors[colorIdx];
         const rgb = DG.Color.toRgb(color);
 
-        catCol!.colors.setCategorical({
+        catCol!.meta.colors.setCategorical({
           'Simulation': color,
           'Target': simFuncColNames.length > 1 ? lightenRGB(rgb, SIZE.LIGHTER_PERC) : colors[colorIdx + 1],
         });

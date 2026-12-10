@@ -1,11 +1,12 @@
 ---
 paths:
-  - help/**
   - docusaurus/**
   - docusaurus-static/**
 ---
 
-## Documentation
+# Documentation
+
+`help/` is the datagrok-ai/help repository: commit and push doc changes in that repo.
 
 Documentation uses Docusaurus. Files are Markdown with YAML frontmatter:
 

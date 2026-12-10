@@ -9,7 +9,8 @@ import $ from 'cash-dom';
 import {Subject, BehaviorSubject, Observable, merge, from, of, combineLatest} from 'rxjs';
 import {debounceTime, delay, distinctUntilChanged, filter, groupBy, map, mapTo, mergeMap, skip, startWith, switchMap, tap} from 'rxjs/operators';
 import {Validator, ValidationResult, isValidationPassed, getErrorMessage, makePendingValidationResult, mergeValidationResults, getValidationIcon} from './shared-utils/validation';
-import {EXPERIMENTAL_TAG, viewerTypesMapping} from '../../shared-utils/consts';
+import {viewerTypesMapping} from '../../shared-utils/consts';
+import {EXPERIMENTAL_TAG} from '../../old-components/src/consts';
 import {FuncCallInput, FuncCallInputValidated, isFuncCallInputValidated, isInputLockable, SubscriptionLike} from './shared-utils/input-wrappers';
 import '../css/rich-function-view.css';
 import {FunctionView} from './function-view';
@@ -47,7 +48,7 @@ const getNoDataStub = () => ui.divText('[No data to display]', {style: {
 }});
 
 /**
- * Class for handling Compute models (see https://github.com/datagrok-ai/public/blob/master/help/compute/compute.md)
+ * Class for handling Compute models (see https://github.com/datagrok-ai/help/blob/master/compute/compute.md)
  *
  * It provides the following functionality out-of-the-box, where each section could be customized:
  * - a structured way to represent input and output parameters: {@link parameters}
@@ -788,6 +789,12 @@ export class RichFunctionView extends FunctionView {
                 const newViewer = await currentParam.value.plot.fromType(loadedViewer.type) as DG.Viewer;
                 loadedViewer.root.replaceWith(newViewer.root);
                 loadedViewer = newViewer;
+              }
+              try {
+                if (parsedTabDfProps[dfIndex][viewerIdx])
+                  loadedViewer.setOptions(parsedTabDfProps[dfIndex][viewerIdx]);
+              } catch (e) {
+                console.error(`Error setting viewer properties: `, e);
               }
               // Workaround for https://reddata.atlassian.net/browse/GROK-13884
               if (Object.keys(parsedTabDfProps[dfIndex][viewerIdx]).includes('color')) loadedViewer.setOptions({'color': parsedTabDfProps[dfIndex][viewerIdx]['color']});

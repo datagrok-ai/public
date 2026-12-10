@@ -1,7 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 
-import {after, before, category, expect, test, delay, testViewer} from '@datagrok-libraries/test/src/test';
+import {after, before, category, expect, settled, test, testViewer} from '@datagrok-libraries/test/src/test';
 import {TestViewerForProperties} from './test-viewer-for-properties';
 import {_package} from '../package-test';
 
@@ -10,13 +10,12 @@ category('Viewers: Core Viewers', () => {
 
   const skip: { [key: string]: string } = {
     'Form': 'GROK-11708',
-    // 'Heat map': 'GROK-11705',
-    'Network diagram': 'GROK-11707',
-    'Shape Map': 'GROK-16568',
   };
   const regViewers = Object.values(DG.VIEWER).filter((v) => v != DG.VIEWER.GRID && v != DG.VIEWER.HEAT_MAP &&
     !v.startsWith('Surface') && !v.startsWith('Radar') && !v.startsWith('Timelines') &&
     v !== 'Google map' && v !== 'Markup' && v !== 'Word cloud' &&
+    // Chem JS viewer: the JsViewers filter below is evaluated before Chem loads, so it misses it.
+    v !== DG.VIEWER.SCAFFOLD_TREE &&
     //@ts-ignore
     v !== 'Scatter plot' && v !== DG.VIEWER.FILTERS && v !== 'Pivot table'); // TO FIX
   const JsViewers = DG.Func.find({ meta: {role: DG.FUNC_TYPES.VIEWER} }).map((f) => f.friendlyName);
@@ -28,23 +27,49 @@ category('Viewers: Core Viewers', () => {
 
   for (const v of coreViewers) {
     test(v, async () => {
-      await testViewer(v, v === '3d scatter plot' ? grok.data.demo.demog(100) : df.clone());
+      let viewerDf: DG.DataFrame;
+      if (v === '3d scatter plot')
+        viewerDf = grok.data.demo.demog(100);
+      // Tile Viewer builds a DOM tile per row; the 100-row chemistry df froze the
+      // browser past grok test's 180s inactivity watchdog, which aborts the WHOLE
+      // puppeteer pass (0 results). A small, non-chemistry df renders instantly.
+      else if (v === DG.VIEWER.TILE_VIEWER)
+        viewerDf = grok.data.demo.demog(20);
+      else
+        viewerDf = df.clone();
+      await testViewer(v, viewerDf, {detectSemanticTypes: true});
     }, { skipReason: skip[v] });
   }
 }, { owner: 'dkovalyov@datagrok.ai' });
 
 category('Viewers', () => {
+  async function testViewerProperties(df: DG.DataFrame, type: string, properties: {[key: string]: any}): Promise<void> {
+    grok.shell.clearLastError();
+    const tv = grok.shell.addTableView(df);
+    try {
+      const viewer = tv.addViewer(type);
+      viewer.setOptions(properties);
+      await settled(viewer);
+      const error = await grok.shell.lastError;
+      if (error)
+        throw new Error(`${type} with ${JSON.stringify(properties)}: ${error}`);
+    }
+    finally {
+      tv.close();
+    }
+  }
+
   test('Viewers issues', async () => {
-    await DG.Test.testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.BOX_PLOT, { valueColumnName: 'started' });
-    await DG.Test.testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.GRID, { sortByColumnNames: ['age'] });
-    await DG.Test.testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.GRID, { pinnedRowColumnNames: ['subj'] });
-    await DG.Test.testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.PC_PLOT, { colorColumnName: 'started' });
-    await DG.Test.testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.DENSITY_PLOT, { xColumnName: 'started' });
-    await DG.Test.testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.BAR_CHART,
+    await testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.BOX_PLOT, { valueColumnName: 'started' });
+    await testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.GRID, { sortByColumnNames: ['age'] });
+    await testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.GRID, { pinnedRowColumnNames: ['subj'] });
+    await testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.PC_PLOT, { colorColumnName: 'started' });
+    await testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.DENSITY_PLOT, { xColumnName: 'started' });
+    await testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.BAR_CHART,
       { splitColumnName: 'subj', axisType: DG.AxisType.logarithmic });
-    await DG.Test.testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.BOX_PLOT, { rowSource: DG.RowSet.MouseOverRow });
-    await DG.Test.testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.LINE_CHART, { xAxisTickmarksMode: DG.AxisTickmarksMode.Custom });
-    await DG.Test.testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.PIVOT_TABLE, { aggregateColumnNames: ['study'] });
+    await testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.BOX_PLOT, { rowSource: DG.RowSet.MouseOverRow });
+    await testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.LINE_CHART, { xAxisTickmarksMode: DG.AxisTickmarksMode.Custom });
+    await testViewerProperties(grok.data.demo.demog(100), DG.VIEWER.PIVOT_TABLE, { aggregateColumnNames: ['study'] });
   }, { owner: 'dkovalyov@datagrok.ai' });
 });
 
@@ -63,45 +88,45 @@ category('Viewers', () => {
     viewerList = [];
   });
 
-  /*
   test('addViewer(ViewerType)', async () => {
+    const view = activeTableView();
     try {
       for (const viewerType of coreViewerTypes) {
-        console.log(`Adding ${viewerType}`);
-        const viewer = await addViewerAndWait(tv, viewerType);//tv.addViewer(viewerType);
+        const viewer = view.addViewer(viewerType);
         if (!(viewer instanceof DG.Viewer))
           throw new Error(`TableView.addViewer('${viewerType}') should add a Viewer instance`);
-        await delay(200);
-
+        await settled(viewer);
         viewer.removeFromView();
-        console.log(`Removed ${viewerType}`);
       }
     } finally {
-      closeViewers(tv);
+      view.close();
     }
   });
 
   test('addViewer(Viewer)', async () => {
+    const view = activeTableView();
     try {
       for (const viewerType of coreViewerTypes) {
-        console.log(`Adding ${viewerType}`);
-        const viewer = await addViewerAndWait(tv, DG.Viewer.fromType(viewerType, df));
-        await delay(200);
+        const viewer = view.addViewer(DG.Viewer.fromType(viewerType, view.dataFrame));
+        await settled(viewer);
         viewer.removeFromView();
-        console.log(`Removed ${viewerType}`);
       }
     } finally {
-      closeViewers(tv);
+      view.close();
     }
   });
-  */
 
   test('close', async () => {
-    tv.scatterPlot();
-    tv.barChart();
-    expect(Array.from(tv.viewers).length, 3);
-    closeViewers(tv);
-    expect(Array.from(tv.viewers).length, 1);
+    const view = activeTableView();
+    try {
+      view.scatterPlot();
+      view.barChart();
+      expect(Array.from(view.viewers).length, 3);
+      closeViewers(view);
+      expect(Array.from(view.viewers).length, 1);
+    } finally {
+      view.close();
+    }
   });
 
   test('getViewerTypes', async () => {
@@ -112,7 +137,6 @@ category('Viewers', () => {
   test('fromType', async () => {
     for (const viewerType of coreViewerTypes) {
       const viewer = DG.Viewer.fromType(viewerType, df);
-      await delay(200);
       if (!(viewer instanceof DG.Viewer))
         throw new Error(`Viewer.fromType('${viewerType}', df) should add a Viewer instance`);
       expect(viewer.table.id, df.id);
@@ -120,31 +144,33 @@ category('Viewers', () => {
   });
 
   test('Reset default properties', async () => {
-    try {
-      const options = {
-        colorColumnName: 'sex',
-        backColor: DG.Color.lightBlue,
-      };
+    const options = {
+      colorColumnName: 'sex',
+      backColor: DG.Color.lightBlue,
+    };
 
-      testDefaultSettings(tv, true, true, false);
-      const sp1 = tv.scatterPlot();
+    testDefaultSettings(true, true, false);
+    const view = activeTableView();
+    try {
+      const sp1 = view.scatterPlot();
       expect(sp1.props.colorColumnName, options.colorColumnName);
       expect(sp1.props.backColor, options.backColor);
 
       sp1.props.resetDefault();
-      const sp2 = tv.scatterPlot();
+      const sp2 = view.scatterPlot();
       expect(sp2.props.colorColumnName == options.colorColumnName, false);
       expect(sp2.props.backColor == options.backColor, false);
     } finally {
-      closeViewers(tv);
+      closeViewers(view);
+      view.close();
     }
   });
 
-  test('Set default style properties', async () => testDefaultSettings(tv, false, true));
+  test('Set default style properties', async () => testDefaultSettings(false, true));
 
-  test('Set default data properties', async () => testDefaultSettings(tv, true, false));
+  test('Set default data properties', async () => testDefaultSettings(true, false));
 
-  test('Set default style and data properties', async () => testDefaultSettings(tv, true, true));
+  test('Set default style and data properties', async () => testDefaultSettings(true, true));
 
   test('ScatterPlotViewer.zoom', async () => {
     const sp = DG.Viewer.scatterPlot(df);
@@ -183,7 +209,7 @@ category('Viewers', () => {
     expect(viewer.onTableAttachedCounter, 2);
 
     // TODO: Check onTableAttached has been called
-  }, { skipReason: 'GROK-11484' });
+  });
 
   test('setPropertyStringWithNumber', async () => {
     // const v: TestViewerForProperties = tv.addViewer('TestViewerForProperties', {}) as TestViewerForProperties;
@@ -253,30 +279,18 @@ function closeViewers(view: DG.TableView) {
   viewers.forEach((v) => v?.close());
 }
 
-// function addViewerAndWait(tv: DG.TableView, viewerType: string | DG.Viewer): Promise<DG.Viewer> {
-//   return new Promise((resolve, reject) => {
-//     const sub = grok.events.onViewerAdded.subscribe((data) => {
-//       // @ts-ignore
-//       if ((data.args.viewer as DG.Viewer).type == viewerType || data.args.viewer == viewerType) {
-//         sub.unsubscribe();
-//         // @ts-ignore
-//         resolve(data.args.viewer);
-//       }
-//     });
-//     tv.addViewer(viewerType);
-//     setTimeout(() => {
-//       sub.unsubscribe();
-//       // eslint-disable-next-line prefer-promise-reject-errors
-//       reject('timeout');
-//     }, 100);
-//   });
-// }
+// Viewers added to a non-active view are queued, not docked (GROK-13828): they never reach
+// view.viewers, are absent from saveLayout(), and get no default settings. Hence a fresh view.
+function activeTableView(): DG.TableView {
+  return grok.shell.addTableView(grok.data.demo.demog(100));
+}
 
-function testDefaultSettings(tv: DG.TableView, dataFields: boolean, styleFields: boolean, reset: boolean = true) {
+function testDefaultSettings(dataFields: boolean, styleFields: boolean, reset: boolean = true) {
   const options = {
     colorColumnName: 'sex',
     backColor: DG.Color.lightBlue,
   };
+  const tv = activeTableView();
   let sp1: DG.Viewer;
 
   try {
@@ -303,5 +317,6 @@ function testDefaultSettings(tv: DG.TableView, dataFields: boolean, styleFields:
     closeViewers(tv);
     if (reset)
       sp1!.props.resetDefault();
+    tv.close();
   }
 }

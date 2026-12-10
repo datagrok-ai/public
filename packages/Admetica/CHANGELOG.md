@@ -1,8 +1,21 @@
 # Admetica changelog
 
-## v.next
+## 1.4.0 (2026-11-27)
 
+* Dependencies: Pinned `uuid` to ^11.1.1 through `overrides`, so the `uuid` 8.3.2 that exceljs 4.4.0 brings is no longer resolved (GHSA-w5hq-g745-h8pq)
+* [public#4226](https://github.com/datagrok-ai/public/issues/4226): Chem | Admetica | Calculate is disabled unless the current table view has a molecule column, instead of showing a message
+* Calculate dialog: Moved to u2 components
+* Docker: Moved the image from the nvidia/cuda Ubuntu base to a multi-stage build on Wolfi with torch 2.14.1+cu126 (bundled CUDA runtime, CPU fallback), dropped unused torchvision/torchaudio and pip/setuptools/wheel, zero CVEs
+
+## 1.3.2 (2026-09-16)
+
+* Docker: Cleared reported CVEs — added `apt upgrade` for base-image OS packages, upgraded pip/setuptools/wheel in the conda env, and pinned urllib3/idna to fixed releases
+* Docker: Raised security floors (VEX) — torch/torchvision/torchaudio to 2.6.0+cu118 via PyPI wheels (CVE-2025-32434), pinned pillow/pyarrow/jaraco.context/brotli/setuptools/wheel, and removed padelpy's bundled PaDEL-Descriptor jars (log4j 1.2.15, guava 17.0)
 * Admetica: App view function returns the view directly instead of calling `grok.shell.addPreview`, letting the platform host place it
+* Admetica: Demo no longer persists the last sketched molecule
+* GROK-17468: Admetica: Fixed crashes when switching/relaunching the app faster than predictions complete
+* GROK-20509: Chem: Admetica: Summary section returns 'error creating pie chart'
+* Admetica: Migrate the Calculate dialog to DG.FuncCallEditor
 
 ## 1.3.1 (2025-09-17)
 

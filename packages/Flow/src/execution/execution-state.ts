@@ -1,4 +1,4 @@
-/** Execution state tracking for instrumented Flow runs */
+/** Execution state tracking for instrumented Flow runs. */
 
 export enum NodeExecStatus {
   idle = 'idle',
@@ -9,7 +9,7 @@ export enum NodeExecStatus {
 }
 
 export interface ValueSummary {
-  type: 'dataframe' | 'column' | 'primitive' | 'object' | 'null' | 'graphics';
+  type: 'dataframe' | 'column' | 'primitive' | 'object' | 'null' | 'graphics' | 'widget' | 'viewer';
   [key: string]: any;
 }
 
@@ -22,11 +22,10 @@ export interface NodeExecState {
   stack?: string;
 }
 
-/** Execution event payloads fired by instrumented scripts */
 export interface ExecEvent {
   type: 'run-start' | 'node-start' | 'node-complete' | 'node-error' |
         'breakpoint-hit' | 'run-complete';
-  nodeId: number;
+  nodeId: string;
   timestamp: number;
   outputs?: Record<string, ValueSummary>;
   error?: string;
@@ -34,12 +33,10 @@ export interface ExecEvent {
   success?: boolean;
 }
 
-/** Tracks execution state for all nodes in a single run */
 export class ExecutionState {
   runId: string = '';
-  nodeStates: Map<number, NodeExecState> = new Map();
+  nodeStates: Map<string, NodeExecState> = new Map();
   isRunning: boolean = false;
-  graphVersionAtRun: number = 0;
 
   reset(): void {
     this.runId = '';
@@ -47,35 +44,40 @@ export class ExecutionState {
     this.isRunning = false;
   }
 
-  startRun(runId: string, graphVersion: number): void {
+  startRun(runId: string): void {
     this.reset();
     this.runId = runId;
     this.isRunning = true;
-    this.graphVersionAtRun = graphVersion;
   }
 
   endRun(): void {
     this.isRunning = false;
   }
 
-  setNodeStatus(nodeId: number, status: NodeExecStatus, data?: Partial<NodeExecState>): void {
-    const existing = this.nodeStates.get(nodeId) || {status: NodeExecStatus.idle};
-    this.nodeStates.set(nodeId, {...existing, status, ...data});
+  setNodeStatus(nodeId: string, status: NodeExecStatus, data?: Partial<NodeExecState>): void {
+    const existing = this.nodeStates.get(nodeId) ?? {status: NodeExecStatus.idle};
+    const next: NodeExecState = {...existing, status, ...data};
+    // A new attempt supersedes the previous error/stack; `stale` keeps them.
+    if (status !== NodeExecStatus.errored && status !== NodeExecStatus.stale && data?.error === undefined) {
+      delete next.error;
+      delete next.stack;
+    }
+    this.nodeStates.set(nodeId, next);
   }
 
-  getNodeState(nodeId: number): NodeExecState | undefined {
+  getNodeState(nodeId: string): NodeExecState | undefined {
     return this.nodeStates.get(nodeId);
   }
 
-  /** Mark all completed/errored nodes as stale (graph changed since run) */
-  markAllStale(): void {
-    for (const [nodeId, state] of this.nodeStates) {
-      if (state.status === NodeExecStatus.completed || state.status === NodeExecStatus.errored)
-        this.nodeStates.set(nodeId, {...state, status: NodeExecStatus.stale});
+  markStale(ids: Iterable<string>): void {
+    for (const id of ids) {
+      const state = this.nodeStates.get(id);
+      if (state && (state.status === NodeExecStatus.completed || state.status === NodeExecStatus.errored))
+        this.nodeStates.set(id, {...state, status: NodeExecStatus.stale});
     }
   }
 
-  isStale(currentGraphVersion: number): boolean {
-    return this.graphVersionAtRun !== currentGraphVersion;
+  forgetNode(id: string): void {
+    this.nodeStates.delete(id);
   }
 }

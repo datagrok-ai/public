@@ -1,10 +1,11 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
-import * as DG from "datagrok-api/dg";
+import * as DG from 'datagrok-api/dg';
 import '../css/notebooks.css';
 
 import {PageConfig} from '@jupyterlab/coreutils';
 import {CommandRegistry} from '@lumino/commands';
+import {Widget} from '@lumino/widgets';
 import {ServerConnection, ServiceManager} from '@jupyterlab/services';
 import {MathJaxTypesetter} from '@jupyterlab/mathjax2';
 import {
@@ -12,7 +13,7 @@ import {
   NotebookActions,
   NotebookModelFactory,
   NotebookPanel,
-  NotebookWidgetFactory
+  NotebookWidgetFactory,
 } from '@jupyterlab/notebook';
 import {Completer, CompleterModel, CompletionHandler, KernelConnector} from '@jupyterlab/completer';
 import {editorServices} from '@jupyterlab/codemirror';
@@ -20,9 +21,70 @@ import {DocumentManager} from '@jupyterlab/docmanager';
 import {DocumentRegistry} from '@jupyterlab/docregistry';
 import {RenderMimeRegistry, standardRendererFactories as initialFactories} from '@jupyterlab/rendermime';
 import {SetupCommands} from './commands';
-import {removeChildren, editNotebook, setupEnvironment, getAuthToken} from './utils';
+import {editNotebook, setupEnvironment, getAuthToken, getApiRoot} from './utils';
 
-export let _package = new DG.Package();
+export const _package = new DG.Package();
+
+let jupyterStyles = null;
+
+function loadJupyterStyles() {
+  jupyterStyles ??= new Promise((resolve, reject) => {
+    const link = document.createElement('link');
+    link.rel = 'stylesheet';
+    link.href = `${_package.webRoot}dist/styles/jupyter-styles.css`;
+    link.onload = resolve;
+    link.onerror = () => {
+      link.remove();
+      jupyterStyles = null;
+      reject(new Error('Failed to load the notebook editor styles'));
+    };
+    document.head.append(link);
+  });
+  return jupyterStyles;
+}
+
+function attachWidget(widget, host) {
+  widget.processMessage(Widget.Msg.BeforeAttach);
+  host.append(widget.node);
+  widget.processMessage(Widget.Msg.AfterAttach);
+}
+
+function scopeOutputStyles(container) {
+  const prefix = '@scope (.notebooks-editor)';
+  const scope = (css) => {
+    const sheet = new CSSStyleSheet();
+    sheet.replaceSync(css.replace(/:root\b/g, ':scope'));
+    return `${prefix} {${[...sheet.cssRules].map((rule) => rule.cssText).join('')}}`;
+  };
+  const observer = new MutationObserver(() => {
+    for (const style of container.querySelectorAll('style')) {
+      if (!style.textContent.startsWith(prefix))
+        style.textContent = scope(style.textContent);
+    }
+    for (const link of container.querySelectorAll('link[rel~=stylesheet]')) {
+      const style = document.createElement('style');
+      link.replaceWith(style);
+      grok.dapi.fetchProxy(link.href).then(async (response) => {
+        if (response.ok) {
+          style.textContent = scope((await response.text()).replace(/url\((['"]?)([^'")]+)/g,
+            (_, quote, url) => `url(${quote}${new URL(url, link.href)}`));
+        }
+      });
+    }
+  });
+  observer.observe(container, {childList: true, subtree: true});
+  return observer;
+}
+
+function suppressIframePointerEventsDuringDrag(view, iframe) {
+  const updatePointerEvents = () => {
+    iframe.style.pointerEvents = document.body.classList.contains('disable-selection') ? 'none' : '';
+  };
+  const observer = new MutationObserver(updatePointerEvents);
+  observer.observe(document.body, {attributes: true, attributeFilter: ['class']});
+  view.subs.push({unsubscribe: () => observer.disconnect()});
+  updatePointerEvents();
+}
 
 class NotebookView extends DG.ViewBase {
   constructor(params, path) {
@@ -32,46 +94,68 @@ class NotebookView extends DG.ViewBase {
     this.PATH = '/notebook';
 
     this.openAsHtmlIcon = ui.bigButton('HTML', () => {
-      this.htmlMode().then()
+      this.htmlMode();
     }, 'Open as HTML');
-    this.openAsHtmlIcon.style.backgroundColor = 'var(--green-2)';
+    this.openAsHtmlIcon.classList.add('notebooks-action-button');
     this.editIcon = ui.bigButton('EDIT', () => {
-      this.editMode().then()
+      this.editMode();
     }, 'Edit notebook');
-    this.editIcon.style.backgroundColor = 'var(--green-2)';
+    this.editIcon.classList.add('notebooks-action-button');
 
     this.html = '';
     this.saveAsComboPopup = ui.comboPopup(ui.iconFA('arrow-to-bottom', () => {
     }, 'Download'), ['As HTML', 'As PDF'], (item) => {
       if (item === 'As HTML') {
-        let a = document.createElement('a');
-        a.download = `${this.notebook.name}.html`;
+        const a = document.createElement('a');
+        a.download = `${this.name}.html`;
         a.href = URL.createObjectURL(new Blob([this.html], {type: 'text/plain'})).toString();
         a.click();
       } else {
-        let w = window.open('', '', 'height=650,width=900,top=100,left=150');
-        let d = w['document'];
+        const w = window.open('', '', 'height=650,width=900,top=100,left=150');
+        const d = w['document'];
         d['body']['innerHTML'] = this.html;
-        d['title'] = this.notebook.name;
+        d['title'] = this.name;
         w.print();
       }
     });
 
     if (params !== null) {
-      this.id = 'id' in params ? params['id']
-        : ((path !== null && path !== undefined) ? path.replace(`${this.PATH}/`, '')
-          : null);
+      this.id = 'id' in params ? params['id'] :
+        ((path !== null && path !== undefined) ? path.replace(`${this.PATH}/`, '') :
+          null);
 
-      let edit = 'edit' in params ? params['edit'] : false;
-      let html = 'html' in params ? params['html'] : null;
+      const edit = 'edit' in params ? params['edit'] : false;
+      const html = 'html' in params ? params['html'] : null;
 
-      if (edit) this.editMode().then();
-      else this.htmlMode(html).then();
+      if (edit)
+        this.editMode();
+      else
+        this.htmlMode(html);
+    }
+  }
+
+  async render(build) {
+    this.nbContext = null;
+    this.subs.splice(0).forEach((sub) => sub.unsubscribe());
+    ui.empty(this.root);
+    try {
+      ui.setUpdateIndicator(this.root, true, 'Starting Jupyter Notebook, this can take a minute...');
+      await ensureContainer();
+      ui.setUpdateIndicator(this.root, true, 'Loading notebook...');
+      await build();
+    } catch (e) {
+      ui.empty(this.root);
+      this.root.appendChild(ui.divV([
+        ui.divText(`Failed to open the notebook: ${e?.message ?? e}`),
+        ui.button('Retry', () => this.render(build)),
+      ], 'notebooks-error'));
+    } finally {
+      ui.setUpdateIndicator(this.root, false);
     }
   }
 
   get type() {
-    return this.TYPE
+    return this.TYPE;
   };
 
   get helpUrl() {
@@ -79,11 +163,11 @@ class NotebookView extends DG.ViewBase {
   }
 
   get path() {
-    return `${this.PATH}/${this.id}`
+    return `${this.PATH}/${this.id}`;
   };
 
   get name() {
-    return (this.notebook !== null && this.notebook !== undefined) ? this.notebook.name : 'Notebook'
+    return (this.notebook !== null && this.notebook !== undefined) ? this.notebook.friendlyName : 'Notebook';
   };
 
   set name(s) {
@@ -95,11 +179,24 @@ class NotebookView extends DG.ViewBase {
   }
 
   set entity(e) {
-    super.entity = e
+    super.entity = e;
+  }
+
+  get unsavedWork() {
+    if (!this.nbContext?.model.dirty)
+      return null;
+    return {
+      changes: ['Edited the notebook'],
+      saveLink: 'save the notebook',
+      save: async () => {
+        await this.nbContext.save();
+        return true;
+      },
+    };
   }
 
   getIcon() {
-    let img = document.createElement('img');
+    const img = document.createElement('img');
     img.src = '/images/entities/jupyter.png';
     img.height = 18;
     img.width = 18;
@@ -124,46 +221,50 @@ class NotebookView extends DG.ViewBase {
 
   open(id) {
     this.id = id;
-    this.htmlMode(null).then();
+    this.htmlMode(null);
   }
 
   async initNotebook() {
     this.notebook = await grok.dapi.notebooks.find(this.id);
-    this.name = this.notebook.name;
+    this.name = this.notebook.friendlyName;
   }
 
-  async htmlMode(html = null) {
+  htmlMode(html = null) {
+    return this.render(() => this.buildHtml(html));
+  }
+
+  async buildHtml(html) {
     this.html = html;
     await this.initNotebook();
-    removeChildren(this.root);
     if (this.html === null)
       this.html = await toHtml(this.notebook);
-    let iframe = document.createElement('iframe');
-    const blob = new Blob([this.html.replace(/\u00a0/g, " ")], { type: 'text/html' });
+    const iframe = document.createElement('iframe');
+    const blob = new Blob([this.html.replace(/\u00a0/g, ' ')], {type: 'text/html'});
     iframe.src = URL.createObjectURL(blob);
     iframe.classList.add('grok-notebook-view-iframe');
     const sheet = new CSSStyleSheet();
-    sheet.replaceSync(".grok-notebook-view-iframe {width: 100%; height:100%; border: none;display: flex;flex-grow: 1;}");
+    sheet.replaceSync('.grok-notebook-view-iframe {width: 100%; height:100%; border: none;display: flex;flex-grow: 1;}');
 
-    let container = ui.div(null, 'grok-notebook-view-container');
-    let shadowRoot = container.attachShadow({'mode': 'open'});
+    const container = ui.div(null, 'grok-notebook-view-container');
+    const shadowRoot = container.attachShadow({'mode': 'open'});
     shadowRoot.appendChild(iframe);
     shadowRoot.adoptedStyleSheets = [sheet];
-    let view = ui.div([container], 'd4-root,d4-flex-col');
+    const view = ui.div([container], 'd4-root,d4-flex-col');
     this.setRibbonPanels([[this.saveAsComboPopup, this.editIcon]], true);
     this.editIcon.parentNode.parentNode.style.flexShrink = '0';
     this.root.appendChild(view);
+    suppressIframePointerEventsDuringDrag(this, iframe);
   }
 
   async getEnvironmentsInput() {
     // TODO: Deprecate 'default' tricks after default environment implementation
     this.envs = [DG.ScriptEnvironment.create('default')];
     this.envs.push(...(await grok.dapi.environments.list()));
-    let selected = this.envs.filter(e => e.name === this.notebook.name);
+    let selected = this.envs.filter((e) => e.name === this.notebook.name);
     selected = (selected.length === 0) ? this.envs[0].name : selected[0].name;
-    let environmentInput = ui.input.choice('Environment:', {value: selected, items: this.envs.map(e => e.name)});
+    const environmentInput = ui.input.choice('Environment:', {value: selected, items: this.envs.map((e) => e.name)});
     environmentInput.onChanged.subscribe(async (value) => {
-      let environment = this.envs.filter(e => e.name === value)[0];
+      const environment = this.envs.filter((e) => e.name === value)[0];
       if (this.notebook.environment === 'python3' && environment.name === 'default')
         return;
       if (this.notebook.environment !== environment.name) {
@@ -180,16 +281,20 @@ class NotebookView extends DG.ViewBase {
     return environmentInput;
   }
 
-  async editMode() {
+  editMode() {
+    return this.render(() => this.buildEditor());
+  }
+
+  async buildEditor() {
     await this.initNotebook();
-    removeChildren(this.root);
 
     this.subs.push(grok.events.onEvent('d4-entity-edited').subscribe((e) => {
       if (this.notebook !== undefined && this.notebook !== null && e.id === this.notebook.id)
-        this.name = e.name;
+        this.name = e.friendlyName;
     }));
 
-    let notebookPath = await editNotebook(this.notebook, CONTAINER_ID);
+    await loadJupyterStyles();
+    const notebookPath = await editNotebook(this.notebook, CONTAINER_ID);
     const manager = new ServiceManager({serverSettings: NotebookView.getSettings()});
     await manager.ready;
 
@@ -197,16 +302,17 @@ class NotebookView extends DG.ViewBase {
       initialFactories: initialFactories,
       latexTypesetter: new MathJaxTypesetter({
         url: PageConfig.getOption('mathjaxUrl'),
-        config: PageConfig.getOption('mathjaxConfig')
-      })
+        config: PageConfig.getOption('mathjaxConfig'),
+      }),
     });
 
     const opener = {
       open: (_) => {
-      }
+      },
     };
     const docRegistry = new DocumentRegistry();
     const docManager = new DocumentManager({registry: docRegistry, manager, opener});
+    docManager.autosave = false;
     const mFactory = new NotebookModelFactory({});
     const editorFactory = editorServices.factoryService.newInlineEditor;
     const contentFactory = new NotebookPanel.ContentFactory({editorFactory});
@@ -220,126 +326,90 @@ class NotebookView extends DG.ViewBase {
       canStartKernel: true,
       rendermime: renderMime,
       contentFactory,
-      mimeTypeService: editorServices.mimeTypeService
+      mimeTypeService: editorServices.mimeTypeService,
     });
     docRegistry.addModelFactory(mFactory);
     docRegistry.addWidgetFactory(wFactory);
 
     const nbWidget = docManager.open(notebookPath);
+    const {content: notebook, context} = nbWidget;
+    const {sessionContext} = context;
+    this.nbContext = context;
 
-    const editor = nbWidget.content.activeCell && nbWidget.content.activeCell.editor;
+    const editor = notebook.activeCell && notebook.activeCell.editor;
     const model = new CompleterModel();
     const completer = new Completer({editor, model});
-    const sessionContext = nbWidget.context.sessionContext;
     const connector = new KernelConnector({session: sessionContext.session});
     const handler = new CompletionHandler({completer, connector});
 
     void sessionContext.ready.then(() => {
       handler.connector = new KernelConnector({session: sessionContext.session});
-      NotebookActions.runAll(nbWidget.content, nbWidget.context.sessionContext).then();
+      NotebookActions.runAll(notebook, sessionContext).then();
     });
 
-    const iframe = document.createElement('iframe');
-    iframe.style.width = '100%';
-    iframe.style.height = '100%';
-    iframe.style.border = 'none';
-    this.root.appendChild(iframe);
-
-    // Get iframe's document and append the nbWidget to its body
-    const iframeDocument = iframe.contentDocument || iframe.contentWindow.document;
-    iframeDocument.open();
-    iframeDocument.write('<html><head></head><body></body></html>');
-    iframeDocument.close();
-    function addLink(path) {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.type = 'text/css';
-      link.href = _package.webRoot + 'dist/' + path;
-      iframeDocument.head.append(link);
-    }
-    addLink('styles/jupyter-styles.css');
-    iframe.style.pointerEvents = 'auto';
-    iframeDocument.body.style.backgroundColor = 'white';
-    const container = iframeDocument.createElement('div');
-    container.style.display = 'flex';
-    container.style.flexDirection = 'column';
-    container.style.height = '100%';
-    container.style.overflow = 'auto';
-    iframeDocument.body.append(container);
-    iframeDocument.documentElement.style.overflow = 'auto';
-    iframeDocument.body.style.overflow = 'auto';
+    const commands = new CommandRegistry();
+    const container = ui.div([], 'notebooks-editor');
+    container.addEventListener('keydown', (event) => commands.processKeydownEvent(event), true);
+    container.addEventListener('keydown', (event) => {
+      if (!event.target.closest('.jp-DocumentSearch-overlay'))
+        event.stopPropagation();
+    });
+    const outputStyles = scopeOutputStyles(container);
+    this.root.appendChild(container);
+    attachWidget(nbWidget, container);
+    attachWidget(completer, container);
+    for (const type of ['contextmenu', 'mousedown'])
+      notebook.node.removeEventListener(type, notebook, true);
+    this.subs.push(
+      ui.onSizeChanged(container).subscribe(() => notebook.widgets.forEach((cell) => cell.editorWidget.update())),
+      {unsubscribe: () => {
+        completer.processMessage(Widget.Msg.BeforeDetach);
+        outputStyles.disconnect();
+      }},
+    );
 
     handler.editor = editor;
-    nbWidget.content.activeCellChanged.connect((sender, cell) => {
+    notebook.activeCellChanged.connect((sender, cell) => {
       handler.editor = cell !== null && cell !== undefined ? cell.editor : null;
-      if (cell && cell.editor) cell.editor.focus();
     });
 
-    nbWidget.content.node.addEventListener('click', (event) => {
-      const cells = nbWidget.content.widgets; // all cells in the notebook
-      for (let i = 0; i < cells.length; i++) {
-         if (cells[i].node.contains(event.target)) {
-             nbWidget.content.activeCellIndex = i; // sets the active cell by index
-             break;
-         }
-      }
-   });
-
-    // Initialize the command registry with the bindings.
-    // Setup the keydown listener for the document.
-    const commands = new CommandRegistry();
-    const useCapture = true;
-    iframeDocument.addEventListener('keydown', event => {
-      commands.processKeydownEvent(event);
-    }, useCapture);
-    // iframe.addEventListener('mousemove', _event => {
-    //   iframe.contentWindow.focus();
-    // }, useCapture);
     completer.hide();
-
-    // container.append(nbWidget.node);
-    // container.append(completer.node);
-    // MessageLoop.sendMessage(nbWidget, Widget.Msg.BeforeAttach);
-    container.appendChild(nbWidget.node);
-    // MessageLoop.sendMessage(nbWidget, Widget.Msg.AfterAttach);
-    // MessageLoop.sendMessage(completer, Widget.Msg.BeforeAttach);
-    container.appendChild(completer.node);
-    // MessageLoop.sendMessage(completer, Widget.Msg.AfterAttach);
 
 
     // if (this.environmentInput === undefined)
     //   this.environmentInput = await this.getEnvironmentsInput();
 
+    const confirmRestart = (andThen, onRestarted) => ui.dialog({title: `Restart Kernel${andThen}`})
+      .add(ui.divText(`Do you want to restart the current kernel${andThen}? All variables will be lost.`))
+      .onOK(() => sessionContext.restartKernel().then(onRestarted))
+      .show();
+
+    const cellAction = (icon, action, tooltip) => ui.iconFA(icon, () => {
+      action(notebook);
+      notebook.activate();
+    }, tooltip);
+
     this.setRibbonPanels([
       [
         this.openAsHtmlIcon,
         ui.iconFA('file-export', () => {
-          grok.shell.addView(DG.ScriptView.create(DG.Script.create(this.notebookToCode(nbWidget.content))));
-        }, 'Open as script')
+          grok.shell.addView(DG.ScriptView.create(DG.Script.create(this.notebookToCode(notebook))));
+        }, 'Open as script'),
       ],
       [
         ui.iconFA('save', () => {
-        nbWidget.context.save();
-      }, 'Save notebook'),
-        ui.iconFA('plus', () => NotebookActions.insertBelow(nbWidget.content), 'Insert a cell before'),
-        ui.iconFA('cut', () => NotebookActions.cut(nbWidget.content), 'Cut cell'),
-        ui.iconFA('copy', () => NotebookActions.copy(nbWidget.content), 'Copy cell'),
-        ui.iconFA('paste', () => NotebookActions.copy(nbWidget.content), 'Paste cell'),
-        ui.iconFA('play', () => NotebookActions.runAndAdvance(nbWidget.content, nbWidget.context.sessionContext), 'Run cell'),
-        ui.iconFA('stop', () => nbWidget.context.sessionContext.session.kernel.interrupt(), 'Interrupt Kernel'),
-        ui.iconFA('redo', () => {
-          ui.dialog({ title: 'Restart Kernel' })
-          .onOK(() => sessionContext.restartKernel())
-          .show();
-        }, 'Restart'),
-        ui.iconFA('forward', () => {
-          ui.dialog({ title: 'Restart Kernel and run all cells' })
-          .onOK(() => sessionContext.restartKernel().then(restarted => {
-            if (restarted) NotebookActions.runAll(nbWidget.content, nbWidget.context.sessionContext)
-          }))
-          .show();
-        }, 'Run all'),
-        new CellTypeSwitcher(nbWidget.content).node,
+          context.save();
+        }, 'Save notebook'),
+        cellAction('plus', NotebookActions.insertBelow, 'Insert a cell below'),
+        cellAction('cut', NotebookActions.cut, 'Cut cell'),
+        cellAction('copy', NotebookActions.copy, 'Copy cell'),
+        cellAction('paste', NotebookActions.paste, 'Paste cell'),
+        cellAction('play', () => NotebookActions.runAndAdvance(notebook, sessionContext), 'Run cell'),
+        ui.iconFA('stop', () => sessionContext.session?.kernel?.interrupt(), 'Interrupt Kernel'),
+        ui.iconFA('redo', () => confirmRestart('', () => grok.shell.info('Kernel restarted')), 'Restart'),
+        ui.iconFA('forward', () => confirmRestart(' and run all cells',
+          () => NotebookActions.runAll(notebook, sessionContext)), 'Run all'),
+        new CellTypeSwitcher(notebook).node,
       ],
       // [this.environmentInput.root],
     ], true);
@@ -352,29 +422,30 @@ class NotebookView extends DG.ViewBase {
   }
 
   notebookToCode(jnb) {
-    let inputRegex = /(.*) = download_table/g;
-    let outputRegex = /(.*) = upload_table\((.*)\)/g;
-    let script = [
-      `#name: ${this.notebook.name}\n`,
-      `#description: ${this.notebook.description}\n`,
+    const inputRegex = /^\s*(\w+)\s*=\s*api\.tables\.download/;
+    const outputRegex = /^\s*(\w+)\s*=\s*api\.tables\.upload\(/;
+    const {name, friendlyName, description} = this.notebook;
+    const script = [
+      `#name: ${name}\n`,
+      `#friendlyName: ${friendlyName}\n`,
+      `#description: ${description}\n`,
       '#language: python\n',
-      '#tags: notebook\n'
+      '#tags: notebook\n',
     ];
-    let inputs = [];
-    let outputs = [];
-    let body = ['\n'];
+    const inputs = [];
+    const outputs = [];
+    const body = ['\n'];
     jnb.widgets.forEach((cell) => {
-      let text = cell.model.value.text;
+      const text = cell.model.value.text;
       if (cell.model.type === 'markdown' || cell.model.type === 'raw') {
-        let lines = text.split('\n');
+        const lines = text.split('\n');
         for (let n = 0; n < lines.length; n++)
           lines[n] = `#${lines[n]}\n`;
         body.push(...lines);
         body.push('\n');
-      }
-      else if (cell.model.type === 'code') {
-        let lines = text.split('\n').filter(l => !l.startsWith('%'));
-        for (let line of lines) {
+      } else if (cell.model.type === 'code') {
+        const lines = text.split('\n').filter((l) => !l.startsWith('%'));
+        for (const line of lines) {
           let match = inputRegex.exec(line);
           if (match !== null)
             inputs.push(`#input: dataframe ${match[1]}\n`);
@@ -396,16 +467,16 @@ class NotebookView extends DG.ViewBase {
     const _settings = {
       baseUrl: 'http://localhost:8080/notebook', // host will be removed, needed only to extract path and use it in proxy request to container
       mathjaxUrl: 'https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.5/MathJax.js',
-      mathjaxConfig: 'TeX-AMS_CHTML-full,Safe'
+      mathjaxConfig: 'TeX-AMS_CHTML-full,Safe',
     };
 
-    for (let key in _settings) PageConfig.setOption(key, _settings[key]);
+    for (const key in _settings) PageConfig.setOption(key, _settings[key]);
 
-    let settings = ServerConnection.defaultSettings;
+    const settings = ServerConnection.defaultSettings;
 
     settings.fetch = async (info, _) => {
-      let url = new URL(info.url);
-      let path = url.pathname + url.search;
+      const url = new URL(info.url);
+      const path = url.pathname + url.search;
       const params = {method: info.method, headers: info.headers};
       if (info.body && info.body instanceof ReadableStream) {
         const reader = info.body.getReader();
@@ -413,7 +484,7 @@ class NotebookView extends DG.ViewBase {
         let totalLength = 0;
 
         while (true) {
-          const { done, value } = await reader.read();
+          const {done, value} = await reader.read();
           if (done) break;
 
           chunks.push(value);
@@ -429,7 +500,7 @@ class NotebookView extends DG.ViewBase {
         params.body = bodyBuffer.buffer;
       }
       return await grok.dapi.docker.dockerContainers.fetchProxy(CONTAINER_ID, path, params);
-    }
+    };
 
     settings.WebSocket = DockerWebSocket;
 
@@ -442,7 +513,7 @@ class NotebookView extends DG.ViewBase {
 }
 
 function createDockerWebSocket(url, _) {
-  let uri = new URL(url);
+  const uri = new URL(url);
   return grok.dapi.docker.dockerContainers.webSocketProxySync(CONTAINER_ID, uri.pathname + uri.search);
 }
 
@@ -455,21 +526,22 @@ const DockerWebSocket = new Proxy(createDockerWebSocket, {
       set(target, prop, value) {
         if (prop === 'onmessage') {
           target[prop] = function(event) {
-            if (event.data === "CONNECTED") {
+            if (event.data === 'CONNECTED') {
               connected = true;
               if (buffer.length !== 0) {
-                for (let m of buffer)
+                for (const m of buffer)
                   ws.send(m);
                 buffer.length = 0;
               }
               return;
             }
+            if (typeof event.data === 'string')
+              event = new MessageEvent(event.type, {data: scrubToken(event.data)});
             value(event);
           };
-        }
-        else {
+        } else
           target[prop] = value;
-        }
+
         return true;
       },
 
@@ -478,51 +550,68 @@ const DockerWebSocket = new Proxy(createDockerWebSocket, {
           return new Proxy(target[prop], {
             apply: (sendMethod, thisArg, argumentsList) => {
               if (typeof argumentsList[0] === 'string')
-                argumentsList[0] = argumentsList[0].replace(/@USER_API_KEY/g, `'${SESSION_TOKEN}'`);
+                argumentsList[0] = fillPlaceholders(argumentsList[0]);
               if (!connected)
-                buffer.push(argumentsList[0])
+                buffer.push(argumentsList[0]);
               else
                 return Reflect.apply(sendMethod, target, argumentsList);
-            }
+            },
           });
-        }
-        else if (prop === 'close') {
+        } else if (prop === 'close') {
           // Intercept close method to ensure correct context
           return function(...args) {
-            console.log("Calling WebSocket close...");
+            console.log('Calling WebSocket close...');
             return Reflect.apply(target[prop], target, args); // Call close on the actual WebSocket
           };
-        }
-        else
+        } else
           return Reflect.get(target, prop);
-      }
+      },
     });
-  }
+  },
 });
 
 let CONTAINER_ID;
 let SESSION_TOKEN;
+let API_URL;
+let containerStart = null;
+
+// The container is on demand and stops when idle, so only an in-flight start is shared.
+function ensureContainer() {
+  return containerStart ??= startContainer().finally(() => containerStart = null);
+}
+
+async function startContainer() {
+  await grok.dapi.docker.dockerContainers.run(CONTAINER_ID, true);
+  // nginx in the container answers before Jupyter does
+  for (let attempt = 0; attempt < 60; attempt++) {
+    const response = await grok.dapi.docker.dockerContainers.fetchProxy(CONTAINER_ID, '/notebook/api');
+    if (response.ok)
+      return;
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+  }
+  throw new Error('Jupyter Notebook did not respond after the container start');
+}
+
+function fillPlaceholders(code) {
+  return code.replace(/@USER_API_KEY/g, `'${SESSION_TOKEN}'`).replace(/@DATAGROK_API_URL/g, `'${API_URL}'`);
+}
+
+function scrubToken(text) {
+  return text.replaceAll(`'${SESSION_TOKEN}'`, '@USER_API_KEY')
+    .replaceAll(SESSION_TOKEN.replace('Bearer ', ''), '@USER_API_KEY');
+}
 
 async function toHtml(notebook) {
   const arrayBuffer = await convertNotebook(JSON.stringify(notebook.notebook));
-  return new TextDecoder("utf-8").decode(arrayBuffer);
+  return new TextDecoder('utf-8').decode(arrayBuffer);
 }
 
 //tags: init
 export async function initContainer() {
   const container = await grok.dapi.docker.dockerContainers.filter('Notebooks-jupyter-notebook').first();
   CONTAINER_ID = container.id;
-  if (container.status !== 'started' && !container.status.startsWith('pending') && container.status !== 'checking') {
-    const progress = DG.TaskBarProgressIndicator.create('Starting Jupyter Notebook...');
-    try {
-      await grok.dapi.docker.dockerContainers.run(CONTAINER_ID, true);
-      // wait additional time, because nginx tends to start faster
-      await new Promise((res, _) => setTimeout(() => res(), 3000));
-    } finally {
-      progress.close();
-    }
-  }
   SESSION_TOKEN = getAuthToken();
+  API_URL = getApiRoot();
 }
 
 //name: Notebook
@@ -542,10 +631,14 @@ export function notebookView(params = null, path = '') {
 //input: bool execute
 //output: blob result
 export async function convertNotebook(notebook, format = 'html', execute = false) {
-  notebook = notebook.replace(/@USER_API_KEY/g, `'${SESSION_TOKEN}'`);
+  await ensureContainer();
+  if (execute)
+    notebook = fillPlaceholders(notebook);
   const response = await grok.dapi.docker.dockerContainers.fetchProxy(CONTAINER_ID, `/notebook/helper/notebooks/convert?format=${format}&execute=${execute}`,
-      {method: 'POST', body: new TextEncoder().encode(notebook)})
+    {method: 'POST', body: new TextEncoder().encode(notebook)});
   if (response.status > 201)
     throw response.statusText;
+  if (execute && format === 'html')
+    return new TextEncoder().encode(scrubToken(await response.text())).buffer;
   return response.arrayBuffer();
 }

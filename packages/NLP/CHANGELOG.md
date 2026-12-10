@@ -1,5 +1,16 @@
 # NLP changelog
 
+## 1.3.0 (2026-11-27)
+
+* Docker: Rebuilt the nlp image on Wolfi (multi-stage, no pip in the final image) to clear the Debian CVEs
+* [public#4226](https://github.com/datagrok-ai/public/issues/4226): Text Clustering and Sentence Similarity Search are disabled until the current table has a Text column, instead of failing or warning
+
+## 1.2.5 (2026-07-12)
+
+* GROK-18695: Migrated AWS Translate to AWS SDK v3 (removes unpatchable aws-sdk v2 advisory)
+* GROK-18695: Dependency security updates — overrode uuid to 11.x and protobufjs to 7.6.5 (clears aws-sdk and @xenova/transformers transitive advisories)
+* Docker: Cleared reported CVEs — added `apt upgrade` for base-image OS packages, upgraded pip/setuptools/wheel, and added security floors for pillow/urllib3/requests/werkzeug/filelock/idna
+
 ## 1.2.4 (2025-07-04)
 
 Updated default params for text clustering

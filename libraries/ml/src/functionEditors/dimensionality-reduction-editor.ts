@@ -1,6 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
+import {Subject} from 'rxjs';
 import {DIM_RED_PREPROCESSING_FUNCTION_TAG, SUPPORTED_DISTANCE_FUNCTIONS_TAG,
   SUPPORTED_SEMTYPES_TAG, SUPPORTED_TYPES_TAG, SUPPORTED_UNITS_TAG} from './consts';
 import {IDBScanOptions} from '@datagrok-libraries/math';
@@ -80,6 +81,8 @@ export class DimReductionBaseEditor {
       [DimReductionMethods.T_SNE]: new TSNEOptions()
     };
     dbScanParams = new DBScanOptions();
+    /** Parameters changed without an input event: `useWebGPU` once the WebGPU check is done */
+    onParamsChanged = new Subject<void>();
     similarityMetricInput!: DG.InputBase<string | null>;
     get algorithmOptions(): (IUMAPOptions | ITSNEOptions) & Options {
       const algorithmParams: UMAPOptions | TSNEOptions = this.methodsParams[this.methodInput.value!];
@@ -151,6 +154,11 @@ export class DimReductionBaseEditor {
         else
           this.createAlgorithmSettingsDiv(this.methodSettingsDiv, this.methodsParams[this.methodInput.value!]);
       }, 'Modify methods parameters');
+      (this.methodsParams[DimReductionMethods.UMAP] as UMAPOptions).gpuChecked.then(() => {
+        if (settingsOpened && this.methodInput.value === DimReductionMethods.UMAP)
+          this.createAlgorithmSettingsDiv(this.methodSettingsDiv, this.methodsParams[DimReductionMethods.UMAP]);
+        this.onParamsChanged.next();
+      });
       this.dbScanSettingsIcon = ui.icons.settings(()=> {
         dbScanSettingsOpened = !dbScanSettingsOpened;
         if (!dbScanSettingsOpened)
@@ -249,7 +257,10 @@ export class DimReductionBaseEditor {
       changed();
       // the table can be uploaded on spot, so lets check that
       if (!value.columns.toList().some((col) => !!col.getTag(DG.Tags.SemanticDetectionDuration)))
-        value.meta.detectSemanticTypes().then(() => { changed(); });
+        value.meta.detectSemanticTypes().then(() => {
+          if (DG.toDart(this.tableInput.value) === DG.toDart(value))
+            changed();
+        });
     }
 
     private onColumnInputChanged() {
@@ -379,8 +390,8 @@ export class DimReductionBaseEditor {
 
     public getInput() {
       return {
-        table: this.tableInput.value!.name,
-        col: this.colInput.value!.name,
+        table: this.tableInput.value?.name!,
+        col: this.colInput.value?.name!,
         methodName: this.methodInput.value!,
         preprocessingFunction: this.preprocessingFunctionInput.value!,
         similarityMetric: this.similarityMetricInput.value!,
@@ -392,6 +403,7 @@ export class DimReductionBaseEditor {
     }
 
     public getStringInput() {
+      // p.s. the only non-primitive here is the options.progressfunc, which is never passed here
       return JSON.stringify(this.getInput());
     }
 
@@ -407,10 +419,11 @@ export class DimReductionBaseEditor {
 
     public async applyInput(input: ReturnType<typeof this.getInput>) {
       try {
-        const cols = this.tableInput.value?.col(input.col);
-        if (!cols)
-          throw new Error('Column not found');
-        this.colInput.value = cols;
+        const col = this.tableInput.value?.col(input.col);
+        if (!col && !this.colInput.value)
+          throw new Error('Column not Configured. Could not apply history');
+        if (col)
+          this.colInput.value = col;
         this.preprocessingFunctionInput.value = input.preprocessingFunction;
         this.similarityMetricInput.value = input.similarityMetric;
         this.plotEmbeddingsInput.value = input.plotEmbeddings;

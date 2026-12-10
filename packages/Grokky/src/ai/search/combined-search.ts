@@ -3,10 +3,13 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
-import {ClaudeRuntimeClient} from '../../claude/runtime-client';
+import * as rxjs from 'rxjs';
+import {ClaudeRuntimeClient, PromptMode} from '../../claude/runtime-client';
 import {UsageLimiter} from '../usage-limiter';
 import {AIPanel} from '../panel';
 import {runPromptWithLifecycle, RENDERED_EVENT} from '../ui';
+import {AiFeature} from '../../claude/ai-feature';
+import {SearchProvider} from '../prompt-suggestions';
 
 interface AISearchFuncInfo {
   func: DG.Func;
@@ -19,6 +22,8 @@ interface AISearchFuncInfo {
  * The idea is to provide single AI search provider which will decide which LLM to use based on user prompt.
  * This class will not care about individual LLM implementations, nor the presence of api keys and other needed things.
  */
+const SEARCH_FEATURES: {[func: string]: AiFeature} = {Help: AiFeature.Help, Execute: AiFeature.Execute};
+
 export class CombinedAISearchAssistant {
   private collectFunctions(): {[name: string]: AISearchFuncInfo} {
     // these function should have descriptions, one input of a string prompt and an output of a widget. meta.useWhen must be defined as well
@@ -48,8 +53,10 @@ export class CombinedAISearchAssistant {
     return this._instance;
   }
 
-  public async getResultWidget(prompt: string): Promise<DG.Widget | null> {
-    const functionOrder = await this.getRelevantFunctionOrder(prompt);
+  public async getResultWidget(prompt: string, provider?: SearchProvider): Promise<DG.Widget | null> {
+    // a provider is the tab's friendly name; the order holds function names, as the ranking returns
+    const direct = provider ? Object.values(this.functions).find((f) => f.friendlyName === provider)?.func.name : undefined;
+    const functionOrder = direct ? [direct] : await this.getRelevantFunctionOrder(prompt);
     console.log(`Function order for execution: ${functionOrder.join(', ')}`);
     const remainingFunctions = Object.keys(this.functions).filter((fn) => !functionOrder.includes(fn));
     let moreBtn: HTMLButtonElement | null = null;
@@ -100,32 +107,52 @@ export class CombinedAISearchAssistant {
     tabcontrol.root.style.width = '100%';
     tabcontrol.root.style.height = 'unset';
     tabcontrol.root.style.minHeight = '300px';
+    // d4 TabControl auto-hides the header stripe when only one pane is added; force it visible so tabs always show
+    tabcontrol.header.style.display = 'flex';
     return DG.Widget.fromRoot(tabcontrol.root);
   }
 
   private buildFunctionTabContent(funcInfo: AISearchFuncInfo, prompt: string): HTMLElement {
-    const host = ui.divV([]);
-    const chat = new AIPanel(`search-${funcInfo.func.name}`, grok.shell.v, {inline: true});
-    chat.onRunRequest.subscribe((a) => runPromptWithLifecycle(chat, a.currentPrompt.prompt, grok.shell.v, 'search'));
+    const host = ui.divV([], 'grokky-ai-search-tab-host');
+    const chat = new AIPanel(`search-${funcInfo.func.name}`, grok.shell.v, {inline: true, feature: SEARCH_FEATURES[funcInfo.friendlyName]});
+    chat.onRunRequest.subscribe((a) => runPromptWithLifecycle(chat, a.currentPrompt.prompt, grok.shell.v, 'search', undefined, a.currentPrompt.isAnswer));
 
     host.appendChild(ui.wait(async () => {
+      const client = ClaudeRuntimeClient.getInstance();
+      const firstStreamingEvent = new Promise<void>((resolve) => {
+        const sub = rxjs.merge(client.onChunk, client.onToolActivity).subscribe((evt) => {
+          if (evt.sessionId !== chat.sessionId)
+            return;
+          sub.unsubscribe();
+          resolve();
+        });
+      });
+      const rendered = new Promise<void>((resolve) => {
+        const sub = grok.events.onCustomEvent(RENDERED_EVENT).subscribe((s) => {
+          if (s !== chat.sessionId)
+            return;
+          sub.unsubscribe();
+          resolve();
+        });
+      });
+
       const inputParam: {[key: string]: any} = {[funcInfo.inputName]: prompt};
       if (funcInfo.func.inputs.some((i) => i.name === 'sessionId'))
         inputParam['sessionId'] = chat.sessionId;
-      const sub = grok.events.onCustomEvent(RENDERED_EVENT).subscribe((s) => {
-        if (s !== chat.sessionId)
-          return;
-        sub.unsubscribe();
-        chat.mountInto(host);
-      });
-      const result = await funcInfo.func.apply(inputParam) as DG.Widget | null;
-      if (result == null) {
-        sub.unsubscribe();
-        chat.mountInto(host);
-        return ui.divText('No result generated.');
+      const widget = await funcInfo.func.apply(inputParam) as DG.Widget | null;
+
+      const mount = ui.div();
+      if (widget == null) {
+        chat.mountInto(mount);
+        chat.appendArtifact(ui.divText('No result generated.'));
+        return mount;
       }
-      result.root.style.width = '100%';
-      return result.root;
+
+      await Promise.race([firstStreamingEvent, rendered]);
+      chat.mountInto(mount);
+      widget.root.style.width = '100%';
+      chat.appendArtifact(widget.root);
+      return mount;
     }));
 
     return host;
@@ -136,11 +163,11 @@ export class CombinedAISearchAssistant {
     this.lastUiprompt = '';
   }
 
-  public async searchUI(prompt: string) {
+  public async searchUI(prompt: string, provider?: SearchProvider) {
     if (this.lastUiprompt === prompt)
       return;
     this.lastUiprompt = prompt;
-    if (!await UsageLimiter.getInstance().tryCheckAndIncrement('search', prompt, 'Fast'))
+    if (!await UsageLimiter.getInstance().tryCheckAndIncrement('search', 'Fast'))
       return;
     // add components to right places in ui
     const searchResultHost = document.getElementsByClassName('power-pack-search-host')[0];
@@ -155,7 +182,7 @@ export class CombinedAISearchAssistant {
     const widgetDiv = ui.divV([loader], {style: {marginTop: '8px', marginBottom: '8px', alignItems: 'center', justifyContent: 'center', height: '100px'}});
     searchResultHost.prepend(widgetDiv);
     try {
-      const widgetResult = await this.getResultWidget(prompt);
+      const widgetResult = await this.getResultWidget(prompt, provider);
       if (!widgetResult)
         throw new Error('No result widget generated.');
       loader.remove();
@@ -172,9 +199,9 @@ export class CombinedAISearchAssistant {
   }
 
   private async getRelevantFunctionOrder(prompt: string) {
+    const functionNames = Object.keys(this.functions);
     const fullPrompt = `You are an intelligent assistant that helps to choose the best AI tool for a user's search query.
-Given the following available functions and their descriptions along with descriptions of when to use them, reply with JSON array of only relevant functions in correct order and nothing else.
-Make sure to reply WITH ONLY THE JSON PARSABLE ARRAY OF FUNCTION NAMES IN CORRECT ORDER (First being the best choice) and nothing else. no markdown, no backticks, no explanations nothing else.
+Given the following available functions and their descriptions along with descriptions of when to use them, rank only relevant functions in correct order (first being the best choice).
 Leave out the functions only if they are super irrelevant, otherwise include them but make sure the best function is first in the list.
 Available functions:
 ${Object.values(this.functions).map((f) => `Function name: ${f.func.name}
@@ -183,12 +210,30 @@ Use when: ${f.func.options.useWhen}`).join('\n\n')}
 
 User query: ${prompt}`;
 
-    let order = Object.keys(this.functions);
+    const orderSchema = {
+      type: 'object',
+      properties: {
+        order: {
+          type: 'array',
+          items: {type: 'string', enum: functionNames},
+          description: 'Function names ranked by relevance, best first. Omit only clearly irrelevant functions.',
+        },
+      },
+      required: ['order'],
+      additionalProperties: false,
+    } as const;
+
+    let order = functionNames;
     try {
-      const res = await ClaudeRuntimeClient.getInstance().query(fullPrompt);
-      const parsed = JSON.parse(res) as string[];
+      const res = await ClaudeRuntimeClient.getInstance().query(fullPrompt, {
+        systemPromptMode: PromptMode.None,
+        outputSchema: orderSchema,
+        feature: AiFeature.Search,
+        logPrompt: prompt,
+      });
+      const parsed = (res as {order?: unknown})?.order;
       if (Array.isArray(parsed) && parsed.every((s) => typeof s === 'string' && this.functions[s]) && parsed.length > 0)
-        order = parsed;
+        order = parsed as string[];
       else
         console.error('Invalid function order response:', res);
     } catch (error) {

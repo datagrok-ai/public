@@ -1,17 +1,22 @@
 /* eslint-disable max-len */
+import './polyfills'; // must run before anything else, see polyfills.ts
 /* Do not change these import lines to match external modules in webpack configuration */
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {interval} from 'rxjs';
 import {findBestMatchingQuery, tableQueriesFunctionsSearchLlm} from './ai/search/query-matching';
-import {askWiki, smartExecution, setupAIQueryEditorUI, setupScriptsAIPanelUI, setupSearchUI, setupShellAIPanelUI, setupTableViewAIPanelUI} from './ai/ui';
+import {askWiki, smartExecution, setupAgentScriptsUI, setupAIQueryEditorUI, setupScriptsAIPanelUI, setupSearchUI, setupShellAIPanelUI, setupTableViewAIPanelUI, initAIWindow} from './ai/ui';
 import {CombinedAISearchAssistant} from './ai/search/combined-search';
+import {ClaudeEngine} from './ai/engine';
+import {GemmaEngine} from './ai/gemma-engine';
 import {UsageLimiter} from './ai/usage-limiter';
 import {ClaudeRuntimeClient} from './claude/runtime-client';
 import {genDBConnectionMeta, moveDBMetaToStickyMetaOhCoolItEvenRhymes} from './db/db-index-tools';
+import {listDbCatalogs, listDbSchemas, listDbTables, getDbTableDetails, listDbJoins, getSqlTestResult} from './ai/db-view-functions';
 import {biologicsIndex} from './db/indexes/biologics-index';
 import {chemblIndex} from './db/indexes/chembl-index';
+import {runBenchmark as runBenchmarkImpl, compareBenchmarks as compareBenchmarksImpl} from './ai/benchmark/benchmark';
+import {holdChatTurnTask} from './claude/queue-task';
 export * from './package.g';
 
 export class ChatGPTPackage extends DG.Package {
@@ -23,15 +28,25 @@ export const _package = new ChatGPTPackage();
 export class PackageFunctions {
   @grok.decorators.init({tags: ['init']})
   static async init() {
+    // Headless Node celery worker: skip all browser UI wiring
+    if ((globalThis as any).process?.versions?.node)
+      return;
     await UsageLimiter.getInstance().init();
+    const aiAvailable = await ClaudeRuntimeClient.getInstance().discover();
     setupSearchUI();
+    initAIWindow();
     setupTableViewAIPanelUI();
     setupScriptsAIPanelUI();
+    setupAgentScriptsUI();
     PackageFunctions.ensureAgentsFolder();
+    // Warm the WebSocket to claude-runtime so the first user turn doesn't pay container-lookup + WS handshake cost.
+    if (aiAvailable)
+      ClaudeRuntimeClient.getInstance().ensureConnected().catch(() => {});
     PackageFunctions.subscribeToSyncEvents();
   }
 
-  // Creates agents/ folder in My Files if it doesn't exist yet.
+  // Creates agents/ folder in My Files if it doesn't exist yet, and seeds agents/scripts/
+  // with any demo files from the package's files/scripts/ folder.
   static async ensureAgentsFolder(): Promise<void> {
     try {
       const conn = await grok.dapi.connections.filter('name = "My files"').first();
@@ -41,11 +56,28 @@ export class PackageFunctions {
       const exists = await grok.dapi.files.exists(agentsPath);
       if (!exists) {
         await grok.dapi.files.writeAsText(`${agentsPath}/README.md`,
-          'Place your personal knowledge files here. Claude will use them as context.');
+          'Place your personal knowledge files here. The AI assistant will use them as context.');
         console.log('Grokky: created agents/ folder');
       }
+      await PackageFunctions.seedScriptsFolder(`${agentsPath}/scripts`);
     } catch (e: any) {
       console.warn('Grokky: failed to ensure agents folder:', e.message);
+    }
+  }
+
+  // Copies demo files from the package's files/scripts/ into MyFiles agents/scripts/.
+  // Existing files are left untouched so user edits are preserved.
+  static async seedScriptsFolder(destPath: string): Promise<void> {
+    const sourceFiles: DG.FileInfo[] = await _package.files.list('scripts', false);
+    for (const fi of sourceFiles) {
+      if (fi.isDirectory)
+        continue;
+      const destFilePath = `${destPath}/${fi.name}`;
+      if (await grok.dapi.files.exists(destFilePath))
+        continue;
+      const content = await fi.readAsString();
+      await grok.dapi.files.writeAsText(destFilePath, content);
+      console.log(`Grokky: seeded ${fi.name} into agents/scripts/`);
     }
   }
 
@@ -55,8 +87,10 @@ export class PackageFunctions {
 
   // Subscribes to platform events that should trigger file sync.
   static subscribeToSyncEvents(): void {
+    // Background sync is best-effort: swallow errors (e.g. runtime container not running) so they
+    // don't surface as unhandled rejections that get auto-reported on every package load.
     const sync = (...args: Parameters<ClaudeRuntimeClient['syncUserFiles']>) =>
-      ClaudeRuntimeClient.getInstance().syncUserFiles(...args);
+      ClaudeRuntimeClient.getInstance().syncUserFiles(...args).catch(() => {});
 
     // MyFiles agents: file operations (create, upload, delete, rename, move)
     grok.events.onEvent('d4-file-event').subscribe((eventData: any) => {
@@ -76,15 +110,8 @@ export class PackageFunctions {
 
     // Packages: when a JS bundle is loaded
     grok.events.onPackageLoaded.subscribe((pkg: DG.Package) => {
-      sync('packages', pkg.name);
-    });
-
-    // Poll for shared connections and package updates every 10 minutes.
-    // No reliable push events exist for sharing or other users' publishes.
-    // TODO: think about more efficient strategies here.
-    interval(15 * 60 * 1000).subscribe(() => {
-      sync('shared');
-      sync('packages');
+      if (pkg?.name)
+        sync('packages', pkg.name);
     });
   }
 
@@ -92,9 +119,12 @@ export class PackageFunctions {
   static autostart() {
     if (grok.shell.windows.showAI)
       setupShellAIPanelUI();
+    let prevShowAI = grok.shell.windows.showAI;
     grok.shell.windows.onPanelVisibilityChanged.subscribe(() => {
-      if (grok.shell.windows.showAI)
+      const showAI = grok.shell.windows.showAI;
+      if (showAI && !prevShowAI)
         setupShellAIPanelUI();
+      prevShowAI = showAI;
     });
   }
 
@@ -103,7 +133,7 @@ export class PackageFunctions {
     meta: {role: 'searchProvider'},
   })
   static combinedLLMSearchProvider(): DG.SearchProvider {
-    const isAiConfigured = grok.ai.config.configured;
+    const client = ClaudeRuntimeClient.getInstance();
     return {
       'home': {
         name: 'Ask AI Assistant',
@@ -112,14 +142,24 @@ export class PackageFunctions {
           return null;
         },
         getSuggestions: (_query: string) => [],
-        isApplicable: (query: string) => isAiConfigured ? query?.trim().length >= 2 : false,
+        isApplicable: (query: string) => client.available ? query?.trim().length >= 2 : false,
         description: 'Get answers form AI assistant',
         onValueEnter: async (query) => {
-          isAiConfigured && query?.trim().length >= 2 &&
+          client.available && query?.trim().length >= 2 &&
             await CombinedAISearchAssistant.instance.searchUI(query);
         }
       }
     } satisfies DG.SearchProvider;
+  }
+
+  @grok.decorators.func({meta: {role: 'aiEngine'}})
+  static gemmaEngine(): DG.AIEngine {
+    return new GemmaEngine();
+  }
+
+  @grok.decorators.func({meta: {role: 'aiEngine'}})
+  static claudeEngine(): DG.AIEngine {
+    return new ClaudeEngine();
   }
 
   @grok.decorators.func({meta: {
@@ -132,6 +172,31 @@ export class PackageFunctions {
     @grok.decorators.param({type: 'string', options: {optional: true}}) sessionId?: string
   ): Promise<DG.Widget | null> {
     return await askWiki(prompt, sessionId);
+  }
+
+  @grok.decorators.func({name: 'runBenchmark',
+    description: 'Run the Grokky latency/accuracy benchmark suite (files/benchmark/suite.yaml) and download a JSON + Markdown report tagged with the given label. Run after logging in; open no special view.'})
+  static async runBenchmark(
+    @grok.decorators.param({type: 'string', options: {description: 'Config label for this run, e.g. baseline / medium-effort'}}) label: string,
+    @grok.decorators.param({type: 'int', options: {optional: true, description: 'Repetitions per prompt (default 3)'}}) reps?: number,
+    @grok.decorators.param({type: 'string', options: {optional: true,
+      description: 'Run only part of the suite: comma-separated categories, difficulties, or prompt substrings.'}}) only?: string,
+  ): Promise<string> {
+    return runBenchmarkImpl(label, reps ?? 3, only);
+  }
+
+  @grok.decorators.func({name: 'aiChatTurnTask', meta: {queue: 'true'},
+    description: 'Holds the admission slot for one AI chat turn streaming over the browser WebSocket - see queue-task.ts'})
+  static async aiChatTurnTask(sessionId: string, taskId: string): Promise<string> {
+    return holdChatTurnTask(sessionId, taskId);
+  }
+
+  @grok.decorators.func({name: 'compareBenchmarks',
+    description: 'Compare two or more saved benchmark runs (comma-separated labels) into one Markdown report and download it.'})
+  static async compareBenchmarks(
+    @grok.decorators.param({type: 'string', options: {description: 'Comma-separated run labels, the first being the reference arm'}}) labels: string,
+  ): Promise<string> {
+    return compareBenchmarksImpl(labels);
   }
 
   @grok.decorators.func({meta: {
@@ -172,6 +237,57 @@ export class PackageFunctions {
   @grok.decorators.func({})
   static async setupAIQueryEditor(view: DG.ViewBase, connectionID: string, queryEditorRoot: HTMLElement, @grok.decorators.param({type: 'dynamic'}) setAndRunFunc: Function): Promise<boolean> {
     return setupAIQueryEditorUI(view, connectionID, queryEditorRoot, setAndRunFunc as (query: string) => void);
+  }
+
+  // Functions applicable to the database query editor (surfaced via View.getFunctions()
+  // by their meta.viewType). Each takes the view; the AI assistant injects it automatically.
+
+  @grok.decorators.func({meta: {viewType: 'DataQueryView'},
+    description: 'List the catalogs available on this connection'})
+  static async listDbCatalogs(@grok.decorators.param({type: 'view'}) view: any): Promise<string> {
+    return listDbCatalogs(view);
+  }
+
+  @grok.decorators.func({meta: {viewType: 'DataQueryView'},
+    description: 'List schemas of a catalog (defaults to the connection default catalog)'})
+  static async listDbSchemas(
+    @grok.decorators.param({type: 'view'}) view: any,
+    @grok.decorators.param({type: 'string', options: {optional: true}}) catalogName?: string): Promise<string> {
+    return listDbSchemas(view, catalogName);
+  }
+
+  @grok.decorators.func({meta: {viewType: 'DataQueryView'},
+    description: 'List tables of a schema with row counts'})
+  static async listDbTables(
+    @grok.decorators.param({type: 'view'}) view: any,
+    schemaName: string,
+    @grok.decorators.param({type: 'string', options: {optional: true}}) catalogName?: string): Promise<string> {
+    return listDbTables(view, schemaName, catalogName);
+  }
+
+  @grok.decorators.func({meta: {viewType: 'DataQueryView'},
+    description: 'Detailed column info (types, comments, ranges, sample values) for the given tables. Table refs: catalog.schema.table, schema.table, or table'})
+  static async getDbTableDetails(
+    @grok.decorators.param({type: 'view'}) view: any,
+    @grok.decorators.param({type: 'string', options: {description: 'Comma-separated table references to describe'}}) tables: string): Promise<string> {
+    return getDbTableDetails(view, tables);
+  }
+
+  @grok.decorators.func({meta: {viewType: 'DataQueryView'},
+    description: 'Foreign-key relationships involving the given tables — use to build correct JOINs'})
+  static async listDbJoins(
+    @grok.decorators.param({type: 'view'}) view: any,
+    @grok.decorators.param({type: 'string', options: {description: 'Comma-separated table references'}}) tables: string): Promise<string> {
+    return listDbJoins(view, tables);
+  }
+
+  @grok.decorators.func({meta: {viewType: 'DataQueryView'},
+    description: 'Test-execute a SELECT (auto-LIMITed) and report row count, columns, and a sample row. Use to validate SQL before setQueryAndRun'})
+  static async getSqlTestResult(
+    @grok.decorators.param({type: 'view'}) view: any,
+    @grok.decorators.param({type: 'string', options: {description: 'The SQL to test'}}) sql: string,
+    @grok.decorators.param({type: 'string', options: {description: 'One line describing what the query does'}}) description: string): Promise<string> {
+    return getSqlTestResult(view, sql, description);
   }
 
   @grok.decorators.func({})

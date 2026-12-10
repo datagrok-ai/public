@@ -1,3 +1,5 @@
+import {COLUMN_TYPE, TYPE} from './u2core/const.js';
+export {COLUMN_TYPE, TYPE, TYPES_SCALAR, SEMTYPE} from './u2core/const.js';
 
 /** @enum {AGG} */
 export enum AGG {
@@ -63,73 +65,30 @@ export enum JOIN_TYPE {
   RIGHT = 'right'
 }
 
-/** @enum {COLUMN_TYPE} */
-export enum COLUMN_TYPE {
-  STRING = 'string',
-  INT = 'int',
-  FLOAT = 'double',
-  BOOL = 'bool',
-  BYTE_ARRAY = 'byte_array',
-  DATE_TIME = 'datetime',
-  BIG_INT = 'bigint',
-  QNUM = 'qnum',
-  DATA_FRAME = 'dataframe',
-  OBJECT = 'object',
-}
-
-
-/** @enum {TYPE} */
-export enum TYPE {
-  INT = 'int',
-  BIG_INT = 'bigint',
-  FLOAT = 'double',
-  NUM = 'num',
-  QNUM = 'qnum',
-  BOOL = 'bool',
-  STRING = 'string',
-  STRING_LIST = 'string_list',
-  DATE_TIME = 'datetime',
-  OBJECT = 'object',
-  BYTE_ARRAY = 'byte_array',
-  DATA_FRAME = 'dataframe',
-  DATA_FRAME_LIST = 'dataframe_list',
-  CELL = 'cell',
-  COLUMN = 'column',
-  COLUMN_LIST = 'column_list',
-  GRAPHICS = 'graphics',
-  FILE = 'file',
-  BLOB = 'blob',
-  ROW_FILTER = 'tablerowfiltercall',
-  COLUMN_FILTER = 'colfiltercall',
-  BIT_SET = 'bitset',
-  MAP = 'map',
-  DYNAMIC = 'dynamic',
-  VIEWER = 'viewer',  // [ViewerBase] subclasses
-  LIST = 'list',
-  SEM_VALUE = 'semantic_value',
-  FUNC = 'func',
-  FUNC_CALL = 'funccall',
-  PROPERTY = 'property',
-  CATEGORICAL = 'categorical',
+/** Column filters that are broader than a concrete column type.
+ * Note that datetime columns are numerical, so use NUMERICAL_NO_DATE_TIME to exclude them.
+ * @enum {COLUMN_TYPE_FILTER} */
+export enum COLUMN_TYPE_FILTER {
   NUMERICAL = 'numerical',
-  GRID_CELL_RENDER_ARGS = 'GridCellRenderArgs',
-
-  ELEMENT = 'element',
-  VIEW = 'view',
-  TABLE_VIEW = 'TableView',
-  USER = 'User',
-  MENU = 'Menu',
-  PROJECT = 'Project',
-  SEMANTIC_VALUE = 'semantic_value',
-  EVENT_DATA = 'event_data',
-  PROGRESS_INDICATOR = 'progressindicator',
-  CREDENTIALS = 'Credentials',
-  SCRIPT_ENVIRONMENT = 'ScriptEnvironment',
-  NOTEBOOK = 'Notebook'
+  NUMERICAL_NO_DATE_TIME = 'numerical_no_datetime',
+  CATEGORICAL = 'categorical',
+  CATEGORICAL_OR_DATETIME = 'categorical_or_datetime',
+  HAS_MISSING_VALUES = 'has missing values',
+  NO_MISSING_VALUES = 'no missing values',
 }
 
-export enum GRID_COLUMN_TAGS {
 
+/** How a property relates to its owner in the database ({@link Property.relationKind}).
+ * @enum {RELATION_KIND} */
+export enum RELATION_KIND {
+  FIELD = 'Field',
+  BELONGS_TO = 'BelongsTo',
+  USES = 'Uses',
+  OWNS = 'Owns',
+  USED_BY = 'UsedBy',
+  USES_MANY = 'UsesMany',
+  CALCULATED_FIELD = 'CalculatedField',
+  INHERITS = 'Inherits',
 }
 
 /** Commonly used options on the function level */
@@ -151,8 +110,6 @@ export enum FILTER_TYPE {
   COLUMN_FREE_TEXT = 'column-free-text',
   SUBSTRUCTURE = 'Chem:substructureFilter'
 }
-
-export const TYPES_SCALAR = new Set([TYPE.INT, TYPE.BIG_INT, TYPE.FLOAT, TYPE.NUM, TYPE.BOOL, TYPE.STRING]);
 
 /** @enum {VIEWER_PROPERTY_TYPE} */
 export enum VIEWER_PROPERTY_TYPE {
@@ -194,7 +151,7 @@ export enum VIEW_TYPE {
   QUERIES = 'queries',
   SCRIPTS = 'scripts',
   USERS = 'users',
-  PACKAGES = 'packages',
+  PACKAGES = 'Plugins',
   PACKAGE_REPOSITORIES = 'repositories',
   JS_EDITOR = 'js',
   BROWSE = 'browse',
@@ -202,49 +159,6 @@ export enum VIEW_TYPE {
 }
 
 ///////
-/** @enum {SEMTYPE} */
-export const SEMTYPE = {
-  EMAIL: 'Email Address',
-  URL: 'URL',
-  PHONE_NUMBER: 'Phone Number',
-  CITY: 'City',
-  COUNTRY: 'Country',
-  GENDER: 'Gender',
-  STATE: 'State',
-  COUNTY: 'County',
-  PLACE_NAME: 'Place Name',
-  ZIP_CODE: 'Zip Code',
-  AREA_CODE: 'Area Code',
-  STREET_ADDRESS: 'Street Address',
-  TEXT: 'Text',
-  DURATION: 'Duration',
-
-  LATITUDE: 'Latitude',
-  LONGITUDE: 'Longitude',
-
-  IP_ADDRESS: 'IP Address',
-
-  MOLECULE: 'Molecule',
-  MACROMOLECULE: 'Macromolecule',
-  MOLECULE3D: 'Molecule3D',
-
-  CONCENTRATION: 'Concentration',
-  VOLUME: 'Volume',
-
-  PDB_ID: 'PDB_ID',
-  NEWICK: 'Newick',
-  HELM: 'HELM',
-  SUBSTRUCTURE: 'Substructure',
-  MONEY: 'Money',
-  IMAGE: 'Image',
-  FILE: 'File',
-  CHEMICAL_REACTION: 'ChemicalReaction',
-
-  IC50: 'IC50',  //	[nM, µM] Half-maximal inhibitory concentration (lower = more potent)
-  EC50: 'EC50',  // [nM, µM] Half-maximal effective concentration
-  Ki: 'Ki',      // [nM, µM] Inhibition constant (binding affinity to target)
-}
-
 export const UNITS = {
   Molecule : {
     SMILES: 'smiles',
@@ -405,6 +319,11 @@ export const FUNC_TYPES = {
   /** Converts values. Has one input and one output */
   CONVERTER: 'converter',
 
+  /** Computes a comparable number for each value of a semantic type; viewers order categories by it.
+   *  A second input with choices gives one property per choice.
+   *  Signature: categoryOrderer(values: Column, property?: string): Column */
+  CATEGORY_ORDERER: 'categoryOrderer',
+
   WIDGET: 'widget',
   WIDGETS: 'widgets',
   EDITOR: 'editor',
@@ -415,6 +334,9 @@ export const FUNC_TYPES = {
   CELL_EDITOR: 'cellEditor',
   UNIT_CONVERTER: 'unitConverter',
   MOLECULE_SKETCHER: 'moleculeSketcher',
+  /** The Space row of the Save project dialog, reached through `ui.spaceSaveRow()`
+    * Signature: spaceSaveRow(homeId?: string, name?: string, projectId?: string, placeholder?: string, tooltip?: string): Widget */
+  SPACE_SAVE_ROW: 'spaceSaveRow',
   TOOLTIP: 'tooltip',
   FOLDER_VIEWER: 'folderViewer',
   SCRIPT_HANDLER: 'scriptHandler',
@@ -430,16 +352,24 @@ export const FUNC_TYPES = {
   MONOMER_LIB_PROVIDER: 'monomer-lib-provider',
 
   SEARCH_PROVIDER: 'searchProvider',
+
+  AI_ENGINE: 'aiEngine',
+
   NOTATION_REFINER: 'notationRefiner',
 
-  KNIME_WORKFLOW: 'knimeWorkflow',
+  /** Resolves a `/domains/<schema>/<table>[/<keyOrId>]` address to a view
+    * Signature: domainRouteView(address: string): View | null */
+  DOMAIN_ROUTES: 'domainRoutes',
+
+  /** Opens the "Create domain schema" dialog over a database connection
+    * Signature: createDomainBinding(connection?: DataConnection, schema?: string, table?: string, catalog?: string): string | null */
+  DOMAIN_AUTHORING: 'domainAuthoring',
 }
 
 
 export interface FuncRoleDescription {
   role: string;
   description: string;
-  header: string;
   signature?: string;
 }
 
@@ -448,212 +378,192 @@ export const functionRoles: FuncRoleDescription[] = [
   {
     role: FUNC_TYPES.APP,
     description: 'An application that gets shown in the app store.',
-    header: 'tags',
     signature: 'app(): void | View'
   },
   {
     role: FUNC_TYPES.PANEL,
     description: 'Context-specific widget that appears on the context panel.',
-    header: 'tags',
     signature: 'panel(...args): Widget | Viewer | graphics | void'
   },
   {
     role: FUNC_TYPES.INIT,
     description: 'Gets invoked when the containing package is initialized.',
-    header: 'tags',
     signature: 'init(): void'
   },
   {
     role: FUNC_TYPES.AUTOSTART,
     description: 'Gets invoked at platform startup. Use it wisely as the whole package will get initialized.',
-    header: 'tags',
     signature: 'autostart(): void'
   },
   {
     role: FUNC_TYPES.SEM_TYPE_DETECTOR,
     description: 'Semantic type detector for a column. Gets invoked when a new dataframe is imported into the platform.\n   *  Implementation should either set column.semType directly, or return the semantic type that will get assigned.',
-    header: 'tags',
     signature: 'semTypeDetector(col: Column): string'
   },
   {
     role: FUNC_TYPES.FILE_VIEWER,
-    header: 'tags',
     description: 'Creates a viewer (or editor) for a file with the specified extension.\n   *  The extension is derived from the `fileViewer-[extension]` tag.\n   *  Used in the file system browser.',
     signature: 'fileViewer(file: FileInfo): View'
   },
   {
     role: FUNC_TYPES.FILE_EXPORTER,
-    header: 'tags',
     description: 'Exports a file. Gets added to the "export" menu at startup.',
     signature: 'fileExporter(): void'
   },
   {
     role: FUNC_TYPES.FILE_IMPORTER,
-    header: 'tags',
     description: 'Handles custom file formats.\n   * The `meta.ext` parameter should contain a comma-separated list of extensions',
     signature: 'fileImporter(x: string | TypedArray): DataFrame[]'
   },
   {
     role: FUNC_TYPES.CELL_RENDERER,
-    header: 'tags',
     description: 'Creates a cell renderer that is used for rendering cells for specific semantic types.\n   *  Semantic type is derived from the `cellRenderer-[semType]` tag.',
     signature: 'cellRenderer(): GridCellRenderer'
   },
   {
     role: FUNC_TYPES.PACKAGE_SETTINGS_EDITOR,
-    header: 'tags',
     description: 'Edits package settings.',
     signature: 'packageSettingsEditor(): Widget'
   },
   {
     role: FUNC_TYPES.DASHBOARD,
     description: 'Makes a widget appear on the welcome screen.',
-    header: 'tags',
     signature: 'dashboard(): Widget'
   },
   {
     role: FUNC_TYPES.FUNCTION_ANALYSIS,
     description: 'Function analysis that gets added to the function view. Examples: sensitivity analysis, parameter editor',
-    header: 'tags',
     signature: 'functionAnalysis(x: Function): View'
   },
   {
     role: FUNC_TYPES.CONVERTER,
     description: 'Converts values. Has one input and one output',
-    header: 'role',
     signature: 'converter(x: any): any'
   },
   {
     role: FUNC_TYPES.WIDGET,
     description: 'Creates a custom widget.',
-    header: 'tags',
     signature: 'widget(...args): Widget',
   },
   {
     role: FUNC_TYPES.WIDGETS,
     description: 'Creates a custom widget.',
-    header: 'tags',
     signature: 'widgets(...args): Widget',
   },
   {
     role: FUNC_TYPES.EDITOR,
     description: 'Creates a custom editor for a function call',
-    header: 'tags',
     signature: 'editor(call: FuncCall): Widget | View | void',
   },
   {
     role: FUNC_TYPES.TRANSFORM,
     description: '',
-    header: 'tags',
     signature: 'transform(table: DataFrame, ...args): any',
   },
   {
     role: FUNC_TYPES.FILTER,
     description: 'Creates a custom table filter',
-    header: 'tags',
     signature: 'filter(): Filter',
   },
   {
     role: FUNC_TYPES.VIEWER,
     description: 'Creates a custom viewer',
-    header: 'tags',
     signature: 'viewer(): Viewer',
   },
   {
     role: FUNC_TYPES.VALUE_EDITOR,
     description: 'Custom editor for specific input types',
-    header: 'tags',
     signature: 'valueEditor(...args): any',
   },
   {
     role: FUNC_TYPES.CELL_EDITOR,
     description: 'CCustom editor for grid cells',
-    header: 'tags',
     signature: 'cellEditor(cell: GridCell): void',
   },
   {
     role: FUNC_TYPES.UNIT_CONVERTER,
     description: 'Converts between measurement units',
-    header: 'tags',
     signature: 'unitConverter(value: string, source: string, target: string): string',
   },
   {
     role: FUNC_TYPES.MOLECULE_SKETCHER,
     description: 'Creates a molecule sketcher widget',
-    header: 'tags',
     signature: 'moleculeSketcher(): Widget',
+  },
+  {
+    role: FUNC_TYPES.SPACE_SAVE_ROW,
+    description: 'Creates the Space row of the Save project dialog: where the project goes, Move or Link',
+    signature: 'spaceSaveRow(homeId?: string, name?: string, projectId?: string, placeholder?: string, tooltip?: string): Widget',
   },
   {
     role: FUNC_TYPES.TOOLTIP,
     description: 'Provides a custom tooltip for columns',
-    header: 'tags',
     signature: 'tooltip(col: Column): Widget',
   },
   {
     role: FUNC_TYPES.FOLDER_VIEWER,
     description: 'Provides a custom folder content preview.',
-    header: 'tags',
     signature: 'folderViewer(folder: File, files: list<file>): Widget',
   },
   {
     role: FUNC_TYPES.HIT_TRIAGE_FUNCTION,
     description: 'Compute function for Hit Triage campaigns.',
-    header: 'tags',
     signature: 'hitTriageFunction(table: DataFrame, moleculeCol: Column): DataFrame'
   },
   {
     role: FUNC_TYPES.HIT_TRIAGE_DATA_SOURCE,
     description: 'Provides a datasource for Hit Triage campaigns. Must return a dataframe containing molecules.',
-    header: 'tags',
     signature: 'hitTriageDataSource(...args): DataFrame'
   },
   {
     role: FUNC_TYPES.HIT_TRIAGE_SUBMIT_FUNCTION,
     description: 'Processes or saves the computed dataset.',
-    header: 'tags',
     signature: 'hitTriageSubmitFunction(df: DG.DataFrame, moleculesCol: string): void'
   },
   {
     role: FUNC_TYPES.HIT_DESIGNER_FUNCTION,
     description: 'Compute function for Hit Design campaigns.',
-    header: 'tags',
     signature: 'hitDesignerFunction(molecule: string, ...args): DataFrame'
   },
   {
     role: FUNC_TYPES.DIM_RED_PREPROCESS,
     description: 'Preprocessing function for dimensionality reduction.',
-    header: 'tags',
     signature: 'preprocess(col: Column, metric: string, ...args): any'
   },
   {
     role: FUNC_TYPES.DIM_RED_POSTPROCESS,
     description: 'Postprocessing function for dimensionality reduction.',
-    header: 'tags',
     signature: 'postprocess(xCol: Column, yCol: Column, ...args): void'
   },
   {
     role: FUNC_TYPES.MONOMER_LIB_PROVIDER,
     description: 'Provides a monomer library provider.',
-    header: 'tags',
     signature: 'getMonomerLibProvider(): IMonomerLibProvider'
   },
   {
     role: FUNC_TYPES.SEARCH_PROVIDER,
     description: 'Marks a function to be used as a search provider in the global search.',
-    header: 'tags',
     signature: 'searchProvider(): SearchProvider'
+  },
+  {
+    role: FUNC_TYPES.AI_ENGINE,
+    description: 'Provides an AI backend (engine) discoverable through grok.ai.',
+    signature: 'aiEngine(): AIEngine'
   },
   {
     role: FUNC_TYPES.NOTATION_REFINER,
     description: 'Refines the biological sequence notation based on company specific rules',
-    header: 'tags',
     signature: 'notationRefiner(column: Column, stats: any, separator: string): bool'
   },
   {
-    role: FUNC_TYPES.KNIME_WORKFLOW,
-    description: 'Executes a KNIME workflow via the KNIME Business Hub REST API and returns the results.',
-    header: 'tags',
-    signature: 'knimeWorkflow(...args): any'
+    role: FUNC_TYPES.DOMAIN_ROUTES,
+    description: 'Resolves a /domains/<schema>/<table>[/<keyOrId>] address to a view',
+    signature: 'domainRouteView(address: string): View | null'
+  },
+  {
+    role: FUNC_TYPES.DOMAIN_AUTHORING,
+    description: 'Opens the "Create domain schema" dialog over a database connection; answers the created schema\'s name',
+    signature: 'createDomainBinding(connection?: DataConnection, schema?: string, table?: string, catalog?: string): string | null'
   }
 ]
 
@@ -700,7 +610,8 @@ export enum VIEWER {
   SURFACE_PLOT = 'Surface plot',
   SCAFFOLD_TREE = 'Scaffold Tree',
   PIVOT_TABLE = 'Pivot table',
-  CONFUSION_MATRIX = 'Confusion matrix'
+  CONFUSION_MATRIX = 'Confusion matrix',
+  ROC_CURVE = 'Roc curve'
 }
 
 /** @enum {CORE_VIEWER} */
@@ -729,7 +640,8 @@ export enum CORE_VIEWER {
   TREE_MAP = 'Tree map',
   TRELLIS_PLOT = 'Trellis plot',
   PIVOT_TABLE = 'Pivot table',
-  CONFUSION_MATRIX = 'Confusion matrix'
+  CONFUSION_MATRIX = 'Confusion matrix',
+  ROC_CURVE = 'Roc curve'
 }
 
 /** @enum {LINE_CHART_SERIES_TYPE} */
@@ -873,6 +785,7 @@ export enum EVENT_TYPE {
   // Context menu events
   CONTEXT_MENU = 'd4-context-menu',
   CONTEXT_MENU_CLOSED = 'd4-menu-closed',
+  CONTEXT_MENU_SHOWN = 'd4-menu-shown',
 
   // View events
   CURRENT_VIEW_CHANGED = 'd4-current-view-changed',
@@ -884,6 +797,10 @@ export enum EVENT_TYPE {
   VIEW_RENAMED = 'grok-view-renamed',
   VIEW_CHANGED = 'grok-view-changed',
   VIEW_CHANGING = 'grok-view-changing',
+
+  // Browse events
+  BROWSE_TREE_REFRESHED = 'd4-browse-tree-refreshed',
+  TREE_NODE_CHILDREN_LOADED = 'd4-tree-view-child-node-children-loaded',
 
   // Object events
   CURRENT_OBJECT_CHANGED = 'd4-current-object-changed',
@@ -934,6 +851,10 @@ export enum EVENT_TYPE {
   // File events
   FILE_EDITED = 'grok-file-edited',
   FILE_IMPORT_REQUEST = 'd4-file-import-request',
+  FILE_DRAG_ENTER = 'd4-file-drag-enter',
+
+  // Entity events
+  ENTITY_SHARED = 'd4-entity-shared',
 
   // Grid events
   GRID_CELL_LINK_CLICKED = 'd4-grid-cell-link-clicked-global',
@@ -957,40 +878,16 @@ export enum EVENT_TYPE {
   PANELS_CHANGED = 'grok-panels-changed',
 }
 
-/**
- * @typedef {string} AggregationType
- * @typedef {string} SyncType
- * @typedef {string} JoinType
- * @typedef {string} ColumnType
- * @typedef {string} ViewerType
- * @typedef {string} ObjectType
- * @typedef {string} ViewerPropertyType
- * @typedef {string} Type
- * @typedef {string} SemType
- * @typedef {string} SimilarityMetric
- * @typedef {string} DockType
- *
- * @typedef {Object} ElementOptions
- * @property {string} id
- * @property {string} classes
- * @property {Object} style
- *
- * @typedef {Object} CsvImportOptions
- * @property {string} delimiter
- * @property {string} decimalSeparator
- * @property {string} thousandSeparator
- *
- * @typedef {function(number): boolean} IndexPredicate
- * @typedef {function(String): boolean} StringPredicate
- **/
+
 
 export type AggregationType = `${AGG}`;
-export type ColumnAggregationType = `${AGG}` | `${STR_AGG}` | string;
+export type ColumnAggregationType = `${AGG}` | `${STR_AGG}` | (string & {});
 export type SyncType = `${SYNC_TYPE}`;
 export type JoinType = `${JOIN_TYPE}`;
 export type ColumnType = `${COLUMN_TYPE}`;
-export type ViewerType = `${VIEWER}` | string;
-export type ViewType = `${VIEW_TYPE}` | string;
+export type ColumnTypeFilter = ColumnType | `${COLUMN_TYPE_FILTER}`;
+export type ViewerType = `${VIEWER}` | (string & {});
+export type ViewType = `${VIEW_TYPE}` | (string & {});
 export type ObjectType = string;
 export type ViewerPropertyType = string;
 export type Type = `${TYPE}`;
@@ -1011,6 +908,11 @@ export type IndexPredicate = (ind: number) => boolean;
 export type StringPredicate = (str: string) => boolean;
 export type ScriptingLanguage = `${SCRIPT_LANGUAGE}`;
 type CSSProperties = Partial<Record<keyof CSSStyleDeclaration, string>>;
+
+/** A handler the platform invokes with no arguments; a parameter, if declared, stays undefined.
+ * `Function` is accepted so handlers kept in `Function`-typed fields still pass. */
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
+export type Callback = ((...ignored: never[]) => void) | Function;
 
 export type ElementOptions = {
   id?: string;

@@ -1,0 +1,81 @@
+{
+  "name": "@datagrok/proteomics",
+  "friendlyName": "Proteomics",
+  "version": "1.4.0",
+  "author": {
+    "name": "Ed Jaeger",
+    "email": "ejaeger@datagrok.ai"
+  },
+  "description": "Mass spectrometry-based proteomics data analysis: import, QC, normalization, imputation, differential expression, and visualization.",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/datagrok-ai/public.git",
+    "directory": "packages/Proteomics"
+  },
+  "dependencies": {
+    "@datagrok-libraries/bio": "workspace:^",
+    "@datagrok-libraries/math": "workspace:^",
+    "@datagrok-libraries/ml": "workspace:^",
+    "@datagrok-libraries/statistics": "workspace:^",
+    "@datagrok-libraries/test": "workspace:^",
+    "@datagrok-libraries/utils": "workspace:^",
+    "cash-dom": "catalog:",
+    "datagrok-api": "workspace:^",
+    "rxjs": "catalog:",
+    "wu": "catalog:",
+    "dayjs": "catalog:"
+  },
+  "devDependencies": {
+    "@types/wu": "catalog:"
+  },
+  "scripts": {
+    "build": "grok build",
+    "typecheck": "grok tsc --noEmit -p tsconfig.json",
+    "lint": "eslint --ext .ts,.tsx src",
+    "test": "grok test"
+  },
+  "canEdit": [
+    "Administrators"
+  ],
+  "canView": [
+    "All users"
+  ],
+  "category": "Bioinformatics",
+  "properties": [
+    {
+      "name": "reviewSpaceName",
+      "description": "Umbrella Space that shared review snapshots are published under. Each project gets a child Space inside it.",
+      "propertyType": "string",
+      "defaultValue": "Proteomics-Reviews",
+      "nullable": false
+    },
+    {
+      "name": "reviewNamePrefix",
+      "description": "Prefix for shared review project names. The structural '-<project>-v<version>-<date>' suffix stays fixed so re-share version detection keeps working.",
+      "propertyType": "string",
+      "defaultValue": "Proteomics-Review",
+      "nullable": false
+    },
+    {
+      "name": "defaultReviewerGroup",
+      "description": "Team pre-selected in the Share for Review dialog's 'Share with team' picker. Leave blank to default to the first available team.",
+      "propertyType": "string",
+      "defaultValue": "",
+      "nullable": true
+    },
+    {
+      "name": "verifyPublishedDashboard",
+      "description": "After publishing, re-open the shared dashboard to verify it survives a reload. Safer for client deliverables; turn off for faster demo shares.",
+      "propertyType": "bool",
+      "defaultValue": true,
+      "nullable": false
+    },
+    {
+      "name": "projectVocabulary",
+      "description": "Comma-separated controlled list of project names an analyst can share under. Package administrators add, edit, or remove names here; the Share for Review dialog offers exactly these as a dropdown (no free text).",
+      "propertyType": "string",
+      "defaultValue": "",
+      "nullable": true
+    }
+  ]
+}

@@ -1,12 +1,15 @@
-import {category, expect, test} from '@datagrok-libraries/test/src/test';
+import {before, category, expect, test} from '@datagrok-libraries/test/src/test';
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
+import {requireConnection} from '../connections/reachable';
 
 category('Benchmarks', () => {
+  before(async () => await requireConnection('DbTests:PostgreSQLDBTests'));
+
   test('Sequential select 1', async () => {
     const count = DG.Test.isInBenchmark ? 100 : 25;
     return await benchmarkQuery('SimpleSelect', count);
-  }, {timeout: 120000, benchmark: true, stressTest: true});
+  }, {timeout: 120000, benchmark: true});
 
   test('Parallel select 1', async () => {
     const count = DG.Test.isInBenchmark ? 200 : 30;
@@ -25,26 +28,19 @@ category('Benchmarks', () => {
   test('Performance: TestNormal', async () => {
     const count = DG.Test.isInBenchmark ? 5 : 1;
     return await benchmarkQuery('PostgresqlTableNormal', count);
-  }, {timeout: 120000, benchmark: true, stressTest: true});
+  }, {timeout: 120000, benchmark: true});
 
   test('Performance: TestWide', async () => {
     const count = DG.Test.isInBenchmark ? 5 : 1;
     return await benchmarkQuery('PostgresqlTableWide', count);
-  }, {timeout: 120000, benchmark: true, stressTest: true});
+  }, {timeout: 120000, benchmark: true});
 
-  test('Performance: TestWide client cached', async () => {
-    const count = DG.Test.isInBenchmark ? 5 : 2;
-    return await benchmarkQuery('PostgresqlTableWideCachedClient', count);
-  }, {benchmark: true, stressTest: true});
-
-  test('Performance: TestWide server cached', async () => {
-    const count = DG.Test.isInBenchmark ? 5 : 2;
-    return await benchmarkQuery('PostgresqlTableWideCachedServer', count);
-  }, {timeout: 120000, benchmark: true, stressTest: true});
-
+  // The two cached TestWide benchmarks live in ApiTests ('DB: Benchmarks'): client
+  // cached needs the browser IndexedDB cache; server cached trips a Node-runtime bug
+  // in batched cached-result delivery (appendMerge on null on cache hit).
   test('Performance: TestLong', async () => {
     return `Execution time: ${await getDataQueryTime('PostgresqlTableLong')}`;
-  }, {timeout: 120000, benchmark: true, stressTest: true});
+  }, {timeout: 120000, benchmark: true});
 
   test('Compression int', async () => {
     const compressionOnTime = await getDataQueryTime('PostgresqlCompressionIntOn');

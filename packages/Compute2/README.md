@@ -6,6 +6,9 @@ execution framework. It powers the [Compute](https://datagrok.ai/help/compute/)
 capabilities of the platform, including rich function editors, multi-step workflow
 pipelines, and the Model Hub.
 
+Compute2 requires Datagrok platform 1.28.0 or later. The platform doesn't check this when it
+installs a package, so don't install this version on an older one.
+
 ## Features
 
 ### Rich Function View (RFV)
@@ -82,20 +85,12 @@ Compute2/
 
 ## Build
 
-```bash
-npm install
-npm run build              # grok api && grok check --soft && webpack
-npm run build-all          # Build js-api, libraries, and this package in order
-npm run lint               # ESLint check
-npm run lint-fix           # ESLint auto-fix
-```
-
-## Development
-
-Link local dependencies for development:
+`public/` is one pnpm workspace (see `packages/BUILD.MD`). Run `grok setup` once at the repository root.
 
 ```bash
-npm run link-all           # Links datagrok-api and @datagrok-libraries/*
+grok build                 # This package and the libraries it depends on, in order, cached
+grok build --typecheck     # Build and type-check
+pnpm run lint              # ESLint check
 ```
 
 ## See also

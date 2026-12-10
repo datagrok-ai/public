@@ -12,8 +12,8 @@ export function propertySchemaView(template: PlateTemplate): DG.View {
   view.name = 'Templates / ' + template.name;
 
   const extraPropertiesDiv = ui.div([]);
-  const platePropEditor =new SchemaEditor({properties: template.plateProperties, extraPropertiesDiv: extraPropertiesDiv});
-  const wellPropEditor =new SchemaEditor({properties: template.wellProperties, extraPropertiesDiv: extraPropertiesDiv});
+  const platePropEditor = new SchemaEditor({properties: template.plateProperties, extraPropertiesDiv: extraPropertiesDiv});
+  const wellPropEditor = new SchemaEditor({properties: template.wellProperties, extraPropertiesDiv: extraPropertiesDiv});
   const nameEditor = ui.input.string('Name', {value: template.name});
   const descriptionEditor = ui.input.string('Description', {value: template.description});
 
@@ -27,7 +27,7 @@ export function propertySchemaView(template: PlateTemplate): DG.View {
     grok.shell.info('Template saved');
   });
 
-  const updateSaveVisibility = () => saveButton.style.display = template.id !== -1 ? 'none' : 'block';
+  const updateSaveVisibility = () => saveButton.style.display = template.id !== '' ? 'none' : 'block';
   updateSaveVisibility();
 
   merge(platePropEditor.table.onChanged, wellPropEditor.table.onChanged).subscribe((_) => updateSaveVisibility());

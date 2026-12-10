@@ -1,3 +1,6 @@
+// @async-source: optimizer-nelder-mead-sync.ts
+// @codegen-rename: optimizeNM=optimizeNMSync
+
 import {Extremum, IOptimizer, Setting} from './optimizer-misc';
 
 /** The Nelder Mead seetings vals */
@@ -92,7 +95,7 @@ async function getInitialParams(
   return [optParams, pointObjectives];
 }
 
-function fillCentroid(centroid: Float64Array, dimParams: number, lastIndex: number, optParams: Float64Array[]) {
+export function fillCentroid(centroid: Float64Array, dimParams: number, lastIndex: number, optParams: Float64Array[]) {
   for (let i = 0; i < dimParams; i++) {
     let val = 0;
     for (let j = 0; j < dimParams + 1; j++) {
@@ -104,7 +107,7 @@ function fillCentroid(centroid: Float64Array, dimParams: number, lastIndex: numb
   }
 }
 
-function fillPoint(
+export function fillPoint(
   centroid: Float64Array, point: Float64Array,
   lastIndex: number, optParams: Float64Array[],
   scale: number, dimParams: number,

@@ -36,7 +36,7 @@ Compute2/
       RFV/                  # Rich Function View - single function editor
       TreeWizard/           # Workflow tree navigation and step editor
       PipelineView/         # Pipeline flow visualization
-      History/              # Run history browser
+      RunStorage/           # Save run dialog and run browser (My runs and spaces)
       Inspector/            # Developer debug tool for RTD internals
       Logger/               # Real-time log viewer
     composables/
@@ -55,7 +55,7 @@ RTD source: `libraries/compute-utils/reactive-tree-driver/`
 
 - **Tree structure**: Composed of nested pipeline nodes and FuncCallNode leaves. Pipeline types: `static` (immutable sequence), `dynamic` (mutable set of steps, add/remove at runtime), `action` (lightweight placeholder for visibleOn actions). `parallel` and `sequential` are legacy aliases for `dynamic`.
 - **Driver** (`src/Driver.ts`): Main orchestrator. Manages state, commands, validations, consistency. Uses RxJS BehaviorSubjects for reactive state.
-- **Links**: Propagate data between FuncCall inputs/outputs via pattern-matching queries. Roles: `data` (value propagation), `validator` (validation results), `meta` (UI metadata/hooks).
+- **Links**: Propagate data between FuncCall inputs/outputs via pattern-matching queries. Roles: `data` (value propagation), `validator` (per-IO validation results), `pipelineValidator` (pipeline-node-level validation, reactive on `from` ports and tree mutations), `meta` (UI metadata/hooks).
 - **StateTree** (`src/runtime/StateTree.ts`): Tree state management.
 - **StateTreeNodes** (`src/runtime/StateTreeNodes.ts`): Node state types (FuncCallStateInfo, ConsistencyInfo, MetaCallInfo).
 - **PipelineConfiguration** (`src/config/PipelineConfiguration.ts`): Configuration types - handlers, validators, meta handlers, mutation handlers, export config.
@@ -102,8 +102,10 @@ reactive-tree-driver/
 
 Action steps (`type: 'action'`) are lightweight static pipelines with no children and no history,
 designed as targets for `visibleOn` actions from outer pipelines. In the config they only need
-`id`, `type: 'action'`, and optionally `friendlyName`/`description`/`tags`. During config processing
-they are converted to `PipelineConfigurationStaticProcessed` with `isActionStep: true`.
+`id`, `type: 'action'`, and optionally `friendlyName`/`description`/`tags`. An optional `nqName`
+may point at a function whose `help`/`readme` option drives the help panel (the only reason to set
+it — the action step has no FuncCall). During config processing they are converted to
+`PipelineConfigurationStaticProcessed` with `isActionStep: true`.
 
 Action steps are always navigable (included in back/next sequence). Regular pipelines with children
 are skipped by default; set `forceNavigate: true` to include them.
@@ -117,7 +119,7 @@ PipelineView has a sticky Back/Next bottom bar (same pattern as RFV). Back is hi
 - **Skipped pipelines**: `findPrevStep`/`findNextStep` still work when the user manually selects a
   skipped pipeline — they find the nearest navigable neighbor
 
-Navigation functions (`findPrevStep`, `findNextStep`) in `src/utils.ts` locate the target node by
+Navigation functions (`findPrevStep`, `findNextStep`) in `src/components/TreeWizard/tree-utils.ts` locate the target node by
 uuid regardless of navigability, then return the nearest navigable neighbor. This ensures Back works
 correctly even on manually-selected skipped pipelines.
 
@@ -171,14 +173,16 @@ After `npm install` (which restores npm copies), always re-run `grok link` to re
 
 ### Building After RTD Changes
 
-When modifying reactive-tree-driver source, you must rebuild compute-utils before Compute2:
+When `compute-utils` is `grok link`ed, Compute2's webpack (`allowTsInNodeModules: true`) reads the library's `.ts` source through the symlink — the library's `dist/` output is **not** consumed. So after modifying reactive-tree-driver source you can go straight to `npm run build` in Compute2.
+
+Building compute-utils first is optional and only useful to surface TypeScript errors quickly (a few seconds with `tsc`) instead of waiting on the full Compute2 webpack run.
 
 ```bash
-# 1. Rebuild compute-utils (compiles RTD TypeScript to JS + .d.ts)
+# Optional: fast typecheck of compute-utils before the longer webpack build
 cd libraries/compute-utils
 npm run build              # grok check --soft && tsc
 
-# 2. Rebuild Compute2
+# Build Compute2 (mandatory)
 cd ../../packages/Compute2
 npm run build
 
@@ -229,33 +233,7 @@ grok test --skip-build --skip-publish \
 > Store these details in Claude Code memory files rather than hardcoding here.
 > Example: `PUPPETEER_EXECUTABLE_PATH=/path/to/browser grok test ...`
 
-### Test Categories
-
-| Category | File |
-|----------|------|
-| ComputeUtils: Driver config processing | config-processing.ts |
-| ComputeUtils: Driver state tree init | instance-init.ts |
-| ComputeUtils: Driver init calls | instance-init.ts |
-| ComputeUtils: Driver state tree persistence | instance-persistence.ts |
-| ComputeUtils: Driver state tree mutations | instance-mutations.ts |
-| ComputeUtils: Driver state tree readonly | instance-readonly.ts |
-| ComputeUtils: Driver links matching | links-matching.ts |
-| ComputeUtils: Driver links reactivity: data | links-reactivity-data.ts |
-| ComputeUtils: Driver links reactivity: validators | links-reactivity-validators.ts |
-| ComputeUtils: Driver links reactivity: meta | links-reactivity-meta.ts |
-| ComputeUtils: Driver links reactivity: actions | links-reactivity-actions.ts |
-| ComputeUtils: Driver instance additional states | instance-additional.ts |
-| ComputeUtils: Driver mock wrapper | funcall-wrappers.ts |
-| ComputeUtils: Driver FuncCall wrapper | funcall-wrappers.ts |
-| ComputeUtils: Driver instance bridge | instance-bridge.ts |
-| ComputeUtils: Driver links additional states propagation | links-additional-states-propagation.ts |
-| ComputeUtils: Driver steps dependencies tracking | step-deps-tracking.ts |
-| ComputeUtils: Driver obsolete meta cleanup | obsolete-meta.ts |
-| ComputeUtils: Driver hooks running | oninit-hook.ts |
-| ComputeUtils: Driver workflow test | links-workflow.ts |
-| ComputeUtils: Driver run steps sequence | sequence-run.ts |
-| ComputeUtils: Driver links retention | links-retention.ts |
-| ComputeUtils: Driver structure check hook running | structurecheck-hook.ts |
+Test files live in `packages/LibTests/src/tests/compute-utils/reactive-tree-driver/`. Each file registers one or more categories named `ComputeUtils: Driver <area>`. Run `ls` on that directory or `grok test --category "ComputeUtils: Driver"` (which runs all of them) for the current set.
 
 ### Testing Rules
 

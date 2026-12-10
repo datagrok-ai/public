@@ -10,10 +10,11 @@ import {FormulaLinesDialog, DEFAULT_OPTIONS, EditorOptions} from './dialogs/form
 import {RecentProjectsWidget} from './widgets/recent-projects-widget';
 import {CommunityWidget} from './widgets/community-widget';
 import {WebWidget} from './widgets/web-widget';
-import {appSearch, connectionsSearch,
+import {appSearch, connectionsSearch, demosSearch,
   dockerSearch, entitySimilaritySearch, filesSearch, functionSearch, groupsSearch,
-  helpSearch, jsSamplesSearch, pdbSearch, pubChemSearch, querySearch,
-  scriptsSearch, usersSearch, wikiSearch} from './search/entity-search';
+  helpSearch, jsSamplesSearch, modelsSearch, notebooksSearch, pdbSearch, pluginsSearch,
+  pubChemSearch, querySearch, scriptsSearch, spacesSearch, usersSearch,
+  wikiSearch} from './search/entity-search';
 import {KpiWidget} from './widgets/kpi-widget';
 import {CronInput} from './widgets/cron-input';
 import {HtmlWidget} from './widgets/html-widget';
@@ -21,12 +22,18 @@ import {viewersDialog} from './viewers-gallery';
 import {windowsManagerPanel} from './windows-manager';
 import {initSearch, createFuncTableViewWidget} from './search/power-search';
 import {newUsersSearch, registerDGUserHandler} from './dg-db';
-import {merge} from 'rxjs';
 import {HelpObjectHandler} from './search/help-entity';
 import {SpotlightWidget} from './spotlight/spotlight-widget';
-import {getAdminGroups, getMyGroupFavorites, pinEntityToGroup} from './spotlight/group-favorites';
+import {showFocusedPreview} from './spotlight/preview-host';
 import {DBExplorerEditor} from '@datagrok-libraries/db-explorer/src/editor';
-import {setupDBQueryCellHandler, setupGlobalDBExplorer, runEnrichmentFromConfig} from './db-explorer';
+import {setupDBQueryCellHandler, setupGlobalDBExplorer} from './db-explorer';
+import {runEnrichmentFromConfig} from './enrichment';
+import {FilterBuilderFilter} from './filter/filter-builder-filter';
+import {ChatInputWidget} from './widgets/chat-input';
+import {domains} from '@datagrok-libraries/ems/src/dg';
+import {spaceSaveRowFor} from '@datagrok-libraries/u2/dg';
+// every sheet the domain stack paints with, in one import
+import '@datagrok-libraries/ems/src/dg/styles.js';
 export * from './package.g';
 export const _package = new DG.Package();
 export let _properties: { [propertyName: string]: any };
@@ -70,8 +77,11 @@ export class ExcelJSService {
 
             const namesUsed = new Set<string>();
             const headers = mapWithFor(result[0], (name, i) => {
-              const nameToUse = namesUsed.has(name ?? `col${i + 1}`) ? name + ' (1)' : name ?? `col${i + 1}`;
-              namesUsed.add(nameToUse);
+              const base = name ?? `col${i + 1}`;
+              let nameToUse = base;
+              for (let n = 1; namesUsed.has(nameToUse.toLowerCase()); n++)
+                nameToUse = `${base} (${n})`;
+              namesUsed.add(nameToUse.toLowerCase());
               return nameToUse;
             });
             const columnCount = headers.length;
@@ -121,6 +131,7 @@ export class PackageFunctions {
   @grok.decorators.func({
     name: 'compareColumns',
     'top-menu': 'Data | Compare Columns...',
+    'requiresTable': true,
   })
   static _compareColumns(): void {
     compareColumns();
@@ -144,6 +155,17 @@ export class PackageFunctions {
   })
   static activityDashboardWidget(): DG.Widget {
     return new SpotlightWidget();
+  }
+
+  @grok.decorators.func({
+    description: 'Shows a widget below the home page\'s Spotlight, hiding the other widgets until the tab changes. ' +
+      'For Spotlight tabs that packages add (meta.role: spotlightTab).',
+  })
+  static showSpotlightPreview(
+    @grok.decorators.param({type: 'widget'}) content: DG.Widget,
+    @grok.decorators.param({options: {optional: true}}) title?: string,
+  ): void {
+    showFocusedPreview(content.root, title ?? undefined);
   }
 
   @grok.decorators.dashboard({
@@ -181,10 +203,87 @@ export class PackageFunctions {
     return new CronInput();
   }
 
+  @grok.decorators.func({
+    name: 'Filter Builder',
+    description: 'Schema-driven query builder (u2)',
+    meta: {role: 'filter', columnlessFilter: 'true'},
+    outputs: [{name: 'result', type: 'filter'}],
+  })
+  static filterBuilder(): DG.Filter {
+    return new FilterBuilderFilter();
+  }
+
+  @grok.decorators.func({
+    name: 'domainRouteView',
+    description: 'The u2 app behind a /domains/<schema>/<table>[/<keyOrId>] address',
+    tags: ['domainRoutes'],
+    outputs: [{name: 'result', type: 'view'}],
+  })
+  static async domainRouteView(address: string): Promise<DG.ViewBase | null> {
+    return domains.route(address);
+  }
+
+  @grok.decorators.func({
+    name: 'createDomainBinding',
+    description: 'The "Create domain schema" dialog over an external database: Connection › Design › Review (u2)',
+    tags: ['domainAuthoring'],
+    meta: {mode: 'create'},
+    outputs: [{name: 'result', type: 'string'}],
+  })
+  static async createDomainBinding(
+    @grok.decorators.param({options: {optional: true}}) connection?: DG.DataConnection,
+    @grok.decorators.param({options: {optional: true}}) schema?: string,
+    @grok.decorators.param({options: {optional: true}}) table?: string,
+    @grok.decorators.param({options: {optional: true}}) catalog?: string): Promise<string | null> {
+    const result = await domains.authoring.createBinding({connection: connection ?? undefined,
+      schema: schema ?? undefined, table: table ?? undefined, catalog: catalog ?? undefined});
+    return result?.name ?? null;
+  }
+
+  @grok.decorators.func({
+    name: 'editDomainBinding',
+    description: 'The "Edit binding" dialog over a registered external binding: Design › Review › Saved (u2)',
+    tags: ['domainAuthoring'],
+    meta: {mode: 'edit'},
+    outputs: [{name: 'result', type: 'bool'}],
+  })
+  static async editDomainBinding(schema: string): Promise<boolean> {
+    return await domains.authoring.editBinding(schema) !== null;
+  }
+
+  @grok.decorators.func({
+    name: 'chatMessageInput',
+    description: 'The chat compose box with @-mentions of users (u2)',
+    tags: ['chatInput'],
+    outputs: [{name: 'result', type: 'widget'}],
+  })
+  static chatMessageInput(
+    @grok.decorators.param({options: {optional: true}}) value?: string,
+    @grok.decorators.param({options: {optional: true}}) placeholder?: string,
+    @grok.decorators.param({options: {optional: true}}) sendOnEnter?: boolean,
+    @grok.decorators.param({options: {optional: true}}) draftKey?: string): DG.Widget {
+    return new ChatInputWidget(value, placeholder, sendOnEnter, draftKey);
+  }
+
+  @grok.decorators.func({
+    name: 'spaceSaveRow',
+    description: 'The Space row of the Save project dialog (u2); the platform reaches it through ui.spaceSaveRow()',
+    meta: {role: 'spaceSaveRow'},
+    outputs: [{name: 'result', type: 'widget'}],
+  })
+  static async spaceSaveRow(
+    @grok.decorators.param({options: {optional: true}}) homeId?: string,
+    @grok.decorators.param({options: {optional: true}}) name?: string,
+    @grok.decorators.param({options: {optional: true}}) projectId?: string,
+    @grok.decorators.param({options: {optional: true}}) placeholder?: string,
+    @grok.decorators.param({options: {optional: true}}) tooltip?: string): Promise<DG.Widget> {
+    return spaceSaveRowFor(homeId, name, projectId, {placeholder, tooltip});
+  }
+
   @grok.decorators.func({})
   static isFormulaColumn(
     col: DG.Column): boolean {
-    return !!col.getTag(DG.Tags.Formula);
+    return !!col.getTag(DG.Tags.Formula) && col.dataFrame != null;
   }
 
   @grok.decorators.panel({
@@ -193,8 +292,10 @@ export class PackageFunctions {
   })
   static formulaWidget(
     col: DG.Column): DG.Widget {
-    const expression = col.getTag(DG.Tags.Formula);
     const table = col.dataFrame;
+    if (!table)
+      return new DG.Widget(ui.divText('The column is not in a table'));
+    const expression = col.getTag(DG.Tags.Formula);
     const f = DG.Func.byName('AddNewColumn');
     const fc = f.prepare({
       'table': table,
@@ -205,6 +306,29 @@ export class PackageFunctions {
     fc.aux['addColumn'] = false;
     const widget = new DG.Widget(ui.div());
     new AddNewColumnDialog(fc, widget);
+    return widget;
+  }
+
+  /** The formula editor as a plain *value* editor — the same CodeMirror field,
+   *  column/function autocomplete and inline validation as the Add New Column
+   *  dialog, with no column at the end of it.
+   *
+   *  Hosts prepare an `AddNewColumn` call carrying the table and the starting
+   *  expression, flag it (`aux.expressionEditorOnly`, plus
+   *  `aux.filterFormulaEditor` to constrain it to a boolean formula), and read
+   *  edits back from `call.inputParams['expression'].onChanged` — the widget
+   *  publishes the text there on a debounce. Used by Flow's row-condition
+   *  nodes; the Dart viewer `filter` property editor is the same idea in
+   *  dialog form. */
+  @grok.decorators.func({
+    name: 'expressionEditorWidget',
+    description: 'Formula editor bound to a table, editing an expression as a value',
+    meta: {includeInFlow: 'false'},
+  })
+  static expressionEditorWidget(
+    @grok.decorators.param({type: 'funccall'}) call: DG.FuncCall): DG.Widget {
+    const widget = new DG.Widget(ui.div());
+    new AddNewColumnDialog(call, widget);
     return widget;
   }
 
@@ -228,6 +352,9 @@ export class PackageFunctions {
       }, {
         name: 'Scripts', description: 'Scripts Search', options: {relatedViewName: 'scripts'},
         search: (s: string) => scriptsSearch(s).then((r) => ({priority: 10, results: r})),
+      }, {
+        name: 'Demos', description: 'Demos Search',
+        search: (s: string) => demosSearch(s).then((r) => ({priority: 10, results: r})),
       },
       {
         name: 'Similarity Search', description: 'Entity Similarity Search',
@@ -282,6 +409,18 @@ export class PackageFunctions {
             {suggestionText: 'New users yesterday', priority: 24},
             {suggestionText: 'New user last 7 days', priority: 23}] : null,
         search: (s: string) => newUsersSearch(s).then((r) => ({priority: 10, results: r})),
+      }, {
+        name: 'Spaces', description: 'Spaces Search', options: {relatedViewName: 'spaces'},
+        search: (s) => spacesSearch(s).then((r) => ({priority: 10, results: r})),
+      }, {
+        name: 'Plugins', description: 'Plugins Search', options: {relatedViewName: 'plugins'},
+        search: (s) => pluginsSearch(s).then((r) => ({priority: 10, results: r})),
+      }, {
+        name: 'Notebooks', description: 'Notebooks Search', options: {relatedViewName: 'notebooks'},
+        search: (s) => notebooksSearch(s).then((r) => ({priority: 10, results: r})),
+      }, {
+        name: 'Models', description: 'Models Search', options: {relatedViewName: 'models'},
+        search: (s) => modelsSearch(s).then((r) => ({priority: 10, results: r})),
       },
 
       ],
@@ -318,31 +457,8 @@ export class PackageFunctions {
     setupDBQueryCellHandler(); // db-explorer for any query result - lazy without await
     initSearch();
 
-    _properties = await _package.getProperties();
+    _properties = _package.settings ?? {};
     registerDGUserHandler(); // lazy without await
-
-    // saving and restoring the scrolls when changing views
-    const maxDepth = 40;
-    const elementMap = new Map<HTMLElement, number>();
-    const getScrolledChild = (node: HTMLElement, depth = 0) => {
-      if (depth > maxDepth)
-        return;
-      if (node.scrollTop)
-        elementMap.set(node, node.scrollTop);
-      node.children && Array.from(node.children)
-        .forEach((child) => getScrolledChild(child as HTMLElement, depth + 1));
-    };
-    const setScrolls = () => {
-      elementMap.forEach((scroll, node) => {
-        if (document.body.contains(node)) {
-          node.scrollTop = scroll;
-          elementMap.delete(node);
-        }
-      });
-    };
-    merge(grok.events.onCurrentViewChanging, grok.events.onViewChanging)
-      .subscribe((_) => getScrolledChild(document.body));
-    DG.debounce(merge(grok.events.onCurrentViewChanged, grok.events.onViewChanged), 100).subscribe((_) => setScrolls());
   }
 
   @grok.decorators.autostart({description: 'Windows Manager'})
@@ -359,8 +475,11 @@ export class PackageFunctions {
 
   @grok.decorators.autostart({description: 'ViewerGallery'})
   static viewerGallery(): void {
-    grok.events.onViewAdded.subscribe((view) => _viewerGallery(view));
-    _viewerGallery(grok.shell.v);
+    grok.events.onViewAdded.subscribe((view) => configViewerGallery(view));
+    // a table view opened before this autostart ran (a tutorial started right after login) is
+    // configured too, or it keeps the core icon, which neither opens the gallery nor carries its name
+    for (const view of grok.shell.views)
+      configViewerGallery(view);
   }
 
   @grok.decorators.fileViewer({
@@ -378,11 +497,11 @@ export class PackageFunctions {
 
   @grok.decorators.fileHandler({
     ext: 'xlsx',
-    description: 'Opens Excel file',
+    description: 'Opens an Excel (.xlsx) file as one or more tables (one per sheet)',
   })
   static async xlsxFileHandler(
-    @grok.decorators.param({'type': 'list'}) bytes: Uint8Array,
-    @grok.decorators.param({'options': {'optional': true}}) sheetName?: string): Promise<DG.DataFrame[]> {
+    @grok.decorators.param({'type': 'list', options: {description: 'Raw bytes of the .xlsx file'}}) bytes: Uint8Array,
+    @grok.decorators.param({'options': {'optional': true, description: 'Name of a single sheet to open opens all sheets if omitted'}}) sheetName?: string): Promise<DG.DataFrame[]> {
     const XLSX_MAX_FILE_SIZE = 80 * 1024 * 1024; // 80 MB
     if (bytes.length > XLSX_MAX_FILE_SIZE)
       throw new Error('The file you are trying to open is too large. Excel max file size is 80MB.');
@@ -391,10 +510,19 @@ export class PackageFunctions {
   }
 
   @grok.decorators.func({
-    meta: {role: 'transform'}
+    meta: {role: 'transform'},
+    name: 'Enrich Data',
+    description: 'Enriches a table with values looked up from a database column via a linked key',
   })
-  static async runEnrichment(conn: DG.DataConnection, schema: string, table: string, column: string, name: string, df: DG.DataFrame, db: string,
-      @grok.decorators.param({'options': {'optional': true}}) localColumn?: string): Promise<void> {
+  static async runEnrichment(
+    @grok.decorators.param({options: {description: 'Data connection to the enrichment database'}}) conn: DG.DataConnection,
+    @grok.decorators.param({options: {description: 'Database schema name'}}) schema: string,
+    @grok.decorators.param({options: {description: 'Source table name in the database'}}) table: string,
+    @grok.decorators.param({options: {description: 'Source column to pull enrichment values from'}}) column: string,
+    @grok.decorators.param({options: {description: 'Name for the new enriched column'}}) name: string,
+    @grok.decorators.param({options: {description: 'Table to enrich'}}) df: DG.DataFrame,
+    @grok.decorators.param({options: {description: 'Database name'}}) db: string,
+      @grok.decorators.param({'options': {'optional': true, description: 'Local column used as the join key (defaults to the matching column)'}}) localColumn?: string): Promise<void> {
     return runEnrichmentFromConfig(conn, schema, table, column, name, df, db, localColumn ?? null);
   }
 }
@@ -424,45 +552,9 @@ grok.events.onContextMenu.subscribe((args) => {
   menu?.item('Formula Lines...', () => PackageFunctions.formulaLinesDialog(src));
 });
 
-function getEntity(x: any) {
-  if (x instanceof DG.TreeViewGroup)
-    return x.value;
-  return null;
-}
-
-grok.events.onContextMenu.subscribe((args) => {
-  const item = args?.args?.item;
-  const entity = DG.toJs(item?.value ?? item);
-  if (!(entity instanceof DG.Entity) || entity instanceof DG.User ||entity instanceof DG.Group)
-    return;
-
-  const menu: DG.Menu = args.args.menu;
-  Promise.all([getAdminGroups(), getMyGroupFavorites()]).then(([allAdminGroups, groupFavorites]) => {
-    if (allAdminGroups.length === 0)
-      return;
-    const pinnedGroupIds = new Set<string>();
-    for (const gf of groupFavorites)
-      if (gf.entities.some((e) => e.id === entity.id))
-        pinnedGroupIds.add(gf.group.id);
-
-    allAdminGroups.sort((a, b) => a.friendlyName.localeCompare(b.friendlyName));
-    menu.group('Group favorites').items(allAdminGroups, async (group) => {
-      if (pinnedGroupIds.has(group.id)) {
-        await DG.Favorites.remove(entity, group);
-        grok.shell.info(`Unpinned "${entity.friendlyName}" from ${group.friendlyName}`);
-      }
-      else {
-        await pinEntityToGroup(entity, group);
-        grok.shell.info(`Pinned "${entity.friendlyName}" to ${group.friendlyName}`);
-      }
-    }, {
-      isChecked: (group) => pinnedGroupIds.has(group.id),
-      toString: (group) => group.friendlyName,
-    }).endGroup();
-  });
-});
-
-function _viewerGallery(view: DG.ViewBase): void {
+//name: configViewerGallery
+//input: view view
+export function configViewerGallery(view: DG.ViewBase): void {
   if (view?.type == 'TableView') {
     const panels = view.getRibbonPanels();
     for (const p of panels) {

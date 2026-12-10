@@ -9,6 +9,7 @@ import {Viewer as RcsbViewer, ViewerProps as RcsbViewerProps} from '@rcsb/rcsb-m
 import $ from 'cash-dom';
 import wu from 'wu';
 import {Observable, Subject, Unsubscribable} from 'rxjs';
+import * as rxjs from 'rxjs';
 
 import {PluginContext} from 'molstar/lib/mol-plugin/context';
 import {PluginLayoutControlsDisplay, PluginLayoutStateProps} from 'molstar/lib/mol-plugin/layout';
@@ -34,7 +35,6 @@ import {
 import {TAGS as pdbTAGS} from '@datagrok-libraries/bio/src/pdb/index';
 import {Molecule3DUnits} from '@datagrok-libraries/bio/src/molecule-3d/molecule-3d-units-handler';
 import {IMolecule3DBrowser, Molecule3DData} from '@datagrok-libraries/bio/src/viewers/molecule3d';
-import {PromiseSyncer} from '@datagrok-libraries/bio/src/utils/syncer';
 import {ILogger} from '@datagrok-libraries/bio/src/utils/logger';
 import {getDataProviderList} from '@datagrok-libraries/bio/src/utils/data-provider';
 import {errInfo} from '@datagrok-libraries/bio/src/utils/err-info';
@@ -58,10 +58,12 @@ import {
   BindingSiteOverlayElement,
 } from './binding-site';
 import {MolScriptBuilder as MS} from 'molstar/lib/mol-script/language/builder';
+import {molstarStatus} from './molstar-status';
+import {PendingSyncer} from '../pending-syncer';
+import {ligandMapItems} from '../ligand-map';
 
 import {_package} from '../../package';
 import {convertWasm} from '../../conversion/wasm/converterWasm';
-import {StateObjectRef} from 'molstar/lib/mol-state';
 import {createStructureRepresentationParams} from 'molstar/lib/mol-plugin-state/helpers/structure-representation-params';
 import {StructureRepresentationRegistry} from 'molstar/lib/mol-repr/structure/registry';
 import {StateTransforms} from 'molstar/lib/mol-plugin-state/transforms';
@@ -322,7 +324,7 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
     this.root.style.textAlign = 'center';
 
     this.logger = _package.logger;
-    this.viewSyncer = new PromiseSyncer(this.logger);
+    this.viewSyncer = new PendingSyncer(this.logger, () => this._onRendered.next());
 
     this.highlightController = new MolstarHighlightController({
       getPlugin: () => this.viewer?.plugin,
@@ -360,7 +362,7 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
       }));
 
     this.setDataRequest = new Subject<void>();
-    this.subs.push(DG.debounce(this.setDataRequest, DebounceIntervals.setData)
+    this.subs.push(this.viewSyncer.debounce(this.setDataRequest, DebounceIntervals.setData)
       .subscribe(() => { this.onSetDataRequestDebounced(); }));
     this.viewSubs.push(this.onContextMenu.subscribe(this.onContextMenuHandler.bind(this)));
     this._initButtonExpand();
@@ -380,17 +382,36 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
     new DG.LruCache<string, SelectionCacheEntry>();
 
   private _initButtonExpand() {
-    const button = $('.msp-btn.msp-btn-icon.msp-btn-link-toggle-off');
-    button.on('click', () => this.root.requestFullscreen());
+    this.subs.push(rxjs.fromEvent<KeyboardEvent>(document, 'keydown').subscribe((ev) => {
+      if (ev.key?.toLowerCase() === 'escape' || ev.code?.toLowerCase() === 'escape') {
+        const expandButton: HTMLButtonElement | null = this.root.querySelector('.msp-plugin-content.msp-layout-expanded .msp-btn.msp-btn-icon.msp-btn-link-toggle-on[title="Toggle Expanded Viewport"]');
+        if (expandButton && this.viewer?.plugin?.layout?.state?.isExpanded) {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          ev.stopPropagation();
+          expandButton.click();
+          // expandButton.dispatchEvent(new MouseEvent('click', {bubbles: true, cancelable: true, view: window,}));
+        }
+      }
+    }));
   }
 
+  /** Set on table attach, consumed by the first setData. Dart attaches the table before it applies the options
+   * the viewer was created with, so the columns can only be guessed once those options are in. */
+  private autoColumnsPending: boolean = false;
+
+  /** Layout states this viewer sent to Mol* itself. Mirroring them back would let an update still in flight
+   * overwrite a property that was changed again in the meantime. */
+  private ownLayoutStates = new WeakSet<Partial<PluginLayoutStateProps>>();
+
+  /** Picks the structure and ligand columns the caller left unset, unless the caller passed the structure itself. */
   private async _initProps() {
-    if (!this.dataFrame || this.dataJson) return;
+    if (!this.dataFrame || this.pdb || (this.dataJson && this.dataJson !== BiostructureDataJson.empty)) return;
 
     // -- Pdb or Pdb Id --
-    if (!this.biostructureIdColumnName) {
+    if (!this.biostructureIdColumnName && !this.dataFrame.tags.has(this.pdbTag || pdbTAGS.PDB)) {
       const pdbCol = this.dataFrame.columns.bySemType(DG.SEMTYPE.MOLECULE3D) || this.dataFrame.columns.bySemType(DG.SEMTYPE.PDB_ID);
-      if (pdbCol) {
+      if (pdbCol && pdbCol.name !== this.ligandColumnName) {
         this.biostructureIdColumnName = pdbCol.name;
 
         if (pdbCol.semType === DG.SEMTYPE.PDB_ID) {
@@ -403,7 +424,7 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
     // -- Ligand --
     if (!this.ligandColumnName) {
       const molCol = this.dataFrame.columns.bySemType(DG.SEMTYPE.MOLECULE3D) ?? this.dataFrame.columns.bySemType(DG.SEMTYPE.MOLECULE);
-      if (molCol)
+      if (molCol && molCol.name !== this.biostructureIdColumnName)
         this.ligandColumnName = molCol.name;
     }
   }
@@ -477,6 +498,7 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
         //   break;
         // }
       }
+      this.ownLayoutStates.add(state);
       //eslint-disable-next-line new-cap
       await PluginCommands.Layout.Update(plugin, {state: state});
       this.logger.debug(`${logPrefix}.applyProperty(), end`);
@@ -505,13 +527,11 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
     }
 
     case PROPS.representation: {
-      const checkAndUpdate = () => {
-        if (!this.setDataInProgress && this.viewer)
-          this.updateView(this.representation);
-        else
-          requestAnimationFrame(checkAndUpdate);
-      };
-      checkAndUpdate();
+      // queued behind a load in progress; a load queued later re-applies a non-default representation itself
+      this.viewSyncer.sync(`${logPrefix}.updateView()`, async () => {
+        if (this.viewer)
+          await this.updateView(this.representation, this.dataEffStructureRefs);
+      });
       break;
     }
 
@@ -607,7 +627,7 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
       this.props.getProperty(PROPS.biostructureDataProvider).choices =
         ['', ...this.biostructureDataProviderList.map((f) => f.nqName)];
     });
-    this._initProps();
+    this.autoColumnsPending = true;
 
     //this.subs.push(this.onContextMenu.subscribe(this.onContextMenuHandler.bind(this)));
 
@@ -779,6 +799,11 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
     this.viewSyncer.sync(logPrefix, async () => { // setData
       if (!this.setDataInProgress) this.setDataInProgress = true; else return; // check setDataInProgress synced
       try {
+        if (this.autoColumnsPending) {
+          this.autoColumnsPending = false;
+          await this._initProps();
+        }
+
         if (this.viewed) {
           await this.destroyView(false, 1, callLog);
           this.viewed = false;
@@ -817,7 +842,7 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
   // -- View --
 
   private readonly logger: ILogger;
-  private readonly viewSyncer: PromiseSyncer;
+  private readonly viewSyncer: PendingSyncer;
   public readonly highlightController: MolstarHighlightController;
   private _stateChangeTimer: ReturnType<typeof setTimeout> | null = null;
   private setDataInProgress: boolean = false;
@@ -849,7 +874,7 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
       delete this.splashDiv;
     }
 
-    if (this.dataFrame && this.ligandColumnName)
+    if (this.viewer && this.dataFrame && this.ligandColumnName)
       await this.destroyViewLigands(logIndent + 1, callLog);
     await this.clearBindingSiteView();
 
@@ -909,6 +934,8 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
       await this.destroyViewLigands(0, callLog);
       await removeVisualsData(plugin, oldStructureRefs, callLog);
       const newStructureRefs: string[] = await parseAndVisualsData(plugin, dataEff, callLog);
+      if (this.representation !== defaults.representation)
+        await this.updateView(this.representation, newStructureRefs);
       await this.buildViewLigands(0, callLog);
       return [dataEff, newStructureRefs];
     } finally {
@@ -942,8 +969,12 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
     if (!this.viewer) throw new Error(`The 'viewer' is not created.`);
 
     const plugin = this.viewer.plugin;
-    this.viewSubs.push(plugin.commands.subscribe(PluginCommands.Layout.Update, () => {
-
+    this.viewSubs.push(plugin.commands.subscribe(PluginCommands.Layout.Update, ({state}) => {
+      if (this.ownLayoutStates.has(state)) return;
+      if (state.showControls !== undefined && state.showControls !== this.layoutShowControls)
+        this.setOptions({[PROPS.layoutShowControls]: state.showControls});
+      if (state.isExpanded !== undefined && state.isExpanded !== this.layoutIsExpanded)
+        this.setOptions({[PROPS.layoutIsExpanded]: state.isExpanded});
     }));
 
     const isPdbColumn = this.biostructureIdColumnName ?
@@ -952,13 +983,19 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
 
     const hasValidDataProvider = this.biostructureDataProviderFunc && !isPdbColumn;
     if (this.dataFrame && (hasValidDataProvider || isPdbColumn)) {
-      this.viewSubs.push(DG.debounce(this.dataFrame.onCurrentRowChanged, DebounceIntervals.currentRow).subscribe(
+      this.viewSubs.push(this.viewSyncer.debounce(this.dataFrame.onCurrentRowChanged, DebounceIntervals.currentRow).subscribe(
         this.dataFrameOnCurrentRowChangedDebounced.bind(this)));
-      [this.dataEff, this.dataEffStructureRefs] = await this.rebuildViewCurrentRow(
-        null, this.dataFrame.currentRowIdx, logIndent + 1, callLog);
+      // a table that has no current row yet gets its structure when a row becomes current
+      const rowIdx = this.dataFrame.currentRowIdx;
+      if (rowIdx != null && rowIdx >= 0) {
+        [this.dataEff, this.dataEffStructureRefs] = await this.rebuildViewCurrentRow(
+          null, rowIdx, logIndent + 1, callLog);
+      }
     } else if (this.dataEff) {
       // display a structure of this.dataEff
       this.dataEffStructureRefs = await parseAndVisualsData(plugin, this.dataEff, callLog);
+      if (this.representation !== defaults.representation)
+        await this.updateView(this.representation, this.dataEffStructureRefs);
     }
 
     if (this.dataEff) {
@@ -1064,7 +1101,7 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
           this.dataFrameOnCurrentRowChanged.bind(this)));
         this.viewSubs.push(this.dataFrame.onMouseOverRowChanged.subscribe(
           this.dataFrameOnMouseOverRowChanged.bind(this)));
-        this.viewSubs.push(DG.debounce(this.onRebuildViewLigandsRequest, DebounceIntervals.ligands).subscribe(
+        this.viewSubs.push(this.viewSyncer.debounce(this.onRebuildViewLigandsRequest, DebounceIntervals.ligands).subscribe(
           this.onRebuildViewLigandsDebounced.bind(this)));
 
         await this.buildViewLigands(logIndent, callLog);
@@ -1116,20 +1153,19 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
     this.logger.debug(`${logPrefix}, end`);
   }
 
-  private async updateView(type: any) {
-    const entries = this.viewer!.plugin.managers.structure.selection.entries;
-    const state = this.viewer!.plugin.state;
-    entries.forEach(async ({selection}, ref) => {
-      const cell = StateObjectRef.resolveAndCheck(state!.data, ref);
-      if (cell) {
-        const components = this.viewer!.plugin.build().to(cell);
-        const repr = createStructureRepresentationParams(this.viewer!.plugin, void 0, {
-          type: type
-        });
-        components.applyOrUpdate(StateElements.SequenceVisual, StateTransforms.Representation.StructureRepresentation3D, repr);
-        await components.commit();
-      }
-    });
+  /** Applies the representation over the loaded data structures. Ligand overlays keep their row-colored
+   * ball-and-stick: they are rebuilt on every current / mouse-over row change. */
+  private async updateView(type: any, structureRefs: string[] | null) {
+    const plugin = this.viewer!.plugin;
+    for (const structure of plugin.managers.structure.hierarchy.current.structures) {
+      const ref = structure.cell.transform.ref;
+      if (!structure.cell.obj || !structureRefs?.includes(ref))
+        continue;
+      const components = plugin.build().to(structure.cell);
+      const repr = createStructureRepresentationParams(plugin, void 0, {type: type});
+      components.applyOrUpdate(`${StateElements.SequenceVisual}-${ref}`, StateTransforms.Representation.StructureRepresentation3D, repr);
+      await components.commit();
+    }
   }
 
   private calcSize(logIndent: number, caller: string): void {
@@ -1169,6 +1205,8 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
     const logIndent: number = 0;
     const oldStructureRefs: string[] | null = this.dataEffStructureRefs;
     const newCurrentRowIdx = this.dataFrame.currentRowIdx;
+    if (newCurrentRowIdx == null || newCurrentRowIdx < 0)
+      return;
     const callLog = `dataFrameOnCurrentRowChangedDebounced( newCurrentRowIdx = ${newCurrentRowIdx} )`;
     const logPrefix = `${margin(logIndent)}${this.viewerToLog()}.${callLog}`;
     this.viewSyncer.sync(logPrefix, async () => {
@@ -1277,11 +1315,7 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
     await this.clearBindingSiteView();
     if (!this.ligandColumnName) return;
 
-    const allLigands: LigandMapItem[] = [
-      ...this.ligands.selected,
-      ...(this.ligands.current ? [this.ligands.current] : []),
-      ...(this.ligands.hovered ? [this.ligands.hovered] : []),
-    ];
+    const allLigands: LigandMapItem[] = ligandMapItems(this.ligands);
 
     for (const ligand of allLigands) {
       if (!ligand.structureRefs) continue;
@@ -1350,7 +1384,11 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
         hoveredLigand.structureRefs = await addLigandOnStage(plugin, hoveredLigandData, color, this.zoom);
       });
     }
-    this.logger.debug(`${logPrefix}, newLigands:`, () => newLigands);
+    this.logger.debug(`${logPrefix}, newLigands:`, {
+      selected: newLigands.selected.map((l) => l.rowIdx),
+      current: newLigands.current?.rowIdx,
+      hovered: newLigands.hovered?.rowIdx,
+    });
 
     // Because of the async nature of loading structures to .viewer, the .dataFrame property can be changed (to null).
     // So collect data from the .dataFrame synchronously and then add ligands to the .viewer with postponed sync.
@@ -1601,7 +1639,22 @@ export class MolstarViewer extends DG.JsViewer implements IBiostructureViewer, I
 
   private _onRendered: Subject<void> = new Subject<void>();
 
+  /** Fires on {@link invalidate} and whenever the queue of loads and updates drains. */
   get onRendered(): Observable<void> { return this._onRendered; }
+
+  /** True while a change is on its way to the scene: a queued load, ligand or representation
+   * update, a debounced request for one, or a Mol* state-tree update. */
+  override get isRenderPending(): boolean {
+    return this.viewSyncer.isPending || !!this.viewer?.plugin.behaviors.state.isUpdating.value;
+  }
+
+  override getWidgetStatus(): DG.IWidgetStatus {
+    return molstarStatus(super.getWidgetStatus(), this.viewer?.plugin ?? null, {
+      structureRefs: this.dataEffStructureRefs,
+      ligands: this.ligands,
+      bindingSiteRefs: this.bindingSiteRefs,
+    });
+  }
 
   invalidate(caller?: string): void {
     const logPrefix = `${this.viewerToLog()}.invalidate(${caller ? ` <- ${caller} ` : ''})`;

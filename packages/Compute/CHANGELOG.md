@@ -1,5 +1,25 @@
 # Compute changelog
 
+## 1.46.0 (2026-11-27)
+
+* Maintenance release: build toolchain and dependency updates
+
+## 1.45.5 (2026-11-27)
+
+* Dependencies: Pinned `uuid` to ^11.1.1 through `overrides`, so the `uuid` 8.3.2 that exceljs 4.4.0 brings is no longer resolved (GHSA-w5hq-g745-h8pq)
+
+## 1.45.4 (2026-09-23)
+
+* Removed the developer-only Test runner menu (Run/Execute/Update Test JSON) and the `testPipeline` export; the helper's import cycle in compute-utils broke package initialization on the workspace build
+
+## 1.45.3 (2026-07-13)
+
+* Updated the compute-utils dependency
+
+## 1.45.1 (2026-06-04)
+
+- Pick up compute-utils file-input save/load and run JSON export fixes
+
 ## 1.45.0 (2026-03-19)
 
 - Mark as a leagacy package

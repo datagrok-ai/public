@@ -42,7 +42,7 @@ export interface RDMol {
   //   allBondsExplicit: bool, allHsExplicit: bool, doRandom: bool, rootedAtAtom: int,
   //   includeDativeBonds: bool, ignoreAtomMapNumbers: bool
   get_smiles(details?: string): string;
-  get_cxsmiles(): string;
+  get_cxsmiles(details?: string): string;
   get_smarts(): string;
   get_cxsmarts(): string;
   get_molblock(details?: string): string;
@@ -66,11 +66,8 @@ export interface RDMol {
   get_atom_pair_fp_as_uint8array(details?: string): Uint8Array;
   get_maccs_fp_as_uint8array(): Uint8Array;
   get_frags(details?: string): {
-    molIterator: MolList,
-    mappings: {
-      frags: Array<number>,
-      fragsMolAtomMapping: Array<Array<number>>,
-    },
+    molList: MolList,
+    mappings: string,
   };
   get_mmpa_frags(minCuts: number, maxCuts: number, maxCutsBonds: number): {cores: MolList, sidechains: MolList};
   get_avalon_fp_as_uint8array(details?: string): Uint8Array;
@@ -111,7 +108,7 @@ export interface RDMol {
   straighten_depiction(minimizeRotation?: boolean): void;
   get_num_atoms(heavyOnly?: boolean): number;
   get_num_bonds(): number;
-  get_copy(): RDMol;
+  copy(): RDMol;
 
   /** Reclaims the memory used for that molecule. */
   delete(): void;
@@ -143,7 +140,7 @@ export interface RDReaction {
   draw_to_canvas_with_offset(): string;
   draw_to_canvas(canvas: HTMLCanvasElement, width: number, height: number): string;
   draw_to_canvas_with_highlights(canvas: HTMLCanvasElement, details: string): string;
-  is_valid(): boolean;
+  // is_valid(): boolean;
   get_svg(width?: number, height?: number): string;
   get_svg_with_highlights(options: string): string;
   run_reactants(reactants: MolList, maxProducts: number): RDReactionResult;

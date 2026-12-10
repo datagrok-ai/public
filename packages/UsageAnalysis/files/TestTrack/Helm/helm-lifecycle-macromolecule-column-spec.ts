@@ -1,0 +1,499 @@
+import {expect} from '@playwright/test';
+import {test} from '../shared-page';
+import {loginAndOpenFile, specTestOptions, softStep, stepErrors} from '../spec-login';
+import {finishSpec} from '../helpers/viewers';
+
+test.use(specTestOptions);
+
+test.use({timeout: 300_000});
+
+const DATASET_PATH = 'System.AppData/Helm/samples/HELM.csv';
+
+test('Helm — lifecycle chain for the Macromolecule HELM column', async ({page}) => {
+  stepErrors.length = 0;
+
+  await loginAndOpenFile(page, DATASET_PATH);
+
+  await page.evaluate(() => {
+    const g = (window as any).grok;
+    document.body.classList.add('selenium');
+    g.shell.settings.showFiltersIconsConstantly = true;
+    g.shell.windows.simpleMode = true;
+
+    g.shell.windows.showContextPanel = true;
+  });
+
+  await page.waitForFunction(() => {
+    const df = (window as any).grok.shell.tv?.dataFrame;
+    return df?.col('HELM')?.semType === 'Macromolecule';
+  }, null, {timeout: 45_000});
+  await page.locator('.d4-grid[name="viewer-Grid"]').waitFor({timeout: 30_000});
+
+  await page.waitForFunction(() => {
+    const canvases = Array.from(document.querySelectorAll('[name="viewer-Grid"] canvas')) as HTMLCanvasElement[];
+    return canvases.some((c) => {
+      const r = c.getBoundingClientRect();
+      return r.width > 100 && r.height > 100;
+    });
+  }, null, {timeout: 30_000});
+
+  const setupProbe = await page.evaluate(() => {
+    const df = (window as any).grok.shell.tv.dataFrame;
+    const helmCol = df.col('HELM');
+    const activityCol = df.col('Activity');
+    return {
+      rowCount: df.rowCount,
+      helmSemType: helmCol?.semType ?? null,
+      helmUnits: helmCol?.meta?.units ?? null,
+      helmRenderer: helmCol?.getTag ? helmCol.getTag('cell.renderer') : null,
+      helmQuality: helmCol?.getTag ? helmCol.getTag('quality') : null,
+      activityType: activityCol?.type ?? null,
+    };
+  });
+  expect(setupProbe.rowCount,
+    'Scenario .md Setup: HELM.csv MUST yield 540 rows').toBe(540);
+  expect(setupProbe.helmSemType,
+    'helm.rendering.cell-renderer precondition: Bio detector MUST tag HELM column semType=Macromolecule')
+    .toBe('Macromolecule');
+  expect(setupProbe.helmUnits,
+    'helm.rendering.cell-renderer precondition: column tag meta.units MUST be "helm"')
+    .toBe('helm');
+  expect(setupProbe.helmRenderer,
+    'helm.rendering.cell-renderer precondition: column tag cell.renderer MUST be "helm"')
+    .toBe('helm');
+  expect(setupProbe.helmQuality,
+    'helm.rendering.cell-renderer precondition: column tag quality MUST be "Macromolecule"')
+    .toBe('Macromolecule');
+  expect(setupProbe.activityType,
+    'Scenario 1 step 2: Activity column MUST be numeric (double)')
+    .toBe('double');
+
+  const openEditorViaJsApi = async () => {
+    await page.evaluate(() => {
+      const grid = (window as any).grok.shell.tv.grid;
+      const DG = (window as any).DG;
+      const cell = DG.GridCell.fromColumnRow(grid, 'HELM', 0);
+
+      (window as any).grok.functions.call('Helm:editMoleculeCell', {cell});
+    });
+
+    await page.locator('.d4-dialog.d4-dialog-full-screen')
+      .waitFor({state: 'attached', timeout: 300_000});
+    await page.locator('.d4-dialog.d4-dialog-full-screen [data-testid="app-root"]').first()
+      .waitFor({state: 'attached', timeout: 30_000});
+    await page.locator('.d4-dialog.d4-dialog-full-screen [data-testid="editor-svg"]').first()
+      .waitFor({state: 'attached', timeout: 30_000});
+  };
+
+  await softStep('Scenario 1 Step 1-2: HELM column auto-renders via HelmGridCellRenderer (structural-proxy)', async () => {
+    const probe = await page.evaluate(() => {
+      const grid = (window as any).grok.shell.tv.grid;
+      const helmCol = grid.columns.byName('HELM');
+      const canvases = Array.from(document.querySelectorAll('[name="viewer-Grid"] canvas')) as HTMLCanvasElement[];
+      const mainCanvasCount = canvases.filter((c) => {
+        const r = c.getBoundingClientRect();
+        return r.width > 100 && r.height > 100;
+      }).length;
+      return {helmColExists: !!helmCol, canvasCount: canvases.length, mainCanvasCount};
+    });
+    expect(probe.helmColExists,
+      'helm.rendering.cell-renderer attachment: grid.columns.byName("HELM") MUST resolve').toBe(true);
+    expect(probe.mainCanvasCount,
+      'helm.rendering.cell-renderer: a main render canvas (width+height > 100) MUST be present').toBeGreaterThan(0);
+    const balloonErrors = await page.locator('.d4-balloon.error').count();
+    expect(balloonErrors,
+      'render_helm_cell: open + first-paint MUST NOT raise an error balloon').toBe(0);
+  });
+
+  await softStep('Scenario 1 Step 3: scroll ~50 rows and back → renderer cache survives (no error balloons)', async () => {
+    await page.evaluate(() => {
+      const grid = (window as any).grok.shell.tv.grid;
+      grid.scrollToCell('HELM', 50);
+    });
+    await page.waitForFunction(() =>
+      ((window as any).grok.shell.tv.grid.vertScroll?.min ?? 0) > 0, null, {timeout: 10_000});
+    await page.evaluate(() => {
+      const grid = (window as any).grok.shell.tv.grid;
+      grid.scrollToCell('HELM', 0);
+    });
+    await page.waitForFunction(() =>
+      ((window as any).grok.shell.tv.grid.vertScroll?.min ?? 0) === 0, null, {timeout: 10_000});
+    const canvasStill = await page.locator('[name="viewer-Grid"] canvas').count();
+    expect(canvasStill,
+      'helm.rendering.cell-renderer LRU cache: scroll round-trip MUST leave grid canvases attached')
+      .toBeGreaterThan(0);
+    const balloonErrors = await page.locator('.d4-balloon.error').count();
+    expect(balloonErrors,
+      'render_helm_cell: scroll round-trip MUST NOT raise an error balloon').toBe(0);
+  });
+
+  await softStep('Scenario 1 Step 4: re-apply column.setTag(cell.renderer, "helm") → cache invalidates cleanly', async () => {
+    const tagState = await page.evaluate(() => {
+      const df = (window as any).grok.shell.tv.dataFrame;
+      const DG = (window as any).DG;
+      const helmCol = df.col('HELM');
+      helmCol.setTag(DG.TAGS.CELL_RENDERER, 'helm');
+      return {
+        renderer: helmCol.getTag('cell.renderer'),
+        quality: helmCol.getTag('quality'),
+        units: helmCol.meta.units,
+      };
+    });
+    expect(tagState.renderer,
+      'render_helm_cell: tag re-apply MUST leave cell.renderer="helm"').toBe('helm');
+    expect(tagState.quality,
+      'render_helm_cell: tag re-apply MUST preserve quality=Macromolecule').toBe('Macromolecule');
+    expect(tagState.units,
+      'render_helm_cell: tag re-apply MUST preserve meta.units=helm').toBe('helm');
+
+    await page.evaluate(() => {
+      const grid = (window as any).grok.shell.tv.grid;
+      grid.scrollToCell('HELM', 20);
+      grid.scrollToCell('HELM', 0);
+    });
+    await page.waitForFunction(() =>
+      ((window as any).grok.shell.tv.grid.vertScroll?.min ?? 0) === 0, null, {timeout: 10_000});
+    const balloonErrors = await page.locator('.d4-balloon.error').count();
+    expect(balloonErrors,
+      'render_helm_cell: tag re-apply + re-render MUST NOT raise an error balloon').toBe(0);
+  });
+
+  let originalHelmRow0: string = '';
+  await softStep('Scenario 2 Step 1-2: open Web Editor → dialog with Sequence/HELM/Properties tabs + SVG editor', async () => {
+    originalHelmRow0 = await page.evaluate(() =>
+      (window as any).grok.shell.tv.dataFrame.col('HELM').get(0));
+    expect(originalHelmRow0,
+      'Scenario 2 precondition: HELM.csv row 0 cell value MUST be non-empty').toBeTruthy();
+    await openEditorViaJsApi();
+    const dlgByName = await page.locator('[name="dialog-"]').count();
+    expect(dlgByName,
+      'helm.editor.cell-editor: full-screen Web Editor dialog name= attribute slug is "dialog-"').toBeGreaterThan(0);
+    const okCount = await page.locator('.d4-dialog button[name="button-OK"]').count();
+    const cancelCount = await page.locator('.d4-dialog button[name="button-CANCEL"]').count();
+    expect(okCount,
+      'helm.editor.cell-editor: footer OK button MUST exist').toBeGreaterThan(0);
+    expect(cancelCount,
+      'helm.editor.cell-editor: footer CANCEL button MUST exist').toBeGreaterThan(0);
+
+    const tabPresence = await page.evaluate(() => {
+      const dlg = document.querySelector('.d4-dialog.d4-dialog-full-screen');
+      return {
+        sequence: !!dlg?.querySelector('[data-testid="tab-sequence"]'),
+        helm: !!dlg?.querySelector('[data-testid="tab-helm"]'),
+        properties: !!dlg?.querySelector('[data-testid="tab-properties"]'),
+        structureView: Array.from(dlg?.querySelectorAll('*') ?? [])
+          .some((e) => e.textContent?.trim() === 'Structure View'),
+      };
+    });
+    expect(tabPresence.sequence, 'Scenario 2 step 2: bottom tab "Sequence" (tab-sequence) MUST be present').toBe(true);
+    expect(tabPresence.helm, 'Scenario 2 step 2: bottom tab "HELM" (tab-helm) MUST be present').toBe(true);
+    expect(tabPresence.properties, 'Scenario 2 step 2: bottom tab "Properties" (tab-properties) MUST be present').toBe(true);
+    expect(tabPresence.structureView, 'Scenario 2 step 2: "Structure View" tab MUST be absent (removed in 2026-06 rewrite)').toBe(false);
+  });
+
+  await softStep('Scenario 2 Step 3-4: bottom HELM tab → trim last monomer in notation pane (inline; does NOT commit)', async () => {
+    const tabClicked = await page.evaluate(() => {
+      const dlg = document.querySelector('.d4-dialog.d4-dialog-full-screen');
+      const tab = dlg?.querySelector('[data-testid="tab-helm"]') as HTMLElement | null;
+      if (!tab) return false;
+      tab.click();
+      return true;
+    });
+    expect(tabClicked,
+      'Scenario 2: bottom HELM tab MUST be locatable as [data-testid="tab-helm"]').toBe(true);
+
+    await page.waitForFunction(() => {
+      const dlg = document.querySelector('.d4-dialog.d4-dialog-full-screen');
+      const ed = dlg?.querySelector('[data-testid="notation-pane-content"]') as HTMLElement | null;
+      return !!ed && (ed.textContent ?? '').length >= 5;
+    }, null, {timeout: 15_000});
+
+    const editApplied = await page.evaluate(() => {
+      const dlg = document.querySelector('.d4-dialog.d4-dialog-full-screen');
+      const ed = dlg?.querySelector('[data-testid="notation-pane-content"]') as HTMLElement | null;
+      if (!ed || (ed.textContent ?? '').length < 5) return {ok: false, reason: 'no-notation-content'};
+      const orig = ed.textContent ?? '';
+
+      const edited = orig.replace(/\.\[?[\w_\-]+\]?\}/, '}');
+      if (edited === orig) return {ok: false, reason: 'no-pattern-match', sample: orig.slice(0, 80)};
+      ed.focus();
+      ed.textContent = edited;
+      ed.dispatchEvent(new InputEvent('input', {bubbles: true}));
+      ed.dispatchEvent(new KeyboardEvent('keydown', {key: 'Enter', bubbles: true}));
+      ed.blur();
+      return {ok: true, originalSample: orig.slice(0, 80), editedSample: edited.slice(0, 80)};
+    });
+    expect(editApplied.ok,
+      `Scenario 2: raw HELM text edit MUST land. debug=${JSON.stringify(editApplied)}`).toBe(true);
+
+    await page.waitForTimeout(1000);
+    const valueAfterApply = await page.evaluate(() =>
+      (window as any).grok.shell.tv.dataFrame.col('HELM').get(0));
+
+    expect(valueAfterApply,
+      'edit_helm_cell: notation-pane edit MUST NOT commit to grid before OK (helm.md Pitfall #3)')
+      .toBe(originalHelmRow0);
+  });
+
+  await softStep('Scenario 2 Step 5-6: footer OK → dialog closes; grid cell value updates', async () => {
+    await page.locator('.d4-dialog button[name="button-OK"]').first().click();
+    await page.locator('.d4-dialog.d4-dialog-full-screen').waitFor({state: 'hidden', timeout: 20_000});
+
+    await expect.poll(async () => page.evaluate(() =>
+      (window as any).grok.shell.tv.dataFrame.col('HELM').get(0)),
+    {timeout: 15_000, intervals: [250, 500, 1000]}).not.toBe(originalHelmRow0);
+    const afterValue = await page.evaluate(() =>
+      (window as any).grok.shell.tv.dataFrame.col('HELM').get(0));
+    expect(afterValue,
+      'helm.editor.cell-editor commit: footer OK calls cell.setValue → cell value MUST differ from original')
+      .not.toBe(originalHelmRow0);
+    expect(afterValue,
+      'helm.editor.cell-editor commit: post-OK value MUST be non-empty (PEPTIDE1{...}$$$$ shape preserved)')
+      .toMatch(/^PEPTIDE1\{/);
+    const balloonErrors = await page.locator('.d4-balloon.error').count();
+    expect(balloonErrors,
+      'edit_helm_cell: OK on a valid raw HELM MUST NOT raise an error balloon').toBe(0);
+  });
+
+  let valueAfterFirstCommit: string = '';
+  await softStep('Scenario 2 Step 7: re-open dialog → CANCEL discards pending edits', async () => {
+    valueAfterFirstCommit = await page.evaluate(() =>
+      (window as any).grok.shell.tv.dataFrame.col('HELM').get(0));
+    await openEditorViaJsApi();
+
+    await page.evaluate(() => {
+      const dlg = document.querySelector('.d4-dialog.d4-dialog-full-screen');
+      const tab = dlg?.querySelector('[data-testid="tab-helm"]') as HTMLElement | null;
+      tab?.click();
+    });
+    await page.waitForFunction(() => {
+      const dlg = document.querySelector('.d4-dialog.d4-dialog-full-screen');
+      const ed = dlg?.querySelector('[data-testid="notation-pane-content"]') as HTMLElement | null;
+      return !!ed && (ed.textContent ?? '').length > 5;
+    }, null, {timeout: 15_000});
+    await page.evaluate(() => {
+      const dlg = document.querySelector('.d4-dialog.d4-dialog-full-screen');
+      const ed = dlg?.querySelector('[data-testid="notation-pane-content"]') as HTMLElement | null;
+      if (ed && (ed.textContent ?? '').length > 5) {
+        const orig = ed.textContent ?? '';
+        const edited = orig.replace(/\.\[?[\w_\-]+\]?\}/, '}');
+        ed.focus();
+        ed.textContent = edited;
+        ed.dispatchEvent(new InputEvent('input', {bubbles: true}));
+        ed.blur();
+      }
+    });
+    await page.locator('.d4-dialog button[name="button-CANCEL"]').first().click();
+    await page.locator('.d4-dialog.d4-dialog-full-screen').waitFor({state: 'hidden', timeout: 10_000});
+    const afterCancel = await page.evaluate(() =>
+      (window as any).grok.shell.tv.dataFrame.col('HELM').get(0));
+    expect(afterCancel,
+      'helm.editor.cell-editor: CANCEL on re-opened dialog MUST leave cell unchanged')
+      .toBe(valueAfterFirstCommit);
+  });
+
+  await softStep('Scenario 3 Step 1-3: row 0 → Properties panel surfaces formula, MW, extinction coefficient', async () => {
+    await page.evaluate(() => {
+      const grok = (window as any).grok;
+      const df = grok.shell.tv.dataFrame;
+      df.currentRowIdx = 0;
+      df.currentCol = df.col('HELM');
+      const DG = (window as any).DG;
+      const cell = df.cell(0, 'HELM');
+      grok.shell.o = DG.SemanticValue.fromTableCell(cell);
+    });
+    await page.locator('[name="pane-Properties"]').waitFor({state: 'attached', timeout: 15_000});
+    await page.evaluate(() => {
+      const pane = document.querySelector('[name="pane-Properties"]');
+      const body = pane?.querySelector('table[data-source="Helm:Properties"]');
+      if (!body) {
+        const header = pane?.querySelector('.d4-accordion-pane-header') as HTMLElement | null;
+        header?.click();
+      }
+    });
+    await page.locator('[name="pane-Properties"] table[data-source="Helm:Properties"]')
+      .waitFor({state: 'attached', timeout: 15_000});
+    const rows = await page.evaluate(() => {
+      const table = document.querySelector('[name="pane-Properties"] table[data-source="Helm:Properties"]');
+      return Array.from(table?.querySelectorAll('tr') ?? []).map((tr) => {
+        const label = tr.querySelector('td:first-child span')?.textContent?.trim() ?? null;
+        const value = tr.querySelector('td:last-child .d4-table-map-value span:first-child')?.textContent?.trim()
+          ?? tr.querySelector('td:last-child')?.textContent?.trim() ?? null;
+        return {label, value};
+      });
+    });
+    const byLabel: Record<string, string | null> = {};
+    for (const r of rows) if (r.label) byLabel[r.label] = r.value;
+
+    expect(byLabel['formula'],
+      'compute_properties: formula row MUST surface for the (edited) row 0 HELM cell')
+      .toBeTruthy();
+    expect(byLabel['formula'],
+      'compute_properties: formula MUST look like a chemical formula (C followed by digits)')
+      .toMatch(/^C\d+/);
+    expect(byLabel['molecular weight'],
+      'compute_properties: molecular weight row MUST surface').toBeTruthy();
+    expect(byLabel['molecular weight'],
+      'compute_properties: molecular weight MUST parse as a positive number')
+      .toMatch(/^\d+(\.\d+)?$/);
+    expect(byLabel['extinction coefficient'],
+      'compute_properties: extinction coefficient row MUST surface').toBeTruthy();
+    const balloonErrors = await page.locator('.d4-balloon.error').count();
+    expect(balloonErrors,
+      'compute_properties: Properties read on a normal-length HELM cell MUST NOT raise an error balloon')
+      .toBe(0);
+  });
+
+  await softStep('Scenario 3 Step 4: switch to a different HELM cell → Properties values are row-specific', async () => {
+
+    const row1Props = await page.evaluate(async () => {
+      const g = (window as any).grok;
+      const DG = (window as any).DG;
+      const df = g.shell.tv.dataFrame;
+      const cell = df.cell(1, 'HELM');
+      const sv = DG.SemanticValue.fromTableCell(cell);
+      const widget = await g.functions.call('Helm:propertiesWidget', {sequence: sv});
+      const root = widget?.root ?? widget;
+      if (!root) return {ok: false, reason: 'no-widget-root', rows: []};
+      const table = (root.tagName === 'TABLE') ? root : root.querySelector('table');
+      if (!table) return {ok: false, reason: 'no-table-in-widget', rootTag: root.tagName, rows: []};
+      const rows = Array.from(table.querySelectorAll('tr')).map((tr) => {
+        const label = (tr.querySelector('td:first-child span')?.textContent ??
+          tr.querySelector('td:first-child')?.textContent ?? '').trim();
+        const value = (tr.querySelector('td:last-child .d4-table-map-value span:first-child')?.textContent ??
+          tr.querySelector('td:last-child span:first-child')?.textContent ??
+          tr.querySelector('td:last-child')?.textContent ?? '').trim();
+        return {label, value};
+      });
+      return {ok: true, rows};
+    });
+    expect(row1Props.ok,
+      `compute_properties Step 4: Helm:propertiesWidget direct call for row 1 MUST return a widget with a table (debug=${JSON.stringify(row1Props)})`).toBe(true);
+    const byLabel: Record<string, string | null> = {};
+    for (const r of row1Props.rows) if (r.label) byLabel[r.label] = r.value;
+    expect(byLabel['formula'],
+      'compute_properties: row 1 formula MUST be present via direct Helm:propertiesWidget call').toBeTruthy();
+    expect(byLabel['formula'],
+      'compute_properties: row 1 formula MUST look like a chemical formula (C followed by digits)')
+      .toMatch(/^C\d+/);
+
+    expect(byLabel['formula'],
+      'compute_properties: row 1 formula MUST differ from row 0 (row-specific computation, not hardcoded)')
+      .not.toBe('C101H140N23O31P');
+  });
+
+  await softStep('Scenario 3 Step 5: >1000-char HELM string → "Too long sequence" warning, no UI freeze', async () => {
+
+    const guardInfo = await page.evaluate(async () => {
+      const grok = (window as any).grok;
+      const DG = (window as any).DG;
+      const repeat = 'r(A)p.r(C)p.r(G)p.r(U)p.';
+      const longSeq = 'RNA1{' + repeat.repeat(60).replace(/\.$/, '') + '}$$$$V2.0';
+      const sdf = DG.DataFrame.fromColumns([
+        DG.Column.fromStrings('HELM', [longSeq]),
+      ]);
+      const col = sdf.col('HELM');
+      col.semType = 'Macromolecule';
+      col.meta.units = 'helm';
+      col.setTag('cell.renderer', 'helm');
+      col.setTag('quality', 'Macromolecule');
+      col.setTag('aligned', 'SEQ.MSA');
+      col.setTag('alphabet', 'UN');
+      const cell = sdf.cell(0, 'HELM');
+      const sv = DG.SemanticValue.fromTableCell(cell);
+      const widget = await grok.functions.call('Helm:propertiesWidget', {sequence: sv});
+      const root = widget?.root ?? widget;
+      const text = root ? (root.textContent ?? null) : null;
+      return {len: longSeq.length, tooLongText: text, rootTag: root?.tagName ?? null};
+    });
+    expect(guardInfo.len,
+      'Scenario 3 step 5: synthetic HELM string MUST be > 1000 characters')
+      .toBeGreaterThan(1000);
+    expect(guardInfo.tooLongText,
+      `compute_properties >1000-char guard: Helm:propertiesWidget MUST return widget containing "Too long sequence" text (rootTag=${guardInfo.rootTag})`)
+      .toContain('Too long sequence');
+    const balloonErrors = await page.locator('.d4-balloon.error').count();
+    expect(balloonErrors,
+      'compute_properties >1000-char guard: long-sequence MUST be a controlled fallback, NOT an error balloon')
+      .toBe(0);
+  });
+
+  await page.evaluate(() => {
+    const grok = (window as any).grok;
+    const df = grok.shell.tv.dataFrame;
+    const DG = (window as any).DG;
+    grok.shell.o = DG.SemanticValue.fromTableCell(df.cell(0, 'HELM'));
+  });
+
+  await page.waitForFunction(() =>
+    (window as any).grok.shell.o != null, null, {timeout: 10_000});
+
+  await softStep('Scenario 4 Step 1-2: Helm:getMolfiles on HELM column → string column, rowCount matches source', async () => {
+    const result = await page.evaluate(async () => {
+      const grok = (window as any).grok;
+      const df = grok.shell.tv.dataFrame;
+      const helmCol = df.col('HELM');
+      const t0 = Date.now();
+      const molCol = await grok.functions.call('Helm:getMolfiles', {col: helmCol});
+      const elapsed = Date.now() - t0;
+      const firstNonNullIdx = (() => {
+        for (let i = 0; i < molCol.length; i++) {
+          const v = molCol.get(i);
+          if (v && String(v).length > 0) return i;
+        }
+        return -1;
+      })();
+      const firstNonNull = firstNonNullIdx >= 0 ? String(molCol.get(firstNonNullIdx)) : null;
+      return {
+        elapsed,
+        type: molCol.type,
+        rows: molCol.length,
+        srcRows: helmCol.length,
+        firstNonNullIdx,
+        firstSample: firstNonNull ? firstNonNull.slice(0, 200) : null,
+        firstNonNullLen: firstNonNull ? firstNonNull.length : 0,
+      };
+    });
+    expect(result.type,
+      'helm.api.get-molfiles: returned column MUST be of type string').toBe('string');
+    expect(result.rows,
+      'helm.api.get-molfiles: returned column rowCount MUST equal source column rowCount')
+      .toBe(result.srcRows);
+    expect(result.firstNonNullIdx,
+      'helm.api.get-molfiles: at least one row MUST yield a non-empty molfile')
+      .toBeGreaterThanOrEqual(0);
+
+    expect(result.firstNonNullLen,
+      'helm.api.helm-helper.get-molfiles: non-empty entry MUST be a non-trivial molfile block')
+      .toBeGreaterThan(20);
+  });
+
+  await softStep('Scenario 4 Step 3: re-issue getMolfiles after 1.2s → cached editor evicts + re-instantiates without error', async () => {
+
+    await page.waitForTimeout(1200);
+    const reissue = await page.evaluate(async () => {
+      const grok = (window as any).grok;
+      const df = grok.shell.tv.dataFrame;
+      const helmCol = df.col('HELM');
+      const t0 = Date.now();
+      try {
+        const molCol = await grok.functions.call('Helm:getMolfiles', {col: helmCol});
+        return {ok: true, elapsed: Date.now() - t0, rows: molCol.length};
+      } catch (e: any) {
+        return {ok: false, elapsed: Date.now() - t0, error: e?.message ?? String(e)};
+      }
+    });
+    expect(reissue.ok,
+      `convert_helm_to_molfile: re-issue after 1s eviction window MUST succeed. err=${reissue.ok ? '' : reissue.error}`)
+      .toBe(true);
+    expect(reissue.rows,
+      'convert_helm_to_molfile: re-issued call MUST return the same rowCount').toBe(540);
+    const balloonErrors = await page.locator('.d4-balloon.error').count();
+    expect(balloonErrors,
+      'convert_helm_to_molfile: re-issue after the eviction window MUST NOT raise an error balloon')
+      .toBe(0);
+  });
+
+  await page.evaluate(() => (window as any).grok.shell.closeAll());
+  finishSpec();
+});

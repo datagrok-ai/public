@@ -1,8 +1,18 @@
-.power-pack-welcome-view {
+.ui-panel.power-pack-welcome-view {
     display: flex;
     flex-direction: column;
     height: 100%;
     overflow: hidden;
+    padding-top: 4px;
+}
+
+/* with the search in the top row, nothing above the Spotlight needs the room */
+.ui-panel.power-pack-welcome-view.power-pack-search-on-top {
+    padding-top: 0;
+}
+
+.power-pack-search-on-top .power-pack-activity-widget-content.ui-panel {
+    padding-top: 4px;
 }
 
 .power-pack-view-host {
@@ -40,6 +50,21 @@
     box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, .15) !important;
 }
 
+/* Collapse advanced category panels behind the "Show advanced" button */
+.power-search-lists-host.power-search-collapsed .power-pack-search-advanced {
+    display: none;
+}
+
+.power-search-lists-host.power-search-collapsed.power-search-show-advanced .power-pack-search-advanced {
+    display: flex;
+}
+
+.power-pack-search-show-advanced {
+    align-self: flex-start;
+    height: fit-content;
+    margin: 8px 0 0 4px;
+}
+
 .power-pack-widget-host > .d4-dialog-header > i {
     visibility: hidden;
 }
@@ -55,16 +80,10 @@
     grid-column: span 1;
     box-shadow: 0px 0px 2px var(--grey-3);
     transition: box-shadow 200ms ease-in-out;
-    /*border: 1px solid #f2f2f5;*/
 }
 
 .power-pack-widget-host:hover {
-    flex-direction: column;
-    width: initial!important;
-    height: 300px!important;
-    grid-column: span 1;
     box-shadow: 0px 0px 2px var(--grey-2), 0px 5px 9px -4px var(--grey-3);
-    /*border: 1px solid #f2f2f5;*/
 }
 
 .power-pack-widgets-host .d4-dialog-header:hover {
@@ -92,11 +111,27 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
 
 .power-pack-widget-host:has(.power-pack-activity-widget-content) {
     grid-column: 1 / -1;
+    height: auto!important;
 }
 
 .power-pack-activity-widget-content .d4-tab-host.d4-tab-vertical .d4-tab-content {
-    overflow: scroll;
+    overflow: auto;
     margin-bottom: 5px;
+}
+
+.power-pack-activity-widget-content .d4-tab-host.d4-tab-vertical > .d4-tab-content {
+    contain: size;
+}
+
+/* a scrolled list fades out under the widget's top edge instead of being cut right at it */
+.power-pack-activity-widget-content .d4-tab-vertical > .d4-tab-content:has(.power-pack-activity-widget-notifications-tab,
+    .power-pack-activity-widget-favorites-tab, .power-pack-activity-widget-activity-tab) {
+    mask-image: linear-gradient(transparent, black 10px);
+}
+
+/* starts the scrollbar below the widget's remove icon */
+.power-pack-activity-widget-content .d4-tab-host.d4-tab-vertical .d4-tab-content::-webkit-scrollbar-track:vertical {
+    margin-top: 14px;
 }
 
 .power-pack-activity-widget-content .d4-tab-host.d4-tab-vertical .d4-tab-content.power-pack-overflow-hidden {
@@ -146,6 +181,12 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
     gap: 6px;
 }
 
+/* a long row wraps instead of scrolling the tab sideways */
+.power-pack-activity-widget-row > span {
+    flex: 1 1 auto;
+    min-width: 0;
+}
+
 .power-pack-activity-widget-row:hover {
     background-color: #f9f9f9 !important;
 }
@@ -157,34 +198,28 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
     margin-top: 7px;
 }
 
-.power-pack-activity-widget-spotlight-column {
-    margin-right: 13px;
-    flex: 1 1 0;
-}
-
-.power-pack-activity-widget-spotlight-getting-started-column {
-    margin-right: 13px;
-    flex: 1 1 0;
-}
-
-.power-pack-activity-widget-spotlight-getting-started-column .d4-entity-markup-row {
-    margin-bottom: 7px;
-}
-
-.power-pack-activity-widget-spotlight-getting-started-column .grok-context-arrow-down {
-    margin-left: 0;
-}
-
+.power-pack-activity-widget-spotlight-column,
+.power-pack-activity-widget-spotlight-getting-started-column,
 .power-pack-activity-widget-spotlight-column-action-required {
     margin-right: 13px;
     flex: 1 1 0;
+}
+
+.power-pack-activity-widget-spotlight-root > .grok-wait {
+    flex: 1 1 0;
+    min-width: auto;
+}
+
+.power-pack-activity-widget-spotlight-getting-started-column .d4-entity-markup-row {
+    margin-bottom: 4px;
 }
 
 .power-pack-activity-widget-spotlight-column .d4-entity-markup-row {
     margin-bottom: 7px;
 }
 
-.power-pack-activity-widget-spotlight-column .grok-context-arrow-down {
+.power-pack-activity-widget-spotlight-column .grok-context-arrow-down,
+.power-pack-activity-widget-spotlight-getting-started-column .grok-context-arrow-down {
     margin-left: 0;
 }
 
@@ -196,44 +231,27 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
     max-width: 150px;
 }
 
-.power-pack-activity-widget-spotlight-column-admin-row {
-    max-width: 170px;
-    display: inline-block !important;
+.power-pack-activity-widget-spotlight-column-header {
+    margin: 0 0 8px 18px;
 }
 
-.power-pack-activity-widget-spotlight-column-header {
-    margin-top: 0;
-    margin-left: 18px;
+.pp-empty-message {
+    color: var(--text-color-light);
+    font-style: italic;
+    padding: 8px 18px;
 }
 
 .power-pack-activity-widget-spotlight-tip {
-    flex-basis: 100%;
-    position: absolute;
-    bottom: 8px;
-    left: 8px;
-}
-
-.power-pack-activity-widget-spotlight-tip .tip-prev {
-    margin-right: 4px;
-}
-
-.power-pack-activity-widget-spotlight-tip .tip-prev.tip-prev-hidden {
-    display: none;
-    visibility: hidden;
+    margin: 4px 0 0 8px;
 }
 
 .power-pack-activity-widget-spotlight-tip .tip-next {
     margin-left: 4px;
-}
-
-.power-pack-activity-widget-spotlight-tip .tip-prev,
-.power-pack-activity-widget-spotlight-tip .tip-next {
     opacity: 0;
     cursor: pointer;
     transition: opacity 0.2s;
 }
 
-.power-pack-activity-widget-spotlight-tip:hover .tip-prev,
 .power-pack-activity-widget-spotlight-tip:hover .tip-next {
     opacity: 1;
 }
@@ -249,26 +267,6 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
 
 .power-pack-activity-widget-activity-tab {
     margin-top: 4px;
-}
-
-.power-pack-activity-widget-activity-list {
-    display: block !important;
-    width: 100%;
-}
-
-.power-pack-activity-widget-activity-list > .grok-ellipsis {
-    display: none;
-}
-
-.power-pack-activity-widget-see-more {
-    display: inline-block;
-    margin: 8px 0 4px 12px;
-}
-
-.power-pack-widget-header {
-    height: 20px;
-    font-size: 16px;
-    color: grey;
 }
 
 .power-pack-widget-content {
@@ -332,6 +330,15 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
     height: initial;
 }
 
+/* A view outside the workspace is not a flex column, so its dock area would keep the pixel height of the first layout */
+.power-pack-widget-content .grok-table-view {
+    min-height: 0;
+}
+
+.power-pack-widget-content .grok-table-view > .d4-root {
+    height: 100% !important;
+}
+
 .power-pack-search-host iframe {
     border: none;
 }
@@ -340,20 +347,56 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
     display: grid;
     grid-gap: 16px;
     grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
-    grid-template-rows: repeat(auto-fill, 300px);
+    grid-auto-rows: max-content;
     margin-bottom: 10px;
 }
 
-.power-pack-welcome-view .d4-search-bar {
-    margin-bottom: 10px;
-
+.power-pack-welcome-search-clear {
+    margin-left: 8px;
+    color: var(--grey-4);
+    cursor: pointer;
 }
 
-.power-pack-welcome-view .d4-search-bar .ui-input-root {
+.power-search-help-text-container {
+    margin-left: 12px;
+    margin-right: 12px;
+    white-space: nowrap;
+    font-size: 10px;
+    font-style: italic;
+    color: var(--text-color-light);
+}
+
+.power-pack-welcome-search .ui-input-root,
+:is(.d4-ribbon, .d4-ribbon-panel, .d4-ribbon-item):has(.power-pack-welcome-search) {
     flex-grow: 1;
 }
 
-.power-pack-welcome-view .d4-search-bar .ui-input-editor {
+.d4-ribbon .d4-ribbon-item > .power-pack-welcome-search.d4-search-bar {
+    flex-grow: 1;
+    background: none;
+}
+
+.tab-handle-list-container > .power-pack-welcome-search {
+    flex: 1 1 0;
+    min-width: 0;
+    order: 1;
+    margin-left: 16px;
+}
+
+/* the strip starts with the platform's search icon: a second magnifier next to it reads as a duplicate */
+.tab-handle-list-container > .power-pack-welcome-search > .fa-search {
+    display: none;
+}
+
+.d4-ribbon:has(.power-pack-welcome-search) > .d4-ribbon-spacer {
+    flex-grow: 0;
+}
+
+.d4-ribbon-item .power-pack-welcome-search .fal {
+    font-size: 13px;
+}
+
+.power-pack-welcome-search .ui-input-editor {
     font-size: 16px;
 }
 
@@ -419,6 +462,25 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
     width: 100%;
 }
 
+/* Only the formula pane takes the extra width when the dialog is resized. */
+.ui-addnewcolumn-expression-pane {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 0;
+    min-width: 0;
+    padding-right: 20px;
+}
+
+.ui-addnewcolumn-columns-pane, .ui-addnewcolumn-functions-pane {
+    display: flex;
+    flex: 0 0 190px;
+    min-width: 0;
+}
+
+.ui-addnewcolumn-columns-pane {
+    padding-right: 20px;
+}
+
 .ui-addnewcolumn-element {
     display: flex;
     flex-direction: column;
@@ -429,6 +491,22 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
 .ui-input-addnewcolumn-name, .ui-input-addnewcolumn-type {
   width: 100% !important;
   max-width: 100% !important;
+}
+
+/* The type takes the width its caption needs, so "auto (datetime)" is not cut; the name takes the rest, 80px at least. */
+.add-new-column-name-row {
+  display: flex;
+  align-items: center;
+}
+
+.add-new-column-name-row > .add-new-column-name {
+  flex: 1 1 0;
+  min-width: 80px;
+}
+
+.add-new-column-name-row > .add-new-column-type {
+  flex: 0 1 auto;
+  min-width: 0;
 }
 
 .ui-input-addnewcolumn-expression {
@@ -494,29 +572,56 @@ div.ui-box > div.power-pack-activity-widget-content.ui-div.ui-panel {
     bottom: 15px !important;
 }
 
-body.dartium .power-pack-widgets-host.ui-div .power-pack-widget-host {
-    min-width: 250px!important;
-    max-width: 400px;
-    flex-shrink: 0;
-    margin: 0 10px 10px 0;
-    flex-grow: 1;
-}
-
-body.dartium .power-pack-widget-host[widget-title="Spotlight"] {
-    max-width: 100% !important;
-}
-
-body.dartium .power-pack-widgets-host.ui-div {
-    display: flex;
-    flex-direction: row;
-    flex-wrap: wrap;
-}
 
 
 /** Formula lines */
 
 .dlg-formula-lines .d4-accordion-pane-content .d4-flex-row > .ui-input-root {
     flex-grow: 1;
+}
+
+.dlg-formula-lines-pane-wrap {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    width: 100%;
+    height: 100%;
+    min-width: 0;
+    min-height: 0;
+    overflow: hidden;
+}
+
+.dlg-formula-lines-pane-wrap > .d4-tab-host,
+.dlg-formula-lines-pane-wrap > .d4-viewer {
+    flex: 1 1 auto;
+    min-height: 0;
+    height: auto;
+}
+
+.dlg-formula-lines-tabs-box {
+    min-height: 80px;
+}
+
+.dlg-formula-lines-preview-box {
+    min-height: 180px;
+}
+
+.dlg-formula-lines-preview-box > .dlg-formula-lines-pane-wrap {
+    padding-top: 4px;
+}
+
+/* Editor (right pane) and the left viewer/grid pane both shrink and grow at the
+   same rate so dialog-resize is symmetric: shrinking from a wide dialog and
+   then growing back returns the panes to their original proportions. The
+   flex-grow ratios are set inline by ui.splitH from each pane's initial width. */
+.dlg-formula-lines-editor-box {
+    min-width: 240px;
+    overflow: auto;
+}
+
+.dlg-formula-lines-left-split {
+    min-width: 320px;
+    min-height: 0;
 }
 
 
@@ -720,9 +825,58 @@ body.dartium .power-pack-widgets-host.ui-div {
     color: rgb(255, 153, 0);
 }
 
+.add-new-column-failure {
+    gap: 6px;
+    align-items: baseline;
+    font-size: 12px;
+}
+
+.add-new-column-dialog-root .add-new-column-error-behavior-icon {
+    position: relative;
+    margin-left: 6px;
+    color: var(--grey-4);
+    cursor: pointer;
+}
+
+.add-new-column-dialog-root .add-new-column-error-behavior-icon.add-new-column-error-behavior-set {
+    color: var(--blue-1);
+}
+
+.add-new-column-error-behavior-icon.add-new-column-error-behavior-set::after {
+    content: '';
+    position: absolute;
+    top: -2px;
+    right: -3px;
+    width: 6px;
+    height: 6px;
+    border-radius: 3px;
+    background: var(--orange-2);
+}
+
+.add-new-column-error-popup {
+    padding: 6px 8px 2px 8px;
+    min-width: 340px;
+}
+
+.add-new-column-error-popup .ui-input-root:not(.ui-input-choice) .ui-input-label {
+    position: relative;
+    top: 1px;
+}
+
 .cm-hint-div {
     padding-top: 2px;
     min-height: 33px;
+}
+
+.cm-hint-description {
+    color: var(--grey-5);
+    padding-top: 2px;
+}
+
+.cm-tooltip.cm-completionInfo {
+    max-width: 360px;
+    padding: 4px 8px;
+    font-size: 12px;
 }
 
 .cm-tooltip-hover {
@@ -1305,8 +1459,7 @@ body.dartium .power-pack-widgets-host.ui-div {
     color: var(--text-color-light);
     font-style: italic;
     font-size: 13px;
-    padding: 20px 0;
-    text-align: center;
+    padding: 4px 0;
 }
 
 .pp-workspace-editor-error {
@@ -1319,13 +1472,6 @@ body.dartium .power-pack-widgets-host.ui-div {
     align-items: center;
     justify-content: center;
     min-height: 120px;
-}
-
-.pp-workspace-empty-hint {
-    color: var(--text-color-light);
-    font-style: italic;
-    font-size: 13px;
-    margin: 8px 0;
 }
 
 /* Pencil edit icon on section headers */
@@ -1404,6 +1550,12 @@ body.dartium .power-pack-widgets-host.ui-div {
     color: #fff;
 }
 
+.pp-workspace-preview-app {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+}
+
 .pp-workspace-preview-grid,
 .pp-workspace-preview-view {
     flex: 1;
@@ -1419,6 +1571,33 @@ body.dartium .power-pack-widgets-host.ui-div {
     inset: 0;
     width: 100%;
     height: 100%;
+}
+
+.pp-workspace-preview-view > .d4-tab-host,
+.pp-workspace-preview-grid > .d4-viewer,
+.pp-workspace-preview-grid > .d4-root {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
+}
+
+.pp-workspace-preview-project {
+    flex: 1;
+    min-height: 320px;
+    overflow: hidden;
+    position: relative;
+}
+
+.pp-workspace-preview-project > .ui-box,
+.pp-workspace-preview-project .grok-wait,
+.pp-workspace-preview-project .d4-tab-host,
+.pp-workspace-preview-project .grok-table-view > .d4-root,
+.pp-workspace-preview-project .dock-container {
+    position: absolute !important;
+    inset: 0 !important;
+    width: 100% !important;
+    height: 100% !important;
 }
 
 .pp-workspace-preview-error {
@@ -1438,23 +1617,6 @@ body.dartium .power-pack-widgets-host.ui-div {
     padding: 8px 0;
 }
 
-.pp-workspace-project-card {
-    padding: 8px 0;
-    display: flex;
-    justify-content: flex-start;
-}
-
-.pp-workspace-project-card > .grok-gallery-grid-item {
-    flex: 0 0 auto;
-    width: 240px;
-    max-width: 100%;
-}
-
-.pp-workspace-preview-project {
-    flex: 1;
-    min-height: 220px;
-    overflow: auto;
-}
 
 .pp-workspace-space-view {
     flex: 1;
@@ -1645,4 +1807,9 @@ body.dartium .power-pack-widgets-host.ui-div {
 
 .pp-manage-fav-row-clickable {
     cursor: pointer;
+}
+
+/* a package tab's preview (PowerPack:showSpotlightPreview) has the page to itself: only the Spotlight stays above it */
+.power-pack-widgets-panel.power-pack-preview-focus .power-pack-widget-host:not(:has(.power-pack-activity-widget-content)) {
+    display: none;
 }

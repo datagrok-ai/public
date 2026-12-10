@@ -6,11 +6,11 @@ select protein_class_id, parent_id, pref_name, definition, class_level from prot
 --end
 
 --name: _compounds which are selective to one target over a second target
---friendlyName: Browse | Compounds selective to one target over a second target
+--friendlyName: Browse | Compounds Selective For One Target Over Another
 --description: Identifies compounds with selective activity, showing high potency for one target and low potency for another target.
 --connection: Chembl
---input: string selectiveFor = "CHEMBL301"
---input: string over = "CHEMBL4036"
+--input: string selectiveFor = "CHEMBL301" [ChEMBL target the compound should be potent against]
+--input: string over = "CHEMBL4036" [ChEMBL target the compound should be inactive against]
 SELECT md.chembl_id,
 cs.canonical_smiles
 FROM target_dictionary td
@@ -39,10 +39,10 @@ AND td.chembl_id              = @over;
 --end
 
 --name: compound activity details for all targets containing @protein
---friendlyName: Browse | Compound activity details for all targets containing @protein
+--friendlyName: Browse | Compound Activity For Targets Containing Protein
 --description: Retrieves compound bioactivity data for all targets containing a specified protein accession identifier.
 --connection: Chembl
---input: string protein = "P08172"
+--input: string protein = "P08172" [UniProt protein accession, e.g. P08172]
 SELECT DISTINCT
   m.chembl_id                      AS compound_chembl_id,
   s.canonical_smiles,
@@ -79,30 +79,30 @@ select count(from_id) from src10src11
 --end
 
 
---name: FracClassification
---friendlyName: Search | FRAC classification
---description: Searches compound structures by FRAC (Fungicide Resistance Action Committee) classification hierarchy levels.
+--name: AtcClassification
+--friendlyName: Search | By ATC Classification
+--description: Searches compound structures by the four levels of the WHO ATC (Anatomical Therapeutic Chemical) classification, each level's choices depending on the level above.
 --connection: Chembl
---input: string level1 = 'MITOSIS AND CELL DIVISION' {choices: Query("SELECT DISTINCT level1_description FROM frac_classification")}
---input: string level2 {nullable: true; choices: Query("SELECT DISTINCT level2_description FROM frac_classification where level1_description = @level1")}
---input: string level3 {nullable: true; choices: Query("SELECT DISTINCT level3_description FROM frac_classification where level2_description = @level2")}
---input: string level4 {nullable: true; choices: Query("SELECT DISTINCT level4_description FROM frac_classification where level3_description = @level3")}
-SELECT s.*
+--input: string level1 = 'NERVOUS SYSTEM' {choices: Query("SELECT DISTINCT level1_description FROM atc_classification ORDER BY 1")} [Anatomical main group]
+--input: string level2 {nullable: true; choices: Query("SELECT DISTINCT level2_description FROM atc_classification WHERE level1_description = @level1 ORDER BY 1")} [Therapeutic subgroup]
+--input: string level3 {nullable: true; choices: Query("SELECT DISTINCT level3_description FROM atc_classification WHERE level2_description = @level2 ORDER BY 1")} [Pharmacological subgroup]
+--input: string level4 {nullable: true; choices: Query("SELECT DISTINCT level4_description FROM atc_classification WHERE level3_description = @level3 ORDER BY 1")} [Chemical subgroup]
+SELECT DISTINCT s.*
 FROM compound_structures s
-JOIN molecule_frac_classification m
+JOIN molecule_atc_classification m
 ON s.molregno = m.molregno
-JOIN frac_classification f
-ON m.frac_class_id = f.frac_class_id
+JOIN atc_classification a
+ON m.level5 = a.level5
 WHERE
-  (@level1 is null or @level1 = '' or f.level1_description = @level1) and
-  (@level2 is null or @level2 = '' or f.level2_description = @level2) and
-  (@level3 is null or @level3 = '' or f.level3_description = @level3) and
-  (@level4 is null or @level4 = '' or f.level4_description = @level4)
+  (@level1 is null or @level1 = '' or a.level1_description = @level1) and
+  (@level2 is null or @level2 = '' or a.level2_description = @level2) and
+  (@level3 is null or @level3 = '' or a.level3_description = @level3) and
+  (@level4 is null or @level4 = '' or a.level4_description = @level4)
 --end
 
 
 --name: QueryBySubstructure
---friendlyName: Search | By substructure, country and action type
+--friendlyName: Search | By Substructure, Country And Action Type
 --description: Complex search combining molecular similarity, drug mechanism action type, and company research location.
 --connection: Chembl
 --meta.batchMode: true
@@ -133,10 +133,10 @@ AND r.company IN (
 
 
 --name: ByChemblIds
---friendlyName: Search | By ChEMBL ids
+--friendlyName: Search | By ChEMBL IDs
 --description: Retrieves molecule dictionary information for a list of ChEMBL identifiers.
 --connection: Chembl
---input: list<string> chemblIds = ['CHEMBL1185', 'CHEMBL1186'] {inputType: TextArea}
+--input: list<string> chemblIds = ['CHEMBL1185', 'CHEMBL1186'] {inputType: TextArea} [List of public ChEMBL compound identifiers]
 SELECT *
 FROM molecule_dictionary
 WHERE chembl_id IN (
@@ -145,10 +145,11 @@ WHERE chembl_id IN (
 --end
 
 --name: MolregnoInfo
+--friendlyName: Misc | Compound Info by Molregno
 --description: Retrieves compound SMILES and research company country information for a given molregno identifier.
 --connection: Chembl
 --tags: panel, widget
---input: int molregno {semType: molregno}
+--input: int molregno {semType: molregno} [ChEMBL internal compound registration number]
 SELECT DISTINCT s.canonical_smiles as smiles, COALESCE(r.country, 'Not found') as country
 FROM compound_structures s
 LEFT JOIN drug_mechanism d
@@ -161,10 +162,11 @@ WHERE s.molregno = CAST(@molregno as INTEGER)
 --end
 
 --name: ChemblInfo
+--friendlyName: Misc | Compound Info by ChEMBL ID
 --description: Retrieves compound SMILES and research company country information for a given ChEMBL identifier.
 --connection: Chembl
 --tags: panel, widget
---input: string chemblId {semType: CHEMBL_ID}
+--input: string chemblId {semType: CHEMBL_ID} [Public ChEMBL compound identifier, e.g. CHEMBL1185]
 SELECT DISTINCT s.canonical_smiles as smiles, COALESCE(r.country, 'Not found') as country
 FROM molecule_dictionary md
 LEFT JOIN compound_structures s
@@ -179,25 +181,25 @@ WHERE md.chembl_id = @chemblId
 --end
 
 
---name: FracClassificationWithSubstructure
---friendlyName: Search | FRAC classification with substructure search
---description: Combines FRAC classification hierarchy search with molecular substructure matching.
+--name: AtcClassificationWithSubstructure
+--friendlyName: Search | By ATC Classification And Substructure
+--description: Combines the four-level WHO ATC classification search with molecular substructure matching.
 --connection: Chembl
---input: string level1 = 'STEROL BIOSYNTHESIS IN MEMBRANES' {choices: Query("SELECT DISTINCT level1_description FROM frac_classification")}
---input: string level2 {nullable: true; choices: Query("SELECT DISTINCT level2_description FROM frac_classification where level1_description = @level1")}
---input: string level3 {nullable: true; choices: Query("SELECT DISTINCT level3_description FROM frac_classification where level2_description = @level2")}
---input: string level4 {nullable: true; choices: Query("SELECT DISTINCT level4_description FROM frac_classification where level3_description = @level3")}
+--input: string level1 = 'ANTIINFECTIVES FOR SYSTEMIC USE' {choices: Query("SELECT DISTINCT level1_description FROM atc_classification ORDER BY 1")} [Anatomical main group]
+--input: string level2 {nullable: true; choices: Query("SELECT DISTINCT level2_description FROM atc_classification WHERE level1_description = @level1 ORDER BY 1")} [Therapeutic subgroup]
+--input: string level3 {nullable: true; choices: Query("SELECT DISTINCT level3_description FROM atc_classification WHERE level2_description = @level2 ORDER BY 1")} [Pharmacological subgroup]
+--input: string level4 {nullable: true; choices: Query("SELECT DISTINCT level4_description FROM atc_classification WHERE level3_description = @level3 ORDER BY 1")} [Chemical subgroup]
 --input: string substructure = "Clc1ccccc1" {semType: Substructure}
-SELECT s.*, f.level1_description, f.level2_description, f.level3_description, f.level4_description
+SELECT s.*, a.who_name, a.level1_description, a.level2_description, a.level3_description, a.level4_description
 FROM compound_structures s
-JOIN molecule_frac_classification m
+JOIN molecule_atc_classification m
 ON s.molregno = m.molregno
-JOIN frac_classification f
-ON m.frac_class_id = f.frac_class_id
+JOIN atc_classification a
+ON m.level5 = a.level5
 WHERE
-  (@level1 is null or @level1 = '' or f.level1_description = @level1) and
-  (@level2 is null or @level2 = '' or f.level2_description = @level2) and
-  (@level3 is null or @level3 = '' or f.level3_description = @level3) and
-  (@level4 is null or @level4 = '' or f.level4_description = @level4) and
+  (@level1 is null or @level1 = '' or a.level1_description = @level1) and
+  (@level2 is null or @level2 = '' or a.level2_description = @level2) and
+  (@level3 is null or @level3 = '' or a.level3_description = @level3) and
+  (@level4 is null or @level4 = '' or a.level4_description = @level4) and
  s.canonical_smiles::mol @>@substructure::qmol
 --end

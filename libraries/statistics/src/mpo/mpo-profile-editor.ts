@@ -5,11 +5,12 @@ import * as grok from 'datagrok-api/grok';
 import {Subject, Subscription} from 'rxjs';
 import {
   DEFAULT_AGGREGATION, WEIGHTED_AGGREGATIONS_LIST,
-  DesirabilityProfile, PropertyDesirability, WeightedAggregation,
-  createDefaultCategorical, createDefaultNumerical, isNumerical, migrateDesirability,
+  DesirabilityMode, DesirabilityProfile, PropertyDesirability, WeightedAggregation,
+  createDefaultCategorical, createDefaultNumerical, isMpoNumericColumn, isNumerical, migrateDesirability,
+  rangeNumericalToColumn, applyDesirabilityPatch,
 } from './mpo';
-import {DesirabilityEditor, DesirabilityEditorFactory} from './editors/desirability-editor-factory';
-import {DesirabilityModeDialog} from './dialogs/desirability-mode-dialog';
+import {DesirabilityEditor} from './editors/desirability-editor-factory';
+import {createMpoRow, MpoRow} from './editors/mpo-property-row';
 import {discoverComputeFunctions, chemFunctionsDialog} from '../compute-functions';
 
 import '../../css/styles.css';
@@ -18,6 +19,21 @@ import {MPO_SCORE_CHANGED_EVENT} from './utils';
 
 const MAX_CATEGORICAL_CATEGORIES = 20;
 const COLUMN_DROPDOWN_OPEN_SELECTOR = '.d4-column-selector-backdrop';
+
+interface RowCtx {
+  mpoRow: MpoRow;
+  row: HTMLElement;
+  editor: DesirabilityEditor;
+  sub: Subscription;
+  propertyCell?: HTMLElement;
+  nameInput?: DG.InputBase<string>;
+  nameInputSub?: Subscription;
+  name: string;
+}
+
+function isMpoEligibleColumn(c: DG.Column): boolean {
+  return c.isCategorical ? c.categories.length <= MAX_CATEGORICAL_CATEGORIES : isMpoNumericColumn(c);
+}
 
 export class MpoProfileEditor {
   readonly root = ui.div([]);
@@ -29,9 +45,8 @@ export class MpoProfileEditor {
   design = false;
   preview = false;
 
-  private rows: Record<string, HTMLElement> = {};
   private rowIds: Record<string, string> = {};
-  private rowSubs = new Map<string, Subscription>();
+  private rowCtx = new Map<string, RowCtx>();
   private propertyOrder: string[] = [];
   columnMapping: Record<string, string | null> = {};
 
@@ -56,32 +71,50 @@ export class MpoProfileEditor {
     return crypto.randomUUID();
   }
 
+  private uniquePropertyName(): string {
+    let n = 1;
+    while (this.profile!.properties[`NewProperty${n}`])
+      ++n;
+    return `NewProperty${n}`;
+  }
+
   setProfile(profile?: DesirabilityProfile): void {
+    if (profile !== this.profile) {
+      this.columnMapping = {};
+      this.rowIds = {};
+    }
+
     if (profile) {
       for (const key of Object.keys(profile.properties)) {
         const prop = migrateDesirability(profile.properties[key]);
         if (isNumerical(prop))
-          prop.mode ??= 'freeform';
+          prop.mode ??= DesirabilityMode.Freeform;
         profile.properties[key] = prop;
       }
     }
 
-    for (const sub of this.rowSubs.values())
-      sub.unsubscribe();
-    this.rowSubs.clear();
+    this.resetRows();
 
     this.profile = profile;
     this.aggregationInput.value = profile?.aggregation ?? DEFAULT_AGGREGATION;
-    this.columnMapping = {};
-    this.rows = {};
-    this.rowIds = {};
     this.propertyOrder = profile ? Object.keys(profile.properties) : [];
 
     for (const name of this.propertyOrder)
-      this.rowIds[name] = this.newRowId();
+      this.rowIds[name] ??= this.newRowId();
 
     this.render();
     this.runAllComputeFunctions();
+  }
+
+  private disposeRowCtx(ctx: RowCtx): void {
+    ctx.sub.unsubscribe();
+    ctx.nameInputSub?.unsubscribe();
+  }
+
+  private resetRows(): void {
+    for (const ctx of this.rowCtx.values())
+      this.disposeRowCtx(ctx);
+    this.rowCtx.clear();
   }
 
   private runAllComputeFunctions(): void {
@@ -101,7 +134,8 @@ export class MpoProfileEditor {
     if (this.design === on)
       return;
     this.design = on;
-    this.rows = {};
+
+    this.resetRows();
     this.render();
   }
 
@@ -113,9 +147,7 @@ export class MpoProfileEditor {
 
     const rows = this.propertyOrder.map((name) => {
       const rowId = this.rowIds[name];
-      if (!this.rows[rowId])
-        this.rows[rowId] = this.buildRow(name, rowId, this.profile!.properties[name]);
-      return this.rows[rowId];
+      return this.rowCtx.get(rowId)?.row ?? this.buildRow(name, rowId, this.profile!.properties[name]);
     });
 
     if (!rows.length) {
@@ -129,6 +161,8 @@ export class MpoProfileEditor {
     if (!this.preview)
       this.root.append(this.buildHeader());
     this.root.append(ui.divV(rows));
+
+    this.revalidateNameInputs();
   }
 
   private renderEmpty(text: string): void {
@@ -144,20 +178,46 @@ export class MpoProfileEditor {
     this.root.append(container);
   }
 
-  addProperty(): void {
+  addProperty(name?: string): void {
     if (!this.profile)
       return;
 
-    const newName = `NewProperty${Object.keys(this.profile.properties).length + 1}`;
+    const newName = name ?? this.uniquePropertyName();
     const newRowId = this.newRowId();
 
     this.profile.properties[newName] = createDefaultNumerical();
     this.rowIds[newName] = newRowId;
     this.propertyOrder.push(newName);
 
-    this.rows = {};
+    this.resetRows();
     this.render();
     this.emitChange();
+  }
+
+  updateProperty(name: string, patch: Partial<PropertyDesirability>): void {
+    const ctx = this.rowCtx.get(this.rowIds[name]);
+    if (ctx) {
+      ctx.mpoRow.applyPatch(patch);
+      return;
+    }
+    const prop = this.profile?.properties[name];
+    if (!prop)
+      return;
+    applyDesirabilityPatch(prop, patch);
+    this.emitChange();
+  }
+
+  setPropertyColumn(name: string, col: DG.Column | null): void {
+    const rowId = this.rowIds[name];
+    this.columnMapping[name] = col?.name ?? null;
+    if (col && this.switchPropertyType(name, rowId, col))
+      return;
+    this.rowCtx.get(rowId)?.editor.setColumn?.(col);
+    this.emitChange();
+  }
+
+  deleteProperty(name: string): void {
+    this.deleteRow(this.rowIds[name]);
   }
 
   private buildHeader(): HTMLElement {
@@ -173,9 +233,6 @@ export class MpoProfileEditor {
     rowId: string,
     prop: PropertyDesirability,
   ): HTMLElement {
-    const row = ui.divH([], 'statistics-mpo-row');
-    row.dataset.rowId = rowId;
-
     const col = this.resolveColumn(name);
     if (col) {
       const corrected = this.correctPropertyType(prop, col);
@@ -185,125 +242,156 @@ export class MpoProfileEditor {
       }
     }
 
-    const editor = DesirabilityEditorFactory.create(prop, 300, 80, this.design);
-    editor.root.classList.add('statistics-mpo-editor-fill');
-    this.rowSubs.get(rowId)?.unsubscribe();
-    this.rowSubs.set(rowId, editor.onChanged.subscribe(() => this.emitChange()));
+    const currentName = (): string => this.rowCtx.get(rowId)?.name ?? name;
+    const mpoRow = createMpoRow(prop, {
+      name: currentName,
+      column: () => this.mappedColumn(currentName()),
+      design: this.design,
+      onChanged: () => this.emitChange(),
+      onReplaced: (replacement) => {
+        const current = currentName();
+        this.profile!.properties[current] = replacement;
+        this.rebuildRow(current, rowId);
+      },
+    });
+    const {root: row, editor} = mpoRow;
+    row.dataset.rowId = rowId;
 
-    const propertyCell = this.buildPropertyCell(name);
-    const weightCell = this.buildWeightCell(rowId, prop);
-    const columnCell = this.buildColumnSelector(rowId, name, editor);
-
-    const modeGear = this.design ?
-      this.buildModeGear(rowId, prop, editor) :
-      null;
-
-    const controls = this.design ? this.buildRowControls(rowId, prop) : null;
-
-    row.append(
-      ui.divV([propertyCell, columnCell].filter(Boolean), 'statistics-mpo-property-cell'),
-      weightCell,
-      ui.divH([editor.root, modeGear].filter(Boolean)),
-    );
-
-    if (controls)
-      row.append(controls);
+    const ctx: RowCtx = {mpoRow, row, editor, sub: mpoRow.sub, name};
+    ctx.propertyCell = this.buildPropertyCell(ctx);
+    const columnCell = this.buildColumnSelector(ctx);
+    mpoRow.propertyCell.append(...[ctx.propertyCell, columnCell].filter(Boolean) as HTMLElement[]);
+    this.appendWeightColumnControls(mpoRow.weightCell, mpoRow.weightInput, prop);
+    if (this.design)
+      row.append(this.buildRowControls(rowId, prop));
+    this.rowCtx.set(rowId, ctx);
 
     return row;
   }
 
-  private buildPropertyCell(name: string): HTMLElement | null {
-    if (this.dataFrame) {
-      const el = ui.divText(name);
-      ui.tooltip.bind(el, () => name);
-      return el;
-    }
-
-    let currentName = name;
-
-    const propNameInp = ui.input.string('', {value: name, onValueChanged: (v) => {
-      if (!v || v === currentName)
-        return;
-      this.renameProperty(currentName, v);
-      currentName = v;
-    }});
-
-    ui.tooltip.bind(propNameInp.input, () => currentName);
-    return propNameInp.root;
+  private removeRow(rowId: string): void {
+    const ctx = this.rowCtx.get(rowId);
+    if (ctx)
+      this.disposeRowCtx(ctx);
+    this.rowCtx.delete(rowId);
   }
 
-  private buildWeightCell(
-    rowId: string,
-    prop: PropertyDesirability,
-  ): HTMLElement {
-    const name = this.getPropertyNameByRowId(rowId);
-    const children: HTMLElement[] = [];
+  private buildPropertyCell(ctx: RowCtx): HTMLElement {
+    ctx.nameInputSub?.unsubscribe();
+    ctx.nameInputSub = undefined;
 
-    const weightInput = ui.input.float('', {value: prop.weight, min: 0, max: 1, format: '#0.000',
+    if (!this.design) {
+      ctx.nameInput = undefined;
+      return this.buildPropertyNameText(ctx);
+    }
+    ctx.nameInput = this.buildPropertyNameInput(ctx);
+    return ctx.nameInput.root;
+  }
+
+  private buildPropertyNameText(ctx: RowCtx): HTMLElement {
+    const el = ui.divText(ctx.name);
+    ui.tooltip.bind(el, () => ctx.name);
+    return el;
+  }
+
+  private buildPropertyNameInput(ctx: RowCtx): DG.InputBase<string> {
+    const propNameInp = ui.input.string('', {value: ctx.name, nullable: false,
       onValueChanged: (v) => {
-        if (name)
-          this.mutateProperty(name, (p) => p.weight = Math.max(0, Math.min(1, v ?? 0)));
+        const oldName = ctx.name;
+        const trimmed = v.trim();
+        if (trimmed === oldName || this.validatePropertyName(ctx, trimmed))
+          return;
+        if (this.updatePropertyName(oldName, trimmed))
+          this.emitChange();
       },
     });
-    weightInput.root.classList.add('statistics-mpo-weight-input');
-    children.push(weightInput.root);
+    propNameInp.addValidator((v) => this.validatePropertyName(ctx, v));
+    ctx.nameInputSub = propNameInp.onInput.subscribe(() => this.revalidateNameInputs());
 
-    if (this.dataFrame) {
-      const numCols = this.getNumericalColumnNames();
-      let isColumn = !!prop.weightColumn && numCols.includes(prop.weightColumn);
-
-      const colInput = ui.input.choice('', {items: numCols, nullable: true, value: prop.weightColumn ?? '',
-        onValueChanged: (v) => {
-          if (name)
-            this.mutateProperty(name, (p) => p.weightColumn = v || undefined);
-        },
-      });
-
-      const syncToggle = () => {
-        weightInput.root.classList.toggle('statistics-mpo-hidden', isColumn);
-        colInput.root.classList.toggle('statistics-mpo-hidden', !isColumn);
-        toggle.classList.toggle('statistics-mpo-weight-toggle-active', isColumn);
-      };
-
-      const toggle = ui.iconFA('exchange-alt', () => {
-        isColumn = !isColumn;
-        syncToggle();
-        if (!isColumn && name)
-          this.mutateProperty(name, (p) => delete p.weightColumn);
-        else if (isColumn && name && colInput.value)
-          this.mutateProperty(name, (p) => p.weightColumn = colInput.value || undefined);
-      }, 'Toggle');
-      toggle.classList.add('statistics-mpo-weight-toggle');
-      ui.tooltip.bind(toggle, () => isColumn ? 'Switch to manual weight' : 'Use weight from column');
-      syncToggle();
-
-      children.push(colInput.root, toggle);
-    }
-
-    return ui.divH(children, 'statistics-mpo-weight-cell');
+    return propNameInp;
   }
 
-  private buildColumnSelector(
-    rowId: string,
-    name: string,
-    editor: DesirabilityEditor,
-  ): HTMLElement | null {
+  private isPropertyNameTaken(ctx: RowCtx | null, name: string): boolean {
+    for (const other of this.rowCtx.values()) {
+      if (other === ctx)
+        continue;
+      const {nameInput, name: otherName} = other;
+      if ((nameInput ? nameInput.value.trim() : otherName) === name)
+        return true;
+    }
+    return false;
+  }
+
+  private validatePropertyName(ctx: RowCtx, v: string | null | undefined): string | null {
+    const newName = v?.trim();
+    if (!newName)
+      return 'Property name cannot be empty';
+    return this.isPropertyNameTaken(ctx, newName) ? 'A property with this name already exists' : null;
+  }
+
+  private revalidateNameInputs(): void {
+    for (const ctx of this.rowCtx.values())
+      ctx.nameInput?.validate();
+  }
+
+  private updatePropertyCell(rowId: string): void {
+    const ctx = this.rowCtx.get(rowId);
+    if (!ctx)
+      return;
+
+    const newCell = this.buildPropertyCell(ctx);
+    ctx.propertyCell?.replaceWith(newCell);
+    ctx.propertyCell = newCell;
+  }
+
+  private appendWeightColumnControls(
+    cell: HTMLElement,
+    weightInput: DG.InputBase<number | null>,
+    prop: PropertyDesirability,
+  ): void {
+    if (!this.dataFrame)
+      return;
+
+    const update = (fn: (p: PropertyDesirability) => void): void => {
+      fn(prop);
+      this.emitChange();
+    };
+
+    const numCols = this.getNumericalColumnNames();
+    let isColumn = !!prop.weightColumn && numCols.includes(prop.weightColumn);
+
+    const colInput = ui.input.choice('', {items: numCols, nullable: true, value: prop.weightColumn ?? '',
+      onValueChanged: (v) => update((p) => p.weightColumn = v || undefined),
+    });
+
+    const syncToggle = () => {
+      weightInput.root.classList.toggle('statistics-mpo-hidden', isColumn);
+      colInput.root.classList.toggle('statistics-mpo-hidden', !isColumn);
+      toggle.classList.toggle('statistics-mpo-weight-toggle-active', isColumn);
+    };
+
+    const toggle = ui.iconFA('exchange-alt', () => {
+      isColumn = !isColumn;
+      syncToggle();
+      if (!isColumn)
+        update((p) => delete p.weightColumn);
+      else if (colInput.value)
+        update((p) => p.weightColumn = colInput.value || undefined);
+    }, 'Toggle');
+    toggle.classList.add('statistics-mpo-weight-toggle');
+    ui.tooltip.bind(toggle, () => isColumn ? 'Switch to manual weight' : 'Use weight from column');
+    syncToggle();
+
+    cell.append(colInput.root, toggle);
+  }
+
+  private buildColumnSelector(ctx: RowCtx): HTMLElement | null {
     if (!this.dataFrame)
       return null;
 
-    const matchedName = this.columnMapping[name] ?? null;
-    const matchedCol = matchedName ? this.dataFrame.col(matchedName) : null;
+    const matchedCol = this.mappedColumn(ctx.name);
 
-    if (matchedCol)
-      editor.setColumn?.(matchedCol);
-
-    const commit = (v: DG.Column | null): void => {
-      this.columnMapping[name] = v?.name ?? null;
-      if (v && this.switchPropertyType(name, rowId, v))
-        return;
-      editor.setColumn?.(v);
-      this.emitChange();
-    };
+    const commit = (v: DG.Column | null): void => this.setPropertyColumn(ctx.name, v);
 
     // Local workaround to avoid blocking statistics releases on a js-api change.
     // Proper fix: expose `changeOnHover` on IColumnInputInitOptions.
@@ -341,7 +429,7 @@ export class MpoProfileEditor {
       table: this.dataFrame,
       nullable: true,
       value: matchedCol ?? undefined,
-      filter: (c: DG.Column) => !c.isCategorical || c.categories.length <= MAX_CATEGORICAL_CATEGORIES,
+      filter: (c: DG.Column) => isMpoEligibleColumn(c),
       onValueChanged: (v: DG.Column | null) => {
         if (isPopupOpen()) {
           pending = {value: v};
@@ -356,7 +444,7 @@ export class MpoProfileEditor {
 
     // Block d4's mouse-wheel column cycling so page scroll over the input doesn't
     // mutate the value. No preventDefault — the browser still scrolls.
-    input.root.addEventListener('wheel', (e: Event) => e.stopImmediatePropagation(), {capture: true});
+    input.root.addEventListener('wheel', (e: Event) => e.stopImmediatePropagation(), {capture: true, passive: true});
 
     return input.root;
   }
@@ -365,14 +453,19 @@ export class MpoProfileEditor {
     if (!this.dataFrame)
       return [];
     return Array.from(this.dataFrame.columns)
-      .filter((c) => !c.isCategorical || c.categories.length <= MAX_CATEGORICAL_CATEGORIES)
+      .filter((c) => isMpoEligibleColumn(c))
       .map((c) => c.name);
   }
 
   private getNumericalColumnNames(): string[] {
     if (!this.dataFrame)
       return [];
-    return Array.from(this.dataFrame.columns.numerical).map((c) => c.name);
+    return Array.from(this.dataFrame.columns).filter((c) => isMpoNumericColumn(c)).map((c) => c.name);
+  }
+
+  private mappedColumn(name: string): DG.Column | null {
+    const colName = this.columnMapping[name];
+    return colName ? this.dataFrame?.col(colName) ?? null : null;
   }
 
   private resolveColumn(name: string): DG.Column | null {
@@ -393,6 +486,12 @@ export class MpoProfileEditor {
 
     if (!isNumerical(prop) && col.isNumerical)
       return createDefaultNumerical(prop.weight, col.min, col.max);
+
+    if (isNumerical(prop) && col.isNumerical && !prop.rangeUserSet && (prop.min !== col.min || prop.max !== col.max)) {
+      const updated = {...prop};
+      rangeNumericalToColumn(updated, col);
+      return updated;
+    }
 
     return null;
   }
@@ -415,29 +514,15 @@ export class MpoProfileEditor {
   }
 
   private rebuildRow(name: string, rowId: string): void {
-    const oldRow = this.rows[rowId];
+    const oldRow = this.rowCtx.get(rowId)?.row;
+    this.removeRow(rowId);
     const newRow = this.buildRow(name, rowId, this.profile!.properties[name]);
-    this.rows[rowId] = newRow;
 
     if (oldRow?.parentNode)
       oldRow.replaceWith(newRow);
 
+    this.revalidateNameInputs();
     this.emitChange();
-  }
-
-  private buildModeGear(
-    rowId: string,
-    prop: PropertyDesirability,
-    editor: DesirabilityEditor,
-  ): HTMLElement {
-    return ui.icons.settings(() => {
-      const name = this.getPropertyNameByRowId(rowId);
-      if (!name)
-        return;
-      const colName = this.columnMapping[name];
-      const col = colName ? this.dataFrame?.col(colName) ?? null : null;
-      this.openModeDialog(name, rowId, prop, editor, col);
-    }, 'Settings');
   }
 
   private buildRowControls(rowId: string, prop: PropertyDesirability): HTMLElement {
@@ -447,42 +532,23 @@ export class MpoProfileEditor {
     return ui.divH([compute, add, del], 'statistics-mpo-control-buttons');
   }
 
-  private openModeDialog(
-    name: string,
-    rowId: string,
-    prop: PropertyDesirability,
-    editor: DesirabilityEditor,
-    mappedCol: DG.Column | null = null,
-  ): void {
-    new DesirabilityModeDialog(
-      name,
-      prop,
-      (patch) => {
-        const p = this.profile?.properties[name];
-        if (p)
-          Object.assign(p, patch);
-        editor.redrawAll();
-      },
-      (newProp) => {
-        if (!this.profile)
-          return;
-        this.profile.properties[name] = newProp;
-        this.rebuildRow(name, rowId);
-      },
-      mappedCol,
-    ).show();
+  renameProperty(oldName: string, newName: string): boolean {
+    if (!this.updatePropertyName(oldName, newName))
+      return false;
+
+    this.updatePropertyCell(this.rowIds[newName]);
+    this.emitChange();
+    return true;
   }
 
-  private getPropertyNameByRowId(rowId: string): string | undefined {
-    return Object.entries(this.rowIds)
-      .find(([, id]) => id === rowId)?.[0];
-  }
-
-  private renameProperty(oldName: string, newName: string): void {
-    if (!this.profile || this.profile.properties[newName])
-      return;
+  private updatePropertyName(oldName: string, newName: string): boolean {
+    if (!this.profile || oldName === newName)
+      return false;
 
     const rowId = this.rowIds[oldName];
+    if (this.isPropertyNameTaken(this.rowCtx.get(rowId) ?? null, newName))
+      return false;
+
     this.profile.properties[newName] = this.profile.properties[oldName];
     delete this.profile.properties[oldName];
 
@@ -496,32 +562,33 @@ export class MpoProfileEditor {
     delete this.rowIds[oldName];
     this.rowIds[newName] = rowId;
 
-    this.emitChange();
+    const ctx = this.rowCtx.get(rowId);
+    if (ctx)
+      ctx.name = newName;
+    return true;
   }
 
   private deleteRow(rowId: string): void {
-    const name = this.getPropertyNameByRowId(rowId);
+    const name = this.rowCtx.get(rowId)?.name;
     if (!name || !this.profile)
       return;
 
     delete this.profile.properties[name];
     delete this.columnMapping[name];
     delete this.rowIds[name];
-    this.rowSubs.get(rowId)?.unsubscribe();
-    this.rowSubs.delete(rowId);
+    const rowEl = this.rowCtx.get(rowId)?.row;
+    this.removeRow(rowId);
 
     const idx = this.propertyOrder.indexOf(name);
     if (idx >= 0)
       this.propertyOrder.splice(idx, 1);
-
-    const rowEl = this.rows[rowId];
-    delete this.rows[rowId];
 
     if (this.propertyOrder.length === 0)
       this.render();
     else
       rowEl?.remove();
 
+    this.revalidateNameInputs();
     this.emitChange();
   }
 
@@ -529,11 +596,11 @@ export class MpoProfileEditor {
     if (!this.profile)
       return;
 
-    const afterName = this.getPropertyNameByRowId(rowId);
+    const afterName = this.rowCtx.get(rowId)?.name;
     if (!afterName)
       return;
 
-    const newName = `NewProperty${Object.keys(this.profile.properties).length + 1}`;
+    const newName = this.uniquePropertyName();
     const newRowId = this.newRowId();
 
     this.profile.properties[newName] = createDefaultNumerical();
@@ -544,21 +611,7 @@ export class MpoProfileEditor {
     this.propertyOrder.splice(idx + 1, 0, newName);
 
     const newRow = this.buildRow(newName, newRowId, this.profile.properties[newName]);
-    this.rows[newRowId] = newRow;
-
-    this.rows[rowId]?.after(newRow);
-    this.emitChange();
-  }
-
-  private mutateProperty(
-    name: string,
-    updater: (p: PropertyDesirability) => void,
-  ): void {
-    const prop = this.profile?.properties[name];
-    if (!prop)
-      return;
-
-    updater(prop);
+    this.rowCtx.get(rowId)?.row.after(newRow);
     this.emitChange();
   }
 

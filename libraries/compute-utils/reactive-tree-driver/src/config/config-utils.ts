@@ -1,12 +1,12 @@
-import {ItemPathArray} from '../data/common-types';
+import {isDynamicType, ItemPathArray} from '../data/common-types';
 import {buildTraverseD} from '../data/graph-traverse-utils';
 import {addPipelineRef, containsPipelineRef, FuncCallIODescription, getPipelineRef, PipelineConfigurationDynamicProcessed, PipelineConfigurationProcessed, PipelineConfigurationStaticProcessed, PipelineRefStore} from './config-processing-utils';
-import {LinkIOParsed} from './LinkSpec';
 import {AbstractPipelineActionConfiguration, PipelineSelfRef, PipelineStepConfiguration} from './PipelineConfiguration';
 
 
-export type PipelineStepConfigurationProcessed = PipelineStepConfiguration<LinkIOParsed[], FuncCallIODescription[]>;
-export type ConfigTraverseItem = PipelineConfigurationProcessed | PipelineStepConfigurationProcessed | AbstractPipelineActionConfiguration | PipelineSelfRef;
+export type PipelineStepConfigurationProcessed = PipelineStepConfiguration<FuncCallIODescription[]>;
+export type ConfigTraverseItem = PipelineConfigurationProcessed | PipelineStepConfigurationProcessed |
+  AbstractPipelineActionConfiguration | PipelineSelfRef;
 
 export type ConfigItem = PipelineConfigurationProcessed | PipelineStepConfigurationProcessed;
 
@@ -15,14 +15,8 @@ export function isPipelineStaticConfig(c: ConfigTraverseItem): c is PipelineConf
 }
 
 export function isPipelineDynamicConfig(c: ConfigTraverseItem): c is PipelineConfigurationDynamicProcessed {
-  const type = (c as PipelineConfigurationDynamicProcessed).type;
-  return type === 'dynamic' || type === 'parallel' || type === 'sequential';
+  return isDynamicType((c as PipelineConfigurationDynamicProcessed).type);
 }
-
-/** @deprecated Use isPipelineDynamicConfig */
-export const isPipelineParallelConfig = isPipelineDynamicConfig;
-/** @deprecated Use isPipelineDynamicConfig */
-export const isPipelineSequentialConfig = isPipelineDynamicConfig;
 
 export function isPipelineActionConfig(c: ConfigTraverseItem): c is AbstractPipelineActionConfiguration {
   return (c as AbstractPipelineActionConfiguration).type === 'action';
@@ -105,7 +99,9 @@ export function getConfigByInstancePath(
     throw new Error(`Segment ${targetSegment} not found on path ${currentPath.join('/')}`);
   }
 
-  const traverse = buildTraverseD([] as ItemPathArray, (item: ConfigTraverseItem, path: ItemPathArray, remainingPath?: ItemPathArray) => {
+  const traverse = buildTraverseD([] as ItemPathArray, (
+    item: ConfigTraverseItem, path: ItemPathArray, remainingPath?: ItemPathArray,
+  ) => {
     if (remainingPath?.length == 0)
       return [];
     const [segment, ...newRemainingPath] = remainingPath!;
@@ -118,9 +114,8 @@ export function getConfigByInstancePath(
     } else if (isPipelineSelfRef(item))
       throw new Error(`Ref segment ${segment} was not mapped`);
 
-    if (newRemainingPath.length > 0)
-      throw new Error(`Unmatched segments ${newRemainingPath}`);
-    return [];
+    // a step config is a leaf; any remaining path means the path does not exist
+    throw new Error(`Unmatched segments ${remainingPath}`);
   }, instancePath);
 
   const node = traverse(config, (_acc, node) => node, undefined as ConfigTraverseItem | undefined);

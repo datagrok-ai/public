@@ -32,3 +32,8 @@ dist/
 src/**/*.js
 test-console-output.log
 
+
+# bdd (grok-bdd) run artifacts
+bdd/test-results/
+bdd/e2e/
+bdd/.auth.json

@@ -5,31 +5,16 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 dayjs.extend(utc);
 import {getDataQueryTime} from '../benchmarks/benchmark';
+import {requireConnection} from '../connections/reachable';
 
-category('Client cache', () => {
-  before(async () => {
-    await grok.functions.clientCache.start();
-  });
-
-  test('Scalars cache test', async () => {
-    await grok.functions.clientCache.clear();
-    await basicCacheTest('PostgresqlScalarCacheTestClient', 2);
-  });
-
-  test('TestNormal table cache test', async () => {
-    await grok.functions.clientCache.clear();
-    await basicCacheTest('PostgresqlTestCacheTableNormalClient', 3);
-  });
-
-  after(async () => {
-    await grok.functions.clientCache.clear();
-  });
-});
-
+// The client-cache tests (IndexedDB-backed grok.functions.clientCache) live in
+// ApiTests ('DB: Client cache') — they need the browser, and DBTests runs fully
+// headless under the grok test Node pass.
 category('Server cache', () => {
   const testConnections: String[] = ['PostgreSQLDBTests', 'PostgreSQLDBTestsCached'];
 
   before(async () => {
+    await requireConnection('DbTests:PostgreSQLDBTests');
     await cleanCache(testConnections);
   });
 
@@ -63,7 +48,7 @@ category('Server cache', () => {
   after(async () => {
     await cleanCache(testConnections);
   });
-});
+}, {node: true});
 
 async function invalidationCacheTest(dataQuery: string): Promise<void> {
   const func: DG.Func = await grok.functions.eval('Dbtests:' + dataQuery);
@@ -86,7 +71,7 @@ async function basicCacheTest(query: string, times: number): Promise<void> {
   await delay(1000);
   const secondExecutionTime = await getDataQueryTime(query);
   // eslint-disable-next-line max-len
-  expect(firstExecutionTime > secondExecutionTime * times, true, `The first execution time ${firstExecutionTime} ms is no more than twice the second execution time ${secondExecutionTime} ms for ${query}`);
+  expect(firstExecutionTime > secondExecutionTime * times, true, `The first execution time ${firstExecutionTime} ms is not more than ${times}x the second execution time ${secondExecutionTime} ms for ${query}`);
 }
 
 async function cleanCache(connections: String[]): Promise<void> {

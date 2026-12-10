@@ -1,9 +1,13 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {applyCodeMirror} from "./utils/code-mirror-check";
+import {applyCodeMirror} from './utils/code-mirror-check';
+
+const SCRIPT_RIBBON_SELECTOR = 'i.fa-window-maximize[aria-label="Views"]';
 
 export function initScriptEditor(view: DG.View): void {
+  if (view.root?.parentElement?.querySelector(SCRIPT_RIBBON_SELECTOR) != null)
+    return;
   applyCodeMirror(view, (editor) => {
     const doc = editor.getDoc();
     const lineCount = doc.lineCount();
@@ -22,7 +26,7 @@ function setScriptRibbon(v: DG.View, doc: any) {
   const viewsMenu = () => {
     const addView = (item) => {
       const cursor = doc.getCursor();
-      const template = `//name: ${item}\n//language: javascript\nlet windows = grok.shell.windows;\nwindows.showToolbox = false;\nwindows.showProperties = false;\nwindows.showHelp = false;\n`;
+      const template = `//name: ${item}\n//language: javascript\nlet windows = grok.shell.windows;\nwindows.showToolbox = false;\nwindows.showContextPanel = false;\nwindows.showHelp = false;\n`;
       switch (item) {
       case 'Simple View':
         doc.replaceRange('grok.shell.newView(\'New view\',[])\n', cursor);
@@ -329,7 +333,7 @@ function setScriptRibbon(v: DG.View, doc: any) {
     try {
       const add = (name: string, makeIcon: Function) => {
         elementsPopup.group('Special Icons').find(name)._check.append(makeIcon(() => { }, ''));
-      }
+      };
 
       add('Add', ui.icons.add);
       add('Close', ui.icons.close);
@@ -445,7 +449,6 @@ function setScriptRibbon(v: DG.View, doc: any) {
   const componentsBtn = ui.div([components], 'd4-combo-popup');
   componentsBtn.addEventListener('click', componentsMenu);
 
-  const panels = v.getRibbonPanels();
   const newPanels = [
     ui.tooltip.bind(viewBtn, 'Views'),
     ui.tooltip.bind(layoutsBtn, 'Layouts'),
@@ -453,10 +456,11 @@ function setScriptRibbon(v: DG.View, doc: any) {
     ui.tooltip.bind(componentsBtn, 'Components'),
   ];
 
-  if (JSON.stringify(newPanels) !== JSON.stringify(panels[panels.length - 2])) {
-    v.setRibbonPanels([
-      ...panels,
-      newPanels,
-    ]);
-  }
+  const addPanels = () => {
+    const panels = v.getRibbonPanels();
+    if (JSON.stringify(newPanels) !== JSON.stringify(panels[panels.length - 1]))
+      v.setRibbonPanels([...panels, newPanels]);
+  };
+  addPanels();
+  v.subs.push((v as DG.ScriptView).tabs.onTabChanged.subscribe(addPanels));
 }

@@ -17,7 +17,9 @@ function displayPopover(icon: HTMLElement, popover: HTMLElement) {
 }
 
 function hidePopover(popover: HTMLElement) {
-  popover.hidePopover();
+  // the same info box is also shown inline, in the preview and the context panel
+  if (popover.popover)
+    popover.hidePopover();
 }
 
 function alignPopover(target: HTMLElement, popover: HTMLElement): void {
@@ -39,11 +41,11 @@ function stylePopover(popover: HTMLElement): void {
   popover.style.color = 'var(--gray-6)';
 }
 
-function getBulletIcon() {
-  const bulletIcon = ui.iconFA('times');
-  bulletIcon.style.marginRight = '6px';
-  bulletIcon.classList.remove('grok-icon');
-  return bulletIcon;
+// the platform's icon for a group
+function getGroupIcon() {
+  const groupIcon = ui.iconFA('user-friends');
+  groupIcon.classList.remove('grok-icon');
+  return groupIcon;
 }
 
 async function requestMembership(groupName: string) {
@@ -57,8 +59,7 @@ async function requestMembership(groupName: string) {
 
     const group = groups[0];
 
-    // Workaround till JS API is not ready: https://reddata.atlassian.net/browse/GROK-14160
-    await fetch(`${window.location.origin}/api/groups/${group.id}/requests/${grok.shell.user.group.id}`, {method: 'POST'});
+    await grok.dapi.groups.requestMembership(group, grok.shell.user.group);
 
     grok.shell.info(`Request to join ${groupName} has been initiated. Please allow some time for approval.`);
   } catch (e: any) {
@@ -74,7 +75,13 @@ export function isModel(jsEnt: any) {
   return hasModelRole || hasModelTag;
 }
 
+// Legacy filter: matches both the #model tag and the model role.
 export const MODEL_FILTER = '(#model or options.role like "%model%")';
+// Faster filter: matches the model role only (drops the legacy #model tag branch).
+export const ROLE_ONLY_MODEL_FILTER = 'options.role like "%model%"';
+// isModel() stays permissive (role or tag) on purpose - it is a predicate, not a filter string,
+// and role-only setups have no tag-only models, so the divergence is harmless.
+export const getModelFilter = (roleOnly = false): string => roleOnly ? ROLE_ONLY_MODEL_FILTER : MODEL_FILTER;
 
 export class ModelHandler extends DG.ObjectHandler {
   override get type() {
@@ -109,9 +116,7 @@ export class ModelHandler extends DG.ObjectHandler {
   }
 
   static async getUserGroups() {
-    // Workaround till JS API is not ready: https://reddata.atlassian.net/browse/GROK-14159
-    const userGroups = (await(await fetch(`${window.location.origin}/api/groups/all_parents`)).json() as DG.Group[]);
-    return userGroups;
+    return await grok.dapi.groups.currentUserGroups();
   }
 
   static getMissingGroups(func: DG.Func, userGroups: DG.Group[]) {
@@ -208,12 +213,15 @@ export class ModelHandler extends DG.ObjectHandler {
     if (func instanceof DG.Script && (fpackage == null || func.options['icon'] == null))
       return this.getLanguageIcon(func.language);
 
-    func = DG.Func.find({package: func.package.name, name: func.name})[0];
+    if (fpackage == null)
+      return ui.iconSvg('project');
+
+    func = DG.Func.find({package: fpackage.name, name: func.name})[0];
     fpackage = getPackage(func);
     if (!fpackage)
       return ui.iconSvg('project');
 
-    let iconUrl = fpackage?.getIconUrl();
+    let iconUrl = fpackage.getIconUrl();
 
     if (func.options['icon'] != null) {
       const packagePathSegments = iconUrl.split('/');
@@ -221,7 +229,7 @@ export class ModelHandler extends DG.ObjectHandler {
       packagePathSegments.push(func.options['icon']);
       iconUrl = packagePathSegments.join('/');
     }
-    return ui.iconImage(func.package.name, iconUrl);
+    return ui.iconImage(fpackage.name, iconUrl);
   }
 
   override renderView(x: DG.Func) {
@@ -231,25 +239,23 @@ export class ModelHandler extends DG.ObjectHandler {
   }
 
   override async renderPreview(x: DG.Func): Promise<DG.View> {
+    const userGroups = await this.awaitUserGroups();
+    const missingMandatoryGroups = ModelHandler.getMissingGroups(x, userGroups);
+    // Return the editor view directly so the docked preview is the view RFV/TreeWizard controls;
+    // wrapping it in fromViewAsync makes a separate view the tracked preview, so pin() and the ribbon act on the wrong one.
+    if (!missingMandatoryGroups?.length && (x.options.editor === 'Compute2:TreeWizardEditor' || x.options.editor === 'Compute2:RichFunctionViewEditor')) {
+      const call = x.prepare();
+      const res = await DG.Func.byName(x.options.editor).prepare({call}).call();
+      return res.getOutputParamValue() as DG.View;
+    }
+
     return DG.View.fromViewAsync(async () => {
       const help = await getContextHelp(x);
-      const userGroups = await this.awaitUserGroups();
-      const missingMandatoryGroups = ModelHandler.getMissingGroups(x, userGroups);
-      if (!missingMandatoryGroups?.length && (x.options.editor === 'Compute2:TreeWizardEditor' || x.options.editor === 'Compute2:RichFunctionViewEditor')) {
-        const call = x.prepare();
-        const res = await DG.Func.byName(x.options.editor).prepare({call}).call();
-        const view = res.getOutputParamValue() as DG.View;
-        return view;
-      }
       const v = await super.renderPreview(x);
       v.name = (x.friendlyName ?? x.name) + ' preview';
 
       const startBtnDiv = missingMandatoryGroups?.length ?
-        ui.div([this.makeMandatoryGroupsInfo(missingMandatoryGroups)], {style: {
-          border: '2px solid var(--red-3)',
-          padding: '10px',
-          maxWidth: '400px',
-        }}) :
+        this.makeMandatoryGroupsInfo(missingMandatoryGroups) :
         ui.div([ui.bigButton('Launch', () => x.prepare().edit())]);
       v.append(
         ui.div(
@@ -271,23 +277,6 @@ export class ModelHandler extends DG.ObjectHandler {
       );
       return v;
     });
-  }
-
-  override renderProperties(func: DG.Func) {
-    const a = ui.accordion('ComputeModel');
-    a.context = func;
-    const titleDiv = ui.div([
-      ui.span([this.renderIcon(func), ui.label(func.friendlyName), ui.contextActions(func), ui.star(func.id)])]);
-    a.addTitle(titleDiv);
-
-    if (func.description != null)
-      titleDiv.appendChild(ui.div([ui.markdown(func.description)], 'model-catalog-description'));
-    titleDiv.appendChild(ui.tags(func));
-    if ( func.options['dev.status'] != null)
-      titleDiv.appendChild(ui.tableFromMap({Status: func.options['dev.status']}));
-
-    a.end();
-    return a.root;
   }
 
   override renderTooltip(x: DG.Func) {
@@ -316,42 +305,32 @@ export class ModelHandler extends DG.ObjectHandler {
       ModelHandler.openHelp(DG.toJs(func));
     });
 
-    const funcs = new DG.Functions();
-    const isFavoritesApplicable = (func: DG.Func) => func instanceof DG.Entity;
-    const isFavorite = (func: DG.Func) => grok.shell.favorites.some((f) => f.id == func.id);
-    //@ts-ignore
-    funcs.registerParamFunc('Add to favorites', (this.type as DG.Type), async (func: DG.Func) => await DG.Favorites.add(DG.toJs(func)), (func: DG.Func) => {
-      const properFunc = DG.toJs(func);
-      return this.isApplicable(properFunc) && isFavoritesApplicable(properFunc) && !isFavorite(properFunc);
-    });
-    //@ts-ignore
-    funcs.registerParamFunc('Remove from favorites', (this.type as DG.Type), async (func: DG.Func) => await DG.Favorites.remove(DG.toJs(func)), (func: DG.Func) => {
-      const properFunc = DG.toJs(func);
-      return this.isApplicable(properFunc) && isFavoritesApplicable(properFunc) && isFavorite(properFunc);
-    });
-
     setTimeout(async () => {
       const userGroups = await ModelHandler.getUserGroups();
       this.userGroups.next(userGroups);
     });
   }
 
-  private makeMandatoryGroupsInfo(missingMandatoryGroups: {name: string, help?: string}[]) {
+  protected makeMandatoryGroupsInfo(missingMandatoryGroups: {name: string, help?: string}[]) {
+    // wrapped: the info box is also a popover, which the flex display of divV would keep visible
     const mandatoryGroupsInfo = ui.div(ui.divV([
-      ui.label('You should be a member of the following group(s):', {style: {marginLeft: '0px'}}),
+      ui.divText('You should be a member of the following group(s):', 'model-catalog-groups-title'),
       ...missingMandatoryGroups.map((group) => ui.divV([
-        ui.span([getBulletIcon(), group.name], {style: {fontWeight: '600'}}),
-        ...group.help ? [ui.span([group.help], {style: {marginLeft: '16px'}})]: [],
-        ui.link(`Request group membership`, async () => {
-          await requestMembership(group.name);
-          hidePopover(mandatoryGroupsInfo);
-        }, undefined, {style: {marginLeft: '16px'}}),
+        ui.divH([
+          getGroupIcon(),
+          ui.span([group.name], 'model-catalog-group-name'),
+          ui.link('Request membership', async () => {
+            await requestMembership(group.name);
+            hidePopover(mandatoryGroupsInfo);
+          }),
+        ], 'model-catalog-group'),
+        ...group.help ? [ui.divText(group.help, 'model-catalog-group-help')] : [],
       ])),
-    ], {style: {gap: '10px'}})) as HTMLElement;
+    ], 'model-catalog-groups'));
     return mandatoryGroupsInfo;
   }
 
-  private async awaitUserGroups() {
+  protected async awaitUserGroups() {
     return this.userGroups.pipe(
       filter((g) => !!g),
       map((g) => g!),

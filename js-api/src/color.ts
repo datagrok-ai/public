@@ -47,6 +47,11 @@ export class Color {
         return Color.argb(alpha, Color.r(color), Color.g(color), Color.b(color));
     }
 
+    /** Returns [color] opaque when it has no alpha (written as 0xRRGGBB), as viewers draw it; otherwise unchanged. */
+    static opaqueIfNoAlpha(color: number): number {
+        return Color.a(color) === 0 ? Color.setAlpha(color, 255) : color;
+    }
+
     /** Returns i-th categorical color (looping over the palette if needed) */
     static getCategoricalColor(i: number): number {
         return Color.categoricalPalette[i % Color.categoricalPalette.length];
@@ -73,10 +78,10 @@ export class Color {
         const result = hex.length === 7 ? /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex) :
             /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
         return result ? [
-            parseInt(result[1], 16) / 256,
-            parseInt(result[2], 16) / 256,
-            parseInt(result[3], 16) / 256,
-            result.length > 4 ? parseInt(result[4], 16) / 256 : 0.3
+            parseInt(result[1], 16) / 255,
+            parseInt(result[2], 16) / 255,
+            parseInt(result[3], 16) / 255,
+            result.length > 4 ? parseInt(result[4], 16) / 255 : 0.3
         ] : null;
     }
 
