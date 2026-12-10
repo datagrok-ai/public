@@ -201838,8 +201838,8 @@
     call$0() {
       var t1 = new self.DG.ComponentBuildInfo();
       t1.branch = "master";
-      t1.commit = "0c48e0a086b4404f524a6c606b412e513bbb991b";
-      t1.date = "2026-12-09T23:46:09.337Z";
+      t1.commit = "c12728bba2f95b3e37352b39b3f3661fa3864800";
+      t1.date = "2026-12-10T23:46:09.823Z";
       t1.version = "1.28.2";
       return t1;
     },
@@ -225369,149 +225369,161 @@
     _lazyFinal($, "$UsersServiceSettings_$domainAuthentication", "$get$$UsersServiceSettings_$domainAuthentication", () => {
       var _null = null,
         t1 = A.Property$("domainAuthentication", "bool", new A.$UsersServiceSettings_$domainAuthentication_closure(), true, _null, new A.$UsersServiceSettings_$domainAuthentication_closure0(), type$.bool);
-      t1.set$info(A.Prop$("LDAP", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null));
+      t1.description = "Log users in with their Active Directory or LDAP account";
+      t1.set$info(A.Prop$("LDAP", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Active Directory (LDAP) Authentication", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$ldapHost", "$get$$UsersServiceSettings_$ldapHost", () => {
       var _null = null,
         t1 = A.Property$("ldapHost", "string", new A.$UsersServiceSettings_$ldapHost_closure(), true, _null, new A.$UsersServiceSettings_$ldapHost_closure0(), type$.String);
-      t1.description = "Domain Controller host";
+      t1.description = "Host name or IP address of the domain controller";
       t1.set$info(A.Prop$("LDAP", _null, _null, "domainAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Host", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$ldapPort", "$get$$UsersServiceSettings_$ldapPort", () => {
       var _null = null,
         t1 = A.Property$("ldapPort", "int", new A.$UsersServiceSettings_$ldapPort_closure(), true, _null, new A.$UsersServiceSettings_$ldapPort_closure0(), type$.int);
+      t1.description = "Port of the domain controller: usually 3269 with SSL, 3268 without";
       t1.set$info(A.Prop$("LDAP", _null, _null, "domainAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Port", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$ldapSsl", "$get$$UsersServiceSettings_$ldapSsl", () => {
       var _null = null,
         t1 = A.Property$("ldapSsl", "bool", new A.$UsersServiceSettings_$ldapSsl_closure(), true, _null, new A.$UsersServiceSettings_$ldapSsl_closure0(), type$.bool);
+      t1.description = "Connect to the domain controller over SSL";
       t1.set$info(A.Prop$("LDAP", _null, _null, "domainAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "SSL", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$ldapBaseDN", "$get$$UsersServiceSettings_$ldapBaseDN", () => {
       var _null = null,
         t1 = A.Property$("ldapBaseDN", "string", new A.$UsersServiceSettings_$ldapBaseDN_closure(), true, _null, new A.$UsersServiceSettings_$ldapBaseDN_closure0(), type$.String);
+      t1.description = "Directory branch to search for users, such as dc=example,dc=com";
       t1.set$info(A.Prop$("LDAP", _null, _null, "domainAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Base DN", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$ldapUserDn", "$get$$UsersServiceSettings_$ldapUserDn", () => {
       var _null = null,
         t1 = A.Property$("ldapUserDn", "string", new A.$UsersServiceSettings_$ldapUserDn_closure(), _null, _null, new A.$UsersServiceSettings_$ldapUserDn_closure0(), type$.nullable_String);
+      t1.description = "Account Datagrok connects to the domain controller with to look users up";
       t1.set$info(A.Prop$("LDAP", _null, _null, "domainAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "User DN", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$ldapUserPassword", "$get$$UsersServiceSettings_$ldapUserPassword", () => {
       var _null = null,
         t1 = A.Property$("ldapUserPassword", "string", new A.$UsersServiceSettings_$ldapUserPassword_closure(), _null, _null, new A.$UsersServiceSettings_$ldapUserPassword_closure0(), type$.nullable_String);
+      t1.description = "Password of the User DN account";
       t1.set$info(A.Prop$("LDAP", _null, _null, "domainAuthentication = true", _null, "password", _null, _null, _null, false, _null, _null, _null, _null, _null, "Password", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$domainSignup", "$get$$UsersServiceSettings_$domainSignup", () => {
       var _null = null,
         t1 = A.Property$("domainSignup", "bool", new A.$UsersServiceSettings_$domainSignup_closure(), true, _null, new A.$UsersServiceSettings_$domainSignup_closure0(), type$.bool);
+      t1.description = "Create a Datagrok account for a domain user on their first login";
       t1.set$info(A.Prop$("LDAP", _null, _null, "domainAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Signup Enabled", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$singleUser", "$get$$UsersServiceSettings_$singleUser", () => {
       var _null = null,
         t1 = A.Property$("singleUser", "bool", new A.$UsersServiceSettings_$singleUser_closure(), true, _null, new A.$UsersServiceSettings_$singleUser_closure0(), type$.bool);
-      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null));
+      t1.description = "Turns authentication off: everyone who can reach the server works as the administrator";
+      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Single User Mode", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$enforcePasswordPolicy", "$get$$UsersServiceSettings_$enforcePasswordPolicy", () => {
       var _null = null,
         t1 = A.Property$("enforcePasswordPolicy", "bool", new A.$UsersServiceSettings_$enforcePasswordPolicy_closure(), true, _null, new A.$UsersServiceSettings_$enforcePasswordPolicy_closure0(), type$.bool);
       t1.description = "Password must contain a mix of uppercase and lowercase letters, digits, or special characters and be long enough.";
-      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null));
+      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Enforce Password Policy", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$maxFailedLogins", "$get$$UsersServiceSettings_$maxFailedLogins", () => {
       var _null = null,
         t1 = A.Property$("maxFailedLogins", "int", new A.$UsersServiceSettings_$maxFailedLogins_closure(), true, _null, new A.$UsersServiceSettings_$maxFailedLogins_closure0(), type$.int);
       t1.description = "Lock the account after this many failed password logins in a row. 0 disables the lockout.";
-      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, 0, _null, false, _null, _null, _null, _null, _null, _null));
+      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, 0, "Failed Logins Before Lockout", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$lockoutMinutes", "$get$$UsersServiceSettings_$lockoutMinutes", () => {
       var _null = null,
         t1 = A.Property$("lockoutMinutes", "int", new A.$UsersServiceSettings_$lockoutMinutes_closure(), true, _null, new A.$UsersServiceSettings_$lockoutMinutes_closure0(), type$.int);
       t1.description = "How long an account stays locked after too many failed password logins";
-      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, 1, _null, false, _null, _null, _null, _null, "min", _null));
+      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, 1, "Lockout Duration", false, _null, _null, _null, _null, "min", _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$internalAuthentication", "$get$$UsersServiceSettings_$internalAuthentication", () => {
       var _null = null,
         t1 = A.Property$("internalAuthentication", "bool", new A.$UsersServiceSettings_$internalAuthentication_closure(), true, _null, new A.$UsersServiceSettings_$internalAuthentication_closure0(), type$.bool);
       t1.description = "Turn off internal Datagrok authentication only if you have working custom authentication";
-      t1.set$info(A.Prop$(_null, _null, _null, _null, _null, "switch", _null, _null, _null, false, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null));
+      t1.set$info(A.Prop$(_null, _null, _null, _null, _null, "switch", _null, _null, _null, false, _null, _null, _null, _null, _null, "Login and Password Authentication", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$enablePermissionsCheck", "$get$$UsersServiceSettings_$enablePermissionsCheck", () => {
       var _null = null,
         t1 = A.Property$("enablePermissionsCheck", "bool", new A.$UsersServiceSettings_$enablePermissionsCheck_closure(), true, _null, new A.$UsersServiceSettings_$enablePermissionsCheck_closure0(), type$.bool);
-      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null));
+      t1.description = "Check what each user is allowed to see and change. Without it every user has access to everything.";
+      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Check Permissions", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$signupDomainsWhitelist", "$get$$UsersServiceSettings_$signupDomainsWhitelist", () => {
       var _null = null,
         t1 = A.Property$("signupDomainsWhitelist", "string", new A.$UsersServiceSettings_$signupDomainsWhitelist_closure(), true, _null, new A.$UsersServiceSettings_$signupDomainsWhitelist_closure0(), type$.String);
-      t1.description = "Splitted by comma";
-      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null));
+      t1.description = "Only people with an email on one of these domains can sign up. Separate domains with commas,\n without spaces. Leave empty to allow any domain.";
+      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Signup Domains", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$requireEmailConfirm", "$get$$UsersServiceSettings_$requireEmailConfirm", () => {
       var _null = null,
         t1 = A.Property$("requireEmailConfirm", "bool", new A.$UsersServiceSettings_$requireEmailConfirm_closure(), true, _null, new A.$UsersServiceSettings_$requireEmailConfirm_closure0(), type$.bool);
-      t1.description = "Mandatory email confirmation during signup process";
-      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null));
+      t1.description = "New users must confirm their email address before their first login";
+      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Require Email Confirmation", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$signupAllowed", "$get$$UsersServiceSettings_$signupAllowed", () => {
       var _null = null,
         t1 = A.Property$("signupAllowed", "bool", new A.$UsersServiceSettings_$signupAllowed_closure(), true, _null, new A.$UsersServiceSettings_$signupAllowed_closure0(), type$.bool);
-      t1.description = "Allow new users";
-      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null));
+      t1.description = "Let people create an account on the login page. When off, they can only apply for one.";
+      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Allow Signup", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$allowOauthSignup", "$get$$UsersServiceSettings_$allowOauthSignup", () => {
       var _null = null,
         t1 = A.Property$("allowOauthSignup", "bool", new A.$UsersServiceSettings_$allowOauthSignup_closure(), true, _null, new A.$UsersServiceSettings_$allowOauthSignup_closure0(), type$.bool);
-      t1.description = "Allow new users to sign up via OpenID or SAML";
-      t1.set$info(A.Prop$("General", _null, _null, "signupAllowed = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null));
+      t1.description = "Let people sign up with their OpenID or SAML account";
+      t1.set$info(A.Prop$("General", _null, _null, "signupAllowed = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Allow Signup via OpenID or SAML", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$oauthCopyName", "$get$$UsersServiceSettings_$oauthCopyName", () => {
       var _null = null,
         t1 = A.Property$("oauthCopyName", "bool", new A.$UsersServiceSettings_$oauthCopyName_closure(), true, _null, new A.$UsersServiceSettings_$oauthCopyName_closure0(), type$.bool);
-      t1.description = "Copy name from oauth";
-      t1.set$info(A.Prop$("General", _null, _null, "allowOauthSignup = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null));
+      t1.description = "Take the user's first name, last name and picture from the Authentication Provider on every\n OpenID or SAML login";
+      t1.set$info(A.Prop$("General", _null, _null, "allowOauthSignup = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Copy Name from Authentication Provider", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$prompt", "$get$$UsersServiceSettings_$prompt", () => {
       var _null = null,
         t1 = A.Property$("prompt", "string", new A.$UsersServiceSettings_$prompt_closure(), true, _null, new A.$UsersServiceSettings_$prompt_closure0(), type$.String);
-      t1.description = "Text comment on login form";
-      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null, true, _null, _null, _null, _null, _null, _null));
+      t1.description = "Text shown on the login form";
+      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Login Page Message", true, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$sendWelcomeEmail", "$get$$UsersServiceSettings_$sendWelcomeEmail", () => {
       var _null = null,
         t1 = A.Property$("sendWelcomeEmail", "bool", new A.$UsersServiceSettings_$sendWelcomeEmail_closure(), true, _null, new A.$UsersServiceSettings_$sendWelcomeEmail_closure0(), type$.bool);
-      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null));
+      t1.description = "Send a welcome email to a new user after their first login";
+      t1.set$info(A.Prop$("General", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Send Welcome Email", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$samlAuthentication", "$get$$UsersServiceSettings_$samlAuthentication", () => {
       var _null = null,
         t1 = A.Property$("samlAuthentication", "bool", new A.$UsersServiceSettings_$samlAuthentication_closure(), true, _null, new A.$UsersServiceSettings_$samlAuthentication_closure0(), type$.bool);
-      t1.set$info(A.Prop$("SAML", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null));
+      t1.description = "Log users in through a SAML 2.0 identity provider";
+      t1.set$info(A.Prop$("SAML", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "SAML Authentication", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$samlIdPEndpoint", "$get$$UsersServiceSettings_$samlIdPEndpoint", () => {
       var _null = null,
         t1 = A.Property$("samlIdPEndpoint", "string", new A.$UsersServiceSettings_$samlIdPEndpoint_closure(), true, _null, new A.$UsersServiceSettings_$samlIdPEndpoint_closure0(), type$.String);
+      t1.description = "Single sign-on URL of the identity provider, where users are sent to log in";
       t1.set$info(A.Prop$("SAML", _null, _null, "samlAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "IdP Endpoint", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
@@ -225531,25 +225543,29 @@
     _lazyFinal($, "$UsersServiceSettings_$samlEmailClaim", "$get$$UsersServiceSettings_$samlEmailClaim", () => {
       var _null = null,
         t1 = A.Property$("samlEmailClaim", "string", new A.$UsersServiceSettings_$samlEmailClaim_closure(), true, _null, new A.$UsersServiceSettings_$samlEmailClaim_closure0(), type$.String);
+      t1.description = "Attribute of the SAML response that holds the user's email";
       t1.set$info(A.Prop$("SAML", _null, _null, "samlAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Email Claim", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$samlFirstNameClaim", "$get$$UsersServiceSettings_$samlFirstNameClaim", () => {
       var _null = null,
         t1 = A.Property$("samlFirstNameClaim", "string", new A.$UsersServiceSettings_$samlFirstNameClaim_closure(), true, _null, new A.$UsersServiceSettings_$samlFirstNameClaim_closure0(), type$.String);
+      t1.description = "Attribute of the SAML response that holds the user's first name";
       t1.set$info(A.Prop$("SAML", _null, _null, "samlAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "First Name Claim", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$samlLastNameClaim", "$get$$UsersServiceSettings_$samlLastNameClaim", () => {
       var _null = null,
         t1 = A.Property$("samlLastNameClaim", "string", new A.$UsersServiceSettings_$samlLastNameClaim_closure(), true, _null, new A.$UsersServiceSettings_$samlLastNameClaim_closure0(), type$.String);
+      t1.description = "Attribute of the SAML response that holds the user's last name";
       t1.set$info(A.Prop$("SAML", _null, _null, "samlAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Last Name Claim", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$openIdAuthentication", "$get$$UsersServiceSettings_$openIdAuthentication", () => {
       var _null = null,
         t1 = A.Property$("openIdAuthentication", "bool", new A.$UsersServiceSettings_$openIdAuthentication_closure(), true, _null, new A.$UsersServiceSettings_$openIdAuthentication_closure0(), type$.bool);
-      t1.set$info(A.Prop$("OpenID", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, _null));
+      t1.description = "Log users in through an OpenID Connect Authentication Provider";
+      t1.set$info(A.Prop$("OpenID", _null, _null, _null, _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "OpenID Authentication", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$openIdForLogin", "$get$$UsersServiceSettings_$openIdForLogin", () => {
@@ -225569,12 +225585,14 @@
     _lazyFinal($, "$UsersServiceSettings_$openIdClientId", "$get$$UsersServiceSettings_$openIdClientId", () => {
       var _null = null,
         t1 = A.Property$("openIdClientId", "string", new A.$UsersServiceSettings_$openIdClientId_closure(), true, _null, new A.$UsersServiceSettings_$openIdClientId_closure0(), type$.String);
+      t1.description = "Client Id of the Datagrok application registered in the Authentication Provider";
       t1.set$info(A.Prop$("OpenID", _null, _null, "openIdAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Client Id", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$openIdSecretType", "$get$$UsersServiceSettings_$openIdSecretType", () => {
       var _null = null,
         t1 = A.Property$("openIdSecretType", "string", new A.$UsersServiceSettings_$openIdSecretType_closure(), true, _null, new A.$UsersServiceSettings_$openIdSecretType_closure0(), type$.String);
+      t1.description = "How Datagrok proves its identity to the Authentication Provider";
       t1.set$info(A.Prop$("OpenID", "Client Secret,AzureAD JWT,Signed JWT", _null, "openIdAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Secret Type", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
@@ -225620,24 +225638,28 @@
     _lazyFinal($, "$UsersServiceSettings_$openIdEmailClaim", "$get$$UsersServiceSettings_$openIdEmailClaim", () => {
       var _null = null,
         t1 = A.Property$("openIdEmailClaim", "string", new A.$UsersServiceSettings_$openIdEmailClaim_closure(), true, _null, new A.$UsersServiceSettings_$openIdEmailClaim_closure0(), type$.String);
+      t1.description = "Claim that holds the user's email";
       t1.set$info(A.Prop$("OpenID", _null, _null, "openIdAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Email Claim", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$openIdFirstNameClaim", "$get$$UsersServiceSettings_$openIdFirstNameClaim", () => {
       var _null = null,
         t1 = A.Property$("openIdFirstNameClaim", "string", new A.$UsersServiceSettings_$openIdFirstNameClaim_closure(), true, _null, new A.$UsersServiceSettings_$openIdFirstNameClaim_closure0(), type$.String);
+      t1.description = "Claim that holds the user's first name";
       t1.set$info(A.Prop$("OpenID", _null, _null, "openIdAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "First Name Claim", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$openIdLastNameClaim", "$get$$UsersServiceSettings_$openIdLastNameClaim", () => {
       var _null = null,
         t1 = A.Property$("openIdLastNameClaim", "string", new A.$UsersServiceSettings_$openIdLastNameClaim_closure(), true, _null, new A.$UsersServiceSettings_$openIdLastNameClaim_closure0(), type$.String);
+      t1.description = "Claim that holds the user's last name";
       t1.set$info(A.Prop$("OpenID", _null, _null, "openIdAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Last Name Claim", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
     _lazyFinal($, "$UsersServiceSettings_$openIdPictureClaim", "$get$$UsersServiceSettings_$openIdPictureClaim", () => {
       var _null = null,
         t1 = A.Property$("openIdPictureClaim", "string", new A.$UsersServiceSettings_$openIdPictureClaim_closure(), true, _null, new A.$UsersServiceSettings_$openIdPictureClaim_closure0(), type$.String);
+      t1.description = "Claim that holds the URL of the user's picture";
       t1.set$info(A.Prop$("OpenID", _null, _null, "openIdAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Picture Claim", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
@@ -225658,6 +225680,7 @@
     _lazyFinal($, "$UsersServiceSettings_$openIdAutoLogin", "$get$$UsersServiceSettings_$openIdAutoLogin", () => {
       var _null = null,
         t1 = A.Property$("openIdAutoLogin", "bool", new A.$UsersServiceSettings_$openIdAutoLogin_closure(), true, _null, new A.$UsersServiceSettings_$openIdAutoLogin_closure0(), type$.bool);
+      t1.description = "Send users straight to the Authentication Provider, without showing the login form";
       t1.set$info(A.Prop$("OpenID", _null, _null, "openIdAuthentication = true", _null, _null, _null, _null, _null, false, _null, _null, _null, _null, _null, "Auto Login using OpenID", false, _null, _null, _null, _null, _null, _null));
       return t1;
     });
