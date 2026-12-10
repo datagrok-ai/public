@@ -40,6 +40,9 @@ class InitCommand(TypedDict):
     settings: Settings
 
 
+PromptMode = Literal['datagrok', 'search', 'help', 'bash', 'none']
+
+
 class TurnCommand(TypedDict):
     type: Literal['turn']
     text: str
@@ -50,6 +53,7 @@ class TurnCommand(TypedDict):
     userDir: NotRequired[str]
     outputSchema: NotRequired[JsonObject]
     clientTools: NotRequired[list[ClientTool]]
+    mode: PromptMode
     datagrokMcp: NotRequired[McpServer]
     limits: Limits
     restore: NotRequired[str]

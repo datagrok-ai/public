@@ -2,7 +2,21 @@
 
 ## v.next
 
+* [core#2186](https://github.com/datagrok-ai/core/issues/2186): Added `ObjectHandler.markupRunsCode`: a handler whose markup runs code (the default) shows as text in sanitized markup (`ui.markdown(text, {sanitize: true})`, log events, comments); return false to render it there too
+* core#2013: Events: `onFormCreating` emits a `ColumnsArgs`; assigning its `columns` sets the fields of the default form, tile viewer and row tooltip
+* Permissions: `grok.dapi.permissions.requestAccess` takes a list of permissions, and `{bundle: 'use' | 'full'}` as its fourth argument asks for a named set of the entity's permissions ("View and use", "Full access"; `{full: true}` is the latter); a request has `permissions`, `bundle` and `fullAccess`. Added `getRequestable(entityId)`: the permissions that apply to an entity, the ones the current user holds, the named sets of them, and the user's pending request for it
+* Permissions: Added `grok.dapi.permissions.myRequests()`: every permission and group membership request the current user made, each with its `kind` and `status` (pending, approved, denied, withdrawn), and `cancelRequest(id)`, which withdraws a pending one
+* Permissions: Added `grok.dapi.permissions.requestAccess(entity, permission, message)`, `listRequests()`, `approveRequest(id, options)` and `denyRequest(id)`: asking for a permission on an entity or a global one, and resolving the requests the current user can grant, optionally on a containing space, with more permissions, to a group, or by adding the requester to a group
+* Spaces: `ui.spaceSaveRow()` takes `{placeholder, tooltip}` as its fourth argument, the empty space box's text and its tooltip, for a dialog that saves something other than a project
+* Models: Added `grok.dapi.models.getBlob(modelId)`: the file of a model the caller may view, as bytes
+* Data: `grok.data.linkTables` returns the link it made, a `DG.TableLink` (it returned nothing before); `TableLink.detach()` removes the link and resets what it set on the second table (filter, selection, current row)
+* Removed the Dartium fallbacks (`ui.onSizeChanged`, `ui.tools.waitForElementInDom`, forms, `GridCellWidget`, `BigIntColumn`) and `DG._isDartium()`
+* [#4677](https://github.com/datagrok-ai/public/issues/4677): Views: Added `ViewBase.unsavedWork`, which a view overrides to name the changes a close would lose: a close the user starts then asks first and offers to save them
 * [#4650](https://github.com/datagrok-ai/public/issues/4650): Added `ui.markdown(text, {sanitize: true})` for untrusted text: scripts and event handlers do not run
+* Domains: Added `DomainTable.origin`, `userColumns`, `DomainChildTableRef.onDelete`, refusal codes and `showConflictDialog(subject, op)`
+* Domains: `buildOps(drafts)` rewrites only the given draft ids (by default the editor's own) as references
+* Domains: Stale deletes and restores raise the conflict dialog; refusals name rows by caption
+* Domains: Fixed `~new:` text, `json` cells, deleting a row deleted elsewhere, and server-refused cells holding the next save
 * Chem: Fixed a SMILES with stereo centres, an aromatic N-H, a charge or an isotope pasted into a substructure filter's sketcher text box being read as SMARTS (`Nc1ncnc2c1c(Br)cn2[C@@H]3OC[C@@H](O)[C@H]3O`: every atom drawn aromatic- or aliphatic-only, and Similar found nothing). Only an H count a SMILES does not need (`[NH2]c1ccccc1`, `[CH3]c`, `[OH]`) still makes the text SMARTS, so that the H count stays the query's; a canonical SMILES stays a molecule, as when pasted on the canvas. A typed `c1cc[nH]c1` again finds N-substituted pyrroles too
 * Chem: Added `DG.chem.ISketcherOptions`, the third argument of `new DG.chem.Sketcher(mode, validationFunc, options)`: `sketcherType` shows that sketcher in the host whatever the session's (`DG.chem.currentSketcherType`, left as it is), and `showInput: false` leaves out the host's input row (the molecule field and its ≡ menu), the sketcher taking the whole host (Chem's Sketcher app)
 * Chem: Fixed `DG.chem.Sketcher` leaving the context panel on an earlier drawing: `grok.shell.o` keeps an object set as current for a second, so a drawing made within a second of the host's last one never became the current object; the host's next drawing now replaces its own last one (anything else made current since is replaced as before)

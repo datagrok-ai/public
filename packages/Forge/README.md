@@ -658,7 +658,7 @@ probability** also adds, right after it, the probability columns `P(<target> = <
 when taken), tagged the same way: for two classes the positive class's only (`P(SEX = F)`), for more one per class
 (`P(Species = setosa)`, ...); hover a column's header for `Probability that <target> is <class>, predicted by <model
 name>` (the column's description). A model saved without it adds none. A progress bar in the task bar shows the
-batches; cancel it there to stop before the next batch. A balloon names the new columns (`Added the columns "SEX
+batches; cancel it there to stop the application, also during its last batch: no column is added. A balloon names the new columns (`Added the columns "SEX
 (predicted)", "P(SEX = F)" to demog.`) and the
 number of skipped rows. Every application, completed, failed or cancelled, is recorded with the model.
 
@@ -722,9 +722,9 @@ grok.shell.addTableView(await grok.functions.call('Forge:listModels',
 
 `Forge:listModels` returns the table **Forge models**, one row per model you can see, newest first: **Id**, **Name**,
 **Description**, **Method**, **Task**, **Target**, **Features** (the feature names), **Training rows**, **Data
-storage** (`none`, `reference` or `copy`), **Tags**, **Author** (a login), **Created**, then `<Metric> (validation)`
-for every metric a listed model has (a regression model's cells are empty in a classifier's metrics). Every input is
-optional:
+storage** (`none`, `reference` or `copy`), **Tags**, **Author** (a login), **Created**, **Options** (json text), then
+`<Metric> (validation)` for every metric a listed model has (a regression model's cells are empty in a classifier's
+metrics). Every input is optional:
 
 * `name`: a part of the model name, ignoring case
 * `target`: the name of the column the model predicts, ignoring case
@@ -734,6 +734,7 @@ optional:
 * `table`: only the models whose features all have a close column in the table, as **Applicable to** in the catalog;
   checked in the browser, nothing is uploaded
 * `limit` (`100` by default): at most this many models
+* `own`: only the models you created; `limit` is then 10 000 by default
 
 A wrong task fails the call with `The task must be regression or classification.`, a limit below 1 with `The limit
 must be a whole number of at least 1.`
@@ -976,6 +977,13 @@ await grok.functions.call('Forge:deleteModel', {model: 'Iris species'});
 applications, and returns its id; its training runs stay, without the model, and a context panel showing it is
 emptied. `model` is an id or a unique name, as
 for `applyModel`: `No Forge model 'X' is available to you.`, `Several models are named 'X'. Use the model id.`
+
+### Register
+
+`Forge:registerModel` (`id?`, `name`, `description?`, `engine`, `task`, `target`, `features`, `options`) writes your
+own row of a model kept outside Forge, or with `id` updates it, and returns its id: `No method 'X' is installed. The
+methods are: <methods>.`, `The task must be regression or classification.`, `The model 'X' is not a model you
+registered.`
 
 ### Datagrok AI (Grokky)
 

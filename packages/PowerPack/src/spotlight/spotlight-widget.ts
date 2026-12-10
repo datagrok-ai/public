@@ -134,7 +134,7 @@ export class SpotlightWidget extends DG.Widget {
     this.tabControl.root.style.width = '100%';
 
     this.root.appendChild(this.tabControl.root);
-    if (_package.settings['showTipOfTheDay'] !== false)
+    if (_package.settings?.['showTipOfTheDay'] !== false)
       this.root.appendChild(await this.createRandomizedTipOfTheDay());
     // TODO: uncomment when JS API 1.27/1.26.5 is released
     // this.subs.push((grok.events.onCurrentObjectChanged.subscribe((args) => {

@@ -1,7 +1,13 @@
 # Datagrok-tools changelog
 
-## v.next
+## 6.7.13 (2026-12-09)
 
+* Added `grok s shares revoke <entity> <group>[,<group>...] [--access <permission>]`: removes a group's grants on an entity
+* `grok s shares add|list|revoke`: Accept a package or a package repository by its bare name (`Chem`, `DatagrokPublic`)
+* `grok s shares` and `grok s share` print the usage of the shares commands instead of connecting to the server; an unknown `grok s` command no longer needs a reachable server to be reported
+* `grok check`: Accepts imports from `datagrok-api/u2core`, and a `files` list in `package.json` in place of `.npmignore`
+* `grok test`: Removed the Dartium runner (`--dartium`, `grok test list`, `--logfailed`): the Dart 3 client does not run in Dartium
+* [core#1801](https://github.com/datagrok-ai/core/issues/1801): `grok s shares add --access` accepts `Use` (view and use), `Full` and any single permission name
 * `grok claude`: The `scripting` and `full` profiles start the `jkg_python` and `jkg_r` kernel gateways instead of the retired `jupyter_kernel_gateway` image
 * `grok publish`: Fixed uploading a package's `bdd/` folder (its filmed guides, a gigabyte for Bio, and its login token): the walk read only the package's own ignore files, not the repository root's
 * `grok report ticket`: Requests a GitHub issue through the instance (`POST /reports/{id}/ticket`) instead of creating a Jira ticket

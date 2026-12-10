@@ -1,6 +1,6 @@
 # webcomponents-vue changelog
 
-## v.next
+## 1.0.0 (2026-11-30)
 
 * InputForm: Fixed inputs hidden by a `visible` expression showing when a standalone form opens
 * Added `onPress`, the Enter/Space key handler shared by Tabs, ribbon icons and IconFA

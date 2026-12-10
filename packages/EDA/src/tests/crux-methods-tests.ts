@@ -173,6 +173,8 @@ const METHODS: MethodCase[] = [
       const mlp = (layers: string) => trainMlp(df, species, layers, 'ReLU', 50, 0.001, 0.0001, 0);
       await expectRejected([['abc', () => mlp('abc')], ['0', () => mlp('0')], ['64,,32', () => mlp('64,,32')]]);
       expect((await paramsOf(mlp(' 64, 32 '))).hidden_layer_sizes, '64,32');
+      expect((await paramsOf(mlp(100 as unknown as string))).hidden_layer_sizes, '100',
+        'a number, as the built-in Train Model tool passes an unquoted default');
     }]]},
   {name: 'RealMLP', fit: FITS.realMlp, ...NON_NATIVE, seeded: true, floors: {species: 0.9, petal: 0.9},
     boolRows: 1000, applicable: isRealMlpApplicable, interactive: isRealMlpInteractive,
@@ -418,6 +420,18 @@ category('Crux methods: older API calls', () => {
       c.check?.(manifest, defaults);
     }, {timeout: TIMEOUT});
   }
+
+  test('String defaults of the train functions are quoted', async () => {
+    const trainFuncs = DG.Func.find({package: 'Eda'}).filter((f) => f.options['mlrole'] === 'train');
+    for (const f of trainFuncs) {
+      for (const p of f.inputs) {
+        if (p.propertyType === DG.TYPE.STRING && p.initialValue)
+          expect(/^'.*'$/.test(p.initialValue), true, `${f.name}.${p.name} = ${p.initialValue}`);
+      }
+    }
+    expect(defaultsOf(DG.Func.find({package: 'Eda', name: 'trainMlp'})[0]).hiddenLayers, '100');
+    expect(defaultsOf(DG.Func.find({package: 'Eda', name: 'trainRealMlp'})[0]).hiddenLayers, '256,256,256');
+  });
 });
 
 type BenchCase = {name: string, features: DG.DataFrame, target: DG.Column, gaps: boolean};

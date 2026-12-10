@@ -5,17 +5,18 @@ import {BehaviorSubject} from 'rxjs';
 import {CUSTOM_VIEW_OPTION, deepCopy} from '../../shared-utils/utils';
 import {historyUtils} from '../../history-utils';
 import type {RunMetadata, SaveTarget} from '../../history-utils/src/history-utils';
-import {initNewCall} from '../../reactive-tree-driver/src/runtime/funccall-utils';
+import {initNewCall, OUTPUT_OUTDATED_PATH, readOutputOutdated, RUN_ERROR_PATH} from '../../reactive-tree-driver/src/runtime/funccall-utils';
 
-/** The Save and Open dialogs a host gives the view; each resolves null when the user cancels. */
-export interface RunStorageHost {
-  // where and under which name to save a run
-  saveDialog: (call: DG.FuncCall) => Promise<{metadata: RunMetadata, target: SaveTarget} | null>;
-  // a saved run of the function, loaded with its inputs and outputs
-  openDialog: (func: DG.Func) => Promise<DG.FuncCall | null>;
-  // the function that opens this view, recorded on saved runs so that they open here again
-  customView?: string;
-}
+/** Whether Compute2, which has the Save and Open dialogs, is installed. */
+export const hasRunDialogs = () => DG.Func.find({package: 'Compute2', name: 'OpenRunDialog'}).length > 0;
+
+/** Compute2's Open dialog: a saved run of the function, loaded with its inputs and outputs, or null. */
+export const openRunDialog = (func: DG.Func): Promise<DG.FuncCall | null> =>
+  grok.functions.call('Compute2:OpenRunDialog', {func});
+
+/** Compute2's Save dialog: where and under which name to save the run, or null. */
+const saveRunDialog = (call: DG.FuncCall): Promise<{metadata: RunMetadata, target: SaveTarget} | null> =>
+  grok.functions.call('Compute2:SaveRunDialog', {call});
 
 /** An item of the view's Export menu; the file it returns is downloaded under its own name. */
 export interface ViewExport {
@@ -23,38 +24,46 @@ export interface ViewExport {
   export: () => Promise<DG.FileInfo>;
 }
 
+const OUTDATED_MSG = 'Output outdated';
+const EXPORT_DISABLED_MSG = 'Export is turned off for this run';
+
 export abstract class CustomFunctionView extends DG.ViewBase {
   public isReady = new BehaviorSubject(false);
 
   public funcCall?: DG.FuncCall;
 
-  private _runStorage?: RunStorageHost;
-
   private _exportEnabled = true;
+  private _isOutputOutdated: boolean | undefined;
+  private _runError: string | undefined;
 
-  /** Set by the host that provides the Save and Open dialogs; without it the view has no History and Save buttons. */
-  get runStorage(): RunStorageHost | undefined {
-    return this._runStorage;
-  }
-
-  set runStorage(host: RunStorageHost | undefined) {
-    this._runStorage = host;
-    if (this.funcCall)
-      this.buildRibbonPanels();
-  }
+  /** The function that opens this view, recorded on saved runs so that they open here again; set by the editor. */
+  public customView?: string;
 
   /** The Export menu; the ribbon's Export icon runs the first one. */
   exports: ViewExport[] = [];
 
-  /** Off greys out the Export icon and menu, for runs the view can't export yet. */
   get exportEnabled(): boolean {
     return this._exportEnabled;
   }
 
   set exportEnabled(enabled: boolean) {
     this._exportEnabled = enabled;
-    if (this.funcCall)
-      this.buildRibbonPanels();
+  }
+
+  get outputOutdated(): boolean | undefined {
+    return this._isOutputOutdated;
+  }
+
+  set outputOutdated(isOutdated: boolean) {
+    this._isOutputOutdated = isOutdated;
+  }
+
+  get runError(): string | undefined {
+    return this._runError;
+  }
+
+  set runError(error: string) {
+    this._runError = error;
   }
 
   constructor(public funcNqName: string) {
@@ -91,6 +100,9 @@ export abstract class CustomFunctionView extends DG.ViewBase {
 
   public linkFunccall(funcCall: DG.FuncCall) {
     this.funcCall = funcCall;
+    const outdatedRaw = funcCall.options[OUTPUT_OUTDATED_PATH];
+    this._isOutputOutdated = outdatedRaw ? JSON.parse(outdatedRaw) : undefined;
+    this._runError = funcCall.options[RUN_ERROR_PATH] || undefined;
     this.path = funcCall.author ? `?id=${funcCall.id}` : '?';
     const modelName = funcCall?.func?.friendlyName ?? funcCall?.func?.name;
     this.name = modelName;
@@ -106,8 +118,12 @@ export abstract class CustomFunctionView extends DG.ViewBase {
     await this.onBeforeSaveRun(callCopy);
 
     if (callCopy.id) callCopy.newId();
-    if (this.runStorage?.customView)
-      callCopy.options[CUSTOM_VIEW_OPTION] = this.runStorage.customView;
+    if (this.customView)
+      callCopy.options[CUSTOM_VIEW_OPTION] = this.customView;
+    if (this._isOutputOutdated != null)
+      callCopy.options[OUTPUT_OUTDATED_PATH] = this._isOutputOutdated;
+    if (this._runError != null)
+      callCopy.options[RUN_ERROR_PATH] = this._runError;
 
     const savedCall = await historyUtils.saveRun(callCopy, {metadata, target});
     const loadedCall = await historyUtils.loadRun(savedCall.id);
@@ -120,7 +136,7 @@ export abstract class CustomFunctionView extends DG.ViewBase {
 
   public async saveRunWithDialog(currentFuncCall: DG.FuncCall): Promise<DG.FuncCall | null> {
     try {
-      const result = await this.runStorage?.saveDialog(currentFuncCall);
+      const result = await saveRunDialog(currentFuncCall);
       return result ? await this.saveRun(currentFuncCall, result.metadata, result.target) : null;
     } catch (e: any) {
       grok.shell.error(`Couldn't save the run: ${e?.message ?? e}`);
@@ -128,10 +144,10 @@ export abstract class CustomFunctionView extends DG.ViewBase {
     }
   }
 
-  /** Opens a saved run picked in the host's Open dialog. */
+  /** Opens a saved run picked in Compute2's Open dialog. */
   public async openRunWithDialog(): Promise<DG.FuncCall | null> {
     try {
-      const run = await this.runStorage?.openDialog(DG.Func.byName(this.funcNqName));
+      const run = await openRunDialog(DG.Func.byName(this.funcNqName));
       if (!run)
         return null;
       this.linkFunccall(run);
@@ -164,12 +180,15 @@ export abstract class CustomFunctionView extends DG.ViewBase {
     const historyButton = ui.iconFA('history', () => this.openRunWithDialog(), 'Open a saved run');
     const saveButton = ui.iconFA('save', () => this.funcCall ? this.saveRunWithDialog(this.funcCall) : undefined, 'Save');
     const exportButton = ui.iconFA('arrow-to-bottom', () => {
-      if (this.exportEnabled)
+      if (this.outputOutdated)
+        grok.shell.error(OUTDATED_MSG)
+      else if (!this.exportEnabled)
+        grok.shell.error(EXPORT_DISABLED_MSG)
+      else
         this.exportRun(this.exports[0]);
     }, this.exports[0]?.name);
-    exportButton.classList.toggle('d4-disabled', !this.exportEnabled);
     const newRibbonPanels: HTMLElement[][] =
-      [[...(this.runStorage ? [historyButton, saveButton] : []), ...(this.exports.length > 0 ? [exportButton] : [])]];
+      [[...(hasRunDialogs() ? [historyButton, saveButton] : []), ...(this.exports.length > 0 ? [exportButton] : [])]];
     this.setRibbonPanels(newRibbonPanels);
     return newRibbonPanels;
   }
@@ -211,7 +230,8 @@ export abstract class CustomFunctionView extends DG.ViewBase {
         .group('Export')
         .items(this.exports, (item) => this.exportRun(item), {
           toString: (item) => item.name,
-          isValid: () => this.exportEnabled ? null : 'Export is turned off for this run',
+          isValid: () => this.outputOutdated ? OUTDATED_MSG :
+            (this.exportEnabled ? null : EXPORT_DISABLED_MSG),
         })
         .endGroup();
     }

@@ -1,7 +1,17 @@
 # Grokky changelog
 
-## v.next
+## 1.1.1 (WIP)
 
+* [public#4710](https://github.com/datagrok-ai/public/issues/4710): "clear the filter" opens the Filters panel with every filter switched off
+* [public#4713](https://github.com/datagrok-ai/public/issues/4713): Search: the Help tab saves new scripts to the user's account
+* [public#4709](https://github.com/datagrok-ai/public/issues/4709): Voice input stops listening after two voice commands while the icon still shows recording
+* Chem toolkit skill: Lists `getChemModule()`, the module of Chem's engine in effect (Crux, or RDKit in RDKit mode), instead of the RDKit-only module getter; names the chemical engine in effect where it said RDKit (the validators, cLogP, descriptors, the substructure search and filter, the chemical properties)
+
+## 1.1.0 (2026-11-27)
+
+* [public#4667](https://github.com/datagrok-ai/public/issues/4667): A wand suggestion opens in its own tab (Help, Execute or Query) without asking the model which one fits
+* Search: Help and Execute no longer wait on browser tools that the search bar never answers
+* AI panel: Restyled the chat. Blue-tint prompts, a bordered prompt box, code blocks with a header and Copy, questions as a card with clickable options, and search answers use the full width
 * Search: The AI wand finds the home page's search box when PowerPack places it in the top row (no tabs)
 * Grokky: Ctrl+Z undoes the columns, rows, values and viewers a request added, removed or changed
 * [public#4650](https://github.com/datagrok-ai/public/issues/4650): Fixed the AI panel rendering replies as trusted HTML, so scripts in a reply ran

@@ -4,6 +4,9 @@
 
 - public#4473 (MCL on number columns only never finished: the dialog passed no column): the MCL editor builds its
   per-column parameters for number columns too (libraries/ml); `clustering.feature` runs MCL on two number columns.
+  A clustering that fails anyway ends with its error instead of never finishing: EDA package tests 'MCL'.
+- public#4732 (the MCL dialog allowed OK with no column): the editor reports its validity to the platform's dialog;
+  `clustering.feature` claims OK disabled at Columns (0) and enabled once a column is picked.
 
 ## Still open
 

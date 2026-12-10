@@ -9,14 +9,14 @@ import {CombinedAISearchAssistant} from './search/combined-search';
 import {fireAIPanelToggleEvent, getAIAbortSubscription, fireBeforeUserPromptEvent,
   fireAfterUserPromptEvent, UserPromptEventArgs, createStyledMarkdown, tryMarkdown, plainTextEl,
   SHORTCUT_HINT, copyToClipboard} from '../utils';
-import {AIPanel, StreamingPanel} from './panel';
+import {AIPanel, StreamingPanel, StripStyle} from './panel';
 import {AIWindowManager} from './ai-window';
-import {ClaudeRuntimeClient, ErrorEvent, FinalEvent, ToolActivityEvent} from '../claude/runtime-client';
+import {ClaudeRuntimeClient, ErrorEvent, FinalEvent, PromptMode, ToolActivityEvent} from '../claude/runtime-client';
 import {executeSingleBlock, runVerification, renderEntityRefList} from '../claude/exec-blocks';
 import {sendChatTurn} from '../claude/queue-task';
 import {UsageLimiter} from './usage-limiter';
 import {viewFunctionTools, NO_VIEW_TOOLS} from './view-tools';
-import {resolveScopes, showSuggestionsMenu} from './prompt-suggestions';
+import {resolveScopes, showSuggestionsMenu, SearchProvider} from './prompt-suggestions';
 import {AiFeature} from '../claude/ai-feature';
 
 interface ExecutionPlan {
@@ -47,9 +47,37 @@ interface StreamingOpts {
   sessionPrefix: AiFeature;
   sessionId?: string;
   outputSchema?: object;
+  systemPromptMode: PromptMode;
   onFinal: (evt: FinalEvent, host: HTMLElement) => void | Promise<void>;
 }
 
+interface ConfirmInput {
+  action?: string;
+  name?: string;
+  owner?: string;
+  created?: string;
+  details?: string;
+}
+
+type ConfirmOutcome = 'confirmed' | 'cancelled' | 'unanswered';
+
+interface ConfirmCard {
+  root: HTMLElement;
+  close: (outcome: ConfirmOutcome) => void;
+}
+
+const CONFIRM_OUTCOMES: Record<ConfirmOutcome, {style: StripStyle, icon: string, text: string}> = {
+  confirmed: {style: 'success', icon: 'check', text: 'Confirmed'},
+  cancelled: {style: 'muted', icon: 'times', text: 'Cancelled'},
+  unanswered: {style: 'muted', icon: 'minus', text: 'Not answered'},
+};
+
+enum Status {
+  None = '',
+  Tool = 'tool',
+  Writing = 'writing',
+  Revising = 'revising',
+}
 
 export const RENDERED_EVENT = 'grokky-rendered';
 
@@ -111,7 +139,7 @@ async function streamingWidget(prompt: string, opts: StreamingOpts): Promise<DG.
     stopListening();
   });
 
-  client.send(sessionId, prompt, {logPrompt: prompt, outputSchema: opts.outputSchema});
+  client.send(sessionId, prompt, {logPrompt: prompt, outputSchema: opts.outputSchema, systemPromptMode: opts.systemPromptMode});
   return widget;
 }
 
@@ -119,6 +147,7 @@ export async function smartExecution(prompt: string, sessionId?: string): Promis
   return streamingWidget(prompt, {
     sessionId,
     sessionPrefix: AiFeature.Execute,
+    systemPromptMode: PromptMode.Search,
     outputSchema: executionPlanSchema,
     onFinal: async (evt, host) => {
       const result = evt.structured_output as ExecutionPlan | undefined;
@@ -157,6 +186,7 @@ export async function askWiki(question: string, sessionId?: string): Promise<DG.
   return streamingWidget(question, {
     sessionId,
     sessionPrefix: AiFeature.Help,
+    systemPromptMode: PromptMode.Help,
     onFinal: (evt, host) => {
       const text = evt.content || '';
       const md = tryMarkdown(text) ?? plainTextEl(text);
@@ -182,13 +212,16 @@ export function setupSearchUI() {
     const parent: HTMLElement = searchInput.parentElement!;
     const wandIcon = ui.iconFA('magic', async (e) => {
       const scopes = await resolveScopes('powerSearch');
-      showSuggestionsMenu(scopes, (s) => {
+      showSuggestionsMenu(scopes, (s, provider) => {
         const prompt = s.prompt ?? '';
         searchInput.value = prompt;
         searchInput.dispatchEvent(new Event('input', {bubbles: true}));
         // PowerPack's input handler debounces 500ms and then calls ui.empty(host) on power-pack-search-host;
         // wait past that so the AI loader/result isn't wiped immediately after we prepend it.
-        setTimeout(() => aiCombinedSearch(prompt), 600);
+        setTimeout(() => {
+          CombinedAISearchAssistant.instance.resetSearchUI();
+          aiCombinedSearch(prompt, provider);
+        }, 600);
       }, e);
     }, 'Prompt suggestions');
     wandIcon.classList.add('grokky-search-wand');
@@ -223,10 +256,10 @@ export function setupSearchUI() {
   }, 1000);
 }
 
-export async function aiCombinedSearch(prompt: string) {
+export async function aiCombinedSearch(prompt: string, provider?: SearchProvider) {
   // hide the menu
   document.querySelector('.d4-menu-popup')?.remove();
-  await CombinedAISearchAssistant.instance.searchUI(prompt);
+  await CombinedAISearchAssistant.instance.searchUI(prompt, provider);
 }
 
 // Called by the core query editor to decide whether to show its AI toggle icon.
@@ -264,7 +297,7 @@ export async function runPromptWithLifecycle(
     const command = prompt.slice(1).trimStart();
     if (!await withinLimit(panel, quotaCategory))
       return;
-    await runClaudeStreaming(panel, command, view, 'bash');
+    await runClaudeStreaming(panel, command, view, PromptMode.Bash);
     return;
   }
   let session: ReturnType<StreamingPanel['startChatSession']> | undefined;
@@ -300,17 +333,20 @@ export async function runPromptWithLifecycle(
     fireAfterUserPromptEvent({prompt, context: view, handled: false});
 }
 
-function buildConfirmCard(input: any, resolve: (confirmed: boolean) => void): HTMLElement {
-  const answer = (confirmed: boolean) => {
-    const [style, icon, text] = confirmed ? ['success', 'check', 'Confirmed'] : ['muted', 'times', 'Cancelled'];
+function buildConfirmCard(input: ConfirmInput, onClose: (outcome: ConfirmOutcome) => void): ConfirmCard {
+  const close = (outcome: ConfirmOutcome): void => {
+    const {style, icon, text} = CONFIRM_OUTCOMES[outcome];
     buttons.remove();
     strip.classList.replace('grokky-strip-danger', `grokky-strip-${style}`);
     strip.append(ui.divH([ui.iconFA(icon), ui.divText(text)], 'grokky-strip-answer'));
-    resolve(confirmed);
+    onClose(outcome);
   };
   const strip = ui.divH([ui.divText(input.action ?? 'Confirm action')], 'grokky-strip grokky-strip-danger');
-  const buttons = ui.divH([ui.bigButton('OK', () => answer(true)), ui.button('CANCEL', () => answer(false))]);
-  return ui.divV([
+  const buttons = ui.divH([
+    ui.bigButton('OK', () => close('confirmed')),
+    ui.button('CANCEL', () => close('cancelled')),
+  ]);
+  const root = ui.divV([
     strip,
     ui.divV([
       ui.tableFromMap({
@@ -322,11 +358,12 @@ function buildConfirmCard(input: any, resolve: (confirmed: boolean) => void): HT
       buttons,
     ], 'grokky-confirm-body'),
   ], 'grokky-confirm-card');
+  return {root, close};
 }
 
 async function runClaudeStreaming(
   panel: StreamingPanel, userPrompt: string, view: DG.ViewBase,
-  systemPromptMode?: string,
+  systemPromptMode?: PromptMode,
   existingSession?: ReturnType<StreamingPanel['startChatSession']>,
 ): Promise<void> {
   const session = existingSession ?? panel.startChatSession();
@@ -339,16 +376,9 @@ async function runClaudeStreaming(
   }
 }
 
-enum Status {
-  None = '',
-  Tool = 'tool',
-  Writing = 'writing',
-  Revising = 'revising',
-}
-
 async function streamOnce(
   panel: StreamingPanel, userPrompt: string, view: DG.ViewBase,
-  systemPromptMode: string | undefined,
+  systemPromptMode: PromptMode | undefined,
   chatSession: ReturnType<StreamingPanel['startChatSession']>,
 ): Promise<void> {
   return new Promise<void>(async (resolve) => {
@@ -360,7 +390,11 @@ async function streamOnce(
     const execCodes: string[] = [];
     let preRevisionExecCodes: string[] | null = null;
     const subs: {unsubscribe: () => void}[] = [];
-    const cleanup = () => subs.forEach((s) => s.unsubscribe());
+    let dismissConfirm: (() => void) | null = null;
+    const cleanup = () => {
+      subs.forEach((s) => s.unsubscribe());
+      dismissConfirm?.();
+    };
     let resentAfterReset = false;
 
     const forSession = <T extends {sessionId: string}>(
@@ -464,7 +498,8 @@ async function streamOnce(
 
       forSession(client.onAborted, async () => {
         panel.clearStreaming();
-        chatSession.session.addUiMessage('Processing aborted by user', false, {system: true});
+        panel.dismissQuestion();
+        chatSession.session.addUiMessage('Stopped', false, {system: true});
         cleanup();
         resolve();
       });
@@ -507,11 +542,16 @@ async function streamOnce(
         }
         // datagrok_confirm: render the approval card and hold the round-trip until a button is clicked.
         if (evt.toolName === 'datagrok_confirm') {
-          const confirmed = await new Promise<boolean>((resolve) => {
-            panel.appendStreamedElement(buildConfirmCard(evt.input ?? {}, resolve));
+          const outcome = await new Promise<ConfirmOutcome>((resolve) => {
+            const card = buildConfirmCard(evt.input ?? {}, resolve);
+            dismissConfirm = () => card.close('unanswered');
+            panel.appendStreamedElement(card.root);
           });
+          dismissConfirm = null;
+          if (outcome === 'unanswered')
+            return;
           segmentStart = accumulated.length;
-          client.respondToInput(sessionId, evt.requestId, {confirmed});
+          client.respondToInput(sessionId, evt.requestId, {confirmed: outcome === 'confirmed'});
           return;
         }
         // datagrok_show_entities: render entity cards immediately, no user interaction needed.
@@ -546,9 +586,9 @@ async function streamOnce(
         client.abort(sessionId);
       }));
 
-      const resolvedMode = systemPromptMode ?? (panel.noPrompt ? 'none' : undefined);
+      const resolvedMode = systemPromptMode ?? (panel.noPrompt ? PromptMode.None : undefined);
       const sendPrompt = () => {
-        const transcript = resolvedMode === 'bash' || client.isResumable(sessionId) ? '' : panel.restoredTranscript();
+        const transcript = resolvedMode === PromptMode.Bash || client.isResumable(sessionId) ? '' : panel.restoredTranscript();
         const message = transcript ? transcript + '\n---\n\n' + prompt : prompt;
         const options = {
           ...(resolvedMode ? {systemPromptMode: resolvedMode} : {}),
