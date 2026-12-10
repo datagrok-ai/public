@@ -31,16 +31,15 @@ Feature: How-to · Molecules
     # caption: Show only cliffs hides the rest
     And user toggles "Show only cliffs" input in scatter plot viewer
     Then the "only cliffs" reading of scatter plot viewer should be "true"
-    # caption: Point at a line to see the pair
-    When user hovers over the first free "line" area of scatter plot viewer
+    # caption: Point at a line: one group differs, activity 8.85 vs 5.91
+    When user hovers over the "line 119-130" area of scatter plot viewer
     Then tooltip should be visible
-    When the video says "The tooltip shows both molecules and their activities" at the top
-    Given the tooltip is hidden
     # caption: The cliffs button lists every pair
     When user clicks on "20 cliffs" button in scatter plot viewer
     Then the open tableview should have 2 grid viewers
     # caption: Drag its top border up to see more pairs
     When user drags the top border of second grid viewer by 250 pixels up
-    And the video says "Each row is one pair: both molecules and how far their activities differ"
+    # caption: Each row is a pair; sort by Δ activity: biggest jumps first
+    And user double-clicks on the "header Δ activity" area of second grid viewer
     Then the table should have 270 rows
     And no errors should have been logged

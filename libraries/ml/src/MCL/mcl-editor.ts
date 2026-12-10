@@ -71,16 +71,9 @@ export class MCLEditor extends MultiColumnDimReductionEditor {
       this.minClusterSizeInput.value = input.minClusterSize;
     }
 
-    public get params() {
+    override getParams() {
       return {
-        table: this.tableInput.value!,
-        columns: this.columnsInput.value!,
-        methodName: this.methodInput.value!,
-        preprocessingFunctions: this.columnOptEditors.map((it) => it.preProcessingFunction),
-        distanceMetrics: this.columnOptEditors.map((it) => it.similarityMetricInput.value!),
-        weights: this.columnOptEditors.map((it) => it.weight!),
-        preprocessingFuncArgs: this.columnOptEditors.map((it) => it.preprocessingFunctionSettings),
-        aggreaggregationMethod: this.aggregationMethodInput.value,
+        ...super.getParams(),
         threshold: this.similarityThresholdInput.value,
         maxIterations: this.maxIterationsInput.value ?? 5,
         useWebGPU: this.useWebGPUInput.value ?? false,

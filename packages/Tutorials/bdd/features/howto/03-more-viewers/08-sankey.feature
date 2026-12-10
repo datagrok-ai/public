@@ -30,6 +30,8 @@ Feature: How-to · More viewers
     # caption: Click a node to select the rows of its flows
     And user clicks on the "node Electricity grid" area of sankey viewer
     Then 18 rows should be selected
+    # caption: The status bar counts the selected rows
+    When user hovers over "Selected: 18" text in status bar
     # caption: The rest is in the settings
     When user hovers over sankey viewer
     And user clicks on settings icon of sankey viewer

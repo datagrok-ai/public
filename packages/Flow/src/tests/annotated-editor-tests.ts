@@ -1,5 +1,6 @@
-/** Inputs annotated `{editor: Package:func}`: the editor function's input renders in the node's panel; a flow
- *  input wired into such an input is edited there and keeps the value; the run dialog keeps the plain input. */
+/** Inputs annotated `{inputEditor: Package:func}`: the editor function's input renders in the node's panel; a flow
+ *  input wired into such an input is edited there and keeps the value, and carries the editor into its header (the
+ *  run dialog ignores it). */
 
 import * as DG from 'datagrok-api/dg';
 import {category, test, expect, before} from '@datagrok-libraries/utils/src/test';
@@ -26,7 +27,7 @@ function editorDeployed(): boolean {
 
 function annotatedScript(editorRef: string): DG.Script {
   return DG.Script.create('//name: ffAnnotatedEditorTest\n//language: javascript\n//input: dataframe table\n' +
-    `//input: string schedule {editor: ${editorRef}}\n//output: string out\nout = schedule;\n`);
+    `//input: string schedule {inputEditor: ${editorRef}}\n//output: string out\nout = schedule;\n`);
 }
 
 function context(overrides: Partial<CustomEditorContext> = {}): CustomEditorContext {
@@ -132,8 +133,9 @@ category('Flow: editor annotation', () => {
       expect(await until(() => input.properties['defaultValue'] === '*/15 * * * *'), true,
         'the edit is written into the flow input');
 
+      // the input mimics the parameter, editor included: a flow that uses this one as a step shows it on its input
       const header = emitScript(e.flow, SETTINGS, {}).split('\n').filter((l) => l.startsWith('//input:'));
-      expect(header.some((l) => l.includes('editor')), false, 'the run dialog asks for a plain input');
+      expect(header.some((l) => l.includes(`inputEditor: ${EDITOR}`)), true, `the header carries the editor (${header})`);
     } finally {
       panel.root.remove();
       destroyEditor(e);
@@ -202,13 +204,14 @@ category('Flow: editor annotation', () => {
     });
 
   test('a card editor is rebuilt after a run only when the tables it reads have changed', async () => {
-    if (!editorDeployed()) return;
+    if (DG.Func.find({package: 'Flow', name: 'ffTestColumnsEditor'}).length === 0) return;
     const container = ui.div([], {style: {width: '1000px', height: '700px', position: 'absolute', left: '-10000px'}});
     document.body.appendChild(container);
     let captured: DG.DataFrame | null = null;
     const flow = new FlowEditor(container, {getUpstreamTable: () => captured});
     try {
-      const func = await addNode(flow, ensureFuncNodeType(annotatedScript(EDITOR)));
+      // the fixture reads `table` (its input's name), the cron editor reads nothing
+      const func = await addNode(flow, ensureFuncNodeType(annotatedScript('Flow:ffTestColumnsEditor')));
       const table = await addNode(flow, 'Inputs/Table Input');
       const input = await addNode(flow, 'Inputs/Property Input');
       await flow.addConnectionByKeys(table.id, 'table', func.id, 'table');
@@ -224,6 +227,16 @@ category('Flow: editor annotation', () => {
       expect(second !== first, true, 'rebuilt from the new table');
       flow.refreshWiredEditors();
       expect(control.element() === second, true, 'and kept while that table stays');
+
+      if (!editorDeployed()) return;
+      const cron = await addNode(flow, ensureFuncNodeType(annotatedScript(EDITOR)));
+      const cronInput = await addNode(flow, 'Inputs/Property Input');
+      await flow.addConnectionByKeys(table.id, 'table', cron.id, 'table');
+      await flow.addConnectionByKeys(cronInput.id, 'value', cron.id, 'schedule');
+      const cronControl = cronInput.controls['value'] as InputValueControl;
+      cronControl.element();
+      captured = DG.DataFrame.fromCsv('b\n2\n');
+      expect(cronControl.isStale(), false, 'an editor that reads no table is not rebuilt for one');
     } finally {
       flow.destroy();
       container.remove();

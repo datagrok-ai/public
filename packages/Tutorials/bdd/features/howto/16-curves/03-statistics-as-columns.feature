@@ -33,7 +33,8 @@ Feature: How-to · Curves
     Then the table should have a column "Fitted Curve 1 ic50"
     And "Fitted Curve 1 ic50" column should have type "double"
     And "Fitted Curve 1 ic50" column should have at least 40 distinct values
-    When the video says "A new column with every curve's IC50, too small to read yet"
+    # caption: New column: each curve's IC50, too small to read yet
+    When user hovers over the "cell 1 of Fitted Curve 1 ic50" area of grid
     # caption: R² tells how well each curve fits its points
     And user clicks on first "Calculate rSquared for the whole column" icon in context panel
     Then the table should have a column "Fitted Curve 1 rSquared"

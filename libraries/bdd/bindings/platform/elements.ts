@@ -16,6 +16,8 @@ element('browse panel', {selector: '.grok-view-browse, .layout-browse', aliases:
 element('browse tree', {selector: '.grok-view-browse [role="tree"], .layout-browse [role="tree"]',
   description: 'the tree inside the browse panel — the scope for a node phrase ("Files tree node inside browse tree")'});
 element('context panel', {selector: '.grok-prop-panel', aliases: ['property panel']});
+element('no access view', {selector: '.grok-no-access',
+  description: 'the view a link to an object the account may not see opens (no_access_view.dart): its heading, the request form (Permission, the Message input, the Request access button) and, once sent, "Request sent …" with My requests and Withdraw'});
 // the panel docks alone or in a column with the help panel
 element('context panel splitter', {selector: '.splitbar-vertical:is(:has(+ .panel-base > .panel-content .grok-prop-panel), ' +
   ':has(+ .splitter-container-column > .panel-base > .panel-content .grok-prop-panel))',

@@ -1,5 +1,33 @@
 # BDD library changelog
 
+## v.next
+
+* Guides: A `@tutorial` note is read at ease and is never gone before its action: it is a callout beside the element its first action is about, pointing at it, held twice as long (2.4 s + 0.6 s a word, 4.4–14 s), up from its step through every action until the next note — it glides beside a later action of its span that is elsewhere, and goes once the last of them has shown its result, a view that action opened included. The title card is held twice as long too. `timeline.json` lists every note (when it was up, its reading time, the presses of its actions), and the renderer warns about a note gone before one of its presses or up for less than its reading time
+* Guides: A press on a page an earlier press of the same step changed (a dropdown or a popup it opened: a trellis plot's viewer selector) gets a picture of its own, so the open list is shown before its item is pressed; an on-viewer column selector is shown coming up on hover before the press
+* Guides: A file dropped from disk (`user drops the "…" file of the project onto …`) is filmed coming from the computer: a small window with the file, the pointer picking it up and dragging it onto the page under its name, the page's drop layer, the drop. Exported `guideFileGrab`, `guideFileDrag` and `guideFileDrop` for a package's own drop step
+* Guides: A `@tutorial` note keeps clear of what a step opens on its way — a menu, a list, a popup, gone again by the step's end — and may sit past it beside its element; a note on a top-menu pick hid the menu's first items. A note no action follows goes up beside the pointer (or, before anything was done, beside the clip's first action)
+* Guides: A step that only reads the page for a later claim (`user remembers …`, `… listens for …`) is never filmed, whatever its keyword: written as `When` it lit its viewer for seconds and drew a note to it
+* Guides: Added `BDD_GUIDE_HIDE=<names>` (`;`-separated, `*` a wildcard, `card:` for cards only): a film never shows a Browse tree node, gallery card, app or package card, layout card or item card of those names — a stand's customer or test entities stay out of a public video; nothing is deleted
+* Guides: A `@tutorial` note goes beside the first element its actions press (a scatter plot's Color selector, a viewer's gear), not beside the hover over the whole viewer that leads there
+* Guides: A `@tutorial` key cap (Ctrl + F, Escape) comes up beside the pointer, for 2.2 s, a moment before what the key does: it showed for 0.6 s in the bottom right corner and went unseen
+* Guides: A file the browser downloads during a filmed step (Download, an export) shows as saved: a "Saved to your computer" panel with the file's name rises at the page's bottom right, and the result is held long enough to read it; nothing on the page showed the download
+* Guides: An on-viewer column pick of the column the selector already shows is reported when filmed (`guide-render: WARNING step N … a redundant action`): viewers of the how-to videos asked why a clip re-picked what was set
+* Guides: A mouse wheel step (`user scrolls the mouse wheel … holding Shift`) shows a key cap naming it with the keys held ("Shift + Wheel down"): the view just slid
+* Guides: A `@tutorial` key cap keeps clear of the element pressed and its neighbours (the rest of a legend) and of the note
+* Guides: `BDD_GUIDE_HIDE`'s `menu:<name>` hides a menu item of that name (a test group offered by Add To Favorites)
+* Guides: A `@tutorial` note is read to its end before a step that opens another view; it was cut short as the view came
+* Guides: A filmed typing that replaces the text a field holds selects it first (Ctrl + A, pictured selected, with a key cap): the old text vanished with no gesture
+* Guides: A `@tutorial` note keeps clear of the menus and popups already open as its step begins (a dropdown an earlier step opened), not only of what the step itself opens
+* Guides: An element a scrolling pane clips (an input low in a dialog's scrolled pane) is scrolled into view before it is lit, as one off the window was: the outline sat at the pane's edge and the press landed on another input
+* Guides: A box nearly as big as the page (a view a file is dropped on) is not outlined
+* Guides: A `@tutorial` outline of a row in a list or a menu keeps a thin margin above and below: it was grown to an icon's 44 px and covered half of the next row ("Filter out" under "Select")
+* Guides: A file chosen through the browser's chooser (`user uploads "…" through …`) is filmed: a small window with the file comes up over the page, the pointer picks the file and presses Open; the chooser never showed, and the table just appeared
+* Guides: A paste (`user pastes "…" into …`) is filmed as a person makes it — the editor before, the keys as key caps, the editor after: it was pictured as a typing, which a code editor appended to the text it held, so the frames showed garbage
+
+## 1.0.2 (2026-12-01)
+
+* Steps: The molecule steps (a reading or a cell `should be the molecule ...`) compare canonical SMILES by Chem's engine in effect (`Chem:getChemModule`: Crux, or RDKit in RDKit mode) instead of RDKit.js in both modes
+
 ## 1.0.0 (2026-11-28)
 
 * Steps: Added `the "X" view should span the "A" and "B" views`: a view docked under two side-by-side views starts at the first one's left edge and ends at the second one's right edge

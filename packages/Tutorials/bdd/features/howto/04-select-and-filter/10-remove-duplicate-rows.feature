@@ -20,12 +20,8 @@ Feature: How-to · Select and filter
     # caption: Select > Duplicates finds rows that repeat
     When user picks "Select > Duplicates..." from the top menu
     Then Select Duplicates dialog should be visible
-    # caption: Tick the columns that must match
-    When user toggles the "Sepal.Length" column in the column list of Select Duplicates dialog
-    And user toggles the "Sepal.Width" column in the column list of Select Duplicates dialog
-    And user toggles the "Petal.Length" column in the column list of Select Duplicates dialog
-    And user toggles the "Petal.Width" column in the column list of Select Duplicates dialog
-    And user toggles the "Species" column in the column list of Select Duplicates dialog
+    # caption: Tick the columns that must match: here, all
+    When user clicks on "All" text in Select Duplicates dialog
     And user clicks on OK button in Select Duplicates dialog
     Then Select Duplicates dialog should be hidden
     And 2 rows should be selected
@@ -33,11 +29,11 @@ Feature: How-to · Select and filter
     And rows 143 to 143 should all be selected
     # caption: Selection to Top brings them to the top of the grid
     When user picks "Select > Selection to Top" from the top menu
-    And the video says "The same flower, entered twice"
+    And the video says "These two rows hold the same values"
     # caption: Ctrl+click one copy to keep it
     And user clicks on the "cell 102 of Species" area of grid holding Control
     Then 1 row should be selected
-    # caption: Then remove the selected rows
+    # caption: Remove > Selected Rows deletes the other
     When user picks "Edit > Remove > Selected Rows" from the top menu
     Then the table should have 149 rows
     And no rows should be selected

@@ -56,7 +56,8 @@ Feature: How-to · Compute
     # caption: Run: the model is solved for every sample
     When user clicks on "Run" icon
     Then the open tableview should have 2 bar chart viewers
-    When the video says "The longer the bar, the more it matters: here, clearance"
+    # caption: The longer the bar, the more it matters: here, clearance
+    When user hovers over the "bar Clearance" area of first bar chart viewer
     # caption: Correlations give the direction: more clearance, lower level
     And user hovers over the "cell Clearance x Central conc., mg/L" area of correlation plot viewer
     Then no errors should have been logged
