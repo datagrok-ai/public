@@ -40,7 +40,7 @@ Feature: How-to · Scripting
     When user picks "Edit..." from the context menu of "Add BMI column" link in gallery
     Then the "Add BMI column" view should be current
     And code editor should contain the text "//input: dataframe table"
-    When the video says "A dataframe input takes a table, a column input one of its columns"
+    When the video says "dataframe: a table as input. column: one of its columns"
     And user hovers over the text "//input: column height" in code editor
     # caption: Run, then pick the table and the columns
     And user clicks on "Run script (F5)" icon
@@ -50,9 +50,10 @@ Feature: How-to · Scripting
     And user selects "WEIGHT" in Weight input in "Add BMI column" dialog
     And user clicks on OK button in "Add BMI column" dialog
     Then the "Add BMI column" dialog should close
+    # caption: Back in demog: the script added a BMI column
     When user clicks on "demog" view tab
     Then the table should have a column "BMI"
-    # caption: The script added a BMI column to the table
     # 73.2 kg / 1.60484² m
     And the "BMI" cell of row 1 should be displayed as "28.42"
-    And no errors should have been logged
+    When user hovers over the "cell 1 of BMI" area of grid
+    Then no errors should have been logged

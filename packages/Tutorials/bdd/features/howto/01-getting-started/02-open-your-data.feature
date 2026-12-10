@@ -37,7 +37,7 @@ Feature: How-to · Basics
     When user clicks on browse tab
     And user clicks on "Open text" icon inside browse toolbar
     Then the "Import text" view should be current
-    # caption: Paste them in; the preview below follows
+    # caption: Replace the example with yours; the preview follows
     When user clicks on code editor
     And user pastes "compound,yield\nCMP-201,72.5\nCMP-202,65.0\nCMP-203,81.2\nCMP-204,58.9" into code editor
     # caption: DONE opens it as a table

@@ -1,6 +1,6 @@
 /* Records input (src/components/inputs/records-input.ts): rows on one grid of tracks — [handle] cells [remove],
    set inline as --u2-records-tracks — 28px each, under a 20px header naming the fields; the add link under the
-   last row. A cell's verdict is its red underline; the input's own line names the row. */
+   last row. A cell's verdict is its red underline and a line of its row; the input's own line is the list's. */
 .u2-input-editor.u2-records {
   display: flex;
   flex: 1;
@@ -35,7 +35,10 @@
   display: none;
 }
 
+/* a header starts where its cells' content does: past an editor's text inset, which is also where a check box sits
+   in its own cell (css/inputs.css .u2-input-editor, .u2-input-bool); the platform's tables start-align the same way */
 .u2-records-header {
+  padding-left: var(--dg-space-s);
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
@@ -55,6 +58,35 @@
 }
 
 .u2-records-cell > .u2-input-error {
+  display: none;
+}
+
+/* the cells' line keeps its height with a verdict line under it */
+.u2-records-body > .u2-records-row {
+  grid-template-rows: minmax(var(--dg-control-height), auto);
+}
+
+/* a failing cell's verdict, on a line of its row from under that cell (records-input.ts sets the start track), its
+   text where the cell's starts */
+.u2-records-verdict {
+  grid-column-end: -1;
+  min-width: 0;
+  padding-left: var(--dg-space-s);
+  overflow: hidden;
+  font-size: var(--dg-font-size-small);
+  /* a whole 16px, so the rows under it stay on whole pixels (12px × 1.4 put them at .6) */
+  line-height: 16px;
+  color: var(--dg-error);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.u2-records-verdict[hidden] {
+  display: none;
+}
+
+/* told at the row, it is not told again under the list */
+.u2-records-verdict-at-row > .u2-input-error {
   display: none;
 }
 

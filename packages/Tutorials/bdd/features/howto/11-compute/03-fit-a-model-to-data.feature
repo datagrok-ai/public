@@ -42,9 +42,8 @@ Feature: How-to · Compute
     # caption: Fit opens a view of its own
     When user clicks on Fit ribbon item and steps off the ribbon
     Then the current view should show the text "Target"
-    When the video says "Target: what the model should match"
-    # caption: Here, a table of drug levels over time, from Files
-    And user clicks on "Add file from Files" icon
+    # caption: Target: the data to match; here drug levels from Files
+    When user clicks on "Add file from Files" icon
     Then "Select a file" dialog should be visible
     When user expands "Files > App Data" tree node inside "Select a file" dialog
     And user expands "Files > App Data > DiffStudio" tree node inside "Select a file" dialog

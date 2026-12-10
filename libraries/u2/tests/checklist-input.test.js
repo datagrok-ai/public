@@ -2,9 +2,11 @@
    shown, `order` every item's; orderable rows move by a handle or Alt+↑/↓. */
 
 import {test} from './owned-test.js';
+import {test as nodeTest} from 'node:test';
 import assert from 'node:assert/strict';
 import {fire, flush, resetDom} from './dom-shim.js';
 import {Scope, ChecklistInput, signal} from '../src/index.js';
+import {u2test, mount as kit, byItem, byPart, user} from '../src/testing/index.js';
 
 function smoke(name, body) {
   test(name, async () => {
@@ -131,3 +133,22 @@ smoke('not orderable: new items in a new order show in that order, as MultiChoic
   input.dispose();
   ordered.dispose();
 });
+
+// a row moved up is put back into the DOM, which ends its handle's pointer capture in a browser and in user.drag
+nodeTest('orderable: a drag up past several rows and one down land, and the value is the order shown', u2test(() => {
+  const steps = kit(() => new ChecklistInput({label: 'Run', items: ['Design', 'Make', 'Test', 'Analyse'],
+    value: ['Design', 'Make', 'Test', 'Analyse'], orderable: true}));
+  const list = steps.root.querySelector('.u2-checklist');
+  for (const row of list.children) {
+    row.getBoundingClientRect = () => new DOMRect(0, 24 * [...list.children].indexOf(row), 240, 24);
+    const handle = byPart(row, 'handle');
+    handle.getBoundingClientRect = () => new DOMRect(2, row.getBoundingClientRect().top + 4, 16, 16);
+  }
+  assert.equal(byItem(steps, 'Design').getAttribute('aria-keyshortcuts'), 'Alt+ArrowUp Alt+ArrowDown');
+  user.drag(byPart(byItem(steps, 'Analyse'), 'handle'), byItem(steps, 'Design'));
+  assert.deepEqual(steps.value, ['Analyse', 'Design', 'Make', 'Test']);
+  user.drag(byPart(byItem(steps, 'Design'), 'handle'), byItem(steps, 'Test'));
+  assert.deepEqual(steps.value, ['Analyse', 'Make', 'Test', 'Design']);
+  assert.deepEqual(labels(steps), steps.value);
+  assert.equal(steps.root.querySelectorAll('.u2-reorder-dragging').length, 0);
+}));

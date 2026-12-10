@@ -17,22 +17,23 @@ Feature: How-to · Files
     And the toolbox pane is hidden
     And the context panel is closed
     And the browse panel is closed
+    # caption: Browse > Files: the files kept on the server
     When user clicks on browse tab
     And user expands Files tree node inside browse tree
+    # caption: My files: your own folder
     And user clicks on Files---My-files tree node inside browse tree
     Then the "My files" view should be current
-    When the video says "Browse > Files > My files: your own folder on the server"
-    And the video says "Drag a file from your computer onto it"
-    And user drops the "features/howto/14-files/files/solubility-assay.csv" file of the project onto gallery to upload it
+    # caption: Drag a file from your computer onto it
+    When user drops the "features/howto/14-files/files/solubility-assay.csv" file of the project onto gallery to upload it
     Then solubility-assay.csv link in gallery should be visible
     And the file "solubility-assay.csv" should be in the user's files on the server
-    When the video says "It is uploaded: in the folder and in the tree"
+    When the video says "Uploaded: it shows in the folder and in the tree" at the bottom
     And user hovers over solubility-assay.csv link in gallery
+    # caption: One click on it previews it
     And user clicks on Files---My-files---solubility-assay.csv tree node inside browse tree
     Then the "solubility-assay" view should be current
     And no table should be left in the workspace
-    When the video says "One click previews it"
-    And user double-clicks on Files---My-files---solubility-assay.csv tree node inside browse tree
+    # caption: A double-click opens it as a table
+    When user double-clicks on Files---My-files---solubility-assay.csv tree node inside browse tree
     Then the table should have 16 rows
     And no errors should have been logged
-    When the video says "A double-click opens it as a table"

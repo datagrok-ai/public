@@ -1,5 +1,9 @@
 # utils changelog
 
+## 4.8.2 (2026-12-09)
+
+* FuncCallParamsEditor: Syncs the funccall when the wrapped editor's `onParamsChanged` fires (`ParamsEditorLike.onParamsChanged`), for the editor's own changes without any event: the platform runs OK with the inputs the funccall has
+
 ## 4.8.1 (2026-12-02)
 
 * [public#4732](https://github.com/datagrok-ai/public/issues/4732): FuncCallParamsEditor: Added the `onChanged` option for changes no input or DOM event of the wrapped editor carries, such as columns picked in a column list's dialog

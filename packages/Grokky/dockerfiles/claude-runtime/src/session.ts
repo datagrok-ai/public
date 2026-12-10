@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import type {AbortMessage, AgentEvent, InputResponseMessage, UserMessage, TurnMetrics} from './types';
+import type {AbortMessage, AgentEvent, InputResponseMessage, PromptMode, UserMessage, TurnMetrics} from './types';
 import {raceIdle, IDLE} from './watchdog';
 import {emit, emitFiltered, flushFenceState, clearFenceState,
   isRevising, beginRevision, endRevision} from './stream-filter';
@@ -23,6 +23,8 @@ const TURN_IDLE_TIMEOUT_MS = 90000;
 // Visible streamed text of the in-flight turn, per session — the grounding gate reads it at Stop
 // to decide whether the answer makes platform how-to claims (grounding.ts makesPlatformClaims).
 const turnText = new Map<string, string>();
+
+const FULL_TURN: Record<PromptMode, boolean> = {datagrok: true, search: true, help: true, bash: false, none: false};
 
 const TURN_LIMITS = {
   full: {maxTurns: 100, maxBudgetUsd: 2.5},
@@ -209,9 +211,8 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
         console.warn('handleMessage: failed to sync user files:', e.message));
     }
 
-    const mode = data.systemPromptMode === 'bash' || data.systemPromptMode === 'none' ||
-      data.systemPromptMode === 'search' ? data.systemPromptMode : 'datagrok';
-    const fullPromptTurn = mode === 'datagrok' || mode === 'search';
+    const mode = (Object.keys(FULL_TURN) as PromptMode[]).find((m) => m === data.systemPromptMode) ?? 'datagrok';
+    const fullPromptTurn = FULL_TURN[mode];
     // The visible answer stays until `final` says whether the hidden revision replaces it.
     const onGateBlock = () => {
       if (!isRevising(sid)) {
@@ -231,7 +232,7 @@ async function runTurn(ws: WsSender, data: UserMessage, sid: string, message: st
       sessionKey: sid, text: message, images: data.images, systemPrompt: buildSystemPrompt(mode),
       effort: fullPromptTurn ? 'high' : undefined,
       cwd: userDir || WORKSPACE, userDir, resumeExpected: data.resumeExpected,
-      outputSchema: data.outputSchema, clientTools: data.clientTools, browserTools: mode !== 'search',
+      outputSchema: data.outputSchema, clientTools: data.clientTools, mode,
       datagrokMcp: mcpUrl ? {url: mcpUrl, headers: {
         ...(data.apiKey ? {'x-user-api-key': data.apiKey, 'Authorization': data.apiKey} : {}),
         ...(apiUrl ? {'x-datagrok-api-url': apiUrl} : {}),

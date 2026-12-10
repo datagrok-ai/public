@@ -30,7 +30,8 @@ Feature: How-to · Sequences
     And the rows of the grid are 30 px tall
     And the monomers of the "sequence" column are drawn at 22 px
     And the "sequence" column of the grid is 420 px wide
-    When the video says "99 peptides; the first column, colored, is each one's family"
+    # caption: 99 peptides; the colored first column is each one's family
+    When user hovers over the "header cluster" area of grid
     # caption: Bio > Search > Subsequence Search: find a motif
     And user picks "Bio > Search > Subsequence Search ..." from the top menu
     Then the filter panel should have a filter on "sequence" column
@@ -40,8 +41,8 @@ Feature: How-to · Sequences
     And the filter should pass exactly the rows where "sequence" contains "NEMTK"
     And no rows where "cluster" is "0" should pass the filter
     And no rows where "cluster" is "2" should pass the filter
-    When the video says "Ten peptides hold the motif, all of one family"
-    And user hovers over "Filtered: 10" text in status bar
+    # caption: Ten peptides hold the motif, all of one family
+    When user hovers over "Filtered: 10" text in status bar
     # caption: Clear the motif: all 99 are back
     And user clears "Substructure" input in filters viewer
     Then all rows should pass the filter
@@ -53,7 +54,8 @@ Feature: How-to · Sequences
     Then "Sequence Similarity Search" viewer should be visible
     And the "target row" reading of "Sequence Similarity Search" viewer should be 4
     And the "neighbours" reading of "Sequence Similarity Search" viewer should be 11
-    When the video says "Most similar first; what differs stays in color"
+    # caption: Most similar first; what differs stays in color
+    When user hovers over "Sequence Similarity Search" viewer
     # caption: Click another peptide: the list follows
     And user clicks on the "cell 10 of sequence" area of grid
     Then the "target row" reading of "Sequence Similarity Search" viewer should be 9
@@ -62,7 +64,8 @@ Feature: How-to · Sequences
     Then "Sequence Diversity Search" viewer should be visible
     And the "subset size" reading of "Sequence Diversity Search" viewer should be 10
     And the peptides "Sequence Diversity Search" viewer lists should come from 3 different "cluster" values
-    When the video says "Ten peptides unlike each other, from all three families"
+    # caption: Ten peptides as unlike each other as possible
+    When user hovers over "Sequence Diversity Search" viewer
     # caption: Click one to find it in the table
     And user clicks on the "row header 1" area of third grid viewer
     And user clicks on the "row header 2" area of third grid viewer

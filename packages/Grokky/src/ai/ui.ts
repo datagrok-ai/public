@@ -11,7 +11,7 @@ import {fireAIPanelToggleEvent, getAIAbortSubscription, fireBeforeUserPromptEven
   SHORTCUT_HINT, copyToClipboard} from '../utils';
 import {AIPanel, StreamingPanel, StripStyle} from './panel';
 import {AIWindowManager} from './ai-window';
-import {ClaudeRuntimeClient, ErrorEvent, FinalEvent, ToolActivityEvent} from '../claude/runtime-client';
+import {ClaudeRuntimeClient, ErrorEvent, FinalEvent, PromptMode, ToolActivityEvent} from '../claude/runtime-client';
 import {executeSingleBlock, runVerification, renderEntityRefList} from '../claude/exec-blocks';
 import {sendChatTurn} from '../claude/queue-task';
 import {UsageLimiter} from './usage-limiter';
@@ -47,6 +47,7 @@ interface StreamingOpts {
   sessionPrefix: AiFeature;
   sessionId?: string;
   outputSchema?: object;
+  systemPromptMode: PromptMode;
   onFinal: (evt: FinalEvent, host: HTMLElement) => void | Promise<void>;
 }
 
@@ -138,7 +139,7 @@ async function streamingWidget(prompt: string, opts: StreamingOpts): Promise<DG.
     stopListening();
   });
 
-  client.send(sessionId, prompt, {logPrompt: prompt, outputSchema: opts.outputSchema, systemPromptMode: 'search'});
+  client.send(sessionId, prompt, {logPrompt: prompt, outputSchema: opts.outputSchema, systemPromptMode: opts.systemPromptMode});
   return widget;
 }
 
@@ -146,6 +147,7 @@ export async function smartExecution(prompt: string, sessionId?: string): Promis
   return streamingWidget(prompt, {
     sessionId,
     sessionPrefix: AiFeature.Execute,
+    systemPromptMode: PromptMode.Search,
     outputSchema: executionPlanSchema,
     onFinal: async (evt, host) => {
       const result = evt.structured_output as ExecutionPlan | undefined;
@@ -184,6 +186,7 @@ export async function askWiki(question: string, sessionId?: string): Promise<DG.
   return streamingWidget(question, {
     sessionId,
     sessionPrefix: AiFeature.Help,
+    systemPromptMode: PromptMode.Help,
     onFinal: (evt, host) => {
       const text = evt.content || '';
       const md = tryMarkdown(text) ?? plainTextEl(text);
@@ -294,7 +297,7 @@ export async function runPromptWithLifecycle(
     const command = prompt.slice(1).trimStart();
     if (!await withinLimit(panel, quotaCategory))
       return;
-    await runClaudeStreaming(panel, command, view, 'bash');
+    await runClaudeStreaming(panel, command, view, PromptMode.Bash);
     return;
   }
   let session: ReturnType<StreamingPanel['startChatSession']> | undefined;
@@ -360,7 +363,7 @@ function buildConfirmCard(input: ConfirmInput, onClose: (outcome: ConfirmOutcome
 
 async function runClaudeStreaming(
   panel: StreamingPanel, userPrompt: string, view: DG.ViewBase,
-  systemPromptMode?: string,
+  systemPromptMode?: PromptMode,
   existingSession?: ReturnType<StreamingPanel['startChatSession']>,
 ): Promise<void> {
   const session = existingSession ?? panel.startChatSession();
@@ -375,7 +378,7 @@ async function runClaudeStreaming(
 
 async function streamOnce(
   panel: StreamingPanel, userPrompt: string, view: DG.ViewBase,
-  systemPromptMode: string | undefined,
+  systemPromptMode: PromptMode | undefined,
   chatSession: ReturnType<StreamingPanel['startChatSession']>,
 ): Promise<void> {
   return new Promise<void>(async (resolve) => {
@@ -583,9 +586,9 @@ async function streamOnce(
         client.abort(sessionId);
       }));
 
-      const resolvedMode = systemPromptMode ?? (panel.noPrompt ? 'none' : undefined);
+      const resolvedMode = systemPromptMode ?? (panel.noPrompt ? PromptMode.None : undefined);
       const sendPrompt = () => {
-        const transcript = resolvedMode === 'bash' || client.isResumable(sessionId) ? '' : panel.restoredTranscript();
+        const transcript = resolvedMode === PromptMode.Bash || client.isResumable(sessionId) ? '' : panel.restoredTranscript();
         const message = transcript ? transcript + '\n---\n\n' + prompt : prompt;
         const options = {
           ...(resolvedMode ? {systemPromptMode: resolvedMode} : {}),

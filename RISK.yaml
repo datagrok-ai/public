@@ -1,0 +1,52 @@
+# Risk tier of every path: "glob": tier, the last match wins, an unmatched path is tier 3.
+# Tiers and globs: https://github.com/datagrok-ai/.github/blob/main/risk/README.md. Owners: .github/CODEOWNERS.
+"*": 3
+"pnpm-lock.yaml": 2 # changes with every dependency of every package
+"{.vscode,environments,misc}/**": 1
+"{js-api,python-api,datagrok-celery-task,datagrok-celery-worker}/**": 2
+
+# Libraries and packages; the platform-wide ones are tier 2.
+"{libraries,packages}/**": 1
+"libraries/{bio,statistics,test,u2,utils}/**": 2
+"packages/{Charts,PowerGrid,PowerPack}/**": 2
+
+# Other areas.
+"docusaurus/**": 2 # built and deployed by docusaurus.yaml with id-token: write
+"playwright-public/**": 0
+"{tools,build-config,docker,hooks}/**": 3 # grok builds, checks and publishes every package
+
+# Docs and tests.
+"*.{md,MD}": 0
+"{.vscode,environments,misc,js-api,python-api,datagrok-celery-task,datagrok-celery-worker,libraries,packages,docusaurus,playwright-public,tools,build-config,docker,hooks}/**/*.{md,MD}": 0
+"LICENSE.md": 2
+"docusaurus/{blog,static}/**": 0
+"packages/*/{src/tests,src/test,bdd,playwright}/**": 0
+"packages/*/src/package-test.ts": 0
+"libraries/{*/tests,*/src/tests,**/__tests__,bdd/features,bdd/generated}/**": 0
+"{js-api/scripts/unit,python-api/tests,datagrok-celery-worker/src/tests,tools/**/__tests__}/**": 0
+"packages/{ApiSamples,ApiTests,CVMTests,DBTests,LibTests,UITests}/{src,files}/**": 0
+
+# Security tests: tier 2, so a human merges them.
+"packages/{ApiTests/src/dapi/users.ts,ApiTests/src/dapi/groups.ts,ApiTests/src/dapi/domain-session.ts,UITests/src/ui/users.ts,UITests/src/ui/groups.ts,NCA/src/tests/restricted-user.ts}": 2
+"packages/*/bdd/{features,generated}/users-groups-roles/**": 2
+"libraries/ems/tests/domain-session.test.js": 2
+"{packages/*/{src/tests,src/test,bdd,playwright},packages/{ApiTests,UITests}/src,libraries/{*/tests,*/src/tests,bdd/features,bdd/generated},playwright-public,python-api/tests}/**/*{auth,credential,permission,privilege,grant,secur,secret,token,login,password,shar,access,owner}*": 2
+
+# Build and run inputs under test and docs roots: tier 1.
+"{playwright-public,packages/*/{bdd,playwright,src/tests,src/test},libraries/{*/tests,*/src/tests,**/__tests__,bdd/features,bdd/generated},js-api/scripts/unit,python-api/tests,datagrok-celery-worker/src/tests,tools/**/__tests__,packages/{ApiSamples,ApiTests,CVMTests,DBTests,LibTests,UITests}/{src,files},docusaurus/{blog,static}}/**/{package.json,package-lock.json,pnpm-lock.yaml,yarn.lock,.npmrc,*.sh,Dockerfile*,*.config.*,tsconfig*,pubspec.yaml,requirements*.txt,Makefile}": 1
+"libraries/bdd/{package.json,bin/**,tool/**}": 2 # published
+
+# Inside a package: images, migrations, connections, credentials.
+"packages/*/{dockerfiles/**,_dockerfiles/**,databases/**,connections/**,src/**/credentials*}": 3
+"python-api/datagrok_api/resources/credentials.py": 3
+
+# Agent instructions: after every rule that could lower them.
+"**/{CLAUDE,AGENTS}*.md": 2
+"packages/*/agents/**": 2
+"**/.claude/**": 2
+"**/.claude/{settings*,hooks/**,scripts/**}": 3
+"**/.vscode/**": 3 # tasks can run on folder open
+
+# What decides the tier, and CI.
+".github/**": 3
+"RISK.yaml": 3
