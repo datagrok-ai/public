@@ -156,7 +156,11 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   a frame first drawn at the old, lower height scrolled to its current row and stayed so once the grid grew (the
   Compared models grid after a second "+" whose model ranks second showed only that row and a vertical bar). A scroll
   back inside `onAfterDrawContent` is no way out: it throws `Cannot fire new event. Controller is already firing an
-  event`. A grid hidden (its group
+  event`. After a width change (a draw whose `root.clientWidth` differs from the last draw's) every read-only grid
+  scrolls back to its first column, in a microtask out of the draw's event: with the row header hidden a grid could keep a
+  horizontal scroll that cut its first column (the Performance grid after a training in a narrow slot showed `tric` for
+  `Metric`; the platform's box plot stats grid scrolls back the same way). A height change (a fit) keeps the user's
+  horizontal scroll. A grid hidden (its group
   collapsed or hidden) keeps its last height while its rows change; the
   show resizes it, and the draw that follows refits it, so it never stays collapsed (checked on 2026-12-08 for the
   Compared models grid: the first "+", collapse and expand, rows added while collapsed, all rows removed and added again,
@@ -214,20 +218,25 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   table (the boundary of the table pane's **Train**); `TrainView.open()` (`forgeTrain`, the core's `ML | Models | Train Model...`) calls it with the
   current table, or says "Open a table first.". The form is one `ui.form`, so the platform
   aligns every label in it: the group **Data** (Table, Target, Features), the group **Preparation**
-  (`PreparationInputs`, below; hidden while none of its inputs applies), the group **Method** (Method, whose first item
-  is `Auto`, and the method's `TuneSettings`, see "Search": **Settings**, its status, then the hyperparameters in
-  Manual or **Search options** and the Tune bar with `tuneButton` in Auto-tune; under Auto the form's `FindSettings`,
-  `form.find`, instead: the status `Not searched`, **Search** (Default / Custom; Custom shows Metric, Limit, Max time
-  or Max trials and Candidates), and the bar
-  with `findButton`), the group **Output** (`OutputInputs`, below; hidden for a target with fewer than two classes)
-  and the group **Validation** (`ValidationInputs`, below; collapsed
-  at the start), the others expanded at the start, then the row `trainRow` (`forge-train-row`, a
-  `ui.buttonsInput` with `trainButton` at its right; `position: sticky; bottom: 0` on the `--white` background, so it
-  sits right under Validation on a short form and stays at the bottom edge while a taller form scrolls), and last the
+  (`PreparationInputs`, below; hidden while none of its inputs applies), the group **Model** (the input Method, whose
+  first item is `Auto (find best)`, and the method's `TuneSettings`, see "Search": **Settings** with its ↺ reset in Manual or its ⚙
+  in Auto-tune, then the hyperparameters in Manual or the ⚙'s **Search options** in Auto-tune; under Auto the form's
+  `FindSettings`, `form.find`, instead: the ⚙ next to Method shows its **Search options**: Metric, Limit, Max time or
+  Max trials and Candidates), the group **Output** (`OutputInputs`, below; hidden for a target with fewer than two
+  classes) and the group **Validation** (`ValidationInputs`, below; collapsed at the start), the others expanded at the
+  start, then the action row `actionRow` (`forge-train-row`, a `ui.buttonsInput` of three `ui.bigButton`s:
+  `trainButton`, `tuneButton`, `findButton`, at most one shown by `showActions`: **Find** under Auto, **Tune** in
+  Auto-tune, **Train** for a method that does not retrain live, none (the row hidden) for a live one;
+  `position: sticky; bottom: 0` on the `--white` background, so it sits right under Validation on a short form and
+  stays at the bottom edge while a taller form scrolls), and last the
   **Compared models** group (`ModelCards.group`, see "Compared models"). The view is a
   resizable split (`ui.splitH(..., true)`): the left box starts 400 px wide (`FORM_WIDTH`) and holds the form's panel
   (`forge-train-form`), which scrolls by itself; the results take the rest (`forge-train-results`, scrolling), with the
-  training loader (`resultsStatus`) in the header of the pane's **Performance** panel.
+  training loader (`resultsStatus`) in the **Performance** header with a result, under the heading with a hint. `splitH` sets each box's
+  `flexGrow` inline at its first layout (and again on a splitter drag), so a view opened narrow would give the form most
+  of any later growth: `css/forge.css` overrides it with `!important` on the boxes' classes (`forge-train-form-box`:
+  `flex-grow` and `flex-shrink` 0; `forge-train-results-box`: `flex-grow` 1), so the form keeps its width (the
+  splitter's) as the window grows or shrinks and the results take or give up the difference.
   The ribbon holds **Save** (`ui.bigButton`), then the "+" of the current model; the results panel starts with the
   current model's heading (see "The ribbon and the heading" under "Compared models"). The platform's column inputs keep a column removed from the
   table until their dialog is opened again, so the form listens to the table's `onColumnsRemoved` (in `formSubs`) and
@@ -349,10 +358,10 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   and under that **Best threshold by** (`thresholdMetric`, a `ui.input.choice` of the `BEST_THRESHOLD_METRICS` labels,
   `DEFAULT_THRESHOLD_METRIC` `f1`, labelled `F1 score`; its `tooltipText` is `The metric the classification threshold maximizes on the
   validation rows.`, each `option`'s `title` the metric's description (`TuneSettings.describeMetricOptions`), Balanced
-  accuracy's naming Youden's J; `metric` maps the label back to the id with `metricOfLabel`) with the button **Set** (`setThresholdButton`, a `ui.button` as Tune is, appended to the
+  accuracy's naming Youden's J; `metric` maps the label back to the id with `metricOfLabel`) with the button **Set** (`setThresholdButton`, a `ui.button`, appended to the
   input's root after the select, not to its options, whose box would underline it and shrink its font; the root has
-  `forge-threshold-metric`, and the Tune bar's rule drops the button's right margin and padding, so its letters end at
-  the row's right edge where Tune's do). The order is `inputs`'. Both are shown
+  `forge-threshold-metric`, whose rule drops the button's right margin and padding, so its letters end at the row's
+  right edge). The order is `inputs`'. Both are shown
   while Predict probability is checked and the target has exactly two classes, and hide together. The show conditions
   count the classes `update` takes from a categorical target with `classesOf` (`metrics/metrics.ts`): Predict
   probability two or more, the threshold and its metric exactly two. The threshold's hand-edit state `isThresholdEdited`: a value change not made
@@ -368,9 +377,9 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   on a visibility change and from the view's `updateControls`) shows **Set** only while a best exists and the input
   differs from it (hidden, not disabled, by the user's decision; its tooltip, bound with `ui.tooltip.bind`, is `Set the
   threshold that maximizes <metric> on the validation rows.`), and the status `thresholdStatus` under the threshold
-  (`TuneSettings.statusLine()`, the italic line Settings has under its radios: `forge-tune-status-text` in a
+  (`OutputInputs.statusLine()`, an italic line: `forge-tune-status-text` in a
   `ui-input-root forge-tune-status` row) only while a best exists: `Best for <chosen metric>` while the value is its
-  best, else `Customized` (the Settings status's word) after a hand edit, else `Best for <optimizedFor>`, the metric
+  best, else `Customized` after a hand edit, else `Best for <optimizedFor>`, the metric
   `setThreshold` last set the best of. A click
   (ignored while the form is locked) calls `setThreshold(best, metric)` and `onThresholdChanged`, which re-cuts.
   `restoreThreshold(steps)` sets a shown threshold from a run's steps (with their metric, else as a hand edit).
@@ -549,7 +558,8 @@ an input to train again."). A `ButtonGate` (`ui/button-gate.ts`, shared with the
 one tooltip overlay per disabled period (`ui.setDisabled` adds an overlay and a timer per call, both living until
 the button is enabled or leaves the document) whose content is a reusable element holding the reason: a new reason
 only changes its text (a function would show as its source), and a new overlay is built only when the last one is
-gone. The disabled reason is also bound as the button's own tooltip (the last binding wins), so on enabling the gate
+gone. The gate marks its overlay `forge-gate-overlay` (`z-index: 1`): the platform's overlay has none, so the sticky
+action row (`z-index: 1`) lay over it and a disabled Train, Tune or Find showed no tooltip on hover. The disabled reason is also bound as the button's own tooltip (the last binding wins), so on enabling the gate
 writes the enabled tooltip into that element instead of binding another listener (Train and Tune), and the last
 disabled reason does not stay on it; a gate without an enabled tooltip (the dialogs' OK) binds none on enabling, since
 an emptied element would still show as an empty box. `update(reason)` takes a reason computed by the caller (the view computes `problem()` once
@@ -558,16 +568,20 @@ the error as its tooltip and shows each distinct error once. Platform validators
 Features shows the platform's "Can't be empty". A rejected selection writes nothing.
 
 **Live training.** A check without problems starts a training at once when `isInteractive` is true (`startTraining`
-live); otherwise **Performance** shows `<Method> takes a while on <N> rows, so it does not retrain on every change. Click
-Train.` (N, the target's length). **Train** (`train()`) starts one when the selection has no problem and nothing
+live); otherwise the results show only the hint `<Method> takes a while on <N> rows, so it does not retrain on every
+change. Click Train.` (N, the target's length) under the heading (`<Method>` `Not trained`), with no **Performance**
+title. **Train** (`train()`) starts one when the selection has no problem and nothing
 trains. Every training runs through the view's `TrainingQueue` with a task-bar indicator `Training <Method> model`,
 created when the training starts (a request superseded while waiting shows none; cancellable: the indicator's cancel
 stops it before its next fit); a loader without text
-stands next to the **Performance** header, over the previous results (live) or an empty panel (**Train**). The
-queued function prepares the data, builds the run record from the request and trains. Before any training, and after a problem, a failure or a cancel, **Performance** reads `Choose the
-target and the features; the model trains as you change them.` (the not-interactive hint after a cancel of such a
-method); when the only problems are invalid settings (hyperparameters, missing-values settings or the
-**Classification threshold**), it reads `Fix the settings.`. `isTraining` is true from the start of a training until its run is recorded; **Save**
+stands next to the **Performance** header over the previous results (live), else under the heading in place of the
+hint (**Train**) or before it (a live training with no previous result). The
+queued function prepares the data, builds the run record from the request and trains. Before any training, and after a
+data problem or a failure, the hint reads `Choose the target and the features; the model trains as you change them.`;
+after a cancel, the idle hint (`idleText`: Click Find under Auto, Click Tune in Auto-tune, Click Train for a method
+that does not retrain live, else `Choose the target ...`); there is no **Performance** title in either case. When the
+only problems are invalid settings (hyperparameters, missing-values settings or the **Classification threshold**), the
+hint reads `Fix the settings.`. `isTraining` is true from the start of a training until its run is recorded; **Save**
 waits for it. A result
 that arrives after a newer change is recorded but not shown.
 
@@ -684,13 +698,13 @@ the view"), any other with `startTraining(false)`; the new training is a new fir
 
 **Compared models.** `ModelCards` (`ui/model-cards.ts`, `TrainView.modelCards`) owns the `CollapsibleGroup` **Compared
 models** (`group`, collapsed at first, hidden while no row of the form's data is listed, so also again once the last
-row is removed) at the end of the `ui.form`, after the **Train** row (`formRoot.append(...groups, trainRow,
+row is removed) at the end of the `ui.form`, after the action row (`formRoot.append(...groups, actionRow,
 modelCards.group.root)`): **Rank by** (`rankBy`, a `ui.input.choice`, tooltip `The metric the trained models are ranked
 by.`) and right under it, with no gap, the grid of the models added to the comparison (`grid`, in a `forge-cards-grid`
 host). The first model added (`pin`, from the ribbon's "+" only: no
 training, Tune or Find winner adds itself) expands the group once per Train view (`isAdded`); after that the group keeps whatever the user sets.
-The grid takes the form's width (`ui.css` caps a `.ui-form` at 700 px), so its right edge is the inputs', **Tune**'s
-and the Settings reset's in any pane width. The sticky **Train** row is held at the pane's bottom edge only while its
+The grid takes the form's width (`ui.css` caps a `.ui-form` at 700 px), so its right edge is the inputs' and the
+Settings reset's / ⚙'s in any pane width. The sticky action row is held at the pane's bottom edge only while its
 place is below it, then scrolls away above the group. There is no card of the current model (the user's decision of
 2026-12-07): the current model is `current` (`setCurrent`), shown by the heading above the results.
 
@@ -698,13 +712,15 @@ place is below it, then scrolls away above the group. There is no card of the cu
 (`addButton`, `ui.icons.add`, `forge-ribbon-add`). The "+" adds
 the current model to the grid (`addCurrent` -> `pin`); a `ButtonGate` (`addBlocker`) keeps it disabled with the reason
 as its tooltip: `Train a model first.` while there is no current model of the form's data (`shownCurrent`: the current
-model's key is the form's), `The model is already in the comparison.` while a row has its model (`isSameModel`), else
+model's key is the form's), while the form's result is not the shown model (`canAdd`, the second argument of
+`update(key, canAdd)`: the view passes Save's rule, `lastTraining` set and no training running) or while the heading
+shows no model, `The model is already in the comparison.` while a row has its model (`isSameModel`), else
 its tooltip is `Add the model to the comparison`. The heading (`heading`, a `ui.divH` `forge-model-heading`:
-`align-items: baseline`, so the name and the verdict's word share a baseline, a 20 px gap; `padding: 0 0 7px 9px`,
-so the name's text starts at the viewer titles' (their header's 8 px padding), within 1 px; a 1 px `--grey-2`
+`align-items: baseline`, so the name and the verdict's word share a baseline, a 20 px gap; `padding: 0 0 7px 8px`,
+so the name's text starts at the viewer titles' (their header's 8 px padding), the hint's and the insights'; a 1 px `--grey-2`
 `border-bottom`, the separator, as wide as the results' rows; `margin: -2px 0 -10px`, so the name's text top is 12 px
-under the panel's top, the baseline about 10 px above the line, and the line 12 px above the text of the first
-title, whose header's own padding the bottom margin takes back; the `h2` without its platform margins, 18 px (the
+under the panel's top, the baseline about 10 px above the line, and the line 10 px above the text of the first
+title or of the hint (the margins of the rows and of the hint host take the bottom margin back); the `h2` without its platform margins, 18 px (the
 15 px regular viewer titles below), weight 500, `line-height: 18px`, `--text-color`; the verdict `forge-card-status` at 15 px with
 `align-items: baseline`, its mark scaled with it) is the first child of the view's results panel
 (`ui.panel([modelCards.heading, resultsPane.root])`), outside the results' `splitV`, so the rows keep their px heights
@@ -713,8 +729,19 @@ two lines: the method bold (`forge-tooltip-title`), then `headKind(run)` or `Thi
 tooltip's own text colour and weight, like the verdict tooltip's second line; no Best, no settings table) and, on the
 same line, the verdict `statusOf(qualityOfRun(run))` (the status below, with `data-forge-quality`, hidden without a
 quality; tooltip `statusTooltip(run, true)`, the short one: the state line and `qualityText` only, no table, notes or
-estimated-counts note; the user's decision of 2026-12-08: the grid's cells keep the full tooltips). It is rebuilt by every `render()` and
-hidden without a current model of the form's data; so it follows the current model (a training, a row's restore, the
+estimated-counts note; the user's decision of 2026-12-08: the grid's cells keep the full tooltips). While the results
+show a hint instead of a model (`setNotTrained(name, status)`, from the view's `showHint` through `showNotTrained`,
+refreshed by `updateControls`; `showResults` sets null) it holds a name and a grey status (`forge-card-status
+forge-card-none`, `data-forge-quality="not-trained"` for all three, no tooltip): under Auto `Best method` / `Not
+searched yet`, in Auto-tune the method / `Not tuned yet`, else the method / `Not trained`, the same while a training
+runs; while a search and its winner's training run (`searchMode`) it keeps the search's `Not searched yet` / `Not
+tuned yet` until the verdict, though the winner sets the method in Manual. The idle hint (`idleHint`: `Click Find`,
+`Click Tune`, `Click Train` for a method known not to retrain live, else `RESULTS_HINT`) is computed from the same
+state (`idleText`, by the view's `action()`, which also picks the action row's button), is not shown again while it is
+shown, and `updateControls` refreshes it with the heading, so a method or Settings change never leaves the hint of the
+one before; "+" is disabled. It is rebuilt by every `render()` and
+hidden (`style.display` `none`) while it shows neither a current model of the form's data nor a not-trained name
+(`ModelCards.notTrained`); so it follows the current model (a training, a row's restore, the
 Find / Tune winner, all through `setCurrent`) and a Target or validation change (`update`).
 `addRun` of a completed run calls `setCurrent(run)`; a failed or cancelled run leaves the current model. The status
 (`forge-card-status`) is in `--green-3` (ok) / `--orange-3` (warn) / `--forge-quality-bad` (bad: `#CE2C31`, the user's
@@ -926,7 +953,7 @@ the steps it was started with; its Preparation text shows no metric).
 
 ## Search
 
-**Tune** searches the settings of the current method, **Find best model** (mode `best`: **Method** Auto, or
+**Tune** searches the settings of the current method, **Find best model** (mode `best`: **Method** `Auto (find best)`, or
 `Forge:trainModel` with `method: 'auto'`) several methods; the search is Forge's own loop and every trial is a regular
 fold training (`foldPrediction` through the method's `train` / `apply`), so a trial sees the same preparation, split
 and metrics as a training. The logic is `training/search.ts` (types, spaces, sampling, hold out, candidates, plan,
@@ -1135,40 +1162,48 @@ otherwise; `searchRecordOf` drops a malformed `methods` list alone.
 
 **Settings and Search options.** `fillMethod` builds a `TuneSettings` (`ui/tune-settings.ts`, `form.tune`) per method
 over the method's own hyperparameter inputs. **Settings** is a `ui.input.radio` (`forge-inline-radio`; Manual / Auto-tune,
-Manual by default; a change runs no check and no training: it shows the mode's layout, saves, and calls the view's
-`onChanged(true)`: `applyRules`, `showTrainRow`, which shows **Train** in Manual only, and `updateControls`); the reset
-button (`resetButton`, a native `button` with `fa-undo`) sits in its options, the status row (`forge-tune-status`,
-30 px, a label column and the italic text, `aria-live`) under it. The status is computed from the values (`status`):
-the view's `lastTuned` of the method (the values a tune set with its `TuneContext`, the table, the target's and the
-features' names, and `isFound` for Find best model's, in memory like `hyperparameterValues`) when the host's
-`context()` is the same (`isSameContext`: the table by `dart`, the target by name, the features as a set of names; the
-preparation and the validation are not part of it) -> `Auto-tuned`, unless the values are the method's defaults
-(`isDefault`, their text kept from the constructor) and a Tune set them; else the defaults -> `Default`, else
-`Customized`, the values compared as text over every setting. A Find winner thus reads `Auto-tuned` even on its
-defaults; the reset button follows `isDefault`, not the status. The status's tooltip (`statusTooltip`) is its
-`STATUS_TOOLTIPS` entry (`Default`: `The method's recommended settings`, `Auto-tuned`: `Found by the search`,
-`Customized`: `Changed by you`, `Not searched`: `Click Find to search`; no search lines are appended, those stay in
-**Training runs** and the Search panel), except for the tuned values on other data: `Tuned for <target> on <table name>; tune again for
-this data`. Each hyperparameter change calls `updateStatus` from the settings' own `onChanged` subscription, a Target or
-Features change from the view's form subscription (a Table change builds new settings)
-(the status read once: text, the reset button's `aria-disabled` and label, the same as its tooltip: `<Method> settings
-are already default` / `Reset <Method> settings to defaults`). Reset sets each own input to its default at once under
-`isResetting` (the settings' own error and status pass runs once at the end), so the usual change flow (check, live
-retrain) follows. A method without a space (`noSpaceReason`: `<Method> declares no search space.`, or the malformed
+Manual by default; a change shows the mode's layout, saves, and calls the view's `onChanged(true)`: `applyRules`,
+`showActions` and `updateControls`; a change the user makes also calls `onModeChosen`, the view's `requestCheck()`,
+which drops `lastTraining`: in Auto-tune the results show the hint `Click Tune to search the settings of <Method> on
+this data and train the best.` with the heading's `<Method>` `Not tuned yet` at once (under Auto and in Auto-tune
+`requestCheck` shows the idle hint itself, not after the check's delay), nothing trains on a change, Save and "+" are disabled;
+back in Manual the check trains as usual. A programmatic switch to Manual (`setManual`: `restoreRun`, a winner) runs
+under `isSettingMode` and requests no check. Choosing Auto-tune also closes its Search options). The radio's options
+(`forge-tune-icons`) hold the reset button (`resetButton`, a native `button` with `fa-undo`, shown in Manual) and the
+⚙ (`gear`, shown in Auto-tune); there is no status line under Settings. The settings' status (`status`, which a run
+records as `settingsStatus`) is computed from the values: the view's `lastTuned` of the method (the values a tune set
+with its `TuneContext`, the table, the target's and the features' names, and `isFound` for Find best model's, in
+memory like `hyperparameterValues`) when the host's `context()` is the same (`isSameContext`: the table by `dart`, the
+target by name, the features as a set of names; the preparation and the validation are not part of it) ->
+`Auto-tuned`, unless the values are the method's defaults (`isDefault`, their text kept from the constructor) and a
+Tune set them; else the defaults -> `Default`, else `Customized`, the values compared as text over every setting.
+The reset button follows `isDefault` (`updateReset`: its `aria-disabled` and label, the same as its tooltip:
+`<Method> settings are already default` / `Reset <Method> settings to defaults`). Reset sets each own input to its
+default at once under `isResetting` (the settings' own error pass runs once at the end), so the usual change flow
+(check, live retrain) follows. A method without a space (`noSpaceReason`: `<Method> declares no search space.`, or the malformed
 space's error) has its Auto-tune option (`autoItem`, found once) disabled with that tooltip, at construction and on
 every `setLocked` (the lock owns the mode: `mode.enabled` re-enables its options); the Settings label and the other options share `How the settings
 are chosen: by hand or by a search on this data`. A method without settings (no hyperparameter inputs: Naive Bayes)
-lays out no Settings row at all (no radio, reset or status) and is always Manual (`load` refuses a stored Auto-tune
-for it), so its Train shows as for any method. Both layouts are built once in the constructor (the radio, the status
-row, the own inputs, the Search options block `forge-tune-auto` with one `forge-tune-cell` per row: Metric, Limit,
-Max time and Max trials first, then the settings' rows in the method's order; and the Tune bar
-`forge-tune-bar`, `tuneButton` at the right); a mode switch only shows Manual's own inputs or Auto-tune's block and
-Tune bar (`showMode`, `ui.setDisplay`). The Tune bar stays in the document in Manual, so a disabled Tune's tooltip
-overlay lives on in Auto-tune; in Manual the view releases Tune (`ButtonGate.release`), so a hidden Tune keeps no
-overlay timer. With the labels above the inputs the
-status row drops its empty label and the toggle has `margin-top: 10.5px`, so the status sits right under the radios and
-the gaps radios -> status -> Search options stay equal. The radios' editor drops the padding the platform gives it
-for its options (the reset button follows the radios in the row), so Auto-tune stays on the radios' line.
+lays out no Settings row at all (no radio, reset or ⚙) and is always Manual (`load` refuses a stored Auto-tune
+for it), so its Train shows as for any method. Both layouts are built once in the constructor (the radio, the own
+inputs, and the Search options block with one `forge-tune-cell` per row: Metric, Limit, Max time
+and Max trials first, then the settings' rows in the method's order); a mode switch only shows Manual's own inputs
+or Auto-tune's ⚙ and, while expanded, its block (`showMode`, `ui.setDisplay`). **Tune** is the view's, in the action row (see the view section).
+**The ⚙** (`TuneSettings.searchOptions(grid, showText, items)`, shared with `FindSettings`): a 30 px `forge-tune-icon
+forge-search-gear` button around `ui.icons.settings`, `aria-controls` the block and `aria-expanded`, shows or hides
+the block (`forge-search-options forge-tune-auto`: an `h3` **Search options**, `forge-search-heading`, then the grid);
+collapsed at
+first and each time Auto-tune (or Auto) is chosen, opened by an error (`updateErrors`); the state is not saved. Its
+tooltip (the same text, one line, is its `aria-label`) reads `showText` while the block is hidden (Tune's `Click to
+show the options of the search for the best settings of <Method>.`, its method's name, as a `TuneSettings` is built
+per method; Find's `Click to show the options of the search for the best model.`), else `Click to hide the search
+options.`; `refresh()` (after every change and every show / hide) gives it
+`forge-search-customized` (`--blue-1`) and a second tooltip line `Changed: <items>` while `customizedItems()` lists
+anything (`Metric: <label>` against the task's default, `LimitInputs.changes()`: `Max time: N min` / `Max trials: N`
+against the block's defaults, then per setting `<Caption>: pinned`, `<Caption>: a, b` for fewer choices or
+`<Caption>: from–to` for a changed range), joined by `; `. The
+radios' editor drops the padding the platform gives it for its options (the reset button or the ⚙ follows the radios
+in the row), so Auto-tune stays on the radios' line, and the ⚙ takes the reset's place.
 
 **The Search options block is plain DOM, by the user's decision** (2026-11-04): platform inputs there were laid out
 wrongly by the platform form (it measures every `ui-input-root` for its label width and its switch to labels above the
@@ -1176,8 +1211,8 @@ inputs, and nested inputs broke both), so the block follows the reference protot
 with native controls in its own CSS grid (`forge-tune-grid`: the label column, then `minmax(0, 1fr)`, so nothing
 overflows at any width). The label column is the form's: `TuneSettings.alignLabels` copies the width the platform
 gave the Settings label (`captionLabel`, followed by `ui.onSizeChanged`; Find best model's block follows **Method**'s)
-into `--forge-tune-label`, with the labels' 8 px gap. The status line (`statusLine`) and the Metric row (`metricRow`,
-`setMetrics`) are static builders that `FindSettings` shares (it has no toggle), and so are the limit rows (`LimitInputs`,
+into `--forge-tune-label`, with the labels' 8 px gap. The ⚙ block (`searchOptions`) and the Metric row (`metricRow`,
+`setMetrics`) are static builders that `FindSettings` shares, and so are the limit rows (`LimitInputs`,
 `ui/limit-inputs.ts`): **Limit** (`ui.input.radio`, `Time` / `Trials`, `forge-inline-radio`), then **Max time**
 (`ui.input.int` in whole minutes, `min: 1`, `max: 60`, `nullable: false`, `step: 1`, `showPlusMinus`,
 `addPostfix('min')`, the platform's unit) or **Max trials** (`ui.input.int`, `min: 1`, `max: 10000`, `nullable:
@@ -1185,7 +1220,7 @@ false`, `showPlusMinus: false`, since a range would add the clicker); the platfo
 empty: `'abc' is not an integer.`, `Value must be greater than 1`, `Value must be less than 60`, `Can't be empty`), marks
 an invalid editor `d4-invalid` (a red underline) and shows its messages in the input's tooltip under its description
 (`tooltipText`; a `ui.tooltip.bind` on the editor would hide them). Find's own rule is one `addValidator` on Max
-trials, run only on a count in range; these platform inputs (and Find's Search and Candidates) sit in grid cells with
+trials, run only on a count in range; these platform inputs (and Find's Candidates) sit in grid cells with
 `forge-tune-input`: their own labels hidden, the caption a `forge-tune-label` in the grid's label column
 (`LimitInputs.row`), an int editor as wide as its cell (ui.css caps it at 150 px) and at the bottom of the 30 px row
 (`align-self: flex-end`): ui.css puts the options (clicker and unit) there, each with its own underline, so the
@@ -1193,20 +1228,16 @@ editor at the top drew a second line 2 px above theirs. The platform form sets i
 that measures the labels waits for them to settle; when the
 platform switches the form to `ui-form-condensed` (a form narrower than its labels and widest input: the Train form at
 400 px sits near that line, so a resize such as opening Search options can switch it), the grid puts its labels above
-the fields too. The toggle (`toggle`, `forge-tune-toggle`, a `button`: an empty `forge-group-chevron` box and the
-groups' header gap first, so its chevron, `chevron-right` / `chevron-down` swapped as in `CollapsibleGroup`, starts
-where the Method header's text does; `aria-expanded` / `aria-controls`, collapsed by default, saved, as far under the
-status line as the status is under Settings) shows or hides the grid (`setExpanded`). Every input of a row shows the
+the fields too. Every input of a row shows the
 setting's Manual tooltip exactly, its `Property.description` (nothing without one): the label, the range fields, the
 pinned / fixed value, the choices button and its checkboxes. A pin's tooltip is `Fix this value: the search does not
 change it`, a pinned one's `Search this setting in its range` (its `aria-label` keeps the state; a fixed one
 `<Caption>: Fixed, can’t be tuned`); the Metric label and select `Metric the search
 optimizes`, Limit (label and options) `What ends the search: a time or a trial limit`, Max time (label and field)
-`Minutes the search may run`, Max trials `Maximum number of trials, pruned and failed ones included`, the toggle `Show / Hide search options`. What
-the user sees ends on one vertical line, the block's right edge: the reset and pin glyphs (their 30 px buttons put the
-glyph at the right, `justify-content: flex-end`, the hit area extending left), the selects' underlines with their
-chevrons, and Tune's letters (no right margin or padding). The toggle (`margin-top: -3px`) puts the Search options text
-as far under the status text as the status text is under the Settings label. The fields, selects and choices button
+`Minutes the search may run`, Max trials `Maximum number of trials, pruned and failed ones included`. What
+the user sees ends on one vertical line, the block's right edge: the reset, ⚙ and pin glyphs (their 30 px buttons put
+the glyph at the right, `justify-content: flex-end`, the hit area extending left), the selects' underlines with their
+chevrons. The fields, selects and choices button
 share `forge-tune-control` (the underline, focus, `aria-invalid` and disabled rules, scoped to the grid so they beat
 the platform's `select.ui-input-editor`). The selects are `ui-input-editor`s with the platform choice input's chevron
 and no focus frame; focused, they underline in `--blue-1`. The chevron rule (`url('/images/chevron.svg')`) is in
@@ -1243,17 +1274,18 @@ not on a range, the choices, Metric or the limit, and sets an input's `enabled` 
 once per method (`fillMethod`). `problem()` is the Tune part of `tuneBlocker`, from the rows' problems as
 `updateErrors` left them: `Fix the highlighted range`, `All settings are fixed` (no tuned setting the method uses),
 the limit's (`Max time: <problem>` / `Max trials: <problem>`). `choice()` is the `SearchChoice` (metric, the one limit:
-`budgetSeconds` = the minutes · 60 or `maxTrials`, `space` = pins and ranges). Everything but the values is saved after
-every change, debounced (`TuneSettings.saver`, see the Find block), in `grok.userSettings` (storage `TuneSettings.storage`, `Forge Tune`; the UI tests set their own, `Forge
-Tune tests`, and empty it after each category, so the user's settings stay as they are; key = method name, JSON
-`{mode, expanded, pinned, ranges, metric, limit, minutes, trials}`, an invalid value saved as its default);
-`TuneSettings.load` checks each item (a pin or a range of a setting no longer in the space, a range `rangeProblem`
+`budgetSeconds` = the minutes · 60 or `maxTrials`, `space` = pins and ranges). Everything but the values is kept after
+every change in the view's `searchStore` (`SearchStore`, a `Map` the view owns: the search options live while the
+view is open, a new Train view starts from the defaults; key = method name, the record
+`{mode, pinned, ranges, metric, limit, minutes, trials}`, an invalid value kept as its default), so a method chosen
+again gets its options back; `TuneSettings.load` checks each item (a pin or a range of a setting no longer in the space, a range `rangeProblem`
 refuses, a choice subset that is empty, a mode the method cannot have) and falls back to its default;
 `LimitInputs.load` reads the limit: the kind (`Time` or `Trials` as stored; an old record's `seconds` is `Time`; else
 the default, `Trials`), the minutes (1..60) or else an old record's `seconds` as whole minutes rounded up and clamped to
 1..60, the trials (1..10000), else the defaults (Trials, 1 min, 50 trials; Find best model's 100); a metric of the other task falls back in `setTask`.
 
-**In the view.** The **Tune** button (`startSearch('tune', form.tune.choice())`, gated by `tuneBlocker`: the
+**In the view.** The **Tune** button (a `ui.bigButton` in the action row, shown in Auto-tune only;
+`startSearch('tune', form.tune.choice())`, gated by `tuneBlocker`: the
 selection's problem, a training, `noSpaceReason`, or `TuneSettings.problem()`; a trained selection can be tuned; its
 tooltip `searchTooltip('tune')`: `Find the best settings`, or `Continue the search: <N> trials so far` while a kept
 search would be continued). `startSearch(mode, choice)` runs through the view's `TrainingQueue` like a training (it counts in `activeTrainings`, so **Train**,
@@ -1274,7 +1306,8 @@ and the record are cumulative (the record's limits the sums), so **Search** show
 form is locked: `lockForm()` keeps each form input's `enabled` (Table, Target, Features, the Preparation and
 Validation inputs, Method and the hyperparameters) in `locked` and disables it, and `TuneSettings.setLocked(true)`
 disables Settings and every Search options control (`controls`: the reset button, the fields,
-choices, values and pins, Metric; and the limit's inputs; not the toggle, which only shows and hides, as the group headers) until
+choices, values and pins, Metric; and the limit's inputs; the ⚙, in Settings' options (Method's under Auto), is locked
+with that input) until
 `setLocked(false)` (`fillMethod` under the lock locks the new settings too), **Train** and **Tune** wait as during a
 training, `restoreRun` / `restoreLeader` (the **Training runs** and **Search** row clicks) set nothing, and `applyRules` under
 the lock records a rebuilt input's state (`setWinner`) instead of enabling it; `unlockForm()` in the `finally` gives
@@ -1288,8 +1321,8 @@ the inputs rebuilt by `fillMethod` and **Settings** to Manual; **Method** set un
 inputs it rebuilds or re-sets fire nothing, because an equal value is never set, and the impute inputs `setKeeps(true)`
 hides go back to their defaults silently), **Missing values** set to the search selection's
 (`preparation.restoreMissingValues(this.shownSearchMissingValues)`, silent), so no check runs and the
-winner's training is the last one and `lastTraining`; `lastTuned` of the method = the form's values with the search's table, target and features (the status
-then reads `Auto-tuned`), the balloon (`Optimal settings for <Method> found.` or
+winner's training is the last one and `lastTraining`; `lastTuned` of the method = the form's values with the search's table, target and features (Compared models
+then names the settings `Auto-tuned`), the balloon (`Optimal settings for <Method> found.` or
 `Search cancelled; the best so far is trained.`) and `startTraining(false, {selection, prepare})` (a
 `TrainingOverride`, built by `searchWinner`, as the restore of a winner's row: `prepare` resolves to `{request, fingerprint}` and runs inside the queue, so a reproduction's
 preparation is cancelled and superseded as a training's): the
@@ -1341,41 +1374,36 @@ calls it after every `searchPanel.update`. A hidden block's box is taken out bef
 leaves no pane or divider and keeps its widgets; the size keeper notes and restores the bottom box's height as the
 rows'.
 
-**Find best model in the view.** `AUTO` (`Auto`) is the first **Method** item (`createForm`, `showMethods`);
+**Find best model in the view.** `AUTO` (`Auto (find best)`, a caption only: nothing stores it, and the API's method
+is `auto`) is the first **Method** item (`createForm`, `showMethods`);
 `userChoice` holds it while chosen (`isAutoMethod`), and `this.engine` stays a real method, the suggestion (`methodOf`
 returns `best ?? engines[0]` under Auto, with no balloon), so the hidden settings belong to it. `chooseMethod(AUTO)`
-refills the Method group on entering Auto and requests a check with `requestCheck(true)`, which keeps `lastTraining`
-(and `isTrained` / `isFailed`): the selection is the same, so the results pane keeps the model's viewers, metrics and
-insights, and nothing trains; a method name leaves it. `fillMethod` appends `form.method`, `form.tune` and
+refills the Model group on entering Auto (its Search options closed) and requests a check with `requestCheck()`,
+which drops `lastTraining`: the results show `AUTO_HINT` (`Click Find to try every checked method on this data
+and train the best one.`), the heading `Best method` with `Not searched yet`, Save and "+" disabled, and nothing trains until the
+search's winner; a method name leaves it. `fillMethod` appends `form.method`, `form.tune` and
 `form.find` and shows the tune root or, under Auto, the find root; under Auto **Missing values** never hides
 (`setKeepsMissingValues(false)`), Predict probability follows `probabilityReason(form)` (`form.find.probabilityReason`
-under Auto, else whether the method gives probabilities, through `OutputInputs.setProbabilityReason`) and the Method tooltip is `AUTO_TOOLTIP`. `form.find` is one `FindSettings` per form
+under Auto, else whether the method gives probabilities, through `OutputInputs.setProbabilityReason`) and the Method tooltip is `AUTO_TOOLTIP` (`Picks the method for you: click Find to try several methods on your data and keep the one that predicts best.`; else `METHOD_TOOLTIP`). `form.find` is one `FindSettings` per form
 (`ui/find-settings.ts`), laid out as Auto-tune's block from the same builders (requirement: switching between a method
-and Auto changes nothing visible but the rows): `TuneSettings.statusLine()` reading `Not searched` (`NOT_SEARCHED`,
-tooltip from `STATUS_TOOLTIPS`) right under **Method**, then `forge-tune-auto` with two `forge-tune-grid`s (label
-column aligned to **Method**'s caption through `alignLabels`, its subscription in `find.subs`, which the view keeps in
-`formSubs`): the first holds **Search** (`search`, `ui.input.radio` `Default` / `Custom` = `DEFAULT_SEARCH` /
-`CUSTOM_SEARCH`, `forge-inline-radio`, Default by default; label `Search settings for the best model`, option
-tooltips `Search with the recommended settings` / `Choose the metric, the limit and the methods yourself`), the second
-(`grid`, shown only while `isCustom`) `metricRow`, the limit rows (`LimitInputs`: 100 trials by default, Max time 1
-min; its `trialsProblem` validator of Max trials, `At least one trial per checked method: <N>` while the
-trials are fewer than the checked methods; every caller of `rebuild` then calls `updateErrors`, which validates the
-limit only in Custom, and the view validates `usedInputs`, the limit inputs only in Custom, so a hidden limit is never
-validated and never reopens the Method group; an error Custom showed stays on the hidden input until Custom validates
-again) and **Candidates**,
+and Auto changes nothing visible but the rows): its ⚙ (`TuneSettings.searchOptions`, as Tune's) sits in **Method**'s
+options (`methodInput.addOptions`, the input `forge-method-input`, its editor keeps its width and the options take no
+underline, which the platform draws under an editor's options), shown under Auto only;
+it shows or hides the Search options block with its heading and one `forge-tune-grid` (label column aligned
+to **Method**'s caption through `alignLabels`, its subscription in `find.subs`, which the view keeps in `formSubs`):
+`metricRow`, the limit rows (`LimitInputs`: 100 trials by default, Max time 1 min; its `trialsProblem` validator of
+Max trials, `At least one trial per checked method: <N>` while the trials are fewer than the checked methods; every
+caller of `rebuild` then calls `updateErrors`, which opens the options on an invalid limit) and **Candidates**,
 a `forge-tune-label` and the platform `ui.input.multiChoice<string>('Candidates')` (`forge-tune-input
-forge-find-candidates`: its own label hidden, every check shown, the first level with the caption), then the
-`forge-tune-bar` with **Find** (`findButton`, gated by `findGate` / `findBlocker`: the selection's problem, a training,
-or `FindSettings.problem()`: `Check at least one method`, else the limit's (`Max time: ...`, `Max trials: ...`; under
-Default the trial rule on 100 trials); tooltip
-`searchTooltip('best')`: `Find the best model`, or `Continue the search: <N> trials so far`). **Default** searches with
-the defaults whatever Custom holds: the task's `defaultMetric`, `DEFAULT_LIMIT` (100 trials, so a quick limit) and the
-listed methods checked by `defaultCheck` alone (`overrides` not applied); **Custom** with the Metric select, the
-limit inputs and the toggles. `metricId`, `usedLimit` (read by `choice()` and `isQuickNow`) and `rebuild` read the
-kind, so `reasonOf`, `probabilityReason`, `problem()` and `choice()` see the settings the search will use; a switch
-shows or hides the grid, rebuilds, validates, saves and tells the view (`onChanged`: the view's `searchInputs` then compare the new metric and methods). Custom's
-values stay as they are under Default. `choice()` is always an equal split (`strategy: 'equal'`): the UI has no
-Strategy, the API's `options.search.strategy` keeps `halving` (focus on leaders).
+forge-find-candidates`: its own label hidden, every check shown, the first level with the caption). **Find**
+(`findButton`, a `ui.bigButton` in the action row, shown under Auto only, gated by `findGate` / `findBlocker`: the
+selection's problem, a training, or `FindSettings.problem()`: `Check at least one method`, else the limit's
+(`Max time: ...`, `Max trials: ...`); tooltip `searchTooltip('best')`: `Find the best model`, or `Continue the search:
+<N> trials so far`) searches with what the block shows: the Metric select, the limit and the checks.
+`customizedItems()` adds `Candidates: <checked>` while a toggle differs from its default (an `overrides` key among the
+listed methods). A change validates, saves and tells the view (`onChanged`: the view's `searchInputs` then compare the
+new metric and methods). `choice()` is always an equal split (`strategy: 'equal'`): the UI has no Strategy, the API's
+`options.search.strategy` keeps `halving` (focus on leaders).
 `setMethods(entries)` takes `MethodEntry {name, isLive, isServer, probabilities: always | input | none}`; `rebuild`
 lists only the entries without a reason (`reasonOf`: a server method, `<Method>: Runs on the server; not searched in
 the browser`; one with `none` while Predict probability is on, `<Method> gives no class probabilities`; one with
@@ -1383,27 +1411,24 @@ the browser`; one with `none` while Predict probability is on, `<Method> gives n
 shared with `Forge:trainModel`), the
 reasons going to the Candidates caption's tooltip as `Not listed: <reason>` lines after `METHODS_TOOLTIP` (then
 `SVM: unchecked by default on more than 1000 rows` while that rule applies to a listed SVM), and checks
-them by the user's toggle (`overrides`, kept only against the default, `{}` in every new block: the toggles survive
-rebuilds and Default / Custom switches in the view, never a new Train view) or the default (`defaultCheck`: never a method
+them by the user's toggle (`overrides`, kept only against the default and in the view's `searchStore`: the toggles
+survive rebuilds and a new block of the same view, never a new Train view) or the default (`defaultCheck`: never a method
 `defaultUncheckReason` names on the table's `rowCount`, set by `setRowCount`; else not a quick limit, `isQuickLimit`, or
 a quick method, `isQuickMethod`: live and, for a classifier, not a probability input);
 it clears the value first (the platform keeps a checked item it no longer lists) and ignores its own value changes
 (`isRebuilding`). A change of the metric rebuilds, validates, saves and tells the view; one of the limit rebuilds only
 when the limit becomes quick or stops being quick (`isQuick`).
-Stored in `grok.userSettings` (`TuneSettings.storage`, key `Find best` = `FIND_KEY`; Tune's and Find's saves go
-through `TuneSettings.saver`, written 300 ms after the last change into the storage of that change, and at once by
-`flushSave`, which the settings' `subs` call when the view drops them): `{search, metric, limit, minutes, trials}`
-(`metric` the select's), each item checked by `FindSettings.load` over `TuneSettings.storedRecord` (`search`
-Custom only when stored as `Custom`, else Default; an old record's `expanded`, `strategy` and `methods` are ignored,
-and the next save drops them; the limit by
-`LimitInputs.load`, an old `seconds` migrated as Tune's). The Candidates caption's `METHODS_TOOLTIP`: `The methods to try. The recommended
-ones are checked.` `inputs` (Search, Limit, Max time, Max trials, Candidates) join `formInputs()` (the lock) and
-the Method group's `expandOnError`; `setLocked` disables them and Metric. `revalidate` under Auto clears `problems.method` while
+Kept in the view's `searchStore` (key `Find best` = `FIND_KEY`): `{metric, limit, minutes, trials, overrides}`
+(`metric` the select's), each item checked by `FindSettings.load` over `TuneSettings.storedRecord` (`overrides` keeps
+only the yes/no values; the limit by `LimitInputs.load`, an old `seconds` migrated as Tune's). The Candidates
+caption's `METHODS_TOOLTIP`: `The methods to try. The recommended ones are checked.` `inputs` (Limit, Max time, Max
+trials, Candidates) join `formInputs()` (the lock) and the Model group's `expandOnError`; `setLocked` disables them
+and Metric. `revalidate` under Auto clears `problems.method` while
 a method can learn, asks each browser method `retrainsLive` at once (into `interactivity`), lists them
 (cost order) then the server ones, sets Predict probability's reason, validates the find inputs and, instead of
-training, shows `AUTO_HINT` only without a `lastTraining` (`idleHint` under Auto shows the kept training again after a
-search that trained nothing); `showTrainRow` hides **Train**, `problem()` skips the hidden settings, `updateControls` gates
-**Find** and releases **Tune** (and the other way round outside Auto); `onProbabilityToggled` only tells `form.find`
+training, shows `AUTO_HINT` through `idleHint` (also after a search that trained nothing); `showActions` shows **Find**
+alone, `problem()` skips the hidden settings, `updateControls` gates **Find** and releases **Tune** (and the
+other way round outside Auto); `onProbabilityToggled` only tells `form.find`
 (`setPredictProbability`). `startSearch('best', form.find.choice())` (`choice()`: metric, strategy, the one limit,
 `methods` the checked names; the plan's `topK` is `TOP_K`) runs the same flow as Tune with the selection's missing
 values by `searchMissingValues` (`impute` kept, else `skip`: every method gets the same folds), `bestSearchPlan` over
@@ -1840,20 +1865,21 @@ ranking tip included), `metric`, `split`, `evaluated`, `validation`, `test`, `tr
 Evaluation"). The pane holds the insights, the hint and the rows; the viewers and the data under them are built,
 refilled and given back by `ui/results-viewers.ts` (`buildShown` with `perClassPanel`, `refillShown`, `markCurves`,
 `updateWrongPredictions`,
-`releaseShown`, `releaseLinkedFrame`; the panel titles `PANEL_TEXTS`, `resultsTitle`, `resultsPanel`). Its constructor takes the element shown next to the **Performance** title (the Train view's loader host;
+`releaseShown`, `releaseLinkedFrame`; the panel titles `PANEL_TEXTS`, `resultsTitle`, `resultsPanel`). Its constructor takes the element shown next to the **Performance** title, or before the hint text (the Train view's loader host;
 the evaluation passes none), the bottom blocks (the Train view's **Search**) and the option `wrongPredictionsAside`
 (the Train view passes `true`: `updateWrongPredictions(shown, false)` keeps the frame, its filter, refill and links but
 builds no grid and no panel, so the rows never get a **Wrong predictions** row; the Evaluation view keeps the default,
 the row). Two panels are built once and never rebuilt: the **Performance** panel
-(`forge-results-panel forge-results-metrics`: its title with the status, then the metrics host `forge-results-body`
-with a hint text or the `MetricsTable` root) and **Insights & Tips** (`forge-insights`: its title, then the body
+(`forge-results-panel forge-results-metrics`: its title `forge-results-header` with the status, then the metrics
+host `forge-results-body` with the `MetricsTable` root; in the hint state the title is hidden and the host holds the
+status and the hint text) and **Insights & Tips** (`forge-insights`: its title, then the body
 `forge-insights-body` with one `div.forge-insight` per insight, its text only: a lone one directly in the body,
 aligned with the title's text, two or more each in an `li` of one `ul` (`bulletList`); the tooltip, bound on the
 `.forge-insight` only when there is something to show, holds the detail lines, the `items` (one item as plain text,
 two or more as a bulleted list) and,
 last, `See <panel title>.` in grey (`forge-tooltip-minor`) when the insight's `panel` is mounted (the quality's items
-and the evaluated line have no panel, so no pointer); repeated texts once; hidden only while empty in the hint state;
-with a result never (the quality's items are always there when the result has a state)). Each viewer of
+and the evaluated line have no panel, so no pointer); repeated texts once; hidden in the hint state, shown with a
+result whenever it is mounted, which is always). Each viewer of
 `Shown.viewers` gets one `description` (`descriptionVisibilityMode: 'Always'`), refreshed with the list:
 `ResultsPane.descriptionOf(texts, line)`, the texts of the insights about its panel joined by a space and escaped as
 literal Markdown, then, as the next paragraph (`\n\n`), the panel's
@@ -1876,10 +1902,13 @@ forge-results-title')`, restyled by `.d4-dialog-header.forge-results-title` as t
 (`dock-manager.css`, the user's size): 15 px, normal weight (400), `--grey-6`, padding `0 8px` (the header's 34 px height kept, so the viewers
 keep theirs); `PANEL_TEXTS` holds each title (`<name>` for the target's or the method's name) with what the
 panel shows, the span's tooltip (the span takes the mouse, `d4-dialog-title` lets it through). The root holds the hint
-host (the two panels while there is no result) and the rows host (`forge-results-rows`).
+host (`forge-results-hint`: the two panels while there is no result, only the hint showing) and the rows host
+(`forge-results-rows`); in the Train view the rows start 12 px under the heading's line and the hint host (only while
+not empty) 20 px, so the hint's text sits 10 px under the line, as the first viewer title's text does; the metrics and insights bodies have an 8 px padding, so the heading's text, every title's text, the hint
+and a lone insight share one left edge (bulleted insights keep the list's indent).
 
 - `setDataInsights(insights)`: the check's `SelectionCheck.insights`, set after every check (also when a problem or a
-  hint follows), shown after the quality's items until the next call.
+  hint follows), shown after the quality's items until the next call (with a result only).
 - `show(data: ResultsData)`: `engine`, `table`, `columns` (what the method saw), `target` (the selection's), `prediction`
   (labels or values; the Train view passes `trainPredictionOf(result)`), `score` (only the Run Evaluation of a model
   of the former regression step, `binary-classification`; the Train view passes none),
@@ -1901,8 +1930,9 @@ host (the two panels while there is no result) and the rows host (`forge-results
   and mounts nothing. A result of the same data keeps the viewers (see "Keeping the viewers" below); the method's own
   views are new every time.
 - `showHint(text)`: the two panels go back to the hint host first (`append` moves without killing, `ui.empty` kills
-  every widget under it), then the rows go, the frames are given back, the result insights go (the data insights stay)
-  and the metrics host shows the text (`''` for nothing). The grid is detached, not disposed: the next result with the
+  every widget under it), then the rows go, the frames are given back, the result insights go (the data insights are
+  kept for the next result), the Performance title and Insights & Tips are hidden and the metrics host shows the
+  status and the text (`''` for nothing); `show` puts the status back in the title. The grid is detached, not disposed: the next result with the
   same metric rows shows it again. `clear()`: everything goes, the grid disposed. The view calls it on a Table change
   and in `detach()`.
 - `frames`: the shared frames of the shown result (tests); kept until `clear()`, a hint or a result of other data.
@@ -2963,7 +2993,7 @@ There is no catalog menu item (the built-in tool had none either). The Domains v
 **Tune** is new (the built-in tool had no tuning or method search): a seeded random search of the method's
 declared settings, set in **Settings** (Manual / Auto-tune) with per-setting ranges, choices and pins, a
 one limit (time or trials), the **Search** leaderboard and a held out **Test** measurement. **Find best model** (Method
-**Auto**, `Forge:trainModel` with `method: 'auto'`) is new too: where the built-in tool guessed a method from the data
+**Auto (find best)**, `Forge:trainModel` with `method: 'auto'`) is new too: where the built-in tool guessed a method from the data
 (`selectBestModelEngine`, ported as Forge's suggestion), it measures the checked methods on the data, trying each
 with its defaults, then an equal share of the limit each (or, through the API, successive halving down to the best
 three, tuning those), and trains the one with the best score less its standard error. The **Validation** group is new
@@ -3013,17 +3043,23 @@ The views publish their state in the DOM, so a test waits on what a view says in
   model, then the user's); Rank by is the input captioned `Rank by` (`ModelCards.rankBy`). There is no `.forge-card`
   in the Train view. The ribbon has **Save** and the "+" `.forge-ribbon-add` (`ModelCards.addButton`; `d4-disabled`
   while it adds nothing, the reason its tooltip). The heading `.forge-model-heading` (`ModelCards.heading`, the first
-  child of `.forge-train-results`, `style.display` `none` without a current model of the form's data) holds an `h2`
+  child of `.forge-train-results`, `style.display` `none` while it shows neither a current model of the form's data
+  nor a not-trained name, `ModelCards.notTrained`) holds an `h2`
   with the method and one `.forge-card-status` (`style.display` `none` without a quality) with `forge-card-ok`,
   `forge-card-warn` or `forge-card-bad`, its first child the `.forge-card-mark` (a check icon, or a `!` for the last two), its last
   span the state's word (`Reliable`, `Decent`, `Overtrained`, `Unreliable`, `Weak`, `Ineffective`, `Suspicious`,
-  `Uncertain`) and `data-forge-quality` the state id (`reliable`, ...); the current model is `ModelCards.current`.
+  `Uncertain`) and `data-forge-quality` the state id (`reliable`, ...); while the results show a hint the `h2` is the
+  selected method (`Best method` under Auto) and the status `.forge-card-status.forge-card-none` reads `Not trained`
+  (`Not tuned yet` in Auto-tune, `Not searched yet` under Auto), always with `data-forge-quality="not-trained"`
+  (`ModelCards.notTrained` the name, else null); "+" is disabled then and while
+  `update(key, canAdd)` got `canAdd` false. The current model is `ModelCards.current`.
   The compared models are the platform grid `ModelCards.grid` (in `.forge-cards-grid`, inside `ModelCards.group`,
   whose `style.display` is `none` while no row is listed; columns `Model`, `Quality` and `Score`, no sorted column); their state is `ModelCards.rows` in the grid's order (`run`, `isCurrentModel`, `isBest`; a row's kept status is `TrainView.keptModels.status(run)`; the grid frame's
   current row is the `isCurrentModel` one, else -1), a row's quality `ModelCards.qualityOfRun(rows[i].run)`;
   `ModelCards.clickRow(row)` and `removeRow(row)` do what a row's click and its menu item do.
 - Insights & Tips: `.forge-insights .forge-insight` per item, in order (the quality's items first); a lone item sits
-  directly in `.forge-insights-body`, without a `ul`.
+  directly in `.forge-insights-body`, without a `ul`. While the results show a hint `.forge-insights` and the
+  Performance title `.forge-results-header` are hidden (`style.display` `none`).
 - **Search** (`.forge-search`): `SearchPanel.grid` (the leaderboard) and `SearchPanel.chart` (the bar chart, null
   without a leader), each in a `.forge-panel-fill` box of one `.ui-split-h`; the chart's frame is the grid's
   (`chart.dataFrame === grid.dataFrame`), its widget status has a hit area `bar <Method>` per bar. Search sits
@@ -3043,17 +3079,22 @@ The views publish their state in the DOM, so a test waits on what a view says in
   `.forge-threshold-metric`, after the select and outside `.ui-input-options`; `style.display` `none` while the
   threshold is the chosen metric's best or no best exists); the inputs hide together (`style.display` `none` on their
   roots), the status with them.
-- Find best model: **Method**'s first item is `Auto` (`TrainView.isAutoMethod` while it is chosen; `findSettings` is
-  the form's `FindSettings`, `findButton` its **Find**). The block is `.forge-find` (`style.display` `none` outside
-  Auto, as the method's `.forge-tune` root is under Auto): the `.forge-tune-status` row (`statusText`, `Not searched`),
-  a `.forge-tune-grid` with the `.forge-tune-label` `Search` and the platform radio `search` (`Default` / `Custom`),
-  the `.forge-tune-grid` (`grid`, `style.display` `none` while Search is Default) with the `.forge-tune-label`s
+- Find best model: **Method**'s first item is `Auto (find best)` (`AUTO`, exported by `ui/train-view.ts`;
+  `TrainView.isAutoMethod` while it is chosen; `findSettings` is the form's `FindSettings`, `findButton` its **Find**).
+  The block is `.forge-find` (`style.display` `none` outside
+  Auto, as the method's `.forge-tune` root is under Auto); its ⚙ `findSettings.gear` (`.forge-search-gear`, in
+  **Method**'s `.ui-input-options`, which has no underline; `aria-expanded`, and an `aria-label` that reads as the
+  tooltip, with `Changed: <items>` and `.forge-search-customized` while the options differ from the defaults; Tune's
+  `TuneSettings.gear` the same in the Settings row) shows
+  `.forge-search-options` (`isExpanded`): the `h3` `Search options` and the `.forge-tune-grid` (`grid`) with the
+  `.forge-tune-label`s
   `Metric`, `Limit`, `Max time`, `Max trials`, `Candidates` (`candidatesLabel`, the reasons of the
   unlisted methods in its tooltip; `Max time` or `Max trials` hidden by Limit), the select `metric`, the platform radio
   `limit.kind`, the int inputs `limit.minutes` and `limit.trials` (an invalid one has a `validity` and
   its editor the platform's `d4-invalid`) and the platform multi-choice `candidates`
-  (`.forge-find-candidates`, one `.ui-input-multi-choice-checks > div` with its checkbox per listed method), then the
-  `.forge-tune-bar` with **Find**.
+  (`.forge-find-candidates`, one `.ui-input-multi-choice-checks > div` with its checkbox per listed method). The
+  action row `.forge-train-row` (`TrainView.actionRow`) holds `trainButton`, `tuneButton` and `findButton`, at most
+  one with no inline `display: none`.
 - `CollapsibleGroup`: `aria-expanded` on `.forge-group-header` follows `setExpanded`; `aria-invalid` on
   `.forge-group-summary` follows `setSummary` (the Apply dialog's red `N of M matched`).
 - Every table of data but the Compared models grid's tooltips and the Method settings pane's table (the

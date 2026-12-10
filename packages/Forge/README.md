@@ -14,9 +14,9 @@ pane open Forge; without it the platform offers no predictive modeling tool. For
     Hist Gradient Boosting, CatBoost, Decision Tree, k-Nearest Neighbors, Naive Bayes, LDA, Neural Network, RealMLP and
     TabM; Chem's Chemprop for molecules, where it is installed; scripts that follow the same contract
   * Fast methods retrain as you change the inputs; the results show performance, plots and insights
-  * **Auto** finds the best model: it tries the suitable methods (Default: the quick ones; Custom: the ones you check)
-    and trains the best one. **Search** is **Default** (the recommended settings) or **Custom** (the metric, the time or
-    trial limit and the methods to try)
+  * **Auto (find best)** finds the best model: it tries the suitable methods (the quick ones unless you check others) and trains
+    the best one; the ⚙ next to Method shows the search options (the metric, the time or trial limit and the methods
+    to try)
   * **Auto-tune** of one method searches better settings on your data
   * Preparation: one-hot encoding, skipping unique categories, skipping or imputing missing values
   * Validation: k-fold cross-validation or a hold-out split

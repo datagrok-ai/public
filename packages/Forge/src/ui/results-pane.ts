@@ -33,8 +33,8 @@ interface BottomRecord {
   height: string;
 }
 
-/** The results of the Train view and the evaluation. Before a result: the **Performance** panel (its header, a hint)
- * and **Insights & Tips** under it. With a result: rows of panels in the platform's splitters (`results-layout.ts`),
+/** The results of the Train view and the evaluation. Before a result: only a hint (the status and a text; no titles,
+ * no **Insights & Tips**). With a result: rows of panels in the platform's splitters (`results-layout.ts`),
  * the two panels among them (**Insights & Tips** never hidden); the metrics grid kept in place while the metric rows
  * stay; the viewers of `results-viewers.ts` over one frame of the user's columns and Forge's own (no copies), linked
  * to the table by the hovered row. A result of the same data keeps the viewers and refills the model's columns; a row
@@ -50,7 +50,10 @@ export class ResultsPane {
   private readonly insightsPanel: HTMLElement;
   private readonly metricsHost = ui.div([], 'forge-results-body');
   private readonly metricsPanel: HTMLElement;
-  /** The two panels while there is no result. */
+  /** The **Performance** title; hidden under the hint, whose text then follows [status]. */
+  private readonly header: HTMLElement;
+  private readonly status: HTMLElement | undefined;
+  /** Holds the two panels while there is no result: Performance shows the hint, Insights & Tips is hidden. */
   private readonly hintHost: HTMLElement;
   private readonly rowsHost = ui.divV([], 'forge-results-rows');
   private rows: RowRecord[] = [];
@@ -72,9 +75,9 @@ export class ResultsPane {
   /** Counts the shows and hints: a show that a newer call outdated while `visualize` ran mounts nothing. */
   private version = 0;
 
-  /** [status] is shown next to the **Performance** title (the Train view's loader); [bottom] are the blocks under the
-   * rows with their initial heights in px, mounted while shown ({@link layout}); [wrongPredictionsAside]: the Wrong
-   * predictions are shown elsewhere (the Train view's context panel). */
+  /** [status] is shown next to the **Performance** title, or before the hint (the Train view's loader); [bottom] are
+   * the blocks under the rows with their initial heights in px, mounted while shown ({@link layout});
+   * [wrongPredictionsAside]: the Wrong predictions are shown elsewhere (the Train view's context panel). */
   constructor(status?: HTMLElement, bottom: {block: HTMLElement; height: number}[] = [],
     {wrongPredictionsAside = false}: {wrongPredictionsAside?: boolean} = {}) {
     this.isWrongAside = wrongPredictionsAside;
@@ -83,14 +86,14 @@ export class ResultsPane {
       root.style.height = `${height}px`;
       return {block, root, height: root.style.height};
     });
-    const header = resultsTitle('metrics');
-    header.classList.add('forge-results-header');
-    if (status !== undefined)
-      header.append(status);
-    this.metricsPanel = ui.divV([header, this.metricsHost], 'forge-results-panel forge-results-metrics');
+    this.header = resultsTitle('metrics');
+    this.header.classList.add('forge-results-header');
+    this.status = status;
+    this.metricsPanel = ui.divV([this.header, this.metricsHost], 'forge-results-panel forge-results-metrics');
     this.insightsPanel = ui.divV([resultsTitle('insights'), this.insightsBody], 'forge-results-panel forge-insights');
-    this.hintHost = ui.divV([this.metricsPanel, this.insightsPanel]);
+    this.hintHost = ui.divV([this.metricsPanel, this.insightsPanel], 'forge-results-hint');
     this.root = ui.divV([this.hintHost, this.rowsHost], 'forge-results');
+    this.fillHint('');
     this.fillInsights();
   }
 
@@ -144,17 +147,25 @@ export class ResultsPane {
     this.fillInsights();
   }
 
-  /** [text] in the **Performance** panel instead of the result ('' for nothing); the data insights stay under it. The
-   * metrics grid is kept for the next result. */
+  /** [text] instead of the result ('' for nothing), after the status, without the **Performance** title and without
+   * **Insights & Tips**. The metrics grid is kept for the next result. */
   showHint(text: string): void {
     this.version++;
     this.unmount();
     this.shownResult = undefined;
     this.fillInsights();
     this.metricsTable?.root.remove();
+    this.fillHint(text);
+  }
+
+  /** The Performance panel's body holds the status and [text]; its title is hidden. */
+  private fillHint(text: string): void {
+    // `ui.empty` disposes what it removes: the status is the Train view's and stays alive.
+    this.status?.remove();
     ui.empty(this.metricsHost);
-    if (text !== '')
-      this.metricsHost.append(ui.divText(text));
+    ui.setDisplay(this.header, false);
+    this.metricsHost.append(...(this.status === undefined ? [] : [this.status]),
+      ...(text === '' ? [] : [ui.divText(text)]));
   }
 
   /** Shows [data]: the metrics grid at once (the same one while the metric rows stay) and the result insights; the
@@ -167,6 +178,9 @@ export class ResultsPane {
       this.dropMetricsTable();
       this.metricsTable = new MetricsTable(summary);
     }
+    if (this.status !== undefined)
+      this.header.append(this.status);
+    ui.setDisplay(this.header, true);
     if (this.metricsTable.root.parentElement !== this.metricsHost) {
       ui.empty(this.metricsHost);
       this.metricsHost.append(this.metricsTable.root);
@@ -215,7 +229,7 @@ export class ResultsPane {
 
   /** The insights, the quality's first, each with a tooltip of its numbers and, last and in grey, a pointer to the
    * mounted panel it is about; a lone one is plain text, more are bullets. A viewer panel's insights also become the
-   * viewer's description. The panel is hidden only while empty under the hint, never with a result. */
+   * viewer's description. The panel shows only with a result. */
   private fillInsights(): void {
     ui.empty(this.insightsBody);
     const texts = new Set<string>();
@@ -232,7 +246,7 @@ export class ResultsPane {
       return element;
     });
     this.insightsBody.append(...ResultsPane.listOf(elements));
-    ui.setDisplay(this.insightsPanel, shown.length > 0 || this.mounted.has('insights'));
+    ui.setDisplay(this.insightsPanel, this.mounted.has('insights'));
     const result = this.shown;
     for (const [key, viewer] of result?.viewers ?? []) {
       const texts = shown.filter(({panel}) => panel === key).map(({text}) => text);

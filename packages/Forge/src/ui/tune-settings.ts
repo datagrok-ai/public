@@ -1,4 +1,3 @@
-import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import * as rxjs from 'rxjs';
@@ -20,25 +19,31 @@ export const ALL_FIXED = 'All settings are fixed';
 const CHOOSE_ONE = 'Choose at least one';
 export type TuneStatus = 'Default' | 'Auto-tuned' | 'Customized';
 export const CUSTOMIZED = 'Customized';
-/** The status under Method while Auto is chosen. */
-export const NOT_SEARCHED = 'Not searched';
-export const STATUS_TOOLTIPS: Record<TuneStatus | typeof NOT_SEARCHED, string> = {
-  'Default': 'The method\'s recommended settings', 'Auto-tuned': 'Found by the search', [CUSTOMIZED]: 'Changed by you',
-  [NOT_SEARCHED]: 'Click Find to search'};
 const PIN_TOOLTIP = 'Fix this value: the search does not change it';
 const UNPIN_TOOLTIP = 'Search this setting in its range';
 const SETTINGS_TOOLTIP = 'How the settings are chosen: by hand or by a search on this data';
 const METRIC_TOOLTIP = 'Metric the search optimizes';
 const FIXED_TOOLTIP = 'Fixed, can’t be tuned';
-/** How long a settings save waits for the next change. */
-const SAVE_DELAY_MS = 300;
+const HIDE_OPTIONS_TOOLTIP = 'Click to hide the search options.';
 
 type Control = HTMLInputElement | HTMLSelectElement | HTMLButtonElement;
 
-/** What is remembered per user and method. */
+/** The search options of one Train view: a record per key (Tune's per method, Find best model's once). */
+export type SearchStore = Map<string, object>;
+
+/** The ⚙ of a search and the **Search options** block it shows or hides; [refresh] re-reads whether the options
+ * differ from the defaults. */
+export interface SearchOptions {
+  gear: HTMLButtonElement;
+  block: HTMLElement;
+  isExpanded: () => boolean;
+  setExpanded: (isExpanded: boolean) => void;
+  refresh: () => void;
+}
+
+/** What the view's store keeps per method. */
 interface StoredTune extends StoredLimit {
   mode: typeof MANUAL | typeof AUTO_TUNE;
-  expanded: boolean;
   pinned: string[];
   ranges: {[name: string]: TunedRange};
   metric?: string;
@@ -80,33 +85,31 @@ export interface TuneContext {
 }
 
 /** What the settings ask of the Train view: the setting values, the form's data (undefined without a target), the
- * last tune of the method with its data ([isFound] when Find best model chose them), and the call after a change of
- * the mode or the search (pins, ranges, metric, budget); [affectsRules] when the mode or a pin changed, which decide
- * the settings the method ignores. */
+ * last tune of the method with its data ([isFound] when Find best model chose them), the call after a change of the
+ * mode or the search (pins, ranges, metric, budget; [affectsRules] when the mode or a pin changed, which decide the
+ * settings the method ignores), and the call after the user chose a mode. */
 interface TuneHost {
   values: () => Hyperparameters;
   context: () => TuneContext | undefined;
   lastTuned: () => {values: Hyperparameters; context: TuneContext; isFound: boolean} | undefined;
   onChanged: (affectsRules: boolean) => void;
+  /** The user chose a mode. */
+  onModeChosen: () => void;
 }
 
 let gridCount = 0;
 
-/** The method's **Settings** (Manual / Auto-tune) with the reset button and the status under them; in Auto-tune the
- * **Search options** toggle and grid (Metric, Limit and Max time or Max trials, then each setting as a range, choices
- * or its own value with a pin) and the Tune bar. Manual shows the settings' own inputs, which are the view's. Both
- * layouts are built once; the mode only shows one of them. The Search options block is laid out by its own grid (the
- * user's decision: the platform form laid platform inputs out wrongly there), the limit's platform inputs in its cells
- * without their own labels; its label column follows the form's. Everything but the values is remembered per user and
- * method. */
+/** The method's **Settings** (Manual / Auto-tune) with the reset button (Manual) or the ⚙ (Auto-tune) in its options;
+ * in Auto-tune the ⚙ shows or hides the **Search options** block (Metric, Limit and Max time or Max trials, then each
+ * setting as a range, choices or its own value with a pin). Manual shows the settings' own inputs, which are the
+ * view's. Both layouts are built once; the mode only shows one of them. The Search options grid is laid out by its own
+ * grid (the user's decision: the platform form laid platform inputs out wrongly there), the limit's platform inputs in
+ * its cells without their own labels; its label column follows the form's. Everything but the values is kept in the
+ * view's store per method. */
 export class TuneSettings {
-  /** The `grok.userSettings` storage of the settings, one key per method. */
-  static storage = 'Forge Tune';
   readonly root = ui.div([], 'forge-tune');
   readonly mode: DG.InputBase<string | null>;
   readonly resetButton: HTMLButtonElement;
-  readonly statusText: HTMLSpanElement;
-  readonly toggle: HTMLButtonElement;
   readonly grid = ui.div([], 'forge-tune-grid');
   readonly metric: HTMLSelectElement;
   /** Limit and Max time or Max trials. */
@@ -118,24 +121,25 @@ export class TuneSettings {
   /** Why Auto-tune is unavailable: the method declares no search space, or a malformed one. */
   readonly noSpaceReason: string | undefined;
   private readonly engine: Engine;
+  private readonly store: SearchStore;
   private readonly host: TuneHost;
-  private readonly tuneBar: HTMLElement;
-  private readonly autoBlock: HTMLElement;
+  private readonly options: SearchOptions;
   private readonly autoItem: HTMLElement | undefined;
-  private readonly showExpanded: (isExpanded: boolean) => void;
   private readonly rows = new Map<string, Row>();
   /** The default values as {@link status} compares them. */
   private readonly defaultsText: string | undefined;
   private inactive: ReadonlySet<string> = new Set();
   private task: ModelTask | undefined;
   private storedMetric: string | undefined;
-  private readonly saver: {save: () => void; flush: () => void};
   private isLocked = false;
   private isLoaded = false;
   private isResetting = false;
+  /** {@link setManual} is switching the mode: no mode was chosen by the user. */
+  private isSettingMode = false;
 
-  constructor(engine: Engine, own: ReadonlyMap<string, DG.InputBase>, tuneButton: HTMLElement, host: TuneHost) {
+  constructor(engine: Engine, own: ReadonlyMap<string, DG.InputBase>, store: SearchStore, host: TuneHost) {
     this.engine = engine;
+    this.store = store;
     this.host = host;
     const properties = visibleHyperparametersOf(engine);
     let space: SearchSpace | undefined;
@@ -146,22 +150,24 @@ export class TuneSettings {
       this.noSpaceReason = errorMessage(e);
     }
     this.space = space;
-    const stored = TuneSettings.load(engine, space, properties);
+    const stored = TuneSettings.load(engine, space, properties, store);
     this.storedMetric = stored.metric;
-    this.saver = TuneSettings.saver(engine.name, () => this.record());
-    this.subs.push(new rxjs.Subscription(() => this.flushSave()));
 
-    this.resetButton = TuneSettings.iconButton('undo');
+    this.resetButton = TuneSettings.iconButton(ui.iconFA('undo'));
     this.resetButton.addEventListener('click', () => this.reset());
     ui.tooltip.bind(this.resetButton, () => this.resetButton.getAttribute('aria-label'));
     this.mode = ui.input.radio('Settings', {items: [MANUAL, AUTO_TUNE], value: stored.mode, nullable: false,
       onValueChanged: () => {
+        const isChosen = !this.isSettingMode;
+        if (isChosen && this.isAuto)
+          this.options.setExpanded(false);
         this.showMode();
         this.save();
         this.host.onChanged(true);
+        if (isChosen)
+          this.host.onModeChosen();
       }});
     this.mode.root.classList.add('forge-inline-radio', 'forge-tune-mode');
-    this.mode.addOptions(this.resetButton);
     const isUnavailable = (option: HTMLElement) => option.textContent === AUTO_TUNE && this.noSpaceReason !== undefined;
     const options = LimitInputs.bindOptionTooltips(this.mode,
       (option) => isUnavailable(option) ? this.noSpaceReason! : SETTINGS_TOOLTIP);
@@ -169,9 +175,6 @@ export class TuneSettings {
     if (this.autoItem !== undefined && isUnavailable(this.autoItem))
       this.autoItem.classList.add('forge-tune-unavailable');
     ui.tooltip.bind(this.mode.captionLabel, SETTINGS_TOOLTIP);
-    const statusRow = TuneSettings.statusLine();
-    this.statusText = statusRow.text;
-    ui.tooltip.bind(this.statusText, () => this.statusTooltip());
 
     const metric = TuneSettings.metricRow(() => this.onSearchChanged());
     this.metric = metric.select;
@@ -186,22 +189,20 @@ export class TuneSettings {
     }
     this.defaultsText = this.textOf(defaultValuesOf(properties));
 
-    ({toggle: this.toggle, show: this.showExpanded} = TuneSettings.optionsToggle(this.grid));
-    this.toggle.addEventListener('click', () => this.setExpanded(!this.isExpanded));
-    this.tuneBar = ui.div([tuneButton], 'forge-tune-bar');
-    this.autoBlock = ui.div([this.toggle, this.grid], 'forge-tune-auto');
+    this.options = TuneSettings.searchOptions(this.grid,
+      `Click to show the options of the search for the best settings of ${engine.name}.`,
+      () => this.customizedItems());
+    this.mode.addOptions(ui.div([this.resetButton, this.gear], 'forge-tune-icons'));
     // A method without settings shows no Settings row at all.
     if (this.rows.size > 0) {
-      this.root.append(this.mode.root, statusRow.row, ...[...this.rows.values()].map((row) => row.own.root),
-        this.autoBlock);
+      this.root.append(this.mode.root, ...[...this.rows.values()].map((row) => row.own.root),
+        this.options.block);
     }
-    this.root.append(this.tuneBar);
 
     this.subs.push(TuneSettings.alignLabels(this.root, this.mode.captionLabel));
-    this.setExpanded(stored.expanded);
     this.showMode();
     this.updateMode();
-    this.updateStatus();
+    this.updateReset();
     this.isLoaded = true;
   }
 
@@ -209,8 +210,14 @@ export class TuneSettings {
     return this.mode.value === AUTO_TUNE;
   }
 
+  /** Auto-tune's ⚙: shows or hides Search options. */
+  get gear(): HTMLButtonElement {
+    return this.options.gear;
+  }
+
+  /** Search options is shown. */
   get isExpanded(): boolean {
-    return this.toggle.getAttribute('aria-expanded') === 'true';
+    return this.options.isExpanded();
   }
 
   /** The platform inputs of the settings: the mode, Limit, Max time and Max trials. */
@@ -218,8 +225,8 @@ export class TuneSettings {
     return [this.mode, ...this.limit.inputs];
   }
 
-  /** Every control of the settings but the platform inputs and the Search options toggle: the reset button, each
-   * row's fields, choices and pin, and Metric. */
+  /** Every control of the settings but the platform inputs and the ⚙: the reset button, each row's fields, choices and
+   * pin, and Metric. */
   get controls(): Control[] {
     return [this.resetButton, ...[...this.rows.values()].flatMap((row) => [...TuneSettings.fieldsOf(row), row.pin]),
       this.metric];
@@ -276,6 +283,7 @@ export class TuneSettings {
     if (task === undefined || task === this.task)
       return;
     this.task = TuneSettings.listMetrics(this.metric, this.task, task, this.storedMetric);
+    this.options.refresh();
   }
 
   /** Switches the mode as the user would. */
@@ -284,15 +292,47 @@ export class TuneSettings {
       this.mode.value = mode;
   }
 
-  /** Shows or hides the Search options grid. */
-  setExpanded(isExpanded: boolean): void {
-    this.showExpanded(isExpanded);
-    this.save();
+  /** Switches to Manual for a restore or a search's winner, without telling the view a mode was chosen. */
+  setManual(): void {
+    this.isSettingMode = true;
+    try {
+      this.setMode(MANUAL);
+    } finally {
+      this.isSettingMode = false;
+    }
   }
 
-  /** Re-reads the status: its text, and the reset button's look. */
-  updateStatus(): void {
-    this.statusText.textContent = this.status;
+  /** What differs from the defaults, for the ⚙: the metric, the limit, and each setting pinned, with fewer choices or
+   * another range (as the search reads it, {@link rangeOf}). */
+  customizedItems(): string[] {
+    const items = TuneSettings.searchChanges(this.metricId, this.task, this.limit);
+    for (const row of this.rows.values()) {
+      const {dim} = row;
+      const caption = row.own.caption;
+      if (dim === undefined)
+        continue;
+      if (row.isPinned) {
+        items.push(`${caption}: pinned`);
+        continue;
+      }
+      const {choices, low, high} = TuneSettings.rangeOf(row);
+      if (choices !== undefined) {
+        if (choices.length !== (dim.choices ?? []).length)
+          items.push(`${caption}: ${choices.map(String).join(', ')}`);
+      } else if (low !== dim.low || high !== dim.high)
+        items.push(`${caption}: ${row.from?.value}–${row.to?.value}`);
+    }
+    return items;
+  }
+
+  /** What differs from the defaults at the head of Search options: [metric] (the default is [task]'s) and [limit]. */
+  static searchChanges(metric: MetricId, task: ModelTask | undefined, limit: LimitInputs): string[] {
+    return [...(metric === defaultMetric(task ?? 'classification') ? [] : [`Metric: ${METRIC_LABELS[metric]}`]),
+      ...limit.changes()];
+  }
+
+  /** The reset button's look: disabled at the defaults, its label naming the method. */
+  private updateReset(): void {
     this.resetButton.setAttribute('aria-disabled', String(this.isDefault));
     this.resetButton.setAttribute('aria-label', this.resetText());
   }
@@ -369,29 +409,23 @@ export class TuneSettings {
       undefined;
   }
 
-  /** The status's tooltip; tuned values on other data name the data they were tuned for. */
-  private statusTooltip(): string {
-    const status = this.status;
-    const tuned = this.tunedContext();
-    return status === CUSTOMIZED && tuned !== undefined ?
-      `Tuned for ${tuned.target} on ${tuned.table.name}; tune again for this data` : STATUS_TOOLTIPS[status];
-  }
-
-  /** A pin, a range, the choices or the limit changed: saved, the errors shown, the view told. */
+  /** A pin, a range, the choices or the limit changed: saved, the errors shown, the ⚙ refreshed, the view told. */
   private onSearchChanged(affectsRules = false): void {
     this.updateErrors();
     this.save();
+    this.options.refresh();
     this.host.onChanged(affectsRules);
   }
 
-  /** Manual shows the settings' own inputs; Auto-tune the Search options block and the Tune bar, which stays in the
-   * document in Manual, so the tooltip overlay of a disabled Tune lives on. */
+  /** Manual shows the settings' own inputs and the reset button; Auto-tune the ⚙ and the Search options block while
+   * it is expanded. */
   private showMode(): void {
     const isAuto = this.isAuto;
     for (const row of this.rows.values())
       ui.setDisplay(row.own.root, !isAuto);
-    ui.setDisplay(this.autoBlock, isAuto);
-    ui.setDisplay(this.tuneBar, isAuto);
+    ui.setDisplay(this.resetButton, !isAuto);
+    ui.setDisplay(this.gear, isAuto);
+    ui.setDisplay(this.options.block, isAuto && this.isExpanded);
     this.updateErrors();
   }
 
@@ -411,7 +445,7 @@ export class TuneSettings {
     const describe = (element: HTMLElement) => property.description ? ui.tooltip.bind(element, property.description) :
       element;
     const label = describe(ui.div([caption], 'forge-tune-label'));
-    const pin = TuneSettings.iconButton('thumbtack');
+    const pin = TuneSettings.iconButton(ui.iconFA('thumbtack'));
     pin.classList.add('forge-tune-pin');
     const error = ui.div([], 'forge-tune-err');
     error.setAttribute('role', 'alert');
@@ -497,7 +531,7 @@ export class TuneSettings {
       if (this.isResetting)
         return;
       this.updateErrors();
-      this.updateStatus();
+      this.updateReset();
     }));
     return {value, valueBox};
   }
@@ -584,7 +618,7 @@ export class TuneSettings {
     }
     hasError = !this.limit.validate() || hasError;
     if (hasError && !this.isExpanded)
-      this.setExpanded(true);
+      this.options.setExpanded(true);
   }
 
   /** Sets the settings to the method's defaults at once; the mode, pins, ranges, metric and limit stay. */
@@ -603,20 +637,15 @@ export class TuneSettings {
       this.isResetting = false;
     }
     this.updateErrors();
-    this.updateStatus();
+    this.updateReset();
   }
 
   private save(): void {
     if (this.isLoaded)
-      this.saver.save();
+      this.store.set(this.engine.name, this.record());
   }
 
-  /** Writes a pending save at once. */
-  flushSave(): void {
-    this.saver.flush();
-  }
-
-  /** What is remembered: everything but the values. */
+  /** What the store keeps: everything but the values. */
   private record(): StoredTune {
     const pinned: string[] = [];
     const ranges: {[name: string]: TunedRange} = {};
@@ -627,38 +656,13 @@ export class TuneSettings {
       if (row.isPinned)
         pinned.push(name);
     }
-    return {mode: this.isAuto ? AUTO_TUNE : MANUAL, expanded: this.isExpanded, pinned, ranges,
-      metric: this.metricId, ...this.limit.stored()};
+    return {mode: this.isAuto ? AUTO_TUNE : MANUAL, pinned, ranges, metric: this.metricId, ...this.limit.stored()};
   }
 
-  /** A save of [record] under [key] of the storage, written {@link SAVE_DELAY_MS} after the last request, into the
-   * storage of that request; [flush] writes a pending one at once. */
-  static saver(key: string, record: () => object): {save: () => void; flush: () => void} {
-    let storage: string | undefined;
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const flush = () => {
-      clearTimeout(timer);
-      timer = undefined;
-      if (storage !== undefined)
-        grok.userSettings.add(storage, key, JSON.stringify(record()));
-      storage = undefined;
-    };
-    const save = () => {
-      storage = TuneSettings.storage;
-      clearTimeout(timer);
-      timer = setTimeout(flush, SAVE_DELAY_MS);
-    };
-    return {save, flush};
-  }
-
-  /** The `grok.userSettings` record of [key] in the storage; empty when it is missing or malformed. */
-  static storedRecord(key: string): {[key: string]: unknown} {
-    try {
-      const parsed: unknown = JSON.parse(grok.userSettings.getValue(TuneSettings.storage, key) ?? '');
-      return isRecord(parsed) ? parsed : {};
-    } catch {
-      return {};
-    }
+  /** The record of [key] in [store]; empty when it is missing or malformed. */
+  static storedRecord(store: SearchStore, key: string): {[key: string]: unknown} {
+    const value: unknown = store.get(key);
+    return isRecord(value) ? value : {};
   }
 
   /** The metric of [task] chosen in [select]; the task's default while none of its metrics is. */
@@ -688,38 +692,38 @@ export class TuneSettings {
     }
   }
 
-  /** The italic status line under an input (Settings' and the classification threshold's): an empty label in the
-   * form's label column, then the text, announced as it changes. */
-  static statusLine(): {row: HTMLDivElement; text: HTMLSpanElement} {
-    const text = ui.span([], 'forge-tune-status-text');
-    text.setAttribute('aria-live', 'polite');
-    return {row: ui.div([ui.label(' ', 'ui-input-label'), text], 'ui-input-root forge-tune-status'), text};
-  }
-
-  /** Tune's **Search options** toggle of [grid]: an empty chevron box as the groups' headers have, so the chevron
-   * starts where the Method header's text does, the chevron and the caption; [show] shows or hides the grid. The caller
-   * handles the click. */
-  static optionsToggle(grid: HTMLElement): {toggle: HTMLButtonElement; show: (isExpanded: boolean) => void} {
-    const expandIcon = ui.iconFA('chevron-right');
-    const collapseIcon = ui.iconFA('chevron-down');
-    grid.id = `forge-tune-grid-${gridCount++}`;
-    const toggle: HTMLButtonElement = ui.element('button', 'forge-tune-toggle');
-    toggle.type = 'button';
-    toggle.append(ui.div([], 'forge-group-chevron'), expandIcon, collapseIcon, ui.span(['Search options']));
-    toggle.setAttribute('aria-controls', grid.id);
-    ui.tooltip.bind(toggle, () => toggle.getAttribute('aria-expanded') === 'true' ? 'Hide search options' :
-      'Show search options');
-    const show = (isExpanded: boolean) => {
-      ui.setDisplay(grid, isExpanded);
-      toggle.setAttribute('aria-expanded', String(isExpanded));
-      ui.setDisplay(expandIcon, !isExpanded);
-      ui.setDisplay(collapseIcon, isExpanded);
+  /** The ⚙ of a search and its **Search options** block (the heading and [grid]), collapsed at first; a click on the ⚙
+   * shows or hides the block. Its tooltip reads [showText] while they are hidden, else offers to hide them; while
+   * [items] (what differs from the defaults) has any, the ⚙ is accented and the tooltip adds `Changed: <items>`. */
+  static searchOptions(grid: HTMLElement, showText: string, items: () => string[]): SearchOptions {
+    const block = ui.div([ui.h3('Search options', 'forge-search-heading'), grid],
+      'forge-search-options forge-tune-auto');
+    block.id = `forge-search-options-${gridCount++}`;
+    const gear = TuneSettings.iconButton(ui.icons.settings(() => {}));
+    gear.classList.add('forge-search-gear');
+    gear.setAttribute('aria-controls', block.id);
+    const isExpanded = () => gear.getAttribute('aria-expanded') === 'true';
+    const lines = (list: string[]) => [
+      isExpanded() ? HIDE_OPTIONS_TOOLTIP : showText,
+      ...(list.length > 0 ? [`Changed: ${list.join('; ')}`] : [])];
+    ui.tooltip.bind(gear, () => ui.divV(lines(items()).map((line) => ui.div(line))));
+    const refresh = () => {
+      const list = items();
+      gear.classList.toggle('forge-search-customized', list.length > 0);
+      gear.setAttribute('aria-label', lines(list).join(' '));
     };
-    return {toggle, show};
+    const setExpanded = (isShown: boolean) => {
+      ui.setDisplay(block, isShown);
+      gear.setAttribute('aria-expanded', String(isShown));
+      refresh();
+    };
+    gear.addEventListener('click', () => setExpanded(!isExpanded()));
+    setExpanded(false);
+    return {gear, block, isExpanded, setExpanded, refresh};
   }
 
-  /** The Metric row of Tune's Search options grid or Find best model's Custom grid: its label and its cell with the
-   * select, which calls [onChange]. */
+  /** The Metric row of Tune's or Find best model's Search options grid: its label and its cell with the select, which
+   * calls [onChange]. */
   static metricRow(onChange: () => void): {label: HTMLElement; cell: HTMLElement; select: HTMLSelectElement} {
     const select: HTMLSelectElement = ui.element('select');
     select.setAttribute('aria-label', 'Metric');
@@ -811,18 +815,19 @@ export class TuneSettings {
     return option;
   }
 
-  private static iconButton(icon: string): HTMLButtonElement {
+  private static iconButton(icon: HTMLElement): HTMLButtonElement {
     const button: HTMLButtonElement = ui.element('button', 'forge-tune-icon');
     button.type = 'button';
-    button.append(ui.iconFA(icon));
+    button.append(icon);
     return button;
   }
 
-  /** The remembered settings of [engine], each item checked against its space and settings ([properties]): a
+  /** The settings of [engine] kept in [store], each item checked against its space and settings ([properties]): a
    * malformed or stale item (a setting no longer in the space, a range outside its min and max, a mode the method
    * cannot have) falls back to its default; the limit as {@link LimitInputs.load} reads it. */
-  static load(engine: Engine, space: SearchSpace | undefined, properties: DG.Property[]): StoredTune {
-    const value = TuneSettings.storedRecord(engine.name);
+  static load(engine: Engine, space: SearchSpace | undefined, properties: DG.Property[], store: SearchStore):
+    StoredTune {
+    const value = TuneSettings.storedRecord(store, engine.name);
     const names = (space ?? []).map((d) => d.name);
     const ranges: {[name: string]: TunedRange} = {};
     const storedRanges = isRecord(value.ranges) ? value.ranges : {};
@@ -840,7 +845,6 @@ export class TuneSettings {
         ranges[dim.name] = {low: range.low, high: range.high};
     }
     return {mode: value.mode === AUTO_TUNE && space !== undefined && properties.length > 0 ? AUTO_TUNE : MANUAL,
-      expanded: value.expanded === true,
       pinned: Array.isArray(value.pinned) ? names.filter((name) => (value.pinned as unknown[]).includes(name)) : [],
       ranges, metric: typeof value.metric === 'string' ? value.metric : undefined,
       ...LimitInputs.load(value, DEFAULT_LIMIT)};

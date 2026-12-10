@@ -11,10 +11,10 @@ const LIMIT_TOOLTIP = 'What ends the search: a time or a trial limit';
 const MINUTES_TOOLTIP = 'Minutes the search may run';
 const TRIALS_TOOLTIP = 'Maximum number of trials, pruned and failed ones included';
 
-/** The one limit of a search as remembered per user. */
+/** The one limit of a search as the view keeps it. */
 export interface StoredLimit { limit: LimitKind; minutes: number; trials: number }
 
-/** The limit rows of Tune's Search options grid and of Find best model's Custom grid: **Limit** (Time / Trials) and
+/** The limit rows of Tune's and Find best model's Search options grids: **Limit** (Time / Trials) and
  * under it the one input it shows, **Max time** in whole minutes with a clicker or **Max trials**; each a platform int
  * input with its range (`min`, `max`, not nullable) in a grid cell, its caption in the grid's label column. The
  * platform checks a value and shows a problem (a red underline, the message in the input's tooltip under its
@@ -26,7 +26,7 @@ export class LimitInputs {
   /** The grid's label and cell of each row. */
   private readonly rows: Record<'limit' | LimitKind, HTMLElement[]>;
 
-  /** [stored] gives the values, [defaults] what an invalid one is remembered as; [onChange] follows every change;
+  /** [stored] gives the values, [defaults] what an invalid one is kept as; [onChange] follows every change;
    * [trialsProblem] is the caller's own problem of a trial count in range, a validator of Max trials. */
   constructor(stored: StoredLimit, private readonly defaults: StoredLimit, onChange: () => void,
     trialsProblem: (trials: number) => string | null = () => null) {
@@ -80,11 +80,23 @@ export class LimitInputs {
     return this.isTime ? {budgetSeconds: this.seconds} : {maxTrials: this.trials.value!};
   }
 
-  /** The limit to remember: an invalid value gives way to the default. */
+  /** The limit to keep: an invalid value gives way to the default. */
   stored(): StoredLimit {
     return {limit: this.isTime ? TIME : TRIALS,
       minutes: LimitInputs.valid(this.minutes.value, MINUTES_RANGE) ?? this.defaults.minutes,
       trials: LimitInputs.valid(this.trials.value, TRIALS_RANGE) ?? this.defaults.trials};
+  }
+
+  /** The shown input as a search's ⚙ lists it while it differs from the defaults (`Max time: 5 min`,
+   * `Max trials: 20`); none at the defaults. */
+  changes(): string[] {
+    const isTimeDefault = this.defaults.limit === TIME;
+    if (this.isTime) {
+      return isTimeDefault && this.minutes.value === this.defaults.minutes ? [] :
+        [`${this.minutes.caption}: ${this.minutes.value} min`];
+    }
+    return !isTimeDefault && this.trials.value === this.defaults.trials ? [] :
+      [`${this.trials.caption}: ${this.trials.value}`];
   }
 
   /** The shown input's first validation message, captioned (`Max time: ...`); null while it is valid. */
@@ -118,7 +130,7 @@ export class LimitInputs {
     }
   }
 
-  /** The stored limit of a `grok.userSettings` record [value]: its kind, minutes and trials, a malformed one falling
+  /** The stored limit of a kept record [value]: its kind, minutes and trials, a malformed one falling
    * back to [defaults]; a record of the old time select (`seconds`) is a time limit of its whole minutes, rounded up
    * and clamped to 1..60. */
   static load(value: {[key: string]: unknown}, defaults: StoredLimit): StoredLimit {

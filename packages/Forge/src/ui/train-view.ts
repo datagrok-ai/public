@@ -47,7 +47,7 @@ import {isSameInputs, isSameModel, RunInputs, RunsPanel, SessionRun} from './run
 import {saveModelDialog} from './save-model-dialog';
 import {Restored, SearchPanel} from './search-panel';
 import {TrainPanes} from './train-panes';
-import {MANUAL, TuneContext, TuneSettings, TuneStatus} from './tune-settings';
+import {SearchStore, TuneContext, TuneSettings, TuneStatus} from './tune-settings';
 import {ValidationInputs} from './validation-inputs';
 
 /** The built-in tool's delay after the last change before the preview is trained again. */
@@ -59,11 +59,17 @@ const FORM_WIDTH = 400;
 const TRAIN_TOOLTIP = 'Train the model on the current selection.';
 const TUNE_TOOLTIP = 'Find the best settings';
 const FIND_TOOLTIP = 'Find the best model';
-/** The first **Method** item: Find best model. */
-const AUTO = 'Auto';
+/** The first **Method** item: Find best model. A UI caption only: the API's method is `auto`. */
+export const AUTO = 'Auto (find best)';
+/** The heading under {@link AUTO} before the search: `Best method`, not searched yet. */
+const BEST_METHOD = 'Best method';
+const NOT_SEARCHED = 'Not searched yet';
+const NOT_TUNED = 'Not tuned yet';
 const METHOD_TOOLTIP = 'The machine learning method that builds the model.';
-const AUTO_TOOLTIP = 'Auto: Find tries every checked method and trains the best one';
+const AUTO_TOOLTIP =
+  'Picks the method for you: click Find to try several methods on your data and keep the one that predicts best.';
 const AUTO_HINT = 'Click Find to try every checked method on this data and train the best one.';
+const tuneHint = (name: string) => `Click Tune to search the settings of ${name} on this data and train the best.`;
 const CONTINUE_TOOLTIP = 'Continue the search';
 const CHECKING = 'Checking the selection...';
 const waitingText = (name: string) => `Waiting for ${name} to check the data...`;
@@ -92,7 +98,7 @@ interface TrainForm {
   tune: TuneSettings;
   /** The Find best model block: shown while Method is Auto. */
   find: FindSettings;
-  /** The Method group's content: rebuilt with the method. */
+  /** The Model group's content: rebuilt with the method. */
   methodBody: HTMLDivElement;
   groups: CollapsibleGroup[];
 }
@@ -125,14 +131,15 @@ interface TrainingOverride {
 export class TrainView extends DG.ViewBase {
   /** The trained models the cards of every Train view of the browser tab keep; tests replace it. */
   static keptModels = new KeptModels<SessionRun, Training>(keptLimits(TrainView.deviceMemory()));
-  /** **Train** right under the inputs, kept in view while the form scrolls: shown only for a method that does not
-   * retrain live. */
+  /** **Train** in the action row: shown in Manual for a method that does not retrain live. */
   readonly trainButton: HTMLButtonElement;
   readonly saveButton: HTMLButtonElement;
-  /** **Tune** under Search options in Auto-tune: searches the method's settings as they ask. */
+  /** **Tune** in the action row while Settings is Auto-tune: searches the method's settings as they ask. */
   readonly tuneButton: HTMLButtonElement;
-  /** **Find** under the Find best model block while Method is Auto: searches the checked methods. */
+  /** **Find** in the action row while Method is Auto: searches the checked methods. */
   readonly findButton: HTMLButtonElement;
+  /** The one action under the inputs, kept in view while the form scrolls: Train, Tune or Find, or none. */
+  readonly actionRow: HTMLDivElement;
   private readonly resultsStatus = ui.div([], 'forge-results-status');
   /** The recorded trainings of this table in this view, for the **Training runs** pane. */
   readonly runsPanel = new RunsPanel((run) => this.restoreRun(run));
@@ -159,7 +166,6 @@ export class TrainView extends DG.ViewBase {
   /** The recorded trainings of the current table, newest first; a Table change starts a new list. */
   runs: SessionRun[] = [];
   private readonly results: HTMLDivElement;
-  private readonly trainRow: HTMLDivElement;
   private readonly trainGate: ButtonGate;
   private readonly tuneGate: ButtonGate;
   private readonly findGate: ButtonGate;
@@ -179,6 +185,13 @@ export class TrainView extends DG.ViewBase {
    * ({@link searchInputs}): **Tune** or **Find** continues it while they stay. In memory only: its plan holds the
    * columns. */
   private readonly searches = new Map<string, {state: SearchState; inputs: string}>();
+  /** The search options of Tune (per method, with the mode) and Find best model, kept while the view is open. */
+  private readonly searchStore: SearchStore = new Map();
+  /** The text of the shown hint when {@link idleHint} showed it; null for another hint or a result. */
+  private idleHintText: string | null = null;
+  /** The mode of the search running with its winner's training: the heading keeps its `Not searched yet` or
+   * `Not tuned yet` until the verdict. */
+  private searchMode: SearchMode | null = null;
   /** The missing values the search shown in **Search** ran on: a row click restores them with its method. */
   private shownSearchMissingValues: MissingValuesSettings | undefined;
   /** Methods whose check failed, logged once per view. */
@@ -228,13 +241,13 @@ export class TrainView extends DG.ViewBase {
     this.semTypes = featureSemTypes(engines);
     this.engine = engine;
     this.userChoice = method;
-    this.trainButton = ui.button('Train', () => void this.train());
-    this.trainRow = ui.buttonsInput([this.trainButton]);
-    this.trainRow.classList.add('forge-train-row');
+    this.trainButton = ui.bigButton('Train', () => void this.train());
     this.trainGate = new ButtonGate(this.trainButton, () => this.blocker(), TRAIN_TOOLTIP);
-    this.tuneButton = ui.button('Tune', () => void this.startSearch('tune', this.form.tune.choice()));
+    this.tuneButton = ui.bigButton('Tune', () => void this.startSearch('tune', this.form.tune.choice()));
     this.tuneGate = new ButtonGate(this.tuneButton, () => this.tuneBlocker(), () => this.searchTooltip('tune'));
-    this.findButton = ui.button('Find', () => void this.startSearch('best', this.form.find.choice()));
+    this.findButton = ui.bigButton('Find', () => void this.startSearch('best', this.form.find.choice()));
+    this.actionRow = ui.buttonsInput([this.trainButton, this.tuneButton, this.findButton]);
+    this.actionRow.classList.add('forge-train-row');
     this.findGate = new ButtonGate(this.findButton, () => this.findBlocker(), () => this.searchTooltip('best'));
     this.saveButton = ui.bigButton('Save', () => this.save());
     this.setRibbonPanels([[this.saveButton, this.modelCards.addButton]]);
@@ -255,9 +268,10 @@ export class TrainView extends DG.ViewBase {
       }));
     this.root.addEventListener('mousedown', () => this.showPanes());
     this.form = this.createForm(table);
-    const left = ui.box(this.formPane);
+    // ui.splitH sets flex-grow inline at the first layout and on a drag; forge.css keeps the form's width fixed.
+    const left = ui.box(this.formPane, 'forge-train-form-box');
     left.style.width = `${FORM_WIDTH}px`;
-    this.root.appendChild(ui.splitH([left, ui.box(this.results)], {}, true));
+    this.root.appendChild(ui.splitH([left, ui.box(this.results, 'forge-train-results-box')], {}, true));
   }
 
   getIcon(): HTMLElement {
@@ -317,7 +331,7 @@ export class TrainView extends DG.ViewBase {
     return this.form.find;
   }
 
-  /** **Method** is Auto: the Find best model block replaces the method's settings. */
+  /** **Method** is Auto: the Find best model block replaces the method's settings, and Find is the action. */
   get isAutoMethod(): boolean {
     return this.userChoice === AUTO;
   }
@@ -338,7 +352,7 @@ export class TrainView extends DG.ViewBase {
     return this.form.validation;
   }
 
-  /** **Data**, **Preparation**, **Method**, **Output** and **Validation**. */
+  /** **Data**, **Preparation**, **Model**, **Output** and **Validation**. */
   get groups(): readonly CollapsibleGroup[] {
     return this.form.groups;
   }
@@ -468,7 +482,7 @@ export class TrainView extends DG.ViewBase {
       value: this.isAutoMethod ? AUTO : this.engine.name, nullable: false, tooltipText: METHOD_TOOLTIP,
       onValueChanged: (name) => this.chooseMethod(name)});
     methodInput.addValidator(() => TrainView.messageOf(this.check?.problems.method));
-    const find = new FindSettings(this.findButton, methodInput.captionLabel, {onChanged: () => {
+    const find = new FindSettings(methodInput, this.searchStore, {onChanged: () => {
       if (this.isAutoMethod)
         output.setProbabilityReason(find.probabilityReason);
       this.updateControls();
@@ -478,10 +492,9 @@ export class TrainView extends DG.ViewBase {
     const dataInputs = [tableInput, targetInput, featuresInput];
     const methodBody = ui.div([]);
     const groups = [new CollapsibleGroup('Data', dataInputs.map((input) => input.root)), preparation.group,
-      new CollapsibleGroup('Method', [methodBody]), output.group, validation.group];
+      new CollapsibleGroup('Model', [methodBody]), output.group, validation.group];
     this.unsubscribeForm();
     this.interactivity.clear();
-    ui.setDisplay(this.trainRow, false);
     this.formSubs = [...groups[0].expandOnError(dataInputs), ...groups[1].expandOnError(preparation.inputs),
       ...groups[2].expandOnError([methodInput, ...find.inputs]), ...groups[3].expandOnError(output.inputs),
       ...groups[4].expandOnError(validation.inputs),
@@ -489,13 +502,12 @@ export class TrainView extends DG.ViewBase {
       // The platform's column inputs keep a removed column until their dialog is opened again.
       table.onColumnsRemoved.subscribe(() => TrainView.dropRemovedColumns(table, targetInput, featuresInput)),
       // The task the method trains decides some of its settings' rules.
-      targetInput.onChanged.subscribe(() => this.applyRules(this.form)),
-      rxjs.merge(targetInput.onChanged, featuresInput.onChanged).subscribe(() => this.form.tune.updateStatus())];
+      targetInput.onChanged.subscribe(() => this.applyRules(this.form))];
     this.modelCards.clear();
     ui.empty(this.formPane);
     // One form, so the labels of every group line up.
     const formRoot = ui.form([]);
-    formRoot.append(...groups.map((g) => g.root), this.trainRow, this.modelCards.group.root);
+    formRoot.append(...groups.map((g) => g.root), this.actionRow, this.modelCards.group.root);
     this.formPane.append(formRoot);
     this.lastTraining = undefined;
     this.runs = [];
@@ -551,7 +563,7 @@ export class TrainView extends DG.ViewBase {
         this.requestCheck();
       }));
     }
-    form.tune = new TuneSettings(engine, form.hyperparameters, this.tuneButton, {
+    form.tune = new TuneSettings(engine, form.hyperparameters, this.searchStore, {
       values: () => TrainView.valuesOf(form.hyperparameters),
       context: () => form.target.value === null ? undefined : {table: form.table, target: form.target.value.name,
         features: form.features.value.map((c) => c.name)},
@@ -559,20 +571,23 @@ export class TrainView extends DG.ViewBase {
       onChanged: (affectsRules) => {
         if (affectsRules)
           this.applyRules(form);
-        this.showTrainRow();
+        this.showActions();
         this.updateControls();
-      }});
+      },
+      onModeChosen: () => this.requestCheck()});
     const inputs = [...form.hyperparameters.values()];
     this.methodSubs.push(...form.tune.subs, ...form.groups[2].expandOnError([...inputs, ...form.tune.inputs]));
     ui.empty(form.methodBody);
     form.methodBody.append(form.method.root, form.tune.root, form.find.root);
     ui.setDisplay(form.tune.root, !this.isAutoMethod);
     ui.setDisplay(form.find.root, this.isAutoMethod);
+    ui.setDisplay(form.find.gear, this.isAutoMethod);
     if (this.locked !== null) {
       form.tune.setLocked(true);
       form.find.setLocked(true);
     }
     this.applyRules(form);
+    this.showActions(form);
   }
 
   /** Why Predict probability cannot be used: under Auto no checked method gives class probabilities, else the method
@@ -606,17 +621,19 @@ export class TrainView extends DG.ViewBase {
     tune.setInactive(inactive);
   }
 
-  /** The user picked [name] in **Method**: a method, or Auto, which shows the Find best model block and keeps the
-   * shown model. */
+  /** The user picked [name] in **Method**: a method, or Auto, which shows the Find best model block with its Search
+   * options hidden and drops the shown model until Find trains one. */
   private chooseMethod(name: string | null): void {
     if (this.isSettingMethod)
       return;
     const wasAuto = this.isAutoMethod;
     if (name === AUTO) {
       this.userChoice = AUTO;
-      if (!wasAuto)
+      if (!wasAuto) {
         this.fillMethod(this.form);
-      this.requestCheck(true);
+        this.form.find.setExpanded(false);
+      }
+      this.requestCheck();
       return;
     }
     const engine = this.engines.find((e) => e.name === name);
@@ -680,8 +697,8 @@ export class TrainView extends DG.ViewBase {
     return result === undefined ? undefined : bestThresholdOf(result, metric);
   }
 
-  /** Every change: the training of the old selection stops, its result goes unless [keepsResult] (choosing Auto keeps
-   * the selection), and the selection is checked again [CHECK_DELAY_MS] after the last change. */
+  /** Every change: the training of the old selection stops, its result goes unless [keepsResult] (a restore that shows
+   * a kept model), and the selection is checked again [CHECK_DELAY_MS] after the last change. */
   private requestCheck(keepsResult = false): void {
     if (this.isRestoring)
       return;
@@ -694,6 +711,10 @@ export class TrainView extends DG.ViewBase {
       this.lastTraining = undefined;
       this.isTrained = false;
       this.isFailed = false;
+      // Auto and Auto-tune train nothing until a click: the dropped result goes now, not after the check.
+      const action = this.action();
+      if (this.modelCards.notTrained === null && this.searchMode === null && (action === 'best' || action === 'tune'))
+        this.idleHint();
     }
     this.updateControls();
     this.changes.next();
@@ -771,11 +792,11 @@ export class TrainView extends DG.ViewBase {
     this.showMethods(check);
     const settings = this.form.preparation.missingValues.visibleInputs;
     for (const input of [this.form.target, this.form.features, this.form.method, this.form.output.threshold,
-      ...settings, ...this.form.validation.usedInputs, ...this.activeHyperparameters(), ...this.form.find.usedInputs])
+      ...settings, ...this.form.validation.usedInputs, ...this.activeHyperparameters(), ...this.form.find.inputs])
       input.validate();
     if (check.engines.length > 0)
       this.interactivity.set(this.engine.name, check.isInteractive);
-    this.showTrainRow();
+    this.showActions();
     this.updateControls();
     // The late answers join only after this check is shown, and before a live training starts.
     if (late !== undefined && check.prepared !== undefined)
@@ -786,14 +807,13 @@ export class TrainView extends DG.ViewBase {
       const run = this.pendingRestore;
       this.pendingRestore = undefined;
       await this.trainRestored(run);
-    } else if (this.isAutoMethod) {
-      if (this.lastTraining === undefined)
-        this.showHint(AUTO_HINT);
-    } else if (this.lastTraining === undefined) {
+    } else if (this.isAutoMethod || this.form.tune.isAuto)
+      this.idleHint();
+    else if (this.lastTraining === undefined) {
       if (check.isInteractive)
         await this.startTraining(true);
       else
-        this.showHint(this.notInteractiveHint());
+        this.idleHint();
     }
   }
 
@@ -804,7 +824,7 @@ export class TrainView extends DG.ViewBase {
       this.silentMethods.add(this.engine.name);
     this.check = failedCheck({method: [errorMessage(e)]});
     this.resultsPane.setDataInsights([]);
-    this.showTrainRow();
+    this.showActions();
     this.updateControls();
     reportError(e, true);
   }
@@ -863,11 +883,23 @@ export class TrainView extends DG.ViewBase {
     return !this.isAutoMethod && check.pending.some((e) => e.name === this.engine.name);
   }
 
-  /** **Train** is shown in Manual for a method known not to retrain on every change, never for an interactive or an
-   * unknown one, nor under Auto: the data checks that fail leave the method's last interactivity on this table. */
-  private showTrainRow(): void {
-    ui.setDisplay(this.trainRow, this.interactivity.get(this.engine.name) === false && !this.form.tune.isAuto &&
-      !this.isAutoMethod);
+  /** The one action of [form]: `best` (**Find**) under Auto, `tune` in Auto-tune, `train` in Manual for a method known
+   * not to retrain on every change (never for an interactive or an unknown one: the data checks that fail leave the
+   * method's last interactivity on this table), null otherwise. The first form's inputs ask before the view has a
+   * form. */
+  private action(form: TrainForm | undefined = this.form): SearchMode | 'train' | null {
+    return this.isAutoMethod ? 'best' : form?.tune.isAuto === true ? 'tune' :
+      this.interactivity.get(this.engine.name) === false ? 'train' : null;
+  }
+
+  /** The button of the {@link action} in the action row; the row hides without one. */
+  private showActions(form: TrainForm = this.form): void {
+    const action = this.action(form);
+    const shown = action === null ? undefined :
+      {best: this.findButton, tune: this.tuneButton, train: this.trainButton}[action];
+    for (const button of [this.trainButton, this.tuneButton, this.findButton])
+      ui.setDisplay(button, button === shown);
+    ui.setDisplay(this.actionRow, shown !== undefined);
   }
 
   /** The method for [check]: the current one while a target or features rule fails or nothing can learn; the
@@ -963,7 +995,9 @@ export class TrainView extends DG.ViewBase {
   }
 
   /** **Train**, **Tune** (in Auto-tune only: a hidden one keeps no disabled state), **Find** (under Auto only),
-   * **Save** and the Results hint follow the check, the training and the last result. */
+   * **Save**, the ribbon's "+" and the heading follow the check, the training and the last result: "+" and Save only
+   * while the last training is the form's result; without a shown model the heading follows the selection
+   * ({@link showNotTrained}), and so does the hint of {@link idleHint}. */
   private updateControls(): void {
     const problem = this.problem();
     this.trainGate.update(this.blocker(problem));
@@ -979,7 +1013,12 @@ export class TrainView extends DG.ViewBase {
       this.tuneGate.release();
     const target = this.form?.target.value;
     this.modelCards.update(target == null ? undefined :
-      ModelCards.keyOf(target.name, this.form.validation.settings(), this.form.validation.seedValue));
+      ModelCards.keyOf(target.name, this.form.validation.settings(), this.form.validation.seedValue),
+    this.lastTraining !== undefined && !this.isTraining);
+    if (this.idleHintText !== null && this.idleHintText !== this.idleText())
+      this.idleHint();
+    else if (this.modelCards.notTrained !== null)
+      this.showNotTrained();
     const training = this.lastTraining;
     ui.setDisabled(this.saveButton, this.isTraining || training === undefined || training.isSaved ||
       this.form.output.thresholdProblem !== null);
@@ -1146,7 +1185,7 @@ export class TrainView extends DG.ViewBase {
       grok.shell.warning(`The table no longer has the columns of this run: ${missing.join(', ')}.`);
       return;
     }
-    this.form.tune.setMode(MANUAL);
+    this.form.tune.setManual();
     // Any change but Predict probability and the threshold drops lastTraining: while it is there, it is the result of
     // the form's inputs.
     const current = this.selection();
@@ -1240,14 +1279,14 @@ export class TrainView extends DG.ViewBase {
   }
 
   /** Searches on the selection as [choice] asks, through the queue with a task-bar progress: [mode] `tune` the current
-   * method's settings (**Tune**: as Search options set it), `best` the methods [choice] names (**Find**: as the Find
-   * best model block sets it; the rows with missing values skipped unless imputed). Shows the leaders in **Search**,
-   * sets the form to the chosen method and settings, which read Auto-tuned in Manual, and to the missing values the
-   * search ran on, without requesting a check, and trains them as a regular training on the search rows, with the hold
-   * out measured as Test. The kept search of [mode] on the same inputs
-   * ({@link keptSearch}) is continued when its plan allows ({@link canContinue}): the new budget on top of its trials;
-   * otherwise the search starts afresh; either way it becomes the kept one. Meanwhile the form is locked: its inputs
-   * are disabled, and a click on a **Training runs** or **Search** row sets nothing. */
+   * method's settings (**Tune**: as Search options set it), `best` the methods [choice] names (**Find**: as the
+   * Find best model block sets it; the rows with missing values skipped unless imputed). Shows the leaders in
+   * **Search**, sets the form to the chosen method and settings, which read Auto-tuned in Manual, and to the missing
+   * values the search ran on, without requesting a check, and trains them as a regular training on the search rows,
+   * with the hold out measured as Test. The kept search of [mode] on the same inputs ({@link keptSearch}) is
+   * continued when its plan allows ({@link canContinue}): the new budget on top of its trials; otherwise the search
+   * starts afresh; either way it becomes the kept one. Meanwhile the form is locked: its inputs are disabled, and a
+   * click on a **Training runs** or **Search** row sets nothing. */
   async startSearch(mode: SearchMode, choice: SearchChoice): Promise<void> {
     const selection = this.searchSelection(mode);
     if (selection === null || (mode === 'tune' ? this.tuneBlocker() : this.findBlocker()) !== null)
@@ -1261,6 +1300,7 @@ export class TrainView extends DG.ViewBase {
     const title = searchTitle(mode, engine.name);
     const checkNumber = this.checkNumber;
     this.activeTrainings++;
+    this.searchMode = mode;
     this.showTraining(false);
     this.searchPanel.update(undefined);
     this.shownSearchMissingValues = undefined;
@@ -1320,7 +1360,6 @@ export class TrainView extends DG.ViewBase {
       this.lastTuned.set(winner.name, {values: TrainView.valuesOf(this.form.hyperparameters), context: {
         table: this.form.table, target: selection.target.name, features: selection.features.map((c) => c.name)},
       isFound: mode === 'best'});
-      this.form.tune.updateStatus();
       const isCancelled = outcome.stopped === 'cancelled';
       if (isCancelled)
         grok.shell.warning('Search cancelled; the best so far is trained.');
@@ -1336,6 +1375,7 @@ export class TrainView extends DG.ViewBase {
     } catch (e) {
       reportError(e);
     } finally {
+      this.searchMode = null;
       this.unlockForm();
       this.activeTrainings--;
       if (!this.isTraining)
@@ -1375,8 +1415,8 @@ export class TrainView extends DG.ViewBase {
     return kept !== undefined && kept.inputs === this.searchInputs(mode, selection, choice) ? kept.state : undefined;
   }
 
-  /** The tooltip of **Tune** ([mode] `tune`) or **Find**: the trials so far of the search it would continue, else what
-   * it does. */
+  /** The tooltip of **Tune** ([mode] `tune`) or **Find**: the trials so far of the search it would continue, else
+   * what it does. */
   private searchTooltip(mode: SearchMode): string {
     const selection = this.searches.size === 0 ? null : this.searchSelection(mode);
     const kept = selection === null ? undefined :
@@ -1442,7 +1482,7 @@ export class TrainView extends DG.ViewBase {
     } finally {
       this.isSettingMethod = false;
     }
-    this.showTrainRow();
+    this.showActions();
   }
 
   /** A click on a **Search** row: sets its method, settings and the missing values the search ran on in Manual; the
@@ -1463,18 +1503,38 @@ export class TrainView extends DG.ViewBase {
     this.userChoice = engine.name;
     this.engine = engine;
     this.fillMethod(this.form);
-    this.form.tune.setMode(MANUAL);
+    this.form.tune.setManual();
   }
 
-  /** The Results hint while nothing is shown: under Auto the last training when there is one, else Click Find; Click
-   * Train for a method that does not retrain live. */
+  /** The Results hint while nothing is shown ({@link idleText}), not shown again while it is; it then follows the
+   * method and its Settings as the heading does ({@link updateControls}). */
   private idleHint(): void {
-    if (this.isAutoMethod && this.lastTraining !== undefined)
-      this.showResults(this.lastTraining);
-    else {
-      this.showHint(this.isAutoMethod ? AUTO_HINT : this.check?.isInteractive === false ? this.notInteractiveHint() :
-        RESULTS_HINT);
-    }
+    const text = this.idleText();
+    if (text === this.idleHintText)
+      return;
+    this.showHint(text);
+    this.idleHintText = text;
+  }
+
+  /** Click Find under Auto, Click Tune in Auto-tune, Click Train for a method known not to retrain live (the
+   * {@link action}), else the choice of the target and the features. */
+  private idleText(): string {
+    const action = this.action();
+    return action === 'best' ? AUTO_HINT : action === 'tune' ? tuneHint(this.engine.name) :
+      action === 'train' ? this.notInteractiveHint() : RESULTS_HINT;
+  }
+
+  /** Shows in the heading what is not trained yet: under Auto `Best method` not searched, in Auto-tune the method not
+   * tuned, else the method not trained; the same while a training runs, and while a search and its winner's training
+   * run, whatever the winner set in the form. */
+  private showNotTrained(): void {
+    const mode = this.searchMode ?? this.action();
+    if (mode === 'best')
+      this.modelCards.setNotTrained(BEST_METHOD, NOT_SEARCHED);
+    else if (mode === 'tune')
+      this.modelCards.setNotTrained(this.engine.name, NOT_TUNED);
+    else
+      this.modelCards.setNotTrained(this.engine.name);
   }
 
   private notInteractiveHint(): string {
@@ -1483,12 +1543,15 @@ export class TrainView extends DG.ViewBase {
   }
 
   private showHint(text: string): void {
+    this.idleHintText = null;
+    this.showNotTrained();
     this.shownModel = undefined;
     this.resultsPane.showHint(text);
     this.results.removeAttribute(SHOWN_RUN);
   }
 
-  /** The loader next to the Performance header; the previous results stay for a live training. */
+  /** The loader next to the Performance header, or alone under the heading; the previous results stay for a live
+   * training. */
   private showTraining(isLive: boolean): void {
     ui.empty(this.resultsStatus);
     this.resultsStatus.append(ui.loader());
@@ -1519,6 +1582,8 @@ export class TrainView extends DG.ViewBase {
   /** Shows [training] in **Results**: its metrics (in the grid it already holds while the metric rows stay), the
    * insights and the viewers over the rows it was trained on. */
   private showResults({result, request, engine, table, runId, fingerprint, run}: Training): void {
+    this.idleHintText = null;
+    this.modelCards.setNotTrained(null);
     const summary = {metrics: result.metrics, rowCount: result.rowCount, splitting: result.splitting, seed: result.seed,
       skippedRows: result.options.missingValues?.skippedRows ?? 0,
       keepsMissingValues: result.options.missingValues?.mode === 'keep' && featuresHadGaps(fingerprint),

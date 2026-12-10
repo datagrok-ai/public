@@ -14,9 +14,9 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   `ui/model-actions.ts`), `_initForge` (autostart), the column panel
   **Predicted by** and the table panel **Models** (`ui/table-models-panel.ts`).
 - `src/ui/`: `train-view.ts` (+ `runs-panel.ts`, `train-panes.ts`: the Train view's context panes, `tune-settings.ts`:
-  Settings and Search options, `find-settings.ts`: the Find best model block of Method Auto, built from Tune's static builders (status line, Metric row) plus the
-  platform radio Search (Default: the defaults; Custom: Metric, the limit and the multi-choice Candidates; no Strategy,
-  always an equal split), `limit-inputs.ts`: both blocks' Limit
+  Settings and the ⚙ Search options, `find-settings.ts`: the Find best model block of Method `Auto (find best)`, the ⚙ next to Method
+  over Tune's static builders (`searchOptions`, Metric row): Metric, the limit and the multi-choice Candidates; no
+  Strategy, always an equal split), `limit-inputs.ts`: both blocks' Limit
   and Max time / Max trials rows (platform int inputs with `min`/`max`, the platform's validation) and the
   stored-limit migration, `search-panel.ts`: the Search bar chart
   and leaderboard in a splitter, `preparation-inputs.ts`: the Preparation group, `output-inputs.ts`: the Output group,
@@ -109,18 +109,18 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   would prefix every view path the call creates with `/apps/Forge`.
 - `readOnlyGrid`/`bindTooltips`: a cell function returning `null` means no tooltip at all, `''` the cell's text. The
   gallery keeps its mode and sort in `grok.userSettings` (`Gallery.storage`, key `models`); tests switch it to
-  `Forge view tests` (`useTestGalleryStorage`), as `TuneSettings.storage`. A gallery's frame is its state (filter,
+  `Forge view tests` (`useTestGalleryStorage`). A gallery's frame is its state (filter,
   current row, selection): the owner calls `rebind()` after replacing the grid's frame; `ui.empty` would kill the grid,
   the gallery moves nodes with `replaceChildren`.
 - A panel function's widget is never detached: a pane holds no subscription. `grok s functions list --filter
   'name = "X"'` matches the friendly name. A JS `ui.bind` row gets only **Properties...**: use `ui.contextActions(row)`.
 - A row reaches a Space only by the platform's drag of a model element (`ui.bind` / `ui.makeDraggable` with the row).
   Column inputs keep a removed column: the Train view drops it on `onColumnsRemoved`.
-- UI tests switch `TuneSettings.storage` to `Forge Tune tests` (and `Gallery.storage`) through `testStorageHooks()`
-  in `ui-tests.ts`: a UI category that opens a Train view or a Models view, or reads or writes their settings, calls it
-  (one `category` block per name: a later `before` replaces an earlier one, and the Test Manager runs `before` and
-  `after` around every test, so they stay light). The storage holds one key per method and `Find best` (the Find best
-  model block); a test that writes a key deletes it in `finally`.
+- UI tests switch `Gallery.storage` through `testStorageHooks()` in `ui-tests.ts`: a UI category that opens a Train
+  view or a Models view calls it (one `category` block per name: a later `before` replaces an earlier one, and the Test
+  Manager runs `before` and `after` around every test, so they stay light). Tune's and Find's search options live only
+  in the view's `searchStore` (`SearchStore`, one key per method and `Find best`), gone when the view closes; a test of
+  a block outside a view passes its own `Map`.
 - Test layers: `grok test` keeps logic, form logic without a view, stub scenarios (`slowEngine`, `stuckEngine`,
   `instantEngine`: a fit at once with class probabilities, for Train view flows without a real training; a failing
   viewer), invariants (subscriptions, released frames; `ResultsPane` fed `ResultsData` built in code), registration and
@@ -129,9 +129,13 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   `lastTraining` at once, `aria-busy` false; `waitUntil` with 20 s or more), never a fixed delay. Forge's `test()`
   declares `skipToCategory`, `skipToTest`, `returnOnFail` and `exclude`, so the CLI retries a failed run on a fresh
   page.
-- Method `Auto` is a view state (`userChoice`), not an engine: `this.engine` stays the suggested method, and
-  `Forge:trainModel` takes `method: 'auto'`; the winner's engine must reach both the selection and the request.
-  Choosing it keeps `lastTraining` (`requestCheck(true)`): nothing retrains, the results stay.
+- Method `Auto (find best)` (`AUTO`, a caption) is a view state (`userChoice`), not an
+  engine: `this.engine` stays the suggested method, and `Forge:trainModel` takes `method: 'auto'`; tests pick it with
+  `AUTO`; the winner's engine must reach both the selection and the request.
+  Choosing it, or the user choosing Auto-tune, drops `lastTraining` (`requestCheck()`): the heading shows `Best method`
+  Not searched yet or the method Not tuned yet (read the state from `data-forge-quality="not-trained"`), Save
+  and "+" are disabled until the search's winner is shown. A programmatic switch to Manual
+  (`restoreRun`, a winner) goes through `TuneSettings.setManual`, which requests no check.
 - Platform inputs (`BoolInput`, `RadioInput`, `ChoiceInput`, number inputs) fire `onChanged` when set to the value they
   already hold; a programmatic set reached from `setWinner` / `fillMethod` must check that the value differs, or it
   requests a check (Find's winner was trained twice). A set that must never check (the Missing values reset and

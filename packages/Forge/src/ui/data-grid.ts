@@ -43,8 +43,20 @@ export function readOnlyGrid(df: DG.DataFrame, tooltips: GridTooltips = {},
     grid.root.style.height = `${(header > 0 ? header : rowHeight) + rows * rowHeight +
       (isBarShown ? barHeight : 0)}px`;
   };
+  // A width change can leave the hidden row header's width as a scroll: scroll back after the draw (inside it throws).
+  let drawnWidth = 0;
+  const scroll = grid.horzScroll;
   fit(grid.props.rowHeight);
-  grid.sub(grid.onAfterDrawContent.subscribe(() => fit(grid.colHeaderHeight)));
+  grid.sub(grid.onAfterDrawContent.subscribe(() => {
+    fit(grid.colHeaderHeight);
+    if (grid.root.clientWidth === drawnWidth)
+      return;
+    drawnWidth = grid.root.clientWidth;
+    queueMicrotask(() => {
+      if (scroll.min > scroll.minRange)
+        scroll.scrollTo(scroll.minRange);
+    });
+  }));
   // A new frame gets its height before its first draw, which would otherwise scroll to its current row at the old one.
   grid.sub(grid.onDataFrameChanged.subscribe(() => fit(grid.colHeaderHeight)));
   bindTooltips(grid, tooltips);

@@ -62,7 +62,7 @@ export class OutputInputs {
         onThresholdChanged();
       }});
     this.threshold.addValidator(() => this.thresholdProblem);
-    const status = TuneSettings.statusLine();
+    const status = OutputInputs.statusLine();
     [this.thresholdStatus, this.thresholdStatusRow] = [status.text, status.row];
     // Hidden first: the first update must not reset Predict probability to its default.
     for (const input of this.inputs)
@@ -187,6 +187,14 @@ export class OutputInputs {
       input.visible = hasThreshold;
     this.updateSet();
     ui.setDisplay(this.group.root, hasClasses);
+  }
+
+  /** The italic status line under the threshold: an empty label in the form's label column, then the text, announced
+   * as it changes. */
+  private static statusLine(): {row: HTMLDivElement; text: HTMLSpanElement} {
+    const text = ui.span([], 'forge-tune-status-text');
+    text.setAttribute('aria-live', 'polite');
+    return {row: ui.div([ui.label(' ', 'ui-input-label'), text], 'ui-input-root forge-tune-status'), text};
   }
 
   private static metricTooltip(metric: MetricId): string {

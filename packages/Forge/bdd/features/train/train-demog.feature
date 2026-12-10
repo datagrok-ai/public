@@ -62,7 +62,7 @@ Feature: Training on demog in the Train view: dates, one-hot, ids, Predict proba
     Then editor of Target input should have text "SEVERITY"
     And editor of Features input should have text "(3) AGE, HEIGHT, WEIGHT"
     And Method input should have value "XGBoost"
-    And the groups of train form should be "Data, Method, Validation"
+    And the groups of train form should be "Data, Model, Validation"
     When user remembers the training run count of the table "forge-test-demog-{time}"
     And user clicks on editor of Features input
     And user types "STARTED" into column search in "Select columns..." dialog
@@ -301,14 +301,14 @@ Feature: Training on demog in the Train view: dates, one-hot, ids, Predict proba
     And the same training's result should be shown
     When user enters "1.5" into "Positive class cutoff" input
     Then editor of "Positive class cutoff" input should be invalid
-    And "Performance" results panel should contain text "Fix the settings."
+    And results area should contain text "Fix the settings."
     And Save button should be disabled
     When user enters "0.5" into "Positive class cutoff" input
     Then the "text of cell 3 of Train" reading of grid viewer in "Performance" results panel should be as remembered
     And the same training's result should be shown
     And Save button should be enabled
     When user enters "1.5" into "Positive class cutoff" input
-    Then "Performance" results panel should contain text "Fix the settings."
+    Then results area should contain text "Fix the settings."
     When user clicks on editor of Features input
     And user toggles the "AGE" column in the column list of "Select columns..." dialog
     And user clicks on OK button in "Select columns..." dialog
@@ -318,7 +318,7 @@ Feature: Training on demog in the Train view: dates, one-hot, ids, Predict proba
     And user clicks on OK button in "Select columns..." dialog
     Then editor of Features input should have text "(3) HEIGHT, WEIGHT, AGE"
     And results area should be invalid
-    And "Performance" results panel should contain text "Fix the settings."
+    And results area should contain text "Fix the settings."
     And the training run count of the table "forge-test-demog-{time}" should be as remembered
     When user enters "0.5" into "Positive class cutoff" input
     Then a new training's result should be shown
@@ -403,7 +403,7 @@ Feature: Training on demog in the Train view: dates, one-hot, ids, Predict proba
     Then a new training's result should be shown
     When user remembers the training run count of the table "forge-test-demog50k-{time}"
     And user selects "SVM" in Method input
-    Then "Performance" results panel should contain text "SVM takes a while on 50000 rows, so it does not retrain on every change. Click Train."
+    Then results area should contain text "SVM takes a while on 50000 rows, so it does not retrain on every change. Click Train."
     And Train button in train form should be visible
     And Train button in train form should be enabled
     And the training run count of the table "forge-test-demog50k-{time}" should be as remembered
@@ -414,7 +414,7 @@ Feature: Training on demog in the Train view: dates, one-hot, ids, Predict proba
     And user cancels the "Training SVM model" task bar entry
     Then a warning balloon containing "Training was cancelled." should have been shown
     And results area should be invalid
-    And "Performance" results panel should contain text "SVM takes a while on 50000 rows, so it does not retrain on every change. Click Train."
+    And results area should contain text "SVM takes a while on 50000 rows, so it does not retrain on every change. Click Train."
     And Train button in train form should be enabled
     And Save button should be disabled
     And the newest training run of the table "forge-test-demog50k-{time}" should have:
@@ -440,7 +440,7 @@ Feature: Training on demog in the Train view: dates, one-hot, ids, Predict proba
     When user enters "5000" into Penalty input
     Then editor of Penalty input should be invalid
     And results area should be invalid
-    And "Performance" results panel should contain text "Fix the settings."
+    And results area should contain text "Fix the settings."
     And Train button in train form should be visible
     And Train button in train form should be disabled
     When user slides the pointer onto Train button in train form

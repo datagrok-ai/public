@@ -75,7 +75,7 @@ Feature: Training a classifier on iris in the Train view
     And Alpha input should have value "0"
     And Train button should be hidden
     And "Data" group should be expanded
-    And "Method" group should be expanded
+    And "Model" group should be expanded
     And "Preparation" group should be hidden
     When user collapses "Data" group
     Then "Data" group should be collapsed
@@ -138,7 +138,7 @@ Feature: Training a classifier on iris in the Train view
     And user selects "Petal.Length" in Target input
     Then editor of Features input should be invalid
     And results area should be invalid
-    And "Performance" results panel should contain text "Choose the target and the features; the model trains as you change them."
+    And results area should contain text "Choose the target and the features; the model trains as you change them."
     And Train button should be hidden
     And Save button should be disabled
     And the training run count of the table "forge-test-iris-{time}" should be as remembered
@@ -183,7 +183,7 @@ Feature: Training a classifier on iris in the Train view
     And user enters "500" into Iterations input
     Then editor of Iterations input should be invalid
     And results area should be invalid
-    And "Performance" results panel should contain text "Fix the settings."
+    And results area should contain text "Fix the settings."
     And Save button should be disabled
     And the training run count of the table "forge-test-iris-{time}" should be as remembered
     When user enters "50" into Iterations input
@@ -439,7 +439,7 @@ Feature: Training a classifier on iris in the Train view
     When user clicks on CANCEL button in "Save model" dialog
     Then the "Save model" dialog should close
     And Save button should be enabled
-    And "Method" group should not contain text "server"
+    And "Model" group should not contain text "server"
     And no error or warning balloon should have been shown
     And no errors should have been logged
 

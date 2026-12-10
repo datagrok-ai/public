@@ -45,7 +45,7 @@ test.describe("Training on demog in the Train view: dates, one-hot, ids, Predict
       await session.step(62, "Then editor of Target input should have text \"SEVERITY\"", () => shouldHaveText(page, el("editor of Target input"), "SEVERITY"));
       await session.step(63, "And editor of Features input should have text \"(3) AGE, HEIGHT, WEIGHT\"", () => shouldHaveText(page, el("editor of Features input"), "(3) AGE, HEIGHT, WEIGHT"));
       await session.step(64, "And Method input should have value \"XGBoost\"", () => shouldHaveValue(page, el("Method input"), "XGBoost"));
-      await session.step(65, "And the groups of train form should be \"Data, Method, Validation\"", () => groupsOfTrainForm(page, "Data, Method, Validation"));
+      await session.step(65, "And the groups of train form should be \"Data, Model, Validation\"", () => groupsOfTrainForm(page, "Data, Model, Validation"));
       await session.step(66, "When user remembers the training run count of the table \"forge-test-demog-{time}\"", () => rememberRunCount(page, session.text("forge-test-demog-{time}")));
       await session.step(67, "And user clicks on editor of Features input", () => clickOn(page, el("editor of Features input")));
       await session.step(68, "And user types \"STARTED\" into column search in \"Select columns...\" dialog", () => typeInto(page, "STARTED", el("column search in \"Select columns...\" dialog")));
@@ -267,14 +267,14 @@ test.describe("Training on demog in the Train view: dates, one-hot, ids, Predict
       await session.step(301, "And the same training's result should be shown", () => sameTrainingShown(page));
       await session.step(302, "When user enters \"1.5\" into \"Positive class cutoff\" input", () => enterInto(page, "1.5", el("\"Positive class cutoff\" input")));
       await session.step(303, "Then editor of \"Positive class cutoff\" input should be invalid", () => shouldBe(page, el("editor of \"Positive class cutoff\" input"), "invalid"));
-      await session.step(304, "And \"Performance\" results panel should contain text \"Fix the settings.\"", () => shouldContainText(page, el("\"Performance\" results panel"), "Fix the settings."));
+      await session.step(304, "And results area should contain text \"Fix the settings.\"", () => shouldContainText(page, el("results area"), "Fix the settings."));
       await session.step(305, "And Save button should be disabled", () => shouldBe(page, el("Save button"), "disabled"));
       await session.step(306, "When user enters \"0.5\" into \"Positive class cutoff\" input", () => enterInto(page, "0.5", el("\"Positive class cutoff\" input")));
       await session.step(307, "Then the \"text of cell 3 of Train\" reading of grid viewer in \"Performance\" results panel should be as remembered", () => readingAsRemembered(page, "text of cell 3 of Train", el("grid viewer in \"Performance\" results panel")));
       await session.step(308, "And the same training's result should be shown", () => sameTrainingShown(page));
       await session.step(309, "And Save button should be enabled", () => shouldBe(page, el("Save button"), "enabled"));
       await session.step(310, "When user enters \"1.5\" into \"Positive class cutoff\" input", () => enterInto(page, "1.5", el("\"Positive class cutoff\" input")));
-      await session.step(311, "Then \"Performance\" results panel should contain text \"Fix the settings.\"", () => shouldContainText(page, el("\"Performance\" results panel"), "Fix the settings."));
+      await session.step(311, "Then results area should contain text \"Fix the settings.\"", () => shouldContainText(page, el("results area"), "Fix the settings."));
       await session.step(312, "When user clicks on editor of Features input", () => clickOn(page, el("editor of Features input")));
       await session.step(313, "And user toggles the \"AGE\" column in the column list of \"Select columns...\" dialog", () => toggleInColumnList(page, "AGE", el("\"Select columns...\" dialog")));
       await session.step(314, "And user clicks on OK button in \"Select columns...\" dialog", () => clickOn(page, el("OK button in \"Select columns...\" dialog")));
@@ -284,7 +284,7 @@ test.describe("Training on demog in the Train view: dates, one-hot, ids, Predict
       await session.step(318, "And user clicks on OK button in \"Select columns...\" dialog", () => clickOn(page, el("OK button in \"Select columns...\" dialog")));
       await session.step(319, "Then editor of Features input should have text \"(3) HEIGHT, WEIGHT, AGE\"", () => shouldHaveText(page, el("editor of Features input"), "(3) HEIGHT, WEIGHT, AGE"));
       await session.step(320, "And results area should be invalid", () => shouldBe(page, el("results area"), "invalid"));
-      await session.step(321, "And \"Performance\" results panel should contain text \"Fix the settings.\"", () => shouldContainText(page, el("\"Performance\" results panel"), "Fix the settings."));
+      await session.step(321, "And results area should contain text \"Fix the settings.\"", () => shouldContainText(page, el("results area"), "Fix the settings."));
       await session.step(322, "And the training run count of the table \"forge-test-demog-{time}\" should be as remembered", () => runCountAsRemembered(page, session.text("forge-test-demog-{time}")));
       await session.step(323, "When user enters \"0.5\" into \"Positive class cutoff\" input", () => enterInto(page, "0.5", el("\"Positive class cutoff\" input")));
       await session.step(324, "Then a new training's result should be shown", () => newTrainingShown(page));
@@ -361,7 +361,7 @@ test.describe("Training on demog in the Train view: dates, one-hot, ids, Predict
       await session.step(403, "Then a new training's result should be shown", () => newTrainingShown(page));
       await session.step(404, "When user remembers the training run count of the table \"forge-test-demog50k-{time}\"", () => rememberRunCount(page, session.text("forge-test-demog50k-{time}")));
       await session.step(405, "And user selects \"SVM\" in Method input", () => selectIn(page, "SVM", el("Method input")));
-      await session.step(406, "Then \"Performance\" results panel should contain text \"SVM takes a while on 50000 rows, so it does not retrain on every change. Click Train.\"", () => shouldContainText(page, el("\"Performance\" results panel"), "SVM takes a while on 50000 rows, so it does not retrain on every change. Click Train."));
+      await session.step(406, "Then results area should contain text \"SVM takes a while on 50000 rows, so it does not retrain on every change. Click Train.\"", () => shouldContainText(page, el("results area"), "SVM takes a while on 50000 rows, so it does not retrain on every change. Click Train."));
       await session.step(407, "And Train button in train form should be visible", () => shouldBe(page, el("Train button in train form"), "visible"));
       await session.step(408, "And Train button in train form should be enabled", () => shouldBe(page, el("Train button in train form"), "enabled"));
       await session.step(409, "And the training run count of the table \"forge-test-demog50k-{time}\" should be as remembered", () => runCountAsRemembered(page, session.text("forge-test-demog50k-{time}")));
@@ -372,7 +372,7 @@ test.describe("Training on demog in the Train view: dates, one-hot, ids, Predict
       await session.step(414, "And user cancels the \"Training SVM model\" task bar entry", () => cancelTaskBarEntry(page, "Training SVM model"));
       await session.step(415, "Then a warning balloon containing \"Training was cancelled.\" should have been shown", () => warningBalloonText(page, "Training was cancelled."));
       await session.step(416, "And results area should be invalid", () => shouldBe(page, el("results area"), "invalid"));
-      await session.step(417, "And \"Performance\" results panel should contain text \"SVM takes a while on 50000 rows, so it does not retrain on every change. Click Train.\"", () => shouldContainText(page, el("\"Performance\" results panel"), "SVM takes a while on 50000 rows, so it does not retrain on every change. Click Train."));
+      await session.step(417, "And results area should contain text \"SVM takes a while on 50000 rows, so it does not retrain on every change. Click Train.\"", () => shouldContainText(page, el("results area"), "SVM takes a while on 50000 rows, so it does not retrain on every change. Click Train."));
       await session.step(418, "And Train button in train form should be enabled", () => shouldBe(page, el("Train button in train form"), "enabled"));
       await session.step(419, "And Save button should be disabled", () => shouldBe(page, el("Save button"), "disabled"));
       await session.step(420, "And the newest training run of the table \"forge-test-demog50k-{time}\" should have:", () => newestRunShouldHave(page, session.text("forge-test-demog50k-{time}"), [["status","cancelled"],["engine_name","SVM"],["row_count","50000"]]), [["status","cancelled"],["engine_name","SVM"],["row_count","50000"]]);
@@ -392,7 +392,7 @@ test.describe("Training on demog in the Train view: dates, one-hot, ids, Predict
       await session.step(440, "When user enters \"5000\" into Penalty input", () => enterInto(page, "5000", el("Penalty input")));
       await session.step(441, "Then editor of Penalty input should be invalid", () => shouldBe(page, el("editor of Penalty input"), "invalid"));
       await session.step(442, "And results area should be invalid", () => shouldBe(page, el("results area"), "invalid"));
-      await session.step(443, "And \"Performance\" results panel should contain text \"Fix the settings.\"", () => shouldContainText(page, el("\"Performance\" results panel"), "Fix the settings."));
+      await session.step(443, "And results area should contain text \"Fix the settings.\"", () => shouldContainText(page, el("results area"), "Fix the settings."));
       await session.step(444, "And Train button in train form should be visible", () => shouldBe(page, el("Train button in train form"), "visible"));
       await session.step(445, "And Train button in train form should be disabled", () => shouldBe(page, el("Train button in train form"), "disabled"));
       await session.step(446, "When user slides the pointer onto Train button in train form", () => slidePointerOnto(page, el("Train button in train form")));

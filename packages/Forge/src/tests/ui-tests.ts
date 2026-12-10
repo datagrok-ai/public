@@ -24,7 +24,7 @@ import {metricsRecordOf, trainingEngines} from '../training/train-model';
 import {modelLabels} from '../ui/apply-model-dialog';
 import {ButtonGate} from '../ui/button-gate';
 import {EvaluationView} from '../ui/evaluation-view';
-import {CUSTOM_SEARCH, DEFAULT_SEARCH, FIND_KEY, FindSettings, MethodEntry} from '../ui/find-settings';
+import {FIND_KEY, FindSettings, MethodEntry} from '../ui/find-settings';
 import {ForgeApp} from '../ui/forge-app';
 import {TIME, TRIALS} from '../ui/limit-inputs';
 import {MetricsSummary, MetricsTable, tinyValueText} from '../ui/metrics-table';
@@ -37,8 +37,8 @@ import {ResultsPane} from '../ui/results-pane';
 import {buildShown, markCurves, PanelSource, refillShown, releaseShown, ResultsData, sourceLineOf,
   WrongPredictionsState} from '../ui/results-viewers';
 import {TrainPanes} from '../ui/train-panes';
-import {SHOWN_RUN, TrainView} from '../ui/train-view';
-import {AUTO_TUNE, MANUAL, TuneSettings} from '../ui/tune-settings';
+import {AUTO, SHOWN_RUN, TrainView} from '../ui/train-view';
+import {AUTO_TUNE, MANUAL, SearchStore, TuneSettings} from '../ui/tune-settings';
 import {ValidationInputs} from '../ui/validation-inputs';
 import {balloonWith, cancelAtGate, cancelOnceShown, clearTestGalleryStorage, columnsOf, deferred, deleteRunsOf,
   demoDemog, edaEngine, emptyEngine, EngineGate, expectReleased, framesSharing, insertModelRow, instantEngine,
@@ -208,28 +208,13 @@ function pick(select: HTMLSelectElement, value: string): void {
   select.dispatchEvent(new Event('change', {bubbles: true}));
 }
 
-/** The tests' own storage of the tune settings: the user's stay as they are, and each category's Train views start
- * from the defaults. */
-const TEST_TUNE_STORAGE = 'Forge Tune tests';
-
-function useTestTuneStorage(): void {
-  TuneSettings.storage = TEST_TUNE_STORAGE;
-  clearTestTuneStorage();
-}
-
-function clearTestTuneStorage(): void {
-  grok.userSettings.put(TEST_TUNE_STORAGE, {});
-}
-
-/** The hooks of a category whose tests open a Train view or a Models view, or read or write the settings they keep:
- * the tests' own storages, emptied after the category. */
+/** The hooks of a category whose tests open a Models view or read or write the settings it keeps: the tests' own
+ * gallery storage, emptied after the category. */
 function testStorageHooks(): void {
   before(async () => {
-    useTestTuneStorage();
     useTestGalleryStorage();
   });
   after(async () => {
-    clearTestTuneStorage();
     clearTestGalleryStorage();
   });
 }
@@ -562,6 +547,48 @@ category('UI: Train', () => {
       await closeTrainView(view, [iris]);
     }
   }, {timeout: TIMEOUT});
+
+  test('one action button after Validation: Train for a method that does not retrain live, none for a live one',
+    async () => {
+      const table = twoClassTable(100);
+      const view = await TrainView.create(table, null, [{...instantEngine(), isLiveUpdate: false}]);
+      grok.shell.addView(view);
+      try {
+        await waitUntil(() => isTrainShown(view) && !isDisabled(view.trainButton),
+          () => `Train is not offered: ${trainState(view)}`, WAIT_MS);
+        expect(view.trainButton.parentElement === view.tuneButton.parentElement &&
+          view.tuneButton.parentElement === view.findButton.parentElement, true, 'the actions are not in one row');
+        expect((view.groups[4].root.compareDocumentPosition(view.actionRow) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0,
+          true, 'the action row is not after Validation');
+        expect(`${isShown(view.tuneButton)} ${isShown(view.findButton)}`, 'false false');
+        const cards = view.modelCards;
+        expect(cards.notTrained, 'forge-test-instant');
+        expect(isDisabled(view.saveButton) && isDisabled(cards.addButton), true, 'Save or "+" is enabled untrained');
+        expect(shownRun(view), null);
+
+        await view.train();
+        await waitUntil(() => isSettled(view), () => `The results stay busy: ${trainState(view)}`, WAIT_MS);
+        expect(cards.notTrained === null, true, `the heading reads ${cards.notTrained} Not trained`);
+        expect(isDisabled(view.saveButton) || isDisabled(cards.addButton), false, 'Save or "+" is disabled trained');
+
+        view.featuresInput.value = [table.getCol('a')];
+        expect(isDisabled(view.saveButton) && isDisabled(cards.addButton), true, 'Save or "+" stays after a change');
+        await waitUntil(() => isSettled(view) && cards.notTrained !== null,
+          () => `The heading does not read Not trained: ${trainState(view)}`, WAIT_MS);
+        expect(cards.notTrained, 'forge-test-instant');
+      } finally {
+        await closeTrainView(view, [table]);
+      }
+
+      const live = twoClassTable(100);
+      const liveView = await openTrainView(live, [instantEngine()]);
+      try {
+        expectArray([liveView.trainButton, liveView.tuneButton, liveView.findButton].map((b) => b.offsetParent),
+          [null, null, null]);
+      } finally {
+        await closeTrainView(liveView, [live]);
+      }
+    }, {timeout: TIMEOUT * 2});
 });
 
 /** A text column of [rows] values made by [value]. */
@@ -583,13 +610,23 @@ function gappedTable(withText: boolean): DG.DataFrame {
   return table;
 }
 
-/** Sets Method to Auto in [view], finds the best of [methods] in two trials and waits until the view is settled. */
-async function findBest(view: TrainView, methods: string[]): Promise<void> {
-  view.methodInput.value = 'Auto';
+/** Sets Method to Auto in [view] and waits until Find is offered. */
+async function chooseAuto(view: TrainView): Promise<void> {
+  view.methodInput.value = AUTO;
   await waitUntil(() => isSettled(view) && !isDisabled(view.findButton),
     () => `Find is not offered: ${trainState(view)}`, WAIT_MS);
+}
+
+/** Finds the best of [methods] in two trials and waits until the view is settled. */
+async function searchBest(view: TrainView, methods: string[]): Promise<void> {
   await view.startSearch('best', {metric: 'balancedAccuracy', strategy: 'equal', maxTrials: 2, methods});
   await waitUntil(() => isSettled(view), () => `The results stay busy: ${trainState(view)}`, TIMEOUT);
+}
+
+/** Sets Method to Auto in [view], finds the best of [methods] in two trials and waits until the view is settled. */
+async function findBest(view: TrainView, methods: string[]): Promise<void> {
+  await chooseAuto(view);
+  await searchBest(view, methods);
 }
 
 category('UI: Preparation', () => {
@@ -947,7 +984,9 @@ category('UI: Results', () => {
       expect(rowsOf(results).length, 0, 'The rows stay with a hint');
       expect(pane.frames.length, 0, 'Frames stay with a hint');
       expectArray(current.map((f) => f.columns.length), current.map(() => 0));
-      expect((pane.root.textContent ?? '').includes('Performance'), true, 'No Performance header with a hint');
+      const isRendered = (selector: string) => (pane.root.querySelector(selector)?.getClientRects().length ?? 0) > 0;
+      expect(isRendered('.forge-results-header'), false, 'The Performance title with a hint');
+      expect(isRendered('.forge-insights'), false, 'Insights & Tips with a hint');
       await pane.show(shownDataOf(table, fewer, []));
       expect(metricsGrid() === grid, true, 'The hint dropped the metrics grid');
     } finally {
@@ -1594,35 +1633,135 @@ category('UI: Search', () => {
       const engine = xgboost();
       const space = searchSpaceOf(engine);
       const properties = hyperparametersOf(engine);
-      const loaded = (value: unknown) => {
-        grok.userSettings.add(TuneSettings.storage, 'XGBoost', JSON.stringify(value));
-        return TuneSettings.load(engine, space, properties);
+      const loaded = (value: object) =>
+        TuneSettings.load(engine, space, properties, new Map<string, object>([['XGBoost', value]]));
+      const kept = loaded({mode: AUTO_TUNE, pinned: ['maxDepth'], ranges: {iterations: {low: 15, high: 100}},
+        metric: 'f1', limit: TRIALS, minutes: 5, trials: 20});
+      expectJson([kept.mode, kept.pinned, kept.ranges, kept.metric, kept.limit, kept.minutes, kept.trials],
+        [AUTO_TUNE, ['maxDepth'], {iterations: {low: 15, high: 100}}, 'f1', TRIALS, 5, 20]);
+      const stale = loaded({mode: AUTO_TUNE, pinned: ['speed', 'eta'], ranges: {iterations: {low: 5, high: 500},
+        eta: {low: 0.1, high: 0.2}}, metric: 'r2', trials: 0, seconds: 90});
+      expectJson([stale.mode, stale.pinned, stale.ranges, stale.limit, stale.minutes, stale.trials],
+        [AUTO_TUNE, ['eta'], {eta: {low: 0.1, high: 0.2}}, TIME, 2, 50]);
+      const limits = (value: object) => {
+        const {limit, minutes, trials} = loaded(value);
+        return `${limit} ${minutes} ${trials}`;
       };
-      try {
-        const kept = loaded({mode: AUTO_TUNE, expanded: true, pinned: ['maxDepth'],
-          ranges: {iterations: {low: 15, high: 100}}, metric: 'f1', limit: TRIALS, minutes: 5, trials: 20});
-        expectJson([kept.mode, kept.expanded, kept.pinned, kept.ranges, kept.metric, kept.limit, kept.minutes,
-          kept.trials], [AUTO_TUNE, true, ['maxDepth'], {iterations: {low: 15, high: 100}}, 'f1', TRIALS, 5, 20]);
-        const stale = loaded({mode: AUTO_TUNE, pinned: ['speed', 'eta'], ranges: {iterations: {low: 5, high: 500},
-          eta: {low: 0.1, high: 0.2}}, metric: 'r2', trials: 0, seconds: 90});
-        expectJson([stale.mode, stale.expanded, stale.pinned, stale.ranges, stale.limit, stale.minutes, stale.trials],
-          [AUTO_TUNE, false, ['eta'], {eta: {low: 0.1, high: 0.2}}, TIME, 2, 50]);
-        const limits = (value: unknown) => {
-          const {limit, minutes, trials} = loaded(value);
-          return `${limit} ${minutes} ${trials}`;
-        };
-        expectArray([limits({seconds: 30}), limits({seconds: 900, trials: 70}), limits({seconds: 7200}),
-          limits({limit: TRIALS, minutes: 61, trials: 10001}), limits({limit: TRIALS, minutes: 3, trials: 9}),
-          limits({limit: TIME, minutes: 4}), limits({mode: AUTO_TUNE}), limits({limit: 'Steps'})],
-        [`${TIME} 1 50`, `${TIME} 15 70`, `${TIME} 60 50`, `${TRIALS} 1 50`, `${TRIALS} 3 9`, `${TIME} 4 50`,
-          `${TRIALS} 1 50`, `${TRIALS} 1 50`]);
-        grok.userSettings.add(TuneSettings.storage, 'XGBoost', '{not json');
-        expectJson(TuneSettings.load(engine, space, properties), {mode: MANUAL, expanded: false, pinned: [],
-          ranges: {}, limit: TRIALS, minutes: 1, trials: 50});
-      } finally {
-        grok.userSettings.delete(TuneSettings.storage, 'XGBoost');
-      }
-    }, {timeout: TIMEOUT});
+      expectArray([limits({seconds: 30}), limits({seconds: 900, trials: 70}), limits({seconds: 7200}),
+        limits({limit: TRIALS, minutes: 61, trials: 10001}), limits({limit: TRIALS, minutes: 3, trials: 9}),
+        limits({limit: TIME, minutes: 4}), limits({mode: AUTO_TUNE}), limits({limit: 'Steps'})],
+      [`${TIME} 1 50`, `${TIME} 15 70`, `${TIME} 60 50`, `${TRIALS} 1 50`, `${TRIALS} 3 9`, `${TIME} 4 50`,
+        `${TRIALS} 1 50`, `${TRIALS} 1 50`]);
+      expectJson(loaded({mode: 1, pinned: 'x', ranges: 3}), {mode: MANUAL, pinned: [], ranges: {}, limit: TRIALS,
+        minutes: 1, trials: 50});
+      expectJson(TuneSettings.load(engine, space, properties, new Map()), {mode: MANUAL, pinned: [], ranges: {},
+        limit: TRIALS, minutes: 1, trials: 50});
+    });
+
+  test('TuneSettings: the gear shows the search options and hides them, closed at every Auto-tune chosen; ' +
+    'customizedItems follow the metric, the limit, a pin and a range; a new block on the same store gets them back',
+  async () => {
+    const engine = xgboost();
+    const ownInputs = () => new Map<string, DG.InputBase>(visibleHyperparametersOf(engine)
+      .map((p): [string, DG.InputBase] => [p.name, ui.input.forProperty(p)]));
+    const store: SearchStore = new Map();
+    const counts = {changed: 0, chosen: 0};
+    const host = {values: () => ({}), context: () => undefined, lastTuned: () => undefined,
+      onChanged: () => counts.changed++, onModeChosen: () => counts.chosen++};
+    const tune = new TuneSettings(engine, ownInputs(), store, host);
+    let again: TuneSettings | undefined;
+    try {
+      tune.setTask('classification');
+      expect(tune.isExpanded, false, 'Search options starts shown');
+      tune.gear.click();
+      expect(tune.isExpanded, true, 'the gear does not show Search options');
+      tune.gear.click();
+      expect(tune.isExpanded, false, 'the gear does not hide Search options');
+      expectArray(tune.customizedItems(), []);
+
+      pick(tune.metric, 'f1');
+      tune.limit.trials.value = 20;
+      const dims = tune.space ?? [];
+      const pinned = dims[0]?.name;
+      const ranged = dims.find((d) => d.type !== 'categorical' && d.name !== pinned);
+      if (pinned === undefined || ranged === undefined)
+        throw new Error('XGBoost has no two settings to pin and to range');
+      tune.togglePin(pinned);
+      const from = tune.row(ranged.name)?.from;
+      const {low, high} = ranged;
+      if (from === undefined || low === undefined || high === undefined)
+        throw new Error(`${ranged.name} has no range`);
+      const middle = `${ranged.type === 'int' ? Math.round((low + high) / 2) : (low + high) / 2}`;
+      from.value = middle;
+      from.dispatchEvent(new Event('input'));
+      expect(tune.customizedItems().length, 4, tune.customizedItems().join('; '));
+
+      tune.gear.click();
+      tune.setMode(AUTO_TUNE);
+      expect(`${counts.chosen} ${tune.isExpanded}`, '1 false', 'choosing Auto-tune is not told or keeps the options');
+      tune.setManual();
+      expect(`${counts.chosen} ${tune.mode.value}`, `1 ${MANUAL}`, 'setManual tells the view a mode was chosen');
+
+      again = new TuneSettings(engine, ownInputs(), store, host);
+      again.setTask('classification');
+      expect(`${again.metric.value} ${again.limit.trials.value} ${again.row(pinned)?.isPinned}`, 'f1 20 true');
+      expect(again.row(ranged.name)?.from?.value, middle);
+      expect(again.customizedItems().length, 4, again.customizedItems().join('; '));
+    } finally {
+      for (const sub of [...tune.subs, ...(again?.subs ?? [])])
+        sub.unsubscribe();
+    }
+  });
+
+  test('Auto-tune drops the shown model: Not trained, Save and "+" disabled, nothing trains on a change; Manual ' +
+    'trains again', async () => {
+    const iris = await openIris();
+    const view = await openTrainView(iris);
+    try {
+      view.tuneSettings.setMode(AUTO_TUNE);
+      await waitUntil(() => isSettled(view) && view.modelCards.notTrained !== null,
+        () => `Auto-tune keeps the model: ${trainState(view)}`, WAIT_MS);
+      expect(view.lastTraining === undefined, true, 'Auto-tune keeps the last training');
+      expect(view.modelCards.notTrained, view.methodInput.value);
+      expect(isDisabled(view.saveButton) && isDisabled(view.modelCards.addButton), true, 'Save or "+" is enabled');
+      expect(`${isShown(view.tuneButton)} ${isShown(view.trainButton)} ${isShown(view.findButton)}`,
+        'true false false');
+      const runs = view.runs.length;
+      view.validationInputs.seed.value = 7;
+      await waitUntil(() => isSettled(view), () => `The results stay busy: ${trainState(view)}`, WAIT_MS);
+      expect(view.runs.length, runs, 'a change in Auto-tune trained');
+      expect(view.lastTraining === undefined, true, 'a change in Auto-tune trained');
+
+      view.tuneSettings.setMode(MANUAL);
+      await awaitTrained(view);
+      expect(view.modelCards.notTrained === null, true, 'Manual stays Not trained');
+      expect(isDisabled(view.saveButton), false, 'Save stays disabled in Manual');
+    } finally {
+      await closeTrainView(view, [iris]);
+    }
+  }, {timeout: TIMEOUT});
+
+  test('the hint follows the method as the heading does: another method in Manual after Auto-tune drops ' +
+    'Click Tune', async () => {
+    const iris = await openIris();
+    const view = await openTrainView(iris);
+    try {
+      const hint = () => view.resultsPane.root.querySelector('.forge-results-hint')?.textContent ?? '';
+      view.tuneSettings.setMode(AUTO_TUNE);
+      await waitUntil(() => isSettled(view) && hint().includes('Click Tune'),
+        () => `Auto-tune shows no Click Tune: ${hint()} ${trainState(view)}`, WAIT_MS);
+      const other = view.methodInput.items.find((name) => name !== AUTO && name !== view.methodInput.value);
+      if (other === undefined || other === null)
+        throw new Error(`No other method: ${view.methodInput.items.join(', ')}`);
+      view.methodInput.value = other;
+      expect(view.tuneSettings.isAuto, false, `${other} opens in Auto-tune`);
+      expect(`${view.modelCards.notTrained} ${hint().includes('Click Tune')}`, `${other} false`, hint());
+      await waitUntil(() => isSettled(view), () => `The results stay busy: ${trainState(view)}`, WAIT_MS);
+      expect(hint().includes('Click Tune'), false, hint());
+    } finally {
+      await closeTrainView(view, [iris]);
+    }
+  }, {timeout: TIMEOUT});
 
   test('MetricsTable after a search: the Test column and the search\'s bullets', async () => {
     const summary: MetricsSummary = {metrics: {train: {accuracy: 0.9}, validation: {accuracy: 0.8},
@@ -1653,6 +1792,8 @@ category('UI: Search', () => {
       await waitUntil(() => view.lastTraining?.engine.name === 'Decision Tree' && isSettled(view),
         () => `Decision Tree did not train: ${trainState(view)}`, TIMEOUT);
       view.tuneSettings.setMode(AUTO_TUNE);
+      await waitUntil(() => isSettled(view) && !isDisabled(view.tuneButton),
+        () => `Tune is not offered: ${trainState(view)}`, WAIT_MS);
       const {metric, space} = view.tuneSettings.choice();
       const before = view.runs.length;
       await view.startSearch('tune', {metric, space, maxTrials: 2});
@@ -1663,9 +1804,33 @@ category('UI: Search', () => {
       expect(view.lastTraining?.result.search !== undefined, true, 'the tuned model is not the last training');
     } finally {
       await closeTrainView(view, [table]);
-      grok.userSettings.delete(TuneSettings.storage, 'Decision Tree');
     }
   }, {timeout: TIMEOUT * 2});
+
+  test('Auto-tune or Auto chosen over a live model drops its verdict at once: the heading and the hint follow the mode',
+    async () => {
+      const iris = await openIris();
+      const view = await openTrainView(iris);
+      const heading = () => view.modelCards.heading.textContent ?? '';
+      const expectShown = () => expect(view.modelCards.notTrained === null && shownRun(view) !== null, true,
+        `no model is shown: ${heading()}`);
+      try {
+        if (view.lastTraining?.engine.name !== 'XGBoost')
+          await retrain(view, () => view.methodInput.value = 'XGBoost', (t) => t.engine.name === 'XGBoost');
+        expectShown();
+        view.tuneSettings.setMode(AUTO_TUNE);
+        expect(heading().includes('XGBoost') && heading().includes('Not tuned yet'), true, heading());
+        expect(shownRun(view) === null && resultsText(view).includes('Click Tune'), true, resultsText(view));
+
+        await retrain(view, () => view.tuneSettings.setMode(MANUAL), (t) => t.engine.name === 'XGBoost');
+        expectShown();
+        view.methodInput.value = AUTO;
+        expect(heading().includes('Best method') && heading().includes('Not searched yet'), true, heading());
+        expect(shownRun(view) === null && resultsText(view).includes('Click Find'), true, resultsText(view));
+      } finally {
+        await closeTrainView(view, [iris]);
+      }
+    }, {timeout: TIMEOUT * 2});
 });
 
 /** Each row of [table] as its cells' texts. */
@@ -1756,7 +1921,7 @@ category('UI: Compared models', () => {
       metrics: {train: {accuracy}, validation: {accuracy}}, settingsStatus: 'Default'});
     const dropped: number[] = [];
     const cards = new ModelCards(() => {}, (...runs) => dropped.push(...runs.map((r) => r.number)));
-    cards.update(ModelCards.keyOf('label', DEFAULT_VALIDATION, 42));
+    cards.update(ModelCards.keyOf('label', DEFAULT_VALIDATION, 42), true);
     const [r1, r2, r3] = [run(1, 0.9), run(2, 0.8), run(3, 0.7)];
     cards.setCurrent(r1);
     cards.pin(r1);
@@ -1788,7 +1953,7 @@ category('UI: Compared models', () => {
     const restored: SessionRun[] = [];
     const newCards = () => {
       const cards = new ModelCards((r) => restored.push(r), () => {});
-      cards.update(key);
+      cards.update(key, true);
       document.body.append(cards.group.root);
       return cards;
     };
@@ -1838,13 +2003,23 @@ category('UI: Compared models', () => {
       expect(cards.grid.dataFrame.currentRowIdx, -1);
       expectArray(Array.from(cards.grid.getRowOrder()), [0, 1, 2]);
 
-      cards.update(ModelCards.keyOf('other', DEFAULT_VALIDATION, 42));
+      cards.update(ModelCards.keyOf('other', DEFAULT_VALIDATION, 42), true);
       expect(cards.rows.length, 0);
       expect(isDisabled(cards.addButton), true, '"+" is enabled for a model of other data');
       expect(isShown(cards.group.root), false, 'the group shows without a row');
-      cards.update(key);
+      cards.update(key, true);
       expectArray(numbers(), [1, 2, 3]);
       await showsRows(cards, 'The rows of the data shown again');
+
+      cards.setNotTrained('forge-test-a');
+      expect(`${cards.notTrained} ${isDisabled(cards.addButton)}`, 'forge-test-a true', '"+" is enabled');
+      expect(`${isShown(cards.heading)} ${cards.heading.querySelector('h2')?.textContent}`, 'true forge-test-a');
+      expect(cards.heading.querySelector<HTMLElement>('.forge-card-status')?.dataset.forgeQuality, 'not-trained');
+      cards.setNotTrained(null);
+      expect(`${cards.notTrained} ${isDisabled(cards.addButton)}`, 'null false', '"+" after the model is shown');
+      cards.update(key, false);
+      expect(isDisabled(cards.addButton), true, '"+" is enabled while the model cannot be added');
+      cards.update(key, true);
 
       cards.clickRow(1);
       expect(restored.length === 1 && restored[0] === r2, true, 'a row click did not restore its run');
@@ -2095,107 +2270,83 @@ category('UI: Compared models', () => {
         expectArray([keptStatus(weak), keptStatus(current)], ['kept', 'kept']);
         failing.isOn = true;
         view.tuneSettings.setMode(AUTO_TUNE);
+        await waitUntil(() => isSettled(view) && !isDisabled(view.tuneButton),
+          () => `Tune is not offered: ${trainState(view)}`, WAIT_MS);
         const {metric, space} = view.tuneSettings.choice();
         await view.startSearch('tune', {metric, space, maxTrials: 2});
         await waitUntil(() => isSettled(view), () => `The results stay busy: ${trainState(view)}`, WAIT_MS);
         expectArray([keptStatus(weak), keptStatus(current)], ['released', 'kept']);
       } finally {
         await closeTrainView(view, [table]);
-        grok.userSettings.delete(TuneSettings.storage, engine.name);
       }
     }), {timeout: TIMEOUT});
 });
 
-/** A Find best model block outside a view. */
-const newFind = () => new FindSettings(ui.button('Find', () => {}), ui.label('Method'), {onChanged: () => {}});
+/** A Find best model block outside a view, on [store]. */
+const newFind = (store: SearchStore = new Map()) =>
+  new FindSettings(ui.input.choice('Method', {items: ['Auto'], value: 'Auto'}), store, {onChanged: () => {}});
 
 /** XGBoost (quick), SVM (probabilities as an input) and RealMLP (slow). */
 const findEntries = (): MethodEntry[] => [{name: 'XGBoost', isLive: true, isServer: false, probabilities: 'always'},
   {name: 'SVM', isLive: true, isServer: false, probabilities: 'input'},
   {name: 'RealMLP', isLive: false, isServer: false, probabilities: 'always'}];
 
-/** Drops [find]'s subscriptions, which writes its pending save, then its stored settings unless [isKept]. */
-function closeFind(find: FindSettings, isKept = false): void {
+/** Drops [find]'s subscriptions. */
+function closeFind(find: FindSettings): void {
   for (const sub of find.subs)
     sub.unsubscribe();
-  if (!isKept)
-    grok.userSettings.delete(TuneSettings.storage, FIND_KEY);
 }
 
 category('UI: Find best', () => {
   testStorageHooks();
 
-  test('FindSettings.load: Search and the limit, no method toggles; an old stored time becomes whole minutes',
+  test('FindSettings.load: the limit and only the yes/no method toggles; an old stored time becomes whole minutes',
     async () => {
-      const loaded = (value: unknown) => {
-        grok.userSettings.add(TuneSettings.storage, FIND_KEY, JSON.stringify(value));
-        return FindSettings.load();
+      const loaded = (value: object) => FindSettings.load(new Map<string, object>([[FIND_KEY, value]]));
+      const limits = (value: object) => {
+        const {limit, minutes, trials} = loaded(value);
+        return `${limit} ${minutes} ${trials}`;
       };
-      const limits = (value: unknown) => {
-        const {search, limit, minutes, trials} = loaded(value);
-        return `${search} ${limit} ${minutes} ${trials}`;
-      };
-      try {
-        expectArray([limits({seconds: 30, trials: 70}), limits({search: CUSTOM_SEARCH, strategy: 'halving',
-          limit: TRIALS, minutes: 7, trials: 40}), limits({search: 'custom', expanded: true, seconds: 3600.5})],
-        [`${DEFAULT_SEARCH} ${TIME} 1 70`, `${CUSTOM_SEARCH} ${TRIALS} 7 40`, `${DEFAULT_SEARCH} ${TIME} 60 100`]);
-        expect('methods' in loaded({methods: {XGBoost: false, SVM: 'yes'}}), false, 'the stored toggles are read');
-      } finally {
-        grok.userSettings.delete(TuneSettings.storage, FIND_KEY);
-      }
+      expectArray([limits({seconds: 30, trials: 70}), limits({strategy: 'halving', limit: TRIALS, minutes: 7,
+        trials: 40}), limits({expanded: true, seconds: 3600.5})],
+      [`${TIME} 1 70`, `${TRIALS} 7 40`, `${TIME} 60 100`]);
+      expectJson(loaded({overrides: {XGBoost: false, SVM: 'yes', RealMLP: true}}).overrides,
+        {XGBoost: false, RealMLP: true});
+      expectJson(loaded({overrides: 3}).overrides, {});
     }, {timeout: TIMEOUT});
 
-  test('FindSettings: Default searches with the defaults whatever is stored; Custom with the stored and edited ' +
-    'settings, kept across switches, its limit checked only there; Search is remembered, the method toggles only in ' +
-    'the view; equal split', async () => {
-    grok.userSettings.add(TuneSettings.storage, FIND_KEY, JSON.stringify({metric: 'f1', strategy: 'halving',
-      limit: TIME, minutes: 5, trials: 7, methods: {XGBoost: false, RealMLP: true}}));
-    let find = newFind();
+  test('FindSettings: the defaults until changed; the metric, the limit and the method toggles show in ' +
+    'customizedItems and come back in a new block on the same store; the limit is checked; equal split', async () => {
+    const store: SearchStore = new Map();
+    const newShown = () => {
+      const block = newFind(store);
+      block.setTask('classification');
+      block.setMethods(findEntries());
+      return block;
+    };
+    let find = newShown();
     try {
-      find.setTask('classification');
-      find.setMethods(findEntries());
-      expect(find.search.value, DEFAULT_SEARCH);
-      const defaults = {metric: 'balancedAccuracy', strategy: 'equal', maxTrials: 100, methods: ['XGBoost']};
-      expectJson(find.choice(), defaults);
-      const custom = (minutes: number, methods = ['XGBoost', 'SVM', 'RealMLP']) => ({metric: 'f1', strategy: 'equal',
-        budgetSeconds: minutes * 60, methods});
-      find.search.value = CUSTOM_SEARCH;
-      expectJson(find.choice(), custom(5));
-      find.limit.minutes.value = 3;
-      expectJson(find.choice(), custom(3));
-      find.search.value = DEFAULT_SEARCH;
-      expectJson(find.choice(), defaults);
-      find.search.value = CUSTOM_SEARCH;
-      expectJson(find.choice(), custom(3));
+      expectJson(find.choice(), {metric: 'balancedAccuracy', strategy: 'equal', maxTrials: 100, methods: ['XGBoost']});
+      expectArray(find.customizedItems(), []);
 
-      find.candidates.value = ['XGBoost', 'RealMLP'];
-      find.search.value = DEFAULT_SEARCH;
-      find.search.value = CUSTOM_SEARCH;
-      expectJson(find.choice(), custom(3, ['XGBoost', 'RealMLP']));
-      closeFind(find, true);
-      find = newFind();
-      find.setTask('classification');
-      find.setMethods(findEntries());
-      expect(find.isCustom, true, 'Custom is not remembered');
-      expectJson(find.choice(), custom(3));
+      pick(find.metric, 'f1');
+      find.limit.kind.value = TIME;
+      find.limit.minutes.value = 5;
+      find.candidates.value = ['XGBoost', 'SVM'];
+      const changed = {metric: 'f1', strategy: 'equal', budgetSeconds: 300, methods: ['XGBoost', 'SVM']};
+      expectJson(find.choice(), changed);
+      expect(find.customizedItems().length, 3, find.customizedItems().join('; '));
+
+      closeFind(find);
+      find = newShown();
+      expectJson(find.choice(), changed);
+      expect(find.customizedItems().length, 3, find.customizedItems().join('; '));
 
       find.limit.kind.value = TRIALS;
       find.limit.trials.value = 1;
       find.candidates.value = find.candidates.items;
-      expect(find.problem() !== null, true, 'Custom accepts fewer trials than checked methods');
-      find.search.value = DEFAULT_SEARCH;
-      expect(find.problem(), null);
-      expect(find.usedInputs.some((input) => find.limit.inputs.includes(input)), false, 'Default validates the limit');
-      find.search.value = CUSTOM_SEARCH;
-      expect(find.problem() !== null, true, 'Custom lost the limit problem');
-
-      closeFind(find, true);
-      expect(FindSettings.load().search, CUSTOM_SEARCH);
-      find = newFind();
-      expect(find.isCustom, true, 'Custom is not remembered');
-      find.search.value = DEFAULT_SEARCH;
-      find.flushSave();
-      expect(FindSettings.load().search, DEFAULT_SEARCH);
+      expect(find.problem() !== null, true, 'fewer trials than checked methods are accepted');
+      expect(find.isExpanded, true, 'the limit error does not show Search options');
     } finally {
       closeFind(find);
     }
@@ -2208,7 +2359,6 @@ category('UI: Find best', () => {
     const noProbabilities = 'forge-test-no-probabilities';
     const find = newFind();
     try {
-      find.search.value = CUSTOM_SEARCH;
       find.setTask('classification');
       find.setMethods([entry('XGBoost', true, 'always'), entry('SVM', true, 'input'),
         entry('RealMLP', false, 'always'), entry(noProbabilities, true, 'none'),
@@ -2234,12 +2384,21 @@ category('UI: Find best', () => {
     }
   }, {timeout: TIMEOUT});
 
-  test('Find best model\'s winner is the current model, not a compared one; "+" adds it once', async () => {
+  test('Find best model\'s winner is the current model, not a compared one; "+" adds it once; Auto shows no ' +
+    'model until the search; a change after the winner disables Save', async () => {
     const iris = await openIris();
     const view = await openTrainView(iris);
     try {
-      await findBest(view, ['XGBoost']);
       const cards = view.modelCards;
+      await chooseAuto(view);
+      expect(cards.notTrained !== null, true, 'Auto shows a model before the search');
+      expect(isDisabled(view.saveButton) && isDisabled(cards.addButton), true, 'Save or "+" is enabled in Auto');
+      expect(isShown(view.findButton), true, 'Find is hidden in Auto');
+      const runs = view.runs.length;
+      await searchBest(view, ['XGBoost']);
+      expect(view.runs.length, runs + 1, 'the search did not add its winner');
+      expect(cards.notTrained === null, true, 'the winner shows as Not trained');
+      expect(isDisabled(view.saveButton), false, 'Save is disabled for the winner');
       expect(cards.current?.search?.mode, 'best', `the winner is not current: runs ${JSON.stringify(view.runs.map((r) =>
         [r.status, r.search?.mode]))}`);
       expect(cards.pinned.length, 0, 'the winner is added to the comparison by itself');
@@ -2253,10 +2412,55 @@ category('UI: Find best', () => {
       const current = cards.current;
       expect(current !== undefined && cards.pinned.filter((run) => isSameInputs(run, current)).length, 1,
         'the continued winner is added twice or not at all');
+      view.featuresInput.value = columnsOf(iris, ['Sepal.Length', 'Sepal.Width']);
+      expect(isDisabled(view.saveButton), true, 'Save stays enabled after a change');
     } finally {
       await closeTrainView(view, [iris]);
     }
   }, {timeout: TIMEOUT});
+
+  test('a disabled Find has a gate overlay for its tooltip', async () => {
+    const iris = await openIris();
+    const view = await openTrainView(iris);
+    try {
+      view.methodInput.value = AUTO;
+      await waitUntil(() => isSettled(view) && !isDisabled(view.findButton),
+        () => `Find is not offered: ${trainState(view)}`, WAIT_MS);
+      view.findSettings.candidates.value = [];
+      await waitUntil(() => isDisabled(view.findButton) &&
+        overlaysOf(view.findButton).some((o) => o.classList.contains('forge-gate-overlay')),
+      () => `The disabled Find has no forge-gate-overlay: ${trainState(view)}`, WAIT_MS);
+    } finally {
+      await closeTrainView(view, [iris]);
+    }
+  }, {timeout: TIMEOUT});
+
+  test('the heading keeps Not searched yet / Not tuned yet while the winner trains, never Not trained', async () => {
+    const iris = await openIris();
+    const view = await openTrainView(iris);
+    const headings: string[] = [];
+    const observer = new MutationObserver(() => headings.push(view.modelCards.heading.textContent ?? ''));
+    try {
+      await chooseAuto(view);
+      observer.observe(view.modelCards.heading, {childList: true, subtree: true, characterData: true});
+      await searchBest(view, ['XGBoost']);
+      expect(headings.some((h) => h.includes('Not trained')), false, `Find: ${headings.join(' | ')}`);
+      expect(view.modelCards.notTrained === null, true, 'the winner is not shown');
+
+      view.tuneSettings.setMode(AUTO_TUNE);
+      await waitUntil(() => isSettled(view) && !isDisabled(view.tuneButton),
+        () => `Tune is not offered: ${trainState(view)}`, WAIT_MS);
+      headings.length = 0;
+      const {metric, space} = view.tuneSettings.choice();
+      await view.startSearch('tune', {metric, space, maxTrials: 2});
+      await waitUntil(() => isSettled(view), () => `The results stay busy: ${trainState(view)}`, TIMEOUT);
+      expect(headings.some((h) => h.includes('Not trained')), false, `Tune: ${headings.join(' | ')}`);
+      expect(view.modelCards.notTrained === null, true, 'the tuned model is not shown');
+    } finally {
+      observer.disconnect();
+      await closeTrainView(view, [iris]);
+    }
+  }, {timeout: TIMEOUT * 2});
 
   test('Find best model on data with gaps and a text feature trains only its winner, and the form shows its missing ' +
     'values', async () => {
@@ -2326,7 +2530,7 @@ category('UI: Find best', () => {
     const view = await openTrainView(table);
     try {
       const missingValues = view.missingValuesInputs;
-      view.methodInput.value = 'Auto';
+      view.methodInput.value = AUTO;
       missingValues.choice.value = 'Impute';
       const neighbors = missingValues.inputs.find((input) => input.caption === 'Neighbors');
       if (neighbors === undefined)

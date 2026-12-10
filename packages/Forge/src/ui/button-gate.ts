@@ -32,6 +32,7 @@ export class ButtonGate {
         // The overlay shows an element as it is, but a function as its source: the element is typed as text for it.
         ui.setDisabled(this.button, true, this.reasonText as unknown as string);
         this.overlay = document.querySelector('.d4-tooltip-overlays')?.lastElementChild ?? null;
+        this.overlay?.classList.add('forge-gate-overlay');
       }
     } else if (reason === null)
       this.enable();

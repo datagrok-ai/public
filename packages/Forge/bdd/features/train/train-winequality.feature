@@ -61,7 +61,7 @@ Feature: Training a regressor of wine quality in the Train view
     Then editor of Features input should be invalid
     And editor of Features input should contain text "(12)"
     And results area should be invalid
-    And "Performance" results panel should contain text "Choose the target and the features; the model trains as you change them."
+    And results area should contain text "Choose the target and the features; the model trains as you change them."
     And Train button should be hidden
     And Save button should be disabled
     And the training run count of the table "forge-test-wine-{time}" should be as remembered

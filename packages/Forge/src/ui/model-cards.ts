@@ -21,6 +21,7 @@ import {TuneSettings, TuneStatus} from './tune-settings';
 const GROUP = 'Compared models';
 const ADD_TOOLTIP = 'Add the model to the comparison';
 const NO_MODEL = 'Train a model first.';
+const NOT_TRAINED = 'Not trained';
 const IN_COMPARISON = 'The model is already in the comparison.';
 const REMOVE_ITEM = 'Remove from the comparison';
 const RANK_TOOLTIP = 'The metric the trained models are ranked by.';
@@ -73,7 +74,8 @@ export interface ModelRow {
 export class ModelCards implements KeptOwner<SessionRun> {
   /** The ribbon's "+": adds the current model to the grid. */
   readonly addButton: HTMLElement;
-  /** The current model's method and verdict, above the results; hidden without a current model. */
+  /** The current model's method and verdict above the results, or the selected method and `Not trained` while the
+   * results show a hint; hidden without either. */
   readonly heading = ui.divH([], 'forge-model-heading');
   readonly rankBy: DG.ChoiceInput<string | null>;
   readonly group: CollapsibleGroup;
@@ -87,6 +89,10 @@ export class ModelCards implements KeptOwner<SessionRun> {
   private pinnedEntries: Entry[] = [];
   private shownRows: ModelRow[] = [];
   private key: string | undefined;
+  /** The form's result is the shown model: "+" may add it. */
+  private canAdd = false;
+  /** The selected method's name with its grey status while the results show no model; null while they show one. */
+  private notTrainedHeading: {name: string; status: string} | null = null;
   private metric: MetricId | undefined;
   private isMetricChosen = false;
   private static qualityColors: Record<QualityColor, number> | undefined;
@@ -135,6 +141,11 @@ export class ModelCards implements KeptOwner<SessionRun> {
 
   get current(): SessionRun | undefined {
     return this.currentEntry?.run;
+  }
+
+  /** The name the heading shows with a grey status (`Not trained`, ...); null while it shows the current model. */
+  get notTrained(): string | null {
+    return this.notTrainedHeading?.name ?? null;
   }
 
   /** The runs of the grid's rows, newest added first. */
@@ -202,12 +213,27 @@ export class ModelCards implements KeptOwner<SessionRun> {
   }
 
   /** Shows the current model and the rows trained on [key], the form's data ({@link keyOf}), and hides the others;
-   * undefined hides all. */
-  update(key: string | undefined): void {
-    if (key === this.key)
+   * undefined hides all. [canAdd]: the form's result is the shown model (Save's rule), so "+" may add it. */
+  update(key: string | undefined, canAdd: boolean): void {
+    const isKeyChanged = key !== this.key;
+    if (!isKeyChanged && canAdd === this.canAdd)
       return;
     this.key = key;
-    this.render();
+    this.canAdd = canAdd;
+    if (isKeyChanged)
+      this.render();
+    else
+      this.addGate.update();
+  }
+
+  /** The heading shows [name] (the selected method) with the grey [status] while the results show no model; null shows
+   * the current model again. */
+  setNotTrained(name: string | null, status: string = NOT_TRAINED): void {
+    const heading = this.notTrainedHeading;
+    if (name === (heading?.name ?? null) && (name === null || status === heading?.status))
+      return;
+    this.notTrainedHeading = name === null ? null : {name, status};
+    this.renderHeading();
   }
 
   /** Forgets the current model and removes every row: a Table change starts a new list. */
@@ -340,7 +366,7 @@ export class ModelCards implements KeptOwner<SessionRun> {
   /** Why the ribbon's "+" is disabled; null while it adds the current model. */
   private addBlocker(): string | null {
     const current = this.shownCurrent();
-    return current === undefined ? NO_MODEL :
+    return !this.canAdd || this.notTrainedHeading !== null || current === undefined ? NO_MODEL :
       this.pinnedEntries.some((e) => isSameModel(e.run, current.run)) ? IN_COMPARISON : null;
   }
 
@@ -350,11 +376,24 @@ export class ModelCards implements KeptOwner<SessionRun> {
       this.pin(current.run);
   }
 
-  /** The heading of [run]: its method with {@link headingTooltip} and its verdict with the short
-   * {@link statusTooltip}; hidden without a run. */
+  /** The heading and the ribbon's "+" of the current model, or of the `Not trained` method. */
+  private renderHeading(): void {
+    this.showHeading(this.shownCurrent()?.run);
+    this.addGate.update();
+  }
+
+  /** The heading: the untrained name with its grey status (`Not trained`, ...), else [run]'s method with
+   * {@link headingTooltip} and its verdict with the short {@link statusTooltip}; hidden without either. */
   private showHeading(run: SessionRun | undefined): void {
     ui.empty(this.heading);
-    ui.setDisplay(this.heading, run !== undefined);
+    const notTrained = this.notTrainedHeading;
+    ui.setDisplay(this.heading, notTrained !== null || run !== undefined);
+    if (notTrained !== null) {
+      const status = ui.divH([ui.span([notTrained.status])], 'forge-card-status forge-card-none');
+      status.dataset.forgeQuality = 'not-trained';
+      this.heading.append(ui.h2(notTrained.name), status);
+      return;
+    }
     if (run === undefined)
       return;
     const name = ui.h2(run.engine.name);
@@ -380,8 +419,7 @@ export class ModelCards implements KeptOwner<SessionRun> {
     this.shownRows = [];
     const current = this.shownCurrent();
     const listed = this.pinnedEntries.filter((e) => e.key === this.key);
-    this.showHeading(current?.run);
-    this.addGate.update();
+    this.renderHeading();
     ui.setDisplay(this.group.root, listed.length > 0);
     if (listed.length === 0)
       return;
