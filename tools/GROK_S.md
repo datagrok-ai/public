@@ -36,7 +36,9 @@ browser or a logged-in session.
 | See what fields an entity type has                          | `grok s describe connections`                          |
 | Hit any undocumented endpoint                               | `grok s raw GET /users/current` / `raw POST <path> --data '{...}'` |
 | Check server + per-module health                            | `grok s healthcheck [--module <name>]`                 |
+| Server build, uptime, DB pool, requests in flight           | `grok s status`                                        |
 | Problems, alerts, problem rules, logger settings, errors, cloud logs | `grok s observe problems list --alert-status open` (alias `grok s o`) |
+| Health center metrics: requests, DB, instances, growth      | `grok s o metrics`, `grok s o metrics instances`, `grok s o metrics growth` |
 | Bulk operations in one round-trip                           | `grok s batch <entity> <verb> --json items.json`       |
 | Move entities dev to prod (bundle, or instance to instance) | `grok s pull ... --out ./bundle` / `grok s migrate ... --from dev --to prod` |
 | Browse / query / edit domain-table rows                    | `grok s domains query grit.issue --filter 'status = "open"'` / `domains insert` / `domains upload` |
@@ -205,11 +207,22 @@ flips `status` to `Blocked` and terminates active sessions; unblocking restores 
 ```bash
 grok s shares add "MyUser:MyConnection" Chemists,Biologists --access Edit
 grok s shares list "MyUser:MyConnection"
+grok s shares revoke "MyUser:MyConnection" Chemists              # every grant of the group
+grok s shares revoke "MyUser:MyConnection" Chemists --access Edit   # one permission
+grok s shares list Chem                                          # a package, by name
+grok s shares revoke DatagrokPublic Developers                   # a package repository, by name
 ```
 
-The entity argument accepts either a UUID or an `"author:name"` pair. `--access`
-defaults to `View`. `shares list` prints one row per group and permission, including the
-grants inherited through the entity's project links (`inherited: true`).
+The entity argument accepts a UUID, an `"author:name"` pair, or the bare name of a package or
+of a package repository that has an installed package. `--access` defaults to `View`.
+`shares list` prints one row per group and permission, including the grants inherited through
+the entity's project links (`inherited: true`) and those held by a project or space the entity
+is in (`via`: the holder's id). A grant on a repository is not listed under its packages.
+
+`shares revoke` deletes the group's grants held by the entity itself and prints one row per
+permission (`revoked`). A grant that comes from a link or a container is left in place and
+printed as `inherited`: revoke it on the holder. The command exits 1 when it revoked nothing.
+`grok s shares` alone prints the usage.
 
 ## Running functions
 
@@ -217,6 +230,7 @@ grants inherited through the entity's project links (`inherited: true`).
 grok s functions run 'Chem:smilesToMw("CCO")'                  # positional args
 grok s functions run 'Pkg:fn({smiles:"CCO", radius:2})'        # named args
 grok s functions run Pkg:fn --json params.json                 # big input from a file
+grok s functions run 'MyPkg:MyQuery()' --debug                 # a debug call: the query's own log on stderr
 ```
 
 The server binds arguments by parameter name, so positional values are mapped onto the
@@ -497,6 +511,20 @@ module the server does not report exits 1. Requires a valid dev key (standard `g
 For an anonymous liveness probe — load balancer, k8s readiness — hit `/admin/health` directly;
 it's on the server's unauthenticated allowlist.
 
+### Server status
+
+```bash
+grok s status                                  # build, uptime, DB pool, HTTP connections
+grok s status --output json                    # {server, extended}
+grok s status --output quiet                   # just the version
+```
+
+Reads `GET /info/server` and `GET /info/server?extended=true`: `Version`, `Branch`, `Commit`,
+build `Date`, `Uptime`, `Requests` served, `Used Connections` / `Pool Connections` of the DB pool,
+`Isolate`, `Service network`, `webRoot`, and the `Http Server` connection counts. For an admin the
+extended call replaces the active-connection count with the requests in flight per endpoint
+(`{"GET /api/...": n}`), printed as a table; for anyone else the two responses are the same.
+
 ## Problems, logging and errors (`grok s observe`, alias `grok s o`)
 
 Thin commands over the server's routes; `grok s observe` with no command prints every verb and option.
@@ -506,6 +534,7 @@ grok s o problems list --alert-status open                 # the open alerts; --
 grok s o problems get 'health:Jupyter@<server>'            # by id or kind:key; history <id> for its records
 grok s o problems status connection:<connection id> --data '{"status": "muted", "reason": "maintenance", "until": "2026-10-04T06:00:00Z"}'
 grok s o problems ack 'health:Jupyter@<server>' --reason x  # resolve <id> --reason ... closes the alert
+grok s o problems severity dashboard:<project id> critical --reason 'board meeting'   # pin; none unpins
 grok s o rules get > rules.json                             # Settings > Alerts problem rules; rules put --json rules.json
 grok s o rules test                                         # evaluates the saved rules once, now
 grok s o logger get exportSettings                          # the logger settings, or one path of them
@@ -525,15 +554,121 @@ grok s o logs archive list --prefix cw/ --since 1d           # keys in the log a
 grok s o logs archive read <key>                             # one archived object decoded to events
 grok s o logs container                                      # docker containers and their status
 grok s o logs container scripting-python_1 --since 1h --grep 'Kernel (started|shutdown)'   # one container's log lines
+grok s o logs match 'level in (error, warning) and not text ~ ResizeObserver' --since 2h   # what a log filter matches
+grok s o logs match --level error --package Chembl --grep 'time(d )?out'   # flags add conditions joined by and; --grep is a regex
+grok s o logs match --level audit --space Chem   # audit of entities in the Chem space and its subspaces (case-sensitive)
+grok s o logs match 'space startsWith Chem: or space endsWith :Assays'   # space: the entity's space path; = ~ =~ startsWith endsWith
+grok s o groups                                             # log groups (Settings > Logger): name, kind, levels, filter, where to
+grok s o groups add --name Chembl --levels error,warning --filter 'package = Chembl' --to db,grafana:otlp
+grok s o groups set Chembl --when 'level = error and package = Chembl' --scope session --for 15m --before 60s --flags db
+grok s o groups set Chembl --enabled false                  # only the flags given change; groups rm Chembl deletes it
+grok s o groups put --json groups.json                      # replace every log group (the GROK_PARAMETERS settings.logger.logGroups shape)
+grok s o groups reset                                       # back to the default groups; the audit group can only be switched off, not removed
+grok s o groups set Metrics --to grafana                    # push the health gauges every minute (kind metrics: endpoints only); --to '' stops it
+grok s o endpoints                                          # where groups can send records; endpoints rm grafana
+grok s o logs activations                                   # triggered groups on now; logs activations stop <group id> <key>
 ```
 
 Problems need `ManageAlerts`, errors, another session's timeline and `logs cloud`/`logs archive` `ViewTelemetry`,
-`rules test` both, logger and rules changes and `logs capture` `EditPluginsSettings`. `capture` is an expiring
+`rules test` both, logger and rules changes, `groups`/`endpoints` changes, `logs activations stop` and `logs capture`
+`EditPluginsSettings`; `logs match` and `logs activations` need `ViewTelemetry`, and changing the audit group or an
+endpoint it sends to also needs `EditAuditLogging`. `logs match` takes the whole filter as one quoted argument; `--grep`
+is a regex and `--space` matches the space and its subspaces, both case-sensitive, as `=~` is. `groups add|set|rm`
+need a server that returns its default log groups; on an older one, replace them all with `groups put`. `capture` is an expiring
 `userGroupSettings` entry with `saveHttpRequests` on (seeded from the All Users entry, with `usage` saved); on an entry
 that already expires later it keeps that time. `capture stop` removes only an expiring entry that holds nothing but the
 capture; for any other entry use `logger set --user <login> --remove`. Read what it recorded with
 `timeline --session <id>`. `logs container` reads the container's latest `--limit` lines (20000) and only then cuts `--since`/`--from`/`--to` (UTC, matched across the container's own offset) and `--grep`, so a window older than those lines comes back empty: raise `--limit`. `logs archive list --since` filters only the page the server returned (`--limit`), so narrow
 the listing with `--prefix` first. `logs` read with the server's AWS role, or with `--connection <id>`. In durations `m` means minutes (in `grok s pull --since` it means months).
+
+### Health metrics
+
+What the Health center shows (Admin > Health), one command per view:
+
+```bash
+grok s o metrics --since 24h                                # requests now and before, queue (RabbitMQ messages: total, ready, unacknowledged), database, process totals
+grok s o metrics routes --date "this week" --limit 20       # the slowest routes: count, p50, p95, p99, errPct
+grok s o metrics statements --by mostCalled                 # pg_stat_statements: slowest (default), mostCalled, worstCacheHit
+grok s o metrics statements reset                           # clear pg_stat_statements: the rankings start over
+grok s o metrics instances                                  # per server instance: sockets, requests, DB pool, disk
+grok s o metrics instances --isolates                       # one row per isolate of every instance
+grok s o metrics database --section unhealthy               # cacheMisses, unhealthy, offenders, largest, health; all without --section
+grok s o metrics growth --area storage --days 7             # size and count now and their change over 1, 7, 30 days; * marks an alert holding
+grok s o metrics sessions --since 2h                        # session counts now and before, the latest sessions
+grok s o metrics queue                                      # function calls queued and running now
+grok s o metrics containers                                 # package containers: state, versions, stale, ready replicas, errors; --all adds the stopped
+grok s o metrics failures --method GET --route '/users/{id}' --since 1h   # failed requests of a route, with their session's error
+grok s o metrics request-log --session <id> --time 2026-11-13T10:00       # what a session logged around a time
+grok s o metrics disk                                       # the server's data disk (df)
+grok s o metrics storage                                    # the storage root's size and its top prefixes
+grok s o metrics export                                     # the gauges a Metrics log group pushes, as they are now
+grok s o health --instances                                 # health records of the services, with every instance's sockets
+grok s o metric-alerts get                                  # metric alerts (Settings > Alerts); --output json > alerts.json
+grok s o metric-alerts put --json alerts.json               # replace them; the server checks them first
+```
+
+The window of `metrics`, `routes`, `sessions` and `failures` is `--since`, `--date` or `--from` [`--to`], as in
+`errors top`; without one the server takes the last 24 h. The reads need `ViewTelemetry` (`metrics storage` and
+`health` without `--instances` need none), `statements reset` needs `RunServerMaintenance` and `metric-alerts put`
+`EditPluginsSettings`.
+`metrics database` shows the queries of `offenders` only to holders of `RunServerMaintenance`.
+`metrics export` lists every point the metrics export sends (`instance` per server, `deployment`, `growth`) whatever
+the log groups say; a log group of kind `metrics` (the default **Metrics** group) pushes them every minute to the
+endpoints it ticks: OTLP metrics to an OpenTelemetry endpoint, one record per value elsewhere. A metrics group sends
+to endpoints only, so `groups add --kind metrics` starts with no destination; `groups` lists its levels as `-`.
+
+| Route | Command |
+|---|---|
+| `GET /admin/metrics` | `metrics [overview]`, `metrics routes`, `metrics statements` (also `errors top`) |
+| `POST /admin/metrics/statements/reset` | `metrics statements reset` |
+| `GET /admin/connections` | `metrics instances [--isolates]` |
+| `GET /admin/metrics/database` | `metrics database` |
+| `GET /admin/metrics/growth` | `metrics growth` |
+| `GET /admin/metrics/sessions` | `metrics sessions` |
+| `GET /admin/metrics/queue` | `metrics queue` |
+| `GET /admin/metrics/containers` | `metrics containers` |
+| `GET /admin/metrics/failures` | `metrics failures` |
+| `GET /admin/metrics/request_log` | `metrics request-log` |
+| `GET /admin/metrics/disk` | `metrics disk` |
+| `GET /admin/metrics/export` | `metrics export` |
+| `GET /info/storage` | `metrics storage` |
+| `GET /admin/health` | `health` |
+| `GET`/`POST /admin/plugins/alerts/settings` (`metricAlerts`) | `metric-alerts get`/`put` |
+
+### Logging one command (`--log`)
+
+`logger set --user` changes what a user logs for a while; `--log` makes the server keep what the
+requests of one command log, and prints it at the end. It works on every `grok s` command, `grok s o`
+included:
+
+```bash
+grok s functions run UsageAnalysis:Groups --log                # verbose: every level
+grok s functions run UsageAnalysis:Groups --log verbose,db     # and every SQL statement (the db debug flag)
+grok s users list --log debug,storage,credentials              # levels and flags; flags alone add debug
+grok s functions run 'MyPkg:MyQuery()' --debug                 # the query's own debug log, plus errors and warnings
+grok s users list --log --output json 2>log.jsonl              # one JSON object per record
+```
+
+Every request of the command carries one `datlas-log-id` (a new UUID per command) and the spec in
+`datlas-log`. A command is often several requests, and each can land on a different isolate and
+server instance: each keeps what its request logged at the spec in memory, in a buffer for that id.
+Those records never reach the database, the console or a sync destination, and what the server logs
+the usual way does not change. When the command ends, `GET /log/requests/<logId>` gathers the
+buffers from every isolate of every instance over the message queue, hands them over and forgets
+them; the CLI prints them to stderr, so stdout keeps the result. The gather also adds what the
+server saved the usual way for the command's session at the levels of the spec (errors, warnings, audit),
+skipping copies of records it already has, so an instance that died before it could answer still
+shows its saved errors. A buffer nobody gathers is dropped after an hour. No permission is needed; another user's id takes `ViewTelemetry`.
+`grok s o logs request <logId>` gathers one id by hand.
+
+The spec is comma-separated: `verbose`, `standard`, the levels (`error`, `warning`, `info`, `debug`,
+`audit`, `usage`) and the debug flags of the logger settings (`db`, `socket`, `storage`, `credentials`,
+`docker`, `auth`, ... or `all`).
+
+`functions run --debug` sends `?debug=true`: the call runs as a debug call (not cached), the way the
+query debugger in the UI runs it, and its own log (connection, the query's stages) is kept with the
+rest; without `--log` the spec is `error,warning`. Only what runs in Datlas is kept: a script that
+runs on a queue worker adds nothing here.
 
 ## Describing an entity type
 
@@ -877,9 +1012,10 @@ rules, and `push` refuses the same connections even if a bundle was hand-edited 
 ### Credentials: `--creds`
 
 A pushed connection arrives without its secrets. Author a YAML file **for the target** and
-pass it to `push` or `migrate`; the values are merged into the connection's parameters before
-the save, and the server encrypts and masks them itself. Nothing is ever read back into the
-bundle.
+pass it to `push` or `migrate`. A key the source masked among the connection's parameters (a
+password-class parameter) goes back into the parameters; the rest, such as a database `login` and
+`password`, are saved as the connection's credentials for all users. The server encrypts and masks
+them itself, and nothing is ever read back into the bundle.
 
 ```yaml
 # creds.yaml — keys are connection nqNames as the bundle spells them

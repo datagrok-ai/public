@@ -1,0 +1,30 @@
+/* Rows a user puts in order (src/components/inputs/reorder.ts): RecordsInput's and ChecklistInput's drag handle,
+   the row being dragged and the row it would go onto. Tokens only. */
+.u2-reorder-grip {
+  flex-shrink: 0;
+  color: var(--dg-grey-3);
+  cursor: grab;
+  touch-action: none;
+}
+
+/* nothing to move while the input takes no edits */
+.u2-input-disabled .u2-reorder-grip,
+.u2-input-readonly .u2-reorder-grip {
+  visibility: hidden;
+}
+
+.u2-reorder-dragging {
+  background: var(--dg-hover-subtle);
+}
+
+/* the row the dragged one would go onto: marked whole, where a move only shifts the rows */
+.u2-reorder-onto {
+  background: var(--dg-selection-bg);
+  box-shadow: inset 0 0 0 var(--dg-border-width) var(--dg-accent);
+}
+
+/* the tint runs through the row's editors, as a quiet form's values sit on its group's tint: their white boxes left
+   holes in it */
+:is(.u2-reorder-dragging, .u2-reorder-onto) .u2-input-editor {
+  background-color: transparent;
+}

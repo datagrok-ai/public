@@ -66,8 +66,11 @@ validation error, a lost device) is not used again, and its plots are drawn with
 
 Both backends draw the same thing, the CPU renderers' output:
 - `scatterplot-look.ts` reads the viewer properties in one pass (`sc.props.x` builds wrappers for every property on
-  each access) and holds the rules both backends share (`isGpuRenderable`: no jitter, no pack-and-zoom, no labels
+  each access) and holds the rules both backends share (`isGpuRenderable`: no jitter, no pack-and-zoom, no X or Y category order, no labels
   next to markers, plain axis columns, not a matrix plot cell, which keeps the plot canvas without its overlay).
+  The core asks `isWebGPURenderValid` once a frame and twice on every mouse move, so the check reads only the
+  properties its rules use (`readCheckLook`); `plotCanvases` caches the plot's canvas and overlay, as `sc.canvas`
+  and `sc.overlay` build the viewer's whole info map on each access.
 - `scatterplot-data.ts` (`ScatterData`) turns a viewer into a `Frame` and the arrays that changed since the last
   one, handed to the renderer's `ScatterSink`: positions as float32 offsets from an origin near the viewport (rebuilt
   when a deep zoom drifts far from it), row colors/sizes/marker types (or one value for all rows), the selection
@@ -82,6 +85,8 @@ Both backends draw the same thing, the CPU renderers' output:
   compile out, and the shader that picks a shape per pixel is up to 40× slower (circles; 2–10× for most shapes) on 2M
   rows in view. Both produce the same pixels.
 
+- Hit tests answer for the frame last drawn (`ScatterRenderer.frame`), which is what the mouse is over, without
+  reading the viewer again: the core hit-tests on every mouse move.
 - **WebGL** (`webgl/scatterplot.ts`): rows are point sprites from vertex buffers addressed by row index. The hit
   test draws the filtered rows into a 1×1 target placed under the mouse; its viewport reaches past the canvas by the
   largest hit radius. One context per viewer, released when the plot stops drawing with WebGL, on `onDetached` and on

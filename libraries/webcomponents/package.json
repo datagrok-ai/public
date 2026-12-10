@@ -1,20 +1,15 @@
 {
   "name": "@datagrok-libraries/webcomponents",
-  "version": "0.3.7",
+  "version": "1.0.0",
   "author": {
     "name": "Andrey Sharapov",
     "email": "andrey.sharapov@softwarecountry.com"
   },
   "description": "Datagrok web components wrappers",
   "dependencies": {
-    "cash-dom": "catalog:",
+    "@datagrok-libraries/utils": "workspace:^",
     "datagrok-api": "workspace:^",
-    "dayjs": "catalog:",
-    "rxjs": "catalog:",
-    "wu": "catalog:"
-  },
-  "devDependencies": {
-    "@types/wu": "catalog:"
+    "rxjs": "catalog:"
   },
   "scripts": {
     "build": "grok tsc -p tsconfig.json",

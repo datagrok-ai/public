@@ -1,16 +1,12 @@
-/* A domain table as data (GOAL ruling 2): the one object every domain control binds to. The
-   collection is the frame the backend hands out with its writer attached; `rows` is the
-   key-addressed view lists and pickers read, `currentRow` what a form edits, and every edit goes
-   through the table's `EditState` — drafts are rows, save is one transaction through the
-   session every source of a spec or an app shares. Platform-free: everything reaches the
-   platform through `emsBackends.domain`. */
-import {signal, computed, batch, Signal, ReadonlySignal, Component, Access, plural, Filters, requireBackend, subBind,
-  Rows, FrameRows} from '@datagrok-libraries/u2';
-import type {FilterGroup, FilterNode, FilterProperty, FilterScalar, FilterSchema, DomainRowLike, RowsLike, RowValues,
-  RowView, DataFrameLike, BindProp, BindSource, ComponentEnv, ComponentStart} from '@datagrok-libraries/u2';
+import {signal, computed, batch, Signal, ReadonlySignal, Component, Access, plural, Filters, requireBackend,
+  subBind, Rows, FrameRows} from '@datagrok-libraries/u2';
+import type {AccessData, FilterCondition, FilterGroup, FilterNode, FilterProperty, FilterScalar,
+  FilterSchema, DomainRowLike, IProperty, RowsLike, RowValues, RowView, DataFrameLike, BindProp, BindSource,
+  ComponentEnv, ComponentStart} from '@datagrok-libraries/u2';
 import type {EditState} from './edit-state.js';
-import {emsBackends, DomainBackendError} from './domain-backend.js';
-import type {DomainBackend, DomainDeletedMode, DomainFrameLike, DomainQueryLike, DomainReadScope,
+import {jsonCell} from './edit-state.js';
+import {emsBackends, errorCode, DomainBackendError, capital, nounOf} from './domain-backend.js';
+import type {DomainBackend, DomainDeletedMode, DomainFrameLike, DomainProbeLike, DomainQueryLike, DomainReadScope,
   DomainTableInfoLike, DomainTableLike} from './domain-backend.js';
 import {SharedSession} from './session.js';
 import type {DomainSession} from './session.js';
@@ -66,10 +62,22 @@ export interface DomainSourceOptions {
   session?: DomainSession;
 }
 
+/** What a control holds for one row that the row has not taken ({@link DomainSource.holdUnwritten}). */
+export interface UnwrittenEdits {
+  /** The row's key. */
+  row: string;
+  /** What each field left invalid holds, by column. */
+  values: Readonly<Record<string, unknown>>;
+}
+
 const NO_ENV: ComponentEnv = {designTime: false, subBinds: {}, resolve: () => null};
 const NO_INFO: DomainTableInfoLike = {nameColumn: null, singularName: '', pluralName: '', businessKey: [],
   rowAddress: 'businessKey', searchableColumns: [], constraints: [], refFilters: {}, permissions: [], childTables: []};
 const REF_ADDRESS = /^\w+\.\w+$/;
+
+export function filterProperty(p: IProperty): FilterProperty {
+  return {...p, name: p.name!, ...REF_ADDRESS.test(p.semType ?? '') ? {ref: p.semType} : {}};
+}
 /** A draft id as a VALUE of the string query — quoted, which is the only form the grammar takes
  * one in; `~new:` anywhere else is ordinary text. */
 const DRAFT_LITERAL = new RegExp(`(['"])${Rows.DRAFT_PREFIX}[^'"]*\\1`);
@@ -78,8 +86,6 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
   implements BindSource, ComponentStart {
   /** Every source alive — what resolves a draft id to its row across sources ({@link draftOf}). */
   static readonly live = new Set<DomainSource>();
-  /** The `code` of a refusal the backend already reported ({@link refuse}). */
-  static readonly REFUSED = 'refused';
   /** How often a `live` source probes the server by default. */
   static readonly liveMs = 30000;
   /** How many probes may fail in a row before the poll gives up ({@link DomainSource.live}). */
@@ -96,6 +102,7 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
   readonly query: Signal<string | FilterGroup>;
   /** The search text, re-queried on change like {@link query}. */
   readonly search: Signal<string>;
+  readonly searchable: ReadonlySignal<boolean>;
   /** The row order — see {@link DomainSourceOptions.sort}; a signal, so a mode that wants its
    * own order (the trash, newest first) is a write and the collection re-reads. */
   readonly sort: Signal<string>;
@@ -104,6 +111,7 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
   readonly deleted: Signal<DomainDeletedMode>;
   /** Whether the collection follows the server — see {@link DomainSourceOptions.live}. */
   readonly live: Signal<boolean>;
+  readonly paused = signal(false);
   /** The rows the source holds are no longer the server's: a live probe saw the collection move
    * while this session had changes of its own to protect. Cleared by the next load. */
   readonly stale: ReadonlySignal<boolean>;
@@ -120,11 +128,17 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
   readonly state: ReadonlySignal<DomainSourceState>;
   /** What the last load or save threw — a `DomainBackendError` keeps its `code`. */
   readonly error: ReadonlySignal<unknown>;
+  readonly refusal: ReadonlySignal<unknown>;
   /** The row the current refusal is about, when one names a row — what a list marks. */
   readonly problemRow: ReadonlySignal<string | null>;
   /** How a refusal the writer raised over one cell is worded; the table's registry sets it (the
    * row's caption and the column's), and without it the writer's own message stands. */
   nameCell: ((row: RowView, column: string, problem: string) => string) | undefined;
+  /** The row's caption as the table's renderer gives it; the registry sets it. */
+  caption: ((row: RowView) => string) | undefined;
+  /** The ids of the rows one host condition (`FilterOperator.host`) matches — the app's answer, put in place
+   * of the condition before every read. */
+  hosted: ((condition: FilterCondition, signal?: AbortSignal) => Promise<string[]>) | undefined;
   /** How many rows match the query, once counted. */
   readonly total: ReadonlySignal<number | null>;
   readonly access: ReadonlySignal<Access>;
@@ -134,6 +148,7 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
   readonly changeCount: ReadonlySignal<number>;
   readonly validity: ReadonlySignal<string | null>;
   readonly isSaving: ReadonlySignal<boolean>;
+  readonly revision: ReadonlySignal<number>;
   /** "50 of 2,077", "12 issues", "3 unsaved changes" — what a status bar shows. */
   readonly summary: ReadonlySignal<string>;
   /** The unit of work: `save`/`discard` go through it, a paired form follows its events. */
@@ -152,17 +167,20 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
   private readonly _access = signal(Access.readOnly);
   private readonly _selection = signal<readonly RowView<TRow>[]>([]);
   private readonly _isStale = signal(false);
-  /** Whether the table's backend writes at all (`support.transaction`), once the table is known. */
   private readonly _writable = signal(true);
+  private readonly _searchable = signal(true);
   private readonly _errorStep: ReadonlySignal<string>;
-  /** The `source` step: the resolver walks to a signal, so the source hands itself over in one. */
+  // the `source` step: the resolver walks to a signal, so the source hands itself over in one
   private readonly _self = signal<DomainSource<TRow>>(this);
-  /** Bumped on every edit-state change, so everything reading a row live re-reads. */
+  // bumped on every edit-state change, so everything reading a row live re-reads
   private readonly _version = signal(0);
   private readonly _rows: FrameRows;
   private readonly _columns = new Map<string, Signal<unknown>>();
   private readonly _guards = new Set<() => string | null>();
-  /** What the caller listed as {@link DomainSourceOptions.captions}; undefined is the default. */
+  private readonly _editing = new Set<() => boolean>();
+  private readonly _problems = signal<readonly ReadonlySignal<string | null>[]>([]);
+  private readonly _unwritten = signal<readonly ReadonlySignal<UnwrittenEdits | null>[]>([]);
+  private readonly _unapplied = signal<ReadonlyMap<string, {value: unknown, message: string}>>(new Map());
   private readonly _captionOption: string[] | undefined;
   private _table: DomainTableLike | undefined;
   private _ready: Promise<DomainTableLike> | undefined;
@@ -172,19 +190,22 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
   private _gen = 0;
   private _loaded = 0;
   private _done = false;
-  /** Set by {@link markStale}: the loaded window is no longer the server's, so the next load
-   * starts over instead of asking for the page after it. */
+  private _shownFor: string | undefined;
+  // the loaded window is no longer the server's: the next load starts over, not at the next page
   private _restart = false;
-  /** Set while {@link rebind} rewrites the query: the caller re-reads, and a refresh here would
-   * drop the frame the batch just landed in. */
+  // the caller of `rebind` re-reads; a refresh here would drop the frame the batch just landed in
   private _rebinding = false;
+  private _regrant = false;
+  private readonly _forbidden = signal(false);
   private readonly _liveMs: number;
   private _timer: ReturnType<typeof setInterval> | undefined;
-  /** What the last probe answered — the pair the next one is compared against; undefined until
-   * the first probe after a load, which only sets the baseline. */
   private _probed: {count: number, last: string | null} | undefined;
   private _probing = false;
   private _failures = 0;
+  private _accessKey = '';
+  // `as`: the query with every host condition replaced by the id list `hosted` gave
+  private _served: {query: string | FilterGroup, as: string | FilterGroup} | undefined;
+  private _serving: AbortController | undefined;
 
   constructor(options: DomainSourceOptions, env: ComponentEnv = NO_ENV) {
     super();
@@ -198,41 +219,69 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
     this.isEmpty = options.empty ?? this.isDraft;
     this.query = signal<string | FilterGroup>(options.query ?? '');
     this.search = signal(options.search ?? '');
+    this.searchable = this._searchable;
     this.sort = signal(options.sort ?? '');
     this.deleted = signal<DomainDeletedMode>(options.deleted ?? 'exclude');
     this.live = signal(options.live ?? false);
-    this.stale = this._isStale;
+    this.stale = computed(() => this._isStale.value && !this.isEmpty && !DomainSource._namesDraft(this.query.value));
     this._liveMs = options.liveMs ?? DomainSource.liveMs;
     this.readOnly = computed(() => this.deleted.value !== 'exclude' || !this._writable.value);
     this._backend = requireBackend(this, emsBackends.domain, 'domain tables');
     this.df = this._df;
     this.error = this._error;
+    this.refusal = computed(() => this._state.value !== 'error' && errorCode(this._error.value) !== 'stale' ?
+      this._error.value : undefined);
     this.problemRow = this._problemRow;
     // the upper bound of a trash source (which keeps the Delete grant: Restore rides it), or of a
     // table nothing can be written to, over whatever the server answered for the table
+    const denied = computed(() => !this._forbidden.value || !this._access.value.can('view') ? {} : Object.fromEntries(
+      (['insert', 'edit', 'delete'] as const).filter((c) => !this._access.value.can(c)).map((c) => [c, false])));
     this.access = computed(() => this.readOnly.value ?
       this._access.value.narrow({edit: false, insert: false, ...(this._writable.value ? {} : {delete: false})}) :
-      this._access.value);
+      Object.keys(denied.value).length > 0 ? this._access.value.narrow(denied.value) : this._access.value);
     this.selection = this._selection;
     this.edit = this._edit;
     this.state = this._state;
     this.total = this._total;
     this._errorStep = computed(() => DomainSource._message(this._error.value));
     this.currentRow = signal<RowView<TRow> | null>(null);
-    this._rows = new FrameRows(this._df, this.scope,
-      {onWrite: (id, column, value) => this._edit.peek()?.setValue(id, column, value)});
+    this._rows = new FrameRows(this._df, {owner: this.scope,
+      onWrite: (id, column, value) => this._write(id, column, value)});
     this.rows = this._rows as RowsLike<RowView> as RowsLike<RowView<TRow>>;
-    this.isDirty = computed(() => this._edit.value?.isDirty.value ?? false);
-    this.changeCount = computed(() => this._edit.value?.changeCount.value ?? 0);
-    this.validity = computed(() => this._edit.value?.validity.value ?? null);
+    this.isDirty = computed(() => (this._edit.value?.isDirty.value ?? false) || this._holding());
+    this.changeCount = computed(() => {
+      const count = (this._edit.value?.changeCount.value ?? 0) + this._held();
+      // a pristine draft under a field left invalid: the writer counts nothing yet, the draft is one change
+      return count === 0 && this._holding() ? 1 : count;
+    });
+    this.validity = computed(() => {
+      for (const problem of this._problems.value) {
+        if (problem.value !== null)
+          return problem.value;
+      }
+      const refusal = this.refusal.value;
+      // a refusal that hangs on server state (a key taken, a deleted parent) is not held: what another session
+      // changes since can make the same batch land
+      if (errorCode(refusal) === 'forbidden' && this.pending()
+        .some((row) => denied.value[row[Rows.STATE] === 'new' ? 'insert' : row[Rows.STATE] === 'modified' ? 'edit' :
+          'delete'] === false))
+        return DomainSource._message(refusal);
+      const edit = this._edit.value;
+      const problem = edit?.validity.value ?? null;
+      if (edit === undefined || problem === null)
+        return null;
+      this._version.value;
+      return this._name(edit, problem)?.message ?? problem;
+    });
     this.isSaving = computed(() => this._edit.value?.isSaving.value ?? false);
+    this.revision = this._version;
     this.summary = computed(() => this._summary());
     this.session = options.session ?? SharedSession.ambient ?? new SharedSession();
-    const leave = this.session.add?.(this);
+    const leave = this.session.add(this);
     DomainSource.live.add(this);
     this.own(() => {
       DomainSource.live.delete(this);
-      leave?.();
+      leave();
     });
 
     // a row that left the collection — a discarded draft, a saved delete — hands the current row
@@ -248,6 +297,10 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
         return;
       }
       this.currentRow.value = items[Math.min(currentAt, items.length - 1)] ?? null;
+    });
+    this.effect(() => {
+      if (!this._searchable.value && this.search.value !== '')
+        this.search.value = '';
     });
     // the frame's current row and `currentRow` are one thing, written in either direction
     this.effect(() => {
@@ -281,8 +334,7 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
 
   /** Phase two: the query may be bound to an input the form declares after this source; the
    * first page is loaded once it is known. A new query is a new collection — unless edits are
-   * pending, which a programmatic re-query never drops silently (STATE-CONTRACT H6; the gate
-   * that asks is phase 2). */
+   * pending, which a programmatic re-query never drops silently. */
   start(): void {
     const bound = subBind(this._env, 'query');
     if (bound !== null)
@@ -295,17 +347,23 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
       this.search.value;
       this.sort.value;
       this.deleted.value;
-      if (!this.isDirty.peek() && !this._rebinding)
+      const dirty = this.isDirty.value;
+      if (!dirty && !this._rebinding && !this.isSaving.peek() &&
+        (this._shownFor === undefined || this._readFor() !== this._shownFor))
         void this.refresh();
     });
+    let held = false;
     this.effect(() => {
       this._stopPolling();
       this._failures = 0;
-      if (this.live.value) {
+      if (this.live.value && !this.paused.value) {
         this._timer = setInterval(() => void this._probe(), this._liveMs);
         // a Node timer keeps the process alive; a browser timer id ignores this
         (this._timer as {unref?(): void}).unref?.();
+        if (held)
+          void this._probe();
       }
+      held = this.live.value && this.paused.value;
     });
     this.own(() => this._stopPolling());
   }
@@ -330,7 +388,7 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
    * after the source is ready. */
   newRow(values: RowValues<TRow> = {}, options?: {pristine?: boolean}): RowView<TRow> {
     if (this.readOnly.peek())
-      throw new DomainBackendError('forbidden', `${this.table}: ${this._readOnlyReason}`);
+      throw new DomainBackendError('forbidden', `${this.table}: ${this.readOnlyReason}`);
     const edit = this._edit.peek();
     if (edit === undefined)
       throw new Error(`${this.table}: the table is not loaded yet`);
@@ -342,14 +400,17 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
     return row;
   }
 
-  /** Reloads from the first page; pending changes are dropped. Stale answers — a load a later
-   * refresh outran — touch nothing. An empty source loads no rows; a draft one starts on a
-   * pristine draft. */
+  /** Reloads the rows; over unsaved changes it only marks the source stale. Stale answers touch nothing. */
   async refresh(): Promise<void> {
+    // after dispose a load would wire subscriptions nothing releases
+    if (this.scope.isDisposed)
+      return;
     const gen = ++this._gen;
-    this._restart = false;
-    // the rows about to arrive are the server's again, and the next probe baselines on them
-    this._probed = undefined;
+    this._regrant = false;
+    const readFor = this._readFor();
+    const shown = this._frame;
+    const inPlace = readFor === this._shownFor && shown !== undefined;
+    const window = inPlace ? Math.max(this._loaded, this.pageSize) : this.pageSize;
     batch(() => {
       this._error.value = undefined;
       this._state.value = 'loading';
@@ -361,48 +422,74 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
       this._adopt(table);
       if (this.deleted.peek() !== 'exclude')
         DomainSource.requireRestore(table);
-      // what the caller may do does not depend on the query: a filter the server refuses must not
-      // take New away with the rows. It is known BEFORE the spec is built, because the captions
-      // default is derived from it and `Access.readOnly` hides nothing — the cost is zero, the
-      // platform caches `access()` per table
+      // apart from the query, so a refused filter does not take New away; before the spec, whose captions
+      // default is derived from it (`Access.readOnly` hides nothing). The platform caches `access()` per table
       const data = await table.access();
       if (gen !== this._gen)
         return;
-      this._access.value = Access.from(data);
-      const [frame, total] = await Promise.all([
-        table.frame(this._spec(0)), this._noRows ? 0 : this._count(table)]);
+      this._access.value = this._accessOf(data);
+      await this._serve(true);
+      if (gen !== this._gen)
+        return;
+      // the baseline before the rows: a write between the two is seen by the next probe
+      const baseline = await this._baseline(table);
+      if (gen !== this._gen)
+        return;
+      const reading = table.frame(this._spec(0, window));
+      const [frame, total] = await Promise.all([reading, this._noRows ? 0 : this._count(table)]).catch((e) => {
+        void reading.then((f) => f.dispose(), () => {});
+        throw e;
+      });
       if (gen !== this._gen) {
         frame.dispose();
         return;
       }
-      // an edit landed on the live frame while this load was in flight: the edited frame stays
-      if (this.isDirty.peek()) {
+      if (readFor !== this._readFor() || this._frame !== shown) {
         frame.dispose();
-        this._state.value = 'ready';
+        return this.refresh();
+      }
+      if (inPlace ? this._unsaved() : this.isDirty.peek()) {
+        frame.dispose();
+        batch(() => {
+          this._isStale.value = true;
+          this._state.value = 'ready';
+        });
         return;
       }
-      this._drop();
-      this._frame = frame;
-      this._loaded = frame.df.rowCount;
-      this._done = this._noRows || this._loaded < this.pageSize;
-      this._wire(frame);
-      batch(() => {
-        this._df.value = frame.df;
-        this._edit.value = frame.edit;
+      const landed = () => {
         this._total.value = total;
         this._state.value = 'ready';
-        // cleared where the load LANDS, not where it starts: one that bails over pending changes
-        // leaves the rows behind the server, and the mark has to say so
         this._isStale.value = false;
-      });
-      this._syncCurrent();
-      this._syncSelection();
+      };
+      this._restart = false;
+      if (inPlace)
+        this._swap(frame, window, baseline, this._keep(), landed);
+      else {
+        this._drop();
+        this._shownFor = readFor;
+        this._frame = frame;
+        this._loaded = frame.df.rowCount;
+        this._done = this._noRows || this._loaded < this.pageSize;
+        this._probed = baseline;
+        this._wire(frame);
+        batch(() => {
+          this._df.value = frame.df;
+          this._edit.value = frame.edit;
+          landed();
+        });
+        this._syncCurrent();
+        this._syncSelection();
+      }
       if (this.isDraft)
         this.newRow({}, {pristine: true});
     } catch (e) {
       this._ready = undefined;
       if (gen !== this._gen)
         return;
+      if (readFor !== this._readFor())
+        return this.refresh();
+      if (readFor !== this._shownFor)
+        this._shownFor = undefined;
       batch(() => {
         this._error.value = e;
         this._state.value = 'error';
@@ -413,18 +500,25 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
   /** Appends the next page into the same frame; pending changes stay. */
   async loadMore(): Promise<void> {
     const frame = this._frame;
-    if (frame === undefined || this._restart)
+    if (frame === undefined || (this._restart && !this._unsaved()))
       return this.refresh();
-    if (this._done || this._state.peek() === 'loading')
+    if (this._done || this._state.peek() === 'loading' || this._readFor() !== this._shownFor)
       return;
     const gen = this._gen;
     this._state.value = 'loading';
     try {
-      const added = await frame.append(this._spec(this._loaded));
+      await this._serve();
       if (gen !== this._gen)
         return;
-      this._loaded += added;
-      this._done = added < this.pageSize;
+      const read = await frame.append(this._spec(this._loaded));
+      if (gen !== this._gen)
+        return;
+      if (this._frame !== frame) {
+        this._state.value = 'ready';
+        return this.loadMore();
+      }
+      this._loaded += read;
+      this._done = read < this.pageSize;
       this._state.value = 'ready';
     } catch (e) {
       if (gen !== this._gen)
@@ -434,6 +528,26 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
         this._state.value = 'error';
       });
     }
+  }
+
+  async reloadAccess(): Promise<void> {
+    if (this._ready === undefined)
+      return;
+    const data = await (await this._ready).access().catch(() => undefined);
+    if (data === undefined || this.scope.isDisposed)
+      return;
+    const access = this._accessOf(data);
+    const forbidden = errorCode(this.refusal.peek()) === 'forbidden';
+    this._regrant ||= access !== this._access.peek() || forbidden;
+    this._forbidden.value = forbidden || this._forbidden.peek() && access === this._access.peek();
+    this._access.value = access;
+    this._regranted();
+  }
+
+  private _regranted(): void {
+    if (!this._regrant || this._unsaved() || this.session.isSaving.peek())
+      return;
+    this.refresh().then(() => this._access.value = this._access.peek().narrow({}), (e) => this.fail(e));
   }
 
   /** Stages the restore of soft-deleted rows into the session's unit of work — they are pending
@@ -485,10 +599,80 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
   }
 
   /** A check Save runs first — a form registers its own, so a refusal names the field ("Cannot
-   * save: Title is required"). Answers the unregister. */
-  guard(check: () => string | null): () => void {
+   * save: Title is required"). `problem` is the same verdict live: it joins {@link validity}, which
+   * keeps Save off and says why from the first render. Answers the unregister. */
+  guard(check: () => string | null, problem?: ReadonlySignal<string | null>): () => void {
     this._guards.add(check);
-    return () => this._guards.delete(check);
+    if (problem !== undefined)
+      this._problems.value = [...this._problems.peek(), problem];
+    return () => {
+      this._guards.delete(check);
+      if (problem !== undefined)
+        this._problems.value = this._problems.peek().filter((p) => p !== problem);
+    };
+  }
+
+  /** Edits a control holds that the rows have not taken — a form's fields left invalid, which a form
+   * never writes: they count as unsaved changes (every gate asks, Discard drops them) though no row
+   * carries them, and {@link current} shows them. A field over a cell already changed adds no change.
+   * Answers the unregister. */
+  holdUnwritten(edits: ReadonlySignal<UnwrittenEdits | null>): () => void {
+    this._unwritten.value = [...this._unwritten.peek(), edits];
+    return () => this._unwritten.value = this._unwritten.peek().filter((e) => e !== edits);
+  }
+
+  /** The row as its controls show it: what they hold unwritten over the row's own values — what the caption of a
+   * row being edited reads. */
+  current(row: RowView<TRow>): RowView<TRow> {
+    const values = this._unwritten.value.map((held) => held.value).find((edits) => edits?.row === row.id)?.values;
+    if (values === undefined || Object.keys(values).length === 0)
+      return row;
+    const held = (key: string | symbol): key is string =>
+      typeof key === 'string' && Object.prototype.hasOwnProperty.call(values, key);
+    return new Proxy(row, {get: (target, key) => held(key) ? values[key] : Reflect.get(target, key)});
+  }
+
+  // a field held on a cell the writer already counts (a changed one, any cell of a draft) adds nothing
+  private _held(): number {
+    const edit = this._edit.value;
+    this._version.value;
+    let n = 0;
+    for (const held of this._unwritten.value) {
+      const edits = held.value;
+      if (edits === null)
+        continue;
+      for (const column of Object.keys(edits.values))
+        n += edit?.isChanged(edits.row, column) === true ? 0 : 1;
+    }
+    return n;
+  }
+
+  unapplied(id: string, column: string): {value: unknown, message: string} | null {
+    return this._unapplied.value.get(DomainSource._cell(id, column)) ?? null;
+  }
+
+  private _write(id: string, column: string, value: unknown): void {
+    const cell = DomainSource._cell(id, column);
+    try {
+      const prop = this._schema.properties.find((p) => p.name === column);
+      this._edit.peek()?.setValue(id, column, prop === undefined ? value : jsonCell(prop, value));
+    } catch (e) {
+      this._unapplied.value = new Map(this._unapplied.peek()).set(cell, {value, message: DomainSource._message(e)});
+      throw e;
+    }
+    if (this._unapplied.peek().has(cell)) {
+      const left = new Map(this._unapplied.peek());
+      left.delete(cell);
+      this._unapplied.value = left;
+    }
+  }
+
+  private static _cell(id: string, column: string): string {
+    return `${id}\u0000${column}`;
+  }
+
+  private _holding(): boolean {
+    return this._unwritten.value.some((held) => Object.keys(held.value?.values ?? {}).length > 0);
   }
 
   /** What keeps this source's batch from being sent — a guard's refusal, then the writer's
@@ -498,14 +682,11 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
    * and the app's rules over it hold. */
   check(): string | null {
     if (this.readOnly.peek() && this.pending().some((r) => r[Rows.STATE] !== 'restored'))
-      return this._refuse(this._readOnlyReason);
+      return this._refuse(this.readOnlyReason);
     const edit = this._edit.peek();
     if (edit === undefined)
       return null;
-    batch(() => {
-      this._error.value = undefined;
-      this._problemRow.value = null;
-    });
+    this._withdraw();
     for (const guard of this._guards) {
       const problem = guard();
       if (problem !== null)
@@ -515,18 +696,23 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
     return problem === null ? null : this._refuse(this._locate(edit, problem) ?? problem);
   }
 
-  /** The cell the writer's `validity` is about, worded by {@link nameCell} — the writer reports
-   * the message alone, and "Cannot save: Value can't be empty" names no field. */
+  // the writer reports the message alone, and "Cannot save: Value can't be empty" names no field
   private _locate(edit: EditState, problem: string): string | null {
+    const named = this._name(edit, problem);
+    if (named === null)
+      return null;
+    this.markProblem(named.row);
+    return named.message;
+  }
+
+  private _name(edit: EditState, problem: string): {row: string, message: string} | null {
     const name = this.nameCell;
     if (name === undefined)
       return null;
     for (const row of this.pending()) {
       for (const prop of this._schema.properties) {
-        if (edit.errorOf(row.id, prop.name) !== problem)
-          continue;
-        this.markProblem(row.id);
-        return name(row, prop.name, problem);
+        if (edit.errorOf(row.id, prop.name) === problem)
+          return {row: row.id, message: name(row, prop.name, problem)};
       }
     }
     return null;
@@ -539,22 +725,42 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
     return this._rows.pending() as RowView<TRow>[];
   }
 
+  private _unsaved(): boolean {
+    const current = this.currentRow.peek();
+    return this.isDirty.peek() || [...this._editing].some((editing) => editing()) || (this.pending().length > 0 &&
+      (this.session.isDirty.peek() || (current !== null && Rows.isDraft(current))));
+  }
+
+  holdReload(editing: () => boolean): () => void {
+    this._editing.add(editing);
+    return () => this._editing.delete(editing);
+  }
+
   /** After a batch this source took part in landed: the loaded window re-read so paging starts
    * from the offset the server agrees with, the total counted again, and every other live source
    * of the same table reloaded — it is holding the rows this batch just rewrote. */
   async afterSave(): Promise<void> {
-    // the batch moved the collection itself: the next probe baselines on what we just wrote
+    const gen = this._gen;
+    this._regrant = false;
+    const shown = this._probed;
     this._probed = undefined;
-    await this._rebase();
-    // and the re-base has just re-read the window, so the rows are the server's again — a save
-    // clears the stale mark as a reload does, or "Data changed — Refresh" would stand for good
-    this._isStale.value = false;
+    if (await this._rebase())
+      this._isStale.value = false;
+    else
+      this._probed ??= shown;
     for (const source of DomainSource.live) {
-      if (source !== this && source.table === this.table && !source.isDirty.peek())
+      if (source === this || source.table !== this.table || source._noRows)
+        continue;
+      if (source._unsaved())
+        source._isStale.value = true;
+      else
         source.refresh().catch((e) => source.fail(e));
     }
-    if (!this._noRows && this._table !== undefined)
-      this._total.value = await this._count(this._table);
+    if (!this._noRows && this._table !== undefined) {
+      const total = await this._count(this._table);
+      if (gen === this._gen)
+        this._total.value = total;
+    }
   }
 
   /** After a landed batch: every draft id it assigned taken out of this source's {@link query} and
@@ -584,54 +790,81 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
     return true;
   }
 
-  /** The rows loaded so far, read again from the first one: a batch that inserted, deleted or
-   * moved a row leaves the frame holding other rows than the server would answer at those
-   * offsets, and the next page would skip or repeat. The current row and the selection are kept
-   * by id — a saved draft under the id it was given. */
-  private async _rebase(): Promise<void> {
+  // a batch that inserted, deleted or moved a row shifts the server's offsets: the next page would skip or repeat
+  private async _rebase(): Promise<boolean> {
     const table = this._table;
     const frame = this._frame;
     if (table === undefined || frame === undefined || this._noRows)
-      return;
+      return false;
     // the window as it was before the batch applied — `_loaded` is what the server answered, and
     // the frame may have just lost every row of it to a delete
     const window = Math.max(this._loaded, frame.df.rowCount) || this.pageSize;
     const gen = this._gen;
-    const selected = this._selection.peek().map((row) => row.id);
-    // read before the swap: a row the replacement does not hold takes `currentRow` with it
-    const current = this.currentRow.peek()?.id ?? null;
+    const readFor = this._readFor();
+    await this._serve(true);
+    const baseline = await this._baseline(table);
     const replacement = await table.frame(this._spec(0, window));
-    if (gen !== this._gen) {
+    if (gen !== this._gen || this._unsaved()) {
       replacement.dispose();
-      return;
+      return false;
     }
-    // swapped in place, never through `_drop`: a row's proxy is keyed, reads whatever frame the
-    // source holds, and everything bound to it stays bound
+    if (readFor !== this._readFor()) {
+      replacement.dispose();
+      await this.refresh();
+      return true;
+    }
+    this._shownFor = readFor;
+    this._swap(replacement, window, baseline, this._keep());
+    return true;
+  }
+
+  // swapped in place, never through `_drop`: a row's proxy is keyed, reads whatever frame the
+  // source holds, and everything bound to it stays bound
+  private _swap(frame: DomainFrameLike, window: number, baseline: DomainProbeLike | undefined,
+    kept: {current: string | null, selected: string[]}, also?: () => void): void {
+    const old = this._frame;
     this._unwire?.();
     this._unwire = undefined;
-    this._frame = replacement;
-    this._loaded = replacement.df.rowCount;
+    this._frame = frame;
+    this._loaded = frame.df.rowCount;
     this._done = this._loaded < window;
-    this._wire(replacement);
+    this._probed = baseline;
+    this._wire(frame);
     batch(() => {
-      this._df.value = replacement.df;
-      this._edit.value = replacement.edit;
+      this._df.value = frame.df;
+      this._edit.value = frame.edit;
+      also?.();
     });
-    frame.dispose();
-    const at = current === null ? -1 : this._rows.indexOf(current);
-    if (at >= 0) {
-      replacement.df.currentRowIdx = at;
-      this._syncCurrent();
-    }
-    const selection = replacement.df.selection as {set?(i: number, value: boolean): void} | null | undefined;
-    if (typeof selection?.set === 'function') {
-      for (const id of selected) {
-        const index = this._rows.indexOf(id);
-        if (index >= 0)
-          selection.set(index, true);
+    old?.dispose();
+    this._restore(kept);
+  }
+
+  private _keep(): {current: string | null, selected: string[]} {
+    return {current: this.currentRow.peek()?.id ?? null, selected: this._selection.peek().map((row) => row.id)};
+  }
+
+  private _restore(kept: {current: string | null, selected: string[]}): void {
+    const df = this._df.peek();
+    if (df === undefined)
+      return;
+    batch(() => {
+      const at = kept.current === null ? -1 : this._rows.indexOf(kept.current);
+      if (at >= 0) {
+        df.currentRowIdx = at;
+        this._syncCurrent();
       }
-    }
-    this._syncSelection();
+      const selection = df.selection as
+        {set?(i: number, value: boolean, notify?: boolean): void, fireChanged?(): void} | null | undefined;
+      if (typeof selection?.set === 'function') {
+        for (const id of kept.selected) {
+          const index = this._rows.indexOf(id);
+          if (index >= 0)
+            selection.set(index, true, false);
+        }
+        selection.fireChanged?.();
+      }
+      this._syncSelection();
+    });
   }
 
   /** What the last save threw — the session hands every dirty source the backend's refusal. */
@@ -648,13 +881,6 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
       `Saved; refresh failed: ${DomainSource._message(error)}`);
   }
 
-  /** A refusal the backend answered with `false` instead of an exception ("Cannot save: …"):
-   * carried by the summary like every other, but marked as already reported — the platform
-   * editor balloons its own, and nothing says it twice. */
-  refuse(problem: string): void {
-    this._error.value = new DomainBackendError(DomainSource.REFUSED, `Cannot save: ${problem}`);
-  }
-
   /** A refusal raised over one row before anything was sent — the session's preflight. Shown the
    * way a guard's is ({@link check}), and it names the row. */
   refuseRow(id: string, problem: string): void {
@@ -669,6 +895,7 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
 
   /** Drops this source's pending changes — what its session calls. */
   revert(): void {
+    this._unapplied.value = new Map();
     this._edit.peek()?.discard();
   }
 
@@ -713,8 +940,23 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
     return problem;
   }
 
-  /** Why nothing may be written through this source while {@link readOnly} holds. */
-  private get _readOnlyReason(): string {
+  private _withdraw(): void {
+    if (this.refusal.peek() === undefined)
+      return;
+    batch(() => {
+      this._error.value = undefined;
+      this._problemRow.value = null;
+    });
+  }
+
+  nameOf(row: RowView): string | null {
+    const info = this._schema.info;
+    const column = info.nameColumn ?? info.businessKey[0];
+    const name = this.caption?.(row) ?? (column === undefined ? '' : String(row[column] ?? ''));
+    return name === '' || name === row.id ? null : name;
+  }
+
+  get readOnlyReason(): string {
     return this._writable.peek() ? 'deleted rows are read-only until they are restored' :
       'the table does not accept writes';
   }
@@ -724,23 +966,25 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
       return;
     this._table = table;
     this._writable.value = table.support.transaction;
+    const searchable = table.info?.searchableColumns;
+    this._rebinding = true;
+    try {
+      this._searchable.value = !Array.isArray(searchable) || searchable.length > 0;
+    } finally {
+      this._rebinding = false;
+    }
     this._schema = {
-      properties: table.properties.map((p): FilterProperty => {
-        const prop: FilterProperty = {...p, name: p.name!};
-        if (REF_ADDRESS.test(p.semType ?? ''))
-          prop.ref = p.semType;
-        return prop;
-      }),
+      properties: table.properties.map(filterProperty),
       info: table.info,
     };
   }
 
-  /** Lets go of the current frame and its writer — before a replacement, and at disposal. */
   private _drop(): void {
     this._unwire?.();
     this._unwire = undefined;
     const frame = this._frame;
     this._frame = undefined;
+    this._shownFor = undefined;
     frame?.dispose();
     batch(() => {
       this._df.value = undefined;
@@ -751,20 +995,20 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
     });
   }
 
-  /** Follows the writer's changes and the frame's current row and selection. */
   private _wire(frame: DomainFrameLike): void {
+    this._unapplied.value = new Map();
     const bump = () => this._version.value = this._version.peek() + 1;
     const subs = [
-      // the editor removes saved deletes and re-keys saved drafts without a frame event (H10): the
+      // the editor removes saved deletes and re-keys saved drafts without a frame event: the
       // row projection follows its onChanged instead
       frame.edit.onChanged.subscribe(() => {
-        // a refusal stands in the summary until the next edit or discard takes it back
-        batch(() => {
-          this._error.value = undefined;
-          this._problemRow.value = null;
-        });
+        for (const source of [...DomainSource.live]) {
+          if (source.session === this.session)
+            source._withdraw();
+        }
         this._rows.rebuild();
         bump();
+        this._regranted();
       }),
       // the exact post-save re-point: a current draft is the same row under the id it was given
       frame.edit.onSaved.subscribe(({assigned}) => {
@@ -807,36 +1051,31 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
     return table.count(this._scope());
   }
 
-  /** One poll of a `live` source: the collection counted and dated in one request, against what
-   * the last poll saw. A moved pair refreshes while there is nothing to lose and marks the source
-   * {@link stale} while there is. Nothing is asked while the tab is hidden (throttled, and no one
-   * is reading it) or mid write-back (the batch moves `updated_on` itself), and a backend with no
-   * probe is not polled at all.
-   *
-   * A probe that fails leaves the last known pair standing, so a one-tick outage cannot baseline
-   * a change away; after {@link liveFailures} failures in a row the timer gives up rather than
-   * poll forever at something permanently broken (a 403, a table without `updated_on`). `live`
-   * stays what the caller asked for — setting it false and true again starts a new timer. */
+  // nothing is asked while the tab is hidden or mid write-back (the batch moves `updated_on` itself)
   private async _probe(): Promise<void> {
     const table = this._table;
-    if (table === undefined || table.probe === undefined || this._probing || this._noRows ||
+    if (table === undefined || this._probing ||
         this.isSaving.peek() || (typeof document !== 'undefined' && document.hidden))
       return;
     this._probing = true;
     const gen = this._gen;
     try {
+      if (table.probe === undefined || this._noRows || gen !== this._gen)
+        return;
+      await this._serve();
       const now = await table.probe(this._scope());
       if (gen !== this._gen)
         return;
       this._failures = 0;
       const before = this._probed;
-      this._probed = now;
-      if (before === undefined || (before.count === now.count && before.last === now.last))
-        return;
-      if (this.isDirty.peek() || this.isSaving.peek())
-        this._isStale.value = true;
-      else
-        await this.refresh();
+      if (before === undefined || (before.count < 0) !== (now.count < 0))
+        this._probed = now;
+      else if (before.count !== now.count || before.last !== now.last || this._isStale.peek()) {
+        if (this._unsaved())
+          this._isStale.value = true;
+        else
+          await this.refresh();
+      }
     } catch {
       // the baseline stands: the next good probe compares against the last pair that WAS answered,
       // so a change made during an outage is still seen
@@ -847,20 +1086,35 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
     }
   }
 
+  private _accessOf(data: AccessData): Access {
+    const key = JSON.stringify(data);
+    if (key === this._accessKey)
+      return this._access.peek();
+    this._accessKey = key;
+    return Access.from(data);
+  }
+
+  private async _baseline(table: DomainTableLike): Promise<DomainProbeLike | undefined> {
+    if (!this.live.peek() || table.probe === undefined || this._noRows)
+      return undefined;
+    try {
+      return await table.probe(this._scope());
+    } catch {
+      return undefined;
+    }
+  }
+
   private _stopPolling(): void {
     if (this._timer !== undefined)
       clearInterval(this._timer);
     this._timer = undefined;
   }
 
-  /** The access a row is written under — its own (`Access.row`: a draft under `insert`, an existing
-   * row as its `~can_*` columns say), no row the table's. */
   private _view(row: RowView | null): Access {
     const access = this.access.peek();
     return row === null ? access : access.row(row);
   }
 
-  /** Loads no rows: an empty (or draft) source, and one whose query still names a draft id. */
   private get _noRows(): boolean {
     return this.isEmpty || DomainSource._namesDraft(this.query.peek());
   }
@@ -874,17 +1128,13 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
       return {limit: 0, offset, withAccess: this.withAccess,
         ...(deleted === 'exclude' ? {} : {deleted})};
     }
-    const sort = this.sort.peek();
     const captions = this._captions();
-    return {...this._scope(), ...(sort === '' ? {} : {sort}),
+    return {...this._scope(), ...this._order(),
       limit: this.isEmpty ? 0 : limit, offset, withAccess: this.withAccess,
       ...(captions.length === 0 ? {} : {captions})};
   }
 
-  /** The ref columns worth a caption: a domain-table reference (`semType` is `<schema>.<table>`) the
-   * caller may see. `User`/`Group` refs are NOT domain tables — the server refuses a caption for one
-   * — and a column the caller's access hides would fail the whole query with the same refusal. None
-   * over a backend that does not project them (`support.captions`): a form resolves each per row. */
+  // a caption asked for a `User`/`Group` ref or a hidden column is refused, and fails the whole query
   private _captions(): string[] {
     if (this._table?.support.captions !== true)
       return [];
@@ -895,17 +1145,51 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
     return listed === undefined ? refs : listed.filter((name) => refs.includes(name));
   }
 
-  /** What every read of this source is scoped to — the one object `_spec`, `count` and `probe`
-   * all take, so none of them can forward the query and forget the search or the trash mode. */
+  private _order(): {sort?: string} {
+    const sort = this.sort.peek();
+    const ordered = /(^|,)\s*!?id\s*(,|$)/.test(sort) || this._table?.support.systemColumns.includes('id') !== true;
+    return sort === '' ? {} : {sort: ordered ? sort : `${sort},id`};
+  }
+
+  private _readFor(): string {
+    return JSON.stringify([this.query.peek(), this.search.peek(), this.sort.peek(), this.deleted.peek()]);
+  }
+
+  // the one scope `_spec`, `count` and `probe` all take, so none forgets the search or the trash mode
   private _scope(): DomainReadScope {
-    const q = this.query.peek();
+    const query = this.query.peek();
+    const q = this._served?.query === query ? this._served.as : query;
     const search = this.search.peek();
     const deleted = this.deleted.peek();
     return {filter: typeof q === 'string' ? (q === '' ? undefined : q) : Filters.toDomainTree(q),
       ...(search === '' ? {} : {search}), ...(deleted === 'exclude' ? {} : {deleted})};
   }
 
-  /** A two-way `currentRow.<column>` step: reads the current row live, writes through it. */
+  // `fresh` asks `hosted` again: a load may see rows a page of the same query did not
+  private async _serve(fresh = false): Promise<void> {
+    const query = this.query.peek();
+    if (!fresh && this._served?.query === query)
+      return;
+    const parsed = typeof query === 'string' && Filters.operators.hosted().some((o) => query.includes(o.id)) ?
+      Filters.parse(query) : null;
+    const tree = typeof query !== 'string' ? query : parsed?.problems.length === 0 ? parsed.root : null;
+    const serving = new AbortController();
+    if (fresh) {
+      this._serving?.abort();
+      this._serving = serving;
+    }
+    const answer = async (c: FilterCondition): Promise<FilterCondition> => {
+      if (this.hosted === undefined)
+        throw new DomainBackendError('unsupported', `${this.table}: nothing answers "${c.property} ${c.operator}"`);
+      return Filters.cond('id', 'in', await this.hosted(c, serving.signal));
+    };
+    const swap = async (group: FilterGroup): Promise<FilterGroup> => ({...group, nodes: await Promise.all(
+      group.nodes.map((n) => Filters.isGroup(n) ? swap(n) : Filters.operators.get(n.operator)?.host ? answer(n) : n))});
+    const as = tree === null ? query : await swap(tree);
+    if (!serving.signal.aborted && this.query.peek() === query)
+      this._served = {query, as};
+  }
+
   private _columnSignal(column: string): Signal<unknown> {
     let sig = this._columns.get(column);
     if (sig === undefined) {
@@ -944,22 +1228,22 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
       return plural(changes, 'unsaved change', 'unsaved changes');
     }
     const state = this.state.value;
-    const singular = this._schema.info.singularName.toLowerCase() || 'row';
+    const singular = nounOf(this._schema.info, true);
     // a draft is a row, not a row of the table yet; a draft source is a create form until the
     // draft is saved — then it holds the row it made, and says so, until the next New
     const loaded = items.filter((r) => !Rows.isDraft(r)).length;
     if (this.isDraft && (loaded === 0 || (this.currentRow.value !== null && Rows.isDraft(this.currentRow.value))))
       return state === 'ready' ? `New ${singular}` : state === 'loading' ? 'Loading…' : '';
     if (this.isDraft)
-      return `${singular.charAt(0).toUpperCase()}${singular.slice(1)} saved`;
+      return `${capital(singular)} saved`;
     if (state !== 'ready' && loaded === 0)
       return state === 'loading' ? 'Loading…' : '';
     const total = this.total.value;
-    const many = this._schema.info.pluralName.toLowerCase() || 'rows';
+    const many = nounOf(this._schema.info);
     if (this.deleted.value === 'only')
       return plural(total ?? loaded, `deleted ${singular}`, `deleted ${many}`);
     return !this.isDraft && total !== null && loaded < total ?
-      `${loaded.toLocaleString()} of ${total.toLocaleString()}` :
+      `${loaded.toLocaleString()} of ${total.toLocaleString()} ${many}` :
       plural(loaded, singular, many);
   }
 
@@ -976,8 +1260,6 @@ export class DomainSource<TRow extends DomainRowLike = DomainRowLike> extends Co
     return found;
   }
 
-  /** The query with every draft id `assigned` names replaced by the id it was given — the string
-   * form by the `~new:` literal, the tree form by the value; the query itself when none is in it. */
   private static _rebound(query: string | FilterGroup, assigned: Record<string, string>): string | FilterGroup {
     if (typeof query === 'string') {
       let text = query;

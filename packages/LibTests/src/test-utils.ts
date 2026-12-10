@@ -6,7 +6,8 @@ import {expectDeepEqual} from '@datagrok-libraries/utils/src/expect';
 import {TestScheduler} from 'rxjs/testing';
 import {Observable, of} from 'rxjs';
 import {StateTree} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/runtime/StateTree';
-import {map, mapTo, startWith, switchMap} from 'rxjs/operators';
+import {resolveSources} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/runtime/rule-sources';
+import {map, mapTo, startWith, switchMap, take} from 'rxjs/operators';
 import {isFuncCallNode, StateTreeNode} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/runtime/StateTreeNodes';
 import {NodePath} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/data/BaseTree';
 import {getProcessedConfig, PipelineConfigurationProcessed} from
@@ -18,6 +19,7 @@ import {isFuncCallSerializedState, PipelineSerializedState} from
   '@datagrok-libraries/compute-utils/reactive-tree-driver/src/config/PipelineInstance';
 
 declare global {
+  // eslint-disable-next-line no-var
   var SNAPSHOTS_UPDATE_MODE: boolean;
 }
 
@@ -58,7 +60,8 @@ export function createTestScheduler(): TestScheduler {
 
 export type ExpectObservableNamed = (name: string, observable: Observable<any>, subscriptionMarbles?: string) => void;
 
-export async function runRXTreeSnapshotTest(testName: string, fn: (expectObservable: ExpectObservableNamed, cold: typeof TestScheduler.prototype.createColdObservable) => void) {
+export async function runRXTreeSnapshotTest(testName: string,
+  fn: (expectObservable: ExpectObservableNamed, cold: typeof TestScheduler.prototype.createColdObservable) => void) {
   const current: {data: any, expectName?: string}[] = [];
   const snapshotName = testName;
 
@@ -138,6 +141,17 @@ export const warnings = (...descriptions: string[]) =>
 // a link controller for sources that read no step call
 export const noCallController = (sourceCache?: Map<string, any>) => ({getFirst: () => undefined, sourceCache}) as any;
 
+export const resolvedSources = (...args: Parameters<typeof resolveSources>) => resolveSources(...args).toPromise();
+
+export const notYet = Object.freeze({notYet: true});
+
+/** What `value$` emits while it is subscribed, or `notYet` when it emits later. */
+export function syncResult<T>(value$: Observable<T>): T | typeof notYet {
+  let result: T | typeof notYet = notYet;
+  value$.pipe(take(1)).subscribe((value) => result = value).unsubscribe();
+  return result;
+}
+
 export async function makeTree(config: PipelineConfiguration, mockMode = false) {
   const tree = StateTree.fromPipelineConfig({config: await getProcessedConfig(config), mockMode});
   await tree.init().toPromise();
@@ -174,7 +188,8 @@ export function getTreeStates(config: PipelineConfigurationProcessed): [StateTre
   ] as const;
 }
 
-function expectTreeStates(tree$: Observable<StateTree>, expectObservable: ExpectObservableNamed, prefix: string, lister: (node: StateTreeNode) => string[], getter: (node: StateTreeNode, name: string) => Observable<any>) {
+function expectTreeStates(tree$: Observable<StateTree>, expectObservable: ExpectObservableNamed, prefix: string,
+  lister: (node: StateTreeNode) => string[], getter: (node: StateTreeNode, name: string) => Observable<any>) {
   const addedUUIDs = new Set<string>();
   tree$.pipe(
     map((tree, idx) => {
@@ -259,4 +274,10 @@ export function expectTreeConsistency(tree$: Observable<StateTree>, expectObserv
       return of(undefined);
     },
   );
+}
+
+/** The dg-* elements are registered by the WebComponents package; init is idempotent. */
+export async function awaitWebComponents() {
+  if (!customElements.get('dg-viewer'))
+    await DG.Func.byName('WebComponents:init').prepare().call();
 }

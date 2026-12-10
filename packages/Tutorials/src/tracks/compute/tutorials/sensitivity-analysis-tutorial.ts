@@ -4,7 +4,7 @@ import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 
 import {filter, map} from 'rxjs/operators';
-import {Tutorial} from '@datagrok-libraries/tutorials/src/tutorial';
+import {Tutorial, TutorialPrerequisites} from '@datagrok-libraries/tutorials/src/tutorial';
 import {fromEvent} from 'rxjs';
 import {getElement, getView, closeWindows, PAUSE, getLegendDiv, getBallFlightModelLegend, inputRootByCaption,
   toggleSwitch} from './utils';
@@ -66,6 +66,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
 
   demoTable: string = '';
   helpUrl: string = LINK.SENS_AN;
+  prerequisites: TutorialPrerequisites = {packages: ['Compute2', 'DiffStudio']};
 
   protected async _run() {
     this.header.textContent = this.name;
@@ -118,7 +119,7 @@ export class SensitivityAnalysisTutorial extends Tutorial {
     name = name.replace('-', ' ');
 
     if (modelCatalogIcn === null) {
-      grok.shell.warning(`${name} not found: install the Compute package`);
+      grok.shell.warning(`${name} not found: install the Compute2 package`);
       return;
     }
 
@@ -152,8 +153,6 @@ export class SensitivityAnalysisTutorial extends Tutorial {
       grok.shell.warning('Model run timeout exceeded');
       return;
     }
-
-    await new Promise((resolve) => setTimeout(resolve, 500));
 
     const modelRoot = await getElement(modelView.root, 'div.d4-line-chart');
     if (modelRoot === null) {

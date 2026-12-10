@@ -125,7 +125,8 @@ export class Events {
   /** Fires after a context menu closes. */
   get onContextMenuClosed(): rxjs.Observable<any> { return __obs(EVENT_TYPE.CONTEXT_MENU_CLOSED); }
 
-  /** Fires after the Browse tree finished rebuilding and re-resolving the current path. */
+  /** Fires once a Refresh or Find path of the Browse tree has ended: the tree rebuilt and the current path
+   * re-resolved, or a step of it failed. */
   get onBrowseTreeRefreshed(): rxjs.Observable<EventData<BrowseTreeRefreshArgs>> { return __obs(EVENT_TYPE.BROWSE_TREE_REFRESHED); }
 
   /** Fires once every child a tree group's expansion asked for is in the DOM; emits that group.
@@ -240,8 +241,8 @@ export class Events {
   /** Fires after a viewer is closed. */
   get onViewerClosed(): rxjs.Observable<EventData<ViewerArgs>> { return __obs(EVENT_TYPE.VIEWER_CLOSED); }
 
-  /** Fires when the default row form is being built; change `args.columns` to control its fields. */
-  get onFormCreating(): rxjs.Observable<EventData<ColumnsArgs>> { return __obs(EVENT_TYPE.FORM_CREATING); }
+  /** Fires when a default form (form viewer, tile viewer, row tooltip) is being built; assign `columns` to control its fields. */
+  get onFormCreating(): rxjs.Observable<ColumnsArgs> { return __obs(EVENT_TYPE.FORM_CREATING); }
 
   /** You can use it to dynamically add panes for the context panel */
   get onAccordionConstructed(): rxjs.Observable<Accordion> { return __obs(EVENT_TYPE.ACCORDION_CONSTRUCTED); }

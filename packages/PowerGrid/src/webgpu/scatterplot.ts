@@ -4,6 +4,7 @@
 import * as DG from 'datagrok-api/dg';
 import {Frame, RowList} from '../scatterplot-data';
 import {Renderers, ScatterRenderer} from '../scatterplot-renderer';
+import {plotCanvases} from '../scatterplot-look';
 import {ANY_KIND, DRAW_SHADER, FLAGS, FRAME_BYTES, PICK_SHADER, PICK_WORKGROUP} from './shaders';
 
 const STORAGE = ['x', 'y', 'colors', 'sizes', 'types', 'selection', 'filtered', 'filteredOut', 'selected'] as const;
@@ -73,11 +74,12 @@ const renderers = new Renderers<ScatterPlotGPU>();
 export function scWebGPURender(sc: DG.ScatterPlotViewer, show: boolean,
   device: GPUDevice | null): HTMLCanvasElement | null {
   let renderer = renderers.get(sc);
-  if (renderer && (!show || !device || renderer.device !== device || !sc.canvas.isConnected)) {
+  const connected = plotCanvases(sc).canvas.isConnected;
+  if (renderer && (!show || !device || renderer.device !== device || !connected)) {
     renderer.dispose();
     renderer = undefined;
   }
-  if (!show || !device || !sc.canvas.isConnected)
+  if (!show || !device || !connected)
     return null;
   renderer ??= new ScatterPlotGPU(sc, device);
   renderer.render(sc);
@@ -85,8 +87,8 @@ export function scWebGPURender(sc: DG.ScatterPlotViewer, show: boolean,
 }
 
 /** The row under [pt], or null when [sc] is not drawn with WebGPU and the CPU has to answer. */
-export function scWebGPUPointHitTest(sc: DG.ScatterPlotViewer, pt: DG.Point): Promise<number> | null {
-  return renderers.get(sc)?.hitTest(sc, pt) ?? null;
+export function scWebGPUPointHitTest(sc: DG.ScatterPlotViewer, pt: DG.Point): Promise<number | null> | null {
+  return renderers.get(sc)?.hitTest(pt) ?? null;
 }
 
 export function disposeWebGPURenderers(): void {
@@ -140,9 +142,7 @@ class ScatterPlotGPU extends ScatterRenderer {
     this.write(list, rows);
   }
 
-  render(sc: DG.ScatterPlotViewer): void {
-    const frame = this.data.update(sc);
-    this.layout(frame);
+  protected drawFrame(frame: Frame): void {
     for (const list of PASSES)
       this.device.queue.writeBuffer(this.uniforms[list], 0, this.frameUniforms(frame, list));
     const groups = this.groups();
@@ -165,8 +165,11 @@ class ScatterPlotGPU extends ScatterRenderer {
     this.device.queue.submit([encoder.finish()]);
   }
 
-  async hitTest(sc: DG.ScatterPlotViewer, pt: DG.Point): Promise<number> {
-    const frame = this.data.update(sc);
+  /** The row under [pt] in the frame last drawn, or null before the first frame. */
+  async hitTest(pt: DG.Point): Promise<number | null> {
+    const frame = this.frame;
+    if (!frame)
+      return null;
     const count = frame.rows.filtered;
     if (count == 0)
       return -1;
@@ -234,12 +237,12 @@ class ScatterPlotGPU extends ScatterRenderer {
     f.set(frame.origin, 8);
     f.set(frame.size, 10);
     f.set([mouse?.x ?? 0, mouse?.y ?? 0], 12);
-    f.set([frame.dpr, frame.opacity, frame.border, frame.markerSize], 14);
-    u.set([outColor ?? frame.color, frame.markerType, frame.selectedColor], 18);
-    u[21] = (frame.rowColors && outColor == null ? FLAGS.rowColors : 0) | (frame.rowSizes ? FLAGS.rowSizes : 0) |
+    f.set([frame.dpr, frame.border, frame.markerSize], 14);
+    u.set([outColor ?? frame.color, frame.markerType, frame.selectedColor], 17);
+    u[20] = (frame.rowColors && outColor == null ? FLAGS.rowColors : 0) | (frame.rowSizes ? FLAGS.rowSizes : 0) |
       (frame.rowTypes ? FLAGS.rowTypes : 0) | (frame.selection && outColor == null ? FLAGS.selection : 0) |
       (frame.markerCache ? FLAGS.markerCache : 0);
-    u[22] = frame.rows[list];
+    u[21] = frame.rows[list];
     return buffer;
   }
 }

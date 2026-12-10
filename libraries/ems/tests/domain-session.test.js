@@ -1,16 +1,15 @@
-/* `SharedSession` (2-4a) over two memory-backed sources: the aggregate state, one `saveAll` for a
-   draft parent and a draft child referencing it, a refusal that leaves both pending, discard
-   fanning out, the ambient session `runWith` hands every source built inside it, and the
-   `confirmDiscard` gate through the dialog DOM. */
-
-import {emsBackends} from '../src/core/domain-backend.js';
-import {test} from 'node:test';
+import {emsBackends, DomainBackendError} from '../src/core/domain-backend.js';
+import {test, testOwner} from '@datagrok-libraries/u2/tests/owned-test.js';
 import assert from 'node:assert/strict';
 import {fire, flush, resetDom} from '@datagrok-libraries/u2/tests/dom-shim.js';
 import {backends, Scope, Rows, notify} from '@datagrok-libraries/u2';
 import {DomainSource} from '../src/core/domain-source.js';
 import {SharedSession, confirmDiscard} from '../src/core/session.js';
 import {backend} from './domain-fixtures.mjs';
+import {register} from 'node:module';
+
+register('@datagrok-libraries/u2/tests/dg-stub.mjs', import.meta.url);
+const {saveButton} = await import('../src/dg/buttons.js');
 
 function scoped(name, body) {
   test(name, async () => {
@@ -268,11 +267,11 @@ scoped('confirmDiscard: clean passes silently; SAVE, DISCARD and CANCEL through 
   let answer = confirmDiscard(session, {action: 'leave this page', subject: 'the issue'});
   await flush();
   const dialog = document.body.querySelector('.u2-dialog');
-  assert.equal(dialog.querySelector('.u2-dialog-title-text').textContent, 'Unsaved changes');
-  assert.deepEqual([...dialog.querySelectorAll('p')].map((p) => p.textContent),
-    ['2 unsaved changes in the issue.', 'Save them, discard them, or cancel and do not leave this page.']);
+  assert.equal(dialog.querySelector('.u2-dialog-title-text').textContent, 'Save changes?');
+  assert.equal(dialog.querySelector('.u2-dialog-content').textContent,
+    '2 unsaved changes in 2 tables will be lost if you leave this page.', 'two records: the summary');
   assert.deepEqual([...dialog.querySelectorAll('.u2-dialog-buttons button')].map((b) => b.textContent),
-    ['CANCEL', 'SAVE', 'DISCARD'], 'the u2 dialog keeps CANCEL first');
+    ['CANCEL', 'DISCARD', 'SAVE'], 'CANCEL first and SAVE right-most, as the platform prompt');
   fire(buttonNamed('CANCEL'), 'click');
   assert.equal(await answer, false);
   assert.equal(document.body.querySelector('.u2-dialog'), null);
@@ -280,7 +279,7 @@ scoped('confirmDiscard: clean passes silently; SAVE, DISCARD and CANCEL through 
 
   answer = confirmDiscard(session);
   await flush();
-  assert.match(document.body.querySelector('.u2-dialog p').textContent, /in this view\./);
+  assert.match(document.body.querySelector('.u2-dialog-content').textContent, /will be lost if you continue\./);
   fire(buttonNamed('SAVE'), 'click');
   assert.equal(await answer, true);
   assert.equal(session.isDirty.value, false, 'saved');
@@ -309,36 +308,16 @@ scoped('confirmDiscard: clean passes silently; SAVE, DISCARD and CANCEL through 
   issues.dispose();
 });
 
-scoped('a backend that refuses without throwing still says so in the summary, and says it once', async () => {
-  emsBackends.domain = backend();
-  const session = new SharedSession();
-  const {projects, issues} = await pair(session);
-  projects.rows.byKey('p1').name = 'Grit 2';
-  issues.rows.byKey('i1').title = 'Aspirin 100';
-  // the platform editor reports the server's error itself and answers false
-  emsBackends.domain.saveAll = async () => false;
-  assert.equal(await session.save(), false);
-  assert.equal(session.isDirty.value, true, 'nothing landed');
-  assert.equal(projects.error.value.code, 'refused');
-  assert.equal(projects.summary.value, 'Cannot save: the changes were refused',
-    'the summary says the changes are stuck, not how many there are');
-  assert.equal(issues.summary.value, 'Cannot save: the changes were refused');
-  projects.rows.byKey('p1').name = 'Grit 3';
-  await flush();
-  assert.equal(projects.error.value, undefined, 'the next edit takes the refusal back');
-  projects.dispose();
-  issues.dispose();
-});
-
-scoped('confirmDiscard agrees in number: one change is "it", several are "them"', async () => {
+scoped('confirmDiscard names the record and the field at stake', async () => {
   emsBackends.domain = backend();
   const session = new SharedSession();
   const {projects, issues} = await pair(session);
   issues.rows.byKey('i1').title = 'A';
   const answer = confirmDiscard(session, {action: 'leave this page'});
   await flush();
-  assert.deepEqual([...document.body.querySelectorAll('.u2-dialog p')].map((p) => p.textContent),
-    ['1 unsaved change in this view.', 'Save it, discard it, or cancel and do not leave this page.']);
+  assert.deepEqual([document.body.querySelector('.u2-dialog-title-text').textContent,
+    document.body.querySelector('.u2-dialog-content').textContent],
+  ['Save changes to "A"?', 'Your change to title will be lost if you leave this page.']);
   fire(buttonNamed('CANCEL'), 'click');
   assert.equal(await answer, false);
   projects.dispose();
@@ -352,8 +331,8 @@ scoped('a child collection under a draft parent: the save puts the assigned id i
   projects.start();
   await flush();
   const parent = projects.newRow({key: 'NEW', name: 'New project'});
-  const issues = new DomainSource({table: 'grit.issue', session, defaults: {project_id: parent.id},
-    query: `project_id = "${parent.id}"`}, env);
+  const issues = testOwner().build(() => new DomainSource({table: 'grit.issue', session,
+    defaults: {project_id: parent.id}, query: `project_id = "${parent.id}"`}, env));
   issues.start();
   await flush();
   assert.equal(issues.state.value, 'ready', 'a query naming a draft id is not sent');
@@ -408,8 +387,8 @@ scoped('a query naming a draft id is never sent: a backend refusing the literal 
   projects.start();
   await flush();
   const parent = projects.newRow({key: 'NEW', name: 'New project'});
-  const issues = new DomainSource({table: 'grit.issue', session, defaults: {project_id: parent.id},
-    query: `project_id = "${parent.id}"`}, env);
+  const issues = testOwner().build(() => new DomainSource({table: 'grit.issue', session,
+    defaults: {project_id: parent.id}, query: `project_id = "${parent.id}"`}, env));
   issues.start();
   await flush();
   assert.equal(issues.state.value, 'ready', 'no query, no error');
@@ -434,7 +413,8 @@ scoped('a source outside the batch: its defaults follow the assigned id, and not
   await flush();
   const parent = projects.newRow({key: 'NEW', name: 'New project'});
   // the children pane's shape under a draft parent: no query, the parent's id as the default
-  const pane = new DomainSource({table: 'grit.issue', session, empty: true, defaults: {project_id: parent.id}}, env);
+  const pane = testOwner().build(() =>
+    new DomainSource({table: 'grit.issue', session, empty: true, defaults: {project_id: parent.id}}, env));
   pane.start();
   await flush();
   const pristine = pane.newRow({title: 'Later'}, {pristine: true});
@@ -456,7 +436,8 @@ scoped('the pristine child of a saved parent saves on its own afterwards, under 
   projects.start();
   await flush();
   const parent = projects.newRow({key: 'NEW', name: 'New project'});
-  const pane = new DomainSource({table: 'grit.issue', session, empty: true, defaults: {project_id: parent.id}}, env);
+  const pane = testOwner().build(() =>
+    new DomainSource({table: 'grit.issue', session, empty: true, defaults: {project_id: parent.id}}, env));
   pane.start();
   await flush();
   const child = pane.newRow({title: 'Later'}, {pristine: true});
@@ -548,8 +529,8 @@ scoped('while a batch is in flight every mutation is refused, and a second saveA
   assert.equal(issues.rows.byKey('i2')[Rows.STATE], 'deleted', 'a restore is refused');
   session.discard();
   assert.equal(issues.rows.byKey('i1').title, 'Aspirin 100', 'and so is a discard');
-  assert.equal(await emsBackends.domain.saveAll([edit]), false, 'a second saveAll over the same writer is refused');
-  assert.match(document.body.querySelector('.u2-notify-warning')?.textContent ?? '', /already being saved/);
+  await assert.rejects(emsBackends.domain.saveAll([edit]), /already being saved/,
+    'a second saveAll over the same writer is refused');
   release();
   assert.equal(await saving, true);
   assert.equal(issues.isDirty.value, false);
@@ -569,8 +550,8 @@ scoped('the assigned map is read by own properties only: a cell, a default or a 
   assert.equal(issues.currentRow.value.description, 'toString');
   assert.equal(projects.currentRow.value.name, 'constructor');
   // Astra's reproducer: an empty map re-acquires the prototype through every spread on the way
-  const src = new DomainSource({table: 'grit.issue', session,
-    query: 'title = "constructor"', defaults: {title: 'valueOf'}}, env);
+  const src = testOwner().build(() => new DomainSource({table: 'grit.issue', session,
+    query: 'title = "constructor"', defaults: {title: 'valueOf'}}, env));
   src.start();
   await flush();
   assert.equal(src.rebind({}), false, 'nothing was assigned: nothing to rewrite');
@@ -598,7 +579,7 @@ scoped('a batch of deletes alone is "deleted", not "saved" — in the table\'s o
   assert.equal(balloon(), '2 issues deleted');
 
   notify.closeAll();
-  const trash = new DomainSource({table: 'grit.issue', session, deleted: 'only'}, env);
+  const trash = testOwner().build(() => new DomainSource({table: 'grit.issue', session, deleted: 'only'}, env));
   trash.start();
   await flush();
   trash.stageRestore(['i1', 'i3']);
@@ -608,7 +589,7 @@ scoped('a batch of deletes alone is "deleted", not "saved" — in the table\'s o
 
   notify.closeAll();
   issues.rows.byKey('i1');
-  const live = new DomainSource({table: 'grit.project', session}, env);
+  const live = testOwner().build(() => new DomainSource({table: 'grit.project', session}, env));
   live.start();
   await flush();
   live.rows.byKey('p1').name = 'Renamed';
@@ -620,14 +601,11 @@ scoped('a batch of deletes alone is "deleted", not "saved" — in the table\'s o
 
 scoped('a refusal about a whole row names the reason, not just "the changes were refused"', async () => {
   const memory = backend();
-  // the platform path: the backend answers FALSE and leaves the sentence the writer worked out on
-  // the edit state (`DgDomainBackend.saveAll`); nothing reaches a cell, so `validity` stays null
   emsBackends.domain = {
     table: (address) => memory.table(address),
-    saveAll: (edits) => {
-      edits[0].problem = 'Ibuprofen still has 3 containers; remove or reassign them first';
-      return Promise.resolve(false);
-    },
+    saveAll: () => Promise.reject(new DomainBackendError('restrict',
+      'Cannot save: Ibuprofen still has 3 containers; remove or reassign them first', true)),
+    dropAccess: () => {},
   };
   const session = new SharedSession();
   const issues = new DomainSource({table: 'grit.issue', session}, env);
@@ -650,7 +628,9 @@ scoped('the shared overlay host does not outlive the dialogs in it', async () =>
   issues.edit.peek().setValue('i1', 'title', 'X');
   const gate = confirmDiscard(session, {action: 'reload the rows'});
   await flush();
-  assert.equal(document.body.querySelectorAll('.u2-overlay').length, 1, 'the layer host is up with the dialog');
+  assert.equal(document.body.querySelectorAll('.u2-dialog').length, 1, 'the dialog is up');
+  assert.equal(document.body.querySelectorAll('.u2-overlay').length, 0,
+    'in the dialog band, beside the popup host rather than in it');
   fire(buttonNamed('DISCARD'), 'click');
   assert.equal(await gate, true);
   await flush();
@@ -658,5 +638,107 @@ scoped('the shared overlay host does not outlive the dialogs in it', async () =>
   assert.equal(document.body.querySelectorAll('.u2-dialog-backdrop').length, 0);
   assert.equal(document.body.querySelectorAll('.u2-overlay').length, 0,
     'and the empty host goes with it, instead of reading as a leftover in the DOM');
+  issues.dispose();
+});
+
+function refusing(refuse) {
+  const memory = backend();
+  const out = {memory, sent: 0, dropped: 0};
+  emsBackends.domain = {table: (address) => memory.table(address), dropAccess: () => out.dropped++, saveAll: (edits) => {
+    out.sent++;
+    const error = refuse(edits);
+    return error ? Promise.reject(error) : memory.saveAll(edits);
+  }};
+  return out;
+}
+const holds = (edits, id, test) => edits.find((e) => e.df.rows.some((r) => r.id === id && test(r)));
+const refusal = (message, code = 'validation') => new DomainBackendError(code, `Cannot save: ${message}`, true);
+
+scoped('a refused parent key fixed in the parent enables Save again', async () => {
+  let offline = false;
+  refusing((edits) => offline ? new DomainBackendError('network', 'The server cannot be reached') :
+    holds(edits, 'p1', (r) => r.key === 'DG') && refusal('Key DG already belongs to Datagrok'));
+  const session = new SharedSession();
+  const {projects, issues} = await pair(session);
+  projects.rows.byKey('p1').key = 'DG';
+  issues.rows.byKey('i1').title = 'Aspirin 100';
+  assert.equal(await session.save(), false);
+  assert.match(issues.summary.value, /already belongs to Datagrok/, 'the child carries the refusal too');
+  assert.equal(projects.error.value.reported, true, 'said once: the platform ballooned it');
+  assert.equal(session.validity.value, null, 'a refusal on server state keeps Save on');
+  projects.rows.byKey('p1').key = 'GRIT';
+  await flush();
+  assert.deepEqual([projects.error.value, issues.error.value, session.validity.value], [undefined, undefined, null]);
+  offline = true;
+  assert.equal(await session.save(), false);
+  assert.equal(session.validity.value, null, 'a server out of reach keeps Save on');
+  offline = false;
+  assert.equal(await session.save(), true);
+  projects.dispose();
+  issues.dispose();
+});
+
+scoped('EQ-033: a refusal whose cause another session removed lands on the next Save, with no edit', async () => {
+  let taken = true;
+  const out = refusing((edits) => taken && holds(edits, 'p1', (r) => r.key === 'QX') && refusal('Key QX already belongs to Datagrok'));
+  const session = new SharedSession();
+  const {projects, issues} = await pair(session);
+  projects.rows.byKey('p1').key = 'QX';
+  assert.equal(await session.save(), false);
+  assert.equal(session.validity.value, null, 'Save stays on');
+  taken = false;
+  assert.equal(await session.save(), true, 'the same batch lands once the key is free');
+  assert.equal(out.sent, 2);
+  projects.dispose();
+  issues.dispose();
+});
+
+scoped('a 403 over one row is an ordinary refusal: the access is read again, and the next save asks the server', async () => {
+  const out = refusing((edits) => holds(edits, 'p1', (r) => r.name === 'Grit X') &&
+    refusal('You do not have permission to change Grit', 'forbidden'));
+  const table = out.memory.tableSync('grit.project');
+  const access = table.access.bind(table);
+  let reads = 0;
+  table.access = async () => (reads++, access());
+  const session = new SharedSession();
+  const projects = testOwner().build(() => new DomainSource({table: 'grit.project', session}, env));
+  projects.start();
+  const save = testOwner().build(() => saveButton(session));
+  await flush();
+  projects.rows.byKey('p1').name = 'Grit X';
+  projects.rows.byKey('p2').name = 'Datagrok 2';
+  const before = reads;
+  assert.equal(await session.save(), false);
+  assert.deepEqual([out.dropped, reads - before], [1, 1], 'the access caches dropped and the access read again');
+  projects.rows.byKey('p1').name = 'Grit';
+  await flush();
+  assert.equal(save.button.disabled, false);
+  assert.equal(await session.save(), true, 'the other row\'s edit is not held by the refused one');
+  assert.deepEqual([out.sent, table.rows.find((r) => r.id === 'p2').name], [2, 'Datagrok 2']);
+  save.dispose();
+  projects.dispose();
+});
+
+scoped('a landing that wrote nothing: reloaded away lets the prompt through, a change no op carried is refused', async () => {
+  emsBackends.domain = backend();
+  const memory = emsBackends.domain;
+  const session = new SharedSession();
+  const {projects, issues} = await pair(session);
+  issues.rows.byKey('i1').title = 'Mine';
+  memory.tableSync('grit.issue').rows[0].version = 9;
+  const asking = confirmDiscard(session);
+  fire(buttonNamed('SAVE'), 'click');
+  assert.equal(await asking, false, 'SAVE in the prompt holds the navigation over a refused save');
+  memory.saveAll = async ([edit]) => (edit.discard(), edit.onSaved.fire({assigned: {}, written: 0}));
+  const again = confirmDiscard(session);
+  fire(buttonNamed('SAVE'), 'click');
+  assert.equal(await again, true, 'nothing is unsaved any more');
+  assert.equal(balloon(), 'Reloaded; your changes were discarded', 'and nothing is announced as saved');
+  memory.saveAll = async ([edit]) => edit.onSaved.fire({assigned: {}, written: 0});
+  issues.rows.byKey('i1').title = 'Mine';
+  assert.equal(await session.save(), false);
+  assert.deepEqual([issues.rows.byKey('i1').title, issues.isDirty.value], ['Mine', true], 'the value is kept');
+  assert.match(issues.summary.value, /could not be written/);
+  projects.dispose();
   issues.dispose();
 });

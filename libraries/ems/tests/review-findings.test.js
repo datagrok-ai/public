@@ -1,14 +1,7 @@
-/* The seven findings of the phase-1 external review, reproduced against the phase-2 code. A `todo`
-   test is one that FAILS today (the finding stands) — it asserts the behaviour the fix would give,
-   and node reports it without failing the suite; a plain test is one that PASSES, recording what
-   the code actually does where the review asked a question or got the shape wrong.
-
-   Findings 3 and 5 run the REAL compiled js-api (`domains-editor.js`, `domains-session.js`) through
-   a resolve hook: its ESM is webpack-shaped (extensionless relative imports, CSS imports), which
-   node cannot load on its own. */
-
+// a `todo` test FAILS today (the finding stands) and asserts what the fix would give, without failing the suite;
+// a plain test PASSES, recording what the code does where the review asked a question
 import {emsBackends} from '../src/core/domain-backend.js';
-import {test} from 'node:test';
+import {test} from '@datagrok-libraries/u2/tests/owned-test.js';
 import assert from 'node:assert/strict';
 import {register} from 'node:module';
 import {flush, resetDom} from '@datagrok-libraries/u2/tests/dom-shim.js';
@@ -26,7 +19,10 @@ const HOOK = 'data:text/javascript,' + encodeURIComponent(`
 import {existsSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 export async function resolve(specifier, context, next) {
-  try { return await next(specifier, context); }
+  try {
+    const r = await next(specifier, context);
+    return r.url.includes('/js-api/dist/') && r.url.endsWith('.js') ? {...r, format: 'module'} : r;
+  }
   catch (e) {
     if (!specifier.startsWith('.') && !specifier.startsWith('/'))
       return next(specifier + '/index.js', context);
@@ -273,6 +269,7 @@ async function sessionFake() {
     onChanged: new rxjs.Subject(), onDirtyChanged: new rxjs.Subject(),
     onSavingChanged: new rxjs.Subject(), onSaved: new rxjs.Subject(),
     prepareSave: () => [],
+    draftIds: () => new Set(),
     applyResults: () => ({inserted: 0, updated: 0, deleted: 0, assigned: {}}),
     writeBack: async () => {},
     setSaving() {}, discard() {},

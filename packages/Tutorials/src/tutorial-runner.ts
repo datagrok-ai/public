@@ -10,14 +10,12 @@ export class TutorialRunner {
   root: HTMLDivElement = ui.panel([], 'tutorial');
   track: Track;
 
-  async run(t: Tutorial): Promise<void> {
+  /** Runs the tutorial in the bar; its root goes into the steps pane the bar shows on demand. */
+  static async run(t: Tutorial, track: Track): Promise<void> {
+    Tutorial.closeActive();
     if (t instanceof TutorialSubstitute)
-      t = await TutorialSubstitute.getTutorial(t, this.track);
-
-
-    $('.tutorial').hide();
-    $('#tutorial-child-node').html('');
-    $('#tutorial-child-node').append(t.root);
+      t = await TutorialSubstitute.getTutorial(t, track);
+    ui.panel([t.root], 'tutorials-root');
     t.clearRoot();
     await t.start();
   }
@@ -35,7 +33,7 @@ export class TutorialRunner {
     return completed;
   }
 
-  constructor(track: Track, onStartTutorial?: (t: Tutorial) => Promise<void>) {
+  constructor(track: Track) {
     let complete: number = 0;
     const total: number = track.tutorials.length;
 
@@ -77,12 +75,7 @@ export class TutorialRunner {
       progressDetails,
       ui.divV(track.tutorials.map((t) => {
         const el = new TutorialCard(t).root;
-        el.addEventListener('click', () => {
-          if (onStartTutorial == null)
-            this.run(t);
-          else
-            onStartTutorial(t);
-        });
+        el.addEventListener('click', () => TutorialRunner.run(t, track));
         return el;
       })),
       // ui.link('Clear storage', () => {

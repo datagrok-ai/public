@@ -1,11 +1,12 @@
 /* VirtualTree checkboxes: a node with `checked` carries a box, `locked` refuses the toggle, `disabled`
    greys the row; a click on the box reports the flipped state through `onCheck` without moving
-   the selection, and Space toggles the selected row. Every test leaves the live-scope count
-   where it found it. */
+   the selection or flipping the box itself (P104), and Space toggles the selected row. Every test
+   leaves the live-scope count where it found it. */
 
-import {test} from 'node:test';
+import {test} from './owned-test.js';
 import assert from 'node:assert/strict';
 import {fire, flush, resetDom} from './dom-shim.js';
+import {layout} from './layout.mjs';
 import {Scope} from '../src/index.js';
 import {VirtualTree} from '../src/components/collections/tree.js';
 
@@ -25,11 +26,11 @@ function ui(name, body) {
 function mount(checks) {
   const tree = new VirtualTree({onCheck: (node, checked) => checks.push([node.id, checked])});
   document.body.append(tree.root);
-  tree.root.querySelector('.u2-list').clientHeight = 220;
+  layout(tree.root.querySelector('.u2-list'), {clientHeight: 220});
   tree.setRoots([
     {id: 'a', label: 'Alpha', checked: true, children: [
       {id: 'a1', label: 'Alpha one', checked: true, locked: true},
-      {id: 'a2', label: 'Alpha two', checked: false, disabled: true},
+      {id: 'a2', label: 'Alpha two', checked: false, disabled: 'Archived'},
     ]},
     {id: 'b', label: 'Beta'},
   ]);
@@ -51,7 +52,9 @@ ui('a node with `checked` carries a box; locked refuses the toggle (greyed only 
   assert.equal(row(tree, 2).querySelector('.u2-tree-row').classList.contains('u2-tree-row-disabled'), true);
   assert.equal(row(tree, 2).getAttribute('aria-disabled'), 'true');
   assert.equal(box(tree, 3), null, 'Beta has no checkbox');
-  assert.equal(box(tree, 0).getAttribute('aria-label'), 'Include Alpha');
+  assert.equal(box(tree, 0).getAttribute('aria-label'), 'Alpha', 'named by the node, not a hard-coded verb');
+  assert.deepEqual([0, 1, 2, 3].map((i) => row(tree, i).getAttribute('aria-checked')), ['true', 'true', 'false', null],
+    'the treeitem says what its box says');
   tree.dispose();
 });
 

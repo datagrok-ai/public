@@ -1,6 +1,3 @@
-/* The generic step vocabulary: gestures (When) and outcomes (Then) over any element phrase.
-   Expressions are cucumber expressions: `(on )` optional text, `in(to)` optional suffix, `be/become`
-   alternation. Every definition is an exported const — the compiler imports it by name. */
 import {readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
@@ -12,6 +9,7 @@ import {el} from '../../src/runtime/args.js';
 import {expectCount, expectOption, expectOptions, expectState, expectSwitched, expectText, expectValue, expectValueBetween, expectVisible, readValue,
   State} from '../../src/runtime/assertions.js';
 import * as g from '../../src/runtime/gestures.js';
+import * as guide from '../../src/runtime/guide.js';
 import {atFeatureEnd} from '../../src/runtime/harness.js';
 import {cssString, escapeRegExp, locate} from '../../src/runtime/locate.js';
 import {centerOf, dragFrom} from '../../src/runtime/viewers.js';
@@ -62,8 +60,12 @@ export const replaceTextOf = When('user replaces the text of {element} with {str
   const loc = await locate(page, target);
   await loc.selectText();
   await page.keyboard.type(text);
-  await expect(loc, `the text typed into ${target.phrase}`).toHaveText(text);
-}, {tier: 'ui', description: 'the text selected as a drag over it does, then typed: for a contenteditable whose app owns the select-all key; not committed'});
+  // an input's text is its value: its textContent is always empty
+  if (await loc.evaluate((e) => e instanceof HTMLInputElement || e instanceof HTMLTextAreaElement))
+    await expect(loc, `the text typed into ${target.phrase}`).toHaveValue(text);
+  else
+    await expect(loc, `the text typed into ${target.phrase}`).toHaveText(text);
+}, {tier: 'ui', description: 'the text selected as a drag over it does, then typed: for a contenteditable whose app owns the select-all key, or an input; not committed'});
 export const pressKey = When('user presses {key}', (page: Page, key: string) => g.press(page, key), {tier: 'ui'});
 export const pressKeyIn = When('user presses {key} in {element}', (page: Page, key: string, target: ElementRef) => g.pressIn(page, target, key), {tier: 'ui'});
 export const selectIn = When('user selects {string} in {element}', (page: Page, option: string, target: ElementRef) => g.select(page, target, option), {tier: 'ui'});
@@ -136,6 +138,32 @@ export const scrollToMiddle = When('user scrolls {element} to the middle of its 
   }, {message: `${target.phrase} away from the edges of the window`}).toBe(true);
 }, {tier: 'ui', description: 'the mouse wheel over the list until the element sits mid-window, clear of the status bar a node on the last line hides under'});
 
+/* An element at the start of a list never reaches mid-window; this one only brings it whole into the panel it
+   scrolls in, up or down. */
+export const scrollIntoView = When('user scrolls {element} into view', async (page: Page, target: ElementRef) => {
+  const loc = (await locate(page, target)).first();
+  const aim = await loc.evaluate((e) => {
+    let list = e.parentElement;
+    while (list && !(/auto|scroll/.test(getComputedStyle(list).overflowY) && list.scrollHeight > list.clientHeight))
+      list = list.parentElement;
+    if (!list)
+      return null;
+    const r = e.getBoundingClientRect();
+    const l = list.getBoundingClientRect();
+    const MARGIN = 24;
+    const dy = r.top < l.top + MARGIN ? r.top - l.top - MARGIN : r.bottom > l.bottom - MARGIN ? r.bottom - l.bottom + MARGIN : 0;
+    return {x: l.x + l.width / 2, y: l.y + l.height / 2, dy, top: l.top, bottom: l.bottom};
+  });
+  if (aim && Math.abs(aim.dy) > 1) {
+    await page.mouse.move(aim.x, aim.y, {steps: 6});
+    await page.mouse.wheel(0, aim.dy);
+  }
+  await expect.poll(async () => {
+    const box = await loc.boundingBox();
+    return !!box && (!aim || (box.y >= aim.top && box.y + box.height <= aim.bottom));
+  }, {message: `${target.phrase} within its scrolled panel`}).toBe(true);
+}, {tier: 'ui', description: 'the mouse wheel over the panel the element scrolls in until the whole of it shows, up or down'});
+
 /** `| element | value |` rows: selects choose an option, checkboxes take yes/no, everything else is typed. */
 export const fillIn = When('user fills in:', async (page: Page, table: string[][]) => {
   for (const [phrase, value] of table) {
@@ -161,6 +189,20 @@ export const shouldBecomeVisibleWithin = Then('{element} should become visible w
   {description: 'for what a computation produces well past the usual budget (a search\'s hits): the budget is the scenario\'s claim about how long it may take'});
 export const waitSeconds = When('user waits {int} second(s)', (page: Page, seconds: number) => page.waitForTimeout(seconds * 1000),
   {tier: 'ui', description: 'a plain pause, only where the platform gives nothing to wait on (a Properties pane of the previous object landing after a click on a new one); everything else waits for its outcome'});
+export const videoSays = When('the video says {string}', (page: Page, text: string) => guide.say(page, text),
+  {tier: 'api', description: 'a line of text a filmed guide shows as its caption and a demo over the page, for as long as it takes to read; nothing in a test run'});
+export const videoSaysAt = When('the video says {string} at the {word}', (page: Page, text: string, where: string) => {
+  if (where !== 'top' && where !== 'bottom')
+    throw new Error(`a note goes at the top or at the bottom of the page, not at the "${where}"`);
+  guide.say(page, text, where);
+}, {tier: 'api', description: 'the same line pinned to the top or the bottom of a demo\'s page, where the renderer would place it clear of what the steps around it point at'});
+export const videoShowsActor = Given('the video shows {string} as the acting user', (page: Page, name: string) => guide.persona(page, name),
+  {tier: 'api', description: 'from here on a filmed guide or demo keeps the name in a badge ("User 1 · requester") and the frame in the name\'s colour, until another one takes over — for a scenario several accounts play; an empty name takes both away; nothing in a test run'});
+export const videoShowsActorAct = Given('the video shows {string} as the acting user, in the act {string}', (page: Page, name: string, act: string) =>
+  guide.persona(page, name, act),
+{tier: 'api', description: 'the same, and the video opens what follows with a card in that colour: the act ("User 1 asks for access"), the name and the account signed in; nothing in a test run'});
+export const videoStartsHere = Given('the video starts here', (page: Page) => guide.startHere(page),
+  {tier: 'api', description: 'a filmed guide leaves out every step before this one (the fixtures of a Background, a page arranged for the first gesture); nothing in a test run'});
 export const shouldContainText = Then('{element} should contain (the )text {string}', (page: Page, target: ElementRef, text: string) => expectText(page, target, text));
 export const shouldNotContainText = Then('{element} should not contain (the )text {string}', (page: Page, target: ElementRef, text: string) => expectText(page, target, text, {negate: true}));
 export const shouldHaveText = Then('{element} should have (the )text {string}', (page: Page, target: ElementRef, text: string) => expectText(page, target, text, {exact: true}));

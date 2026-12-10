@@ -8,7 +8,7 @@ import {_package} from './package';
 import {Editor} from 'ketcher-react';
 import {StandaloneStructServiceProvider} from 'ketcher-standalone';
 import {Ketcher, MolSerializer, Pile, SettingsService, SupportedFormat} from 'ketcher-core';
-import {asKetcherQuery, withQueries} from './query-molfile';
+import {asKetcherQuery, awaitChemModule, withQueries} from './query-molfile';
 import 'ketcher-react/dist/index.css';
 import '../css/editor.css';
 
@@ -269,7 +269,7 @@ export class KetcherSketcher extends grok.chem.SketcherBase {
       return;
     }
     // what ketcher-core's V2000 leaves out of a query, its SMARTS-only atom properties and its custom bond queries, put
-    // back where RDKit reads them: V3000 with SMARTSQ groups where an atom has one (query-molfile.ts)
+    // back where Chem's search reads them: V3000 with SMARTSQ groups where an atom has one (query-molfile.ts)
     try {
       molV2000 = withQueries(drawn, molV2000);
     } catch (e) {
@@ -344,7 +344,9 @@ export class KetcherSketcher extends grok.chem.SketcherBase {
     this.host = host;
     if (this.host.isResizing)
       this.ketcherHost.classList.add('ketcher-resizing');
-    await this._ready;
+    // Chem's engine module, waited for while Ketcher loads: the query SMARTS (withQueries) are then the engine's from the
+    // first drawing, not RDKit's while Crux is still loading (query-molfile.ts)
+    await Promise.all([this._ready, awaitChemModule()]);
   }
 
   get supportedExportFormats() {
@@ -434,8 +436,9 @@ export class KetcherSketcher extends grok.chem.SketcherBase {
     if (ketcher) {
       // a molecule set loads asynchronously: export what it drew, not the canvas before it
       await this._loading;
-      return !this._detached && this._sketcher === ketcher ?
-        await KetcherSketcher._inTurn(() => ketcher.getSmarts()) : this._smarts ?? '';
+      // its turn may come after a detach or suspend has unmounted the Ketcher, which then throws "couldnt find ketcher instance"
+      return await KetcherSketcher._inTurn(async () => !this._detached && this._sketcher === ketcher ?
+        await ketcher.getSmarts() : this._smarts ?? '');
     }
     return this._smarts ?? '';
   }

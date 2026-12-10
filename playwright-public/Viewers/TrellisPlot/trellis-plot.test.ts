@@ -1250,8 +1250,7 @@ test('Trellis plot — on click, keyboard navigation, filter formula, undo/redo'
     });
     expect(filterAfterClick.count).toBe(filterExpected);
     expect(filterAfterClick.count).toBeLessThan(fullRowCount);
-    expect(filterAfterClick.filters).toContain('SEX: F');
-    expect(filterAfterClick.filters).toContain('RACE: Caucasian');
+    expect(filterAfterClick.filters).toContain('SEX: F, RACE: Caucasian');
 
     const filterAfterType = await page.evaluate(async () => {
       const w = window as any;
@@ -1278,8 +1277,7 @@ test('Trellis plot — on click, keyboard navigation, filter formula, undo/redo'
       return {count: df.filter.trueCount, filters};
     });
     expect(filterAfterOther.count).toBe(mBlackFilter);
-    expect(filterAfterOther.filters).toContain('SEX: M');
-    expect(filterAfterOther.filters).toContain('RACE: Black');
+    expect(filterAfterOther.filters).toContain('SEX: M, RACE: Black');
 
     const filterAfterAxis = await page.evaluate(async () => {
       const w = window as any;
@@ -2212,10 +2210,11 @@ test('Trellis plot — Use in Trellis, Pick Up / Apply', async ({page}) => {
       });
 
       const trellisCell = (n: number) => page.locator('[name="viewer-Trellis-plot"]').nth(n).locator('.d4-trellis-plot-cell').first();
-      await trellisCell(0).click({button: 'right', position: {x: 6, y: 6}});
+      // the centre: a hover near a cell's corner shows the inner axis range slider over it
+      await trellisCell(0).click({button: 'right'});
       await clickMenuItemInGroup(page, 'Pick Up / Apply', 'Pick Up');
       await page.locator('.d4-menu-popup').last().waitFor({state: 'detached', timeout: 800}).catch(() => {});
-      await trellisCell(1).click({button: 'right', position: {x: 6, y: 6}});
+      await trellisCell(1).click({button: 'right'});
       const tp2Type = () => page.evaluate(() => {
         const tps = Array.from(grok.shell.tv.viewers).filter((x: any) => x.type === 'Trellis plot') as any[];
         return tps[1]?.props.viewerType ?? null;

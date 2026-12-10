@@ -20,8 +20,8 @@ import '../bindings/common/kinds.js';
 import '../bindings/platform/elements.js';
 import {noSpaceOnServer} from '../bindings/platform/steps.js';
 import {el} from '../src/runtime/args.js';
-import {clear, keysOf, press, pressIn, readExpanded, select, setExpanded, typeInto, withKeys} from '../src/runtime/gestures.js';
-import {atFeatureEnd, feature, takeErrors, watchErrors} from '../src/runtime/harness.js';
+import {clear, click, hover, keysOf, press, pressIn, readExpanded, select, setExpanded, typeInto, withKeys} from '../src/runtime/gestures.js';
+import {atFeatureEnd, feature, stacksLogged, takeErrors, watchErrors} from '../src/runtime/harness.js';
 import {expectState, expectText} from '../src/runtime/assertions.js';
 import {whileExpectedToFail} from '../src/runtime/patience.js';
 import {locate, locateActionable} from '../src/runtime/locate.js';
@@ -259,6 +259,23 @@ scenario('Delete and Del follow Datagrok commands while ForwardDelete and Backsp
 });
 
 
+scenario('a host input does not go by the label of an input nested in it; a u2 bridge goes by its inner root\'s', async () => {
+  await page!.setContent(`<div class="ui-input-root ui-input-tables-multi-choice" name="input-host-Tables">
+      <label class="ui-input-label">Tables</label>
+      <div class="ui-input-editor">
+        <div class="ui-input-root ui-input-bool" id="first"><input type="checkbox"><label class="ui-input-label">first</label></div>
+        <div class="ui-input-root ui-input-bool" id="second"><input type="checkbox"><label class="ui-input-label">second</label></div>
+      </div>
+    </div>
+    <div data-u2="dart-input" id="bridge"><div class="ui-input-root"><label class="ui-input-label">Bridged</label><input class="ui-input-editor"></div></div>
+    <div class="ui-input-root ui-input-map"><table><tr><td><input class="ui-input-editor" aria-label="Pattern 1"></td></tr></table></div>`);
+  assert.equal(await count('"second" input'), 1);
+  assert.equal(await (await locate(page!, el('"second" input'))).getAttribute('id'), 'second');
+  assert.equal(await count('Tables input'), 1);
+  assert.equal(await (await locate(page!, el('Bridged input'))).getAttribute('id'), 'bridge');
+  assert.equal(await count('"Pattern 1" text input'), 1);
+});
+
 scenario('select handles both a named native select and a host with a select inside', async () => {
   await page!.setContent(`<select class="ui-input-root" name="input-host-Engine"><option>A</option><option>B</option></select>
     <div class="ui-input-root" name="input-host-Mode"><select><option>C</option><option>D</option></select></div>`);
@@ -303,6 +320,78 @@ scenario('tooltip text assertions ignore hidden content retained between hovers'
   await assert.rejects(whileExpectedToFail(() => expectText(page!, el('tooltip'), 'Pearson R', {negate: true})));
   await page!.locator('.d4-tooltip').evaluate((e) => e.remove());
   await expectText(page!, el('tooltip'), 'Pearson R', {negate: true});
+});
+
+/* The Dart tooltip of an element with links in it (a browse tree node's entity card): it comes up a moment after the
+   pointer rests on its owner, lets the pointer through while the pointer is on the owner, takes it in once the pointer
+   leaves, and goes down 300 ms after the pointer is off both. projects-move failed on one over a gallery link. */
+scenario('a tooltip with links over the element, which takes the pointer once it is off its owner, is left before the click', async () => {
+  await page!.setContent(`
+    <div id="owner" style="position:absolute;left:10px;top:10px;width:100px;height:20px">BDDMoveA</div>
+    <button style="position:absolute;left:150px;top:60px;width:120px;height:24px">Target</button>
+    <div class="d4-tooltip" style="display:none;position:absolute;left:10px;top:35px;width:220px;height:60px;pointer-events:none;background:#fff">
+      <span class="d4-link-label">39 seconds ago</span></div>`);
+  // a string, so that the test's transpiler leaves no helper of its own in what the page runs
+  await page!.evaluate(`(() => {
+    const owner = document.getElementById('owner');
+    const tip = document.querySelector('.d4-tooltip');
+    // over an element as Dart's AppEvents.isMouseOver says: the last mouse move inside its box
+    let last = {x: -1, y: -1};
+    document.addEventListener('mousemove', (e) => last = {x: e.clientX, y: e.clientY});
+    const over = (e) => {
+      const r = e.getBoundingClientRect();
+      return last.x >= r.left && last.x <= r.right && last.y >= r.top && last.y <= r.bottom;
+    };
+    const hideUnlessOver = () => setTimeout(() => {
+      if (!over(tip) && !over(owner)) {
+        tip.style.display = 'none';
+        tip.style.pointerEvents = 'none';
+      }
+    }, 300);
+    let timer;
+    owner.addEventListener('mouseenter', () => timer = setTimeout(() => tip.style.display = 'block', 50));
+    owner.addEventListener('mouseleave', () => {
+      clearTimeout(timer);
+      if (tip.style.display !== 'none') {
+        tip.style.pointerEvents = 'auto';
+        hideUnlessOver();
+      }
+    });
+    tip.addEventListener('mouseleave', hideUnlessOver);
+    document.querySelector('button').addEventListener('click', () => window.__clicked = true);
+  })()`);
+  // from elsewhere first: the pointer an earlier scenario left on that spot enters nothing
+  await page!.mouse.move(400, 300);
+  await page!.mouse.move(60, 20);
+  await page!.locator('.d4-tooltip').waitFor({state: 'visible', timeout: 4000});
+  page!.setDefaultTimeout(4000);
+  try {
+    await click(page!, el('Target button'));
+  }
+  finally {
+    page!.setDefaultTimeout(30000);
+  }
+  assert.equal(await page!.evaluate(() => (window as any).__clicked), true);
+});
+
+scenario('an element in a tooltip is clicked at once: the tooltip it is in is not over it', async () => {
+  await page!.setContent(`<div class="d4-tooltip" style="position:absolute;left:10px;top:10px;width:200px;height:80px;pointer-events:auto">
+    <div name="legend-item" aria-label="Black" style="position:absolute;left:20px;top:20px;width:80px;height:20px">Black</div></div>`);
+  await page!.locator('[name="legend-item"]').evaluate((e) => e.addEventListener('click', () => (window as any).__clicked = true));
+  const start = Date.now();
+  await click(page!, el('"Black" legend item in tooltip'));
+  assert.equal(await page!.evaluate(() => (window as any).__clicked), true);
+  assert.ok(Date.now() - start < 3000, `the click took ${Date.now() - start} ms: it waited for the tooltip it is in to go`);
+});
+
+scenario('a hover enters a row wider than the panel that clips it', async () => {
+  await page!.setContent('<div style="width:200px;overflow:hidden"><div data-u2="list" data-u2-name="clipped">' +
+    '<div class="u2-list-row" role="option" style="width:900px">wide</div></div></div>' +
+    '<div style="position:absolute;left:200px;top:0;width:900px;height:400px"></div>');
+  await page!.locator('.u2-list-row').evaluate((e) =>
+    e.addEventListener('mouseenter', () => (window as any).__rowEntered = true));
+  await hover(page!, el('item in clipped list'));
+  assert.equal(await page!.evaluate(() => (window as any).__rowEntered), true);
 });
 
 scenario('space cleanup deletes existing fixtures even when server filters return no matches', async () => {
@@ -386,6 +475,17 @@ test('a run suffix is stable within a feature and distinct across feature instan
   assert.equal(a.text('u{time}.{time}').split('.')[0], `u${a.text('{time}')}`);
   assert.match(a.text('{time}'), /^\d{13,}$/);
   assert.notEqual(a.text('{time}'), b.text('{time}'));
+  const was = process.env.DATAGROK_RUN_LOGIN;
+  process.env.DATAGROK_RUN_LOGIN = 'someone';
+  try {
+    assert.equal(a.text('type-{login}'), 'type-someone');
+  }
+  finally {
+    if (was === undefined)
+      delete process.env.DATAGROK_RUN_LOGIN;
+    else
+      process.env.DATAGROK_RUN_LOGIN = was;
+  }
 });
 
 test('the translated stack trace of a logged error is not a second error', () => {
@@ -404,4 +504,49 @@ test('the translated stack trace of a logged error is not a second error', () =>
   assert.deepEqual(takeErrors(fake), []);
   log('Stack trace Zz9\n\tpackages/d4/src/y.dart 1:1');
   assert.equal(takeErrors(fake).length, 1);
+});
+
+test('a check waits for the translated stack of an error it is about to report', async () => {
+  const listeners: ((m: unknown) => void)[] = [];
+  const fake = {on: (event: string, fn: (m: unknown) => void) => { if (event === 'console') listeners.push(fn); }} as unknown as Page;
+  const log = (text: string) => listeners.forEach((fn) => fn({type: () => 'error', text: () => text, location: () => ({url: ''})}));
+  watchErrors(fake);
+  const idle = Date.now();
+  await stacksLogged(fake, 50);
+  assert.ok(Date.now() - idle < 45, 'with no error awaiting its stack, the check does not wait');
+  log('NullError: y on null\nTranslating stack trace... Look below, ID = Cd2');
+  log('NullError: z on null\nTranslating stack trace... Look below, ID = Ef3');
+  const waited = stacksLogged(fake, 60000);
+  log('Stack trace Cd2\n\tpackages/d4/src/w.dart 1:1');
+  setImmediate(() => log('Stack trace Ef3\n\tpackages/d4/src/z.dart 1:1'));
+  await waited;
+  const reported = takeErrors(fake);
+  assert.match(reported[0], /w\.dart/);
+  assert.match(reported[1], /z\.dart/);
+
+  log('NullError: x on null\nTranslating stack trace... Look below, ID = Ab1');
+  const start = Date.now();
+  await stacksLogged(fake, 50);
+  assert.ok(Date.now() - start >= 45, 'a stack that never comes is waited for until the bound');
+  assert.match(takeErrors(fake)[0], /ID = Ab1/);
+});
+
+scenario('a "name = value" status line is a readout by its label, and its value part is the value alone', async () => {
+  await page!.setContent('<div role="status"><label>search = </label><output>Kinase</output></div>');
+  assert.equal(await text('value of search readout'), 'Kinase');
+  const readout = await locate(page!, el('search readout'));
+  assert.equal(await readout.count(), 1);
+  assert.equal(await readout.evaluate((e) => e.getAttribute('role')), 'status');
+});
+
+scenario('a parent crumb is one link: the crumb itself, or the link an app\'s crumb holds', async () => {
+  await page!.setContent('<div class="d4-view-ribbon">' +
+    '<span class="d4-ribbon-name"><a class="ui-link">Hit Design</a></span>' +
+    '<span class="d4-ribbon-name grok-ns-entity-name">DMT1-1</span></div>' +
+    '<div class="d4-view-ribbon"><span class="d4-ribbon-name">Projects</span></div>');
+  assert.equal(await count('"Hit Design" link'), 1);
+  assert.equal(await text('"Hit Design" link'), 'Hit Design');
+  assert.equal(await (await locate(page!, el('"Hit Design" link'))).evaluate((e) => e.tagName), 'A');
+  assert.equal(await count('"Projects" link'), 1);
+  assert.equal(await count('"DMT1-1" link'), 0);
 });

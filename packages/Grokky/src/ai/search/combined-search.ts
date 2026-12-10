@@ -4,10 +4,12 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 import * as rxjs from 'rxjs';
-import {ClaudeRuntimeClient, ClaudeModel} from '../../claude/runtime-client';
+import {ClaudeRuntimeClient, PromptMode} from '../../claude/runtime-client';
 import {UsageLimiter} from '../usage-limiter';
 import {AIPanel} from '../panel';
 import {runPromptWithLifecycle, RENDERED_EVENT} from '../ui';
+import {AiFeature} from '../../claude/ai-feature';
+import {SearchProvider} from '../prompt-suggestions';
 
 interface AISearchFuncInfo {
   func: DG.Func;
@@ -20,6 +22,8 @@ interface AISearchFuncInfo {
  * The idea is to provide single AI search provider which will decide which LLM to use based on user prompt.
  * This class will not care about individual LLM implementations, nor the presence of api keys and other needed things.
  */
+const SEARCH_FEATURES: {[func: string]: AiFeature} = {Help: AiFeature.Help, Execute: AiFeature.Execute};
+
 export class CombinedAISearchAssistant {
   private collectFunctions(): {[name: string]: AISearchFuncInfo} {
     // these function should have descriptions, one input of a string prompt and an output of a widget. meta.useWhen must be defined as well
@@ -49,8 +53,10 @@ export class CombinedAISearchAssistant {
     return this._instance;
   }
 
-  public async getResultWidget(prompt: string): Promise<DG.Widget | null> {
-    const functionOrder = await this.getRelevantFunctionOrder(prompt);
+  public async getResultWidget(prompt: string, provider?: SearchProvider): Promise<DG.Widget | null> {
+    // a provider is the tab's friendly name; the order holds function names, as the ranking returns
+    const direct = provider ? Object.values(this.functions).find((f) => f.friendlyName === provider)?.func.name : undefined;
+    const functionOrder = direct ? [direct] : await this.getRelevantFunctionOrder(prompt);
     console.log(`Function order for execution: ${functionOrder.join(', ')}`);
     const remainingFunctions = Object.keys(this.functions).filter((fn) => !functionOrder.includes(fn));
     let moreBtn: HTMLButtonElement | null = null;
@@ -108,8 +114,8 @@ export class CombinedAISearchAssistant {
 
   private buildFunctionTabContent(funcInfo: AISearchFuncInfo, prompt: string): HTMLElement {
     const host = ui.divV([], 'grokky-ai-search-tab-host');
-    const chat = new AIPanel(`search-${funcInfo.func.name}`, grok.shell.v, {inline: true});
-    chat.onRunRequest.subscribe((a) => runPromptWithLifecycle(chat, a.currentPrompt.prompt, grok.shell.v, 'search'));
+    const chat = new AIPanel(`search-${funcInfo.func.name}`, grok.shell.v, {inline: true, feature: SEARCH_FEATURES[funcInfo.friendlyName]});
+    chat.onRunRequest.subscribe((a) => runPromptWithLifecycle(chat, a.currentPrompt.prompt, grok.shell.v, 'search', undefined, a.currentPrompt.isAnswer));
 
     host.appendChild(ui.wait(async () => {
       const client = ClaudeRuntimeClient.getInstance();
@@ -157,11 +163,11 @@ export class CombinedAISearchAssistant {
     this.lastUiprompt = '';
   }
 
-  public async searchUI(prompt: string) {
+  public async searchUI(prompt: string, provider?: SearchProvider) {
     if (this.lastUiprompt === prompt)
       return;
     this.lastUiprompt = prompt;
-    if (!await UsageLimiter.getInstance().tryCheckAndIncrement('search', prompt, 'Fast'))
+    if (!await UsageLimiter.getInstance().tryCheckAndIncrement('search', 'Fast'))
       return;
     // add components to right places in ui
     const searchResultHost = document.getElementsByClassName('power-pack-search-host')[0];
@@ -176,7 +182,7 @@ export class CombinedAISearchAssistant {
     const widgetDiv = ui.divV([loader], {style: {marginTop: '8px', marginBottom: '8px', alignItems: 'center', justifyContent: 'center', height: '100px'}});
     searchResultHost.prepend(widgetDiv);
     try {
-      const widgetResult = await this.getResultWidget(prompt);
+      const widgetResult = await this.getResultWidget(prompt, provider);
       if (!widgetResult)
         throw new Error('No result widget generated.');
       loader.remove();
@@ -220,9 +226,10 @@ User query: ${prompt}`;
     let order = functionNames;
     try {
       const res = await ClaudeRuntimeClient.getInstance().query(fullPrompt, {
-        model: ClaudeModel.Haiku,
-        systemPromptMode: 'none',
+        systemPromptMode: PromptMode.None,
         outputSchema: orderSchema,
+        feature: AiFeature.Search,
+        logPrompt: prompt,
       });
       const parsed = (res as {order?: unknown})?.order;
       if (Array.isArray(parsed) && parsed.every((s) => typeof s === 'string' && this.functions[s]) && parsed.length > 0)

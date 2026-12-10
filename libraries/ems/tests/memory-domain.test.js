@@ -1,9 +1,3 @@
-/* MemoryDomainBackend (WO-7): a schema.json as properties, info and access; queries evaluated by
-   the filter feature's own `toMask`, sorted, paged, projected, with the per-row access columns on
-   demand; transactions all-or-nothing with `$ref` resolution, the schema's rules and version
-   conflicts; the rows as a frame with the writer attached. The cases every backend must agree on
-   are listed in docs/domain-backend-contract.md. */
-
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {MemoryDomainBackend, MemoryTable} from '../src/core/memory-domain.js';
@@ -33,7 +27,7 @@ test('schema: columns become properties, system columns first; info from the dec
   assert.equal(byName.id.set, undefined, 'system columns have no setter');
   assert.equal(typeof byName.title.set, 'function');
   assert.deepEqual(issue.info, {nameColumn: 'title', businessKey: ['project_id', 'number'], rowAddress: 'businessKey',
-    singularName: 'Issue', pluralName: 'Issues', searchableColumns: ['title', 'description'],
+    singularName: 'issue', pluralName: 'issues', friendlyName: 'Issues', searchableColumns: ['title', 'description'],
     constraints: [{name: 'weight_positive', expr: 'weight >= 0', message: 'Weight is positive'}], refFilters: {},
     permissions: ['escalate'], childTables: [], hierarchy: false, parentColumn: null});
   const project = await backend().table('grit.project');
@@ -72,7 +66,14 @@ test('query: copies of the store, filtered by the grammar or a tree, sorted, pag
   assert.deepEqual(await titles({sort: '!priority'}), ['Aspirin', 'Ibuprofen', 'Naproxen'], 'first descending, as Postgres');
   assert.deepEqual(await titles({limit: 2}), ['Aspirin', 'Ibuprofen']);
   assert.deepEqual(await titles({limit: 2, offset: 2}), ['Naproxen']);
-  assert.deepEqual(await issue.query({columns: ['id', 'title'], limit: 1}), [{id: 'i1', title: 'Aspirin'}]);
+  const [picked] = await issue.query({columns: ['title'], limit: 1});
+  assert.deepEqual(Object.keys(picked).sort(), ['author_id', 'created_on', 'id', 'title', 'updated_on', 'version'],
+    'the system columns always ride along, as on the server');
+  assert.deepEqual(await issue.query({columns: [], limit: 1}).then((rows) => rows.map((r) => r.id)), ['i1'],
+    'no declared column: the system ones alone');
+  await assert.rejects(issue.query({columns: ['id']}), /Unknown or inaccessible column "id"/,
+    'a system column is not one `columns` takes (the server refuses it)');
+  await assert.rejects(issue.query({columns: ['nope']}), /Unknown or inaccessible column "nope"/);
   assert.equal(await issue.count(), 3);
   assert.equal(await issue.count({filter: 'done = false'}), 2);
   await assert.rejects(issue.query({filter: 'title starts'}), (e) => e.code === 'validation');
@@ -117,6 +118,16 @@ test('transaction: insert, update with expectedVersion, delete; results per op',
   assert.equal(rows[2].created_on !== undefined && rows[2].updated_on !== undefined, true);
 });
 
+test('transaction: an insert that leaves a column with a default empty gets the declared default', async () => {
+  const ticket = await new MemoryDomainBackend({name: 'desk', tables: {ticket: {businessKey: ['code'], columns: {
+    code: {type: 'string', required: true},
+    status: {type: 'string', required: true, default: 'open'},
+  }}}}).table('desk.ticket');
+  await ticket.transaction([{op: 'insert', table: 'ticket', values: {code: 'T1'}}]);
+  await ticket.transaction([{op: 'insert', table: 'ticket', values: {code: 'T2', status: 'closed'}}]);
+  assert.deepEqual((await ticket.query()).map((r) => [r.code, r.status]), [['T1', 'open'], ['T2', 'closed']]);
+});
+
 test('transaction: a version conflict, a missing row or a required column refuses the WHOLE batch', async () => {
   const be = backend();
   const issue = await be.table('grit.issue');
@@ -152,7 +163,7 @@ test('transaction: choices, min and max refuse the batch; author_id and the time
     (e) => e.code === 'validation' && /column "priority": Must be one of: low, high/.test(e.message));
   await assert.rejects(issue.transaction([{op: 'update', table: 'issue', id: 'i1', values: {number: 0}}]),
     (e) => e.code === 'validation' && /column "number": Must be at least 1/.test(e.message));
-  const [inserted] = await issue.transaction([{op: 'insert', table: 'issue', values: {project_id: 'p1', title: 'x', number: 1}}]);
+  const [inserted] = await issue.transaction([{op: 'insert', table: 'issue', values: {project_id: 'p1', title: 'x', number: 9}}]);
   const [row] = await issue.query({filter: `id = "${inserted.id}"`});
   assert.equal(row.author_id, 'u7');
   assert.equal(typeof row.created_on, 'string');
@@ -250,13 +261,37 @@ test('search: case-insensitive over the searchable columns, the name column by d
     (e) => e.code === 'validation' && /no searchable column/.test(e.message));
 });
 
+test('info: undeclared singular and plural are derived from the table name the way the platform derives them', async () => {
+  const names = ['categories', 'order_details', 'statuses', 'boxes', 'study', 'issue', 'address', 'analysis'];
+  const be = new MemoryDomainBackend({name: 'nw', tables: Object.fromEntries(names.map((n) => [n, {columns: {}}]))});
+  const info = (n) => be.tableSync(`nw.${n}`).info;
+  assert.deepEqual(names.map((n) => [info(n).singularName, info(n).pluralName]), [
+    ['category', 'categories'], ['order_detail', 'order_details'], ['status', 'statuses'], ['box', 'boxes'],
+    ['study', 'studies'], ['issue', 'issues'], ['address', 'addresses'], ['analysis', 'analyses']]);
+  const named = new MemoryDomainBackend({name: 'nw', tables: {categories: {friendlyName: 'Categories', columns: {}}}});
+  assert.deepEqual([named.tableSync('nw.categories').info.singularName, named.tableSync('nw.categories').info.pluralName],
+    ['category', 'categories'], 'a declared friendly name is not their input');
+});
+
+test('info: singular and plural come from the table name, never the friendly name, as the platform derives them', async () => {
+  const be = new MemoryDomainBackend({name: 'nw', tables: {order_details: {columns: {}},
+    location: {friendlyName: 'Stock locations', columns: {}}}});
+  const names = (n) => {
+    const info = be.tableSync(`nw.${n}`).info;
+    return [info.singularName, info.pluralName, info.friendlyName];
+  };
+  assert.deepEqual(names('order_details'), ['order_detail', 'order_details', undefined]);
+  assert.deepEqual(names('location'), ['location', 'locations', 'Stock locations'], 'the friendly name is its own field');
+});
+
 test('info: constraints, refFilters, permissions and childTables from the schema; access grants a declared permission', async () => {
   const be = backend();
   const issue = await be.table('grit.issue');
   const project = await be.table('grit.project');
   assert.deepEqual(issue.info.constraints, [{name: 'weight_positive', expr: 'weight >= 0', message: 'Weight is positive'}]);
   assert.deepEqual(issue.info.permissions, ['escalate']);
-  assert.deepEqual(project.info.childTables, [{schema: 'grit', table: 'issue', fkColumn: 'project_id', label: 'project_id'}]);
+  assert.deepEqual(project.info.childTables, [{schema: 'grit', table: 'issue', fkColumn: 'project_id', label: 'project_id',
+    onDelete: 'restrict'}]);
   assert.deepEqual(issue.info.childTables, []);
   assert.equal((await issue.access()).can.escalate, true);
   const denied = backend({access: {can: {view: true, escalate: false}, fields: {}}});
@@ -268,7 +303,8 @@ test('info: constraints, refFilters, permissions and childTables from the schema
       city_id: {type: 'ref', ref: 'city', filter: 'country_id = $country_id', friendlyName: 'City'}}},
   }});
   assert.deepEqual(filtered.tableSync('s.person').info.refFilters, {city_id: 'country_id = $country_id'});
-  assert.deepEqual(filtered.tableSync('s.city').info.childTables, [{schema: 's', table: 'person', fkColumn: 'city_id', label: 'City'}]);
+  assert.deepEqual(filtered.tableSync('s.city').info.childTables, [{schema: 's', table: 'person', fkColumn: 'city_id', label: 'City',
+    onDelete: 'restrict'}]);
   assert.deepEqual(filtered.tableSync('s.country').info.childTables.map((c) => c.table), ['city', 'person']);
 });
 
@@ -301,11 +337,11 @@ test('saveAll: every writer\'s batch as one transaction, the results sliced back
   const p = projects.edit.newRow({key: 'S', name: 'Session'});
   issues.edit.newRow({project_id: p, title: 'Child of a draft'});
   issues.edit.setValue('i1', 'title', 'Aspirin 100');
-  const ops = issues.edit.buildOps();
+  const ops = issues.edit.buildOps(new Set([p]));
   assert.deepEqual(ops.map((x) => x.op.op), ['update', 'insert']);
   assert.deepEqual(ops[1].op, {op: 'insert', table: 'grit.issue', ref: ops[1].row.id,
-    values: {project_id: `$${p}`, title: 'Child of a draft'}}, 'the draft reference is the server\'s $ref');
-  assert.equal(await be.saveAll([projects.edit, issues.edit]), true);
+    values: {project_id: `$${p}`, title: 'Child of a draft', done: false}}, 'the draft reference is the server\'s $ref');
+  await be.saveAll([projects.edit, issues.edit]);
   assert.equal(projects.edit.isDirty.value, false);
   assert.equal(issues.edit.isDirty.value, false);
   const saved = projects.df.rows.at(-1);
@@ -328,7 +364,7 @@ test('saveAll: every writer is closed for the whole transaction — an edit made
   issues.edit.markDeleted('i2');
   assert.throws(() => issues.edit.newRow({project_id: 'p1', title: 'Third'}),
     /cannot add a row while the batch is being saved/);
-  assert.equal(await saving, true);
+  await saving;
   assert.equal(issues.edit.isSaving.value, false);
   assert.equal(issue.rows[0].title, 'First', 'what was sent is what landed');
   assert.equal(issues.df.get('title', 0), 'First', 'and the frame says so — no edit was lost silently');
@@ -445,10 +481,17 @@ test('updateWhere: the filter selects, the cap limits, hasMore says the filter m
 
   assert.deepEqual(await issue.updateWhere('done = false', {priority: 'high'}, {limit: 1}),
     {updated: 1, hasMore: true}, 'the cap stops at limit and reports the rest');
-  assert.deepEqual(await issue.updateWhere('done = false', {priority: 'low'}, {limit: 9999}),
+  assert.deepEqual(await issue.updateWhere('done = false', {title: 'Clamped'}, {limit: 9999}),
     {updated: 2, hasMore: false}, 'and a limit past the cap is clamped down to it');
   assert.deepEqual(await issue.updateWhere('title starts "zzz"', {priority: 'high'}),
     {updated: 0, hasMore: false});
+});
+
+test('updateWhere: a date sent again as a new Date is not rewritten', async () => {
+  const issue = await backend().table('grit.issue');
+  const due = () => ({due: new Date('2026-02-01T00:00:00Z')});
+  assert.equal((await issue.updateWhere('id = "i1"', due())).updated, 1);
+  assert.equal((await issue.updateWhere('id = "i1"', due())).updated, 0);
 });
 
 test('updateWhere: the Edit predicate narrows the selection silently', async () => {
@@ -462,7 +505,7 @@ test('updateWhere: the Edit predicate narrows the selection silently', async () 
   assert.deepEqual((await issue.query()).map((r) => r.priority), ['low', undefined]);
 
   const readOnly = new MemoryDomainBackend(SCHEMA,
-    {rows, access: {can: {view: true, edit: false}, fields: {priority: 'editable'}}}).tableSync('grit.issue');
+    {rows, access: {can: {view: true, edit: false}, fields: {priority: 'editable', number: 'readonly'}}}).tableSync('grit.issue');
   assert.deepEqual(await readOnly.updateWhere('number >= 1', {priority: 'low'}), {updated: 1, hasMore: false},
     'a row\'s own ~can_edit is the truth the table-level denial cannot override');
 });
@@ -521,4 +564,20 @@ test('ancestors: the chain stops at an ancestor out of sight, at a cycle and at 
   const chain = await deep.ancestors('d79');
   assert.equal(chain.length, MemoryTable.maxPathDepth);
   assert.equal(chain.at(-1).id, 'd78', 'root-first, truncated at the far end');
+});
+
+test('as the platform: a taken business key is refused, a leading $ in a bulk value is text', async () => {
+  const be = backend();
+  const project = be.tableSync('grit.project');
+  const taken = (e) => e.code === 'validation' && /duplicate business key \(key\)/.test(e.message);
+  await assert.rejects(project.transaction([{op: 'insert', table: 'project', values: {key: 'GRIT', name: 'Dup'}}]), taken);
+  await assert.rejects(project.transaction([{op: 'update', table: 'project', id: 'p2', values: {key: 'GRIT'}}]), taken);
+  assert.equal(project.rows.length, 2);
+
+  await project.updateWhere('key = "DG"', {name: '$100'});
+  await project.batch([{key: 'X', name: '$$5 off'}]);
+  assert.deepEqual(project.rows.slice(1).map((r) => r.name), ['$100', '$$5 off']);
+
+  const report = await project.batch(Array.from({length: 1100}, (_, i) => ({key: `K${i}`, name: `N${i}`})));
+  assert.deepEqual([report.inserted, report.rows.length], [1100, 1000], 'the report itemizes 1000 rows at most');
 });

@@ -3,7 +3,7 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import {filter} from 'rxjs/operators';
 import {Tutorial, TutorialPrerequisites} from '@datagrok-libraries/tutorials/src/tutorial';
-import {Observable, combineLatest, fromEvent, interval} from 'rxjs';
+import {Observable, combineLatest, fromEvent, interval, timer} from 'rxjs';
 import $ from 'cash-dom';
 import {_package} from '../../../package';
 
@@ -130,7 +130,8 @@ export class RGroupsAnalysisTutorial extends Tutorial {
           });
         });
         observer.observe($('.grok-prop-panel').get(0)!, {childList: true, subtree: true});
-      })]), undefined, 'Note changes on the pie charts');
+      })]), undefined, 'Note changes on the pie charts',
+    Tutorial.apiSkip(() => this.t!.selection.init((i) => i < 20)));
 
     // await this.action('In the grid, press Shift + Drag Mouse Down', this.t.onSelectionChanged.pipe(filter(() => {
     //   return grok.shell.o.constructor.name === 'RowGroup' &&
@@ -178,7 +179,7 @@ export class RGroupsAnalysisTutorial extends Tutorial {
       interval(200).pipe(filter(() => v!.props.viewerType === 'Histogram')),
       v!.root.querySelector('.d4-combo-popup') as HTMLElement, '', () => v!.setOptions({viewerType: 'Histogram'}));
 
-    await this.action('Set Value to In-Vivo Activity',
+    await this.action('Set Value to In-vivo Activity',
       interval(200).pipe(filter(() => innerLook().valueColumnName === 'In-vivo Activity')), undefined,
       `Use the <b>Gear</b> icon next to the <b>Viewer</b> control to access
       the histogram’s settings, and under <b>Histogram</b> tab set <b>Value</b> to <b>In-vivo Activity</b>.`,
@@ -190,7 +191,7 @@ export class RGroupsAnalysisTutorial extends Tutorial {
     const trellis = Array.from(grok.shell.tv.viewers)
       .find((v) => v.type === DG.VIEWER.TRELLIS_PLOT)! as DG.Viewer<DG.ITrellisPlotSettings>;
     await this.action('Set the value for the X axis to R4',
-      interval(1000).pipe(filter(() => {
+      timer(0, 200).pipe(filter(() => {
         return trellis.props.xColumnNames[0] === 'R4';
       })), undefined, '', () => trellis.setOptions({xColumnNames: ['R4']}));
   }

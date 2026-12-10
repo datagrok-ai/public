@@ -3,14 +3,35 @@
 // User documentation lives in help/compute/run-comparison.md
 
 import {
-  ColumnInfo, ComparisonEntryNodes, ComparisonTarget, ColumnTarget, isNumericType,
-  TimeUnit, TIME_UNIT_MS, TIME_UNITS, AxisMode, AxisModeSelection, AxisConfigMap, toTargetUnits,
-  isTimeIndexType, isIndexCandidateType,
+  ColumnInfo, ComparisonEntry, ComparisonEntryNodes, ComparisonTarget, ColumnTarget, ColumnCandidate, isNumericType,
+  TimeUnit, TIME_UNIT_MS, TIME_UNITS, AxisMode, AxisModeConfig, AxisModeSelection, AxisConfigMap, toTargetUnits,
+  isTimeIndexType, isIndexCandidateType, TableNodeInfo,
 } from './types';
 import {
   normalizeName, nameSimilarity, nameMatchConfidence, normalizeUnits, unitsCompatibility, UnitConverter,
   FUZZY_NAME_THRESHOLD,
 } from './matching';
+
+export const withEntryName = (entry: ComparisonEntry, name: string): ComparisonEntry =>
+  name === entry.name ? entry : {...entry, name, nodes: {...entry.nodes, entryName: name}};
+
+/** The name, or with the first free ` (n)` suffix when another entry has it: charts split by run name. */
+export function uniqueEntryName(name: string, taken: string[]): string {
+  const names = new Set(taken);
+  if (!names.has(name))
+    return name;
+  let n = 2;
+  while (names.has(`${name} (${n})`))
+    n++;
+  return `${name} (${n})`;
+}
+
+/** Entry nodes without the outputs of steps whose results are outdated. */
+export const withoutOutdatedOutputs = (nodes: ComparisonEntryNodes): ComparisonEntryNodes => ({
+  ...nodes,
+  scalars: nodes.scalars.filter((scalar) => !scalar.outdated),
+  tables: nodes.tables.filter((table) => !table.outdated),
+});
 
 /** Substring match on the displayed text, with fuzzy per-token fallback for typos. */
 export function matchesFilter(query: string, text: string): boolean {
@@ -21,45 +42,13 @@ export function matchesFilter(query: string, text: string): boolean {
   return t.includes(q) || t.split(' ').some((token) => nameSimilarity(token, q) >= FUZZY_NAME_THRESHOLD);
 }
 
-export interface MultiValueOverlap {
-  // anchor runs the other target charts from the same table
-  aligned: number;
-  // anchor runs (entryIds) the other target has no pick for
-  missing: string[];
-  // anchor runs picked from a different table
-  conflicting: string[];
-}
-
-interface OverlapTarget {
-  bindings: {entryId: string, tablePath?: string}[];
-}
-
-// per anchor run: the other target's pick either shares the table (rows can be shared),
-// is absent (padded), or points elsewhere (padded, flagged); index/split agreement is
-// automatic for same-table picks since pickers are per (run, table); scalar bindings
-// have no tablePath, so they are aligned or missing, never conflicting
-export function multiValueOverlap(anchor: OverlapTarget, other: OverlapTarget): MultiValueOverlap {
-  const otherByRun = new Map(other.bindings.map((b) => [b.entryId, b]));
-  const result: MultiValueOverlap = {aligned: 0, missing: [], conflicting: []};
-  for (const binding of anchor.bindings) {
-    const otherBinding = otherByRun.get(binding.entryId);
-    if (!otherBinding)
-      result.missing.push(binding.entryId);
-    else if (otherBinding.tablePath !== binding.tablePath)
-      result.conflicting.push(binding.entryId);
-    else
-      result.aligned++;
-  }
-  return result;
-}
-
 /**
- * Suggestion predicate for multi-value mode. Scalar anchors: every scalar target is
- * compatible (all scalars are numeric by construction), never mixed with columns.
- * Column anchors: column targets that chart at least one of the anchor's runs from the
- * same table and conflict on none, provided the anchor's index is line-chartable
- * (numeric or datetime) everywhere. Validity of an already selected combination is
- * enforced by builder padding, not here — selected targets are never ejected.
+ * Suggestion predicate for multi-value mode: targets of the anchor's kind, never mixed.
+ * Every scalar is compatible (all scalars are numeric by construction); column targets
+ * when both the anchor's and their own index are line-chartable (numeric or datetime)
+ * everywhere — picks from different tables of a run chart as separate steps. Validity of
+ * an already selected combination is enforced by builder padding, not here — selected
+ * targets are never ejected.
  */
 export function compatibleTargetsFor(
   anchor: ComparisonTarget | null,
@@ -70,42 +59,48 @@ export function compatibleTargetsFor(
     return [];
   if (anchor.kind === 'scalar')
     return targets.filter((target) => target.kind === 'scalar');
-  const lineIndexed = anchor.bindings.every((b) =>
+  const lineIndexed = (target: ColumnTarget) => target.bindings.every((b) =>
     isTimeIndexType(getColumnType(b.entryId, b.tablePath, b.indexColumnName)));
-  if (!lineIndexed)
+  if (!lineIndexed(anchor))
     return [];
-  return targets.filter((target): target is ColumnTarget => {
-    if (target.kind !== 'column')
-      return false;
-    const overlap = multiValueOverlap(anchor, target);
-    return overlap.conflicting.length === 0 && overlap.aligned >= 1;
-  });
+  return targets.filter((target) => target.kind === 'column' && lineIndexed(target));
 }
 
-// entryId -> table of each pick; scalars have no table
-const pickTables = (target: ComparisonTarget): [string, string | undefined][] =>
-  target.kind === 'column' ?
-    target.bindings.map((b) => [b.entryId, b.tablePath]) : target.bindings.map((b) => [b.entryId, undefined]);
+export interface TargetListOptions {
+  multiMode: boolean;
+  isCharted: (key: string) => boolean;
+  compatible: ComparisonTarget[];
+  equalKeys: Set<string>;
+  filter: string;
+  contexts: Map<string, string>;
+}
+
+/**
+ * The Compare list. Multi mode lists the suggestions plus everything charted, so a charted
+ * target that became incompatible can still be unchecked; a charted target stays listed
+ * even when equal. The filter also matches the step context.
+ */
+export function listedTargets(
+  targets: ComparisonTarget[],
+  {multiMode, isCharted, compatible, equalKeys, filter, contexts}: TargetListOptions,
+): ComparisonTarget[] {
+  const compatibleKeys = new Set(compatible.map((target) => target.key));
+  return targets.filter((target) =>
+    (!multiMode || isCharted(target.key) || compatibleKeys.has(target.key)) &&
+    (!equalKeys.has(target.key) || isCharted(target.key)) &&
+    matchesFilter(filter, `${target.displayName} ${contexts.get(target.key) ?? ''}`));
+}
 
 /**
  * Per selected target, the charted runs it has no data for: runs any selected target charts
- * (union), minus its own picks. A column pick from another table than the run's row source
- * (the first selected target with a pick there, as the builder does) counts as a gap too.
+ * (union), minus its own picks.
  */
 export function selectionGaps(selected: ComparisonTarget[]): Map<string, string[]> {
-  const rowSource = new Map<string, string | undefined>();
-  for (const target of selected) {
-    for (const [entryId, tablePath] of pickTables(target)) {
-      if (!rowSource.has(entryId))
-        rowSource.set(entryId, tablePath);
-    }
-  }
+  const charted = new Set(selected.flatMap((target) =>
+    (target.bindings as {entryId: string}[]).map((b) => b.entryId)));
   return new Map(selected.map((target) => {
-    const own = new Map(pickTables(target));
-    const gaps = [...rowSource]
-      .filter(([entryId, tablePath]) => !own.has(entryId) || own.get(entryId) !== tablePath)
-      .map(([entryId]) => entryId);
-    return [target.key, gaps];
+    const own = new Set((target.bindings as {entryId: string}[]).map((b) => b.entryId));
+    return [target.key, [...charted].filter((entryId) => !own.has(entryId))];
   }));
 }
 
@@ -174,6 +169,24 @@ export function isTargetEqualAcrossRuns(
   return rest.every((s) => sameValues(s.value, first.value) &&
     sameValues(s.index, first.index, indexCompare) &&
     (s.split === first.split || sameValues(s.split, first.split)));
+}
+
+/** Keys of the targets equal across runs; each column's values are fetched once. */
+export function equalTargetKeys(
+  targets: ComparisonTarget[],
+  getColumnValues: ColumnValuesGetter,
+  getColumnType?: (entryId: string, tablePath: string, columnName: string) => string | undefined,
+): Set<string> {
+  const cache = new Map<string, ArrayLike<unknown> | undefined>();
+  const cached: ColumnValuesGetter = (entryId, tablePath, columnName) => {
+    const key = `${entryId}|${tablePath}|${columnName}`;
+    if (!cache.has(key))
+      cache.set(key, getColumnValues(entryId, tablePath, columnName));
+    return cache.get(key);
+  };
+  return new Set(targets
+    .filter((target) => isTargetEqualAcrossRuns(target, cached, getColumnType))
+    .map((target) => target.key));
 }
 
 // bare 'm' is deliberately not recognized — ambiguous with meters
@@ -257,30 +270,81 @@ export interface PickerSelections {
   axis: AxisModeSelection;
 }
 
+// tables merged into one picker row: the same output of the same function
+const sameFuncKey = (table: TableNodeInfo) => table.nqName ? `${table.nqName}|${table.path.split('/').pop()}` : null;
+
+export interface TableRef {
+  entryId: string;
+  tablePath: string;
+}
+
+/** Tables of the other runs that share the table's merged picker row; none for a table without nqName. */
+export function sameFuncPeers(table: TableNodeInfo, others: ComparisonEntryNodes[]): TableRef[] {
+  const key = sameFuncKey(table);
+  return key ? others.flatMap((other) => other.tables.filter((peer) => sameFuncKey(peer) === key)
+    .map((peer) => ({entryId: other.entryId, tablePath: peer.path}))) : [];
+}
+
+/** The pick when all picks agree; undefined for no picks or a disagreement. */
+export function agreedPick<T>(picks: T[], same: (a: T, b: T) => boolean = (a, b) => a === b): T | undefined {
+  return picks.length > 0 && picks.every((pick) => same(pick, picks[0])) ? picks[0] : undefined;
+}
+
+const SERIES: AxisModeConfig = {mode: 'series'};
+const sameAxis = (a: AxisModeConfig, b: AxisModeConfig) => a.mode === b.mode && a.units === b.units;
+
+function annotatedPicks(table: TableNodeInfo): {index?: string, split?: string, axis?: AxisModeConfig} {
+  const mode = table.defaultAxisMode;
+  return {
+    index: table.defaultIndexColumn,
+    split: table.defaultSplitColumn,
+    // units matter only on the elapsed axis; storing them elsewhere would let a
+    // unit the user never saw outrank the column-meta prefill later
+    axis: mode && {mode, ...mode === 'timeseries' && table.defaultTimeUnits ? {units: table.defaultTimeUnits} : {}},
+  };
+}
+
 /**
- * Pickers pre-filled from the tables' {comparison: {...}} annotations wherever the user has
- * no pick yet; unchanged selections are returned as the same objects.
+ * Pickers pre-filled wherever the user has no pick yet: with the pick the same function's tables
+ * in the other runs agree on, else with the tables' {comparison: {...}} annotations. The axis mode
+ * comes from the runs only along with their index. Unchanged selections are returned as the same objects.
  */
-export function withAnnotatedDefaults(entry: ComparisonEntryNodes, selections: PickerSelections): PickerSelections {
+export function withDefaultPicks(
+  entry: ComparisonEntryNodes, selections: PickerSelections, others: ComparisonEntryNodes[] = [],
+): PickerSelections {
   let {index, split, axis} = selections;
   const set = <T, >(selection: Record<string, Record<string, T>>, tablePath: string, value: T) =>
     ({...selection, [entry.entryId]: {...selection[entry.entryId], [tablePath]: value}});
   for (const table of entry.tables) {
-    const indexDefault = table.defaultIndexColumn;
-    if (indexDefault && !index[entry.entryId]?.[table.path] && table.columns.some((col) => col.name === indexDefault))
-      index = set(index, table.path, indexDefault);
-    const splitColumn = table.columns.find((col) => col.name === table.defaultSplitColumn);
-    if (splitColumn && !split[entry.entryId]?.[table.path] &&
-      isSplitCandidate(splitColumn, index[entry.entryId]?.[table.path] ?? ''))
-      split = set(split, table.path, splitColumn.name);
-    const modeDefault = table.defaultAxisMode;
-    if (modeDefault && !axis[entry.entryId]?.[table.path]) {
-      // units matter only on the elapsed axis; storing them elsewhere would let a
-      // unit the user never saw outrank the column-meta prefill later
-      axis = set(axis, table.path, {
-        mode: modeDefault,
-        ...modeDefault === 'timeseries' && table.defaultTimeUnits ? {units: table.defaultTimeUnits} : {},
-      });
+    const columnOf = (name?: string) => table.columns.find((col) => col.name === name);
+    const annotated = annotatedPicks(table);
+    const peers = sameFuncPeers(table, others);
+    const picksOf = <T, >(selection: Record<string, Record<string, T>>, refs = peers) =>
+      refs.map(({entryId, tablePath}) => selection[entryId]?.[tablePath]).filter((pick): pick is T => !!pick);
+
+    const peerIndex = columnOf(agreedPick(picksOf(index)))?.name;
+    if (!index[entry.entryId]?.[table.path]) {
+      const name = peerIndex ?? columnOf(annotated.index)?.name;
+      if (name)
+        index = set(index, table.path, name);
+    }
+    const currentIndex = index[entry.entryId]?.[table.path] ?? '';
+
+    if (!split[entry.entryId]?.[table.path]) {
+      const column = [agreedPick(picksOf(split)), annotated.split].map(columnOf)
+        .find((col) => col && isSplitCandidate(col, currentIndex));
+      if (column)
+        split = set(split, table.path, column.name);
+    }
+
+    if (!axis[entry.entryId]?.[table.path]) {
+      const indexPeers = peers.filter(({entryId, tablePath}) => index[entryId]?.[tablePath] === currentIndex);
+      const peerAxis = peerIndex && currentIndex === peerIndex ?
+        agreedPick(indexPeers.map(({entryId, tablePath}) => axis[entryId]?.[tablePath] ?? SERIES), sameAxis) :
+        undefined;
+      const config = peerAxis ?? annotated.axis;
+      if (config)
+        axis = set(axis, table.path, config);
     }
   }
   return {index, split, axis};
@@ -392,8 +456,7 @@ export function computeIndexRows(
   if (!mergeSameFuncs)
     return perTable.map(singleRow);
 
-  const groupKey = ({table}: typeof perTable[number]) =>
-    table.nqName ? `${table.nqName}|${table.path.split('/').pop()}` : null;
+  const groupKey = ({table}: typeof perTable[number]) => sameFuncKey(table);
   const groups = new Map<string, typeof perTable>();
   for (const item of perTable) {
     const key = groupKey(item);
@@ -520,6 +583,47 @@ export function getEntryStatuses(
   });
 }
 
+export interface StatusChip {
+  entryId: string;
+  text: string;
+  // set on amber chips: the axis mode the run's table lacks
+  warningMode?: string;
+}
+
+const WARNING_MODES: Record<NonNullable<EntryStatus['warning']>, string> = {
+  'relative timeseries not set': 'relative timeseries',
+  'independent points not set': 'independent points',
+};
+
+/** Red chips for excluded runs, amber ones for matched runs that chart as a plain series. */
+export function statusChips(statuses: EntryStatus[]): StatusChip[] {
+  return statuses.flatMap((status): StatusChip[] => {
+    if (!status.matched)
+      return [{entryId: status.entryId, text: status.units ? `${status.reason} (${status.units})` : status.reason!}];
+    if (status.warning)
+      return [{entryId: status.entryId, text: status.warning, warningMode: WARNING_MODES[status.warning]}];
+    return [];
+  });
+}
+
+export interface CandidateGroup {
+  entryId: string;
+  candidates: ColumnCandidate[];
+}
+
+/** A column target's candidates in runs of consecutive same-entry items, as listed. */
+export function groupCandidatesByEntry(candidates: ColumnCandidate[]): CandidateGroup[] {
+  const groups: CandidateGroup[] = [];
+  for (const candidate of candidates) {
+    const last = groups[groups.length - 1];
+    if (last && last.entryId === candidate.binding.entryId)
+      last.candidates.push(candidate);
+    else
+      groups.push({entryId: candidate.binding.entryId, candidates: [candidate]});
+  }
+  return groups;
+}
+
 /**
  * Step context for targets sharing a display name (repeated workflow steps, same-named
  * tables): the seed's step path for scalars, its table path for columns.
@@ -547,3 +651,56 @@ export function targetContexts(targets: ComparisonTarget[]): Map<string, string>
 }
 
 const escapeRegExp = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+export interface UnmatchedItem {
+  name: string;
+  units?: string;
+  runCount: number;
+}
+
+/**
+ * Values matching considers (numeric scalars, numeric columns of indexed tables) that no
+ * compare row picks or lists as a candidate, one item per name and units. Values named like
+ * a row in its units are left out: a mapping cannot place them (e.g. a step only one run has).
+ */
+export function unmatchedItems(
+  entries: ComparisonEntryNodes[],
+  targets: ComparisonTarget[],
+  indexColumns: Map<string, Map<string, string>>,
+): UnmatchedItem[] {
+  const scalarId = (entryId: string, path: string) => `${entryId}|${path}`;
+  const columnId = (entryId: string, tablePath: string, columnName: string) =>
+    `${entryId}|${tablePath}|${columnName}`;
+  const present = new Set(targets.flatMap((target) => target.kind === 'scalar' ?
+    target.bindings.map((b) => scalarId(b.entryId, b.path)) :
+    target.candidates.map(({binding: b}) => columnId(b.entryId, b.tablePath, b.columnName))));
+  const nameKey = (name: string, units?: string) => `${normalizeName(name)}|${normalizeUnits(units)}`;
+  const rowKeys = new Set(targets.map((target) => nameKey(target.displayName, target.units)));
+  const items = new Map<string, {name: string, units?: string, runs: Set<string>}>();
+  const add = (entryId: string, id: string, name: string, units?: string) => {
+    const key = nameKey(name, units);
+    if (present.has(id) || rowKeys.has(key))
+      return;
+    const item = items.get(key) ?? {name, units, runs: new Set<string>()};
+    item.runs.add(entryId);
+    items.set(key, item);
+  };
+  for (const entry of entries) {
+    for (const scalar of entry.scalars) {
+      if (isNumericType(scalar.valueType))
+        add(entry.entryId, scalarId(entry.entryId, scalar.path), scalar.name, scalar.units);
+    }
+    for (const table of entry.tables) {
+      const indexColumnName = indexColumns.get(entry.entryId)?.get(table.path);
+      if (!indexColumnName)
+        continue;
+      for (const column of table.columns) {
+        if (column.name !== indexColumnName && isNumericType(column.type))
+          add(entry.entryId, columnId(entry.entryId, table.path, column.name), column.name, column.units);
+      }
+    }
+  }
+  return [...items.values()]
+    .map(({name, units, runs}) => ({name, units, runCount: runs.size}))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}

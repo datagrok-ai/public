@@ -12,7 +12,7 @@
     "access": "public"
   },
   "friendlyName": "Tutorials",
-  "version": "1.7.9",
+  "version": "1.8.0",
   "description": "Helpers for creating tutorials",
   "dependencies": {
     "@datagrok-libraries/compute-utils": "workspace:^",
@@ -21,6 +21,9 @@
     "datagrok-api": "workspace:^",
     "dayjs": "catalog:",
     "rxjs": "catalog:"
+  },
+  "overrides": {
+    "uuid": "^11.1.1"
   },
   "devDependencies": {
     "@types/wu": "catalog:",
