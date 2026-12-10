@@ -17,7 +17,7 @@ import type {PipelineConfiguration, ViewersHook} from
 import type {IRuntimePipelineMutationController} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/RuntimeControllers';
 import './tailwind.css';
 import {CustomFunctionView} from '@datagrok-libraries/compute-utils/function-views/src/custom-function-view';
-import {attachRunStorage} from './components/RunStorage/custom-function-view-runs';
+import {openRunDialog, saveRunDialog} from './components/RunStorage/run-dialogs';
 import {browseRuns} from './components/RunStorage/run-browser-dialog';
 import {setVueAppOptions} from './utils';
 import {openRunComparison} from './components/RunComparison/comparison-views';
@@ -50,6 +50,9 @@ import {ModelCatalogView,
   setModelCatalogHandler} from '@datagrok-libraries/compute-utils/model-catalog';
 import dayjs from 'dayjs';
 import {Compute2ModelHandler} from './model-handler';
+import {FittingView} from '@datagrok-libraries/compute-utils/function-views/src/fitting-view';
+import {SensitivityAnalysisView} from '@datagrok-libraries/compute-utils/function-views/src/sensitivity-analysis-view';
+import {buildDiffGrokFromFunc} from '@datagrok-libraries/compute-utils/function-views/src/fitting/diff-studio/diff-grok-meta';
 
 declare global {
   // eslint-disable-next-line no-var
@@ -59,6 +62,9 @@ declare global {
 export * from './package.g';
 import {_package, isRoleOnlyModelFilter} from './package-instance';
 export {_package} from './package-instance';
+// the one copy every package's custom views and history inputs use, as window.compute2
+export {CustomFunctionView};
+export {historyInput} from '@datagrok-libraries/compute-utils/function-views/src/history-input';
 
 let initRunned = false;
 let startUriLoaded = false;
@@ -104,6 +110,9 @@ const modelCatalogOptions = {
 };
 
 const providerOf = (nqName: string) => DG.Func.byName(nqName)?.options.provider ?? nqName;
+
+const runValues = (params: DG.FuncCall['inputParams']) =>
+  Object.fromEntries(Array.from(params.values(), (p) => [p.name, {default: p.value}]));
 
 export class PackageFunctions {
   @grok.decorators.init()
@@ -164,13 +173,44 @@ export class PackageFunctions {
   }
 
 
+  @grok.decorators.func({
+    friendlyName: 'Sensitivity analysis',
+    description: 'Shows how the outputs of a function change with its inputs, around the values of a run',
+    meta: {role: 'functionAnalysis', feature: 'sens-analysis', icon: 'files/icons/icon-chart-sensitivity.svg'},
+  })
+  static async SensitivityAnalysisOfRun(call: DG.FuncCall): Promise<void> {
+    const diffGrok = await buildDiffGrokFromFunc(call.func);
+    await SensitivityAnalysisView.fromEmpty(call.func, {
+      ranges: runValues(call.inputParams), diffGrok, inputsLookup: diffGrok?.ivp?.inputsLookup ?? undefined,
+      disableLookupDefault: true,
+    });
+  }
+
+  @grok.decorators.func({
+    friendlyName: 'Fitting',
+    description: 'Fits the inputs of a function to target outputs, from the values of a run; returns the accepted fit',
+    meta: {role: 'functionAnalysis', feature: 'fitting', icon: 'files/icons/icon-chart-dots.svg'},
+    outputs: [{type: 'funccall', name: 'fitted'}],
+  })
+  static async FittingOfRun(call: DG.FuncCall): Promise<DG.FuncCall | null> {
+    const from = grok.shell.v;
+    const diffGrok = await buildDiffGrokFromFunc(call.func);
+    const view = await FittingView.fromEmpty(call.func, {
+      ranges: runValues(call.inputParams), targets: runValues(call.outputParams), acceptMode: true,
+      diffGrok, inputsLookup: diffGrok?.ivp?.inputsLookup ?? undefined, disableLookupDefault: true,
+    });
+    const fitted = await view.acceptedFitting$.pipe(take(1)).toPromise();
+    grok.shell.v = from;
+    return fitted ?? null;
+  }
+
   @grok.decorators.editor({name: 'Custom Function View Editor'})
   static async CustomFunctionViewEditor(call: DG.FuncCall) : Promise<DG.ViewBase> {
     const view = (await call.call()).getOutputParamValue() as CustomFunctionView;
     setViewHierarchyData(call, view);
 
     await view.isReady.pipe(filter((x) => x), take(1)).toPromise();
-    const detach = attachRunStorage(view, call.func);
+    view.customView = call.func.nqName;
     // as in RFVApp: a programmatic open passes the id via call.aux, deep links via the start URL
     const runId = call.aux.initialRunId ??
       (globalThis.initialURLHandled ? null : new URL(grok.shell.startUri).searchParams.get('id'));
@@ -179,14 +219,6 @@ export class PackageFunctions {
       await view.loadRun(runId)
         .catch((e) => grok.shell.error(`Couldn't open the run: ${e?.message ?? e}`));
     }
-
-    grok.events.onViewRemoved.pipe(
-      filter((closedView) => {
-        return closedView === (view as any);
-      }),
-      take(1),
-    ).subscribe(() => detach());
-
     return view;
   }
 
@@ -346,6 +378,24 @@ export class PackageFunctions {
       validation: validationState, consistency: consistencyState,
       completed: isOutputOutdated == null ? undefined : !isOutputOutdated,
     });
+  }
+
+  @grok.decorators.func({
+    name: 'OpenRunDialog',
+    description: 'Picks a saved run of a function in the run browser; returns it loaded, or null when cancelled.',
+    outputs: [{type: 'funccall', name: 'result'}],
+  })
+  static OpenRunDialog(@grok.decorators.param({type: 'func'}) func: DG.Func) {
+    return openRunDialog(func);
+  }
+
+  @grok.decorators.func({
+    name: 'SaveRunDialog',
+    description: 'Asks where and under which name to save a run; returns {metadata, target}, or null when cancelled.',
+    outputs: [{type: 'object', name: 'result'}],
+  })
+  static SaveRunDialog(@grok.decorators.param({type: 'funccall'}) call: DG.FuncCall) {
+    return saveRunDialog(call);
   }
 
   @grok.decorators.func({

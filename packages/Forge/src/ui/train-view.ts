@@ -3,15 +3,17 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import * as rxjs from 'rxjs';
 import {ModelInfo} from '../catalog/model-edit';
-import {defaultHyperparameters, enabledRules, EnabledRules, Engine, givesProbabilities, handlesMissingValues,
-  Hyperparameters, isEnabled, isServerEngine, probabilityInput, visibleHyperparametersOf, withProbabilityInput}
+import {applicableEngines, ApplicableEngines, EngineFailure} from '../engines/applicable-engines';
+import {CHECK_TIMEOUT_MS, NoAnswerError} from '../engines/engine-calls';
+import {defaultHyperparameters, enabledRules, EnabledRules, Engine, featureSemTypes, givesProbabilities,
+  handlesMissingValues, Hyperparameters, isEnabled, isServerEngine, visibleHyperparametersOf, withProbabilityInput}
   from '../engines/engine';
 import {errorMessage, ForgeError} from '../forge-error';
 import {ModelTask, TrainingRunStatus} from '../generated/db';
 import {BestThresholdMetric, METRIC_LABELS, taskOf} from '../metrics/metrics';
 import {_package} from '../package';
 import {missingColumnsOf, MissingValuesSettings} from '../preparation/missing-values';
-import {twoClasses} from '../preparation/pipeline';
+import {PreparationSteps, PreparedFeatures, twoClasses} from '../preparation/pipeline';
 import {DatasetFingerprint, datasetFingerprint, featuresHadGaps} from '../storage/dataset-fingerprint';
 import {datasetRefOf} from '../storage/dataset-ref';
 import {StorageChoice, TrainingRunRecord, trainingRunOf} from '../storage/model-fields';
@@ -19,12 +21,13 @@ import {saveTrainedModel} from '../storage/model-store';
 import {recordTrainingRun} from '../storage/training-run-store';
 import {browserSearch} from '../training/browser-search';
 import {defaultFeatures} from '../training/default-features';
-import {bestCandidates, bestSearchPlan, canContinue, failedSearchMessage, quickEngines, requestFingerprint,
+import {bestCandidates, bestSearchPlan, canContinue, failedSearchMessage, requestFingerprint,
   runPlanned, SearchChoice, SearchMode, searchableEngines, SearchState, searchTitle, tuneSearchPlan}
   from '../training/search';
 import {bestThresholdOf, checkSelection, failedCheck, hasDataProblems, MetricsRecord, prepareTraining,
-  problemMessages, recutResult, retrainsLive, selectedMissingValues, SelectionCheck, trainingEngines, TrainingRequest,
-  TrainingResult, TrainingSelection, trainModel, trainPredictionOf} from '../training/train-model';
+  problemMessages, recutResult, retrainsLive, selectedMissingValues, SelectionCheck, semTypeProblem, trainingEngines,
+  TrainingRequest, TrainingResult, TrainingSelection, trainModel, trainPredictionOf, withLateEngines}
+  from '../training/train-model';
 import {TrainingQueue} from '../training/training-queue';
 import {openApplyDialog} from './apply-model-dialog';
 import {ButtonGate} from './button-gate';
@@ -33,6 +36,7 @@ import {FindSettings} from './find-settings';
 import {ForgeApp} from './forge-app';
 import {MissingValuesInputs} from './missing-values-inputs';
 import {ModelCards} from './model-cards';
+import {OutputInputs} from './output-inputs';
 import {PreparationInputs} from './preparation-inputs';
 import {reportError} from './report-error';
 import {ResultsPane} from './results-pane';
@@ -58,6 +62,7 @@ const AUTO_TOOLTIP = 'Auto: Find tries every checked method and trains the best 
 const AUTO_HINT = 'Click Find to try every checked method on this data and train the best one.';
 const CONTINUE_TOOLTIP = 'Continue the search';
 const CHECKING = 'Checking the selection...';
+const waitingText = (name: string) => `Waiting for ${name} to check the data...`;
 const TRAINING = 'Training is in progress.';
 const TRAINED = 'The model is trained on this selection. Change an input to train again.';
 const CANCELLED = 'Training was cancelled.';
@@ -72,6 +77,7 @@ interface TrainForm {
   target: DG.InputBase<DG.Column | null>;
   features: DG.InputBase<DG.Column[]>;
   preparation: PreparationInputs;
+  output: OutputInputs;
   validation: ValidationInputs;
   method: DG.ChoiceInput<string | null>;
   hyperparameters: Map<string, DG.InputBase>;
@@ -116,7 +122,7 @@ export class TrainView extends DG.ViewBase {
    * Search and Runs, all in one vertical splitter. */
   readonly resultsPane = new ResultsPane(this.resultsStatus, [{block: this.searchPanel.root, height: 320},
     {block: this.runsPanel.root, height: 260}]);
-  /** The model cards under the form: the current model and the pinned ones (same data only). */
+  /** The **Trained models** group under the form: the current model and the pinned ones (same data only). */
   readonly modelCards = new ModelCards((run) => this.restoreRun(run));
   lastTraining: Training | undefined;
   /** The recorded trainings of the current table, newest first; a Table change starts a new list. */
@@ -128,6 +134,8 @@ export class TrainView extends DG.ViewBase {
   private readonly findGate: ButtonGate;
   /** The complete methods discovered when the view opened, in discovery order. */
   private readonly engines: Engine[];
+  /** The semantic types [engines] take as they are: Preparation and the check both pass such features on. */
+  private readonly semTypes: string[];
   private readonly formPane: HTMLDivElement;
   private readonly changes = new rxjs.Subject<void>();
   private readonly queue = new TrainingQueue();
@@ -144,6 +152,10 @@ export class TrainView extends DG.ViewBase {
   private readonly loggedFailures = new Set<string>();
   /** Whether each method retrains on every change, as the last check of this table that could ask said. */
   private readonly interactivity = new Map<string, boolean>();
+  /** Methods whose check did not answer in time: not asked again in this view. */
+  readonly silentMethods = new Set<string>();
+  /** The time a method's check may take; tests shorten it. */
+  checkTimeoutMs = CHECK_TIMEOUT_MS;
   private engine: Engine;
   /** The method the user picked, or {@link AUTO}; null while the suggested one applies. */
   private userChoice: string | null = null;
@@ -176,6 +188,7 @@ export class TrainView extends DG.ViewBase {
     this.name = 'Predictive model';
     this.box = true;
     this.engines = engines;
+    this.semTypes = featureSemTypes(engines);
     this.engine = engine;
     this.userChoice = method;
     this.trainButton = ui.button('Train', () => void this.train());
@@ -208,6 +221,8 @@ export class TrainView extends DG.ViewBase {
   }
 
   detach(): void {
+    // A late check answer must not train in a closed view.
+    this.checkNumber++;
     this.queue.supersede();
     this.unsubscribeForm();
     this.unsubscribeMethod();
@@ -260,11 +275,15 @@ export class TrainView extends DG.ViewBase {
     return this.form.preparation;
   }
 
+  get outputInputs(): OutputInputs {
+    return this.form.output;
+  }
+
   get validationInputs(): ValidationInputs {
     return this.form.validation;
   }
 
-  /** **Data**, **Preparation**, **Method** and **Validation**. */
+  /** **Data**, **Preparation**, **Method**, **Output** and **Validation**. */
   get groups(): readonly CollapsibleGroup[] {
     return this.form.groups;
   }
@@ -274,9 +293,10 @@ export class TrainView extends DG.ViewBase {
     return this.activeTrainings > 0;
   }
 
-  /** The view on [table] with [method] chosen, or the suggested method for null. */
-  static async create(table: DG.DataFrame, method: string | null = null): Promise<TrainView> {
-    const {engines, engine} = trainingEngines();
+  /** The view on [table] with [method] chosen, or the suggested method for null; [discovered] replaces the installed
+   * methods: tests. */
+  static async create(table: DG.DataFrame, method: string | null = null, discovered?: Engine[]): Promise<TrainView> {
+    const {engines, engine} = trainingEngines(discovered);
     const chosen = method === null ? engine : engines.find((e) => e.name === method);
     if (chosen === undefined)
       throw new ForgeError(`The method ${method} is not available.`);
@@ -316,7 +336,7 @@ export class TrainView extends DG.ViewBase {
 
   save(): void {
     const training = this.lastTraining;
-    if (training === undefined || training.isSaved || this.form.preparation.thresholdProblem !== null)
+    if (training === undefined || training.isSaved || this.form.output.thresholdProblem !== null)
       return;
     saveModelDialog(TrainView.defaultModelName(training.result), (info, choice) => this.saveModelAs(info, choice),
       {ref: datasetRefOf(training.table), rowCount: training.table.rowCount}).show();
@@ -349,8 +369,10 @@ export class TrainView extends DG.ViewBase {
   private createForm(table: DG.DataFrame, previous?: ValidationInputs): TrainForm {
     const target = table.columns.byIndex(table.columns.length - 1);
     const onChanged = () => this.requestCheck();
-    const preparation = new PreparationInputs(onChanged, () => this.onProbabilityToggled(), () => this.requestRecut(),
-      (metric) => this.bestThreshold(metric), () => TrainView.messageOf(this.check?.problems.missingValues));
+    const preparation = new PreparationInputs(onChanged, () => TrainView.messageOf(this.check?.problems.missingValues),
+      this.semTypes);
+    const output = new OutputInputs(() => this.onProbabilityToggled(), () => this.requestRecut(),
+      (metric) => this.bestThreshold(metric));
     const validation = new ValidationInputs(onChanged);
     if (previous !== undefined)
       validation.restore(previous.settings(), previous.seedValue);
@@ -358,17 +380,19 @@ export class TrainView extends DG.ViewBase {
     const targetInput = ui.input.column('Target', {table, value: target, nullable: false,
       tooltipText: TrainView.targetTooltip(target), onValueChanged: (t, input) => {
         input.setTooltip(TrainView.targetTooltip(t));
-        preparation.update(featuresInput.value, t);
+        preparation.update(featuresInput.value);
+        output.update(t);
         validation.update(t);
         onChanged();
       }});
     const checked = defaultFeatures(table, target).map((c) => c.name);
     const featuresInput = ui.input.columns('Features', {table, checked, nullable: false,
       tooltipText: 'Columns the model uses to make predictions.', onValueChanged: (columns) => {
-        preparation.update(columns, targetInput.value);
+        preparation.update(columns);
         onChanged();
       }});
-    preparation.update(featuresInput.value, target);
+    preparation.update(featuresInput.value);
+    output.update(target);
     targetInput.addValidator(() => TrainView.messageOf(this.check?.problems.target));
     featuresInput.addValidator(() => TrainView.messageOf(this.check?.problems.features));
     const tableInput = ui.input.table('Table', {items: grok.shell.tables, value: table,
@@ -382,19 +406,21 @@ export class TrainView extends DG.ViewBase {
     methodInput.addValidator(() => TrainView.messageOf(this.check?.problems.method));
     const find = new FindSettings(this.findButton, methodInput.captionLabel, {onChanged: () => {
       if (this.isAutoMethod)
-        preparation.setProbabilityReason(find.probabilityReason);
+        output.setProbabilityReason(find.probabilityReason);
       this.updateControls();
     }});
+    find.setRowCount(table.rowCount);
 
     const dataInputs = [tableInput, targetInput, featuresInput];
     const methodBody = ui.div([]);
     const groups = [new CollapsibleGroup('Data', dataInputs.map((input) => input.root)), preparation.group,
-      new CollapsibleGroup('Method', [methodBody]), validation.group];
+      new CollapsibleGroup('Method', [methodBody]), output.group, validation.group];
     this.unsubscribeForm();
     this.interactivity.clear();
     ui.setDisplay(this.trainRow, false);
     this.formSubs = [...groups[0].expandOnError(dataInputs), ...groups[1].expandOnError(preparation.inputs),
-      ...groups[2].expandOnError([methodInput, ...find.inputs]), ...groups[3].expandOnError(validation.inputs),
+      ...groups[2].expandOnError([methodInput, ...find.inputs]), ...groups[3].expandOnError(output.inputs),
+      ...groups[4].expandOnError(validation.inputs),
       ...find.subs,
       // The platform's column inputs keep a removed column until their dialog is opened again.
       table.onColumnsRemoved.subscribe(() => TrainView.dropRemovedColumns(table, targetInput, featuresInput)),
@@ -405,7 +431,7 @@ export class TrainView extends DG.ViewBase {
     ui.empty(this.formPane);
     // One form, so the labels of every group line up.
     const formRoot = ui.form([]);
-    formRoot.append(...groups.map((g) => g.root), this.trainRow, this.modelCards.root);
+    formRoot.append(...groups.map((g) => g.root), this.trainRow, this.modelCards.group.root);
     this.formPane.append(formRoot);
     this.lastTraining = undefined;
     this.runs = [];
@@ -416,8 +442,8 @@ export class TrainView extends DG.ViewBase {
     this.resultsPane.layout();
     this.showHint(RESULTS_HINT);
     // fillMethod adds the tune settings.
-    const form = {table, tableInput, target: targetInput, features: featuresInput, preparation, validation,
-      method: methodInput, hyperparameters: new Map(), find, methodBody, groups} as TrainForm;
+    const form = {table, tableInput, target: targetInput, features: featuresInput, preparation, output,
+      validation, method: methodInput, hyperparameters: new Map(), find, methodBody, groups} as TrainForm;
     this.fillMethod(form);
     this.requestCheck();
     return form;
@@ -437,9 +463,9 @@ export class TrainView extends DG.ViewBase {
     this.rules = rules ?? {};
     // Under Auto the search never keeps the rows with missing values, whatever the suggested method could.
     form.preparation.setKeepsMissingValues(!this.isAutoMethod && handlesMissingValues(engine));
-    const {predictProbability} = form.preparation;
+    const {predictProbability} = form.output;
     form.find.setPredictProbability(predictProbability.value);
-    form.preparation.setProbabilityReason(this.probabilityReason(form));
+    form.output.setProbabilityReason(this.probabilityReason(form));
     form.method.setTooltip(this.isAutoMethod ? AUTO_TOOLTIP : METHOD_TOOLTIP);
     if (this.locked !== null) {
       this.locked.set(predictProbability, predictProbability.enabled);
@@ -556,22 +582,23 @@ export class TrainView extends DG.ViewBase {
     if (target === null)
       return null;
     const {validation} = this.form;
-    const steps = this.form.preparation.steps();
     return {engine: this.engine, features: this.form.features.value, target,
-      hyperparameters: withProbabilityInput(this.engine, TrainView.valuesOf(this.form.hyperparameters),
-        steps.predictProbability), seed: validation.seedValue,
-      validation: validation.settings(), missingValues: this.form.preparation.missingValues.settings(), steps};
+      hyperparameters: withProbabilityInput(this.engine, TrainView.valuesOf(this.form.hyperparameters)),
+      seed: validation.seedValue, validation: validation.settings(),
+      missingValues: this.form.preparation.missingValues.settings(), steps: this.steps()};
   }
 
-  /** Predict probability changed: under Auto the Candidates list follows it and nothing trains; else a method whose
-   * probabilities are a setting trains again, any other re-cuts the result. */
+  private steps(): PreparationSteps {
+    return {...this.form.preparation.steps(), ...this.form.output.steps()};
+  }
+
+  /** Predict probability changed: under Auto the Candidates list follows it and nothing trains; else the result is
+   * re-cut. */
   private onProbabilityToggled(): void {
     if (this.isAutoMethod) {
-      this.form.find.setPredictProbability(this.form.preparation.steps().predictProbability);
+      this.form.find.setPredictProbability(this.form.output.predictProbability.value);
       this.updateControls();
-    } else if (probabilityInput(this.engine) !== undefined)
-      this.requestCheck();
-    else
+    } else
       this.requestRecut();
   }
 
@@ -608,80 +635,158 @@ export class TrainView extends DG.ViewBase {
     const selection = this.selection();
     if (selection === null)
       return failedCheck({target: [NO_TARGET]});
-    const check = await checkSelection(selection, this.engines);
-    for (const {engine: failed, error} of check.failed) {
-      if (!this.loggedFailures.has(failed.name)) {
-        this.loggedFailures.add(failed.name);
-        _package.logger.error(`The method ${failed.name} could not check the data: ${errorMessage(error)}`);
-      }
-    }
+    const check = await checkSelection(selection, this.engines.filter((e) => !this.silentMethods.has(e.name)),
+      {waitsForServer: false, timeoutMs: this.checkTimeoutMs, semTypes: this.semTypes});
+    this.noteFailures(check.failed);
     return check;
   }
 
+  /** Logs each failed method once; one that did not answer is not asked again in this view. */
+  private noteFailures(failed: EngineFailure[]): void {
+    for (const {engine, error} of failed) {
+      if (error instanceof NoAnswerError)
+        this.silentMethods.add(engine.name);
+      if (!this.loggedFailures.has(engine.name)) {
+        this.loggedFailures.add(engine.name);
+        _package.logger.error(`The method ${engine.name} could not check the data: ${errorMessage(error)}`);
+      }
+    }
+  }
+
   /** Checks the selection, updates **Method** (the user's choice while it is listed, the suggested method otherwise)
-   * and, when the method retrains live, trains. */
+   * and, when the method retrains live, trains; the methods whose check runs on the server join when they answer. */
   private async revalidate(): Promise<void> {
     const checkNumber = this.checkNumber;
     try {
-      let check = await this.checkCurrent();
+      const check = await this.checkCurrent();
       if (checkNumber !== this.checkNumber)
         return;
-      const engine = this.methodOf(check);
-      if (engine !== this.engine && check.prepared !== undefined) {
-        this.engine = engine;
-        this.fillMethod(this.form);
-        // The data and the list stand; only the new method, which is listed, is asked whether it retrains live.
-        const {columns, target} = check.prepared;
-        const isInteractive = await retrainsLive(engine, columns, target);
-        if (checkNumber !== this.checkNumber)
-          return;
-        check = {...check, problems: {...check.problems, method: []}, isInteractive};
-      }
-      // Under Auto the suggested method is not trained: its "cannot learn" is no problem while another method can.
-      if (this.isAutoMethod && check.engines.length > 0)
-        check = {...check, problems: {...check.problems, method: []}};
-      if (this.isAutoMethod && check.prepared !== undefined) {
-        const {columns, target} = check.prepared;
-        const browser = searchableEngines(check.engines, this.engines);
-        const live = await quickEngines(browser, columns, target, false);
-        if (checkNumber !== this.checkNumber)
-          return;
-        for (const e of browser)
-          this.interactivity.set(e.name, live.includes(e));
-        this.form.find.setMethods([...browser.map((e) => FindSettings.entryOf(e, live.includes(e))),
-          ...check.engines.filter(isServerEngine).map((e) => FindSettings.entryOf(e, false))]);
-        this.form.preparation.setProbabilityReason(this.probabilityReason(this.form));
-      }
-      // The prepared columns (one-hot copies of the whole table) are not kept beyond this check.
-      this.check = {...check, prepared: undefined};
-      this.resultsPane.setDataInsights(check.insights);
-      this.showMethods(check);
-      const settings = this.form.preparation.missingValues.visibleInputs;
-      for (const input of [this.form.target, this.form.features, this.form.method, this.form.preparation.threshold,
-        ...settings, ...this.form.validation.usedInputs, ...this.activeHyperparameters(), ...this.form.find.inputs])
-        input.validate();
-      if (check.engines.length > 0)
-        this.interactivity.set(this.engine.name, check.isInteractive);
-      this.showTrainRow();
-      this.updateControls();
-      if (this.problem() !== null)
-        this.showHint(TrainView.dataProblems(check).length === 0 ? FIX_SETTINGS : RESULTS_HINT);
-      else if (this.isAutoMethod) {
-        if (this.lastTraining === undefined)
-          this.showHint(AUTO_HINT);
-      } else if (check.isInteractive)
-        await this.startTraining(true);
-      else
-        this.showHint(this.notInteractiveHint());
+      const {prepared} = check;
+      const late = check.pending.length === 0 || prepared === undefined ? undefined :
+        applicableEngines(check.pending, prepared.columns, prepared.target, this.checkTimeoutMs);
+      await this.applyCheck(check, checkNumber, late);
     } catch (e) {
+      this.failCheck(e, checkNumber);
+    }
+  }
+
+  /** Shows [check]: updates **Method**, the validators and the controls, then joins the [late] answers of its pending
+   * methods and, when the method retrains live, trains. */
+  private async applyCheck(check: SelectionCheck, checkNumber: number,
+    late?: Promise<ApplicableEngines>): Promise<void> {
+    const engine = this.methodOf(check);
+    if (engine !== this.engine && check.prepared !== undefined) {
+      this.engine = engine;
+      this.fillMethod(this.form);
+      // The data and the list stand; only the new method, which is listed, is asked whether it retrains live.
+      const {columns, target} = check.prepared;
+      const isInteractive = await retrainsLive(engine, columns, target, this.checkTimeoutMs);
       if (checkNumber !== this.checkNumber)
         return;
-      this.check = failedCheck({method: [errorMessage(e)]});
-      this.resultsPane.setDataInsights([]);
-      this.showTrainRow();
-      this.updateControls();
-      reportError(e, true);
+      check = {...check, problems: {...check.problems, method: []}, isInteractive};
     }
+    // Under Auto the suggested method is not trained: its "cannot learn" is no problem while another method can.
+    if (this.isAutoMethod && check.engines.length > 0)
+      check = {...check, problems: {...check.problems, method: []}};
+    if (this.isAutoMethod && check.prepared !== undefined) {
+      const {columns, target} = check.prepared;
+      const browser = searchableEngines(check.engines, this.engines);
+      const live = await Promise.all(browser.map((e) => retrainsLive(e, columns, target)));
+      if (checkNumber !== this.checkNumber)
+        return;
+      for (const [i, e] of browser.entries())
+        this.interactivity.set(e.name, live[i]);
+      this.setFindMethods(check.engines);
+    }
+    this.check = {...check, prepared: undefined};
+    this.resultsPane.setDataInsights(check.insights);
+    this.showMethods(check);
+    const settings = this.form.preparation.missingValues.visibleInputs;
+    for (const input of [this.form.target, this.form.features, this.form.method, this.form.output.threshold,
+      ...settings, ...this.form.validation.usedInputs, ...this.activeHyperparameters(), ...this.form.find.inputs])
+      input.validate();
+    if (check.engines.length > 0)
+      this.interactivity.set(this.engine.name, check.isInteractive);
+    this.showTrainRow();
+    this.updateControls();
+    // The late answers join only after this check is shown, and before a live training starts.
+    if (late !== undefined && check.prepared !== undefined)
+      void this.joinLate(late, check.prepared, checkNumber);
+    if (this.problem() !== null)
+      this.showHint(this.waitingFor() ?? (TrainView.dataProblems(check).length === 0 ? FIX_SETTINGS : RESULTS_HINT));
+    else if (this.isAutoMethod) {
+      if (this.lastTraining === undefined)
+        this.showHint(AUTO_HINT);
+    } else if (check.isInteractive)
+      await this.startTraining(true);
+    else
+      this.showHint(this.notInteractiveHint());
+  }
+
+  private failCheck(e: unknown, checkNumber: number): void {
+    if (checkNumber !== this.checkNumber)
+      return;
+    if (e instanceof NoAnswerError)
+      this.silentMethods.add(this.engine.name);
+    this.check = failedCheck({method: [errorMessage(e)]});
+    this.resultsPane.setDataInsights([]);
+    this.showTrainRow();
+    this.updateControls();
+    reportError(e, true);
+  }
+
+  /** Find's Candidates for [engines] (the browser methods cheapest first, then the server ones) and the Predict
+   * probability reason they give. */
+  private setFindMethods(engines: Engine[]): void {
+    this.form.find.setMethods([...searchableEngines(engines, this.engines).map((e) =>
+      FindSettings.entryOf(e, this.interactivity.get(e.name) === true)),
+    ...engines.filter(isServerEngine).map((e) => FindSettings.entryOf(e, false))]);
+    this.form.output.setProbabilityReason(this.probabilityReason(this.form));
+  }
+
+  /** Merges the [late] answers of the pending methods into the check shown, unless a newer check started: a method in
+   * force that was listed keeps training as it was (only **Method** and Find's Candidates change); one
+   * that was pending, or none listed, is applied as a fresh check. */
+  private async joinLate(late: Promise<ApplicableEngines>, prepared: PreparedFeatures,
+    checkNumber: number): Promise<void> {
+    const answer = await late;
+    const shown = this.check;
+    if (checkNumber !== this.checkNumber || shown === undefined)
+      return;
+    try {
+      this.noteFailures(answer.failed);
+      const named = (list: Engine[]) => list.some((e) => e.name === this.engine.name);
+      const wasPending = named(shown.pending);
+      const wasListed = named(shown.engines);
+      let merged = withLateEngines(shown, answer, this.engine, this.engines);
+      if (wasListed) {
+        this.check = merged;
+        this.showMethods(merged);
+        if (this.isAutoMethod)
+          this.setFindMethods(merged.engines);
+        this.updateControls();
+        return;
+      }
+      if (wasPending && !this.isAutoMethod && named(merged.engines)) {
+        merged = {...merged,
+          isInteractive: await retrainsLive(this.engine, prepared.columns, prepared.target, this.checkTimeoutMs)};
+        if (checkNumber !== this.checkNumber)
+          return;
+      }
+      await this.applyCheck({...merged, prepared}, checkNumber);
+    } catch (e) {
+      this.failCheck(e, checkNumber);
+    }
+  }
+
+  /** The text of a pending check of the method in force (a chosen server method); null otherwise. */
+  private waitingFor(): string | null {
+    return this.check !== undefined && this.waitsOn(this.check) ? waitingText(this.engine.name) : null;
+  }
+
+  /** The method in force is a chosen server method still checking [check]'s data. */
+  private waitsOn(check: SelectionCheck): boolean {
+    return !this.isAutoMethod && check.pending.some((e) => e.name === this.engine.name);
   }
 
   /** **Train** is shown in Manual for a method known not to retrain on every change, never for an interactive or an
@@ -698,6 +803,8 @@ export class TrainView extends DG.ViewBase {
     const {problems, engines, best} = check;
     if (hasDataProblems(problems) || engines.length === 0)
       return this.engine;
+    if (this.waitsOn(check))
+      return this.engine;
     if (this.isAutoMethod)
       return best ?? engines[0];
     const chosen = engines.find((e) => e.name === this.userChoice);
@@ -711,9 +818,13 @@ export class TrainView extends DG.ViewBase {
     return suggested;
   }
 
-  /** Why the method [name] cannot learn from the selection, and that [suggested] is chosen instead: its check's error,
-   * or its check's refusal. */
+  /** Why the method [name] cannot learn from the selection, and that [suggested] is chosen instead: the semantic-type
+   * features it does not take (rule 7c), its check's error, or its check's refusal. */
   private mismatchText(name: string, suggested: Engine, check: SelectionCheck): string {
+    const chosen = this.engines.find((e) => e.name === name);
+    const refusal = chosen === undefined ? null : semTypeProblem(chosen, check.semTypeFeatures);
+    if (refusal !== null)
+      return `${refusal} ${suggested.name} is chosen for now.`;
     const failure = check.failed.find((f) => f.engine.name === name);
     if (failure !== undefined) {
       return `${name} cannot learn from this selection: ${errorMessage(failure.error).replace(/\.?$/, '.')} ` +
@@ -722,15 +833,16 @@ export class TrainView extends DG.ViewBase {
     return `${name} cannot learn from this selection; ${suggested.name} is chosen for now.`;
   }
 
-  /** **Method** lists the methods that can learn from the selection; it is empty when none can. A failing target or
-   * features rule leaves the list as it is. */
-  private showMethods({problems, engines}: SelectionCheck): void {
+  /** **Method** lists the methods that can learn from the selection, and the method in force while its check is
+   * pending; it is empty when none can. A failing target or features rule leaves the list as it is. */
+  private showMethods({problems, engines, pending}: SelectionCheck): void {
     if (hasDataProblems(problems))
       return;
     this.isSettingMethod = true;
     try {
-      this.form.method.items = [AUTO, ...engines.map((e) => e.name)];
-      this.form.method.value = this.isAutoMethod ? AUTO : engines.includes(this.engine) ? this.engine.name : null;
+      const listed = this.engines.filter((e) => engines.includes(e) || (e === this.engine && pending.includes(e)));
+      this.form.method.items = [AUTO, ...listed.map((e) => e.name)];
+      this.form.method.value = this.isAutoMethod ? AUTO : listed.includes(this.engine) ? this.engine.name : null;
     } finally {
       this.isSettingMethod = false;
     }
@@ -758,11 +870,14 @@ export class TrainView extends DG.ViewBase {
   private problem(): string | null {
     if (this.check === undefined)
       return CHECKING;
+    const waiting = this.waitingFor();
+    if (waiting !== null)
+      return waiting;
     const captioned = (inputs: DG.InputBase[]) => inputs.filter((input) => input.validity !== null)
       .map((input) => `${input.caption}: ${input.validity}`);
     const settings = this.form.preparation.missingValues.visibleInputs.map((input) => input.validity)
       .filter((v): v is string => v !== null);
-    const threshold = this.form.preparation.thresholdProblem;
+    const threshold = this.form.output.thresholdProblem;
     return [...TrainView.dataProblems(this.check), ...settings, ...captioned(this.form.validation.usedInputs),
       ...(this.isAutoMethod ? [] : captioned(this.activeHyperparameters())),
       ...(threshold === null ? [] : [`Classification threshold: ${threshold}`])][0] ?? null;
@@ -793,17 +908,18 @@ export class TrainView extends DG.ViewBase {
       ModelCards.keyOf(target.name, this.form.validation.settings(), this.form.validation.seedValue));
     const training = this.lastTraining;
     ui.setDisabled(this.saveButton, this.isTraining || training === undefined || training.isSaved ||
-      this.form.preparation.thresholdProblem !== null);
-    this.form?.preparation.updateSet();
+      this.form.output.thresholdProblem !== null);
+    this.form?.output.updateSet();
     this.publishState(problem);
   }
 
   /** The results' readiness for automation (ARCHITECTURE.md, "Automation surface"). */
   private publishState(problem: string | null): void {
-    TrainView.setAttribute(this.results, 'aria-busy', String(this.check === undefined || this.isTraining ||
-      this.showing > 0));
-    TrainView.setAttribute(this.results, 'aria-invalid', String(this.check !== undefined && (problem !== null ||
-      this.isFailed)));
+    const waiting = this.waitingFor() !== null;
+    TrainView.setAttribute(this.results, 'aria-busy', String(this.check === undefined || waiting ||
+      this.isTraining || this.showing > 0));
+    TrainView.setAttribute(this.results, 'aria-invalid', String(this.check !== undefined && !waiting &&
+      (problem !== null || this.isFailed)));
   }
 
   private static setAttribute(element: Element, name: string, value: string): void {
@@ -934,14 +1050,14 @@ export class TrainView extends DG.ViewBase {
       return;
     }
     this.form.tune.setMode(MANUAL);
-    // Any change but Predict probability (of a method without a probability setting) and the threshold drops
-    // lastTraining: while it is there, it is the result of the form's inputs.
+    // Any change but Predict probability and the threshold drops lastTraining: while it is there, it is the result of
+    // the form's inputs.
     const current = this.selection();
     if (this.lastTraining !== undefined && current !== null && isSameInputs(run, TrainView.runInputsOf(current))) {
-      const {preparation} = this.form;
-      if (preparation.predictProbability.value !== run.steps.predictProbability)
-        preparation.predictProbability.value = run.steps.predictProbability;
-      preparation.restoreThreshold(run.steps);
+      const {output} = this.form;
+      if (output.predictProbability.value !== run.steps.predictProbability)
+        output.predictProbability.value = run.steps.predictProbability;
+      output.restoreThreshold(run.steps);
       this.requestRecut();
       return;
     }
@@ -949,6 +1065,7 @@ export class TrainView extends DG.ViewBase {
     this.form.target.value = target;
     this.form.features.value = run.featureNames.map((name) => table.getCol(name));
     this.form.preparation.restore(run.steps, run.missingValues);
+    this.form.output.restore(run.steps);
     this.form.validation.restore(run.validation, run.seed);
     this.requestCheck();
   }
@@ -988,8 +1105,8 @@ export class TrainView extends DG.ViewBase {
           const fingerprint = datasetFingerprint(request.features, request.target);
           const planned = mode === 'tune' ?
             tuneSearchPlan(request, engine, selection.hyperparameters, choice, seed, space) :
-            bestSearchPlan(request, bestCandidates(this.candidateEngines(choice.methods ?? []), this.engines,
-              selection.steps.predictProbability), choice, seed);
+            bestSearchPlan(request, bestCandidates(this.candidateEngines(choice.methods ?? []), this.engines), choice,
+              seed);
           const requestKey = requestFingerprint(planned.plan.request);
           const continued = previous !== undefined && canContinue(previous, planned.plan, requestKey) ? previous :
             undefined;
@@ -1105,8 +1222,8 @@ export class TrainView extends DG.ViewBase {
   /** Every input of the form: the data, the preparation, the validation, the method, its settings and the Find best
    * model block. */
   private formInputs(): DG.InputBase[] {
-    const {tableInput, target, features, preparation, validation, method, hyperparameters, find} = this.form;
-    return [tableInput, target, features, ...preparation.inputs, ...validation.inputs, method,
+    const {tableInput, target, features, preparation, output, validation, method, hyperparameters, find} = this.form;
+    return [tableInput, target, features, ...preparation.inputs, ...output.inputs, ...validation.inputs, method,
       ...hyperparameters.values(), ...find.inputs];
   }
 
@@ -1202,16 +1319,16 @@ export class TrainView extends DG.ViewBase {
     const training = this.lastTraining;
     if (training === undefined)
       return;
-    const {preparation} = this.form;
-    preparation.threshold.validate();
-    if (preparation.thresholdProblem !== null) {
+    const {output} = this.form;
+    output.threshold.validate();
+    if (output.thresholdProblem !== null) {
       this.showHint(FIX_SETTINGS);
       return;
     }
-    training.result = recutResult(training.result, preparation.steps());
+    training.result = recutResult(training.result, this.steps());
     const {binaryClassificationThreshold, thresholdMetric} = training.result.options;
     if (binaryClassificationThreshold !== undefined && thresholdMetric !== undefined)
-      preparation.setThreshold(binaryClassificationThreshold, thresholdMetric);
+      output.setThreshold(binaryClassificationThreshold, thresholdMetric);
     this.updateControls();
     this.showResults(training);
   }

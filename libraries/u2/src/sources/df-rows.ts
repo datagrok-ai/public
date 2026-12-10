@@ -97,7 +97,9 @@ export class FrameRows implements RowsLike<RowView> {
 
   /** The row index behind a key, -1 when the frame no longer holds it. */
   indexOf(key: string): number {
-    return this._index.get(key) ?? -1;
+    const at = this._index.get(key) ?? -1;
+    // the frame can move before the index is rebuilt
+    return at >= 0 && this.keyAt(at) === key ? at : -1;
   }
 
   /** The key of the row at `index`, as {@link items} reports it. */

@@ -1,7 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
-import {awaitCheck, delay, expect, expectArray, expectFloat} from '@datagrok-libraries/test/src/test';
-import {defaultHyperparameters, Engine} from '../engines/engine';
+import {expect, expectArray, expectFloat, waitUntil} from '@datagrok-libraries/test/src/test';
+import {defaultHyperparameters, DOCKER_FUNC, Engine, EngineKind} from '../engines/engine';
 import {EngineRegistry} from '../engines/engine-registry';
 import {ForgeError} from '../forge-error';
 import {forgeDb, ModelInsert, TrainingRunRow} from '../generated/db';
@@ -11,7 +11,7 @@ import {DEFAULT_THRESHOLD, PreparationSteps} from '../preparation/pipeline';
 import {PreparationOptions} from '../preparation/preparation-options';
 import {datasetFingerprint} from '../storage/dataset-fingerprint';
 import {ModelFields, modelFieldsOf} from '../storage/model-fields';
-import {deleteModel, modelsChanged, saveModel} from '../storage/model-store';
+import {deleteModel, saveModel} from '../storage/model-store';
 import {DEFAULT_VALIDATION} from '../training/k-fold';
 import {prepareTraining, TrainingRequest, TrainingResult, TrainingSelection, trainModel}
   from '../training/train-model';
@@ -19,6 +19,7 @@ import {Gallery} from '../ui/gallery';
 
 export const IRIS = 'System:DemoFiles/iris.csv';
 export const WINE = 'System:DemoFiles/winequality.csv';
+export const SOLUBILITY = 'System:DemoFiles/chem/solubility_train.csv';
 export const MEASUREMENTS = ['Sepal.Length', 'Sepal.Width', 'Petal.Length', 'Petal.Width'];
 export const EDA_METHODS = ['Linear Regression', 'Softmax', 'PLS Regression', 'XGBoost', 'SVM', 'Random Forest',
   'Extra Trees', 'Hist Gradient Boosting', 'CatBoost', 'Decision Tree', 'k-Nearest Neighbors', 'Naive Bayes', 'LDA',
@@ -29,7 +30,7 @@ export const REGRESSORS = EDA_METHODS.filter((name) => !['Softmax', 'Naive Bayes
 /** The EDA methods with `meta.mlnativenans`. */
 export const NATIVE_NANS = ['XGBoost', 'Random Forest', 'Extra Trees', 'Hist Gradient Boosting', 'CatBoost',
   'Decision Tree', 'TabM'];
-export const XGBOOST_FIELDS: Pick<ModelInsert, 'engine_name' | 'engine_namespace' | 'engine_kind'> =
+export const XGBOOST_FIELDS: {engine_name: string; engine_namespace: string; engine_kind: EngineKind} =
   {engine_name: 'XGBoost', engine_namespace: 'Eda', engine_kind: 'function'};
 export const IMPUTE: MissingValuesSettings = {mode: 'impute', impute: {neighbors: 4, distance: 'Euclidean'}};
 export const NO_PREPARATION_STEPS: PreparationSteps =
@@ -60,16 +61,6 @@ export function balloonWith(text: string): HTMLElement | null {
     .find((b) => (b.textContent ?? '').includes(text)) ?? null;
 }
 
-/** Reads [read] every 100 ms until [done] holds of what it read or 5 s pass; the last reading. */
-export async function readUntil<T>(read: () => Promise<T> | T, done: (value: T) => boolean): Promise<T> {
-  let value = await read();
-  for (let i = 0; i < 50 && !done(value); i++) {
-    await delay(100);
-    value = await read();
-  }
-  return value;
-}
-
 /** The task-bar entry whose text includes [text], or undefined. */
 export const taskBarEntry = (text: string) => Array.from(document.querySelectorAll('.d4-task-bar-entry'))
   .find((e) => (e.textContent ?? '').includes(text));
@@ -82,13 +73,10 @@ export function cancelTaskBarEntry(entry: Element | undefined): void {
   cancel.click();
 }
 
-/** Waits up to [ms] for the task-bar entry that shows [text] and cancels it a moment later. The entry is held from
- * when it shows: a training's text becomes the fold progress after the first fit. */
+/** Waits up to [ms] for the task-bar entry that shows [text] and cancels it. */
 export async function cancelOnceShown(text: string, ms: number): Promise<void> {
-  await awaitCheck(() => taskBarEntry(text) !== undefined, 'No task-bar progress', ms);
-  const entry = taskBarEntry(text);
-  await delay(100);
-  cancelTaskBarEntry(entry);
+  await waitUntil(() => taskBarEntry(text) !== undefined, `No task-bar progress ${text}`, ms);
+  cancelTaskBarEntry(taskBarEntry(text));
 }
 
 /** The demo table demog of [rows] generated rows, named `forge-test-demog-<time>`. */
@@ -96,18 +84,6 @@ export function demoDemog(rows: number): DG.DataFrame {
   const demog = grok.data.demo.demog(rows);
   demog.name = `forge-test-demog-${Date.now()}`;
   return demog;
-}
-
-/** Every grid of [grids] (by its pane's name) spans its accordion pane's content within 2 px, and still does once
- * [host], the accordion's container, is made wider. */
-export async function expectGridsFillPanes(host: HTMLElement, grids: {[pane: string]: DG.Grid}): Promise<void> {
-  const narrower = () => Object.entries(grids).filter(([, grid]) => {
-    const pane = grid.root.closest('.d4-accordion-pane-content');
-    return pane === null || Math.abs(grid.root.getBoundingClientRect().width - pane.getBoundingClientRect().width) >= 2;
-  }).map(([name]) => name).join(', ');
-  expect(narrower(), '', 'The grids narrower than their pane');
-  host.style.width = `${host.getBoundingClientRect().width + 160}px`;
-  await awaitCheck(() => narrower() === '', `Grids narrower than their pane once wider: ${narrower()}`, 5000);
 }
 
 /** The tests' own storage of the galleries' modes and sorts: the user's stay as they are, and each category's views
@@ -125,32 +101,6 @@ export function useTestGalleryStorage(): void {
 export function clearTestGalleryStorage(): void {
   grok.userSettings.put(TEST_GALLERY_STORAGE, {});
   Gallery.storage = USER_GALLERY_STORAGE;
-}
-
-/** The catalog's readiness attributes in the Forge view [root]: `<data-forge-catalog-load>/<aria-busy>`. */
-export function catalogState(root: Element): string {
-  const pane = root.querySelector('.forge-catalog');
-  return `${pane?.getAttribute('data-forge-catalog-load')}/${pane?.getAttribute('aria-busy')}`;
-}
-
-/** Clicks the catalog's Refresh in the Forge view [root] and reports a change of the models at once. The catalog must
- * be busy then; its readiness attributes ({@link catalogState}) when it next publishes a load and 1.5 s later, and
- * whether the frame [frame] reads was replaced in between. */
-export async function refreshThenChange(root: HTMLElement, frame: () => unknown):
-  Promise<{first: string; later: string; isRebound: boolean}> {
-  const refresh = root.querySelector('.forge-gallery-actions .fa-sync');
-  if (!(refresh instanceof HTMLElement))
-    throw new Error('No Refresh icon');
-  const state = () => catalogState(root);
-  refresh.click();
-  modelsChanged.next();
-  if (!state().endsWith('/true'))
-    throw new Error(`The catalog is not busy during a Refresh and a change: ${state()}`);
-  await awaitCheck(() => state().endsWith('/false'), 'The catalog does not publish a load', 5000);
-  const first = state();
-  const bound = frame();
-  await delay(1500);
-  return {first, later: state(), isRebound: frame() !== bound};
 }
 
 /** The training runs recorded for [tables] (frames or their names). */
@@ -196,6 +146,144 @@ export function edaEngine(name: string): Engine {
 export const xgboost = () => edaEngine('XGBoost');
 export const svm = () => edaEngine('SVM');
 
+/** A server method whose check answers [answer] (never: `new Promise(() => {})`), counting the calls; an engine stub,
+ * not a platform mock. */
+export function stuckEngine(name: string, answer: Promise<unknown>, calls = {count: 0}): Engine {
+  const {isApplicable, train, apply} = xgboost().functions;
+  if (isApplicable === undefined || train === undefined)
+    throw new Error('XGBoost has no isApplicable or train');
+  const containerFunc = (func: DG.Func): DG.Func => {
+    const stub: DG.Func = Object.create(func);
+    Object.defineProperty(stub, 'type', {value: DOCKER_FUNC});
+    return stub;
+  };
+  const check = containerFunc(isApplicable);
+  check.apply = () => {
+    calls.count++;
+    return answer;
+  };
+  return {name, namespace: 'Forge', kind: 'script', functions: {isApplicable: check, train: containerFunc(train),
+    apply}, isLiveUpdate: true};
+}
+
+/** [base] as a method that never retrains live, so a small table reaches the slow-method paths; with [gate] its
+ * [role] calls (train by default, or apply) wait for it, so a test cancels a training or an application at a known
+ * point. An engine stub, not a platform mock. */
+export function slowEngine(base: Engine, gate?: EngineGate, role: 'train' | 'apply' = 'train'): Engine {
+  const func = base.functions[role];
+  if (gate === undefined || func === undefined)
+    return {...base, isLiveUpdate: false};
+  const gated: DG.Func = Object.create(func);
+  gated.apply = async (params) => {
+    await gate.pass();
+    return func.apply(params);
+  };
+  return {...base, isLiveUpdate: false, functions: {...base.functions, [role]: gated}};
+}
+
+/** A promise the test settles when it chooses: a stub's check answer. */
+export function deferred<T = void>(): {promise: Promise<T>; resolve: (value: T) => void} {
+  const holder: {resolve: (value: T) => void} = {resolve: () => {}};
+  const promise = new Promise<T>((resolve) => holder.resolve = resolve);
+  return {promise, resolve: (value) => holder.resolve(value)};
+}
+
+/** The gate of a {@link slowEngine}: its calls wait until [open]; [started] resolves when the first one reaches it. */
+export class EngineGate {
+  private readonly opened = deferred();
+  private readonly reached = deferred();
+  readonly started = this.reached.promise;
+
+  open(): void {
+    this.opened.resolve();
+  }
+
+  async pass(): Promise<void> {
+    this.reached.resolve();
+    await this.opened.promise;
+  }
+}
+
+/** Waits until [gate] holds a call of [work] (or [work] ends first), runs [cancel], opens the gate and returns [work]'s
+ * outcome. */
+export async function cancelAtGate<T>(gate: EngineGate, work: Promise<T>, cancel: () => unknown): Promise<T> {
+  const settled = Promise.allSettled([work]);
+  try {
+    await Promise.race([gate.started, settled]);
+    await cancel();
+  } finally {
+    gate.open();
+  }
+  return work;
+}
+
+/** [base] with [stub] in place of the method of its name, or added after them. */
+export function withEngine(stub: Engine, base: Engine[] = EngineRegistry.discover()): Engine[] {
+  return [...base.filter((e) => e.name !== stub.name), stub];
+}
+
+/** [rows] rows of two alternating classes and two float features; a test's own table. */
+export function twoClassTable(rows: number = 1000): DG.DataFrame {
+  const a = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'a', valuesOf(rows, (i) => i % 2 + (i % 7) / 100));
+  const b = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'b', valuesOf(rows, (i) => (i % 11) / 10));
+  const label = DG.Column.fromStrings('label', Array.from({length: rows}, (_, i) => i % 2 === 0 ? 'even' : 'odd'));
+  const table = DG.DataFrame.fromColumns([a, b, label]);
+  table.name = `forge-test-two-class-${rows}-${Date.now()}`;
+  return table;
+}
+
+/** A browser method that declares [semTypes] features (`mlsemtypes`), whose check answers [answer] and counts the
+ * [calls]; an engine stub, not a platform mock. */
+export function moleculeEngine(name: string, {calls = {count: 0}, answer = true, semTypes = 'Molecule'}:
+  {calls?: {count: number}; answer?: boolean; semTypes?: string} = {}): Engine {
+  const {isApplicable, train, apply} = xgboost().functions;
+  if (isApplicable === undefined || train === undefined)
+    throw new Error('XGBoost has no isApplicable or train');
+  const trainStub: DG.Func = Object.create(train);
+  Object.defineProperty(trainStub, 'options', {value: {mlname: name, mlrole: 'train', mlsemtypes: semTypes}});
+  const check: DG.Func = Object.create(isApplicable);
+  check.apply = () => {
+    calls.count++;
+    return Promise.resolve(answer);
+  };
+  return {name, namespace: 'Forge', kind: 'function', functions: {isApplicable: check, train: trainStub, apply},
+    isLiveUpdate: true};
+}
+
+/** XGBoost under [name] whose every fit fails with [error]: an engine stub, not a platform mock. */
+export function failingEngine(name: string, error: string): Engine {
+  const engine = xgboost();
+  const {train} = engine.functions;
+  if (train === undefined)
+    throw new Error('XGBoost has no train');
+  const trainStub: DG.Func = Object.create(train);
+  Object.defineProperty(trainStub, 'options', {value: {...train.options, mlname: name}});
+  trainStub.apply = () => Promise.reject(new Error(error));
+  return {...engine, name, functions: {...engine.functions, train: trainStub}};
+}
+
+/** A text column of SMILES [values] with the semantic type Molecule. */
+export function smilesColumn(name: string, values: string[]): DG.Column {
+  const col = DG.Column.fromStrings(name, values);
+  col.semType = DG.SEMTYPE.MOLECULE;
+  return col;
+}
+
+/** [rows] different SMILES: `CO`, `CCO`, `CCCO`, ... */
+export function smilesSeries(rows: number): string[] {
+  return Array.from({length: rows}, (_, i) => `C${'C'.repeat(i)}O`);
+}
+
+/** [rows] rows: `smiles` all different (Molecule), `color` of three values, floats `x` and `y`. */
+export function moleculeFrame(rows: number): {smiles: DG.Column; color: DG.Column; x: DG.Column; y: DG.Column} {
+  return {
+    smiles: smilesColumn('smiles', smilesSeries(rows)),
+    color: DG.Column.fromStrings('color', Array.from({length: rows}, (_, i) => ['red', 'green', 'blue'][i % 3])),
+    x: DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'x', valuesOf(rows, (i) => i / 2)),
+    y: DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'y', valuesOf(rows, (i) => i + 1)),
+  };
+}
+
 /** The demo file [path], named `forge-test-<prefix>-<time>`. */
 export async function openDemoTable(path: string, prefix: string): Promise<DG.DataFrame> {
   const table = await grok.data.files.openTable(path);
@@ -205,6 +293,13 @@ export async function openDemoTable(path: string, prefix: string): Promise<DG.Da
 
 export async function openIris(): Promise<DG.DataFrame> {
   return openDemoTable(IRIS, 'iris');
+}
+
+/** solubility_train.csv with `smiles` marked Molecule (not relying on Chem's detectors). */
+export async function openSolubility(): Promise<DG.DataFrame> {
+  const table = await openDemoTable(SOLUBILITY, 'solubility');
+  table.getCol('smiles').semType = DG.SEMTYPE.MOLECULE;
+  return table;
 }
 
 /** iris opened as Browse > Files opens a file (an unprocessed `OpenServerFile` call), so the platform records its

@@ -1,7 +1,9 @@
 # Diff Studio changelog
 
-## v.next
+## 1.8.0 (2026-11-27)
 
+* Fixed Start, Finish and Step accepting an invalid range silently
+* Demos: Fixed the empty help panel in the Diff Studio, PK-PD and Bioreactor demos
 * [core#1407](https://github.com/datagrok-ai/core/issues/1407): Loop models: Fixed the accumulated solution starting from untyped empty columns
 * Dependencies: Pinned `uuid` to ^11.1.1 through `overrides`, so the `uuid` 8.3.2 that exceljs 4.4.0 brings is no longer resolved (GHSA-w5hq-g745-h8pq)
 * Hub: The header is u2's `AppHeader` (moved out of `@datagrok-libraries/utils`): the same icon, bullets and Learn more

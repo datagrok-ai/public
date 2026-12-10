@@ -22,18 +22,20 @@ const INDEP_COLS = 2;
 const DEP_COLS = 5;
 const ERROR = 0.1;
 
-category('Principal component analysis', () => {
-  test(`Performance: ${ROWS_K}K rows, ${COLS} cols, ${COMPONENTS} components`, async () => {
+category('PCA: Performance', () => {
+  test(`${ROWS_K}K rows, ${COLS} cols, ${COMPONENTS} components`, async () => {
     const df = grok.data.demo.randomWalk(ROWS_K * 1000, COLS);
     await computePCA(df, df.columns, COMPONENTS, false, false);
   }, {timeout: TIMEOUT, benchmark: true});
 
-  test(`Performance: 1K rows, 5K cols, ${COMPONENTS} components`, async () => {
+  test(`1K rows, 5K cols, ${COMPONENTS} components`, async () => {
     const df = grok.data.demo.randomWalk(1000, 5000);
     await computePCA(df, df.columns, COMPONENTS, false, false);
   }, {timeout: TIMEOUT, benchmark: true});
+}); // PCA: Performance
 
-  test('Correctness', async () => {
+category('PCA: Correctness', () => {
+  test('Last component is small on dependent columns', async () => {
     // Data
     const df = regressionDataset(ROWS, COMPONENTS, DEP_COLS);
 
@@ -67,7 +69,7 @@ category('Principal component analysis', () => {
     const {stdev} = (await computePCA(iris, cols, 4, false, false)).columns.byIndex(0).stats;
     expect(Math.abs(stdev - 1) > 1e-2, true, `FF: component 1 stdev ${stdev}`);
   }, {timeout: CRUX_TIMEOUT});
-}); // PCA
+}); // PCA: Correctness
 
 category('Partial least squares regression', () => {
   test(`Performance: ${ROWS_K}K rows, ${COLS} cols, ${COMPONENTS} components`, async () => {

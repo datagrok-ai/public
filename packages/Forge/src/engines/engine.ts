@@ -25,12 +25,25 @@ export function isComplete(engine: Engine): boolean {
   return train !== undefined && apply !== undefined && isApplicable !== undefined;
 }
 
-/** The training data leaves the browser: a script in a language other than JavaScript, a `train` with
- * `meta.mlserver: true`, or one of {@link SERVER_ENGINES}. */
+/** The training data leaves the browser: a `train` that {@link runsOnServer} (a script in a language other than
+ * JavaScript or a package container's function), a `train` with `meta.mlserver: true`, or one of
+ * {@link SERVER_ENGINES}. */
 export function isServerEngine(engine: Engine): boolean {
   const train = engine.functions.train;
-  const isServerScript = train instanceof DG.Script && train.language !== 'javascript';
-  return isServerScript || train?.options['mlserver'] === 'true' || SERVER_ENGINES.includes(engine.name);
+  return runsOnServer(train) || train?.options['mlserver'] === 'true' || SERVER_ENGINES.includes(engine.name);
+}
+
+export const DOCKER_FUNC = 'docker-func';
+
+/** [func] runs on the server: a script in a language other than JavaScript or a package container's function. */
+export function runsOnServer(func: DG.Func | undefined): boolean {
+  return func !== undefined &&
+    ((func instanceof DG.Script && func.language !== 'javascript') || func.type === DOCKER_FUNC);
+}
+
+/** The method's isApplicable runs on the server: the Train view does not wait for it. */
+export function isServerCheck(engine: Engine): boolean {
+  return runsOnServer(engine.functions.isApplicable);
 }
 
 /** The model file embeds training rows (`meta.mlhasrows: true` on `train`), such as SVM's support vectors. */
@@ -41,6 +54,36 @@ export function hasTrainingRows(engine: Engine): boolean {
 /** The method takes rows with missing feature values as they are (`meta.mlnativenans: true` on `train`). */
 export function handlesMissingValues(engine: Engine): boolean {
   return engine.functions.train?.options['mlnativenans'] === 'true';
+}
+
+/** The semantic types of the feature columns the method takes as they are (`meta.mlsemtypes` on `train`:
+ * comma-separated, such as `Molecule`) in its own spelling, each once ignoring case; empty without the key. */
+export function declaredSemTypesOf(engine: Engine): string[] {
+  const text: unknown = engine.functions.train?.options['mlsemtypes'];
+  if (typeof text !== 'string')
+    return [];
+  const semTypes: string[] = [];
+  for (const s of text.split(',').map((s) => s.trim())) {
+    if (s !== '' && !semTypes.some((t) => t.toLowerCase() === s.toLowerCase()))
+      semTypes.push(s);
+  }
+  return semTypes;
+}
+
+/** {@link declaredSemTypesOf}, lower-cased. */
+export function featureSemTypesOf(engine: Engine): string[] {
+  return declaredSemTypesOf(engine).map((s) => s.toLowerCase());
+}
+
+/** Every semantic type one of [engines] takes ({@link featureSemTypesOf}), once. */
+export function featureSemTypes(engines: Engine[]): string[] {
+  return [...new Set(engines.flatMap(featureSemTypesOf))];
+}
+
+/** [engine] takes every one of [semTypes] ({@link featureSemTypesOf}), compared ignoring case. */
+export function takesSemTypes(engine: Engine, semTypes: readonly string[]): boolean {
+  const own = featureSemTypesOf(engine);
+  return semTypes.every((s) => own.includes(s.toLowerCase()));
 }
 
 /** The method returns class probabilities (`meta.mlprobabilities` on `train`: 'true', or the name of the bool train
@@ -58,16 +101,11 @@ export function probabilityInput(engine: Engine): string | undefined {
   return input?.propertyType === DG.TYPE.BOOL ? text : undefined;
 }
 
-/** [hyperparameters] with the method's probability input set to [on]; unchanged for a method without one. */
-export function withProbabilityInput(engine: Engine, hyperparameters: Hyperparameters, on: boolean): Hyperparameters {
+/** [hyperparameters] with the method's probability input on: Forge always trains such a method with its class
+ * probabilities (SVM's Platt scaling); a method ignores it for a regression, as EDA's SVM does. */
+export function withProbabilityInput(engine: Engine, hyperparameters: Hyperparameters): Hyperparameters {
   const name = probabilityInput(engine);
-  return name === undefined ? hyperparameters : {...hyperparameters, [name]: on};
-}
-
-/** Whether the method's trials carry class probabilities with Predict probability [on]: always for
- * `mlprobabilities: 'true'`, only when on for a method whose probabilities are a train input. */
-export function hasProbabilities(engine: Engine, on: boolean): boolean {
-  return probabilityInput(engine) === undefined ? givesProbabilities(engine) : on;
+  return name === undefined ? hyperparameters : {...hyperparameters, [name]: true};
 }
 
 /** The method accepts concurrent train and apply calls (`meta.mlparallel: true` on `train`): a search runs its fits

@@ -1,7 +1,9 @@
 # Biostructure Viewer changelog
 
-## v.next
+## 1.5.0 (2026-11-27)
 
+* core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns
+* Biostructure viewer: Fixed the `layoutShowControls` and `layoutIsExpanded` properties not following the Mol* `Toggle Controls Panel` and `Toggle Expanded Viewport` buttons
 * PDB_ID renderer: Fixed missing structure images: RCSB moved them to `cdn.rcsb.org/images/structures/pdb/`
 * Biostructure viewer: Fixed a structure passed in `dataJson` or `pdb` being replaced by the table's Molecule3D column (the AutoDock panel showed the pose without its receptor); the viewer now picks its columns only after its options are applied, and only when it is given no structure
 * [core#1407](https://github.com/datagrok-ai/core/issues/1407): Molstar viewer: Fixed the ligands debug record passing a function instead of the ligands' rows as its parameters

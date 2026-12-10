@@ -1,11 +1,11 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
-import {awaitCheck, category, expect, expectArray, expectExceptionAsync, expectFloat, test}
+import {category, expect, expectArray, expectExceptionAsync, expectFloat, test}
   from '@datagrok-libraries/test/src/test';
 import {defaultHyperparameters, Engine, hyperparametersOf} from '../engines/engine';
 import {applicableEngines} from '../engines/applicable-engines';
 import {runGetModel} from '../catalog/get-model';
-import {apply, EnginePrediction, LoopProgress, yieldToEventLoop} from '../engines/engine-calls';
+import {apply, EnginePrediction, LoopProgress, NoAnswerError, yieldToEventLoop} from '../engines/engine-calls';
 import {EngineRegistry} from '../engines/engine-registry';
 import {ForgeError} from '../forge-error';
 import {defaultFeatures} from '../training/default-features';
@@ -21,16 +21,19 @@ import {deleteModel} from '../storage/model-store';
 import {datasetFingerprint} from '../storage/dataset-fingerprint';
 import {dataInsights, metricInsights, resultInsights, summaryInsight} from '../training/insights';
 import {quickEngines, searchableEngines, searchRecordOf} from '../training/search';
-import {runTrainModel, TrainModelInput} from '../training/train-api';
-import {bestThresholdOf, checkSelection, foldMasks, foldPrediction, needsRowsWithoutGaps, outOfFoldProbabilities,
-  prepareTraining, recutResult, TrainingProblems, TrainingRequest, TrainingResult, TrainingSelection, trainingEngines,
-  trainModel, trainPredictionOf, validationSplit} from '../training/train-model';
+import {autoEngines, runTrainModel, TrainModelInput} from '../training/train-api';
+import {bestThresholdOf, checkSelection, failedCheck, foldMasks, foldPrediction, needsRowsWithoutGaps,
+  outOfFoldProbabilities, prepareTraining, problemMessages, recutResult, TrainingProblems, TrainingRequest,
+  TrainingResult, TrainingSelection, trainingEngines, trainModel, trainPredictionOf, validationSplit, withLateEngines}
+  from '../training/train-model';
 import {QueuedTraining, TrainingQueue} from '../training/training-queue';
-import {cancelTaskBarEntry, CLASSIFIERS, columnNamed, columnsOf, deleteModelsNamed, deleteRunsOf, EDA_METHODS,
-  engineByName, expectMetrics, expectNoFrames, expectReleased, failsWith, framesSharing, GAP_ROWS, IMPUTE,
-  inDiscoveryOrder, IRIS, MEASUREMENTS, names, NO_OPTIONS, NO_PREPARATION_STEPS, ONE_HOT_STEPS, openDemoTable, openIris,
-  PREDICT_PROBABILITY, REGRESSORS, requestOf, runsOf, selectionOf, SKIP_UNIQUE_STEPS, taskBarEntry, twoSpeciesIris,
-  valuesOf, withGaps} from './test-data';
+import {cancelAtGate, cancelOnceShown, CLASSIFIERS, columnNamed, columnsOf, deleteModelsNamed, deleteRunsOf, demoDemog,
+  EDA_METHODS, EngineGate, engineByName, expectMetrics, expectNoFrames, expectReleased, failingEngine, failsWith,
+  framesSharing, GAP_ROWS, IMPUTE, inDiscoveryOrder, IRIS, MEASUREMENTS, moleculeEngine, moleculeFrame, names,
+  NO_OPTIONS, NO_PREPARATION_STEPS, ONE_HOT_STEPS, openDemoTable, openIris, PREDICT_PROBABILITY, REGRESSORS, requestOf,
+  runsOf, selectionOf, SKIP_UNIQUE_STEPS, slowEngine, smilesColumn, stuckEngine, twoClassTable, twoSpeciesIris,
+  valuesOf, withEngine, withGaps, xgboost}
+  from './test-data';
 
 const TIMEOUT = 60000;
 const ENGINE_TIMEOUT = 120000;
@@ -48,6 +51,7 @@ const KEEP_TARGETS: [string, string[]][] = [['XGBoost', ['Species', 'Petal.Lengt
 const NOT_SOFTMAX = 'Softmax cannot learn from this selection. ' +
   'It needs numerical features and a numerical, text or boolean target.';
 const NO_METHOD = 'No method can learn from this selection. Check the features and the target.';
+const STUCK = 'forge-test-stuck';
 const needsRows = (name: string) => needsRowsWithoutGaps(engineByName(EngineRegistry.discover(), name));
 
 /** A selection of [engine] with its default hyperparameters. */
@@ -121,6 +125,18 @@ async function irisRequest(features: string[], target: string): Promise<Training
   return requestOf(iris.clone(null, features), iris.getCol(target));
 }
 
+/** `forge-test-api-<time>` from the demo file [path] (no creation script). */
+const apiTable = (path: string = IRIS) => openDemoTable(path, 'api');
+
+/** 12 rows: `smiles` (Molecule) and `x` as the features, a numerical `y`. */
+function moleculeData(): {features: DG.Column[]; y: DG.Column} {
+  const {smiles, x, y} = moleculeFrame(12);
+  return {features: [smiles, x], y};
+}
+
+const MOLECULE_PROBLEM = 'XGBoost cannot learn from Molecule features. Uncheck: smiles.';
+
+// eslint-disable-next-line max-lines-per-function
 category('Training', () => {
   test('kFold is deterministic and balanced', async () => {
     const folds = kFold(103, 5, 42);
@@ -387,7 +403,7 @@ category('Training', () => {
     expectMetrics(second, first, 1e-9);
   }, {timeout: TIMEOUT});
 
-  test('checkSelection on iris: defaultFeatures excludes the row-number column and a text feature is reported',
+  test('checkSelection on iris: defaultFeatures takes the measurements and a text feature is reported',
     async () => {
       const iris = await grok.data.files.openTable(IRIS);
       expectArray(defaultFeatures(iris, iris.getCol('Species')).map((c) => c.name), MEASUREMENTS);
@@ -539,20 +555,76 @@ category('Training', () => {
     expect(ruled.problems.method.length, 0);
   }, {timeout: TIMEOUT});
 
-  test('checkSelection: SVM does not retrain live on 20000 rows', async () => {
+  test('checkSelection: SVM does not retrain live on more than 50 features', async () => {
     const engines = EngineRegistry.discover();
     const svm = engineByName(engines, 'SVM');
-    const demog = grok.data.demo.demog(20000);
-    const features = columnsOf(demog, ['age', 'height', 'weight']);
-    const check = await checkSelection(engineSelection(svm, features, demog.getCol('sex')), engines);
+    const rows = 100;
+    const features = Array.from({length: 51}, (_, k) =>
+      DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, `f${k}`, valuesOf(rows, (i) => (i * (k + 3)) % 17)));
+    const target = DG.Column.fromStrings('label', Array.from({length: rows}, (_, i) => i % 2 === 0 ? 'a' : 'b'));
+    const check = await checkSelection(engineSelection(svm, features, target), engines);
     expect(check.engines.some((e) => e.name === 'SVM'), true, 'SVM is not listed');
     expect(check.problems.method.length, 0, check.problems.method.join(' '));
     expect(check.isInteractive, false);
   }, {timeout: TIMEOUT});
-});
 
-// The preparation steps and Predict probability, and every method end to end (one category, split for its length).
-category('Training', () => {
+  test('checkSelection does not wait for a server check', async () => {
+    const iris = await openIris();
+    const calls = {count: 0};
+    const stuck = stuckEngine(STUCK, new Promise(() => {}), calls);
+    const xgboost = engineByName(EngineRegistry.discover(), 'XGBoost');
+    const check = await checkSelection(selectionOf(columnsOf(iris, MEASUREMENTS), iris.getCol('Species')),
+      [stuck, xgboost], {waitsForServer: false});
+    expect(calls.count, 0, 'The server check was asked');
+    expectArray(check.pending.map((e) => e.name), [STUCK]);
+    expect(check.engines.some((e) => e.name === 'XGBoost'), true, 'XGBoost is not listed');
+    expectArray(check.problems.method, []);
+  }, {timeout: TIMEOUT});
+
+  test('the selection\'s pending method is no problem', async () => {
+    const iris = await openIris();
+    const stuck = stuckEngine(STUCK, new Promise(() => {}));
+    const xgboost = engineByName(EngineRegistry.discover(), 'XGBoost');
+    const check = await checkSelection(engineSelection(stuck, columnsOf(iris, MEASUREMENTS), iris.getCol('Species')),
+      [stuck, xgboost], {waitsForServer: false});
+    expectArray(check.problems.method, []);
+    expect(check.isInteractive, false);
+  }, {timeout: TIMEOUT});
+
+  test('withLateEngines', async () => {
+    const stuck = stuckEngine(STUCK, new Promise(() => {}));
+    const xgboost = engineByName(EngineRegistry.discover(), 'XGBoost');
+    const discovery = [stuck, xgboost];
+    const waiting = {...failedCheck({method: [NO_METHOD]}), pending: [stuck]};
+    const joined = withLateEngines(waiting, {applicable: [stuck], failed: []}, stuck, discovery);
+    expectArray(joined.engines.map((e) => e.name), [STUCK]);
+    expectArray(joined.problems.method, []);
+    expect(joined.best?.name, STUCK);
+    expectArray(joined.pending, []);
+    expectArray(withLateEngines(waiting, {applicable: [], failed: []}, stuck, discovery).problems.method, [NO_METHOD]);
+    const silent = withLateEngines(waiting, {applicable: [], failed: [{engine: stuck, error: new NoAnswerError(stuck,
+      200)}]}, stuck, discovery);
+    expectArray(silent.problems.method, [`The method '${STUCK}' did not answer in 0.2 s.`]);
+    const listed = {...failedCheck({}), engines: [xgboost], best: xgboost, pending: [stuck]};
+    const merged = withLateEngines(listed, {applicable: [stuck], failed: []}, xgboost, discovery);
+    expectArray(merged.engines.map((e) => e.name), [STUCK, 'XGBoost']);
+    expect(merged.best?.name, 'XGBoost');
+    expectArray(merged.problems.method, []);
+  });
+
+  test('checkSelection waits for a server check up to the timeout', async () => {
+    const iris = await openIris();
+    const stuck = stuckEngine(STUCK, new Promise(() => {}));
+    const xgboost = engineByName(EngineRegistry.discover(), 'XGBoost');
+    const check = await checkSelection(selectionOf(columnsOf(iris, MEASUREMENTS), iris.getCol('Species')),
+      [stuck, xgboost], {timeoutMs: 200});
+    expectArray(check.failed.map((f) => f.engine.name), [STUCK]);
+    expect(check.failed[0].error instanceof NoAnswerError, true, String(check.failed[0].error));
+    expect(check.engines.some((e) => e.name === 'XGBoost'), true, 'XGBoost is not listed');
+    expectArray(check.pending, []);
+  }, {timeout: TIMEOUT});
+
+  // The preparation steps and Predict probability, and every method end to end.
   test('checkSelection: text and yes/no features need One-hot encoding, dates are refused', async () => {
     const values = Array.from({length: 12}, (_, i) => i + 1);
     const n = DG.Column.fromList(DG.COLUMN_TYPE.INT, 'n', values);
@@ -800,6 +872,8 @@ category('Training', () => {
     expect(JSON.stringify(unbalanced), JSON.stringify([
       {text: 'The classes are unbalanced.', detail: 'a: 80.0%\nb: 20.0%', panel: 'classBalance'},
       {text: 'The classes of f are unbalanced.', detail: 'c: 10.0%\nd: 90.0%'}]));
+    const molecules = smilesColumn('m', Array.from({length: rows}, (_, i) => i < 1 ? 'CO' : 'CCO'));
+    expectArray(dataInsights([molecules], balanced).map((i) => i.text), []);
     // 1 : 1 : 4 is 16.67% : 16.67% : 66.67%; the two largest remainders round up so the shares sum to 100%.
     const sixths = DG.Column.fromList(DG.COLUMN_TYPE.STRING, 't', ['a', 'b', 'c', 'c', 'c', 'c']);
     const shares = dataInsights([], sixths)[0].detail ?? '';
@@ -872,7 +946,7 @@ category('Training', () => {
     const insights = metricInsights({train: {r2: 0.2, mse: 1, mae: 1}, validation: {r2: 0.9, mse: 4, mae: 1.05}});
     expectArray(insights.map((i) => i.text), ['R2 is below 0.3.', 'The model may be overfitting.']);
     expect(insights[0].detail, 'Train 0.200, validation 0.900.');
-    expectArray(insights[1].items ?? [], ['MSE: train 1.000, validation 4.000', 'R2: train 0.200, validation 0.900']);
+    expectArray(insights[1].items ?? [], ['MSE: train 1.000, validation 4.000']);
     expect(insights.every((i) => i.panel === 'metrics'), true, JSON.stringify(insights));
     expectArray(metricInsights({train: {accuracy: 0.97}, validation: {accuracy: 0.95}}), []);
   });
@@ -1104,10 +1178,8 @@ category('Training', () => {
       {mode: 'keep'}), engines);
     expect(check.problems.missingValues[0], needsRows('SVM'));
   }, {timeout: ENGINE_TIMEOUT});
-});
 
-// The Crux metrics (EDA's classificationReport) next to the TS ones.
-category('Training', () => {
+  // The Crux metrics (EDA's classificationReport) next to the TS ones.
   test('Crux report parity: the TS metrics equal the report\'s', async () => {
     const twoSpecies = await twoSpeciesIris();
     const binaryRequest = await requestOf(columnsOf(twoSpecies, MEASUREMENTS), twoSpecies.getCol('Species'));
@@ -1198,13 +1270,8 @@ category('Training', () => {
     expect(recutResult(regression, {predictProbability: true, threshold: 0.5}) === regression, true,
       'A regression was cut');
   }, {timeout: ENGINE_TIMEOUT});
-});
 
-/** `forge-test-api-<time>` from the demo file [path] (no creation script). */
-const apiTable = (path: string = IRIS) => openDemoTable(path, 'api');
-
-// Forge:trainModel: the API training, its checks, its run records and its registration.
-category('Training', () => {
+  // Forge:trainModel: the API training, its checks, its run records and its registration.
   test('runTrainModel with a target only trains as the view would and records an api run', async () => {
     const iris = await apiTable();
     try {
@@ -1312,19 +1379,20 @@ category('Training', () => {
     }
   }, {timeout: TIMEOUT});
 
-  test('runTrainModel SVM with Predict probability fits probabilities', async () => {
+  test('runTrainModel SVM always fits probabilities', async () => {
     const iris = await apiTable();
     try {
       const probability = await runTrainModel({table: iris, target: 'Species', method: 'SVM',
         options: {predictProbability: true}, showProgress: false});
-      expect(typeof probability.metrics.validation.auc, 'number');
-      expect(typeof probability.metrics.validation.logLoss, 'number');
       const plain = await runTrainModel({table: iris, target: 'Species', method: 'SVM', showProgress: false});
-      expect(plain.metrics.validation.auc === undefined, true, 'SVM without probabilities has AUC-ROC');
+      for (const result of [probability, plain]) {
+        expect(typeof result.metrics.validation.auc, 'number');
+        expect(typeof result.metrics.validation.logLoss, 'number');
+      }
       const runs = await runsOf([iris]);
       const settingsOf = (runId: string) => runs.find((r) => r.id === runId)?.hyperparameters;
       expect(settingsOf(probability.runId)?.probability, true);
-      expect(settingsOf(plain.runId)?.probability, false);
+      expect(settingsOf(plain.runId)?.probability, true);
     } finally {
       await deleteRunsOf([iris]);
     }
@@ -1413,15 +1481,13 @@ category('Training', () => {
   }, {timeout: TIMEOUT});
 
   test('runTrainModel: a cancel in the task bar records a cancelled run', async () => {
-    const demog = grok.data.demo.demog(100000);
-    demog.name = `forge-test-api-${Date.now()}`;
+    const demog = demoDemog(100);
+    const gate = new EngineGate();
     try {
       const training = runTrainModel({table: demog, target: 'sex', features: ['age', 'height', 'weight'],
-        method: 'XGBoost', hyperparameters: {iterations: 100, maxDepth: 20}});
-      const outcome = training.then(() => null, (e: unknown) => e);
-      await awaitCheck(() => taskBarEntry('Training XGBoost model') !== undefined, 'No task-bar entry', 10000);
-      cancelTaskBarEntry(taskBarEntry('Training XGBoost model'));
-      const error = await outcome;
+        method: 'XGBoost'}, withEngine(slowEngine(xgboost(), gate)));
+      const error = await cancelAtGate(gate, training, () => cancelOnceShown('Training XGBoost model', 20000))
+        .then(() => null, (e: unknown) => e);
       expect(error instanceof ForgeError && error.message === 'Training was cancelled.', true, String(error));
       const runs = await runsOf([demog]);
       expectArray(runs.map((r) => `${r.status} ${r.source}`), ['cancelled api']);
@@ -1576,8 +1642,6 @@ category('Training', () => {
         'The option \'missingValues\' keep cannot be used with method auto. Use skip or impute.'],
       [auto({hyperparameters: {iterations: 5}}),
         'The hyperparameters cannot be given with method auto: every method starts from its defaults.'],
-      [auto({options: {search: {metric: 'auc', methods: ['SVM']}}}),
-        'SVM cannot take part in the search: it gives no class probabilities, which AUC-ROC needs.'],
       [auto({options: {search: {methods: ['Linear Regression']}}}),
         'Linear Regression cannot take part in the search: it cannot learn from this selection.'],
       [{method: 'XGBoost', options: {search: {methods: ['XGBoost']}}},
@@ -1603,36 +1667,50 @@ category('Training', () => {
     }
   }, {timeout: TIMEOUT});
 
-  test('quickEngines on demog leaves out the slow methods and SVM with Predict probability', async () => {
+  test('quickEngines on demog leaves out the slow methods and SVM on a classifier, not on a regression', async () => {
     const demog = await apiTable('System:DemoFiles/demog.csv');
     const {engines} = trainingEngines();
-    const check = await checkSelection(selectionOf(columnsOf(demog, ['AGE', 'HEIGHT', 'WEIGHT']), demog.getCol('SEX')),
-      engines);
-    if (check.prepared === undefined)
-      throw new Error('The check prepared nothing');
-    const {columns, target} = check.prepared;
-    const browser = searchableEngines(check.engines, engines);
-    for (const predictProbability of [false, true]) {
-      const quick = (await quickEngines(browser, columns, target, predictProbability)).map((e) => e.name);
-      const shown = `${predictProbability}: ${quick.join(', ')}`;
-      expect(['RealMLP', 'TabM', 'Neural Network'].some((name) => quick.includes(name)), false, shown);
-      expect(['XGBoost', 'LDA'].every((name) => quick.includes(name)), true, shown);
-      expect(quick.includes('SVM'), !predictProbability, shown);
-    }
+    const quickOf = async (features: string[], targetName: string) => {
+      const check = await checkSelection(selectionOf(columnsOf(demog, features), demog.getCol(targetName)), engines);
+      if (check.prepared === undefined)
+        throw new Error('The check prepared nothing');
+      const {columns, target} = check.prepared;
+      return (await quickEngines(searchableEngines(check.engines, engines), columns, target)).map((e) => e.name);
+    };
+    const quick = await quickOf(['AGE', 'HEIGHT', 'WEIGHT'], 'SEX');
+    const shown = quick.join(', ');
+    expect(['RealMLP', 'TabM', 'Neural Network'].some((name) => quick.includes(name)), false, shown);
+    expect(['XGBoost', 'LDA'].every((name) => quick.includes(name)), true, shown);
+    expect(quick.includes('SVM'), false, shown);
+    const regression = await quickOf(['AGE', 'HEIGHT'], 'WEIGHT');
+    expect(regression.includes('SVM'), true, regression.join(', '));
   }, {timeout: ENGINE_TIMEOUT});
 
   test('Forge:trainModel names the first failure of a search where every trial fails', async () => {
     const iris = await apiTable();
+    const failing = failingEngine('forge-test-failing', 'forge-test: every fit fails');
     try {
-      const error = await runTrainModel({table: iris, target: 'Species', method: 'SVM',
-        options: {seed: 3, search: {metric: 'auc'}}, showProgress: false}).then(() => null, (e: unknown) => e);
+      const error = await runTrainModel({table: iris, target: 'Species', method: failing.name,
+        options: {seed: 3, search: {maxTrials: 3}}, showProgress: false}, [...EngineRegistry.discover(), failing])
+        .then(() => null, (e: unknown) => e);
       const message = error instanceof ForgeError ? error.message : String(error);
-      expect(message.startsWith('No trial completed: ') && message.includes('needs class probabilities'), true,
-        message);
+      expect(message.startsWith('No trial completed: ') && message.includes('every fit fails'), true, message);
       expect((await runsOf([iris])).length, 0, 'A failed search was recorded');
     } finally {
       await deleteRunsOf([iris]);
     }
+  }, {timeout: ENGINE_TIMEOUT});
+
+  test('autoEngines leaves SVM out by default above 1000 rows, keeps it when named', async () => {
+    const {engines} = trainingEngines();
+    const table = twoClassTable(1001);
+    const check = await checkSelection(selectionOf(columnsOf(table, ['a', 'b']), table.getCol('label')), engines);
+    for (const rows of [1000, 1001]) {
+      const methods = (await autoEngines(check, engines, {budgetSeconds: 300}, false, rows)).map((e) => e.name);
+      expect(methods.includes('SVM'), rows <= 1000, `${rows} rows: ${methods.join(', ')}`);
+    }
+    const named = await autoEngines(check, engines, {budgetSeconds: 300, methods: ['SVM']}, false, 1001);
+    expectArray(named.map((e) => e.name), ['SVM']);
   }, {timeout: ENGINE_TIMEOUT});
 
   test('A saved search model carries search and test', async () => {
@@ -1661,5 +1739,70 @@ category('Training', () => {
       'description: string', 'tags: string', 'storage: string', 'showProgress: bool']);
     expectArray(func.inputs.find((p) => p.name === 'storage')?.choices ?? [], ['none', 'reference', 'copy']);
     expectArray(func.outputs.map((p) => `${p.name}: ${p.propertyType}`), ['result: object']);
+  });
+
+  // Molecule features: a method that declares them (meta.mlsemtypes) gets them as they are, the others are not asked.
+  test('a method that does not take molecules is not asked and names the feature', async () => {
+    const {features, y} = moleculeData();
+    const xgboostCalls = {count: 0};
+    const calls = {count: 0};
+    const counted = moleculeEngine('XGBoost', {calls: xgboostCalls, semTypes: ''});
+    const check = await checkSelection(selectionOf(features, y, SKIP, counted),
+      [counted, moleculeEngine('forge-test-mol', {calls})]);
+    expectArray(check.problems.features, []);
+    expectArray(check.problems.method, [MOLECULE_PROBLEM]);
+    expectArray(check.engines.map((e) => e.name), ['forge-test-mol']);
+    expect(xgboostCalls.count, 0, 'XGBoost was asked');
+    expect(calls.count, 1);
+    expect(check.semTypeFeatures.length, 1);
+    const [smiles] = check.semTypeFeatures;
+    expect(smiles.name, 'smiles');
+    expect(smiles.type, 'string');
+    expect(smiles.semType, 'Molecule');
+  });
+
+  test('withLateEngines keeps the semType problem', async () => {
+    const {features, y} = moleculeData();
+    const counted = moleculeEngine('XGBoost', {semTypes: ''});
+    const engines = [counted, moleculeEngine('forge-test-mol')];
+    const check = await checkSelection(selectionOf(features, y, SKIP, counted), engines);
+    expectArray(withLateEngines(check, {applicable: [], failed: []}, counted, engines).problems.method,
+      [MOLECULE_PROBLEM]);
+  });
+
+  test('nothing declared: a molecule feature is text as before', async () => {
+    const {features, y} = moleculeData();
+    const check = await checkSelection(selectionOf(features, y), [xgboost()]);
+    expectArray(check.problems.features, ['XGBoost needs numerical features. Check One-hot encoding in Preparation, ' +
+      'or uncheck: smiles.']);
+    expectArray(check.semTypeFeatures, []);
+  });
+
+  test('a SMILES column without a semantic type is text while a molecule method is installed', async () => {
+    const {features: [molecules, x], y} = moleculeData();
+    const smiles = DG.Column.fromStrings('smiles', molecules.toList().map(String));
+    const xgboostCalls = {count: 0};
+    const calls = {count: 0};
+    const counted = moleculeEngine('XGBoost', {calls: xgboostCalls, semTypes: ''});
+    const engines = [counted, moleculeEngine('forge-test-mol', {calls})];
+    const text = await checkSelection(selectionOf([smiles, x], y, SKIP, counted), engines);
+    expectArray(text.problems.features, ['XGBoost needs numerical features. Check One-hot encoding in Preparation, ' +
+      'or uncheck: smiles.']);
+    expectArray(text.semTypeFeatures, []);
+    const selection = selectionOf([smiles, x], y, SKIP, counted);
+    const encoded = await checkSelection({...selection, steps: ONE_HOT_STEPS}, engines);
+    expect(problemMessages(encoded.problems).length, 0, problemMessages(encoded.problems).join(' '));
+    expectArray(encoded.semTypeFeatures, []);
+    expectArray(encoded.engines.map((e) => e.name), ['XGBoost', 'forge-test-mol']);
+    expect(xgboostCalls.count, 1, 'XGBoost was not asked once');
+    expect(calls.count, 1, 'The molecule method was not asked once');
+  });
+
+  test('the molecule method\'s own selection has no problem', async () => {
+    const {features, y} = moleculeData();
+    const stub = moleculeEngine('forge-test-mol');
+    const check = await checkSelection(selectionOf(features, y, SKIP, stub), [xgboost(), stub]);
+    expect(problemMessages(check.problems).length, 0, problemMessages(check.problems).join(' '));
+    expectArray(check.engines.map((e) => e.name), ['forge-test-mol']);
   });
 });

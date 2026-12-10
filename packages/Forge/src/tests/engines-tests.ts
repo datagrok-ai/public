@@ -3,21 +3,22 @@ import * as DG from 'datagrok-api/dg';
 import {category, expect, expectArray, expectExceptionAsync, test} from '@datagrok-libraries/test/src/test';
 import {applicableEngines} from '../engines/applicable-engines';
 import {selectBestEngine} from '../engines/best-engine';
-import {defaultHyperparameters, defaultValuesOf, Engine, givesProbabilities, handlesMissingValues, hasTrainingRows,
-  hyperparametersOf, isComplete, isServerEngine, probabilityInput, rolesOf, visibleHyperparametersOf,
-  withProbabilityInput} from '../engines/engine';
+import {defaultHyperparameters, defaultValuesOf, Engine, featureSemTypesOf, givesProbabilities, handlesMissingValues,
+  hasTrainingRows, hyperparametersOf, isComplete, isServerCheck, isServerEngine, probabilityInput, rolesOf,
+  runsOnServer, takesSemTypes, visibleHyperparametersOf, withProbabilityInput} from '../engines/engine';
 import {EngineRegistry} from '../engines/engine-registry';
-import {apply, isApplicable, isInteractive} from '../engines/engine-calls';
-import {SettingDetails} from '../engines/method-list';
+import {apply, isApplicable, isInteractive, NoAnswerError} from '../engines/engine-calls';
+import {methodList, SettingDetails} from '../engines/method-list';
+import {errorMessage} from '../forge-error';
 import {runListMethods, runTrainModel} from '../training/train-api';
 import {CLASSIFIERS, columnsOf, deleteRunsOf, demoDemog, EDA_METHODS, engineByName, expectReleased, failsWith,
-  framesSharing, inDiscoveryOrder, IRIS, MEASUREMENTS, NATIVE_NANS, openDemoTable, REGRESSORS, valuesOf}
-  from './test-data';
+  framesSharing, inDiscoveryOrder, IRIS, MEASUREMENTS, moleculeEngine, NATIVE_NANS, openDemoTable, REGRESSORS,
+  stuckEngine, valuesOf, xgboost} from './test-data';
 
 const ROWS_ENGINES = ['SVM', 'k-Nearest Neighbors'];
 const BEST_NAMES = ['Chemprop', 'XGBoost', 'PLS Regression', 'Linear Regression'];
-const METHOD_COLUMNS = ['Method', 'Package', 'Method type', 'Runs on', 'Keeps training rows', 'Retrains live', 'Roles',
-  'Hyperparameters', 'Settings'];
+const METHOD_COLUMNS = ['Method', 'Package', 'Method type', 'Runs on', 'Semantic types', 'Keeps training rows',
+  'Retrains live', 'Roles', 'Hyperparameters', 'Settings'];
 
 /** An engine with a name only, for the rules that read names. */
 function namedEngine(name: string, functions: Engine['functions'] = {}): Engine {
@@ -116,13 +117,12 @@ category('Engines', () => {
     const always = stub('true');
     expect(givesProbabilities(always), true, 'mlprobabilities true');
     expect(probabilityInput(always) === undefined, true, 'An input of mlprobabilities true');
-    expect(JSON.stringify(withProbabilityInput(always, {a: 1}, true)), JSON.stringify({a: 1}));
+    expect(JSON.stringify(withProbabilityInput(always, {a: 1})), JSON.stringify({a: 1}));
     expectArray(visibleHyperparametersOf(always).map((p) => p.name), ['a', 'probability', 'count']);
     const named = stub('probability');
     expect(givesProbabilities(named), true, 'A named bool input');
     expect(probabilityInput(named), 'probability');
-    expect(JSON.stringify(withProbabilityInput(named, {a: 1}, true)), JSON.stringify({a: 1, probability: true}));
-    expect(JSON.stringify(withProbabilityInput(named, {a: 1}, false)), JSON.stringify({a: 1, probability: false}));
+    expect(JSON.stringify(withProbabilityInput(named, {a: 1})), JSON.stringify({a: 1, probability: true}));
     expectArray(visibleHyperparametersOf(named).map((p) => p.name), ['a', 'count']);
     for (const value of ['missing', 'count']) {
       const engine = stub(value);
@@ -244,6 +244,69 @@ category('Engines', () => {
     expect(hasTrainingRows(namedEngine('forge-test-js', {train: scriptTrain('javascript', {mlhasrows: 'true'})})),
       true, 'meta.mlhasrows');
     expect(hasTrainingRows(namedEngine('forge-test-none')), false, 'No train function');
+  });
+
+  test('runsOnServer and isServerCheck', async () => {
+    const stuck = stuckEngine('forge-test-stuck', new Promise(() => {}));
+    expect(runsOnServer(stuck.functions.isApplicable), true, 'The container check');
+    expect(runsOnServer(stuck.functions.train), true, 'The container train');
+    expect(isServerCheck(stuck), true, 'isServerCheck of the container method');
+    expect(isServerEngine(stuck), true, 'isServerEngine of the container method');
+    const engines = EngineRegistry.discover();
+    for (const name of EDA_METHODS) {
+      const engine = engineByName(engines, name);
+      expect(runsOnServer(engine.functions.train), false, `${name} train`);
+      expect(isServerCheck(engine), false, `${name} check`);
+    }
+    expect(runsOnServer(scriptTrain('python')), true, 'Python');
+    expect(runsOnServer(scriptTrain('javascript')), false, 'JavaScript');
+    expect(runsOnServer(undefined), false, 'No function');
+  });
+
+  test('a check that does not answer fails with NoAnswerError', async () => {
+    const iris = await grok.data.files.openTable(IRIS);
+    const stuck = stuckEngine('forge-test-stuck', new Promise(() => {}));
+    const xgboost = engineByName(EngineRegistry.discover(), 'XGBoost');
+    const {applicable, failed} = await applicableEngines([stuck, xgboost], columnsOf(iris, MEASUREMENTS),
+      iris.getCol('Species'), 200);
+    expectArray(applicable.map((e) => e.name), ['XGBoost']);
+    expectArray(failed.map((f) => f.engine.name), ['forge-test-stuck']);
+    expect(failed[0].error instanceof NoAnswerError, true, String(failed[0].error));
+    expect(errorMessage(failed[0].error), 'The method \'forge-test-stuck\' did not answer in 0.2 s.');
+  });
+
+  test('EngineRegistry.kindOf', async () => {
+    const stuck = stuckEngine('forge-test-stuck', new Promise(() => {}));
+    const train = stuck.functions.train;
+    const edaTrain = engineByName(EngineRegistry.discover(), 'XGBoost').functions.train;
+    if (train === undefined || edaTrain === undefined)
+      throw new Error('No train function');
+    expect(EngineRegistry.kindOf(train), 'script', 'A container function');
+    expect(EngineRegistry.kindOf(edaTrain), 'function', 'An EDA function');
+  });
+
+  test('listMethods marks a container method as server', async () => {
+    const methods = methodList([stuckEngine('forge-test-stuck', new Promise(() => {}))]);
+    expect(methods.get('Runs on', 0), 'server');
+  });
+
+  test('featureSemTypesOf reads meta.mlsemtypes', async () => {
+    const stub = moleculeEngine('forge-test-mol');
+    expectArray(featureSemTypesOf(stub), ['molecule']);
+    expectArray(featureSemTypesOf(moleculeEngine('forge-test-mols', {semTypes: ' Molecule , Macromolecule,'})),
+      ['molecule', 'macromolecule']);
+    const engines = EngineRegistry.discover();
+    for (const name of EDA_METHODS)
+      expect(featureSemTypesOf(engineByName(engines, name)).length, 0, name);
+    expect(takesSemTypes(stub, ['MOLECULE']), true);
+    expect(takesSemTypes(xgboost(), ['Molecule']), false);
+    expect(takesSemTypes(xgboost(), []), true);
+  });
+
+  test('listMethods shows the semantic types a method takes', async () => {
+    const methods = methodList([xgboost(), moleculeEngine('forge-test-mol')]);
+    const semTypes = methods.getCol('Semantic types');
+    expectArray([semTypes.getString(0), semTypes.getString(1)], ['', 'Molecule']);
   });
 
   test('listMethods lists the complete methods with their settings', async () => {

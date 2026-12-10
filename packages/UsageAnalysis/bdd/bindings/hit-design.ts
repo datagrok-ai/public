@@ -73,9 +73,10 @@ export const campaignSaved = Then('the Hit Design campaign {string} should be sa
           if (c.friendlyName !== n)
             continue;
           const df = await grok.dapi.files.readCsv(c.savePath.replace(/^System\.AppData\//, 'System:AppData/'));
-          const rdkit = await grok.functions.call('Chem:getRdKitModule');
+          // the module of Chem's engine in effect (Crux, or RDKit in RDKit mode)
+          const chemModule = await grok.functions.call('Chem:getChemModule');
           const canonical = (v: string) => {
-            const mol = rdkit.get_mol(v);
+            const mol = chemModule.get_mol(v);
             try {
               return mol.get_smiles();
             }
@@ -96,4 +97,4 @@ export const campaignSaved = Then('the Hit Design campaign {string} should be sa
     }, {message: `the campaign "${name}" as saved on the server`, timeout: pollMs(30000)}).toBe(true).catch(() => {
       throw new Error(`the campaign "${name}" on the server is not ${rows} rows with ${smiles} and a V-iD in row ${row}: ${seen}`);
     });
-  }, {description: 'its files on the server, read back until the save the edit started has written both: campaign.json\'s row count, and the table\'s row read by RDKit with a V-iD (V and digits)'});
+  }, {description: 'its files on the server, read back until the save the edit started has written both: campaign.json\'s row count, and the table\'s row read by Chem\'s engine with a V-iD (V and digits)'});

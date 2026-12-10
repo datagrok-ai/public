@@ -1,7 +1,10 @@
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
+import * as ui from 'datagrok-api/ui';
 import {before, after, category, test, expect, waitUntil} from '@datagrok-libraries/test/src/test';
 import {ViewHandler} from '../view-handler';
+import {PackagesView} from '../tabs/packages';
+import {Filter} from '../tabs/ua';
 
 
 category('App', () => {
@@ -59,10 +62,44 @@ category('App', () => {
       const path = reopened.view.path;
       expect(path.includes('date=this%20month'), true, `the date filter was not applied: ${path}`);
       expect(path.includes('groups='), true, `the groups filter is not in the address: ${path}`);
-      expect(new URLSearchParams(path.split('?')[1] ?? '').get('tags'), tag!.toLowerCase(),
+      // Choices.js trims the value of a selected item
+      expect(new URLSearchParams(path.split('?')[1] ?? '').get('tags'), tag!.trim().toLowerCase(),
         `the tag filter of the Functions tab was not applied: ${path}`);
     } finally {
       reopened.view.close();
     }
   });
+  for (const [pane, tab] of [['Log events summary', 'Events'], ['Functions', 'Functions']]) {
+    test(`Packages: Details of ${pane} opens ${tab} that was never opened`, async () => {
+      const fresh = new ViewHandler();
+      grok.shell.addView(fresh.view);
+      let error: unknown = null;
+      const onRejection = (e: PromiseRejectionEvent) => error = e.reason;
+      window.addEventListener('unhandledrejection', onRejection);
+      try {
+        await fresh.init();
+        const {uaToolbox, systemId} = fresh.getCurrentView();
+        const user = DG.User.current();
+        const now = Date.now();
+        const filter: Filter = {time_start: Math.floor((now - 3600000) / 1000), time_end: Math.floor(now / 1000),
+          groups: [user.group.id], users: [user.id], packages: [systemId]};
+        const date = [new Date(now - 3600000), new Date(now)];
+        const a = DG.Accordion.create();
+        if (tab === 'Events')
+          PackagesView.getLogsPane(a, filter, date, uaToolbox, 'Packages');
+        else
+          PackagesView.getFunctionsPane(a, filter, date, ['Core'], uaToolbox, 'Packages');
+        grok.shell.o = ui.div([a.root]);
+        await waitUntil(() => a.root.querySelector('.ua-details-button') != null, 'the Details button did not show', 30000);
+        (a.root.querySelector('.ua-details-button') as HTMLElement).click();
+        await waitUntil(() => error != null || fresh.getCurrentView().name === tab, `Details did not open ${tab}`, 30000);
+        expect(error == null, true, `Details failed: ${error instanceof Error ? error.message : error}`);
+        expect(uaToolbox.drilldown === fresh.getCurrentView(), true, `${tab} is not the drilldown`);
+        expect(fresh.getCurrentView().viewers.every((v) => v.activated), true, `the ${tab} viewers were not loaded`);
+      } finally {
+        window.removeEventListener('unhandledrejection', onRejection);
+        fresh.view.close();
+      }
+    });
+  }
 }, {clear: false, timeout: 60000});

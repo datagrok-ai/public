@@ -13,7 +13,7 @@ import {deleteTrainingCopy, trainingCopyName, uploadTrainingCopy} from '../stora
 import {datasetFingerprint} from '../storage/dataset-fingerprint';
 import {datasetRefOf, openDatasetRef, storedDatasetRef} from '../storage/dataset-ref';
 import {ModelStorage, modelFieldsOf, normalizedTags, tagsOf, tagsText, trainingRunOf} from '../storage/model-fields';
-import {BLOB_ROOT, deleteModel, modelsChanged, ownBlob, runDeleteModel, saveModel, saveTrainedModel}
+import {adoptLegacyFile, BLOB_ROOT, deleteModel, modelsChanged, ownBlob, runDeleteModel, saveModel, saveTrainedModel}
   from '../storage/model-store';
 import {linkTrainingRun, recordTrainingRun} from '../storage/training-run-store';
 import {runTrainModel} from '../training/train-api';
@@ -42,6 +42,15 @@ async function tableExists(id: string): Promise<boolean> {
   return (await grok.dapi.tables.find(id)) != null;
 }
 
+/** The uploaded training copies of the model named [modelName]. */
+async function trainingCopiesOf(modelName: string): Promise<DG.TableInfo[]> {
+  const tables: DG.TableInfo[] = await grok.dapi.tables.filter(modelName).list();
+  return tables.filter((t) => t.friendlyName === trainingCopyName(modelName));
+}
+
+const modelCount = (id: string) => forgeDb.models.query().where('id', '=', id).count();
+
+// eslint-disable-next-line max-lines-per-function
 category('Storage', () => {
   test('forge tables are registered', async () => {
     expect(Array.isArray(await forgeDb.models.query({limit: 1})), true);
@@ -188,6 +197,19 @@ category('Storage', () => {
     expect(await grok.dapi.files.exists(folder), false, `${folder} is left`);
     expect(await forgeDb.models.query().where('id', '=', id).count(), 0);
   }, {timeout: 60000});
+
+  test('a migrated model whose old model the caller cannot view is refused and keeps no file', async () => {
+    const name = `forge-test-model-${Date.now()}`;
+    const row = {id: await insertModelRow({name, legacy_id: DG.Utils.uuid4()}), name};
+    try {
+      const {legacy_id: legacyId} = (await forgeDb.models.get(row.id))!;
+      await expectExceptionAsync(async () => void await adoptLegacyFile({...row, legacy_id: legacyId}),
+        failsWith(`The file of the model '${name}' cannot be read: The earlier model is not available to you`));
+      expect((await forgeDb.models.get(row.id))?.blob ?? '', '');
+    } finally {
+      await forgeDb.models.delete(row.id);
+    }
+  });
 
   test('deleteModel never deletes outside the model folders', async () => {
     const stamp = Date.now();
@@ -373,18 +395,8 @@ category('Storage', () => {
       }
     }
   });
-});
 
-/** The uploaded training copies of the model named [modelName]. */
-async function trainingCopiesOf(modelName: string): Promise<DG.TableInfo[]> {
-  const tables: DG.TableInfo[] = await grok.dapi.tables.filter(modelName).list();
-  return tables.filter((t) => t.friendlyName === trainingCopyName(modelName));
-}
-
-const modelCount = (id: string) => forgeDb.models.query().where('id', '=', id).count();
-
-// Saving through Forge:trainModel and saveTrainedModel, Forge:deleteModel, the schema.
-category('Storage', () => {
+  // Saving through Forge:trainModel and saveTrainedModel, Forge:deleteModel, the schema.
   test('the schema is the package\'s and a training run records its source', async () => {
     const manifest = await grok.dapi.domains.schema('forge').manifest();
     expect(manifest.version, schema.version);

@@ -1,7 +1,16 @@
 # bio changelog
 
-## v.next
+## 6.2.1 (2026-12-2)
 
+* `MonomerPlacer`: A hovered bonded monomer repaints its cell alone, not the grid; leaving the grid for no cell also ends the monomer hover links
+
+## 6.2.0 (2026-12-1)
+
+* `chem/rdkit-module.ts`: Added `getChemModule()`, the module of Chem's chemical engine in effect (`Chem:getChemModule`: Crux, or RDKit in RDKit mode), which Bio, Helm and SequenceTranslator now use; `getRdKitModule()` (RDKit's module in both modes) is deprecated and no longer called in this repository
+
+## 6.1.0 (2026-11-27)
+
+* `monomer-works/lib-settings.ts`: `setUserLibSettings` sends the settings to the server at once (`grok.userSettings.flush()`, on platforms that have it) instead of leaving them to the 10-second sync, which a session closed sooner never ran: a Bio test category that put the user's libraries back at its end left the test libraries on the server, and the next start loaded every library
 * Added `utils/cell-renderer-connections.ts`: a sequence's connections (the splitted sequence's graph info: BILN cyclizations, HELM bonds) laid out and drawn as brackets over the monomers they join. Shorter bonds sit nearer the monomers and overlapping ones on separate lanes, a chain's head-to-tail ring goes under it, a monomer bonded to three or more others is one comb, and two chains, ladders and branches can go one line per chain. `layoutConnections` decides whether they fit a cell's height
 * `utils/cell-renderer-monomer-placer.ts`: `MonomerPlacer` draws a row's connections when they fit its cell and the column's new `.mm.cellRenderer.showConnections` tag (`TAGS.showConnections` in `cell-renderer.ts`), else the new optional prop `showConnections`, turns them on. Such a row prints canonical symbols (in its widths and hit tests too), marks the partners of the hovered monomer and lists its bonds in the tooltip; in multiline mode it brackets the bonds within a line and numbers the bonds a line break cuts, when that room costs no line of the sequence. With the setting off, or for rows without connections, the cells draw as before. Multiline rows of several chains get a `|` slot between the chains
 * `utils/cell-renderer-monomer-placer.ts`: New optional props `fontSize` and `maxMonomerLength` carry the package defaults and are compared with the provider's once a second; `getFontSettings(col, defaultFontSize)` takes the default a column without a font size gets (12 when not given) and also returns `fontSize`. A font size set on a column reaches the renderer of every grid that shows it: the first renderer to draw cleared the changed flag for all

@@ -1,7 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import {boolColumn} from '../columns';
-import {defaultHyperparameters, defaultValuesOf, Engine, givesProbabilities, Hyperparameters, isServerEngine,
-  NUMBER_TYPES, visibleHyperparametersOf, withProbabilityInput} from '../engines/engine';
+import {defaultHyperparameters, defaultValuesOf, Engine, featureSemTypes, givesProbabilities, Hyperparameters,
+  isServerEngine, NUMBER_TYPES, visibleHyperparametersOf, withProbabilityInput} from '../engines/engine';
 import {methodList} from '../engines/method-list';
 import {errorMessage, ForgeError} from '../forge-error';
 import {ModelStorageMode, ModelTask, TrainingRunStatus} from '../generated/db';
@@ -19,9 +19,10 @@ import {recordTrainingRun} from '../storage/training-run-store';
 import {browserSearch} from './browser-search';
 import {defaultFeatures} from './default-features';
 import {DEFAULT_SEED, DEFAULT_VALIDATION, TEST_FRACTION_RANGE, ValidationScheme, ValidationSettings} from './k-fold';
-import {bestCandidates, bestSearch, COMBINED_LIMITS, DEFAULT_BUDGET_SECONDS, defaultMetric, exclusionOf,
-  failedSearchMessage, isQuickLimit, NO_PROGRESS, probabilitiesOf, quickEngines, SEARCH_METRICS, SEARCH_STRATEGIES,
-  SearchCandidate, SearchChoice, searchableEngines, SearchRecord, searchTitle, TOP_K, tuneSearch} from './search';
+import {bestCandidates, bestSearch, COMBINED_LIMITS, DEFAULT_BUDGET_SECONDS, defaultMetric, defaultUncheckReason,
+  exclusionOf, failedSearchMessage, isQuickLimit, NO_PROGRESS, probabilitiesOf, quickEngines, SEARCH_METRICS,
+  SEARCH_STRATEGIES, SearchCandidate, SearchChoice, searchableEngines, SearchRecord, searchTitle, TOP_K, tuneSearch}
+  from './search';
 import {checkSelection, hasDataProblems, MAX_SEED, MetricsRecord, prepareTraining, problemMessages,
   SelectionCheck, trainingEngines, TrainingRequest, TrainingResult, TrainingSelection, trainModel}
   from './train-model';
@@ -81,18 +82,19 @@ type ModelSave = Pick<TrainedModel, 'name' | 'description' | 'tags' | 'storage'>
 /** The body of `Forge:trainModel`: the Train view's checks, defaults and validation without the view.
  * Every finished attempt is a `training_run` row with `source: api` (a failed or cancelled one is recorded before its
  * error is rethrown); a refused input or a failed preparation records nothing. With a name, the model is saved;
- * nothing is uploaded unless the storage is `copy`. Nothing is added to the table. */
-export async function runTrainModel(input: TrainModelInput): Promise<TrainModelResult> {
+ * nothing is uploaded unless the storage is `copy`. Nothing is added to the table. [discovered] replaces the installed
+ * methods (a test's stub). */
+export async function runTrainModel(input: TrainModelInput, discovered?: Engine[]): Promise<TrainModelResult> {
   const {table} = input;
   const target = table.col(input.target);
   if (target === null)
     throw new ForgeError(`The table has no column '${input.target}'.`);
   const features = featuresOf(table, target, input.features);
-  const {engines, engine: preferred} = trainingEngines();
+  const {engines, engine: preferred} = trainingEngines(discovered);
   const method = input.method || null;
   const isAuto = method === 'auto';
   const chosen = method !== null && !isAuto ? engineNamed(engines, method) : preferred;
-  const options = optionsOf(input.options ?? {}, features, target, isAuto);
+  const options = optionsOf(input.options ?? {}, features, target, featureSemTypes(engines), isAuto);
   if (isAuto && Object.keys(input.hyperparameters ?? {}).length > 0) {
     throw new ForgeError('The hyperparameters cannot be given with method auto: ' +
       'every method starts from its defaults.');
@@ -111,22 +113,21 @@ export async function runTrainModel(input: TrainModelInput): Promise<TrainModelR
   const progressOf = (text: string) => input.showProgress === false ? undefined :
     DG.TaskBarProgressIndicator.create(text, {cancelable: true});
   if (!isAuto) {
-    const hyperparameters = withProbabilityInput(engine, hyperparametersFor(engine, input.hyperparameters ?? {}),
-      predictProbability);
+    const hyperparameters = withProbabilityInput(engine, hyperparametersFor(engine, input.hyperparameters ?? {}));
     return await trainAndSave({...selection, engine, hyperparameters}, table.name, save, progressOf, options.search);
   }
   const search = options.search!;
-  const candidates = bestCandidates(await autoEngines(check, engines, search, predictProbability), engines,
-    predictProbability);
-  const hyperparameters = withProbabilityInput(engine, defaultHyperparameters(engine), predictProbability);
+  const candidates = bestCandidates(await autoEngines(check, engines, search, predictProbability, table.rowCount),
+    engines);
+  const hyperparameters = withProbabilityInput(engine, defaultHyperparameters(engine));
   return await trainAndSave({...selection, engine, hyperparameters}, table.name, save, progressOf, search, candidates);
 }
 
 /** The methods of method auto: the browser methods of [check] named by the search's `methods`, each refused when it
  * cannot take part; by default the ones that fit Predict probability and the metric, at a quick time limit or a trial
- * limit only those that retrain live. */
-async function autoEngines(check: SelectionCheck, engines: Engine[], search: SearchChoice,
-  predictProbability: boolean): Promise<Engine[]> {
+ * limit only those that retrain live, never by default one {@link defaultUncheckReason} names. */
+export async function autoEngines(check: SelectionCheck, engines: Engine[], search: SearchChoice,
+  predictProbability: boolean, rowCount: number): Promise<Engine[]> {
   const pool = searchableEngines(check.engines, engines);
   // Defined: the check's data problems were thrown.
   const {columns, target} = check.prepared!;
@@ -148,9 +149,8 @@ async function autoEngines(check: SelectionCheck, engines: Engine[], search: Sea
   }
   if (search.methods !== undefined)
     return pool.filter((e) => search.methods!.includes(e.name));
-  const eligible = pool.filter((e) => exclusion(e) === null);
-  return isQuickLimit(search.budgetSeconds) ? await quickEngines(eligible, columns, target, predictProbability) :
-    eligible;
+  const eligible = pool.filter((e) => exclusion(e) === null && defaultUncheckReason(e.name, rowCount) === null);
+  return isQuickLimit(search.budgetSeconds) ? await quickEngines(eligible, columns, target) : eligible;
 }
 
 /** The body of `Forge:listMethods`: {@link methodList}; with a table, **Applicable** and **Suggested** as `trainModel`
@@ -163,9 +163,10 @@ export async function runListMethods(table: DG.DataFrame | null, target: string 
     throw new ForgeError(target ? `The table has no column '${target}'.` : 'The table has no columns.');
   const features = defaultFeatures(table, targetColumn);
   const {engines, engine: preferred} = trainingEngines();
-  const options = optionsOf({}, features, targetColumn);
+  const semTypes = featureSemTypes(engines);
+  const options = optionsOf({}, features, targetColumn, semTypes);
   const check = await checkSelection({engine: preferred, features, target: targetColumn, hyperparameters: {},
-    ...options}, engines);
+    ...options}, engines, {semTypes});
   const suggested = engineOf(check, preferred, false);
   const frame = methodList(engines);
   frame.columns.add(boolColumn('Applicable', engines.map((e) => check.engines.includes(e))));
@@ -259,7 +260,7 @@ function featuresOf(table: DG.DataFrame, target: DG.Column, names: string[] | nu
   return names.map((name) => table.getCol(name));
 }
 
-function engineNamed(engines: Engine[], name: string): Engine {
+export function engineNamed(engines: Engine[], name: string): Engine {
   const engine = engines.find((e) => e.name === name);
   if (engine === undefined) {
     throw new ForgeError(`No method '${name}' is installed. ` +
@@ -283,7 +284,7 @@ function hyperparametersFor(engine: Engine, given: {[name: string]: unknown}): H
 
 /** The preparation, the split seed and the validation of [options], with the Train view's defaults. */
 function optionsOf(input: {[name: string]: unknown}, features: DG.Column[], target: DG.Column,
-  isAuto = false): TrainingOptions {
+  semTypes: readonly string[], isAuto = false): TrainingOptions {
   const unknown = firstUnknown(input, [...OPTION_NAMES, 'cutoff']);
   if (unknown !== undefined)
     throw new ForgeError(`Unknown option '${unknown}'. The options are: ${OPTION_NAMES.join(', ')}.`);
@@ -312,8 +313,8 @@ function optionsOf(input: {[name: string]: unknown}, features: DG.Column[], targ
     DEFAULT_THRESHOLD_METRIC));
   if (thresholdMetric === undefined)
     throw new ForgeError(`The option 'thresholdMetric' needs one of: ${BEST_THRESHOLD_METRICS.join(', ')}.`);
-  const steps: PreparationSteps = {oneHot: boolOption(options, 'oneHot', defaultOneHot(features, skipUniqueCategories)),
-    skipUniqueCategories, predictProbability, threshold,
+  const oneHot = boolOption(options, 'oneHot', defaultOneHot(features, skipUniqueCategories, semTypes));
+  const steps: PreparationSteps = {oneHot, skipUniqueCategories, predictProbability, threshold,
     ...(options.threshold === undefined ? {thresholdMetric} : {})};
   const seed = wholeOption(options, 'seed', DEFAULT_SEED, 0, MAX_SEED);
   const scheme = SCHEMES.find((s) => s === (options.scheme ?? DEFAULT_VALIDATION.scheme));

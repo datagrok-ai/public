@@ -24,6 +24,20 @@ export namespace funcs {
     return await grok.functions.call('Compute2:ModelCatalogTreeBrowser', { treeNode, browseView });
   }
 
+  /**
+   * Shows how the outputs of a function change with its inputs, around the values of a run
+   */
+  export async function sensitivityAnalysisOfRun(call: any ): Promise<void> {
+    return await grok.functions.call('Compute2:SensitivityAnalysisOfRun', { call });
+  }
+
+  /**
+   * Fits the inputs of a function to target outputs, from the values of a run; returns the accepted fit
+   */
+  export async function fittingOfRun(call: any ): Promise<any> {
+    return await grok.functions.call('Compute2:FittingOfRun', { call });
+  }
+
   export async function customFunctionViewEditor(call: any ): Promise<DG.View> {
     return await grok.functions.call('Compute2:CustomFunctionViewEditor', { call });
   }
@@ -78,6 +92,20 @@ export namespace funcs {
    */
   export async function reportFuncCallExcel(funcCall: any , validationState?: any , consistencyState?: any , viewersHook?: any , metaState?: any , isOutputOutdated?: boolean ): Promise<any> {
     return await grok.functions.call('Compute2:ReportFuncCallExcel', { funcCall, validationState, consistencyState, viewersHook, metaState, isOutputOutdated });
+  }
+
+  /**
+   * Picks a saved run of a function in the run browser; returns it loaded, or null when cancelled.
+   */
+  export async function openRunDialog(func: any ): Promise<any> {
+    return await grok.functions.call('Compute2:OpenRunDialog', { func });
+  }
+
+  /**
+   * Asks where and under which name to save a run; returns {metadata, target}, or null when cancelled.
+   */
+  export async function saveRunDialog(call: any ): Promise<any> {
+    return await grok.functions.call('Compute2:SaveRunDialog', { call });
   }
 
   /**

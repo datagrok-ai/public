@@ -5,10 +5,12 @@ import * as DG from 'datagrok-api/dg';
 import {runApplyModel} from './apply/apply-model';
 import {ModelDetails, runGetModel} from './catalog/get-model';
 import {runListModels} from './catalog/list-models';
-import {runUpdateModel, UpdatedModel} from './catalog/model-edit';
+import {runRegisterModel, runUpdateModel, UpdatedModel} from './catalog/model-edit';
+import {checkApply, checkTrain, isCheckApplicable} from './engines/check-method';
 import {runDeleteModel} from './storage/model-store';
 import {EvaluateModelResult, runEvaluateModel} from './training/evaluate-api';
 import {runListMethods, runTrainModel, TrainModelResult} from './training/train-api';
+import {FeaturesSchema, TargetSchema} from './training/train-model';
 import {openApplyDialog} from './ui/apply-model-dialog';
 import {ForgeApp} from './ui/forge-app';
 import {openShareDialog, registerModelActions} from './ui/model-actions';
@@ -101,11 +103,27 @@ export async function deleteModel(model: string): Promise<string> {
   return runDeleteModel(model);
 }
 
+//name: registerModel
+//description: Writes your own catalog row of a model kept outside Forge, whose method's apply function gets the row's options as the model. With an id updates the row registered before
+//input: string id {optional: true; description: The row to update. Without it a new row is created}
+//input: string name
+//input: string description {optional: true}
+//input: string engine {description: The method as Forge names it (its functions' meta.mlname)}
+//input: string task {description: regression or classification}
+//input: map target {description: name, type and, optionally, semType of the predicted column}
+//input: map features {description: columns, the list of name, type and, optionally, semType of the model's inputs}
+//input: map options {description: What the method's apply function needs to find the model}
+//output: string result {description: The row id}
+export async function registerModel(id: string | null, name: string, description: string | null, engine: string,
+  task: string, target: TargetSchema, features: FeaturesSchema, options: {[key: string]: unknown}): Promise<string> {
+  return runRegisterModel({id, name, description, engine, task, target, features, options});
+}
+
 //name: listMethods
 //description: Lists the installed machine learning methods with their package, type, where they run, roles and settings (hyperparameters) with their defaults and ranges. With a table, marks the methods that can learn from it and the one Forge suggests
 //input: dataframe table {optional: true; description: A table to check the methods against, with the view's default features}
 //input: string target {optional: true; description: Name of the column to predict in the table. By default the table's last column}
-//output: dataframe result {description: One row per method, Method, Package, Method type, Runs on, Keeps training rows, Retrains live, Roles, Hyperparameters, Settings (json text, name, type, default, min, max, choices, description per setting) and, with a table, Applicable and Suggested}
+//output: dataframe result {description: One row per method, Method, Package, Method type, Runs on, Semantic types (the column types the method takes as features as they are, such as Molecule), Keeps training rows, Retrains live, Roles, Hyperparameters, Settings (json text, name, type, default, min, max, choices, description per setting) and, with a table, Applicable and Suggested}
 export async function listMethods(table: DG.DataFrame | null, target: string | null): Promise<DG.DataFrame> {
   return runListMethods(table, target);
 }
@@ -119,10 +137,12 @@ export async function listMethods(table: DG.DataFrame | null, target: string | n
 //input: string tags {optional: true; description: Comma-separated tags. A model is listed when it has every one of them}
 //input: dataframe table {optional: true; description: Only the models whose features all have a column of the same or a close name in this table. Checked in the browser, nothing is uploaded}
 //input: int limit = 100 {optional: true; description: At most this many models, newest first}
-//output: dataframe result {description: One row per model, Id, Name, Description, Method, Task, Target, Features, Training rows, Data storage, Tags, Author, Created and a <Metric> (validation) column for every metric a listed model has}
+//input: bool own = false {optional: true; description: Only the models you created}
+//output: dataframe result {description: One row per model, Id, Name, Description, Method, Task, Target, Features, Training rows, Data storage, Tags, Author, Created, Options (json text) and a <Metric> (validation) column for every metric a listed model has}
 export async function listModels(name: string | null, target: string | null, task: string | null,
-  method: string | null, tags: string | null, table: DG.DataFrame | null, limit: number | null): Promise<DG.DataFrame> {
-  return runListModels({name, target, task, method, tags, table, limit});
+  method: string | null, tags: string | null, table: DG.DataFrame | null, limit: number | null,
+  own: boolean | null): Promise<DG.DataFrame> {
+  return runListModels({name, target, task, method, tags, table, limit, own});
 }
 
 //name: getModel
@@ -181,6 +201,51 @@ export function isPredictionColumn(col: DG.Column): boolean {
 //condition: Forge:isPredictionColumn(col)
 export function predictedByPanel(col: DG.Column): DG.Widget {
   return new DG.Widget(predictedByPane(col));
+}
+
+//name: trainForgeCheck
+//description: Temporary method to check molecule features: linear regression on the numerical features, molecules ignored
+//input: dataframe df
+//input: column predictColumn
+//output: dynamic model
+//meta.mlname: Forge Check (molecules)
+//meta.mlrole: train
+//meta.mlsemtypes: Molecule
+export function trainForgeCheck(df: DG.DataFrame, predictColumn: DG.Column): Uint8Array {
+  return checkTrain(df, predictColumn);
+}
+
+//name: applyForgeCheck
+//description: Applies a Forge Check (molecules) model
+//input: dataframe df
+//input: dynamic model
+//output: dataframe result
+//meta.mlname: Forge Check (molecules)
+//meta.mlrole: apply
+export function applyForgeCheck(df: DG.DataFrame, model: unknown): DG.DataFrame {
+  return checkApply(df, model);
+}
+
+//name: isApplicableForgeCheck
+//description: Whether Forge Check (molecules) can learn from the data: molecules, numerical features and a numerical target
+//input: dataframe df
+//input: column predictColumn
+//output: bool result
+//meta.mlname: Forge Check (molecules)
+//meta.mlrole: isApplicable
+export function isApplicableForgeCheck(df: DG.DataFrame, predictColumn: DG.Column): boolean {
+  return isCheckApplicable(df, predictColumn);
+}
+
+//name: isInteractiveForgeCheck
+//description: Forge Check (molecules) retrains live
+//input: dataframe df
+//input: column predictColumn
+//output: bool result
+//meta.mlname: Forge Check (molecules)
+//meta.mlrole: isInteractive
+export function isInteractiveForgeCheck(_df: DG.DataFrame, _predictColumn: DG.Column): boolean {
+  return true;
 }
 
 //name: Models

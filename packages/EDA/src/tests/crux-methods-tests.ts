@@ -10,7 +10,8 @@ import {isCatBoostApplicable, isCatBoostInteractive, isDecisionTreeApplicable, i
   isRandomForestInteractive, isRealMlpApplicable, isRealMlpInteractive, isTabmApplicable, isTabmInteractive,
   trainCatBoost, trainHistGradientBoosting, trainKnn, trainLda, trainMlp, trainRandomForest, trainRealMlp,
   trainTabm} from '../crux/methods';
-import {readCruxManifest} from '../crux/crux-model';
+import {CruxManifest, readCruxManifest} from '../crux/crux-model';
+import {defaultsOf, InputValue} from '../crux/input-defaults';
 import {Fit, FITS, loadCase} from './baseline';
 import {accuracy, applyTwice, asTable, classificationDataset, copyCol, demogFrame, expectGapsKept,
   expectProbabilities, expectRejected, GAP_ROWS, IRIS_SPECIES, irisMeasurements, numericFeatures, predictColumn,
@@ -172,6 +173,8 @@ const METHODS: MethodCase[] = [
       const mlp = (layers: string) => trainMlp(df, species, layers, 'ReLU', 50, 0.001, 0.0001, 0);
       await expectRejected([['abc', () => mlp('abc')], ['0', () => mlp('0')], ['64,,32', () => mlp('64,,32')]]);
       expect((await paramsOf(mlp(' 64, 32 '))).hidden_layer_sizes, '64,32');
+      expect((await paramsOf(mlp(100 as unknown as string))).hidden_layer_sizes, '100',
+        'a number, as the built-in Train Model tool passes an unquoted default');
     }]]},
   {name: 'RealMLP', fit: FITS.realMlp, ...NON_NATIVE, seeded: true, floors: {species: 0.9, petal: 0.9},
     boolRows: 1000, applicable: isRealMlpApplicable, interactive: isRealMlpInteractive,
@@ -357,6 +360,79 @@ for (const m of METHODS) {
       test(name, body, {timeout: TIMEOUT});
   });
 }
+
+type Defaults = {[name: string]: InputValue};
+
+interface OlderCall {
+  name: string;
+  func: string;
+  regression: boolean;
+  /** The inputs the call passes; every other one is left out */
+  inputs: (defaults: Defaults) => object;
+  /** Manifest params that must hold the default of the named input */
+  params: {[param: string]: string};
+  check?: (manifest: CruxManifest, defaults: Defaults) => void;
+}
+
+const pick = (defaults: Defaults, names: string[]) => Object.fromEntries(names.map((n) => [n, defaults[n]]));
+const none = () => ({});
+
+const XGBOOST_PARAMS = {n_estimators: 'iterations', learning_rate: 'eta', max_depth: 'maxDepth', reg_lambda: 'lambda',
+  reg_alpha: 'alpha', subsample: 'subsample', colsample_bytree: 'colsample', random_state: 'seed'};
+const SVM_PARAMS = {C: 'cost', degree: 'degree', coef0: 'coef0', max_iter: 'maxIterations'};
+
+function svmCheck(manifest: CruxManifest): void {
+  expect(manifest.params.kernel, 'rbf');
+  expect(manifest.params.gamma, 1 / 4, 'gamma 0 means 1 / n_features');
+  expect('probability' in manifest.params, false, 'class probabilities are off by default');
+}
+
+const OLDER_CALLS: OlderCall[] = [
+  {name: 'XGBoost with only the older inputs', func: 'trainXGBooster', regression: false,
+    inputs: (d) => pick(d, ['iterations', 'eta', 'maxDepth', 'lambda', 'alpha']), params: XGBOOST_PARAMS},
+  {name: 'XGBoost without any hyperparameter', func: 'trainXGBooster', regression: false, inputs: none,
+    params: XGBOOST_PARAMS},
+  {name: 'SVM with only the older inputs', func: 'trainSVM', regression: false,
+    inputs: (d) => pick(d, ['kernel', 'cost', 'gamma', 'degree', 'coef0', 'epsilon']), params: SVM_PARAMS,
+    check: svmCheck},
+  {name: 'SVM without any hyperparameter', func: 'trainSVM', regression: false, inputs: none, params: SVM_PARAMS,
+    check: svmCheck},
+  {name: 'Softmax without any hyperparameter', func: 'trainSoftmax', regression: false, inputs: none,
+    params: {max_iter: 'iterations', tol: 'tolerance'},
+    check: (m, d) => expect(m.params.C, 1 / (d.penalty as number), 'C of the default penalty on three classes')},
+  {name: 'Linear Regression without seed', func: 'trainLinearRegression', regression: true,
+    inputs: (d) => ({...pick(d, ['iterations', 'alpha']), lambda: 0.5}), params: {random_state: 'seed'},
+    check: (m) => expect(m.model, 'ridge')},
+  {name: 'Linear Regression without any hyperparameter', func: 'trainLinearRegression', regression: true,
+    inputs: none, params: {}, check: (m) => expect(m.model, 'linear', 'plain least squares')},
+];
+
+category('Crux methods: older API calls', () => {
+  for (const c of OLDER_CALLS) {
+    test(c.name, async () => {
+      const defaults = defaultsOf(DG.Func.find({package: 'Eda', name: c.func})[0]);
+      const {df, species} = await irisSpecies();
+      const predictColumn = c.regression ? splitTarget(df, 'Petal.Length') : species;
+      const manifest = readCruxManifest(await grok.functions.call(`Eda:${c.func}`,
+        {df, predictColumn, ...c.inputs(defaults)}));
+      for (const [param, input] of Object.entries(c.params))
+        expect(manifest.params[param], defaults[input], `${param} from the default of ${input}`);
+      c.check?.(manifest, defaults);
+    }, {timeout: TIMEOUT});
+  }
+
+  test('String defaults of the train functions are quoted', async () => {
+    const trainFuncs = DG.Func.find({package: 'Eda'}).filter((f) => f.options['mlrole'] === 'train');
+    for (const f of trainFuncs) {
+      for (const p of f.inputs) {
+        if (p.propertyType === DG.TYPE.STRING && p.initialValue)
+          expect(/^'.*'$/.test(p.initialValue), true, `${f.name}.${p.name} = ${p.initialValue}`);
+      }
+    }
+    expect(defaultsOf(DG.Func.find({package: 'Eda', name: 'trainMlp'})[0]).hiddenLayers, '100');
+    expect(defaultsOf(DG.Func.find({package: 'Eda', name: 'trainRealMlp'})[0]).hiddenLayers, '256,256,256');
+  });
+});
 
 type BenchCase = {name: string, features: DG.DataFrame, target: DG.Column, gaps: boolean};
 

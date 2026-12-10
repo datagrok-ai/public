@@ -2,10 +2,22 @@
 
 ## v.next
 
+* [core#1946](https://github.com/datagrok-ai/core/issues/1946): Packages: Fixed Details in the context panel failing when the Events or Functions tab had not been opened yet
+
+## 2.8.1 (WIP)
+
+* BDD and TestTrack: The Hit Design campaign step, the substructure-filter step and the specs `chem-panels-chemistry-mixture` and `chem-substructure-search-top-menu` read molecules by Chem's engine in effect (`Chem:getChemModule`: Crux, or RDKit in RDKit mode) instead of RDKit.js; `st-lifecycle-molecule-column` waits for `Chem:getChemModule`
+
+## 2.8.0 (2026-11-27)
+
+* Reports widget: Report descriptions use the full width of the card, cut with an ellipsis instead of at 30 characters, with the full text in the tooltip
+* Usage widget: System shows how many services run and names only those that do not, instead of a list that scrolled inside the card; hovering it lists every service
+* core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns
 * Release dashboard: Tickets read GitHub issues instead of Jira (needs the `githubToken` credential)
 * Test dashboards: Ticket verdicts read GitHub issues instead of Jira
 * Test dashboards: Fixed the Test Track tickets status column
 * Removed Jira ticket creation (the Jira connection, Create JIRA ticket, Test Track's Jira Tickets pane)
+* Reports: Added a Ticket column with the report's GitHub issue (needs the `githubToken` credential)
 
 ## 2.7.2 (2026-11-17)
 

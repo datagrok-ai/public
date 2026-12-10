@@ -2,6 +2,37 @@
 
 ## v.next
 
+* Formula Lines: Added `<`, `>`, `<=` and `>=` to the formulas of an annotation region, such as `${height} > 185` and `${height} < 195`: each bounds the region as `=` does
+* Formula Lines: Fixed the Delete button of an annotation region listed below formula lines removing another region, or none
+* Formula Lines: Fixed the Delete button removing another item after the items table is sorted
+* Formula Lines: Fixed Clone of an annotation region changing its fill opacity and landing in the formula lines history
+* Formula Lines: Fixed the OK button being enabled while another item, or the other formula of a region, is invalid, and staying disabled after the invalid item is removed or fixed in the list
+* Formula Lines: Fixed bands such as `${WEIGHT} < 80` or `${HEIGHT} > max`, which the viewers draw, being marked invalid and left out of the preview
+* Formula Lines: Fixed an error on changing the preview's axis while the formula of the line is incomplete
+* Formula Lines: Fixed an error on opening the dialog for a table
+* Formula Lines: Fixed a line edited into a formula with no `${column} =`, such as `${y}-2.9`, opening as a constant line on another column and being saved as `${x} = 0` once the preview showed its axes; it opens as a formula and keeps what was typed
+* core#2016: Add New Column: Fixed the preview column not following a rename made after a formula error
+* core#2015: Formula panel: Fixed Apply failing with an error for a calculated column that is no longer in a table; the panel is no longer offered for such a column
+* core#2025: Excel: Fixed import failing when a sheet repeats a column header more than once
+* Tests: The input-functions Playwright test warms Chem up with `Chem:init` instead of fetching Chem's RDKit module
+* Spotlight: Fixed "Cannot read properties of null (reading 'showTipOfTheDay')" when the package has no settings loaded; the Formula Lines dialog no longer fails the same way
+
+## 1.9.0 (2026-11-27)
+
+* Search: a search?q= link to ids now shows their cards once the package with the identifiers has loaded; the ids are tried again only when a package load adds object handlers, and only until they are recognised or the next search
+* Views: Removed saving the scroll of every element of the page on each view change and on every edit in a view; the platform keeps the scroll of views and docked panels itself
+* Spaces: `spaceSaveRow` takes `placeholder` and `tooltip`, the empty space box's text and its tooltip, for a dialog that saves something other than a project
+* Home: Added a clear (x) button to the Search everywhere input; it empties the search and brings back the widgets, as does Esc
+* Spotlight: The Recent list reads only the user's latest 5000 events, so it stays fast for accounts with hundreds of thousands of events a month
+* [public#4668](https://github.com/datagrok-ai/public/issues/4668): Spotlight: Fixed the Recent and Shared with me lists failing with "Cannot read properties of null" when they held an entity the platform cannot show, such as a saved filter; such entities are left out
+* core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns
+* Spotlight: Packages can add tabs: a function with `meta.role: spotlightTab` that returns a widget becomes a tab after the built-in ones, named by its friendly name; `meta.spotlightDefault: true` opens the Spotlight on it the first time it appears, after which the tab the user last picked is kept. What a tab finds goes to the preview below the Spotlight, as the Workspace tab's previews do, through `PowerPack:showSpotlightPreview(content, title)`
+* [public#4640](https://github.com/datagrok-ai/public/issues/4640): Spotlight: Fixed the Interactive Tutorials links doing nothing; a new user's empty workspace shows the getting-started columns across the full width; headers sit further from their items than the items from each other; empty tabs' messages line up with the tab names
+* Search: The home page's search moves into a row that is there anyway, leaving more room below: the tab strip while Home is the only tab, otherwise the view's ribbon; the page has less padding on top
+* Spotlight: The home page's Spotlight widget is as tall as its tabs, longer tabs scroll
+* Spotlight: Added the `showTipOfTheDay` setting to hide the tip of the day on the home page
+* Search: Fixed Ctrl+Space not showing suggestions in an empty search box or after reopening the home page; the "Use Ctrl+Space" hint shows only once you type
+* Search: Fixed a table result taking only the top of its widget on the home page; it fills the widget and follows its size
 * Search: Fixed missing PDB structure images: RCSB moved them to `cdn.rcsb.org/images/structures/pdb/`
 * [core#1507](https://github.com/datagrok-ai/core/issues/1507): Fixed Down arrow in the Space row's search not moving to the first matching space
 * Spotlight: Fixed notifications staying bold after being clicked, and the Notifications tab showing the oldest notifications instead of the newest

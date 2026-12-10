@@ -2,6 +2,21 @@
 
 ## v.next
 
+* DBSCAN, Reduce Dimensionality, MCL: Faster with math 1.3.2, with the same results: DBSCAN of 100K points 7.7 s → 0.7 s, the WebGPU KNN 8x and the WebGPU sparse matrix 3x on fingerprints
+* [#4783](https://github.com/datagrok-ai/public/issues/4783): PCA: The dialog validates its inputs: Components above the number of features and features with missing values disable OK
+* ML methods: Fixed classifiers in the built-in Predictive model tool: no class probability columns there
+* [#4728](https://github.com/datagrok-ai/public/issues/4728): RealMLP: Fixed empty Hidden layers in the built-in Train Model tool
+* [#4729](https://github.com/datagrok-ai/public/issues/4729): Neural Network: Fixed "e.replace is not a function" in the built-in Train Model tool
+* [#4733](https://github.com/datagrok-ai/public/issues/4733): Multivariate Analysis: Predict defaults to a likely target by column name; PLS outputs are left out of the defaults
+* [public#4732](https://github.com/datagrok-ai/public/issues/4732): MCL: OK stays disabled until a column is chosen; the dialog is now the platform's, which reads the editor's validity
+* [public#4473](https://github.com/datagrok-ai/public/issues/4473): MCL: A clustering that fails reports its error instead of staying on "Updating..." forever
+
+## 1.10.0 (2026-11-27)
+
+* Reduce Dimensionality: UMAP's Random Seed applies with Use WebGPU too: the same seed gives the same coordinates (on the same GPU). Test: `Dimensionality reduction: UMAP random seed`
+
+* GROK-20932: Removed the Playwright tests of the old ML | Models Train view (playwright/MLMethods), which the platform replaced with Forge
+* GROK-20932: ML methods: Fixed training XGBoost, SVM, Softmax and Linear Regression through the API with inputs left out: they now take the defaults of the function's inputs
 * [core#1518](https://github.com/datagrok-ai/core/issues/1518): Required the Forge plugin for predictive modeling with EDA's methods in the platform's UI; the earlier tool no longer works with this version (needs Datagrok <minimum platform version: TBD> or later)
 * GROK-20932: Added SVM's Max iterations (default 1000000), so a non-converging fit stops and still returns a model
 * GROK-20932: Added meta.mlprobabilities on every classifier's train function and the Class probabilities input of SVM (Platt scaling, set by Forge's Predict probability)

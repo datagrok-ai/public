@@ -1,7 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import {category, expect, expectArray, expectFloat, test} from '@datagrok-libraries/test/src/test';
-import {defaultHyperparameters, enabledRules, Engine, hasProbabilities, Hyperparameters, hyperparametersOf, isEnabled}
+import {defaultHyperparameters, enabledRules, Engine, Hyperparameters, hyperparametersOf, isEnabled}
   from '../engines/engine';
 import {LoopProgress} from '../engines/engine-calls';
 import {EngineRegistry} from '../engines/engine-registry';
@@ -13,12 +13,12 @@ import {DEFAULT_VALIDATION, mulberry32, ValidationSettings} from '../training/k-
 import {fnv1a, FNV_OFFSET} from '../storage/dataset-fingerprint';
 import {defaultFeatures} from '../training/default-features';
 import {bestCandidates, bestSearch, bestSearchPlan, canContinue, chooseLeader, COMBINED_LIMITS, continueSearch,
-  COST_RANK, costRankOf, drawnPoints,
+  COST_RANK, costRankOf, defaultUncheckReason, drawnPoints, failedSearchMessage,
   FLOAT_DIGITS, FROM_BELOW_TO, holdOutSplit, isInsideSpace, Leader, leadersOf, MAX_FAILED_WITHOUT_COMPLETE,
   NO_PROGRESS, PARALLEL_FITS, rangeProblem, requestFingerprint, runSearch, SearchCandidate, SearchChoice,
-  searchableEngines, SearchPlan, searchPlanOf, SearchRecord, searchRecordFrom, searchRecordOf, SearchSpace,
-  searchSpaceOf, SearchState, SearchStrategy, Trial, trialPoints, tuneCandidate, tuneSearch, tuneSearchPlan,
-  userSpace}
+  searchableEngines, searchHoldOutRows, SearchPlan, searchPlanOf, SearchRecord, searchRecordFrom, searchRecordOf,
+  SearchSpace, searchSpaceOf, SearchState, SearchStrategy, Trial, trialPoints, tuneCandidate, tuneSearch,
+  tuneSearchPlan, userSpace}
   from '../training/search';
 import {TrainingRequest, trainModel} from '../training/train-model';
 import {columnsOf, edaEngine, IRIS, MEASUREMENTS, NO_PREPARATION_STEPS, PREDICT_PROBABILITY, requestOf, svm,
@@ -126,7 +126,7 @@ async function bestPlan(table: 'cars' | 'iris', names: string[], metric: MetricI
   const frame = await grok.data.files.openTable(isCars ? 'System:DemoFiles/cars.csv' : IRIS);
   const target = frame.getCol(isCars ? 'price' : 'Species');
   const features = isCars ? defaultFeatures(frame, target) : columnsOf(frame, MEASUREMENTS);
-  const candidates = bestCandidates(names.map(edaEngine), EngineRegistry.discover(), false);
+  const candidates = bestCandidates(names.map(edaEngine), EngineRegistry.discover());
   const request = {...await requestOf(features, target, NO_PREPARATION_STEPS, candidates[0].engine), seed};
   const {search} = holdOutSplit(request, seed);
   return searchPlanOf('best', search, candidates, {metric, ...limitOf(maxTrials), topK, strategy}, seed);
@@ -135,6 +135,9 @@ async function bestPlan(table: 'cars' | 'iris', names: string[], metric: MetricI
 const CARS_METHODS = ['XGBoost', 'Linear Regression', 'PLS Regression'];
 const HALVING_METHODS = ['Softmax', 'LDA', 'Decision Tree', 'k-Nearest Neighbors', 'XGBoost', 'Hist Gradient Boosting',
   'Extra Trees', 'Random Forest'];
+const EQUAL_METHODS = ['Softmax', 'LDA', 'Decision Tree', 'k-Nearest Neighbors'];
+const countsOf = (plan: SearchPlan, trials: Trial[]) =>
+  plan.candidates.map((_, k) => trials.filter((t) => t.candidate === k).length);
 
 /** The candidates successive halving with [topK] gives [trials] in turn (every candidate completing its first trial
  * and none exhausted): each round's candidates, 2^round trials each in turn, the best (by its best complete score so
@@ -168,6 +171,7 @@ const RECORD: SearchRecord = {mode: 'tune', metric: 'accuracy', budgetSeconds: 6
   leaders: [{method: 'XGBoost', hyperparameters: {iterations: 20, eta: 0.3, booster: 'gbtree', on: true}, score: 0.95,
     se: 0.01, foldScores: [0.9, 1, 0.95, 0.95, 0.95], trials: 3, chosen: true}]};
 
+// eslint-disable-next-line max-lines-per-function
 category('Search', () => {
   test('holdOutSplit holds out a stratified part above 500 rows and nothing below', async () => {
     const iris = await grok.data.files.openTable(IRIS);
@@ -192,13 +196,20 @@ category('Search', () => {
     expect(holdOutSplit(request, 2).search.keptRows?.toBinaryString() !== search.keptRows?.toBinaryString(), true,
       'Another seed holds out the same rows');
 
+    // At 10,000 rows the cap of 2000 and a fifth coincide; the searchHoldOutRows test proves the cap.
     for (const isRegression of [false, true]) {
-      const large = await twoClassRequest(10999, isRegression);
+      const large = await twoClassRequest(10000, isRegression);
       const split = holdOutSplit(large, 1);
-      expect(split.holdOut?.rows, 2000, `${isRegression ? 'regression' : 'classification'} on 10,999 rows`);
-      expect(split.search.target.length, 8999);
+      expect(split.holdOut?.rows, 2000, `${isRegression ? 'regression' : 'classification'} on 10,000 rows`);
+      expect(split.search.target.length, 8000);
     }
   }, {timeout: TIMEOUT});
+
+  test('searchHoldOutRows holds out a fifth of the rows, at least 100 and at most 2000', async () => {
+    const counts = [400, 500, 600, 9990, 9997, 9998, 10000, 10002, 10003, 12000, 1000000];
+    expectArray(counts.map((n) => searchHoldOutRows(n)), [100, 100, 120, 1998, 1999, 2000, 2000, 2000, 2000, 2000,
+      2000]);
+  });
 
   test('trainModel measures metrics.test on the held out rows and keeps search', async () => {
     const {search, holdOut} = holdOutSplit(await twoClassRequest(), 1);
@@ -400,6 +411,19 @@ category('Search', () => {
     expectArray(wrong.map((t) => `${t.state} ${t.error}`), []);
     expect(chosen === undefined, true, 'A leader was chosen');
   }, {timeout: TIMEOUT});
+
+  test('failedSearchMessage names the first failure of a search where every trial fails', async () => {
+    const {outcome, chosen} = await runSearch(await irisPlan('auc', 3, 2, svm()), NO_PROGRESS, browserSearch);
+    const message = failedSearchMessage(outcome) ?? '';
+    expect(chosen === undefined, true);
+    expect(message.startsWith('No trial completed: ') && message.includes('needs class probabilities'), true, message);
+  }, {timeout: TIMEOUT});
+
+  test('defaultUncheckReason: SVM above 1000 rows only', async () => {
+    expect(defaultUncheckReason('SVM', 1000), null);
+    expect(defaultUncheckReason('SVM', 1001), 'SVM: unchecked by default on more than 1000 rows');
+    expect(defaultUncheckReason('XGBoost', 100000), null);
+  });
 
   test('The trials score the labels the step gives', async () => {
     const iris = await twoSpeciesIris();
@@ -605,29 +629,25 @@ category('Search', () => {
     console.log(`Search: parallelism ${PARALLEL_FITS}, ${Math.round(sequential.outcome.elapsedMs)} ms sequential, ` +
       `${Math.round(parallel.outcome.elapsedMs)} ms parallel`);
   }, {timeout: TIMEOUT});
-});
 
-// Find best model: the candidates, the executor over several methods and the record.
-category('Search', () => {
-  test('bestCandidates sorts by cost rank, keeps a malformed space as a note, carries the probability input and ' +
-    'refuses an empty list', async () => {
+  // Find best model: the candidates, the executor over several methods and the record.
+  test('bestCandidates sorts by cost rank, keeps a malformed space as a note, carries the probability input on ' +
+    'and refuses an empty list', async () => {
     const discovery = EngineRegistry.discover();
-    const candidates = bestCandidates(CARS_METHODS.map(edaEngine), discovery, false);
+    const candidates = bestCandidates(CARS_METHODS.map(edaEngine), discovery);
     expectArray(candidates.map((c) => `${c.engine.name} ${c.costRank}`),
       ['Linear Regression 0', 'PLS Regression 1', 'XGBoost 7']);
     for (const c of candidates)
       expect(JSON.stringify(c.start), JSON.stringify(defaultHyperparameters(c.engine)), c.engine.name);
-    const [malformed] = bestCandidates([withSpace(xgboost(), '{"speed": [1, 2]}')], discovery, false);
+    const [malformed] = bestCandidates([withSpace(xgboost(), '{"speed": [1, 2]}')], discovery);
     expect(malformed.space === undefined, true, 'A malformed space kept');
     expect(malformed.note?.includes('names no setting'), true, malformed.note);
-    for (const on of [true, false]) {
-      const [candidate] = bestCandidates([svm()], discovery, on);
-      expect(candidate.start.probability, on);
-      expect(trialPoint(candidate, 1, 'classification', 1).probability, on);
-    }
+    const [candidate] = bestCandidates([svm()], discovery);
+    expect(candidate.start.probability, true);
+    expect(trialPoint(candidate, 1, 'classification', 1).probability, true);
     let error = '';
     try {
-      bestCandidates([], discovery, false);
+      bestCandidates([], discovery);
     } catch (e) {
       error = e instanceof ForgeError ? e.message : String(e);
     }
@@ -636,8 +656,6 @@ category('Search', () => {
     expect(costRankOf(zeta, [...discovery, zeta]), COST_RANK.length + discovery.length);
     expectArray(searchableEngines([xgboost(), onServer(xgboost(), 'Remote'), edaEngine('Linear Regression')],
       discovery).map((e) => e.name), ['Linear Regression', 'XGBoost']);
-    expectArray([hasProbabilities(svm(), false), hasProbabilities(svm(), true), hasProbabilities(xgboost(), false)],
-      [false, true, true]);
   });
 
   test('A best search tries every candidate in cost order, then tunes the top ones round-robin', async () => {
@@ -861,7 +879,7 @@ category('Search', () => {
     const tunePlan = (r: TrainingRequest, s: Hyperparameters, choice: SearchChoice, seed: number = 1) =>
       tuneSearchPlan(r, xgboost(), s, choice, seed).plan;
     const discovery = EngineRegistry.discover();
-    const candidates = (names: string[]) => bestCandidates(names.map(edaEngine), discovery, false);
+    const candidates = (names: string[]) => bestCandidates(names.map(edaEngine), discovery);
     const best = stateOf(bestSearchPlan(request, candidates(['XGBoost', 'Softmax']), pinnedChoice, 1).plan);
     const twoSpecies = await twoSpeciesIris();
     const cases: [string, SearchState, SearchPlan, boolean][] = [
@@ -899,14 +917,8 @@ category('Search', () => {
     }
     expect(error.startsWith('The search cannot be continued'), true, error);
   }, {timeout: TIMEOUT});
-});
 
-// Find best model's equal split and the one limit.
-category('Search', () => {
-  const EQUAL_METHODS = ['Softmax', 'LDA', 'Decision Tree', 'k-Nearest Neighbors'];
-  const countsOf = (plan: SearchPlan, trials: Trial[]) =>
-    plan.candidates.map((_, k) => trials.filter((t) => t.candidate === k).length);
-
+  // Find best model's equal split and the one limit.
   test('An equal split by trials gives each method its share in cost order, the remainder to the first, the ' +
     'defaults first', async () => {
     const plan = {...await bestPlan('iris', HALVING_METHODS, 'accuracy', 5, 19, undefined, 'equal'), parallelism: 1};
@@ -958,7 +970,7 @@ category('Search', () => {
     const iris = await grok.data.files.openTable(IRIS);
     const request = await requestOf(columnsOf(iris, MEASUREMENTS), iris.getCol('Species'), NO_PREPARATION_STEPS,
       xgboost());
-    const candidates = () => bestCandidates(EQUAL_METHODS.map(edaEngine), EngineRegistry.discover(), false);
+    const candidates = () => bestCandidates(EQUAL_METHODS.map(edaEngine), EngineRegistry.discover());
     const choice: SearchChoice = {metric: 'accuracy', maxTrials: 8, strategy: 'equal'};
     const first = await bestSearch(request, candidates(), choice, 3, NO_PROGRESS, browserSearch);
     expectArray(countsOf(first.plan, first.outcome.trials), [2, 2, 2, 2]);
@@ -974,7 +986,7 @@ category('Search', () => {
     const iris = await grok.data.files.openTable(IRIS);
     const request = await requestOf(columnsOf(iris, MEASUREMENTS), iris.getCol('Species'), NO_PREPARATION_STEPS,
       xgboost());
-    const candidates = bestCandidates(EQUAL_METHODS.map(edaEngine), EngineRegistry.discover(), false);
+    const candidates = bestCandidates(EQUAL_METHODS.map(edaEngine), EngineRegistry.discover());
     const errorOf = (choice: SearchChoice) => {
       try {
         bestSearchPlan(request, candidates, choice, 1);

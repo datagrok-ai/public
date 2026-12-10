@@ -71,7 +71,7 @@ export interface IDartApi {
   grok_View_Get_BasePath(v: any): any;
   grok_View_Set_BasePath(v: any, s: String): any;
   grok_View_Get_SaveToProject(v: any): any;
-  grok_View_Set_SaveToProject(v: any, x: Boolean): any;
+  grok_View_Set_SaveToProject(v: any, x: Bool): any;
   grok_View_Get_Description(v: any): any;
   grok_View_Set_Description(v: any, s: String): any;
   grok_View_Get_Type(v: any): any;
@@ -883,7 +883,7 @@ export interface IDartApi {
   grok_DomainRowEditor_OpenClone(row: any): Promise<any>;
   grok_DomainRowPicker_Pick(schemaName: String, tableName: String): Promise<any>;
   grok_DomainRowPicker_PickPopup(schemaName: String, tableName: String, anchor: any): Promise<any>;
-  grok_DomainConflictDialog_Show(subject: String): Promise<any>;
+  grok_DomainConflictDialog_Show(subject: String, op?: String): Promise<any>;
   grok_DomainMeta_ConfirmDelete(row: any): Promise<any>;
   grok_DomainMeta_ShareRow(row: any): Promise<any>;
   grok_DomainMeta_ShowHistory(row: any): any;
@@ -891,7 +891,7 @@ export interface IDartApi {
   grok_Domains_GrantsPane(entityId: String, name: String, readOnly: Bool): any;
   grok_Domains_GrantsDialog(entityId: String, name: String): Promise<any>;
   grok_Meta_RenderPreview(meta: any, x: any, params: any, path: String): any;
-  grok_MarkupHandler_Register(regexp: String, description: String, renderFromMatches: any): any;
+  grok_MarkupHandler_Register(regexp: String, description: String, renderFromMatches: any, runsCode?: Bool): any;
   grok_Route(url: String): any;
   grok_AddTableView(t: any, dockStyle: String, width: Num, preview: Bool): any;
   grok_AddTable(t: any): any;
@@ -948,7 +948,7 @@ export interface IDartApi {
   grok_UI_Wait(jsugetElement: any): any;
   grok_UI_WaitBox(jsugetElement: any): any;
   grok_UI_ShowPopup(element: any, anchor: any, vertical: Bool, dx: Num, dy: Num, smart: Bool): any;
-  grok_UI_Markdown(x: String): any;
+  grok_UI_Markdown(x: String, sanitize?: Bool): any;
   grok_UI_Tags(x: any): any;
   grok_UI_Context_Actions(x: any): any;
   grok_UI_Star(id: String): any;
@@ -1174,6 +1174,7 @@ export interface IDartApi {
   grok_Dapi_RecentProjects(): any;
   grok_Dapi_Notebooks(): any;
   grok_Dapi_Models(): any;
+  grok_Dapi_Models_GetBlob(modelId: String): Promise<any>;
   grok_Dapi_Packages(): any;
   grok_Dapi_Layouts(): any;
   grok_Dapi_Views(): any;
@@ -1258,6 +1259,13 @@ export interface IDartApi {
   grok_Dapi_Check_Global_Permission(permission: String): Promise<any>;
   grok_Dapi_Set_Permission(e: any, g: any, edit: Bool): Promise<any>;
   grok_Dapi_Delete_Permission(e: any, g: any): Promise<any>;
+  grok_Dapi_Permissions_RequestAccess(e: any, options: any): Promise<any>;
+  grok_Dapi_Permissions_GetRequestable(entityId: String): Promise<any>;
+  grok_Dapi_Permissions_ListRequests(): Promise<any>;
+  grok_Dapi_Permissions_ApproveRequest(id: String, options: any): Promise<any>;
+  grok_Dapi_Permissions_DenyRequest(id: String): Promise<any>;
+  grok_Dapi_Permissions_MyRequests(): Promise<any>;
+  grok_Dapi_Permissions_CancelRequest(id: String): Promise<any>;
   grok_LayoutsDataSource_Applicable(s: any, t: any): Promise<any>;
   grok_DataSource_By(s: any, i: Num): any;
   grok_DataSource_AllPackageVersions(s: any): any;
@@ -1346,6 +1354,8 @@ export interface IDartApi {
   grok_DomainTable_Get_SecurityMode(t: any): any;
   grok_DomainTable_Get_BusinessKey(t: any): any;
   grok_DomainTable_Get_Audit(t: any): any;
+  grok_DomainTable_Get_Origin(t: any): any;
+  grok_DomainTable_Get_UserColumns(t: any): any;
   grok_DomainRow_Get_SchemaName(r: any): any;
   grok_DomainRow_Get_TableName(r: any): any;
   grok_DomainRow_Get_TypeName(r: any): any;
@@ -1512,7 +1522,6 @@ export interface IDartApi {
   grok_Column_Get_Name(c: any): any;
   grok_Column_Set_Name(c: any, name: String): any;
   grok_Column_Get_Version(c: any): any;
-  grok_Column_GetRawDataDartium(c: any): any;
   grok_Column_GetRawData(c: any): any;
   grok_Column_SetRawData(c: any, rawData: any, notify?: Bool): any;
   grok_Column_AsDoubleList(c: any): any;
@@ -1809,6 +1818,8 @@ export interface IDartApi {
   grok_ColumnInfo_Get_SemType(ci: any): any;
   grok_ColumnInfo_Get_LayoutColumnId(ci: any): any;
   grok_ColumnInfo_Get_Tags(ci: any): any;
+  grok_Model_Get_Inputs(m: any): any;
+  grok_Model_Get_Outputs(m: any): any;
   grok_HistoryEntry_Get_Object(e: any): any;
   grok_HistoryEntry_Get_Time(e: any): any;
   grok_Entity_Get_Id(p: any): any;
@@ -1943,6 +1954,7 @@ export interface IDartApi {
   grok_ParseCsv(s: String, options: any): any;
   grok_TestData(s: String, rows: Num, columns: Num): any;
   grok_LinkTables(t1: any, t2: any, keys1: any, keys2: any, linkTypes: any, initialSync: Bool, filterAllOnNoRowsSelected: Bool): any;
+  grok_DataFrameLink_Detach(link: any): any;
   grok_JoinTables(t1: any, t2: any, keys1: any, keys2: any, values1: any, values2: any, joinType: String, inPlace: Bool): any;
   grok_Subscription_Cancel(sub: any): any;
   grok_CallQuery(queryName: String, queryParameters: any, adHoc: Bool): Promise<any>;
@@ -2156,22 +2168,6 @@ export interface IDartApi {
   grok_FuncOptions_Create(): any;
   grok_FuncParamOptions_Create(): any;
 
-  // Generated from ../d4/lib/src/viewer_base/viewer_base.api.g.dart
-  grok_ViewerEvent_Create(): any;
-  grok_ViewerEvent_Get_viewer(x: any): any;
-  grok_ViewerEvent_Set_viewer(x: any, v: any): any;
-  grok_ViewerEvent_Get_type(x: any): any;
-  grok_ViewerEvent_Set_type(x: any, v: String): any;
-  grok_ViewerEvent_Get_eventFlag(x: any): any;
-  grok_ViewerEvent_Set_eventFlag(x: any, v: Bool): any;
-  grok_ViewerEvent_Get_filters(x: any): any;
-  grok_ViewerEvent_Set_filters(x: any, v: any): any;
-  grok_ViewerEvent_Get_row(x: any): any;
-  grok_ViewerEvent_Set_row(x: any, v: Num): any;
-  grok_ViewerEvent_Get_mouseEvent(x: any): any;
-  grok_ViewerEvent_Set_mouseEvent(x: any, v: any): any;
-  grok_ViewerEvent_Get_bitset(x: any): any;
-
   // Generated from ../d4/lib/src/common/common.api.g.dart
   grok_UsageType_Create(): any;
 
@@ -2224,6 +2220,22 @@ export interface IDartApi {
   grok_GridCellStyle_Get_choices(x: any): any;
   grok_GridCellStyle_Set_choices(x: any, v: any): any;
   grok_renderMultipleHistograms(g: any, bounds: any, histograms: any, categoryColumn: any, colors: any, tension: Num, normalize: Bool, markerSize: Num, fill: Bool, minBin: Num, maxBin: Num, localMaximum: Bool, highlightedHistogram: Num): any;
+
+  // Generated from ../d4/lib/src/viewer_base/viewer_base.api.g.dart
+  grok_ViewerEvent_Create(): any;
+  grok_ViewerEvent_Get_viewer(x: any): any;
+  grok_ViewerEvent_Set_viewer(x: any, v: any): any;
+  grok_ViewerEvent_Get_type(x: any): any;
+  grok_ViewerEvent_Set_type(x: any, v: String): any;
+  grok_ViewerEvent_Get_eventFlag(x: any): any;
+  grok_ViewerEvent_Set_eventFlag(x: any, v: Bool): any;
+  grok_ViewerEvent_Get_filters(x: any): any;
+  grok_ViewerEvent_Set_filters(x: any, v: any): any;
+  grok_ViewerEvent_Get_row(x: any): any;
+  grok_ViewerEvent_Set_row(x: any, v: Num): any;
+  grok_ViewerEvent_Get_mouseEvent(x: any): any;
+  grok_ViewerEvent_Set_mouseEvent(x: any, v: any): any;
+  grok_ViewerEvent_Get_bitset(x: any): any;
 
   // Generated from ../d4/lib/src/widgets/widgets.api.g.dart
   grok_InputType_Create(): any;

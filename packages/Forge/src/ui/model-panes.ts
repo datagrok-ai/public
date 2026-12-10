@@ -35,7 +35,7 @@ const ACTIVITY_HEADERS: {[column: string]: string} = {
 const STATUS_TOOLTIPS: Record<ApplicationStatus, string> = {
   completed: 'Completed: the column was added.',
   failed: 'Failed: ',
-  cancelled: 'Cancelled: stopped between batches, no column added.',
+  cancelled: 'Cancelled: stopped before the last batch finished, no column added.',
 };
 const SOURCE_TOOLTIPS: Record<ApplicationSource, string> = {
   ui: 'The Apply dialog or the catalog.',
@@ -75,7 +75,7 @@ export function modelFacts(model: FactsRow, lastRun: () => Promise<ModelActivity
     author: ui.wait(async () => ui.render(await userOf(model.author_id))),
     created: model.created_on.format(MINUTE_FORMAT),
     updated: model.updated_on.format(MINUTE_FORMAT),
-    table: `${model.dataset_name ?? ''}${model.row_count === undefined ? '' : ` (${model.row_count} rows)`}`,
+    table: `${model.dataset_name ?? ''}${model.row_count == null ? '' : ` (${model.row_count} rows)`}`,
     lastRun: lastRunCell(lastRun),
     features: names,
     applicableTo: tables.map((t) => t.name).join(', '),

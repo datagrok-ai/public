@@ -18,7 +18,8 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   Metric row) plus the platform radio Strategy and multi-choice Candidates, `limit-inputs.ts`: both blocks' Limit
   and Max time / Max trials rows (platform int inputs with `min`/`max`, the platform's validation) and the
   stored-limit migration, `search-panel.ts`: the Search bar chart
-  and leaderboard in a splitter, `validation-inputs.ts`: the Validation group, `model-cards.ts`: the cards under the form), `evaluation-view.ts` (on `results-*.ts`), `forge-app.ts` (the Models
+  and leaderboard in a splitter, `preparation-inputs.ts`: the Preparation group, `output-inputs.ts`: the Output group,
+  `validation-inputs.ts`: the Validation group, `model-cards.ts`: the Trained models group), `evaluation-view.ts` (on `results-*.ts`), `forge-app.ts` (the Models
   view at `/models`: the catalog gallery), `gallery.ts` (search, list/cards/table, sort and count over a frame),
   `train-launcher.ts` (the empty catalog's **Train a model...**), `apply-model-dialog.ts`, `model-*.ts`; their
   readiness attributes: ARCHITECTURE.md, "Automation surface".
@@ -47,7 +48,7 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
 - Comment annotations only; a `// Words: text` comment right above any function is read as an annotation tag.
 - Logic folders (all but `ui/`) never import `ui/`, log or call `grok.shell`; expected failures throw `ForgeError`.
   Catches: `applyAndRecord`, `runTrainModel`, `saveTrainedModel` (record or clean up, rethrow), `runEvaluateModel` (a
-  cancel becomes `Evaluation was cancelled.`), `TrainingQueue.run`.
+  cancel becomes `Evaluation was cancelled.`), `TrainingQueue.run`, `adoptLegacyFile` (a viewer keeps no file).
 - Pass column lists, never frames: the engine calls, the imputer and the copy upload run on a `sharedFrame` through
   `onFrame`, which gives it back with `releaseFrame` (a frame gets its columns' events). Never write into a user's column.
   `ResultsPane` keeps frames and viewers until `clear()`, a hint or other data; `ui.empty` kills widgets (`close` needs a view).
@@ -58,7 +59,7 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
 - Predict probability is post-processing (`class-probabilities`): every label comes from `replayPostprocessing(prediction,
   options, probabilities)`; a toggle or a threshold change re-cuts (`recutResult`) without retraining. A method's
   probability input (`meta.mlprobabilities` naming a `train` input: SVM's `probability`) is hidden from the form
-  (`visibleHyperparametersOf`) and set from the checkbox (`withProbabilityInput`), so toggling it retrains.
+  (`visibleHyperparametersOf`) and always on (`withProbabilityInput`), so a toggle never retrains.
   `binary-classification` is the former regression mode: replayed for old models, never recorded.
 - A plan has ONE limit, `budgetMs` or `maxTrials` (`searchPlanOf` refuses both). The trial cap counts every trial
   launched. An equal split runs the methods one after another and waits for a method's trials before the next share
@@ -67,6 +68,9 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   continued Tune or halving search draws the points one longer run would (an equal split splits the new limit
   equally again).
 - A loop of awaited engine calls must `yieldToEventLoop` (microtasks hold back a cancel click and the repaint).
+- Every `isApplicable` / `isInteractive` call ends within `CHECK_TIMEOUT_MS` (`NoAnswerError`); the Train view awaits
+  only browser checks (`isServerCheck`) and merges the rest in `joinLate` under the same `checkNumber`;
+  `TrainView.create(table, method, engines)` lets a test add a stub server method (`stuckEngine`).
 - `ignore-missing` / `impute-missing` are recorded in `options`, never replayed. Prediction columns carry `predictive.model`
   (`PREDICTION_TAG`; `predictRows` adds none; an old model's markup is recognized by `apply/prediction-tag.ts`). Inserts of applications and runs need explicit `source`, `status`.
 - Header defaults (`= 20`) are in `Property.initialValue`, strings in quotes (`'RBF'`): use `defaultValuesOf`.
@@ -90,8 +94,9 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   `_initForge`; a gone model empties the panel, a new `version` rebuilds it). `modelsChanged` is per bundle: a test
   that writes from the test bundle and checks the panel starts its own `followChanges` and unsubscribes it.
 - `grok.dapi.permissions.get` reads the wrapper project; a `grant` on a row is refused in tests (`shareRow`, `grok s`).
-- Tables of data are grids (`readOnlyGrid`), never `ui.table`; the one exception is the model cards (`ui.table`
-  by the user's decision of 2026-11-05). A plain `grok.shell.o =` freezes the panel for a
+- Tables of data are grids (`readOnlyGrid`), never `ui.table`; the exceptions are the model cards' tooltips and
+  their settings name/value table (`ui.table`, the platform's `d4-item-table` look; the user's decisions of 2026-11-05
+  and 2026-11-23). A plain `grok.shell.o =` freezes the panel for a
   second and ignores the next plain set: the catalog sets with `setCurrentObject(x, true, true)`.
 - Tests type a tag chip into `input.d4-tags-selector-input` (`typeTag`); assigning the Tags `value` skips Enter.
 - The core calls `forgeTrain`, `forgeApply`, `forgeApp` and `applyModel` (inputs by name) by name: renaming one or its
@@ -107,10 +112,17 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   'name = "X"'` matches the friendly name. A JS `ui.bind` row gets only **Properties...**: use `ui.contextActions(row)`.
 - A row reaches a Space only by the platform's drag of a model element (`ui.bind` / `ui.makeDraggable` with the row).
   Column inputs keep a removed column: the Train view drops it on `onColumnsRemoved`.
-- UI tests switch `TuneSettings.storage` to `Forge Tune tests` (and `Gallery.storage`) in the hooks loop at the end of
-  `ui-tests.ts`: a new UI category that opens a Train view or a Models view must be added there (or set both
-  in its own `before`, as `UI: Gallery`: a later `before` replaces an earlier one). The storage holds one key per method and `Find best` (the
-  Find best model block); a test that toggles its methods clears the storage in `finally`.
+- UI tests switch `TuneSettings.storage` to `Forge Tune tests` (and `Gallery.storage`) through `testStorageHooks()`
+  in `ui-tests.ts`: a UI category that opens a Train view or a Models view, or reads or writes their settings, calls it
+  (one `category` block per name: a later `before` replaces an earlier one, and the Test Manager runs `before` and
+  `after` around every test, so they stay light). The storage holds one key per method and `Find best` (the Find best
+  model block); a test that writes a key deletes it in `finally`.
+- Test layers: `grok test` keeps logic, form logic without a view, stub scenarios (`slowEngine`, `stuckEngine`, a
+  failing viewer), invariants (subscriptions, released frames), registration and API functions, numbers and
+  `restoreRun`; the user flows, the tooltips and the layout are BDD's (`bdd/`). UI tests never assert tooltip
+  texts, pixels or CSS, and wait for a state (`awaitTrained`, `retrain`: a change drops `lastTraining` at once,
+  `aria-busy` false; `waitUntil` with 20 s or more), never a fixed delay. Forge's `test()` declares `skipToCategory`,
+  `skipToTest`, `returnOnFail` and `exclude`, so the CLI retries a failed run on a fresh page.
 - Method `Auto` is a view state (`userChoice`), not an engine: `this.engine` stays the suggested method, and
   `Forge:trainModel` takes `method: 'auto'`; the winner's engine must reach both the selection and the request.
   Choosing it keeps `lastTraining` (`requestCheck(true)`): nothing retrains, the results stay.
@@ -123,8 +135,17 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   (`div.ui-div.forge-panel-fill > div.ui-box`); a grid keeps its own inline height unless a flex column sizes it.
 - Search and Runs are bottom blocks of `ResultsPane` (one `splitV` with the result rows): after showing or hiding one,
   call `resultsPane.layout()`; never `ui.empty` the rows host without taking those boxes out first.
+- A method's `meta.mlsemtypes` (`featureSemTypesOf`) makes columns of that semType pass every preparation step as they
+  are (`isSemTypeFeature`; the `semTypes` parameters default to `[]` = today's behavior); `checkSelection` asks only the
+  methods that take every such feature and gives the selection's method rule 7c; the Train view computes its
+  `semTypes` once and passes the same list to Preparation and `checkSelection`. Forge Check (molecules)
+  (`engines/check-method.ts`, tests named "Forge Check:") is temporary.
 - Test rows are `forge-test-*`, deleted in `finally`; `expect(x, undefined)` checks against `true`; close a Train view
   with `closeTrainView` (waits for `isTraining`); `openTable` records no creation script (use `openIrisFromFile`).
+- No test dataset has more than 10 000 rows, and SVM gets 1000 rows or fewer (it always fits class probabilities): a
+  small table (`twoClassTable` in `src/tests/test-data.ts`) or the stub `slowEngine` (with an `EngineGate`, a training or, with role
+  `'apply'`, an application stops at a known point; `cancelAtGate` cancels it there) where a test needs a slow or a
+  cancelled training, application or evaluation.
 
 ## Commands
 
