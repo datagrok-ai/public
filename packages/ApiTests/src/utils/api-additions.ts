@@ -164,21 +164,39 @@ category('JS API: additions', () => {
     expect((await users.list()).length, all.length);
   });
 
-  test('ui.markdown: sanitize drops scripts, handlers and javascript: links, keeps formatting', async () => {
+  test('ui.markdown: sanitizes by default, keeps formatting', async () => {
     const md = '**bold** [ok](https://datagrok.ai) [bad](javascript:window.__mdSanitize=1)\n\n' +
       '<img src="/no-such-image.png" onerror="window.__mdSanitize=1"><script>window.__mdSanitize=1</script>';
-    const el = ui.markdown(md, {sanitize: true});
+    for (const el of [ui.markdown(md), ui.markdown(md, {sanitize: true})]) {
+      expect(el.querySelector('strong')?.textContent, 'bold');
+      expect(el.querySelector('a[href="https://datagrok.ai"]') != null, true);
+      expect(el.querySelector('script, [onerror], a[href^="javascript"]'), null);
+    }
+  });
+
+  test('ui.markdown: trusted keeps scripts and handlers', async () => {
+    const md = '**bold** <img src="/no-such-image.png" onerror="void 0"><script>void 0</script>';
+    for (const el of [ui.markdown(md, {trusted: true}), ui.markdown(md, {sanitize: false})]) {
+      expect(el.querySelector('strong')?.textContent, 'bold');
+      expect(el.querySelector('img[onerror]') != null && el.querySelector('script') != null, true);
+    }
+  });
+
+  test('ui.input.markdownPreview: renders GitHub flavored markdown sanitized', async () => {
+    const md = '**bold**\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n' +
+      '<img src="/no-such-image.png" onerror="window.__mdPreview=1"><script>window.__mdPreview=1</script>';
+    const el = await ui.input.markdownPreview(md);
     expect(el.querySelector('strong')?.textContent, 'bold');
-    expect(el.querySelector('a[href="https://datagrok.ai"]') != null, true);
-    expect(el.querySelector('script, [onerror], a[href^="javascript"]'), null);
-    expect(ui.markdown(md).querySelector('[onerror]') != null, true, 'the default stays trusted');
+    expect(el.querySelectorAll('table td').length, 2);
+    expect(el.querySelector('script, [onerror]'), null);
   });
 
   test('ObjectHandler.markupRunsCode: sanitized markup shows only the handlers that run no code', async () => {
     registerMarkupProbes();
-    const sanitized = ui.markdown('#{apiTestsMarkupRuns.one} #{apiTestsMarkupInert.two}', {sanitize: true});
+    const sanitized = ui.markdown('#{apiTestsMarkupRuns.one} #{apiTestsMarkupInert.two}');
     expect(sanitized.querySelector('.d4-markup-unresolved')?.textContent, 'apiTestsMarkupRuns.one');
     expect(sanitized.querySelector('.api-tests-markup-probe')?.textContent, 'two');
-    expect(ui.markdown('#{apiTestsMarkupRuns.one}').querySelector('.api-tests-markup-probe')?.textContent, 'one', 'trusted markup runs the handler');
+    const trusted = ui.markdown('#{apiTestsMarkupRuns.one}', {trusted: true});
+    expect(trusted.querySelector('.api-tests-markup-probe')?.textContent, 'one', 'trusted markup runs the handler');
   });
 });
