@@ -48,6 +48,31 @@ category('Test manager', () => {
     expect(testInfo.get('package', last), 'DevTools');
   });
 
+  // A category with only subcategories records its rows under the subcategory, so its own filter matches none
+  test('Unhandled exception row for a node without results', async () => {
+    const savedResults = testManager.testsResultsDf;
+    testManager.testsResultsDf = DG.DataFrame.fromColumns([
+      DG.Column.fromStrings('date', ['']),
+      DG.Column.fromStrings('category', ['Filters: builder']),
+      DG.Column.fromStrings('name', ['builder']),
+      DG.Column.fromList(DG.COLUMN_TYPE.BOOL, 'success', [true]),
+      DG.Column.fromStrings('result', ['OK']),
+      DG.Column.fromList(DG.COLUMN_TYPE.INT, 'ms', [1]),
+      DG.Column.fromList(DG.COLUMN_TYPE.BOOL, 'skipped', [false]),
+      DG.Column.fromStrings('package', ['PowerPack']),
+    ]);
+    try {
+      const condition = {package: 'PowerPack', category: 'Filters'};
+      const testInfo = testManager.getTestsInfoGrid(condition, NODE_TYPE.CATEGORY, false, 'unhandled error').testInfo;
+      expect(testInfo.rowCount, 1);
+      expect(testInfo.get('category', 0), 'unhandled');
+      expect(testInfo.get('package', 0), 'PowerPack');
+    }
+    finally {
+      testManager.testsResultsDf = savedResults;
+    }
+  });
+
   // Older test libraries return no 'package' column (and, before 2024, no 'logs')
   test('Tests details after running old test library tests', async () => {
     const call = grok.functions.call;

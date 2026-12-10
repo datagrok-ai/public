@@ -42,15 +42,14 @@ Feature: How-to · Dashboards
     Then the "Save project" dialog should close
     And 1 project named "Demographics overview" should be on the server
     And "Share Demographics overview" dialog should be visible
-    # caption: Next it offers to share. Until you do, only you can see it
+    # caption: It offers to share. Until you do, only you see it
     When user clicks on CANCEL button in "Share Demographics overview" dialog
     Then the "Share Demographics overview" dialog should close
     # caption: Close it for now. It is kept on the server
     When user closes "demog" view tab
     Then no table should be left in the workspace
     And browse panel should be visible
-    When the video says "Later, find it again in Browse"
-    # caption: Dashboards lists every dashboard you can open. Search by name
+    # caption: Later, find it in Browse > Dashboards: search by name
     When user clicks on Dashboards tree node inside browse tree
     And user enters "Demographics overview" into gallery search
     Then the "Projects" view should be current
@@ -65,7 +64,7 @@ Feature: How-to · Dashboards
     When user expands "My stuff" tree node inside browse tree
     And user expands "My stuff > Recent" tree node inside browse tree
     Then "My stuff > Recent > Demographics overview" tree node inside browse tree should be visible
-    # caption: Keep the ones you open often in Favorites: only for you, or for a group
+    # caption: Add To Favorites: for you only, or for a group
     When user picks "Add To Favorites > Only for me" from the context menu of "Demographics overview" gallery card
     Then "Demographics overview" should be in favorites on the server
     # caption: The menu stays open for more groups. Escape closes it

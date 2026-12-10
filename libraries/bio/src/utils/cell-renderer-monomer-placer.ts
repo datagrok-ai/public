@@ -1420,16 +1420,48 @@ export class MonomerPlacer extends CellRendererBackBase<string> {
     return geo;
   }
 
-  /** Sets the connected monomer under the mouse, repainting the grids it leaves and enters (a BILN renderer serves
+  /** Sets the connected monomer under the mouse, repainting the cells it leaves and enters (a BILN renderer serves
    * every grid of its column) */
   private setHoverConn(hover: { row: number, pos: number, grid: DG.Grid | null } | null): void {
     const cur = this._hoverConn;
     if (cur?.row === hover?.row && cur?.pos === hover?.pos && cur?.grid?.dart === hover?.grid?.dart) return;
     this._hoverConn = hover;
     this.watchHoverLeave(hover?.grid ?? null);
-    for (const grid of [cur?.grid, hover?.grid]) {
-      if (grid?.dart) grid.invalidate();
-      else if (grid === null) this.invalidateGrid();
+    const sameCell = cur?.row === hover?.row && cur?.grid?.dart === hover?.grid?.dart;
+    for (const h of sameCell ? [hover] : [cur, hover]) {
+      if (h?.grid?.dart) this.repaintCell(h.grid, h.row);
+      else if (h?.grid === null) this.invalidateGrid();
+    }
+  }
+
+  /** Repaints this column's cell of table row {@link row} alone, on the grid's back colour inside its gridlines, as
+   * the grid draws it. Not the whole grid: that redraws every cell of the other columns, and a molecule column linked
+   * for the monomer hover would show the hovered row's highlight in all of them. A cell not wholly in view (under
+   * frozen columns, past the bottom) is left to the grid. */
+  private repaintCell(grid: DG.Grid, row: number): void {
+    const gridRow = grid.tableRowToGrid(row);
+    if (gridRow < 0) return;
+    const gridCell = grid.cell(this.tableCol.name, gridRow);
+    const b = gridCell.bounds;
+    const isThisCell = (x: number, y: number): boolean => {
+      const c = grid.hitTest(x, y);
+      return c?.tableRowIndex === row && c.tableColumn?.name === this.tableCol.name;
+    };
+    if (!isThisCell(b.left + 1, b.top + 1) || !isThisCell(b.right - 2, b.bottom - 2)) {
+      grid.invalidate();
+      return;
+    }
+    const g = grid.canvas.getContext('2d')!;
+    g.save();
+    try {
+      g.beginPath();
+      g.rect(b.x + 1, b.y + 1, b.width - 2, b.height - 2);
+      g.clip();
+      g.fillStyle = DG.Color.toHtml(grid.props.backColor);
+      g.fill();
+      gridCell.render();
+    } finally {
+      g.restore();
     }
   }
 
@@ -1441,15 +1473,23 @@ export class MonomerPlacer extends CellRendererBackBase<string> {
     this._hoverLeave = null;
     const overlay = grid?.dart ? grid.overlay : null;
     if (!grid || !overlay) return;
+    // no cell left for another, so no renderer clears the monomer hover links (the molecule cell's highlight) either
+    const leaveForNoCell = (row: number): void => {
+      this.setHoverConn(null);
+      execMonomerHoverLinks(grid.cell(this.tableCol.name, grid.tableRowToGrid(row)), null);
+    };
     this._hoverLeave = {grid, subs: [
-      fromEvent(overlay, 'mouseleave').subscribe(() => this.setHoverConn(null)),
+      fromEvent(overlay, 'mouseleave').subscribe(() => {
+        if (this._hoverConn) leaveForNoCell(this._hoverConn.row);
+      }),
       fromEvent<MouseEvent>(overlay, 'mousemove').subscribe((e) => {
         const hover = this._hoverConn;
         const cell = hover ? grid.hitTest(e.offsetX, e.offsetY) : null;
         const onHoveredCell = cell?.isTableCell && cell.tableRowIndex === hover?.row &&
           cell.tableColumn?.name === this.tableCol.name;
-        if (hover && !onHoveredCell)
-          this.setHoverConn(null);
+        if (!hover || onHoveredCell) return;
+        if (cell?.isTableCell) this.setHoverConn(null);
+        else leaveForNoCell(hover.row);
       }),
     ]};
   }

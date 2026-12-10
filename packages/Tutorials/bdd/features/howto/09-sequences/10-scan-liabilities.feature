@@ -26,7 +26,8 @@ Feature: How-to · Sequences
     And the header of the "AntibodyHC (aligned)" column starts at position "95"
     And the "AntibodyHC (aligned)" column of the grid stays 560 px wide
     And the rows of the grid are 30 px tall
-    When the video says "Antibody heavy chains, numbered in IMGT"
+    # caption: Antibody heavy chains, numbered in IMGT
+    When user hovers over the "cell 10 of AntibodyHC (aligned)" area of grid
     # caption: Right-click a chain: extract CDR3 as a column
     And user picks "Annotations > Extract CDR3 as Column" from the context menu of the "cell 12 of AntibodyHC (aligned)" area of grid
     Then a new column "AntibodyHC (aligned)(CDR3)" should have been added
@@ -39,8 +40,8 @@ Feature: How-to · Sequences
     When user selects "AntibodyHC (aligned)(CDR3)" in Sequence input in "Scan Sequence Liabilities" dialog
     And user clicks on OK button in "Scan Sequence Liabilities" dialog
     Then a new column "~AntibodyHC (aligned)(CDR3)_annotations" should have been added
-    When the video says "Each liability found is underlined on its CDR3"
-    And user hovers over monomer 3 of the "cell 12 of AntibodyHC (aligned)(CDR3)" area of grid
+    # caption: Each liability found is underlined on its CDR3
+    When user hovers over monomer 3 of the "cell 12 of AntibodyHC (aligned)(CDR3)" area of grid
     Then tooltip should contain text "Isomerization (DG)"
     And no error or warning balloon should have been shown
     And no errors should have been logged

@@ -49,7 +49,7 @@ Feature: How-to · ML
     And "xColumnName" property of scatter plot viewer should be "Embed_X_1"
     And "colorColumnName" property of scatter plot viewer should be "Cluster (DBSCAN)"
     When the video says "One dot per wine: close dots have similar measurements"
-    # caption: Color by type: red and white wines land in different parts of the map
+    # caption: Color by type: red and white wines land apart
     And user picks "type" in the "color" column selector of scatter plot viewer
     Then "Color" property of scatter plot viewer should be "type"
     When user moves the pointer away from scatter plot viewer

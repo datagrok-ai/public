@@ -2,6 +2,14 @@
 
 ## v.next
 
+* [public#4716](https://github.com/datagrok-ai/public/issues/4716): Removed the Solar System OpenData sample: its API now requires a bearer token
+* [public#4744](https://github.com/datagrok-ai/public/issues/4744): Removed the Sentiment Classification sample: its `sentiment` R package is no longer maintained
+* [public#4745](https://github.com/datagrok-ai/public/issues/4745): Predictive Model SVM fails on R 4: the outcome column is not converted to a factor
+* [public#4787](https://github.com/datagrok-ai/public/issues/4787): PyKNN shows "Variable not found" balloons and a wrong Metric default in Train Model
+* [public#4788](https://github.com/datagrok-ai/public/issues/4788): PyKNN Apply fails on rows with missing values
+
+## 1.6.0 (2026-11-27)
+
 * [public#4636](https://github.com/datagrok-ai/public/issues/4636): Fixed the MySQL and MariaDB sample queries having no inputs and failing with an SQL syntax error
 * Notebooks: Migrated sample notebooks to datagrok-api 0.1.0
 * Notebooks: Fixed the dashboard shared by the Datagrok API notebook opening only for its author

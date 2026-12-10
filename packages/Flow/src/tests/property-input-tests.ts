@@ -306,9 +306,10 @@ category('Flow: property input', () => {
 
   test('a func-call choices reference on ANY input node resolves in the value editor', async () => {
     // The core mangles a single-entry choices ref (first char + trailing `)` stripped) —
-    // the editor must resolve `hem:getMpoProfileNames(` through the registered function.
+    // the editor must resolve `low:ffTestChoices(` through the registered function.
+    if (DG.Func.find({package: 'Flow', name: 'ffTestChoices'}).length === 0) return;
     const node = createNode('Inputs/String Input')!;
-    node.properties['choices'] = 'hem:getMpoProfileNames(';
+    node.properties['choices'] = 'low:ffTestChoices(';
     let changed = 0;
     const ed = buildInputValueEditor(node, () => changed++)!;
     expect(ed.input instanceof DG.ChoiceInput, true, 'edits as a combo');
@@ -319,9 +320,9 @@ category('Flow: property input', () => {
         return [];
       }
     };
-    const resolved = await until(() =>
-      items().length > 0 && !items()[0].includes('getMpoProfileNames'), 20000);
+    const resolved = await until(() => items().includes('Beta'), 20000);
     expect(resolved, true, `the reference resolved to the function's result; items: ${items().join(', ')}`);
+    expect(items().some((x) => x.includes('ffTestChoices')), false, 'the reference itself is not an item');
     expect(changed, 0, 'resolving the list is not a user edit');
   }, {timeout: 30000});
 

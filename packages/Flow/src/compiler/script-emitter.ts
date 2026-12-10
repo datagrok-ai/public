@@ -8,6 +8,7 @@ import {CompiledStep, compileGraph} from './graph-compiler';
 import {NON_HEADER_DEFAULT_TYPES} from '../utils/input-values';
 import {isChoicesRefString, literalChoiceItems} from '../utils/choice-refs';
 import {headerChoicesRef} from '../panel/choice-input-processor';
+import {funcByRef} from '../utils/param-context';
 import {isReservedName} from '../utils/naming';
 
 export interface ScriptSettings {
@@ -251,6 +252,11 @@ function buildInputLine(step: CompiledStep, node: FlowNode): string | null {
       const items = literalChoiceItems(rawChoices);
       if (items.length > 0) qualifiers.push(`choices: [${items.map((s) => `"${s}"`).join(', ')}]`);
     }
+  }
+  // Function references, spelled with the function's real name; one that resolves to nothing stays out.
+  for (const key of ['suggestions', 'inputEditor']) {
+    const func = funcByRef(String(step.properties[key] ?? ''));
+    if (func) qualifiers.push(`${key}: ${func.nqName}`);
   }
   if (step.properties['min'] !== undefined && step.properties['min'] !== '')
     qualifiers.push(`min: ${step.properties['min']}`);

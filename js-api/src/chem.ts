@@ -1135,7 +1135,7 @@ export namespace chem {
   }
 
   /**
-   * Renders a molecule to canvas (using RdKit)
+   * Renders a molecule to canvas (Chem's `canvasMol`: by the Chemical Engine in effect, Crux or RDKit)
    * TODO: should NOT be async
    * See example: {@link }
    * */

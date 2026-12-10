@@ -26,7 +26,6 @@ import '@datagrok-libraries/bdd/bindings/platform/elements';
 import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {addToPivotRow} from '../../../bindings/howto-data.js';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
-import {videoSaysAt} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {pickFromTopMenu} from '@datagrok-libraries/bdd/bindings/platform/commands';
 import {rowCount, tableOpen} from '@datagrok-libraries/bdd/bindings/platform/data';
 import {browsePanelClosed, contextPanelClosed, openDataset, simpleModeOff, toolboxPaneHidden, viewIsCurrent} from '@datagrok-libraries/bdd/bindings/platform/steps';
@@ -36,7 +35,7 @@ import {ds, el, feature} from '@datagrok-libraries/bdd/runtime';
 
 test.describe("How-to · Data", () => {
   const session = feature(test, "features/howto/05-data/02-aggregate-rows.feature", import.meta.url);
-  test("Aggregate rows", {tag: ["@guide", "@tutorial"]}, async ({browser}) => {
+  test("Aggregate rows", {tag: ["@guide", "@tutorial", "@viewport:1280x720"]}, async ({browser}) => {
     const page = await session.page(browser);
     await session.step(13, "Given user is logged in", () => loggedIn(page));
     await session.step(14, "And simple mode is off", () => simpleModeOff(page));
@@ -60,8 +59,7 @@ test.describe("How-to · Data", () => {
     await session.step(37, "And user closes the context menu", () => closeContextMenu(page));
     await session.step(38, "Then the \"aggregate\" reading of pivot table viewer should be \"avg(AGE), med(WEIGHT)\"", () => readingReads(page, "aggregate", el("pivot table viewer"), "avg(AGE), med(WEIGHT)"));
     await session.step(39, "And the \"aggregated rows\" reading of pivot table viewer should be 4", () => readingIs(page, "aggregated rows", el("pivot table viewer"), 4));
-    await session.step(40, "When the video says \"ADD turns the result into a table of its own\" at the bottom", () => videoSaysAt(page, "ADD turns the result into a table of its own", "bottom"));
-    await session.step(41, "And user hovers over the \"add to workspace\" area of pivot table viewer", () => hoverArea(page, "add to workspace", el("pivot table viewer")));
+    await session.step(41, "When user hovers over the \"add to workspace\" area of pivot table viewer", () => hoverArea(page, "add to workspace", el("pivot table viewer")), undefined, "ADD turns the result into a table of its own");
     await session.step(42, "And user clicks on the \"add to workspace\" area of pivot table viewer", () => clickArea(page, "add to workspace", el("pivot table viewer")));
     await session.step(43, "Then table \"demog aggregation\" should be open", () => tableOpen(page, "demog aggregation"));
     await session.step(44, "And the \"demog aggregation\" view should be current", () => viewIsCurrent(page, "demog aggregation"));

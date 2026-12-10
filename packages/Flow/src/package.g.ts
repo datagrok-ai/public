@@ -242,6 +242,16 @@ export function deleteColumns(table: DG.DataFrame, columns: DG.ColumnList) : any
   return PackageFunctions.deleteColumns(table, columns);
 }
 
+//description: Sets a tag on the table and passes it on: a tag says what the table is to whatever reads it later
+//input: dataframe table { nullable: false }
+//input: string tag { nullable: false; description: Tag name, for example source or .help-url }
+//input: string value { nullable: true; description: Tag value }
+//output: dataframe result
+//meta.includeInFlow: true
+export function tagTable(table: DG.DataFrame, tag: string, value: string) : any {
+  return PackageFunctions.tagTable(table, tag, value);
+}
+
 //description: Sets a tag on the chosen columns and passes the table on
 //input: dataframe table { nullable: false }
 //input: column_list columns { nullable: false; description: Columns to tag }
