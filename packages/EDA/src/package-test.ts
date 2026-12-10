@@ -19,6 +19,7 @@ import './tests/crux-space-tests';
 import './tests/crux-thresholds-tests';
 import './tests/crux-methods-tests';
 import './tests/crux-metrics-tests';
+import './tests/mcl-tests';
 
 export const _package = new DG.Package();
 export {tests};

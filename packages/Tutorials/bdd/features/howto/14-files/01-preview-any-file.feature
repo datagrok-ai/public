@@ -21,37 +21,41 @@ Feature: How-to · Files
     And the toolbox pane is hidden
     And the context panel is closed
     And the browse panel is closed
-    When the video says "Browse > Files > Demo: sample files of many kinds"
-    And user clicks on browse tab
+    # caption: Browse > Files > Demo: sample files of many kinds
+    When user clicks on browse tab
     And user expands Files tree node inside browse tree
     And user expands Files---Demo tree node inside browse tree
+    # caption: One click shows a file here, without opening it
     And user clicks on Files---Demo---cars.csv tree node inside browse tree
     Then the "cars" view should be current
     And no table should be left in the workspace
-    When the video says "One click shows a file here, without opening it"
-    And user expands Files---Demo---images tree node inside browse tree
+    # caption: Images show as they are
+    When user expands Files---Demo---images tree node inside browse tree
     And user expands Files---Demo---images---cats tree node inside browse tree
     And user clicks on Files---Demo---images---cats---cat2.jpg tree node inside browse tree
     Then the "cat2.jpg" view should be current
-    When the video says "Images show as they are"
-    And user collapses Files---Demo---images tree node inside browse tree
+    When user hovers over "cat2.jpg" view tab
+    # caption: A PDF shows its pages
+    When user collapses Files---Demo---images tree node inside browse tree
     And user expands Files---Demo---texts tree node inside browse tree
     And user expands Files---Demo---texts---pdf tree node inside browse tree
     And user clicks on Files---Demo---texts---pdf---research-paper.pdf tree node inside browse tree
     Then the "research-paper.pdf" view should be current
-    When the video says "A PDF shows its pages"
-    And user collapses Files---Demo---texts tree node inside browse tree
+    When user hovers over "research-paper.pdf" view tab
+    # caption: A molecule file (SDF) shows its structures
+    When user collapses Files---Demo---texts tree node inside browse tree
     And user expands Files---Demo---chem tree node inside browse tree
     And user expands Files---Demo---chem---sdf tree node inside browse tree
     And user clicks on Files---Demo---chem---sdf---ApprovedDrugs2015.sdf tree node inside browse tree
     Then the "ApprovedDrugs2015" view should be current
-    When the video says "A molecule file (SDF) shows its structures"
-    And user collapses Files---Demo---chem tree node inside browse tree
+    When user hovers over "ApprovedDrugs2015" view tab
+    # caption: A protein structure (PDB) shows in 3D
+    When user collapses Files---Demo---chem tree node inside browse tree
     And user expands Files---Demo---bio tree node inside browse tree
     And user expands Files---Demo---bio---ngl-formats tree node inside browse tree
     And user clicks on Files---Demo---bio---ngl-formats---1crn.pdb tree node inside browse tree
     Then the "1crn.pdb" view should be current
     And "Reset Camera" button should be visible
     And no table should be left in the workspace
-    And no errors should have been logged
-    When the video says "A protein structure (PDB) shows in 3D"
+    When user hovers over "Reset Camera" button
+    Then no errors should have been logged

@@ -28,16 +28,16 @@ Feature: How-to · Dashboards
     And the browse panel is closed
     And the toolbox pane is hidden
     And the context panel is closed
-    When the video says "This table came from a file. A dashboard can read it again or keep a copy"
+    When the video says "A dashboard can read its file again, or keep a copy"
     # caption: SAVE lists the table with its Data sync switch
     And user clicks on Save ribbon item
     Then "Save project" dialog should be visible
     And Data sync switch in "demog" project table in "Save project" dialog should be checked
-    # caption: Data sync on: each time it opens, the dashboard reads the file again
+    # caption: Data sync on: it reads the file again on every open
     When user hovers over "Data sync" text in "demog" project table in "Save project" dialog
     # caption: Creation script: the steps that make the table again
     And user clicks on "Creation script" button in "demog" project table in "Save project" dialog
-    # caption: Data sync off: the data is saved with the dashboard, as it is now
+    # caption: Data sync off: the data is saved as it is now
     And user switches off Data sync switch in "demog" project table in "Save project" dialog
     Then Data sync switch in "demog" project table in "Save project" dialog should be switched off
     When user enters "Demographics snapshot" into Name text input in "Save project" dialog
@@ -45,8 +45,9 @@ Feature: How-to · Dashboards
     Then the "Save project" dialog should close
     And the "demog" table of the "Demographics snapshot" project should be saved as a snapshot
     And "Share Demographics snapshot" dialog should be visible
+    # caption: Saved. It offers to share: Cancel keeps it yours
     When user clicks on CANCEL button in "Share Demographics snapshot" dialog
     Then the "Share Demographics snapshot" dialog should close
-    When the video says "Keep it on for current data, off for a report that should not change"
-    And user hovers over scatter plot viewer
+    When the video says "On for current data, off for a report that stays fixed"
+    And user hovers over Save ribbon item
     Then no errors should have been logged

@@ -1,8 +1,8 @@
 # Machine learning and statistics
 
 Playlist: **Machine learning and statistics**. Feature name of every clip: `How-to · ML`. Features in
-`public/packages/Tutorials/bdd/features/howto/10-ml-and-statistics/`. Videos in
-`~/Desktop/grok/Core/howto-videos/10-ml-and-statistics/`.
+`public/packages/Tutorials/bdd/features/howto/10-ml-and-statistics/`. Videos in the section's folder of the
+videos, outside the repository (see `../README.md`).
 
 ## Plan
 
@@ -28,7 +28,7 @@ Left out: the t-test and Control Comparisons (the same dialog and result as ANOV
 control), DBSCAN and MCL (other clustering methods; k-means is in "Work with data"), Random Data, Notebooks
 (Jupyter).
 
-## 01 - What the ML menu does (0:42)
+## 01 - What the ML menu does (1:13)
 
 Title: The ML menu in Datagrok: a quick tour
 
@@ -40,7 +40,7 @@ demog demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/10-ml-and-statistics/01-the-ml-menu.feature`
 
-## 02 - Reduce many columns with PCA (1:08)
+## 02 - Reduce many columns with PCA (1:37)
 
 Title: PCA in Datagrok: many columns into two
 
@@ -51,7 +51,7 @@ and white wines on opposite sides, though PCA never saw the type. Uses the wineq
 
 Feature: `public/packages/Tutorials/bdd/features/howto/10-ml-and-statistics/02-pca.feature`
 
-## 03 - Map similar rows with UMAP (0:59)
+## 03 - Map similar rows with UMAP (1:28)
 
 Title: UMAP and t-SNE in Datagrok: a map of similar rows
 
@@ -63,32 +63,32 @@ near each other does not. Uses the winequality demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/10-ml-and-statistics/03-map-rows-with-umap.feature`
 
-## 04 - Train a model and apply it (1:34)
+## 04 - Train a model and apply it (2:50)
 
 Title: Train a predictive model and apply it to new data in Datagrok
 
 Description: ML > Models > Train Model opens the training view: the column to predict, the columns it learns
 from, and the method. It trains right away in the browser and shows its scores on rows held out by 5-fold
 cross-validation; picking another method retrains it, and Runs keeps every training for comparison. Save stores
-the model under a name, and Browse > Platform > Machine Learning lists your saved models. Then, in a table of new
+the model under a name, and Browse > Platform > Predictive models lists your saved models. Then, in a table of new
 measurements, ML > Models > Apply Model picks the saved model, matches its inputs to the columns of the same
 name, and adds the prediction as a new column. Uses the iris demo dataset and nine new flowers without a species.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/10-ml-and-statistics/04-train-a-model.feature`
 
-## 05 - Find what drives a value with multivariate analysis (1:12)
+## 05 - Find what drives a value with multivariate analysis (1:43)
 
 Title: Multivariate analysis (PLS) in Datagrok: what drives a value
 
 Description: ML > Analyze > Multivariate Analysis fits a partial least squares model of one column from many others.
-You choose the column to predict, the columns that might explain it, the number of components and a column to label
-the points; RUN adds the predicted values and docks the charts that explain the model: observed against predicted,
+The dialog holds the column to predict, the columns that might explain it, the number of components and a column to
+label the points (on this table it opens with the right ones already set); RUN adds the predicted values and docks the charts that explain the model: observed against predicted,
 variable importance, loadings, scores and explained variance. Uses the cars demo dataset, where engine size and
 horsepower matter most for price.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/10-ml-and-statistics/05-multivariate-analysis.feature`
 
-## 06 - Compare groups with ANOVA (0:42)
+## 06 - Compare groups with ANOVA (1:14)
 
 Title: One-way ANOVA in Datagrok: compare a value across groups
 
@@ -99,7 +99,7 @@ demog-1000 demo dataset: age differs between the six disease groups.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/10-ml-and-statistics/06-anova.feature`
 
-## 07 - Find the best trade-offs with a Pareto front (0:48)
+## 07 - Find the best trade-offs with a Pareto front (1:23)
 
 Title: Pareto front in Datagrok: the best trade-offs
 
@@ -111,7 +111,7 @@ for about half the price, while the Porsche, the dearest car, is green because n
 
 Feature: `public/packages/Tutorials/bdd/features/howto/10-ml-and-statistics/07-pareto-front.feature`
 
-## 08 - Cluster rows into a tree (1:05)
+## 08 - Cluster rows into a tree (1:42)
 
 Title: Hierarchical clustering in Datagrok: a tree beside the grid
 

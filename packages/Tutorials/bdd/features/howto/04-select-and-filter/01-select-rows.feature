@@ -1,4 +1,4 @@
-@guide @tutorial
+@guide @tutorial @viewport:1280x720
 Feature: How-to · Select and filter
   A short how-to of the Datagrok series (features/howto, filmed with `grok-bdd guide`: the @tutorial tag films it
   as a demo clip that outlines what each step presses). Selecting rows: a click on a cell makes its row current,
@@ -20,7 +20,7 @@ Feature: How-to · Select and filter
     And the context panel is closed
     And the browse panel is closed
     Then no rows should be selected
-    # caption: A click makes a row current, it does not select it
+    # caption: A click makes a row current, not selected
     When user clicks on the "cell 3 of AGE" area of grid
     Then row 3 should be current
     And no rows should be selected
@@ -31,19 +31,19 @@ Feature: How-to · Select and filter
     # caption: Ctrl+click adds a row, or takes it out
     When user clicks on the "cell 11 of AGE" area of grid holding Control
     Then 7 rows should be selected
+    # caption: The status bar counts the selected rows
     When user hovers over "Selected: 7" text in status bar
-    And the video says "The status bar counts the selected rows"
-    # caption: The Select menu: all, none, invert and more
+    # caption: Select > Invert swaps selected and unselected rows
     When user picks "Select > Invert" from the top menu
     Then 5843 rows should be selected
     # caption: Esc clears the selection
     When user presses Escape in grid
     Then no rows should be selected
-    # caption: On a plot, Shift+drag a box around the points
     When user remembers the "rows selected" reading of scatter plot viewer
+    # caption: On a plot, Shift+drag a box around points
     And user drags a selection box from the "marker of row 11" area to the "marker of row 13" area of scatter plot viewer
     Then the "rows selected" reading of scatter plot viewer should be higher than remembered
     And some rows should be selected
-    When the video says "The same rows are selected in the grid and in every viewer"
+    When the video says "The grid shows the same rows selected" at the top
     Then every selected row should pass the filter
     And no errors should have been logged

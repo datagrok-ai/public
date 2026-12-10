@@ -29,7 +29,7 @@ import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
 import {clickOn, expand, hoverText, selectIn, shouldBe, shouldContainText, typeInto, videoSays} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {displayedInRow, hasColumn} from '@datagrok-libraries/bdd/bindings/platform/columns';
 import {browsePanelOpen, contextPanelClosed, dialogCloses, openDataset, scriptOnServer, simpleModeOff, toolboxPaneHidden, viewIsCurrent} from '@datagrok-libraries/bdd/bindings/platform/steps';
-import {noErrors, pickFromContextMenu} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
+import {hoverArea, noErrors, pickFromContextMenu} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {ds, el, feature} from '@datagrok-libraries/bdd/runtime';
 
 test.describe("How-to · Scripting", () => {
@@ -53,7 +53,7 @@ test.describe("How-to · Scripting", () => {
     await session.step(40, "When user picks \"Edit...\" from the context menu of \"Add BMI column\" link in gallery", () => pickFromContextMenu(page, "Edit...", el("\"Add BMI column\" link in gallery")), undefined, "Edit... opens its code");
     await session.step(41, "Then the \"Add BMI column\" view should be current", () => viewIsCurrent(page, "Add BMI column"));
     await session.step(42, "And code editor should contain the text \"//input: dataframe table\"", () => shouldContainText(page, el("code editor"), "//input: dataframe table"));
-    await session.step(43, "When the video says \"A dataframe input takes a table, a column input one of its columns\"", () => videoSays(page, "A dataframe input takes a table, a column input one of its columns"));
+    await session.step(43, "When the video says \"dataframe: a table as input. column: one of its columns\"", () => videoSays(page, "dataframe: a table as input. column: one of its columns"));
     await session.step(44, "And user hovers over the text \"//input: column height\" in code editor", () => hoverText(page, "//input: column height", el("code editor")));
     await session.step(46, "And user clicks on \"Run script (F5)\" icon", () => clickOn(page, el("\"Run script (F5)\" icon")), undefined, "Run, then pick the table and the columns");
     await session.step(47, "Then \"Add BMI column\" dialog should be visible", () => shouldBe(page, el("\"Add BMI column\" dialog"), "visible"));
@@ -62,9 +62,10 @@ test.describe("How-to · Scripting", () => {
     await session.step(50, "And user selects \"WEIGHT\" in Weight input in \"Add BMI column\" dialog", () => selectIn(page, "WEIGHT", el("Weight input in \"Add BMI column\" dialog")));
     await session.step(51, "And user clicks on OK button in \"Add BMI column\" dialog", () => clickOn(page, el("OK button in \"Add BMI column\" dialog")));
     await session.step(52, "Then the \"Add BMI column\" dialog should close", () => dialogCloses(page, "Add BMI column"));
-    await session.step(53, "When user clicks on \"demog\" view tab", () => clickOn(page, el("\"demog\" view tab")));
-    await session.step(54, "Then the table should have a column \"BMI\"", () => hasColumn(page, "BMI"));
-    await session.step(57, "And the \"BMI\" cell of row 1 should be displayed as \"28.42\"", () => displayedInRow(page, "BMI", 1, "28.42"), undefined, "The script added a BMI column to the table");
-    await session.step(58, "And no errors should have been logged", () => noErrors(page));
+    await session.step(54, "When user clicks on \"demog\" view tab", () => clickOn(page, el("\"demog\" view tab")), undefined, "Back in demog: the script added a BMI column");
+    await session.step(55, "Then the table should have a column \"BMI\"", () => hasColumn(page, "BMI"));
+    await session.step(57, "And the \"BMI\" cell of row 1 should be displayed as \"28.42\"", () => displayedInRow(page, "BMI", 1, "28.42"));
+    await session.step(58, "When user hovers over the \"cell 1 of BMI\" area of grid", () => hoverArea(page, "cell 1 of BMI", el("grid")));
+    await session.step(59, "Then no errors should have been logged", () => noErrors(page));
   });
 });

@@ -21,6 +21,9 @@ function choicesFuncDeployed(): boolean {
   return DG.Func.find({package: 'Chem', name: 'getMpoProfileNames'}).length > 0;
 }
 
+/** Choices that are the same on every server: the MPO profiles are saved per server, and a new one has none. */
+const FIXTURE_FUNC = 'Flow:ffTestChoices';
+
 /** Types into the panel's Choices field and commits it as leaving the field does. */
 function typeChoices(panel: PropertyPanel, text: string, how: 'blur' | 'enter' = 'blur'): HTMLInputElement {
   const field = panel.root.querySelector('[data-param="Choices"] input') as HTMLInputElement;
@@ -121,7 +124,7 @@ category('Flow: input choices', () => {
   });
 
   test('a choices function fills the card\'s dropdown and rides the header the run dialog reads', async () => {
-    if (!choicesFuncDeployed()) return;
+    if (DG.Func.find({package: 'Flow', name: 'ffTestChoices'}).length === 0) return;
     const e = makeEditor();
     const panel = new PropertyPanel(e.flow);
     document.body.appendChild(panel.root);
@@ -129,20 +132,20 @@ category('Flow: input choices', () => {
       const node = await addNode(e.flow, 'Inputs/String Input');
       node.properties['paramName'] = 'profile';
       panel.showNode(node);
-      typeChoices(panel, 'chem:getMpoProfileNames()');
-      expect(node.properties['choices'], `${CHOICES_FUNC}()`, 'stored with the real name');
+      typeChoices(panel, 'flow:ffTestChoices()');
+      expect(node.properties['choices'], `${FIXTURE_FUNC}()`, 'stored with the real name');
       const editor = nodeEditor(node)!;
-      expect(await until(() => {
-        const options = Array.from(editor.querySelectorAll('option')).map((o) => o.textContent ?? '');
-        return options.length > 0 && options.every((o) => !o.includes('getMpoProfileNames'));
-      }, 20_000), true, 'the card\'s dropdown holds what the function returned');
+      const options = (): string[] => Array.from(editor.querySelectorAll('option')).map((o) => o.textContent ?? '');
+      expect(await until(() => options().includes('Beta'), 20_000), true,
+        `the card's dropdown holds what the function returned; options: ${options().join(', ')}`);
+      expect(options().some((o) => o.includes('ffTestChoices')), false, 'the reference itself is not an option');
 
       const script = emitScript(e.flow, SETTINGS, {});
-      expect(script.includes(`//input: string profile {choices: ${CHOICES_FUNC}()}`), true,
+      expect(script.includes(`//input: string profile {choices: ${FIXTURE_FUNC}()}`), true,
         `the header names the function (${script.split('\n').find((l) => l.includes('profile'))})`);
       const parsed = DG.Script.create(script);
       const choices = parsed.inputs.find((p) => p.name === 'profile')?.choices ?? [];
-      expect(choices.length === 1 && String(choices[0]).includes('getMpoProfileNames'), true,
+      expect(choices.length === 1 && String(choices[0]).includes('ffTestChoices'), true,
         'the platform reads it as a reference, not a literal list');
 
       node.properties['choices'] = 'NoSuchPackage:noSuchFunction()';

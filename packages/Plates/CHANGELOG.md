@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Plates: The plate cell renderer builds its heat map on the first plate it draws instead of at startup, when it is registered
 * Plates: Added `plateWidget(table, rows, cols)`, which draws a plate from a table of wells, for packages that read plates of their own
 * Plates: Fixed a plate read from a table or a reader with a well in row I or column 13 getting the 96-well size; `fromTableByRow` also takes an explicit size
 * Search: Fixed a numeric range criterion (`10-20`) searching for its first number only, and an emptied numeric input of Search Plates or Search Wells showing as invalid

@@ -17,12 +17,10 @@ Feature: How-to · More viewers
     When the video says "A trellis plot draws one small chart per category"
     And user clicks on trellis plot icon on toolbox
     Then trellis plot viewer should be added to the open tableview
-    # caption: Hide the toolbox to give the plot room
     When user clicks on toolbox tab
     Then toolbox should be hidden
-    # caption: One column splits the cells across
+    # caption: One column splits the cells across, another down
     When user picks "SEX" in the column selector at the "x selector 1" area of trellis plot viewer
-    # caption: Another splits them down
     And user picks "RACE" in the column selector at the "y selector 1" area of trellis plot viewer
     Then the "cells" reading of trellis plot viewer should be 8
     # caption: Choose the chart that goes in each cell

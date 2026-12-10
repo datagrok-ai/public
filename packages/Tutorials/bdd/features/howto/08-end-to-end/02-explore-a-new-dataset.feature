@@ -38,21 +38,23 @@ Feature: How-to · End to end
     Then the context panel should show "price"
     When user expands Stats pane in context panel
     Then Stats pane in context panel should contain text "avg"
-    When user clicks on "Context Panel" status bar toggle
-    # caption: A histogram shows the spread: most cars are cheap
+    When user hovers over the text "avg" in Stats pane in context panel
+    # caption: Close the panel: more room for charts
+    And user clicks on "Context Panel" status bar toggle
+    # caption: Add a histogram, then pick price to see its spread
     And user clicks on "histogram" icon in toolbox
     Then histogram viewer should be visible
     When user picks "price" in the "value" column selector of histogram viewer
-    # caption: Three cost far more. Shift+drag over their bars to select them
+    # caption: Most cars are cheap. Shift+drag over the three priciest
     And user drags a selection box from the "bin 17" area to the "bin 20" area of histogram viewer
     Then 3 rows should be selected
     And only rows where "model" is one of "jaguar, mercedes, porsche" should be selected
     When the video says "The grid marks the selected rows too"
     And user hovers over the "cell 10 of model" area of grid
-    # caption: Why so expensive: a correlation plot shows what goes with price
+    # caption: A correlation plot shows what goes with price
     And user clicks on correlation plot icon on toolbox
     Then correlation plot viewer should be visible
-    # caption: Blue: one falls as the other rises, as mileage does with price
+    # caption: Blue: price falls as mileage rises
     When user hovers over the "cell city.mpg x price" area of correlation plot viewer
     # caption: Red: they rise together. Engine size goes with price most
     And user hovers over the "cell eng.size x price" area of correlation plot viewer

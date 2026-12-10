@@ -1,5 +1,9 @@
 # Biologics changelog
 
+## v.next
+
+* Added `biologicsDrugIdToSmiles`, a converter (`meta.role: converter`) from a drug's `GROKMOL-` identifier to its SMILES: a GROKMOL id typed or pasted in a sketcher's molecule field (any molecule editor, the Chem Sketcher app) draws the drug. Tests: `Converters`
+
 ## 1.1.0 (2026-11-27)
 
 * Maintenance release: build toolchain and dependency updates

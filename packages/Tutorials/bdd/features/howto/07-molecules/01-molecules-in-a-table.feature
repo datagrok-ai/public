@@ -31,7 +31,8 @@ Feature: How-to · Molecules
     Then the "smiles" view should be current
     And the table should have 1000 rows
     And "canonical_smiles" column should have semantic type "Molecule"
-    When the video says "SMILES text is recognized and drawn as structures"
+    # caption: SMILES text is recognized and drawn as structures
+    When user hovers over the "cell 3 of canonical_smiles" area of grid
     # caption: Click a molecule to make it current
     And user clicks on the "cell 2 of canonical_smiles" area of grid
     Then row 2 should be current
@@ -49,16 +50,16 @@ Feature: How-to · Molecules
     # caption: Double-click a structure to open the sketcher
     When user double-clicks on the "cell 1 of canonical_smiles" area of grid
     Then sketcher dialog should be visible
-    When the video says "Draw with the tools on the left, or type a SMILES above" at the top
-    And the video says "Type or paste a SMILES, then press Enter" at the top
-    And user clicks on molecule input of sketcher dialog
+    # caption: Draw with the tools, or type a SMILES and press Enter
+    When user clicks on molecule input of sketcher dialog
     And user types "CC(=O)Oc1ccccc1C(=O)O" into molecule input of sketcher dialog
     And user presses Enter in molecule input of sketcher dialog
-    And the video says "OK puts the molecule in the cell" at the top
+    # caption: OK puts the molecule in the cell
     And user clicks on OK button in sketcher dialog
     Then sketcher dialog should be absent
     And the value of "canonical_smiles" column in row 1 should be "CC(=O)Oc1ccccc1C(=O)O"
     And context panel should contain text "C9H8O4"
-    When the video says "Row 1 is now aspirin, and the panel shows its properties"
+    # caption: Row 1 is now aspirin; the panel shows its properties
+    When user hovers over the "cell 1 of canonical_smiles" area of grid
     Then the table should have 1000 rows
     And no errors should have been logged

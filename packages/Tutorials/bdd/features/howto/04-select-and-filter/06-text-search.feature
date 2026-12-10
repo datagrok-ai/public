@@ -24,13 +24,11 @@ Feature: How-to · Select and filter
     And user adds a card for "Aroma" to the filter panel
     Then "Aroma" filter card should be visible
     And all rows should pass the filter
-    # caption: A long text column gets a search box
-    When user clicks on search of "Aroma" filter card
-    # caption: Type a word and press Enter
-    And user types "chocolate" into the search of the "Aroma" filter card
+    # caption: A text card searches its words: type one, press Enter
+    When user types "chocolate" into the search of the "Aroma" filter card
     And user presses Enter
     Then 25 rows should pass the filter
-    # caption: Add another word
+    # caption: Add another word the same way
     When user types "coffee" into the search of the "Aroma" filter card
     And user presses Enter
     Then the "categories of Aroma" reading of filter panel should be "chocolate, coffee"
@@ -39,9 +37,8 @@ Feature: How-to · Select and filter
     When user clicks on mode of "Aroma" filter card
     Then mode of "Aroma" filter card should have text "AND"
     And 12 rows should pass the filter
-    # caption: Reset clears the filter
-    When user hovers over filter panel
-    And user clicks on reset icon of filter panel
+    # caption: The reset icon clears the filter
+    When user clicks on reset icon of filter panel
     Then all rows should pass the filter
     # caption: Ctrl+F searches the whole table
     When user presses Control+f in grid overlay

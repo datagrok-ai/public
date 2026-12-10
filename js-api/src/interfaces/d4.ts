@@ -628,6 +628,11 @@ export interface INetworkDiagramSettings {
   node2Label: string;
   node2LabelColumnName: string;
 
+  /** Column whose value is shown on each edge, such as the type of a transformation.
+   * An edge that groups several rows shows the value of its first row. */
+  edgeLabel: string;
+  edgeLabelColumnName: string;
+
   autoLayout: boolean;
 
   node1Shape: keyof typeof ShapeType;
@@ -3843,8 +3848,6 @@ export interface IGridSettings {
   colorCoding: keyof typeof GridColorCodingType;
 
   defaultCellFont: string;
-
-  maxFontSize: number;
 
   colHeaderFont: string;
 
