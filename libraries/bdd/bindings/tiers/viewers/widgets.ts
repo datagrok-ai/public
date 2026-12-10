@@ -250,8 +250,14 @@ async function openColumnSelector(page: Page, target: ElementRef, which: string)
   // the selector is named by its property without spaces: "Category 1" is category1
   const selector = loc.locator(`[name="div-column-combobox-${which.toLowerCase().replace(/\s+/g, '')}"]`);
   await selector.waitFor({state: 'visible', timeout: 5000});
-  // the guide lights the selector, not the whole viewer the phrase named
-  await guide.located(page, selector);
+  // the guide lights the selector, not the whole viewer the phrase named — on a picture taken once the hover revealed
+  // it: the pointer goes over the viewer first, the selectors come up, then the pointer goes to the one it presses
+  if (guide.filming(page)) {
+    await guide.waypoint(page);
+    await guide.hop(page, selector);
+  }
+  else
+    await guide.located(page, selector);
   await g.openColumnSelector(page, selector, false);
   return selector;
 }
@@ -259,6 +265,10 @@ async function openColumnSelector(page: Page, target: ElementRef, which: string)
 export const pickInColumnSelector = When('user picks {string} in the {string} column selector of {widget}',
   async (page: Page, column: string, which: string, target: ElementRef) => {
     const selector = await openColumnSelector(page, target, which);
+    const shown = await selector.locator('.d4-column-selector-column').first().textContent({timeout: 500})
+      .catch(() => null);
+    if (shown?.trim() === column)
+      guide.filmWarning(page, `picks "${column}" in the "${which}" selector, which already shows it: a redundant action`);
     await g.pickInColumnGrid(page, column, `the "${which}" column selector of ${target.phrase}`, selector);
     await expect(selector.locator('.d4-column-selector-column')).toHaveText(column, {timeout: pollMs(5000)});
     await settle(page, target);
@@ -286,6 +296,10 @@ export const pickInAreaSelector = When('user picks {string} in the column select
       throw new Error(`${target.phrase}: no column selector lies under its "${area}" area`);
     const selector = loc.locator('[data-bdd-selector]');
     await guide.located(page, selector);
+    const shown = await selector.locator('.d4-column-selector-column').first().textContent({timeout: 500})
+      .catch(() => null);
+    if (shown?.trim() === column)
+      guide.filmWarning(page, `picks "${column}" at the "${area}" selector, which already shows it: a redundant action`);
     await g.openColumnSelector(page, selector, false);
     await g.pickInColumnGrid(page, column, `the column selector at the "${area}" area of ${target.phrase}`, selector);
     // the viewer rebuilds its selectors after a pick: read the one that now lies under the area

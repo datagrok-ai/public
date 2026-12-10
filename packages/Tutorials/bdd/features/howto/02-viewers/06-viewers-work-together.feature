@@ -20,7 +20,7 @@ Feature: How-to · Viewers
     And user adds a histogram viewer with:
       | Value | AGE |
     And user adds a bar chart viewer
-    When the video says "The grid and all viewers of a table show the same rows"
+    When the video says "The grid and every viewer show the same rows"
     # caption: Point at a bin: its rows light up on the other viewers
     And user takes a snapshot of scatter plot viewer
     And user hovers over the "bin 8" area of histogram viewer

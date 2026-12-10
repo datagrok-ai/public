@@ -56,8 +56,9 @@ function validate(method: string, rules: [boolean, string][]): void {
   }
 }
 
-function hiddenLayers(method: string, text: string, example: string): string {
-  const layers = text.replace(/\s/g, '');
+/** `text` may come as a number: the built-in Train Model tool evaluates an unquoted default such as 100 */
+function hiddenLayers(method: string, text: string | number, example: string): string {
+  const layers = String(text ?? '').replace(/\s/g, '');
   validate(method, [[HIDDEN_LAYERS.test(layers),
     `hidden layers must be comma-separated positive integers, e.g. ${example}`]]);
   return layers;

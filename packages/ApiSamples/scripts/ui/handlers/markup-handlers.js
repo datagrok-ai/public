@@ -27,6 +27,11 @@ class FruitHandler extends DG.ObjectHandler {
     return 'fruit\\.([a-zA-Z]+)\\.([a-zA-Z]+)';
   }
 
+  // Rendering a fruit runs no code, so it also shows in sanitized markup (log events, comments)
+  get markupRunsCode() {
+    return false;
+  }
+
   // Converts fruit to markup description
   toMarkup(x) {
     return `fruit.${x.name}.${x.color}`;

@@ -19,8 +19,8 @@ Feature: How-to · Select and filter
     And the browse panel is closed
     And user opens the filter panel
     Then all rows should pass the filter
-    # caption: The panel's menu adds a hierarchical filter
-    When user picks "Add Filter | Hierarchical" from the filter panel menu
+    # caption: The panel's right-click menu adds a hierarchical filter
+    When user picks "Add Filter > Hierarchical" from the context menu of filter panel
     Then "SEX / DEMOG / USUBJID" filter card should be visible
     When user hovers over "SEX / DEMOG / USUBJID" filter card
     # caption: The tree icon picks the columns, one per level

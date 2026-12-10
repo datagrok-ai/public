@@ -2,13 +2,13 @@
 Feature: How-to · Viewers
   For the maintainer: a scatter plot set up from the plot itself, then from its properties, on cars (30
   rows, so the labels can be read). X and Y are picked in the selectors on the axes (horsepower against
-  price), Color and Size in the ones at the top right, which show under the pointer (city.mpg and
+  price), Color on the plot's right edge and Size at its top, which show under the pointer (city.mpg and
   curb.weight). The wheel zooms, and since the plot's Zoom and Filter is "filter by zoom" by default,
   the table keeps only the rows in view; a plain drag pans and a double-click on empty space brings
   everything back. The context menu's Tools > Show Regression Line draws the fit. The gear then opens
-  the properties in the context panel, and one setting is changed in each of four sections: Marker (the
-  marker type), Labels (the model names, picked in the column dialog), X Axis (a histogram along the
-  axis) and Statistics (Pearson's r beside the fit). The plot is added off camera on wheel.base and
+  the properties in the context panel, and one setting is changed in each of three sections: Marker (the
+  marker type), Labels (the model names, picked in the column dialog) and X Axis (a histogram along the
+  axis); Statistics was dropped (Pearson's r is too small to read on film). The plot is added off camera on wheel.base and
   length, so neither pick plots a column against itself; cars is opened off camera; nothing is made on
   the server.
 
@@ -25,23 +25,22 @@ Feature: How-to · Viewers
       | X | wheel.base |
       | Y | length     |
     And scatter plot viewer takes 65% of the space it shares with the grid
-    When the video says "A scatter plot draws one dot per row"
-    # caption: Pick X and Y right on the axes
-    And user picks "horsepower" in the "x" column selector of scatter plot viewer
+    # caption: One dot per row; pick X and Y on the axes
+    When user picks "horsepower" in the "x" column selector of scatter plot viewer
     And user picks "price" in the "y" column selector of scatter plot viewer
     Then "X" property of scatter plot viewer should be "horsepower"
     And "Y" property of scatter plot viewer should be "price"
-    # caption: Color and Size: the selectors at the top right
+    # caption: Color: the selector on the right edge
     When user picks "city.mpg" in the "color" column selector of scatter plot viewer
     Then scatter plot viewer should have a "color scale" area
+    # caption: Size: the selector at the top
     When user picks "curb.weight" in the "size" column selector of scatter plot viewer
     Then "Size" property of scatter plot viewer should be "curb.weight"
-    # caption: The wheel zooms, and the table keeps the rows in view
+    # caption: The wheel zooms; the table keeps just the rows in view
     When user scrolls the mouse wheel up over the "view" area of scatter plot viewer
     Then fewer than 30 rows should pass the filter
-    # caption: Drag to move around
+    # caption: Drag to move; double-click empty space to see all
     When user drags across the "view" area of scatter plot viewer
-    # caption: Double-click an empty spot to see all the points again
     And user double-clicks on empty plot space of scatter plot viewer
     Then 30 rows should pass the filter
     # caption: Right-click for more, like a regression line
@@ -68,9 +67,4 @@ Feature: How-to · Viewers
     When user expands "X Axis" category in context panel
     And user checks "Show X Histogram" property in context panel
     Then scatter plot viewer should have an "x histogram" area
-    # caption: Statistics: what to show beside the fit
-    When user takes a snapshot of scatter plot viewer
-    And user expands "Statistics" category in context panel
-    And user checks "Show Pearson Correlation" property in context panel
-    Then the "regression stats" area of scatter plot viewer should be wider than before
     And no errors should have been logged

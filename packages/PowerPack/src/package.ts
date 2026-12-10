@@ -22,7 +22,6 @@ import {viewersDialog} from './viewers-gallery';
 import {windowsManagerPanel} from './windows-manager';
 import {initSearch, createFuncTableViewWidget} from './search/power-search';
 import {newUsersSearch, registerDGUserHandler} from './dg-db';
-import {merge} from 'rxjs';
 import {HelpObjectHandler} from './search/help-entity';
 import {SpotlightWidget} from './spotlight/spotlight-widget';
 import {showFocusedPreview} from './spotlight/preview-host';
@@ -78,8 +77,11 @@ export class ExcelJSService {
 
             const namesUsed = new Set<string>();
             const headers = mapWithFor(result[0], (name, i) => {
-              const nameToUse = namesUsed.has(name ?? `col${i + 1}`) ? name + ' (1)' : name ?? `col${i + 1}`;
-              namesUsed.add(nameToUse);
+              const base = name ?? `col${i + 1}`;
+              let nameToUse = base;
+              for (let n = 1; namesUsed.has(nameToUse.toLowerCase()); n++)
+                nameToUse = `${base} (${n})`;
+              namesUsed.add(nameToUse.toLowerCase());
               return nameToUse;
             });
             const columnCount = headers.length;
@@ -281,7 +283,7 @@ export class PackageFunctions {
   @grok.decorators.func({})
   static isFormulaColumn(
     col: DG.Column): boolean {
-    return !!col.getTag(DG.Tags.Formula);
+    return !!col.getTag(DG.Tags.Formula) && col.dataFrame != null;
   }
 
   @grok.decorators.panel({
@@ -290,8 +292,10 @@ export class PackageFunctions {
   })
   static formulaWidget(
     col: DG.Column): DG.Widget {
-    const expression = col.getTag(DG.Tags.Formula);
     const table = col.dataFrame;
+    if (!table)
+      return new DG.Widget(ui.divText('The column is not in a table'));
+    const expression = col.getTag(DG.Tags.Formula);
     const f = DG.Func.byName('AddNewColumn');
     const fc = f.prepare({
       'table': table,
@@ -453,31 +457,8 @@ export class PackageFunctions {
     setupDBQueryCellHandler(); // db-explorer for any query result - lazy without await
     initSearch();
 
-    _properties = _package.settings;
+    _properties = _package.settings ?? {};
     registerDGUserHandler(); // lazy without await
-
-    // saving and restoring the scrolls when changing views
-    const maxDepth = 40;
-    const elementMap = new Map<HTMLElement, number>();
-    const getScrolledChild = (node: HTMLElement, depth = 0) => {
-      if (depth > maxDepth)
-        return;
-      if (node.scrollTop)
-        elementMap.set(node, node.scrollTop);
-      node.children && Array.from(node.children)
-        .forEach((child) => getScrolledChild(child as HTMLElement, depth + 1));
-    };
-    const setScrolls = () => {
-      elementMap.forEach((scroll, node) => {
-        if (document.body.contains(node)) {
-          node.scrollTop = scroll;
-          elementMap.delete(node);
-        }
-      });
-    };
-    merge(grok.events.onCurrentViewChanging, grok.events.onViewChanging)
-      .subscribe((_) => getScrolledChild(document.body));
-    DG.debounce(merge(grok.events.onCurrentViewChanged, grok.events.onViewChanged), 100).subscribe((_) => setScrolls());
   }
 
   @grok.decorators.autostart({description: 'Windows Manager'})

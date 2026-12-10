@@ -23,7 +23,7 @@ Feature: How-to · Viewers
     And user adds a pivot table viewer
     Then the "group by" reading of pivot table viewer should be "DIS_POP"
     And the "pivot" reading of pivot table viewer should be "SEVERITY"
-    When the video says "A pivot table sums up the rows of a table by group"
+    When the video says "A pivot table summarizes rows by group"
     # caption: Group by: one row per value
     And user clicks on the "add group by" area of pivot table viewer
     And user picks "RACE" in the open column picker
@@ -38,7 +38,7 @@ Feature: How-to · Viewers
     And user picks "SEX" in the open column picker
     Then the "pivot" reading of pivot table viewer should be "SEX"
     And the aggregated values of pivot table viewer should match "avg(AGE)" grouped by "RACE" pivoted on "SEX"
-    # caption: Aggregate: what to compute. Or drag a column from the grid
+    # caption: Drag a header onto Aggregate: what each cell computes
     When user drags the "header HEIGHT" area of grid onto the "aggregate row" area of pivot table viewer
     Then the "aggregate" reading of pivot table viewer should be "avg(AGE), avg(HEIGHT)"
     # caption: Right-click a chip to change its function

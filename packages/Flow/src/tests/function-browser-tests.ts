@@ -31,7 +31,9 @@ category('Flow: function browser', () => {
     for (const known of ['JoinTables', 'OpenFile', 'AddNewColumn'])
       expect(names.has(known), true, `allowlisted ${known} present`);
 
-    for (const gone of ['Chem:getRdKitModule', 'core:BatchCall', 'core:Project'])
+    const gones = ['Chem:getRdKitModule', 'Chem:getChemModule', 'Chem:getChemModuleSync',
+      'core:BatchCall', 'core:Project'];
+    for (const gone of gones)
       expect(INCLUDED_FUNC_NQNAMES.has(gone), false, `${gone} not on the include list`);
     const devPkgs = new Set(['Dbtests', 'ApiTests', 'UiTests', 'DevTools', 'Tutorials', 'ApiSamples', 'UsageAnalysis']);
     const fromDevPkg = funcs.filter((f) => devPkgs.has(f.packageName));

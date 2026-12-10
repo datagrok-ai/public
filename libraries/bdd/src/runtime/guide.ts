@@ -32,6 +32,8 @@ export interface GuidePointer {
   shown?: boolean;
   /** The keys held through a press (`Shift`, `Control`): a demo shows them as key caps. */
   mods?: string[];
+  /** The keys a `still` picture was taken right after (Ctrl + A before a typing): a demo shows them with it. */
+  keys?: string[];
 }
 
 /** `note`: a line of text the video shows over the page (`the video says …`), no gesture of its own. */
@@ -52,6 +54,12 @@ export interface GuideLeg {
   /** `menu`: an item of a menu or a list on the way, held long enough to read; `list`: the control a list opens
    * from, the list held a little longer. */
   kind?: GuideLegKind;
+  /** A file dragged in from the computer (`fileGrabShown`): the video draws it in a small window at `card`, where the
+   * stop's shown press lands, and the file under the pointer as it is dragged. */
+  file?: {name: string; card: GuideBox};
+  /** The browser's file chooser (`fileChooseShown`): the video draws it at `card`, the file's row at `file` and its
+   * Open button at `open`, where the stop's two shown presses land. */
+  chooser?: {name: string; card: GuideBox; file: GuideBox; open: GuideBox};
 }
 
 export type GuideLegKind = 'menu' | 'list';
@@ -84,6 +92,17 @@ export interface GuideStep {
   dialog?: {inputs: number};
   /** Where a note goes when the feature pins it (`the video says "…" at the top`); else the renderer places it. */
   noteAt?: 'top' | 'bottom';
+  /** The files the browser downloaded during the step (an export, Download): the video shows each saved. */
+  downloaded?: string[];
+  /** The menus and popups open as the step began (one an earlier step opened): a note keeps clear of them. */
+  popups?: GuideBox[];
+  /** Who is acting in the step (`persona`): the video keeps the name in a badge, the frame in the name's colour,
+   * until another one takes over. */
+  persona?: string;
+  /** The act the step belongs to (`persona`): the video opens it with a card. */
+  act?: string;
+  /** The account signed in when the step ended, as the platform shows it: an act's card names it. */
+  account?: string;
 }
 
 export interface GuideManifest {
@@ -97,6 +116,9 @@ export interface GuideManifest {
   /** The part of the page the video shows (`frameTo`): every picture is cut to it. */
   frame?: GuideBox;
   steps: GuideStep[];
+  /** What the recording noticed a viewer would trip on (a column picked that was already set): the renderer prints
+   * it. */
+  warnings?: string[];
 }
 
 interface Recording {
@@ -117,11 +139,22 @@ interface Recording {
   /** The open step is a line of text for the video (`say`), pinned to the top or the bottom when the feature says. */
   note?: string;
   noteAt?: 'top' | 'bottom';
+  /** Who the video shows as acting from now on (`persona`), until another name or the scenario's end, and the act
+   * that name opened. */
+  persona?: string;
+  act?: string;
   /** A note was the last step shown since the last action: a hover's tooltip is no part of what follows it. */
   afterNote?: boolean;
   /** The step aimed at a hit area (`locatedArea`): finer than the viewer a later read of it locates. */
   area?: boolean;
-  open?: {index: number; line: number; keyword: string; text: string; table?: string[][]; caption?: string; started: number; before: string};
+  /** A file the step drags in from the computer (`fileGrabShown`). */
+  file?: {name: string; card: GuideBox};
+  /** Pictures taken before the step's presses (`pressStop`). */
+  pressShots: number;
+  /** The files the browser downloaded during the open step. */
+  downloaded: string[];
+  open?: {index: number; line: number; keyword: string; text: string; table?: string[][]; caption?: string;
+    started: number; before: string; popups?: GuideBox[]};
 }
 
 const recordings = new WeakMap<Page, Recording>();
@@ -177,6 +210,10 @@ export function hiddenInGuide(text: string): boolean {
   const t = text.trim().toLowerCase();
   return HIDDEN_CHECKS.some((re) => re.test(t));
 }
+
+/** Steps that read the page for a later claim, written as `When` (a reading remembered, a listener set): no gesture of
+ * a person's, whatever keyword they stand under. */
+const UNSEEN_ACTIONS: RegExp[] = [/^user remembers /, /\blistens for\b/];
 
 export function slugOf(name: string): string {
   return name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'untitled';
@@ -321,6 +358,87 @@ function capturePointer(): void {
   }, {capture: true, passive: true});
 }
 
+/** Runs in the page of a film when `BDD_GUIDE_HIDE` names entities (`;`-separated, `*` a wildcard, any case): a tree
+ * node, a gallery card or an item card whose name matches is never shown — a stand's customer or test entities stay
+ * out of a video that is not about them. The page itself is unchanged: nothing is deleted. */
+function hideEntities(list: string): void {
+  const w = window as any;
+  if (w.__bddHide)
+    return;
+  // `card:<name>` hides a card of that name, never a tree node (a saved dashboard named "result", not a query's
+  // result); `menu:<name>` hides a menu item of that name (a test group offered by Add To Favorites) — and nothing else
+  // does
+  // `layout:<name>` hides a layout card of the toolbox's Layouts, and nothing else
+  const patterns = list.split(';').map((p) => p.trim()).filter((p) => p.length > 0).map((p) => ({
+    scope: /^(card|menu|layout):/.exec(p)?.[1] ?? 'any',
+    re: new RegExp('^' + p.replace(/^(card|menu|layout):/, '').replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/\*/g, '.*') + '$', 'i'),
+  }));
+  // a gallery's items, in any of its modes, are the children of its grid (a folder view lists files as plain links)
+  const items = '.d4-tree-view-node, .grok-gallery-grid-item, .d4-item-card, .grok-app-card, ' +
+    '.grok-suggestions-chart-card, .d4-menu-item, .diff-studio-hub-card, .grok-gallery-grid > *, ' +
+    // the rows of a native select's list a guide draws (`selectNative`)
+    '[data-bdd-select-list] > div > div';
+  // the first text an item shows: its name, before a date or a size
+  const firstText = (root: Element): Element => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if ((n.textContent ?? '').trim())
+        return n.parentElement ?? root;
+    }
+    return root;
+  };
+  let queued = false;
+  // every sweep looks again at every item: a gallery reuses a card for another entity, and a panel's own filter
+  // rewrites a card's inline display — the attribute and the stylesheet rule outlast both
+  const sweep = (): void => {
+    queued = false;
+    for (const el of Array.from(document.querySelectorAll(items)) as HTMLElement[]) {
+      // a package's card names it in its name block (with its version beside), an app's card under its picture
+      const node = el.matches('.d4-tree-view-node');
+      const menu = el.matches('.d4-menu-item');
+      const title = node ? el : menu ? el.querySelector('.d4-menu-item-label') ?? el :
+        el.matches('.grok-app-card') ? el.querySelector('.grok-package-name > div') ?? el.lastElementChild ?? el :
+          el.querySelector('.grok-gallery-grid-item-title, .card-label, .d4-link-label, ' +
+            '.diff-studio-hub-card-header') ?? firstText(el);
+      // a drawn list's current option carries a check mark before its name
+      const name = (title.textContent ?? '').trim().replace(/^✓\s*/, '');
+      const layout = el.matches('.grok-suggestions-chart-card');
+      // a Diff Studio model card with the default icon is a model someone saved into the library, not one of the
+      // package's own: it also answers to "<name> (custom)", so a saved copy of a built-in model can be told apart
+      const custom = el.matches('.diff-studio-hub-card') &&
+        !!el.querySelector('.diff-studio-hub-card-icon')?.outerHTML.includes('icons/default.png');
+      const names = custom ? [name, `${name} (custom)`] : [name];
+      const hide = !!name && patterns.some((p) => (menu ? p.scope === 'menu' :
+        p.scope === 'any' || (p.scope === 'card' && !node) || (p.scope === 'layout' && layout)) &&
+        names.some((n) => p.re.test(n)));
+      // a tree group's own node takes its children with it; a card goes with the wrapper a gallery puts round it
+      const group = el.parentElement;
+      const gone = (node && group?.matches('.d4-tree-view-group') && group.firstElementChild === el ?
+        group : el.closest('.grok-gallery-grid-item-wrapper') ?? el) as HTMLElement;
+      if (hide !== gone.hasAttribute('data-bdd-hidden'))
+        gone.toggleAttribute('data-bdd-hidden', hide);
+    }
+  };
+  w.__bddHide = new MutationObserver(() => {
+    if (!queued) {
+      queued = true;
+      requestAnimationFrame(sweep);
+    }
+  });
+  const start = (): void => {
+    const style = document.createElement('style');
+    style.textContent = '[data-bdd-hidden] {display: none !important}';
+    (document.head ?? document.documentElement).append(style);
+    w.__bddHide.observe(document.documentElement, {childList: true, subtree: true, characterData: true});
+    sweep();
+  };
+  if (document.documentElement)
+    start();
+  else
+    addEventListener('DOMContentLoaded', start);
+}
+
 /** What the pointer did since the last read. */
 async function drain(page: Page): Promise<GuidePointer[]> {
   return page.evaluate(() => {
@@ -331,13 +449,14 @@ async function drain(page: Page): Promise<GuidePointer[]> {
 
 /** A picture of the page in the middle of the step — the text typed so far, the list after a wheel
  * turn — shown where the pointer is when it was taken. */
-async function beat(page: Page, r: Recording): Promise<void> {
+async function beat(page: Page, r: Recording, keys?: string[]): Promise<void> {
   r.pending.push(...await drain(page));
   await page.evaluate(() => new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve())))).catch(() => undefined);
   const last = [...r.pending, ...r.legs.flatMap((l) => l.pointer)].reverse().find((p) => p.type !== 'still');
   r.pending.push({type: 'still', x: last?.x ?? 0, y: last?.y ?? 0,
-    shot: await shot(page, r.dir, `${String(r.open!.index).padStart(2, '0')}-beat${++r.beats}.png`)});
+    shot: await shot(page, r.dir, `${String(r.open!.index).padStart(2, '0')}-beat${++r.beats}.png`),
+    ...(keys ? {keys} : {})});
 }
 
 /** The text in a few pieces, a picture after each: typing shows as it goes, not all at once. */
@@ -352,14 +471,12 @@ function pieces(text: string): string[] {
 /** A locator's typing goes past `page.keyboard`: its `fill` and `pressSequentially` are wrapped once
  * for every page, and do what they did whenever the page is not being filmed. */
 let locatorWrapped = false;
-/** The locator's own `fill`, for a text pictured going in that a gesture then puts in at once (`pictureTyping`). */
-let rawFill: ((this: Locator, value: string, options?: unknown) => Promise<void>) | undefined;
 function wrapLocatorTyping(loc: Locator): void {
   if (locatorWrapped)
     return;
   locatorWrapped = true;
   const proto = Object.getPrototypeOf(loc);
-  const fill = rawFill = proto.fill;
+  const fill = proto.fill;
   const pressSequentially = proto.pressSequentially;
   const filming = (l: Locator): Recording | undefined => {
     const r = recordings.get(l.page());
@@ -369,6 +486,13 @@ function wrapLocatorTyping(loc: Locator): void {
     const r = filming(this);
     if (!r || !value)
       return fill.call(this, value, options);
+    // a field that holds text is replaced as a person replaces it: all of it selected first (Ctrl + A), seen selected
+    const had = await this.inputValue({timeout: 500}).catch(() => '');
+    // text the new value goes on from (a search opened by its first letter) is no text to replace
+    if (had.trim() && !value.startsWith(had.trim())) {
+      await this.press('ControlOrMeta+A').catch(() => undefined);
+      await beat(this.page(), r, ['ControlOrMeta+A']);
+    }
     let typed = '';
     for (const piece of pieces(value)) {
       typed += piece;
@@ -406,6 +530,12 @@ function wrapLocatorClicks(loc: Locator): void {
     const gesture = proto[name];
     proto[name] = async function(this: Locator, options?: {position?: {x: number; y: number}}) {
       const r = recordings.get(this.page());
+      // a press on a page an earlier press of the step changed (a popup it opened) is a stop of its own
+      if (r?.open && !r.silent && name !== 'hover') {
+        const box = await this.first().boundingBox({timeout: 500}).catch(() => null);
+        await pressStop(this.page(), box, box && options?.position ?
+          {x: box.x + options.position.x, y: box.y + options.position.y} : undefined);
+      }
       if (!r?.open || r.silent || options?.position)
         return gesture.call(this, options);
       // looked up only on an element already there (the gesture keeps its own wait); no named functions in the page:
@@ -452,6 +582,27 @@ export async function attach(page: Page): Promise<void> {
   wrapLocatorClicks(page.locator('body'));
   await page.addInitScript(capturePointer);
   await page.evaluate(capturePointer).catch(() => undefined);
+  // a file the browser saves shows nowhere on the page: the video shows it saved, on the step that saved it — or, when
+  // the download comes after that step ended, on the last step filmed
+  page.on('download', (d) => {
+    const r = rec();
+    if (!r)
+      return;
+    if (r.open && !r.silent)
+      r.downloaded.push(d.suggestedFilename());
+    else {
+      const last = r.manifest.steps[r.manifest.steps.length - 1];
+      if (last && last.kind !== 'setup') {
+        (last.downloaded ??= []).push(d.suggestedFilename());
+        writeFileSync(join(r.dir, 'steps.json'), JSON.stringify(r.manifest, null, 2));
+      }
+    }
+  });
+  const hide = process.env.BDD_GUIDE_HIDE;
+  if (hide) {
+    await page.addInitScript(hideEntities, hide);
+    await page.evaluate(hideEntities, hide).catch(() => undefined);
+  }
   const rec = (): Recording | undefined => recordings.get(page);
   const mouse = page.mouse as any;
   const move = mouse.move.bind(mouse);
@@ -490,6 +641,9 @@ export async function attach(page: Page): Promise<void> {
     if (r?.open && !r.silent)
       await beat(page, r);
   };
+  // no stop before a mouse button goes down (`pressStop`): the picture would be taken with the pointer already
+  // resting on the element, and a control that reacts to how long the pointer rests on it (the filter panel's +
+  // selector) missed the press that came that much later
   mouse.down = async (options?: unknown) => {
     held = true;
     return down(options);
@@ -546,8 +700,21 @@ export async function located(page: Page, loc: Locator): Promise<void> {
   // (a whole panel) is never scrolled
   const view = page.viewportSize();
   const box = r.target;
+  // or one a scrolling pane of the window clips (an input low in a dialog's scrolled pane)
+  const clipped = (): Promise<boolean> => loc.first().evaluate((e) => {
+    const b = e.getBoundingClientRect();
+    for (let p = e.parentElement; p; p = p.parentElement) {
+      const s = getComputedStyle(p);
+      if (!/(auto|scroll|hidden)/.test(s.overflowX + s.overflowY))
+        continue;
+      const q = p.getBoundingClientRect();
+      if (b.top < q.top - 1 || b.bottom > q.bottom + 1 || b.left < q.left - 1 || b.right > q.right + 1)
+        return true;
+    }
+    return false;
+  }, undefined, {timeout: 500}).catch(() => false);
   if (box && view && r.legs.length === 0 && box.height < view.height / 2 &&
-    (box.y < 0 || box.y + box.height > view.height)) {
+    (box.y < 0 || box.y + box.height > view.height || await clipped())) {
     await loc.first().scrollIntoViewIfNeeded({timeout: 1000}).catch(() => undefined);
     r.target = await loc.first().boundingBox({timeout: 200}).catch(() => null);
     await shot(page, r.dir, r.open.before);
@@ -651,6 +818,91 @@ export async function pressShown(page: Page, box: GuideBox, on: string): Promise
     {type: 'up', x, y, button: 'left'}]);
 }
 
+/** A file the step drags in from the computer, which the page never shows: the video draws it in a small window at the
+ * page's bottom left, and the pointer goes there and presses it (on film only). Then `fileDragShown`, `fileDropShown`.
+ * False when the step is not filmed. */
+export async function fileGrabShown(page: Page, name: string): Promise<boolean> {
+  const r = recordings.get(page);
+  if (!r?.open || r.silent)
+    return false;
+  const view = page.viewportSize() ?? {width: 1920, height: 1080};
+  const card = {x: 24, y: view.height - 40 - 170, width: 220, height: 170};
+  const x = card.x + card.width / 2;
+  const y = card.y + 28 + 16 + 27;
+  r.pending.push(...await drain(page));
+  r.pending.push({type: 'move', x, y, kept: true},
+    {type: 'down', x, y, button: 'left', count: 1, box: card, on: 'file', shown: true});
+  r.file = {name, card};
+  return true;
+}
+
+/** The file dragged from its window to `at`, on film: the page is pictured as it is now — with its drop layer up, the
+ * drag having entered it — where the pointer gets there. */
+export async function fileDragShown(page: Page, at: {x: number; y: number}): Promise<void> {
+  const r = recordings.get(page);
+  if (!r?.open || r.silent || !r.file)
+    return;
+  const from = {x: r.file.card.x + r.file.card.width / 2, y: r.file.card.y + r.file.card.height / 2};
+  for (const f of [0.3, 0.65])
+    r.pending.push({type: 'move', x: from.x + (at.x - from.x) * f, y: from.y + (at.y - from.y) * f, held: true});
+  r.pending.push({type: 'move', ...at, held: true,
+    shot: await shot(page, r.dir, `${String(r.open.index).padStart(2, '0')}-filedrag.png`)});
+}
+
+/** The dragged file let go at `at`, on film. */
+export function fileDropShown(page: Page, at: {x: number; y: number}): void {
+  const r = recordings.get(page);
+  if (r?.open && !r.silent && r.file)
+    r.pending.push({type: 'up', ...at, button: 'left'});
+}
+
+/** Before a press while a step is filmed (a locator's click, a mouse button going down): when the page changed since
+ * the step's last picture — a popup an earlier press of the step opened, a selector the pointer revealed on hover — the
+ * press gets a stop of its own on the page as it is now, so the video shows what is pressed; else the element pressed
+ * is what the step lights, when nothing finer (a hit area) was located. */
+export async function pressStop(page: Page, box: GuideBox | null, point?: {x: number; y: number}): Promise<void> {
+  const r = recordings.get(page);
+  // a set-up step is never shown: no picture to take
+  if (!r?.open || r.silent || typeOf(r.open.keyword, r.lastType) === 'Given')
+    return;
+  const stem = String(r.open.index).padStart(2, '0');
+  // the picture takes a moment: a pointer resting on the sidebar meanwhile (an earlier press beside it) slides its
+  // panel out over the page, so the pointer goes on to the element first, as the press would take it
+  if (box) {
+    const onSidebar = await page.evaluate(() => {
+      const log = (window as any).__bddGuidePointer as {type: string; x: number; y: number}[] | undefined;
+      const at = log ? [...log].reverse().find((p) => p.type === 'move' || p.type === 'down') : undefined;
+      const bar = document.querySelector('.layout-sidebar')?.getBoundingClientRect();
+      return !!at && !!bar && at.x <= bar.right + 24 && at.y >= bar.top && at.y <= bar.bottom;
+    }).catch(() => false);
+    if (onSidebar)
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  }
+  const name = await shot(page, r.dir, `${stem}-press${++r.pressShots}.png`);
+  const last = r.legs.length > 0 ? r.legs[r.legs.length - 1].shot : r.open.before;
+  if (sameFile(r.dir, last, name)) {
+    if (box && !r.area && r.legs.length === 0 && (!r.target || within(box, r.target)))
+      r.target = box;
+    return;
+  }
+  // the place the step located (a hit area, a selector) stays lit when the press lands in it
+  const at = point ?? (box ? {x: box.x + box.width / 2, y: box.y + box.height / 2} : undefined);
+  const target = r.target && at && contains(r.target, at) ? r.target : box ?? r.target ?? undefined;
+  closeLeg(r, r.open.before, r.target ?? undefined, await drain(page), false);
+  r.legs.push({shot: name, target, pointer: []});
+  r.located = undefined;
+  r.target = target;
+}
+
+function within(inner: GuideBox, outer: GuideBox): boolean {
+  return inner.x >= outer.x - 1 && inner.y >= outer.y - 1 && inner.x + inner.width <= outer.x + outer.width + 1 &&
+    inner.y + inner.height <= outer.y + outer.height + 1;
+}
+
+function contains(box: GuideBox, p: {x: number; y: number}): boolean {
+  return p.x >= box.x - 2 && p.x <= box.x + box.width + 2 && p.y >= box.y - 2 && p.y <= box.y + box.height + 2;
+}
+
 /** A move the video leaves out: the pointer goes there for real — off a canvas whose lens or tooltip follows it, which
  * would otherwise stay drawn where the pointer rested while the video's pointer goes on — and the video's pointer goes
  * on from where it was. */
@@ -664,10 +916,18 @@ export async function moveUnfilmed(page: Page, x: number, y: number): Promise<vo
 }
 
 /** A picture of the page in the middle of the step, the pointer where it is (a list scrolling under it). */
-export async function still(page: Page): Promise<void> {
+export async function still(page: Page, keys?: string[]): Promise<void> {
   const r = recordings.get(page);
   if (r?.open && !r.silent)
-    await beat(page, r);
+    await beat(page, r, keys);
+}
+
+/** Something the filmed step does that a viewer would trip on (a column picked that the selector already shows): kept
+ * in the manifest for the renderer to print. */
+export function filmWarning(page: Page, text: string): void {
+  const r = recordings.get(page);
+  if (r?.open && !r.silent)
+    (r.manifest.warnings ??= []).push(`step ${r.open.index} (line ${r.open.line}): ${text}`);
 }
 
 /** A key the step presses as its gesture (`user presses Escape`), whichever way it reaches the page: a demo shows it
@@ -678,22 +938,28 @@ export function keyPressed(page: Page, key: string): void {
     r.pressed.push(key);
 }
 
-/** A text a gesture puts in at once (a paste), pictured going in as a typing is: the editor filled piece by piece
- * short of the whole text, a picture after each; the gesture then puts the whole of it in itself. A single-line
- * field shows the lines of the text as values separated by commas. */
-export async function pictureTyping(page: Page, loc: Locator, text: string): Promise<void> {
+/** A file chosen in the browser's file chooser, which no picture of the page shows: the video draws the chooser as a
+ * small window with the file and an Open button over the page, and the pointer picks the file and presses Open — on
+ * film only; the gesture answers the chooser itself. */
+export async function fileChooseShown(page: Page, name: string): Promise<void> {
   const r = recordings.get(page);
-  if (!r?.open || r.silent || !rawFill)
+  if (!r?.open || r.silent)
     return;
-  const single = await loc.evaluate((e) => e.tagName === 'INPUT').catch(() => true);
-  const shown = single ? text.replace(/\n+$/, '').replace(/\n+/g, ', ') : text;
-  let typed = '';
-  for (const piece of pieces(shown).slice(0, -1)) {
-    typed += piece;
-    if (!await rawFill.call(loc, typed).then(() => true, () => false))
-      return;
-    await beat(page, r);
-  }
+  const view = page.viewportSize() ?? {width: 1920, height: 1080};
+  const card = {x: Math.round(view.width / 2 - 200), y: Math.round(view.height / 2 - 120), width: 400, height: 240};
+  const file = {x: card.x + 16, y: card.y + 48, width: card.width - 32, height: 32};
+  const open = {x: card.x + card.width - 16 - 96, y: card.y + card.height - 16 - 32, width: 96, height: 32};
+  closeLeg(r, r.open.before, r.target ?? undefined, await drain(page), false);
+  const mid = (b: GuideBox): {x: number; y: number} => ({x: b.x + b.width / 2, y: b.y + b.height / 2});
+  const f = mid(file);
+  const o = mid(open);
+  r.legs.push({shot: await shot(page, r.dir, `${String(r.open.index).padStart(2, '0')}-chooser.png`), target: file,
+    chooser: {name, card, file, open}, pointer: [
+      {type: 'move', ...f}, {type: 'down', ...f, button: 'left', count: 1, box: file, on: 'file', shown: true},
+      {type: 'up', ...f, button: 'left'},
+      {type: 'move', ...o}, {type: 'down', ...o, button: 'left', count: 1, box: open, on: 'Open', shown: true},
+      {type: 'up', ...o, button: 'left'}]});
+  r.target = file;
 }
 
 /** A guide films a column picker with no tooltip over it: one the pointer raised beside the picker (a column
@@ -756,6 +1022,30 @@ export function say(page: Page, text: string, at?: 'top' | 'bottom'): void {
   }
 }
 
+/** From the open step on the video names who is acting — a scenario played by several accounts ("User 1 · requester")
+ * — in a badge and in the colour of the whole frame, until another name takes over; an empty name takes both away.
+ * With `act` the video opens what follows with a card ("User 1 asks for access"). The step itself is no part of
+ * the video. */
+export function persona(page: Page, name: string, act?: string): void {
+  const r = recordings.get(page);
+  if (r?.open) {
+    r.persona = name.trim() || undefined;
+    r.act = r.persona ? act?.trim() || undefined : undefined;
+    r.silent = true;
+  }
+}
+
+/** The video starts with the step after the open one: whatever the scenario did before it (the Background's
+ * fixtures, a page arranged for the first gesture) is set-up no viewer watches. */
+export function startHere(page: Page): void {
+  const r = recordings.get(page);
+  if (r?.open) {
+    for (const step of r.manifest.steps)
+      step.kind = 'setup';
+    r.silent = true;
+  }
+}
+
 function sameFile(dir: string, a: string, b: string): boolean {
   try {
     return readFileSync(join(dir, a)).equals(readFileSync(join(dir, b)));
@@ -777,7 +1067,7 @@ function recordingFor(page: Page, info: TestInfo): Recording {
     {feature: featureName, scenario: scenarioName, description: '', tags: info.tags, viewport,
       scale: info.project.use.deviceScaleFactor ?? 1, steps: []};
   r = {dir, manifest, lastType: 'Given', keys: [], typed: '', pressed: [], legs: [], pending: [], dragShots: 0,
-    beats: 0, silent: false};
+    beats: 0, silent: false, pressShots: 0, downloaded: []};
   recordings.set(page, r);
   return r;
 }
@@ -811,15 +1101,26 @@ export async function begin(page: Page | undefined, info: TestInfo, line: number
   r.pending = [];
   r.dragShots = 0;
   r.beats = 0;
+  r.pressShots = 0;
+  r.downloaded = [];
   r.silent = false;
   r.note = undefined;
   r.noteAt = undefined;
   r.area = false;
+  r.file = undefined;
   // a demo's set-up after a note can change the page under a tooltip a hover left up (the rows switched under it): the
   // tooltip goes first. Right after a hover the set-up is part of what the hover led to, and the tooltip stays
   if (demoMode() && r.afterNote && typeOf(keyword, r.lastType) === 'Given')
     await page.evaluate(() => (window as any).ui?.tooltip?.hide?.()).catch(() => undefined);
   r.open = {index, line, keyword, text, table, caption, started: Date.now(), before: await shot(page, r.dir, `${stem}-before.png`)};
+  // the menus and popups already open as the step begins (one an earlier step opened): a note keeps clear of them
+  // a menu's open list is its items' container — the menu bar is one too, but one row tall
+  const popups = await page.evaluate((sel) => Array.from(document.querySelectorAll(sel))
+    .map((e) => e.getBoundingClientRect()).filter((b) => b.width > 4 && b.height > 50)
+    .map((b) => ({x: b.x, y: b.y, width: b.width, height: b.height})), POPUPS)
+    .catch(() => [] as GuideBox[]);
+  if (popups.length > 0)
+    r.open.popups = popups;
 }
 
 /** Closes the step: waits for the platform to settle, takes the "after" picture, resolves the
@@ -840,6 +1141,8 @@ export async function end(page: Page | undefined): Promise<void> {
   const after = await shot(page, r.dir, `${stem}-after.png`);
   const view = await page.evaluate(() => (window as any).grok?.shell?.v?.name as string | undefined).catch(() => undefined);
   const inputs = await newDialogInputs(page);
+  const account = r.persona === undefined ? undefined :
+    await page.evaluate(() => (window as any).grok?.shell?.user?.friendlyName as string | undefined).catch(() => undefined);
   let target = r.target ?? undefined;
   if (!target && r.located)
     target = await r.located.first().boundingBox({timeout: 200}).catch(() => null) ?? undefined;
@@ -852,13 +1155,19 @@ export async function end(page: Page | undefined): Promise<void> {
   else if (!target && press)
     target = {x: press.x - 12, y: press.y - 12, width: 24, height: 24};
   closeLeg(r, open.before, target, []);
+  if (r.file) {
+    const leg = r.legs.find((l) => l.pointer.some((p) => p.on === 'file' && p.shown));
+    if (leg)
+      leg.file = r.file;
+  }
   const type = typeOf(open.keyword, r.lastType);
   r.lastType = type;
   const acted = !!target || r.legs.some((l) => l.pointer.length > 0) || r.keys.length > 0 || r.typed.length > 0;
   // every step a reader would take is in the guide, a table opened through the API included (the
   // page after it is the point); left out are the login, a step that changed nothing on the page,
   // and a check or a wait a person has no use for — unless the feature gave it a caption to show
-  const hidden = r.silent || (!open.caption && (type === 'Then' || type === 'Given') && hiddenInGuide(open.text));
+  const hidden = r.silent || (!open.caption && ((type === 'Then' || type === 'Given') && hiddenInGuide(open.text) ||
+    UNSEEN_ACTIONS.some((re) => re.test(open.text.trim().toLowerCase()))));
   const kind: GuideStepKind = r.note !== undefined ? 'note' : hidden ? 'setup' : type === 'Then' ? 'check' :
     acted || !sameFile(r.dir, open.before, after) ? 'action' : 'setup';
   const caption = r.note ?? open.caption;
@@ -866,13 +1175,20 @@ export async function end(page: Page | undefined): Promise<void> {
   r.manifest.steps.push({index: open.index, line: open.line, keyword: open.keyword, text: open.text,
     caption: caption ?? captionOf(open.text, kind, open.table), ...(caption ? {captioned: true} : {}), kind,
     before: open.before, after, target, legs: r.legs, keys: r.keys, typed: r.typed,
-    ...(r.pressed.length > 0 ? {pressed: r.pressed} : {}), ms: Date.now() - open.started,
+    ...(r.pressed.length > 0 ? {pressed: r.pressed} : {}),
+    ...(r.downloaded.length > 0 ? {downloaded: r.downloaded} : {}),
+    ...(open.popups ? {popups: open.popups} : {}),
+    ms: Date.now() - open.started,
     ...(view ? {view} : {}), ...(inputs !== undefined ? {dialog: {inputs}} : {}),
-    ...(r.noteAt ? {noteAt: r.noteAt} : {})});
+    ...(r.noteAt ? {noteAt: r.noteAt} : {}), ...(r.persona ? {persona: r.persona} : {}),
+    ...(r.persona && r.act ? {act: r.act} : {}), ...(account ? {account} : {})});
   writeFileSync(join(r.dir, 'steps.json'), JSON.stringify(r.manifest, null, 2));
 }
 
 const DIALOGS = '.d4-dialog, [data-u2="dialog"]';
+/** The menus, lists and pickers that float over the page. */
+const POPUPS = '.d4-menu-popup, .d4-menu-item-container, .d4-combo-popup-expanded, .d4-column-grid, ' +
+  '[data-u2="menu"], [data-bdd-select-list]';
 
 /** The inputs a dialog the step opened shows (its input rows; else its bare fields), or nothing when no dialog is
  * open that was not open before the step. */

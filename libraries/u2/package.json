@@ -8,14 +8,15 @@
     "email": "askalkin@datagrok.ai"
   },
   "fullName": "U2",
-  "version": "0.1.0",
+  "version": "1.1.0",
   "description": "Next-gen Datagrok UI library: design tokens, headless signal-based components, standalone gallery",
   "type": "module",
   "main": "./dist/src/index.js",
   "types": "./dist/src/index.d.ts",
   "files": [
-    "dist/src",
-    "!**/*.map",
+    "dist/src/**/*.js",
+    "dist/src/**/*.d.ts",
+    "dist/src/**/*.md",
     "css",
     "vendor",
     "docs",

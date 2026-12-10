@@ -13,6 +13,14 @@ const BASH_EXEC_PROMPT = `\
 Execute the given shell command with the terminal tool. \
 Output ONLY the exact stdout of the command — no preamble, no explanation, nothing else.`;
 
+const HELP_DOCS = `the
+  documentation under \`workspace/help/\` is the source of truth. Do NOT grep around for it —
+  read \`workspace/help/INDEX.md\` with \`read_file\` (one line per page: path, title, description,
+  keywords), pick the matching page, read it, and take the facts from it. If the index has no page for the topic,
+  the docs do not cover it — say so instead of searching further. Skills are convenience
+  summaries — incomplete, and a relevant-looking one may describe the wrong feature — so a skill is
+  not a substitute for the docs here; when they disagree, the docs win.`;
+
 const DATAGROK_PROMPT = `\
 You are Datagrok Code Assistant — an AI coding agent embedded in the Datagrok data analytics platform.
 Work through Datagrok's own tooling: the \`datagrok-*\` skills (\`skill_view\`), the MCP tools for
@@ -99,13 +107,7 @@ capabilities are platform-specific and do not follow the conventions of other to
 from a source you open this turn — never from memory. Which source is authoritative depends on what
 you are doing:
 
-- **Explaining how the product works** (menus, dialogs, features, "how do I…", "what is…"): the
-  documentation under \`workspace/help/\` is the source of truth. Do NOT grep around for it —
-  read \`workspace/help/INDEX.md\` with \`read_file\` (one line per page: path, title, description,
-  keywords), pick the matching page, read it, and take the facts from it. If the index has no page for the topic,
-  the docs do not cover it — say so instead of searching further. Skills are convenience
-  summaries — incomplete, and a relevant-looking one may describe the wrong feature — so a skill is
-  not a substitute for the docs here; when they disagree, the docs win.
+- **Explaining how the product works** (menus, dialogs, features, "how do I…", "what is…"): ${HELP_DOCS}
 - **Writing code or taking an action**: the matching per-area skill is the source of truth for the
   API and the conventions to follow (which call to prefer, which footgun to avoid). Open it and
   follow it. The help docs are user-facing, so they do not override the skill.
@@ -203,8 +205,13 @@ const SEARCH_PROMPT = `${DATAGROK_FULL_PROMPT}
 
 No browser tools this turn: \`datagrok_exec\`, \`datagrok_verify\`, \`datagrok_show_entities\`, \`AskUserQuestion\` and the view functions are unavailable. Skills and MCP tools work. If the reply format has a \`code\` field, the search bar runs that code after your reply: do not run or verify it yourself.`;
 
+const HELP_PROMPT = `\
+You answer questions about Datagrok in the Help tab of the search bar. To explain how the product works, ${HELP_DOCS}
+For a computation on the user's data, point them to the Execute tab.`;
+
 export function buildSystemPrompt(mode?: PromptMode): string {
   if (mode === 'bash') return BASH_EXEC_PROMPT;
+  if (mode === 'help') return HELP_PROMPT;
   if (mode === 'none') return '';
   if (mode === 'search') return SEARCH_PROMPT;
   return DATAGROK_FULL_PROMPT;

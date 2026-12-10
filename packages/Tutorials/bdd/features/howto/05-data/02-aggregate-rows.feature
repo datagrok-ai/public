@@ -1,4 +1,4 @@
-@guide @tutorial
+@guide @tutorial @viewport:1280x720
 Feature: How-to · Data
   A short how-to of the Datagrok series (features/howto, filmed with `grok-bdd guide`: the @tutorial tag films it
   as a demo clip that outlines what each step presses). Data > Aggregate Rows adds a pivot table to the view,
@@ -37,8 +37,8 @@ Feature: How-to · Data
     And user closes the context menu
     Then the "aggregate" reading of pivot table viewer should be "avg(AGE), med(WEIGHT)"
     And the "aggregated rows" reading of pivot table viewer should be 4
-    When the video says "ADD turns the result into a table of its own" at the bottom
-    And user hovers over the "add to workspace" area of pivot table viewer
+    # caption: ADD turns the result into a table of its own
+    When user hovers over the "add to workspace" area of pivot table viewer
     And user clicks on the "add to workspace" area of pivot table viewer
     Then table "demog aggregation" should be open
     And the "demog aggregation" view should be current

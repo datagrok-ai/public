@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/notebooks",
   "fullName": "Notebooks",
-  "version": "1.6.5",
+  "version": "1.8.1",
   "author": {
     "name": "Alexander Paramonov",
     "email": "aparamonov@datagrok.ai"
@@ -47,6 +47,7 @@
     "@playwright/test": "^1.48.0",
     "@types/codemirror": "^0.0.76",
     "clean-webpack-plugin": "^3.0.0",
+    "postcss": "^8.5.28",
     "rimraf": "~3.0.0",
     "svg-url-loader": "~3.0.3",
     "watch": "~1.0.2",

@@ -24,6 +24,7 @@ packages/Biologics/
                               # purification_batches; adds assay_curves
   queries/
     demo.sql                  # 6 named queries (see below)
+    converters.sql            # biologicsDrugIdToSmiles: the GROKMOL → SMILES converter
     antibody_profile.sql      # comprehensive antibody profile by organism + target
     antibody_profile.layout   # ViewLayout with filters/grid/form/pivot/pie chart
   files/
@@ -36,11 +37,13 @@ packages/Biologics/
     randsmiles.ts             # 1000 small-molecule SMILES used to seed drugs
     glyphs/glyphs.ts          # auto-generated; exports glyphPool (3 base64 PNGs)
     glyphs/glyphConverter.js  # one-shot Node script: re-runs to regenerate glyphs.ts when PNGs change
-    package-test.ts           # standard test harness (no actual tests in this package)
+    package-test.ts           # standard test harness
+    tests/converters.ts       # the GROKMOL converter: called, typed in a sketcher's field, in Chem's Sketcher app
   webpack.config.js           # standard datagrok externals + exceljs, html2canvas
 ```
 
-There is no `src/tests/` folder. PNGs never reach webpack — they are pre-inlined as base64
+`src/tests/` holds the converter's tests (category `Converters`; they read the demo data, so run
+`createDemoBiologicsData` first on a fresh stand). PNGs never reach webpack — they are pre-inlined as base64
 in `glyphs.ts` at codegen time.
 
 ## Schema overview (post-0004)
@@ -142,6 +145,11 @@ makes them findable from natural-language search.
   `GROKPEP-######`. Output `semType: Macromolecule, units: helm`.
 - `getBiologicsCurveByAssayResultIdentifier(curveIdentifier)` — returns curve JSON for
   `GROKCRV-######`.
+- `biologicsDrugIdToSmiles(drugIdentifier)` (`converters.sql`) — returns a drug's SMILES for
+  `GROKMOL-######`. A converter (`meta.role: converter`, `meta.inputRegexp: (GROKMOL-[0-9]+)`, output
+  `semType: Molecule`): the platform's sketcher host tries it on any text typed in a molecule field
+  that matches the regexp (js-api `Sketcher.setValue`), so a GROKMOL id draws the drug in every
+  molecule editor, the Chem Sketcher app included.
 - `antibodyProfileByOrganismAndTarget(organism, target)` — comprehensive view paired with
   [antibody_profile.layout](queries/antibody_profile.layout); the layout configures filters,
   pivot table, grid, and form views, and tags `heavy_chain`/`light_chain` as Macromolecule

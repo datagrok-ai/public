@@ -1,6 +1,12 @@
 /* eslint-disable max-len */
-import {BioDistanceFnOptions, distanceFunctionComplexity,
+import {BioDistanceFnOptions, distanceFunctionComplexity, ON_BITS_DISTANCES,
   SupportedEntryTypes, TypeSupportedDistances, WEBGPUDISTANCE, WGPUENTRYTYPE} from '../multi-col-distances/webGPU-multicol-distances';
+
+function bitCount(x: number): number {
+  x -= (x >>> 1) & 0x55555555;
+  x = (x & 0x33333333) + ((x >>> 2) & 0x33333333);
+  return Math.imul((x + (x >>> 4)) & 0x0F0F0F0F, 0x01010101) >>> 24;
+}
 
 export function webGPUProcessInfo(
   entryList: Array<SupportedEntryTypes>,
@@ -136,6 +142,19 @@ export function webGPUProcessInfo(
     suppInfoBuffer = new Float32Array([options.range]);
     suppInfoStructWgsl = `
             range${entryIndex}: f32`;
+  } else if (ON_BITS_DISTANCES.has(distanceMetric)) {
+    const onBits = new Uint32Array(encodedList.length);
+    for (let i = 0; i < encodedList.length; i++) {
+      let count = 0;
+      for (let k = i * maxEntryLen, end = k + maxEntryLen; k < end; k++)
+        count += bitCount(flatSourceArray[k]);
+      onBits[i] = count;
+    }
+    suppInfoSize = onBits.length;
+    suppInfoType = WGPUENTRYTYPE.UINT32ARRAY;
+    suppInfoBuffer = onBits;
+    suppInfoStructWgsl = `
+            onBits${entryIndex}: array<u32, ${onBits.length}>`;
   }
 
   const dataTypeWGSL = flatSourceArray instanceof Int32Array ? 'i32' : (flatSourceArray instanceof Float32Array ? 'f32' : 'u32');

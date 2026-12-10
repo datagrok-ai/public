@@ -2,6 +2,11 @@
 
 ## v.next
 
+* core#2013: events/form-creation.js narrows the default form of its own table by assigning `ColumnsArgs.columns` and stops listening when its view closes
+* Added dapi/access-requests.js (`grok.dapi.permissions.listRequests`, `requestAccess`, `approveRequest`, `denyRequest`: the requests waiting for you, and asking for a permission you lack)
+
+## 1.3.0 (2026-11-27)
+
 * Added data-frame/join-link/link-tables-detach.js (`grok.data.linkTables` returns the link, `TableLink.detach()` removes it)
 * [#4677](https://github.com/datagrok-ai/public/issues/4677): ui/views/unsaved-work.js: a view that asks before its unsaved changes are lost
 * dapi/domains/handler.js creates the issue it shows and deletes it, instead of failing on a tracker with no issues

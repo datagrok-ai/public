@@ -26,15 +26,13 @@ Feature: How-to · Basics
     And user types "scatter plot" into home search
     Then the Home search should have finished
     And the Home search results should list the kinds "Functions, Demos, Help, Samples"
-    # caption: Functions, demos, code samples and help pages
     When user hovers over "Scatterplot" link inside home search results
     # caption: A word from a name finds dashboards, files and queries
     And user types "Threshold" key by key into home search
     Then the Home search should have finished
     And the Home search results should list the kinds "Projects, Files, Queries"
-    # caption: Point at a dashboard to preview it
+    # caption: Point at a dashboard to preview it, double-click to open
     When user hovers over second "ADCs by IC50 Threshold" link inside home search results
-    # caption: Double-click to open it
     And user double-clicks on second "ADCs by IC50 Threshold" link inside home search results
     Then the "ADCs by IC50 Threshold" view should be current
     # caption: The house tab takes you back to Home
@@ -44,11 +42,10 @@ Feature: How-to · Basics
     When user types "biologics" key by key into home search
     # caption: The box suggests the sentences it knows
     And user hovers over "biologics assays for ${organism}" menu item inside context menu
-    # caption: Finish the sentence and the query runs
+    # caption: Finish it: the query runs and lists the E. coli assays
     And user types "biologics assays for E. coli" key by key into home search
     Then the Home search should have finished
     And the table the Home search answered with should have loaded
-    # caption: Its answer: the assays run in E. coli
     When user hovers over home search results
     # caption: Type an ID to see its record
     And user types "GROKADC-000001" into home search
