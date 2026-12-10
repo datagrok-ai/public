@@ -25,7 +25,7 @@ Feature: How-to · Sequences
     And the grid shows only the columns "id, sequence"
     And the "sequence" column of the grid stays 520 px wide
     And the column headers of the grid are 160 px tall
-    When the video says "Related peptides, not lined up: a shared motif like EAM.K sits at different places"
+    When the video says "Not lined up: the shared motif EAM.K sits at different places"
     # caption: Bio > Analyze > MSA aligns them
     And user picks "Bio > Analyze > MSA..." from the top menu
     Then MSA dialog should be visible
@@ -35,14 +35,15 @@ Feature: How-to · Sequences
     And a new column "msa(sequence)" should have been added
     And "msa(sequence)" column should have tag "aligned" equal to "SEQ.MSA"
     And every value of "msa(sequence)" column should have the same length
-    When the video says "Aligned: the shared motifs fall into columns" at the bottom
-    And the video says "The header: how conserved each position is, and its letters" at the bottom
+    # caption: Aligned: widen it, and the shared motifs fall into columns
+    When user drags the "column resizer msa(sequence)" area of grid by 400 pixels to the right
+    # caption: The header: how conserved each position is, and its letters
     And user hovers over the "position 8 of msa(sequence) header" area of grid
     Then tooltip should contain text "Position: 8"
     When user hovers over the "position 3 of msa(sequence) header" area of grid
     Then tooltip should contain text "Position: 3"
-    When the video says "Click a peptide: what differs from it stays in color" at the bottom
-    And user clicks on the "cell 7 of msa(sequence)" area of grid
+    # caption: Click a peptide: what differs from it stays in color
+    When user clicks on the "cell 7 of msa(sequence)" area of grid
     And user hovers over the "cell 7 of id" area of grid
     And user clicks on the "cell 13 of msa(sequence)" area of grid
     And user hovers over the "cell 13 of id" area of grid

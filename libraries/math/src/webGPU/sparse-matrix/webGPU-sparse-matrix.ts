@@ -497,8 +497,9 @@ function getCombinedDistanceScript(distanceMetrics: WEBGPUDISTANCE[], maxEntryLe
   const distanceWgsls = distanceMetrics.map((metric, i) => {
     return `
         fn distanceScript${i}(aIndex: u32, bIndex: u32) -> f32 {
-          let a = computeInfo.data${i}[aIndex];
-          let b = computeInfo.data${i}[bIndex];
+          // references, not copies: copying both entries for every pair took most of its time
+          let a = &computeInfo.data${i}[aIndex];
+          let b = &computeInfo.data${i}[bIndex];
           let maxDistance: f32 = ${maxDistance};
           ${webGPUFunctions[metric](maxEntryLens[i], i)}
         }

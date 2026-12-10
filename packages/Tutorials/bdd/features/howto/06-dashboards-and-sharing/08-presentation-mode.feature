@@ -14,7 +14,7 @@ Feature: How-to · Dashboards
 
   TODO: not filmed yet. On localhost (2026-11-22) the switch is on when OK is pressed, but the server keeps no
   ".presentation" meta param for the project, and the reopened dashboard comes up in design mode; the feature fails
-  on its server claim until that is fixed.
+  on its server claim until that is fixed. Checked again on 2026-12-06: the same (the flag reads "not set").
 
   Scenario: Open a dashboard in presentation mode
     Presentation mode opens a dashboard with just its charts, for people who only need to look at them.

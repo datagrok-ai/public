@@ -1,5 +1,11 @@
 # API Tests changelog
 
+## v.next
+
+* Permissions: Added `Dapi: permissions` 'an access request: several permissions in one request, full access spelled out, and what can be asked'
+* Permissions: Added `Dapi: permissions` 'an access request: its author lists it with its status and can withdraw it while it is pending'
+* Permissions: Added `Dapi: permissions` 'an access request: the grantee asks, the owner approves, and the grantee gets the permission' and 'an access request: approved with options, the grant is the wider one; a denied one grants nothing'
+
 ## 1.11.0 (2026-11-27)
 
 * Tests: `DataFrame: Methods: Link` 'selection to filter: detach' covers `TableLink.detach()`, the link `grok.data.linkTables` returns

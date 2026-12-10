@@ -1801,6 +1801,13 @@ export class ObjectHandler<T = any> {
     return null;
   }
 
+  /** Whether rendering the markup ({@link markupRegexp}) may run code. Such markup shows as text where markup is
+   * sanitized (text from data or from other users); return false when {@link renderMarkup} only displays the matches.
+   * Example: {@link https://public.datagrok.ai/js/samples/ui/handlers/markup-handlers} */
+  get markupRunsCode(): boolean {
+    return true;
+  }
+
   /** Gets called once upon the registration of meta export class. */
   init(): void { }
 
@@ -1813,7 +1820,7 @@ export class ObjectHandler<T = any> {
     if (meta.markupRegexp != null)
       api.grok_MarkupHandler_Register(`${meta.markupRegexp}`, `JS object ${meta.type}`, (matches: string[]) => {
         return meta.renderMarkup(meta.fromMarkup(matches));
-      });
+      }, meta.markupRunsCode);
   }
 
   /** All registered handlers */

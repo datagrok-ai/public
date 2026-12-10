@@ -3,7 +3,7 @@
    screen for a test's sake. */
 import type {Page} from '@playwright/test';
 import {dataset, Given, When} from '@datagrok-libraries/bdd';
-import {el, expect, gestures, menuNames, openTopMenu, pollMs, viewers} from '@datagrok-libraries/bdd/runtime';
+import {el, expect, gestures, guideHop, menuNames, openTopMenu, pollMs, viewers} from '@datagrok-libraries/bdd/runtime';
 
 declare const grok: any;
 
@@ -48,6 +48,8 @@ export const pointAtTopMenuItem = When('user points at {string} in the top menu'
   await leaf.waitFor({state: 'visible', timeout: pollMs(5000)});
   const label = leaf.locator(':scope > .d4-menu-item-label').first();
   const box = (await label.boundingBox()) ?? (await leaf.boundingBox())!;
+  // a stop on the open dropdown, so the video's note for this item keeps clear of the menu it reads from
+  await guideHop(page, leaf, 'menu');
   await page.mouse.move(box.x + Math.min(40, box.width / 2), box.y + box.height / 2, {steps: 6});
 }, {tier: 'ui', description: 'opens the group (left open) and rests the pointer on the item\'s label; picks nothing'});
 

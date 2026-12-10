@@ -23,6 +23,7 @@ Feature: How-to · Databases
     When the video says "A query can keep its viewers: its result opens with them"
     And user expands Databases tree node inside browse tree
     And user expands Databases---PostgresDart tree node inside browse tree
+    # caption: A new query on the connection: a name and the SQL
     And user picks "New Query..." from the context menu of Databases---PostgresDart---Biologics tree node inside browse tree
     Then the current view should be a DataQueryView view
     When user enters "Expression yields" into Name input

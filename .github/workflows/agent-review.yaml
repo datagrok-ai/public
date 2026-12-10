@@ -1,0 +1,10 @@
+# Second Claude review of tier 0-1 pull requests; the reviewer App approves when it finds nothing: datagrok-ai/.github/.github/workflows/agent-review.yaml
+name: Agent review
+on: {workflow_run: {workflows: [Claude], types: [completed]}}
+permissions: {}
+jobs:
+  review:
+    uses: datagrok-ai/.github/.github/workflows/agent-review.yaml@ef11793fa0f8562df74b8e103342d47a8c88f0d6
+    with: {ref: ef11793fa0f8562df74b8e103342d47a8c88f0d6, allowed_bots: 'datagrokci[bot]', core_generated: 'js-api/src/datagrok/build/web/grok_shared.dart.js,js-api/src/api/grok_api.g.ts'} # autofix
+    secrets: inherit # without it the environment's App key does not reach the workflow
+    permissions: {contents: read, pull-requests: read}

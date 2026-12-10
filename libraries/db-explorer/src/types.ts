@@ -135,6 +135,10 @@ export class DBValueObject {
     public semValue?: DG.SemanticValue,
     public catalogName?: string
   ) {}
+
+  toString() {
+    return this.value?.toString();
+  }
 }
 
 type COLUMN_TYPE = string;

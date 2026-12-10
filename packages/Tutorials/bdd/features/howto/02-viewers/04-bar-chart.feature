@@ -22,18 +22,16 @@ Feature: How-to · Viewers
     And user adds a bar chart viewer with:
       | Split | RACE |
     And bar chart viewer takes 65% of the space it shares with the grid
-    When the video says "A bar chart compares one number across categories"
-    # caption: The categories: the selector beside the bars
-    And user picks "DIS_POP" in the "split" column selector of bar chart viewer
+    # caption: A bar per category: pick them beside the bars
+    When user picks "DIS_POP" in the "split" column selector of bar chart viewer
     Then the "bars" reading of bar chart viewer should be 6
     # caption: The number: how to aggregate, and which column
     When user picks the "avg" aggregation in the "value" column selector of bar chart viewer
     And user picks "WEIGHT" in the "value" column selector of bar chart viewer
     Then "Value Aggr Type" property of bar chart viewer should be "avg"
     And "Value" property of bar chart viewer should be "WEIGHT"
-    # caption: Stacking needs a count or a sum
+    # caption: To stack, count or sum, then pick a second category
     When user picks the "count" aggregation in the "value" column selector of bar chart viewer
-    # caption: Stack: split each bar by another category
     And user picks "SEX" in the "stack" column selector of bar chart viewer
     Then the "stack segments" reading of bar chart viewer should be 12
     And the "bar RA" area of bar chart viewer should lie above the "bar AS" area

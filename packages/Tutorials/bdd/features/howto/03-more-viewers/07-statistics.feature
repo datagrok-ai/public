@@ -20,13 +20,12 @@ Feature: How-to · More viewers
     When the video says "Statistics: a summary of every column at once"
     And user clicks on statistics icon on toolbox
     Then statistics viewer should be added to the open tableview
-    # caption: Hide the toolbox for more room
     When user clicks on toolbox tab
     Then toolbox should be hidden
     # caption: Drag its title bar to the bottom, so every statistic fits
     When user docks statistics viewer to the bottom edge of the view
     Then statistics viewer should be docked along the bottom edge of the view
-    When the video says "HEIGHT is missing in 751 rows: see nulls" at the top
+    When the video says "HEIGHT is missing in 751 rows: see nulls"
     And user hovers over the "cell nulls of HEIGHT" area of statistics viewer
     Then the "nulls of HEIGHT" reading of statistics viewer should be "751"
     # caption: Right-click a row to add a statistic

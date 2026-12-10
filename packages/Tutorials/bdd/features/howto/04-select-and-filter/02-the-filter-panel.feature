@@ -27,30 +27,30 @@ Feature: How-to · Select and filter
     And user adds a card for "SEX" to the filter panel
     And user clicks on close icon of filters viewer
     Then filter panel should be hidden
+    Given user waits 4 seconds
     # caption: The filter icon opens the filter panel
     When user clicks on filter icon in toolbar
     Then filter panel should be visible
     And the "cards" reading of filter panel should be "SEX, AGE, RACE"
     And all rows should pass the filter
-    # caption: Click a category to keep only its rows
+    # caption: Clicking a category keeps only its rows
     When user clicks on the "category F of SEX" area of filter panel
     Then 3243 rows should pass the filter
     And the filter should pass exactly the rows where "SEX" is "F"
-    When the video says "The grid and the plot show only the rows that pass"
+    When the video says "The grid and the plot now show only F rows" at the top
     And user remembers how many rows pass the filter
-    # caption: Drag the ends of a range to narrow it
-    And user hovers over the "bin 1" area of histogram viewer in "AGE" filter card
+    # caption: Dragging an end of the range narrows it
+    And user hovers over the empty space above the "bin 1" area of histogram viewer in "AGE" filter card
     And user drags the "range min handle" area of histogram viewer in "AGE" filter card to the "bin 7" area
     Then fewer rows than remembered should pass the filter
+    # caption: The status bar counts the rows that pass
     When user hovers over the text "Filtered" in status bar
-    And the video says "The status bar counts the rows that pass"
     And user remembers how many rows pass the filter
     # caption: A card's checkbox turns that filter off
     When user hovers over "SEX" filter card
     And user unchecks checkbox of "SEX" filter card
     Then more rows than remembered should pass the filter
-    # caption: Reset clears every filter
-    When user hovers over filter panel
-    And user clicks on reset icon of filter panel
+    # caption: The reset icon clears every filter
+    When user clicks on reset icon of filter panel
     Then all rows should pass the filter
     And no errors should have been logged

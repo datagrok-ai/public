@@ -35,11 +35,10 @@ Feature: How-to · More viewers
     # caption: Drag a card to another lane to change its value
     When user drags the card of row 1 of Tile Viewer viewer to the "High" lane
     Then the value of "SEVERITY" column in row 1 should be "High"
-    # caption: Hide the context panel for more room
-    When user clicks on "Context Panel" status bar toggle
+    When the video says "The Form viewer shows one row at a time"
+    And user clicks on "Context Panel" status bar toggle
     Then context panel should be hidden
-    When the video says "The Form viewer shows one row at a time" at the top
-    And user clicks on "Add viewer" icon in toolbar
+    When user clicks on "Add viewer" icon in toolbar
     And user types "form" into viewer gallery search in "Add Viewer" dialog
     And user clicks on first "Form" card in "Add Viewer" dialog
     Then form viewer should be visible

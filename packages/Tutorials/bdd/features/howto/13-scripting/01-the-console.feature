@@ -28,8 +28,9 @@ Feature: How-to · Scripting
     And user replaces the code of code editor in "Add New Column" dialog with "${WEIGHT} / Pow(${HEIGHT} / 100, 2)"
     And user clicks on OK button in "Add New Column" dialog
     Then the table should have a column "BMI"
-    # caption: The console logged it as a command
     And the console should show "AddNewColumn(\"demog\", \"${WEIGHT} / Pow(${HEIGHT} / 100, 2)\", \"BMI\")"
+    # caption: The console logged it as a command
+    When user hovers over console
     # caption: Type it here with another formula and name, then Enter
     When user clicks on console command line
     And user pastes "AddNewColumn(\"demog\", \"${WEIGHT} * 2.2\", \"Weight in lb\")" into console command line
@@ -44,6 +45,7 @@ Feature: How-to · Scripting
     When user enters "100" into Count input in "selectRandomRows" dialog
     And user clicks on OK button in "selectRandomRows" dialog
     Then 100 rows should be selected
-    # caption: The console shows the command with the values you chose
     And the console should show "selectRandomRows(\"demog\", 100, 42, true)"
-    And no errors should have been logged
+    # caption: The console logs it with the values you chose
+    When user hovers over console command line
+    Then no errors should have been logged

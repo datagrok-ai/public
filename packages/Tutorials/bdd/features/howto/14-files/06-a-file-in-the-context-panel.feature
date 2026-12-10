@@ -16,22 +16,23 @@ Feature: How-to · Files
     And the toolbox pane is hidden
     And the context panel is closed
     And the browse panel is closed
+    # caption: Click a file in Browse > Files
     When user clicks on browse tab
     And user expands Files tree node inside browse tree
     And user expands Files---Demo tree node inside browse tree
     And user clicks on Files---Demo---cars.csv tree node inside browse tree
     Then the "cars" view should be current
+    # caption: The Context Panel shows the file you clicked
     When user clicks on "Context Panel" status bar toggle
     Then context panel should be visible
     And the context panel should show "cars.csv"
-    When the video says "The context panel shows the file you clicked"
-    And user expands Details pane in context panel
+    # caption: Details: where it is, its size, when it changed
+    When user expands Details pane in context panel
     And user hovers over the text "Size" in Details pane in context panel
-    And the video says "Details: where it is, its size, when it changed"
+    # caption: Actions: what you can do with it
     And user expands Actions pane in context panel
-    And the video says "Actions: what you can do with it"
+    # caption: Download saves it to your computer
     And user downloads a file through "Download" label in Actions pane in context panel
     Then a file "cars.csv" should have been downloaded
     And the downloaded file "cars.csv" should contain text "alfaromeo"
     And no errors should have been logged
-    When the video says "Download saves it to your computer"

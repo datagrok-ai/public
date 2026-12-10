@@ -27,7 +27,7 @@ Not made: sharing a query (the Share dialog is the one 06-dashboards-and-sharing
 dashboard kept current by data sync (06-dashboards-and-sharing/06 films the switch; nothing in a clip could show a
 reopened dashboard reading new rows, since the demo database does not change).
 
-## 01 - Browse a database (0:49)
+## 01 - Browse a database (1:22)
 
 Title: Browse a database in Datagrok
 
@@ -38,7 +38,7 @@ right-click menu opens the whole table as a regular table view. Uses the Biologi
 
 Feature: `public/packages/Tutorials/bdd/features/howto/12-databases/01-browse-a-database.feature`
 
-## 02 - Run a saved query (0:58)
+## 02 - Run a saved query (1:17)
 
 Title: Run a saved database query with parameters in Datagrok
 
@@ -50,7 +50,7 @@ Antibody Profile query of the Biologics demo database.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/12-databases/02-run-a-saved-query.feature`
 
-## 03 - Write a SQL query (0:43)
+## 03 - Write a SQL query (1:02)
 
 Title: Write and save a SQL query in Datagrok
 
@@ -61,7 +61,7 @@ saved query. Uses the Biologics demo database.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/12-databases/03-write-a-sql-query.feature`
 
-## 04 - Build a query without SQL (0:56)
+## 04 - Build a query without SQL (1:14)
 
 Title: Build a database query without SQL in Datagrok
 
@@ -73,7 +73,7 @@ chain (HC and LC). Uses the Biologics demo database.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/12-databases/04-build-a-query-without-sql.feature`
 
-## 05 - Add a parameter to a query (0:52)
+## 05 - Add a parameter to a query (1:16)
 
 Title: Add a parameter to a SQL query in Datagrok
 
@@ -84,7 +84,7 @@ only the Legacy assay types come back. Uses the Biologics demo database.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/12-databases/05-add-a-parameter-to-a-query.feature`
 
-## 06 - Save viewers with a query (1:04)
+## 06 - Save viewers with a query (1:32)
 
 Title: Save charts with a database query in Datagrok
 
@@ -95,13 +95,14 @@ expression batches table of the Biologics demo database.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/12-databases/06-save-viewers-with-a-query.feature`
 
-## 07 - See a whole schema at once (0:46)
+## 07 - See a whole schema at once (1:14)
 
 Title: See all tables of a database schema at once in Datagrok
 
 Description: How to get an overview of a database schema. Browse in a schema's right-click menu (Browse > Databases >
 your connection > Schemas) opens the schema view, with a box for every table listing its columns. Clicking a table's
-name or a column shows its details in the context panel, and a box's right-click menu has the table's commands; Get
+name shows it in the context panel (its Columns section lists the columns), clicking a column shows the column (its
+General section gives its type), and a box's right-click menu has the table's commands; Get
 Top 100 opens the first hundred rows as a table. Uses the Biologics demo database.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/12-databases/07-see-a-whole-schema.feature`

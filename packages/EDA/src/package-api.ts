@@ -21,6 +21,10 @@ export namespace funcs {
     return await grok.functions.call('EDA:DbScan', { df, xCol, yCol, epsilon, minPts });
   }
 
+  export async function getPCAEditor(call: any ): Promise<any> {
+    return await grok.functions.call('EDA:GetPCAEditor', { call });
+  }
+
   /**
    * Principal component analysis (PCA).
    * @param {number} components - Number of components.

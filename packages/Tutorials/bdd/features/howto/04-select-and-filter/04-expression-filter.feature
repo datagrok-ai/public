@@ -18,10 +18,8 @@ Feature: How-to · Select and filter
     And the browse panel is closed
     And user opens the filter panel
     Then all rows should pass the filter
-    When user hovers over "Filters" dock panel
-    # caption: The panel's menu adds an expression filter
-    And user clicks on "font-icon-menu" icon in "Filters" dock panel
-    And user picks "Add Filter | Expression" from the open menu
+    # caption: The panel's right-click menu adds an expression filter
+    When user picks "Add Filter > Expression" from the context menu of filter panel
     Then "Expression" filter card should be visible
     And all rows should pass the filter
     # caption: Pick a column, an operation and a value
@@ -31,14 +29,14 @@ Feature: How-to · Select and filter
     And user clicks on "Add filter" button in "Expression" filter card
     Then 2176 rows should pass the filter
     And the filter should pass exactly the rows where "AGE" is between 51 and 200
-    # caption: Add another rule
+    # caption: Add a second rule the same way
     When user selects "HEIGHT" in Column input in "Expression" filter card
     And user selects "<" in Operation input in "Expression" filter card
     And user types "160" into Value input in "Expression" filter card
     And user clicks on "Add filter" button in "Expression" filter card
     Then the "categories of Expression" reading of filter panel should be "${AGE} > 50, ${HEIGHT} < 160"
     And 2628 rows should pass the filter
-    # caption: OR keeps rows that match either rule; click it for AND
+    # caption: OR keeps rows matching either rule; click for AND
     When user clicks on mode of "Expression" filter card
     Then mode of "Expression" filter card should have text "AND"
     And 499 rows should pass the filter

@@ -3,10 +3,11 @@
    disk onto a folder of the file manager, which uploads it there (the library's drop step opens a file locally and
    waits for the "Incoming!" layer, which a folder view keeps away: `files_view.dart` prevents FILE_DRAG_ENTER), the
    text a file of My files holds, and the sharing user taken from the typeahead with its row on film. */
-import {resolve} from 'path';
+import {basename, resolve} from 'path';
 import type {Page} from '@playwright/test';
 import {Given, Then, When} from '@datagrok-libraries/bdd';
-import {type ElementRef, atFeatureEnd, expect, guideHop, locate, pollMs} from '@datagrok-libraries/bdd/runtime';
+import {type ElementRef, atFeatureEnd, expect, guideFileDrag, guideFileDrop, guideFileGrab, guideHop, locate, pollMs}
+  from '@datagrok-libraries/bdd/runtime';
 
 declare const grok: any;
 
@@ -72,16 +73,21 @@ export const dropToUpload = When('user drops the {string} file of the project on
   await expect(loc, target.phrase).toBeVisible({timeout: pollMs(15000)});
   const box = (await loc.boundingBox())!;
   const at = {x: box.x + box.width / 2, y: box.y + box.height * 0.75};
-  // a stop on the folder as it is, then the pointer goes where the file is released: on film it arrives there as
-  // the file shows up
+  // filmed, the file is shown coming from the computer: picked up in a window of its own and dragged onto the folder
   await guideHop(page, loc);
-  await page.mouse.move(at.x, at.y, {steps: 6});
+  const filmed = await guideFileGrab(page, basename(file));
+  if (!filmed)
+    await page.mouse.move(at.x, at.y, {steps: 6});
   const cdp = await page.context().newCDPSession(page);
   const data = {items: [], files: [resolve(process.env.BDD_ROOT ?? process.cwd(), file)], dragOperationsMask: 1};
   try {
     await cdp.send('Input.dispatchDragEvent', {type: 'dragEnter', ...at, data});
     await cdp.send('Input.dispatchDragEvent', {type: 'dragOver', ...at, data});
+    if (filmed)
+      await guideFileDrag(page, at);
     await cdp.send('Input.dispatchDragEvent', {type: 'drop', ...at, data});
+    if (filmed)
+      guideFileDrop(page, at);
   }
   finally {
     await cdp.detach().catch(() => undefined);

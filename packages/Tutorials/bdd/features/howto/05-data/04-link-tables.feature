@@ -1,4 +1,4 @@
-@guide @tutorial
+@guide @tutorial @viewport:1280x720
 Feature: How-to · Data
   A short how-to of the Datagrok series (features/howto, filmed with `grok-bdd guide`: the @tutorial tag films it
   as a demo clip that outlines what each step presses). Two Northwind demo tables side by side, products on the
@@ -22,15 +22,16 @@ Feature: How-to · Data
     # the document area falls back to Home once the tab dragged out of it has left
     And user clicks on the tab of the "products" view
     And the "order-details" view should be docked right-of the "products" view
-    When the video says "products and its order lines, side by side"
-    # caption: Link Tables: what you do in one table shows in the other
+    # caption: products and its order lines, side by side
+    When user hovers over the "cell 1 of ProductName" area of grid
+    # caption: Link Tables: one table follows the other
     And user picks "Data > Link Tables..." from the top menu
     Then "Link Tables" dialog should be visible
     # caption: products drives order-details, matched on ProductID
     When user sets the tables of the Link Tables dialog to "products" and "order-details"
     And user selects "ProductID" in 2nd column input in "Link Tables" dialog
     Then Key Columns input in "Link Tables" dialog should contain text "ProductID"
-    # caption: Link type: what travels, and what it does in the other table
+    # caption: Link type: here, a selection filters the other table
     When user selects "selection to filter" in "Link Type" input in "Link Tables" dialog
     And user clicks on LINK button in "Link Tables" dialog
     Then "products -> order-details" text in "Link Tables" dialog should be visible
