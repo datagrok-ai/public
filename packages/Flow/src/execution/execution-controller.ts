@@ -10,13 +10,17 @@ import {ExecutionState, NodeExecStatus, ExecEvent} from './execution-state';
 import {ExecutionVisualizer, errorSummary, normalizeErrorMessage} from './execution-visualizer';
 import {OutputPreviewPanel} from './output-preview';
 import {graphicsElement} from './value-inspector';
-import {emitScript, ScriptSettings, EmitOptions} from '../compiler/script-emitter';
+import {emitScript, ScriptSettings, EmitOptions, LINK_STASH_KEY} from '../compiler/script-emitter';
 import {validateGraph} from '../compiler/validator';
 import {sliceUpTo, sliceDownFrom} from '../compiler/graph-compiler';
+import {topologicalSort} from '../compiler/topological-sort';
 import {ValueSummary} from './execution-state';
 import {FlowNode, isExecKey, nodeMissingRequirements, inlinePreviewEnabled,
   INLINE_HOSTED_DATA_KEY} from '../rete/scheme';
 import {resolveInputValue, inputBlockReason} from '../utils/input-values';
+
+/** A table link a run made (`DG.TableLink`; nothing on a server without it). */
+type Detachable = {detach?: () => void};
 
 /** Grow a dirty node set upstream until every crossing connection comes from a
  *  captured (`hasLive`) output — the smallest slice runnable with `liveExternalInputs`. */
@@ -79,6 +83,9 @@ export class ExecutionController {
   /** Headless-run completion callback; skips the preview / end-of-run UI. */
   private pendingOnComplete: (() => void) | null = null;
   private runNodeIds: Set<string> | null = null;
+  /** The table link each link node made in its latest run. It outlives the node going stale (its tables are
+   *  still shown) and goes when the node makes a new one, is deleted, or the view closes. */
+  private readonly links = new Map<string, Detachable>();
   private runFailedNodeId: string | null = null;
   private runIsBackground = false;
   outputPreview: OutputPreviewPanel;
@@ -284,15 +291,16 @@ export class ExecutionController {
   }
 
   /** No missing requirements and every connected input fed by a captured live
-   *  value; a node with no connected inputs (Open File) qualifies. */
-  private readyForLiveRun(nodeId: string): boolean {
+   *  value or by a node of the same run (`runSet`); a node with no connected
+   *  inputs (Open File) qualifies. */
+  private readyForLiveRun(nodeId: string, runSet?: Set<string>): boolean {
     const node = this.flow.getNodeById(nodeId);
     if (!node) return false;
     if (nodeMissingRequirements(node, (k) => this.flow.isInputConnected(nodeId, k)).length > 0) return false;
     for (const key of Object.keys(node.inputs)) {
       if (isExecKey(key)) continue;
       const src = this.flow.getInputSource(nodeId, key);
-      if (src && !this.hasLiveValue(src.node.id, src.outputKey)) return false;
+      if (src && !runSet?.has(src.node.id) && !this.hasLiveValue(src.node.id, src.outputKey)) return false;
     }
     return true;
   }
@@ -304,6 +312,42 @@ export class ExecutionController {
       onlyNodeIds: new Set([nodeId]), focusNodeId: nodeId,
       skipValidation: true, preserveState: true, liveExternalInputs: true,
     });
+  }
+
+  /** A link node of the run that linked its (new) tables replaces the link it made before. */
+  private adoptLinks(): void {
+    const reg = (globalThis as {__ffFlowLive?: Record<string, Record<string, unknown>>}).__ffFlowLive;
+    for (const id of this.runNodeIds ?? []) {
+      const link = reg?.[id]?.[LINK_STASH_KEY] as Detachable | undefined;
+      if (link == null || this.links.get(id) === link) continue;
+      this.detachLink(id);
+      this.links.set(id, link);
+    }
+  }
+
+  private detachLink(nodeId: string): void {
+    const link = this.links.get(nodeId);
+    this.links.delete(nodeId);
+    try {
+      link?.detach?.();
+    } catch (e) {
+      console.warn('Flow: could not remove a table link', e);
+    }
+  }
+
+  /** "Run from here": the node and everything downstream of it. Every other input is read from what
+   *  earlier runs captured, so a branch that doesn't depend on this node never reruns; an upstream
+   *  result that isn't captured (never run, or stale) is computed first. */
+  runDownstream(nodeId: string, settings: ScriptSettings): 'started' | 'busy' {
+    if (this.state.isRunning) return 'busy';
+    const runSet = expandToLiveBoundary(this.flow, sliceDownFrom(this.flow, nodeId),
+      (id, outputKey) => this.hasLiveValue(id, outputKey));
+    const whole = runSet.size >= this.flow.getNodeCount();
+    this.executeInstrumented(settings, false, {
+      onlyNodeIds: whole ? undefined : runSet, focusNodeId: nodeId,
+      preserveState: !whole, liveExternalInputs: !whole,
+    });
+    return 'started';
   }
 
   /** Every node with no fresh result plus its downstream — what switching
@@ -326,11 +370,14 @@ export class ExecutionController {
     if (validateGraph(this.flow).some((e) => e.severity === 'error')) return 'skipped';
 
     const runSet = new Set<string>();
-    for (const id of liveIds) {
+    // Upstream first: an edit drops the captured values of all it affects, so a
+    // live node behind another one is ready only once that one is in the run.
+    for (const id of topologicalSort(this.flow)) {
+      if (!liveIds.has(id)) continue;
       const node = this.flow.getNodeById(id);
       // An input node would emit `//input:` headers → a dialog; never live-run.
       if (!node || node.dgNodeType === 'input') continue;
-      if (this.readyForLiveRun(id)) runSet.add(id);
+      if (this.readyForLiveRun(id, runSet)) runSet.add(id);
     }
     if (runSet.size === 0) return 'skipped';
 
@@ -346,7 +393,7 @@ export class ExecutionController {
         const node = this.flow.getNodeById(restorePreviewId);
         const state = this.state.getNodeState(restorePreviewId);
         if (node && state?.status === NodeExecStatus.completed)
-          this.outputPreview.showForNode(node, state);
+          this.showRunResult(node);
       },
     });
     return 'started';
@@ -392,7 +439,7 @@ export class ExecutionController {
         const node = this.flow.getNodeById(restorePreviewId);
         const state = this.state.getNodeState(restorePreviewId);
         if (node && state?.status === NodeExecStatus.completed)
-          this.outputPreview.showForNode(node, state);
+          this.showRunResult(node);
       },
     });
     return 'started';
@@ -490,8 +537,15 @@ export class ExecutionController {
       const {values, missing} = this.configuredInputValues(func);
       const fc = func.prepare(values);
       this.currentCall = fc;
-      // The rejection is the same failure already surfaced via the node-error events.
-      const startCall = (): void => {void fc.call(undefined, undefined, {processed: true}).catch(() => {})};
+      const startCall = (): void => {
+        void fc.call(undefined, undefined, {processed: true}).catch((err: unknown) => {
+          // A failed node has reported itself and ended the run; a script that could not start reports nothing.
+          if (this.state.runId !== runId || !this.state.isRunning) return;
+          if (!this.runIsBackground)
+            grok.shell.error(`Run failed: ${normalizeErrorMessage(err instanceof Error ? err.message : String(err))}`);
+          this.abortPendingRun();
+        });
+      };
       if (func.inputs.length === 0 || missing.length === 0)
         startCall();
       else {
@@ -538,6 +592,13 @@ export class ExecutionController {
     this.outputPreview.showForNode(node, state);
   }
 
+  /** A run's fresh result: a node showing it in its own in-node preview never
+   *  pops the bottom panel open — only a panel already showing it updates. */
+  private showRunResult(node: FlowNode): void {
+    if (inlinePreviewEnabled(node) && !node.collapsed && this.outputPreview.currentNodeId !== node.id) return;
+    this.showOutputsForNode(node);
+  }
+
   private handleEvent(event: ExecEvent): void {
     switch (event.type) {
     case 'run-start':
@@ -568,7 +629,7 @@ export class ExecutionController {
         const sel = this.flow.getSelectedNodeIds();
         if (sel.length === 1 && sel[0] === event.nodeId) {
           const node = this.flow.getNodeById(event.nodeId);
-          if (node) this.showOutputsForNode(node);
+          if (node) this.showRunResult(node);
         }
       }
       break;
@@ -589,7 +650,10 @@ export class ExecutionController {
       this.onBreakpointHit?.(event.nodeId);
       break;
     case 'run-complete':
+      this.adoptLinks();
       this.state.endRun();
+      // an input node's card editor built from its target's tables rebuilds when the run replaced them
+      this.flow.refreshWiredEditors();
       this.currentCall = null;
       // A halted run must explain itself on the nodes it never reached — a
       // silent grey branch gives the user no path to the actual cause.
@@ -640,6 +704,7 @@ export class ExecutionController {
   }
 
   stopRun(): void {
+    this.adoptLinks();
     if (this.subscription) {
       this.subscription.unsubscribe();
       this.subscription = null;
@@ -684,8 +749,13 @@ export class ExecutionController {
    *  node ids whose results must be recomputed. */
   applyGraphEdit(edit: GraphEdit): Set<string> {
     switch (edit.kind) {
-    case 'node-added':
-      return new Set();
+    case 'node-added': {
+      // Not wired yet — only a node ready as dropped (every input defaulted) has
+      // a result to compute; an input node without a value would block the run.
+      const node = this.flow.getNodeById(edit.nodeId);
+      return node && this.readyForLiveRun(node.id) && inputBlockReason(node) == null ?
+        new Set([node.id]) : new Set();
+    }
     case 'node-removed':
       this.forgetNode(edit.nodeId);
       return new Set();
@@ -725,6 +795,7 @@ export class ExecutionController {
   }
 
   private forgetNode(nodeId: string): void {
+    this.detachLink(nodeId);
     this.state.forgetNode(nodeId);
     this.visualizer.forgetNode(nodeId);
     const reg = (globalThis as {__ffFlowLive?: Record<string, unknown>}).__ffFlowLive;
@@ -745,6 +816,7 @@ export class ExecutionController {
 
   dispose(): void {
     this.stopRun();
+    for (const id of [...this.links.keys()]) this.detachLink(id);
     this.visualizer.resetAllNodes();
     // The captured DataFrame clones on the page-global registry must not outlive the view.
     this.clearLiveRegistry();

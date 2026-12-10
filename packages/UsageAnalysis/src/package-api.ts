@@ -12,6 +12,14 @@ export namespace queries {
     return await grok.data.query('UsageAnalysis:GetAggregatedClicks', { date });
   }
 
+  export async function aiUsage(date: string , groups: any ): Promise<DG.DataFrame> {
+    return await grok.data.query('UsageAnalysis:AiUsage', { date, groups });
+  }
+
+  export async function aiChatContent(chatId: string ): Promise<DG.DataFrame> {
+    return await grok.data.query('UsageAnalysis:AiChatContent', { chatId });
+  }
+
   export async function allTestRuns(benchmarks: boolean ): Promise<DG.DataFrame> {
     return await grok.data.query('UsageAnalysis:AllTestRuns', { benchmarks });
   }
@@ -92,10 +100,6 @@ export namespace queries {
     return await grok.data.query('UsageAnalysis:TopPackageErrors', { date, users });
   }
 
-  export async function topErrorSources(date: string ): Promise<DG.DataFrame> {
-    return await grok.data.query('UsageAnalysis:TopErrorSources', { date });
-  }
-
   export async function eventErrors(date: string ): Promise<DG.DataFrame> {
     return await grok.data.query('UsageAnalysis:EventErrors', { date });
   }
@@ -106,10 +110,6 @@ export namespace queries {
 
   export async function sameErrors(date: string , event_id: string | null): Promise<number> {
     return await grok.data.query('UsageAnalysis:SameErrors', { date, event_id });
-  }
-
-  export async function topErrors(date: string ): Promise<DG.DataFrame> {
-    return await grok.data.query('UsageAnalysis:TopErrors', { date });
   }
 
   export async function packageInfo(name: string ): Promise<DG.DataFrame> {
@@ -178,10 +178,6 @@ export namespace queries {
 
   export async function eventByErrorMessageAndFriendlyName(errorMessage: string , friendlyName: string ): Promise<DG.DataFrame> {
     return await grok.data.query('UsageAnalysis:EventByErrorMessageAndFriendlyName', { errorMessage, friendlyName });
-  }
-
-  export async function updateEventsIsErrorComment(errorMessage: string , friendlyName: string , isError: boolean , comment: string ): Promise<DG.DataFrame> {
-    return await grok.data.query('UsageAnalysis:UpdateEventsIsErrorComment', { errorMessage, friendlyName, isError, comment });
   }
 
   export async function functionErrors(date: string , users: any ): Promise<DG.DataFrame> {
@@ -266,38 +262,6 @@ export namespace queries {
 
   export async function logEventParameters(eventId: string ): Promise<DG.DataFrame> {
     return await grok.data.query('UsageAnalysis:LogEventParameters', { eventId });
-  }
-
-  export async function metricsResetPgStatStatements(): Promise<DG.DataFrame> {
-    return await grok.data.query('UsageAnalysis:MetricsResetPgStatStatements', {});
-  }
-
-  export async function metricsCacheMissTables(): Promise<DG.DataFrame> {
-    return await grok.data.query('UsageAnalysis:MetricsCacheMissTables', {});
-  }
-
-  export async function metricsTableHealthSummary(limit: number ): Promise<DG.DataFrame> {
-    return await grok.data.query('UsageAnalysis:MetricsTableHealthSummary', { limit });
-  }
-
-  export async function metricsConnectionsOffenders(limit: number , idleXactSec: number , activeSec: number ): Promise<DG.DataFrame> {
-    return await grok.data.query('UsageAnalysis:MetricsConnectionsOffenders', { limit, idleXactSec, activeSec });
-  }
-
-  export async function metricsLargestTables(limit: number ): Promise<DG.DataFrame> {
-    return await grok.data.query('UsageAnalysis:MetricsLargestTables', { limit });
-  }
-
-  export async function metricsTableHealth(limit: number ): Promise<DG.DataFrame> {
-    return await grok.data.query('UsageAnalysis:MetricsTableHealth', { limit });
-  }
-
-  export async function metricsErrorsCount(date: string ): Promise<DG.DataFrame> {
-    return await grok.data.query('UsageAnalysis:MetricsErrorsCount', { date });
-  }
-
-  export async function metricsSessionsCount(date: string ): Promise<DG.DataFrame> {
-    return await grok.data.query('UsageAnalysis:MetricsSessionsCount', { date });
   }
 
   export async function uniqueUsersList(date: string ): Promise<DG.DataFrame> {
@@ -404,10 +368,6 @@ export namespace queries {
     return await grok.data.query('UsageAnalysis:UserReportsSingle', { reportNumber });
   }
 
-  export async function reportsMigration(): Promise<DG.DataFrame> {
-    return await grok.data.query('UsageAnalysis:ReportsMigration', {});
-  }
-
   export async function reportDataMigration(report_id: string , id: string , screenshot: string | null, details: string | null, client_settings: string | null, server_settings: string | null, errors: string | null, client_log: string | null, server_log: string | null, console: string | null, queries_log: string | null, containers_log: string | null, images_log: string | null, services: string | null): Promise<DG.DataFrame> {
     return await grok.data.query('UsageAnalysis:ReportDataMigration', { report_id, id, screenshot, details, client_settings, server_settings, errors, client_log, server_log, console, queries_log, containers_log, images_log, services });
   }
@@ -448,6 +408,14 @@ export namespace queries {
 
   export async function manualTests(lastBatchesNum: number ): Promise<DG.DataFrame> {
     return await grok.data.query('UsageAnalysis:ManualTests', { lastBatchesNum });
+  }
+
+  export async function stressTestsBuilds(lastBuildsNum: number ): Promise<DG.DataFrame> {
+    return await grok.data.query('UsageAnalysis:StressTestsBuilds', { lastBuildsNum });
+  }
+
+  export async function stressTestsBuildSummary(build: string , runs: number ): Promise<DG.DataFrame> {
+    return await grok.data.query('UsageAnalysis:StressTestsBuildSummary', { build, runs });
   }
 
   /**
@@ -584,8 +552,8 @@ export namespace funcs {
     return await grok.functions.call('UsageAnalysis:ReleaseDashboardApp', { path });
   }
 
-  export async function getTicketsVerdict(ticketColumn: DG.Column , resultColumn: DG.Column ): Promise<void> {
-    return await grok.functions.call('UsageAnalysis:GetTicketsVerdict', { ticketColumn, resultColumn });
+  export async function getTicketsVerdict(ticketColumn: DG.Column ): Promise<DG.Column> {
+    return await grok.functions.call('UsageAnalysis:GetTicketsVerdict', { ticketColumn });
   }
 
   export async function vexImages(): Promise<DG.DataFrame> {
@@ -600,28 +568,12 @@ export namespace funcs {
     return await grok.functions.call('UsageAnalysis:StressRawDashboard', {});
   }
 
-  export async function metricsApp(): Promise<DG.View> {
-    return await grok.functions.call('UsageAnalysis:MetricsApp', {});
-  }
-
   export async function testTrackApp(): Promise<void> {
     return await grok.functions.call('UsageAnalysis:TestTrackApp', {});
   }
 
   export async function reportsApp(path?: string ): Promise<DG.View> {
     return await grok.functions.call('UsageAnalysis:ReportsApp', { path });
-  }
-
-  export async function serviceLogsApp(path?: string , params?: any , limit?: number ): Promise<DG.View> {
-    return await grok.functions.call('UsageAnalysis:ServiceLogsApp', { path, params, limit });
-  }
-
-  export async function cloudLogsApp(): Promise<DG.View> {
-    return await grok.functions.call('UsageAnalysis:CloudLogsApp', {});
-  }
-
-  export async function serviceLogsAppTreeBrowser(treeNode: any ): Promise<void> {
-    return await grok.functions.call('UsageAnalysis:ServiceLogsAppTreeBrowser', { treeNode });
   }
 
   export async function reportsAppTreeBrowser(treeNode: any ): Promise<void> {
@@ -650,12 +602,5 @@ export namespace funcs {
 
   export async function describeCurrentObj(): Promise<void> {
     return await grok.functions.call('UsageAnalysis:DescribeCurrentObj', {});
-  }
-
-  /**
-   * Creates JIRA ticket using current error log
-   */
-  export async function createJiraTicket(): Promise<void> {
-    return await grok.functions.call('UsageAnalysis:CreateJiraTicket', {});
   }
 }

@@ -8,18 +8,6 @@ import * as DG from 'datagrok-api/dg';
 
 
 export namespace funcs {
-  export async function testViewerComponent(): Promise<void> {
-    return await grok.functions.call('LibTests:TestViewerComponent', {});
-  }
-
-  export async function testFromComponent(): Promise<void> {
-    return await grok.functions.call('LibTests:TestFromComponent', {});
-  }
-
-  export async function testElements(): Promise<void> {
-    return await grok.functions.call('LibTests:TestElements', {});
-  }
-
   export async function testAdd2(a: number , b: number ): Promise<number> {
     return await grok.functions.call('LibTests:TestAdd2', { a, b });
   }
@@ -98,6 +86,14 @@ export namespace funcs {
 
   export async function mockWrapperDF(params: any ): Promise<any> {
     return await grok.functions.call('LibTests:MockWrapperDF', { params });
+  }
+
+  export async function testToleranceInputs(plain: number , abs: number , rel: number , df: DG.DataFrame , both: number , dfCols: DG.DataFrame ): Promise<number> {
+    return await grok.functions.call('LibTests:TestToleranceInputs', { plain, abs, rel, df, both, dfCols });
+  }
+
+  export async function testToleranceBadInputs(notNumber: number , columns: number , count: number , badJson: DG.DataFrame , badColumn: DG.DataFrame ): Promise<number> {
+    return await grok.functions.call('LibTests:TestToleranceBadInputs', { notNumber, columns, count, badJson, badColumn });
   }
 
   /**
@@ -192,5 +188,31 @@ export namespace funcs {
 
   export async function testEnabledInputs(k: number , en: number , both: number ): Promise<number> {
     return await grok.functions.call('LibTests:TestEnabledInputs', { k, en, both });
+  }
+
+  export async function loadProfile(): Promise<DG.DataFrame> {
+    return await grok.functions.call('LibTests:LoadProfile', {});
+  }
+
+  /**
+   * @param {string} subject
+   *   choices: []
+   * @param {string} route
+   *   choices: ["iv", "oral"]
+   * @param {string} doseUnit
+   *   choices: ["mg", "mg/kg"]
+   * @param {string} method
+   *   choices: ["LSODA", "RK45"]
+   */
+  export async function pkModel(profile: DG.DataFrame , time: DG.Column , subject: string | null, route: string , dose: number , doseUnit: string , weight: number | null, ka: number | null, compound: string | null, clearance: number , volume: number , duration: number , method: string , tolerance: number | null): Promise<number> {
+    return await grok.functions.call('LibTests:PkModel', { profile, time, subject, route, dose, doseUnit, weight, ka, compound, clearance, volume, duration, method, tolerance });
+  }
+
+  export async function allometricClearance(weight: number | null): Promise<number> {
+    return await grok.functions.call('LibTests:AllometricClearance', { weight });
+  }
+
+  export async function checkTolerance(tolerance: number ): Promise<string> {
+    return await grok.functions.call('LibTests:CheckTolerance', { tolerance });
   }
 }

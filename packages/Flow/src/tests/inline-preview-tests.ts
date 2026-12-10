@@ -7,7 +7,9 @@ import * as ui from 'datagrok-api/ui';
 import {ClassicPreset} from 'rete';
 import {category, test, expect, expectFloat, before} from '@datagrok-libraries/utils/src/test';
 
-import {registerBuiltinNodes, registerAllFunctions, createNode, getRegisteredFuncs} from '../rete/node-factory';
+import {
+  registerBuiltinNodes, registerAllFunctions, createNode, getRegisteredFuncs, ensureFuncNodeType,
+} from '../rete/node-factory';
 import {FlowEditor} from '../rete/flow-editor';
 import {
   FlowNode, supportsInlinePreview, inlinePreviewEnabled, inlinePreviewSize,
@@ -93,11 +95,12 @@ category('Flow: inline preview', () => {
     registerAllFunctions();
   });
 
-  test('only viewer-, widget- and graphics-producing nodes support the in-node preview', async () => {
+  test('only viewer-, widget-, view- and graphics-producing nodes support the in-node preview', async () => {
     const viewer = createNode('Viewers/Scatter Plot')!;
     expect(supportsInlinePreview(viewer), true, 'a viewer node supports it');
 
     expect(supportsInlinePreview(outputNodeOf('widget')), true, 'a widget output supports it');
+    expect(supportsInlinePreview(outputNodeOf('view')), true, 'a view output supports it');
     expect(supportsInlinePreview(outputNodeOf('graphics')), true,
       'a graphics output supports it (Gasteiger-style scripts)');
 
@@ -224,7 +227,8 @@ category('Flow: inline preview', () => {
       const mountedPortal = portalEl(container, viewer.id);
       previewEl(container, viewer.id)!.dispatchEvent(new PointerEvent('pointerenter', {buttons: 0}));
       mountedPortal!.dispatchEvent(new PointerEvent('pointerenter', {buttons: 0}));
-      await new Promise((r) => setTimeout(r, 200));
+      // portal re-syncs run on the next frame
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
       expect(portalEl(container, viewer.id) === mountedPortal, true,
         'hover changes nothing — same portal, no re-mount');
       expect(mountedPortal!.contains(fakeRoot), true, 'the content never moved');
@@ -628,6 +632,74 @@ category('Flow: inline preview', () => {
     }
   }, {timeout: 60000});
 
+  test('a live run mounts a view output inside the node and the panel yields (live)', async () => {
+    const func = grok.functions.register({
+      signature: 'view ffInlinePreviewView()',
+      run: () => {
+        const v = DG.View.create();
+        v.root.appendChild(ui.divText('ff-inline-view-content'));
+        return v;
+      },
+    });
+    const e = makeWiredEditor();
+    try {
+      const node = await addNode(e.flow, ensureFuncNodeType(func));
+      expect(supportsInlinePreview(node), true, 'the view-outputting func is preview-capable');
+      await e.flow.setInlinePreview(node.id, true);
+
+      expect(e.ctrl.runAutorun(new Set(), SETTINGS), 'started', 'the run starts');
+      expect(await until(() =>
+        e.ctrl.state.getNodeState(node.id)?.status === NodeExecStatus.completed, 15000), true,
+      `the view node completed (error=${e.ctrl.state.getNodeState(node.id)?.error ?? ''})`);
+
+      const root = (): HTMLElement | null => e.ctrl.inlinePreviewRoot(node.id);
+      expect(await until(() => root() != null, 5000), true, 'the live view root was captured');
+      expect(root()!.textContent?.includes('ff-inline-view-content'), true, 'it is the root the function built');
+      expect(await until(() => portalEl(e.container, node.id)?.contains(root()!) === true, 5000), true,
+        'the view is mounted in the node preview portal');
+
+      const [outKey, summary] = Object.entries(e.ctrl.state.getNodeState(node.id)!.outputs!)[0];
+      expect(buildPreview(outKey, summary)?.dataset.testid, 'ff-preview-inline-note',
+        'the bottom panel yields with a note while the node hosts the view');
+    } finally {
+      destroyEditor(e);
+    }
+  }, {timeout: 60000});
+
+  test('autorun on: a ready node runs as dropped; its in-node preview keeps the bottom panel closed (live)', async () => {
+    const func = grok.functions.register({
+      signature: 'widget ffAutorunDropWidget()',
+      run: () => DG.Widget.fromRoot(ui.divText('ff-autorun-drop')),
+    });
+    const view = new FuncFlowView();
+    const host = ui.div([view.root], {style: {
+      width: '900px', height: '600px', position: 'absolute', left: '-10000px',
+    }});
+    document.body.appendChild(host);
+    try {
+      await until(() => (view as any).flow != null, 10000);
+      const flow = (view as any).flow as FlowEditor;
+      const ctrl = (view as any).executionController as ExecutionController;
+      (view as any).toggleAutorun();
+
+      const node = await addNode(flow, ensureFuncNodeType(func));
+      await flow.selectNode(node.id);
+      await flow.setInlinePreview(node.id, true);
+
+      expect(await until(() =>
+        ctrl.state.getNodeState(node.id)?.status === NodeExecStatus.completed, 15000), true,
+      `the dropped node ran with no further edit (status=${ctrl.state.getNodeState(node.id)?.status ?? 'none'})`);
+      expect(await until(() =>
+        portalEl(host, node.id)?.textContent?.includes('ff-autorun-drop') === true, 5000), true,
+      'its widget renders in the node');
+      expect(view.outputPreview.panelState, 'hidden',
+        'the run does not pop the bottom panel open for a node previewing in-node');
+    } finally {
+      (view as any).flow?.destroy?.();
+      host.remove();
+    }
+  }, {timeout: 60000});
+
   test('the autorun mode saves with the flow and reopens live', async () => {
     const doc = (autorun?: boolean): any => ({
       version: '2.0', name: 't', description: '', author: '', created: '', modified: '',
@@ -764,8 +836,10 @@ category('Flow: inline preview', () => {
       // Right-click on the content: the portal swallows it before the canvas —
       // no node menu, and the event is left for the viewer's own menu.
       const ev = new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 5, clientY: 5});
+      let escapedPortal = false;
+      portalEl(container, viewer.id)!.parentElement!.addEventListener('contextmenu', () => escapedPortal = true);
       fakeRoot.dispatchEvent(ev);
-      await new Promise((r) => setTimeout(r, 300));
+      expect(escapedPortal, false, 'the portal stops the right-click before the canvas can route it');
       expect(flowMenuItem('Duplicate'), null, 'no node context menu over the preview content');
       expect(ev.defaultPrevented, false, 'the event is not defaultPrevented — the viewer may handle it');
 
@@ -811,6 +885,8 @@ category('Flow: inline preview', () => {
       // DG may reuse a previously-built popup element on later clicks — remember
       // the ones we've seen and accept a known popup that became visible again.
       const knownPopups = new Set<HTMLElement>();
+      const isShown = (el: HTMLElement): boolean => el.isConnected &&
+        getComputedStyle(el).position === 'fixed' && el.getBoundingClientRect().width > 10;
       const clickSelector = async (): Promise<HTMLElement[]> => {
         const selEl = root()!.querySelector('.d4-column-selector-column') as HTMLElement;
         const r = selEl.getBoundingClientRect();
@@ -824,15 +900,15 @@ category('Flow: inline preview', () => {
           }
         });
         mo.observe(document.documentElement, {childList: true, subtree: true});
+        const shownBefore = new Set(Array.from(knownPopups).filter(isShown));
         for (const t of ['pointermove', 'mousemove', 'pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click']) {
           const Ev = t.startsWith('pointer') ? PointerEvent : MouseEvent;
           selEl.dispatchEvent(new Ev(t, {bubbles: true, cancelable: true, view: window,
             clientX: px, clientY: py, button: 0} as MouseEventInit));
         }
-        await new Promise((r2) => setTimeout(r2, 600));
+        await until(() => added.some(isShown) ||
+          Array.from(knownPopups).some((p) => !shownBefore.has(p) && isShown(p)));
         mo.disconnect();
-        const isShown = (el: HTMLElement): boolean => el.isConnected &&
-          getComputedStyle(el).position === 'fixed' && el.getBoundingClientRect().width > 10;
         const found = added.filter(isShown);
         for (const el of found) knownPopups.add(el);
         return found.length > 0 ? found : Array.from(knownPopups).filter(isShown);
@@ -864,7 +940,8 @@ category('Flow: inline preview', () => {
       expect(popups.length > 0, true, 'clicking the axis selector opens its popup');
       await assertNear(popups[0], 'k=1');
       document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
-      await new Promise((r) => setTimeout(r, 300));
+      // not asserted: a popup Escape fails to dismiss is handled by openSelectorPopup's retry
+      await until(() => !popups.some(isShown));
 
       // Zoomed: same guarantee — the portal never scales or displaces the viewer.
       flow.setZoom(1.5);
@@ -873,7 +950,7 @@ category('Flow: inline preview', () => {
       expect(popups.length > 0, true, 'the selector still opens its popup at zoom 1.5');
       await assertNear(popups[0], 'k=1.5');
       document.body.dispatchEvent(new KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
-      await new Promise((r) => setTimeout(r, 300));
+      await until(() => !popups.some(isShown));
       flow.setZoom(1);
 
       // Right-click on the plot: the VIEWER's menu, not the node's.

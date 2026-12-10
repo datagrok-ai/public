@@ -44,6 +44,10 @@ export namespace funcs {
     return await grok.functions.call('PowerPack:ActivityDashboardWidget', {});
   }
 
+  export async function showSpotlightPreview(content: any , title?: string ): Promise<void> {
+    return await grok.functions.call('PowerPack:ShowSpotlightPreview', { content, title });
+  }
+
   export async function communityWidget(): Promise<any> {
     return await grok.functions.call('PowerPack:CommunityWidget', {});
   }
@@ -76,6 +80,34 @@ export namespace funcs {
    */
   export async function domainRouteView(address: string ): Promise<DG.View> {
     return await grok.functions.call('PowerPack:DomainRouteView', { address });
+  }
+
+  /**
+   * The "Create domain schema" dialog over an external database: Connection › Design › Review (u2)
+   */
+  export async function createDomainBinding(connection?: any , schema?: string , table?: string , catalog?: string ): Promise<string> {
+    return await grok.functions.call('PowerPack:CreateDomainBinding', { connection, schema, table, catalog });
+  }
+
+  /**
+   * The "Edit binding" dialog over a registered external binding: Design › Review › Saved (u2)
+   */
+  export async function editDomainBinding(schema: string ): Promise<boolean> {
+    return await grok.functions.call('PowerPack:EditDomainBinding', { schema });
+  }
+
+  /**
+   * The chat compose box with @-mentions of users (u2)
+   */
+  export async function chatMessageInput(value?: string , placeholder?: string , sendOnEnter?: boolean , draftKey?: string ): Promise<any> {
+    return await grok.functions.call('PowerPack:ChatMessageInput', { value, placeholder, sendOnEnter, draftKey });
+  }
+
+  /**
+   * The Space row of the Save project dialog (u2); the platform reaches it through ui.spaceSaveRow()
+   */
+  export async function spaceSaveRow(homeId?: string , name?: string , projectId?: string , placeholder?: string , tooltip?: string ): Promise<any> {
+    return await grok.functions.call('PowerPack:SpaceSaveRow', { homeId, name, projectId, placeholder, tooltip });
   }
 
   export async function isFormulaColumn(col: DG.Column ): Promise<boolean> {

@@ -46,6 +46,12 @@ interface ITestFromUrl {
   testName: string
 }
 
+interface ITestsFilterCondition {
+  package: string,
+  category?: string,
+  name?: string
+}
+
 export function addView(view: DG.ViewBase): DG.ViewBase {
   view.box = true;
   view.parentCall = c;
@@ -54,7 +60,7 @@ export function addView(view: DG.ViewBase): DG.ViewBase {
 }
 
 // eslint-disable-next-line no-unused-vars
-enum NODE_TYPE {
+export enum NODE_TYPE {
   // eslint-disable-next-line no-unused-vars
   PACKAGE = 'Package',
   // eslint-disable-next-line no-unused-vars
@@ -502,7 +508,8 @@ export class TestManager extends DG.ViewBase {
         this.testsResultsDf = res;
         if (this.testsResultsDf.col('memoryUsed'))
           this.testsResultsDf.col('memoryUsed').name = 'memoryDelta';
-        this.testsResultsDf.changeColumnType('logs', DG.COLUMN_TYPE.STRING);
+        if (this.testsResultsDf.col('logs'))
+          this.testsResultsDf.changeColumnType('logs', DG.COLUMN_TYPE.STRING);
         if (this.testsResultsDf.col('memoryDelta'))
           this.testsResultsDf.changeColumnType('memoryDelta', DG.COLUMN_TYPE.BIG_INT);
         this.addPackageInfo(this.testsResultsDf, t.packageName);
@@ -513,7 +520,8 @@ export class TestManager extends DG.ViewBase {
         // this.removeTestRow(t.packageName, t.test.category, t.test.name);
         if (this.testsResultsDf.col('memoryUsed'))
           this.testsResultsDf.col('memoryUsed').name = 'memoryDelta';
-        res.changeColumnType('logs', DG.COLUMN_TYPE.STRING);
+        if (res.col('logs'))
+          res.changeColumnType('logs', DG.COLUMN_TYPE.STRING);
         if (this.testsResultsDf.col('memoryDelta'))
           this.testsResultsDf.changeColumnType('memoryDelta', DG.COLUMN_TYPE.BIG_INT);
         this.testsResultsDf = this.testsResultsDf.append(res);
@@ -640,7 +648,7 @@ export class TestManager extends DG.ViewBase {
   }
 
   addPackageInfo(df: DG.DataFrame, pack: string): void {
-    if (!df.getCol('package'))
+    if (!df.col('package'))
       df.columns.addNewString('package').init(() => pack);
   }
 
@@ -715,7 +723,7 @@ export class TestManager extends DG.ViewBase {
     return acc.root;
   };
 
-  resultsGridFilterCondition(tests: any, nodeType: NODE_TYPE): { package: string, category?: string, name?: string } {
+  resultsGridFilterCondition(tests: any, nodeType: NODE_TYPE): ITestsFilterCondition {
     switch (nodeType) {
     case NODE_TYPE.PACKAGE:
       return {package: tests.package.name};
@@ -744,7 +752,7 @@ export class TestManager extends DG.ViewBase {
     ]);
   }
 
-  getTestsInfoGrid(condition: object, nodeType: NODE_TYPE, isTooltip?: boolean,
+  getTestsInfoGrid(condition: ITestsFilterCondition, nodeType: NODE_TYPE, isTooltip?: boolean,
     unhandled?: string, isAggrTest?: boolean): { info: HTMLDivElement, testInfo: DG.DataFrame } {
     let info = ui.divText('No tests have been run');
     let testInfo: DG.DataFrame;
@@ -766,7 +774,11 @@ export class TestManager extends DG.ViewBase {
           second: '2-digit',
           hour12: false,
         }) + '.' + currentDate.getMilliseconds().toString().padStart(3, '0');
-        testInfo.rows.addNew([formattedDate, false, 'unhandled', 0, false, '', '', testInfo.get('package', 0), '']);
+        const values = {date: formattedDate, success: false, category: 'unhandled', result: unhandled, ms: 0,
+          skipped: false, package: condition.package};
+        const idx = testInfo.rows.addNew().idx;
+        for (const [name, value] of Object.entries(values))
+          testInfo.col(name)?.set(idx, value);
       }
       if (!isTooltip) {
         const resStr = ui.div();
@@ -839,11 +851,11 @@ export class TestManager extends DG.ViewBase {
 
   private searchTreeItems(stringToSearch: string) {
     const dom = this.tree.root.getElementsByClassName('d4-tree-view-node');
-    const regExpToSearch = new RegExp(stringToSearch.toLowerCase());
+    const searchString = stringToSearch.toLowerCase();
     const listToShow: HTMLElement[] = [];
 
     function isFitsSearchString(stringToCheck: string): boolean {
-      return regExpToSearch.test(stringToCheck.toLocaleLowerCase());
+      return stringToCheck.toLocaleLowerCase().includes(searchString);
     }
 
     for (let i = 0; i < dom.length; i++) {

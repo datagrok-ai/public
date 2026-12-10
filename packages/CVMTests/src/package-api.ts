@@ -24,6 +24,13 @@ export namespace scripts {
   }
 
   /**
+   * fails on 0, returns x + 1 otherwise
+   */
+  export async function juliaCalcColumnException(x: number ): Promise<number> {
+    return await grok.functions.call('CVMTests:JuliaCalcColumnException', { x });
+  }
+
+  /**
    * calc column
    */
   export async function juliaCalcColumn(x: number ): Promise<number> {
@@ -120,6 +127,13 @@ export namespace scripts {
    */
   export async function octaveFileBlobInputOutput(fileInput: DG.FileInfo , blobInput: any ): Promise<{fileOutput: DG.FileInfo, blobOutput: any}> {
     return await grok.functions.call('CVMTests:OctaveFileBlobInputOutput', { fileInput, blobInput });
+  }
+
+  /**
+   * fails on 0, returns x + 1 otherwise
+   */
+  export async function octaveCalcColumnException(x: number ): Promise<number> {
+    return await grok.functions.call('CVMTests:OctaveCalcColumnException', { x });
   }
 
   /**
@@ -222,6 +236,13 @@ export namespace scripts {
    */
   export async function pythonFileBlobInputOutput(fileInput: DG.FileInfo , blobInput: any ): Promise<{fileOutput: DG.FileInfo, blobOutput: any}> {
     return await grok.functions.call('CVMTests:PythonFileBlobInputOutput', { fileInput, blobInput });
+  }
+
+  /**
+   * fails on 0, returns x + 1 otherwise
+   */
+  export async function pythonCalcColumnException(x: number ): Promise<number> {
+    return await grok.functions.call('CVMTests:PythonCalcColumnException', { x });
   }
 
   /**
@@ -414,6 +435,13 @@ export namespace scripts {
    */
   export async function rFileBlobInputOutput(fileInput: DG.FileInfo , blobInput: any ): Promise<{fileOutput: DG.FileInfo, blobOutput: any}> {
     return await grok.functions.call('CVMTests:RFileBlobInputOutput', { fileInput, blobInput });
+  }
+
+  /**
+   * fails on 0, returns x + 1 otherwise
+   */
+  export async function rCalcColumnException(x: number ): Promise<number> {
+    return await grok.functions.call('CVMTests:RCalcColumnException', { x });
   }
 
   /**
