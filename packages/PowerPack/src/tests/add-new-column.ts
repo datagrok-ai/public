@@ -237,6 +237,27 @@ category('Add new column', () => {
     dlg.uiDialog!.close();
   });
 
+  test('rename after a formula error renames the preview column', async () => {
+    const dlg = new AddNewColumnDialog(DG.Func.find({name: 'AddNewColumn'})[0].prepare({table: df}));
+    const setFormula = (text: string) =>
+      dlg.codeMirror!.dispatch({changes: {from: 0, to: dlg.codeMirror!.state.doc.length, insert: text}});
+    try {
+      await waitUntil(() => dlg.codeMirror != null, 'cannot load CodeMirror', 5000);
+      setFormula('${NoSuchColumn}');
+      await waitUntil(() => dlg.error !== '', 'the missing column is not reported');
+      dlg.inputName!.value = 'renamedA';
+      await dlg.updatePreview('${NoSuchColumn}', true);
+      setFormula('${age}+1');
+      dlg.inputName!.value = 'renamed2';
+      await dlg.updatePreview('${age}+1', true);
+      const names = dlg.gridPreview!.dataFrame.columns.names();
+      expect(names.includes('renamed2'), true, `preview columns: ${names.join(', ')}`);
+    }
+    finally {
+      dlg.close();
+    }
+  });
+
   test('function at caret becomes current object', async () => {
     const call = DG.Func.find({name: 'AddNewColumn'})[0].prepare({'table': df});
     const dlg = new AddNewColumnDialog(call);
@@ -346,6 +367,17 @@ category('Add new column', () => {
     }
   });
 
+  test('the Formula panel of a calculated column removed from its table offers no Apply', async () => {
+    const t = DG.DataFrame.fromColumns([DG.Column.fromList(DG.COLUMN_TYPE.INT, 'n', [1, 2])]);
+    const col = await t.columns.addNewCalculated('c4', '${n} * 2');
+    expect(await grok.functions.call('PowerPack:isFormulaColumn', {col}), true, 'in the table');
+    t.columns.remove('c4');
+    expect(await grok.functions.call('PowerPack:isFormulaColumn', {col}), false, 'removed from the table');
+    // the panel builds its widget on the pane's first expand, after the condition was checked
+    const widget: DG.Widget = await grok.functions.call('PowerPack:formulaWidget', {col});
+    expect(widget.root.querySelector('[name="button-Apply"]'), null);
+  });
+
   test('a formula over the whole table is previewed on the whole table', async () => {
     const t = DG.DataFrame.fromColumns([DG.Column.fromList(DG.COLUMN_TYPE.INT, 'n',
       Array.from({length: 30}, (_, i) => i))]);
@@ -360,6 +392,24 @@ category('Add new column', () => {
         expect(dlg.resultColumnType, type, `the type of ${expression}`);
         expect(preview.rowCount, dlg.maxPreviewRowCount, `the preview rows of ${expression}`);
       }
+    }
+    finally {
+      dlg.close();
+    }
+  });
+
+  test('a preview column with a short name fits its formatted values', async () => {
+    const t = DG.DataFrame.fromColumns([DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'height', [160.48399, 163.646])]);
+    const dlg = new AddNewColumnDialog(DG.Func.find({name: 'AddNewColumn'})[0].prepare({table: t, name: 'rt'}));
+    try {
+      await waitUntil(() => dlg.codeMirror != null, 'cannot load CodeMirror', 5000);
+      await dlg.updatePreview('${height} / 3', false);
+      const text = dlg.gridPreview!.dataFrame.col('rt')!.getString(0);
+      const ctx = document.createElement('canvas').getContext('2d')!;
+      ctx.font = dlg.gridPreview!.props.defaultCellFont;
+      expect(text, '53.49466');
+      expect(dlg.gridPreview!.col('rt')!.width >= ctx.measureText(text).width, true,
+        `'${text}' is wider than the ${dlg.gridPreview!.col('rt')!.width}px column`);
     }
     finally {
       dlg.close();

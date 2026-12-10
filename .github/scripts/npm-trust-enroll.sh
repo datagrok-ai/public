@@ -177,6 +177,7 @@ enroll() {
 enroll "$ROOT/js-api" 'js-api.yml'
 enroll "$ROOT/tools" 'tools.yml'
 for d in "$ROOT"/libraries/*/; do enroll "$d" 'libraries.yaml'; done
+enroll "$ROOT/build-config" 'libraries.yaml'
 for d in "$ROOT"/misc/*/; do enroll "$d" 'misc.yaml'; done
 for d in "$ROOT"/packages/*/; do enroll "$d" 'packages.yaml'; done
 

@@ -64,8 +64,6 @@ type Child = Control | HTMLElement;
 /** A bound `value` arrives as the context signal itself, so the input adopts it instead of copying:
  * no bridge, no echo, and the spec's two-way contract holds through every edit. */
 function inputOptions<T>(props: Props): InputOptions<T> {
-  const value = props.value;
-  const bound = value instanceof Signal;
   return {
     label: props.label as LiveOption<string> | undefined,
     name: props.name as string | undefined,
@@ -73,10 +71,8 @@ function inputOptions<T>(props: Props): InputOptions<T> {
     postfix: props.postfix as LiveOption<string> | undefined,
     tooltipText: props.tooltipText as LiveOption<string> | undefined,
     disabled: props.disabled as Reason | undefined,
-    readOnly: props.readOnly as LiveOption<boolean> | undefined,
     required: props.required as LiveOption<boolean> | undefined,
-    value: bound ? undefined : value as T,
-    bind: bound ? value as Signal<T> : undefined,
+    ...Input.specValue<T>(props.value, props.readOnly as LiveOption<boolean> | undefined),
   };
 }
 
@@ -996,7 +992,8 @@ const METAS: ComponentMeta[] = [
     usage: 'For a short list of typed rows edited in place — a template\'s fields, its stages. In code each ' +
       'column gives the input its cells get (`{name, header, input: (value) => new ChoiceInput({inline: ' +
       'true, …}), width}`); a spec gives text fields by name. Validate the list as a whole with ' +
-      '`addValidator` (duplicate names).',
+      '`addValidator` (duplicate names). In code, `combine` (with `combineDisabled`) makes a row dropped onto ' +
+      'another one row, and `confirmRemove` asks before the remove button takes a row out.',
     props: inputProps('object',
       {name: 'fields', type: 'string_list', structural: true, description: 'The columns: text fields, in order.'},
       {name: 'addText', type: 'string', structural: true, description: 'The add link\'s text; Add by default.'},

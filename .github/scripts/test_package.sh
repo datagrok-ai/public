@@ -55,7 +55,6 @@ if [[ "${unpublished_deps}" == "" ]] && [[ "$(tr '[:upper:]' '[:lower:]' <<<${PA
 else
     DATAGROK_VERSION='bleeding-edge'
     export GROK_SPAWNER_VERSION='bleeding-edge'
-    export GROK_JUPYTER_KERNEL_GATEWAY_VERSION='bleeding-edge'
 fi
 export DATAGROK_VERSION
 
@@ -224,13 +223,7 @@ else
 fi
 
 if [[ "${check_container}" == "true" ]] ; then
-    if [[ "${alias}" == "test" ]]; then
-      key="$TEST_TEST_DEV_KEY"
-    elif [[ "${alias}" == "dev" ]]; then
-      key="$DEV_TEST_DEV_KEY"
-    else
-      key='admin'
-    fi
+    key='admin'
 
     count=0
     retries=20

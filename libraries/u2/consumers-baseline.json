@@ -2,7 +2,7 @@
   "description": "Shrink-only counts per u2 consumer (scripts/audit-consumers.mjs). Neutral, not ratcheted: files, u2Files, cssFiles, controlBuild, commentLines.",
   "trees": {
     "libraries/u2/src": {
-      "files": 208,
+      "files": 213,
       "u2Files": 20,
       "valueValue": 15,
       "valuePeek": 0,
@@ -27,16 +27,16 @@
       "cssLines": 0,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 5457,
+      "commentLines": 5789,
       "fileHeaders": 144,
-      "privateDocs": 389,
+      "privateDocs": 388,
       "classes": {
         "subclassU2": [],
         "subclassEms": [],
         "classBuildsUi": []
       },
       "lint": {
-        "u2/comments": 533,
+        "u2/comments": 532,
         "u2/no-snapshot-in-live-slot": 0,
         "u2/reason-text": 0,
         "u2/no-raw-column-list": 0,
@@ -45,14 +45,14 @@
       }
     },
     "libraries/u2/tests": {
-      "files": 187,
+      "files": 191,
       "u2Files": 36,
       "valueValue": 8,
       "valuePeek": 10,
       "runInScope": 1,
       "runWith": 3,
       "runWithUndefined": 1,
-      "newScope": 113,
+      "newScope": 114,
       "viewZoo": 7,
       "freeSubscribe": 18,
       "enabledOpt": 16,
@@ -70,7 +70,7 @@
       "cssLines": 0,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 1462,
+      "commentLines": 1514,
       "fileHeaders": 158,
       "privateDocs": 0,
       "classes": {
@@ -140,7 +140,7 @@
       "cssLines": 0,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 911,
+      "commentLines": 915,
       "fileHeaders": 5,
       "privateDocs": 15,
       "classes": {
@@ -150,8 +150,8 @@
       }
     },
     "libraries/ems/src": {
-      "files": 43,
-      "u2Files": 36,
+      "files": 45,
+      "u2Files": 38,
       "valueValue": 0,
       "valuePeek": 0,
       "runInScope": 0,
@@ -166,43 +166,43 @@
       "deepImports": 0,
       "controlBuild": 0,
       "newAppHeader": 0,
-      "rawSubscribe": 26,
+      "rawSubscribe": 25,
       "tsInternalSelectors": 54,
       "subclassU2": 17,
       "subclassEms": 0,
       "classBuildsUi": 3,
       "cssFiles": 3,
-      "cssLines": 1092,
+      "cssLines": 1091,
       "cssInternalLines": 209,
       "cssImportant": 0,
-      "commentLines": 1666,
+      "commentLines": 1641,
       "fileHeaders": 0,
       "privateDocs": 0,
       "classes": {
         "subclassU2": [
-          "libraries/ems/src/core/domain-source.ts: DomainSource (line 80)",
-          "libraries/ems/src/dg/app.ts: DomainApp (line 112)",
-          "libraries/ems/src/dg/authoring/binding-dialog.ts: BindingWizard (line 86)",
-          "libraries/ems/src/dg/authoring/manifest-editor.ts: ManifestEditor (line 94)",
+          "libraries/ems/src/core/domain-source.ts: DomainSource (line 85)",
+          "libraries/ems/src/dg/app.ts: DomainApp (line 119)",
+          "libraries/ems/src/dg/authoring/binding-dialog.ts: BindingWizard (line 87)",
+          "libraries/ems/src/dg/authoring/manifest-editor.ts: ManifestEditor (line 96)",
           "libraries/ems/src/dg/authoring/manifest-panel.ts: ManifestContextPanel (line 63)",
           "libraries/ems/src/dg/authoring/manifest-tree.ts: ManifestTree (line 26)",
-          "libraries/ems/src/dg/buttons.ts: SessionButton (line 15)",
+          "libraries/ems/src/dg/buttons.ts: SessionButton (line 16)",
           "libraries/ems/src/dg/children.ts: DomainChildren (line 37)",
           "libraries/ems/src/dg/filters.ts: DomainFilters (line 35)",
-          "libraries/ems/src/dg/form.ts: DomainForm (line 56)",
-          "libraries/ems/src/dg/grid.ts: DomainGrid (line 42)",
-          "libraries/ems/src/dg/grid.ts: DomainDataTable (line 262)",
+          "libraries/ems/src/dg/form.ts: DomainForm (line 49)",
+          "libraries/ems/src/dg/grid.ts: DomainGrid (line 45)",
+          "libraries/ems/src/dg/grid.ts: DomainDataTable (line 292)",
           "libraries/ems/src/dg/history.ts: DomainHistory (line 33)",
-          "libraries/ems/src/dg/list.ts: DomainList (line 34)",
-          "libraries/ems/src/dg/pick.ts: DomainPick (line 43)",
+          "libraries/ems/src/dg/list.ts: DomainList (line 35)",
+          "libraries/ems/src/dg/pick.ts: DomainPick (line 45)",
           "libraries/ems/src/dg/search.ts: DomainSearch (line 18)",
-          "libraries/ems/src/dg/tree.ts: DomainTree (line 31)"
+          "libraries/ems/src/dg/tree.ts: DomainTree (line 33)"
         ],
         "subclassEms": [],
         "classBuildsUi": [
-          "libraries/ems/src/dg/authoring/binding-dialog.ts: BindingDialog (line 227)",
-          "libraries/ems/src/dg/authoring/binding-edit-dialog.ts: BindingEditDialog (line 55)",
-          "libraries/ems/src/dg/import.ts: ImportFlow (line 155)"
+          "libraries/ems/src/dg/authoring/binding-dialog.ts: BindingDialog (line 228)",
+          "libraries/ems/src/dg/authoring/binding-edit-dialog.ts: BindingEditDialog (line 56)",
+          "libraries/ems/src/dg/import.ts: ImportFlow (line 194)"
         ]
       },
       "lint": {
@@ -215,8 +215,8 @@
       }
     },
     "libraries/ems/tests": {
-      "files": 39,
-      "u2Files": 35,
+      "files": 41,
+      "u2Files": 38,
       "valueValue": 2,
       "valuePeek": 0,
       "runInScope": 0,
@@ -232,7 +232,7 @@
       "controlBuild": 0,
       "newAppHeader": 0,
       "rawSubscribe": 11,
-      "tsInternalSelectors": 481,
+      "tsInternalSelectors": 480,
       "subclassU2": 0,
       "subclassEms": 0,
       "classBuildsUi": 0,
@@ -240,7 +240,7 @@
       "cssLines": 0,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 271,
+      "commentLines": 267,
       "fileHeaders": 0,
       "privateDocs": 0,
       "classes": {
@@ -275,8 +275,8 @@
       "cssLines": 0,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 2042,
-      "fileHeaders": 1,
+      "commentLines": 2358,
+      "fileHeaders": 0,
       "privateDocs": 0,
       "classes": {
         "subclassU2": [],
@@ -284,8 +284,51 @@
         "classBuildsUi": []
       }
     },
+    "packages/Admetica": {
+      "files": 10,
+      "u2Files": 2,
+      "valueValue": 0,
+      "valuePeek": 0,
+      "runInScope": 0,
+      "runWith": 0,
+      "runWithUndefined": 0,
+      "newScope": 0,
+      "viewZoo": 0,
+      "freeSubscribe": 0,
+      "enabledOpt": 0,
+      "okEnabled": 0,
+      "deepDgIndex": 0,
+      "deepImports": 0,
+      "controlBuild": 0,
+      "newAppHeader": 0,
+      "rawSubscribe": 0,
+      "tsInternalSelectors": 0,
+      "subclassU2": 0,
+      "subclassEms": 0,
+      "classBuildsUi": 0,
+      "cssFiles": 1,
+      "cssLines": 64,
+      "cssInternalLines": 1,
+      "cssImportant": 0,
+      "commentLines": 70,
+      "fileHeaders": 0,
+      "privateDocs": 0,
+      "classes": {
+        "subclassU2": [],
+        "subclassEms": [],
+        "classBuildsUi": []
+      },
+      "lint": {
+        "u2/comments": 0,
+        "u2/no-snapshot-in-live-slot": 0,
+        "u2/reason-text": 0,
+        "u2/no-raw-column-list": 0,
+        "u2/build-in-owner": 0,
+        "u2/no-unowned-root": 0
+      }
+    },
     "packages/ApiTests": {
-      "files": 234,
+      "files": 240,
       "u2Files": 2,
       "valueValue": 1,
       "valuePeek": 0,
@@ -310,8 +353,8 @@
       "cssLines": 0,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 1521,
-      "fileHeaders": 2,
+      "commentLines": 1581,
+      "fileHeaders": 1,
       "privateDocs": 0,
       "classes": {
         "subclassU2": [
@@ -370,49 +413,6 @@
         "u2/no-raw-column-list": 0,
         "u2/build-in-owner": 0,
         "u2/no-unowned-root": 0
-      }
-    },
-    "packages/Bio": {
-      "files": 170,
-      "u2Files": 7,
-      "valueValue": 0,
-      "valuePeek": 0,
-      "runInScope": 0,
-      "runWith": 0,
-      "runWithUndefined": 0,
-      "newScope": 0,
-      "viewZoo": 0,
-      "freeSubscribe": 0,
-      "enabledOpt": 13,
-      "okEnabled": 0,
-      "deepDgIndex": 0,
-      "deepImports": 0,
-      "controlBuild": 0,
-      "newAppHeader": 0,
-      "rawSubscribe": 4,
-      "tsInternalSelectors": 11,
-      "subclassU2": 0,
-      "subclassEms": 0,
-      "classBuildsUi": 0,
-      "cssFiles": 7,
-      "cssLines": 459,
-      "cssInternalLines": 5,
-      "cssImportant": 13,
-      "commentLines": 3161,
-      "fileHeaders": 57,
-      "privateDocs": 46,
-      "classes": {
-        "subclassU2": [],
-        "subclassEms": [],
-        "classBuildsUi": []
-      },
-      "lint": {
-        "u2/comments": 16,
-        "u2/no-snapshot-in-live-slot": 0,
-        "u2/reason-text": 0,
-        "u2/no-raw-column-list": 0,
-        "u2/build-in-owner": 0,
-        "u2/no-unowned-root": 6
       }
     },
     "packages/Boltz1": {
@@ -485,7 +485,7 @@
       "cssInternalLines": 0,
       "cssImportant": 2,
       "commentLines": 159,
-      "fileHeaders": 2,
+      "fileHeaders": 0,
       "privateDocs": 0,
       "classes": {
         "subclassU2": [],
@@ -494,49 +494,6 @@
       },
       "lint": {
         "u2/comments": 0,
-        "u2/no-snapshot-in-live-slot": 0,
-        "u2/reason-text": 0,
-        "u2/no-raw-column-list": 0,
-        "u2/build-in-owner": 0,
-        "u2/no-unowned-root": 0
-      }
-    },
-    "packages/Chem": {
-      "files": 262,
-      "u2Files": 4,
-      "valueValue": 0,
-      "valuePeek": 0,
-      "runInScope": 0,
-      "runWith": 0,
-      "runWithUndefined": 0,
-      "newScope": 0,
-      "viewZoo": 0,
-      "freeSubscribe": 0,
-      "enabledOpt": 1,
-      "okEnabled": 0,
-      "deepDgIndex": 0,
-      "deepImports": 0,
-      "controlBuild": 0,
-      "newAppHeader": 1,
-      "rawSubscribe": 45,
-      "tsInternalSelectors": 0,
-      "subclassU2": 0,
-      "subclassEms": 0,
-      "classBuildsUi": 0,
-      "cssFiles": 4,
-      "cssLines": 2718,
-      "cssInternalLines": 0,
-      "cssImportant": 112,
-      "commentLines": 7710,
-      "fileHeaders": 53,
-      "privateDocs": 202,
-      "classes": {
-        "subclassU2": [],
-        "subclassEms": [],
-        "classBuildsUi": []
-      },
-      "lint": {
-        "u2/comments": 78,
         "u2/no-snapshot-in-live-slot": 0,
         "u2/reason-text": 0,
         "u2/no-raw-column-list": 0,
@@ -570,8 +527,8 @@
       "cssLines": 63,
       "cssInternalLines": 0,
       "cssImportant": 4,
-      "commentLines": 711,
-      "fileHeaders": 6,
+      "commentLines": 712,
+      "fileHeaders": 2,
       "privateDocs": 2,
       "classes": {
         "subclassU2": [],
@@ -587,8 +544,51 @@
         "u2/no-unowned-root": 0
       }
     },
+    "packages/Datagrid": {
+      "files": 48,
+      "u2Files": 16,
+      "valueValue": 0,
+      "valuePeek": 0,
+      "runInScope": 0,
+      "runWith": 0,
+      "runWithUndefined": 0,
+      "newScope": 0,
+      "viewZoo": 0,
+      "freeSubscribe": 0,
+      "enabledOpt": 0,
+      "okEnabled": 0,
+      "deepDgIndex": 0,
+      "deepImports": 0,
+      "controlBuild": 0,
+      "newAppHeader": 0,
+      "rawSubscribe": 0,
+      "tsInternalSelectors": 0,
+      "subclassU2": 0,
+      "subclassEms": 0,
+      "classBuildsUi": 0,
+      "cssFiles": 1,
+      "cssLines": 289,
+      "cssInternalLines": 0,
+      "cssImportant": 0,
+      "commentLines": 608,
+      "fileHeaders": 0,
+      "privateDocs": 0,
+      "classes": {
+        "subclassU2": [],
+        "subclassEms": [],
+        "classBuildsUi": []
+      },
+      "lint": {
+        "u2/comments": 0,
+        "u2/no-snapshot-in-live-slot": 0,
+        "u2/reason-text": 0,
+        "u2/no-raw-column-list": 0,
+        "u2/build-in-owner": 0,
+        "u2/no-unowned-root": 0
+      }
+    },
     "packages/DiffStudio": {
-      "files": 34,
+      "files": 35,
       "u2Files": 1,
       "valueValue": 0,
       "valuePeek": 0,
@@ -613,8 +613,8 @@
       "cssLines": 312,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 1086,
-      "fileHeaders": 6,
+      "commentLines": 1099,
+      "fileHeaders": 3,
       "privateDocs": 112,
       "classes": {
         "subclassU2": [],
@@ -656,7 +656,7 @@
       "cssLines": 0,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 125,
+      "commentLines": 126,
       "fileHeaders": 1,
       "privateDocs": 4,
       "classes": {
@@ -673,47 +673,47 @@
         "u2/no-unowned-root": 0
       }
     },
-    "packages/HitTriage": {
-      "files": 63,
-      "u2Files": 29,
+    "packages/Jmp": {
+      "files": 20,
+      "u2Files": 1,
       "valueValue": 0,
       "valuePeek": 0,
       "runInScope": 0,
       "runWith": 0,
       "runWithUndefined": 0,
-      "newScope": 2,
+      "newScope": 0,
       "viewZoo": 0,
-      "freeSubscribe": 6,
-      "enabledOpt": 20,
+      "freeSubscribe": 0,
+      "enabledOpt": 0,
       "okEnabled": 0,
       "deepDgIndex": 0,
       "deepImports": 0,
-      "controlBuild": 0,
-      "newAppHeader": 1,
-      "rawSubscribe": 4,
-      "tsInternalSelectors": 9,
+      "controlBuild": 2,
+      "newAppHeader": 0,
+      "rawSubscribe": 0,
+      "tsInternalSelectors": 0,
       "subclassU2": 0,
       "subclassEms": 0,
       "classBuildsUi": 0,
-      "cssFiles": 2,
-      "cssLines": 71,
+      "cssFiles": 0,
+      "cssLines": 0,
       "cssInternalLines": 0,
-      "cssImportant": 2,
-      "commentLines": 876,
-      "fileHeaders": 45,
-      "privateDocs": 34,
+      "cssImportant": 0,
+      "commentLines": 362,
+      "fileHeaders": 0,
+      "privateDocs": 0,
       "classes": {
         "subclassU2": [],
         "subclassEms": [],
         "classBuildsUi": []
       },
       "lint": {
-        "u2/comments": 41,
+        "u2/comments": 0,
         "u2/no-snapshot-in-live-slot": 0,
         "u2/reason-text": 0,
         "u2/no-raw-column-list": 0,
         "u2/build-in-owner": 0,
-        "u2/no-unowned-root": 2
+        "u2/no-unowned-root": 0
       }
     },
     "packages/KnimeLink": {
@@ -760,7 +760,7 @@
       }
     },
     "packages/MolTrack": {
-      "files": 12,
+      "files": 13,
       "u2Files": 5,
       "valueValue": 0,
       "valuePeek": 0,
@@ -785,8 +785,8 @@
       "cssLines": 83,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 49,
-      "fileHeaders": 2,
+      "commentLines": 52,
+      "fileHeaders": 1,
       "privateDocs": 1,
       "classes": {
         "subclassU2": [],
@@ -802,9 +802,9 @@
         "u2/no-unowned-root": 1
       }
     },
-    "packages/Peptides": {
-      "files": 44,
-      "u2Files": 1,
+    "packages/NCA": {
+      "files": 145,
+      "u2Files": 2,
       "valueValue": 0,
       "valuePeek": 0,
       "runInScope": 0,
@@ -818,19 +818,19 @@
       "deepDgIndex": 0,
       "deepImports": 0,
       "controlBuild": 0,
-      "newAppHeader": 1,
-      "rawSubscribe": 0,
+      "newAppHeader": 2,
+      "rawSubscribe": 4,
       "tsInternalSelectors": 0,
       "subclassU2": 0,
       "subclassEms": 0,
       "classBuildsUi": 0,
-      "cssFiles": 1,
-      "cssLines": 73,
+      "cssFiles": 2,
+      "cssLines": 575,
       "cssInternalLines": 0,
       "cssImportant": 2,
-      "commentLines": 1399,
-      "fileHeaders": 17,
-      "privateDocs": 20,
+      "commentLines": 19042,
+      "fileHeaders": 1,
+      "privateDocs": 24,
       "classes": {
         "subclassU2": [],
         "subclassEms": [],
@@ -846,8 +846,8 @@
       }
     },
     "packages/PowerPack": {
-      "files": 49,
-      "u2Files": 4,
+      "files": 70,
+      "u2Files": 5,
       "valueValue": 0,
       "valuePeek": 0,
       "runInScope": 0,
@@ -862,18 +862,18 @@
       "deepImports": 0,
       "controlBuild": 0,
       "newAppHeader": 0,
-      "rawSubscribe": 8,
+      "rawSubscribe": 6,
       "tsInternalSelectors": 0,
       "subclassU2": 0,
       "subclassEms": 0,
       "classBuildsUi": 0,
       "cssFiles": 1,
-      "cssLines": 1817,
+      "cssLines": 1815,
       "cssInternalLines": 0,
-      "cssImportant": 42,
-      "commentLines": 913,
-      "fileHeaders": 21,
-      "privateDocs": 46,
+      "cssImportant": 38,
+      "commentLines": 1025,
+      "fileHeaders": 15,
+      "privateDocs": 27,
       "classes": {
         "subclassU2": [],
         "subclassEms": [],
@@ -1032,7 +1032,7 @@
       "okEnabled": 0,
       "deepDgIndex": 0,
       "deepImports": 0,
-      "controlBuild": 1,
+      "controlBuild": 2,
       "newAppHeader": 0,
       "rawSubscribe": 0,
       "tsInternalSelectors": 0,
@@ -1043,7 +1043,7 @@
       "cssLines": 3,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 61,
+      "commentLines": 62,
       "fileHeaders": 2,
       "privateDocs": 0,
       "classes": {
@@ -1061,8 +1061,8 @@
       }
     },
     "packages/U2Demo": {
-      "files": 48,
-      "u2Files": 39,
+      "files": 49,
+      "u2Files": 40,
       "valueValue": 0,
       "valuePeek": 0,
       "runInScope": 0,
@@ -1078,15 +1078,15 @@
       "controlBuild": 3,
       "newAppHeader": 2,
       "rawSubscribe": 5,
-      "tsInternalSelectors": 44,
+      "tsInternalSelectors": 43,
       "subclassU2": 0,
       "subclassEms": 0,
       "classBuildsUi": 0,
       "cssFiles": 3,
-      "cssLines": 660,
+      "cssLines": 667,
       "cssInternalLines": 8,
       "cssImportant": 0,
-      "commentLines": 536,
+      "commentLines": 541,
       "fileHeaders": 25,
       "privateDocs": 0,
       "classes": {
@@ -1102,6 +1102,12 @@
         "u2/build-in-owner": 0,
         "u2/no-unowned-root": 8
       }
+    },
+    "../private/plugins/bio/Bio": {
+      "cssInternalLines": 5
+    },
+    "../private/plugins/compute/PmxStudio": {
+      "cssInternalLines": 5
     }
   },
   "growth": [
@@ -1221,6 +1227,83 @@
       "reason": "Upstream master (Add New Column, public#4404-4406) added three private doc blocks to PowerPack add-new-column.ts; not part of the u2 work",
       "grown": [
         "packages/PowerPack privateDocs: 43 → 46"
+      ]
+    },
+    {
+      "date": "2026-10-30",
+      "reason": "U2Demo's Chained choices page shows its own code on the page (source-panel.ts sourceOf): one rule keeps the lines whole and scrolls them sideways, where the context panel wraps them",
+      "grown": [
+        "packages/U2Demo cssLines: 660 → 667"
+      ]
+    },
+    {
+      "date": "2026-11-02",
+      "reason": "Admetica's Calculate dialog drops the frame of its VirtualTree (.admetica-editor-tree > .u2-list), as U2Demo's nav tree does: VirtualTree has no borderless option",
+      "grown": [
+        "packages/Admetica cssInternalLines: 0 → 1"
+      ]
+    },
+    {
+      "date": "2026-11-09",
+      "reason": "NCA becomes a u2 consumer: the Hub header is u2 AppHeader (u2 moved out of utils); the existing package code is recorded as-is",
+      "grown": [
+        "packages/NCA newAppHeader: 0 → 2",
+        "packages/NCA rawSubscribe: 0 → 4",
+        "packages/NCA cssLines: 0 → 575",
+        "packages/NCA cssImportant: 0 → 2",
+        "packages/NCA fileHeaders: 0 → 1",
+        "packages/NCA privateDocs: 0 → 24"
+      ]
+    },
+    {
+      "date": "2026-11-10",
+      "reason": "Bio and Peptides file headers as they stand on master (a1059592a), recorded so that the consumer check runs again: neither package is touched by this change",
+      "grown": [
+        "packages/Bio fileHeaders: 13 → 17",
+        "packages/Peptides fileHeaders: 1 → 2"
+      ]
+    },
+    {
+      "date": "2026-11-16",
+      "reason": "Chem: Crux Sketch takes Datagrok's look in its own dialogs, fields, buttons and tooltips through its host-look custom properties (css/crux-sketcher.css), set from Datagrok's colour variables so the theme follows; Chem's other counts are lowered to what they are now",
+      "grown": [
+        "packages/Chem cssLines: 2718 → 2745"
+      ]
+    },
+    {
+      "date": "2026-11-17",
+      "reason": "Chem: Crux Sketch's dialogs take Datagrok's form look (right-aligned grey labels, focus ring, field underline) through more of its host-look custom properties (css/crux-sketcher.css), set from Datagrok's colour variables; no Datagrok selector is styled",
+      "grown": [
+        "packages/Chem cssLines: 2745 → 2758"
+      ]
+    },
+    {
+      "date": "2026-11-19",
+      "reason": "chem sketcher removed margins",
+      "grown": [
+        "packages/Chem cssLines: 2758 → 2765"
+      ]
+    },
+    {
+      "date": "2026-11-23",
+      "reason": "PowerPack: home search placed in the tab strip or ribbon",
+      "grown": [
+        "packages/PowerPack cssLines: 1817 → 1824"
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "reason": "Datagrid, a new public package: its own card styles (datagrid-* classes on platform tokens), no u2 internal selectors",
+      "grown": [
+        "packages/Datagrid cssLines: 0 → 289"
+      ]
+    },
+    {
+      "date": "2026-12-09",
+      "reason": "Bio and PmxStudio, private now (outside packages/), style u2 internals in their CSS: recorded at their counts, so a new rule still fails",
+      "grown": [
+        "../private/plugins/bio/Bio cssInternalLines: 0 → 5",
+        "../private/plugins/compute/PmxStudio cssInternalLines: 0 → 5"
       ]
     }
   ]

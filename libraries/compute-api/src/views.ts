@@ -7,13 +7,27 @@ import type {
   ComputationView as ComputationViewType,
   RichFunctionView as RichFunctionViewType,
   PipelineView as PipelineViewType,
-  CustomFunctionView as CustomFunctionViewType,
 } from '@datagrok-libraries/compute-utils';
+
+import type {
+  CustomFunctionView as CustomFunctionViewType,
+} from '@datagrok-libraries/compute-utils/function-views/src/custom-function-view';
+import type {
+  HistoryInput as HistoryInputType, historyInput as historyInputType,
+} from '@datagrok-libraries/compute-utils/function-views/src/history-input';
+export type {HistoryInputOptions} from '@datagrok-libraries/compute-utils/function-views/src/history-input';
+
+// a custom view subclasses window.compute2.CustomFunctionView, so every package runs Compute2's copy
+export type CustomFunctionView = CustomFunctionViewType;
+export type HistoryInput = HistoryInputType;
+
+export function historyInput(...args: Parameters<typeof historyInputType>): ReturnType<typeof historyInputType> {
+  return window.compute2.historyInput(...args);
+}
 
 export type ComputationView = ComputationViewType;
 export type RichFunctionView = RichFunctionViewType;
 export type PipelineView = PipelineViewType;
-export type CustomFunctionView = CustomFunctionViewType;
 
 export function createCompView(
   ...args: ConstructorParameters<typeof ComputationViewType>
@@ -31,10 +45,4 @@ export function createPipeline(
   ...args: ConstructorParameters<typeof PipelineViewType>
 ): PipelineViewType {
   return new window.compute.Pipeline(...args);
-};
-
-export function createCFV(
-  ...args: ConstructorParameters<typeof CustomFunctionViewType>
-): CustomFunctionViewType {
-  return new window.compute.CFV(...args);
 };

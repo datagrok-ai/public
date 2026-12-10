@@ -3,7 +3,7 @@
  * @module ui
  **/
 
-import {ElementOptions, IndexPredicate, Callback} from './src/const';
+import {ElementOptions, IndexPredicate, Callback, FUNC_TYPES} from './src/const';
 import {Viewer} from './src/viewer';
 import {View, VirtualView} from './src/views/view';
 import {
@@ -36,10 +36,10 @@ import {toDart, toJs} from './src/wrappers';
 import {Functions} from './src/functions';
 import $ from 'cash-dom';
 import {__obs, DragDropArgs} from './src/events';
-import {HtmlUtils, _isDartium, _options, Utils} from './src/utils';
+import {HtmlUtils, _options, Utils} from './src/utils';
 import * as rxjs from 'rxjs';
 import {CanvasRenderer, Grid, GridCell, GridCellRenderer, Rect, SemanticValue, Size} from './src/grid';
-import {DataConnection, Entity, FileInfo, Group, Property, User} from './src/entities';
+import {DataConnection, Entity, FileInfo, Func, Group, Property, User} from './src/entities';
 import { Column, DataFrame } from './src/dataframe';
 import dayjs from "dayjs";
 import { Wizard, WizardPage } from './src/ui/wizard';
@@ -80,7 +80,8 @@ export function appendAll(root: HTMLElement, elements: (HTMLElement | Viewer)[])
  *  might contain. See also [remove]. */
 export function empty(e: HTMLElement): HTMLElement {
   while (e.firstChild) {
-    api.grok_Widget_Kill(e.firstChild);
+    if (e.firstChild instanceof Element)
+      api.grok_Widget_Kill(e.firstChild);
     e.removeChild(e.firstChild);
   }
   return e;
@@ -227,11 +228,10 @@ export function tags(entity: Entity): HTMLElement {
   return api.grok_UI_Tags(entity.dart);
 }
 
-/**
- * Example: {@link https://public.datagrok.ai/js/samples/ui/components/markdown}
- */
-export function markdown(text: string): HTMLElement {
-  return api.grok_UI_Markdown(text);
+/** Renders markdown. Pass `sanitize: true` for untrusted text: scripts and event handlers do not run.
+ * Example: {@link https://public.datagrok.ai/js/samples/ui/components/markdown} */
+export function markdown(text: string, options?: {sanitize?: boolean}): HTMLElement {
+  return api.grok_UI_Markdown(text, options?.sanitize ?? false);
 }
 
 /** An icon by name: Font Awesome by default (`'plus'`), an SVG icon for `.svg` names or `style: 'svg'`,
@@ -439,6 +439,16 @@ export function divV(items: any[], options: string | ElementOptions | null = nul
  * Example: {@link https://public.datagrok.ai/js/samples/ui/containers/flexbox} */
 export function divH(items: (HTMLElement | null)[], options: string | ElementOptions | null = null): HTMLDivElement {
   return <HTMLDivElement>_options(api.grok_UI_DivH(items == null ? null : items.map(x => render(x)), 'ui-div'), options);
+}
+
+/** The Space row of the Save project dialog from the {@link FUNC_TYPES.SPACE_SAVE_ROW} function, or null without one.
+ * `homeId` is the project's space, `name` is checked against the picked space, `projectId` is the saved project;
+ * `options` replace what the empty space box shows and its tooltip, for a dialog that saves something else. */
+export async function spaceSaveRow(homeId?: string | null, name?: string, projectId?: string | null,
+  options?: {placeholder?: string, tooltip?: string}): Promise<Widget | null> {
+  const func = Func.find({meta: {role: FUNC_TYPES.SPACE_SAVE_ROW}})[0];
+  return func === undefined ? null :
+    await func.apply({homeId: homeId ?? null, name: name ?? '', projectId: projectId ?? null, ...options});
 }
 
 /** Renders content as a card. */
@@ -914,6 +924,7 @@ export namespace input {
     additionalColumnProperties: (input, x) => setAdditionalColumnProperties(input, x),
     showSelectedColsOnTop: (input, x) => api.grok_ColumnsInput_SetShowSelectedColsOnTop(input.dart, x),
     showOnlyColorBox: (input, x) => api.grok_ColorInput_SetShowOnlyColorBox(input.dart, x),
+    useAlphaChannel: (input, x) => api.grok_ColorInput_SetUseAlphaChannel(input.dart, x),
     allowNew: (input, x) => api.grok_TagsInput_Set_Allow_New(input.dart, x),
     multiValue: (input, x) => api.grok_TagsInput_Set_MultiValue(input.dart, x),
     acceptExtensions: (input, x) => api.grok_FilesInput_Set_AcceptExtensions(input.dart, x),
@@ -1021,6 +1032,8 @@ export namespace input {
 
   export interface IColorInputInitOptions<T> extends IInputInitOptions<T> {
     showOnlyColorBox?: boolean;
+    /** Adds an alpha (opacity) channel to the picker; the value becomes "#rrggbbaa" for non-opaque colors. */
+    useAlphaChannel?: boolean;
   }
 
   export interface IFilesInputInitOptions<T> extends IInputInitOptions<T> {
@@ -1273,14 +1286,14 @@ export function inputsRow(name: string, inputs: InputBase[]): HTMLElement {
 
 /** Creates a color picker bound to {@link colorDiv}: clicking the element opens the picker,
  * and its background updates live to preview the selected color. */
-export function colorPicker(color: number, onChanged: (color: number) => void, colorDiv: HTMLElement, onOk: Callback | null, onCancel: Callback | null = null): HTMLElement {
-  return api.grok_ColorPicker(color, onChanged, colorDiv, onOk, onCancel);
+export function colorPicker(color: number, onChanged: (color: number) => void, colorDiv: HTMLElement, onOk: Callback | null, onCancel: Callback | null = null, useAlphaChannel: boolean = false): HTMLElement {
+  return api.grok_ColorPicker(color, onChanged, colorDiv, onOk, onCancel, useAlphaChannel);
 }
 
 /** Opens a standalone color picker modal immediately, without a trigger element.
  * Use when there is no persistent UI element to bind to (e.g. editing a canvas-rendered grid cell). */
-export function showColorPicker(color: number, onChanged: (color: number) => void, onOk: Callback | null = null, onCancel: Callback | null = null): void {
-  api.grok_ColorPicker_Show(color, onChanged, onOk, onCancel);
+export function showColorPicker(color: number, onChanged: (color: number) => void, onOk: Callback | null = null, onCancel: Callback | null = null, useAlphaChannel: boolean = false): void {
+  api.grok_ColorPicker_Show(color, onChanged, onOk, onCancel, useAlphaChannel);
 }
 
 /** Legend editor for categorical color patterns ({category: color}). */
@@ -1296,25 +1309,6 @@ export function schemeInput(gradient: number[]): HTMLElement {
 /**
  * Example: {@link https://public.datagrok.ai/js/samples/ui/ui-events} */
 export function onSizeChanged(element: HTMLElement): rxjs.Observable<any> {
-
-  if (_isDartium()) {
-    // Polyfill for Dartium which does not have a native ResizeObserver
-    return new rxjs.Observable(function(observer: any) {
-      let width = element.clientWidth;
-      let height = element.clientHeight;
-      let interval = setInterval(() => {
-        let newWidth = element.clientWidth;
-        let newHeight = element.clientHeight;
-        if (newWidth !== width || newHeight !== height) {
-          width = newWidth;
-          height = newHeight;
-          observer.next(element);
-        }
-      }, 100);
-      return () => clearInterval(interval);
-    });
-  }
-
   return new rxjs.Observable(function (observer: { next: (arg0: ResizeObserverEntry) => void; }) {
     const resizeObserver = new ResizeObserver(observerEntries => {
       // trigger a new item on the stream when resizes happen
@@ -1394,17 +1388,6 @@ export class tools {
 
   /** Waits until the specified element is in the DOM. */
   static waitForElementInDom(element: HTMLElement): Promise<HTMLElement> {
-    if (_isDartium()) {
-      return new Promise(resolve => {
-        const intervalId = setInterval(function() {
-          if (document.contains(element)) {
-            clearInterval(intervalId);
-            return resolve(element);
-          }
-        }, 100);
-      });
-    }
-
     tools.mutationObserver ??=  new MutationObserver((_) => {
       tools.mutationObserverElements.forEach((item, index) => {
         if (document.contains(item.element)) {
@@ -1425,7 +1408,7 @@ export class tools {
     });
   }
 
-  private static formResizeObserver = _isDartium() || (typeof ResizeObserver == 'undefined') ? null : new ResizeObserver((records, observer) => {
+  private static formResizeObserver = (typeof ResizeObserver == 'undefined') ? null : new ResizeObserver((records, observer) => {
     for (let r of records) {
       setTimeout(() => {
         let shouldHandle = tools.handleFormResize(r.target as HTMLElement);
@@ -1520,8 +1503,7 @@ export class tools {
     this.calcWidths(form);
     this.setLabelsWidth(form, tools.formMinInputWidths.get(form)!);
     this.handleFormResize(form);
-    if (!_isDartium())
-      this.formResizeObserver!.observe(form);
+    this.formResizeObserver!.observe(form);
   }
 
   private static getInputsMinWidths(form: HTMLElement): number[] {
@@ -1819,6 +1801,13 @@ export class ObjectHandler<T = any> {
     return null;
   }
 
+  /** Whether rendering the markup ({@link markupRegexp}) may run code. Such markup shows as text where markup is
+   * sanitized (text from data or from other users); return false when {@link renderMarkup} only displays the matches.
+   * Example: {@link https://public.datagrok.ai/js/samples/ui/handlers/markup-handlers} */
+  get markupRunsCode(): boolean {
+    return true;
+  }
+
   /** Gets called once upon the registration of meta export class. */
   init(): void { }
 
@@ -1831,7 +1820,7 @@ export class ObjectHandler<T = any> {
     if (meta.markupRegexp != null)
       api.grok_MarkupHandler_Register(`${meta.markupRegexp}`, `JS object ${meta.type}`, (matches: string[]) => {
         return meta.renderMarkup(meta.fromMarkup(matches));
-      });
+      }, meta.markupRunsCode);
   }
 
   /** All registered handlers */
@@ -1852,6 +1841,12 @@ export class ObjectHandler<T = any> {
       return args.handler;
 
     return toJs(api.grok_Meta_ForEntity(toDart(object)));
+  }
+
+  /** Runs what a double-click on `x` does in the platform (Browse, cards, lists): opens a project, a table,
+   * a script and so on; nothing when the platform has no default action for it. */
+  static runDefaultAction(x: any): void {
+    api.grok_Meta_RunDefaultAction(toDart(x));
   }
 
   static forSemType(semType: string): Promise<ObjectHandler[]> {

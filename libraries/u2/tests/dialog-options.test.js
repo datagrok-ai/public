@@ -7,7 +7,7 @@ import {test} from './owned-test.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {fire, flush, resetDom} from './dom-shim.js';
-import {Scope, Control, Dialog, TextInput, signal, confirmDialog} from '../src/index.js';
+import {Scope, Control, Dialog, Form, TextInput, signal, confirmDialog} from '../src/index.js';
 
 function smoke(name, body) {
   test(name, async () => {
@@ -130,6 +130,37 @@ smoke('confirm: the verb submits and answers true; CANCEL answers false', async 
   assert.equal(await no, false);
 });
 
+smoke('confirm with an owner: the owner closing closes the question as a CANCEL', async () => {
+  const assays = Dialog.create('Assays').onOK(() => {}).show();
+  const answer = confirmDialog({title: 'Remove line', message: 'Remove "Mixed"?', confirmText: 'Remove',
+    owner: assays, modal: true, name: 'remove-line'});
+  const dialog = Control.forElement(document.querySelector('[data-u2-name="remove-line"]'));
+  assert.equal(dialog.isOpen.value, true);
+  assays.close();
+  assert.equal(dialog.isOpen.value, false, 'it went with the dialog it asks for');
+  assert.equal(await answer, false);
+});
+
+smoke('show() on an open dialog brings it to the front and gives it the focus, kept from the opener once',
+  async () => {
+    let find;
+    const assays = Dialog.create('Assays').add(() => find = new TextInput({label: 'Find'})).onOK(() => {}).show();
+    const other = Dialog.create('Order by').add(() => new TextInput({label: 'IDs'})).onOK(() => {}).show();
+    assert.equal(parseInt(other.root.style.zIndex, 10) > parseInt(assays.root.style.zIndex, 10), true);
+    const field = document.createElement('input');
+    document.body.append(field);
+    assert.equal(assays.show(), assays, 'the same dialog, no second one');
+    assert.equal(parseInt(assays.root.style.zIndex, 10) > parseInt(other.root.style.zIndex, 10), true, 'in front');
+    assert.equal(document.activeElement, find.root.querySelector('input'));
+    field.focus();
+    await flush();
+    assert.equal(document.activeElement, find.root.querySelector('input'), 'the opener\'s focus taken back once');
+    assert.equal(document.querySelectorAll('[role="dialog"]').length, 2);
+    other.dispose();
+    assays.dispose();
+    field.remove();
+  });
+
 smoke('confirm with work: busy until it settles, a failure stays in the dialog, the answer comes after', async () => {
   let fail = true;
   let finish;
@@ -153,8 +184,9 @@ smoke('closeOnly: one CLOSE and never a CANCEL; CLOSE, ✕ and Escape all close 
   const closed = [];
   const dialog = new Dialog('Progress tracker', {closeOnly: true})
     .addButton('Modify Stages', () => {}, {start: true})
-    .onCancel(() => closed.push('cancel ran'))
     .onClose((reason) => closed.push(reason));
+  assert.throws(() => dialog.onCancel(() => closed.push('cancel ran')), {code: 'close-only-cancel'},
+    'there is no CANCEL to hang it on');
   dialog.show();
   const footer = [...dialog.root.querySelectorAll('[data-u2-part="footer"] button')].map((b) => b.textContent);
   assert.deepEqual(footer, ['Modify Stages', 'CLOSE'], 'a footer button brings no CANCEL');
@@ -169,6 +201,48 @@ smoke('closeOnly: one CLOSE and never a CANCEL; CLOSE, ✕ and Escape all close 
   fire(again.getButton('CLOSE'), 'click');
   assert.deepEqual(closed, ['ok', 'ok', 'ok'], '✕ and CLOSE alike');
   again.dispose();
+});
+
+smoke('closeOnly: while CLOSE is off, Escape and ✕ close as a cancel and never run onOK; getButton(\'Close\') is CLOSE',
+  () => {
+    const ran = [];
+    const held = new Dialog('Tracker', {closeOnly: true}).onOK(() => ran.push('ok'))
+      .okDisabled('Wait for the upload to finish').onClose((r) => ran.push(r));
+    held.show();
+    const close = held.root.querySelector('[data-u2-part="footer"] button');
+    assert.equal(held.getButton('Close'), close, 'the footer\'s CLOSE, not the title bar\'s ✕');
+    fire(close, 'click');
+    assert.deepEqual(ran, [], 'CLOSE is off');
+    fire(held.root, 'keydown', {key: 'Escape'});
+    assert.deepEqual(ran, ['cancel'], 'closed, onOK never ran');
+
+    const saved = [];
+    const form = new Dialog('Settings', {closeOnly: true}).onOK(() => saved.push('saved'));
+    const f = new Form();
+    f.add(new TextInput({label: 'Name', required: true}));
+    form.add(f).show();
+    fire(form.root.querySelector('[data-u2-part="close"]'), 'click');
+    assert.deepEqual(saved, [], 'an invalid form is never saved by ✕');
+    assert.equal(form.isOpen.value, false);
+  });
+
+smoke('a footer button whose own reason turned on while OK was busy keeps it when OK settles', async () => {
+  const off = signal(null);
+  let finish;
+  const dialog = new Dialog('Run').addButton('Export', () => {}, {disabled: off})
+    .onOK(() => new Promise((resolve) => finish = resolve)).show();
+  const exp = dialog.getButton('Export');
+  fire(dialog.getButton('OK'), 'click');
+  assert.equal(exp.getAttribute('aria-description'), Dialog.WAITING);
+  off.value = 'Nothing to export yet';
+  finish(false);
+  await flush();
+  assert.equal(dialog.busy.value, false);
+  assert.equal(exp.getAttribute('aria-disabled'), 'true', 'still off');
+  assert.equal(exp.getAttribute('aria-description'), 'Nothing to export yet');
+  off.value = null;
+  assert.equal(exp.getAttribute('aria-disabled'), null, 'and on with its reason gone');
+  dialog.close();
 });
 
 smoke('okDisabled takes a reason: OK is off saying why, and on again with null', () => {
@@ -197,4 +271,16 @@ smoke('required: true puts the asterisk on the caption; a live flag follows', ()
 
 test('the AccessGrid\'s headers never wrap ("Can View" on one line)', () => {
   assert.match(css('access-grid.css'), /\.u2-access-grid th \{[^}]*white-space: nowrap;/);
+});
+
+test('the footer\'s line wraps inside the dialog as the error row does: its text never sets the dialog\'s width', () => {
+  const sheet = css('dialog.css');
+  assert.match(sheet, /\.u2-dialog-reason \{[^}]*contain: inline-size;/);
+  assert.match(sheet, /\.u2-dialog-error \{[^}]*contain: inline-size;/);
+});
+
+test('the ✕ and ? take the ring of the footer\'s buttons under keyboard focus, not the browser\'s', () => {
+  assert.match(css('dialog.css'),
+    /\.u2-dialog-help:focus-visible,\s*\.u2-dialog-close:focus-visible \{\s*outline: var\(--dg-focus-ring\);\s*outline-offset: 1px;/);
+  assert.match(css('elements.css'), /\.u2-btn:focus-visible \{\s*outline: var\(--dg-focus-ring\);\s*outline-offset: 1px;/);
 });

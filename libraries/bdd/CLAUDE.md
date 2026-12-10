@@ -31,9 +31,17 @@ src/runtime/            args, locate (R9 order, item reveal, BDD_RESOLVE_TRACE),
                         server (endpoints the JS API lacks, layouts, fixture families), memory (BDD_MEMORY_LOG),
                         guide (BDD_GUIDE: per-step screenshots, located element or the hit area a gesture aims at, menu stops (hop), the page's own pointer events per stop,
                         pictures taken while typing, dragging and wheeling, a `# caption:` comment's caption, a frame (frameTo) → steps.json; full shell,
-                        no test styles; a window under 1600 px at device scale 2; BDD_GUIDE_HELP: the bare shell of a help GIF)
+                        no test styles; a window under 1600 px at device scale 2; BDD_GUIDE_HELP: the bare shell of a help GIF;
+                        BDD_GUIDE_DEMO: a demo clip's shell, the sidebar only; `say`: a `the video says` note;
+                        BDD_GUIDE_HIDE: names of entities a film never shows — tree nodes, gallery and item cards)
 tool/guide-render.py    steps.json → guide.mp4 / step-NN.png / steps.md / audit.png (+ --gif: guide.gif from the lossless frames,
-                        guide-thumb.png of the result, guide-sheet.png; --help: no title, strip, dimming, zoom or Given steps)
+                        guide-thumb.png of the result, guide-sheet.png; --help: no title, strip, dimming, zoom or Given steps;
+                        --demo: 1080p, a wrapped title card, notes over the page, no Given or uncaptioned check, review-sheet.png,
+                        timeline.json; --tutorial (`@tutorial`): a demo with the pressed element outlined, and notes as
+                        callouts beside their action's element, read at twice a demo's time, up through every action
+                        until the next note (timeline.json `notes`, a warning for one gone before its action); a file
+                        dropped from disk drawn coming from a small window; --reel: demo clips cut into one video, with
+                        its index)
 tool/gen-u2-kinds.mjs   the u2 and EMS manifests → bindings/common/u2-kinds.g.ts (npm run vocab; vocab:check compares)
 tool/snapshot-kinds.mjs the built kind table → tests/fixtures/kinds-before.json (the compat test's reference)
 tool/audit-summary.mjs  a run's report.json (+ BDD_MEMORY_LOG files) → audit findings by rule, feature, scenario; heap per worker
@@ -49,11 +57,12 @@ bindings/tiers/viewers/ opt-in: steps (properties, menus, areas, pixels, legend,
                         per-viewer steps, the grid, docking and tabbed panels), formula-lines (the Formula Lines dialog and
                         what a viewer draws of its lines), filter-panel
 bindings/tiers/molecules/ opt-in: crux (Chem's Crux sketcher wherever a host opens it: its widget, its controls by test
-                        id), molecules (a reading or a cell read as a molecule through Chem's RDKit, a table's semantic
-                        types detected) — for the suites whose features draw or read molecules, Chem's and the hosts'
+                        id), molecules (a reading or a cell read as a molecule through Chem's engine in effect, a
+                        table's semantic types detected) — for the suites whose features draw or read molecules, Chem's and the hosts'
 tests/                  node:test via tsx: nouns, compile, project, init, failure, vocabulary (drift, coverage, compat), audit;
                         locate, addressing, u2-state, layout (Chromium over a static page)
-playwright.config.ts    the one config every project runs with (BDD_ROOT → testDir/outputDir/storageState; 4 workers)
+playwright.config.ts    the one config every project runs with (BDD_ROOT → testDir/outputDir/storageState; 4 workers);
+                        a suite run leaves out the films (@guide with @demo or @tutorial) unless BDD_GUIDE or BDD_FILMS=1
 ```
 
 ## The principle
@@ -108,6 +117,19 @@ when translating, not when looking for gaps, not when a TestTrack case asks for 
   paint and goes stale when the column is removed or a second column of the type shows. The package
   tests the renderer (`src/tests`, `grok test`); a feature claims what the platform reports around
   the cell — its value, semantic type, menus and panes (ruling of 2026-10-06).
+- **Edge cases that permute one rule** (lead's ruling, 2026-11-08). The rule is tested once where it
+  lives; a feature claims a dialog's or viewer's use of it once, as steps of an existing scenario:
+  - a name that is empty, blank, digits only or has odd characters, in any Save, Rename, New or
+    Properties dialog (`friendlyNameToName`, `Validators.notEmpty`, `getRenameDialog`);
+  - CANCEL or Escape changing nothing (every dialog writes on OK or SAVE only);
+  - a property value out of its bounds (`Property` clamps it: prop_gen and xamgle tests);
+  - a viewer with no rows, rows deleted, a column removed or renamed, non-finite values, or a layout
+    naming a missing column (the loops over every viewer in xamgle `viewers_test.dart`, ApiTests
+    `AI: Viewers: Shared rules`);
+  - search or filter syntax (the matcher and filter-grammar tests).
+  What a round removes gets one line under `## Won't do` in its folder's MISSING.md. A known failure
+  is a last resort: fix the defect, or record it as one `## Still open` line with the claim to add
+  once it is fixed; never a new feature file of known failures.
 
 One exception, by the lead's ruling: the Scaffold Tree features stay. The viewer's tree comes from
 the Python `GenerateScaffoldTree`, but what they test is the viewer's own UI (checking, colouring,
@@ -195,8 +217,8 @@ ruling, 2026-10-06). A feature spends its time on the gestures it tests:
   menus, `ui.tooltip.hide`, notices removed, `closeAll`, the context panes' expanded state
   (`Accordion:*` in `localStorage`) and the galleries' view modes (`card-view-render-mode-*`) cleared, the Browse tree's groups collapsed, Home current), `afterAll` runs all the feature's `atFeatureEnd` cleanups and fails if any fails. Never open several
   Datagrok pages in one browser. The renderer keeps what every feature left (closed views and their
-  viewers stay reachable, ~60 MB a feature; a Chem feature starts RDKit's pool of a worker per core
-  but two, ~1.2 GB on 32 cores), so after `BDD_PAGE_MAX_FEATURES` features (25) or once the renderer,
+  viewers stay reachable, ~60 MB a feature; a Chem feature starts Chem's worker pool, Crux's or RDKit's by
+  the engine setting, of a worker per core but two, at most 16), so after `BDD_PAGE_MAX_FEATURES` features (25) or once the renderer,
   workers included, holds more than `BDD_PAGE_MAX_MB` (3000, read from the OS every third feature at
   ~0.2 s a reading; 0 turns either off) the page is closed
   and the next feature opens a new one in the same context (a new renderer process; the storage
@@ -331,7 +353,8 @@ ruling, 2026-10-06). A feature spends its time on the gestures it tests:
 - **The context panel renders the current object (`grok.shell.o`) and nothing else**
   (`property_panel.dart` on `onCurrentObjectChanged`; `grok.shell.windows.showContextPanel`
   shows it). The setter drops a change to the object already current, one within 2 s of a
-  property edit and one while the object is frozen. An explicit click in a top-level grid or on a
+  property edit and one while the object is frozen (`grok.shell.o` freezes it for a second, or until the next pointer
+  press: a sketcher's drawing no longer swallows a header clicked right after it). An explicit click in a top-level grid or on a
   gallery card (`ui.setUpSelection`) releases the property-edit guard, so a cell or a card clicked
   just after expanding a pane still becomes current:
   `the context panel is open` is the Given, `the context panel should show "X"` names the object
@@ -405,6 +428,7 @@ ruling, 2026-10-06). A feature spends its time on the gestures it tests:
   listing (`forum.dart` `_refreshChats`) for that account — it happened once on dev.
 - **A translated stack trace is not a second error**: the platform logs "… Look below, ID = X" and,
   seconds later, "Stack trace X"; the floor joins it to its error, or drops it once reported.
+  `no errors should have been logged` and the scenario-end errors audit wait for the stacks of what they are about to report (`stacksLogged`, 30 s at most); an audit finding is the error's first line, then the first 30 lines of that stack.
 - **Model cards are not completion signals.** The Train Model preview reports `aria-busy` before
   debounce/queued training and `aria-invalid` for unavailable or failed results. `model preview
   should be ready` requires the latest completed training, predictions, charts and history.
@@ -414,6 +438,12 @@ ruling, 2026-10-06). A feature spends its time on the gestures it tests:
 
 ## Facts that cost a run each
 
+- A step that times out with no page error may have a client exception the floor never read: the platform auto-reports
+  them, so `select created_on, error_message, error_stack_trace from reports order by created_on desc` gives the stack with
+  the time. Nginx's log has each request's upstream time; a request that never came is the page's, not the server's.
+- Chrome's HTTP cache lock: identical concurrent GETs wait for the first, up to 20 s. One hung request (a connect through
+  Docker Desktop timing out after 60 s, 1 in 175,000 on 2026-11-05) stalled every later file listing of the page by ~20 s, past
+  a 15 s step. A group filled without `loadChildren` has no `data-state` for `settleBrowseTree` to wait on (Files had none).
 - Dart names: viewers `viewer-<Type>`, inputs `input-host-<Caption>`, sections
   `div-section--<Name>`, on-canvas selectors `div-column-combobox-<bound property>` (hover-revealed,
   `X:AGE` with no space), menu items `div-Group---Item` with `aria-checked`, the close icon
@@ -423,6 +453,9 @@ ruling, 2026-10-06). A feature spends its time on the gestures it tests:
   tries that form; a sketch box's name sits on its `.d4-host`, not on `.d4-sketch-item`.
 - A balloon claim takes the balloon it matched (the read is destructive; the others go back): a second claim on
   the same balloon fails. Claim a balloon once.
+- A reload reopens the view its address names (a script, a project) and that view can land after the shell
+  reset's `closeAll`: `resetShellAfterLoad` closes a non-Home view that becomes current while it waits for Home,
+  where it used to wait out 60 s (projects-lifecycle-script, 2026-10-30).
 - A context menu of a non-viewer element is opened at a point of its visible part that
   `elementFromPoint` gives back to it: a tree row runs past its panel's edge, and a panel docked a
   moment ago (the console) covers part of a gallery. `scrollIntoView` is the last resort — it moves
@@ -436,13 +469,24 @@ ruling, 2026-10-06). A feature spends its time on the gestures it tests:
 - A guide films without the `selenium` body class, so the page looks as a person's does: a panel's title
   bar shows its icons only while the pointer is over the panel (`dock-manager.css`), and a guide feature
   hovers the panel in a step of its own before clicking one (a step's first picture is taken before its
-  gestures, so a hover inside the clicking step never shows the icon). Typing through a locator (`fill`, `pressSequentially`) or the keyboard and a wheel turn are
-  pictured as they go (`beat` in `guide.ts`, at most six pictures each).
+  gestures, so a hover inside the clicking step never shows the icon). Typing through a locator (`fill`, `pressSequentially`) or the keyboard is
+  pictured as it goes (`beat` in `guide.ts`, at most six pictures). A wheel turn is the one event a test sends, pictured
+  after it: split into notches on film, Bio's MSA header (a position per event) scrolled to the end where the test moved it once.
 - A guide takes the pointer from the page, not from `page.mouse`: a locator's `click()`, `hover()`,
   `dragTo()` never pass through it, and a recorder that wrapped only the mouse had 60 of 80 clicks
   with no place (drawn unmarked, at the element's centre). `guide.ts` logs trusted pointer events
   in the page (capture listeners on every document) and drains them into the stop of the step they
   belong to; `page.mouse` is wrapped only to picture a drag and a wheel turn.
+- A guide's stop (`guide.hop`) is pictured as the pointer sets off for it, before the gesture; the next
+  stop's picture is what the pointer's arrival led to, and the renderer cuts to it on arrival. Played as
+  taken, every menu item lit and opened one stop late and the clicked one never lit (the reel of
+  2026-11-09). A menu's leaf is a stop twice (`hopLeaf`: once the pointer is on it); a run of moves is
+  logged as its last point, so a corner the pointer has to go round is kept with `guide.waypoint`; a
+  native select's list is drawn by the page and pressed on film only (`pressShown`), headless Chromium
+  painting no open popup into its pictures. A locator's click on a row as wide as its panel (`CAPTIONED`:
+  an accordion pane's header, a tree node, a menu item) is aimed at its caption while filming — at its
+  middle it landed 250 px right of "Explore" — and a dialog's close starts with an unfilmed move onto its
+  title (`moveUnfilmed`), so Bio's magnifier lens is not left frozen on film.
 - Package tools that decorate a view on `onViewAdded` (DevTools' Signature Editor icon) attach in
   the package's autostart; a view opened before it runs used to miss them (fixed in DevTools
   2026-09-24 by decorating the open views too).
@@ -642,6 +686,12 @@ Each of these passed green while the thing it named was broken (audits of 2026-0
   the feature's own (the account's choice still comes back at feature end), so a package's suite runs with a new
   sketcher. A feature about one sketcher's own controls (Chem's Ketcher template toolbar) carries `@sketcher-controls`
   and skips, saying why, under an override that names another (`sketcherPin`, platform/steps.ts).
+- `BDD_EXCLUDE_PACKAGES=<names>` (comma-separated) adds the platform's `excludePackages` startup parameter to every
+  document of the shared context (`excludePackages`, src/runtime/harness.ts): those packages never load, a feature
+  gated on one (`the "<name>" package is installed`) skips, and their autostarts and handlers stay out of the others.
+  The handlers include semantic types other packages' features rely on (Chem's floating pane needs Chembl's `molregno`
+  type: without Chembl the context panel stays on the row's molecule), so a full round keeps every package; ChEMBL's
+  own features skip through `the stand has a reachable "…" connection` on a stand that cannot reach it.
 - Every run leaves its JSON report in the project's `test-results/report.json`, with the stand and
   the machine in `config.metadata` (a `--reporter` on the command line gets `json` added; one that
   names `json` itself, `--reporter=list,json`, sends the report to stdout and the old file is gone,
