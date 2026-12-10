@@ -25,9 +25,8 @@ Feature: How-to · Viewers
       | xColumnName  | AGE    |
       | yColumnNames | WEIGHT |
     And line chart viewer takes 65% of the space it shares with the grid
-    When the video says "A line chart shows how a value changes along X"
-    # caption: X can be a number or a date
-    And user picks "STARTED" in the "x" column selector of line chart viewer
+    # caption: How a value changes along X, a number or a date
+    When user picks "STARTED" in the "x" column selector of line chart viewer
     Then the "x column" reading of line chart viewer should be "STARTED"
     # caption: Group the dates, here by month
     When user picks the "year month" aggregation in the "x" column selector of line chart viewer

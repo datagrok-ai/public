@@ -249,6 +249,8 @@ grok s groups save --json group.json --save-relations
 # Share entities
 grok s shares add "JohnDoe:MyConnection" Chemists,Admins --access Edit
 grok s shares list "JohnDoe:MyConnection"      # by name or UUID; includes inherited grants
+grok s shares revoke "JohnDoe:MyConnection" Chemists [--access Edit]   # remove a group's grants
+grok s shares list Chem                        # packages and package repositories by bare name
 
 # List / count / inspect entities (--limit / --offset page, --filter is a smart filter)
 grok s users list

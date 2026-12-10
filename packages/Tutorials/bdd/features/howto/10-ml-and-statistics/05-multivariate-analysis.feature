@@ -2,9 +2,9 @@
 Feature: How-to · ML
   A short how-to of the Datagrok series (features/howto, filmed with `grok-bdd guide`: the @tutorial tag films it
   as a demo clip that outlines what each step presses). ML > Analyze > Multivariate Analysis... is EDA's PLS
-  regression, run in the browser (Crux, no script); the Tutorials ML track walks the same dialog. On cars: Predict
-  price, Using every other numeric column (All, then price unticked through the search box: it is below the list's
-  fold), three components, Names = model; RUN adds "price (predicted)" and the component columns and docks six
+  regression, run in the browser (Crux, no script); the Tutorials ML track walks the same dialog. On cars the dialog
+  opens on what the clip wants: Predict price, Using every other numeric column (15), three components, Names = model,
+  so the clip points at each input instead of re-picking it; RUN adds "price (predicted)" and the component columns and docks six
   charts: Observed vs. Predicted, Regression Coefficients and Variable Importance (tabs of one panel), Loadings,
   Scores and Explained Variance. The clip points at their titles; the Loadings and Scores lines are pinned at the
   bottom (placed by themselves they sat at the top, over the Observed vs. Predicted title they don't describe). cars
@@ -23,21 +23,19 @@ Feature: How-to · ML
     # caption: Multivariate Analysis is under ML > Analyze
     And user picks "ML > Analyze > Multivariate Analysis..." from the top menu
     Then "Multivariate Analysis (PLS)" dialog should be visible
-    # caption: Predict: the value to explain
-    When user selects "price" in Predict input in "Multivariate Analysis (PLS)" dialog
-    # caption: Using: the columns that might explain it
-    And user clicks on editor of Using input in "Multivariate Analysis (PLS)" dialog
-    Then "Select columns..." dialog should be visible
-    When user clicks on "All" link in "Select columns..." dialog
-    # caption: Leave out price itself: it is the value to explain
-    And user types "price" into Search input in "Select columns..." dialog
-    And user toggles the "price" column in the column list of "Select columns..." dialog
-    Then "Select columns..." dialog should contain text "15 checked"
-    When user clicks on OK button in "Select columns..." dialog
+    And editor of Predict input in "Multivariate Analysis (PLS)" dialog should have text "price"
+    And editor of Using input in "Multivariate Analysis (PLS)" dialog should contain text "(15)"
+    And Components input in "Multivariate Analysis (PLS)" dialog should have value "3"
+    And editor of Names input in "Multivariate Analysis (PLS)" dialog should have text "model"
+    # caption: Predict: the value to explain, here price
+    When user hovers over editor of Predict input in "Multivariate Analysis (PLS)" dialog
+    # caption: Using: the specs that might explain it, all 15 here
+    And user hovers over editor of Using input in "Multivariate Analysis (PLS)" dialog
     # caption: Components: how many hidden factors to fit
-    And user enters "3" into Components input in "Multivariate Analysis (PLS)" dialog
+    And user hovers over Components input in "Multivariate Analysis (PLS)" dialog
     # caption: Names: label the points with the car model
-    And user selects "model" in Names input in "Multivariate Analysis (PLS)" dialog
+    And user hovers over editor of Names input in "Multivariate Analysis (PLS)" dialog
+    # caption: RUN fits the model and adds its charts
     And user clicks on RUN button in "Multivariate Analysis (PLS)" dialog
     Then the table should have a column "price (predicted)"
     And the open tableview should have 3 scatter plot viewers
@@ -46,9 +44,9 @@ Feature: How-to · ML
     When user hovers over the text "Observed vs. Predicted" in "Observed vs. Predicted" dock panel
     # caption: Variable Importance: the specs that matter most for price
     And user hovers over the text "Variable Importance" in "Variable Importance" dock panel
-    When the video says "Loadings: specs close together move together" at the bottom
+    # caption: Loadings: specs close together move together
     And user hovers over the text "Loadings" in "Loadings" dock panel
-    When the video says "Scores: each car placed by the fitted factors" at the bottom
+    # caption: Scores: each car placed by the fitted factors
     And user hovers over the text "Scores" in "Scores" dock panel
     # caption: Explained Variance: share of price explained by 1, 2 and 3 components
     And user hovers over the text "Explained Variance" in "Explained Variance" dock panel

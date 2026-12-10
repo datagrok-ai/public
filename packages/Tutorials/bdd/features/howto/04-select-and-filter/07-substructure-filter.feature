@@ -25,13 +25,12 @@ Feature: How-to · Select and filter
     When user clicks on "Sketch" text in "Structure" filter card
     Then sketcher dialog should be visible
     # caption: Draw a structure, or type or paste its SMILES
-    When user clicks on molecule input of sketcher dialog
-    And user types "C1CCNC1" into molecule input of sketcher dialog
+    When user types "C1CCNC1" into molecule input of sketcher dialog
     And user presses Enter in molecule input of sketcher dialog
     And user clicks on OK button in sketcher dialog
     Then 33 rows should pass the filter
     And the "structure of Structure" reading of filter panel should be "C1CCNC1"
-    When the video says "33 of 100 molecules contain the ring; it is highlighted in each"
+    When the video says "33 of 100 molecules contain the ring, shown highlighted"
     # caption: The search type can flip it to Not contains
     And user opens the settings of the "Structure" filter card
     And user picks search type "Not contains" in the "Structure" filter card

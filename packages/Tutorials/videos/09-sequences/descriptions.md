@@ -24,7 +24,7 @@ Added after the plan:
 | 12 | Number antibody chains | Bio > Annotate > Apply Numbering Scheme (IMGT, in the browser): regions on every chain, an aligned column, CDR3 extracted | Bio antibodies sample |
 | 13 | Scan sequences for liabilities | Bio > Annotate > Scan Liabilities on the CDR3s: every hit marked, named under the pointer | Bio antibodies sample |
 
-## 01 - Open, inspect and convert sequences (1:06)
+## 01 - Open, inspect and convert sequences (1:54)
 
 Title: Open sequences in a table and convert their notation in Datagrok
 
@@ -37,7 +37,7 @@ text with dashes between the residues; the same dialog also writes HELM and BILN
 
 Feature: `public/packages/Tutorials/bdd/features/howto/09-sequences/01-sequences-in-a-table.feature`
 
-## 02 - Align sequences and split them into positions (1:14)
+## 02 - Align sequences and split them into positions (1:54)
 
 Title: Align sequences and split them into positions in Datagrok
 
@@ -51,19 +51,19 @@ is Bio's FASTA_PT sample (Files > App Data > Bio > samples).
 
 Feature: `public/packages/Tutorials/bdd/features/howto/09-sequences/02-align-sequences.feature`
 
-## 03 - See the composition with a WebLogo (0:40)
+## 03 - See the composition with a WebLogo (1:03)
 
 Title: See sequence composition with a WebLogo in Datagrok
 
 Description: Bio > Analyze > Composition adds a WebLogo: for every position of the sequences, the residues found
 there, the most common on top. The pointer on a letter shows how many sequences have it, and a click selects them,
 so every other viewer highlights the same rows. In this video, the peptides with N at position 3 all sit near the
-top of the activity histogram, and nearly all of those with V at position 14 at its low end. The data is Bio's
+top of the activity histogram, and all but one of those with V at position 14 have an activity below 2. The data is Bio's
 FASTA_PT_activity sample (99 peptides with an activity).
 
 Feature: `public/packages/Tutorials/bdd/features/howto/09-sequences/03-composition-with-a-weblogo.feature`
 
-## 04 - Search sequences by motif, similarity and diversity (1:04)
+## 04 - Search sequences by motif, similarity and diversity (1:41)
 
 Title: Search sequences in Datagrok: by motif, by similarity, for diversity
 
@@ -71,12 +71,11 @@ Description: The three searches of the Bio > Search menu. Subsequence Search add
 to the filter panel: type a motif and only the sequences that contain it stay, here 10 of 99 peptides, all from one
 family; clear the box and all of them are back. Similarity Search lists the nearest neighbours of the current
 sequence under the table, with the residues that differ in color, and follows as you click other rows. Diversity
-Search lists the ten sequences most unlike each other, from all three families; clicking one finds it in the
-table. The data is Bio's FASTA_PT_activity sample (99 peptides in three families).
+Search lists the ten sequences most unlike each other; clicking one finds it in the table. The data is Bio's FASTA_PT_activity sample (99 peptides in three families).
 
 Feature: `public/packages/Tutorials/bdd/features/howto/09-sequences/04-search-sequences.feature`
 
-## 05 - Map the sequence space and find the activity cliffs (1:13)
+## 05 - Map the sequence space and find the activity cliffs (1:46)
 
 Title: Sequence space and activity cliffs for peptides in Datagrok
 
@@ -85,13 +84,13 @@ together, and colors the groups it finds; this video compares sequences by Monom
 how alike the monomers are as molecules. The pointer on a dot shows its peptide, and a click finds it in the table.
 Bio > Analyze > Activity Cliffs then looks for pairs of nearly identical sequences with very different activity:
 it colors the peptides by activity, links the pairs that are alike and makes the dots on steep cliffs bigger. Its
-cliffs button lists the 21 pairs with the residue that differs, and a click on a pair zooms the plot to it and shows
+cliffs button lists the 14 pairs with the residue that differs, and a click on a pair zooms the plot to it and shows
 both peptides in the table, here one residue apart and 3.84 against -2.81 in activity. The data is Bio's
 FASTA_PT_activity sample (99 peptides in three families); everything is computed in the browser.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/09-sequences/05-map-the-sequence-space.feature`
 
-## 06 - Turn sequences into molecules (1:02)
+## 06 - Turn sequences into molecules (1:19)
 
 Title: Turn peptide sequences into molecules in Datagrok
 
@@ -104,7 +103,7 @@ Bio's HELM sample of peptides with non-natural monomers.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/09-sequences/06-sequences-to-molecules.feature`
 
-## 07 - Monomers and monomer libraries (0:42)
+## 07 - Monomers and monomer libraries (1:16)
 
 Title: Monomers and monomer libraries in Datagrok
 
@@ -116,7 +115,7 @@ differently, lets you choose which one counts.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/09-sequences/07-monomer-libraries.feature`
 
-## 08 - Analyze peptide SAR (0:44)
+## 08 - Analyze peptide SAR (1:09)
 
 Title: Peptide SAR analysis in Datagrok
 
@@ -129,7 +128,7 @@ the demo file Files > Demo > bio > peptides.csv.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/09-sequences/08-peptide-sar.feature`
 
-## 09 - Number antibody chains (1:02)
+## 09 - Number antibody chains (1:29)
 
 Title: Number antibody chains in IMGT and extract CDR3 in Datagrok
 
@@ -141,7 +140,7 @@ region, here CDR3, as a column of its own that keeps its IMGT positions. The dat
 
 Feature: `public/packages/Tutorials/bdd/features/howto/09-sequences/09-number-antibody-chains.feature`
 
-## 10 - Scan sequences for liabilities (0:43)
+## 10 - Scan sequences for liabilities (1:00)
 
 Title: Scan antibody sequences for liabilities in Datagrok
 

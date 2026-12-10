@@ -45,8 +45,9 @@ Feature: How-to · Scripting
     When user enters "180" into "Height, cm" input in "Body mass index" dialog
     And user clicks on OK button in "Body mass index" dialog
     Then the "Body mass index" dialog should close
-    # caption: The result shows under the code
     And the script result "bmi" should read "21.60"
+    # caption: OK ran it: the result shows under the code
+    When user hovers over the text "21.60" in Results dock panel
     # caption: Save it to run it again later
     When user saves the script
     Then 1 script named "Body mass index" should be on the server

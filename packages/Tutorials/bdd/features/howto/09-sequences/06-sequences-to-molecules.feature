@@ -35,12 +35,11 @@ Feature: How-to · Sequences
     And "molfile(HELM)" column should have no missing values
     # caption: Drag the column's edge to see the molecules larger
     When user drags the "column resizer molfile(HELM)" area of grid by 420 pixels to the right
-    And the video says "Every atom colored by the monomer it comes from"
+    # caption: Every atom colored by the monomer it comes from
     And user hovers over monomer 1 of the "cell 2 of HELM" area of grid
     And user hovers over monomer 7 of the "cell 2 of HELM" area of grid
     And user moves the pointer away from grid
-    And the video says "A molecule column now: the chemistry tools work on it"
-    # caption: Chem > Calculate > Chemical Properties
+    # caption: Now chemistry tools work: Chem > Calculate > Chemical Properties
     And user picks "Chem > Calculate > Chemical Properties..." from the top menu
     Then "Chemical Properties" dialog should be visible
     And Molecules input in "Chemical Properties" dialog should contain text "molfile(HELM)"
@@ -53,7 +52,7 @@ Feature: How-to · Sequences
     And a new column "MW" should have been added
     And a new column "LogP" should have been added
     And "MW" column should have no missing values
-    When the video says "Weight and LogP for every peptide, like any small molecule"
-    And user hovers over the "cell 2 of MW" area of grid
+    # caption: Weight and LogP for every peptide, like any small molecule
+    When user hovers over the "cell 2 of MW" area of grid
     Then no error or warning balloon should have been shown
     And no errors should have been logged

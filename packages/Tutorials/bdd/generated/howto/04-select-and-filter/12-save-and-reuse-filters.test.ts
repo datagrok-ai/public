@@ -26,11 +26,11 @@ import '@datagrok-libraries/bdd/bindings/platform/datasets';
 import '@datagrok-libraries/bdd/bindings/platform/elements';
 import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
-import {clickOn, hoverOver, typeInto, videoSays} from '@datagrok-libraries/bdd/bindings/common/steps';
+import {clickOn, hoverOver, typeInto, videoSaysAt} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {filterPasses, filterPassesAll, openEmptyFilterPanel} from '@datagrok-libraries/bdd/bindings/platform/data';
 import {browsePanelClosed, contextPanelClosed, dialogCloses, openDataset, simpleModeOff, toolboxPaneHidden} from '@datagrok-libraries/bdd/bindings/platform/steps';
-import {addCardFor, forgetSavedState, pickPanelMenu} from '@datagrok-libraries/bdd/bindings/tiers/viewers/filter-panel';
-import {clickArea, noErrors, readingReads} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
+import {addCardFor, forgetSavedState} from '@datagrok-libraries/bdd/bindings/tiers/viewers/filter-panel';
+import {clickArea, noErrors, pickFromContextMenu, readingReads} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {ds, el, feature} from '@datagrok-libraries/bdd/runtime';
 
 test.describe("How-to · Select and filter", () => {
@@ -53,18 +53,18 @@ test.describe("How-to · Select and filter", () => {
     await session.step(27, "Then 72 rows should pass the filter", () => filterPasses(page, 72));
     await session.step(28, "When user clicks on the \"category F of SEX\" area of filter panel", () => clickArea(page, "category F of SEX", el("filter panel")));
     await session.step(29, "Then 37 rows should pass the filter", () => filterPasses(page, 37));
-    await session.step(31, "When user picks \"Save or Apply | Save...\" from the filter panel menu", () => pickPanelMenu(page, "Save or Apply | Save..."), undefined, "Save or Apply > Save... keeps these filters under a name");
+    await session.step(31, "When user picks \"Save or Apply > Save...\" from the context menu of filter panel", () => pickFromContextMenu(page, "Save or Apply > Save...", el("filter panel")), undefined, "Save or Apply > Save... keeps these filters under a name");
     await session.step(32, "And user types \"Asian women\" into Name input in \"Save filter preset\" dialog", () => typeInto(page, "Asian women", el("Name input in \"Save filter preset\" dialog")));
     await session.step(33, "And user clicks on OK button in \"Save filter preset\" dialog", () => clickOn(page, el("OK button in \"Save filter preset\" dialog")));
     await session.step(34, "Then the \"Save filter preset\" dialog should close", () => dialogCloses(page, "Save filter preset"));
-    await session.step(36, "When user hovers over filter panel", () => hoverOver(page, el("filter panel")), undefined, "Reset clears the filters");
-    await session.step(37, "And user clicks on reset icon of filter panel", () => clickOn(page, el("reset icon of filter panel")));
+    await session.step(35, "When user hovers over filter panel", () => hoverOver(page, el("filter panel")));
+    await session.step(37, "And user clicks on reset icon of filter panel", () => clickOn(page, el("reset icon of filter panel")), undefined, "The reset icon clears the filters");
     await session.step(38, "Then all rows should pass the filter", () => filterPassesAll(page));
-    await session.step(40, "When user picks \"Save or Apply > Asian women\" from the filter panel menu", () => pickPanelMenu(page, "Save or Apply > Asian women"), undefined, "Pick the name to bring them back");
+    await session.step(40, "When user picks \"Save or Apply > Asian women\" from the context menu of filter panel", () => pickFromContextMenu(page, "Save or Apply > Asian women", el("filter panel")), undefined, "Pick the name to bring them back");
     await session.step(41, "Then 37 rows should pass the filter", () => filterPasses(page, 37));
     await session.step(42, "And the \"selected categories of RACE\" reading of filter panel should be \"Asian\"", () => readingReads(page, "selected categories of RACE", el("filter panel"), "Asian"));
     await session.step(43, "And the \"selected categories of SEX\" reading of filter panel should be \"F\"", () => readingReads(page, "selected categories of SEX", el("filter panel"), "F"));
-    await session.step(44, "When the video says \"The preset is saved, so it is there next time too\"", () => videoSays(page, "The preset is saved, so it is there next time too"));
+    await session.step(44, "When the video says \"Presets are kept on the server for next time\" at the top", () => videoSaysAt(page, "Presets are kept on the server for next time", "top"));
     await session.step(45, "Then no errors should have been logged", () => noErrors(page));
   });
 });

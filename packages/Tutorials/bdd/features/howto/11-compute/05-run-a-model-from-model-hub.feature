@@ -24,16 +24,17 @@ Feature: How-to · Compute
     And user double-clicks on Model-Hub gallery card
     Then "Ball Flight Simulation" link should be visible
     # caption: Each card is a model; point at one to read about it
-    When user hovers over "Ball Flight Simulation" link
-    # caption: Double-click to run it
-    And user double-clicks on "Ball Flight Simulation" link
+    When user hovers over "Pollution" link
+    # caption: Double-click one to run it: here, Ball Flight
+    And user hovers over "Ball Flight Simulation" link
+    And user double-clicks on first "Ball Flight Simulation" link
     Then "Angle" input should be visible
-    When the video says "Inputs on the left; the results update as you change them"
-    And user enters "30" into "Angle" input
+    # caption: Inputs on the left; the results update as you change them
+    When user enters "30" into "Angle" input
     Then "Angle" input should have the value "30"
+    # caption: Drag a slider: max distance and height below follow
     When user drags the slider of "Velocity" input to 58
     Then "Velocity" input should have a value between 57 and 59
-    When the video says "Max distance and height, at the bottom, follow each change" at the top
-    And the video says "Fitting and sensitivity analysis are on its ribbon too" at the top
-    And user hovers over "Fit inputs" icon
+    # caption: Fitting and sensitivity analysis are on its ribbon too
+    When user hovers over "Fit inputs" icon
     Then no errors should have been logged
