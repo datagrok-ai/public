@@ -1,5 +1,9 @@
 # Reinvent4 changelog
 
+## v.next
+
+* Generate molecules: Fixed an unhandled promise rejection when a run fails (the error balloon reports it)
+
 ## 1.1.0 (2026-11-27)
 
 * Maintenance release: build toolchain and dependency updates
