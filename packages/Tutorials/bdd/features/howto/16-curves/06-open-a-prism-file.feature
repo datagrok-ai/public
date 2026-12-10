@@ -26,11 +26,14 @@ Feature: How-to · Curves
     When user expands Files---App-Data---Curves tree node inside browse tree
     And user double-clicks on Files---App-Data---Curves---dose-response-4pl.pzfx tree node inside browse tree
     Then the "dose-response-4pl.pzfx" view should be current
-    When the video says "Each XY table is a row, its data sets fitted as curves"
+    # caption: Each XY table is a row; its data sets become curves
+    When user hovers over the "cell 1 of Table" area of grid
     # caption: Double-click the cell to see the curves larger
     And user double-clicks on the "cell 1 of Fitted Curve" area of grid beside its curve
     Then "Edit chart" dialog should be visible
-    When the video says "One curve per compound; values excluded in Prism are crosses"
+    # caption: One curve per compound; values excluded in Prism are crosses
+    When user hovers over "Edit chart" dialog
+    # caption: Close returns to the table
     And user clicks on "Close" button in "Edit chart" dialog
     Then "Edit chart" dialog should be absent
     # caption: Click the cell, then open the context panel

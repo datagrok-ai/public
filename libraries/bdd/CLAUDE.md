@@ -32,12 +32,16 @@ src/runtime/            args, locate (R9 order, item reveal, BDD_RESOLVE_TRACE),
                         guide (BDD_GUIDE: per-step screenshots, located element or the hit area a gesture aims at, menu stops (hop), the page's own pointer events per stop,
                         pictures taken while typing, dragging and wheeling, a `# caption:` comment's caption, a frame (frameTo) → steps.json; full shell,
                         no test styles; a window under 1600 px at device scale 2; BDD_GUIDE_HELP: the bare shell of a help GIF;
-                        BDD_GUIDE_DEMO: a demo clip's shell, the sidebar only; `say`: a `the video says` note)
+                        BDD_GUIDE_DEMO: a demo clip's shell, the sidebar only; `say`: a `the video says` note;
+                        BDD_GUIDE_HIDE: names of entities a film never shows — tree nodes, gallery and item cards)
 tool/guide-render.py    steps.json → guide.mp4 / step-NN.png / steps.md / audit.png (+ --gif: guide.gif from the lossless frames,
                         guide-thumb.png of the result, guide-sheet.png; --help: no title, strip, dimming, zoom or Given steps;
                         --demo: 1080p, a wrapped title card, notes over the page, no Given or uncaptioned check, review-sheet.png,
-                        timeline.json; --tutorial (`@tutorial`): a demo with the pressed element outlined and notes that wait
-                        to be read; --reel: demo clips cut into one video, with its index)
+                        timeline.json; --tutorial (`@tutorial`): a demo with the pressed element outlined, and notes as
+                        callouts beside their action's element, read at twice a demo's time, up through every action
+                        until the next note (timeline.json `notes`, a warning for one gone before its action); a file
+                        dropped from disk drawn coming from a small window; --reel: demo clips cut into one video, with
+                        its index)
 tool/gen-u2-kinds.mjs   the u2 and EMS manifests → bindings/common/u2-kinds.g.ts (npm run vocab; vocab:check compares)
 tool/snapshot-kinds.mjs the built kind table → tests/fixtures/kinds-before.json (the compat test's reference)
 tool/audit-summary.mjs  a run's report.json (+ BDD_MEMORY_LOG files) → audit findings by rule, feature, scenario; heap per worker

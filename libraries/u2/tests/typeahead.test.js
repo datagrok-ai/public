@@ -4,9 +4,12 @@
    not load headless; it is exercised in the platform gallery instead. */
 
 import {test} from './owned-test.js';
+import {test as kitTest} from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {fire, flush, resetDom} from './dom-shim.js';
-import {Scope, Combobox} from '../src/index.js';
+import {Scope, Combobox, RecordsInput, TextInput, button, on} from '../src/index.js';
+import {u2test, mount as place, user} from '../src/testing/index.js';
 import {TypeAhead} from '../src/components/inputs/typeahead.js';
 
 const USERS = [
@@ -316,6 +319,274 @@ smoke('dispose: closes the popup and releases the option scopes', async () => {
   assert.equal(document.body.querySelector('.u2-typeahead-popup'), null, 'listeners died with the scope');
 });
 
+const ASSAYS = [
+  {column: 'IC50', group: 'Kinase panel'},
+  {column: 'Solubility', group: 'ADME'},
+  {column: 'Ki', group: 'Kinase panel'},
+  {column: 'Clearance', group: 'ADME'},
+  {column: 'Notes', group: null},
+];
+
+function assays(options = {}) {
+  return mount(new TypeAhead({source: ASSAYS, itemText: (a) => a.column, groupOf: (a) => a.group,
+    label: 'Find and add assays', ...options}));
+}
+
+const groupsOf = (popup) => [...popup.querySelectorAll('.u2-suggest-options > [role="group"]')].map((g) => ({
+  name: document.getElementById(g.getAttribute('aria-labelledby')).textContent,
+  count: g.querySelector('.u2-suggest-group-count').textContent,
+  options: texts(g, '[role="option"]'),
+}));
+
+smoke('groupOf: a group per heading, named by it with its count, its items together in the order they first come',
+  async () => {
+    const typeahead = assays();
+    const input = typeahead.root.querySelector('input');
+    input.focus();
+    fire(input, 'keydown', {key: 'ArrowDown'});
+    await flush();
+
+    const popup = document.body.querySelector('.u2-typeahead-popup');
+    assert.equal(popup.getAttribute('role'), 'listbox');
+    assert.deepEqual(groupsOf(popup), [{name: 'Kinase panel', count: '2', options: ['IC50', 'Ki']},
+      {name: 'ADME', count: '2', options: ['Solubility', 'Clearance']}]);
+    const list = popup.querySelector('.u2-suggest-options');
+    assert.equal(list.lastElementChild.getAttribute('role'), 'option', 'an item of no heading sits in the listbox');
+    assert.equal(list.lastElementChild.textContent, 'Notes');
+    const group = list.querySelector('[role="group"]');
+    const heading = group.querySelector('.u2-suggest-group-heading');
+    assert.equal(heading.getAttribute('role'), 'presentation');
+    assert.equal(heading.contains(document.getElementById(group.getAttribute('aria-labelledby'))), true);
+    assert.equal(group.dataset.u2Item, undefined, 'a group is no item to automation');
+    assert.deepEqual([...list.querySelectorAll('[data-u2-item]')].map((o) => o.dataset.u2Item),
+      ['IC50', 'Ki', 'Solubility', 'Clearance', 'Notes']);
+    typeahead.dispose();
+  });
+
+smoke('groupOf: the arrows pass over the headings; Enter picks the option the active descendant names', async () => {
+  const typeahead = assays();
+  const input = typeahead.root.querySelector('input');
+  input.focus();
+  fire(input, 'keydown', {key: 'ArrowDown'});
+  await flush();
+  for (let i = 0; i < 3; i++)
+    fire(input, 'keydown', {key: 'ArrowDown'});
+  const active = document.getElementById(input.getAttribute('aria-activedescendant'));
+  assert.equal(active.getAttribute('role'), 'option');
+  assert.equal(active.textContent, 'Solubility', 'the third option, past the ADME heading');
+  assert.equal(active.getAttribute('aria-selected'), 'true');
+  assert.equal(active.closest('[role="group"]').querySelector('.u2-suggest-group-name').textContent, 'ADME');
+  fire(input, 'keydown', {key: 'Enter'});
+  assert.equal(typeahead.selected.value, ASSAYS[1]);
+  assert.equal(input.value, 'Solubility');
+  typeahead.dispose();
+});
+
+smoke('groupOf: typing filters across the groups; a group left with no match goes, the counts follow', async () => {
+  const typeahead = assays();
+  const input = typeahead.root.querySelector('input');
+  input.focus();
+  type(input, 'i');
+  await flush();
+  const popup = document.body.querySelector('.u2-typeahead-popup');
+  assert.deepEqual(groupsOf(popup), [{name: 'Kinase panel', count: '2', options: ['IC50', 'Ki']},
+    {name: 'ADME', count: '1', options: ['Solubility']}]);
+  assert.equal(document.getElementById(input.getAttribute('aria-activedescendant')).textContent, 'IC50',
+    'the first match is highlighted, as without groups');
+  type(input, 'k');
+  await flush();
+  assert.deepEqual(groupsOf(popup), [{name: 'Kinase panel', count: '1', options: ['Ki']}]);
+  type(input, 'note');
+  await flush();
+  assert.deepEqual(groupsOf(popup), []);
+  assert.deepEqual(texts(popup, '[role="option"]'), ['Notes']);
+  type(input, 'zzz');
+  await flush();
+  assert.equal(popup.querySelectorAll('[role="group"], [role="option"]').length, 0);
+  assert.equal(popup.querySelector('.u2-typeahead-empty').textContent, 'No matches');
+  typeahead.dispose();
+});
+
+smoke('groupOf: a press on a heading picks nothing and keeps the popup open', async () => {
+  const typeahead = assays();
+  const input = typeahead.root.querySelector('input');
+  input.focus();
+  fire(input, 'keydown', {key: 'ArrowDown'});
+  await flush();
+  const heading = document.body.querySelector('.u2-suggest-group-heading');
+  assert.equal(fire(heading.firstChild, 'pointerdown', {cancelable: true}), false, 'the box keeps the focus');
+  assert.equal(typeahead.selected.value, null);
+  assert.equal(typeahead.isOpen.value, true);
+  fire(document.body.querySelectorAll('[role="option"]')[1].firstChild, 'pointerdown');
+  assert.equal(typeahead.selected.value, ASSAYS[2], 'a press on an option inside a group picks it');
+  typeahead.dispose();
+});
+
+smoke('without groupOf the options sit straight in the listbox, as before', async () => {
+  const typeahead = users();
+  const input = typeahead.root.querySelector('input');
+  input.focus();
+  fire(input, 'keydown', {key: 'ArrowDown'});
+  await flush();
+  const list = document.body.querySelector('.u2-typeahead-popup .u2-suggest-options');
+  assert.equal(list.querySelectorAll('[role="group"], .u2-suggest-group-heading').length, 0);
+  assert.deepEqual([...list.children].map((el) => el.getAttribute('role')), ['option', 'option', 'option']);
+  typeahead.dispose();
+});
+
+smoke('groupOf over an async source: the answer\'s items are brought together under their headings', async () => {
+  const typeahead = mount(new TypeAhead({source: async () => ASSAYS, itemText: (a) => a.column,
+    groupOf: (a) => a.group, debounceMs: 0}));
+  const input = typeahead.root.querySelector('input');
+  input.focus();
+  type(input, 'x');
+  await flush();
+  const popup = document.body.querySelector('.u2-typeahead-popup');
+  assert.deepEqual(texts(popup, '[role="option"]'), ['IC50', 'Ki', 'Solubility', 'Clearance', 'Notes']);
+  fire(input, 'keydown', {key: 'ArrowDown'});
+  fire(input, 'keydown', {key: 'Enter'});
+  assert.equal(typeahead.selected.value, ASSAYS[2], 'the second row shown, not the source\'s second item');
+  typeahead.dispose();
+});
+
+smoke('keepQuery: each pick runs onPick with the item and leaves the query, the candidates and no selection',
+  async () => {
+    const picked = [];
+    const changes = [];
+    const typeahead = assays({keepQuery: true, onPick: (assay) => picked.push(assay.column)});
+    typeahead.on('change', (x) => changes.push(x));
+    const input = typeahead.root.querySelector('input');
+    input.focus();
+    type(input, 'i');
+    await flush();
+    fire(input, 'keydown', {key: 'Enter'});
+    assert.deepEqual(picked, ['IC50']);
+    assert.equal(input.value, 'i');
+    assert.equal(typeahead.text.value, 'i');
+    assert.equal(typeahead.selected.value, null);
+    assert.equal(typeahead.isOpen.value, true, 'the candidates stay open for the next pick');
+    fire(input, 'keydown', {key: 'ArrowDown'});
+    fire(input, 'keydown', {key: 'Enter'});
+    fire(document.body.querySelectorAll('[role="option"]')[2].firstChild, 'pointerdown');
+    assert.deepEqual(picked, ['IC50', 'Ki', 'Solubility']);
+    assert.equal(input.value, 'i');
+
+    input.blur();
+    await flush();
+    assert.equal(input.value, 'i', 'a blur keeps the query');
+    assert.equal(typeahead.isOpen.value, false);
+    input.focus();
+    fire(input, 'keydown', {key: 'Escape'});
+    assert.equal(input.value, '', 'Escape on the closed popup clears it');
+    assert.deepEqual(picked, ['IC50', 'Ki', 'Solubility'], 'clearing is no pick');
+    assert.deepEqual(changes, [], 'selected never changed: one channel for a pick, onPick');
+    typeahead.dispose();
+  });
+
+smoke('keepQuery over an async source: a pick asks again, so the source drops what was taken', async () => {
+  const taken = new Set();
+  const queries = [];
+  const typeahead = mount(new TypeAhead({
+    source: async (query) => {
+      queries.push(query);
+      return ASSAYS.filter((a) => !taken.has(a.column) && a.column.toLowerCase().includes(query));
+    },
+    itemText: (a) => a.column, groupOf: (a) => a.group, keepQuery: true, debounceMs: 0,
+    onPick: (assay) => taken.add(assay.column)}));
+  const input = typeahead.root.querySelector('input');
+  input.focus();
+  type(input, 'i');
+  await flush();
+  const popup = document.body.querySelector('.u2-typeahead-popup');
+  fire(input, 'keydown', {key: 'Enter'});
+  await flush();
+  assert.deepEqual(queries, ['i', 'i']);
+  assert.deepEqual(groupsOf(popup), [{name: 'ADME', count: '1', options: ['Solubility']},
+    {name: 'Kinase panel', count: '1', options: ['Ki']}], 'the headings in the order the new answer brings them');
+  assert.equal(input.value, 'i');
+  typeahead.dispose();
+});
+
+// the recipe's assays editor: a line per pick. Leaving the box with the query kept makes the browser fire the box's
+// DOM `change`, which bubbles to the root; it is no pick, and no `change` of the type-ahead's (the first recipe added
+// lines from `on('change')`, and an empty one when OK was pressed)
+kitTest('keepQuery: leaving the box after picks adds no line; on(\'change\') never hears the box\'s DOM change',
+  u2test(() => {
+    const lines = place(() => new RecordsInput({label: 'Assays', allowAdd: false, keyOf: (l) => l.columns[0],
+      columns: [{name: 'label', input: (label, line) => new TextInput({inline: true,
+        value: label ?? line.columns.join(' / ')})}]}));
+    const finder = place(() => new TypeAhead({source: ASSAYS, itemText: (a) => a.column, groupOf: (a) => a.group,
+      keepQuery: true, label: 'Find and add assays', onPick: (choice) => {
+        lines.value = [...lines.records, {columns: [choice.column]}];
+      }}));
+    const changes = [];
+    finder.on('change', (x) => changes.push(x));
+    let native = 0;
+    on(finder.root.querySelector('input'), 'change', () => native++);
+    const ok = place(() => button('OK', () => {}));
+    user.type(finder, 'i');
+    user.pick(finder, 'Ki');
+    user.pick(finder, 'IC50');
+    user.click(ok);
+    assert.equal(native, 1, 'leaving the box with "i" in it fired its DOM change');
+    assert.deepEqual(lines.value.map((l) => l.columns), [['Ki'], ['IC50']], 'a line per pick, none for the leave');
+    assert.deepEqual(changes, [], 'neither a pick (selected stays empty) nor the DOM change');
+  }));
+
+kitTest('on(\'change\') hears the changes of selected, by the user or by code, never the box\'s DOM change',
+  u2test(() => {
+    const changes = [];
+    const finder = place(() => new TypeAhead({source: ASSAYS, itemText: (a) => a.column, label: 'Assay'}));
+    finder.on('change', (x) => changes.push(x === null ? null : x.column ?? x.constructor.name));
+    const ok = place(() => button('OK', () => {}));
+    user.type(finder, 'sol');
+    user.press(finder.root.querySelector('input'), 'Enter');
+    user.click(ok);
+    finder.selected.value = ASSAYS[0];
+    user.type(finder, 'zz');
+    user.click(ok);
+    assert.deepEqual(changes, ['Solubility', 'IC50', null],
+      'the pick, the write from code, the typing that dropped it; neither leave of the box (each fired a DOM change)');
+  }));
+
+kitTest('openOnFocus: a click into the box opens the candidates, and again once Escape or a pick closed them',
+  u2test(() => {
+    const finder = place(() => new TypeAhead({source: ASSAYS, itemText: (a) => a.column, label: 'Assay',
+      openOnFocus: true}));
+    const input = finder.root.querySelector('input');
+    user.click(input);
+    assert.equal(finder.isOpen.value, true, 'opened by the focus the click gave');
+    user.press(input, 'Escape');
+    assert.equal(finder.isOpen.value, false);
+    user.click(input);
+    assert.equal(finder.isOpen.value, true, 'a click into the focused box opens them again');
+    user.pick(finder, 'Ki');
+    assert.equal(finder.isOpen.value, false, 'a pick closes them');
+    user.click(input);
+    assert.equal(finder.isOpen.value, true);
+    user.press(input, 'Escape');
+    const plain = place(() => new TypeAhead({source: ASSAYS, itemText: (a) => a.column, label: 'Plain'}));
+    user.click(plain.root.querySelector('input'));
+    assert.equal(plain.isOpen.value, false, 'without openOnFocus a click opens nothing, as before');
+  }));
+
+kitTest('onPick: each of the user\'s picks, with the item; never a write to selected from code', u2test(() => {
+  const picks = [];
+  const plain = place(() => new TypeAhead({source: ASSAYS, itemText: (a) => a.column, label: 'Assay',
+    onPick: (assay, typeAhead) => picks.push(`${assay.column}:${typeAhead.selected.peek()?.column}`)}));
+  const adder = place(() => new TypeAhead({source: ASSAYS, itemText: (a) => a.column, keepQuery: true,
+    label: 'Add assay', onPick: (assay, typeAhead) => picks.push(`${assay.column}:${typeAhead.selected.peek()}`)}));
+  user.type(plain, 'sol');
+  user.press(plain.root.querySelector('input'), 'Enter');
+  plain.selected.value = ASSAYS[0];
+  user.type(adder, 'n');
+  user.pick(adder, 'Notes');
+  user.press(adder.root.querySelector('input'), 'Enter');
+  assert.deepEqual(picks, ['Solubility:Solubility', 'Notes:null', 'Clearance:null'],
+    'the pick, selected already set; none for the code\'s write; keepQuery leaves selected empty, Enter takes the ' +
+    'highlighted first match');
+}));
+
 /* The `EditableChoiceInput` exemption (plan WO-14.3): the platform's select-or-type hybrid keeps
    unmatched text AS the value (`editable_choice_input.dart:42-48`). Combobox must do the same,
    or the exemption would be wrong and it would need a `freeText` option. */
@@ -339,4 +610,22 @@ smoke('Combobox: typed text that matches nothing IS the value', async () => {
   fire(input, 'keydown', {key: 'Enter'});
   assert.equal(combobox.value, 'acid', 'and picking an item still commits the item');
   combobox.dispose();
+});
+
+test('the list is framed as the platform\'s popups and u2\'s menus, its rows on whole pixels; the text inset is a field\'s', () => {
+  const read = (name) => readFileSync(new URL(`../css/${name}`, import.meta.url), 'utf8');
+  const inputs = read('inputs.css');
+  const popup = inputs.slice(inputs.indexOf('.u2-suggest-popup {'), inputs.indexOf('}', inputs.indexOf('.u2-suggest-popup {')));
+  assert.match(popup, /border: none;\s*border-radius: 0;\s*box-shadow: 0 0 2px var\(--dg-steel-5\);/);
+  assert.match(read('menu.css'), /\.u2-menu \{[^}]*border-radius: 0;\s*box-shadow: 0 0 2px var\(--dg-steel-5\);/, 'the menu\'s frame');
+  assert.match(popup, /line-height: 16px;/);
+  assert.match(inputs, /\.u2-suggest-option \{\s*padding: var\(--dg-space-s\);/,
+    '4 + 16 + 4: a 24px row, its text 4px in, under the field\'s');
+  assert.match(read('typeahead.css'), /\.u2-typeahead-input \{[^}]*padding: 0 var\(--dg-space-s\);/);
+  assert.match(inputs, /\.u2-suggest-group-heading \{[^}]*padding: var\(--dg-space-s\) var\(--dg-space-s\) var\(--dg-space-xs\);/,
+    'a group\'s heading on the same edge');
+  for (const rows of ['.u2-suggest-hint {', '.u2-suggest-footer {']) {
+    const at = inputs.indexOf(rows);
+    assert.match(inputs.slice(at, inputs.indexOf('}', at)), /padding: var\(--dg-space-xs\) var\(--dg-space-s\);/, rows);
+  }
 });

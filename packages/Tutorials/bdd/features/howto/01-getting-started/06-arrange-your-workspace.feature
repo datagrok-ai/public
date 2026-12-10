@@ -41,10 +41,9 @@ Feature: How-to · Basics
     # caption: Context Panel, also F4
     When user clicks on "Context Panel" status bar toggle
     Then context panel should be visible
-    # caption: Console: commands and the log
+    # caption: Console: commands and the log; again to hide it
     When user clicks on "Console" status bar toggle
     Then console should be visible
-    # caption: Click again to hide it
     When user clicks on "Console" status bar toggle
     Then console should be hidden
     # caption: Tabs: hide the view tabs for more room

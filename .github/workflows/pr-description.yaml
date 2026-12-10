@@ -1,0 +1,12 @@
+# Advisory check of the pull request description against the organization's template.
+# Both live in datagrok-ai/.github: .github/pull_request_template.md and this shared workflow.
+name: PR description
+on:
+  pull_request:
+    types: [opened, edited, reopened, ready_for_review, synchronize]
+
+permissions: {}
+
+jobs:
+  check:
+    uses: datagrok-ai/.github/.github/workflows/pr-description.yaml@main

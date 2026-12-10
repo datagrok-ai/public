@@ -21,31 +21,31 @@ with several tables side by side" into 06, 10 "Find a column in a wide table" in
 tutorials" into 07, and 12 "Search everything from one box", 13 "Ask a question in the search box" and 14 "Look up
 an ID" into 08.
 
-## 01 - Find your way around Datagrok (3:34)
+## 01 - Find your way around Datagrok (3:46)
 
 Title: Find your way around Datagrok
 
-Description: A tour of the Datagrok window. It starts on Home with its search box and the sidebar, then opens each
-section of Browse to show what is in it: My stuff, Spaces, the installed apps, the Dashboards gallery, a database
-connection with its queries and tables, Platform with its plugins, and the demo files. Then demog.csv opens from
+Description: A tour of the Datagrok window. It starts on Home with its search box and the sidebar, then goes
+through the sections of Browse: My stuff, Spaces, Apps, Dashboards, a database connection with its queries and
+tables, Platform (users, groups, plugins, settings) and the demo files. Then demog.csv opens from
 Files > Demo, and the tour goes round what surrounds a table: the menus and icons above the grid, the toolbox on the
 left, the context panel on the right, and the status bar with the toggles that show and hide panels. At the end, a
 table of molecules (smiles.csv) adds a Chem menu and a table of peptide sequences (peptides.csv) adds a Bio menu.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/01-getting-started/01-find-your-way-around.feature`
 
-## 02 - Open your data (0:40)
+## 02 - Open your data (1:36)
 
 Title: Open your data in Datagrok: Browse, your computer, drop, paste
 
 Description: Four ways to get a table into Datagrok. In Browse > Files > Demo, one click on cars.csv previews it and
-a double-click opens it. The open-file icon at the top of Browse opens a file from your computer, and you can also
-drag a file onto the window. Copied cells or CSV text go into the Open text view, which shows a preview and opens it
-as a table when you click DONE.
+a double-click opens it. The open-file icon at the top of Browse lets you pick a file on your computer, and you can
+also drag a file from your computer onto the window. Copied cells or CSV text go into the Open text view: replace the
+example text with yours, check the preview, and click DONE to open it as a table.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/01-getting-started/02-open-your-data.feature`
 
-## 03 - Work with the grid (1:28)
+## 03 - Work with the grid (2:05)
 
 Title: Work with the Datagrok grid: sort, resize, move, hide, find columns
 
@@ -59,7 +59,7 @@ there.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/01-getting-started/03-work-with-the-grid.feature`
 
-## 04 - Format and color-code columns (0:36)
+## 04 - Format and color-code columns (1:07)
 
 Title: Format and color-code columns in Datagrok
 
@@ -70,7 +70,7 @@ its own color. Shown on the demog demo table.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/01-getting-started/04-format-and-color-code-columns.feature`
 
-## 05 - The context panel (0:53)
+## 05 - The context panel (1:18)
 
 Title: The context panel in Datagrok: details of what you click
 
@@ -81,7 +81,7 @@ for that molecule. Shown on the demog demo table and on smiles.csv, opened from 
 
 Feature: `public/packages/Tutorials/bdd/features/howto/01-getting-started/05-the-context-panel.feature`
 
-## 06 - Arrange your workspace (0:53)
+## 06 - Arrange your workspace (1:29)
 
 Title: Arrange your Datagrok workspace: side-by-side tables and panels
 
@@ -93,7 +93,7 @@ design mode" link at the top right brings the panels back. Shown with the cars a
 
 Feature: `public/packages/Tutorials/bdd/features/howto/01-getting-started/06-arrange-your-workspace.feature`
 
-## 07 - Get help and learn (1:16)
+## 07 - Get help and learn (1:49)
 
 Title: Get help in Datagrok and learn it with interactive tutorials
 
@@ -106,7 +106,7 @@ Shown on the demog demo table.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/01-getting-started/07-get-help-and-learn.feature`
 
-## 08 - Search everything from Home (1:09)
+## 08 - Search everything from Home (1:45)
 
 Title: Search everything from the Datagrok Home page
 

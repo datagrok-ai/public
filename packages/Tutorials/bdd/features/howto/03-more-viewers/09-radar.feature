@@ -2,7 +2,8 @@
 Feature: How-to · More viewers
   A short how-to of the Datagrok series (features/howto, filmed with `grok-bdd guide`: the @tutorial tag films it
   as a demo clip that outlines what each step presses). The Radar (Charts package) from the Add viewer gallery on
-  cars: the settings icon, five columns picked as its axes in the Values dialog (Value), the values of the current
+  cars: the settings icon, the axes changed in the Values dialog (Value: horsepower and price added, the four 0/1
+  columns taken off; never None first, which shows the viewer's red "requires a minimum of 1 numerical column"), the values of the current
   row shown on the axes (Misc), then a click on porsche and on volvo1 in the grid draws each car's shape over
   the band where most cars fall (the current row's green line shows grey while the pointer is still on that
   grid row, its mouse-over line drawn over it). cars is opened off camera; nothing is made on the server.
@@ -28,14 +29,15 @@ Feature: How-to · More viewers
     And user expands "Value" category in context panel
     And user clicks on "..." button in "Values" property in context panel
     Then "Select columns..." dialog should be visible
-    When user clicks on "None" link in "Select columns..." dialog
-    And user toggles the "curb.weight" column in the column list of "Select columns..." dialog
-    And user toggles the "eng.size" column in the column list of "Select columns..." dialog
-    And user toggles the "horsepower" column in the column list of "Select columns..." dialog
-    And user toggles the "city.mpg" column in the column list of "Select columns..." dialog
+    When user toggles the "horsepower" column in the column list of "Select columns..." dialog
     And user toggles the "price" column in the column list of "Select columns..." dialog
+    And user toggles the "diesel" column in the column list of "Select columns..." dialog
+    And user toggles the "turbo" column in the column list of "Select columns..." dialog
+    And user toggles the "two.doors" column in the column list of "Select columns..." dialog
+    And user toggles the "hatchback" column in the column list of "Select columns..." dialog
     And user clicks on OK button in "Select columns..." dialog
-    Then "Values" property of radar viewer should be "curb.weight, eng.size, horsepower, city.mpg, price"
+    Then "Values" property of radar viewer should contain "horsepower"
+    And "Values" property of radar viewer should contain "price"
     # caption: Misc: write the values of the current row on the axes
     When user expands "Misc" category in context panel
     And user checks "Show Values" property in context panel

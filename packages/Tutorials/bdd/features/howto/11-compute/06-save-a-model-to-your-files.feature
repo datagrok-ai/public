@@ -3,7 +3,7 @@ Feature: How-to · Compute
   A how-to of the Datagrok series (features/howto, filmed with `grok-bdd guide`: the @tutorial tag films it as a
   demo clip that outlines what each step presses). A model saved to the account's files and opened again: the
   Lotka-Volterra model of Diff Studio's library (Browse > Apps > Diff Studio), the ribbon's SAVE (Save to My files),
-  the name typed, then the file found in Browse > Files > My files and clicked, which opens the model in Diff
+  the name typed, then the file found in the Browse tree under Files > My files and clicked, which opens the model in Diff
   Studio's preview with its inputs (a double-click opens it in two views at once, "Lotka-Volterra (2)" and "(3)": a
   Diff Studio bug, reported, so the clip clicks once). Saving writes
   Predator-prey.ivp into the account's home folder and adds it to Diff Studio's recent models (a file in the same
@@ -27,6 +27,7 @@ Feature: How-to · Compute
     And user clicks on Apps tree node inside browse tree
     And user double-clicks on Diff-Studio gallery card
     Then the "Diff Studio" view should be current
+    # caption: Open a model from its library
     When user double-clicks on "Lotka-Volterra" model card
     Then "Prey" input should be visible
     # caption: SAVE keeps a copy of the model in your files
@@ -38,9 +39,9 @@ Feature: How-to · Compute
     Then the "Save to My files" dialog should close
     # caption: It is in Browse > Files > My files
     When user expands Files tree node inside browse tree
-    And user clicks on "Files > My files" tree node inside browse tree
-    Then Predator-prey.ivp link in gallery should be visible
+    And user expands "Files > My files" tree node inside browse tree
+    Then "Files > My files > Predator-prey.ivp" tree node inside browse tree should be visible
     # caption: Click it, and the model opens with its inputs
-    When user clicks on Predator-prey.ivp link in gallery
+    When user clicks on "Files > My files > Predator-prey.ivp" tree node inside browse tree
     Then "Prey" input should be visible
     And no errors should have been logged
