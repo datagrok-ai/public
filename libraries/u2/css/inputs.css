@@ -157,16 +157,24 @@ textarea.u2-input-editor:focus,
   border-bottom: var(--dg-input-border-focus);
 }
 
+/* focus anywhere in the box — the options rail's ⋮ too — marks the whole field: the editor's underline and the
+   rail's (below) are one line. Only the colour, so an editor drawn without an underline stays without one */
+.u2-input-box:focus-within > .u2-input-editor:not(.u2-invalid) {
+  border-bottom-color: var(--dg-focus);
+}
+
 .u2-input-editor::placeholder,
 .u2-input-search > input::placeholder {
   color: var(--dg-text-color-light);
 }
 
+/* its first line sits where a one-line editor's text does, centred in the control height, so it is on the caption's
+   line (the platform's 6px suits its own shorter line) */
 textarea.u2-input-editor {
   height: auto;
   min-height: calc(var(--dg-control-height) * 2);
   max-height: calc(var(--dg-control-height) * 12);
-  padding: var(--dg-space-xs) var(--dg-space-s);
+  padding: calc((var(--dg-control-height) - var(--dg-line-height) * 1em) / 2) var(--dg-space-s) var(--dg-space-xs);
   line-height: var(--dg-line-height);
   resize: vertical;
 }
@@ -275,6 +283,17 @@ textarea.u2-input-editor {
   min-width: 0;
 }
 
+/* Input.loading: the spinner (css/async.css) after the editor, once a load runs past the grace */
+.u2-input-loading {
+  display: inline-flex;
+  flex-shrink: 0;
+  margin-left: var(--dg-space-s);
+}
+
+.u2-input-loading[hidden] {
+  display: none;
+}
+
 /* a captioned editor gives way before it drops under its caption, as the platform's row never
    wraps: it grows from nothing up to its own width and shrinks to a 60px floor, so the row breaks
    only where caption and floor no longer fit. The filter skins stretch their box over the row */
@@ -370,6 +389,13 @@ textarea.u2-input-editor {
 }
 
 .u2-input-inline .u2-input-editor {
+  height: var(--dg-inline-control-height);
+}
+
+/* the rail of an inline editor is the editor's height, so its underline continues the editor's */
+.u2-input-inline .u2-input-options,
+.u2-input-inline .u2-input-options > .u2-btn.u2-icon-btn,
+.u2-input-inline .u2-input-options .u2-btn .u2-icon {
   height: var(--dg-inline-control-height);
 }
 
@@ -482,6 +508,12 @@ textarea.u2-input-editor {
   border: none;
   accent-color: var(--dg-accent);
   cursor: pointer;
+}
+
+/* the ring every u2 control shows under keyboard focus (css/elements.css .u2-btn), not the browser's own */
+.u2-input-checkbox:focus-visible {
+  outline: var(--dg-focus-ring);
+  outline-offset: 1px;
 }
 
 .u2-input-switch {
@@ -1008,23 +1040,26 @@ textarea.u2-list-area {
   display: none;
 }
 
-/* shared suggestion popup — core/suggestion-list.ts; controls add per-prefix extras */
+/* shared suggestion popup — core/suggestion-list.ts; controls add per-prefix extras. Framed as the platform's
+   popups and u2's menus are (css/menu.css): square, a 2px steel shadow and no border. Its lines are a whole 16px,
+   so a 24px row (as a menu item is) lands on whole pixels, as do the rows after it. Every row's text starts 4px in,
+   where a field's text does (.u2-input-editor, .u2-typeahead-input), as the platform's type-ahead lines them up */
 .u2-suggest-popup {
   box-sizing: border-box;
   overflow-y: auto;
   padding: var(--dg-space-xs) 0;
   font-family: var(--dg-font-family);
   font-size: var(--dg-font-size);
-  line-height: var(--dg-line-height);
+  line-height: 16px;
   color: var(--dg-text-color);
   background: var(--dg-bg);
-  border: var(--dg-overlay-border);
-  border-radius: var(--dg-radius-l);
-  box-shadow: var(--dg-shadow-2);
+  border: none;
+  border-radius: 0;
+  box-shadow: 0 0 2px var(--dg-steel-5);
 }
 
 .u2-suggest-option {
-  padding: var(--dg-space-xs) var(--dg-space-m);
+  padding: var(--dg-space-s);
   cursor: pointer;
 }
 
@@ -1040,6 +1075,36 @@ textarea.u2-list-area {
   font-weight: var(--dg-font-weight-bold);
 }
 
+/* a group's heading: its name and how many rows it holds, never a row the arrows reach */
+.u2-suggest-group-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--dg-space-s);
+  padding: var(--dg-space-s) var(--dg-space-s) var(--dg-space-xs);
+  font-size: var(--dg-font-size-small);
+  font-weight: var(--dg-font-weight-medium);
+  color: var(--dg-text-color-light);
+  cursor: default;
+  user-select: none;
+}
+
+.u2-suggest-group-name {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.u2-suggest-group-count {
+  flex-shrink: 0;
+  font-weight: var(--dg-font-weight-regular);
+}
+
+.u2-suggest-options > * + .u2-suggest-group {
+  margin-top: var(--dg-space-xs);
+  border-top: var(--dg-border-width) solid var(--dg-border-subtle);
+}
+
 .u2-suggest-loading,
 .u2-suggest-empty,
 .u2-suggest-error,
@@ -1047,7 +1112,7 @@ textarea.u2-list-area {
   display: flex;
   align-items: center;
   gap: var(--dg-space-m);
-  padding: var(--dg-space-xs) var(--dg-space-m);
+  padding: var(--dg-space-xs) var(--dg-space-s);
   color: var(--dg-text-color-light);
 }
 
@@ -1055,7 +1120,7 @@ textarea.u2-list-area {
   /* in view while the rows scroll */
   position: sticky;
   bottom: 0;
-  padding: var(--dg-space-xs) var(--dg-space-m);
+  padding: var(--dg-space-xs) var(--dg-space-s);
   font-size: var(--dg-font-size-small);
   color: var(--dg-text-color-light);
   background: var(--dg-bg);

@@ -323,7 +323,7 @@ smoke('getButton finds OK by its caption, CANCEL, custom buttons and ✕; addBut
   press(dialog, 'APPLY');
   assert.deepEqual(pressed, [['click', dialog]]);
   assert.equal(dialog.isOpen.value, true, 'a footer button does not close by itself');
-  dialog.getButton('save').disabled = true;
+  dialog.okDisabled('Nothing to save');
   fire(dialog.root, 'keydown', {key: 'Enter'});
   assert.equal(dialog.isOpen.value, true, 'a disabled OK takes no Enter');
   dialog.dispose();
@@ -530,6 +530,91 @@ smoke('dialogs share the platform dialog band: above a DG.Dialog at 3500, out of
   assert.deepEqual([backdrop.style.zIndex, dialog.root.style.zIndex], ['3501', '3502']);
   assert.equal(Overlay.nextDialogZ(), 3503, 'what opens next — the platform\'s confirm included — goes above');
   dialog.dispose();
+});
+
+/** Runs `body` with a page behind the dialogs that listens for keys as a table view does; answers what it heard. */
+async function withPage(body) {
+  const heard = [];
+  const page = (e) => heard.push(`${e.key}@${e.target === document.body ? 'body' : e.target.tagName}`);
+  window.addEventListener('keydown', page);
+  try {
+    await body();
+  }
+  finally {
+    window.removeEventListener('keydown', page);
+  }
+  return heard;
+}
+
+smoke('a focus taken out of a dialog with what held it (a row removed) goes back to the dialog: Escape closes it ' +
+  'and never reaches the page', async () => {
+  let dialog;
+  const heard = await withPage(async () => {
+    const row = button('Line actions', () => {});
+    dialog = Dialog.create('Assays').add(divH([row, button('Restore', () => {})])).onOK(() => {}).show();
+    row.focus();
+    row.remove();
+    await flush();
+    assert.equal(document.activeElement, dialog.root, 'the dialog keeps the focus, not the page');
+    fire(document.activeElement, 'keydown', {key: 'Escape'});
+  });
+  assert.equal(dialog.isOpen.value, false, 'Escape closed it');
+  assert.deepEqual(heard, [], 'the page heard nothing');
+});
+
+smoke('a focus the opener moves to the page right after showing the dialog is taken back once; after a press, ' +
+  'or into another dialog, it stays', async () => {
+  // the platform's property grid: a row's editor opens the dialog, then the row focuses its own field
+  const field = document.createElement('input');
+  document.body.append(field);
+  let find;
+  const dialog = Dialog.create('Assays').add(() => find = new TextInput({label: 'Find'})).onOK(() => {}).show();
+  field.focus();
+  assert.equal(document.activeElement, field);
+  await flush();
+  assert.equal(document.activeElement, find.root.querySelector('input'), 'the dialog has its first field back');
+
+  const pressed = Dialog.create('Lines').add(() => new TextInput({label: 'Label'})).onOK(() => {}).show();
+  fire(field, 'pointerdown');
+  field.focus();
+  await flush();
+  assert.equal(document.activeElement, field, 'the user pressed since: the focus stays where it went');
+  pressed.dispose();
+
+  const below = Dialog.create('Below').add(() => new TextInput({label: 'Below'})).onOK(() => {}).show();
+  let above;
+  const top = Dialog.create('Above').add(() => above = new TextInput({label: 'Above'})).onOK(() => {}).show();
+  await flush();
+  assert.equal(document.activeElement, above.root.querySelector('input'), 'a dialog opened over it keeps the focus');
+  top.dispose();
+  below.dispose();
+  dialog.dispose();
+  field.remove();
+});
+
+smoke('a focus the user moved to the page stays there when something in the dialog goes', async () => {
+  const outside = button('Behind', () => {});
+  document.body.append(outside);
+  const row = button('Line actions', () => {});
+  const dialog = Dialog.create('Assays').add(divH([row])).onOK(() => {}).show();
+  row.focus();
+  outside.focus();
+  row.remove();
+  await flush();
+  assert.equal(document.activeElement, outside);
+  dialog.dispose();
+});
+
+smoke('a modal dialog on top takes an Escape from a focus on the body; the page never hears it', async () => {
+  let dialog;
+  const heard = await withPage(() => {
+    dialog = Dialog.create('Assays').onOK(() => {}).show({modal: true});
+    document.activeElement.blur();
+    assert.equal(document.activeElement, document.body);
+    fire(document.body, 'keydown', {key: 'Escape'});
+  });
+  assert.equal(dialog.isOpen.value, false);
+  assert.deepEqual(heard, []);
 });
 
 smoke('a press raises the lower of two dialogs, and Escape then goes to it', () => {

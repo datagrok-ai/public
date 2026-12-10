@@ -1,5 +1,5 @@
 {
-  "version": "0.1.0",
+  "version": "1.1.0",
   "rules": {
     "count": 33,
     "source": "src/core/rules.ts",
@@ -2386,7 +2386,7 @@
       "tag": "u2-records-input",
       "category": "Inputs",
       "description": "An editable list of records: a row each, an inline input per field under a header, a remove button per row and an add link; orderable rows move by a handle or Alt+↑/↓. The value is the records; a failing cell names its row in the verdict (\"Row 2: Name: Value can't be empty\").",
-      "usage": "For a short list of typed rows edited in place — a template's fields, its stages. In code each column gives the input its cells get (`{name, header, input: (value) => new ChoiceInput({inline: true, …}), width}`); a spec gives text fields by name. Validate the list as a whole with `addValidator` (duplicate names).",
+      "usage": "For a short list of typed rows edited in place — a template's fields, its stages. In code each column gives the input its cells get (`{name, header, input: (value) => new ChoiceInput({inline: true, …}), width}`); a spec gives text fields by name. Validate the list as a whole with `addValidator` (duplicate names). In code, `combine` (with `combineDisabled`) makes a row dropped onto another one row, and `confirmRemove` asks before the remove button takes a row out.",
       "props": [
         {
           "name": "label",
@@ -5973,6 +5973,41 @@
       ]
     },
     {
+      "kind": "space-input",
+      "noun": "space input",
+      "aliases": [
+        "space picker"
+      ],
+      "family": "input",
+      "focusRole": "combobox",
+      "nameFrom": [
+        "label",
+        "aria",
+        "placeholder"
+      ],
+      "parts": {
+        "label": "[data-u2-part=\"label\"]",
+        "editor": "[data-u2-part=\"editor\"]",
+        "options": "[data-u2-part=\"options\"]",
+        "error": "[data-u2-part=\"error\"]"
+      },
+      "state": [
+        "label",
+        "value",
+        "text",
+        "valid",
+        "error",
+        "readOnly",
+        "required",
+        "open"
+      ],
+      "props": [],
+      "gestures": [
+        "open",
+        "pick"
+      ]
+    },
+    {
       "kind": "dynamic-input",
       "noun": "dynamic input",
       "family": "input",
@@ -6481,7 +6516,6 @@
       "gestures": [],
       "styling": {
         "--u2-form-max-width": "the widest a form gets (a CSS length); 700px, or as wide as the page in a Page",
-        "--u2-form-label-width": "the label column's width, set by the form as it measures (labelWidth fixes it)",
         "--u2-form-section-gap": "the space between two sections of the form; 0"
       }
     },
@@ -6810,9 +6844,9 @@
         "--u2-master-detail-height": "its height (a CSS length); it fills its host by default",
         "--u2-row-selected-bg": "the current row"
       },
-      "whenToUse": "a short list beside the detail of its current item, each item with a check and a hint, its detail kept while it is not shown",
+      "whenToUse": "a short list (up to a few hundred items: it renders every row) beside the detail of its current item, each item with a check and a hint, its detail kept while it is not shown",
       "notFor": [
-        "many records to sort and group: `CatalogTable`, its details in the context panel"
+        "many records to sort and group: `CatalogTable`, its details in the context panel; a longer list beside a detail: `VirtualList` and a detail of your own in a `Splitter`"
       ]
     },
     {
@@ -6854,13 +6888,50 @@
         "noun": "cell",
         "gestures": [
           "select",
-          "pick"
+          "pick",
+          "drag"
         ]
       },
       "gestures": [
         "select",
         "scroll"
-      ]
+      ],
+      "styling": {
+        "--u2-grid-border": "its border (a CSS `border`, `none` for none); a hairline by default",
+        "--u2-grid-bg": "the background behind its cells"
+      }
+    },
+    {
+      "kind": "item-grid",
+      "noun": "item grid",
+      "aliases": [
+        "card grid"
+      ],
+      "family": "collection",
+      "role": "list",
+      "nameFrom": [
+        "aria"
+      ],
+      "parts": {},
+      "state": [
+        "items"
+      ],
+      "props": [],
+      "items": {
+        "role": "listitem",
+        "noun": "card",
+        "gestures": [
+          "press",
+          "drag"
+        ]
+      },
+      "gestures": [
+        "scroll"
+      ],
+      "styling": {
+        "--u2-grid-border": "its border (a CSS `border`, `none` for none); a hairline by default",
+        "--u2-grid-bg": "the background behind its cells"
+      }
     },
     {
       "kind": "property-grid",
@@ -6979,6 +7050,34 @@
         ]
       },
       "gestures": [
+        "select"
+      ]
+    },
+    {
+      "kind": "space-browser",
+      "noun": "space browser",
+      "aliases": [
+        "open from space"
+      ],
+      "family": "collection",
+      "nameFrom": [
+        "aria"
+      ],
+      "parts": {},
+      "state": [
+        "items",
+        "selection"
+      ],
+      "props": [],
+      "items": {
+        "role": "option",
+        "noun": "item",
+        "gestures": [
+          "select"
+        ]
+      },
+      "gestures": [
+        "type",
         "select"
       ]
     },

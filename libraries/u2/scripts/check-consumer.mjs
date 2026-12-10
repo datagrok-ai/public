@@ -9,6 +9,7 @@ const publicRoot = join(u2Root, '..', '..');
 const pluginDir = join(publicRoot, 'libraries', 'eslint-plugin-u2');
 const auditScript = join(u2Root, 'scripts', 'audit-consumers.mjs');
 const baselineFile = join(u2Root, 'consumers-baseline.json');
+const {INTERNAL_SELECTOR} = createRequire(join(pluginDir, 'package.json'))('./lib/u2-imports.js');
 
 const USAGE = 'node scripts/check-consumer.mjs <package-dir>... | --all  [--json] [--verbose] ' +
   '[--update-baseline [--allow-growth "<why>"]]';
@@ -270,13 +271,13 @@ function cssFindings(key, dirs, baseline) {
   for (const f of [...new Set(dirs.flatMap((d) => walk(resolve(publicRoot, d), (p) => p.endsWith('.css'))))]) {
     const lines = readFileSync(f, 'utf8').split('\n');
     for (let i = 0; i < lines.length; i++) {
-      if (/\.u2-|\[data-u2/.test(lines[i]))
+      if (INTERNAL_SELECTOR.test(lines[i]))
         out.push({rule: 'css-internal-selectors', mode: 'report', file: rel(f), line: i + 1, column: 1,
           message: `\`${lines[i].trim()}\` styles u2 internals: style your own classes and set \`--u2-*\` ` +
             'properties.'});
     }
   }
-  const allowed = baseline.trees[key]?.cssInternalLines ?? 0;
+  const allowed = baseline.trees[baselineKey(key)]?.cssInternalLines ?? 0;
   if (out.length > allowed) {
     for (const f of out) {
       f.mode = 'error';
@@ -296,7 +297,7 @@ const usesU2 = (dir) => {
 };
 
 /** The audited trees under `dir`; a package outside this repository's packages/ that depends on u2 or ems is a tree
- * of its own, keyed by its absolute path, linted against no baseline. */
+ * of its own, keyed by its absolute path, linted against no baseline but for its CSS (`baselineKey`). */
 function treeKeys(dir, results) {
   if (!existsSync(dir))
     throw new Error(`check-consumer: ${dir} does not exist`);
@@ -310,6 +311,10 @@ function treeKeys(dir, results) {
   throw new Error(`check-consumer: ${dir} is not a tree the u2 audit knows (a package that depends on u2 or ems)`);
 }
 
+/** A tree outside this repository in consumers-baseline.json: its path from here (`../private/plugins/bio/Bio` in the
+ * umbrella checkout), the same on every machine. Only its CSS count is kept there, by `--update-baseline <dir>`. */
+const baselineKey = (key) => isAbsolute(key) ? posix(relative(publicRoot, key)) : key;
+
 const readBaseline = () => existsSync(baselineFile) ? JSON.parse(readFileSync(baselineFile, 'utf8')) : {trees: {}};
 
 /** Per tree with a lint scope, the count of each ratcheted rule's findings. */
@@ -317,15 +322,19 @@ function lintCounts(findings) {
   return Object.fromEntries(LINT_RATCHET.map((rule) => [rule, findings.filter((f) => f.rule === rule).length]));
 }
 
-/** A count never recorded is not growth: its first `--update-baseline` records it. */
+/** A package's count never recorded is 0, so a new package starts clean; elsewhere a count never recorded is not
+ * growth, and its first `--update-baseline` records it. */
 function lintGrowth(key, counts, baseline) {
+  const unrecorded = key.startsWith('packages/') ? 0 : undefined;
   return Object.entries(counts).map(([rule, now]) => ({tree: key, metric: rule,
-    baseline: baseline.trees[key]?.lint?.[rule], now})).filter((g) => g.baseline !== undefined && g.now > g.baseline);
+    baseline: baseline.trees[key]?.lint?.[rule] ?? unrecorded, now}))
+    .filter((g) => g.baseline !== undefined && g.now > g.baseline);
 }
 
 function check(baseline) {
   const {results, grown} = audit();
-  const keys = flag('--all') || flag('--update-baseline') ? Object.keys(results) :
+  const outside = targets.flatMap((d) => treeKeys(d, results)).filter((k) => isAbsolute(k));
+  const keys = flag('--all') || flag('--update-baseline') ? [...Object.keys(results), ...outside] :
     [...new Set(targets.flatMap((d) => treeKeys(d, results)))];
   const lint = linter();
   const trees = [];
@@ -354,7 +363,11 @@ function updateBaseline() {
   const reason = option('--allow-growth');
   const before = readBaseline();
   const trees = check(before);
-  const growth = trees.flatMap((t) => t.grown.filter((g) => LINT_RATCHET.includes(g.metric)));
+  const cssLines = (t) => t.findings.filter((f) => f.rule === 'css-internal-selectors').length;
+  const growth = [...trees.flatMap((t) => t.grown.filter((g) => LINT_RATCHET.includes(g.metric))),
+    ...trees.filter((t) => isAbsolute(t.tree)).map((t) => ({tree: baselineKey(t.tree), metric: 'cssInternalLines',
+      baseline: before.trees[baselineKey(t.tree)]?.cssInternalLines ?? 0, now: cssLines(t)}))
+      .filter((g) => g.now > g.baseline)];
   if (growth.length > 0 && !reason) {
     const lines = growth.map((g) => `${g.tree} ${g.metric}: ${g.baseline} → ${g.now}`).join('\n  ');
     console.error(`check-consumer: refusing to raise the baseline:\n  ${lines}\n` +
@@ -367,7 +380,9 @@ function updateBaseline() {
     return run.status ?? 1;
   const after = readBaseline();
   for (const t of trees) {
-    if (t.lint !== null && after.trees[t.tree])
+    if (isAbsolute(t.tree))
+      after.trees[baselineKey(t.tree)] = {cssInternalLines: cssLines(t)};
+    else if (t.lint !== null && after.trees[t.tree])
       after.trees[t.tree].lint = t.lint;
   }
   if (growth.length > 0) {
@@ -395,7 +410,7 @@ function describe(key, kind, grown, counts, findings) {
     .map(([m, c]) => `${m} ${c.now}/${c.baseline}`).join(', ');
   const report = findings.filter((f) => f.mode === 'report');
   const errors = findings.filter((f) => f.mode === 'error');
-  const summary = [isAbsolute(key) ? `u2 ratchet ${name}: not in consumers-baseline.json (outside packages/)` :
+  const summary = [isAbsolute(key) ? `u2 ratchet ${name}: outside packages/, only its CSS against consumers-baseline.json` :
     grown.length === 0 ? `u2 ratchet ${name}: ok, at or under consumers-baseline.json${shown ? ` (${shown})` : ''}` :
       `u2 ratchet ${name}: ${grown.length} count(s) grew over consumers-baseline.json`];
   if (kind !== null) {

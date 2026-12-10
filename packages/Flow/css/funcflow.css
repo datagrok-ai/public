@@ -505,6 +505,28 @@
   flex: 0 0 auto;
 }
 
+/* The platform toolbox puts a pane's chevron after its title; here it leads, as in the files tree above. */
+.funcflow-tree-container .d4-accordion-pane-header {
+  padding-left: 0;
+}
+
+.funcflow-tree-container .d4-accordion-pane-header::after {
+  order: -1;
+  content: '';
+  position: static;
+  flex: 0 0 24px;
+  width: 24px;
+  height: 24px;
+  /* The platform's own image (the files tree's chevron), served by the platform: not bundled. */
+  /* webpackIgnore: true */
+  background: url('/images/chevron.svg') center no-repeat;
+  transform: rotate(-90deg);
+}
+
+.funcflow-tree-container .d4-accordion-pane-header.expanded::after {
+  transform: rotate(0deg);
+}
+
 .funcflow-subsections .d4-accordion-pane-header {
   font-size: 12px;
 }
@@ -1229,6 +1251,23 @@
 
 .funcflow-dg-row {
   padding: 3px 0;
+}
+
+/* A suggestions typeahead (Value rows, query parameters): its field takes the row's width like any editor and its list
+   stays inside the field, a long suggestion wrapping, so the context panel never overflows and scrolls sideways. */
+.ff-suggestions-input > .typeahead-standalone {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.ff-suggestions-input .ui-input-list {
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.ff-suggestions-input .tt-suggestion {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 
 /* The addOptions table chooser must stay compact, not stretch to the pane width. */
@@ -2044,6 +2083,28 @@
   margin: 0;
 }
 
+/* ===== An input node feeding a function input with its own editor: that editor in a resizable box ===== */
+
+/* Sized to the editor it holds (measured in input-values.ts) until the resize handle sets a size (editorSize). */
+.ff-node:has(.ff-editor-box) {
+  max-width: none;
+}
+
+.ff-editor-box {
+  margin-top: 4px;
+  padding: 4px;
+  border: 1px solid var(--grey-2, #dbdcdf);
+  border-radius: 4px;
+  background: #ffffff;
+  overflow: auto;
+  resize: both;
+  box-sizing: border-box;
+  min-width: 200px;
+  min-height: 120px;
+  max-width: 1200px;
+  max-height: 1200px;
+}
+
 /* Connection paths */
 .ff-connection {
   z-index: -1;
@@ -2511,15 +2572,14 @@
 }
 
 .ff-guide-target {
-  background-color: rgba(255, 162, 74, 0.35) !important;
   outline: 2px solid rgb(255, 162, 74) !important;
   outline-offset: 1px;
   border-radius: 4px;
 }
 
-/* Big targets: outline only — the fill would wash over every row inside. */
-.ff-guide-target-large {
-  background-color: transparent !important;
+/* Big targets: outline only — the fill would wash over every row inside, and a dialog would lose its background. */
+.ff-guide-target:not(.ff-guide-target-large) {
+  background-color: rgba(255, 162, 74, 0.35) !important;
 }
 
 /* Pulsing dot pinned by the runner — body-level so the canvas can't clip it. */

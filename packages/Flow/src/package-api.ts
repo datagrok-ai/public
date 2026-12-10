@@ -17,6 +17,13 @@ export namespace funcs {
   }
 
   /**
+   * Reopens a Flow view saved in a project
+   */
+  export async function flowView(params: any , path: string ): Promise<DG.View> {
+    return await grok.functions.call('Flow:FlowView', { params, path });
+  }
+
+  /**
    * Reads a file uploaded into a flow and parses it into a table
    */
   export async function readUploadedFile(fileId: string , fileName: string ): Promise<DG.DataFrame> {
@@ -210,6 +217,15 @@ export namespace funcs {
    */
   export async function deleteColumns(table: DG.DataFrame , columns: string[] ): Promise<DG.DataFrame> {
     return await grok.functions.call('Flow:DeleteColumns', { table, columns });
+  }
+
+  /**
+   * Sets a tag on the table and passes it on: a tag says what the table is to whatever reads it later
+   * @param {string} tag - Tag name, for example source or .help-url
+   * @param {string} value - Tag value
+   */
+  export async function tagTable(table: DG.DataFrame , tag: string , value: string | null): Promise<DG.DataFrame> {
+    return await grok.functions.call('Flow:TagTable', { table, tag, value });
   }
 
   /**

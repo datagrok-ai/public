@@ -1,10 +1,13 @@
 @journey @viewers @realizes:viewers.tooltips
 Feature: Editing the table's tooltip from a viewer
   Tooltip > Edit... on a viewer opens the Edit Tooltip dialog: a check box that ticks every column,
-  a searchable list of the table's columns with a box each, the Reset group tooltip and Design
-  custom tooltip... actions under it, and OK, CANCEL and the history icon in its footer. The search
+  a searchable list of the table's columns with a box each, the Design custom tooltip... action
+  under it (and Reset group tooltip once a viewer is used as the group tooltip), and OK, CANCEL and
+  the history icon in its footer. The search
   ignores case. The columns picked there and confirmed with OK become the tooltip every viewer that
-  inherits the table's tooltip shows, the grid included. Translated from the TestTrack case
+  inherits the table's tooltip shows, the grid included, and stay the same in a cloned view and in
+  the original (public#1208). Edit Tooltip on a viewer bound to another table lists that table's
+  columns (public#373). Translated from the TestTrack case
   Tooltips/edit-tooltip, on demog-1000 rather than SPGI: the dialog and the tooltip do not depend on the
   table, and demog-1000 has no molecules to render.
 
@@ -16,7 +19,7 @@ Feature: Editing the table's tooltip from a viewer
   the grid list exactly the picked columns.
 
   The search is claimed with a lower-case text, a mixed-case one and a part from the middle of two
-  names. Above the list the dialog also offers Use tooltip (Table here) and Show column names.
+  names. Above the list the dialog also offers Use tooltip ("Table (shared)" here) and Show column names.
 
   Not translated: that the list's grid has three columns (type, name, box) — the list steps read the
   names and the boxes, not the grid's columns; and that every viewer lists the picked columns in the
@@ -39,13 +42,13 @@ Feature: Editing the table's tooltip from a viewer
   Scenario: Tooltip > Edit... opens the Edit Tooltip dialog with every column ticked
     When user picks "Tooltip > Edit..." from the context menu of scatter plot viewer
     Then "Edit Tooltip" dialog should be visible
-    And "Use tooltip" input in "Edit Tooltip" dialog should have value "Table"
+    And "Use tooltip" input in "Edit Tooltip" dialog should have value "Table (shared)"
     And "Show column names" input in "Edit Tooltip" dialog should be visible
     And checkbox in "Edit Tooltip" dialog should be checked
     And the column list of "Edit Tooltip" dialog should be exactly "USUBJID, AGE, SEX, RACE, DIS_POP, HEIGHT, WEIGHT, DEMOG, CONTROL, STARTED, SEVERITY"
     And the "AGE" column should be checked in the column list of "Edit Tooltip" dialog
     And the "SEVERITY" column should be checked in the column list of "Edit Tooltip" dialog
-    And "Reset group tooltip" label in "Edit Tooltip" dialog should be visible
+    And "Reset group tooltip" label in "Edit Tooltip" dialog should be absent
     And "Design custom tooltip..." label in "Edit Tooltip" dialog should be visible
     And OK button in "Edit Tooltip" dialog should be visible
     And CANCEL button in "Edit Tooltip" dialog should be visible
@@ -66,7 +69,8 @@ Feature: Editing the table's tooltip from a viewer
     Then the column list of "Edit Tooltip" dialog should be exactly "USUBJID, AGE, SEX, RACE, DIS_POP, HEIGHT, WEIGHT, DEMOG, CONTROL, STARTED, SEVERITY"
     And no errors should have been logged
 
-  Scenario: The columns picked with OK become the tooltip of the plots and the grid
+  @realizes:public#1208
+  Scenario: The columns picked with OK become the tooltip of the plots and the grid, in a cloned view too (public#1208)
     When user unchecks checkbox in "Edit Tooltip" dialog
     Then the "AGE" column should not be checked in the column list of "Edit Tooltip" dialog
     And the "RACE" column should not be checked in the column list of "Edit Tooltip" dialog
@@ -88,5 +92,43 @@ Feature: Editing the table's tooltip from a viewer
     Then tooltip should be hidden
     When user hovers over the "cell 11 of AGE" area of grid
     Then the tooltip should show columns in the order "AGE, SEX, WEIGHT"
+    When user moves the pointer away from grid
+    And user picks "View > Layout > Clone View" from the top menu
+    Then the "demog-1000 copy" view should be current
+    When user hovers over the "marker of row 11" area of scatter plot viewer
+    Then the tooltip should show columns in the order "HEIGHT, WEIGHT, AGE, SEX"
+    When user moves the pointer away from grid
+    And user closes the current view
+    And user switches to the "demog-1000" view
+    And user hovers over the "marker of row 11" area of scatter plot viewer
+    Then the tooltip should show columns in the order "HEIGHT, WEIGHT, AGE, SEX"
+    When user moves the pointer away from grid
+    Then no errors should have been logged
+
+  @realizes:public#373
+  Scenario: Edit Tooltip on a viewer bound to another table lists that table's columns (public#373)
+    Given user opens spgi dataset
+    And user switches to the "demog-1000" table view
+    When user sets "table" property of scatter plot viewer to "spgi-100"
+    Then scatter plot viewer should be bound to table "spgi-100"
+    When user picks "Tooltip > Edit..." from the context menu of scatter plot viewer
+    Then "Edit Tooltip" dialog should be visible
+    And the column list of "Edit Tooltip" dialog should start with "Id"
+    And the column list of "Edit Tooltip" dialog should not list "USUBJID"
+    And the column list of "Edit Tooltip" dialog should not list "AGE"
+    When user clicks on CANCEL button in "Edit Tooltip" dialog
+    Then the "Edit Tooltip" dialog should close
+    And no errors should have been logged
+
+  @realizes:core#474
+  Scenario: View > Edit Tooltip keeps setting the table's tooltip for the plots (core#474)
+    When user picks "View > Edit Tooltip..." from the top menu
+    Then "Edit Tooltip" dialog should be visible
+    And "Use tooltip" input in "Edit Tooltip" dialog should have value "Table (shared)"
+    When user toggles the "WEIGHT" column in the column list of "Edit Tooltip" dialog
+    And user clicks on OK button in "Edit Tooltip" dialog
+    Then the "Edit Tooltip" dialog should close
+    When user hovers over the "marker" area of box plot viewer
+    Then the tooltip should show columns in the order "AGE, SEX"
     When user moves the pointer away from grid
     Then no errors should have been logged

@@ -250,8 +250,14 @@ async function openColumnSelector(page: Page, target: ElementRef, which: string)
   // the selector is named by its property without spaces: "Category 1" is category1
   const selector = loc.locator(`[name="div-column-combobox-${which.toLowerCase().replace(/\s+/g, '')}"]`);
   await selector.waitFor({state: 'visible', timeout: 5000});
-  // the guide lights the selector, not the whole viewer the phrase named
-  await guide.located(page, selector);
+  // the guide lights the selector, not the whole viewer the phrase named — on a picture taken once the hover revealed
+  // it: the pointer goes over the viewer first, the selectors come up, then the pointer goes to the one it presses
+  if (guide.filming(page)) {
+    await guide.waypoint(page);
+    await guide.hop(page, selector);
+  }
+  else
+    await guide.located(page, selector);
   await g.openColumnSelector(page, selector, false);
   return selector;
 }
@@ -259,6 +265,10 @@ async function openColumnSelector(page: Page, target: ElementRef, which: string)
 export const pickInColumnSelector = When('user picks {string} in the {string} column selector of {widget}',
   async (page: Page, column: string, which: string, target: ElementRef) => {
     const selector = await openColumnSelector(page, target, which);
+    const shown = await selector.locator('.d4-column-selector-column').first().textContent({timeout: 500})
+      .catch(() => null);
+    if (shown?.trim() === column)
+      guide.filmWarning(page, `picks "${column}" in the "${which}" selector, which already shows it: a redundant action`);
     await g.pickInColumnGrid(page, column, `the "${which}" column selector of ${target.phrase}`, selector);
     await expect(selector.locator('.d4-column-selector-column')).toHaveText(column, {timeout: pollMs(5000)});
     await settle(page, target);
@@ -286,6 +296,10 @@ export const pickInAreaSelector = When('user picks {string} in the column select
       throw new Error(`${target.phrase}: no column selector lies under its "${area}" area`);
     const selector = loc.locator('[data-bdd-selector]');
     await guide.located(page, selector);
+    const shown = await selector.locator('.d4-column-selector-column').first().textContent({timeout: 500})
+      .catch(() => null);
+    if (shown?.trim() === column)
+      guide.filmWarning(page, `picks "${column}" at the "${area}" selector, which already shows it: a redundant action`);
     await g.openColumnSelector(page, selector, false);
     await g.pickInColumnGrid(page, column, `the column selector at the "${area}" area of ${target.phrase}`, selector);
     // the viewer rebuilds its selectors after a pick: read the one that now lies under the area
@@ -422,6 +436,104 @@ export const scrollGridTo = When('user scrolls the grid to the {string} column',
   await v.settleAll(page);
 }, {tier: 'api', description: 'grid.scrollToCell on the first row of the column, then the viewers settle'});
 
+/** The pointer on one monomer of a sequence cell, where the cell's renderer drew it: a renderer back that places
+ * monomers answers `getMonomerPoint(gridCell, position)` (Bio's sequence renderers, kept in the grid column's
+ * `temp.rendererBack` or a notation provider's on the table column, and Helm's). Its tooltip shows, and a molecule
+ * column made with Highlight monomers lights the monomer's atoms. */
+export const hoverMonomer = When('user hovers over monomer {int} of the {string} area of {widget}',
+  async (page: Page, monomer: number, area: string, target: ElementRef) => {
+    const cellOf = /^cell (\d+) of (.+)$/.exec(area);
+    if (!cellOf)
+      throw new Error(`"${area}" is no grid cell: a monomer is hovered in "cell <row> of <column>"`);
+    const cell = await v.hitArea(page, target, area, true);
+    // a renderer made by the paint before has its library and helper on the way: it answers once they are in
+    let found: unknown = null;
+    await expect.poll(async () => {
+      found = await v.onViewer(page, target, (el, [row, column, pos]) => {
+        const grid = (window as any).__bdd.viewerOf(el);
+        const gridCell = grid.cell(column, grid.tableRowToGrid(row - 1));
+        const back = gridCell.gridColumn.temp.rendererBack ?? gridCell.cell.column.temp.rendererBack;
+        if (!back?.getMonomerPoint)
+          return 'its renderer places no monomers';
+        try {
+          return back.getMonomerPoint(gridCell, pos - 1);
+        }
+        catch (e) {
+          return `its renderer is not ready: ${(e as Error).message}`;
+        }
+      }, [Number(cellOf[1]), cellOf[2], monomer]);
+      return typeof found === 'object' && found !== null;
+    }, {message: `monomer ${monomer} of ${area} of ${target.phrase}`}).toBe(true).catch(() => undefined);
+    const point = found as {x: number, y: number} | string | null;
+    if (point === null || typeof point === 'string')
+      throw new Error(`${area} of ${target.phrase} draws no monomer ${monomer}${point ? `: ${point}` : ''}`);
+    await page.mouse.move(cell.x + point.x - 3, cell.y + point.y - 3);
+    await page.mouse.move(cell.x + point.x, cell.y + point.y);
+    await expect(page.locator('.d4-tooltip').filter({visible: true}), `the tooltip of monomer ${monomer}`).toHaveCount(1);
+  }, {tier: 'ui', description: 'monomer counted from 1 as the sequence counts it; done when its tooltip shows'});
+
+/** A viewer just added or switched to a new row can still render (a deferred pass, a structure loading): a
+ * gesture on its own controls then lands on what the pass replaces, and a filmed step pictures it unfinished. */
+export const viewersSettled = When('the viewers have settled', async (page: Page) => {
+  guide.silent(page);
+  await v.settleAll(page);
+}, {tier: 'api', description: 'no viewer of an open table view has a render or a load pending (`isRenderPending`), off camera in a filmed guide'});
+
+// What a filmed guide or demo needs the grid to look like (wide sequences, tall rows, fewer columns) is set
+// up off camera: a person would not watch the columns being sized.
+export const gridColumnWidth = When('the {string} column of the grid is {int} px wide', async (page: Page, column: string, width: number) => {
+  guide.silent(page);
+  await page.evaluate(([c, w]) => {
+    const col = (window as any).grok.shell.tv?.grid?.columns.byName(c);
+    if (!col)
+      throw new Error(`the grid of the current view has no "${c}" column`);
+    col.width = w;
+  }, [column, width] as [string, number]);
+  await v.settleAll(page);
+}, {tier: 'api', description: 'set-up a filmed guide leaves out: the width of the column in the current view\'s grid'});
+/** The header and the cells of a long sequence column show a window of its positions, from the column's
+ * `.positionShift` tag (Bio's sequence-scrolling widget), named by its position names or numbered from 1;
+ * a numbered column starts in the N-terminal flank, so a clip moves it to the scheme's first position. */
+export const headerStartsAt = When('the header of the {string} column starts at position {string}',
+  async (page: Page, column: string, position: string) => {
+    guide.silent(page);
+    await page.evaluate(([c, p]) => {
+      const col = (window as any).grok.shell.tv?.dataFrame.col(c);
+      if (!col)
+        throw new Error(`the table has no "${c}" column`);
+      const tag: string = col.getTag('.positionLabels') || col.getTag('.positionNames') || '';
+      const names = tag ? tag.split(',').map((n: string) => n.trim()) : [];
+      const index = names.length ? names.indexOf(p) : Number(p) - 1;
+      if (!(index >= 0))
+        throw new Error(`"${c}" has no position "${p}"; it starts: ${names.slice(0, 30).join(', ')}`);
+      col.setTag('.positionShift', String(index));
+      (window as any).grok.shell.tv.grid.invalidate();
+    }, [column, position] as [string, string]);
+    await v.settleAll(page);
+  }, {tier: 'api', description: 'set-up a filmed demo leaves out: the column\'s position window starts at the named position'});
+export const gridRowHeight = When('the rows of the grid are {int} px tall', async (page: Page, height: number) => {
+  guide.silent(page);
+  await page.evaluate((h) => { (window as any).grok.shell.tv.grid.props.rowHeight = h; }, height);
+  await v.settleAll(page);
+}, {tier: 'api', description: 'set-up a filmed guide leaves out: the row height of the current view\'s grid'});
+export const gridHeaderHeight = When('the column headers of the grid are {int} px tall', async (page: Page, height: number) => {
+  guide.silent(page);
+  await page.evaluate((h) => { (window as any).grok.shell.tv.grid.props.colHeaderHeight = h; }, height);
+  await v.settleAll(page);
+}, {tier: 'api', description: 'set-up a filmed guide leaves out: the column header height of the current view\'s grid (room for a header a package draws, Bio\'s WebLogo)'});
+export const gridShowsColumns = When('the grid shows only the columns {string}', async (page: Page, columns: string) => {
+  guide.silent(page);
+  await page.evaluate((names) => {
+    const grid = (window as any).grok.shell.tv.grid;
+    const missing = names.filter((n) => !grid.dataFrame.col(n));
+    if (missing.length)
+      throw new Error(`the table has no column ${missing.join(', ')}`);
+    grid.columns.setVisible(names);
+    grid.columns.setOrder(names);
+  }, columns.split(',').map((c) => c.trim()));
+  await v.settleAll(page);
+}, {tier: 'api', description: 'set-up a filmed guide leaves out: the grid shows these columns, in this order, and hides the others (the table keeps them)'});
+
 /** The grid draws nothing to the right of its last column when the columns are narrower than the
  * view: a right-click there, in a row, once failed. The point is the middle of that
  * space, at the height of the row's cells. */
@@ -436,6 +548,30 @@ export const rightClickRowSpace = When('user right-clicks on empty space of row 
     throw new Error(`row ${row} of ${target.phrase} has no empty space past its last column`);
   await openContextMenuAt(page, (right + canvas.x + canvas.width) / 2, cells[0].y + cells[0].height / 2);
 }, {tier: 'ui', description: 'the space past the last column of a grid narrower than its view, in that row; leaves the menu open'});
+
+/** A header dragged on a grid wider than its view brings up drop zones beside the grid
+ * (`grid_column_reordering.dart`): ⇤ puts the column first and scrolls to it, ⇥ last. They exist only
+ * while the drag is on, so the header is pressed and moved before the zone is looked for. */
+export const dragColumnToEdge = When('user drags the {string} area of {widget} to the {word} position',
+  async (page: Page, area: string, target: ElementRef, edge: string) => {
+    const icon = {first: 'fa-arrow-to-left', last: 'fa-arrow-to-right'}[edge.toLowerCase()];
+    if (!icon)
+      throw new Error(`a column is dragged to the first or the last position, not the "${edge}" one`);
+    const a = v.centerOf(await v.hitArea(page, target, area, true));
+    await page.mouse.move(a.x, a.y);
+    await page.mouse.down();
+    try {
+      await page.mouse.move(a.x - 12, a.y, {steps: 2});
+      const zone = page.locator(`.d4-grid-scroll-drop-zone:has(.${icon})`).first();
+      await zone.waitFor({timeout: pollMs(3000)});
+      const box = (await zone.boundingBox())!;
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2, {steps: 8});
+    }
+    finally {
+      await page.mouse.up();
+    }
+    await settle(page, target);
+  }, {tier: 'ui', description: 'a column header onto the ⇤ or ⇥ drop zone a grid wider than its view shows beside itself during the drag'});
 
 export const gridPins = Then('the grid should pin the columns {string}', async (page: Page, list: string) => {
   const want = list.split(/\s*,\s*/).filter(Boolean);
@@ -664,8 +800,9 @@ export const moveAcrossPlace = When('user moves the pointer across the remembere
  * in steps; a single jump drops nothing. */
 export const dragAreaOntoWidget = When('user drags the {string} area of {widget} onto the {string} area of {widget}',
   async (page: Page, from: string, source: ElementRef, to: string, target: ElementRef) => {
-    const a = v.centerOf(await v.hitArea(page, source, from, true));
+    // the drop target is read first: the area read last is the one a guide lights, and the press is on the source
     const b = v.centerOf(await v.hitArea(page, target, to, true));
+    const a = v.centerOf(await v.hitArea(page, source, from, true));
     await page.mouse.move(a.x, a.y);
     await page.mouse.down();
     for (let i = 1; i <= 10; i++)
@@ -899,6 +1036,7 @@ async function dockViewer(page: Page, target: ElementRef, side: string, over: El
     throw new Error(`${over ? over.phrase : 'the table view'} has no box to dock against`);
   const aim = centreOf(view);
   const what = over ? `the "${side}" item of the dock compass over ${over.phrase}` : `the "${side}" edge item of the view`;
+  await guide.located(page, title);
   await page.mouse.move(t.x + Math.min(30, t.width / 4), t.y + t.height / 2);
   await page.mouse.down();
   await page.mouse.move(t.x + Math.min(30, t.width / 4) + 20, t.y + t.height / 2 + 20, {steps: 4});
@@ -1277,32 +1415,49 @@ export const clickOtherCell = When('user clicks on a {string} cell of {widget} o
 
 // --- the dock around a viewer ----------------------------------------------------------------------
 
-/* The border between a docked viewer and what is docked above it is the dock manager's horizontal
-   splitbar: a sibling of the container the viewer sits in, or of one of that container's ancestors.
-   The step drags it and claims the viewer grew. */
-export const dragTopBorder = When('user drags the top border of {widget} by {int} pixels up', async (page: Page, target: ElementRef, px: number) => {
+/* The border between a docked viewer and what is docked beside it is the dock manager's splitbar: a sibling of the
+   container the viewer sits in, or of one of that container's ancestors. The step drags it and claims the viewer's
+   size changed. */
+async function dragDockBorder(page: Page, target: ElementRef, side: 'top' | 'right', px: number): Promise<void> {
+  const top = side === 'top';
   const loc = await v.viewerLocator(page, target);
   const before = (await loc.boundingBox())!;
-  const bar = await loc.evaluate((root) => {
-    const top = root.getBoundingClientRect().top;
+  const bar = await loc.evaluate((root, top) => {
+    const rect = root.getBoundingClientRect();
     for (let e: Element | null = root; e != null; e = e.parentElement) {
-      const prev = e.previousElementSibling as HTMLElement | null;
-      if (prev != null && prev.classList.contains('splitbar-horizontal')) {
-        const r = prev.getBoundingClientRect();
-        if (Math.abs(r.bottom - top) < 40)
-          return {x: r.left + r.width / 2, y: r.top + r.height / 2};
+      const sibling = (top ? e.previousElementSibling : e.nextElementSibling) as HTMLElement | null;
+      if (sibling != null && sibling.classList.contains(top ? 'splitbar-horizontal' : 'splitbar-vertical')) {
+        const r = sibling.getBoundingClientRect();
+        if (Math.abs(top ? r.bottom - rect.top : r.left - rect.right) < 40)
+          return {x: r.left, y: r.top, width: r.width, height: r.height};
       }
     }
     return null;
-  });
+  }, top);
   if (bar == null)
-    throw new Error(`${target.phrase} has no dock border above it: it is not docked below another panel`);
-  await page.mouse.move(bar.x, bar.y);
+    throw new Error(`${target.phrase} has no dock border on its ${side}: nothing is docked there`);
+  guide.locatedArea(page, bar);
+  const at = centreOf(bar);
+  const [dx, dy] = top ? [0, -px] : [-px, 0];
+  await page.mouse.move(at.x, at.y);
   await page.mouse.down();
-  await page.mouse.move(bar.x, bar.y - px / 2);
-  await page.mouse.move(bar.x, bar.y - px);
+  await page.mouse.move(at.x + dx / 2, at.y + dy / 2);
+  await page.mouse.move(at.x + dx, at.y + dy);
   await page.mouse.up();
-  await expect.poll(async () => Math.round((await loc.boundingBox())?.height ?? 0),
-    {message: `the height of ${target.phrase} after the drag (was ${Math.round(before.height)})`}).toBeGreaterThan(Math.round(before.height) + px / 2);
+  const size = async () => {
+    const box = await loc.boundingBox();
+    return Math.round((top ? box?.height : box?.width) ?? 0);
+  };
+  const was = Math.round(top ? before.height : before.width);
+  const message = `the ${top ? 'height' : 'width'} of ${target.phrase} after the drag (was ${was})`;
+  await (top ? expect.poll(size, {message}).toBeGreaterThan(was + px / 2 - 1) : expect.poll(size, {message}).toBeLessThan(was - px / 2 + 1));
   await settle(page, target);
-}, {tier: 'ui', description: 'the dock splitbar right above the viewer dragged up; the viewer is claimed taller by at least half the distance'});
+}
+
+export const dragTopBorder = When('user drags the top border of {widget} by {int} pixels up', (page: Page, target: ElementRef, px: number) =>
+  dragDockBorder(page, target, 'top', px),
+  {tier: 'ui', description: 'the dock splitbar right above the viewer dragged up; the viewer is claimed taller by at least half the distance'});
+
+export const dragRightBorder = When('user drags the right border of {widget} by {int} pixels left', (page: Page, target: ElementRef, px: number) =>
+  dragDockBorder(page, target, 'right', px),
+  {tier: 'ui', description: 'the dock splitbar right of the viewer dragged left; the viewer is claimed narrower by at least half the distance'});

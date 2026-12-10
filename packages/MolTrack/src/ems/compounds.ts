@@ -37,8 +37,10 @@ export class Compounds {
       verdicts: new Map()};
     pane.section.root.classList.add('moltrack-identity');
     self.own(DomainFilters.registerOperators(app.table.address, StructureSearch.operators()));
-    self.own((app.table as DomainTable<CompoundRow>).validators.add('original_structure', (_, row) =>
-      pane.verdicts.get(row.id)?.problem ?? null));
+    self.own((app.table as DomainTable<CompoundRow>).validators.add('original_structure', (value, row) => {
+      const verdict = pane.verdicts.get(row.id);
+      return verdict !== undefined && verdict.input === (value ?? '') ? verdict.problem : null;
+    }));
     app.listSource.hosted = (condition, signal) => StructureSearch.matching(condition, signal);
     // a saved compound shows the identity stored with it; only a draft's is derived
     self.effect(() => {
@@ -146,9 +148,10 @@ export class Compounds {
     const structure = identity?.structure;
     // the parent is drawn only where it differs from the Structure the form draws (a salt or a charge taken off)
     if (!isEmpty(structure)) {
-      void Chemistry.same(original ?? '', structure!).catch(() => false).then((same) => {
+      form.task(async (t) => {
+        const same = await Chemistry.same(original ?? '', structure!).catch(() => false);
         if (!same)
-          formula.before(field('Parent', grok.chem.drawMolecule(structure!, 160, 120)));
+          t.build(() => formula.before(field('Parent', grok.chem.drawMolecule(structure!, 160, 120))));
       });
     }
     pane.section.body.replaceChildren(...(problem === null ? [] : [ui.divText(problem, 'moltrack-problem')]),

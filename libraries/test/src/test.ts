@@ -46,6 +46,8 @@ export interface TestOptions {
   tags?: string[];
   /** Test needs no browser: it uses only Node-available API and can run headless under the js-api Node runtime. */
   node?: boolean;
+  /** False keeps the views open after a passed test when the next test is false too, so the two share a view. */
+  closeAll?: boolean;
 }
 
 export interface TestResult {
@@ -366,7 +368,7 @@ export async function initAutoTests(package_: _DG.Package, module?: any) {
       cat = fullName.join(': ');
       if (moduleTests[cat] === undefined)
         moduleTests[cat] = { tests: [], clear: true };
-      moduleTests[cat].tests.push(new Test(cat, name, f.test, { isAggregated: false, timeout: f.options?.timeout ?? STANDART_TIMEOUT, skipReason: f.options?.skipReason, owner: f.options?.owner, benchmark: f.options?.benchmark ?? false }));
+      moduleTests[cat].tests.push(new Test(cat, name, f.test, { isAggregated: false, timeout: f.options?.timeout ?? STANDART_TIMEOUT, skipReason: f.options?.skipReason, owner: f.options?.owner, benchmark: f.options?.benchmark ?? false, closeAll: f.options?.closeAll }));
     }
   }
   const moduleAutoTests = [];
@@ -503,6 +505,9 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
   if (package_ != undefined)
     await initAutoTests(package_);
   const results:TestResultExtended[] = [];
+  // A load test keeps its results in the run's own report: sending each one to the server under load is a
+  // quarter of the requests that server gets.
+  const reports = new ReportQueue(!options?.stressTest);
   console.log(`Running tests...`);
   console.log(options);
   options ??= {};
@@ -511,6 +516,8 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
   const logs = redefineConsole();
 
   await invokeTests(tests, options);
+  // the reports still on their way; a server that stopped answering does not hold the results back
+  await Promise.race([reports.sent, delay(60000)]);
 
   for (let r of results) {
     r.result = r.result.toString().replace(/"/g, '\'');
@@ -569,11 +576,10 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
             options?.test,
             logs, DG.Test.isInBenchmark ? t[i].options?.benchmarkTimeout ?? BENCHMARK_TIMEOUT : t[i].options?.timeout ?? STANDART_TIMEOUT,
             package_.name,
-            options.verbose
+            options.verbose,
+            reports
         );
 
-        if (!test.options?.skipReason && (window as any).gc)
-          await (window as any).gc();
         if (testRun) {
           res.push({ ...testRun,  widgetsDifference: getWidgetsCountSafe() - widgetsBefore });
           // Return early if returnOnFail is set and test failed (but ignore failure for the skipToTest test itself)
@@ -582,7 +588,10 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
         }
         // res.push({ ...testRun, memoryDelta: (window?.performance as any)?.memory?.usedJSHeapSize - memoryUsageBefore, widgetsDelta: getWidgetsCountSafe() - widgetsBefore });
 
-        if (!options.nodeOptions && options.testContext?.closeAll !== false) {
+        const next = t[i + 1];
+        const sharesViews = !options.test && testRun?.success && !testRun.skipped && test.options?.closeAll === false &&
+          next?.options?.closeAll === false && !next.options.skipReason;
+        if (!options.nodeOptions && options.testContext?.closeAll !== false && !sharesViews) {
           grok.shell.closeAll();
           DG.Balloon.closeAll();
         }
@@ -611,11 +620,9 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
             logs,
             DG.Test.isInBenchmark ? t[i].options?.benchmarkTimeout ?? BENCHMARK_TIMEOUT : t[i].options?.timeout,
             package_.name,
-            options.verbose
+            options.verbose,
+            reports
         );
-
-        if (!test.options?.skipReason && (window as any).gc)
-          await (window as any).gc();
 
         if (testRun) {
           res.push({ ...testRun, widgetsDifference: getWidgetsCountSafe() - widgetsBefore });
@@ -670,6 +677,11 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
           if ((options.nodeOnly || options.excludeNodeTests) && t.length === 0)
               continue;
 
+          // A benchmark run takes only the tests marked for it: a category with none of them is not entered,
+          // so its before() and after() do not run for nothing.
+          if (DG.Test.isInBenchmark && !t.some((e) => e.options?.benchmark ?? value.benchmarks ?? false))
+              continue;
+
           const skipped = value.tests == undefined ? undefined : t.every((e: Test) => e.options?.skipReason
               || (options?.test != null && options.test.toLowerCase() !== e.name.toLowerCase()));
 
@@ -694,13 +706,15 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
 
           let res: TestResultExtended[];
           if (value.beforeStatus) {
+              // the first line of the reason: the stack trace stays in the category's `before` row
+              const reason = value.beforeStatus.split('\n')[0].trim();
               res = Array.from(t.map((testElem) => {
                   return {
                       date: new Date().toISOString(),
                       category: key,
                       name: testElem.name,
                       success: false,
-                      result: 'before() failed',
+                      result: reason ? `before() failed: ${reason}` : 'before() failed',
                       ms: 0,
                       skipped: false,
                       logs: '',
@@ -710,7 +724,7 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
                       flaking: DG.Test.isReproducing
                   };
               }));
-              res.forEach(async (test) => await grok.shell.reportTest('package', test));
+              res.forEach((test) => reports.add('package', test));
           } else
               res = await invokeTestsInCategory(value, options, skippingCategories);
           const data: TestResultExtended[] = res.filter((d) => d.result != 'skipped');
@@ -793,9 +807,26 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
 
           results.push({...params, 'flaking': DG.Test.isReproducing && !error});
           (<any>params).package = package_.name;
-          await grok.shell.reportTest('package', params);
+          reports.add('package', params);
       }
     }
+  }
+}
+
+/** The results of one run on their way to the server, one at a time and behind the tests: a test does not wait
+ * until the result of the previous one is stored, and a result the server did not take does not fail the run.
+ * A queue per run: the runs of a load test share a process, and one queue for all of them made every run wait
+ * for the results of all the others. */
+class ReportQueue {
+  sent: Promise<void> = Promise.resolve();
+
+  constructor(private enabled: boolean = true) {}
+
+  add(type: string, params: object): void {
+    if (!this.enabled)
+      return;
+    this.sent = this.sent.then(() => grok.shell.reportTest(type, params))
+      .catch((e: any) => stdWarn(`A test result was not reported: ${e?.message ?? e}`));
   }
 }
 
@@ -804,7 +835,7 @@ async function getResult(x: any): Promise<string> {
 }
 
 async function execTest(t: Test, predicate: string | undefined, logs: any[],
-  testTimeout?: number, packageName?: string, verbose?: boolean
+  testTimeout?: number, packageName?: string, verbose?: boolean, reports: ReportQueue = new ReportQueue()
 ): Promise<TestResult | undefined> {
   logs.length = 0;
   let r: TestResult;
@@ -833,7 +864,8 @@ async function execTest(t: Test, predicate: string | undefined, logs: any[],
       if (DG.Test.isProfiling)
         console.profile(`${t.category}: ${t.name}`);
 
-      r = { name: t.name, owner:t.options?.owner ?? '', category: t.category, logs: '', date: startDate, success: true, result: (await timeout(t.test, timeout_)).toString() ?? 'OK', ms: 0, skipped: false , package: packageName ?? '', flaking: DG.Test.isReproducing};
+      const result = (await timeout(t.test, timeout_)).toString() ?? 'OK';
+      r = { name: t.name, owner:t.options?.owner ?? '', category: t.category, logs: '', date: startDate, success: true, result, ms: 0, skipped: result.startsWith('skipped: '), package: packageName ?? '', flaking: DG.Test.isReproducing};
 
       if (DG.Test.isProfiling) {
         console.profileEnd(`${t.category}: ${t.name}`);
@@ -880,7 +912,7 @@ async function execTest(t: Test, predicate: string | undefined, logs: any[],
 
     if (params.result instanceof DG.DataFrame)
       params.result = JSON.stringify(params.result?.toJson()) || '';
-    await grok.shell.reportTest(type, params);
+    reports.add(type, params);
   }
   return r;
 }
