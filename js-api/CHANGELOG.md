@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Functions: Breaking: `FuncCall.call(true)` and `grok.ml.missingValuesImputation`, `cluster`, `pca` and `randomData` now reject when the function fails (they resolved after the error balloon, with empty outputs or the table unchanged)
 * [core#2186](https://github.com/datagrok-ai/core/issues/2186): Added `ObjectHandler.markupRunsCode`: a handler whose markup runs code (the default) shows as text in sanitized markup (`ui.markdown(text, {sanitize: true})`, log events, comments); return false to render it there too
 * core#2013: Events: `onFormCreating` emits a `ColumnsArgs`; assigning its `columns` sets the fields of the default form, tile viewer and row tooltip
 * Permissions: `grok.dapi.permissions.requestAccess` takes a list of permissions, and `{bundle: 'use' | 'full'}` as its fourth argument asks for a named set of the entity's permissions ("View and use", "Full access"; `{full: true}` is the latter); a request has `permissions`, `bundle` and `fullAccess`. Added `getRequestable(entityId)`: the permissions that apply to an entity, the ones the current user holds, the named sets of them, and the user's pending request for it
