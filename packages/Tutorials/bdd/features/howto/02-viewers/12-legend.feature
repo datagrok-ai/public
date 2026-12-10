@@ -23,20 +23,20 @@ Feature: How-to · Viewers
       | Y                 | HEIGHT |
       | Color             | RACE   |
       | Legend Visibility | Always |
-      | Legend Position   | Right  |
+      | Legend Position   | Left   |
     And scatter plot viewer takes 65% of the space it shares with the grid
     Then the legend of scatter plot viewer should list 4 items
-    When the video says "The legend names the colors on a viewer"
-    # caption: Click a category to show only it on this plot
-    And user clicks on "Other" legend item in legend of scatter plot viewer
+    # caption: The legend: click a category to show only it
+    When user clicks on "Other" legend item in legend of scatter plot viewer
     Then scatter plot viewer should show 59 rows
     And "Other" legend item in legend of scatter plot viewer should be selected
-    # caption: The table keeps all its rows
     And all rows should pass the filter
+    # caption: The table itself keeps all its 1,000 rows
+    When user hovers over "Rows: 1,000" text in status bar
     # caption: Ctrl+click adds another category
     When user clicks on "Black" legend item in legend of scatter plot viewer holding Control
     Then scatter plot viewer should show 84 rows
-    # caption: The x takes one back; a click on the last one shows all
+    # caption: The x removes one; click the last to show all
     When user clicks on cross of "Black" legend item in legend of scatter plot viewer
     Then scatter plot viewer should show 59 rows
     When user clicks on "Other" legend item in legend of scatter plot viewer

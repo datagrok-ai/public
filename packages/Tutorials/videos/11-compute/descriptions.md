@@ -20,7 +20,7 @@ who models processes.
 Left out: saving to the shared Library (writes into System:AppData/DiffStudio for everyone), sharing a model file
 (a grant on the server), Diff Studio's `</>` script export (a script view is its own topic).
 
-## 01 - Run a model in Diff Studio (0:45)
+## 01 - Run a model in Diff Studio (1:19)
 
 Title: Run a differential equation model in Datagrok Diff Studio
 
@@ -31,7 +31,7 @@ each time. Pointing at an input shows what it stands for.
 
 Feature: public/packages/Tutorials/bdd/features/howto/11-compute/01-run-a-model-in-diff-studio.feature
 
-## 02 - Write your own model (1:05)
+## 02 - Write your own model (1:42)
 
 Title: Write your own ODE model in Datagrok Diff Studio
 
@@ -43,7 +43,7 @@ curve at once.
 
 Feature: public/packages/Tutorials/bdd/features/howto/11-compute/02-write-your-own-model.feature
 
-## 03 - Fit a model to data (1:22)
+## 03 - Fit a model to data (1:50)
 
 Title: Fit a model to data in Datagrok Diff Studio
 
@@ -55,7 +55,7 @@ browser and lists the fits best first, each with its parameter values and the mo
 
 Feature: public/packages/Tutorials/bdd/features/howto/11-compute/03-fit-a-model-to-data.feature
 
-## 04 - Find which inputs matter with sensitivity analysis (1:12)
+## 04 - Find which inputs matter with sensitivity analysis (1:49)
 
 Title: Sensitivity analysis of a model in Datagrok Diff Studio
 
@@ -67,7 +67,7 @@ correlation plot shows the direction: the higher the clearance, the lower the le
 
 Feature: public/packages/Tutorials/bdd/features/howto/11-compute/04-sensitivity-analysis.feature
 
-## 05 - Run a model from Model Hub (0:40)
+## 05 - Run a model from Model Hub (1:07)
 
 Title: Find and run a model in Datagrok Model Hub
 
@@ -78,7 +78,7 @@ the maximum height update each time. The model's ribbon also has fitting and sen
 
 Feature: public/packages/Tutorials/bdd/features/howto/11-compute/05-run-a-model-from-model-hub.feature
 
-## 06 - Save a model to your files (0:40)
+## 06 - Save a model to your files (1:04)
 
 Title: Save a Diff Studio model to your files in Datagrok
 
@@ -88,7 +88,7 @@ Browse > Files > My files, and clicking the file opens the model in Diff Studio 
 
 Feature: public/packages/Tutorials/bdd/features/howto/11-compute/06-save-a-model-to-your-files.feature
 
-## 07 - Export a model's equations to LaTeX (0:46)
+## 07 - Export a model's equations to LaTeX (1:20)
 
 Title: Export model equations to LaTeX in Datagrok Diff Studio
 

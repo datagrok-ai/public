@@ -19,9 +19,9 @@ Feature: How-to · End to end
     And the toolbox pane is shown
     And the context panel is closed
     And the browse panel is closed
-    When the video says "The task: which products sell the most"
-    # caption: The order lines have the quantities, but name a product only by its ID
-    And user clicks on the tab of the "order-details" view
+    # caption: The task: find the products that sell the most
+    When user clicks on the tab of the "order-details" view
+    # caption: Order lines have quantities, but only a product ID
     And user hovers over the "cell 1 of ProductID" area of grid
     # caption: The products table has the names
     And user clicks on the tab of the "products" view
@@ -47,14 +47,15 @@ Feature: How-to · End to end
     And the table should have the columns "OrderID, ProductID, UnitPrice, Quantity, Discount, ProductName"
     When the video says "The result: every order line with its product name"
     And user hovers over the "cell 1 of ProductName" area of grid
-    # caption: Now the answer: a bar chart of quantity per product
+    # caption: Now the answer: a bar chart, one bar per product
     And user clicks on "bar chart" icon in toolbox
     Then bar chart viewer should be visible
-    When user picks "ProductName" in the "split" column selector of bar chart viewer
-    And user picks "Quantity" in the "value" column selector of bar chart viewer
+    And "splitColumnName" property of bar chart viewer should be "ProductName"
+    # caption: It counts order lines. Show Quantity instead
+    When user picks "Quantity" in the "value" column selector of bar chart viewer
     # caption: Sum the quantities
     And user picks the "sum" aggregation in the "value" column selector of bar chart viewer
     Then bar chart viewer should have a "bar Camembert Pierrot" area
-    When the video says "Camembert Pierrot sells the most: 1,577 units"
+    When the video says "Camembert Pierrot sells the most: 1,577 units" at the bottom
     And user hovers over the "bar Camembert Pierrot" area of bar chart viewer
     Then no errors should have been logged

@@ -6,18 +6,17 @@ Feature: How-to · Dashboards
   ribbon's Save dialog, the Share offer cancelled, and found in Browse > Dashboards. On camera the card's Move to
   Space... moves the dashboard into the space, Browse > Spaces is expanded and the space opened with a double click,
   its view lists the dashboard, the space is shared from its node in
-  Browse > Spaces with the fixture user bddsecond (the library's sharing user) at View and use with Send
+  Browse > Spaces with the demo colleague Sam Rivera (the library's sharing user) at View and use with Send
   notifications off, and the dashboard's own Share dialog shows the access as inherited from the space.
 
-  The project and the space, the space's grant with it, are deleted when the feature starts and ends; the sharing
-  user's notifications are cleared now and at feature end.
+  The project and the space, the space's grant with it, are deleted when the feature starts and ends; the share
+  is made with Send notifications off, so nothing reaches the colleague's inbox.
 
   Scenario: Share a space with your team
     Put dashboards in a space and share the space once: everything in it goes to the same people.
 
     Given user is logged in
     And simple mode is off
-    And the sharing user has no notifications, now and when the feature ends
     And no project named "Demographics overview" is on the server
     And no space named "Clinical team" is on the server
     And a space named "Clinical team" is on the server
@@ -58,8 +57,7 @@ Feature: How-to · Dashboards
     # caption: Share the space once
     When user picks "Share..." from the context menu of "Spaces > Clinical team" tree node inside browse tree
     Then "Share Clinical team" dialog should be visible
-    When user types "bddsecond" into "User, group, or email" input in "Share Clinical team" dialog
-    And user clicks on "bddsecond" table row in "Share Clinical team" dialog
+    When user picks the sharing user from the suggestions of "User, group, or email" input in "Share Clinical team" dialog
     And user unchecks "Send notifications" input in "Share Clinical team" dialog
     And user clicks on OK button in "Share Clinical team" dialog
     Then the "Share Clinical team" dialog should close

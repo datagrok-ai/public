@@ -19,7 +19,8 @@ Feature: How-to · Sequences
     And user opens peptides dataset keeping the first 200 rows
     And the toolbox pane is hidden
     And the context panel is closed
-    When the video says "200 aligned peptides with their IC50"
+    # caption: 200 aligned peptides with their IC50
+    When user hovers over the "cell 2 of AlignedSequence" area of grid
     # caption: Bio > Analyze > SAR
     And user picks "Bio > Analyze > SAR..." from the top menu
     Then "Analyze Peptides" dialog should be visible
@@ -33,7 +34,7 @@ Feature: How-to · Sequences
     Given user listens for "peptides-sar-ready" custom event
     When user clicks on OK button in "Analyze Peptides" dialog
     Then the SAR analysis should be ready
-    When the video says "Bottom left: every residue at every position. Top right: the clusters"
+    When the video says "Bottom left: residues by position. Top right: clusters"
     # caption: Circle size: peptides in cliffs; color: how activity changes
     And user hovers over the "cell A at 2" area of Sequence Variability Map viewer
     Then tooltip should be visible

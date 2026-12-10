@@ -17,14 +17,14 @@ Feature: How-to · More viewers
     And the context panel is closed
     And the browse panel is closed
     And the toolbox pane is shown
-    When the video says "A calendar shows how many rows fall on each day"
-    And user clicks on calendar icon on toolbox
+    # caption: A calendar: the bigger a day's circle, the more rows
+    When user clicks on calendar icon on toolbox
     Then calendar viewer should be added to the open tableview
     And the "date column" reading of calendar viewer should be "STARTED"
     # caption: Click a month to select its rows
     When user clicks on the "month 1990-01" area of calendar viewer
     Then 218 rows should be selected
-    # caption: or a weekday to select all of those days
+    # caption: A weekday header selects every such day
     When user clicks on the "weekday Sunday" area of calendar viewer
     Then 837 rows should be selected
     # caption: The settings hold the rest
@@ -35,4 +35,6 @@ Feature: How-to · More viewers
     When user selects "Filter" in "On Click" property in context panel
     And user clicks on the "month 1989-12" area of calendar viewer
     Then 264 rows should pass the filter
-    And no errors should have been logged
+    # caption: The table now keeps December's 264 rows
+    When user hovers over "Filtered: 264" text in status bar
+    Then no errors should have been logged

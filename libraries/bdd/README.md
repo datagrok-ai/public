@@ -657,6 +657,14 @@ a new menu walk calls `hop` where `pickTopMenu` and `pickMenuPath` do. Rendering
 pip install pillow imageio-ffmpeg`, or `FFMPEG=<path>`); `--fps`, `--hold`, `--travel`, `--zoom`
 tune the pace when run by hand on a `steps.json` directory.
 
+A scenario several accounts play says who is acting: `Given the video shows "User 1 · requester" as the acting
+user` keeps that name in a badge at the right end of the caption strip, tints the strip and draws a border round
+the whole frame in the name's colour (orange for the first name, blue for the second), until another name takes
+over; `…, in the act "User 1 asks for access"` also opens what follows with a full-frame card in that colour, held
+two seconds: the act, the name and the account signed in. `Given the video starts here` leaves every step before
+it out of the video (a Background's fixtures). The renderer prints the steps and the seconds each name had. A
+demo, which has no strip, shows the badge in the page's bottom right corner. None of it runs in a test.
+
 A feature tagged `@help:<page dir>` (`@help:access/files`) illustrates a help page:
 `grok-bdd guide --help-pages` films every such feature and copies each scenario's GIF and thumb
 into `help/<page dir>/img/<scenario slug>.gif` (`BDD_HELP_ROOT` names another tree), so

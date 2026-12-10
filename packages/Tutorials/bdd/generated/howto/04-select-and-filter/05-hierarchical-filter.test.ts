@@ -29,8 +29,7 @@ import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
 import {clickOn, hoverOver, shouldBe} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {filterIsExactlyCategory, filterPasses, filterPassesAll, noneOfFiltered, openFilterPanel} from '@datagrok-libraries/bdd/bindings/platform/data';
 import {browsePanelClosed, contextPanelClosed, openDataset, simpleModeOff, toolboxPaneHidden} from '@datagrok-libraries/bdd/bindings/platform/steps';
-import {pickPanelMenu} from '@datagrok-libraries/bdd/bindings/tiers/viewers/filter-panel';
-import {noErrors} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
+import {noErrors, pickFromContextMenu} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {toggleInColumnList} from '@datagrok-libraries/bdd/bindings/tiers/viewers/widgets';
 import {ds, el, feature} from '@datagrok-libraries/bdd/runtime';
 
@@ -46,7 +45,7 @@ test.describe("How-to · Select and filter", () => {
     await session.step(19, "And the browse panel is closed", () => browsePanelClosed(page));
     await session.step(20, "And user opens the filter panel", () => openFilterPanel(page));
     await session.step(21, "Then all rows should pass the filter", () => filterPassesAll(page));
-    await session.step(23, "When user picks \"Add Filter | Hierarchical\" from the filter panel menu", () => pickPanelMenu(page, "Add Filter | Hierarchical"), undefined, "The panel's menu adds a hierarchical filter");
+    await session.step(23, "When user picks \"Add Filter > Hierarchical\" from the context menu of filter panel", () => pickFromContextMenu(page, "Add Filter > Hierarchical", el("filter panel")), undefined, "The panel's right-click menu adds a hierarchical filter");
     await session.step(24, "Then \"SEX / DEMOG / USUBJID\" filter card should be visible", () => shouldBe(page, el("\"SEX / DEMOG / USUBJID\" filter card"), "visible"));
     await session.step(25, "When user hovers over \"SEX / DEMOG / USUBJID\" filter card", () => hoverOver(page, el("\"SEX / DEMOG / USUBJID\" filter card")));
     await session.step(27, "And user clicks on \"Select columns\" icon in \"SEX / DEMOG / USUBJID\" filter card", () => clickOn(page, el("\"Select columns\" icon in \"SEX / DEMOG / USUBJID\" filter card")), undefined, "The tree icon picks the columns, one per level");

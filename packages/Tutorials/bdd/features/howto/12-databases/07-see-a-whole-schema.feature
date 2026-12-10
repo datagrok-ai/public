@@ -28,9 +28,12 @@ Feature: How-to · Databases
     # caption: Click a table's name for its details
     And user clicks on "sequences" text inside "sequences" schema table
     Then the context panel should show "sequences"
+    When user expands "Columns" pane in context panel
+    Then "Columns" pane in context panel should contain text "heavy_chain"
     # caption: Click a column for the column's details
     When user clicks on "heavy_chain" text inside "sequences" schema table
     Then the context panel should show "heavy_chain"
+    When user expands "General" pane in context panel
     # caption: Right-click a box for the table's commands
     When user picks "Get Top 100" from the context menu of "drugs" schema table
     Then the "drugs" view should be current

@@ -4,7 +4,7 @@ Feature: How-to · Dashboards
   as a demo clip that outlines what each step presses). The dashboard "Demographics overview" (demog with a scatter
   plot and a bar chart) is saved through the API and opened off camera. On camera a histogram is added and saved
   with the Save project dialog's default, "Save original project"; then a box plot is added and saved with "Save a
-  copy" as "Demographics by race". Then the view's tab is closed (the platform shows Browse again by itself),
+  copy" as "Demographics with box plot". Then the view's tab is closed (the platform shows Browse again by itself),
   Browse > Dashboards and a search list both, and the original opens with the histogram and without the box plot.
   (Closing the copy's view closes its project but leaves its demog table in the workspace, with no view: the
   original then opens beside it, so "no table should be left" is not claimed there.) Both projects, with their tables, views and pictures,
@@ -16,7 +16,7 @@ Feature: How-to · Dashboards
     Given user is logged in
     And simple mode is off
     And no project named "Demographics overview" is on the server
-    And no project named "Demographics by race" is on the server
+    And no project named "Demographics with box plot" is on the server
     And user opens demog dataset
     And user adds a scatter plot viewer with:
       | xColumnName     | AGE    |
@@ -53,20 +53,20 @@ Feature: How-to · Dashboards
     And user selects "Save a copy" in radio input in "Save project" dialog
     Then Name text input in "Save project" dialog should have value "Copy of Demographics overview"
     # caption: Give the copy its own name
-    When user enters "Demographics by race" into Name text input in "Save project" dialog
+    When user enters "Demographics with box plot" into Name text input in "Save project" dialog
     And user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close
-    And an info balloon containing 'Project "Demographics by race" uploaded' should have been shown
+    And an info balloon containing 'Project "Demographics with box plot" uploaded' should have been shown
     # caption: Close it. Browse > Dashboards now lists both
     When user closes "demog" view tab
-    Then the project "Demographics by race" should not be open
+    Then the project "Demographics with box plot" should not be open
     And browse panel should be visible
     When user clicks on Dashboards tree node inside browse tree
     And user enters "Demographics" into gallery search
     Then "Demographics overview" gallery card should be visible
-    And "Demographics by race" gallery card should be visible
+    And "Demographics with box plot" gallery card should be visible
     # caption: The copy and the original, side by side
-    When user hovers over "Demographics by race" gallery card
+    When user hovers over "Demographics with box plot" gallery card
     # caption: Open the original
     When user double-clicks on "Demographics overview" gallery card and the project opens
     Then the "demog" view should be current

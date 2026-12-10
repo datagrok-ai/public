@@ -49,12 +49,13 @@ Added after the six:
 8. Keep a dashboard in Favorites: merged into 1 (a 29 s clip was too short on its own).
 9. Presentation mode (planned, not delivered): the Save dialog's Presentation mode switch is not kept on this
    build, so the dashboard reopens in design mode. The feature is written
-   (`08-presentation-mode.feature`) and fails on that step until the product is fixed.
+   (`08-presentation-mode.feature`) and fails on that step until the product is fixed (checked again on
+   2026-12-06: still not kept).
 
 Everything a clip saves (projects, layouts, shares, personal customizations) is deleted at the end of its feature
 and swept at its start.
 
-## 01 - Save a dashboard and find it again (1:12)
+## 01 - Save a dashboard and find it again (2:01)
 
 Title: Save a dashboard in Datagrok and find it again
 
@@ -67,7 +68,7 @@ Uses the demog demo dataset.
 
 Feature: public/packages/Tutorials/bdd/features/howto/06-dashboards-and-sharing/01-save-and-find-a-dashboard.feature
 
-## 02 - Save changes to the original or as a copy (1:12)
+## 02 - Save changes to the original or as a copy (1:55)
 
 Title: Save a dashboard to the original or as a copy in Datagrok
 
@@ -78,7 +79,7 @@ opens the original again from Browse > Dashboards to show which change it kept. 
 
 Feature: public/packages/Tutorials/bdd/features/howto/06-dashboards-and-sharing/02-save-to-the-original-or-as-a-copy.feature
 
-## 03 - Change a dashboard just for yourself (1:12)
+## 03 - Change a dashboard just for yourself (1:48)
 
 Title: Change a shared dashboard just for yourself in Datagrok
 
@@ -90,7 +91,7 @@ Uses the demog demo dataset.
 
 Feature: public/packages/Tutorials/bdd/features/howto/06-dashboards-and-sharing/03-personal-view-customizations.feature
 
-## 04 - Share a dashboard (1:11)
+## 04 - Share a dashboard (1:41)
 
 Title: How to share a dashboard in Datagrok
 
@@ -103,7 +104,7 @@ demog demo dataset.
 
 Feature: public/packages/Tutorials/bdd/features/howto/06-dashboards-and-sharing/04-share-a-dashboard.feature
 
-## 05 - Save a layout and apply it to another table (0:46)
+## 05 - Save a layout and apply it to another table (1:17)
 
 Title: Save a layout of viewers and reuse it in Datagrok
 
@@ -114,18 +115,18 @@ table the same way. Uses the demog and demog-1000 demo datasets.
 
 Feature: public/packages/Tutorials/bdd/features/howto/06-dashboards-and-sharing/05-save-and-apply-a-layout.feature
 
-## 06 - Where a dashboard gets its data (0:42)
+## 06 - Where a dashboard gets its data (1:14)
 
 Title: Dashboard data in Datagrok: kept in sync or saved as a snapshot
 
 Description: When you save a dashboard, the Save project dialog lists each table with a Data sync switch. With Data
 sync on, the dashboard runs the table's creation script every time it opens, so it reads the file or query again
-and shows current data; with it off, the data is stored with the dashboard as it is now. The video opens demog.csv
-from Browse > Files > Demo, looks at its creation script, and saves the dashboard as a snapshot.
+and shows current data; with it off, the data is stored with the dashboard as it is now. With demog.csv from
+Browse > Files > Demo open, the video looks at its creation script and saves the dashboard as a snapshot. Datagrok then offers to share it, which can wait.
 
 Feature: public/packages/Tutorials/bdd/features/howto/06-dashboards-and-sharing/06-where-the-data-comes-from.feature
 
-## 07 - Share a space with your team (1:00)
+## 07 - Share a space with your team (1:24)
 
 Title: Share a space with your team in Datagrok
 

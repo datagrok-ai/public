@@ -31,7 +31,7 @@ Added after the plan, in order of usefulness:
 
 (13 and 15 were merged into 11 and 14: on their own they were under 30 seconds.)
 
-## 01 - Select rows (0:41)
+## 01 - Select rows (1:01)
 
 Title: How to select rows in Datagrok
 
@@ -43,18 +43,18 @@ dataset.
 
 Feature: public/packages/Tutorials/bdd/features/howto/04-select-and-filter/01-select-rows.feature
 
-## 02 - Filter rows with the filter panel (0:46)
+## 02 - Filter rows with the filter panel (1:01)
 
 Title: Filter rows with the filter panel in Datagrok
 
-Description: The filter icon in the toolbar opens the filter panel, with a card for each column. Click a category
+Description: The filter icon in the toolbar opens the filter panel, where each card filters one column. Click a category
 to keep only its rows, or drag the ends of a numeric range to narrow it; the grid and every viewer show only the
 rows that pass, and the status bar counts them. A card's checkbox turns that filter off, and the reset icon at
 the top of the panel clears all filters. Uses the demog demo dataset.
 
 Feature: public/packages/Tutorials/bdd/features/howto/04-select-and-filter/02-the-filter-panel.feature
 
-## 03 - Categorical filter tricks (0:39)
+## 03 - Categorical filter tricks (0:58)
 
 Title: Categorical filter tricks in Datagrok
 
@@ -65,29 +65,29 @@ name, and a click on a count selects those rows. Uses the DIS_POP column of the 
 
 Feature: public/packages/Tutorials/bdd/features/howto/04-select-and-filter/03-categorical-filter-tricks.feature
 
-## 04 - Filter with an expression (1:03)
+## 04 - Filter with an expression (1:16)
 
 Title: Filter with an expression in Datagrok
 
 Description: The expression filter builds rules such as AGE > 50 from a column, an operation and a value. Add it
-from the filter panel's menu (Add Filter > Expression), then add one rule at a time with the plus button. Rules
+from the filter panel's right-click menu (Add Filter > Expression), then add one rule at a time with the plus button. Rules
 combine with OR until you click OR to switch to AND, and each rule has its own checkbox to turn it off. Uses the
 demog demo dataset.
 
 Feature: public/packages/Tutorials/bdd/features/howto/04-select-and-filter/04-expression-filter.feature
 
-## 05 - Filter with a hierarchy (0:43)
+## 05 - Filter with a hierarchy (1:00)
 
 Title: Hierarchical filter in Datagrok
 
 Description: The hierarchical filter shows several columns as levels of one tree, here SEX and then RACE. Add it
-from the filter panel's menu (Add Filter > Hierarchical) and pick the columns for each level with the tree icon
+from the filter panel's right-click menu (Add Filter > Hierarchical) and pick the columns for each level with the tree icon
 on the card. Click a branch to keep only its rows, open it with the triangle to see the next level and its
 counts, and untick a branch to leave it out. Uses the demog demo dataset.
 
 Feature: public/packages/Tutorials/bdd/features/howto/04-select-and-filter/05-hierarchical-filter.feature
 
-## 06 - Search text in a table (0:38)
+## 06 - Search text in a table (0:52)
 
 Title: Search text in a table in Datagrok
 
@@ -98,7 +98,7 @@ Origin = Belgium in the Search box. Uses the beer demo dataset.
 
 Feature: public/packages/Tutorials/bdd/features/howto/04-select-and-filter/06-text-search.feature
 
-## 07 - Filter molecules by a substructure (0:36)
+## 07 - Filter molecules by a substructure (0:47)
 
 Title: Filter molecules by a substructure in Datagrok
 
@@ -109,7 +109,7 @@ The search type under the card switches to Not contains, Exact, Similar and more
 
 Feature: public/packages/Tutorials/bdd/features/howto/04-select-and-filter/07-substructure-filter.feature
 
-## 08 - Turn a selection into a filter (0:42)
+## 08 - Turn a selection into a filter (0:59)
 
 Title: Turn a selection into a filter in Datagrok
 
@@ -120,7 +120,7 @@ dataset.
 
 Feature: public/packages/Tutorials/bdd/features/howto/04-select-and-filter/08-selection-to-filter.feature
 
-## 09 - Filter from a viewer (0:46)
+## 09 - Filter from a viewer (1:01)
 
 Title: Filter from a viewer in Datagrok
 
@@ -131,7 +131,7 @@ Reset View in the right-click menu brings every row back. Uses the demog demo da
 
 Feature: public/packages/Tutorials/bdd/features/howto/04-select-and-filter/09-filter-from-a-viewer.feature
 
-## 10 - Find and remove duplicate rows (0:48)
+## 10 - Find and remove duplicate rows (0:56)
 
 Title: Find and remove duplicate rows in Datagrok
 
@@ -142,7 +142,7 @@ Edit > Remove > Selected Rows deletes the rest. Uses the iris demo dataset.
 
 Feature: public/packages/Tutorials/bdd/features/howto/04-select-and-filter/10-remove-duplicate-rows.feature
 
-## 11 - Filter to a list of IDs and copy the rows into a new table (0:46)
+## 11 - Filter to a list of IDs and copy the rows into a new table (1:12)
 
 Title: Filter to a list of IDs and copy the rows to a new table in Datagrok
 
@@ -154,18 +154,18 @@ into a new table, leaving the original as it was. Uses the spgi demo dataset (10
 
 Feature: public/packages/Tutorials/bdd/features/howto/04-select-and-filter/11-filter-to-a-list-of-ids-and-copy-the-rows.feature
 
-## 12 - Save filters and apply them later (0:43)
+## 12 - Save filters and apply them later (0:59)
 
 Title: Save filters and apply them later in Datagrok
 
-Description: Once the filter panel is set the way you need, open the panel's menu and pick Save or Apply > Save...
+Description: Once the filter panel is set the way you need, right-click the panel and pick Save or Apply > Save...
 to keep its filters under a name. Reset clears them, and the name under Save or Apply puts them all back in one
 click. Saved presets are kept on the server, so they are there the next time you open the table. Uses the demog
 demo dataset.
 
 Feature: public/packages/Tutorials/bdd/features/howto/04-select-and-filter/12-save-and-reuse-filters.feature
 
-## 13 - Select and filter from a column (0:45)
+## 13 - Select and filter from a column (1:10)
 
 Title: Select and filter from a column in Datagrok
 

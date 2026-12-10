@@ -25,7 +25,7 @@ Demo data opened off camera (demog unless noted); nothing is saved on the server
 11. **Show only some rows in a viewer** - Data > Filter formula and Row Source (added).
 12. **Use the legend** - click, Ctrl+click and the x on categories; recolor one (added).
 
-## 01 - Add viewers to a table (1:14)
+## 01 - Add viewers to a table (1:38)
 
 Title: Add viewers to a table in Datagrok
 
@@ -37,25 +37,25 @@ It uses the demog demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/02-viewers/01-add-viewers.feature`
 
-## 02 - Configure a scatter plot (1:42)
+## 02 - Configure a scatter plot (1:59)
 
 Title: Scatter plot in Datagrok: columns, zoom, regression line, settings
 
-Description: Pick X and Y in the selectors on the axes, and Color and Size in the ones that appear at the
-top right of the plot. The mouse wheel zooms in (the table then keeps only the rows you see), dragging
-moves around, and a double-click on an empty spot shows everything again. Right-click > Tools adds a
-regression line. The gear icon on the title bar opens all the settings in the context panel; the video
-changes the marker shape, labels each point with the car model, adds a histogram along the X axis and
-shows the correlation next to the fit. It uses the cars demo dataset.
+Description: Pick X and Y in the selectors on the axes; Color and Size have selectors that appear when you
+point at the plot, Color on its right edge and Size at its top. The mouse wheel zooms in (the table then
+keeps only the rows you see), dragging moves around, and a double-click on an empty spot shows everything
+again. Right-click > Tools adds a regression line. The gear icon on the title bar opens all the settings
+in the context panel; the video changes the marker shape, labels each point with the car model and adds a
+histogram along the X axis. It uses the cars demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/02-viewers/02-scatter-plot.feature`
 
-## 03 - Configure a histogram (1:07)
+## 03 - Configure a histogram (1:29)
 
 Title: Histogram in Datagrok: bins, range filter, split by category
 
-Description: Pick the column in the selector under the histogram, and set the number of bins with the
-small slider that appears at the top when you point at the plot. Hovering a bar shows how many rows it
+Description: Pick the column in the selector at the top left of the histogram, and set the number of bins
+with the small slider next to it. Hovering a bar shows how many rows it
 holds; the handles under the bars filter the whole table, and a double-click on that slider shows all rows
 again. The split selector at the top right draws one line per category, and in the settings (the gear
 icon) Split Stack turns them into stacked bars and Show Values writes the counts. It uses the demog demo
@@ -63,7 +63,7 @@ dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/02-viewers/03-histogram.feature`
 
-## 04 - Configure a bar chart (1:21)
+## 04 - Configure a bar chart (1:36)
 
 Title: Bar chart in Datagrok: category, aggregation, stacking, sorting
 
@@ -75,7 +75,7 @@ demog demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/02-viewers/04-bar-chart.feature`
 
-## 05 - Configure a line chart (1:12)
+## 05 - Configure a line chart (1:30)
 
 Title: Line chart in Datagrok: dates on X, split, several Y columns
 
@@ -87,7 +87,7 @@ combined (average, median, sum...), and Interpolation smooths the lines. It uses
 
 Feature: `public/packages/Tutorials/bdd/features/howto/02-viewers/05-line-chart.feature`
 
-## 06 - Viewers work together (0:38)
+## 06 - Viewers work together (0:59)
 
 Title: Datagrok viewers are linked: hover, current row, selection, filter
 
@@ -99,7 +99,7 @@ demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/02-viewers/06-viewers-work-together.feature`
 
-## 07 - Change a viewer's settings (1:08)
+## 07 - Change a viewer's settings (1:20)
 
 Title: Viewer settings in Datagrok: title, legend, search, style
 
@@ -111,19 +111,19 @@ demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/02-viewers/07-viewer-settings.feature`
 
-## 08 - Summarize a table with a pivot table (0:50)
+## 08 - Summarize a table with a pivot table (1:10)
 
 Title: Pivot table in Datagrok: group, pivot and aggregate
 
 Description: The pivot table viewer has three rows of chips: Group by makes one row per value, Pivot makes
-one column per value, and Aggregate says what to compute in each cell. The plus on each row adds a column
-(or drag a column header from the grid onto a row), the x on a chip removes it, and a right-click on an
+one column per value, and Aggregate says what each cell computes. The plus on each row adds a column (or
+drag a column header from the grid onto a row), the x on a chip removes it, and a right-click on an
 aggregate chip changes its function (average, max, count and so on). ADD puts the result into a new
 table. It uses the demog demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/02-viewers/08-pivot-table.feature`
 
-## 09 - Choose what a tooltip shows (0:40)
+## 09 - Choose what a tooltip shows (0:59)
 
 Title: Choose the columns a Datagrok tooltip shows
 
@@ -135,19 +135,19 @@ demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/02-viewers/09-tooltips.feature`
 
-## 10 - Copy a viewer or its look (0:34)
+## 10 - Copy a viewer or its look (0:49)
 
 Title: Copy a Datagrok viewer, or copy its look to another viewer
 
 Description: Once one viewer looks the way you want, you can reuse that look. Right-click it and pick
 Pick Up / Apply > Pick Up, then right-click another viewer of the same kind and pick Apply Style Settings:
-it takes the look (here hollow markers and the axis histograms) and keeps its own columns, while Apply
-copies the columns too. General > Clone adds a copy of a viewer next to it. It uses the demog-1000 demo
-dataset.
+it takes the look (here hollow markers and the axis histograms) and keeps its own columns. General > Clone
+adds a copy of a viewer next to it, and Pick Up / Apply > Apply on that copy takes the picked-up columns
+as well. It uses the demog-1000 demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/02-viewers/10-reuse-a-viewer.feature`
 
-## 11 - Show only some rows in a viewer (0:39)
+## 11 - Show only some rows in a viewer (0:55)
 
 Title: Show only some rows in one Datagrok viewer
 
@@ -159,7 +159,7 @@ dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/02-viewers/11-viewer-rows.feature`
 
-## 12 - Use the legend (0:39)
+## 12 - Use the legend (0:55)
 
 Title: Use a Datagrok viewer's legend: show categories, change colors
 

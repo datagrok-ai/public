@@ -1,11 +1,3 @@
-.grok-notebook-view #main {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  right: 4px;
-  bottom: 4px;
-}
-
 .jp-NotebookPanel {
   border-bottom: 1px solid #e0e0e0;
 }
@@ -46,27 +38,31 @@
   background-color: var(--green-2) !important;
 }
 
-.notebooks-edit-iframe {
+.grok-notebook-view .notebooks-editor {
+  position: relative;
+  flex-grow: 1;
+  height: 100%;
+  background-color: var(--white);
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.notebooks-editor .jp-RenderedHTMLCommon h3 {
+  color: inherit;
+}
+
+.notebooks-editor .jp-RenderedHTMLCommon li + li {
+  margin-top: 0;
+}
+
+body.disable-selection .notebooks-editor iframe,
+body.lm-mod-override-cursor .notebooks-editor iframe {
+  pointer-events: none;
+}
+
+.notebooks-editor > .jp-NotebookPanel {
   width: 100%;
   height: 100%;
-  border: none;
-  pointer-events: auto;
-}
-
-.notebooks-edit-html {
-  overflow: auto;
-}
-
-.notebooks-edit-body {
-  background-color: white;
-  overflow: auto;
-}
-
-.notebooks-edit-container {
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  overflow: auto;
 }
 
 .notebooks-error {

@@ -72,6 +72,14 @@ export async function initAutoTests() {
 
 // Test fixtures for options that read other parameters by name (tests/dependent-inputs-tests.ts).
 
+//name: ffTestChoices
+//description: Test fixture - a fixed list of choices, the same on every server
+//output: list<string> result
+//meta.includeInFlow: false
+export function ffTestChoices(): string[] {
+  return ['Alpha', 'Beta', 'Gamma'];
+}
+
 //name: ffTestPickerEditor
 //description: Test fixture - a multi-choice of the comma-separated items in source
 //input: string source {nullable: false}

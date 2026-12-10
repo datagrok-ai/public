@@ -261,7 +261,7 @@ export class PackageFunctions {
     'description': 'A line chart is a simple, two-dimensional chart with an X and Y axis, each point representing a single value. The data points are joined by a line to depict a trend, usually over time.',
   })
   static async _lineChartDemo() : Promise<void> {
-    await viewerDemo(DG.VIEWER.LINE_CHART, {segment: 'Stimulus'} as DG.ILineChartSettings);
+    await viewerDemo(DG.VIEWER.LINE_CHART);
   }
 
 
@@ -357,7 +357,7 @@ export class PackageFunctions {
     'description': 'A network diagram is used to visualize graphs, where values of the specified two columns become nodes, and rows become edges. It is possible to color-code and size-code nodes and columns by choosing the aggregate function that would apply to the values that represent an edge or a Node.js.',
   })
   static async _networkDiagramDemo() : Promise<void> {
-    await viewerDemo(DG.VIEWER.NETWORK_DIAGRAM, {'node1ColumnName': 'Source', 'node2ColumnName': 'Target', 'edgeColorColumnName': 'OverallRelationship', 'useGoogleImage': true} as DG.INetworkDiagramSettings);
+    await viewerDemo(DG.VIEWER.NETWORK_DIAGRAM);
   }
 
 

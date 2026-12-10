@@ -47,8 +47,12 @@
   "grok": {
     "testDependencies": [
       "@datagrok/bio",
+      "@datagrok/biostructure-viewer",
+      "@datagrok/charts",
       "@datagrok/chem",
-      "@datagrok/curves"
+      "@datagrok/curves",
+      "@datagrok/helm",
+      "@datagrok/power-pack"
     ]
   }
 }

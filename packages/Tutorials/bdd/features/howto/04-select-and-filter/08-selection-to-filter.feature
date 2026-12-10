@@ -25,8 +25,8 @@ Feature: How-to · Select and filter
     And user clicks on OK button in Select Missing Values dialog
     Then 751 rows should be selected
     And all rows should pass the filter
+    # caption: 751 rows have no HEIGHT; they are selected
     When user hovers over "Selected: 751" text in status bar
-    And the video says "751 rows have no HEIGHT; they are selected"
     # caption: Selection to Filter shows only the selected rows
     When user picks "Select > Selection to Filter" from the top menu
     Then 751 rows should pass the filter

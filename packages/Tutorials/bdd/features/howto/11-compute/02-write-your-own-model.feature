@@ -25,12 +25,14 @@ Feature: How-to · Compute
     And user clicks on Apps tree node inside browse tree
     And user double-clicks on Diff-Studio gallery card
     Then the "Diff Studio" view should be current
+    And "Lotka-Volterra" model card should be visible
     # caption: Create starts a new model from a template
     When user clicks on Create button
     Then code editor should be visible
     # caption: Drag the divider to widen the editor
     When user drags equations editor divider by 300 and 0 pixels
-    When the video says "A model is plain text: equations, time, starting values, parameters"
+    # caption: A model is plain text: equations, time, starting values, parameters
+    And user hovers over code editor
     # caption: Give it a name
     And user replaces the line starting with "#name" in code editor with "#name: Population growth"
     # caption: One line per equation: logistic growth

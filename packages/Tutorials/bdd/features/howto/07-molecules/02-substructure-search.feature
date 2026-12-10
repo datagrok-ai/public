@@ -29,15 +29,16 @@ Feature: How-to · Molecules
     When user picks "Chem > Search > Substructure Search..." from the top menu
     Then sketcher dialog should be visible
     And all rows should pass the filter
-    When the video says "Draw the fragment, or type its SMILES" at the top
-    And user clicks on molecule input of sketcher dialog
+    # caption: Draw the fragment, or type its SMILES here
+    When user clicks on molecule input of sketcher dialog
     And user types "C(=O)O" into molecule input of sketcher dialog
     And user presses Enter in molecule input of sketcher dialog
     And user clicks on OK button in sketcher dialog
     Then 314 rows should pass the filter
     And the "structure of canonical_smiles" reading of filter panel should be "C(=O)O"
-    When the video says "314 of 1000 molecules contain it; the match is drawn in each"
-    # caption: The fragment stays on the filter panel; click it to change it
+    # caption: 314 of 1000 molecules contain it; the match is highlighted
+    When user hovers over "Filtered: 314" text in status bar
+    # caption: The fragment stays in the filter panel; click to edit
     And user hovers over the "card canonical_smiles" area of filter panel
     # caption: Reset brings every molecule back
     And user clicks on reset icon of filter panel
@@ -59,6 +60,7 @@ Feature: How-to · Molecules
     And user clicks on OK button in sketcher dialog
     Then sketcher dialog should be absent
     And all rows should pass the filter
-    When the video says "The ring is colored wherever it occurs; all 1000 rows stay"
+    # caption: Pyridine rings are colored; all 1000 rows stay
+    When user hovers over the "cell 1 of canonical_smiles" area of grid
     Then the table should have 1000 rows
     And no errors should have been logged

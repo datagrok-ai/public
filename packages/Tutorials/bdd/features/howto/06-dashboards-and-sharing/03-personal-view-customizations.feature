@@ -42,7 +42,7 @@ Feature: How-to · Dashboards
     And the toolbox pane is hidden
     And the context panel is closed
     And the browse panel is closed
-    When the video says "A team dashboard. You want it a bit different, just for you"
+    When the video says "A team dashboard: change it a bit, just for you"
     # caption: Color the points by race instead of sex
     And user picks "RACE" in the "color" column selector of scatter plot viewer
     Then "colorColumnName" property of scatter plot viewer should be "RACE"
@@ -62,7 +62,7 @@ Feature: How-to · Dashboards
     When user clicks on Dashboards tree node inside browse tree
     And user enters "Demographics overview" into gallery search
     Then "Demographics overview" gallery card should be visible
-    # caption: It opens with your changes: colored by race
+    # caption: It opens your version, colored by race
     When user double-clicks on "Demographics overview" gallery card and the project opens
     Then the "demog" view should be current
     And a warning balloon containing "Project has personal view customizations" should have been shown

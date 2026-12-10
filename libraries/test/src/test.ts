@@ -9,9 +9,6 @@ import { changeOptionsSaveLayout, filterAsync, loadLayout, selectFilterChangeCur
 
 const STANDART_TIMEOUT = 30000;
 const BENCHMARK_TIMEOUT = 10800000;
-/** The shortest time between two forced garbage collections of a run. A collection of the platform's heap takes
- * a few hundred ms, so one after every test costs a suite of small tests more than the tests themselves. */
-const GC_INTERVAL = 5000;
 
 const stdLog = console.log.bind(console);
 const stdInfo = console.info.bind(console);
@@ -508,7 +505,6 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
   if (package_ != undefined)
     await initAutoTests(package_);
   const results:TestResultExtended[] = [];
-  let lastGc = Date.now();
   // A load test keeps its results in the run's own report: sending each one to the server under load is a
   // quarter of the requests that server gets.
   const reports = new ReportQueue(!options?.stressTest);
@@ -584,8 +580,6 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
             reports
         );
 
-        if (testRun && !testRun.skipped)
-          await collectGarbage();
         if (testRun) {
           res.push({ ...testRun,  widgetsDifference: getWidgetsCountSafe() - widgetsBefore });
           // Return early if returnOnFail is set and test failed (but ignore failure for the skipToTest test itself)
@@ -630,9 +624,6 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
             reports
         );
 
-        if (testRun && !testRun.skipped)
-          await collectGarbage();
-
         if (testRun) {
           res.push({ ...testRun, widgetsDifference: getWidgetsCountSafe() - widgetsBefore });
           // Return early if returnOnFail is set and test failed (but ignore failure for the skipToTest test itself)
@@ -644,14 +635,6 @@ export async function runTests(options?: TestExecutionOptions) : Promise<TestRes
       }
     }
     return res;
-  }
-
-  async function collectGarbage(): Promise<void> {
-    const gc = (globalThis as any).gc;
-    if (!gc || Date.now() - lastGc < GC_INTERVAL)
-      return;
-    await gc();
-    lastGc = Date.now();
   }
 
   function getWidgetsCountSafe() {
@@ -881,7 +864,8 @@ async function execTest(t: Test, predicate: string | undefined, logs: any[],
       if (DG.Test.isProfiling)
         console.profile(`${t.category}: ${t.name}`);
 
-      r = { name: t.name, owner:t.options?.owner ?? '', category: t.category, logs: '', date: startDate, success: true, result: (await timeout(t.test, timeout_)).toString() ?? 'OK', ms: 0, skipped: false , package: packageName ?? '', flaking: DG.Test.isReproducing};
+      const result = (await timeout(t.test, timeout_)).toString() ?? 'OK';
+      r = { name: t.name, owner:t.options?.owner ?? '', category: t.category, logs: '', date: startDate, success: true, result, ms: 0, skipped: result.startsWith('skipped: '), package: packageName ?? '', flaking: DG.Test.isReproducing};
 
       if (DG.Test.isProfiling) {
         console.profileEnd(`${t.category}: ${t.name}`);
