@@ -155,9 +155,8 @@ export const richFunctionViewReport = async (
             caption: scalarInput.options['caption'] ?? scalarInput.name,
             value: lastCall.inputs[scalarInput.name] ?? '',
             units: scalarInput.options['units'] ?? '',
-            // the form's default, so the export matches it whether or not the form was shown
-            format: scalarInput.format ||
-              (scalarInput.propertyType === DG.TYPE.FLOAT ? G7_FLOAT_FORMAT : DEFAULT_FLOAT_FORMAT),
+            // use g7 for form intputs
+            format: getFormat(scalarInput, G7_FLOAT_FORMAT),
           })),
           validationStates,
           consistencyStates,
@@ -188,7 +187,7 @@ export const richFunctionViewReport = async (
             caption: scalarOutput.options['caption'] ?? scalarOutput.name,
             value: lastCall.outputs[scalarOutput.name] ?? '',
             units: scalarOutput.options['units'] ?? '',
-            format: scalarOutput.format || DEFAULT_FLOAT_FORMAT,
+            format: getFormat(scalarOutput, DEFAULT_FLOAT_FORMAT),
           })),
           validationStates,
           consistencyStates,
@@ -286,7 +285,11 @@ export const richFunctionViewReport = async (
   throw new Error('Format is not supported');
 };
 
-const formatNumber = (val: any, format?: string) => {
+const getFormat = (prop: DG.Property, defaultFormat: string) => {
+  return prop.format || (prop.propertyType === DG.TYPE.FLOAT ? defaultFormat : undefined);
+};
+
+const formatNumber = (val: any, format: string) => {
   try {
     return (Number.isFinite(val) && format) ? DG.format(val, format) : val;
   } catch {
@@ -306,7 +309,7 @@ const scalarsToSheet = (sheet: ExcelJS.Worksheet,
     cols.push('Consistency');
   sheet.addRow(cols).font = {bold: true};
   scalars.forEach((scalar) => {
-    const vals = [scalar.caption, formatNumber(scalar.value, scalar.format), scalar.units];
+    const vals = [scalar.caption, formatNumber(scalar.value, scalar.format || DEFAULT_FLOAT_FORMAT), scalar.units];
     vals.push(getValidationString(validationStates?.[scalar.name]));
     vals.push(getConsistencyString(consistencyStates?.[scalar.name]));
 
@@ -341,7 +344,7 @@ const getConsistencyString = (data?: ConsistencyInfo) => {
     return '';
   if (data.inconsistent && (data.restriction === 'disabled' || data.restriction === 'restricted')) {
     const v = data.assignedValue;
-    const formatted = (typeof v === 'number' && Number.isFinite(v)) ? DG.format(v, DEFAULT_FLOAT_FORMAT) : String(v);
+    const formatted = (typeof v === 'number' && Number.isFinite(v)) ? formatNumber(v, DEFAULT_FLOAT_FORMAT) : String(v);
     return `Inconsistent: value should be ${formatted}`;
   }
   return;
@@ -363,7 +366,8 @@ const dfToSheet = (
   const columnKey = sheet.getColumn(column ?? 1).letter;
   const nCols = df.columns.length;
   const cols = df.columns.toList();
-  const formats = cols.map((col) => col.type === 'double' ? col.tags?.['format'] ?? DEFAULT_FLOAT_FORMAT : undefined);
+  const formats = cols.map(
+    (col) => col.type === 'double' ? (col.tags?.['format'] ? col.tags?.['format'] : DEFAULT_FLOAT_FORMAT) : undefined);
   const rows = [];
   for (let rowIdx = 0; rowIdx < df.rowCount; rowIdx++)
     rows.push(cols.map((col, colIdx) => formats[colIdx] ? formatNumber(col.get(rowIdx), formats[colIdx]) : col.get(rowIdx)));
