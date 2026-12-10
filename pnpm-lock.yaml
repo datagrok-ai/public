@@ -2667,6 +2667,9 @@ importers:
         specifier: ^5.0.2
         version: 5.0.10
     devDependencies:
+      '@datagrok-libraries/bdd':
+        specifier: workspace:^
+        version: link:../../libraries/bdd
       '@playwright/test':
         specifier: ^1.48.0
         version: 1.63.0
@@ -3178,6 +3181,13 @@ importers:
       rxjs:
         specifier: 'catalog:'
         version: 6.6.7
+    devDependencies:
+      '@datagrok-libraries/bdd':
+        specifier: workspace:^
+        version: link:../../libraries/bdd
+      '@playwright/test':
+        specifier: ^1.63.0
+        version: 1.63.0
 
   packages/Scaffold:
     dependencies:

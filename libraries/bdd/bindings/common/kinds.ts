@@ -257,13 +257,13 @@ kind('accordion header', {
   dartNames: ['div-section--{q}'],
 });
 /** The entity cards of a Dart gallery (a connection's queries, the scripts browser, the Plugins
- * view's package cards): named `div-<Name>` and titled by their own label, not the
+ * view's package cards): named `div-<Name>` and titled by their own label (a notebook card by its entity link), not the
  * `.d4-item-card` the card kind knows. */
 kind('gallery card', {
   selector: '.d4-gallery-card, .grok-app-card',
   match: ['dart', 'label', 'text'],
-  // a package card's name block also holds its version
-  labelSelector: '.grok-gallery-grid-item-title, .grok-package-name > div:first-child',
+  // a package card's name block also holds its version; a notebook card is titled by its entity link
+  labelSelector: '.grok-gallery-grid-item-title, .grok-package-name > div:first-child, :scope.entity-notebook > .d4-flex-col > .d4-link-label',
   dartNames: ['div-{q}'],
 });
 /** The toggles of the status bar's windows manager (Tabs, Toolbox, Context Panel, Console,

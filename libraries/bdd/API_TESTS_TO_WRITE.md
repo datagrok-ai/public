@@ -10,6 +10,9 @@ then remove the scenario or lines named, with one line in the feature's descript
 |---|---|---|
 | The toolbox Search box with "and" / "or" (GROK-20229) | with the fix, beside xamgle `features/search.dart` | — (the cases left the feature already); the fix is deferred |
 | MPO: Score as on rising and falling curves and inside a flat part; a log10 curve with <-1 (empty) and >-1 (whole curve), >0 with Limit value gives 0; MPO Score by Profile on a qnum column uses the profile's qualifiers; the coverage count on a log10 curve at 0 or below, after a compute without coverage (no cached desirability reused), and in Chem:mpoCalculate's result table | Chem src/tests/mpo-tests.ts ('MPO: qnum scoring', 'MPO: coverage') | — (Chem bdd/features/mpo/MISSING.md items 6–7) |
+| Forge: a training run's `row_count` is the rows the training used, without the skipped ones (demog AGE by HEIGHT, WEIGHT: 5097 of 5850) | Forge src/tests/training-tests.ts ('runTrainModel: Impute skips only the rows without a target', or a skip case beside it) | — (the `row_count` rows of Forge train-demog, train-iris, train-iris-gaps, train-winequality and apply-demog went on 2026-12-01) |
+| Forge: a run the Train view records, and an application the Apply dialog records, have `source` ui | Forge src/tests/ui-tests.ts ('a change during a training supersedes it without a run row') and apply-tests.ts | — (the `source` ui rows of Forge train-iris and table-pane, and of apply-demog's applications, went on 2026-12-01) |
+| Forge: an application records its `duration_ms` (a number, not below 0) | Forge src/tests/apply-tests.ts (the record checks beside `record.row_count`) | — (apply-demog's `duration_ms` rows went on 2026-12-01) |
 
 ## Written on 2026-11-08
 

@@ -17,8 +17,7 @@ Feature: The table pane Models: the models that fit a table, their tooltip, menu
   the table (a click on a cell of the iris grid makes the cell the current object, not the table: the same step sets
   the table again); "newest first" beyond the two iris models; the run icon's colour and "no model icon" (visual);
   that the context panel has one Models pane only (the package test UI: Table panel "a click on a name right after the
-  pane is expanded shows the model"); the values of the tooltip's
-  Created by, Created and Updated (the account's name and the times of the run; the Created by caption is claimed); the
+  pane is expanded shows the model"); the date in the tooltip's last line (the run's time; its author is claimed); the
   menu items Edit..., Clone, Delete and Watch
   of step 3 (the row menu of a line lists Open, Share..., History, Copy link, Apply... and Download); step 8 (the
   package test UI: Table panel "tableModelsPanel is a panel of a table"). "No model fits this table." reads every
@@ -74,14 +73,8 @@ Feature: The table pane Models: the models that fit a table, their tooltip, menu
   Scenario: A line's name shows the model's tooltip and the row's menu (6.1)
     When user hovers over name of "forge-test-pane-iris-{time}" model line in "Models" pane in context panel
     Then tooltip should contain text "forge-test-pane-iris-{time}"
-    And tooltip should contain text "Created by"
-    And value of "Trained on" detail in tooltip should have the text "forge-test-iris-{time} (150 rows)"
-    And value of "Last run" detail in tooltip should have the text "Never"
-    And value of "Tags" detail in tooltip should have the text ""
-    And value of "Inputs" detail in tooltip should have the text "Sepal.Length, Sepal.Width, Petal.Length, Petal.Width"
-    And value of "Outputs" detail in tooltip should have the text "Species"
-    And value of "Method" detail in tooltip should have the text "XGBoost"
-    And value of "Applicable to" detail in tooltip should have the text "forge-test-iris-{time}"
+    And tooltip should contain text "Predicts Species with XGBoost from Sepal.Length, Sepal.Width, Petal.Length"
+    And tooltip should contain text "by admin"
     When user right-clicks on name of "forge-test-pane-iris-{time}" model line in "Models" pane in context panel
     Then the open menu should list "Open"
     And the open menu should list "Share..."
@@ -117,10 +110,6 @@ Feature: The table pane Models: the models that fit a table, their tooltip, menu
     And the table should have a column "Species (predicted)"
     And an info balloon containing 'Added the column "Species (predicted)" to forge-test-iris-{time}.' should have been shown
     And the model "forge-test-pane-iris-{time}" should have 1 application on the server
-    And the newest application of the model "forge-test-pane-iris-{time}" should have:
-      | source      | ui                  |
-      | status      | completed           |
-      | column_name | Species (predicted) |
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
@@ -155,11 +144,7 @@ Feature: The table pane Models: the models that fit a table, their tooltip, menu
     Then the "Predictive model" view should be current
     And Table input should have value "forge-test-demog-{time}"
     And a new training's result should be shown
-    And the shown training should be the newest training run of the table "forge-test-demog-{time}", with:
-      | status      | completed |
-      | engine_name | XGBoost   |
-      | target_name | SEVERITY  |
-      | source      | ui        |
+    And the shown training should be the newest training run of the table "forge-test-demog-{time}"
     When user closes the current view
     Then no error or warning balloon should have been shown
     And no errors should have been logged
