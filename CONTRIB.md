@@ -59,3 +59,4 @@ rule set through `@datagrok/build-config`; run `npm run lint` there.
 ## Git
 
 Check our [git recommendations](https://datagrok.ai/help/develop/dev-process/git-policy) to work with the repository
+<!-- required-check test -->
