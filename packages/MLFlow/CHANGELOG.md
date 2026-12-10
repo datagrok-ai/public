@@ -2,7 +2,7 @@
 
 ## v.next
 
-* [#4848](https://github.com/datagrok-ai/public/issues/4848): container has the tracking server hardcoded to 192.168.1.101 and restarts every 20 minutes on a stand outside that network
+* [public#4848](https://github.com/datagrok-ai/public/issues/4848): Fixed the container hardcoding the tracking server to 192.168.1.101 and restarting every 20 minutes outside that network; without a model it now waits instead of crash-looping
 
 ## 1.2.0 (2026-11-27)
 
