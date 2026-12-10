@@ -21,21 +21,23 @@ Feature: How-to · Sequences
     And the context panel is closed
     And the grid shows only the columns "Antibody_ID, AntibodyHC"
     And the "AntibodyHC" column of the grid is 600 px wide
-    When the video says "493 antibodies, their heavy chains here"
+    # caption: 493 antibodies; here their heavy chains
+    When user hovers over the "cell 2 of AntibodyHC" area of grid
     # caption: Bio > Annotate > Apply Numbering Scheme
     And user picks "Bio > Annotate > Apply Numbering Scheme..." from the top menu
     Then "Apply Antibody Numbering" dialog should be visible
     And Scheme input in "Apply Antibody Numbering" dialog should have value "imgt"
-    # caption: Pick a scheme: IMGT, Kabat, Chothia and more
-    When user selects "imgt" in Scheme input in "Apply Antibody Numbering" dialog
+    # caption: Scheme: IMGT by default; Kabat, Chothia and more too
+    When user hovers over Scheme input in "Apply Antibody Numbering" dialog
+    # caption: OK numbers every chain
     And user clicks on OK button in "Apply Antibody Numbering" dialog
     Then a new column "AntibodyHC (aligned)" should have been added
     And "AntibodyHC (aligned)" column should have tag ".numberingScheme" equal to "imgt"
-    When the video says "Frameworks and CDRs, colored on every chain"
-    And user hovers over monomer 30 of the "cell 3 of AntibodyHC" area of grid
+    # caption: Frameworks and CDRs, colored on every chain
+    When user hovers over monomer 30 of the "cell 3 of AntibodyHC" area of grid
     Then tooltip should contain text "CDR1"
-    When user moves the pointer away from grid
-    And the video says "The new column: the chains aligned in IMGT positions"
+    # caption: The new column: the chains aligned in IMGT positions
+    When user hovers over the "header AntibodyHC (aligned)" area of grid
     # caption: Shift + wheel over its header scrolls the positions
     And user scrolls the mouse wheel down 43 times over the "header AntibodyHC (aligned)" area of grid holding Shift
     And user hovers over the region track under the "position 111A of AntibodyHC (aligned) header" area of grid
@@ -45,7 +47,7 @@ Feature: How-to · Sequences
     Then a new column "AntibodyHC (aligned)(CDR3)" should have been added
     # caption: Drag its edge to widen it
     When user drags the "column resizer AntibodyHC (aligned)(CDR3)" area of grid by 200 pixels to the right
-    And the video says "CDR3 alone, with its IMGT positions: 105 to 117"
+    # caption: CDR3 alone, with its IMGT positions: 105 to 117
     And user hovers over the "position 111A of AntibodyHC (aligned)(CDR3) header" area of grid
     Then tooltip should contain text "Position: 111A"
     And no error or warning balloon should have been shown

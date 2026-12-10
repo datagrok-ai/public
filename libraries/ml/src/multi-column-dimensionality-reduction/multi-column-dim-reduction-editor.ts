@@ -35,14 +35,21 @@ export class UMAPOptions {
     tooltip: `The effective minimum distance between embedded points, 
   used with spread to control the clumped/dispersed nature of the embedding`};
   randomSeed: IDimReductionParam<string> = {uiName: 'Random Seed', value: null, tooltip: 'Random seed', type: 'string'};
+  // null until gpuChecked: on where the browser has WebGPU, unless set before
   useWebGPU: IDimReductionParam<boolean> =
-    {uiName: 'Use WebGPU', value: false, tooltip: 'Use WebGPU for Distance and UMAP computations', type: 'boolean',
+    {uiName: 'Use WebGPU', value: null, tooltip: 'Use WebGPU for Distance and UMAP computations', type: 'boolean',
       disableTooltip: 'WebGPU is not available'};
+  // private: the editors make an input of every field
+  #gpuChecked: Promise<void>;
+  /** Resolves once the WebGPU check has set `useWebGPU` */
+  get gpuChecked(): Promise<void> {
+    return this.#gpuChecked;
+  }
   constructor() {
-    getGPUAdapterDescription().then((desc) => {
+    this.#gpuChecked = getGPUAdapterDescription().then((desc) => {
       if (desc) {
         this.useWebGPU.tooltip += ` (${desc})`;
-        this.useWebGPU.value = true; // enable by default
+        this.useWebGPU.value ??= true;
       } else {
         this.useWebGPU.value = false;
         this.useWebGPU.disable = true;

@@ -177,6 +177,10 @@ per-class tables and the samples-per-member index (a sample's optional first lin
 `//api: DG.Class.member, ui.fn` names what it demonstrates). `grok-core audit js-api` runs
 the same check from the monorepo. The audit that produced it: `core/docs/reviews/js-api-audit/`.
 
+**API report.** On a PR touching js-api, `.github/workflows/js-api-report.yml` diffs the emitted `.d.ts`
+(all public, via the `./*` export) of the merged PR against its base: one PR comment and the job summary.
+Advisory; a rename shows as removed and added, behaviour changes behind the same signature do not show.
+
 ## Quick Lookups
 
 For JS API method questions, check these files first:

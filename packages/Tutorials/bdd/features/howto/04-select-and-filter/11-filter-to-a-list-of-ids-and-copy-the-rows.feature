@@ -30,14 +30,13 @@ Feature: How-to · Select and filter
     When user hovers over "Id" filter card
     # caption: The search icon opens the card's search box
     And user clicks on search icon of "Id" filter card
-    And user clicks on search of "Id" filter card
     # caption: Paste the list, one ID per line
     And user pastes "CAST-634783\nCAST-634790\nCAST-634812\nCAST-634851\nCAST-634880" into the search of the "Id" filter card
     Then 5 rows should pass the filter
     And the filter should pass exactly the rows where "Id" is one of "CAST-634783, CAST-634790, CAST-634812, CAST-634851, CAST-634880"
     And grid should show 5 rows
-    When the video says "Only the five listed compounds are left"
-    # caption: The Filtered count's menu: keep, delete or copy out these rows
+    When the video says "Only the five listed compounds are left" at the top
+    # caption: The Filtered count's menu acts on these rows
     And user clicks on "Filtered: 5" text in status bar
     Then the open menu should list "Keep Rows"
     And the open menu should list "Delete Rows"
@@ -47,8 +46,8 @@ Feature: How-to · Select and filter
     And every value of "Id" column should match "^CAST-634(783|790|812|851|880)$"
     # caption: The five compounds, now a table of their own
     When user hovers over "Rows: 5" text in status bar
-    And user clicks on the tab of the "spgi-100" view
     # caption: The original table still has all 100 rows
+    And user clicks on the tab of the "spgi-100" view
     And user hovers over "Rows: 100" text in status bar
     Then the table should have 100 rows
     And 5 rows should pass the filter

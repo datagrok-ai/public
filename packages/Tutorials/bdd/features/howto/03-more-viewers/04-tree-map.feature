@@ -21,15 +21,13 @@ Feature: How-to · More viewers
     When the video says "A tree map shows categories inside categories"
     And user clicks on tree map icon on toolbox
     Then tree map viewer should be added to the open tableview
-    # caption: Hide the toolbox to give the map room
     When user clicks on toolbox tab
     Then toolbox should be hidden
     # caption: Drag its title bar to dock it on the right
     When user docks tree map viewer to the right edge of the view
     Then tree map viewer should be docked along the right edge of the view
-    # caption: Pick the top level here
+    # caption: Pick the top level, then the next one beside it
     When user selects "SEX" in first tree map split selector
-    # caption: and add the next level beside it
     And user selects "DIS_POP" in second tree map split selector
     Then the "levels" reading of tree map viewer should be 2
     # caption: Color the rectangles by the average of a column
@@ -40,19 +38,19 @@ Feature: How-to · More viewers
     # caption: Click a rectangle to select its rows
     And user clicks on the "leaf F | RA" area of tree map viewer
     Then 1941 rows should be selected
-    When the video says "A sunburst shows the same levels as rings" at the top
-    And user clicks on "Add viewer" icon in toolbar
+    # caption: A sunburst draws the levels as rings
+    When user clicks on "Add viewer" icon in toolbar
     And user types "sunburst" into viewer gallery search in "Add Viewer" dialog
     And user clicks on first "Sunburst" card in "Add Viewer" dialog
     Then sunburst viewer should be visible
-    # caption: Its levels are set in the settings
+    # caption: Settings > Hierarchy: give it the tree map's levels
     When user hovers over sunburst viewer
     And user clicks on settings icon of sunburst viewer
     And user clicks on "..." button in "Hierarchy" property in context panel
     Then "Select columns..." dialog should be visible
-    When user clicks on "None" link in "Select columns..." dialog
-    And user toggles the "DIS_POP" column in the column list of "Select columns..." dialog
-    And user toggles the "SEX" column in the column list of "Select columns..." dialog
+    When user toggles the "DIS_POP" column in the column list of "Select columns..." dialog
+    And user toggles the "CONTROL" column in the column list of "Select columns..." dialog
+    And user toggles the "RACE" column in the column list of "Select columns..." dialog
     And user clicks on OK button in "Select columns..." dialog
     Then the "hierarchy columns" reading of sunburst viewer should be "SEX, DIS_POP"
     # caption: Click a segment to select its rows

@@ -19,19 +19,19 @@ Curves package). Everything shown runs in the browser; Calculate MSR (Python) is
 Not planned: Data > Curves > Data to Curves (it needs a table of wells with compound, batch, assay, target, run,
 concentration and readout columns, and no demo file has that shape).
 
-## 01 - Dose-response curves in a table (0:48)
+## 01 - Dose-response curves in a table (1:16)
 
 Title: Dose-response curves in a table in Datagrok
 
 Description: Datagrok draws fitted dose-response curves right in the grid. This video opens the Curves package's
 sample file (Files > App Data > Curves > demo > Assay_Curves.csv in Browse): every cell of the Fitted Curve column
 shows the points and a four-parameter fit on a log concentration axis. Point at a measurement to read its concentration
-and response; click a curve and the context panel shows it larger (Chart) with its IC50, Hill slope, R² and other
-statistics (Fit); double-click it to open it in a window of its own.
+and response; open the context panel (the toggle at the bottom right) and click a curve: the panel shows it larger
+(Chart) with its IC50, Hill slope, R² and other statistics (Fit); double-click it to open it in a window of its own.
 
 Feature: public/packages/Tutorials/bdd/features/howto/16-curves/01-curves-in-a-table.feature
 
-## 02 - Change how curves are fitted and drawn (0:48)
+## 02 - Change how curves are fitted and drawn (1:09)
 
 Title: Change how dose-response curves are fitted and drawn in Datagrok
 
@@ -43,7 +43,7 @@ Data > Curves > demo).
 
 Feature: public/packages/Tutorials/bdd/features/howto/16-curves/02-fit-and-display-options.feature
 
-## 03 - IC50 and other statistics as columns (0:51)
+## 03 - IC50 and other statistics as columns (1:21)
 
 Title: Get IC50 and R² for every dose-response curve as columns
 
@@ -54,7 +54,7 @@ R² brings the poorest fits to the top. Uses the Curves sample Assay_Curves.csv 
 
 Feature: public/packages/Tutorials/bdd/features/howto/16-curves/03-statistics-as-columns.feature
 
-## 04 - Leave out an outlier (0:38)
+## 04 - Leave out an outlier (1:17)
 
 Title: Leave an outlier out of a dose-response fit in Datagrok
 
@@ -66,7 +66,7 @@ were added from the Fit pane, as shown in the previous video.
 
 Feature: public/packages/Tutorials/bdd/features/howto/16-curves/04-leave-out-an-outlier.feature
 
-## 05 - Compare curves in one chart (0:38)
+## 05 - Compare curves in one chart (0:56)
 
 Title: Compare dose-response curves in one chart in Datagrok
 
@@ -77,7 +77,7 @@ Curves sample Assay_Curves.csv (Files > App Data > Curves > demo).
 
 Feature: public/packages/Tutorials/bdd/features/howto/16-curves/05-compare-curves.feature
 
-## 06 - Open a GraphPad Prism file (0:37)
+## 06 - Open a GraphPad Prism file (1:07)
 
 Title: Open a GraphPad Prism (.pzfx) file in Datagrok
 
@@ -89,7 +89,7 @@ compound.
 
 Feature: public/packages/Tutorials/bdd/features/howto/16-curves/06-open-a-prism-file.feature
 
-## 07 - Curves per compound in a trellis plot (1:00)
+## 07 - Curves per compound in a trellis plot (1:35)
 
 Title: Dose-response curves per compound in a trellis plot
 

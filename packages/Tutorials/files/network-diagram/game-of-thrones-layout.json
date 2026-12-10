@@ -1,162 +1,25 @@
 {
   "#type": "ViewLayout",
   "viewStateMap": {
-    "containerType": "horizontal",
+    "containerType": "vertical",
     "state": {
       "width": 1617,
       "height": 849
     },
     "children": [
       {
-        "containerType": "vertical",
-        "state": {
-          "width": 426,
-          "height": 849
-        },
-        "children": [
-          {
-            "containerType": "panel",
-            "state": {
-              "width": 426,
-              "height": 492,
-              "element": {
-                "id": "717028a0-f003-11f1-99c2-e7a97147d164",
-                "type": "Filters",
-                "look": {
-                  "#type": "FiltersLook",
-                  "showHeader": false,
-                  "filters": [
-                    {
-                      "type": "categorical",
-                      "column": "Relationship",
-                      "active": true,
-                      "radioCheckboxMode": false,
-                      "boolInput": null
-                    },
-                    {
-                      "type": "histogram",
-                      "column": "Scenes Together",
-                      "active": true,
-                      "filterOutMissingValues": false,
-                      "showMissingValuesOnly": false,
-                      "showHistogram": true,
-                      "showSlider": true,
-                      "showMinMax": false,
-                      "boolInput": null
-                    }
-                  ]
-                },
-                "title": "Filters"
-              }
-            },
-            "children": []
-          },
-          {
-            "containerType": "fill",
-            "state": {
-              "width": 426,
-              "height": 356,
-              "documentManager": true
-            },
-            "children": [
-              {
-                "containerType": "panel",
-                "state": {
-                  "width": 426,
-                  "height": 356,
-                  "element": {
-                    "id": "71704fb0-f003-11f1-99c2-e7a97147d164",
-                    "type": "Grid",
-                    "look": {
-                      "#type": "GridLook",
-                      "showAddNewRowIcon": true,
-                      "addNewRowOnLastRowEdit": true,
-                      "topLevelDefaultMenu": true,
-                      "allowColumnMenu": true,
-                      "columns": [
-                        {
-                          "width": 36,
-                          "backgroundColor": 4294440951,
-                          "customName": "",
-                          "cellType": "row header",
-                          "headerCellStyle": {
-                            "textWrap": "words"
-                          }
-                        },
-                        {
-                          "width": 135,
-                          "columnName": "Character",
-                          "headerCellStyle": {
-                            "textWrap": "words"
-                          }
-                        },
-                        {
-                          "width": 148,
-                          "columnName": "Interacts With",
-                          "headerCellStyle": {
-                            "textWrap": "words"
-                          }
-                        },
-                        {
-                          "width": 123,
-                          "columnName": "Scenes Together",
-                          "cellType": "number",
-                          "headerCellStyle": {
-                            "textWrap": "words"
-                          }
-                        },
-                        {
-                          "isColorCoded": true,
-                          "width": 98,
-                          "columnName": "Relationship",
-                          "colorCodingType": "Categorical",
-                          "colorCodingCategorical": {
-                            "Friend": "#2ECC40",
-                            "Neutral": "#9AA3AE",
-                            "Enemy": "#E8003D"
-                          },
-                          "headerCellStyle": {
-                            "textWrap": "words"
-                          }
-                        },
-                        {
-                          "width": 135,
-                          "columnName": "Relationship Score",
-                          "cellType": "number",
-                          "headerCellStyle": {
-                            "textWrap": "words"
-                          }
-                        },
-                        {
-                          "width": 87,
-                          "columnName": "Allegiance",
-                          "headerCellStyle": {
-                            "textWrap": "words"
-                          }
-                        }
-                      ]
-                    },
-                    "title": "Game of Thrones, Season 1",
-                    "default": true
-                  },
-                  "isActive": true
-                },
-                "children": []
-              }
-            ]
-          }
-        ]
-      },
-      {
         "containerType": "panel",
         "state": {
-          "width": 700,
-          "height": 849,
+          "width": 1617,
+          "height": 722,
           "element": {
-            "id": "71704fb1-f003-11f1-99c2-e7a97147d164",
+            "id": "25f7e9f0-f1cd-11f1-81c8-6d509ff9a4a1",
             "type": "Network diagram",
             "look": {
               "#type": "NetworkDiagramLook",
+              "improvedLayout": true,
+              "node1Physics": false,
+              "node2Physics": false,
               "node1ColumnName": "Character",
               "node2ColumnName": "Interacts With",
               "edgeColorColumnName": "Relationship",
@@ -169,10 +32,13 @@
               "node2SizeAggrType": "sum",
               "node1ColorAggrType": "avg",
               "node2ColorAggrType": "avg",
+              "node1ImageColumnName": "Character Picture",
+              "node2ImageColumnName": "Interacts With Picture",
               "node1LabelColumnName": "Character",
               "node2LabelColumnName": "Interacts With",
+              "node1Shape": "image",
               "node1Color": 4281297919,
-              "node2Shape": "diamond",
+              "node2Shape": "image",
               "node2Color": 4281297919,
               "nodeColor": 4281297919,
               "edgeWidth": 0.15,
@@ -192,64 +58,119 @@
                 4281257024
               ],
               "showColumnSelectors": false,
-              "title": "Who meets whom in Season 1 — edge color = relationship, width = scenes together, node size = total scenes"
+              "title": "Who meets whom in Season 1: edge color = relationship, width = scenes together, node size = total scenes"
             },
-            "title": "Who meets whom in Season 1 — edge color = relationship, width = scenes together, node size = total scenes"
+            "title": "Who meets whom in Season 1: edge color = relationship, width = scenes together, node size = total scenes"
           }
         },
         "children": []
       },
       {
-        "containerType": "vertical",
+        "containerType": "fill",
         "state": {
-          "width": 487,
-          "height": 849
+          "width": 1617,
+          "height": 126,
+          "documentManager": true
         },
         "children": [
           {
             "containerType": "panel",
             "state": {
-              "width": 487,
-              "height": 507,
+              "width": 1617,
+              "height": 126,
               "element": {
-                "id": "71704fb2-f003-11f1-99c2-e7a97147d164",
-                "type": "Bar chart",
+                "id": "25f88630-f1cd-11f1-81c8-6d509ff9a4a1",
+                "type": "Grid",
                 "look": {
-                  "#type": "BarChartLook",
-                  "splitColumnName": "Allegiance",
-                  "valueColumnName": "Scenes Together",
-                  "valueAggrType": "sum",
-                  "barSortType": "by value",
-                  "barSortOrder": "desc",
-                  "showValueSelector": false,
-                  "stackColumnName": "Relationship",
-                  "showStackSelector": false,
-                  "legendPosition": "Top",
-                  "title": "Scenes by allegiance"
+                  "#type": "GridLook",
+                  "showAddNewRowIcon": true,
+                  "addNewRowOnLastRowEdit": true,
+                  "rowHeight": 25,
+                  "topLevelDefaultMenu": true,
+                  "allowColumnMenu": true,
+                  "columns": [
+                    {
+                      "width": 36,
+                      "backgroundColor": 4294440951,
+                      "customName": "",
+                      "cellType": "row header",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 135,
+                      "columnName": "Character",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 148,
+                      "columnName": "Interacts With",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 123,
+                      "columnName": "Scenes Together",
+                      "cellType": "number",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "isColorCoded": true,
+                      "width": 98,
+                      "columnName": "Relationship",
+                      "colorCodingType": "Categorical",
+                      "colorCodingCategorical": {
+                        "Friend": "#2ECC40",
+                        "Neutral": "#9AA3AE",
+                        "Enemy": "#E8003D"
+                      },
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 135,
+                      "columnName": "Relationship Score",
+                      "cellType": "number",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 87,
+                      "columnName": "Allegiance",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 200,
+                      "columnName": "Character Picture",
+                      "cellType": "ImageUrl",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 200,
+                      "columnName": "Interacts With Picture",
+                      "cellType": "ImageUrl",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    }
+                  ]
                 },
-                "title": "Scenes by allegiance"
-              }
-            },
-            "children": []
-          },
-          {
-            "containerType": "panel",
-            "state": {
-              "width": 487,
-              "height": 341,
-              "element": {
-                "id": "71704fb3-f003-11f1-99c2-e7a97147d164",
-                "type": "Pie chart",
-                "look": {
-                  "#type": "PieChartLook",
-                  "categoryColumnName": "Relationship",
-                  "segmentAngleColumnName": "Scenes Together",
-                  "showColumnSelector": false,
-                  "title": "Share of pairs by relationship",
-                  "legendPosition": "Auto"
-                },
-                "title": "Share of pairs by relationship"
-              }
+                "title": "Grid",
+                "default": true
+              },
+              "isActive": true
             },
             "children": []
           }
@@ -257,114 +178,121 @@
       }
     ],
     "floating": [],
-    "tableId": "f3e1b9e0-ef43-11f1-af18-0bbfd3fffa63",
+    "tableId": "18cbb8b0-f1cd-11f1-81c8-6d509ff9a4a1",
     "tableName": "Game of Thrones, Season 1"
   },
   "type": "TableView",
   "columns": [
     {
-      "name": "Scenes Together",
-      "type": "int",
-      "id": "fd4b16c1-ef43-11f1-af18-0bbfd3fffa63",
-      "friendlyName": "Scenes Together",
-      "entityTags": [
-        {
-          "tag": ".semantic-detection-duration",
-          "id": "717076c3-f003-11f1-99c2-e7a97147d164"
-        },
-        {
-          "tag": ".id",
-          "id": "717076c4-f003-11f1-99c2-e7a97147d164"
-        }
-      ],
-      "metaParams": {
-        ".semantic-detection-duration": "1",
-        ".id": "fd4b16c1-ef43-11f1-af18-0bbfd3fffa63"
-      }
-    },
-    {
-      "name": "Relationship",
-      "type": "string",
-      "id": "fd4d87c2-ef43-11f1-af18-0bbfd3fffa63",
-      "friendlyName": "Relationship",
-      "entityTags": [
-        {
-          "tag": ".color-coding-type",
-          "id": "717076c5-f003-11f1-99c2-e7a97147d164"
-        },
-        {
-          "tag": ".color-coding-categorical",
-          "id": "717076c6-f003-11f1-99c2-e7a97147d164"
-        },
-        {
-          "tag": ".semantic-detection-duration",
-          "id": "717076c7-f003-11f1-99c2-e7a97147d164"
-        },
-        {
-          "tag": ".id",
-          "id": "717076c8-f003-11f1-99c2-e7a97147d164"
-        }
-      ],
-      "metaParams": {
-        ".color-coding-type": "Categorical",
-        ".color-coding-categorical": "{\"Friend\":\"#2ECC40\",\"Neutral\":\"#9AA3AE\",\"Enemy\":\"#E8003D\"}",
-        ".semantic-detection-duration": "1",
-        ".id": "fd4d87c2-ef43-11f1-af18-0bbfd3fffa63"
-      }
-    },
-    {
       "name": "Character",
       "type": "string",
-      "id": "fd465bd1-ef43-11f1-af18-0bbfd3fffa63",
+      "id": "25f8fb61-f1cd-11f1-81c8-6d509ff9a4a1",
       "friendlyName": "Character",
       "entityTags": [
         {
           "tag": ".semantic-detection-duration",
-          "id": "717076c9-f003-11f1-99c2-e7a97147d164"
-        },
-        {
-          "tag": ".id",
-          "id": "717076ca-f003-11f1-99c2-e7a97147d164"
+          "id": "25f8fb60-f1cd-11f1-81c8-6d509ff9a4a1"
         }
       ],
       "metaParams": {
-        ".semantic-detection-duration": "2",
-        ".id": "fd465bd1-ef43-11f1-af18-0bbfd3fffa63"
+        ".semantic-detection-duration": "11"
       }
     },
     {
       "name": "Interacts With",
       "type": "string",
-      "id": "fd48ccd1-ef43-11f1-af18-0bbfd3fffa63",
+      "id": "262eff81-f1cd-11f1-81c8-6d509ff9a4a1",
       "friendlyName": "Interacts With",
       "entityTags": [
         {
           "tag": ".semantic-detection-duration",
-          "id": "717076cb-f003-11f1-99c2-e7a97147d164"
-        },
-        {
-          "tag": ".id",
-          "id": "717076cc-f003-11f1-99c2-e7a97147d164"
+          "id": "262eff80-f1cd-11f1-81c8-6d509ff9a4a1"
         }
       ],
       "metaParams": {
-        ".semantic-detection-duration": "2",
-        ".id": "fd48ccd1-ef43-11f1-af18-0bbfd3fffa63"
+        ".semantic-detection-duration": "11"
       }
     },
     {
-      "name": "Allegiance",
+      "name": "Relationship",
       "type": "string",
-      "id": "717076ce-f003-11f1-99c2-e7a97147d164",
-      "friendlyName": "Allegiance",
+      "id": "266a81e3-f1cd-11f1-81c8-6d509ff9a4a1",
+      "friendlyName": "Relationship",
       "entityTags": [
         {
           "tag": ".semantic-detection-duration",
-          "id": "717076cd-f003-11f1-99c2-e7a97147d164"
+          "id": "266a81e0-f1cd-11f1-81c8-6d509ff9a4a1"
+        },
+        {
+          "tag": ".color-coding-type",
+          "id": "266a81e1-f1cd-11f1-81c8-6d509ff9a4a1"
+        },
+        {
+          "tag": ".color-coding-categorical",
+          "id": "266a81e2-f1cd-11f1-81c8-6d509ff9a4a1"
         }
       ],
       "metaParams": {
-        ".semantic-detection-duration": "0"
+        ".semantic-detection-duration": "11",
+        ".color-coding-type": "Categorical",
+        ".color-coding-categorical": "{\"Friend\":\"#2ECC40\",\"Neutral\":\"#9AA3AE\",\"Enemy\":\"#E8003D\"}"
+      }
+    },
+    {
+      "name": "Scenes Together",
+      "type": "int",
+      "id": "269d9fd1-f1cd-11f1-81c8-6d509ff9a4a1",
+      "friendlyName": "Scenes Together",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "269d9fd0-f1cd-11f1-81c8-6d509ff9a4a1"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "11"
+      }
+    },
+    {
+      "name": "Character Picture",
+      "type": "string",
+      "semType": "ImageUrl",
+      "id": "26d810c2-f1cd-11f1-81c8-6d509ff9a4a1",
+      "friendlyName": "Character Picture",
+      "entityTags": [
+        {
+          "tag": "quality",
+          "id": "26d810c0-f1cd-11f1-81c8-6d509ff9a4a1"
+        },
+        {
+          "tag": "cell.renderer",
+          "id": "26d810c1-f1cd-11f1-81c8-6d509ff9a4a1"
+        }
+      ],
+      "metaParams": {
+        "quality": "ImageUrl",
+        "cell.renderer": "ImageUrl"
+      }
+    },
+    {
+      "name": "Interacts With Picture",
+      "type": "string",
+      "semType": "ImageUrl",
+      "id": "270a9272-f1cd-11f1-81c8-6d509ff9a4a1",
+      "friendlyName": "Interacts With Picture",
+      "entityTags": [
+        {
+          "tag": "quality",
+          "id": "270a9270-f1cd-11f1-81c8-6d509ff9a4a1"
+        },
+        {
+          "tag": "cell.renderer",
+          "id": "270a9271-f1cd-11f1-81c8-6d509ff9a4a1"
+        }
+      ],
+      "metaParams": {
+        "quality": "ImageUrl",
+        "cell.renderer": "ImageUrl"
       }
     }
   ],

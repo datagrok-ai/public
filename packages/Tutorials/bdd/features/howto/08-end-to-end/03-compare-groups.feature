@@ -25,18 +25,18 @@ Feature: How-to · End to end
     And the toolbox pane is shown
     And the context panel is closed
     And the browse panel is closed
-    When the video says "The question: do men and women differ in weight, in every race"
+    When the video says "The question: does weight differ by sex, in every race"
     # caption: First choose who to compare: the RA patients
     And user clicks on filter icon in toolbar
     Then filter panel should be visible
     When user clicks on the "category RA of DIS_POP" area of filter panel
     Then the filter should pass exactly the rows where "DIS_POP" is "RA"
-    # caption: A box plot compares weight between the sexes
+    # caption: Add a box plot: weight by sex
     When user clicks on box plot icon on toolbox
     Then box plot viewer should be visible
     When user picks "WEIGHT" in the "Value" column selector of box plot viewer
     And user picks "SEX" in the "Category 1" column selector of box plot viewer
-    # caption: Men weigh more; the tiny p-value says it is unlikely to be chance
+    # caption: Men weigh more. The tiny p-value: unlikely to be chance
     And user hovers over the "p value" area of box plot viewer
     Then tooltip should contain text "Welch's t-test"
     # caption: Now check every race: make race the category
@@ -47,8 +47,8 @@ Feature: How-to · End to end
     Then the context panel should show "Box plot"
     When user selects "SEX" in "Category2" property in context panel
     Then box plot viewer should have a "category Asian | F" area
-    When the video says "Within every race, the men's box sits higher"
-    And user hovers over the "category Black | M" area of box plot viewer
+    When the video says "In most races the men's box sits higher"
+    And user hovers over the "category Caucasian | M" area of box plot viewer
     # caption: Keep this arrangement: Toolbox > Layouts > Save
     And user expands Layouts accordion header in toolbox
     And user clicks on Save button in layouts pane

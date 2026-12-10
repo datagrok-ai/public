@@ -18,7 +18,7 @@
             "containerType": "panel",
             "state": {
               "width": 396,
-              "height": 543,
+              "height": 455,
               "element": {
                 "id": "60206560-f003-11f1-99c2-e7a97147d164",
                 "type": "Filters",
@@ -62,7 +62,7 @@
             "containerType": "fill",
             "state": {
               "width": 396,
-              "height": 305,
+              "height": 393,
               "documentManager": true
             },
             "children": [
@@ -70,7 +70,7 @@
                 "containerType": "panel",
                 "state": {
                   "width": 396,
-                  "height": 305,
+                  "height": 393,
                   "element": {
                     "id": "60208c70-f003-11f1-99c2-e7a97147d164",
                     "type": "Grid",

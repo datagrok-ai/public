@@ -26,23 +26,24 @@ Feature: How-to · Sequences
     When user picks "Bio > Analyze > Composition" from the top menu
     Then WebLogo viewer should be visible
     And WebLogo viewer should be painted
-    When the video says "A WebLogo: the residues at each position, the most common on top" at the top
-    And user hovers over the "monomer N at position 3" area of WebLogo viewer
-    And the video says "Click a letter to select the peptides that have it there" at the top
+    # caption: Residues at each position, the most common on top
+    When user hovers over the "monomer N at position 3" area of WebLogo viewer
+    # caption: Click a letter to select the peptides with it there
     And user clicks on the "monomer N at position 3" area of WebLogo viewer
     Then 31 rows should be selected
     And histogram viewer should show a selection highlight
     # caption: Scroll the table to them
     When user scrolls the mouse wheel down 3 times over the "cell 10 of sequence" area of grid
     Then the "row header 40" area of grid should be at least 10 pixels tall
-    When the video says "Selected everywhere: in the histogram, all near the top of the activity" at the top
-    And user hovers over the "monomer V at position 14" area of WebLogo viewer
-    And the video says "Another residue, another family: nearly all at the low end" at the top
+    # caption: In the activity histogram: all near the top
+    When user hovers over the first "selected bin" area of histogram viewer
+    # caption: Another residue, another family of peptides
     And user clicks on the "monomer V at position 14" area of WebLogo viewer
     Then 34 rows should be selected
     And histogram viewer should show a selection highlight
     When user scrolls the mouse wheel down 3 times over the "cell 45 of sequence" area of grid
     Then the "row header 70" area of grid should be at least 10 pixels tall
+    # caption: Their activity: all but one below 2
     When user hovers over the first "selected bin" area of histogram viewer
     Then no error or warning balloon should have been shown
     And no errors should have been logged

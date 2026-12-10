@@ -27,7 +27,7 @@ stand's test functions and internal commands, and its search is loose, so a clip
 run, which a script run from the editor does not have); "Variables" on its own (the console does not take
 column expressions, so there is little to show beyond clip 04's result).
 
-## 01 - The console (0:47)
+## 01 - The console (1:11)
 
 Title: The Datagrok console: repeat what you did as a command
 
@@ -39,7 +39,7 @@ dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/13-scripting/01-the-console.feature`
 
-## 02 - Write a JavaScript script (1:10)
+## 02 - Write a JavaScript script (1:40)
 
 Title: Write a JavaScript script in Datagrok
 
@@ -51,7 +51,7 @@ it appears in the Scripts list.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/13-scripting/02-write-a-javascript-script.feature`
 
-## 03 - Run a script on your table (1:04)
+## 03 - Run a script on your table (1:22)
 
 Title: Run a JavaScript script on your table in Datagrok
 
@@ -62,7 +62,7 @@ script adds a BMI column to the demog demo dataset.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/13-scripting/03-run-a-script-on-your-table.feature`
 
-## 04 - Run a saved script without opening it (0:41)
+## 04 - Run a saved script without opening it (1:04)
 
 Title: Run a saved script from the context panel in Datagrok
 
@@ -73,18 +73,18 @@ the run shows in the Variables panel.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/13-scripting/04-run-a-saved-script.feature`
 
-## 05 - Learn from the sample scripts (0:46)
+## 05 - Learn from the sample scripts (1:19)
 
 Title: Learn JavaScript scripting from the Datagrok samples
 
 Description: Datagrok comes with short JavaScript samples for common tasks, in Browse under Platform >
 Functions > JS API Samples, grouped by topic. A sample opens as a script you can change and run: here the
 color-coding sample, with its height colors changed, opens a demo table with colored height, age, weight and
-race columns. Run a script with the play icon above the code or F5.
+race columns. Run a script with F5 or the play icon above the code.
 
 Feature: `public/packages/Tutorials/bdd/features/howto/13-scripting/05-learn-from-the-samples.feature`
 
-## 06 - Give a script a friendly form (1:13)
+## 06 - Give a script a friendly form (1:42)
 
 Title: Give your Datagrok script a friendly form: sliders, lists, columns
 

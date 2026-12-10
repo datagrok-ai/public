@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Demo: Network Diagram fills the view with a small grid and no filters and holds still, shows character pictures in Game of Thrones, labels the caffeine reactions and adds UK energy flows in place of kinase inhibitors; Line Chart filters by distance driven
 * [public#4791](https://github.com/datagrok-ai/public/issues/4791): Demo: Line Chart and Network Diagram show three datasets each, with more of each viewer
 * [public#4702](https://github.com/datagrok-ai/public/issues/4702): Widget: Clicking a track on Home opens its view as the current tab, and a track already open is switched to instead of opened again
 

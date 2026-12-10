@@ -891,7 +891,7 @@ export interface IDartApi {
   grok_Domains_GrantsPane(entityId: String, name: String, readOnly: Bool): any;
   grok_Domains_GrantsDialog(entityId: String, name: String): Promise<any>;
   grok_Meta_RenderPreview(meta: any, x: any, params: any, path: String): any;
-  grok_MarkupHandler_Register(regexp: String, description: String, renderFromMatches: any): any;
+  grok_MarkupHandler_Register(regexp: String, description: String, renderFromMatches: any, runsCode?: Bool): any;
   grok_Route(url: String): any;
   grok_AddTableView(t: any, dockStyle: String, width: Num, preview: Bool): any;
   grok_AddTable(t: any): any;
