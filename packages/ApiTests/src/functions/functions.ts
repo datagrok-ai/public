@@ -88,6 +88,20 @@ category('Functions: General', () => {
     await expectExceptionAsync(() => grok.data.query('ApiTests:qqqqqq'));
   });
 
+  test('FuncCall.call with progress rejects when the function fails', async () => {
+    const f = grok.functions.register({
+      signature: 'int testCallWithProgressFails()',
+      run: async () => { throw new Error('testCallWithProgressFails'); },
+      isAsync: true,
+    });
+    try {
+      await expectExceptionAsync(() => f.prepare().call(true));
+    }
+    finally {
+      DG.Balloon.closeAll();
+    }
+  }, {skipReason: nodeSkip});
+
   test(`script's package load`, async () => {
     const f: DG.Func = await grok.functions.eval('ApiTests:dummyPackageScript');
     expect(f.package.nqName, 'ApiTests');
