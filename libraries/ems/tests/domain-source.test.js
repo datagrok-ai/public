@@ -1,11 +1,5 @@
-/* DomainSource (WO-7) over the memory backend's frame: load → rows/total/access, a query change
-   resets, loadMore appends into the same frame, drafts are rows (newRow → dirty → save → id
-   assigned, clean), discard, the `currentRow.<col>` binding writes through the edit state, the
-   spec round trip, the session and the guards a form pairs through, the frame's current row
-   mirrored both ways, H8 disposal, and the containment of a missing table or backend. */
-
 import {emsBackends} from '../src/core/domain-backend.js';
-import {test} from 'node:test';
+import {test, testOwner} from '@datagrok-libraries/u2/tests/owned-test.js';
 import assert from 'node:assert/strict';
 import {flush, resetDom} from '@datagrok-libraries/u2/tests/dom-shim.js';
 import {backends, Scope, signal, Signal, Registry, SpecContext, renderSpec, registerAll, MemoryFrame, Rows, Access, notify,
@@ -13,7 +7,7 @@ import {backends, Scope, signal, Signal, Registry, SpecContext, renderSpec, regi
 import {registerDomainSources} from '../src/core/registrations.js';
 import {DomainSource} from '../src/core/domain-source.js';
 import {SharedSession} from '../src/core/session.js';
-import {SCHEMA, ROWS, backend} from './domain-fixtures.mjs';
+import {SCHEMA, ROWS, backend, holdFrames, until} from './domain-fixtures.mjs';
 import {MemoryDomainBackend} from '../src/core/memory-domain.js';
 
 /** Every test runs over its own backend and must leave the live-scope count where it was. */
@@ -44,7 +38,7 @@ function env(options = {}) {
 }
 
 async function issues(options = {}) {
-  const src = new DomainSource({table: 'grit.issue', ...options}, env());
+  const src = testOwner().build(() => new DomainSource({table: 'grit.issue', ...options}, env()));
   src.start();
   await flush();
   return src;
@@ -54,7 +48,7 @@ const titles = (src) => src.rows.items.value.map((r) => r.title);
 const fn = (src, name) => src.getFunctions().find((f) => f.name === name);
 const UUID = /^[0-9a-f-]{36}$/;
 
-/** The memory backend behind a table whose frames count their disposals (H8). */
+/** The memory backend behind a table whose frames count their disposals. */
 function counting(memory, frames) {
   return {table: async (address) => {
     const t = await memory.table(address);
@@ -86,7 +80,7 @@ source('load: rows by id, total, access, schema and the summary', async () => {
   assert.equal(src.state.value, 'ready');
   assert.deepEqual(titles(src), ['Aspirin', 'Ibuprofen']);
   assert.equal(src.total.value, 3);
-  assert.equal(src.summary.value, '2 of 3');
+  assert.equal(src.summary.value, '2 of 3 issues');
   assert.equal(src.rows.byKey('i2').title, 'Ibuprofen');
   assert.equal(src.rows.keyOf(src.rows.items.value[0]), 'i1');
   assert.equal(src.access.value.field('title'), 'editable');
@@ -196,6 +190,27 @@ source('edit → save updates with the expected version; a conflict is an error,
   assert.equal(src.error.value, undefined, 'a later success clears it');
   assert.equal(src.summary.value, '3 issues');
   src.dispose();
+});
+
+source('a delete or a restore of a row another session changed is refused with a version conflict', async () => {
+  emsBackends.domain = backend();
+  const src = await issues();
+  src.edit.value.markDeleted('i2');
+  emsBackends.domain.tableSync('grit.issue').rows[1].version = 2;
+  assert.equal(await src.save(), false);
+  assert.equal(src.error.value.code, 'version-conflict');
+  assert.equal(src.rows.byKey('i2')['~state'], 'deleted', 'the delete stays pending');
+  assert.notEqual(emsBackends.domain.tableSync('grit.issue').rows[1].is_deleted, true);
+  src.dispose();
+  const stored = emsBackends.domain.tableSync('grit.issue').rows[2];
+  stored.is_deleted = true;
+  const trash = await issues({deleted: 'only'});
+  trash.stageRestore(['i3']);
+  stored.version += 1;
+  assert.equal(await trash.save(), false);
+  assert.equal(trash.error.value.code, 'version-conflict');
+  assert.equal(stored.is_deleted, true, 'the restore did not land');
+  trash.dispose();
 });
 
 source('discard: modified values come back, drafts go, deletes are undone', async () => {
@@ -427,7 +442,7 @@ source('session: save and discard go through it, it announces and emits; a given
   const calls = [];
   const session = {isDirty: signal(true), changeCount: signal(1), validity: signal(null), isSaving: signal(false),
     onSaved: {subscribe: () => ({unsubscribe() {}})}, onDiscarded: {subscribe: () => ({unsubscribe() {}})},
-    save: async () => calls.push('save') && true, discard: () => calls.push('discard')};
+    save: async () => calls.push('save') && true, discard: () => calls.push('discard'), add: () => () => {}};
   const shared = await issues({session});
   assert.equal(shared.session, session);
   assert.equal(await shared.save(), true);
@@ -531,7 +546,8 @@ source('containment: an unknown table is an error state; no backend throws at co
 
   let attempts = 0;
   const flaky = backend();
-  emsBackends.domain = {table: (address) => ++attempts === 1 ? Promise.reject(new Error('offline')) : flaky.table(address)};
+  emsBackends.domain = {table: (address) => address === 'grit.issue' && ++attempts === 1 ?
+    Promise.reject(new Error('offline')) : flaky.table(address)};
   const retried = await issues();
   assert.equal(retried.state.value, 'error');
   await retried.refresh();
@@ -569,8 +585,8 @@ source('the `source` step hands the source itself to a bound control', async () 
   const reg = new Registry();
   registerAll(reg);
   registerDomainSources(reg);
-  const instance = renderSpec({$schema: 'dg-ui/1', components: [reg.get('u2-domain-source').example],
-    root: {tag: 'div'}}, new SpecContext(), reg);
+  const instance = testOwner().build(() => renderSpec({$schema: 'dg-ui/1',
+    components: [reg.get('u2-domain-source').example], root: {tag: 'div'}}, new SpecContext(), reg));
   await flush();
   assert.equal(instance.resolveBinding('$.issues.source').signal.peek(), instance.node('issues'));
   instance.dispose();
@@ -610,7 +626,7 @@ source('a draft is written under insert, an existing row under edit as its own c
   assert.deepEqual(columns(inserter), []);
   const fresh = inserter.newRow({project_id: 'p1', title: 'Fresh'});
   assert.deepEqual(columns(inserter), ['project_id', 'number', 'title']);
-  fresh.number = 1;
+  fresh.number = 8;
   assert.equal(await inserter.save(), true);
   assert.equal(emsBackends.domain.tableSync('grit.issue').rows.at(-1).title, 'Fresh');
   inserter.dispose();
@@ -652,7 +668,8 @@ source('the summary: singular for one, "New <row>" for a draft source, deletions
   assert.equal(some.summary.value, '2 unsaved changes', 'a deletion among other changes is one of them');
   some.dispose();
 
-  const draft = new DomainSource({table: 'grit.issue', draft: true, defaults: {title: 'Draft'}}, env());
+  const draft = testOwner().build(() =>
+    new DomainSource({table: 'grit.issue', draft: true, defaults: {title: 'Draft'}}, env()));
   draft.start();
   assert.equal(draft.summary.value, 'Loading…');
   await flush();
@@ -861,7 +878,7 @@ source('the live option is a signal on the source; the poller\'s timer rides the
   watched.live.value = false;
   assert.equal(watched.live.value, false, 'a menu flips it like the trash mode flips `deleted`');
 
-  // the dispose contract WO 3-11 polls under: what the poller owns goes with the source
+  // the dispose contract the poll runs under: what the poller owns goes with the source
   let stopped = false;
   watched.own(() => stopped = true);
   watched.dispose();
@@ -951,7 +968,7 @@ source('sort travels with the query: `!col` descending, dropped from the spec wh
   const src = new DomainSource({table: 'grit.issue', pageSize: 10, sort: '!weight'}, env());
   src.start();
   await flush();
-  assert.equal(specs[0].sort, '!weight');
+  assert.equal(specs[0].sort, '!weight,id');
   assert.deepEqual(src.rows.items.value.map((r) => r.title), ['Naproxen', 'Aspirin', 'Ibuprofen'],
     'heaviest first');
 
@@ -1067,4 +1084,54 @@ source('hosted: a host condition goes to the server as the ids the app answers',
   assert.deepEqual(titles(src), ['Aspirin', 'Naproxen']);
   src.dispose();
   off();
+});
+source('a page asked for just before a new query is not a page of the new query appended to the old rows', async () => {
+  emsBackends.domain = backend();
+  const gate = holdFrames(emsBackends.domain, 'grit.issue');
+  const src = await issues({pageSize: 1});
+  gate.hold = true;
+  const paging = src.loadMore();
+  src.query.value = 'done = false';
+  await paging;
+  assert.deepEqual(titles(src), ['Aspirin'], 'the old rows, with no page of "done = false" behind them');
+  gate.release();
+  await until(() => src.state.value === 'ready');
+  assert.deepEqual(titles(src), ['Ibuprofen']);
+  src.dispose();
+});
+
+const insertFirst = (be) => be.transaction(
+  [{op: 'insert', table: 'grit.issue', values: {project_id: 'p1', number: 7, title: 'Acetaminophen'}}]);
+
+source('another session\'s insert before the window does not repeat a row on the next page', async () => {
+  emsBackends.domain = backend();
+  const src = await issues({pageSize: 2, sort: 'title'});
+  await insertFirst(emsBackends.domain);
+  await src.loadMore();
+  assert.deepEqual(titles(src), ['Aspirin', 'Ibuprofen', 'Naproxen'], 'the insert shows on Refresh');
+  src.dispose();
+});
+
+source('a draft nothing was typed into survives every re-read of the rows it sits among, and stays current', async () => {
+  emsBackends.domain = backend();
+  const src = await issues({pageSize: 2, sort: 'title'});
+  const other = await issues();
+  const draft = src.newRow({}, {pristine: true});
+  await insertFirst(emsBackends.domain);
+  await src.loadMore();
+  assert.equal(src.currentRow.value.id, draft.id, 'a page that shifted');
+  other.rows.byKey('i1').title = 'Saved elsewhere';
+  assert.equal(await other.save(), true);
+  await flush();
+  assert.equal(src.currentRow.value.id, draft.id, 'another source\'s save');
+  await src.refresh();
+  assert.equal(src.currentRow.value.id, draft.id, 'a reload');
+  assert.equal(src.stale.value, true);
+  assert.equal(src.isDirty.value, false);
+  src.currentRow.value = src.rows.byKey('i1');
+  await src.refresh();
+  assert.equal(src.rows.byKey(draft.id), undefined, 'left behind, it goes with the next reload');
+  assert.equal(src.stale.value, false);
+  src.dispose();
+  other.dispose();
 });

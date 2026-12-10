@@ -1,6 +1,6 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
-import {category, expect, expectArray, expectFloat, delay, test} from '@datagrok-libraries/test/src/test';
+import {category, expect, expectArray, expectFloat, test} from '@datagrok-libraries/test/src/test';
 
 const FIXTURES = 'System:AppData/PowerPack/tests';
 
@@ -11,7 +11,6 @@ async function testExcelImport(fileName: string, expectedTables: number) {
   try {
     tables = await grok.data.files.openTables(`${FIXTURES}/${fileName}`);
     views = tables.map((table) => grok.shell.addTableView(table));
-    await delay(10);
   } catch (e) {
     error = (e as Error).message;
   } finally {
@@ -46,6 +45,12 @@ category('Excel', () => {
     test('rich text test', async () => await testExcelImport('excel-rich-text-test.xlsx', 1));
     // The only multi-sheet coverage: one dataframe per worksheet.
     test('two sheets', async () => await testExcelImport('excel-two-sheets.xlsx', 2));
+    // Header row "SMILE | SMILE (1) | SMILE | smile": a third repeat, a taken ' (1)' and a case-only repeat.
+    test('repeated headers', async () => {
+      const [df] = await grok.data.files.openTables(`${FIXTURES}/excel-repeated-headers.xlsx`);
+      expectSheet(df, {'SMILE': 'string', 'SMILE (1)': 'string', 'SMILE (2)': 'string', 'smile (3)': 'string'},
+        [['C', 'CC', 'CCC', 'CCCC']]);
+    });
     // The workbook the bdd features open (bdd/fixtures/xlsx-open-test.xlsx): a table per sheet, in their order.
     test('three sheets', async () => {
       const tables = await grok.data.files.openTables(`${FIXTURES}/xlsx-open-test.xlsx`);

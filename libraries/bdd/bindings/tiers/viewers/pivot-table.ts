@@ -1,23 +1,3 @@
-/* The pivot table's own steps (promoted from UsageAnalysis when the Data Aggregation tutorial wanted
-   them too). Everything else its features use is the rest of the `viewers` tier and the platform's
-   data steps, read from the regions and readings the pivot reports
-   (`group by chip <name>`, `add aggregate`, `counts`, `grid cell <r> of <col>`, `group by`,
-   `aggregated rows`, `text of grid cell <r> of <col>`, … — see
-   `core/client/d4/lib/src/viewers/pivot_viewer/CLAUDE.md`).
-
-   What is left here:
-   - the column picker the `+` of a tag row opens (a `ColumnComboBox` popup whose search box is
-     created by the first keystroke on the focused icon) — a thin wrapper, to be deleted once the
-     picker announces its readiness in the core;
-   - the arithmetic: the aggregation the pivot shows, compared against an independent `groupBy`
-     over the same table, which is the only check that reads the numbers rather than their shape;
-   - the two popups that are not menus and not dialogs: the history menu of the command bar and
-     the viewer-column combo of the Aggregate row;
-   - the saved-parameters store, which lives in `localStorage` and outlives a feature.
-
-   The cross-widget drag, the list-reading membership check and the dialog's plain checkbox were
-   none of them pivot business and are in the library now
-   (`bindings/tiers/viewers/widgets.ts` and `bindings/platform/steps.ts`). */
 import type {Page} from '@playwright/test';
 import {expect} from '../../../src/runtime/patience.js';
 import {Given, Then, When} from '../../../src/registry.js';
@@ -25,6 +5,7 @@ import {el, type ElementRef} from '../../../src/runtime/args.js';
 import {atFeatureEnd} from '../../../src/runtime/harness.js';
 import {exactText} from '../../../src/runtime/locate.js';
 import * as gestures from '../../../src/runtime/gestures.js';
+import {guideDir} from '../../../src/runtime/guide.js';
 import * as viewers from '../../../src/runtime/viewers.js';
 
 const HISTORY_KEY = 'grok-aggregation-history';
@@ -39,9 +20,12 @@ const settle = (page: Page, target: ElementRef): Promise<number> => viewers.sett
 export const addToRow = When('user adds {string} to the {string} row of pivot table viewer',
   async (page: Page, column: string, row: string) => {
     const target = el('pivot table viewer');
-    const c = viewers.centerOf(await viewers.hitArea(page, target, `add ${row}`, true));
+    const plus = await viewers.hitArea(page, target, `add ${row}`, true);
+    const c = viewers.centerOf(plus);
     await page.mouse.click(c.x, c.y);
-    await page.mouse.move(2, 2);
+    // a guide's pointer steps just off the +, clear of the picker: the page's corner is a flight across the video
+    const away = guideDir() ? await gestures.besidePicker(page, plus) : {x: 2, y: 2};
+    await page.mouse.move(away.x, away.y);
     await gestures.pickInColumnGrid(page, column, `the "${row}" row`);
     await settle(page, target);
   }, {tier: 'ui', description: 'the + of a tag row, the column typed and committed — as a user picks it'});

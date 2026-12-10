@@ -1,10 +1,5 @@
-/* The unit of work a Save button drives (GOAL "Unit of work"): what is pending across the sources
-   it covers, one `save` for all of it — every writer's batch as ONE transaction through
-   `DomainBackend.saveAll` — one `discard`, and the events a paired form follows. A source alone
-   is a session of one; the sources built for one spec instance or one app share the ambient
-   session (`SharedSession.runWith`), and a hand-built page passes `{session}` explicitly. */
-import {emsBackends} from './domain-backend.js';
-import {signal, computed, ReadonlySignal, Emitter, plural, notify, Dialog, Rows} from '@datagrok-libraries/u2';
+import {emsBackends, capital, nounOf, errorCode, hierarchyCycle, DomainBackendError} from './domain-backend.js';
+import {signal, computed, ReadonlySignal, Emitter, plural, notify, Dialog, Rows, div} from '@datagrok-libraries/u2';
 import type {ObservableLike, SpecInstance, RowView} from '@datagrok-libraries/u2';
 import type {DomainSource} from './domain-source.js';
 
@@ -22,13 +17,16 @@ export interface DomainSession {
   save(): Promise<boolean>;
   discard(): void;
   /** A source joins at construction; the unregister runs at its disposal. */
-  add?(source: DomainSource): () => void;
+  add(source: DomainSource): () => void;
   /** The Save button of the page, when one registered — where Tab from a form's last field goes. */
   primaryButton?: HTMLElement;
 }
 
 const specSessions = new WeakMap<SpecInstance, SharedSession>();
 
+/** The unit of work a Save button drives: every writer's batch as ONE transaction through `DomainBackend.saveAll`.
+ * A source alone is a session of one; the sources of one spec instance or one app share the ambient session
+ * (`SharedSession.runWith`), and a hand-built page passes `{session}` explicitly. */
 export class SharedSession implements DomainSession {
   /** The session every source built while {@link runWith} runs joins — set per spec instance
    * and per app; a source built outside any gets a session of its own. */
@@ -58,7 +56,8 @@ export class SharedSession implements DomainSession {
     this.sources = this._sources;
     this.isDirty = computed(() => this._sources.value.some((s) => s.isDirty.value));
     this.changeCount = computed(() => this._sources.value.reduce((n, s) => n + s.changeCount.value, 0));
-    this.validity = computed(() => this._sources.value.map((s) => s.validity.value).find((v) => v !== null) ?? null);
+    this.validity = computed(() => this._sources.value.filter((s) => s.isDirty.value).map((s) => s.validity.value)
+      .find((v) => v !== null) ?? null);
     this.isSaving = computed(() => this._saving.value || this._sources.value.some((s) => s.isSaving.value));
     this.summary = computed(() => {
       const changes = this.changeCount.value;
@@ -89,39 +88,56 @@ export class SharedSession implements DomainSession {
   async save(): Promise<boolean> {
     if (this.isSaving.peek())
       return false;
-    const dirty = this._sources.peek().filter((s) => s.isDirty.peek());
-    if (dirty.length === 0)
+    if (!this.isDirty.peek())
       return false;
     this._saving.value = true;
     try {
-      const changes = this.changeCount.peek();
-      const batch = this._withReferenced(dirty);
+      let dirty: DomainSource[];
+      let batch: DomainSource[];
+      for (;;) {
+        dirty = this._sources.peek().filter((s) => s.isDirty.peek());
+        batch = this._withReferenced(dirty);
+        const seen = batch.map((s) => s.revision.peek());
+        if (batch.map((s) => s.check()).some((problem) => problem !== null) || this._overlapping(batch) ||
+            await this._cycle(batch).catch((e) => (batch.forEach((s) => s.fail(e)), true)))
+          return false;
+        const now = this._sources.peek().filter((s) => s.isDirty.peek());
+        if (now.length === dirty.length && now.every((s) => dirty.includes(s)) &&
+            batch.every((s, i) => s.revision.peek() === seen[i]))
+          break;
+      }
       // what the batch DOES, read before it lands and empties the pending rows: a batch of deletes
       // alone is not "saved", it is deleted, and one of restores is restored — the balloon has to
       // say so
       const states = new Set(batch.flatMap((s) => s.pending().map((r) => r[Rows.STATE])));
       const verb = states.size !== 1 ? 'saved' : states.has('deleted') ? 'deleted' :
         states.has('restored') ? 'restored' : 'saved';
-      for (const source of batch) {
-        if (source.check() !== null)
-          return false;
-      }
-      if (SharedSession._overlapping(batch))
+
+      if (batch.every((s) => s.pending().length === 0)) {
+        SharedSession._unwritten(dirty);
         return false;
+      }
       // every draft id the transaction assigned, over the whole batch: a source's query, defaults
       // or cells may name one (a child collection under a draft parent), and what it reads next
       // must be about the id that parent was given. No prototype: what is read against this map is
       // any string a cell or a literal may hold, `constructor` among them
       const assigned: Record<string, string> = Object.create(null);
-      const heard = batch.map((s) => s.edit.peek()!.onSaved.subscribe((r) => Object.assign(assigned, r.assigned)));
+      const before = new Map(batch.map((s) => [s, {changes: s.changeCount.peek(), rows: s.pending().length}]));
+      const written = new Map<DomainSource, number>();
+      const heard = batch.map((s) => s.edit.peek()!.onSaved.subscribe((r) => {
+        Object.assign(assigned, r.assigned);
+        written.set(s, (written.get(s) ?? 0) + r.written);
+      }));
       try {
-        if (!await emsBackends.domain!.saveAll(batch.map((s) => s.edit.peek()!))) {
-          SharedSession._refused(batch);
-          return false;
-        }
+        await emsBackends.domain!.saveAll(batch.map((s) => s.edit.peek()!));
       } catch (e) {
         for (const source of batch)
           source.fail(e);
+        if (errorCode(e) === 'forbidden') {
+          emsBackends.domain!.dropAccess();
+          await Promise.all(this._sources.peek().filter((s) => batch.some((b) => b.table === s.table))
+            .map((s) => s.reloadAccess()));
+        }
         return false;
       } finally {
         for (const sub of heard)
@@ -149,9 +165,22 @@ export class SharedSession implements DomainSession {
       } finally {
         SharedSession._hold(batch, false);
       }
-      const tables = new Set(batch.map((s) => s.table)).size;
-      notify.info(tables > 1 ? `${plural(changes, 'change', 'changes')} saved in ${tables} tables` :
-        SharedSession._landed(batch[0], changes, verb));
+      const unwritten = batch.filter((s) => (written.get(s) ?? 0) === 0);
+      SharedSession._unwritten(unwritten.filter((s) => s.isDirty.peek()));
+      const landing = batch.filter((s) => !unwritten.includes(s)).map((s) => {
+        const was = before.get(s)!;
+        const rows = written.get(s)!;
+        return {source: s, changes: rows >= was.rows ? was.changes : Math.min(rows, was.changes)};
+      });
+      if (landing.length === 0) {
+        if (!this.isDirty.peek())
+          notify.info('Reloaded; your changes were discarded');
+        return false;
+      }
+      const landed = landing.reduce((n, l) => n + l.changes, 0);
+      const tables = new Set(landing.map((l) => l.source.table)).size;
+      notify.info(tables > 1 ? `${plural(landed, 'change', 'changes')} saved in ${tables} tables` :
+        SharedSession._landed(landing[0].source, landed, verb));
       this.onSaved.fire();
       return true;
     } finally {
@@ -165,40 +194,31 @@ export class SharedSession implements DomainSession {
     this.onDiscarded.fire();
   }
 
-  /** Closes (or re-opens) the writer each source holds now — after a re-base that is the frame
-   * the batch landed in, which is open for editing again. */
+  // the writer each source holds now: after a re-base, the frame the batch landed in
   private static _hold(batch: readonly DomainSource[], saving: boolean): void {
     for (const source of batch)
       source.edit.peek()?.setSaving(saving);
   }
 
-  /** A backend that refused without throwing (the platform editor reports the server's error
-   * itself and answers false): the summary still has to say the changes are stuck, and the
-   * column errors the editor mapped onto the cells name why. */
-  private static _refused(batch: readonly DomainSource[]): void {
-    // a refusal naming a column reaches that cell and is the source's validity; one about a whole
-    // row (a delete a child's reference vetoes) reaches nothing, and the writer kept the sentence
-    const problem = batch.map((s) => s.validity.peek() ?? s.edit.peek()?.problem ?? null)
-      .find((v) => v != null) ?? 'the changes were refused';
-    for (const source of batch)
-      source.refuse(problem);
+  private static _unwritten(sources: readonly DomainSource[]): void {
+    for (const source of sources) {
+      source.fail(new DomainBackendError('validation', 'Cannot save: the unsaved changes could not be ' +
+        'written to the rows; reload the page to see the table as it is now'));
+    }
   }
 
-  /** What one table's landed batch says: the table's own words, and what was done to it. */
   private static _landed(source: DomainSource, changes: number, verb: string): string {
     const info = source.schema.info;
     const one = changes === 1;
-    const what = (one ? info.singularName || 'row' : info.pluralName || 'rows').replace(/_/g, ' ');
+    const what = nounOf(info, one);
     if (verb === 'saved' && !one)
       return `${changes} changes saved`;
-    const subject = one ? `${what.charAt(0).toUpperCase()}${what.slice(1)}` : `${changes} ${what.toLowerCase()}`;
+    const subject = one ? capital(what) : `${changes} ${what}`;
     return `${subject} ${verb}`;
   }
 
-  /** The save set: the dirty sources, plus every source holding a draft one of them refers to — a
-   * pristine parent created with defaults only is not dirty, yet its child's `$~new:` needs it.
-   * Over the pending rows, not the visible ones: what the writer sends is the frame, and a parent
-   * the frame's filter hides is still the row the child points at. */
+  // a pristine parent draft is not dirty, yet its child's `$~new:` needs it; over the pending rows, not the
+  // visible ones: a parent the frame's filter hides is still the row the child points at
   private _withReferenced(dirty: readonly DomainSource[]): DomainSource[] {
     const batch = [...dirty];
     const referenced = new Set<string>();
@@ -219,11 +239,8 @@ export class SharedSession implements DomainSession {
     return batch;
   }
 
-  /** The same persisted row pending in two sources of the batch: they would send two ops for it,
-   * the second losing to the first's version check, and the whole transaction would roll back.
-   * Refused before anything is sent, naming the row on both sources — never merged, however
-   * disjoint the columns are. */
-  private static _overlapping(batch: readonly DomainSource[]): boolean {
+  // two ops for one row: the second loses to the first's version check and the whole transaction rolls back
+  private _overlapping(batch: readonly DomainSource[]): boolean {
     const seen = new Map<string, {source: DomainSource, row: RowView}>();
     for (const source of batch) {
       for (const row of source.pending()) {
@@ -235,7 +252,7 @@ export class SharedSession implements DomainSession {
           seen.set(key, {source, row});
           continue;
         }
-        const problem = `${SharedSession._nameOf(first.source, first.row)} is edited in two places` +
+        const problem = `${SharedSession._subject(first.source, first.row)} is edited in two places` +
           ' — discard one of the two edits and save again';
         first.source.refuseRow(first.row.id, problem);
         source.refuseRow(row.id, problem);
@@ -245,23 +262,70 @@ export class SharedSession implements DomainSession {
     return false;
   }
 
-  /** How a refusal names a row without a renderer: the table's singular name and the row's own
-   * name column (its business key, else its id). */
-  private static _nameOf(source: DomainSource, row: RowView): string {
+  private async _cycle(batch: readonly DomainSource[]): Promise<boolean> {
+    for (const address of new Set(batch.map((s) => s.table))) {
+      const sources = batch.filter((s) => s.table === address);
+      const column = sources[0].schema.info.parentColumn;
+      if (column == null || sources[0].schema.info.hierarchy !== true)
+        continue;
+      const rows = sources.flatMap((source) => source.pending().map((row) => ({source, row})));
+      const moves = rows.filter(({source, row}) => row[Rows.STATE] === 'modified' &&
+        source.edit.peek()!.isChanged(row.id, column));
+      if (moves.length === 0)
+        continue;
+      const moved = new Map<unknown, unknown>(rows.filter(({row}) => row[Rows.STATE] === 'new' ||
+        moves.some((m) => m.row === row)).map(({row}) => [row.id, row[column]]));
+      const table = await emsBackends.domain!.table(address);
+      for (const {source, row} of moves) {
+        const problem = await hierarchyCycle(table, row[column], (ids) => ids.includes(row.id), moved,
+          source.nameOf(row));
+        if (problem !== null) {
+          source.refuseRow(row.id, problem);
+          return true;
+        }
+      }
+    }
+    return false;
+  }
+
+  /** The unsaved-changes dialog's title and body: one record by its caption and edited fields, a new
+   * one by its noun, several by the summary. */
+  static atStake(session: DomainSession, action: string): {title: string, body: string} {
+    const pending = session instanceof SharedSession ?
+      session._sources.peek().flatMap((source) => source.pending().map((row) => ({source, row}))) : [];
+    const lost = `will be lost if you ${action}.`;
+    if (pending.length !== 1) {
+      const summary = session instanceof SharedSession ? session.summary.peek() : '';
+      return {title: 'Save changes?', body: `${summary === '' ? 'The changes' : capital(summary)} ${lost}`};
+    }
+    const [{source, row}] = pending;
     const info = source.schema.info;
-    const column = info.nameColumn ?? info.businessKey[0];
-    const name = column === undefined ? undefined : row[column];
-    const what = info.singularName || source.table;
-    return `${what.charAt(0).toUpperCase()}${what.slice(1)} "${name ?? row.id}"`;
+    if (Rows.isDraft(row)) {
+      const noun = nounOf(info, true);
+      return {title: `Save the new ${noun}?`, body: `The new ${noun} ${lost}`};
+    }
+    const caption = source.nameOf(row);
+    const edit = source.edit.peek();
+    const fields = source.schema.properties.filter((p) => edit?.isChanged(row.id, p.name!))
+      .map((p) => p.friendlyName ?? p.name!);
+    const named = fields.length > 3 ? [...fields.slice(0, 2), `${fields.length - 2} more fields`] : fields;
+    const list = named.length < 2 ? named.join('') : `${named.slice(0, -1).join(', ')} and ${named.at(-1)}`;
+    return {title: caption === null ? `Save changes to the ${nounOf(info, true)}?` : `Save changes to "${caption}"?`,
+      body: fields.length === 0 ? `Your changes ${lost}` :
+        `Your ${fields.length === 1 ? 'change' : 'changes'} to ${list} ${lost}`};
+  }
+
+  private static _subject(source: DomainSource, row: RowView): string {
+    const name = source.nameOf(row);
+    return `${capital(nounOf(source.schema.info, true))}${name === null ? '' : ` "${name}"`}`;
   }
 }
 
 /** THE gate in front of whatever would drop pending changes — a navigation, a filter change, a
  * view close: resolves to whether the caller may proceed. Clean → true without a dialog; a save
- * in flight → a warning and false; else the user saves (false when the save is refused),
- * discards, or cancels. */
-export function confirmDiscard(session: DomainSession, options: {action?: string, subject?: string} = {}):
-  Promise<boolean> {
+ * in flight → a warning and false; else the user saves (false when the save is refused; SAVE is
+ * off while the session's validity says why), discards, or cancels. */
+export function confirmDiscard(session: DomainSession, options: {action?: string} = {}): Promise<boolean> {
   // saving first: a batch in flight is clean for a while before its write-back lands, and the
   // caller must not be let through that window either
   if (session.isSaving.peek()) {
@@ -270,20 +334,10 @@ export function confirmDiscard(session: DomainSession, options: {action?: string
   }
   if (!session.isDirty.peek())
     return Promise.resolve(true);
-  const changes = session.changeCount.peek();
-  const action = options.action ?? 'continue';
-  const subject = options.subject ?? 'this view';
+  const {title, body} = SharedSession.atStake(session, options.action ?? 'continue');
   return new Promise((resolve) => {
-    const text = document.createElement('div');
-    const them = changes === 1 ? 'it' : 'them';
-    for (const line of [`${plural(changes, 'unsaved change', 'unsaved changes')} in ${subject}.`,
-      `Save ${them}, discard ${them}, or cancel and do not ${action}.`]) {
-      const p = document.createElement('p');
-      p.textContent = line;
-      text.append(p);
-    }
     let decided = false;
-    const dialog = Dialog.create('Unsaved changes', {name: 'unsaved-changes'});
+    const dialog = Dialog.create(title, {name: 'unsaved-changes'});
     const decide = (answer: boolean | Promise<boolean>) => {
       if (decided)
         return;
@@ -291,12 +345,13 @@ export function confirmDiscard(session: DomainSession, options: {action?: string
       dialog.close();
       resolve(answer);
     };
-    dialog.add(text)
-      .addButton('SAVE', () => decide(session.save()), {primary: true})
+    dialog.add(div([body]))
       .addButton('DISCARD', () => {
         session.discard();
         decide(true);
       })
+      .addButton('SAVE', () => decide(session.save().then((saved) => saved || !session.isDirty.peek())), {primary: true,
+        disabled: session.validity})
       .onCancel(() => decide(false))
       .show({modal: true});
   });

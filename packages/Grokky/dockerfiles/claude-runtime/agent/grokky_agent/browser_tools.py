@@ -14,11 +14,12 @@ TOOLSET = 'grokky-browser'
 VIEW_TOOLSET = 'grokky-view'
 
 # Seconds. An unanswered question must not hold the turn (and the workspace sync behind it) open.
-EXEC_TIMEOUT, VERIFY_TIMEOUT, ENTITIES_TIMEOUT, VIEW_TIMEOUT, ASK_TIMEOUT = 300, 60, 30, 120, 60
+EXEC_TIMEOUT, VERIFY_TIMEOUT, ENTITIES_TIMEOUT, VIEW_TIMEOUT = 300, 60, 30, 120
 
 ENTITY_TYPES = {'dataquery': 'query', 'dataconnection': 'connection', 'usergroup': 'group', 'fileinfo': 'file'}
 
 CallBrowser = Callable[[str, JsonObject, int], Any]
+ShowInBrowser = Callable[[str, JsonObject], None]
 
 
 def _string(description: str) -> JsonObject:
@@ -41,9 +42,10 @@ EXEC: ToolSpec = {
                                   'read/render.',
                    'properties': {
                        'assertion': _string(
-                           'Async JS that re-reads the state your code changed and MUST `return` the observed result '
-                           '(truthy = verified). Runs in a fresh scope (globals grok, ui, DG, view, t) — it cannot '
-                           "see your code's variables, so re-derive everything from live state."),
+                           'Async JS that re-reads the state your code changed and MUST `return` the values it '
+                           'read (truthy = verified; a bare `true` is rejected). Runs in a fresh scope (globals grok, '
+                           "ui, DG, view, t) — it cannot see your code's variables, so re-derive everything from live "
+                           'state.'),
                        'description': _string('Short human-readable statement of what is being verified.')}}}},
 }
 
@@ -55,8 +57,9 @@ VERIFY: ToolSpec = {
         'from t/view/grok. Returns {passed, observed?, error?}. After any action you MUST call this before reporting '
         'success; passed:false means it did NOT work — fix it, do not report done.'),
     'parameters': {'type': 'object', 'required': ['assertion', 'description'], 'properties': {
-        'assertion': _string('Async JS (await works) that MUST `return` the observed result; truthy = verified. '
-                             'Re-read whatever you changed from t/view/grok. Never return a bare literal.'),
+        'assertion': _string('Async JS (await works) that MUST `return` the values it read; truthy = verified. '
+                             'Re-read whatever you changed from t/view/grok. A bare `true` or any literal is '
+                             'rejected.'),
         'description': _string('Short human-readable statement of what is being verified.')}},
 }
 
@@ -83,7 +86,7 @@ SHOW_ENTITIES: ToolSpec = {
 ASK_USER: ToolSpec = {
     'name': 'AskUserQuestion',
     'description': ('Ask the user a multiple-choice question when the intent of their request is genuinely unclear. '
-                    "Returns the user's answers."),
+                    'End your turn after asking: the answer, if any, comes as the next message.'),
     'parameters': {'type': 'object', 'required': ['questions'], 'properties': {'questions': {
         'type': 'array', 'description': '1-4 questions to ask.',
         'items': {'type': 'object', 'required': ['question', 'options'], 'properties': {
@@ -131,26 +134,22 @@ def _relay(spec: ToolSpec, call: CallBrowser, timeout: int, failure_key: str,
     return handler
 
 
-def _ask_user(call: CallBrowser) -> ToolHandler:
+def _ask_user(show: ShowInBrowser) -> ToolHandler:
     def handler(args: JsonObject, **_: Any) -> str:
         invalid = _invalid(ASK_USER, args)
         if invalid:
             return invalid
-        try:
-            answers = (call(ASK_USER['name'], args, ASK_TIMEOUT) or {}).get('answers') or {}
-        except Exception:
-            return 'The user did not answer the question in time. Proceed without the answer or end the turn.'
-        given = ', '.join(f'"{q}"="{a}"' for q, a in answers.items())
-        return f'Your questions have been answered: {given}. You can now continue with these answers in mind.'
+        show(ASK_USER['name'], args)
+        return 'The question is shown. End your turn now; the answer, if any, comes as the next message.'
     return handler
 
 
-def register(registry: ToolRegistry, call: CallBrowser) -> None:
+def register(registry: ToolRegistry, call: CallBrowser, show: ShowInBrowser) -> None:
     """The browser tools every session has."""
     tools = [(EXEC, _relay(EXEC, call, EXEC_TIMEOUT, 'success')),
              (VERIFY, _relay(VERIFY, call, VERIFY_TIMEOUT, 'passed')),
              (SHOW_ENTITIES, _relay(SHOW_ENTITIES, call, ENTITIES_TIMEOUT, 'success', _entities)),
-             (ASK_USER, _ask_user(call))]
+             (ASK_USER, _ask_user(show))]
     for spec, handler in tools:
         registry.register(name=spec['name'], toolset=TOOLSET, schema=spec, handler=handler)
 

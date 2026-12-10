@@ -67,6 +67,7 @@ services:
       GROK_PARAMETERS: |
         {
           "deployDemo": false,
+          "migrationsInTransaction": true,
           "dbServer": "database",
           "db": "datagrok",
           "dbAdminLogin": "postgres",

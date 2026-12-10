@@ -2,9 +2,10 @@
    dialog's footer order, OK gated on the body's form, a shown dialog kept on screen through window
    resizes, the error row cleared by an edit, anchored popups closed by a window resize, stray
    type-ahead text dropped on blur, and a new filter row quiet about its missing value until touched. */
-import {test} from 'node:test';
+import {test} from './owned-test.js';
 import assert from 'node:assert/strict';
 import {fire, flush, resetDom} from './dom-shim.js';
+import {layout} from './layout.mjs';
 import {Scope, Dialog, Form, TextInput, ChoiceInput, TypeAhead, Overlay, Filters, FilterBuilder, VirtualTree, button}
   from '../src/index.js';
 import {readFileSync} from 'node:fs';
@@ -54,13 +55,13 @@ smoke('OK follows the validity of the form in the body, Enter included', async (
   const dialog = Dialog.create('Gate', {keepAlive: true}).add(new Form().add(name)).onOK(() => accepted++).show();
   const ok = dialog.getButton('OK');
   assert.equal(ok.disabled, false);
-  name.value.value = '';
+  name.value = '';
   await flush();
   assert.equal(ok.disabled, true, 'an invalid form disables OK');
   fire(dialog.root.querySelector('input'), 'keydown', {key: 'Enter'});
   assert.equal(accepted, 0, 'Enter does not accept it either');
   assert.equal(dialog.isOpen.value, true);
-  name.value.value = 'fixed';
+  name.value = 'fixed';
   await flush();
   assert.equal(ok.disabled, false);
   fire(ok, 'click');
@@ -68,43 +69,82 @@ smoke('OK follows the validity of the form in the body, Enter included', async (
   dialog.dispose();
 });
 
-smoke('a shown dialog comes back on screen when the window shrinks; a centred one stays centred', () => {
+const observerOf = (dialog) => ResizeObserver.instances.find((o) => o.targets.includes(dialog.root) && !o.disconnected);
+const place = (dialog) => [dialog.root.style.left, dialog.root.style.top];
+
+smoke('a shown dialog keeps its place through window resizes, moving only to stay inside the window', () => {
   const dialog = Dialog.create('Resize').onOK(() => {}).show();
-  dialog.root.rect = new DOMRect(0, 0, 200, 100);
+  layout(dialog.root, {rect: new DOMRect(0, 0, 200, 100)});
+  observerOf(dialog).callback([]);
+  assert.deepEqual(place(dialog), ['412px', '334px'], 'centred on its first layout');
   window.innerWidth = 1600;
   window.innerHeight = 1000;
   fire(window, 'resize', {bubbles: false});
-  assert.equal(dialog.root.style.left, '700px');
-  assert.equal(dialog.root.style.top, '450px');
+  assert.deepEqual(place(dialog), ['412px', '334px'], 'a wider window leaves it where it is');
   window.innerWidth = 500;
   window.innerHeight = 300;
   fire(window, 'resize', {bubbles: false});
-  assert.equal(dialog.root.style.left, '150px');
-  assert.equal(dialog.root.style.top, '100px');
+  assert.deepEqual(place(dialog), ['300px', '200px'], 'a narrower one moves it just inside');
+  window.innerWidth = 1600;
+  window.innerHeight = 1000;
+  fire(window, 'resize', {bubbles: false});
+  assert.deepEqual(place(dialog), ['412px', '334px'], 'and it goes back once there is room');
   dialog.close();
   window.innerWidth = 1024;
   window.innerHeight = 768;
 });
 
-smoke('a shown dialog whose content grows comes back on screen, as the platform\'s re-clips', () => {
+smoke('a dialog that grows keeps its top, as the platform\'s does; it moves up only to keep its footer inside', () => {
   const dialog = Dialog.create('Grows').onOK(() => {}).show();
-  dialog.root.rect = new DOMRect(0, 0, 200, 100);
-  const observer = ResizeObserver.instances.find((o) => o.targets.includes(dialog.root) && !o.disconnected);
+  // its first layout may differ from what show() measured (a form aligns its captions in a microtask)
+  layout(dialog.root, {rect: new DOMRect(0, 0, 200, 100)});
+  const observer = observerOf(dialog);
   observer.callback([]);
-  assert.equal(dialog.root.style.top, '334px');
-  dialog.root.rect = new DOMRect(0, 0, 200, 700);
+  assert.deepEqual(place(dialog), ['412px', '334px']);
+  layout(dialog.root, {rect: new DOMRect(0, 0, 260, 300)});
   observer.callback([]);
-  assert.equal(dialog.root.style.top, '34px', 'the taller dialog is centred again, its footer inside the window');
+  assert.deepEqual(place(dialog), ['412px', '334px'], 'a line added under the field leaves the field where it was');
+  layout(dialog.root, {rect: new DOMRect(0, 0, 260, 700)});
+  observer.callback([]);
+  assert.equal(dialog.root.style.top, '68px', 'its footer inside the window');
+  layout(dialog.root, {rect: new DOMRect(0, 0, 200, 100)});
+  observer.callback([]);
+  assert.deepEqual(place(dialog), ['412px', '334px'], 'back where it was once it fits there');
+  dialog.close();
+});
+
+smoke('a dialog of a fractional size is placed on whole pixels, as the platform places its dialogs', () => {
+  const dialog = Dialog.create('Fraction').onOK(() => {}).show();
+  layout(dialog.root, {rect: new DOMRect(0, 0, 200.6, 527.2)});
+  observerOf(dialog).callback([]);
+  assert.deepEqual(place(dialog), ['411px', '120px'], '(1024 − 200.6) / 2 and (768 − 527.2) / 2, floored');
+  dialog.close();
+});
+
+smoke('a dialog the user dragged keeps where it was dragged as it grows', () => {
+  const dialog = Dialog.create('Dragged').onOK(() => {}).show();
+  layout(dialog.root, {rect: new DOMRect(0, 0, 200, 100)});
+  const observer = observerOf(dialog);
+  observer.callback([]);
+  const bar = dialog.root.querySelector('.u2-dialog-title');
+  dialog.root.getBoundingClientRect = () => new DOMRect(412, 334, 200, 100);
+  fire(bar, 'pointerdown', {button: 0, clientX: 450, clientY: 340, pointerId: 1});
+  fire(bar, 'pointermove', {clientX: 150, clientY: 140, pointerId: 1});
+  fire(bar, 'pointerup', {clientX: 150, clientY: 140, pointerId: 1});
+  assert.deepEqual(place(dialog), ['112px', '134px']);
+  dialog.root.getBoundingClientRect = () => new DOMRect(0, 0, 200, 300);
+  observer.callback([]);
+  assert.deepEqual(place(dialog), ['112px', '134px']);
   dialog.close();
 });
 
 smoke('a dialog dragged right is measured at the left edge, so a narrower window does not crush it', () => {
   const dialog = Dialog.create('Dragged').onOK(() => {}).show({x: 1300, y: 100});
   // a fixed box shrinks to the room right of its left edge
-  Object.defineProperty(dialog.root, 'rect', {configurable: true, get: () => {
+  dialog.root.getBoundingClientRect = () => {
     const left = parseFloat(dialog.root.style.left) || 0;
     return new DOMRect(left, 0, Math.max(100, Math.min(300, window.innerWidth - left)), 150);
-  }});
+  };
   window.innerWidth = 700;
   fire(window, 'resize', {bubbles: false});
   assert.equal(dialog.root.style.left, '400px', 'its full 300px fits against the right edge');
@@ -180,7 +220,7 @@ smoke('a window resize closes the anchored popups, not the dialogs', () => {
   document.body.append(anchor);
   const scope = new Scope();
   const popup = document.createElement('div');
-  Overlay.show(anchor, popup, scope);
+  Overlay.show(anchor, popup, {owner: scope});
   const dialog = Dialog.create('Stays').onOK(() => {}).show();
   assert.equal(popup.isConnected, true);
   fire(window, 'resize', {bubbles: false});
@@ -225,16 +265,16 @@ smoke('a new filter row says its value is missing only once it was left, or the 
     'touch shows every row');
 });
 
-smoke('a tree row reads as the platform tree\'s: 20px tall, a caret icon for a twistie, 20px per level', () => {
+smoke('a tree row reads as the platform tree\'s: 20px tall, a chevron for a twistie, 20px per level', () => {
   const tree = mount(new VirtualTree());
-  tree.root.querySelector('.u2-list').clientHeight = 200;
+  layout(tree.root.querySelector('.u2-list'), {clientHeight: 200});
   tree.setRoots([{id: 'a', label: 'Alpha', children: [{id: 'a1', label: 'Alpha one'}]}]);
   const row = (i) => tree.root.querySelector(`.u2-list-row[data-index="${i}"]`);
   const twistie = (i) => row(i).querySelector('.u2-tree-twistie');
-  assert.equal(twistie(0).classList.contains('fa-caret-right'), true, 'a closed branch shows a caret');
+  assert.equal(twistie(0).classList.contains('fa-chevron-right'), true, 'a closed branch shows a chevron');
   assert.equal(twistie(0).textContent, '', 'not a text glyph');
   fire(twistie(0), 'click');
-  assert.equal(twistie(0).classList.contains('fa-caret-down'), true, 'an open one points down');
+  assert.equal(twistie(0).classList.contains('fa-chevron-down'), true, 'an open one points down');
   assert.equal(row(1).style.height, '20px');
   assert.equal(row(1).querySelector('.u2-tree-row').style.getPropertyValue('--u2-tree-indent'), '20px');
   assert.equal(twistie(1).classList.contains('u2-tree-twistie-hidden'), true, 'a leaf keeps the box, hidden');
@@ -263,7 +303,7 @@ test('accordion / table / tree / tabs / filter css: the platform\'s metrics and 
   const filter = css('filter');
   assert.match(block(filter, '.u2-input-root[data-u2=\'filter-builder\'].u2-fb-blank > .u2-input-error:not(:empty) {'),
     /display: -webkit-box;/, 'a blank builder shows its verdict, whatever an older copy of the sheet says');
-  assert.match(block(filter, '.u2-input-disabled .u2-fb .u2-fb-mode {'), /color: var\(--dg-text-color-light\);/);
-  assert.match(block(filter, '.u2-input-root[data-u2=\'filter-builder\'].u2-input-readonly .u2-fb-mode {'),
+  assert.match(block(filter, '.u2-input-disabled .u2-fb .u2-fb-none-add {'), /color: var\(--dg-text-color-light\);/);
+  assert.match(block(filter, '.u2-input-root[data-u2=\'filter-builder\'].u2-input-readonly .u2-fb-none-add {'),
     /display: none;/, 'read-only hides what edits the tree');
 });

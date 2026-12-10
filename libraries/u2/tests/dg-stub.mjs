@@ -27,8 +27,8 @@ const DISTANCES = new URL('../node_modules/datagrok-api/dist/src/utils/string-di
 const STUB = `
 import {DartWidget, JsViewer, Viewer, platform} from '${DOUBLES}';
 import {levenshteinDistance, jaroWinklerDistance} from '${DISTANCES}';
-export {BitSet, Column, DartWidget, DataFrame, DataQuery, Entity, EventType, FileInfo, FilterGroup, Func,
-  Grid, JsViewer, ObjectPropertyBag, Package, Property, PropertyGrid, Script, TableQuery, User, View, Viewer,
+export {BitSet, Column, DartWidget, DataConnection, DataFrame, DataQuery, Entity, EventType, FileInfo, FilterGroup, Func,
+  Grid, JsViewer, ObjectPropertyBag, Package, Project, Property, PropertyGrid, Row, Script, TableQuery, User, View, Viewer,
   ViewerMetaHelper, Widget, WidgetDescriptor, platform,
   FuncCall, FuncCallParam, FuncParam} from '${DOUBLES}';
 
@@ -43,6 +43,12 @@ export {TYPE, COLUMN_TYPE, SEMTYPE, TAGS} from '${DOUBLES}';
 
 export class Permission {
   static CREATE_DOMAIN_SCHEMA = 'CreateDomainSchema';
+}
+
+export class DomainSession {
+  constructor(editors) { this.editors = editors; this.lastRefusal = null; }
+  async save() { return true; }
+  dispose() {}
 }
 
 /** A 2-role sample of js-api's \`functionRoles\` (const.ts:456) — what the functions browser's
@@ -107,6 +113,11 @@ export class ObjectHandler {
   static register(handler) { ObjectHandler.registered.push(handler); }
 
   static forEntity(x) { return ObjectHandler.registered.find((h) => h.isApplicable(x)) ?? null; }
+
+  /** What a double-click on \`x\` would run: recorded, newest last. */
+  static defaultActions = [];
+
+  static runDefaultAction(x) { ObjectHandler.defaultActions.push(x); }
 }
 
 /** The js-api domain handler's slice the domain handle uses (domains-ui.ts): rows built locally
@@ -169,6 +180,7 @@ export class JsInputBase {
   constructor() {
     this.root = document.createElement('div');
     this.root.classList.add('ui-input-root');
+    this.root.setAttribute('data-widget', 'true');
     // validators live dart-side, on the proxy \`grok_InputBase_FromJS\` builds — a second proxy
     // (\`JsInputProxy.fromFunc\`) re-homes the input and carries its own list
     this.dart = {validators: []};
@@ -211,7 +223,12 @@ export const dapi = {
   domains: {
     invalidated: 0,
     invalidateUiCaches() { dapi.domains.invalidated++; },
+    manifests: {},
+    schema: (name) => ({manifest: async () => dapi.domains.manifests[name] ?? {name, tables: {}}}),
   },
+  userDataStorage: {values: {}, get: async (name) => ({...dapi.userDataStorage.values[name]}),
+    postValue: async (name, key, value) => void ((dapi.userDataStorage.values[name] ??= {})[key] = value),
+    remove: async (name, key) => void delete dapi.userDataStorage.values[name]?.[key]},
   users: {find: async () => null},
   groups: {find: async () => null},
 };
@@ -220,9 +237,16 @@ export const shell = new Shell();
 
 /** What pickers.tableInput's follow and import action read (the platform-stub shapes). */
 export const events = {onTableAdded: shell.dart.tableAdded, onTableRemoved: shell.dart.tableRemoved,
-  onViewAdded: new Stream(), onViewRemoving: new Stream(), onCurrentViewChanged: new Stream()};
+  onViewAdded: new Stream(), onViewRemoving: new Stream(), onCurrentViewChanged: new Stream(),
+  onViewRemoved: new Stream(), onViewLayoutApplied: new Stream(), onContextMenu: new Stream()};
 
 export const data = {parseCsv: () => new DataFrame()};
+
+export const userSettings = {values: {}, get: (name) => userSettings.values[name],
+  getValue: (name, key) => userSettings.values[name]?.[key],
+  add: (name, key, value) => (userSettings.values[name] ??= {})[key] = value,
+  delete: (name, key) => delete userSettings.values[name]?.[key],
+  flush: async () => {}};
 
 /** Ad-hoc function registration (js-api functions.ts:137): every registration, newest last, and
  * the Func it hands back — the platform's own is a dart wrapper over the same record. */
@@ -239,8 +263,31 @@ const UI_STUB = `
 /** Every registration, newest last — a test drives the platform drop channel through it. */
 export const drops = [];
 
+/** The platform's hint pulse (js-api ui.ts:2635): every element it was put on, newest last. */
+export const hints = {
+  added: [],
+  removed: [],
+  /** Answers the target, as the platform's does: what remove() takes. */
+  addHintIndicator(el, clickToClose, autoClose) {
+    hints.added.push({el, clickToClose, autoClose});
+    return el;
+  },
+  remove(el) {
+    hints.removed.push(el);
+    return el;
+  },
+};
+
 export function makeDroppable(element, options) {
   drops.push({element, ...options});
+}
+
+/** The platform's "Select a file" dialog (js-api \`ui.pickFileFromFiles\`): absent, as on a host
+ * without it, until a test installs an answer with \`setPickFileFromFiles\` (undefined removes it). */
+export let pickFileFromFiles = undefined;
+
+export function setPickFileFromFiles(pick) {
+  pickFileFromFiles = pick;
 }
 
 /** The platform inputs u2 bridges through \`fromDartInput\`, as much of \`DG.InputBase\` as the
@@ -250,6 +297,7 @@ export const input = {
   table(name) {
     const root = document.createElement('div');
     root.className = 'ui-input-root ui-input-table';
+    root.setAttribute('data-widget', 'true');
     const editor = document.createElement('select');
     editor.className = 'ui-input-editor';
     root.append(editor);
