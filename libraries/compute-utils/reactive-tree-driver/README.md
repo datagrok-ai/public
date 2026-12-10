@@ -50,5 +50,5 @@ the runtime.
 
 - no cycles in data links
 - forward or self only based on dfs FuncCallNode ordering
-- no transitive depencies in FuncCallNode inputs/outputs for data
+- no transitive dependencies in FuncCallNode inputs/outputs for data
   links (fine for validator and meta)
