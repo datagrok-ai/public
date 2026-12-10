@@ -211,6 +211,8 @@ jobs:
       - name: Commit js-api version json for compatibility-tool
         if: ${{ steps.publish.outcome == 'success' }}
         working-directory: docusaurus
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           npm install
           if [[ "${{ needs.version.outputs.release_tag }}" == 'patch' ]] || [[ "${{ needs.version.outputs.release_tag }}" == 'latest' ]]; then
@@ -225,6 +227,14 @@ jobs:
 
             Workflow ${{ github.workflow }} ${{ github.run_number }}
             https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}'
+            # master takes changes only through approved PRs (datagrok-ai/.github merge-policy/org.json): a person approves this one
+            if [ "$GITHUB_REF" = refs/heads/master ]; then
+              git switch -c "ci/js-api-versions-$GITHUB_RUN_ID"
+              git push origin HEAD
+              gh pr create --base master --fill
+              gh pr merge --auto --squash
+              exit 0
+            fi
             count=0
             until git push; do
               exit=$?
