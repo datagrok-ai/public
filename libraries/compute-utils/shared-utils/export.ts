@@ -287,7 +287,7 @@ export const richFunctionViewReport = async (
 
 const getFormat = (prop: DG.Property, defaultFormat: string) => {
   return prop.format || (prop.propertyType === DG.TYPE.FLOAT ? defaultFormat : undefined);
-}
+};
 
 const formatNumber = (val: any, format: string) => {
   try {
