@@ -1,0 +1,257 @@
+{
+  "#type": "ViewLayout",
+  "viewStateMap": {
+    "containerType": "vertical",
+    "state": {
+      "width": 1617,
+      "height": 849
+    },
+    "children": [
+      {
+        "containerType": "panel",
+        "state": {
+          "width": 1617,
+          "height": 722,
+          "element": {
+            "id": "547c8fd0-f1da-11f1-a520-0b1ca94ede80",
+            "type": "Network diagram",
+            "look": {
+              "#type": "NetworkDiagramLook",
+              "node1ColumnName": "Source",
+              "node2ColumnName": "Target",
+              "edgeColorColumnName": "Source Stage",
+              "edgeColorAggrType": "first",
+              "edgeWidthColumnName": "Flow (TWh)",
+              "edgeWidthAggrType": "sum",
+              "node1ColorColumnName": "Source Stage",
+              "node1ColorAggrType": "first",
+              "node2ColorColumnName": "Target Stage",
+              "node2ColorAggrType": "first",
+              "node1Physics": false,
+              "node2Shape": "diamond",
+              "node2Physics": false,
+              "improvedLayout": true,
+              "showArrows": "to",
+              "showColumnSelectors": false,
+              "title": "UK energy flows, 2050 scenario: source and target share node names, arrow = direction, width = TWh, color = stage"
+            },
+            "title": "UK energy flows, 2050 scenario: source and target share node names, arrow = direction, width = TWh, color = stage"
+          }
+        },
+        "children": []
+      },
+      {
+        "containerType": "fill",
+        "state": {
+          "width": 1617,
+          "height": 126,
+          "documentManager": true
+        },
+        "children": [
+          {
+            "containerType": "panel",
+            "state": {
+              "width": 1617,
+              "height": 126,
+              "element": {
+                "id": "547d0500-f1da-11f1-a520-0b1ca94ede80",
+                "type": "Grid",
+                "look": {
+                  "#type": "GridLook",
+                  "showAddNewRowIcon": true,
+                  "addNewRowOnLastRowEdit": true,
+                  "topLevelDefaultMenu": true,
+                  "allowColumnMenu": true,
+                  "columns": [
+                    {
+                      "width": 28,
+                      "backgroundColor": 4294440951,
+                      "customName": "",
+                      "cellType": "row header",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 163,
+                      "columnName": "Source",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 222,
+                      "columnName": "Target",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "width": 92,
+                      "columnName": "Flow (TWh)",
+                      "cellType": "number",
+                      "format": "#,##0",
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "isColorCoded": true,
+                      "width": 107,
+                      "columnName": "Source Stage",
+                      "colorCodingType": "Categorical",
+                      "colorCodingCategorical": {
+                        "Primary source": "#2ca02c",
+                        "Conversion": "#ff7f0e",
+                        "Carrier": "#1f77b4",
+                        "End use": "#9467bd",
+                        "Losses & exports": "#d62728"
+                      },
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    },
+                    {
+                      "isColorCoded": true,
+                      "width": 120,
+                      "columnName": "Target Stage",
+                      "colorCodingType": "Categorical",
+                      "colorCodingCategorical": {
+                        "Primary source": "#2ca02c",
+                        "Conversion": "#ff7f0e",
+                        "Carrier": "#1f77b4",
+                        "End use": "#9467bd",
+                        "Losses & exports": "#d62728"
+                      },
+                      "headerCellStyle": {
+                        "textWrap": "words"
+                      }
+                    }
+                  ]
+                },
+                "title": "UK Energy Flows",
+                "default": true
+              },
+              "isActive": true
+            },
+            "children": []
+          }
+        ]
+      }
+    ],
+    "floating": [],
+    "tableId": "232afb60-f1da-11f1-a520-0b1ca94ede80",
+    "tableName": "UK Energy Flows"
+  },
+  "type": "TableView",
+  "columns": [
+    {
+      "name": "Source",
+      "type": "string",
+      "id": "547d2c14-f1da-11f1-a520-0b1ca94ede80",
+      "friendlyName": "Source",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "547d2c13-f1da-11f1-a520-0b1ca94ede80"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "10"
+      }
+    },
+    {
+      "name": "Target",
+      "type": "string",
+      "id": "547e8ba1-f1da-11f1-a520-0b1ca94ede80",
+      "friendlyName": "Target",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "547e8ba0-f1da-11f1-a520-0b1ca94ede80"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "10"
+      }
+    },
+    {
+      "name": "Source Stage",
+      "type": "string",
+      "id": "547feb33-f1da-11f1-a520-0b1ca94ede80",
+      "friendlyName": "Source Stage",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "547feb30-f1da-11f1-a520-0b1ca94ede80"
+        },
+        {
+          "tag": ".color-coding-type",
+          "id": "547feb31-f1da-11f1-a520-0b1ca94ede80"
+        },
+        {
+          "tag": ".color-coding-categorical",
+          "id": "547feb32-f1da-11f1-a520-0b1ca94ede80"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "10",
+        ".color-coding-type": "Categorical",
+        ".color-coding-categorical": "{\"Primary source\":\"#2ca02c\",\"Conversion\":\"#ff7f0e\",\"Carrier\":\"#1f77b4\",\"End use\":\"#9467bd\",\"Losses & exports\":\"#d62728\"}"
+      }
+    },
+    {
+      "name": "Flow (TWh)",
+      "type": "double",
+      "id": "548123b3-f1da-11f1-a520-0b1ca94ede80",
+      "friendlyName": "Flow (TWh)",
+      "entityTags": [
+        {
+          "tag": "format",
+          "id": "548123b0-f1da-11f1-a520-0b1ca94ede80"
+        },
+        {
+          "tag": ".source-precision",
+          "id": "548123b1-f1da-11f1-a520-0b1ca94ede80"
+        },
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "548123b2-f1da-11f1-a520-0b1ca94ede80"
+        }
+      ],
+      "metaParams": {
+        "format": "#,##0",
+        ".source-precision": "2",
+        ".semantic-detection-duration": "10"
+      }
+    },
+    {
+      "name": "Target Stage",
+      "type": "string",
+      "id": "54823523-f1da-11f1-a520-0b1ca94ede80",
+      "friendlyName": "Target Stage",
+      "entityTags": [
+        {
+          "tag": ".semantic-detection-duration",
+          "id": "54823520-f1da-11f1-a520-0b1ca94ede80"
+        },
+        {
+          "tag": ".color-coding-type",
+          "id": "54823521-f1da-11f1-a520-0b1ca94ede80"
+        },
+        {
+          "tag": ".color-coding-categorical",
+          "id": "54823522-f1da-11f1-a520-0b1ca94ede80"
+        }
+      ],
+      "metaParams": {
+        ".semantic-detection-duration": "10",
+        ".color-coding-type": "Categorical",
+        ".color-coding-categorical": "{\"Primary source\":\"#2ca02c\",\"Conversion\":\"#ff7f0e\",\"Carrier\":\"#1f77b4\",\"End use\":\"#9467bd\",\"Losses & exports\":\"#d62728\"}"
+      }
+    }
+  ],
+  "id": "547d2c10-f1da-11f1-a520-0b1ca94ede80",
+  "name": "UKEnergyFlows",
+  "friendlyName": "UK Energy Flows"
+}

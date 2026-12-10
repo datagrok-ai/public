@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/compute",
   "friendlyName": "Compute",
-  "version": "1.45.4",
+  "version": "1.46.0",
   "author": {
     "name": "Andrey Sharapov",
     "email": "andrey.sharapov@softwarecountry.com"
@@ -23,6 +23,9 @@
     "exceljs": "catalog:",
     "rxjs": "catalog:"
   },
+  "overrides": {
+    "uuid": "^11.1.1"
+  },
   "devDependencies": {
     "@types/lodash.clonedeepwith": "^4.5.9",
     "@types/wu": "catalog:",
@@ -40,8 +43,5 @@
   "canView": [
     "All users"
   ],
-  "category": "Compute",
-  "meta": {
-    "dartium": false
-  }
+  "category": "Compute"
 }

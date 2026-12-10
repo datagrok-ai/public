@@ -142,6 +142,12 @@ const ROW_STYLING: Record<string, string> = {
   '--u2-section-header-bg': 'a group\'s header row',
 };
 
+/** What a VirtualGrid is painted with, selectable or not. */
+const GRID_STYLING: Record<string, string> = {
+  '--u2-grid-border': 'its border (a CSS `border`, `none` for none); a hairline by default',
+  '--u2-grid-bg': 'the background behind its cells',
+};
+
 export const U2_KINDS: readonly U2KindDef[] = [
   // --- inputs ---------------------------------------------------------------------------------------
   input('text-input', 'text input', 'textbox', TEXT_STATE, ['type', 'clear'], {aliases: ['text field', 'textbox']}),
@@ -219,6 +225,7 @@ export const U2_KINDS: readonly U2KindDef[] = [
     {aliases: ['func input']}),
   input('func-call-input', 'function input', 'button', PICKER_STATE, ['open', 'pick']),
   input('rsa-input', 'rsa input', 'textbox', INPUT_STATE, ['type'], {aliases: ['key input']}),
+  input('space-input', 'space input', 'combobox', PICKER_STATE, ['open', 'pick'], {aliases: ['space picker']}),
   input('dynamic-input', 'dynamic input', undefined, INPUT_STATE, ['type', 'pick']),
   input('dart-input', 'dart input', undefined, INPUT_STATE, ['type'], {aliases: ['bridged input']}),
   def('input', 'readonly-field', 'read-only field', {nameFrom: ['label'],
@@ -333,8 +340,12 @@ export const U2_KINDS: readonly U2KindDef[] = [
   def('collection', 'column-header', 'column header', {role: 'columnheader', nameFrom: ['text', 'aria'],
     gestures: ['press']}),
   def('collection', 'grid', 'grid', {aliases: ['virtual grid', 'cell grid'], role: 'listbox',
-    state: ['items', 'selection'], items: {role: 'option', noun: 'cell', gestures: ['select', 'pick']},
-    gestures: ['select', 'scroll']}),
+    state: ['items', 'selection'], items: {role: 'option', noun: 'cell', gestures: ['select', 'pick', 'drag']},
+    gestures: ['select', 'scroll'], styling: GRID_STYLING}),
+  // a VirtualGrid with `selectable: false`: no selection, its clicks the host's, its keys scrolling it; with `reorder`
+  // its cards are dragged to a slot between two others
+  def('collection', 'item-grid', 'item grid', {aliases: ['card grid'], role: 'list', state: ['items'],
+    items: {role: 'listitem', noun: 'card', gestures: ['press', 'drag']}, gestures: ['scroll'], styling: GRID_STYLING}),
   def('collection', 'property-grid', 'property grid', {aliases: ['property editor'], role: 'grid', state: ['items'],
     parts: {'item-label': '[data-u2-part="item-label"]', 'category': '[data-u2-part="category"]'},
     items: {role: 'row', noun: 'property', gestures: ['type']}, gestures: ['type']}),
@@ -345,6 +356,8 @@ export const U2_KINDS: readonly U2KindDef[] = [
   def('collection', 'func-call-history-browser', 'history browser',
     {aliases: ['func call history browser', 'run history'], state: ['items', 'busy', 'error'],
       items: {role: 'option', noun: 'item', gestures: ['select']}, gestures: ['select']}),
+  def('collection', 'space-browser', 'space browser', {aliases: ['open from space'], state: ['items', 'selection'],
+    items: {role: 'option', noun: 'item', gestures: ['select']}, gestures: ['type', 'select']}),
 
   // --- navigation -----------------------------------------------------------------------------------
   def('navigation', 'breadcrumbs', 'breadcrumbs', {aliases: ['breadcrumb bar'], role: 'navigation',

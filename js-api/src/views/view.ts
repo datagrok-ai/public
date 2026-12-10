@@ -42,6 +42,17 @@ type UiType = typeof uiType;
 declare let ui: UiType;
 const api: IDartApi = (typeof window !== 'undefined' ? window : global.window) as any;
 
+/** What closing a view would lose; see {@link ViewBase.unsavedWork}. */
+export interface UnsavedWork {
+  /** What the user changed, as the question before the close says it: `['Edited the flow']`. */
+  changes: string[];
+  /** Saves the changes.
+   * @returns whether they are saved; the view stays open otherwise. */
+  save: () => Promise<boolean>;
+  /** Text of the link that calls {@link save}; 'save the changes' by default. */
+  saveLink?: string;
+}
+
 /**
  * Subclass ViewBase to implement a Datagrok view in JavaScript.
  * */
@@ -141,6 +152,16 @@ export class ViewBase extends Widget {
   get basePath(): string { return api.grok_View_Get_BasePath(this.dart); }
   set basePath(s: string) { api.grok_View_Set_BasePath(this.dart, s); }
 
+  /** Whether the view is saved with the project. Only views that can be reopened are saved: their type
+   * restores them from {@link saveStateMap}, or they belong to an app. A new view is listed in the Save project
+   * dialog but left out until the user includes it, unless {@link saveToProjectByDefault} is true; a view of a
+   * saved project stays in it. */
+  get saveToProject(): boolean { return api.grok_View_Get_SaveToProject(this.dart); }
+  set saveToProject(x: boolean) { api.grok_View_Set_SaveToProject(this.dart, x); }
+
+  /** Override to return true for a view type whose new views go into the project without the user including them. */
+  get saveToProjectByDefault(): boolean { return false; }
+
   /** View toolbox.
    *  Sample: {@link https://public.datagrok.ai/js/samples/ui/views/toolbox} */
   get toolbox(): HTMLElement { return api.grok_View_Get_Toolbox(this.dart); }
@@ -154,6 +175,12 @@ export class ViewBase extends Widget {
   /** Status bar panels to be shown on the bottom */
   get statusBarPanels(): HTMLDivElement[] { return api.grok_View_Get_StatusBarPanels(this.dart); }
   set statusBarPanels(panels: HTMLDivElement[]) { api.grok_View_Set_StatusBarPanels(this.dart, panels); }
+
+  /** Override to name the changes that closing this view would lose, or null when there are none. A close the user
+   * starts then asks first: CLOSE discards the changes, {@link UnsavedWork.saveLink} saves them and closes the view.
+   * A close from code ({@link close}, `grok.shell.closeAll()`) never asks.
+   * Sample: {@link https://public.datagrok.ai/js/samples/ui/views/unsaved-work} */
+  get unsavedWork(): UnsavedWork | null { return null; }
 
   /** Whether the view is currently closing. */
   get closing(): boolean { return this._closing; }

@@ -179,8 +179,8 @@ export class Dapi {
   }
 
   /** Predictive Models API endpoint */
-  get models(): HttpDataSource<Model> {
-    return new HttpDataSource(api.grok_Dapi_Models());
+  get models(): ModelsDataSource {
+    return new ModelsDataSource(api.grok_Dapi_Models());
   }
 
   /** Packages API endpoint */
@@ -539,6 +539,22 @@ export class AdminDataSource {
     return AdminDataSource.getJson(`/admin/metrics?${params}`);
   }
 
+  /** How the platform's data grows: per database table and category (events by source, entities by type, ...), per
+   *  storage location and nature, per disk and per garbage collector key, the value now, its change over 1, 7 and 30
+   *  days, a daily trend, what the garbage collector deleted and has pending, and the metric alerts that cover it.
+   *  The server samples them on a schedule; a fresh server answers no rows until its first collection.
+   *  Needs the `ViewTelemetry` permission: without it, rejects with an Error whose `status` is 403; a bad `area` or
+   *  `days` rejects with `status` 400. An alert's `problemId` and `alertStatus` also need `ManageAlerts`, else they
+   *  are null. Sample: {@link https://public.datagrok.ai/js/samples/dapi/admin} */
+  async getGrowthMetrics(options?: GrowthMetricsOptions): Promise<GrowthMetrics> {
+    const params = new URLSearchParams();
+    if (options?.area)
+      params.set('area', options.area);
+    if (options?.days != null)
+      params.set('days', `${options.days}`);
+    return AdminDataSource.getJson(`/admin/metrics/growth?${params}`);
+  }
+
   /** A problem the platform detected and its current alert, by id or `kind:key`; null when there is none.
    *  Needs the `ManageAlerts` permission: without it, rejects with an Error whose `status` is 403.
    *  Sample: {@link https://public.datagrok.ai/js/samples/dapi/problems} */
@@ -801,8 +817,9 @@ export interface ServerMetrics {
     bySource: {[source: string]: number},
     top: ServerMetricsError[],
   },
-  /** `func_calls` by status: `queued` are waiting, `running` are executing. */
-  queue: {queued: number, running: number},
+  /** The messages of every RabbitMQ queue: `ready` are waiting for a worker, `unacknowledged` are taken and not
+   *  finished yet. Null when the server runs without a queue or the broker does not answer. */
+  queue: {messages: number, ready: number, unacknowledged: number} | null,
   /** Platform database statistics. */
   database: {
     /** `pg_database_size` of the platform database. */
@@ -827,6 +844,100 @@ export interface ServerMetrics {
       worstCacheHit: ServerMetricsStatement[],
     },
   },
+}
+
+/** Options for {@link AdminDataSource.getGrowthMetrics}. */
+export interface GrowthMetricsOptions {
+  /** The rows to answer: `database` (tables and their categories), `storage` (storage by location and nature, and the
+   *  disks), `gc` (the garbage collector's keys), or `all` (the default). */
+  area?: 'database' | 'storage' | 'gc' | 'all',
+  /** Days of the daily trend, 1–400 (default 30). */
+  days?: number,
+}
+
+/** One value of a {@link GrowthMetricsRow} over time: bytes, or a count of rows or objects. */
+export interface GrowthMetricsSeries {
+  /** The latest sample. */
+  now: number,
+  /** Change since the newest sample at or before a day ago; null when there is none that old. */
+  d1: number | null,
+  /** Change over 7 days; null when there is no sample that old. */
+  d7: number | null,
+  /** Change over 30 days; null when there is no sample that old. */
+  d30: number | null,
+  /** The first sample of each UTC day, oldest first, `days` long; null for a day without one. */
+  trend: (number | null)[],
+  /** True when the value is an estimate (table statistics, a sampled count, a storage listing that failed in part). */
+  estimated: boolean,
+}
+
+/** What the garbage collector did to the data of a {@link GrowthMetricsRow}: rows, or directories and entries of
+ *  storage. A table's row sums its categories. */
+export interface GrowthMetricsGc {
+  /** Deleted by the last run; null when the collector never deleted anything of it. */
+  deletedLast: number | null,
+  /** Deleted in the last 7 days. */
+  deleted7d: number | null,
+  /** Left to delete when last counted; null when it is not counted (or the count timed out). */
+  pending: number | null,
+}
+
+/** A metric alert (the Alerts setting `metricAlerts`) that covers a {@link GrowthMetricsRow}. */
+export interface GrowthMetricsAlert {
+  /** The alert's name, e.g. `table-growth`. */
+  name: string,
+  /** Whether its conditions hold for the row now. */
+  holding: boolean,
+  /** The id of its `growth` problem for the row; null when there is none, or without `ManageAlerts`. */
+  problemId: string | null,
+  /** The state of that problem's alert; null when none was opened, or without `ManageAlerts`. */
+  alertStatus: 'open' | 'acknowledged' | 'resolved' | null,
+}
+
+/** One row of {@link GrowthMetrics}: a database table or one of its categories, a storage location or nature, a disk,
+ *  or a garbage collector key. */
+export interface GrowthMetricsRow {
+  /** `database`, `storage` (disks included) or `gc`. */
+  area: 'database' | 'storage' | 'gc',
+  /** The sample key: `events`, `events/source=usage`, `(total)`, `shared/packages/Chem`, `local@<host>`. */
+  key: string,
+  /** The table of a database or garbage collector row, or `(total)` for the whole database. */
+  table: string | null,
+  /** The category a row of a table counts by, e.g. `source`. */
+  dimension: string | null,
+  /** The category's value (`usage`), or the sub-breakdown of a storage nature (a package name). */
+  value: string | null,
+  /** `shared`, or `local@<host>` for a server's own disk and storage. */
+  location: string | null,
+  /** The kind of storage data (`packages`, `app-data`, `tables`, ...), or `disk`. */
+  nature: string | null,
+  /** Size, bytes (a disk's used bytes); null when not sampled. */
+  bytes: GrowthMetricsSeries | null,
+  /** Rows of a table or category, or objects in storage; null when not sampled. */
+  count: GrowthMetricsSeries | null,
+  /** A disk's free bytes. */
+  freeBytes?: number | null,
+  /** A disk's used percentage. */
+  usedPct?: number | null,
+  /** What the garbage collector deleted and has pending; null when it never touches the data. */
+  gc: GrowthMetricsGc | null,
+  /** The enabled metric alerts whose metric and key cover the row. */
+  alerts: GrowthMetricsAlert[],
+}
+
+/** Result of {@link AdminDataSource.getGrowthMetrics}. Times are ISO 8601. */
+export interface GrowthMetrics {
+  /** The newest sample; null before the first collection. */
+  collectedAt: string | null,
+  /** The shared storage the `storage` rows list; null until it was listed once. */
+  storage: {type: string, root: string, collectedAt: string, truncated: boolean} | null,
+  /** The garbage collector: on or off (null when unknown), its last run, its next scheduled run, when pending was counted. */
+  gc: {enabled: boolean | null, lastRun: string | null, nextRun: string | null, pendingAt: string | null},
+  /** How often the server samples: sizes every `everyMinutes`, categories and pending every `breakdownHours`, the
+   *  storage every `storageHours`. */
+  schedule: {everyMinutes: number, breakdownHours: number, storageHours: number},
+  /** One row per key of the requested area. */
+  rows: GrowthMetricsRow[],
 }
 
 /**
@@ -982,6 +1093,14 @@ export class DataConnectionsDataSource extends HttpDataSource<DataConnection> {
     return toJs(await api.grok_DataConnectionsDataSource_SubDir(this.dart, e.dart, path));
   }
 
+  /** Lists the catalogs (databases) of the connection's server, in one request.
+   * Rejects, or resolves to an empty list, for a data source without catalogs: check
+   * `DG.ConnectionDataSource.byType(c.dataSource)?.supportCatalogs` first.
+   * @see {@link https://public.datagrok.ai/js/samples/data-access/db/catalogs} */
+  async getCatalogs(c: DataConnection): Promise<string[]> {
+    return toJs(await api.grok_DataConnectionsDataSource_Get_Catalogs(this.dart, c.dart));
+  }
+
   async getSchemas(e: DataConnection, catalog: string | null = null): Promise<string[]> {
     return toJs(await api.grok_DataConnectionsDataSource_Get_Schemas(this.dart, e.dart, catalog));
   }
@@ -1067,8 +1186,96 @@ export class ViewsDataSource extends HttpDataSource<ViewInfo> {
   }
 }
 
-/** Permissions API: checking, granting and revoking permissions on entities, and checking the
- * global ones (`grok.dapi.permissions`). */
+/** A request for a permission on an entity, for a global permission (no `entityId`), or, with neither, for help
+ * with a denial that came with a message only. */
+export interface AccessRequest {
+  /** Id of the request. */
+  id: string;
+  /** `membership` for a request to join the group `groupId`; such a row comes from {@link PermissionsDataSource.myRequests} only. */
+  kind?: 'permission' | 'membership';
+  /** Set on the rows of {@link PermissionsDataSource.myRequests}; `withdrawn` is a request its author cancelled. */
+  status?: 'pending' | 'approved' | 'denied' | 'withdrawn';
+  /** The requester. */
+  author?: {id: string};
+  /** The requester's personal group. */
+  from?: {id: string};
+  /** The group or role a membership request asks to join. */
+  groupId?: string;
+  /** Name of that group or role. */
+  groupName?: string;
+  /** True when a membership request asks for a role, not a group. */
+  groupIsRole?: boolean;
+  /** Id of the entity the permission is asked on; absent for a global permission. */
+  entityId?: string;
+  /** Name and type of the entity, when the current user can view it. */
+  entityName?: string;
+  /** Type of that entity; absent when the reader cannot view it. */
+  entityType?: string;
+  /** The global permission asked for; for an entity, the first of `permissions`. */
+  permission?: string;
+  /** The permissions asked for on the entity. For a `fullAccess` request, what it stands for, when the current
+   * user can view the entity. */
+  permissions?: string[];
+  /** The named set the request asks for instead of a list: `use` ("View and use") or `full` ("Full access"). */
+  bundle?: 'use' | 'full';
+  /** The request asks for every permission of the entity: `bundle` is `full`. */
+  fullAccess?: boolean;
+  /** The note the requester left for the approver. */
+  message?: string;
+  /** When the request was filed, as an ISO date. */
+  createdOn?: string;
+  /** Absent while the request is pending. */
+  approved?: boolean;
+  /** Who approved or denied the request. */
+  resolvedBy?: {id: string, friendlyName?: string};
+  /** When the request was resolved, as an ISO date. */
+  resolutionDate?: string;
+  /** What the approver granted. */
+  granted?: AccessRequestApproval;
+}
+
+/** A request of a group (usually a user's personal one) for membership in a group or role. */
+export interface MembershipRequest {
+  /** Id of the request. */
+  id: string;
+  /** The requester. */
+  author?: {id: string};
+  /** The group that asks to be included. */
+  from?: {id: string};
+  /** The group or role to join. */
+  to?: {id: string};
+  /** When the request was filed, as an ISO date. */
+  createdOn?: string;
+  /** Absent while the request is pending. */
+  approved?: boolean;
+}
+
+/** What the current user may ask for on an entity they view. */
+export interface RequestablePermissions {
+  /** The permissions that apply to the entity. */
+  permissions: string[];
+  /** The ones the user holds already. */
+  held: string[];
+  /** The named sets of them, `use` then `full`, as they apply to the entity. */
+  bundles: {name: 'use' | 'full', friendlyName: string, permissions: string[]}[];
+  /** The user's pending request for the entity, if there is one. */
+  pending?: AccessRequest;
+}
+
+/** How to approve an {@link AccessRequest} other than by granting exactly what was asked. */
+export interface AccessRequestApproval {
+  /** Grant on a space that contains the requested entity instead of the entity. */
+  entityId?: string;
+  /** Grant these permissions instead of the requested one. */
+  permissions?: string[];
+  /** Grant to a group or role the requester belongs to instead of the requester. */
+  groupId?: string;
+  /** Add the requester to this group or role; nothing is granted directly unless another option is set. */
+  addToGroupId?: string;
+}
+
+/** Permissions API: checking, granting and revoking permissions on entities, checking the
+ * global ones, and requesting access (`grok.dapi.permissions`). */
 export class PermissionsDataSource {
   constructor() {
   };
@@ -1111,6 +1318,62 @@ export class PermissionsDataSource {
     // Both orders reach here; when both arguments are groups the legacy (group, entity) reading wins.
     const [e, g] = b instanceof Group && !(a instanceof Group) ? [a, b] : [b, a];
     return api.grok_Dapi_Delete_Permission(e.dart, g.dart);
+  }
+
+  /** Asks those who can grant them for permissions the current user lacks. An entity has one pending request:
+   * asking for more extends it, asking for the same returns it as it is. The call fails when the user already has
+   * everything asked for.
+   * @param entity - the entity to get access to; null for a global permission or a free-text request
+   * @param permission - `View`, `Edit`, a privilege of the entity's type, or several of them; or one global permission
+   * @param message - a note for the approver; the request itself when there is no permission
+   * @param options - `bundle` asks for a named set of the entity's permissions, with no `permission`: `use` (view
+   * and use it) or `full` (every permission; `full: true` is the same). Besides `View`, a bundle is the only request
+   * for an entity the user cannot view */
+  requestAccess(entity: Entity | null, permission?: string | string[], message?: string,
+    options?: {bundle?: 'use' | 'full', full?: boolean}): Promise<AccessRequest> {
+    return api.grok_Dapi_Permissions_RequestAccess(entity?.dart ?? null, {
+      permission: typeof permission === 'string' ? permission : null,
+      permissions: Array.isArray(permission) ? permission : null,
+      message: message ?? null, bundle: options?.bundle ?? null, full: options?.full ? true : null});
+  }
+
+  /** What the current user may ask for on an entity: the permissions that apply to it, the ones held already, and
+   * the user's pending request for it.
+   * @returns null for an entity the user cannot view, or one that does not exist */
+  getRequestable(entityId: string): Promise<RequestablePermissions | null> {
+    return api.grok_Dapi_Permissions_GetRequestable(entityId);
+  }
+
+  /** The pending requests the current user can resolve: for permissions, and for memberships in the groups
+   * the user administers. */
+  async listRequests(): Promise<{permissionRequests: AccessRequest[], membershipRequests: MembershipRequest[]}> {
+    const pending = await api.grok_Dapi_Permissions_ListRequests();
+    return {permissionRequests: pending.permissionRequests ?? [], membershipRequests: pending.membershipRequests ?? []};
+  }
+
+  /** Approves a permission request: grants what was asked, or what `options` say. The server checks that the
+   * current user may grant it.
+   * @returns the resolved request, or null when it does not exist or is not the user's to resolve */
+  approveRequest(id: string, options?: AccessRequestApproval): Promise<AccessRequest | null> {
+    return api.grok_Dapi_Permissions_ApproveRequest(id, options ?? {});
+  }
+
+  /** Denies a permission request.
+   * @returns the resolved request, or null when it does not exist or is not the user's to resolve */
+  denyRequest(id: string): Promise<AccessRequest | null> {
+    return api.grok_Dapi_Permissions_DenyRequest(id);
+  }
+
+  /** Every request the current user made, newest first: for permissions and for group memberships (`kind`),
+   * pending or resolved (`status`). */
+  myRequests(): Promise<AccessRequest[]> {
+    return api.grok_Dapi_Permissions_MyRequests();
+  }
+
+  /** Withdraws a pending request the current user made, of either kind; fails when it is already resolved.
+   * @returns the request, or null when it does not exist or is not the user's */
+  cancelRequest(id: string): Promise<AccessRequest | null> {
+    return api.grok_Dapi_Permissions_CancelRequest(id);
   }
 }
 
@@ -1934,7 +2197,7 @@ export class DomainTableClient<TRow = any, TInsert = DomainRowInsert<TRow>,
    * root first — what a breadcrumb renders in front of the row. The row ITSELF is not in the
    * list, so a root resolves to `[]`. Every level passes the View predicate, so a chain through
    * an ancestor the caller cannot see is TRUNCATED (the visible tail, no hole and no leak), and
-   * a non-hierarchy table rejects with a {@link DomainFilterError}. Depth is capped at 64. */
+   * a non-hierarchy table rejects with a {@link DomainUnsupportedError}. Depth is capped at 64. */
   pathTo(id: string): Promise<{id: string; name: string}[]> {
     return domainCall(api.grok_Dapi_Domains_PathTo(this.dart, this.schema, this.table, id));
   }
@@ -2271,6 +2534,36 @@ export class DockerDataSource {
 
   getAvailableServices(): Promise<string[]> {
     return api.grok_Dapi_DockersDataSource_GetAvailableServices();
+  }
+
+  /** Whether the server can run containers: Grok Spawner is switched on (`enabled`) and its last poll found
+   * no connection failure (`isActive`). Resolves `{enabled: false}`, with no `isActive`, when the status
+   * could not be read. */
+  getStatus(): Promise<DockerStatus> {
+    return api.grok_Dapi_DockersDataSource_GetStatus();
+  }
+}
+
+/** Grok Spawner status, see {@link DockerDataSource.getStatus}. */
+export interface DockerStatus {
+  /** Grok Spawner is switched on for this server. */
+  enabled: boolean,
+  /** No recent connection failure: the server's last poll of Grok Spawner succeeded. This is not a live probe.
+   * Absent when the status could not be read. */
+  isActive?: boolean,
+}
+
+/** Functionality to work with predictive models. */
+export class ModelsDataSource extends HttpDataSource<Model> {
+
+  constructor(s: any) {
+    super(s);
+  }
+
+  /** Returns the file of the model. Rejects when the caller may not view the model,
+   * or when the server has no file for it. */
+  getBlob(modelId: string): Promise<Uint8Array> {
+    return api.grok_Dapi_Models_GetBlob(modelId);
   }
 }
 
@@ -2861,7 +3154,9 @@ export class FilesDataSource {
   async readFilesAsBlobs(folder: FileInfo | string, recursive: boolean = false, ext: string | undefined = undefined): Promise<{[key: string]: Blob}> {
     const folderPath = this.setRoot(folder);
     const conn = folderPath.replace(":", ".").split('/')[0];
-    let url = `${api.grok_Dapi_Root()}/connectors/connections/${conn}/folder/${folderPath.substring(folderPath.indexOf('/') + 1)}?recursive=${recursive}`;
+    const slash = folderPath.indexOf('/');
+    const dir = slash < 0 ? '' : folderPath.substring(slash + 1);
+    let url = `${api.grok_Dapi_Root()}/connectors/connections/${conn}/folder/${dir}?recursive=${recursive}`;
     if (ext) {
       if (!ext.startsWith('.'))
         ext = `.${ext}`;

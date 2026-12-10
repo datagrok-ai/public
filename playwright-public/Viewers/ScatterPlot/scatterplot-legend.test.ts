@@ -75,8 +75,12 @@ const readLegend = (page: Page): Promise<Legend> => page.evaluate(() => {
   };
 });
 
-const settledLegend = (page: Page): Promise<Legend> =>
-  v.pollStable(() => readLegend(page), (a, b) => JSON.stringify(a) === JSON.stringify(b), 3000, 100);
+// [ready] waits for the change first: two equal reads of a legend not yet redrawn also look settled
+async function settledLegend(page: Page, ready?: (l: Legend) => boolean): Promise<Legend> {
+  if (ready)
+    await v.pollValue(() => readLegend(page), ready, 3000, 100);
+  return v.pollStable(() => readLegend(page), (a, b) => JSON.stringify(a) === JSON.stringify(b), 3000, 100);
+}
 
 interface Ink { nonWhite: number; saturated: number; pale: number; }
 
@@ -238,7 +242,7 @@ test('Scatter Plot — Legend Lifecycle, Filter Interplay', async ({page}: {page
     const errBefore = errCount();
 
     await sp.pickOnViewer(page, 'color', 'RACE');
-    const colorOnly = await settledLegend(page);
+    const colorOnly = await settledLegend(page, (l) => l.coloring > 0);
     expect(colorOnly.present).toBe(true);
     expect(colorOnly.colorLabels.sort()).toEqual([...RACE_CATEGORIES].sort());
     expect(colorOnly.all).toBe(RACE_CATEGORIES.length);

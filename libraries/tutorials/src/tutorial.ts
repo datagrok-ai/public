@@ -43,6 +43,7 @@ export abstract class Tutorial extends DG.Widget {
 
   static readonly APP_PATH = '/apps/Tutorials/Tutorials';
   static readonly APP_TITLE = 'Tutorials';
+  static readonly VIEW_CLASS = 'tutorials-view';
 
   get path(): string {
     const removeSpaces = (s: string) => s.replaceAll(' ', '');
@@ -98,7 +99,7 @@ export abstract class Tutorial extends DG.Widget {
     this.barStep,
     this.barActions,
   ], 'tutorials-bar-row'), 'tutorials-bar');
-  private appPane: {element: HTMLElement, ratio: number} | null = null;
+  private appPane: HTMLElement | null = null;
 
   static DATA_STORAGE_KEY: string = 'tutorials';
   static SKIP_DELAY_MS: number = 30000;
@@ -131,7 +132,7 @@ export abstract class Tutorial extends DG.Widget {
     super(ui.div([], 'tutorials-track'));
     this.updateStatus();
     this.progress.max = 0;
-    this.progress.value = 1;
+    this.progress.value = 0;
     this.mainHeader.append(this.headerDiv, this.progressDiv);
     this.root.append(this.mainHeader);
     this.root.append(this.subheader);
@@ -144,8 +145,7 @@ export abstract class Tutorial extends DG.Widget {
   updateProgress(track: any) {
     const tutorials = this.track?.tutorials!;
     const id = tutorials.indexOf(this);
-    const pane = $(this.appPane?.element ?? document);
-    const trackRoot = pane.find(`.tutorials-track[data-name ='${track?.name}']`);
+    const trackRoot = $(Tutorial.views().map((v) => v.root)).find(`.tutorials-track[data-name ='${track?.name}']`);
     const root = trackRoot.find(`.tutorials-card[data-name='${track.tutorials[id].name}']`);
     root.find('.tutorials-card-status').show();
     root.attr('data-status', 'done');
@@ -261,6 +261,9 @@ export abstract class Tutorial extends DG.Widget {
     this.describe(desc);
 
     this.completed = !this.closed;
+    if (this.completed)
+      this.progress.value = this.steps;
+    this._showProgress();
     const dataToSave = JSON.stringify({date: new Date().toUTCString(), isCompleted: this.completed});
     await grok.userSettings.add(Tutorial.DATA_STORAGE_KEY, this.name, dataToSave);
     if (this.completed)
@@ -280,8 +283,7 @@ export abstract class Tutorial extends DG.Widget {
           this._exitBarMode();
           this._closeAll();
           this.clearRoot();
-          $('.tutorial').show();
-          $('#tutorial-child-node').html('');
+          Tutorial.showView();
         }),
       ], {style: {alignItems: 'center'}}));
     } else if (statusMap) {
@@ -305,7 +307,6 @@ export abstract class Tutorial extends DG.Widget {
         console.error('Corrupted status map.');
         nextId = id + 1;
       }
-      const tutorialNode = $(this.appPane?.element ?? document).find('#tutorial-child-node');
       const nextTutorial = tutorials[nextId];
       finish.append(ui.divH([
         ui.divText(`Next "${nextTutorial.name}"`),
@@ -313,8 +314,7 @@ export abstract class Tutorial extends DG.Widget {
           this.updateProgress(this.track);
           nextTutorial.appPane = this._leaveBar();
           this.clearRoot();
-          tutorialNode.html('');
-          tutorialNode.append(nextTutorial.root);
+          nextTutorial.appPane?.replaceChildren(nextTutorial.root);
           nextTutorial.clearRoot();
           nextTutorial.start();
         }),
@@ -323,8 +323,7 @@ export abstract class Tutorial extends DG.Widget {
           this._exitBarMode();
           this._closeAll();
           this.clearRoot();
-          $('.tutorial').show();
-          tutorialNode.html('');
+          Tutorial.showView();
         }),
       ], {style: {alignItems: 'center'}}));
     }
@@ -348,8 +347,19 @@ export abstract class Tutorial extends DG.Widget {
     this.closed = true;
     this.onClose.next();
     this._closeAll();
-    $('.tutorial').show();
-    $('#tutorial-child-node').html('');
+    Tutorial.showView();
+  }
+
+  /** Brings the Tutorials view forward, if it is open. */
+  static showView(): void {
+    const view = Tutorial.views()[0];
+    if (view)
+      grok.shell.v = view;
+  }
+
+  /** The open Tutorials views; a view not shown is out of the document. */
+  private static views(): DG.ViewBase[] {
+    return Array.from(grok.shell.views).filter((v) => v.root.classList.contains(Tutorial.VIEW_CLASS));
   }
 
   _addHeader(): void {
@@ -361,7 +371,7 @@ export abstract class Tutorial extends DG.Widget {
     }
     this._showProgress();
 
-    this.progressSteps = ui.divText(`Step: ${this.progress.value} of ${this.steps}`);
+    this.progressSteps = ui.divText(`Step: ${this.currentStep} of ${this.steps}`);
     this.progressDiv.append(this.progressSteps);
 
     // const manualMode = ui.button(ui.iconFA('forward'), () => {
@@ -394,22 +404,23 @@ export abstract class Tutorial extends DG.Widget {
     grok.shell.info('Link copied to clipboard');
   }
 
+  /** A tutorial runs in the bar when its root is in a `.tutorials-root` pane (docked or not), which
+   * then shows all its steps on demand. */
   private _enterBarMode(): void {
     const dm = grok.shell.dockManager;
     if (this.appPane == null) {
-      const element = this.root.closest<HTMLElement>('.tutorials-root');
-      const node = element ? dm.findNode(element) : null;
-      if (element == null || node == null)
+      this.appPane = this.root.closest<HTMLElement>('.tutorials-root');
+      if (this.appPane == null)
         return;
-      this.appPane = {element, ratio: node.container.containerElement.offsetWidth / dm.element.clientWidth};
-      dm.close(node);
+      if (dm.findNode(this.appPane) != null)
+        dm.close(this.appPane);
     }
     this.mainHeader.remove();
     if (dm.findNode(this.bar) == null)
       dm.dock(this.bar, DG.DOCK_TYPE.TOP, null, Tutorial.APP_TITLE, Tutorial.BAR_HEIGHT / dm.element.clientHeight);
   }
 
-  private _leaveBar(): {element: HTMLElement, ratio: number} | null {
+  private _leaveBar(): HTMLElement | null {
     const pane = this.appPane;
     if (pane == null)
       return null;
@@ -420,14 +431,13 @@ export abstract class Tutorial extends DG.Widget {
   }
 
   private _exitBarMode(): void {
-    const shown = this.allStepsShown;
-    const pane = this._leaveBar();
-    if (pane != null && !shown)
-      grok.shell.dockManager.dock(pane.element, DG.DOCK_TYPE.LEFT, null, Tutorial.APP_TITLE, pane.ratio);
+    if (this.allStepsShown)
+      grok.shell.dockManager.close(this.appPane!);
+    this._leaveBar();
   }
 
   private get allStepsShown(): boolean {
-    return this.appPane != null && grok.shell.dockManager.findNode(this.appPane.element) != null;
+    return this.appPane != null && grok.shell.dockManager.findNode(this.appPane) != null;
   }
 
   /** Shows or hides all steps while the tutorial runs in the bar. */
@@ -437,13 +447,13 @@ export abstract class Tutorial extends DG.Widget {
       return;
     const dm = grok.shell.dockManager;
     if (!show) {
-      dm.close(pane.element);
+      dm.close(pane);
       return;
     }
     // docked next to the bar's sibling, the pane goes under the bar
     const bar = dm.findNode(this.bar)!;
     const rest = Array.from(bar.parent.children).find((n) => !n.container.containerElement.contains(this.bar))!;
-    dm.dock(pane.element, DG.DOCK_TYPE.LEFT, rest, Tutorial.APP_TITLE, Tutorial.STEPS_WIDTH / dm.element.clientWidth);
+    dm.dock(pane, DG.DOCK_TYPE.LEFT, rest, Tutorial.APP_TITLE, Tutorial.STEPS_WIDTH / dm.element.clientWidth);
     this.root.querySelector('[aria-current="step"]')?.scrollIntoView({block: 'nearest'});
   }
 
@@ -551,7 +561,7 @@ export abstract class Tutorial extends DG.Widget {
       instructionIndicator,
       instructionDiv,
     ], 'grok-tutorial-entry');
-    const step = this.progress.value;
+    const step = this.currentStep;
     entry.setAttribute('role', 'checkbox');
     entry.setAttribute('aria-label', instructions);
     entry.setAttribute('aria-checked', 'false');
@@ -643,23 +653,29 @@ export abstract class Tutorial extends DG.Widget {
 
     this.progress.value++;
     this.progressSteps.innerHTML = '';
-    this.progressSteps.append(`Step: ${this.progress.value} of ${this.steps}`);
+    this.progressSteps.append(`Step: ${this.currentStep} of ${this.steps}`);
     this._showProgress();
   }
 
+  private get currentStep(): number {
+    return Math.min(this.progress.value + 1, this.steps);
+  }
+
   _showProgress(): void {
-    const step = Math.min(this.progress.value, this.steps);
-    this.progress.setAttribute('aria-valuenow', `${this.progress.value}`);
-    this.progress.setAttribute('aria-valuemax', `${this.steps}`);
-    this.barRing.setAttribute('aria-valuenow', `${step}`);
-    this.barRing.setAttribute('aria-valuemax', `${this.steps}`);
-    this.barRing.style.setProperty('--tutorials-progress', `${100 * step / this.steps}%`);
-    this.barCount.textContent = `${step}/${this.steps}`;
+    const done = Math.min(this.progress.value, this.steps);
+    for (const el of [this.progress, this.barRing]) {
+      el.setAttribute('aria-valuenow', `${done}`);
+      el.setAttribute('aria-valuemax', `${this.steps}`);
+    }
+    this.barRing.style.setProperty('--tutorials-progress', `${100 * done / this.steps}%`);
+    this.barRing.classList.toggle('tutorials-bar-ring-done', this.completed);
+    this.barCount.textContent = `${this.completed ? '' : 'Step '}${this.currentStep}/${this.steps}`;
   }
 
   clearRoot(): void {
     this.completed = false;
-    this.progress.value = 1;
+    this.progress.value = 0;
+    this._showProgress();
     this.barSection.textContent = this.barInstruction.textContent = this.barDescription.textContent = '';
     $(this.headerDiv).empty();
     $(this.progressDiv).empty();
@@ -667,7 +683,7 @@ export abstract class Tutorial extends DG.Widget {
   }
 
   private showFailure(error: any): void {
-    const details = `Tutorial "${this.name}" failed at step ${this.progress.value}: ${error?.stack ?? error}`;
+    const details = `Tutorial "${this.name}" failed at step ${this.currentStep}: ${error?.stack ?? error}`;
     const restart = ui.bigButton('Restart', () => {
       this._closeAll();
       this.clearRoot();
@@ -713,9 +729,6 @@ export abstract class Tutorial extends DG.Widget {
       grok.shell.tableView(this.t.name)?.close();
       grok.shell.closeTable(this.t);
     }
-    // The app is a dock panel without a view, so the platform cannot restore its URL when the table view closes
-    if (document.querySelector('.tutorials-root'))
-      window.history.replaceState(null, '', Tutorial.APP_PATH);
   }
 
   _onClose: Subject<void> = new Subject();

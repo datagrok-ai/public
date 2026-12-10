@@ -6,7 +6,7 @@ import * as Vue from 'vue';
 import type {InputFormT} from '@datagrok-libraries/webcomponents';
 import {
   applyDefaultFloatFormats, applyInputsVisibility, ConsistencyInfo, injectInputBaseStatus, isInputEnabled,
-  isInputInjected, ValidationResult,
+  ValidationResult,
 } from './utils';
 import {BehaviorSubject} from 'rxjs';
 import {useUnwrappedCallMeta} from '../composables/useUnwrappedCallMeta';
@@ -94,10 +94,7 @@ export const InputForm = Vue.defineComponent({
           const validation = validationStates?.[param.property.name];
           const consistency = consistencyStates?.[param.property.name];
 
-          if (!isInputInjected(input))
-            injectInputBaseStatus(emit, param.property.name, input);
-
-          (input as any).setStatus({validation, consistency});
+          injectInputBaseStatus(emit, param.property.name, input)({validation, consistency});
 
           input.enabled = isInputEnabled(param.property, consistency, isReadonly);
         });
@@ -148,8 +145,9 @@ export const InputForm = Vue.defineComponent({
 
     const hiddenInputs = Vue.computed(() => props.hiddenInputs);
 
+    // without skipLogic the core form owns visibility (visible expressions)
     Vue.watch([currentCall, currentForm, callMetaValues, hiddenInputs], ([call, form, meta, hiddenInputs]) => {
-      if (!form || !call) return;
+      if (!form || !call || !skipLogic.value) return;
       applyInputsVisibility([...call.inputParams.values()].map((param) => param.property.name),
         (name) => form.getInput(name), meta, hiddenInputs);
     });
