@@ -1,5 +1,8 @@
 # U2 changelog
 
+## v.next
+
+* Consumer check: `consumers-baseline.json` can hold the CSS count of a package outside this repository, under its path from it (`../private/plugins/bio/Bio`), recorded by `check-consumer.mjs <dir> --update-baseline`; one not recorded still fails on its first u2 internal selector. Bio and PmxStudio recorded at 5 lines each, so building and publishing them locally passes again
 ## 1.1.0 (2026-12-09)
 
 * [core#2023](https://github.com/datagrok-ai/core/issues/2023): ListInput: Fixed a lone or unterminated opening quote being parsed into a wrong item

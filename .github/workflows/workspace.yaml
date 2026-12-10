@@ -6,8 +6,8 @@ on:
   push:
     branches: [master, 'release/**']
     paths: ['packages/**', 'libraries/**', 'js-api/**', 'tools/**', 'build-config/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json']
+  # Every PR, so the merge queue can require it; a docs-only PR affects nothing and builds nothing
   pull_request:
-    paths: ['packages/**', 'libraries/**', 'js-api/**', 'tools/**', 'build-config/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json']
   # The merge queue checks each group of pull requests on top of master before it merges them
   merge_group:
   workflow_dispatch:
