@@ -1,5 +1,9 @@
 # MLflow changelog
 
+## v.next
+
+* [#4848](https://github.com/datagrok-ai/public/issues/4848): Removed the hardcoded tracking server from the container; without a model it waits instead of restarting
+
 ## 1.2.0 (2026-11-27)
 
 * Forge: the published MLflow models you may use appear in the Forge catalog as your own rows; their containers stop after 60 idle minutes
