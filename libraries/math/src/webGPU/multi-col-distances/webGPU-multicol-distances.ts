@@ -26,7 +26,7 @@ export function webGPUHamming(_maxArraySize: number, entryIndex: number) {
 
   var diff: f32 = 0.0;
   for (var i = 0u; i < ${_maxArraySize}; i = i + 1u) {
-      diff = diff + f32(a[i] != b[i]);
+      diff = diff + f32((*a)[i] != (*b)[i]);
       if (diff > maxIntDistance) {
             return 1.0;
         }
@@ -51,7 +51,7 @@ export function webGPUMonomerChemicalDistance(_maxArraySize: number, entryIndex:
   let simMatrix = &(suppInfo.similarityMatrix${entryIndex}); // using pointers make things faster
   var diff: f32 = 0.0;
   for (var i = 0u; i < ${_maxArraySize}; i = i + 1u) {
-      diff = diff + 1.0 - (*simMatrix)[u32(a[i])][u32(b[i])];
+      diff = diff + 1.0 - (*simMatrix)[u32((*a)[i])][u32((*b)[i])];
       if (diff > maxIntDistance) {
             return 1.0;
         }
@@ -90,9 +90,9 @@ export function webGPULevenstein(maxArraySize: number, entryIndex: number) {
       var minEntry: f32 = f32(maxLength);
       let prevRow = &dynamicPassMat[prevIndex];
       let curRow = &dynamicPassMat[curIndex];
-      let bMon = u32(b[i - 1]);
+      let bMon = u32((*b)[i - 1]);
       for (var j = 1u; j <= aLength; j = j + 1u) {
-          var cost: f32 = f32(a[j - 1] != bMon);
+          var cost: f32 = f32((*a)[j - 1] != bMon);
           var res: f32 = min(
               min(
                 (*prevRow)[j] + 1.0, // deletion
@@ -159,9 +159,9 @@ export function webGPUNeedlemanWunsch(maxArraySize: number, entryIndex: number) 
           let curRow = &dynamicPassMat[curIndex];
           (*curRow)[0] = gapExtensionPenalty + f32(i - 1) * gapExtensionPenalty;
           var minEntry: f32 = f32(maxLength);
-          let monB = u32(b[i - 1]);
+          let monB = u32((*b)[i - 1]);
           for (var j = 1u; j <= aLength; j = j + 1u) {
-              let monA = u32(a[j - 1]);
+              let monA = u32((*a)[j - 1]);
               
               let cost: f32 = (*prevRow)[j - 1] + 1f - (*simMatrix)[monA][monB];
               var top = (*prevRow)[j]; // deletion
@@ -217,7 +217,7 @@ export function webGPUEuclidean(maxArraySize: number, _entryIndex: number) {
   return `
   var dist: f32 = 0.0;
   for (var i = 0u; i < ${maxArraySize}; i = i + 1u) {
-    dist = dist + f32(a[i] - b[i]) * f32(a[i] - b[i]);
+    dist = dist + f32((*a)[i] - (*b)[i]) * f32((*a)[i] - (*b)[i]);
   }
   return sqrt(dist);
   `;
@@ -230,9 +230,9 @@ export function webGPUVectorCosine(maxArraySize: number, _entryIndex: number) {
   var aSquareSum: f32 = 0.0;
   var bSquareSum: f32 = 0.0;
   for (var i = 0u; i < ${maxArraySize}; i = i + 1u) {
-    productSum = productSum + f32(a[i] * b[i]);
-    aSquareSum = aSquareSum + f32(a[i] * a[i]);
-    bSquareSum = bSquareSum + f32(b[i] * b[i]);
+    productSum = productSum + f32((*a)[i] * (*b)[i]);
+    aSquareSum = aSquareSum + f32((*a)[i] * (*a)[i]);
+    bSquareSum = bSquareSum + f32((*b)[i] * (*b)[i]);
   }
   var sim = productSum / (sqrt(aSquareSum) * sqrt(bSquareSum));
   return (1.0 - sim) / 2.0;
@@ -243,7 +243,7 @@ export function webGPUManhattan(maxArraySize: number, _entryIndex: number) {
   return `
   var dist: f32 = 0.0;
   for (var i = 0u; i < ${maxArraySize}; i = i + 1u) {
-    dist = dist + abs(f32(a[i] - b[i]));
+    dist = dist + abs(f32((*a)[i] - (*b)[i]));
   }
   return dist;
   `;
@@ -257,7 +257,7 @@ export function webGPUOneHotDistance(_maxArraySize: number, entryIndex: number) 
     return 1.0;
   }
   for (var i = 0u; i < aLength; i = i + 1u) {
-    if(a[i] != b[i]) {
+    if((*a)[i] != (*b)[i]) {
       return 1.0;
     }
   }
@@ -269,20 +269,16 @@ export function webGPUNumericDistance(_maxArraySize: number, entryIndex: number)
   // we assume that range${entryIndex} is available in the supplementaryInfo struct
   return `
     let range = suppInfo.range${entryIndex};
-    return f32(abs(f32(a[0]) - f32(b[0])) / range);
+    return f32(abs(f32((*a)[0]) - f32((*b)[0])) / range);
   `;
 }
 
 
 // tanimoto distance for uint32 arrays of length ${maxArraySize}
-export function webGPUTanimotoBitArray(maxArraySize: number, _entryIndex: number) {
+export function webGPUTanimotoBitArray(maxArraySize: number, entryIndex: number) {
   return `
-  var onBitsa: u32 = 0u;
-  var onBitsb: u32 = 0u;
-  for (var i = 0u; i < ${maxArraySize}u; i = i + 1u) {
-      onBitsa = onBitsa + countOneBits(a[i]);
-      onBitsb = onBitsb + countOneBits(b[i]);
-  }
+  let onBitsa = suppInfo.onBits${entryIndex}[aIndex];
+  let onBitsb = suppInfo.onBits${entryIndex}[bIndex];
 
   if (onBitsa == 0u && onBitsb == 0u) {
       return 0.0;
@@ -291,68 +287,56 @@ export function webGPUTanimotoBitArray(maxArraySize: number, _entryIndex: number
   let totalOnBits = onBitsa + onBitsb;
   var commonBits: u32 = 0u;
   for (var i = 0u; i < ${maxArraySize}u; i = i + 1u) {
-      commonBits = commonBits + countOneBits(a[i] & b[i]);
+      commonBits = commonBits + countOneBits((*a)[i] & (*b)[i]);
   }
 
   return 1.0 - f32(commonBits) / f32(totalOnBits - commonBits);
   `;
 }
 
-export function webGPUAsymmetricBitArray(maxArraySize: number, _entryIndex: number) {
+export function webGPUAsymmetricBitArray(maxArraySize: number, entryIndex: number) {
   return `
-  var onBitsa: u32 = 0u;
-  var onBitsb: u32 = 0u;
-  for (var i = 0u; i < ${maxArraySize}u; i = i + 1u) {
-      onBitsa = onBitsa + countOneBits(a[i]);
-      onBitsb = onBitsb + countOneBits(b[i]);
-  }
+  let onBitsa = suppInfo.onBits${entryIndex}[aIndex];
+  let onBitsb = suppInfo.onBits${entryIndex}[bIndex];
   let min = min(onBitsa, onBitsb);
   if (min == 0u) {
     return 1.0;
   }
   var commonBits: u32 = 0u;
   for (var i = 0u; i < ${maxArraySize}u; i = i + 1u) {
-      commonBits = commonBits + countOneBits(a[i] & b[i]);
+      commonBits = commonBits + countOneBits((*a)[i] & (*b)[i]);
   }
   return 1.0 - f32(commonBits) / f32(min);
   `;
 }
 
-export function webGPUCosineBitArray(maxArraySize: number, _entryIndex: number) {
+export function webGPUCosineBitArray(maxArraySize: number, entryIndex: number) {
   return `
-  var onBitsa: u32 = 0u;
-  var onBitsb: u32 = 0u;
-  for (var i = 0u; i < ${maxArraySize}u; i = i + 1u) {
-      onBitsa = onBitsa + countOneBits(a[i]);
-      onBitsb = onBitsb + countOneBits(b[i]);
-  }
+  let onBitsa = suppInfo.onBits${entryIndex}[aIndex];
+  let onBitsb = suppInfo.onBits${entryIndex}[bIndex];
   let total = onBitsa * onBitsb; // p.s. here total is taken by multiplying
   if (total == 0u) {
     return 1.0;
   }
   var commonBits: u32 = 0u;
   for (var i = 0u; i < ${maxArraySize}u; i = i + 1u) {
-      commonBits = commonBits + countOneBits(a[i] & b[i]);
+      commonBits = commonBits + countOneBits((*a)[i] & (*b)[i]);
   }
   return 1.0 - f32(commonBits) / sqrt(f32(total));
   `;
 }
 
-export function webGPUSokalBitArray(maxArraySize: number, _entryIndex: number) {
+export function webGPUSokalBitArray(maxArraySize: number, entryIndex: number) {
   return `
-  var onBitsa: u32 = 0u;
-  var onBitsb: u32 = 0u;
-  for (var i = 0u; i < ${maxArraySize}u; i = i + 1u) {
-      onBitsa = onBitsa + countOneBits(a[i]);
-      onBitsb = onBitsb + countOneBits(b[i]);
-  }
+  let onBitsa = suppInfo.onBits${entryIndex}[aIndex];
+  let onBitsb = suppInfo.onBits${entryIndex}[bIndex];
   let total = onBitsa + onBitsb;
   if (total == 0u) {
     return 1.0;
   }
   var commonBits: u32 = 0u;
   for (var i = 0u; i < ${maxArraySize}u; i = i + 1u) {
-      commonBits = commonBits + countOneBits(a[i] & b[i]);
+      commonBits = commonBits + countOneBits((*a)[i] & (*b)[i]);
   }
   return 1.0 - f32(commonBits) / f32(total * 2 - commonBits * 3);
   `;
@@ -389,6 +373,11 @@ export const webGPUFunctions:{ [key in WEBGPUDISTANCE]: (maxArraySize: number, e
   [WEBGPUDISTANCE.Difference]: webGPUNumericDistance,
   [WEBGPUDISTANCE.OneHot]: webGPUOneHotDistance
 };
+
+/** The bit-array distances: they read the bits set in each entry from `suppInfo.onBits<entry index>`, counted once by
+ * webGPUProcessInfo, instead of counting both entries' bits for every pair */
+export const ON_BITS_DISTANCES: ReadonlySet<WEBGPUDISTANCE> = new Set([WEBGPUDISTANCE.TANIMOTO, WEBGPUDISTANCE.SOKAL,
+  WEBGPUDISTANCE.COSINE, WEBGPUDISTANCE.ASYMMETRIC]);
 
 export const distanceFunctionComplexity: { [key in WEBGPUDISTANCE]: (maxEntrySize: number) => number } = {//
   [WEBGPUDISTANCE.HAMMING]: (maxEntrySize: number) => Math.ceil(maxEntrySize / 30),

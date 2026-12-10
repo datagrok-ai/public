@@ -992,7 +992,8 @@ const METAS: ComponentMeta[] = [
     usage: 'For a short list of typed rows edited in place — a template\'s fields, its stages. In code each ' +
       'column gives the input its cells get (`{name, header, input: (value) => new ChoiceInput({inline: ' +
       'true, …}), width}`); a spec gives text fields by name. Validate the list as a whole with ' +
-      '`addValidator` (duplicate names).',
+      '`addValidator` (duplicate names). In code, `combine` (with `combineDisabled`) makes a row dropped onto ' +
+      'another one row, and `confirmRemove` asks before the remove button takes a row out.',
     props: inputProps('object',
       {name: 'fields', type: 'string_list', structural: true, description: 'The columns: text fields, in order.'},
       {name: 'addText', type: 'string', structural: true, description: 'The add link\'s text; Add by default.'},
