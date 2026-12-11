@@ -70,7 +70,7 @@ export function parseCellValue(cellValue: string, column?: DG.Column | null): IF
 
   const jsonStr = column ? convertCellValue(cellValue, column) : cellValue;
   try {
-    return JSON.parse(jsonStr ?? '{}') ?? {};
+    return toNumericPoints(JSON.parse(jsonStr ?? '{}') ?? {});
   } catch (_e) {
     // Cell value is not valid fit JSON (e.g. a column mis-detected as 'fit' via a substring match).
     // Degrade to an empty chart so the renderer hits the existing 'No series to show' path and draws the
@@ -87,4 +87,17 @@ export function hasConverter(column: DG.Column): boolean {
 /** Returns true if the column uses native JSON format (no converter needed). */
 export function isNativeFormat(column: DG.Column): boolean {
   return !hasConverter(column);
+}
+
+/** Cell JSON may hold point coordinates as quoted numbers; renderers, fitting and DG.format expect numbers. */
+function toNumericPoints(data: IFitChartData): IFitChartData {
+  const toNumber = <T>(v: T) => typeof v === 'string' ? Number(v) : v;
+  for (const series of data.series ?? []) {
+    for (const p of series.points ?? []) {
+      p.x = toNumber(p.x);
+      p.y = toNumber(p.y);
+      p.stdev = toNumber(p.stdev);
+    }
+  }
+  return data;
 }

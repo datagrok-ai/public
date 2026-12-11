@@ -201,7 +201,7 @@ function getChartData(tableCell: DG.Cell): IFitChartData {
   const column = tableCell.column;
   let cellChartData: IFitChartData = column ? (column.type === DG.TYPE.STRING ?
     parseCellValue(cellValue, column) :
-    createDefaultChartData()) : JSON.parse(sanitizeCellValue(cellValue) ?? '{}') ?? {};
+    createDefaultChartData()) : parseCellValue(sanitizeCellValue(cellValue));
   if (column?.type === DG.TYPE.STRING && !cellChartData.series?.length)
     cellChartData = parseCellValue(sanitizeCellValue(cellValue), column);
 
