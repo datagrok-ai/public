@@ -386,6 +386,62 @@ category('DataFrame: Column', () => {
     expect(col.get(2), 'C');
   });
 
+  test('getRawData returns the live buffer (int)', async () => {
+    const col = DG.Column.fromInt32Array('col', Int32Array.from([1, 2, 3]));
+    const raw = col.getRawData();
+    expect(raw instanceof Int32Array, true);
+    expect(col.getRawData() === raw, true);
+    raw[0] = 42;
+    expect(col.get(0), 42);
+  });
+
+  test('getRawData returns the live buffer (float)', async () => {
+    const col = DG.Column.fromFloat32Array('col', Float32Array.from([1.5, 2.5, 3.5]));
+    const raw = col.getRawData();
+    expect(raw instanceof Float32Array, true);
+    expect(col.getRawData() === raw, true);
+    raw[0] = 4.5;
+    expect(col.get(0), 4.5);
+  });
+
+  test('getRawData returns the live buffer (double)', async () => {
+    const col = DG.Column.fromFloat64Array('col', Float64Array.from([1.1, 2.2, 3.3]));
+    const raw = col.getRawData();
+    expect(raw instanceof Float64Array, true);
+    expect(col.getRawData() === raw, true);
+    raw[0] = 4.4;
+    expect(col.get(0), 4.4);
+  });
+
+  test('getRawData returns the live buffer (string)', async () => {
+    const col = DG.Column.fromStrings('col', ['A', 'B', 'C']);
+    const raw = col.getRawData();
+    expect(raw instanceof Int32Array, true);
+    expect(col.getRawData() === raw, true);
+    raw[0] = col.categories.indexOf('C');
+    expect(col.get(0), 'C');
+  });
+
+  test('getRawData returns the live buffer (bool)', async () => {
+    const col = DG.Column.bool('col', 3);
+    const raw = col.getRawData();
+    expect(raw instanceof Uint32Array, true);
+    expect(col.getRawData() === raw, true);
+    raw[0] |= 1 << 1;
+    expect(col.get(0), false);
+    expect(col.get(1), true);
+  });
+
+  test('getRawData returns the live buffer (datetime)', async () => {
+    const col = DG.Column.dateTime('col', 3);
+    const raw = col.getRawData();
+    expect(raw instanceof Float64Array, true);
+    expect(col.getRawData() === raw, true);
+    const ms = new Date(2021, 5, 15).valueOf();
+    raw[0] = ms * 1000;
+    expect(col.get(0).valueOf(), ms);
+  });
+
   test('getSortedOrder', async () => {
     expectArray(COL1.getSortedOrder(), [1, 2, 3, 0]);
     expectArray(COL2.getSortedOrder(), [0, 2, 3, 1]);
