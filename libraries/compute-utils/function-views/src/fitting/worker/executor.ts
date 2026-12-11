@@ -12,7 +12,7 @@ import {Extremum, OptimizationResult, ValueBoundsData, OutputTargetItem}
   from '../optimizer-misc';
 import {getBoxBounds, getRngSeed, runFittingMethod} from '../methods';
 import {ReproSettings, EarlyStoppingSettings, LOSS, METHOD} from '../constants';
-import {buildFailsDataFrame, getInputsData, sampleSeeds} from '../fitting-utils';
+import {buildFailsDataFrame, failureText, getInputsData, sampleSeeds} from '../fitting-utils';
 import {EarlyStopTracker} from '../early-stop-tracker';
 import {WorkerPool, defaultPoolSize, RunReply} from './pool';
 import {getSharedFittingPool} from './shared-pool';
@@ -105,9 +105,7 @@ export class MainExecutor implements Executor {
           pi.close();
           throw new Error(`Inconsistent dataframes: ${e.message}`);
         }
-        // A failed platform call rejects with a string or a message-bearing object, not an Error
-        const msg = (typeof e === 'string') ? e : (e as {message?: unknown})?.message;
-        warnings.push((typeof msg === 'string' && msg !== '') ? msg : 'Platform issue');
+        warnings.push(failureText(e));
         failedInitPoint.push(params[i]);
       }
     }
