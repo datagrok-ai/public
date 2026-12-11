@@ -16,7 +16,7 @@ if (symbols[0] !== 'meA' || symbols.length !== 11 || bridge.monomerIndex1 !== 0 
   throw new Error('unexpected split');
 grok.shell.info(`${symbols.join(' ')}; ring: ${bridge.monomerIndex1 + 1}:R${bridge.rGroup1}-${bridge.monomerIndex2 + 1}:R${bridge.rGroup2}`);
 
-// positions 1-5 of every row, joined back to HELM by the library (connections are dropped: the result is linear)
+// positions 1-5 of every row, joined back to HELM by Bio (a connection stays when both its ends do: not the ring here)
 const first5 = sh.getRegion(0, 4, 'first 5');
 if (first5.get(0) !== 'PEPTIDE1{[meA].G.L.F.D}$$$$')
   throw new Error(`unexpected region ${first5.get(0)}`);

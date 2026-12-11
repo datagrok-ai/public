@@ -275,7 +275,7 @@ Test entry point: `src/package-test.ts` — imports all test files.
 | `detector-tests.ts` | Semantic type detection for all formats (JSON, XML, compact DR, PZFX) |
 | `converter-tests.ts` | All converters (XML, compact DR, PZFX), caching, format detection, rendering integration |
 | `fit-tests.ts` | Core fitting algorithms (sigmoid, linear, log-linear, exponential, polynomial) |
-| `curves-cell-renderer-tests.ts` | Cell renderer creation and rendering performance |
+| `curves-cell-renderer-tests.ts` | Cell renderer creation and rendering performance; drawing a value outside a grid |
 | `calculated-columns-tests.ts` | `curveStatistic`/`curveAggrStatistic` as calculated columns, statistic-space round trips, aggregation |
 | `panel-renderer-tests.ts` | Property panel construction, option precedence between levels, notification gating |
 | `transform-tests.ts` | Viewport coordinate transformations |

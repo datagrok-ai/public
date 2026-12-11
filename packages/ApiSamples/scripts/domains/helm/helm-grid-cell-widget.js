@@ -12,5 +12,5 @@ const widget = DG.GridCellWidget.fromGridCell(tv.grid.cell('helm', 0), {width: 4
 if (widget.gridCell.renderer?.name !== 'helm')
   throw new Error('Helm\'s renderer was not found');
 const node = tv.dockManager.dock(widget.root, 'right', null, 'HELM widget', 0.4);
-// the widget follows another row by getting that row's cell; kill its root when you drop it
-DG.Widget.registerCleanup(tv.root, () => window.grok_Widget_Kill?.(widget.root));
+// the widget follows another row by getting that row's cell; detach it when you drop it
+DG.Widget.registerCleanup(tv.root, () => 'detach' in widget ? widget.detach() : window.grok_Widget_Kill?.(widget.root));
