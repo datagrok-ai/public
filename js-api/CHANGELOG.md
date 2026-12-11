@@ -2,6 +2,14 @@
 
 ## v.next
 
+* Viewers: Fixed a JS viewer created from its type (Add viewer, `tv.addViewer('<type>')`, layouts) leaving a second Dart host behind after it closed (a widget, two ResizeObservers and a `copy` listener per viewer); the help URL, tags and AI description its constructor sets now reach the viewer the platform shows
+* Grid: Added `GridCellWidget.detach()`, which releases the widget (removing its root does not)
+* Viewers: `detach()` on a grid or viewer made in code (one no table view owns) now releases it, as `close()` does; a viewer in a table view is unchanged
+* Functions: Fixed a column output with a semantic type and no `action` logging "Null check operator used on a null value" after every call
+
+* core#2305: Data: Fixed `Column.getRawData()` throwing "raw data is not a typed array" on dev-compiled (DDC) clients
+* core#2300: Functions: Breaking: `FuncCall.call(true)` and `grok.ml.missingValuesImputation`, `cluster`, `pca` and `randomData` now reject when the function fails (they resolved after the error balloon, with empty outputs or the table unchanged)
+* [core#2186](https://github.com/datagrok-ai/core/issues/2186): Added `ObjectHandler.markupRunsCode`: a handler whose markup runs code (the default) shows as text in sanitized markup (`ui.markdown(text, {sanitize: true})`, log events, comments); return false to render it there too
 * core#2013: Events: `onFormCreating` emits a `ColumnsArgs`; assigning its `columns` sets the fields of the default form, tile viewer and row tooltip
 * Permissions: `grok.dapi.permissions.requestAccess` takes a list of permissions, and `{bundle: 'use' | 'full'}` as its fourth argument asks for a named set of the entity's permissions ("View and use", "Full access"; `{full: true}` is the latter); a request has `permissions`, `bundle` and `fullAccess`. Added `getRequestable(entityId)`: the permissions that apply to an entity, the ones the current user holds, the named sets of them, and the user's pending request for it
 * Permissions: Added `grok.dapi.permissions.myRequests()`: every permission and group membership request the current user made, each with its `kind` and `status` (pending, approved, denied, withdrawn), and `cancelRequest(id)`, which withdraws a pending one

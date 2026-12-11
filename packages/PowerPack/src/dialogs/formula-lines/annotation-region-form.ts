@@ -1,7 +1,7 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
-import {getAreaColumn, setAreaColumn, tryGetMeta} from './formulas';
+import {getAreaColumn, regionBoundary, setAreaColumn, tryGetMeta} from './formulas';
 import {FormContext, ItemForm, savedColor} from './item-form';
 import {ITEM_TYPE} from './types';
 
@@ -99,7 +99,7 @@ export class AnnotationRegionForm extends ItemForm<DG.AnnotationRegion> {
 
     // A formula is judged by its own parse, as the preview fails for both while either does not parse
     const check = () => {
-      const formula = item[key] ?? '';
+      const formula = regionBoundary(item[key] ?? '');
       const parsed = tryGetMeta({type: ITEM_TYPE.LINE, formula}) != null;
       this.setFieldValidity(key, this.checkFormula(parsed, formula, ibFormula));
     };

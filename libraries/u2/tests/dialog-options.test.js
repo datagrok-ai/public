@@ -130,6 +130,37 @@ smoke('confirm: the verb submits and answers true; CANCEL answers false', async 
   assert.equal(await no, false);
 });
 
+smoke('confirm with an owner: the owner closing closes the question as a CANCEL', async () => {
+  const assays = Dialog.create('Assays').onOK(() => {}).show();
+  const answer = confirmDialog({title: 'Remove line', message: 'Remove "Mixed"?', confirmText: 'Remove',
+    owner: assays, modal: true, name: 'remove-line'});
+  const dialog = Control.forElement(document.querySelector('[data-u2-name="remove-line"]'));
+  assert.equal(dialog.isOpen.value, true);
+  assays.close();
+  assert.equal(dialog.isOpen.value, false, 'it went with the dialog it asks for');
+  assert.equal(await answer, false);
+});
+
+smoke('show() on an open dialog brings it to the front and gives it the focus, kept from the opener once',
+  async () => {
+    let find;
+    const assays = Dialog.create('Assays').add(() => find = new TextInput({label: 'Find'})).onOK(() => {}).show();
+    const other = Dialog.create('Order by').add(() => new TextInput({label: 'IDs'})).onOK(() => {}).show();
+    assert.equal(parseInt(other.root.style.zIndex, 10) > parseInt(assays.root.style.zIndex, 10), true);
+    const field = document.createElement('input');
+    document.body.append(field);
+    assert.equal(assays.show(), assays, 'the same dialog, no second one');
+    assert.equal(parseInt(assays.root.style.zIndex, 10) > parseInt(other.root.style.zIndex, 10), true, 'in front');
+    assert.equal(document.activeElement, find.root.querySelector('input'));
+    field.focus();
+    await flush();
+    assert.equal(document.activeElement, find.root.querySelector('input'), 'the opener\'s focus taken back once');
+    assert.equal(document.querySelectorAll('[role="dialog"]').length, 2);
+    other.dispose();
+    assays.dispose();
+    field.remove();
+  });
+
 smoke('confirm with work: busy until it settles, a failure stays in the dialog, the answer comes after', async () => {
   let fail = true;
   let finish;
@@ -240,4 +271,16 @@ smoke('required: true puts the asterisk on the caption; a live flag follows', ()
 
 test('the AccessGrid\'s headers never wrap ("Can View" on one line)', () => {
   assert.match(css('access-grid.css'), /\.u2-access-grid th \{[^}]*white-space: nowrap;/);
+});
+
+test('the footer\'s line wraps inside the dialog as the error row does: its text never sets the dialog\'s width', () => {
+  const sheet = css('dialog.css');
+  assert.match(sheet, /\.u2-dialog-reason \{[^}]*contain: inline-size;/);
+  assert.match(sheet, /\.u2-dialog-error \{[^}]*contain: inline-size;/);
+});
+
+test('the ✕ and ? take the ring of the footer\'s buttons under keyboard focus, not the browser\'s', () => {
+  assert.match(css('dialog.css'),
+    /\.u2-dialog-help:focus-visible,\s*\.u2-dialog-close:focus-visible \{\s*outline: var\(--dg-focus-ring\);\s*outline-offset: 1px;/);
+  assert.match(css('elements.css'), /\.u2-btn:focus-visible \{\s*outline: var\(--dg-focus-ring\);\s*outline-offset: 1px;/);
 });

@@ -1,7 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 
-import {category, expect, expectArray, test} from '@datagrok-libraries/test/src/test';
+import {awaitCheck, category, expect, expectArray, test} from '@datagrok-libraries/test/src/test';
 
 import {_package} from '../package-test';
 import {addSavedAnalyses, hideJmpHiddenColumns, jmpTableToDataFrame, savedAnalyses, skippedColumns}
@@ -309,6 +309,64 @@ category('JMP: dataframe', () => {
     await DG.delay(200);
     expect(u2.Scope.liveCount <= before, true, `live scopes ${u2.Scope.liveCount}, before ${before}`);
   });
+
+  test('opened as a view: the table, its analyses and the summary, released on close', async () => {
+    const u2 = (DG as any).U2;
+    const before: number = u2.Scope.liveCount;
+    const view = await preview('public', 'mdpi-bioengineering-11-01089-wp1.jmp');
+    grok.shell.addView(view);
+    try {
+      expect(Array.from(view.viewers).filter((v) => v.type === DG.VIEWER.SCATTER_PLOT).length, 3);
+      openSummary(view).close();
+    } finally {
+      view.close();
+    }
+    await DG.delay(200);
+    expect(u2.Scope.liveCount <= before, true, `live scopes ${u2.Scope.liveCount}, before ${before}`);
+  });
+
+  // The context panel's Preview pane shows the root of a view it never adds, and kills it when the pane goes.
+  test('20 context panel previews leave no live u2 scopes', async () => {
+    const u2 = (DG as any).U2;
+    const files = (await _package.files.list('jmpreader'))
+      .filter((f) => f.name === 'example1.jmp' || f.name === 'compressed.jmp');
+    expect(files.length, 2);
+    const contextPanelShown = grok.shell.windows.showContextPanel;
+    grok.shell.windows.showContextPanel = true;
+    const header = () => Array.from(document.querySelectorAll('.grok-prop-panel .d4-accordion-pane-header'))
+      .find((h) => h.textContent?.trim() === 'Preview') as HTMLElement | undefined;
+    const before: number = u2.Scope.liveCount;
+    let expanded = false;
+    // the shell drops a current object set within a second of the last one: set it again until the panel follows
+    const show = async (file: DG.FileInfo, i: number) => {
+      const shown = header();
+      for (let attempt = 0; attempt < 5; attempt++) {
+        grok.shell.o = file;
+        try {
+          return await awaitCheck(() => header() !== undefined && header() !== shown, '', 2000);
+        } catch {}
+      }
+      throw new Error(`no Preview pane for click ${i}`);
+    };
+    try {
+      for (let i = 0; i < 20; i++) {
+        await show(files[i % 2], i);
+        if (header()!.getAttribute('aria-expanded') !== 'true') {
+          header()!.click();
+          expanded = true;
+        }
+        await awaitCheck(() => header()!.parentElement?.querySelector('.d4-accordion-pane-content canvas') != null,
+          `preview ${i} not drawn`, 15000);
+      }
+    } finally {
+      if (expanded && header()?.getAttribute('aria-expanded') === 'true')
+        header()!.click();
+      grok.shell.o = null;
+      grok.shell.windows.showContextPanel = contextPanelShown;
+    }
+    await DG.delay(500);
+    expect(u2.Scope.liveCount <= before, true, `live scopes ${u2.Scope.liveCount}, before ${before}`);
+  }, {timeout: 120000});
 });
 
 // The §8 target: a 100 MB file opens in under 10 s, and the main thread isn't blocked for more than 2 s at

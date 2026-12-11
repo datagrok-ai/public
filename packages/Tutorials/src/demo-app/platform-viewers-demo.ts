@@ -68,13 +68,9 @@ async function loadViewerDemoLayout(tableView: DG.TableView, viewerName: string)
 const VIEWER_DEMO_TABLES: {[key: string]: {folder: string, tables: {[name: string]: string}}} = {
   'Line chart': {folder: 'line-chart', tables: {
     'UK Road Casualties 1969–1984': 'uk-road-casualties',
-    'Chick Growth by Diet': 'chick-growth',
-    'Crossover PK with Molecule Segments': 'crossover-pk',
   }},
   'Network diagram': {folder: 'network-diagram', tables: {
     'Game of Thrones, Season 1': 'game-of-thrones',
-    'Caffeine Metabolism': 'caffeine-metabolism',
-    'UK Energy Flows': 'uk-energy-flows',
   }},
 };
 
