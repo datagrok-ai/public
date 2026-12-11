@@ -674,6 +674,10 @@ export class FittingView {
 
         acc[outputProp.name] = temp;
 
+        // Excluding the view's tables makes the input pick a table before `onChanged` is subscribed
+        if ((outputProp.propertyType === DG.TYPE.DATA_FRAME) && (temp.input.value != null) && (temp.target == null))
+          temp.input.fireChanged();
+
         return acc;
       }, {} as Record<string, FittingOutputsStore>);
 

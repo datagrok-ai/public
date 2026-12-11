@@ -12,6 +12,7 @@
 * Fitting: Fixed the "Avaliable variables" typo in the formula info popup
 * Fitting: Diff Studio models: matched target table columns to the model's output, ignoring the others
 * Fitting: Fixed goodness-of-fit charts failing when the target table has columns not selected as functions
+* [public#4937](https://github.com/datagrok-ai/public/issues/4937): Fitting: Fixed the empty argument and functions of the preselected target table
 * Fitting: Fixed "Cannot read properties of undefined (reading 'point')" on a click in the results grid; a click on a fitted point shows its outputs at once, without running the model again
 * Fitting: A non-integer value of an integer method setting (e.g. `historySize` from `fittingSettings`) disables the run in the view and raises an error in the API; every start point used to fail
 * Fitting: Removed the fitting view's own table ("<model> - comparison") from the choices of a target table
