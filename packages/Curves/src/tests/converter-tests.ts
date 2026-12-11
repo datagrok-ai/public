@@ -210,6 +210,28 @@ category('converters', () => {
     expect(chartData.series !== undefined && chartData.series.length === 0, true);
   });
 
+  test('parseCellValue.quotedPointsAreNumbers', async () => {
+    const chartData = parseCellValue('{"series":[{"showPoints":"points","points":[{"x":"549","y":"10","stdev":"2"},{"x":"1000","y":"50"}]}]}', null);
+    const p = chartData.series![0].points[0];
+    expect(typeof p.x, 'number');
+    expect(typeof p.y, 'number');
+    expect(p.y + p.stdev!, 12);
+    expect(DG.format(p.x, '#0.000'), '549.000');
+  });
+
+  test('parseCellValue.compactDrQuotedPointsAreNumbers', async () => {
+    registerCurveConverter('compact-dr', convertCompactDrToJson);
+    const value = '{"mnr":0,"mxr":100,"hs":-1,"poi":0.001,"p":[["0.0000000045724736","5"],["0.001","50"]]}';
+    const col = DG.DataFrame.fromColumns([DG.Column.fromStrings('curves', [value])]).col('curves')!;
+    col.setTag(FitConstants.TAG_CURVE_FORMAT, 'compact-dr');
+    const chartData = parseCellValue(value, col);
+    const p = chartData.series![0].points[0];
+    expect(chartData.chartOptions?.logX, true);
+    expect(typeof p.x, 'number');
+    expect(typeof p.y, 'number');
+    expect(DG.format(p.x, 'scientific'), DG.format(4.5724736e-9, 'scientific'));
+  });
+
   test('converterCaching', async () => {
     registerCurveConverter('compact-dr', convertCompactDrToJson);
 

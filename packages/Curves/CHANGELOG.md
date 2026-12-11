@@ -1,5 +1,9 @@
 # Curves changelog
 
+## v.next
+
+* core#2343: Curves: Fixed point tooltips and error bars for fit cells that store point coordinates as quoted numbers
+
 ## 1.14.0 (2026-11-27)
 
 * core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns
