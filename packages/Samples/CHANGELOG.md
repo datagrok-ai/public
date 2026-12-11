@@ -2,6 +2,7 @@
 
 ## v.next
 
+* [public#4746](https://github.com/datagrok-ai/public/issues/4746): Moved ScalogramPython to Python 3, made its removeDc input take effect, removed DatawigTest and Ulmo: their packages no longer install on Python 3
 * [public#4716](https://github.com/datagrok-ai/public/issues/4716): Removed the Solar System OpenData sample: its API now requires a bearer token
 * [public#4744](https://github.com/datagrok-ai/public/issues/4744): Removed the Sentiment Classification sample: its `sentiment` R package is no longer maintained
 * [public#4745](https://github.com/datagrok-ai/public/issues/4745): Predictive Model SVM fails on R 4: the outcome column is not converted to a factor

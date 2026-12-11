@@ -32,6 +32,7 @@ export namespace ml {
 
   /** Imputes missing values.
    * See example: {@link https://public.datagrok.ai/js/samples/domains/data-science/missing-values-imputation}
+   * The promise rejects when the imputation fails, after an error balloon.
    * @param table - Data table.
    * @param impute - List of column names to impute missing values.
    * @param data - List of column names containing data.
@@ -43,6 +44,7 @@ export namespace ml {
 
   /** Clusters data.
    * See example: {@link https://public.datagrok.ai/js/samples/domains/data-science/cluster}
+   * The promise rejects when the clustering fails, after an error balloon.
    * @param table - Data table.
    * @param features - List of column names containing features.
    * @param clusters - Number of clusters. */
@@ -53,6 +55,7 @@ export namespace ml {
 
   /** Principal component analysis.
    * See example: {@link https://public.datagrok.ai/js/samples/domains/data-science/pca}
+   * The promise rejects when the analysis fails, after an error balloon.
    * @param table - Data table.
    * @param features - List of column names containing features.
    * @param components - Number of components.
@@ -69,6 +72,7 @@ export namespace ml {
   /** Creates a table with random values from the specified distribution.
    * Documentation: {@link https://datagrok.ai/help/transform/random-data}
    * See example: {@link https://public.datagrok.ai/js/samples/domains/data-science/random-data}
+   * The promise rejects when the generation fails, after an error balloon.
    * @param table - Data table.
    * @param distribution - Distribution name.
    * @param params - Distribution parameters.
