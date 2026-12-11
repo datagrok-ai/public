@@ -36,7 +36,7 @@ import {toDart, toJs} from './src/wrappers';
 import {Functions} from './src/functions';
 import $ from 'cash-dom';
 import {__obs, DragDropArgs} from './src/events';
-import {HtmlUtils, _options, Utils} from './src/utils';
+import {HtmlUtils, _options} from './src/utils';
 import * as rxjs from 'rxjs';
 import {CanvasRenderer, Grid, GridCell, GridCellRenderer, Rect, SemanticValue, Size} from './src/grid';
 import {DataConnection, Entity, FileInfo, Func, Group, Property, User} from './src/entities';
@@ -228,10 +228,19 @@ export function tags(entity: Entity): HTMLElement {
   return api.grok_UI_Tags(entity.dart);
 }
 
-/** Renders markdown. Pass `sanitize: true` for untrusted text: scripts and event handlers do not run.
- * Example: {@link https://public.datagrok.ai/js/samples/ui/components/markdown} */
-export function markdown(text: string, options?: {sanitize?: boolean}): HTMLElement {
-  return api.grok_UI_Markdown(text, options?.sanitize ?? false);
+export interface IMarkdownOptions {
+  /** Renders the HTML in the text as is, with inline styles, event handlers, scripts and markup that runs code.
+   * Pass it only for text the package itself ships, never for text from data, users or a model. */
+  trusted?: boolean;
+  /** @deprecated Use {@link IMarkdownOptions.trusted}: markdown is sanitized unless it is trusted. Removed in 1.30. */
+  sanitize?: boolean;
+}
+
+/** Renders markdown. The HTML in it is sanitized: scripts, event handlers, inline styles and markup that runs code
+ * are dropped, and links and images keep only web URLs. Pass `trusted: true` for the package's own text that needs them.
+ * @see {@link https://public.datagrok.ai/js/samples/ui/components/markdown} */
+export function markdown(text: string, options?: IMarkdownOptions): HTMLElement {
+  return api.grok_UI_Markdown(text, !(options?.trusted ?? options?.sanitize === false));
 }
 
 /** An icon by name: Font Awesome by default (`'plus'`), an SVG icon for `.svg` names or `style: 'svg'`,
@@ -1266,13 +1275,9 @@ export namespace input {
     return _create(d4.InputType.Tags, name, config);
   }
 
-  /** Renders [markdown] to an element (loads the renderer on first use). */
+  /** Renders [markdown] (GitHub flavored) to an element, sanitized as `ui.markdown` renders it. */
   export async function markdownPreview(markdown: string): Promise<HTMLDivElement> {
-    await Utils.loadJsCss(['/js/common/quill/marked.min.js']);
-    const markdownPreview = div([], { style: { padding: '12px' } });
-    //@ts-ignore
-    markdownPreview.innerHTML = marked.parse(markdown ?? '');
-    return markdownPreview;
+    return div([api.grok_UI_Markdown(markdown ?? '', true)], { style: { padding: '12px' } });
   }
 
 }
