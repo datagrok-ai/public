@@ -2,13 +2,13 @@ import * as DG from 'datagrok-api/dg';
 import {textColumn} from '../columns';
 import {Engine, Hyperparameters, visibleValuesOf} from '../engines/engine';
 import {TrainingRunStatus} from '../generated/db';
-import {METRIC_DESCRIPTIONS, METRIC_IDS, METRIC_LABELS, MetricId} from '../metrics/metrics';
+import {METRIC_DESCRIPTIONS, METRIC_IDS, METRIC_LABELS, MetricId, MetricValues} from '../metrics/metrics';
 import {MissingValuesSettings} from '../preparation/missing-values';
 import {PreparationSteps} from '../preparation/pipeline';
 import {ValidationSettings} from '../training/k-fold';
 import {SEARCH_CAPTIONS, SearchRecord} from '../training/search';
 import {MetricsRecord} from '../training/train-model';
-import {GridTooltips, numberColumn, readOnlyGrid} from './data-grid';
+import {GridTooltips, numberColumn, pickableGrid} from './data-grid';
 import {tinyValueText} from './metrics-table';
 import {TuneStatus} from './tune-settings';
 
@@ -46,6 +46,9 @@ export interface SessionRun {
   /** The split seed. */
   seed: number;
   metrics?: MetricsRecord;
+  /** The validation metrics of each fold (one for a hold out): the standard error of the cautious Score. In memory
+   * only. */
+  foldMetrics?: MetricValues[];
   error?: string;
   /** The search that chose the method and settings. */
   search?: SearchRecord;
@@ -144,15 +147,10 @@ export class RunsPanel {
     const {frame, runs} = this;
     if (frame === null)
       return null;
-    const grid = readOnlyGrid(frame, this.tooltips, MAX_RUN_ROWS);
-    grid.props.showCurrentRowIndicator = true;
-    grid.props.allowChangeCurrentObject = false;
-    grid.sub(grid.onCellClick.subscribe((cell) => {
-      const row = cell.isTableCell ? cell.tableRowIndex : null;
+    return pickableGrid(frame, this.tooltips, (row) => {
       if (row !== null && row >= 0)
         this.onRestore(runs[row]);
-    }));
-    return grid;
+    }, {maxRows: MAX_RUN_ROWS});
   }
 
   /** Makes the row of [run] current, restoring nothing. */

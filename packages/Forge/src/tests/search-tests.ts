@@ -5,24 +5,30 @@ import {defaultHyperparameters, enabledRules, Engine, Hyperparameters, hyperpara
   from '../engines/engine';
 import {LoopProgress} from '../engines/engine-calls';
 import {EngineRegistry} from '../engines/engine-registry';
-import {ForgeError} from '../forge-error';
-import {MetricId, metricsOf} from '../metrics/metrics';
+import {errorMessage, ForgeError} from '../forge-error';
+import {MetricId, metricsOf, MetricValues} from '../metrics/metrics';
+import {cellLabelOf, cellMetricOf, cellsNote, classBreakdown, REC_POINTS, recAxis, recCurves, shareWithin,
+  sortedAbsoluteErrors} from '../metrics/search-charts';
 import {replayPostprocessing} from '../preparation/pipeline';
 import {browserSearch} from '../training/browser-search';
-import {DEFAULT_VALIDATION, mulberry32, ValidationSettings} from '../training/k-fold';
+import {trainFinalists} from '../training/finalists';
+import {FindProgress, NO_FINALISTS_PROGRESS} from '../training/find-progress';
+import {DEFAULT_VALIDATION, mulberry32, ValidationSettings, validationFolds} from '../training/k-fold';
+import {KeptModels} from '../training/kept-models';
 import {fnv1a, FNV_OFFSET} from '../storage/dataset-fingerprint';
 import {defaultFeatures} from '../training/default-features';
-import {bestCandidates, bestSearch, bestSearchPlan, canContinue, chooseLeader, COMBINED_LIMITS, continueSearch,
-  COST_RANK, costRankOf, defaultUncheckReason, drawnPoints, failedSearchMessage,
-  FLOAT_DIGITS, FROM_BELOW_TO, holdOutSplit, isInsideSpace, Leader, leadersOf, MAX_FAILED_WITHOUT_COMPLETE,
-  NO_PROGRESS, PARALLEL_FITS, rangeProblem, requestFingerprint, runSearch, SearchCandidate, SearchChoice,
-  searchableEngines, searchHoldOutRows, SearchPlan, searchPlanOf, SearchRecord, searchRecordFrom, searchRecordOf,
-  SearchSpace, searchSpaceOf, SearchState, SearchStrategy, Trial, trialPoints, tuneCandidate, tuneSearch,
-  tuneSearchPlan, userSpace}
+import {bestCandidates, bestSearch, bestSearchPlan, canContinue, cautiousValue, chooseLeader, COMBINED_LIMITS,
+  continueSearch, COST_RANK, costRankOf, defaultUncheckReason, drawnPoints, failedSearchMessage,
+  FLOAT_DIGITS, FROM_BELOW_TO, holdOutSplit, isCautiousBefore, isInsideSpace, Leader, leadersOf,
+  MAX_FAILED_WITHOUT_COMPLETE, NO_PROGRESS, PARALLEL_FITS, rangeProblem, requestFingerprint, runPlanned, runSearch,
+  SearchCandidate, SearchChoice, searchableEngines, searchHoldOutRows, SearchPlan, searchPlanOf, SearchRecord,
+  searchRecordFrom, searchRecordOf, SearchResult, SearchSpace, searchSpaceOf, SearchState, SearchStrategy,
+  standardError, Trial, trialPoints, tuneCandidate, tuneSearch, tuneSearchPlan, userSpace}
   from '../training/search';
 import {TrainingRequest, trainModel} from '../training/train-model';
-import {columnsOf, edaEngine, IRIS, MEASUREMENTS, NO_PREPARATION_STEPS, PREDICT_PROBABILITY, requestOf, svm,
-  twoSpeciesIris, xgboost} from './test-data';
+import {cancelAtGate, columnsOf, edaEngine, EngineGate, failingEngine, gatedFits, IRIS, MEASUREMENTS,
+  NO_PREPARATION_STEPS, PREDICT_PROBABILITY, requestOf, svm, twoSpeciesIris, xgboost} from './test-data';
+import {SearchResults} from '../ui/search-results';
 
 const TIMEOUT = 120000;
 const XGBOOST_SPACE = ['iterations int 10 100', 'eta float 0.03 0.5', 'maxDepth int 1 10', 'lambda float 0.1 10',
@@ -1005,4 +1011,204 @@ category('Search', () => {
     expect(searchRecordOf({...RECORD, budgetSeconds: undefined}) === undefined, true, 'A record without a limit read');
     expect(searchRecordOf({...RECORD, strategy: 'fast'}) === undefined, true, 'An unknown strategy read');
   });
+});
+
+/** A Find best model of Decision Tree and LDA on iris by balanced accuracy, two trials each. */
+async function irisSearch(): Promise<SearchResult> {
+  const plan = await bestPlan('iris', ['LDA', 'Decision Tree'], 'balancedAccuracy', 1, 4, undefined, 'equal');
+  return await runPlanned({plan}, NO_PROGRESS, browserSearch);
+}
+
+/** The value of [metric] in [values]; NaN without it. */
+const valueOf = (values: MetricValues | undefined, metric: MetricId) => values?.[metric] ?? NaN;
+
+// eslint-disable-next-line max-lines-per-function
+category('Best model search', () => {
+  test('trainFinalists: a found model per leader, ranked by its own cautious value, the winner chosen; its fold ' +
+    'metrics give the trials\' standard error and its value the trial\'s', async () => {
+    const search = await irisSearch();
+    const order: string[] = [];
+    const steps: string[] = [];
+    const {trained, failed, record} = await trainFinalists(search, {canceled: false,
+      start: (leaders) => order.push(...leaders.map((l) => l.method)),
+      step: (index, done) => steps.push(`${index} ${done === 1 ? 'end' : done >= 0 && done < 1 ? 'part' : done}`)});
+    const metric = search.plan.metric;
+    expect(`${trained.length} ${failed.length}`, `${search.leaders.length} 0`);
+    for (const f of trained) {
+      const folds = f.result.foldMetrics ?? [];
+      expect(folds.length, validationFolds(search.plan.request.validation), f.leader.method);
+      expectFloat(standardError(folds.map((m) => valueOf(m, metric))), f.leader.se, 1e-9, `${f.leader.method} SE`);
+      expectFloat(valueOf(f.result.metrics.validation, metric), f.leader.score, 1e-9, `${f.leader.method} value`);
+      expectFloat(f.cautious ?? NaN, cautiousValue(f.result.metrics.validation, folds, metric) ?? NaN, 1e-12);
+      expectFloat(f.chart.breakdown?.main ?? NaN, valueOf(f.result.metrics.validation, metric), 1e-9,
+        `${f.leader.method} heat map main`);
+      expect(f.result.search === record && f.request.search === record, true, 'a found model lacks the record');
+    }
+    for (let i = 1; i < trained.length; i++) {
+      const key = (k: number) => ({value: trained[k].cautious ?? -Infinity, method: trained[k].leader.method});
+      expect(isCautiousBefore(key(i), key(i - 1), 1), false, 'the found models are not ranked');
+    }
+    expectArray(record.leaders.filter((l) => l.chosen).map((l) => l.method), [trained[0].leader.method]);
+    expect(order.length, search.leaders.length, 'start did not list the leaders');
+    expectArray([...new Set(steps)].filter((s) => s.endsWith('end')), order.map((_, i) => `${i} end`));
+    expect(steps.every((s) => s.endsWith('end') || s.endsWith('part')), true, steps.join(' | '));
+  }, {timeout: TIMEOUT});
+
+  test('trainFinalists: a method whose training fails is kept with its error and the others train; a cancel stops ' +
+    'them all', async () => {
+    const search = await irisSearch();
+    const broken: SearchResult = {...search, plan: {...search.plan, candidates: search.plan.candidates.map((c) =>
+      c.engine.name === 'Decision Tree' ? {...c, engine: failingEngine('Decision Tree', 'forge-test boom')} : c)}};
+    const {trained, failed, record} = await trainFinalists(broken, NO_FINALISTS_PROGRESS);
+    expectArray(trained.map((f) => f.leader.method), ['LDA']);
+    expectArray(failed.map((f) => f.leader.method), ['Decision Tree']);
+    expect(errorMessage(failed[0].error).includes('forge-test boom'), true, errorMessage(failed[0].error));
+    expectArray(record.leaders.filter((l) => l.chosen).map((l) => l.method), ['LDA']);
+    const gate = new EngineGate();
+    const cancel = {isOn: false};
+    const progress = {...NO_FINALISTS_PROGRESS, get canceled() {
+      return cancel.isOn;
+    }};
+    const gated: SearchResult = {...search, plan: {...search.plan, candidates: search.plan.candidates.map((c) =>
+      ({...c, engine: gatedFits(c.engine, gate, () => true)}))}};
+    let error = '';
+    try {
+      await cancelAtGate(gate, trainFinalists(gated, progress), () => cancel.isOn = true);
+    } catch (e) {
+      error = errorMessage(e);
+    }
+    expect(error, 'Training was cancelled.');
+  }, {timeout: TIMEOUT});
+
+  test('trainFinalists: the winner is the best found model by its own numbers, whatever the trials ranked first',
+    async () => {
+      const search = await irisSearch();
+      // The trials' scores reversed: the found models' own values decide.
+      const scores = search.leaders.map((l) => l.score).reverse();
+      const reversed: SearchResult = {...search, leaders: search.leaders.map((l, i) => ({...l, score: scores[i] + i}))};
+      const {trained, record} = await trainFinalists(reversed, NO_FINALISTS_PROGRESS);
+      const best = [...trained].sort((a, b) => (b.cautious ?? -Infinity) - (a.cautious ?? -Infinity) ||
+        (a.leader.method < b.leader.method ? -1 : 1))[0];
+      expect(trained[0].leader.method, best.leader.method);
+      expectArray(record.leaders.filter((l) => l.chosen).map((l) => l.method), [best.leader.method]);
+    }, {timeout: TIMEOUT});
+
+  test('Find progress: the search takes 90% of the bar, the found models the last 10% in equal parts, never ' +
+    'backwards', async () => {
+    const shown: string[] = [];
+    const find = new FindProgress({canceled: false, update: (percent, text) => shown.push(`${percent} ${text}`)},
+      'Finding best model');
+    find.search.update(50, 'search text');
+    find.search.update(30, 'search text');
+    find.search.update(99, 'search text');
+    expect(find.phase, 'search');
+    const leader = (method: string): Leader =>
+      ({method, hyperparameters: {}, score: 0, se: 0, foldScores: [], trials: 1, chosen: false});
+    find.finalists.start([leader('LDA'), leader('Decision Tree')]);
+    expect(find.phase, 'finalists');
+    find.finalists.step(0, 0.5);
+    find.finalists.step(0, 0.2);
+    find.finalists.step(0, 1);
+    find.finalists.step(1, 1);
+    expectArray(shown, ['45 Finding best model (45%)', '45 Finding best model (45%)',
+      '89.1 Finding best model (89%)', '90 Finding best model (90%)', '92.5 Finding best model (92%)',
+      '92.5 Finding best model (92%)', '95 Finding best model (95%)', '100 Finding best model (100%)']);
+  });
+
+  test('Per-class heat map: the cell metric names the title and the note says how the cells make the metric',
+    async () => {
+      const lines = (['balancedAccuracy', 'accuracy', 'mcc', 'f1', 'auc', 'logLoss', 'brier'] as MetricId[])
+        .map((m) => `${cellLabelOf(cellMetricOf(m))} by class | ${cellsNote(m)}`);
+      expectArray(lines, [
+        'Recall by class | Balanced accuracy is the mean of the class recalls.',
+        'Recall by class | Accuracy is the mean of the class recalls weighted by class size.',
+        'Recall by class | MCC has no per-class split; the classes show recall.',
+        'F1 score by class | F1 score is the mean of the class F1 scores.',
+        'AUC-ROC by class | AUC-ROC is the mean of the one-vs-rest class AUCs.',
+        'Log loss by class | Log loss is the mean over the rows; each class shows the mean on its rows.',
+        'Brier score by class | Brier score is the mean over the rows; each class shows the mean on its rows.',
+      ]);
+    });
+
+  test('classBreakdown: the main value of each split metric is the model\'s validation value; F1 counts a label ' +
+    'only predicted; MCC shows recall', async () => {
+    const iris = await grok.data.files.openTable(IRIS);
+    const request = await requestOf(columnsOf(iris, MEASUREMENTS), iris.getCol('Species'), PREDICT_PROBABILITY,
+      xgboost());
+    const result = await trainModel(request);
+    const {actual, outOfFold, options, metrics} = result;
+    const labels = replayPostprocessing(outOfFold.prediction, options, outOfFold.probabilities);
+    for (const metric of ['balancedAccuracy', 'accuracy', 'f1', 'auc', 'logLoss', 'brier'] as MetricId[]) {
+      const breakdown = classBreakdown(metric, actual, labels, outOfFold.probabilities, metrics.classes);
+      expectFloat(breakdown.main ?? NaN, valueOf(metrics.validation, metric), 1e-9, metric);
+      expectArray(breakdown.cells.map((c) => c.rows), [50, 50, 50]);
+    }
+    const mcc = classBreakdown('mcc', actual, labels, outOfFold.probabilities, metrics.classes);
+    expect(`${mcc.cellMetric} ${mcc.isSplit} ${mcc.main}`, 'sensitivity false undefined');
+    expect(cellsNote('mcc'), 'MCC has no per-class split; the classes show recall.');
+
+    const four = DG.Column.fromStrings('actual', ['a', 'a', 'b', 'b']);
+    const predicted = DG.Column.fromStrings('predicted', ['a', 'c', 'b', 'b']);
+    const f1 = classBreakdown('f1', four, predicted, undefined, undefined);
+    expectFloat(f1.main ?? NaN, valueOf(metricsOf('classification', four, predicted), 'f1'), 1e-9);
+    expectArray(f1.cells.map((c) => `${c.label} ${c.rows}`), ['a 2', 'b 2', 'c 0']);
+    expect(f1.cells[0].confusedWith?.label, 'c');
+  }, {timeout: TIMEOUT});
+
+  test('REC curves: the axis at the largest 95th percentile but the mean model\'s largest error, 300 shared ' +
+    'tolerances', async () => {
+    const errors = Float64Array.from({length: 20}, (_, i) => i);
+    const wide = Float64Array.from({length: 40}, (_, i) => i);
+    expect(recAxis([errors], wide), 18);
+    expect(recAxis([errors], Float64Array.from([0, 10])), 10);
+    const {tolerances, shares, mean} = recCurves([errors], wide);
+    expect(tolerances.length, REC_POINTS);
+    expect(`${tolerances[0]} ${tolerances[REC_POINTS - 1]}`, '0 18');
+    expectFloat(shares[0][REC_POINTS - 1], 0.95, 1e-12);
+    expectFloat(shares[0][0], 0.05, 1e-12);
+    expectFloat(mean[REC_POINTS - 1], 19 / 40, 1e-12);
+    expectFloat(shareWithin(errors, 4.5), 0.25, 1e-12);
+    const frame = DG.DataFrame.create(0);
+    SearchResults.addMeanModel(frame, tolerances, mean);
+    const titled = frame.meta.formulaLines.items.filter((line) => line.title === 'Mean model');
+    const at = 0.2 * tolerances[REC_POINTS - 1];
+    expect(titled.length === 1 && (titled[0].min ?? NaN) <= at && at <= (titled[0].max ?? NaN), true,
+      `the Mean model label is not at 20% of the axis (${at}): ${JSON.stringify(titled)}`);
+    const request = await twoClassRequest(200, true);
+    const result = await trainModel(request);
+    const sorted = sortedAbsoluteErrors(result.actual, result.outOfFold.prediction);
+    expectFloat(sorted.reduce((s, e) => s + e, 0) / sorted.length, valueOf(result.metrics.validation, 'mae'), 1e-6);
+  }, {timeout: TIMEOUT});
+
+  test('KeptModels: a keep without evicting releases nothing; releaseOwner forgets only its owner\'s keys',
+    async () => {
+      const store = new KeptModels<object, object>({budgetBytes: 100, maxEntryBytes: 60, maxCount: 3});
+      const owner = {isProtected: () => false};
+      const other = {isProtected: () => false};
+      const [a, b, c, d] = [{}, {}, {}, {}];
+      store.keep(a, {}, {bytes: 50, costMs: 1}, owner);
+      expect(store.keep(b, {}, {bytes: 60, costMs: 100}, owner, {evicts: false}), 'released');
+      expect(`${store.status(a)} ${store.status(b)}`, 'kept released');
+      expect(store.keep(c, {}, {bytes: 70, costMs: 1}, owner, {evicts: false}), 'large');
+      expect(store.keep(d, {}, {bytes: 40, costMs: 1}, other, {evicts: false}), 'kept');
+      expect(store.totalBytes, 90);
+      store.releaseOwner(owner);
+      expect(`${store.status(a)} ${store.status(d)}`, 'undefined kept');
+    });
+
+  test('KeptModels: values their owner does not count stay past the count cap; a refit counts them again',
+    async () => {
+      const store = new KeptModels<object, object>({budgetBytes: 60, maxEntryBytes: 50, maxCount: 2});
+      const keys = [{}, {}, {}, {}];
+      const shown = new Set<object>(keys);
+      const owner = {isProtected: () => false, isCounted: (key: object) => !shown.has(key)};
+      expect(store.keep(keys[0], {}, {bytes: 10, costMs: 1}, owner), 'kept');
+      for (const key of keys.slice(1))
+        expect(store.keep(key, {}, {bytes: 10, costMs: 1}, owner, {evicts: false}), 'kept');
+      expect(`${store.counted} ${keys.map((k) => store.status(k)).join(' ')}`, '0 kept kept kept kept');
+      expect(store.keep({}, {}, {bytes: 30, costMs: 1}, owner, {evicts: false}), 'released');
+      shown.clear();
+      store.refit();
+      expect(`${store.counted} ${keys.filter((k) => store.status(k) === 'kept').length}`, '2 2');
+    });
 });

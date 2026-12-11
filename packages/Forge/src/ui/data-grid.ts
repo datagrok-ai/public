@@ -4,6 +4,7 @@ import * as DG from 'datagrok-api/dg';
 const MAX_VISIBLE_ROWS = 15;
 // By the grid's root: a grid found again from its element is a new wrapper of the same root.
 const TOOLTIPS = new WeakMap<HTMLElement, GridTooltips>();
+const CSS_COLORS = new Map<string, number>();
 
 export interface GridTooltips {
   /** Header tooltips by column name; an element is shown as it is. */
@@ -61,6 +62,31 @@ export function readOnlyGrid(df: DG.DataFrame, tooltips: GridTooltips = {},
   grid.sub(grid.onDataFrameChanged.subscribe(() => fit(grid.colHeaderHeight)));
   bindTooltips(grid, tooltips);
   return grid;
+}
+
+/** A {@link readOnlyGrid} whose rows are picked by a click: the current-row indicator on, no current object set, and
+ * every cell click hands [onPick] its table row (null off the rows). [isFixed]: no sorting and no row selection. */
+export function pickableGrid(df: DG.DataFrame, tooltips: GridTooltips, onPick: (row: number | null) => void,
+  {maxRows = MAX_VISIBLE_ROWS, isFixed = false}: {maxRows?: number; isFixed?: boolean} = {}): DG.Grid {
+  const grid = readOnlyGrid(df, tooltips, maxRows);
+  grid.props.showCurrentRowIndicator = true;
+  grid.props.allowChangeCurrentObject = false;
+  if (isFixed) {
+    grid.props.allowRowSelection = false;
+    grid.props.allowSorting = false;
+  }
+  grid.sub(grid.onCellClick.subscribe((cell) => onPick(cell.isTableCell ? cell.tableRowIndex : null)));
+  return grid;
+}
+
+/** The canvas colour of the CSS custom property [token] (such as `--grey-3`) on the document, read once. */
+export function cssColor(token: string): number {
+  let color = CSS_COLORS.get(token);
+  if (color === undefined) {
+    color = DG.Color.fromHtml(getComputedStyle(document.documentElement).getPropertyValue(token).trim());
+    CSS_COLORS.set(token, color);
+  }
+  return color;
 }
 
 /** Shows [tooltips] on the headers and the cells of [grid]; a cell whose function returns `null` shows none. */

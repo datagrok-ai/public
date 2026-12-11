@@ -5,7 +5,7 @@ import {defaultHyperparameters, enabledRules, EnabledRules, Engine, givesProbabi
 import {LoopProgress} from '../engines/engine-calls';
 import {errorMessage, ForgeError} from '../forge-error';
 import {ModelTask} from '../generated/db';
-import {METRIC_IDS, METRIC_LABELS, MetricId, MINIMIZED_METRICS, taskOf} from '../metrics/metrics';
+import {METRIC_IDS, METRIC_LABELS, MetricId, MetricValues, MINIMIZED_METRICS, taskOf} from '../metrics/metrics';
 import {isScoreMetric} from '../metrics/report';
 import {isRecord} from '../preparation/preparation-options';
 import {datasetFingerprint, fnv1a, FNV_OFFSET} from '../storage/dataset-fingerprint';
@@ -551,7 +551,8 @@ export function leadersOf(plan: SearchPlan, outcome: SearchOutcome): Leader[] {
   return leaders.sort((a, b) => plan.direction * (b.score - a.score));
 }
 
-function standardError(scores: number[]): number {
+/** The standard error of the mean of [scores]; 0 for fewer than two. */
+export function standardError(scores: number[]): number {
   const n = scores.length;
   if (n < 2)
     return 0;
@@ -566,11 +567,64 @@ export function cautiousScore(leader: Pick<Leader, 'score' | 'se'>, direction: 1
   return leader.score - direction * leader.se;
 }
 
-/** Whether [a] comes before [b] in the Search chart's order: the better cautious score as a frame stores it (32-bit),
- * a tie by the method's name in code-unit order (capitals first), as the bar chart sorts. */
+/** Whether [a] comes before [b] in the leaderboard's order: the better cautious score as a frame stores it (32-bit),
+ * a tie by the method's name in code-unit order (capitals first). */
 export function isRankedBefore(a: Leader, b: Leader, direction: 1 | -1): boolean {
-  const [x, y] = [a, b].map((l) => direction * Math.fround(cautiousScore(l, direction)));
+  return isCautiousBefore({value: cautiousScore(a, direction), method: a.method},
+    {value: cautiousScore(b, direction), method: b.method}, direction);
+}
+
+/** A cautious value and the method it belongs to, as {@link isCautiousBefore} orders them. */
+export interface CautiousKey { value: number; method: string }
+
+/** Whether the cautious value of [a] comes before [b]'s ({@link isRankedBefore}'s rule). */
+export function isCautiousBefore(a: CautiousKey, b: CautiousKey, direction: 1 | -1): boolean {
+  const [x, y] = [a, b].map((e) => direction * Math.fround(e.value));
   return x !== y ? x > y : a.method < b.method;
+}
+
+/** A sort comparator of items by their [keyOf] in {@link isCautiousBefore}'s order, the best first. */
+export function compareCautious<T>(direction: 1 | -1, keyOf: (item: T) => CautiousKey): (a: T, b: T) => number {
+  return (a, b) => {
+    const [x, y] = [keyOf(a), keyOf(b)];
+    return isCautiousBefore(x, y, direction) ? -1 : isCautiousBefore(y, x, direction) ? 1 : 0;
+  };
+}
+
+/** The values of [metric] in [foldMetrics] that are there. */
+export function foldScores(foldMetrics: MetricValues[], metric: MetricId): number[] {
+  return foldMetrics.map((m) => m[metric]).filter((s): s is number => s !== undefined);
+}
+
+/** `minus its standard error`, `plus its standard error` for a minimized [metric]: how its cautious value is made. */
+export function cautiousPhrase(metric: MetricId): string {
+  return `${directionOf(metric) === 1 ? 'minus' : 'plus'} its standard error`;
+}
+
+/** A trained model's cautious value of [metric]: its validation value ([metrics]) less the standard error over its
+ * [foldMetrics], plus it for a minimized metric; the plain value without fold metrics (one fold: SE 0); undefined
+ * without the value. */
+export function cautiousValue(metrics: MetricValues, foldMetrics: MetricValues[] | undefined, metric: MetricId):
+  number | undefined {
+  const score = metrics[metric];
+  if (score === undefined)
+    return undefined;
+  return cautiousScore({score, se: standardError(foldScores(foldMetrics ?? [], metric))}, directionOf(metric));
+}
+
+/** The engine of [leader] among [plan]'s candidates. */
+export function leaderEngine(plan: SearchPlan, leader: Pick<Leader, 'method'>): Engine {
+  const candidate = plan.candidates.find((c) => c.engine.name === leader.method);
+  if (candidate === undefined)
+    throw new ForgeError(`The search has no method ${leader.method}.`);
+  return candidate.engine;
+}
+
+/** The training of a search's model: [request] (the search rows) with [engine], [hyperparameters], the [holdOut] and
+ * the search's [record]; the one request of the Train view, a retrain and `Forge:trainModel`. */
+export function searchedRequest(request: TrainingRequest, engine: Engine, hyperparameters: Hyperparameters,
+  holdOut: HoldOut | undefined, record: SearchRecord | undefined): TrainingRequest {
+  return {...request, engine, hyperparameters: {...hyperparameters}, holdOut, search: record};
 }
 
 /** The choice across the methods' leaders (Tune's one leader is the one-standard-error rule's within its method): the

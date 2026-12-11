@@ -58,12 +58,25 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
            │                    ├─> ui/runs-panel.ts ──> metrics/, ui/data-grid.ts, ui/results-viewers.ts (resultsTitle),
            │                    │                       engines/, preparation/, training/, generated/db.ts (types),
            │                    │                       ui/tune-settings.ts (TuneStatus)
-           │                    ├─> ui/model-cards.ts ──> ui/metrics-table.ts (metricIdsOf, valueColumns), ui/runs-panel.ts,
-           │                    │                        ui/tune-settings.ts (TuneSettings, TuneStatus), ui/collapsible-group.ts,
-           │                    │                        ui/button-gate.ts, ui/rich-tooltip.ts,
-           │                    │                        training/search.ts (directionOf), metrics/, engines/,
-           │                    │                        training/k-fold.ts, training/kept-models.ts (types),
-           │                    │                        ui/data-grid.ts (readOnlyGrid), columns.ts (textColumn)
+           │                    ├─> ui/model-cards.ts ──> ui/model-grid.ts, ui/run-info.ts, ui/metrics-table.ts
+           │                    │                        (metricIdsOf), ui/runs-panel.ts, ui/tune-settings.ts (TuneSettings),
+           │                    │                        ui/collapsible-group.ts, ui/button-gate.ts, ui/rich-tooltip.ts,
+           │                    │                        metrics/, training/k-fold.ts, training/kept-models.ts (types)
+           │                    ├─> ui/model-grid.ts (the ranked grid of Compared models) ──> ui/run-info.ts,
+           │                    │                        training/search.ts (cautiousPhrase, cautiousValue, compareCautious,
+           │                    │                        directionOf), metrics/, ui/data-grid.ts (pickableGrid, cssColor,
+           │                    │                        numberColumn), ui/runs-panel.ts (isSameModel), ui/rich-tooltip.ts,
+           │                    │                        columns.ts
+           │                    ├─> ui/train-panes.ts ──> ui/search-results.ts ──> metrics/search-charts.ts,
+           │                    │                        training/finalists.ts (types), training/search.ts,
+           │                    │                        ui/model-grid.ts (scoreOf), ui/results-viewers.ts (CURVE_LOOK, FPR,
+           │                    │                        THRESHOLD, BASELINE), ui/data-grid.ts, columns.ts
+           │                    ├─> ui/run-info.ts (RunInfo: a run's settings, kind, metrics and quality tooltips) ──>
+           │                    │                        ui/metrics-table.ts (metricIdsOf, valueColumns), metrics/, engines/,
+           │                    │                        training/stored-quality.ts, ui/tune-settings.ts (TuneStatus)
+           │                    ├─> training/finalists.ts (trainFinalists) ──> training/search.ts, training/train-model.ts,
+           │                    │                        metrics/search-charts.ts, metrics/dummy.ts
+           │                    ├─> training/find-progress.ts (FindProgress: Find's one task, 90% search, 10% found models)
            │                    ├─> training/kept-models.ts (KeptModels: the current and the rows' trained models, trainingBytes,
            │                    │                           isMemoryError)
            │                    ├─> ui/preparation-inputs.ts ──> preparation/, ui/missing-values-inputs.ts
@@ -72,8 +85,6 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
            │                    ├─> ui/output-inputs.ts ──> metrics/, preparation/pipeline.ts, ui/collapsible-group.ts,
            │                    │                          ui/tune-settings.ts (TuneSettings, CUSTOMIZED)
            │                    ├─> ui/tune-settings.ts ──> training/search.ts (searchSpaceOf, rangeProblem), engines/, metrics/
-           │                    ├─> ui/search-panel.ts ──> training/search.ts, metrics/, ui/data-grid.ts,
-           │                    │                         ui/results-viewers.ts (resultsTitle)
            │                    ├─> ui/validation-inputs.ts ──> training/k-fold.ts, ui/collapsible-group.ts
            │                    ├─> ui/button-gate.ts (Train, Tune)
            │                    ├─> training/search.ts (tuneSearch) ──> training/k-fold.ts, training/train-model.ts, engines/
@@ -169,8 +180,13 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   through `bindTooltips` (`onCellTooltip`: a cell function's `''`
   or none shows the cell's value, `null` no tooltip at all, as the metric values without a finding; an element is shown
   as it is).
-  `numberColumn` builds the grids' float columns (format `0.000`); `textColumn` and `boolColumn` (`columns.ts`, not UI,
-  also used by `catalog/`, `engines/method-list.ts` and `training/train-api.ts` for the API lists) their string and bool columns.
+  `pickableGrid(df, tooltips, onPick, {maxRows, isFixed})` is a `readOnlyGrid` whose rows are picked by a click: the
+  current-row indicator on, no current object set, every cell click hands `onPick` its table row (null off the rows);
+  `isFixed` turns sorting and row selection off. Training runs, Compared models, the Leaderboard and the heat map use
+  it. `cssColor(token)` reads the canvas colour of a CSS custom property (`--grey-3`) once.
+  `numberColumn` builds the grids' float columns (format `0.000`); `textColumn`, `intColumn` and `boolColumn`
+  (`columns.ts`, not UI, also used by `catalog/`, `engines/method-list.ts` and `training/train-api.ts` for the API
+  lists) their string, int and bool columns.
 - `ForgeApp`, the view **Models** (see "Models view" for its address and gallery), shows the catalog. Its
   `aiDescription` (the view's briefing for the platform's AI assistant) describes the address, the search, the modes,
   **Applicable to**, the context panel, the menu, the refresh icon and the empty catalog's **Train a model...**, and names the API functions and `agents/skills.md` (see "Grokky knowledge (agents/)").
@@ -281,7 +297,8 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   `forge-seed` span and the copy icon right after it (**Copy the seed**, balloon `Split seed <seed> copied.`),
   then, with `MetricsSummary.search` (the training's `search`, or `storedSummary`'s `searchRecordOf(model.search)`),
   `Search: <Tune> by <metric>, <limit>: <N> trials of <M> method(s), chosen by the one-standard-error rule` (Find
-  best model: `chosen by the highest <metric> − SE`, `the lowest <metric> + SE` for a minimized one)
+  best model: `chosen by the highest <metric> − SE`, `the lowest <metric> + SE` for a minimized one; for a found model
+the search did not choose, `MetricsSummary.method`: `…, the best settings of <Method> (the search chose <Chosen>)`)
   (`limitCaption`: `limit 5 min` (`<n> s` for seconds that are not whole minutes) or `limit 100 trials`, both joined
   by ` + ` for a continued search of both kinds, then `, Focus on leaders` for successive halving; `<N> trials of ` is
   left out without a time in the limit, as the limit gives the count: `limit 100 trials: 3 methods`) and either
@@ -316,7 +333,7 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   value cannot block the form; that reset and `restore` set the inputs that differ with `notify` off
   (`TuneSettings.silently`), so they never
   call the owner's `onChanged`: `restore` shows the inputs as they then apply itself, and its callers check the form
-  when they need to (`restoreRun`, `restoreLeader` and the Apply dialog do; `startSearch` must not). A user's change of
+  when they need to (`restoreRun` and the Apply dialog do; `startSearch` must not). A user's change of
   the radio, **Neighbors** or **Distance** still calls it. `setKeeps(true)` (the Train view, for a method with
   `handlesMissingValues`) and `restore` of a `keep` setting (the Apply dialog) hide it all and make `settings()`
   `keep`, with or without gaps.
@@ -441,7 +458,7 @@ at least 10.").
 **Missing values in the view.** **Missing values** (see Components) is the first input of **Preparation** and follows
 the checked features; `fillMethod`, which every method change goes through, hides it for a method that handles
 missing values (`PreparationInputs.setKeepsMissingValues`), and every training of it records `keep`, with or without
-gaps, unless a search's winner, a **Search** row or a **Training runs** row set `Skip rows` / `Impute` (see "Search"); the next
+gaps, unless a search's winner, a found model's row or a **Training runs** row set `Skip rows` / `Impute` (see "Search"); the next
 method change hides it again. The **Target** tooltip adds "<target>: N rows without a value are skipped." ("1 row without a value is
 skipped.") when the target has gaps; it is information, not a problem. After a training with skipped rows,
 **Performance** lists `Rows: N used, M skipped (missing values)` first in the bullet list under the metrics grid;
@@ -645,7 +662,7 @@ record's row count (0 when nothing was recorded), the validation settings and th
 metrics or the error. A training of a table the view has left adds nothing
 (`createForm` replaces the list, the training compares it). `RunsPanel` holds them as data for the context pane
 **Training runs** (see "Train view context panes"): `update` builds a new `frame` over a copy of the list (null for an
-empty list; `detach()` empties it) with the header and cell tooltips, and `grid()` builds a new `readOnlyGrid` over that
+empty list; `detach()` empties it) with the header and cell tooltips, and `grid()` builds a new `pickableGrid` over that
 frame for every render of the pane, with the current-row indicator on and `allowChangeCurrentObject` false (a header
 click keeps the panes current), its click subscription on the grid (`grid.sub`), so it dies with the grid; the
 current row lives in the frame, so every grid shows it. The columns: **#**, **Method**, **Target**,
@@ -694,15 +711,20 @@ run requests a check and waits in `pendingRestore` (any later change clears it):
 lock, as **Train** does, live method or not: a search's winner through `reproducedSearch(run)` (see "Find best model in
 the view"), any other with `startTraining(false)`; the new training is a new first row. A check of a selection whose
 `lastTraining` is set (after a kept restore) trains nothing outside Auto either. While the form is locked (`locked`: a
-**Train** training or a search, see "Search") `restoreRun` and `restoreLeader` set nothing.
+**Train** training or a search, see "Search") `restoreRun` sets nothing. A found model's run (its Compared models row,
+Best model search) whose kept model went trains through `retrainFound` instead (see "Found models and Best model
+search").
 
 **Compared models.** `ModelCards` (`ui/model-cards.ts`, `TrainView.modelCards`) owns the `CollapsibleGroup` **Compared
 models** (`group`, collapsed at first, hidden while no row of the form's data is listed, so also again once the last
 row is removed) at the end of the `ui.form`, after the action row (`formRoot.append(...groups, actionRow,
-modelCards.group.root)`): **Rank by** (`rankBy`, a `ui.input.choice`, tooltip `The metric the trained models are ranked
-by.`) and right under it, with no gap, the grid of the models added to the comparison (`grid`, in a `forge-cards-grid`
-host). The first model added (`pin`, from the ribbon's "+" only: no
-training, Tune or Find winner adds itself) expands the group once per Train view (`isAdded`); after that the group keeps whatever the user sets.
+modelCards.group.root)`; its grid is a `ModelGrid`, `ui/model-grid.ts`): **Rank by** (`rankBy`, a `ui.input.choice`, tooltip `The metric the trained models are ordered
+by: the value minus its standard error (plus for an error), a cautious estimate; a model without fold scores by its
+value. Score shows the value.`) and right under it, with no gap, the grid of the models added to the comparison (`grid`, in a `forge-cards-grid`
+host): the found models of the last completed Find (`rowEntries` with `isFound`, see "Found models and Best model
+search") and the rows added with "+" (the other `rowEntries`). The first model added (`pin`, from the ribbon's "+": no training or Tune adds
+itself) expands the group once per Train view (`isAdded`); after that the group keeps whatever the user sets, except
+that each completed Find expands it (`showFound`).
 The grid takes the form's width (`ui.css` caps a `.ui-form` at 700 px), so its right edge is the inputs' and the
 Settings reset's / ⚙'s in any pane width. The sticky action row is held at the pane's bottom edge only while its
 place is below it, then scrolls away above the group. There is no card of the current model (the user's decision of
@@ -714,8 +736,10 @@ the current model to the grid (`addCurrent` -> `pin`); a `ButtonGate` (`addBlock
 as its tooltip: `Train a model first.` while there is no current model of the form's data (`shownCurrent`: the current
 model's key is the form's), while the form's result is not the shown model (`canAdd`, the second argument of
 `update(key, canAdd)`: the view passes Save's rule, `lastTraining` set and no training running) or while the heading
-shows no model, `The model is already in the comparison.` while a row has its model (`isSameModel`), else
-its tooltip is `Add the model to the comparison`. The heading (`heading`, a `ui.divH` `forge-model-heading`:
+shows no model, `The model is already in the comparison.` while a row added with "+" has its model (`isSameModel`),
+else its tooltip is `Add the model to the comparison`, or, while the current model is a found row (`isFound`),
+`Keep the model in the comparison: the next best model search will not replace it` (the `ButtonGate`'s enabled
+tooltip is a function read on hover). The heading (`heading`, a `ui.divH` `forge-model-heading`:
 `align-items: baseline`, so the name and the verdict's word share a baseline, a 20 px gap; `padding: 0 0 7px 8px`,
 so the name's text starts at the viewer titles' (their header's 8 px padding), the hint's and the insights'; a 1 px `--grey-2`
 `border-bottom`, the separator, as wide as the results' rows; `margin: -2px 0 -10px`, so the name's text top is 12 px
@@ -778,8 +802,10 @@ no stored dummy (`isEstimated`), the grey `ESTIMATED_COUNTS` (`Row counts estima
 `ui.table`s (`forge-card-tip-table`, `align-self: flex-start` and `width: auto`, not stretched; the values
 right-aligned), the settings table of a row's Model tooltip and the Method settings pane's table are the exceptions to
 "tables of data are grids" (the user's decisions of 2026-11-05 and 2026-11-23).
-The current model and the rows are entries (`Entry`: the run, its key, its metric ids; `entryOf`): the current model
-is `currentEntry`, the rows `pinnedEntries`, newest added first (`pinned` gives their runs). Every mutator
+The current model and the rows are entries (`Entry`: the run, its key, its metric ids, `isFound` on a found row;
+`entryOf`): the current model is `currentEntry`, the rows `rowEntries`, the found ones first, then those added with
+"+", newest added first (`pinned` and `found` give their runs; a "+" on a found row moves it to the front of the
+added ones). Every mutator
 (`setCurrent`, `pin`, `unpin`, `replacePinned`, `update`, `clear`) ends with `render()`: the heading and the "+" follow
 the current model, the rows of the form's key are listed (the others kept, hidden); **Rank by** lists the
 `METRIC_IDS` a listed row has by their `METRIC_LABELS` (no direction mark; `directionOf` still orders the rows and **Best**; each
@@ -790,18 +816,34 @@ data, else of the first listed row (its `search.metric`, else Balanced accuracy,
 pick survives a moment without a listed row). **Rank by** never changes a state: the heading's verdict and Insights
 & Tips read the same `qualityOf`. `showRankBy` sets the items and the value with `notify` off (`TuneSettings.silently`), so
 a programmatic set is never the user's pick, and sets the value only when it differs (a set while the input fires its
-own change throws on the platform). The listed rows are ranked by one key, `directionOf(metric)` times the validation value as shown
-(`roundTo3`, as for **Best**), a row without it last (the sort is stable, so ties keep the pin order, newest first).
-**Best** follows `bestMarks(values, direction)` over the ranked rows only (the user's decision of 2026-12-07): the
-values rounded to 3 decimals, every row at the best one (all of them on a full tie, the user's decision of
-2026-11-23), none for fewer than two rows or when none has the value; so one row alone is never Best. A Best row has
+own change throws on the platform). Every number a row shows is the metric's validation value
+(`run.metrics.validation[metric]`, the Score column), the same as the heat map's main column, the Leaderboard's metric
+column, Performance and the heading / balloon; the order and **Best** follow the cautious value as the search ranks
+(one number per model: the cautious score is shown only in the Leaderboard's SE and `<Metric> − SE` columns, which
+explain the order). `ModelGrid.ranked` orders the listed rows by
+`scoreOf` (`cautiousValue`: the validation value less its standard error over `foldMetrics`, plus it for a minimized
+metric; a row without fold scores by its value, SE 0) through `compareCautious` (ties by the method's name,
+`isCautiousBefore`), then as given
+(stable: the pin order), a row without the value last; so a lower value with a smaller standard error can rank above
+a higher one. **Best** is exactly one row, the first of that order (the user's decision of 2026-12-10, replacing
+the 3-decimal ties of 2026-11-23, which marked several rows with different shown values): a tie of the cautious
+values is broken as the search breaks one between leaders (`isCautiousBefore`, which `isRankedBefore` uses: the
+value as a frame stores it, then the method's name); none for fewer than two rows or when the first has no value.
+Only that row has its Score bold and `Best` in its Model tooltip, and only it is protected as Best in the kept models;
+the Find's winner (the balloon, the current model) is the same rule's first. The Score header's tooltip is the metric's
+label, `The validation <Metric>. Ordered by the value minus (plus) its standard error over the folds: a cautious
+estimate; a model without fold scores by its value.` and the metric's description; Rank by's says the same; a Score
+cell of a row without fold scores adds `No fold scores: ordered by the value.`. A Best row has
 its value bold and `Best` in its Model tooltip. The current run is protected whether
 or not a row has it (`isProtected`: `currentEntry.run`). The rows go to `shownRows` in their rank (`run`,
-`isCurrentModel`: `isSameModel` with the current model's run, `isBest`, and `quality`, `qualityOfRun` worked out once
-for the cell's text and colour); `rows` gives them. `update` with the same key
+`isCurrentModel`: `isSameModel` with the current model's run, `isBest`, `quality`, `qualityOfRun` worked out once
+for the cell's text and colour, `score`, the Score's validation value, and `isFound`, a row of the last Find not added with "+"); `rows` gives them. `update` with the same key
 does nothing.
-The grid (`fillGrid`, on every `render()` with a listed row) is a `readOnlyGrid` (at most `MAX_MODEL_ROWS` 10 rows
-tall, then it scrolls) over a new frame each time: **Model** (`MODEL`, `textColumn`, `run.engine.name`),
+The grid (`ModelGrid.fill`, through `show` on every `render()` with a listed row) is a `pickableGrid` (`ui/data-grid.ts`:
+a `readOnlyGrid` with the current-row indicator and a click handler, shared with Training runs and the Best model
+search grids; at most `MAX_MODEL_ROWS` 20 rows
+tall, then it scrolls: a Find over every installed method, 17 with Chemprop, fits with a few "+" rows; the fit counts
+the header and the horizontal scroll bar, so the last row is whole) over a new frame each time: **Model** (`MODEL`, `textColumn`, `run.engine.name`),
 **Quality** (`qualityCellText`: `✓ <word>` for a green state, `! <word>` otherwise, '' without a quality) and **Score**
 (`SCORE`, the chosen metric's validation value; `numberColumn`, `0.000`, empty without a value): the frame's column
 names are the headers, fixed whatever the metric. Its props: the current-row indicator on, `allowChangeCurrentObject`,
@@ -817,13 +859,15 @@ decision of 2026-12-07); the frame's current row, set before the frame goes to t
 computed style: the verdict's three colours)
 at weight 500 (`500 13px "Roboto"`), and a Best row's value `bold 13px "Roboto"`. Tooltips through `readOnlyGrid`'s
 (an element is shown as it is, for a header too): headers `The method. Hover a name for its settings. Right-click a
-row to remove it.`, `How far the model can be trusted on new data.` and, on Score, `richTooltip` with the chosen metric's label bold and
-`METRIC_DESCRIPTIONS[metric]` under it; a Model cell `modelTooltip(run, isBest)` (`forge-tooltip
+row to remove it.`, `How far the model can be trusted on new data.` and, on Score, `richTooltip` with the chosen metric's label bold, the order line above and
+`METRIC_DESCRIPTIONS[metric]` under it; a Model cell `modelTooltip(run, isBest, isFound)` (`forge-tooltip
 forge-cards-tip`: the method bold at the left and, on a Best row, the word `Best` (`forge-card-best`: no fill, no
 border, `--green-3`, weight 500, 11 px) at the right edge of the tooltip (`margin-left: auto`; the tooltip is as wide
-as its widest line); then `headKind(run)` in grey (`forge-tooltip-minor`), then `settingsTable` of `settingsOf(run)`
-with the descriptions blanked, so no tooltip inside it; for a method without settings, `This method has no settings.`
-in the same grey instead of both); a Quality cell `statusTooltip(run)` (none without a quality); a value `metricsTooltip(run, metric)`.
+as its widest line); then `headKind(run)` in grey (`forge-tooltip-minor`), or on a found row `Found by the best model
+search` in its place (the only sign of a search's row: no column of its own; a found row kept with "+" shows its kind
+again, `Auto-tuned model` for a Find of two methods or more, else `Auto-tuned settings`), then `settingsTable` of
+`settingsOf(run)` with the descriptions blanked, so no tooltip inside it; for a method without settings, `This method
+has no settings.` (or the found line) in the same grey instead of both); a Quality cell `statusTooltip(run)` (none without a quality); a value `metricsTooltip(run, metric)`.
 A `pin` whose model a row has (`isSameModel`) adds nothing. A left click on any cell of a row (`onCellClick`) calls `clickRow(row)`: `restoreRun` of its run (its
 guards apply), then the grid's current row back on the current model's row. A right-click on the grid
 (`showRowMenu`, a `contextmenu` listener on the grid's root: `preventDefault` and `stopPropagation`, so never the
@@ -834,9 +878,10 @@ and the seed when shuffled); `updateControls` calls `update(key)` with the form'
 form or target). `clear()` runs in `createForm` before `ui.empty(formPane)` and in `detach`. Nothing is written: the
 current model, the rows and the Rank by pick live with the view.
 The current model and every row keep their run's trained model (see "Kept models"): `ModelCards` takes the store's
-release as its constructor's `onDropped(...runs)` and is the owner of its runs' keys (`KeptOwner`):
-`isProtected(run)` holds for the current model's run and the runs of the rows **Best** marks (`shownRows`, rebuilt by
-every `render()`). `onDropped` (the view releases the keys in one `release`) is called when a run is neither the current
+release as its constructor's `onDropped(...runs)` and the store's `refit` as its `refit()`, and is the owner
+of its runs' keys (`KeptOwner`): `isProtected(run)` holds for the current model's run, the found rows' runs and the
+runs of the rows **Best** marks (`shownRows`, rebuilt by every `render()`); `isCounted(run)` is false for a found
+row's run. `onDropped` (the view releases the keys in one `release`) is called when a run is neither the current
 model's nor a row's (`dropIfUnlisted`): `setCurrent` for the previous current run when no row holds it, `unpin` and
 `replacePinned` for a run that is not the current one, `clear()` once for every run of the current model and the rows.
 `replacePinned(previous, run)` puts `run` in the row of `previous`, so a row always shows the latest run of its model;
@@ -855,18 +900,25 @@ its key), so a row always shows the latest run of its model, at once on the next
 the ribbon's "+" stays disabled. `detach` releases the view's keys (`clear()`, then `releaseOwner`). Nothing of it is written or survives a reload.
 - **Limits** (`keptLimits(deviceMemoryGiB?)`): a budget of 32 MiB per GiB the browser reports, at least 128 and at most
   512 MiB, 256 MiB where it reports none (`navigator.deviceMemory` exists only in Chromium); one value at most half the
-  budget (`maxEntryBytes`); at most 20 values (`maxCount`).
+  budget (`maxEntryBytes`); at most 20 counted values (`maxCount`). The found rows' models are uncounted while they
+  are found rows (the owner's live `KeptOwner.isCounted`, read by `counted` and the eviction): every one stays while it
+  is a row of the last Find, past the count cap but within the byte budget; when a found run stays without its search
+  (a found row added with "+", or a found run that is still the current model when a new Find or a change of the
+  searched data drops the search's rows) it counts again and `ModelCards` calls `refit()`, which evicts; a dropped
+  found row that is not current is released. `counted` is the number counted.
 - **Admission** (`keep`): every value is measured (`bytes`); over `maxEntryBytes` the key's status is `large`, not
-  stored; else the value is stored with the priority `inflation + costMs` and the store evicts. A model however fast to
+  stored; else the value is stored with the priority `inflation + costMs` and the store evicts (`refit`); with
+  `{evicts: false}` it is stored only when it fits beside the kept values, else its key reads `released`. A model however fast to
   train is kept: a click always shows it at once (the user's decision of 2026-12-08); among unprotected values the
   cheapest go first.
 - **Eviction** (GreedyDual): one entry per key (a `Map` in insertion order); while over the budget or the count, the
-  unprotected value of the lowest priority goes (of equal ones the first kept), `inflation` becomes its priority and its
+  unprotected value of the lowest priority goes (of equal ones the first kept; over the count only, a counted one), `inflation` becomes its priority and its
   key reads `released`. A hit (`get`) sets the priority to `inflation + costMs` again, so a model clicked lately
-  outlives a cheaper idle one. A value is protected while its key is (`KeptOwner.isProtected`: the current model's and
-  the **Best** ones' runs); with only protected values left the store stays over the budget.
-- **Sizes** (`trainingBytes(result, request, table)`): the model file, each column reachable from the result and the
-  request once (by its Dart column) but the columns of the table (the user's own, shared), each its raw buffer and, for
+  outlives a cheaper idle one. A value is protected while its key is (`KeptOwner.isProtected`: the current model's,
+  the found rows' and the **Best** ones' runs); with only protected values left the store stays over the budget.
+- **Sizes** (`trainingBytes(result, request, table, sharedColumns = [])`): the model file, each column reachable from
+  the result and the request once (by its Dart column) but the columns of the table (the user's own, shared) and
+  `sharedColumns` (a found model's, the winner's request columns it shares), each its raw buffer and, for
   text, twice the length of its categories (a bigint column counts 0: it has no raw buffer), plus the kept rows' bits.
 - **Statuses** (`status(key)`): `kept`, `large`, `released`, undefined for a key never offered or released by
   its owner (`release(...keys)`, `releaseOwner`).
@@ -887,8 +939,11 @@ options, probabilities)`: with Predict probability those of the class probabilit
 the train labels it built, kept in a `WeakMap` by result). The run and model rows record
 that row count, and the dataset fingerprint is computed on the request's `features` and `target` (before the
 preparation steps). It also keeps `actual` (the selection's target the predictions are measured against), `outOfFold`
-(`{prediction, probabilities?}`: the out-of-fold column, null for a row of no fold, and the out-of-fold
-probabilities) and, after a search with a hold out, `test` (`{actual, prediction, probabilities?}` of the held out
+(`{prediction, probabilities?, fold?}`: the out-of-fold column, null for a row of no fold, the out-of-fold
+probabilities and each row's fold, -1 for none), `foldMetrics?` (the metrics of each fold's validation rows, one for a
+hold out, as the trials score them; in memory only, recomputed by `recutResult` from the re-cut labels),
+`validationCurves?` (the validation rows' ROC and PR curves, only when `request.keepsValidationCurves`: two classes,
+Find's found models) and, after a search with a hold out, `test` (`{actual, prediction, probabilities?}` of the held out
 rows). When the method returns class probabilities (`proba_<class>` columns after its prediction, see "Engine
 contract") the result keeps the final model's ones of the training rows as `probabilities` (`ClassProbabilities`
 `{classes, columns}`); the out-of-fold ones are gathered by class name (`outOfFoldProbabilities`, named as the final
@@ -957,8 +1012,9 @@ the steps it was started with; its Preparation text shows no metric).
 `Forge:trainModel` with `method: 'auto'`) several methods; the search is Forge's own loop and every trial is a regular
 fold training (`foldPrediction` through the method's `train` / `apply`), so a trial sees the same preparation, split
 and metrics as a training. The logic is `training/search.ts` (types, spaces, sampling, hold out, candidates, plan,
-leaders, record) and `training/browser-search.ts` (the executor); the UI is `ui/tune-settings.ts` (Settings and Search
-options), `ui/find-settings.ts` (the Find best model block), `ui/search-panel.ts` and `TrainView`.
+leaders, record), `training/browser-search.ts` (the executor) and `training/finalists.ts` (Find's found models); the
+UI is `ui/tune-settings.ts` (Settings and Search options), `ui/find-settings.ts` (the Find best model block),
+`ui/model-cards.ts` (the found models' rows), `ui/search-results.ts` and `TrainView`.
 
 **Spaces.** `searchSpaceOf(engine)` reads `meta.mlspace` of the method's `train` function (`searchSpaceText`; see
 "Engine contract"): the `ml.tune` `space` JSON (`{"<input>": {"type": "int" | "float" | "categorical", "low", "high",
@@ -1084,9 +1140,9 @@ earlier trial. That trial is the leader (its `hyperparameters`, `score`, `se`, `
 the candidate's, pruned and failed ones too); leaders best first. `chooseLeader` takes, across the leaders, the
 first by `isRankedBefore`: the best `cautiousScore` (`score − direction · se`: the highest score − SE, the lowest
 score + SE for a minimized metric) as a frame stores it (`Math.fround`), a tie by the method's name in code-unit order
-(capitals first), exactly the order the Search bar chart sorts its bars in (measured 2026-11-10; the user's decision of
-that day, replacing the one-SE rule between methods, so the chosen one is always the top bar and the grid's first row)
-and marks it `chosen`; with one candidate (Tune)
+(capitals first; `isCautiousBefore`, the order the Leaderboard and Compared models sort by through `compareCautious`,
+so the chosen one is the Leaderboard's first row) and marks it `chosen`; Find then chooses again among the trained
+found models by their own numbers (`trainFinalists`, see "Found models and Best model search"); with one candidate (Tune)
 its leader, the one-SE rule's within the method, is chosen. A continued search chooses again over all its trials. `searchRecordFrom` makes the `SearchRecord` saved with the run and the model (`search`, see "JSON column
 shapes"); for Tune it keeps `space: {searched, pinned}` (the candidate's dimensions as searched and its pinned
 settings). `searchRecordOf` narrows a stored value (undefined for anything malformed; a malformed `space` alone is
@@ -1302,25 +1358,25 @@ the winner's training starts the next search afresh). `startSearch` starts nothi
 holds (an invalid limit included), whatever `choice` it is given. `keptSearch` gives the state while the inputs are the
 same; the run plans the search once (`tuneSearchPlan` / `bestSearchPlan`) and calls `continueSearch` when
 `canContinue(state, plan)`, the progress then reading `Continuing: <title>`, else `runPlanned` starts it afresh. Either way the result's `state` replaces the kept one for its key. The leaders, the trials
-and the record are cumulative (the record's limits the sums), so **Search** shows them all. The split seed is the form's **Split seed**. Until the search and the winner's training end, the
+and the record are cumulative (the record's limits the sums), so the **Leaderboard** shows them all. The split seed is the form's **Split seed**. Until the search and the winner's training end, the
 form is locked: `lockForm()` keeps each form input's `enabled` (Table, Target, Features, the Preparation and
 Validation inputs, Method and the hyperparameters) in `locked` and disables it, and `TuneSettings.setLocked(true)`
 disables Settings and every Search options control (`controls`: the reset button, the fields,
 choices, values and pins, Metric; and the limit's inputs; the ⚙, in Settings' options (Method's under Auto), is locked
 with that input) until
 `setLocked(false)` (`fillMethod` under the lock locks the new settings too), **Train** and **Tune** wait as during a
-training, `restoreRun` / `restoreLeader` (the **Training runs** and **Search** row clicks) set nothing, and `applyRules` under
+training, `restoreRun` (the **Training runs** and Compared models row clicks) sets nothing, and `applyRules` under
 the lock records a rebuilt input's state (`setWinner`) instead of enabling it; `unlockForm()` in the `finally` gives
 every input its state back and applies the rules again, whatever the end (completed, failed, cancelled, an error).
 Cancel stays in the task bar. `train()` (the **Train** button) takes the same lock around its `startTraining(false)`
 and gives it back in its `finally`; a live retrain (`startTraining(true)`) does not lock the form. Locks never nest:
-both callers start only while nothing trains (`isTraining`, `tuneBlocker`). Then
-`SearchPanel.update({plan, leaders, outcome})`; without a chosen leader the warning `No trial completed: <error>` when a trial
-failed, else `No trial completed.`, and the hint (`idleHint`); else `setWinner` (`setMethod`: the method's values set to the chosen ones,
+both callers start only while nothing trains (`isTraining`, `tuneBlocker`). Then (Find: see "Found models and
+Best model search" below for a search with a chosen leader) without a chosen leader the warning `No trial completed: <error>` when a trial
+failed, else `No trial completed.`, and the hint (`idleHint`; Find: `showBefore()`); else `setWinner` (`setMethod`: the method's values set to the chosen ones,
 the inputs rebuilt by `fillMethod` and **Settings** to Manual; **Method** set under `isSettingMethod`; the form
 inputs it rebuilds or re-sets fire nothing, because an equal value is never set, and the impute inputs `setKeeps(true)`
 hides go back to their defaults silently), **Missing values** set to the search selection's
-(`preparation.restoreMissingValues(this.shownSearchMissingValues)`, silent), so no check runs and the
+(`preparation.restoreMissingValues(selectedMissingValues(selection))`, silent), so no check runs and the
 winner's training is the last one and `lastTraining`; `lastTuned` of the method = the form's values with the search's table, target and features (Compared models
 then names the settings `Auto-tuned`), the balloon (`Optimal settings for <Method> found.` or
 `Search cancelled; the best so far is trained.`) and `startTraining(false, {selection, prepare})` (a
@@ -1329,50 +1385,125 @@ preparation is cancelled and superseded as a training's): the
 override skips `prepareTraining`, records the fingerprint of all the selection's rows (as the API) and trains the search request with the chosen hyperparameters, `holdOut` and `search`, with the
 search's seed and split, so the model's Validation equals the leader's score. `trainModel` measures `metrics.test` on
 the hold out and returns `search`; the run record, the `SessionRun` (`Found by Tune: <N> trials` in the Training runs Method
-tooltip), the Performance bullets and the saved model carry it. `SearchPanel` (`forge-results-panel forge-search`,
-a bottom block of the results pane, see below; its title's tooltip `Each method's best settings, ranked by <Metric> −
-SE.` once a search is shown, through `resultsTitle`'s `tooltip`) shows only a search of two rows or more, so never
-after Tune or a Find of one method (`update` hides it; Performance and the Training runs tooltip describe such a search). It is
-a `readOnlyGrid`, its leaders sorted by `isRankedBefore`, as
-the chart sorts its bars (the bar chart ignores a column's category order, measured 2026-11-10), so the chosen one is
-the first row and the top bar; its own copy:
-`result.search.leaders` keeps its order for the record, Training runs and the compared models), of
-`#` (header `Rank by <Metric> − SE.`), `Method`, `<Metric> (CV)` (`<Metric>
-(hold-out)` when the search request's validation is a hold out), `SE`, `<Metric> − SE` (`cautiousScore`, so
-`<Metric> + SE` for a minimized metric, empty without a score; header `<Metric> minus its standard error over the
-folds: a cautious estimate of <Metric>.` (`plus` for a minimized one; `(0 on a hold out: one score)` for a hold out),
-then ` The method with the highest value is chosen.` (`lowest`)), `Trials` (header: `Every trial
-of the method, pruned and failed ones included.`), `Chosen` with header and cell tooltips
-(the settings, then `Searched: <name> <low>–<high>, <name> (<choices>), ...` and `Pinned: ...` from the plan's
-candidate; `Folds: ...`; Chosen: `The method with the highest <Metric> − SE.` / `Chosen: the highest
-<Metric> − SE.`), the chosen row current; with the `outcome`, the
-candidates without a leader (`candidateOutcomes`) follow in candidate order with an empty value and SE, their trials
-and the Method tooltip `No completed trial: <note>` / `Abandoned: the budget ran out` / `Not started: the budget ran
-out` above `spaceLines`; a method the halving dropped (`CandidateRecord.eliminatedRound` r) reads `Eliminated in round
-<r + 1>` as its Trials tooltip and in its Method tooltip, one without a space (which leaves the pool after round 0,
-`closeRound`) `No settings to tune` as its Trials tooltip (the view no longer starts halving searches, its search is
-always equal, and only the view's own searches reach the Search panel, so this display shows nothing now; it is kept
-for a possible return of the Strategy input); under an equal split the Trials tooltip explains the count
-(`Its space was exhausted` from `outcome.resume.exhausted`, else `Its share of the limit ran out`; nothing for a
-failed method). With a leader, a `DG.Viewer.barChart` over the grid's own frame (so the current row and the selection
-are shared) sits left of the grid in a `ui.splitH` (`forge-results-row`; each viewer in a `forge-panel-fill` box, as
-the splitter wraps anything but a box and a grid root as the pane would keep its own height; preset widths 200 / 100
-px, then growth 2 / 1: two thirds for the chart). The chart: split `Method`, value `<Metric> − SE`, `valueAggrType`
-sum (one row per bar), `filter` `IsNotEmpty(${<Metric> − SE})` (the methods without a score have no bar), sorted by
-value, best first (`desc`, `asc` for a minimized metric), the value labels on, no title, the
-`description` `<Metric> minus its standard error: a cautious estimate` (`plus` for a minimized one;
-`descriptionVisibilityMode: 'Always'`), no formula line, stack, color column, legend, value, category or stack selector, `showSelectedRows` and `showFilteredRows` off (one bar color).
-`onClick: 'Select'`: a bar click selects its method's row, and the panel restores the method of a one-row selection
-(`frame.onSelectionChanged`), as a row click does (the bar chart fires `onCategoryClicked` only for a stack segment).
-A click calls `restoreLeader` (`onRestore` takes `Pick<Leader, 'method' | 'hyperparameters'>`:
-a candidate row passes its `start`; `setMethod`: the method and its values set, **Settings** to Manual, then a check,
-as after any change; a `restoreRun` switches to Manual first, whatever it then sets). `createForm` (a Table change)
-and `detach` hide it. **Search** (`forge-results-panel`, its grid host `forge-panel-fill`) is the `ResultsPane`'s only
-bottom block (its constructor's `bottom`, in its own box, 320 px at first): `layout()` mounts the result rows and the
-shown bottom block in ONE `ui.splitV` (a single box as is), rebuilt only when the sequence of boxes changes; the view
-calls it after every `searchPanel.update`. A hidden block's box is taken out before the old splitter is emptied, so it
-leaves no pane or divider and keeps its widgets; the size keeper notes and restores the bottom box's height as the
-rows'.
+tooltip), the Performance bullets and the saved model carry it. The results pane has no bottom block: `ResultsPane`
+lays out the result rows only (`layout()` after they change).
+
+**Found models and Best model search** (Find best model). The queue job of a Find runs the search through a
+`FindProgress` (`training/find-progress.ts`; `TrainView.findPhase` reads its phase), throws `ForgeError('Search
+cancelled.')` when the loop is cancelled (so the queue gives `cancelled`, whether the search found a leader or not),
+and with a chosen leader calls `trainFinalists(search, find.finalists)` (`training/finalists.ts`) in the same job, then
+checks the cancel again. `trainFinalists` trains each method's leader (`leaderEngine`, `searchedRequest`: the search
+rows, the leader's settings, the hold out as Test, `keepsValidationCurves` for two classes) one by one, reporting the order
+(`start`) and each one's share done (`step`); a failed one is kept with its error (`failed`) and the others go on, a
+cancel rethrows. It orders the found models by their own
+`cautiousValue` of the search metric (the validation value less one standard error of `foldMetrics`, plus for a
+minimized metric; ties by the method's name, `isCautiousBefore`), marks the first `chosen` in a copy of the record and
+computes each one's `chart` (`chartOf`: ROC curves for two classes, the sorted absolute errors for a regression,
+`classBreakdown` for more classes) and, for a regression, the mean model's errors (`meanErrors`). These numbers are
+computed once here and only read afterwards: Compared models, Best model search, Performance and the balloon show the
+recorded runs' values, the same on every click. A cancel in either phase shows only the warning `Search cancelled.`
+and `showBefore()` (the last training at the form's cut, or the hint); nothing is recorded and Compared models stay as
+they were; the search state is kept for a continuation. A completed Find's `showFinalists` records each found model as
+a completed `Auto-tuned` run (`completeRun(..., makeCurrent = false)`, the winner last, so it is the newest Training
+runs row), sets the form to the winner (`setWinner`, the search's missing values), `lastTuned` of each found method
+(`isFound`), sets `TrainView.foundSearch` (the `FoundSearch`, kept for one found model too) and
+`modelCards.showFound(runs)`: every found model, the winner too, goes straight into **Compared models**. Only a Find
+with a found model clears the previous Find's (`clearFound` right before). The found rows replace the previous Find's (the `rowEntries` with `isFound`); the rows
+added with "+" stay, and a found model a "+" row already has (`isSameModel`) is not listed again. The rows are
+ranked by Rank by's cautious value like the others, Score their validation value; a found row differs only by its Model tooltip's line
+`Found by the best model search`. "+" on a found row (the current model; its tooltip is then `Keep the model in the
+comparison: the next best model search will not replace it`) moves it to the "+" rows (`pin`): the next Find keeps it
+and the line goes. The group expands at each Find. Then the winner is made current. The winner's training is kept
+with `keep`, the others' with `keep(..., {evicts: false})` sharing the winner's columns (`keepTraining`'s
+`sharedColumns`), all uncounted while they are found rows (`ModelCards.isCounted`; `isProtected` holds for them, so
+none goes while the search is shown); a row the next Find or a change of the searched data drops is released, but the
+current model, which counts again (`refit`). One found
+model shows no Best model search. A Find without a found model (no leader, or every found model failed) reports its
+error (the first failure) and, as a cancel does, `showBefore()`: the last search's rows and Best model search stay. The
+winner is shown with the balloon `Best model: <Method> (<Metric>
+<value>): <Quality>.`. A found model's row click restores its run: a kept model shows at once, else `retrainFound`
+trains it again as Find did (`reproducedSearch`), records nothing and keeps it under `modelCards` (uncounted while it
+is a found row); at its recorded cut `recut` shows the run's recorded metrics and fold metrics, so Performance, the
+heading and the verdict read the numbers Find recorded. The Leaderboard's and the heat map's current row follows the
+current run (`TrainView.foundShown`) only while the form's cut is the recorded one (`SearchResults.isRecordedCut`).
+`createForm` (a Table change) and `detach` clear the found rows (`clearFound`), and so does `requestCheck` once the
+data searched changed: `FoundSearch.dataKey` is `TrainView.searchDataKey(selection)`, the JSON of the target, the
+features, the preparation steps without the cut (Predict probability, the threshold and its metric), the missing
+values as Find takes them (`searchMissingValues`), the validation and the seed; a change of the method, its settings
+or the cut keeps them. The "+" rows stay in every case but the Table change.
+
+**One task for Find.** The task bar shows `Finding best model (<n>%)` from start to end, never a separate training
+phase or a time left: the found models' training time is too uneven to estimate. `FindProgress` maps the search's own
+percent (of its Time limit or its trials) to 0-90% of the bar and its text away, then gives each found model an equal
+part of the last 10%, advanced by its `step` share; the bar never moves back. The search's Time limit still covers
+the search only.
+
+The context pane **Best model search** (`TrainPanes`, before Training runs, shown while `TrainView.foundSearch` has two found models or more) is
+built anew at each render by `SearchResults` (`ui/search-results.ts`) as a nested `ui.accordion`: the chart pane
+(`ROC curves` for two classes, `REC curves` for a regression, `<Cell metric> by class` for more classes: `cellLabelOf` of the breakdown's cell metric, `Recall` for the accuracies
+and MCC) and
+`Leaderboard`; the chart pane starts open, the Leaderboard folded (`TrainPanes.leaderboardPane`). Each header has a
+tooltip (`bindHeaderTooltip`, as the other Train panes): the group `The models the best model search found: the best
+of each method, compared on the same validation rows.` (`SEARCH_TEXTS`); the chart's `SearchResults.chartTooltipOf`
+(ROC: how well each found model separates the two classes, the diagonal a random guess; REC: the share of rows
+within a given error, the dashed line the mean model; the heat map: `Each found model's <cell metric> on every class
+of the validation rows; red is better.` and `cellsNote(metric)`, the cell metric's label lower-cased but for an
+acronym or Brier); the Leaderboard's `leaderboardTooltipOf(metric)` (ranked by the metric minus, or plus for an error,
+its standard error; a row click shows the model). The accordion's key
+(`forge.train.search-results`) keeps the panes as the user left them, across refills, renders and Finds; its grid is
+built folded too, so the hover link works either way. The ROC and REC charts are scatter plots over one frame (`colorColumnName` Model, `linesOrderColumnName`
+Order: one line per model, the categorical colours) in the Results ROC Curve's look (`CURVE_LOOK` of
+`ui/results-viewers.ts`, shared with `curvePanel`: lines of width 3, each point a one-pixel dot, here by `markerType`
+dot), on the columns' own ranges (no `xMin`/`xMax`: a custom range keeps the axis range sliders shown; with
+`zoomAndFilter: 'no action'` a filter does not move the axes; the REC frame ends with two anchor rows, (0, 0) and
+(the axis end, 100), so its Y axis runs 0-100: they carry the first model's label (no legend entry) and stay filtered
+out, by `filter.init` and an `onRowsFiltering` handler, so they are never drawn, hovered or counted by `showOnly`),
+labels `<Method> (AUC x)` / `<Method> (MAE x)` (the REC
+row tooltip lists `<Method> (x%)` at its tolerance) in the legend docked below the plot at its full width
+(`legendPosition: 'Bottom'`, the user's decision of 2026-12-10: a corner legend is capped by the platform at 40% of
+the plot's width, `LegendPlacementPolicy.maxDockedFraction` in d4, and cut long labels such as `Hist Gradient
+Boosting (MAE 0.141)`). The bottom legend wraps its models into rows by the pane's width, so the chart grows by it:
+`fitToLegend` (queued by `onAfterDrawScene` to the next animation frame, never inside the draw its own height change
+starts, and set only when it differs by more than 1 px) sets the root to `PLOT_HEIGHT` (300 px) plus the legend's and
+its splitter's own `offsetHeight` (not the legend's position, which can lag a frame behind a new root height, so a fit
+from it may chase itself; the user saw the form tremble while the panel was open), so the
+plot keeps 300 px for 2 or 12 models and re-fits when the pane's width changes; it measures only while every curve
+shows, so a grid hover's one-model legend leaves the chart's height as it was (no jump; the plot gains the freed rows
+meanwhile). The ROC diagonal and the REC mean
+model are drawn dashed grey (formula-line segments; only the mean model's segment at 20% of the X range
+(`MEAN_LABEL_AT`) is titled, in the plot's left part, where the curve is low and clear of the legend; the ROC
+diagonal's label sits mid-diagonal; the others get
+the blank title `' '`, which draws no label). No chart has notes under it: the REC curves' row tooltip at the axis
+end gives each model's share within it. The per-class view is a grid (Method and the metric frozen, no `#`). The class cells share one linear scale of the platform's blue-white-red scheme (`[DG.Color.blue,
+DG.Color.white, DG.Color.red]`, the correlation plot's and the grid's default), red the best value, reversed for a
+lower-is-better cell metric; the metric column is a plain number (no colour, normal font), and no class cell is
+marked. The metric column is narrow (`narrowHeader`: its header's width, its words split over two lines when that
+narrows it, or its values' width, plus the grid's 25 px header padding, measured on a canvas in the grid's fonts); a
+two-line header makes the header row two of the grid's 18 px header lines tall. The header tooltips carry what notes did: the metric's header its description,
+`cellsNote(metric)` (how the cells make the metric, or `<Metric> has no per-class split; the classes show recall.`)
+and the rows the values come from; a class header `<Cell metric> of <class> (n = <rows>). Colours: <min> (blue) -
+<max> (red), red is better.`. The Leaderboard (Method, `<Metric> (CV|hold-out)`, SE, the
+cautious value, Trials; its rows in rank order, no `#`) reads the runs' values; failed found models and methods
+without a trial are grey with their reason in the tooltip. A row click restores the run as a Compared models row click does. The chart
+and the grids fill the pane's width: the host is `forge-pane-fill`, and `forge.css` overrides accordion.css's
+`min-width: 250px` on `.ui-box` in `.grok-prop-panel .d4-accordion` for the plot (`forge-search-results-plot`).
+
+**Hover link.** A hover over a found model in the chart, the Leaderboard or the heat map highlights it in all of
+them: `SearchResults.highlight(run | undefined, isInChart)` sets `mouseOverRowIdx` of the Leaderboard and heat map
+frames to the run's row. Compared models are not linked to the chart in either direction (the user's decision of
+2026-12-10): a hover over their grid changes neither the chart's filter nor its colours. A hover from a grid shows only
+the run's curve: `showOnly` filters the chart's own frame to its rows (`Curves.rows`, the curve's `[start, end)`;
+hidden rows take no pointer) and an unfiltered
+frame comes back when it leaves; a row without a curve (a failed or not started method) shows them all. A hover over
+the chart itself (`isInChart`) filters nothing and fades the other curves (the categorical colour's alpha; `fade`
+recolours only when the faded label changes), so the plot does not flicker under the pointer. The axes stay fixed (the columns' own ranges with `zoomAndFilter: 'no
+action'`, and the REC anchor rows). The ROC diagonal and the mean model's formula lines stay;
+the platform's legend lists only the categories of the filtered rows, so it shows the hovered model alone. The sources
+(`followHover` on the chart, Leaderboard and heat map frames) are debounced 50 ms (`DG.debounce`), set only a
+differing value, never write back to the source frame; a debounced event of the hovered run (the one the link itself
+raised) is dropped. The chart frame's `rows.highlight` / `mouseOverRowFunc` are not used. Every hover, filter and
+click subscription is the `SearchResults`' own (`subs`); `TrainPanes` calls its `detach()` (the subscriptions ended,
+the grids and the chart detached) before a fill replaces it and on a new render or close (`reset`).
 
 **Find best model in the view.** `AUTO` (`Auto (find best)`, a caption only: nothing stores it, and the API's method
 is `auto`) is the first **Method** item (`createForm`, `showMethods`);
@@ -1426,23 +1557,21 @@ trials, Candidates) join `formInputs()` (the lock) and the Model group's `expand
 and Metric. `revalidate` under Auto clears `problems.method` while
 a method can learn, asks each browser method `retrainsLive` at once (into `interactivity`), lists them
 (cost order) then the server ones, sets Predict probability's reason, validates the find inputs and, instead of
-training, shows `AUTO_HINT` through `idleHint` (also after a search that trained nothing); `showActions` shows **Find**
+training, shows `AUTO_HINT` through `idleHint` (after a Find that trained nothing, `showBefore()`: the last training
+at the form's cut, or the hint); `showActions` shows **Find**
 alone, `problem()` skips the hidden settings, `updateControls` gates **Find** and releases **Tune** (and the
 other way round outside Auto); `onProbabilityToggled` only tells `form.find`
 (`setPredictProbability`). `startSearch('best', form.find.choice())` (`choice()`: metric, strategy, the one limit,
 `methods` the checked names; the plan's `topK` is `TOP_K`) runs the same flow as Tune with the selection's missing
 values by `searchMissingValues` (`impute` kept, else `skip`: every method gets the same folds), `bestSearchPlan` over
 `bestCandidates(candidateEngines(choice.methods), ...)` (the last check's browser methods so named) and the progress
-`Finding best model`; the winner (`plan.candidates`' engine of the chosen leader) goes to `setWinner` (Method
-leaves Auto), `lastTuned` and `startTraining` with `engine:
-winner` in both the selection and the request (what `trainModel` trains and `trainingRunOf` records). `startTraining`
-resolves to the run `addRun` put first when the training completed (undefined when it was superseded, cancelled or
-failed, or the table changed); after it, unless the search was cancelled, the balloon `Best model: <Method> (<Metric>
-0.000): <State>.` with the word of that run's `ModelCards.qualityOfRun(run)` (with the search allowance; `Best model: XGBoost (Balanced accuracy
-0.252): Ineffective.`; the plain text ending `0.000).` without a run or a quality). The winner, as a Tune winner, becomes the current model
-as any training does (`addRun` -> `setCurrent`: the heading shows it, the ribbon's "+" is enabled, and as the current
-run its kept model is protected); it is not added to Compared models by itself (the user's decision of 2026-12-08,
-reversing the cycle-1 pin), "+" adds it (`isSameModel` keeps a continued search's same winner from a second row). The
+`Finding best model`; the leaders are trained in the same job (`trainFinalists`) and shown by `showFinalists` (see
+"Found models and Best model search"): each found model recorded with `completeRun(..., false)`, the form set to the
+winner (`setWinner`: Method leaves Auto), the winner made current with the balloon `Best model: <Method> (<Metric>
+0.000): <State>.` (the word of `RunInfo.qualityOfRun(run)`, with the search allowance; `Best model: XGBoost (Balanced
+accuracy 0.252): Ineffective.`; the text ends `0.000).` without a quality), the others found rows of Compared models;
+"+" keeps one there, and `isSameModel` keeps a found model a "+" row already has from a second row. A cancel shows only
+`Search cancelled.`. The
 form then shows Find's `skip` / `impute` under **Missing values**, also for a winner that handles gaps (only the
 search's hold out has no input). Showing the winner again (its row once added, or its Training runs row) goes through `restoreRun`, which only re-cuts while the view shows the winner's model
 (not a training of its inputs on all rows: `isSameModel`), shows its kept model at once, and otherwise trains it again
@@ -1450,9 +1579,9 @@ exactly (`trainRestored`): `reproducedSearch(run)` is the form's selection with 
 missing values (through `searchWinner`), whose `prepare` runs `prepareTraining`, splits the search's hold out off it again with
 `holdOutSplit(request, run.seed)` (deterministic in the seed) and trains `{...search, engine, hyperparameters,
 holdOut, search: run.search}` with the fingerprint of all the rows, as `startSearch` did, so its Rows, Validation and
-Test equal the run's; its row, if added, then shows the new run (`replacePinned`). A **Search** row click (`restoreLeader`) restores the row's method, its
-settings and the missing values the shown search ran on (`shownSearchMissingValues`, set with
-`searchPanel.update({...})` and cleared with `searchPanel.update(undefined)`).
+Test equal the run's; its row, if added, then shows the new run (`replacePinned`). A found model's run (its Compared models
+row or the Leaderboard) trains through `retrainFound`: the same reproduction, but it records nothing and shows the result
+as that run (see "Found models and Best model search").
 
 **API.** `Forge:trainModel` with `options.search` (`searchChoiceOf`: keys `metric`, ONE limit `budgetSeconds` (whole,
 >= 1) or `maxTrials` (whole, >= 1), both refused with `COMBINED_LIMITS`, neither: `budgetSeconds` 60; with `method:
@@ -1498,7 +1627,7 @@ features (and target) to use, `keptRows` (the input rows kept, or `null` when ev
   explicit `skip` or `impute` (the API's `missingValues` option) is still honoured for such a method; `keep` for any
   other method is refused ("<Method> needs rows without missing values. Choose Skip rows or Impute.",
   `needsRowsWithoutGaps`). The Train view hides **Missing values** for such a method, unless a search's winner, a
-  **Search** row or a **Training runs** row set `Skip rows` / `Impute`; a method change (`fillMethod`) gives the default back. Only when the training features
+  found model's row or a **Training runs** row set `Skip rows` / `Impute`; a method change (`fillMethod`) gives the default back. Only when the training features
   had gaps do the Performance list (after training and of a saved model) say `Missing values: kept (the method
   handles them)` and the Training runs cell `keep missing values` (see "Missing values in the view").
 
@@ -1676,6 +1805,14 @@ median again) from `DG.Stats` of each column; the ids are shown as they are, `ST
 platform's texts of the statistics. `residualsOf(target, prediction)` is a float column `residuals`, prediction minus target per
 row, empty where either is.
 
+**Search charts** (`metrics/search-charts.ts`, the numbers of **Best model search**; no DOM).
+`sortedAbsoluteErrors(actual, prediction)` gives a regression's absolute errors ascending; `recCurves(models, mean)` the
+REC curves at `REC_POINTS` (300) tolerances from 0 to `recAxis` (the largest 95th percentile of the models' errors,
+capped by the mean model's largest); `classBreakdown(metric, ...)` a classifier's metric by actual class, the cells
+showing `cellMetricOf(metric)` (recall for the accuracies and a metric without a class split), named by `cellLabelOf`
+and explained by `cellsNote`; log loss and Brier per class use `rowLogLoss` / `rowBrier`, the row terms
+`probabilityMetrics` sums too.
+
 ### Quality
 
 Every trained or saved model gets one of eight states, decided in one place and only shown elsewhere (the verdict above the results,
@@ -1762,7 +1899,7 @@ with the missing facts recovered from the row: `rows.validation` the held-out co
 equal split; a record without `r2Se` gets the formula alone; it reads the columns `STORED_QUALITY_COLUMNS`
 (`StoredQualityRow`), which the catalog's, `listModels`' and `evaluateModel`'s column lists include. Nothing is
 migrated. The in-session callers use `runQualityOf(metrics, search)` (the record with the search's completed trials):
-`ModelCards.qualityOfRun`, the Train view's results and Find balloon, `Forge:trainModel`.
+`RunInfo.qualityOfRun`, the Train view's results and Find balloon, `Forge:trainModel`.
 
 **Texts and evidence.** `qualityText(q)` is the state's short text (the quality tooltip, the API's `text`; Reliable has
 two by `isFitCloser`, a gap of `FIT_GAP` 0.1 or more; Weak and Suspicious one per rule); `metricMargin(q)` the
@@ -1866,7 +2003,7 @@ Evaluation"). The pane holds the insights, the hint and the rows; the viewers an
 refilled and given back by `ui/results-viewers.ts` (`buildShown` with `perClassPanel`, `refillShown`, `markCurves`,
 `updateWrongPredictions`,
 `releaseShown`, `releaseLinkedFrame`; the panel titles `PANEL_TEXTS`, `resultsTitle`, `resultsPanel`). Its constructor takes the element shown next to the **Performance** title, or before the hint text (the Train view's loader host;
-the evaluation passes none), the bottom blocks (the Train view's **Search**) and the option `wrongPredictionsAside`
+the evaluation passes none) and the option `wrongPredictionsAside`
 (the Train view passes `true`: `updateWrongPredictions(shown, false)` keeps the frame, its filter, refill and links but
 builds no grid and no panel, so the rows never get a **Wrong predictions** row; the Evaluation view keeps the default,
 the row). Two panels are built once and never rebuilt: the **Performance** panel
@@ -2063,16 +2200,17 @@ it; `isClosed` reads that.
 - **When it is current.** `TrainView.showPanes()` sets it with `setCurrentObject(panes, false, true)` (forced: a pane
   expanded within 2 s would drop a plain set) unless it is current already: `grok.events.onCurrentViewChanged` when
   the Train view becomes current (it fires during `addView`, so `openFor` needs no call of its own; a hidden context
-  panel stays hidden, decision 3 (b): the panes are there when the user opens it; switching to another view changes
+  panel stays hidden, since the view only sets the current object and never opens the panel: the panes are there
+  when the user opens it; switching to another view changes
   no current object), and a `mousedown` in the view. Anything the user makes current afterwards replaces the panes; leaving the
   view leaves them in the panel. `detach()` first calls `panes.close()` (a later render, as from the panel's back
   button, says `The Train view is closed.`) and, when the panes are current, sets the current object to null.
 - **The accordion.** `ui.accordion('forge.train.panes')` (its key keeps each pane's expanded state per user). Its title
   area (`addTitle`, so the platform's title style and indent: an 18 px grey label) holds the model icon and
   `<Method>: <table>` (`<table>` while no model is shown) and, under it, the shown run's quality as the results
-  heading's verdict shows it: `ModelCards.statusOf(quality)` (the state's check or `!` and word in the state's
+  heading's verdict shows it: `RunInfo.statusOf(quality)` (the state's check or `!` and word in the state's
   `forge-card-ok|warn|bad` colour) and `qualityText` (the quality tooltip's text), the quality taken once by
-  `ModelCards.qualityOfRun(run)` as the verdict does, and rebuilt only when the shown run changes; no quality (no model, no
+  `RunInfo.qualityOfRun(run)` as the verdict does, and rebuilt only when the shown run changes; no quality (no model, no
   Training runs row, no state), no lines. The structure follows NCA's context panel
   (`packages/NCA/src/views/nca-mapping-pane.ts`: the title and a status host in one `addTitle(ui.divV(...))`, the
   host's margin `8px 0`), hence `forge-train-status` (that margin, a 4 px gap; the status
@@ -2081,19 +2219,21 @@ it; `isClosed` reads that.
   shifts every `.grok-icon` 16 px left and makes it 16 px wide (`accordion.css`, `.d4-accordion-title ... .grok-icon`),
   which put the check at the title icon's x and the word past the text's edge; a `forge.css` rule resets it inside
   `forge-card-mark`, so the mark starts at the text's left edge and the word 4 px after the mark.
-  Then three panes, `allowDragOut: false` (a dragged-out copy would never be refreshed), lazy: **Method settings**
+  Then four panes, `allowDragOut: false` (a dragged-out copy would never be refreshed), lazy: **Method settings**
   (the module's `SETTINGS_TEXTS` pair), `expanded: false` the first time (no stored state for it: older stored states
-  hold only the other two), filling a new `ui.divV` host; then **Wrong predictions** and **Training runs** (titles and
-  header tooltips: `PANEL_TEXTS.wrongPredictions` and the module's `RUNS_TEXTS` pair), both expanded the first time,
-  each filling a new `forge-pane-fill` host. Afterwards each pane keeps the state the accordion stored. Header
+  hold only the others), filling a new `ui.divV` host; then **Wrong predictions**, **Best model search** and
+  **Training runs** (titles and header tooltips: `PANEL_TEXTS.wrongPredictions` and the module's `SEARCH_TEXTS` and
+  `RUNS_TEXTS` pairs), expanded the first time, each filling a new `forge-pane-fill` host. **Best model search** is
+  hidden (its pane's root `display: none`) while the source's `found()` gives no search (`hasSearchPane` reads it; see
+  "Found models and Best model search"). Afterwards each pane keeps the state the accordion stored. Header
   tooltips: `The settings the shown model was trained with; hover one for its meaning.`, `The rows whose predicted
-  class differs from the actual one.` and `The trainings of this view, newest first; click one to set its inputs
-  again.`
+  class differs from the actual one.`, `The models the best model search found: the best of each method, compared on
+  the same validation rows.` and `The trainings of this view, newest first; click one to set its inputs again.`
 - **Method settings.** Hidden (its pane's root `display: none`, so it comes back in place, first, with its expanded
-  state) while `ModelCards.hasSettings(shownRun())` is false (the rule a row's `headKind` uses too): no model
+  state) while `RunInfo.hasSettings(shownRun())` is false (the rule a row's `headKind` uses too): no model
   shown, a shown model without a Training runs row, or a method without visible settings; `showPanes` sets it and
   **Wrong predictions** from `render()` and `refresh()`, `hasSettingsPane` reads it. Its content (`fillSettings`) is only the shown run's
-  `ModelCards.settingsTable(ModelCards.settingsOf(run))` (the kind stays in a row's Model tooltip): a headerless
+  `RunInfo.settingsTable(RunInfo.settingsOf(run))` (the kind stays in a row's Model tooltip): a headerless
   `ui.table` (`d4-item-table`, `forge-settings-table`), one setting a row (`MethodSetting`: the `camelCaseToSentence`
   caption `ui.input.forProperty` gives, the value, defaults included, and the property's `description`, which its
   Manual input shows as the tooltip on both the name and the value), names `--text-color-light`, no wrap, 10 px
@@ -2105,7 +2245,7 @@ it; `isClosed` reads that.
   panes keep data only (the runs frame in `RunsPanel`, the mismatches frame in `ResultsPane`) and every render builds
   new grids (the public `runsGrid` / `wrongGrid`): **Training runs** is `runsPanel.grid()` (up to 10 rows high; null
   without a run) or `No trainings yet.`; **Wrong predictions** is hidden for a regression (`regression`: its pane's
-  root `display: none`, so it comes back in place, between **Method settings** and **Training runs**, for a classifier; `hasWrongPane` reads it; with no model
+  root `display: none`, so it comes back in place, between **Method settings** and **Best model search**, for a classifier; `hasWrongPane` reads it; with no model
   shown it stays, with its line) and else is one line (`TrainPanes.wrongLineOf(state)`), for `rows` under
   `wrongPredictionsGrid` (up to 5 rows high) with `allowChangeCurrentObject` false: `No model is shown.` (`none`), `No
   wrong predictions on the training rows.` (`allRight`), `<k> wrong predictions on the training rows.` (`rows`, `1
@@ -2115,9 +2255,10 @@ it; `isClosed` reads that.
 - **Refresh in place.** The newest render's title and hosts are remembered (`reset(rendered)`, shared by `render()`
   and `close()`); one `refresh()` (after every run the view adds, after a Table change, after a show that mounted,
   and on `resultsPane.wrongChanged`: a hint, a clear) sets the title and the quality, shows or hides **Method
-  settings** and refills it in the document for another shown run, and refills each of the other two in the document
-  only when its grid is not over the frame it should show (`isOver`, by the frames' `dart`: the runs frame, the
-  mismatches frame, or none); a mismatches frame that refills in place keeps its grid (it refits its height) and only
+  settings** and refills it in the document for another shown run, refills **Best model search** in the document when
+  `found()` changed, else only moves its current rows (`searchResults.setCurrent(foundCurrent())`), and refills each of
+  the other two in the document only when its grid is not over the frame it should show (`isOver`, by the frames'
+  `dart`: the runs frame, the mismatches frame, or none); a mismatches frame that refills in place keeps its grid (it refits its height) and only
   the line is set again. A failure is reported once at this boundary (`reportError`) and never reaches
   `ResultsPane.show`.
 
@@ -2992,11 +3133,12 @@ There is no catalog menu item (the built-in tool had none either). The Domains v
 
 **Tune** is new (the built-in tool had no tuning or method search): a seeded random search of the method's
 declared settings, set in **Settings** (Manual / Auto-tune) with per-setting ranges, choices and pins, a
-one limit (time or trials), the **Search** leaderboard and a held out **Test** measurement. **Find best model** (Method
+one limit (time or trials), the **Best model search** Leaderboard and a held out **Test** measurement. **Find best model** (Method
 **Auto (find best)**, `Forge:trainModel` with `method: 'auto'`) is new too: where the built-in tool guessed a method from the data
 (`selectBestModelEngine`, ported as Forge's suggestion), it measures the checked methods on the data, trying each
 with its defaults, then an equal share of the limit each (or, through the API, successive halving down to the best
-three, tuning those), and trains the one with the best score less its standard error. The **Validation** group is new
+three, tuning those), and trains the one with the best score less its standard error (the Train view trains the best
+settings of each method and shows the found model with the best value less its standard error). The **Validation** group is new
 too (the built-in tool always validated on five overlapping random samples): the scheme (stratified K-fold by default for a classifier, K-fold, Hold-out), the folds or the test fraction,
 the shuffle and a split seed (42 by default); settings a method ignores are disabled (`meta.mlenabled`).
 
@@ -3055,15 +3197,22 @@ The views publish their state in the DOM, so a test waits on what a view says in
   `update(key, canAdd)` got `canAdd` false. The current model is `ModelCards.current`.
   The compared models are the platform grid `ModelCards.grid` (in `.forge-cards-grid`, inside `ModelCards.group`,
   whose `style.display` is `none` while no row is listed; columns `Model`, `Quality` and `Score`, no sorted column); their state is `ModelCards.rows` in the grid's order (`run`, `isCurrentModel`, `isBest`; a row's kept status is `TrainView.keptModels.status(run)`; the grid frame's
-  current row is the `isCurrentModel` one, else -1), a row's quality `ModelCards.qualityOfRun(rows[i].run)`;
+  current row is the `isCurrentModel` one, else -1), a row's quality `RunInfo.qualityOfRun(rows[i].run)`;
   `ModelCards.clickRow(row)` and `removeRow(row)` do what a row's click and its menu item do.
 - Insights & Tips: `.forge-insights .forge-insight` per item, in order (the quality's items first); a lone item sits
   directly in `.forge-insights-body`, without a `ul`. While the results show a hint `.forge-insights` and the
   Performance title `.forge-results-header` are hidden (`style.display` `none`).
-- **Search** (`.forge-search`): `SearchPanel.grid` (the leaderboard) and `SearchPanel.chart` (the bar chart, null
-  without a leader), each in a `.forge-panel-fill` box of one `.ui-split-h`; the chart's frame is the grid's
-  (`chart.dataFrame === grid.dataFrame`), its widget status has a hit area `bar <Method>` per bar. Search sits
-  with the result rows in the results pane's `.ui-split-v`.
+- **Found models**: `TrainView.foundSearch` (the last Find with a found model's `FoundSearch`, kept by a cancel or a Find
+  without a found model, undefined after a change of the searched data or a Table change) and `foundShown` (the found model shown at its recorded cut); their rows are `ModelCards`' (`found`,
+  `isFound(run)`, `rows[i].isFound`; `ModelGrid.modelTooltip(run, isBest, isFound)` builds the Model tooltip with
+  `Found by the best model search`);
+  **Best model search**: the pane `[name="pane-Best-model-search"]`, `TrainView.panes.hasSearchPane` and
+  `panes.searchResults` of the newest render (`leaderboard`, `chart`, `chartTitle`, `highlight(run | undefined, isInChart)`,
+  `isAttached`: false once a new render or fill `detach`ed it)
+  and `panes.leaderboardPane` (folded at first);
+  a hover is the `mouseOverRowIdx` of the Leaderboard or chart frame; a grid hover's result is the chart
+  frame's `filter`, a chart hover's the Model column's categorical colours. `TrainView.keptModels.counted` is the
+  number of counted kept values.
 - Train view context panes: `[name="pane-Method-settings"]`, `[name="pane-Wrong-predictions"]` and
   `[name="pane-Training-runs"]` in the context panel (the platform's pane names); `TrainView.panes` (`runsGrid`,
   `wrongGrid` of the newest render, `hasSettingsPane`, `settingsLines`), `RunsPanel.frame`,
@@ -3307,7 +3456,7 @@ input it names; none on Linear and PLS Regression). In `engines/engine.ts`: `giv
 type `DG.TYPE.BOOL`, else undefined), `withProbabilityInput(engine, hyperparameters)` (the hyperparameters with
 the input on: Forge always trains such a method with its class probabilities, and the method must ignore the input for
 a regression, as EDA's SVM does; unchanged without one) and `visibleHyperparametersOf(engine)` (`hyperparametersOf` without the
-input: the form, `TuneSettings`, the Method settings pane (`ModelCards.settingsOf`), the API's `hyperparametersFor`, `methodColumns`,
+input: the form, `TuneSettings`, the Method settings pane (`RunInfo.settingsOf`), the API's `hyperparametersFor`, `methodColumns`,
 `Forge:listMethods` and `searchSpaceOf`'s default, so a space naming the input is refused
 by the view and the API alike) and `visibleValuesOf(engine, values)` (the values without the input: the **Training runs** Method
 tooltip). `hyperparametersOf` and `defaultHyperparameters` keep the input (the contract).

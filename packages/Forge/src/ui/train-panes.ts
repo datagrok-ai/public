@@ -2,11 +2,12 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {qualityText} from '../metrics/quality';
 import {isRecord} from '../preparation/preparation-options';
-import {ModelCards} from './model-cards';
 import {modelIcon} from './model-panes';
 import {reportError} from './report-error';
 import {PANEL_TEXTS, wrongPredictionsGrid, WrongPredictionsState} from './results-viewers';
+import {RunInfo} from './run-info';
 import {RunsPanel, SessionRun} from './runs-panel';
+import {FoundSearch, LEADERBOARD, SearchResults} from './search-results';
 
 const TRAIN_PANES_TYPE = 'forge.train.panes';
 const HANDLER_NAME = 'Forge Train view handler';
@@ -14,6 +15,10 @@ const SETTINGS_TEXTS: [title: string, tooltip: string] = ['Method settings',
   'The settings the shown model was trained with; hover one for its meaning.'];
 const RUNS_TEXTS: [title: string, tooltip: string] = ['Training runs',
   'The trainings of this view, newest first; click one to set its inputs again.'];
+export const SEARCH_TEXTS: [title: string, tooltip: string] = ['Best model search',
+  'The models the best model search found: the best of each method, compared on the same validation rows.'];
+// A new key: the old one's stored states, saved for every pane at any click, would open the Leaderboard.
+const SEARCH_RESULTS_TYPE = 'forge.train.search-results';
 const NO_RUNS = 'No trainings yet.';
 const NO_RESULT = 'No model is shown.';
 const CLOSED = 'The Train view is closed.';
@@ -27,6 +32,12 @@ export interface TrainPanesSource {
   wrongPredictions: () => WrongPredictionsState;
   /** The **Training runs** row of the model the results show; undefined while none is shown or it has no row. */
   shownRun: () => SessionRun | undefined;
+  /** The Find best model **Best model search** shows; none (or undefined) hides the pane. */
+  found?: () => FoundSearch | undefined;
+  /** The found model the results show at its recorded cut: its rows are current. */
+  foundCurrent?: () => SessionRun | undefined;
+  /** Shows a found model's run: a click on its row. */
+  restore?: (run: SessionRun) => void;
 }
 
 /** The elements of the newest render that later changes refill. */
@@ -40,22 +51,31 @@ interface Rendered {
   wrong: HTMLElement;
   /** The **Wrong predictions** pane, hidden for a regression. */
   wrongPane: HTMLElement;
+  search: HTMLElement;
+  /** The **Best model search** pane, hidden without a search to show. */
+  searchPane: HTMLElement;
 }
 
 /** What **Wrong predictions** has to show; a regression has no such pane. */
 type WrongPaneState = Exclude<WrongPredictionsState, {kind: 'regression'}>;
 
 /** The context panel of a Train view: the title, the shown model's quality under it as its card shows it, **Method
- * settings**, **Wrong predictions** and **Training runs**. It keeps data only: the panel kills its widgets on every
- * change of the current object, so each render builds new grids, and changes refill the newest render's hosts while
- * they are in the document. */
+ * settings**, **Wrong predictions**, **Best model search** and **Training runs**. It keeps data only: the panel kills
+ * its widgets on every change of the current object, so each render builds new grids, and changes refill the newest
+ * render's hosts while they are in the document. */
 export class TrainPanes {
   readonly kind = TRAIN_PANES_TYPE;
   /** The grid of the newest **Training runs**; null without one. */
   runsGrid: DG.Grid | null = null;
   /** The grid of the newest **Wrong predictions**; null without one. */
   wrongGrid: DG.Grid | null = null;
+  /** The newest **Best model search**; null without one. */
+  searchResults: SearchResults | null = null;
+  /** The **Leaderboard** pane of the newest **Best model search**; null without one. */
+  leaderboardPane: DG.AccordionPane | null = null;
   private rendered: Rendered | null = null;
+  /** The search the newest **Best model search** shows; null before it is filled. */
+  private searchShown: FoundSearch | undefined | null = null;
   private wrongLine: HTMLElement | null = null;
   /** The run whose quality the newest header shows; null before the header is filled. */
   private headerRun: SessionRun | undefined | null = null;
@@ -98,6 +118,11 @@ export class TrainPanes {
     return TrainPanes.isShown(this.rendered?.wrongPane);
   }
 
+  /** Whether the newest render shows **Best model search**; null before a render. */
+  get hasSearchPane(): boolean | null {
+    return TrainPanes.isShown(this.rendered?.searchPane);
+  }
+
   /** Whether the newest render shows **Method settings**; null before a render. */
   get hasSettingsPane(): boolean | null {
     return TrainPanes.isShown(this.rendered?.settingsPane);
@@ -119,7 +144,7 @@ export class TrainPanes {
   }
 
   /** The accordion: the title with the model icon and the quality under it, both in the accordion's title area, then
-   * the three panes, **Method settings** folded and the other two open the first time, kept in the accordion. */
+   * the four panes, **Method settings** folded and the others open the first time, kept in the accordion. */
   render(): HTMLElement {
     const source = this.source;
     if (source === null)
@@ -127,7 +152,7 @@ export class TrainPanes {
     // The panes' roots replace the placeholders once the panes are added; a pane fills itself only when expanded.
     const rendered: Rendered = {title: ui.label(''), status: ui.divV([], 'forge-train-status'), settings: ui.divV([]),
       settingsPane: ui.div([]), runs: ui.divV([], 'forge-pane-fill'), wrong: ui.divV([], 'forge-pane-fill'),
-      wrongPane: ui.div([])};
+      wrongPane: ui.div([]), search: ui.divV([], 'forge-pane-fill'), searchPane: ui.div([])};
     this.reset(rendered);
     this.fillHeader(rendered, source);
     const accordion = ui.accordion(TRAIN_PANES_TYPE);
@@ -146,13 +171,19 @@ export class TrainPanes {
       return rendered.wrong;
     }, options);
     rendered.wrongPane = wrongPane.root;
-    TrainPanes.showPanes(rendered, source.shownRun(), source.wrongPredictions());
+    const searchPane = accordion.addPane(SEARCH_TEXTS[0], () => {
+      this.fillSearch(rendered.search, source);
+      return rendered.search;
+    }, options);
+    rendered.searchPane = searchPane.root;
+    TrainPanes.showPanes(rendered, source);
     const runsPane = accordion.addPane(RUNS_TEXTS[0], () => {
       this.fillRuns(rendered.runs, source);
       return rendered.runs;
     }, options);
     TrainPanes.bindHeaderTooltip(settingsPane, SETTINGS_TEXTS[1]);
     TrainPanes.bindHeaderTooltip(wrongPane, wrongTooltip);
+    TrainPanes.bindHeaderTooltip(searchPane, SEARCH_TEXTS[1]);
     TrainPanes.bindHeaderTooltip(runsPane, RUNS_TEXTS[1]);
     return accordion.root;
   }
@@ -168,11 +199,15 @@ export class TrainPanes {
       this.fillHeader(rendered, source);
       const run = source.shownRun();
       const state = source.wrongPredictions();
-      TrainPanes.showPanes(rendered, run, state);
+      TrainPanes.showPanes(rendered, source);
       if (rendered.settings.isConnected && run !== this.settingsRun)
         this.fillSettings(rendered.settings, run);
       if (rendered.runs.isConnected && !TrainPanes.isOver(this.runsGrid, source.runsPanel.frame))
         this.fillRuns(rendered.runs, source);
+      if (rendered.search.isConnected && source.found?.() !== this.searchShown)
+        this.fillSearch(rendered.search, source);
+      else
+        this.searchResults?.setCurrent(source.foundCurrent?.());
       if (state.kind === 'regression' || !rendered.wrong.isConnected)
         return;
       if (TrainPanes.isOver(this.wrongGrid, state.kind === 'rows' ? state.mismatches.frame : null) &&
@@ -196,12 +231,20 @@ export class TrainPanes {
     this.rendered = rendered;
     this.runsGrid = null;
     this.wrongGrid = null;
+    this.dropSearch();
+    this.searchShown = null;
     this.wrongLine = null;
     this.headerRun = null;
     this.settingsRun = null;
   }
 
-  /** The title, and under it the shown run's quality as its card shows it: the state (`ModelCards.statusOf`), then
+  private dropSearch(): void {
+    this.searchResults?.detach();
+    this.searchResults = null;
+    this.leaderboardPane = null;
+  }
+
+  /** The title, and under it the shown run's quality as its card shows it: the state (`RunInfo.statusOf`), then
    * its text; nothing without a quality, and nothing rebuilt for the run it shows already. */
   private fillHeader({title, status}: Rendered, source: TrainPanesSource): void {
     title.textContent = source.title();
@@ -210,9 +253,9 @@ export class TrainPanes {
       return;
     this.headerRun = run;
     ui.empty(status);
-    const quality = run === undefined ? undefined : ModelCards.qualityOfRun(run);
+    const quality = run === undefined ? undefined : RunInfo.qualityOfRun(run);
     if (quality !== undefined)
-      status.append(ModelCards.statusOf(quality), ui.divText(qualityText(quality), 'forge-train-status-text'));
+      status.append(RunInfo.statusOf(quality), ui.divText(qualityText(quality), 'forge-train-status-text'));
     ui.setDisplay(status, quality !== undefined);
   }
 
@@ -220,15 +263,41 @@ export class TrainPanes {
   private fillSettings(host: HTMLElement, run: SessionRun | undefined): void {
     ui.empty(host);
     this.settingsRun = run;
-    const settings = run === undefined ? [] : ModelCards.settingsOf(run);
+    const settings = run === undefined ? [] : RunInfo.settingsOf(run);
     if (settings.length > 0)
-      host.append(ModelCards.settingsTable(settings));
+      host.append(RunInfo.settingsTable(settings));
   }
 
-  /** **Method settings** while the shown model has settings, **Wrong predictions** but for a regression. */
-  private static showPanes(rendered: Rendered, run: SessionRun | undefined, state: WrongPredictionsState): void {
-    ui.setDisplay(rendered.settingsPane, ModelCards.hasSettings(run));
-    ui.setDisplay(rendered.wrongPane, state.kind !== 'regression');
+  /** **Method settings** while the shown model has settings, **Wrong predictions** but for a regression, **Best model
+   * search** while there is a search to show. */
+  private static showPanes(rendered: Rendered, source: TrainPanesSource): void {
+    ui.setDisplay(rendered.settingsPane, RunInfo.hasSettings(source.shownRun()));
+    ui.setDisplay(rendered.wrongPane, source.wrongPredictions().kind !== 'regression');
+    ui.setDisplay(rendered.searchPane, source.found?.() !== undefined);
+  }
+
+  /** **Best model search** of the source's search: an accordion of its chart, when it has one, open, and the
+   * **Leaderboard**, folded until the user opens it (the accordion keeps that); nothing without a search. Its grid is
+   * built either way, so the hover link works while it is folded. */
+  private fillSearch(host: HTMLElement, source: TrainPanesSource): void {
+    ui.empty(host);
+    const search = source.found?.();
+    this.searchShown = search;
+    this.dropSearch();
+    if (search === undefined)
+      return;
+    const results = new SearchResults(search, source.foundCurrent?.(), (run) => source.restore?.(run));
+    this.searchResults = results;
+    const accordion = ui.accordion(SEARCH_RESULTS_TYPE);
+    const {chartRoot} = results;
+    if (chartRoot !== null) {
+      TrainPanes.bindHeaderTooltip(accordion.addPane(results.chartTitle, () => chartRoot,
+        {expanded: true, allowDragOut: false}), SearchResults.chartTooltipOf(search));
+    }
+    this.leaderboardPane = accordion.addPane(LEADERBOARD, () => results.leaderboardRoot,
+      {expanded: false, allowDragOut: false});
+    TrainPanes.bindHeaderTooltip(this.leaderboardPane, SearchResults.leaderboardTooltipOf(search.plan.metric));
+    host.append(accordion.root);
   }
 
   private static isShown(pane: HTMLElement | undefined): boolean | null {

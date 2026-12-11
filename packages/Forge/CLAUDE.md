@@ -18,16 +18,20 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   over Tune's static builders (`searchOptions`, Metric row): Metric, the limit and the multi-choice Candidates; no
   Strategy, always an equal split), `limit-inputs.ts`: both blocks' Limit
   and Max time / Max trials rows (platform int inputs with `min`/`max`, the platform's validation) and the
-  stored-limit migration, `search-panel.ts`: the Search bar chart
-  and leaderboard in a splitter, `preparation-inputs.ts`: the Preparation group, `output-inputs.ts`: the Output group,
-  `validation-inputs.ts`: the Validation group, `model-cards.ts`: the Compared models group with its grid, the ribbon's "+" and the current model's heading above the results), `evaluation-view.ts` (on `results-*.ts`), `forge-app.ts` (the Models
+  stored-limit migration, `preparation-inputs.ts`: the Preparation group, `output-inputs.ts`: the Output group,
+  `validation-inputs.ts`: the Validation group, `model-grid.ts`: the ranked model grid of Compared models,
+  `run-info.ts`: a run's settings, kind, metrics and quality as the grid, the heading and the panes show them,
+  `model-cards.ts`: the Compared models group (the "+" rows and the last Find's found rows), the ribbon's "+" and the
+  current model's heading above the results, `search-results.ts`: the
+  context panel's Best model search (the chart and the Leaderboard)), `evaluation-view.ts` (on `results-*.ts`), `forge-app.ts` (the Models
   view at `/models`: the catalog gallery), `gallery.ts` (search, list/cards/table, sort and count over a frame),
   `train-launcher.ts` (the empty catalog's **Train a model...**), `apply-model-dialog.ts`, `model-*.ts`; their
   readiness attributes: ARCHITECTURE.md, "Automation surface".
 - `src/training/` (`train-api.ts`: `Forge:trainModel`; `training-queue.ts`: one at a time; `search.ts`: the Tune and
   Find best model (equal split or successive halving) searches, their record and continuation (`canContinue`,
   `continueSearch`);
-  `browser-search.ts`: its trials; `evaluation.ts`: records
+  `browser-search.ts`: its trials; `finalists.ts`: the found models of a Find best model and their chart data
+  (`metrics/search-charts.ts`); `find-progress.ts`: Find's one task-bar progress over both phases; `evaluation.ts`: records
   nothing, `storedTrainingTable` is the data Run Evaluation and `evaluateModel` default to), `src/apply/`, `src/preparation/` (`pipeline.ts`: steps and their replay; `Eda:knnImpute`), `src/catalog/`.
 - `databases/forge/schema.json` — the EMS schema; `src/generated/db.ts` is its generated typed client `forgeDb`.
 - `agents/` — Datagrok AI (Grokky) knowledge, published with the package: `package-knowledge.yaml` and the
@@ -49,7 +53,8 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
 - Comment annotations only; a `// Words: text` comment right above any function is read as an annotation tag.
 - Logic folders (all but `ui/`) never import `ui/`, log or call `grok.shell`; expected failures throw `ForgeError`.
   Catches: `applyAndRecord`, `runTrainModel`, `saveTrainedModel` (record or clean up, rethrow), `runEvaluateModel` (a
-  cancel becomes `Evaluation was cancelled.`), `TrainingQueue.run`.
+  cancel becomes `Evaluation was cancelled.`), `TrainingQueue.run`, `trainFinalists` (keeps a failed found model's
+  error, rethrows a cancel).
 - Pass column lists, never frames: the engine calls, the imputer and the copy upload run on a `sharedFrame` through
   `onFrame`, which gives it back with `releaseFrame` (a frame gets its columns' events). Never write into a user's column.
   `ResultsPane` keeps frames and viewers until `clear()`, a hint or other data; `ui.empty` kills widgets (`close` needs a view).
@@ -147,12 +152,35 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
 - The view continues a search only through its kept `SearchState` (`searches`, per mode, Tune per method) while
   `searchInputs` match; a repeated `startSearch` in a test continues the earlier one (the limit adds up). It starts
   nothing while Tune's or Find's problem holds (an invalid limit included), whatever `choice` it is given.
-- The bar chart fires `onCategoryClicked` only for a stack segment: the Search chart (no stack) selects its row
-  (`onClick: 'Select'`) and the panel restores on a one-row selection of the shared frame. `ui.box` returns a viewer's
-  root itself (it is a box), and ui.css `div.ui-div > div.ui-box` is 400 x 300 px: a fill rule must be more specific
-  (`div.ui-div.forge-panel-fill > div.ui-box`); a grid keeps its own inline height unless a flex column sizes it.
-- Search is the only bottom block of `ResultsPane` (one `splitV` with the result rows): call `resultsPane.layout()`
-  after showing or hiding it; never `ui.empty` the rows host without taking its box out first.
+- A Find best model trains its found models (`training/finalists.ts`, `trainFinalists`) in the same queue job as the
+  search; their numbers and chart data are computed there once and only read afterwards (Compared models, Best model
+  search, Performance). A cancel in either phase throws, records nothing and shows only `Search cancelled.`. The
+  task bar shows one task, `Finding best model (<n>%)`, over both phases (`training/find-progress.ts`: the search
+  0-90%, the found models the last 10% in equal parts; no time left, never backwards). A test tells the phases apart
+  by `TrainView.findPhase` (`search` / `finalists`; it exists for tests), not by the task-bar text.
+  A Find without a found model (no leader, or every found model failed) shows its error and, like a cancel, keeps the
+  last search's rows and Best model search.
+- A completed Find lists its found models in Compared models (`ModelCards.showFound`), in place of the previous Find's
+  found rows; the rows added with "+" stay, and "+" on a found row makes it one of them (`pin`). A found row differs
+  only by its Model tooltip's `Found by the best model search`. `ModelCards` is the one `KeptOwner` of the view in
+  `keptModels`: the winner keeps its model with `keep`, the other found models with `keep(..., {evicts: false})`, all
+  uncounted (`ModelCards.isCounted`: outside `maxCount`, inside the byte budget) and protected while they are found
+  rows; a new Find, a change
+  of the data searched (`TrainView.searchDataKey`: target, features, preparation, validation, seed — not the
+  method, its settings or the cut; checked in `requestCheck`) or a Table change drops the found rows: the current
+  model counts again (`KeptModels.refit`), the rest released. A cancelled Find changes no row.
+  `ui.css` `div.ui-div > div.ui-box` is 400 x 300 px and accordion.css gives a `.ui-box` in the context panel's
+  accordion `min-width: 250px` (a viewer root narrows to it): a fill rule must be more specific
+  (`.grok-prop-panel .d4-accordion div.ui-div.forge-search-results > .ui-box.forge-search-results-plot`), and the
+  pane's host needs `forge-pane-fill` (the expanded pane content is a flex box).
+- The hover link between the Best model search chart, Leaderboard and heat map (never Compared models) goes through
+  `mouseOverRowIdx` (debounced 50 ms, set only when it differs, never back to the source; an event of the run already
+  hovered is dropped; `SearchResults` holds the subscriptions and `TrainPanes` `detach`es it on a refill); a grid
+  hover filters the chart's own frame to the model's curve (fixed axes, `zoomAndFilter: 'no action'`; the legend
+  then lists only that model), a chart hover only fades. A formula line with the title `' '` draws no label (an empty
+  title shows the formula).
+- Call `resultsPane.layout()` after the result rows change; never `ui.empty` the rows host without taking its box out
+  first.
 - The context panel kills every widget it holds on each change of the current object: `TrainPanes` keeps data only and
   builds its grids per render, refreshing the newest render's hosts while `isConnected`; set it with
   `setCurrentObject(panes, false, true)`; a pane grid has `allowChangeCurrentObject` false.

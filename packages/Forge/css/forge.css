@@ -700,21 +700,20 @@ div.ui-box > div.ui-div.forge-results-panel {
   margin-top: 20px;
 }
 
-/* A box whose one child (a grid, a viewer, a splitter) fills it: a flex column, so a grid starts at its top, and the
-   flex basis overrides the inline height a grid gives itself. */
-.forge-panel-fill {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
+/* Best model search: a chart or a grid over the pane's width. */
+.forge-search-results {
+  width: 100%;
 }
 
-/* More specific than ui.css div.ui-div > div.ui-box, which gives a box 400 x 300 px. */
-div.ui-div.forge-panel-fill > div.ui-box,
-div.ui-box.forge-panel-fill > div.ui-box {
-  flex: 1 1 0;
-  min-height: 0;
+div.ui-div.forge-search-results > .forge-search-results-plot {
   width: 100%;
-  height: auto;
+}
+
+/* The context panel narrows a box in an accordion to its content, at least 250 px (accordion.css: .grok-prop-panel
+   .d4-accordion div:not(...) .ui-box:not(.d4-legend)): the chart spans the pane. */
+.grok-prop-panel .d4-accordion div.ui-div.forge-search-results > .ui-box.forge-search-results-plot {
+  width: 100%;
+  min-width: 0;
 }
 
 /* The panels share a row by their growth alone (set from the weights, re-split by a drag); the widths the splitter

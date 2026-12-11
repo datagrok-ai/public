@@ -14,9 +14,11 @@ export interface KeptLimits {
   maxCount: number;
 }
 
-/** The owner of keys: a value is never released while one of its keys is protected. */
+/** The owner of keys: a value is never released while one of its keys is protected, and the count cap counts it
+ * unless the owner says otherwise ([isCounted]). */
 export interface KeptOwner<K> {
   isProtected(key: K): boolean;
+  isCounted?(key: K): boolean;
 }
 
 const MIB = 2 ** 20;
@@ -34,9 +36,9 @@ interface Entry<K, V> {
   owner: KeptOwner<K>;
 }
 
-/** Values kept under keys within a byte budget and a count cap; past the limits the unprotected value cheapest to make
- * again goes first (GreedyDual: a value's priority is the inflation at its last use plus its cost; releasing a value
- * raises the inflation to its priority). */
+/** Values kept under keys within a byte budget and a count cap of the counted values; past the limits the unprotected
+ * value cheapest to make again goes first (GreedyDual: a value's priority is the inflation at its last use plus its
+ * cost; releasing a value raises the inflation to its priority). */
 export class KeptModels<K extends object, V extends object> {
   private readonly entries = new Map<K, Entry<K, V>>();
   private readonly statuses = new Map<K, {status: KeptStatus; owner: KeptOwner<K>}>();
@@ -50,17 +52,35 @@ export class KeptModels<K extends object, V extends object> {
   }
 
   /** Keeps [value] under [key] unless it is large; may release other values, or [value] itself, to stay within the
-   * limits. Returns [key]'s status. */
-  keep(key: K, value: V, {bytes, costMs}: {bytes: number; costMs: number}, owner: KeptOwner<K>): KeptStatus {
+   * limits; with [evicts] false, keeps it only when it fits beside the values kept, releasing none. Returns [key]'s
+   * status. */
+  keep(key: K, value: V, {bytes, costMs}: {bytes: number; costMs: number}, owner: KeptOwner<K>,
+    {evicts = true}: {evicts?: boolean} = {}): KeptStatus {
     this.forget(key);
-    if (bytes > this.limits.maxEntryBytes) {
+    const {budgetBytes, maxCount, maxEntryBytes} = this.limits;
+    if (bytes > maxEntryBytes) {
       this.statuses.set(key, {status: 'large', owner});
       return 'large';
     }
+    if (!evicts && (this.bytes + bytes > budgetBytes ||
+      (KeptModels.isCounted(key, owner) && this.counted + 1 > maxCount))) {
+      this.statuses.set(key, {status: 'released', owner});
+      return 'released';
+    }
     this.entries.set(key, {value, bytes, costMs, priority: this.inflation + costMs, owner});
     this.bytes += bytes;
-    this.evict();
+    if (evicts)
+      this.refit();
     return this.entries.has(key) ? 'kept' : 'released';
+  }
+
+  /** The kept values the count cap counts. */
+  get counted(): number {
+    return [...this.entries].filter(([key, entry]) => KeptModels.isCounted(key, entry.owner)).length;
+  }
+
+  private static isCounted<K>(key: K, owner: KeptOwner<K>): boolean {
+    return owner.isCounted?.(key) ?? true;
   }
 
   /** The value kept under [key]; a hit makes it as recent as a new one. */
@@ -95,13 +115,16 @@ export class KeptModels<K extends object, V extends object> {
     return victims.length;
   }
 
-  /** While over the limits, releases the unprotected value of the lowest priority, the oldest of equal ones. */
-  private evict(): void {
+  /** While over the limits, releases the unprotected value of the lowest priority, the oldest of equal ones; over the
+   * count cap only, a counted one. Called by an owner whose keys start to count. */
+  refit(): void {
     const {budgetBytes, maxCount} = this.limits;
-    while (this.bytes > budgetBytes || this.entries.size > maxCount) {
+    while (this.bytes > budgetBytes || this.counted > maxCount) {
+      const isOverBytes = this.bytes > budgetBytes;
       let victim: [K, Entry<K, V>] | undefined;
       for (const [key, entry] of this.entries) {
-        if ((victim === undefined || entry.priority < victim[1].priority) && !entry.owner.isProtected(key))
+        if ((victim === undefined || entry.priority < victim[1].priority) && !entry.owner.isProtected(key) &&
+          (isOverBytes || KeptModels.isCounted(key, entry.owner)))
           victim = [key, entry];
       }
       if (victim === undefined)
@@ -137,23 +160,29 @@ export function keptLimits(deviceMemoryGiB?: number): KeptLimits {
 }
 
 /** The bytes a kept training holds: the model file, each column of [result] and [request] once, but the columns of
- * [table] (the user's own, shared), and the kept rows' bits. */
-export function trainingBytes(result: TrainingResult, request: TrainingRequest, table: DG.DataFrame): number {
+ * [table] (the user's own, shared) and [sharedColumns] (counted with another training already), and the kept rows'
+ * bits. */
+export function trainingBytes(result: TrainingResult, request: TrainingRequest, table: DG.DataFrame,
+  sharedColumns: DG.Column[] = []): number {
   const {outOfFold, test, probabilities} = result;
-  const {prepared, holdOut} = request;
   const all = [result.prediction, result.actual, outOfFold.prediction,
     ...(outOfFold.probabilities?.columns ?? []), ...(probabilities?.columns ?? []),
     ...(test === undefined ? [] : [test.actual, test.prediction, ...(test.probabilities?.columns ?? [])]),
-    ...request.features, request.target, ...prepared.columns, prepared.target,
-    ...(holdOut === undefined ? [] : [...holdOut.columns, holdOut.target])];
+    ...requestColumns(request)];
   // By the Dart column: a JS wrapper is not guaranteed to be the same object.
   const columns = new Map<unknown, DG.Column>(all.map((c) => [c.dart, c]));
-  for (const column of table.columns.toList())
+  for (const column of [...table.columns.toList(), ...sharedColumns])
     columns.delete(column.dart);
   let bytes = result.blob.byteLength + (request.keptRows?.length ?? 0) / 8;
   for (const column of columns.values())
     bytes += columnBytes(column);
   return bytes;
+}
+
+/** The columns of [request]: the features, the target, the prepared ones and the hold out's. */
+export function requestColumns({features, target, prepared, holdOut}: TrainingRequest): DG.Column[] {
+  return [...features, target, ...prepared.columns, prepared.target,
+    ...(holdOut === undefined ? [] : [...holdOut.columns, holdOut.target])];
 }
 
 function columnBytes(column: DG.Column): number {

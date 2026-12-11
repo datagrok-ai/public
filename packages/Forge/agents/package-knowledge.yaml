@@ -62,9 +62,13 @@ overview: |
   Find the methods to try (by default the default metric, 100 trials and the quick methods); its tooltip lists what
   differs from the defaults (Changed: ...), and the gear turns blue then; Find always
   shares the limit equally, Tune or Find again continues the last search on the same data and settings (the limit added
-  on top), and after a search of two methods or more the Search panel shows each method's score less one standard error as a bar chart beside the
-  leaderboard; splitters separate the results and Search; the context panel shows the shown model's Method settings,
-  a classifier's Wrong predictions and the view's Training runs.
+  on top). Find trains the best model of each method and shows the best of them; the found models go into Compared
+  models in place of the previous Find's (a click shows one; their Model tooltip says Found by the best model search;
+  "+" keeps one for good); after a Find of two found models or more, the context panel's Best model search shows ROC curves
+  (two classes), REC curves (regression) or per-class values (more classes) and the Leaderboard (a hover over a model
+  highlights it in both); a change of the target, features, preparation or validation drops the found ones not kept
+  with "+"; the context panel
+  also shows the shown model's Method settings, a classifier's Wrong predictions and the view's Training runs.
 
   From code and from the assistant: Forge:listMethods, Forge:listModels, Forge:getModel, Forge:trainModel,
   Forge:applyModel, Forge:evaluateModel, Forge:updateModel, Forge:shareModel, Forge:deleteModel, through

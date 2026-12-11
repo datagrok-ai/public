@@ -26,21 +26,13 @@ interface RowRecord {
   height: string;
 }
 
-/** A block under the rows: [block] in its box [root], which keeps the height the user dragged. */
-interface BottomRecord {
-  block: HTMLElement;
-  root: HTMLElement;
-  height: string;
-}
-
 /** The results of the Train view and the evaluation. Before a result: only a hint (the status and a text; no titles,
  * no **Insights & Tips**). With a result: rows of panels in the platform's splitters (`results-layout.ts`),
  * the two panels among them (**Insights & Tips** never hidden); the metrics grid kept in place while the metric rows
  * stay; the viewers of `results-viewers.ts` over one frame of the user's columns and Forge's own (no copies), linked
  * to the table by the hovered row. A result of the same data keeps the viewers and refills the model's columns; a row
- * whose panels stay the same keeps the sizes the user gave it. The blocks given for the bottom (the Train view's
- * Search) follow the rows in the same vertical splitter while they are shown, with or without a result. With
- * `wrongPredictionsAside` **Wrong predictions** gets no panel: its data is {@link wrongPredictions}. */
+ * whose panels stay the same keeps the sizes the user gave it. With `wrongPredictionsAside` **Wrong predictions** gets
+ * no panel: its data is {@link wrongPredictions}. */
 export class ResultsPane {
   readonly root: HTMLElement;
   /** Fires after every hint and clear, which drop the shown result; a show tells its caller by resolving instead. */
@@ -57,7 +49,6 @@ export class ResultsPane {
   private readonly hintHost: HTMLElement;
   private readonly rowsHost = ui.divV([], 'forge-results-rows');
   private rows: RowRecord[] = [];
-  private readonly bottom: BottomRecord[];
   /** The boxes in the vertical splitter, in order. */
   private sequence: HTMLElement[] = [];
   /** The panels of the mounted rows. */
@@ -75,17 +66,10 @@ export class ResultsPane {
   /** Counts the shows and hints: a show that a newer call outdated while `visualize` ran mounts nothing. */
   private version = 0;
 
-  /** [status] is shown next to the **Performance** title, or before the hint (the Train view's loader); [bottom] are
-   * the blocks under the rows with their initial heights in px, mounted while shown ({@link layout});
+  /** [status] is shown next to the **Performance** title, or before the hint (the Train view's loader);
    * [wrongPredictionsAside]: the Wrong predictions are shown elsewhere (the Train view's context panel). */
-  constructor(status?: HTMLElement, bottom: {block: HTMLElement; height: number}[] = [],
-    {wrongPredictionsAside = false}: {wrongPredictionsAside?: boolean} = {}) {
+  constructor(status?: HTMLElement, {wrongPredictionsAside = false}: {wrongPredictionsAside?: boolean} = {}) {
     this.isWrongAside = wrongPredictionsAside;
-    this.bottom = bottom.map(({block, height}) => {
-      const root = ui.box(block);
-      root.style.height = `${height}px`;
-      return {block, root, height: root.style.height};
-    });
     this.header = resultsTitle('metrics');
     this.header.classList.add('forge-results-header');
     this.status = status;
@@ -97,18 +81,13 @@ export class ResultsPane {
     this.fillInsights();
   }
 
-  /** Mounts the rows and the shown bottom blocks in one vertical splitter, rebuilt only when the sequence of boxes
-   * changes; a hidden block leaves it. */
+  /** Mounts the rows in one vertical splitter, rebuilt only when the sequence of rows changes. */
   layout(): void {
-    const shown = this.bottom.filter((b) => b.block.style.display !== 'none');
-    const roots = [...this.rows.map((r) => r.root), ...shown.map((b) => b.root)];
+    const roots = this.rows.map((r) => r.root);
     if (roots.length === this.sequence.length && roots.every((root, i) => root === this.sequence[i]))
       return;
     this.observe();
     this.sequence = roots;
-    // Every box out of the old splitter before it is disposed: a hidden block is kept for later.
-    for (const b of this.bottom)
-      b.root.remove();
     // A lone box in a vertical splitter would get half the height: a single box is mounted as is.
     const host = roots.length > 1 ? ui.splitV(roots, null, true) : roots[0];
     // A lone row may sit in the old splitter, which emptying disposes.
@@ -118,10 +97,10 @@ export class ResultsPane {
       this.rowsHost.append(host);
   }
 
-  /** The size keeper watches the rows, their slots and the bottom boxes. */
+  /** The size keeper watches the rows and their slots. */
   private observe(): void {
     this.sizeKeeper.disconnect();
-    for (const element of [...this.rows.flatMap((row) => [row.root, ...row.slots]), ...this.bottom.map((b) => b.root)])
+    for (const element of this.rows.flatMap((row) => [row.root, ...row.slots]))
       this.sizeKeeper.observe(element, {attributes: true, attributeFilter: ['style']});
   }
 
@@ -289,8 +268,8 @@ export class ResultsPane {
     this.metricsTable = undefined;
   }
 
-  /** The two kept panels back under the hint, the rows removed (`ui.empty` detaches their viewers; the bottom blocks
-   * stay) and no longer observed, the frames given back. */
+  /** The two kept panels back under the hint, the rows removed (`ui.empty` detaches their viewers) and no longer
+   * observed, the frames given back. */
   private unmount(): void {
     this.hintHost.append(this.metricsPanel, this.insightsPanel);
     for (const row of this.rows)
@@ -352,11 +331,11 @@ export class ResultsPane {
     this.layout();
   }
 
-  /** While the rows and the bottom blocks are shown their heights are noted (a drag, a resize); while hidden, a changed
-   * height goes back. A row whose slots all lost their growth (measured while hidden) gets its weights back. */
+  /** While the rows are shown their heights are noted (a drag, a resize); while hidden, a changed height goes back. A
+   * row whose slots all lost their growth (measured while hidden) gets its weights back. */
   private keepSizes(): void {
     const isShown = this.rowsHost.getClientRects().length > 0;
-    for (const box of [...this.rows, ...this.bottom]) {
+    for (const box of this.rows) {
       if (isShown)
         box.height = box.root.style.height;
       else if (box.root.style.height !== box.height)
@@ -374,13 +353,12 @@ export class ResultsPane {
       slot.style.flexGrow = `${weights[i]}`;
   }
 
-  /** A row of results (`forge-results-row`): a horizontal splitter of [contents], each in its box (of [boxClass]), the
-   * boxes sharing the width in the ratio of [weights]: preset widths, from which the splitter derives their growth,
-   * then the growth set after it. */
-  static weightedRow(contents: HTMLElement[], weights: number[], boxClass?: string):
-    {root: HTMLElement; slots: HTMLElement[]} {
+  /** A row of results (`forge-results-row`): a horizontal splitter of [contents], each in its box, the boxes sharing
+   * the width in the ratio of [weights]: preset widths, from which the splitter derives their growth, then the growth
+   * set after it. */
+  static weightedRow(contents: HTMLElement[], weights: number[]): {root: HTMLElement; slots: HTMLElement[]} {
     const slots = contents.map((content, i) => {
-      const slot = ui.box(null, boxClass);
+      const slot = ui.box(null);
       slot.append(content);
       slot.style.width = `${weights[i] * SLOT_WIDTH}px`;
       return slot;

@@ -15,8 +15,14 @@ pane open Forge; without it the platform offers no predictive modeling tool. For
     TabM; Chem's Chemprop for molecules, where it is installed; scripts that follow the same contract
   * Fast methods retrain as you change the inputs; the results show performance, plots and insights
   * **Auto (find best)** finds the best model: it tries the suitable methods (the quick ones unless you check others) and trains
-    the best one; the ⚙ next to Method shows the search options (the metric, the time or trial limit and the methods
-    to try)
+    the best model of each method it found, then shows the best of them; the ⚙ next to Method shows the search options
+    (the metric, the time or trial limit and the methods to try). The found models go into **Compared models** (click
+    one to show it; its Model tooltip says `Found by the best model search`), in place of the previous search's; "+"
+    keeps one there for good. With two found models or more, the context panel's **Best model search** compares them: ROC
+    curves (two classes), REC curves (regression) or per-class values (more classes), and the **Leaderboard**; a
+    hover over a model in either of them highlights it in both (a hover over a Leaderboard row shows only that
+    model's curve). A change of the target, the features, the preparation or the validation drops the found models
+    (the ones kept with "+" stay)
   * **Auto-tune** of one method searches better settings on your data
   * Preparation: one-hot encoding, skipping unique categories, skipping or imputing missing values
   * Validation: k-fold cross-validation or a hold-out split

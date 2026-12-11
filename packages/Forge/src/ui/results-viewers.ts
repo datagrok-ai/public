@@ -18,7 +18,7 @@ const MIN_PC_COLUMNS = 3;
 const MAX_PC_COLUMNS = 20;
 
 type PanelText = Exclude<PanelKey, 'predictedVsActual' | `visualize:${number}`> | 'regressionVsActual' |
-  'classifierVsActual' | 'visualize' | 'search';
+  'classifierVsActual' | 'visualize';
 
 /** Each panel's title (`<name>` is the target's or the method's name) and what it shows, the title's tooltip. */
 export const PANEL_TEXTS: {[key in PanelText]: [title: string, tooltip: string]} = {
@@ -45,7 +45,6 @@ export const PANEL_TEXTS: {[key in PanelText]: [title: string, tooltip: string]}
   correlation: ['Features correlation', 'How strongly each pair of features moves together.'],
   classBalance: ['Class balance', 'How many rows each class has.'],
   visualize: ['<name>', 'The method\'s own view of the model.'],
-  search: ['Search', 'Each method\'s best settings, ranked by the metric minus its standard error.'],
 };
 /** Whose predictions the panels show: the final model's of its training rows (the Train view), or the saved model's
  * of the evaluated rows. */
@@ -421,7 +420,7 @@ export function resultsPanel(key: PanelText, content: HTMLElement, name = ''): H
 }
 
 /** The viewer panels' titles: **Predicted <name> vs Actual** of either kind is the panel `predictedVsActual`. */
-type ViewerTitle = Exclude<PanelText, 'metrics' | 'insights' | 'visualize' | 'search'>;
+type ViewerTitle = Exclude<PanelText, 'metrics' | 'insights' | 'visualize'>;
 
 /** The panel of [viewer] titled [title] in [shown] ([name] in place of `<name>`, [span] the title's text): a panel with
  * a [source] gets its description at the bottom and the {@link sourceLineOf} line. */
@@ -460,15 +459,15 @@ function classifierPanels(shown: Shown, {summary, threshold}: ResultsData): void
     perClassPanel(shown, summary);
 }
 
-const FPR = 'FPR (1 − Specificity)';
+export const FPR = 'FPR (1 − Specificity)';
 const RECALL = METRIC_LABELS.sensitivity;
 const PRECISION = METRIC_LABELS.precision;
-const THRESHOLD = 'Threshold';
+export const THRESHOLD = 'Threshold';
 const MARK = 'Mark';
 const POINT = 'point';
 const THRESHOLD_MARK = 'cutoff';
 const MARK_SIZE = 8;
-const BASELINE = 'Non-informative baseline';
+export const BASELINE = 'Non-informative baseline';
 
 /** A curve of **ROC Curve** / **PR Curve**: its panel, axes, points and dashed non-informative baseline, which way
  * its thresholds run and the **Performance** value its title shows. */
@@ -500,6 +499,12 @@ function curveAxes(curve: Curve): {[name: string]: string} {
   return {xColumnName: curve.x, yColumnName: curve.y, linesOrderColumnName: THRESHOLD, markersColumnName: MARK};
 }
 
+/** The look of Forge's curve plots (ROC Curve, PR Curve and the Best model search curves): thick lines, each point a
+ * one-pixel dot (here by the `Mark` column, which also circles the threshold's point). */
+export const CURVE_LOOK = {linesWidth: 3, markerDefaultSize: MARK_SIZE, showCurrentPoint: true, showXAxis: true,
+  showYAxis: true, autoLayout: false, showXSelector: true, showYSelector: true, showSizeSelector: false,
+  showColorSelector: false};
+
 /** [curve]'s frame of [curves]: `Threshold`, x, y and `Mark` - a one-pixel dot per point, a circle at the row
  * [threshold] labels ([marked], -1 for none; {@link markCurves} moves it) - with the dashed non-informative
  * baseline. */
@@ -518,9 +523,7 @@ function curveFrame(curve: Curve, curves: Curves, threshold: number | undefined)
 
 function curvePanel(shown: Shown, curve: Curve, curves: Curves, threshold: number | undefined): CurvePanel {
   const {frame, marked} = curveFrame(curve, curves, threshold);
-  const viewer = DG.Viewer.scatterPlot(frame, {...curveAxes(curve), linesWidth: 3, markerDefaultSize: MARK_SIZE,
-    showCurrentPoint: true, legendVisibility: 'Never', showXAxis: true, showYAxis: true, autoLayout: false,
-    showXSelector: true, showYSelector: true, showSizeSelector: false, showColorSelector: false});
+  const viewer = DG.Viewer.scatterPlot(frame, {...curveAxes(curve), ...CURVE_LOOK, legendVisibility: 'Never'});
   const title = ui.span([PANEL_TEXTS[curve.key][0]]);
   addViewer(shown, curve.key, viewer, {source: 'prediction', span: title});
   return {curve, frame, viewer, title, marked};

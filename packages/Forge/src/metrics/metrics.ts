@@ -331,19 +331,30 @@ export function probabilityMetrics(actual: DG.Column, probabilities: ClassProbab
   for (let i = 0; i < actual.length; i++) {
     if (actual.isNone(i) || columns.some((c) => c.isNone(i)))
       continue;
-    const label = String(actual.get(i));
-    const k = classes.indexOf(label);
-    const p = k < 0 ? 0 : columns[k].getNumber(i);
-    logLoss -= Math.log(Math.min(Math.max(p, MIN_PROBABILITY), 1 - MIN_PROBABILITY));
-    if (positive >= 0)
-      brier += (columns[positive].getNumber(i) - (k === positive ? 1 : 0)) ** 2;
-    else {
-      for (const [j, col] of columns.entries())
-        brier += (col.getNumber(i) - (j === k ? 1 : 0)) ** 2;
-    }
+    const k = classes.indexOf(String(actual.get(i)));
+    logLoss += rowLogLoss(columns, i, k);
+    brier += rowBrier(columns, i, k, positive);
     rows++;
   }
   return rows === 0 ? {} : {logLoss: logLoss / rows, brier: brier / rows};
+}
+
+/** Row [i]'s log loss: -ln of the probability of its actual class [k] (0 for a class without a column, k < 0), clipped
+ * to [1e-15, 1 - 1e-15]. */
+export function rowLogLoss(columns: DG.Column[], i: number, k: number): number {
+  const p = k < 0 ? 0 : columns[k].getNumber(i);
+  return -Math.log(Math.min(Math.max(p, MIN_PROBABILITY), 1 - MIN_PROBABILITY));
+}
+
+/** Row [i]'s Brier term for its actual class [k]: with the [positive] column (two classes), the squared difference of
+ * its probability and 1 / 0; otherwise that difference summed over the classes. */
+export function rowBrier(columns: DG.Column[], i: number, k: number, positive: number): number {
+  if (positive >= 0)
+    return (columns[positive].getNumber(i) - (k === positive ? 1 : 0)) ** 2;
+  let sum = 0;
+  for (const [j, col] of columns.entries())
+    sum += (col.getNumber(i) - (j === k ? 1 : 0)) ** 2;
+  return sum;
 }
 
 /** The threshold on [probability] (of [positiveClass]) that maximizes [metric] on the rows where [actual] and

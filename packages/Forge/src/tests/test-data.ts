@@ -6,6 +6,7 @@ import {EngineRegistry} from '../engines/engine-registry';
 import {ForgeError} from '../forge-error';
 import {forgeDb, ModelInsert, TrainingRunRow} from '../generated/db';
 import {METRIC_IDS, MetricValues} from '../metrics/metrics';
+import {qualityText} from '../metrics/quality';
 import {MissingValuesSettings} from '../preparation/missing-values';
 import {DEFAULT_THRESHOLD, PreparationSteps} from '../preparation/pipeline';
 import {PreparationOptions} from '../preparation/preparation-options';
@@ -16,6 +17,11 @@ import {DEFAULT_VALIDATION} from '../training/k-fold';
 import {prepareTraining, TrainingRequest, TrainingResult, TrainingSelection, trainModel}
   from '../training/train-model';
 import {Gallery} from '../ui/gallery';
+import {ModelGrid} from '../ui/model-grid';
+import {RunInfo} from '../ui/run-info';
+import type {SessionRun} from '../ui/runs-panel';
+import type {TrainPanes} from '../ui/train-panes';
+import type {TrainView} from '../ui/train-view';
 
 export const IRIS = 'System:DemoFiles/iris.csv';
 export const WINE = 'System:DemoFiles/winequality.csv';
@@ -166,19 +172,27 @@ export function stuckEngine(name: string, answer: Promise<unknown>, calls = {cou
     apply}, isLiveUpdate: true};
 }
 
+/** [base] with its [role] function stubbed: [apply] gets the function and a call's parameters. */
+function withStub(base: Engine, role: 'train' | 'apply',
+  apply: (func: DG.Func, params: Parameters<DG.Func['apply']>[0]) => Promise<unknown>): Engine {
+  const func = base.functions[role];
+  if (func === undefined)
+    throw new Error(`${base.name} has no ${role}`);
+  const stub: DG.Func = Object.create(func);
+  stub.apply = (params) => apply(func, params);
+  return {...base, functions: {...base.functions, [role]: stub}};
+}
+
 /** [base] as a method that never retrains live, so a small table reaches the slow-method paths; with [gate] its
  * [role] calls (train by default, or apply) wait for it, so a test cancels a training or an application at a known
  * point. An engine stub, not a platform mock. */
 export function slowEngine(base: Engine, gate?: EngineGate, role: 'train' | 'apply' = 'train'): Engine {
-  const func = base.functions[role];
-  if (gate === undefined || func === undefined)
+  if (gate === undefined || base.functions[role] === undefined)
     return {...base, isLiveUpdate: false};
-  const gated: DG.Func = Object.create(func);
-  gated.apply = async (params) => {
+  return {...withStub(base, role, async (func, params) => {
     await gate.pass();
     return func.apply(params);
-  };
-  return {...base, isLiveUpdate: false, functions: {...base.functions, [role]: gated}};
+  }), isLiveUpdate: false};
 }
 
 /** XGBoost's checks and settings under [name] with a fit that returns at once and a prediction of a
@@ -232,6 +246,87 @@ export class EngineGate {
     this.reached.resolve();
     await this.opened.promise;
   }
+}
+
+/** [base] whose fits wait for [gate] while [isArmed] says so: an engine stub, not a platform mock. */
+export function gatedFits(base: Engine, gate: EngineGate, isArmed: () => boolean): Engine {
+  return withStub(base, 'train', async (train, params) => {
+    if (isArmed())
+      await gate.pass();
+    return train.apply(params);
+  });
+}
+
+/** [base] whose fits fail with [error] while [isFailing] says so: an engine stub, not a platform mock. */
+export function failingFits(base: Engine, error: string, isFailing: () => boolean): Engine {
+  return withStub(base, 'train', (train, params) =>
+    isFailing() ? Promise.reject(new Error(error)) : train.apply(params));
+}
+
+/** A completed run [number] of `forge-test-a` (`iterations` [number]) on two classes of `label`, 100 rows, the default
+ * validation and seed 42, with [overrides]. */
+export function sessionRun(number: number, overrides: Partial<SessionRun> = {}): SessionRun {
+  return {number, status: 'completed', engine: emptyEngine('forge-test-a'), targetName: 'label',
+    featureNames: ['a', 'b'], hyperparameters: {iterations: number}, missingValues: {mode: 'skip'},
+    steps: NO_PREPARATION_STEPS, twoClasses: true, featureGaps: false, rowCount: 100, validation: DEFAULT_VALIDATION,
+    seed: 42, settingsStatus: 'Default', ...overrides};
+}
+
+/** The title of [panes] names [run]'s method and [table], and its quality is the one [run]'s card shows. */
+export function expectHeader(panes: TrainPanes, run: SessionRun, table: DG.DataFrame): void {
+  const quality = RunInfo.qualityOfRun(run);
+  expect(panes.titleText, `${run.engine.name}: ${table.name}`);
+  expect(panes.statusState, quality?.state ?? null);
+  expect(panes.statusText, quality === undefined ? null : qualityText(quality));
+}
+
+/** The lines **Method settings** shows for [run]: `<caption> <value>` per setting. */
+const expectedSettingLines = (run: SessionRun) =>
+  RunInfo.settingsOf(run).map((s) => `${s.caption} ${s.value}`);
+
+/** **Method settings** of [panes] is shown and lists each setting of [run]. */
+export function expectSettings(panes: TrainPanes, run: SessionRun | undefined): void {
+  if (run === undefined)
+    throw new Error('No run to compare Method settings with');
+  expect(panes.hasSettingsPane, true, 'Method settings is hidden');
+  expectArray(panes.settingsLines, expectedSettingLines(run));
+}
+
+/** The runs of [view]'s **Compared models** rows in the grid's order, each with ` (found)` while it is a search's. */
+export function comparedRows(view: TrainView): string[] {
+  return view.modelCards.rows.map((r) => `${r.run.engine.name}${r.isFound ? ' (found)' : ''}`);
+}
+
+/** Whether [chart] is [plotHeight] px tall above its legend, and whether the legend is docked at its bottom at nearly
+ * its full width: `true true` for both. */
+export function legendLayout(chart: DG.Viewer, plotHeight: number): string {
+  const root = chart.root.getBoundingClientRect();
+  const element = chart.root.querySelector('.d4-legend');
+  const legend = element?.getBoundingClientRect();
+  const splitter = element?.previousElementSibling?.getBoundingClientRect().height ?? 0;
+  return legend === undefined ? 'no legend' : `${Math.abs(legend.top - root.top - splitter - plotHeight) <= 2} ` +
+    `${Math.abs(legend.bottom - root.bottom) <= 2 && legend.width >= 0.8 * root.width}`;
+}
+
+/** '' while the sizes of [elements] ([sizeOf], width x height by default) stay the same over 30 animation frames, else
+ * the sizes seen. */
+export async function unsteadySizes(elements: HTMLElement[],
+  sizeOf: (e: HTMLElement) => string = (e) => `${e.offsetWidth}x${e.offsetHeight}`): Promise<string> {
+  const sizes = new Set<string>();
+  for (let i = 0; i < 30; i++) {
+    sizes.add(elements.map(sizeOf).join(' '));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+  }
+  return sizes.size === 1 ? '' : [...sizes].join(' | ');
+}
+
+/** The second line of the Model tooltip of [view]'s **Compared models** row of [run]: its kind or the search's. */
+export function modelTipLine(view: TrainView, run: SessionRun): string {
+  const row = view.modelCards.rows.find((r) => r.run === run);
+  if (row === undefined)
+    throw new Error(`${run.engine.name} has no row`);
+  const tip = ModelGrid.modelTooltip(row.run, row.isBest, row.isFound);
+  return tip.querySelector('.forge-tooltip-minor')?.textContent ?? '';
 }
 
 /** Waits until [gate] holds a call of [work] (or [work] ends first), runs [cancel], opens the gate and returns [work]'s

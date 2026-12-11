@@ -8,18 +8,17 @@ import {loadModel} from '../apply/apply-model';
 import {exactMapping} from '../apply/column-matching';
 import {PANEL_TABLE_MODELS} from '../constants';
 import {CHECK_METHOD} from '../engines/check-method';
-import {defaultHyperparameters, enabledRules, Engine, Hyperparameters, hyperparametersOf, isEnabled, isServerEngine,
+import {defaultHyperparameters, enabledRules, Engine, hyperparametersOf, isEnabled, isServerEngine,
   visibleHyperparametersOf} from '../engines/engine';
 import {errorMessage, ForgeError} from '../forge-error';
 import {forgeDb} from '../generated/db';
 import {Curves, METRIC_LABELS, MetricValues} from '../metrics/metrics';
-import {qualityText} from '../metrics/quality';
 import {deleteModel} from '../storage/model-store';
 import {evaluationInsights, qualityInsights} from '../training/insights';
 import {storedQualityOf} from '../training/stored-quality';
 import {DEFAULT_VALIDATION} from '../training/k-fold';
 import {KeptLimits, keptLimits, KeptModels} from '../training/kept-models';
-import {CandidateRecord, SearchRecord, searchSpaceOf} from '../training/search';
+import {CandidateRecord, directionOf, SearchRecord, searchSpaceOf} from '../training/search';
 import {metricsRecordOf, trainingEngines} from '../training/train-model';
 import {modelLabels} from '../ui/apply-model-dialog';
 import {ButtonGate} from '../ui/button-gate';
@@ -29,6 +28,8 @@ import {ForgeApp} from '../ui/forge-app';
 import {TIME, TRIALS} from '../ui/limit-inputs';
 import {MetricsSummary, MetricsTable, tinyValueText} from '../ui/metrics-table';
 import {ModelCards} from '../ui/model-cards';
+import {RunInfo} from '../ui/run-info';
+import {ModelGrid} from '../ui/model-grid';
 import {isSameInputs, isSameModel, RunInputs, RunsPanel, SessionRun} from '../ui/runs-panel';
 import {ForgeModelHandler} from '../ui/model-handler';
 import {PreparationInputs} from '../ui/preparation-inputs';
@@ -36,15 +37,18 @@ import {PanelKey, ResultKind, resultsLayout} from '../ui/results-layout';
 import {ResultsPane} from '../ui/results-pane';
 import {buildShown, markCurves, PanelSource, refillShown, releaseShown, ResultsData, sourceLineOf,
   WrongPredictionsState} from '../ui/results-viewers';
-import {TrainPanes} from '../ui/train-panes';
+import {FoundSearch, SearchResults} from '../ui/search-results';
+import {SEARCH_TEXTS, TrainPanes} from '../ui/train-panes';
 import {AUTO, SHOWN_RUN, TrainView} from '../ui/train-view';
 import {AUTO_TUNE, MANUAL, SearchStore, TuneSettings} from '../ui/tune-settings';
 import {ValidationInputs} from '../ui/validation-inputs';
-import {balloonWith, cancelAtGate, cancelOnceShown, clearTestGalleryStorage, columnsOf, deferred, deleteRunsOf,
-  demoDemog, edaEngine, emptyEngine, EngineGate, expectReleased, framesSharing, insertModelRow, instantEngine,
-  NO_PREPARATION_STEPS, openIris, openSolubility, runsOf,
-  saveIrisModel, slowEngine, stuckEngine, svm, taskBarEntry, twoClassTable, unbalancedIris,
-  useTestGalleryStorage, valuesOf, withEngine, xgboost} from './test-data';
+import {balloonWith, cancelAtGate, cancelOnceShown, clearTestGalleryStorage, columnsOf, comparedRows, deferred,
+  deleteRunsOf, demoDemog, edaEngine, emptyEngine, EngineGate, expectHeader, expectReleased,
+  expectSettings, failingFits, framesSharing, gatedFits, legendLayout, insertModelRow, instantEngine, MEASUREMENTS,
+  NO_PREPARATION_STEPS, openIris, openSolubility, runsOf, saveIrisModel, sessionRun, slowEngine, stuckEngine, svm,
+  taskBarEntry,
+  twoClassTable, unbalancedIris, useTestGalleryStorage, valuesOf, modelTipLine, unsteadySizes, withEngine, xgboost}
+  from './test-data';
 
 const WAIT_MS = 20000;
 const TIMEOUT = 60000;
@@ -112,25 +116,6 @@ function wrongPaneState(view: TrainView): Parameters<typeof TrainPanes.wrongLine
   if (state.kind === 'regression')
     throw new Error('A regression has no Wrong predictions');
   return state;
-}
-
-/** The title of [panes] names [run]'s method and [table], and its quality is the one [run]'s card shows. */
-function expectHeader(panes: TrainPanes, run: SessionRun, table: DG.DataFrame): void {
-  const quality = ModelCards.qualityOfRun(run);
-  expect(panes.titleText, `${run.engine.name}: ${table.name}`);
-  expect(panes.statusState, quality?.state ?? null);
-  expect(panes.statusText, quality === undefined ? null : qualityText(quality));
-}
-
-/** The lines **Method settings** shows for [run]: `<caption> <value>` per setting. */
-const expectedSettingLines = (run: SessionRun) => ModelCards.settingsOf(run).map((s) => `${s.caption} ${s.value}`);
-
-/** **Method settings** of [panes] is shown and lists each setting of [run]. */
-function expectSettings(panes: TrainPanes, run: SessionRun | undefined): void {
-  if (run === undefined)
-    throw new Error('No run to compare Method settings with');
-  expect(panes.hasSettingsPane, true, 'Method settings is hidden');
-  expectArray(panes.settingsLines, expectedSettingLines(run));
 }
 
 const isDisabled = (button: HTMLElement) => button.classList.contains('d4-disabled');
@@ -797,8 +782,8 @@ function labelTable(): DG.DataFrame {
 
 /** A new {@link ResultsPane} with [options] in a view of its own, given to [action]; cleared and closed after it. */
 async function withHostedPane(action: (pane: ResultsPane) => Promise<void>,
-  options?: ConstructorParameters<typeof ResultsPane>[2]): Promise<void> {
-  const pane = new ResultsPane(undefined, [], options);
+  options?: ConstructorParameters<typeof ResultsPane>[1]): Promise<void> {
+  const pane = new ResultsPane(undefined, options);
   const host = DG.View.create();
   host.append(pane.root);
   grok.shell.addView(host);
@@ -1480,8 +1465,9 @@ category('UI: Runs', () => {
         throw new Error('The panes are not an accordion');
       for (const pane of accordion.panes)
         pane.expanded = true;
-      expectArray(Array.from(root.querySelectorAll('.d4-accordion-pane-header'), (h) => (h.textContent ?? '').trim()),
+      expectArray(accordion.panes.filter((p) => isShown(p.root)).map((p) => p.name),
         ['Method settings', 'Wrong predictions', 'Training runs']);
+      expect(panes.hasSearchPane, false, 'Best model search without a Find');
       expect(panes.runsGrid?.dataFrame.rowCount, view.runs.length);
       expect(panes.wrongGrid !== null, view.resultsPane.wrongPredictions.kind === 'rows');
       expectHeader(panes, view.runs[0], tables[0]);
@@ -1547,13 +1533,10 @@ category('UI: Runs', () => {
 
   test('TrainPanes: Method settings is folded at first, hidden without settings or a model, back in place',
     async () => {
-      const sessionRun = (engine: Engine, hyperparameters: Hyperparameters): SessionRun => ({number: 1,
-        status: 'completed', engine, targetName: 'label', featureNames: ['a', 'b'], hyperparameters,
-        missingValues: {mode: 'skip'}, steps: NO_PREPARATION_STEPS, twoClasses: true, featureGaps: false,
-        rowCount: 100, validation: DEFAULT_VALIDATION, seed: 42, settingsStatus: 'Customized'});
       const engine = xgboost();
-      const withSettings = sessionRun(engine, defaultHyperparameters(engine));
-      const withoutSettings = sessionRun(emptyEngine('forge-test-a'), {});
+      const withSettings = sessionRun(1, {engine, hyperparameters: defaultHyperparameters(engine),
+        settingsStatus: 'Customized'});
+      const withoutSettings = sessionRun(1, {hyperparameters: {}, settingsStatus: 'Customized'});
       let run: SessionRun | undefined;
       const panes = new TrainPanes({title: () => 'iris', runsPanel: new RunsPanel(() => {}),
         wrongPredictions: () => ({kind: 'none'}), shownRun: () => run});
@@ -1568,9 +1551,11 @@ category('UI: Runs', () => {
         const accordion: unknown = DG.toJs(DG.Widget.find(root));
         if (!(accordion instanceof DG.Accordion))
           throw new Error('The panes are not an accordion');
-        expectArray(accordion.panes.map((p) => `${p.name} ${p.expanded}`),
-          ['Method settings false', 'Wrong predictions true', 'Training runs true']);
+        expectArray(accordion.panes.map((p) => `${p.name} ${p.expanded} ${isShown(p.root)}`),
+          ['Method settings false false', 'Wrong predictions true true', 'Best model search true false',
+            'Training runs true true']);
         expect(panes.hasSettingsPane, false, 'Method settings without a shown model');
+        expect(panes.hasSearchPane, false, 'Best model search without a search');
 
         run = withSettings;
         panes.refresh();
@@ -1867,60 +1852,48 @@ function memoryFailing(engine: Engine, failing: {isOn: boolean}): Engine {
 category('UI: Compared models', () => {
   testStorageHooks();
 
-  test('bestMarks: 3 decimals, ties, all when all tie, not one card; kindLine, headKind, settingsOf, ' +
-    'settingsTable', async () => {
-    expectArray(ModelCards.bestMarks([0.9801, 0.9804, 0.97], 1), [true, true, false]);
-    expectArray(ModelCards.bestMarks([0.03, 0.02, 0.0204], -1), [false, true, true]);
-    expectArray(ModelCards.bestMarks([0.5], 1), [false]);
-    expectArray(ModelCards.bestMarks([0.5, 0.5], 1), [true, true]);
-    expectArray(ModelCards.bestMarks([0.5001, 0.4999], 1), [true, true]);
-    expectArray(ModelCards.bestMarks([undefined, undefined], 1), [false, false]);
-    expectArray(ModelCards.bestMarks([0.5, undefined], 1), [true, false]);
-
+  test('kindLine, headKind, settingsOf, settingsTable', async () => {
     const engine = xgboost();
     const defaults = defaultHyperparameters(engine);
     const candidate = (method: string): CandidateRecord => ({method, trials: 4, outcome: 'complete'});
     const find = (methods: string[]): SearchRecord =>
       ({...searchRecord(), mode: 'best', methods: methods.map(candidate)});
-    expectArray([ModelCards.kindLine({settingsStatus: 'Default'}), ModelCards.kindLine({settingsStatus: 'Customized'}),
-      ModelCards.kindLine({settingsStatus: 'Auto-tuned', search: searchRecord()}),
-      ModelCards.kindLine({settingsStatus: 'Auto-tuned', search: find(['XGBoost'])}),
-      ModelCards.kindLine({settingsStatus: 'Auto-tuned', search: find(['XGBoost', 'SVM'])})],
+    expectArray([RunInfo.kindLine({settingsStatus: 'Default'}), RunInfo.kindLine({settingsStatus: 'Customized'}),
+      RunInfo.kindLine({settingsStatus: 'Auto-tuned', search: searchRecord()}),
+      RunInfo.kindLine({settingsStatus: 'Auto-tuned', search: find(['XGBoost'])}),
+      RunInfo.kindLine({settingsStatus: 'Auto-tuned', search: find(['XGBoost', 'SVM'])})],
     ['Default settings', 'Customized settings', 'Auto-tuned settings', 'Auto-tuned settings', 'Auto-tuned model']);
 
     const properties = visibleHyperparametersOf(engine);
     const entries = (values: Record<string, unknown>) => properties
       .map((p) => `${DG.StringUtils.camelCaseToSentence(p.caption || p.name)} ${String(values[p.name])}`);
     expect(properties.some((p) => p.name === 'iterations'), true, 'XGBoost has no iterations');
-    const shown = (values: typeof defaults) => ModelCards.settingsOf({engine, hyperparameters: values})
+    const shown = (values: typeof defaults) => RunInfo.settingsOf({engine, hyperparameters: values})
       .map((s) => `${s.caption} ${s.value}`);
     expectArray(shown(defaults), entries(defaults));
     expectArray(shown({...defaults, iterations: 30}), entries({...defaults, iterations: 30}));
-    expectArray(ModelCards.settingsOf({engine, hyperparameters: defaults}).map((s) => s.description),
+    expectArray(RunInfo.settingsOf({engine, hyperparameters: defaults}).map((s) => s.description),
       properties.map((p) => p.description ?? ''));
 
-    expect(ModelCards.headKind({engine, settingsStatus: 'Customized'}),
-      ModelCards.kindLine({settingsStatus: 'Customized'}));
-    const noSettings = ModelCards.headKind({engine: emptyEngine('forge-test-a'), settingsStatus: 'Default'});
+    expect(RunInfo.headKind({engine, settingsStatus: 'Customized'}),
+      RunInfo.kindLine({settingsStatus: 'Customized'}));
+    const noSettings = RunInfo.headKind({engine: emptyEngine('forge-test-a'), settingsStatus: 'Default'});
     expect(noSettings === undefined, true, 'A method without settings has a kind on its card');
 
     const settings = (n: number) => Array.from({length: n}, (_, i) =>
       ({caption: `Setting ${i}`, value: `${i}`, description: i === 0 ? '' : `What ${i} does`}));
     for (const n of [1, 3, 5]) {
-      expectJson(tableRows(ModelCards.settingsTable(settings(n))),
+      expectJson(tableRows(RunInfo.settingsTable(settings(n))),
         Array.from({length: n}, (_, i) => [`Setting ${i}`, `${i}`]));
     }
   });
 
   test('ModelCards: a run loses its kept model when it is neither current nor compared; the current and Best are ' +
     'protected', async () => {
-    const run = (number: number, accuracy: number): SessionRun => ({number, status: 'completed',
-      engine: emptyEngine('forge-test-a'), targetName: 'label', featureNames: ['a', 'b'],
-      hyperparameters: {iterations: number}, missingValues: {mode: 'skip'}, steps: NO_PREPARATION_STEPS,
-      twoClasses: true, featureGaps: false, rowCount: 100, validation: DEFAULT_VALIDATION, seed: 42,
-      metrics: {train: {accuracy}, validation: {accuracy}}, settingsStatus: 'Default'});
+    const run = (number: number, accuracy: number) =>
+      sessionRun(number, {metrics: {train: {accuracy}, validation: {accuracy}}});
     const dropped: number[] = [];
-    const cards = new ModelCards(() => {}, (...runs) => dropped.push(...runs.map((r) => r.number)));
+    const cards = new ModelCards(() => {}, (...runs) => dropped.push(...runs.map((r) => r.number)), () => {});
     cards.update(ModelCards.keyOf('label', DEFAULT_VALIDATION, 42), true);
     const [r1, r2, r3] = [run(1, 0.9), run(2, 0.8), run(3, 0.7)];
     cards.setCurrent(r1);
@@ -1944,15 +1917,12 @@ category('UI: Compared models', () => {
 
   test('ModelCards: the grid ranks the compared models, marks the current model\'s row and Best over the rows, ' +
     'follows the key, shows all its rows each time it shows; the ribbon\'s "+" and the group', async () => {
-    const run = (number: number, metrics: MetricValues): SessionRun => ({number, status: 'completed',
-      engine: emptyEngine('forge-test-a'), targetName: 'label', featureNames: ['a', 'b'],
-      hyperparameters: {iterations: number}, missingValues: {mode: 'skip'}, steps: NO_PREPARATION_STEPS,
-      twoClasses: true, featureGaps: false, rowCount: 100, validation: DEFAULT_VALIDATION, seed: 42,
-      metrics: {train: metrics, validation: metrics}, settingsStatus: 'Default'});
+    const run = (number: number, metrics: MetricValues) =>
+      sessionRun(number, {metrics: {train: metrics, validation: metrics}});
     const key = ModelCards.keyOf('label', DEFAULT_VALIDATION, 42);
     const restored: SessionRun[] = [];
     const newCards = () => {
-      const cards = new ModelCards((r) => restored.push(r), () => {});
+      const cards = new ModelCards((r) => restored.push(r), () => {}, () => {});
       cards.update(key, true);
       document.body.append(cards.group.root);
       return cards;
@@ -2061,13 +2031,13 @@ category('UI: Compared models', () => {
       rows: {train: rows, validation: rows},
       classRows: {train: {a: rows / 2, b: rows / 2}, validation: {a: rows / 2, b: rows / 2}}});
     const stateOf = (train: number, validation: number, rows = 1000) =>
-      ModelCards.qualityOfRun({metrics: metricsOf(train, validation, rows)})?.state;
+      RunInfo.qualityOfRun({metrics: metricsOf(train, validation, rows)})?.state;
     expectArray([stateOf(0.97, 0.95), stateOf(1, 0.75, 2000), stateOf(0.6, 0.51)],
       ['reliable', 'overtrained', 'ineffective']);
-    expect(ModelCards.qualityOfRun({}) === undefined, true, 'a state without metrics');
+    expect(RunInfo.qualityOfRun({}) === undefined, true, 'a state without metrics');
     const search: SearchRecord = {mode: 'best', metric: 'balancedAccuracy', seed: 1, trials: 20, completed: 20,
       pruned: 0, failed: 0, elapsedMs: 1, stopped: 'trials', leaders: []};
-    const searched = ModelCards.qualityOfRun({metrics: metricsOf(0.97, 0.95, 1000), search});
+    const searched = RunInfo.qualityOfRun({metrics: metricsOf(0.97, 0.95, 1000), search});
     expect(`${searched?.split} ${searched?.allowance}`, 'validation 0.032', 'The search allowance of a run');
   });
 
@@ -2078,7 +2048,7 @@ category('UI: Compared models', () => {
       const status = () => view.modelCards.heading.querySelector<HTMLElement>('.forge-card-status');
       const expectAgreement = (label: string) => {
         const run = view.modelCards.current;
-        const quality = run === undefined ? undefined : ModelCards.qualityOfRun(run);
+        const quality = run === undefined ? undefined : RunInfo.qualityOfRun(run);
         if (quality === undefined)
           throw new Error('The current run has no quality');
         expect(status()?.dataset.forgeQuality, quality.state, `the heading's state by ${label}`);
@@ -2384,7 +2354,7 @@ category('UI: Find best', () => {
     }
   }, {timeout: TIMEOUT});
 
-  test('Find best model\'s winner is the current model, not a compared one; "+" adds it once; Auto shows no ' +
+  test('Find best model\'s winner is the current model and the search\'s row; "+" keeps it once; Auto shows no ' +
     'model until the search; a change after the winner disables Save', async () => {
     const iris = await openIris();
     const view = await openTrainView(iris);
@@ -2401,13 +2371,15 @@ category('UI: Find best', () => {
       expect(isDisabled(view.saveButton), false, 'Save is disabled for the winner');
       expect(cards.current?.search?.mode, 'best', `the winner is not current: runs ${JSON.stringify(view.runs.map((r) =>
         [r.status, r.search?.mode]))}`);
-      expect(cards.pinned.length, 0, 'the winner is added to the comparison by itself');
-      expect(isShown(cards.group.root) || isDisabled(cards.addButton), false, 'the group shows or "+" is disabled');
+      expect(`${cards.pinned.length} ${cards.found.length} ${cards.isFound(cards.current)}`, '0 1 true',
+        'the winner is not the search\'s row');
+      expect(isShown(cards.group.root) && cards.group.isExpanded && !isDisabled(cards.addButton), true,
+        'the group is hidden or "+" is disabled');
       cards.addButton.click();
-      expect(cards.pinned.length === 1 && cards.pinned[0] === cards.current, true, 'the row is not the winner');
-      expect(isShown(cards.group.root) && cards.group.isExpanded, true, '"+" did not show the group');
+      expect(`${cards.pinned.length === 1 && cards.pinned[0] === cards.current} ${cards.found.length}`, 'true 0',
+        '"+" did not keep the winner');
       await findBest(view, ['XGBoost']);
-      expect(cards.pinned.length, 1, 'the continued winner is added by itself');
+      expect(cards.pinned.length, 1, 'the continued Find removed the "+" row');
       cards.addButton.click();
       const current = cards.current;
       expect(current !== undefined && cards.pinned.filter((run) => isSameInputs(run, current)).length, 1,
@@ -2553,20 +2525,464 @@ category('UI: Find best', () => {
     }
   }, {timeout: TIMEOUT * 2});
 
-  test('After Find, a Search row click restores the method with the search\'s missing values', async () => {
-    const table = gappedTable(true);
-    const view = await openTrainView(table);
+  test('After a Find of two methods, a found model\'s row shows it with the search\'s missing values, no new run',
+    async () => {
+      const table = gappedTable(true);
+      const view = await openTrainView(table);
+      try {
+        const before = view.runs.length;
+        await findBest(view, ['Decision Tree', 'LDA']);
+        expect(view.runs.length, before + 2, 'not one run per found model');
+        const other = view.foundSearch?.models[1]?.run;
+        if (other === undefined)
+          throw new Error('The search has no second model');
+        view.restoreRun(other);
+        await waitUntil(() => isSettled(view) && view.lastTraining?.run === other,
+          () => `The found model is not shown: ${trainState(view)}`, TIMEOUT);
+        expect(view.runs.length, before + 2, 'a found model\'s row recorded a run');
+        expect(`${view.lastTraining?.engine.name} ${view.missingValuesInputs.settings().mode}`,
+          `${other.engine.name} skip`);
+      } finally {
+        await closeTrainView(view, [table]);
+      }
+    }, {timeout: TIMEOUT * 2});
+});
+
+const FOUND_METHODS = ['Decision Tree', 'LDA'];
+
+/** The best model search [view] lists in **Compared models**; a test without one fails. */
+function foundSearchOf(view: TrainView): FoundSearch {
+  const search = view.foundSearch;
+  if (search === undefined)
+    throw new Error(`No search: runs ${view.runs.map((r) => r.engine.name).join(', ')}`);
+  return search;
+}
+
+/** Shows [run] in [view] through its row and waits until it is shown. */
+async function showFound(view: TrainView, run: SessionRun): Promise<void> {
+  view.restoreRun(run);
+  await waitUntil(() => isSettled(view) && view.lastTraining?.run === run,
+    () => `${run.engine.name} is not shown: ${trainState(view)}`, TIMEOUT);
+}
+
+category('UI: Best model search', () => {
+  test('A Find of two methods records a run per found model, the winner current; Compared models, the Leaderboard ' +
+    'and the heat map show the runs\' values; clicks show the same numbers every time and record nothing', async () => {
+    const iris = await openIris();
+    const view = await openTrainView(iris);
     try {
-      await findBest(view, ['Decision Tree', 'LDA']);
-      const winner = view.runs[0];
-      const hyperparameters = winner.engine.name === 'Decision Tree' ? winner.hyperparameters :
-        defaultHyperparameters(edaEngine('Decision Tree'));
-      const before = view.lastTraining;
-      view.restoreLeader({method: 'Decision Tree', hyperparameters});
-      await awaitTrained(view, before);
-      expect(`${view.runs[0].engine.name} ${view.runs[0].missingValues.mode}`, 'Decision Tree skip');
+      const before = view.runs.length;
+      await findBest(view, FOUND_METHODS);
+      expect(view.runs.length, before + 2, 'not one run per found model');
+      const search = foundSearchOf(view);
+      const {metric} = search.plan;
+      const runs = search.models.map((m) => m.run);
+      const [winner] = runs;
+      expect(view.runs[0] === winner && view.modelCards.current === winner, true, 'the winner is not current');
+      const cards = view.modelCards;
+      expect(isShown(cards.group.root) && cards.group.isExpanded, true, 'Compared models hidden');
+      expect(cards.rows.find((r) => r.isCurrentModel)?.run === winner, true, 'the winner\'s row is not current');
+      expect(runs.every((r) => r.settingsStatus === 'Auto-tuned' && r.search !== undefined), true,
+        'a found model is not Auto-tuned');
+      const scores = runs.map((r) => ModelGrid.scoreOf(r, metric) ?? NaN);
+      expectArray(cards.rows.map((r) => r.score ?? NaN), runs.map((r) => r.metrics?.validation[metric] ?? NaN));
+      expect(cards.rows.every((r, i) => r.run === runs[i] && r.isFound), true, 'the rows are not the found models');
+      expect(scores.every((s, i) => i === 0 || directionOf(metric) * (scores[i - 1] - s) >= -1e-6), true,
+        `not ordered by the cautious score: ${scores.join(', ')}`);
+
+      view.panes.render();
+      expect(view.panes.hasSearchPane, true, 'no Best model search');
+      const results = new SearchResults(search, winner, () => {});
+      const board = results.leaderboard.dataFrame;
+      expect(board.columns.names().includes('#'), false, 'the Leaderboard has a # column');
+      for (const [i, run] of runs.entries()) {
+        expectFloat(board.columns.byIndex(1).get(i), run.metrics?.validation[metric] ?? NaN, 1e-6, 'Leaderboard');
+        expectFloat(board.columns.byIndex(3).get(i), scores[i], 1e-6, 'Leaderboard cautious');
+      }
+      expect(`${metric} ${results.chartTitle}`, 'balancedAccuracy Recall by class');
+      expectArray([SEARCH_TEXTS[1], SearchResults.chartTooltipOf(search), SearchResults.leaderboardTooltipOf(metric)],
+        ['The models the best model search found: the best of each method, compared on the same validation rows.',
+          'Each found model\'s recall on every class of the validation rows; red is better. Balanced accuracy is the ' +
+          'mean of the class recalls.', 'Each method the search tried, with its best settings, ranked by Balanced ' +
+          'accuracy minus its standard error: a cautious estimate. Click a row to show the model.']);
+      expect(results.chartRoot?.childElementCount, 1, 'the heat map has notes');
+      const heat = results.chart;
+      if (!(heat instanceof DG.Grid))
+        throw new Error('The chart of a multiclass search is not a heat map');
+      expect(heat.dataFrame.columns.names().includes('#'), false, 'the heat map has a # column');
+      const blueWhiteRed = JSON.stringify([DG.Color.blue, DG.Color.white, DG.Color.red]);
+      const classCols = heat.dataFrame.columns.toList().slice(2);
+      const cellValues = classCols.flatMap((c) => c.toList()).filter((v): v is number => typeof v === 'number');
+      for (const col of classCols) {
+        expect(`${col.name} ${col.meta.colors.getType()} ${col.getTag(DG.TAGS.COLOR_CODING_LINEAR)}`,
+          `${col.name} ${DG.COLOR_CODING_TYPE.LINEAR} ${blueWhiteRed}`, 'not blue-white-red, the best red');
+      }
+      for (const col of classCols) {
+        expectFloat(Number(col.getTag(DG.TAGS.COLOR_CODING_SCHEME_MAX)), Math.max(...cellValues), 1e-6,
+          `${col.name}: not one shared scale`);
+      }
+      const mainName = heat.dataFrame.columns.byIndex(1).name;
+      expect(`${heat.dataFrame.col(mainName)?.meta.colors.getType()} ${heat.col(mainName)?.isTextColorCoded}`,
+        `${DG.COLOR_CODING_TYPE.OFF} false`, 'the main column is colour-coded');
+      const marked = classCols.flatMap((c) => runs.map((_, i) => heat.cell(c.name, i).customText ?? ''))
+        .filter((t) => t.includes('▼'));
+      expect(marked.length, 0, `cells marked ▼: ${marked.join(', ')}`);
+      const widthOf = (name: string) => heat.columns.byName(name)?.width ?? NaN;
+      const classWidth = Math.max(...classCols.map((c) => widthOf(c.name)));
+      expect(widthOf(mainName) <= classWidth + 12, true,
+        `${mainName} is ${widthOf(mainName)} px, the class columns up to ${classWidth} px`);
+      expect(mainName.includes(' ') && heat.props.colHeaderHeight >= 36, true,
+        `the header row is ${heat.props.colHeaderHeight} px for ${mainName}`);
+      for (const [i, run] of runs.entries())
+        expectFloat(heat.dataFrame.columns.byIndex(1).get(i), cards.rows[i].score ?? NaN, 1e-6, run.engine.name);
+      expectArray(heat.dataFrame.columns.toList().slice(2).map((c) => c.name).sort(),
+        iris.getCol('Species').categories);
+
+      for (let k = 0; k < 3; k++) {
+        for (const run of [runs[1], winner]) {
+          cards.clickRow(cards.rows.findIndex((r) => r.run === run));
+          await waitUntil(() => isSettled(view) && view.lastTraining?.run === run,
+            () => `${run.engine.name} is not shown: ${trainState(view)}`, TIMEOUT);
+          expectFloat(view.lastTraining?.result.metrics.validation[metric] ?? NaN,
+            cards.rows.find((r) => r.run === run)?.score ?? NaN, 1e-12, `${run.engine.name}, click ${k + 1}`);
+          expect(cards.heading.textContent?.includes(run.engine.name), true, 'the heading');
+          expect(cards.rows.find((r) => r.isCurrentModel)?.run === run, true, 'the found model\'s row is not current');
+          expect(cards.grid.dataFrame.currentRowIdx, cards.rows.findIndex((r) => r.run === run), 'the current row');
+        }
+      }
+      expect(view.runs.length, before + 2, 'a click recorded a run');
     } finally {
-      await closeTrainView(view, [table]);
+      await closeTrainView(view, [iris]);
     }
-  }, {timeout: TIMEOUT * 2});
+  }, {timeout: TIMEOUT * 3});
+
+  test('A found model whose kept model went trains again to the same predictions, records nothing and is kept again',
+    async () => withKeptModels({}, async () => {
+      const iris = await openIris();
+      const view = await openTrainView(iris);
+      try {
+        await findBest(view, FOUND_METHODS);
+        const [winner, other] = foundSearchOf(view).models.map((m) => m.run);
+        const count = view.runs.length;
+        await showFound(view, other);
+        const found = view.lastTraining?.result.outOfFold.prediction.toList() ?? [];
+        await showFound(view, winner);
+        TrainView.keptModels.release(other);
+        await showFound(view, other);
+        expect(view.runs.length, count, 'the retrain recorded a run');
+        expectArray(view.lastTraining?.result.outOfFold.prediction.toList() ?? [], found);
+        expect(found.length > 0, true, 'no predictions');
+        expect(keptStatus(other), 'kept');
+      } finally {
+        await closeTrainView(view, [iris]);
+      }
+    }), {timeout: TIMEOUT * 2});
+
+  test('"+" keeps a found row without the search\'s line; a second Find replaces the search\'s rows of Compared ' +
+    'models, keeps the "+" one and releases the replaced ones', async () =>
+    withKeptModels({}, async () => {
+      const iris = await openIris();
+      const view = await openTrainView(iris);
+      try {
+        await findBest(view, FOUND_METHODS);
+        const cards = view.modelCards;
+        const [winner, other] = foundSearchOf(view).models.map((m) => m.run);
+        expectArray(comparedRows(view), [`${winner.engine.name} (found)`, `${other.engine.name} (found)`]);
+        const foundLine = 'Found by the best model search';
+        expectArray([modelTipLine(view, winner), modelTipLine(view, other)], [foundLine, foundLine]);
+        expect(isDisabled(cards.addButton), false, '"+" is disabled on a found row');
+        cards.addButton.click();
+        expect(`${cards.pinned[0] === winner} ${cards.isFound(winner)} ${modelTipLine(view, winner)}`,
+          `true false ${RunInfo.headKind(winner) ?? RunInfo.NO_SETTINGS}`,
+          '"+" did not keep the winner with its kind line');
+        expect(isDisabled(cards.addButton), true, '"+" stays enabled on a kept row');
+        expect(modelTipLine(view, other), foundLine, '"+" took the other row\'s line');
+        await showFound(view, other);
+        const count = view.runs.length;
+        await findBest(view, FOUND_METHODS);
+        expect(view.runs.length, count + 2);
+        const found = foundSearchOf(view).models.map((m) => m.run);
+        const rows = cards.rows.map((r) => r.run);
+        expect(`${rows.includes(winner)} ${cards.isFound(winner)} ${rows.includes(other)}`, 'true false false',
+          'the second Find did not replace the search\'s rows');
+        expect(rows.filter((r) => r !== winner).every((r) => found.includes(r) && cards.isFound(r)), true,
+          'a row is neither kept nor the second search\'s');
+        expect(`${keptStatus(winner)} ${keptStatus(other)}`, 'kept undefined', 'kept models');
+      } finally {
+        await closeTrainView(view, [iris]);
+      }
+    }), {timeout: TIMEOUT * 3});
+
+  test('Every found model of a Find over more methods than the count cap is kept, outside the cap', async () =>
+    withKeptModels({maxCount: 2}, async () => {
+      const iris = await openIris();
+      const view = await openTrainView(iris);
+      try {
+        await chooseAuto(view);
+        await view.startSearch('best',
+          {metric: 'balancedAccuracy', strategy: 'equal', maxTrials: 3, methods: [...FOUND_METHODS, 'Naive Bayes']});
+        await waitUntil(() => isSettled(view), () => `The results stay busy: ${trainState(view)}`, TIMEOUT);
+        const runs = foundSearchOf(view).models.map((m) => m.run);
+        expect(runs.length, 3, 'not three found models');
+        expectArray(runs.map(keptStatus), ['kept', 'kept', 'kept']);
+        expect(view.modelCards.found.length, 3, 'not three search\'s rows in Compared models');
+      } finally {
+        await closeTrainView(view, [iris]);
+      }
+    }), {timeout: TIMEOUT * 3});
+
+  test('A Features or Target change drops the search\'s rows of Compared models, Best model search and their kept ' +
+    'models, but the rows added with "+"', async () => withKeptModels({}, async () => {
+    const iris = await openIris();
+    const view = await openTrainView(iris);
+    try {
+      for (const change of ['Features', 'Target']) {
+        await findBest(view, FOUND_METHODS);
+        const [winner, other] = foundSearchOf(view).models.map((m) => m.run);
+        view.modelCards.addButton.click();
+        expect(view.modelCards.pinned.includes(winner), true, `${change}: "+" did not add the winner`);
+        if (change === 'Features')
+          view.featuresInput.value = columnsOf(iris, ['Sepal.Length', 'Sepal.Width', 'Petal.Width']);
+        else
+          view.targetInput.value = iris.getCol('Petal.Length');
+        await waitUntil(() => view.foundSearch === undefined, `${change}: the search stays`, WAIT_MS);
+        expect(`${view.modelCards.found.length} ${view.modelCards.pinned.includes(winner)}`, '0 true',
+          `${change}: the search's rows stay or the "+" one went`);
+        view.panes.render();
+        expect(view.panes.hasSearchPane, false, `${change}: Best model search shown`);
+        expect(`${keptStatus(winner)} ${keptStatus(other)}`, 'kept undefined', `${change}: kept models`);
+        view.modelCards.unpin(winner);
+        if (change === 'Features')
+          view.featuresInput.value = columnsOf(iris, MEASUREMENTS);
+      }
+    } finally {
+      await closeTrainView(view, [iris]);
+    }
+  }), {timeout: TIMEOUT * 4});
+
+  test('A Leaderboard hover shows only its model\'s curve; a hover over the chart fades the other curves and moves ' +
+    'the Leaderboard; leaving restores them; Compared models are not linked to the chart', async () => {
+    const table = grok.shell.addTable(twoClassTable(600));
+    const view = await openTrainView(table);
+    const host = DG.View.create();
+    try {
+      await findBest(view, FOUND_METHODS);
+      const runs = foundSearchOf(view).models.map((m) => m.run);
+      const panel = ui.div([view.panes.render()], 'grok-prop-panel');
+      panel.style.width = '450px';
+      host.append(panel);
+      grok.shell.addView(host);
+      await waitUntil(() => view.panes.searchResults?.chart instanceof DG.ScatterPlotViewer,
+        'No ROC curves in Best model search', WAIT_MS);
+      const results = view.panes.searchResults;
+      const chart = results?.chart;
+      if (results === null || results === undefined || !(chart instanceof DG.ScatterPlotViewer))
+        throw new Error('No ROC curves in Best model search');
+      expect(SearchResults.chartTooltipOf(foundSearchOf(view)), 'How well each found model separates the two classes ' +
+        'on the validation rows. Higher and further left is better; the dashed diagonal is a random guess.');
+      const leaderboardPane = view.panes.leaderboardPane;
+      if (leaderboardPane === null)
+        throw new Error('No Leaderboard pane');
+      expect(`${leaderboardPane.expanded} ${results.leaderboard.root.isConnected}`, 'false false', 'Leaderboard open');
+      const model = chart.dataFrame.getCol('Model');
+      const alphas = () => {
+        const colors: unknown = JSON.parse(model.getTag(DG.TAGS.COLOR_CODING_CATEGORICAL) ?? '{}');
+        return colors !== null && typeof colors === 'object' ?
+          Object.values(colors).map((c) => typeof c === 'number' ? c >>> 24 : -1) : [];
+      };
+      const curve = chart.dataFrame;
+      const rowsOf = (run: SessionRun) => Array.from({length: curve.rowCount}, (_, i) => i)
+        .filter((i) => `${model.get(i)}`.startsWith(`${run.engine.name} (AUC `));
+      /** The chart frame's filter shows exactly [run]'s rows, or every row without one. */
+      const showsOnly = (run: SessionRun | undefined) => {
+        const shown = run === undefined ? curve.rowCount : rowsOf(run).length;
+        return curve.filter.trueCount === shown && (run === undefined || rowsOf(run).every((i) => curve.filter.get(i)));
+      };
+      const axes = () => [chart.viewport.x, chart.viewport.y, chart.viewport.width, chart.viewport.height]
+        .map((v) => v.toFixed(6)).join(' ');
+      const unfiltered = axes();
+      expect(['xMin', 'xMax', 'yMin', 'yMax', 'markerType', 'linesWidth'].map((p) => chart.props.get(p) ?? '')
+        .join(' '), `    ${DG.MARKER_TYPE.DOT} 3`, 'the ROC look, or a custom axis range (range sliders shown)');
+      const layout = () => legendLayout(chart, 300);
+      await waitUntil(() => layout() === 'true true', () => `plot 300, legend at the bottom: ${layout()}`, WAIT_MS);
+      const height = chart.root.offsetHeight;
+      expect(await unsteadySizes([chart.root, view.modelCards.grid.root]), '', 'the chart or Compared models tremble');
+      const board = results.leaderboard.dataFrame;
+      const compared = view.modelCards.grid.dataFrame;
+      const comparedRow = view.modelCards.rows.findIndex((r) => r.run === runs[1]);
+      compared.mouseOverRowIdx = comparedRow;
+      board.mouseOverRowIdx = 0;
+      await waitUntil(() => showsOnly(runs[0]),
+        () => `a Leaderboard hover: ${curve.filter.trueCount} rows shown`, WAIT_MS);
+      expect(alphas().every((a) => a === 255), true, 'a grid hover faded the curves');
+      expect(`${axes()} ${chart.root.offsetHeight}`, `${unfiltered} ${height}`, 'a hover moved the axes or the height');
+      board.mouseOverRowIdx = -1;
+      await waitUntil(() => showsOnly(undefined),
+        () => `the hover stays: ${curve.filter.trueCount} rows shown`, WAIT_MS);
+      expect(`${compared.mouseOverRowIdx} ${board.mouseOverRowIdx} ${alphas().every((a) => a === 255)}`,
+        `${comparedRow} -1 true`, 'Compared models and the chart are linked');
+      compared.mouseOverRowIdx = -1;
+
+      curve.mouseOverRowIdx = rowsOf(runs[1])[0];
+      await waitUntil(() => board.mouseOverRowIdx === 1, 'a chart hover did not reach the Leaderboard', WAIT_MS);
+      expect(alphas().filter((a) => a < 255).length, runs.length - 1, 'a chart hover did not fade the other curves');
+      expect(`${showsOnly(undefined)} ${compared.mouseOverRowIdx}`, 'true -1',
+        'a chart hover filtered the chart or reached Compared models');
+      curve.mouseOverRowIdx = -1;
+      await waitUntil(() => board.mouseOverRowIdx === -1 && alphas().every((a) => a === 255) &&
+        showsOnly(undefined), () => `the chart hover stays: alphas ${alphas().join(', ')}`, WAIT_MS);
+      panel.style.width = '220px';
+      await waitUntil(() => layout() === 'true true' && chart.root.offsetHeight > height,
+        () => `a narrow pane's legend rows: ${layout()}, ${chart.root.offsetHeight} px`, WAIT_MS);
+      panel.style.width = '450px';
+
+      leaderboardPane.expanded = true;
+      await waitUntil(() => results.leaderboard.root.getBoundingClientRect().width > 0, 'The Leaderboard does not open',
+        WAIT_MS);
+      const chartWidth = chart.root.getBoundingClientRect().width;
+      expect(chartWidth > 300 && Math.abs(chartWidth - results.leaderboard.root.getBoundingClientRect().width) < 3,
+        true, `the chart is ${chartWidth} px, the Leaderboard ${results.leaderboard.root.offsetWidth} px`);
+      board.mouseOverRowIdx = 1;
+      await waitUntil(() => showsOnly(runs[1]), 'an open Leaderboard\'s hover did not reach the chart', WAIT_MS);
+      board.mouseOverRowIdx = -1;
+      view.panes.refresh();
+      expect(view.panes.leaderboardPane?.expanded, true, 'a refill folded the Leaderboard');
+      view.panes.render();
+      expect(`${results.isAttached} ${view.panes.searchResults === results}`, 'false false', 'the old results live on');
+    } finally {
+      host.close();
+      await closeTrainView(view, [table]);
+      grok.shell.closeTable(table);
+    }
+  }, {timeout: TIMEOUT * 3});
+
+  test('REC curves: the Y axis runs 0-100 with every curve and during a grid hover, by hidden anchor rows; the ' +
+    'legend lists only the models', async () => {
+    const rows = 300;
+    const a = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'a', valuesOf(rows, (i) => (i % 17) / 4));
+    const b = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'b', valuesOf(rows, (i) => (i % 5) / 2));
+    const y = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'y', valuesOf(rows, (i) => 3 * (i % 17) / 4 + (i % 13) / 3));
+    const table = DG.DataFrame.fromColumns([a, b, y]);
+    table.name = `forge-test-rec-${Date.now()}`;
+    grok.shell.addTable(table);
+    const view = await openTrainView(table);
+    const host = DG.View.create();
+    try {
+      view.targetInput.value = y;
+      await chooseAuto(view);
+      await view.startSearch('best', {metric: 'mae', strategy: 'equal', maxTrials: 2,
+        methods: ['Linear Regression', 'XGBoost']});
+      await waitUntil(() => isSettled(view), () => `The results stay busy: ${trainState(view)}`, TIMEOUT);
+      const runs = foundSearchOf(view).models.map((m) => m.run);
+      const panel = ui.div([view.panes.render()], 'grok-prop-panel');
+      panel.style.width = '450px';
+      host.append(panel);
+      grok.shell.addView(host);
+      await waitUntil(() => view.panes.searchResults?.chart instanceof DG.ScatterPlotViewer,
+        'No REC curves in Best model search', WAIT_MS);
+      const results = view.panes.searchResults;
+      const chart = results?.chart;
+      if (results === null || results === undefined || !(chart instanceof DG.ScatterPlotViewer))
+        throw new Error('No Best model search');
+      expect(results.chartTitle, 'REC curves');
+      expect(`${SearchResults.chartTooltipOf(foundSearchOf(view)).startsWith('The share of the validation rows')} ` +
+        `${SearchResults.leaderboardTooltipOf('mae').includes(' by MAE plus its standard error')}`, 'true true');
+      const frame = chart.dataFrame;
+      const within = frame.getCol('Rows within, %');
+      const yRange = () => {
+        const {y: top, height} = chart.viewport;
+        return `${Math.min(top, top + height) <= 0} ${Math.max(top, top + height) >= 100}`;
+      };
+      expect(`${within.min} ${within.max}`, '0 100', 'the anchors do not span 0-100');
+      expect(frame.filter.trueCount, frame.rowCount - 2, 'the anchor rows are not filtered out');
+      expect(yRange(), 'true true', 'the REC Y axis is not 0-100');
+      const viewport = `${chart.viewport.y} ${chart.viewport.height}`;
+      const labels = runs.map((run) => frame.getCol('Model').categories.find((c) =>
+        c.startsWith(`${run.engine.name} (MAE `)) ?? `${run.engine.name}: no label`);
+      expectArray([...frame.getCol('Model').categories].sort(), [...labels].sort());
+      await waitUntil(() => chart.root.querySelectorAll('.d4-legend-value').length > 0, 'No legend', WAIT_MS);
+      const legend = Array.from(chart.root.querySelectorAll('.d4-legend-value'), (e) => e.textContent ?? '');
+      expect(legend.every((text) => labels.includes(text) || text === 'Mean model'), true, legend.join(' | '));
+
+      results.leaderboard.dataFrame.mouseOverRowIdx = 0;
+      await waitUntil(() => frame.filter.trueCount > 0 && frame.filter.trueCount < frame.rowCount - 2,
+        'a Leaderboard hover did not filter the REC curves', WAIT_MS);
+      expect(frame.filter.get(frame.rowCount - 1) || frame.filter.get(frame.rowCount - 2), false,
+        'a hover shows the anchor rows');
+      expect(`${chart.viewport.y} ${chart.viewport.height}`, viewport, 'a hover moved the REC Y axis');
+      results.leaderboard.dataFrame.mouseOverRowIdx = -1;
+      await waitUntil(() => frame.filter.trueCount === frame.rowCount - 2, 'the hover filter stays', WAIT_MS);
+    } finally {
+      host.close();
+      await closeTrainView(view, [table]);
+      grok.shell.closeTable(table);
+    }
+  }, {timeout: TIMEOUT * 3});
+
+  test('A cancel of Find in the search or while the found models train shows only Search cancelled.; nothing is ' +
+    'recorded and the results stay', async () => {
+    for (const phase of ['search', 'found models']) {
+      const iris = await openIris();
+      const gate = new EngineGate();
+      // The search's fits, or the found models' once the view is in that phase.
+      const armed = {isOn: false, phase: (): string | undefined => undefined};
+      const view = await openTrainView(iris, withEngine(gatedFits(edaEngine('LDA'), gate,
+        () => armed.isOn && (phase === 'search' || armed.phase() === 'finalists'))));
+      armed.phase = () => view.findPhase;
+      try {
+        await chooseAuto(view);
+        const before = view.runs.length;
+        const rowsBefore = comparedRows(view);
+        // The task bar entry and the balloon of the phase before are gone, so neither is taken for this one's.
+        for (let b = balloonWith('Search cancelled.'); b !== null; b = balloonWith('Search cancelled.'))
+          b.remove();
+        await waitUntil(() => taskBarEntry('Finding best model') === undefined, 'An earlier Find stays in the task bar',
+          WAIT_MS);
+        armed.isOn = true;
+        await cancelAtGate(gate, searchBest(view, FOUND_METHODS),
+          () => cancelOnceShown('Finding best model', WAIT_MS));
+        await waitUntil(() => balloonWith('Search cancelled.') !== null, `${phase}: no Search cancelled.`, WAIT_MS);
+        expect(balloonWith('the best so far') === null, true, `${phase}: the best so far is trained`);
+        expect(view.runs.length, before, `${phase}: a run was recorded`);
+        expect(view.foundSearch === undefined && view.lastTraining === undefined, true, `${phase}: a model is shown`);
+        expectArray(comparedRows(view), rowsBefore);
+      } finally {
+        gate.open();
+        await closeTrainView(view, [iris]);
+      }
+    }
+  }, {timeout: TIMEOUT * 3});
+
+  test('A Find of one method adds a row to Compared models, no Best model search; a Find whose found models all fail ' +
+    'keeps the last search\'s rows and shows the error; a Table change clears them', async () => {
+    const iris = await openIris();
+    const error = 'forge-test: the found model fails';
+    const failing = {isOn: false};
+    const view = await openTrainView(iris, withEngine(failingFits(edaEngine('LDA'), error,
+      () => failing.isOn && view.findPhase === 'finalists')));
+    const other = grok.shell.addTable(twoClassTable(200));
+    try {
+      await findBest(view, ['LDA']);
+      expectArray(comparedRows(view), ['LDA (found)']);
+      view.panes.render();
+      expect(view.panes.hasSearchPane, false, 'one found model shows Best model search');
+      await findBest(view, FOUND_METHODS);
+      const found = foundSearchOf(view);
+      const rows = comparedRows(view);
+      expect(found.models.length, 2);
+      failing.isOn = true;
+      await searchBest(view, ['LDA']);
+      await waitUntil(() => balloonWith(error) !== null, 'The failure is not shown', WAIT_MS);
+      expect(`${view.foundSearch === found} ${comparedRows(view).join()}`, `true ${rows.join()}`,
+        'a Find without a found model changed Compared models');
+      const features = view.featuresInput;
+      view.tableInput.value = other;
+      await waitUntil(() => view.featuresInput !== features, 'The form was not rebuilt', WAIT_MS);
+      expect(`${view.foundSearch === undefined} ${view.modelCards.rows.length} ${isShown(view.modelCards.group.root)}`,
+        'true 0 false', 'a Table change keeps the search\'s rows');
+    } finally {
+      await closeTrainView(view, [iris, other]);
+      grok.shell.closeTable(other);
+    }
+  }, {timeout: TIMEOUT * 3});
 });

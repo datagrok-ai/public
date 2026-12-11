@@ -21,8 +21,9 @@ import {defaultFeatures} from './default-features';
 import {QualityReport, qualityReportOf} from './insights';
 import {DEFAULT_SEED, DEFAULT_VALIDATION, TEST_FRACTION_RANGE, ValidationScheme, ValidationSettings} from './k-fold';
 import {bestCandidates, bestSearch, COMBINED_LIMITS, DEFAULT_BUDGET_SECONDS, defaultMetric, defaultUncheckReason,
-  exclusionOf, failedSearchMessage, isQuickLimit, NO_PROGRESS, probabilitiesOf, quickEngines, SEARCH_METRICS,
-  SEARCH_STRATEGIES, SearchCandidate, SearchChoice, searchableEngines, SearchRecord, searchTitle, TOP_K, tuneSearch}
+  exclusionOf, failedSearchMessage, isQuickLimit, leaderEngine, NO_PROGRESS, probabilitiesOf, quickEngines,
+  SEARCH_METRICS, SEARCH_STRATEGIES, SearchCandidate, SearchChoice, searchableEngines, searchedRequest, SearchRecord,
+  searchTitle, TOP_K, tuneSearch}
   from './search';
 import {runQualityOf} from './stored-quality';
 import {checkSelection, hasDataProblems, MAX_SEED, MetricsRecord, prepareTraining, problemMessages,
@@ -248,8 +249,7 @@ async function searched(selection: TrainingSelection, request: TrainingRequest, 
     throw new ForgeError(progress?.canceled ? 'The search was cancelled before a trial completed.' :
       failedSearchMessage(outcome) ?? 'No trial completed within the budget. Give the search more time.');
   }
-  const winner = plan.candidates.find((c) => c.engine.name === chosen.method)!.engine;
-  return {...plan.request, engine: winner, hyperparameters: {...chosen.hyperparameters}, holdOut, search: record};
+  return searchedRequest(plan.request, leaderEngine(plan, chosen), chosen.hyperparameters, holdOut, record);
 }
 
 /** The [names] columns of [table]; without names, the view's default features. */

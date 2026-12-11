@@ -50,6 +50,8 @@ export interface MetricsSummary {
   evaluation?: MetricsEvaluation;
   /** The search that chose the method and settings. */
   search?: SearchRecord;
+  /** The model's method: a found model of Find best model that the search did not choose names it. */
+  method?: string;
   /** The classification threshold of a model saved with Predict probability (two classes). */
   threshold?: number;
   /** The metric the threshold was optimized for; absent for a threshold set by hand. */
@@ -184,7 +186,7 @@ export class MetricsTable {
 
   private fillList(): void {
     const {metrics, rowCount, skippedRows, keepsMissingValues, splitting, seed, evaluation, search, threshold,
-      thresholdMetric} = this.summary;
+      thresholdMetric, method} = this.summary;
     const items: (string | HTMLElement)[][] = [];
     if (keepsMissingValues)
       items.push(['Missing values: kept (the method handles them)']);
@@ -201,9 +203,12 @@ export class MetricsTable {
       const label = METRIC_LABELS[search.metric];
       const rule = search.mode === 'best' ? `the ${directionOf(search.metric) === 1 ? 'highest' : 'lowest'} ` +
         cautiousCaption(search.metric) : 'the one-standard-error rule';
+      const chosen = search.leaders.find((l) => l.chosen)?.method;
+      const choice = search.mode === 'best' && method !== undefined && chosen !== undefined && chosen !== method ?
+        `the best settings of ${method} (the search chose ${chosen})` : `chosen by ${rule}`;
       items.push([`Search: ${SEARCH_CAPTIONS[search.mode]} by ${label}, ` +
         `${limitCaption(search)}: ${search.budgetSeconds === undefined ? '' : `${search.trials} trials of `}` +
-        `${methods}, chosen by ${rule}`]);
+        `${methods}, ${choice}`]);
       items.push([search.holdOut !== undefined ? holdOutLine(search.holdOut.rows) :
         'Validation after a search is optimistic: the best of the trials was chosen on it']);
     }
