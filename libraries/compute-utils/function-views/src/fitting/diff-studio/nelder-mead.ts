@@ -2,13 +2,14 @@
 import * as DG from 'datagrok-api/dg';
 
 import {IVP, IVP2WebWorker, PipelineCreator, getOutputNames, getInputVector} from 'diff-grok';
-import {EarlyStoppingSettings, LOSS, ReproSettings, STOP_AFTER_DEFAULT} from '../constants';
+import {EarlyStoppingSettings, LOSS, METHOD, ReproSettings, STOP_AFTER_DEFAULT} from '../constants';
 import {ARG_IDX, DEFAULT_SET_VAL, MIN_TARGET_COLS_COUNT, MIN_WORKERS_COUNT, NO_ERRORS,
   RESULT_CODE, WORKERS_COUNT_DOWNSHIFT} from './defs';
 import {sampleParams, sampleParamsWithFormulaBounds} from '../optimizer-sampler';
 import {getBatches} from './fitting-utils';
 import {OptimizationResult, Extremum, OptimizerInputsConfig, OptimizerOutputsConfig, ValueBoundsData} from '../optimizer-misc';
 import {seededRandom} from '../fitting-utils';
+import {getRngSeed} from '../methods';
 import {FittingWorkerData} from './workers/basic';
 import {finalizeOptimizationResult, FinalizedFitting} from '../finalize';
 
@@ -46,12 +47,13 @@ function getInputVec(variedInputNames: string[],
   return getInputVector(allInputs, ivp);
 }
 
-/** Return fitted params of Diff Studio model using the Nelder-Mead method */
+/** Return fitted params of Diff Studio model, fitting in workers with the given method */
 export async function getFittedParams(
   {loss,
     ivp,
     ivp2ww,
     pipelineCreator,
+    method = METHOD.NELDER_MEAD,
     settings,
     bounds,
     variedInputNames,
@@ -67,6 +69,8 @@ export async function getFittedParams(
     ivp: IVP;
     ivp2ww: IVP2WebWorker;
     pipelineCreator: PipelineCreator;
+    /** Default: Nelder-Mead */
+    method?: METHOD;
     settings: Map<string, number>;
     bounds: Record<string, ValueBoundsData>,
     variedInputNames: string[];
@@ -134,6 +138,12 @@ export async function getFittedParams(
   const failedInitPoints: Float64Array[] = [];
   const warnings: string[] = [];
   const pointBatches = getBatches(startingPoints, nThreads);
+  const batchStarts: number[] = [];
+  let pointsBefore = 0;
+  for (const batch of pointBatches) {
+    batchStarts.push(pointsBefore);
+    pointsBefore += batch.length;
+  }
 
   const inputVector = getInputVec(variedInputNames, fixedInputs, ivp);
   const pipeline = pipelineCreator.getPipeline(inputVector);
@@ -147,6 +157,8 @@ export async function getFittedParams(
     return new Promise<void>((resolve, reject) => {
       const data: FittingWorkerData = {
         task: {
+          method: method,
+          rngSeed: getRngSeed(reproSettings),
           settingNames: settingNames,
           settingVals: settingVals,
           loss: loss,
@@ -165,6 +177,7 @@ export async function getFittedParams(
           earlyStoppingSettings: earlyStoppingSettings,
         },
         startPoints: pointBatches[idx],
+        startIndex: batchStarts[idx],
       };
       w.postMessage(data);
 
@@ -222,7 +235,7 @@ export async function getFittedParams(
 } // getFittedParams
 
 /** DiffGrok counterpart of `runOptimizerFinalized`: runs the in-webworker
- *  Nelder-Mead and applies shared post-processing (sort + similarity filter
+ *  fitting and applies shared post-processing (sort + similarity filter
  *  + materialize FuncCalls). Use this from new callers; legacy callers can
  *  keep using `getFittedParams` and post-process themselves. */
 export async function getFittedParamsFinalized(

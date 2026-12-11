@@ -42,6 +42,8 @@ import type {RunState} from '@datagrok-libraries/compute-utils/reactive-tree-dri
 import type {ItemMetadata} from '@datagrok-libraries/compute-utils/reactive-tree-driver/src/view/ViewCommunication';
 import {runOptimizerFinalized} from '@datagrok-libraries/compute-utils/function-views/src/fitting/optimizer-api';
 import type {OptimizerParams} from '@datagrok-libraries/compute-utils/function-views/src/fitting/optimizer-api';
+import {describeFitting, fitParameters} from './fit-parameters';
+import type {FitDescription, FitPoint, FitTarget, InputRange} from './fit-parameters';
 import {ModelCatalogView,
   startModelCatalog,
   makeModelTreeBrowser,
@@ -476,6 +478,60 @@ export class PackageFunctions {
   ) {
     const fin = await runOptimizerFinalized(params);
     return fin.calls;
+  }
+
+
+  @grok.decorators.func({
+    // eslint-disable-next-line max-len
+    description: 'Fits the varied inputs of a function to target outputs. Returns the final point of each start, best first: objects with inputs, loss, iterations, iterationLimitReached and the function outputs at the point. Call DescribeFitting first to see what can be varied and fitted.',
+    outputs: [{type: 'object', name: 'result'}],
+  })
+  static async FitParameters(
+    @grok.decorators.param({type: 'dynamic', options: {
+      description: 'Function to fit, or its name such as Package:Name'}})
+      func: DG.Func | string,
+    @grok.decorators.param({type: 'object', options: {
+      description: 'Ranges of the varied double inputs by name, as objects with min and max'}})
+      variedInputs: Record<string, InputRange>,
+    @grok.decorators.param({type: 'object', options: {
+      // eslint-disable-next-line max-len
+      description: 'Targets by output name: a number for a scalar output. For a dataframe output, a dataframe, the name of an open table, or an object with table, optional argument and optional columns. The argument column defaults to the first one, the compared columns to all others'}})
+      targets: Record<string, FitTarget>,
+    @grok.decorators.param({type: 'object', options: {nullable: true,
+      // eslint-disable-next-line max-len
+      description: 'Values of the fixed inputs by name. A dataframe input takes a dataframe or the name of an open table. Inputs neither fixed nor varied take their defaults'}})
+      fixedInputs?: Record<string, any>,
+    @grok.decorators.param({type: 'string', options: {nullable: true,
+      choices: ['Nelder-Mead', 'Particle swarm', 'L-BFGS-B', 'L-BFGS', 'Gradient descent', 'Adam'],
+      // eslint-disable-next-line max-len
+      description: 'Optimization method: Nelder-Mead, Particle swarm, L-BFGS-B, L-BFGS, Gradient descent or Adam. Default is the fittingSettings method of the function, else Nelder-Mead'}})
+      method?: string,
+    @grok.decorators.param({type: 'object', options: {nullable: true,
+      // eslint-disable-next-line max-len
+      description: 'Method settings by name, such as maxIter and tolerance. Missing ones come from fittingSettings, then the method defaults. An unknown name is an error listing the valid ones'}})
+      settings?: Record<string, number>,
+    @grok.decorators.param({type: 'string', options: {nullable: true, choices: ['RMSE', 'MAD'],
+      description: 'Loss function, RMSE by default'}})
+      loss?: string,
+    @grok.decorators.param({type: 'int', options: {nullable: true,
+      description: 'Number of start points. Default is the fittingSettings value of the function, else 1'}})
+      samplesCount?: number,
+  ): Promise<FitPoint[]> {
+    return fitParameters(func, variedInputs, targets, fixedInputs, method, settings, loss, samplesCount);
+  }
+
+
+  @grok.decorators.func({
+    // eslint-disable-next-line max-len
+    description: 'Describes how FitParameters can fit a function: the double inputs that can be varied with their defaults and limits, the other inputs and whether they need a value, the outputs that can be fitted, the default method and the settings of each method.',
+    outputs: [{type: 'object', name: 'result'}],
+  })
+  static DescribeFitting(
+    @grok.decorators.param({type: 'dynamic', options: {
+      description: 'Function to fit, or its name such as Package:Name'}})
+      func: DG.Func | string,
+  ): FitDescription {
+    return describeFitting(func);
   }
 
 

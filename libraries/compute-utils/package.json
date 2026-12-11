@@ -9,6 +9,7 @@
   "description": "Datagrok compute utils",
   "dependencies": {
     "@datagrok-libraries/arrow": "workspace:^",
+    "@datagrok-libraries/sci-comp": "workspace:^",
     "@datagrok-libraries/utils": "workspace:^",
     "@types/json-logic-js": "^2.0.8",
     "@types/lodash.clonedeepwith": "^4.5.9",

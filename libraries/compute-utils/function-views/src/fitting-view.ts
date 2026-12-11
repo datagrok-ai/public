@@ -14,16 +14,15 @@ import {getDefaultValue} from './shared/utils';
 import {STARTING_HELP, TITLE, GRID_SIZE, METHOD, methodTooltip, LOSS, lossTooltip, FITTING_UI,
   INDICES, NAME, LOSS_FUNC_CHART_OPTS, SIZE, TIMEOUT} from './fitting/constants';
 
-import {nelderMeadSettingsOpts} from './fitting/optimizer-nelder-mead';
+import {methodSettingsOpts, toMethod} from './fitting/methods';
 import {getCategoryWidget, getShowInfoWidget, getLossFuncDf, lightenRGB,
   getScalarsGoodnessOfFitViewer, getHelpIcon, getRadarTooltip, toUseRadar, getRandomSeedSettings,
   getEarlyStoppingInputs,
-  makeGetCalledFuncCall,
-  getRowIndex} from './fitting/fitting-utils';
+  makeGetCalledFuncCall} from './fitting/fitting-utils';
 import {ValueBoundsData, OutputTargetItem} from './fitting/optimizer-misc';
 import {getLookupChoiceInput} from './shared/lookup-tools';
 
-import {IVP, IVP2WebWorker, PipelineCreator} from 'diff-grok';
+import {IVP, IVP2WebWorker, PipelineCreator, getOutputNames} from 'diff-grok';
 import {getFittedParamsFinalized} from './fitting/diff-studio/nelder-mead';
 import {ScalarsFitRadar} from './fitting/scalars-fit-radar';
 import {getPropViewers} from '../../shared-utils/utils';
@@ -114,6 +113,13 @@ type FittingOutputsStore = {
   argName: string,
   argColInput: DG.ChoiceInput<string | null>,
   funcColsInput: DG.InputBase<DG.Column[]>,
+  /** Output columns of a Diff Studio model */
+  modelCols: ModelCols | null,
+};
+
+type ModelCols = {
+  arg: string,
+  funcs: string[],
 };
 
 type ValidationInfo = {
@@ -121,18 +127,40 @@ type ValidationInfo = {
   msg: string,
 };
 
-/** Check validness of outputs */
-function getValidation(store: FittingOutputsStore): ValidationInfo {
+const VALID: ValidationInfo = {isValid: true, msg: ''};
+
+/** Check the argument column of a dataframe target */
+function getArgValidation(store: FittingOutputsStore): ValidationInfo {
+  const modelCols = store.modelCols;
+  if ((store.prop.propertyType !== DG.TYPE.DATA_FRAME) || (modelCols === null) || (store.input.value == null))
+    return VALID;
+
+  if (store.argColInput.value !== modelCols.arg)
+    return {isValid: false, msg: `No "${modelCols.arg}" column in the target table`};
+
+  return VALID;
+}
+
+/** Check the function columns of a dataframe target */
+function getFuncsValidation(store: FittingOutputsStore): ValidationInfo {
   if (store.prop.propertyType !== DG.TYPE.DATA_FRAME)
-    return {isValid: true, msg: ''};
+    return VALID;
 
   const argName = store.argName;
   const funcColsVals = store.funcColsInput.value;
 
-  if ((funcColsVals === null) || (funcColsVals === null)) {
+  if (funcColsVals === null) {
     return {
       isValid: false,
       msg: `Incomplete the "${store.input.caption}" target`,
+    };
+  }
+
+  const modelCols = store.modelCols;
+  if ((modelCols !== null) && (store.input.value != null) && (funcColsVals.length === 0)) {
+    return {
+      isValid: false,
+      msg: `No columns of the model's output. Expected: ${modelCols.funcs.join(', ')}`,
     };
   }
 
@@ -143,7 +171,20 @@ function getValidation(store: FittingOutputsStore): ValidationInfo {
     };
   }
 
-  return {isValid: true, msg: ''};
+  return VALID;
+}
+
+/** Check validness of outputs */
+function getValidation(store: FittingOutputsStore): ValidationInfo {
+  const argValidation = getArgValidation(store);
+  return argValidation.isValid ? getFuncsValidation(store) : argValidation;
+}
+
+/** Mark the input as (in)valid; return the validator's result */
+function applyValidation(input: DG.InputBase, validation: ValidationInfo, hint: string): string | null {
+  input.input.classList.toggle('d4-invalid', !validation.isValid);
+  input.setTooltip(validation.isValid ? hint : validation.msg);
+  return validation.isValid ? null : validation.msg;
 }
 
 export type DiffGrok = {
@@ -202,7 +243,17 @@ export class FittingView {
     const getFormulaToggleInput = (inputProp: DG.Property, key: 'min' | 'max', inputNumber: DG.InputBase, inputFormula: DG.InputBase) => {
       const formula = getRangeFormula(inputProp, key);
       const it = this;
+      const icon: HTMLElement = ui.icons.info(() => {
+        const availableVars = this.getAvailableVars(inputProp.name).flatMap(([, {prop}]) => [ui.divText(prop.name), ui.divText(prop.caption)]);
+        const varsGrid = ui.div([ui.h3('Variable'), ui.h3('Caption'), ...availableVars], 'fit-view-formula-vars-grid');
+        const popupHeader = `Set formula for ${key} bound for ${inputProp.caption ?? inputProp.name}\n` +
+          `Available variables:\n`;
+        ui.showPopup(ui.div([ui.divText(popupHeader), varsGrid], 'fit-view-formula-vars'), icon);
+      }, 'Variables available in the formula');
+      icon.classList.add('fit-view-formula-info');
+
       const toggleInputs = (val: boolean) => {
+        icon.hidden = !val;
         if (!this.allowFormulas) {
           $(boolInput.root).hide();
           $(inputFormula.root).hide();
@@ -214,6 +265,7 @@ export class FittingView {
           $(inputFormula.root).hide();
         }
       };
+
       const boolInput = ui.input.bool('Use formula', {
         value: !!formula,
         onValueChanged(val) {
@@ -221,18 +273,9 @@ export class FittingView {
           it.updateApplicabilityState();
         },
       });
+      boolInput.root.classList.add('fit-view-formula-toggle');
+      boolInput.root.prepend(icon);
       toggleInputs(!!formula);
-
-      const icon = ui.iconFA('question', () => {
-        const avaliableVars = this.getAvaliableVars(inputProp.name).flatMap(([, {prop}]) => [ui.divText(prop.name), ui.divText(prop.caption)]);
-        const varsGrid = ui.div([ui.h3('Variable'), ui.h3('Caption'), ...avaliableVars], {style: {'display': 'grid', 'gridTemplateColumns': '50% 50%'}});
-        const popupHeader = `Set formula for ${key} bound for ${inputProp.caption ?? inputProp.name}\n` +
-          `Avaliable variables:\n`;
-        ui.showPopup(ui.div([ui.divText(popupHeader), varsGrid], {
-          style: {maxWidth: '500px', maxHeight: '800px', overflowY: 'auto', userSelect: 'text', padding: '10px'},
-        }), icon);
-      }, 'Help');
-      boolInput.addOptions(icon);
       return boolInput;
     };
 
@@ -399,6 +442,13 @@ export class FittingView {
       return acc;
     }, {} as Record<string, FittingInputsStore>);
 
+    const modelOutputNames = (this.options.diffGrok !== undefined) ? getOutputNames(this.options.diffGrok.ivp) : null;
+    const modelCols: ModelCols | null = (modelOutputNames !== null) ?
+      {arg: modelOutputNames[0], funcs: modelOutputNames.slice(1)} :
+      null;
+    const isModelArgCol = (col: DG.Column) => col.isNumerical && (col.name === modelCols?.arg);
+    const isModelFuncCol = (col: DG.Column) => col.isNumerical && (modelCols?.funcs.includes(col.name) ?? false);
+
     const outputs = func.outputs.filter((prop) => supportedOutputTypes.includes(prop.propertyType))
       .reduce((acc, outputProp) => {
         const defaultValue = (this.options.targets?.[outputProp.name]?.default != null) ?
@@ -410,7 +460,13 @@ export class FittingView {
         let defaultFuncCols: DG.Column[] | undefined = undefined;
         let defaultTable: DG.DataFrame | undefined = undefined;
 
-        if ((defaultValue != null) && (defaultValue instanceof DG.DataFrame)) {
+        if ((defaultValue != null) && (defaultValue instanceof DG.DataFrame) && (modelCols !== null)) {
+          defaultTable = defaultValue;
+          const cols = defaultTable.columns.toList();
+          defaultArgColName = cols.some(isModelArgCol) ? modelCols.arg : null;
+          defaultColNames = [defaultArgColName];
+          defaultFuncCols = cols.filter(isModelFuncCol);
+        } else if ((defaultValue != null) && (defaultValue instanceof DG.DataFrame)) {
           defaultTable = defaultValue;
           const numericalCols = defaultTable.columns.toList().filter((col) => col.isNumerical);
           defaultColNames = numericalCols.map((col) => col.name);
@@ -418,24 +474,9 @@ export class FittingView {
           defaultFuncCols =numericalCols.filter((col) => col.name !== defaultArgColName);
         }
 
-        const validator = (_: string) => {
-          const validation = getValidation(temp);
-
-          if (validation.isValid) {
-            temp.argColInput.input.classList.remove('d4-invalid');
-            temp.funcColsInput.input.classList.remove('d4-invalid');
-            ui.tooltip.bind(temp.argColInput.input, 'Independent variable');
-            ui.tooltip.bind(temp.funcColsInput.input, 'Target dependent variables');
-
-            return null;
-          }
-
-          temp.argColInput.input.classList.add('d4-invalid');
-          temp.funcColsInput.input.classList.add('d4-invalid');
-          ui.tooltip.bind(temp.argColInput.input, validation.msg);
-          ui.tooltip.bind(temp.funcColsInput.input, validation.msg);
-
-          return validation.msg;
+        const validateTargetCols = () => {
+          temp.argColInput.validate();
+          temp.funcColsInput.validate();
         };
 
         const isInterest = new BehaviorSubject(false);
@@ -480,6 +521,22 @@ export class FittingView {
             if (outputProp.propertyType === DG.TYPE.DATA_FRAME) {
               input.setTooltip('Target dataframe');
               dfInputIcons = input.root.querySelector('div[class = "ui-input-options"]');
+
+              // The table input lists every open table, the table of this view included
+              const tableChoice = new DG.ChoiceInput<DG.DataFrame | null>(input.dart);
+              // A run replaces the view's table with its results: exclude both
+              const initialViewTable = this.baseView.dataFrame.dart;
+              const excludeViewTable = () => {
+                const viewTables = [initialViewTable, this.baseView.dataFrame.dart];
+                const items = tableChoice.items;
+                if (items.some((df) => viewTables.includes(df?.dart)))
+                  tableChoice.items = items.filter((df) => !viewTables.includes(df?.dart));
+              };
+              excludeViewTable();
+              // The input adds a new table in its own listener: filter once it has run
+              const sub = grok.events.onTableAdded.subscribe(() => setTimeout(excludeViewTable));
+              grok.events.onViewRemoved.pipe(filter((v) => v.id === this.baseView.id), take(1))
+                .subscribe(() => sub.unsubscribe());
             } else
               input.setTooltip('Target scalar');
 
@@ -512,7 +569,29 @@ export class FittingView {
               if (input.value === null)
                 clearInputs();
               else if (outputProp.propertyType === DG.TYPE.DATA_FRAME) {
-                if (temp.target) {
+                if (temp.target && (modelCols !== null)) {
+                  const table = input.value as DG.DataFrame;
+                  const cols = table.columns.toList();
+                  const hasArg = cols.some(isModelArgCol);
+
+                  temp.argColInput.items = [hasArg ? modelCols.arg : null];
+                  temp.argColInput.value = hasArg ? modelCols.arg : null;
+
+                  const funcCols = cols.filter(isModelFuncCol);
+                  ui.input.setColumnsInputTable(temp.funcColsInput, table, isModelFuncCol);
+                  temp.funcColsInput.value = funcCols;
+
+                  let issue: string | null = null;
+                  if (!hasArg && (funcCols.length === 0))
+                    issue = 'no columns of the model\'s output';
+                  else if (!hasArg)
+                    issue = `no "${modelCols.arg}" column`;
+                  else if (funcCols.length === 0)
+                    issue = `no columns of the model's output (${modelCols.funcs.join(', ')})`;
+
+                  if (issue !== null)
+                    grok.shell.warning(`Inconsistent target table: ${issue}`);
+                } else if (temp.target) {
                   const colNames: string[] = [];
                   const numericalCols: DG.Column[] = [];
 
@@ -537,6 +616,7 @@ export class FittingView {
                   clearInputs();
               }
 
+              validateTargetCols();
               this.updateApplicabilityState();
             });
 
@@ -556,6 +636,8 @@ export class FittingView {
                 else
                   temp.argName = '_';
 
+                // The functions check depends on the argument
+                temp.funcColsInput.validate();
                 this.updateApplicabilityState();
               },
             });
@@ -565,7 +647,7 @@ export class FittingView {
             const infoIcon = ui.icons.info(() => alert('Hello!'), 'Info');
             infoIcon.classList.add('sa-switch-input');
             input.nullable = false;
-            input.addValidator(validator);
+            input.addValidator(() => applyValidation(input, getArgValidation(temp), 'Independent variable'));
             isInterest.subscribe((val) => input.root.hidden = !val || (outputProp.propertyType !== DG.TYPE.DATA_FRAME));
 
             return input;
@@ -575,6 +657,7 @@ export class FittingView {
           funcColsInput: (() => {
             const input = ui.input.columns('functions', {
               table: defaultTable,
+              filter: (modelCols !== null) ? isModelFuncCol : undefined,
               value: defaultFuncCols,
               nullable: false,
               tooltipText: 'Target dependent variables',
@@ -582,13 +665,18 @@ export class FittingView {
             });
             isInterest.subscribe((val) => input.root.hidden = !val || (outputProp.propertyType !== DG.TYPE.DATA_FRAME));
             ui.tooltip.bind(input.captionLabel, 'Columns with values of target dependent variables:');
-            input.addValidator(validator);
+            input.addValidator(() => applyValidation(input, getFuncsValidation(temp), 'Target dependent variables'));
 
             return input;
           })(),
+          modelCols,
         };
 
         acc[outputProp.name] = temp;
+
+        // Excluding the view's tables makes the input pick a table before `onChanged` is subscribed
+        if ((outputProp.propertyType === DG.TYPE.DATA_FRAME) && (temp.input.value != null) && (temp.target == null))
+          temp.input.fireChanged();
 
         return acc;
       }, {} as Record<string, FittingOutputsStore>);
@@ -641,21 +729,14 @@ export class FittingView {
   private randInputs: ReturnType<typeof getRandomSeedSettings> = getRandomSeedSettings();
   private earlyStoppingInputs: ReturnType<typeof getEarlyStoppingInputs> = getEarlyStoppingInputs();
 
-  private showFailsBtn = ui.button('Issues', () => {
-    switch (this.method) {
-    case METHOD.NELDER_MEAD:
-      this.showNelderMeadFails();
-      break;
-
-    default:
-      throw new Error(`Not implemented the '${this.method}' method`);
-    }
-  }, 'Show issues');
+  private showFailsBtn = ui.button('Issues', () => this.showFails(), 'Show issues');
 
   private gridClickSubscription: any = null;
   private gridCellChangeSubscription: any = null;
 
   private failsDF: DG.DataFrame | null = null;
+  /** Method and settings of the run that produced `failsDF` */
+  private failsRun: {method: METHOD, settings: Map<string, number>} | null = null;
 
   private samplesCount = FITTING_UI.SAMPLES;
   private samplesCountInput = ui.input.forProperty(DG.Property.fromOptions({
@@ -687,20 +768,14 @@ export class FittingView {
   private helpDN: DG.DockNode | undefined = undefined;
 
   private method = METHOD.NELDER_MEAD;
-  private methodInput = ui.input.choice(TITLE.METHOD, {value: this.method, items: [METHOD.NELDER_MEAD], onValueChanged: (value) => {
+  private methodInput = ui.input.choice(TITLE.METHOD, {value: this.method, items: Object.values(METHOD), onValueChanged: (value) => {
     this.method = value;
     this.showHideSettingInputs();
     this.methodInput.setTooltip(methodTooltip.get(this.method)!);
+    this.updateApplicabilityState();
   }});
 
-  // The Nelder-Mead method settings
-  private nelderMeadSettings = new Map<string, number>();
-
-  // Gradient descent settings
-  private gradDescentSettings = {
-    iterCount: 10,
-    learningRate: 0.0001,
-  };
+  private methodSettings = new Map<METHOD, Map<string, number>>();
 
   private defaultsOverrides: Record<string, any> = {};
 
@@ -793,8 +868,24 @@ export class FittingView {
       return;
     }
 
-    nelderMeadSettingsOpts.forEach((vals, key) => this.nelderMeadSettings.set(key, vals.default));
     this.parseDefaultsOverrides();
+    try {
+      this.method = toMethod(this.defaultsOverrides.method ?? METHOD.NELDER_MEAD);
+    } catch (e) {
+      grok.shell.error(e instanceof Error ? e.message : String(e));
+      baseView.close();
+      this.acceptedFitting$.next(null);
+      return;
+    }
+    this.methodInput.value = this.method;
+
+    // A `fittingSettings` key applies to every method that has a setting with this name
+    for (const [method, opts] of methodSettingsOpts) {
+      const settings = new Map<string, number>();
+      for (const [key, opt] of opts)
+        settings.set(key, this.defaultsOverrides[key] ?? opt.default);
+      this.methodSettings.set(method, settings);
+    }
 
     this.randInputs = getRandomSeedSettings(this.defaultsOverrides);
     this.earlyStoppingInputs = getEarlyStoppingInputs(this.defaultsOverrides);
@@ -900,103 +991,48 @@ export class FittingView {
     return false;
   } // isOptimizationApplicable
 
-  /** Generate UI for the Nelder-Mead method settings */
-  private generateNelderMeadSettingsInputs(): void {
-    const inputs: DG.InputBase[] = [];
+  private generateSettingInputs(): void {
+    for (const [method, opts] of methodSettingsOpts) {
+      const settings = this.methodSettings.get(method)!;
+      const inputs: DG.InputBase[] = [];
 
-    let needsInitalUpdate = false;
-
-    nelderMeadSettingsOpts.forEach((opts, key) => {
-      const inp = ui.input.forProperty(DG.Property.fromOptions({
-        name: opts.caption,
-        inputType: opts.inputType,
-        defaultValue: this.defaultsOverrides[key] ?? opts.default,
-        min: opts.min,
-        max: opts.max,
-      }));
-
-      inp.setTooltip(opts.tooltipText);
-
-      inp.addCaption(opts.caption);
-      inp.nullable = false;
-
-      if (this.defaultsOverrides[key] != null) {
-        this.nelderMeadSettings.set(key, this.defaultsOverrides[key]);
-        needsInitalUpdate = true;
+      for (const [key, opt] of opts) {
+        const inp = ui.input.forProperty(DG.Property.fromOptions({
+          name: opt.caption,
+          inputType: opt.inputType,
+          defaultValue: settings.get(key),
+          min: opt.min,
+          max: opt.max,
+        }));
+        inp.setTooltip(opt.tooltipText);
+        inp.addCaption(opt.caption);
+        inp.nullable = false;
+        inp.onChanged.subscribe((value) => {
+          settings.set(key, value);
+          this.updateApplicabilityState();
+        });
+        inputs.push(inp);
       }
 
-      inp.onChanged.subscribe((value) => {
-        this.nelderMeadSettings.set(key, value);
-        this.updateApplicabilityState();
-      });
+      this.settingsInputs.set(method, inputs);
+    }
 
-      inputs.push(inp);
-    });
+    this.updateApplicabilityState();
+  } // generateSettingInputs
 
-    this.settingsInputs.set(METHOD.NELDER_MEAD, inputs);
-    if (needsInitalUpdate)
-      this.updateApplicabilityState();
-  } // generateNelderMeadSettingsInputs
-
-  /** Check correctness of the Nelder-Mead settings */
-  private areNelderMeadSettingsCorrect(): boolean {
-    for (const [key, val] of this.nelderMeadSettings) {
-      if ((val === null) || (val === undefined) || (val > nelderMeadSettingsOpts.get(key)!.max) || (val < nelderMeadSettingsOpts.get(key)!.min)) {
-        this.updateRunIconDisabledTooltip(`Invalid "${key}": check method settings`);
+  private areMethodSettingsCorrect(): boolean {
+    const opts = methodSettingsOpts.get(this.method)!;
+    for (const [key, val] of this.methodSettings.get(this.method)!) {
+      const opt = opts.get(key)!;
+      if ((val === null) || (val === undefined) || (val > opt.max) || (val < opt.min) ||
+        ((opt.inputType === 'Int') && !Number.isInteger(val))) {
+        this.updateRunIconDisabledTooltip(`Invalid "${opt.caption}": check method settings`);
         return false;
       }
     }
 
     return true;
-  }
-
-  /** Generate UI for the gradient descent method */
-  private generateGradDescentSettingsInputs(): void {
-    const iterInp = ui.input.forProperty(DG.Property.fromOptions({
-      name: 'iterations',
-      inputType: 'Int',
-      defaultValue: this.defaultsOverrides.iterCount ?? this.gradDescentSettings.iterCount,
-      min: 1,
-      max: 10000,
-    }));
-    iterInp.onChanged.subscribe((value) => this.gradDescentSettings.iterCount = value);
-
-    const learningRateInp = ui.input.forProperty(DG.Property.fromOptions({
-      name: 'Learning rate',
-      inputType: 'Float',
-      defaultValue: this.defaultsOverrides.learningRate ?? this.gradDescentSettings.learningRate,
-      min: 1e-6,
-      max: 1000,
-    }));
-    learningRateInp.onChanged.subscribe((value) => this.gradDescentSettings.learningRate = value);
-
-    this.settingsInputs.set(METHOD.GRAD_DESC, [iterInp, learningRateInp]);
-  } // generateGradDescentSettingsInputs
-
-  /** Check correctness of the gradient descent settings */
-  private areGradDescentSettingsCorrect(): boolean {
-    return false;
-  }
-
-  /** Check correctness of the method settings */
-  private areMethodSettingsCorrect(): boolean {
-    switch (this.method) {
-    case METHOD.NELDER_MEAD:
-      return this.areNelderMeadSettingsCorrect();
-
-    case METHOD.GRAD_DESC:
-      return this.areGradDescentSettingsCorrect();
-
-    default:
-      return true;
-    }
   } // areMethodSettingsCorrect
-
-  /** Create UI for each method */
-  private generateSettingInputs(): void {
-    this.generateNelderMeadSettingsInputs();
-    this.generateGradDescentSettingsInputs();
-  }
 
   /** Show settings UI of the current method */
   private showHideSettingInputs(): void {
@@ -1339,7 +1375,7 @@ export class FittingView {
     return {minInp, maxInp, min, max, minFormula, maxFormula};
   } // getStoreInputsAndBounds
 
-  private getAvaliableVars(name: string) {
+  private getAvailableVars(name: string) {
     const {nonFormulaInputs, formulaInputs} = this.splitInputs();
     const idx = formulaInputs.findIndex(([n]) => n === name);
     if (idx >= 0)
@@ -1619,9 +1655,20 @@ export class FittingView {
       const costTooltip = this.loss === LOSS.MAD ? 'scaled maximum absolute deviation' : 'scaled root mean square error';
 
       let fin: FinalizedFitting;
-
-      if (this.method !== METHOD.NELDER_MEAD)
-        throw new Error(`Not implemented the '${this.method}' method`);
+      const method = this.method;
+      const settings = new Map(this.methodSettings.get(method)!);
+      const runFitting = () => runOptimizerFinalized({
+        lossType: this.loss,
+        func: this.func,
+        inputBounds,
+        outputTargets,
+        samplesCount: this.samplesCount,
+        similarity: this.similarity,
+        method,
+        settings,
+        reproSettings: this.randInputs.settings,
+        earlyStoppingSettings: this.earlyStoppingInputs.settings,
+      });
 
       // Perform optimization. Both arms return a FinalizedFitting (sorted +
       // similarity-filtered + materialized FuncCalls) — no post-processing here.
@@ -1633,7 +1680,8 @@ export class FittingView {
             ivp: this.diffGrok.ivp,
             ivp2ww: this.diffGrok.ivpWW,
             pipelineCreator: this.diffGrok.pipelineCreator,
-            settings: this.nelderMeadSettings,
+            method,
+            settings,
             variedInputNames,
             bounds: inputBounds,
             fixedInputs: inputs,
@@ -1650,31 +1698,10 @@ export class FittingView {
           });
         } catch (err) { // run fitting in the main thread if in-webworker run failed
           console.error(err);
-          fin = await runOptimizerFinalized({
-            lossType: this.loss,
-            func: this.func,
-            inputBounds,
-            outputTargets,
-            samplesCount: this.samplesCount,
-            similarity: this.similarity,
-            settings: this.nelderMeadSettings,
-            reproSettings: this.randInputs.settings,
-            earlyStoppingSettings: this.earlyStoppingInputs.settings,
-          });
+          fin = await runFitting();
         }
-      } else {
-        fin = await runOptimizerFinalized({
-          lossType: this.loss,
-          func: this.func,
-          inputBounds,
-          outputTargets,
-          samplesCount: this.samplesCount,
-          similarity: this.similarity,
-          settings: this.nelderMeadSettings,
-          reproSettings: this.randInputs.settings,
-          earlyStoppingSettings: this.earlyStoppingInputs.settings,
-        });
-      }
+      } else
+        fin = await runFitting();
 
       const extrema = fin.allExtremums;
       const allExtrCount = extrema.length;
@@ -1682,6 +1709,7 @@ export class FittingView {
       // Process fails
       if (fin.fails != null) {
         this.failsDF = fin.fails;
+        this.failsRun = {method, settings};
         const cols = this.failsDF.columns;
 
         variedInputsCaptions.forEach((cap, idx) => cols.byIndex(idx).name = cols.getUnusedName(cap));
@@ -1763,16 +1791,18 @@ export class FittingView {
       // Add goodness of fit viewers
       const gofTables = new Array<Map<string, GoFtable>>(rowCount);
 
-      this.currentFuncCalls = [];
+      const calledFuncCalls: DG.FuncCall[] = [];
+      this.currentFuncCalls = calledFuncCalls;
       for (let idx = 0; idx < rowCount; ++idx) {
         const gofDfs = new Map<string, GoFtable>();
         const scalarGoFs: GoFtable[] = [];
 
         const calledFuncCall = await getCalledFuncCall(nonSimilarExtrema[idx].point);
-        this.currentFuncCalls.push(calledFuncCall);
+        calledFuncCalls.push(calledFuncCall);
 
         outputsOfInterest.forEach((output) => {
-          const gofs = this.getOutputGofTable(output.prop, output.target, calledFuncCall, output.argName, toShowTableName);
+          const gofs = this.getOutputGofTable(output.prop, output.target, calledFuncCall, output.argName,
+            output.funcColsInput.value ?? [], toShowTableName);
           gofs.forEach((item) => {
             if (item.chart !== DG.VIEWER.BAR_CHART)
               gofDfs.set(item.caption, item);
@@ -1879,13 +1909,11 @@ export class FittingView {
       reportTable.currentCell = reportTable.cell(0, TITLE.LOSS);
 
       // Add grid cell effects: show funccall outputs in the context panel
-      const cellEffect = async (cell: DG.GridCell) => {
-        if ((cell === null) || (cell === undefined))
+      const cellEffect = (cell: DG.GridCell | null) => {
+        const row = (cell && !cell.isColHeader) ? cell.tableRowIndex : null;
+        const selectedRun = (row === null || row === undefined) ? undefined : calledFuncCalls[row];
+        if (selectedRun === undefined)
           return;
-
-        const row = getRowIndex(cell);
-        //const selectedRun = calledFuncCalls[row];
-        const selectedRun = await getCalledFuncCall(nonSimilarExtrema[row].point);
 
         const scalarParams = ([...selectedRun.outputParams.values()])
           .filter((param) => DG.TYPES_SCALAR.has(param.property.propertyType));
@@ -1980,7 +2008,8 @@ export class FittingView {
   } // getScalarsGofTable
 
   /** Return output goodness of fit (GOF) table */
-  private getOutputGofTable(prop: DG.Property, target: OutputTarget, call: DG.FuncCall, argColName: string, toShowDfCaption: boolean): GoFtable[] {
+  private getOutputGofTable(prop: DG.Property, target: OutputTarget, call: DG.FuncCall, argColName: string,
+    funcCols: DG.Column[], toShowDfCaption: boolean): GoFtable[] {
     const type = prop.propertyType;
     const name = prop.name;
     const caption = prop.caption ?? name;
@@ -2012,12 +2041,12 @@ export class FittingView {
       if ((simArgCol === null) || (expArgCol === null))
         throw new Error('Creating viewer fails: incorrect argument column name');
 
-      // Create a table with results: experiment vs. simulation
-      const expCols = expDf.columns;
-      const expVsSimDf = simDf.clone(null, expCols.names());
+      // Create a table with results: experiment vs. simulation; other target columns are not fitted
+      const expCols = [expArgCol, ...funcCols];
+      const expVsSimDf = simDf.clone(null, expCols.map((col) => col.name));
 
       // Add columns from a table with experiment
-      expVsSimDf.append(DG.DataFrame.fromColumns(expCols.toList().map((col) => {
+      expVsSimDf.append(DG.DataFrame.fromColumns(expCols.map((col) => {
         // To avoid columns of different type
         const simCol = expVsSimDf.col(col.name);
 
@@ -2104,25 +2133,27 @@ export class FittingView {
     }
   } // clearPrev
 
-  /** Show fails of the Nelder-Mead fails */
-  private showNelderMeadFails(): void {
-    if (this.failsDF === null)
+  private showFails(): void {
+    if (this.failsDF === null || this.failsRun === null)
       return;
+    const {method, settings} = this.failsRun;
 
     // show fails info: inputs, issue message
     const view = grok.shell.addTableView(this.failsDF);
 
     // add method's settings
+    const opts = methodSettingsOpts.get(method)!;
     view.addViewer(DG.Viewer.form(DG.DataFrame.fromColumns(
-      Object.entries(this.nelderMeadSettings).map((e) => DG.Column.fromFloat64Array(nelderMeadSettingsOpts.get(e[0])?.caption ?? e[0], new Float64Array([e[1]]))),
-    )), {description: 'The Nelder-Mead method settings', showNavigation: false});
+      Array.from(settings, ([key, val]) =>
+        DG.Column.fromFloat64Array(opts.get(key)?.caption ?? key, new Float64Array([val]))),
+    )), {description: `The ${method} method settings`, showNavigation: false});
 
     // create tooltips
     const count = this.getFittedInputs().length;
     const tooltips = new Map<string, string>();
     this.failsDF.columns.names().forEach((name, idx) => {
       if (idx < count)
-        tooltips.set(name, `Initial value of "${name}" used in the Nelder-Mead method`);
+        tooltips.set(name, `Initial value of "${name}" used in the ${method} method`);
       else if (idx > count)
         tooltips.set(name, `Value of "${name}" (fixed input)`);
       else
@@ -2141,5 +2172,5 @@ export class FittingView {
         }
       }
     });
-  } // showNelderMeadFails
+  } // showFails
 }

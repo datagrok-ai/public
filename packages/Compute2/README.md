@@ -47,6 +47,69 @@ Compute menu in the platform ribbon.
 Extensible base class (`CustomFunctionView`) for building custom UIs for function
 execution beyond what the default RFV provides.
 
+### Parameter fitting from code
+
+`Compute2:FitParameters` fits the inputs of any Datagrok function to target outputs without
+opening the fitting view. Other packages call it through `grok.functions.call`:
+
+```typescript
+const points = await grok.functions.call('Compute2:FitParameters', {
+  func: 'MyPackage:MyModel',                         // or a DG.Func
+  variedInputs: {k: {min: 0.01, max: 2}, ka: {min: 0.1, max: 10}},
+  targets: {
+    concentration: observedDf,                       // a dataframe output
+    auc: 120,                                        // a scalar output
+  },
+  fixedInputs: {doses: dosesDf, volume: 5},          // optional: values of the inputs that do not change
+  method: 'Nelder-Mead',                             // optional
+  settings: {maxIter: 200},                          // optional
+  loss: 'RMSE',                                      // optional
+  samplesCount: 5,                                   // optional
+});
+// points: [{inputs: {k: 0.42, ka: 3.1}, loss: 0.003, iterations: 87,
+//           iterationLimitReached: false, outputs: {concentration: df, auc: 119.8}}, ...], best first
+```
+
+| Argument | Meaning |
+|----------|---------|
+| `func` | The function to fit, or its name: `Package:Name`, or a name only one function has |
+| `variedInputs` | `{min, max}` by input name. Only `double` inputs can be varied |
+| `targets` | By output name. A scalar output takes a number. A dataframe output takes a dataframe or the name of an open table, whose first column is the argument (for example time) and whose other columns are compared to the output columns of the same names, or `{table, argument, columns}` to name the argument and the compared columns. Compared columns must be numeric and exist in the output table, else every start fails |
+| `fixedInputs` | Input values by name. A dataframe input takes a dataframe or the name of an open table. An input that is neither fixed nor varied takes its default value; an input without one must be given here (`null` is allowed) |
+| `method` | `Nelder-Mead`, `Particle swarm`, `L-BFGS-B`, `L-BFGS`, `Gradient descent` or `Adam`. Default: the `method` of the function's `meta.fittingSettings`, else Nelder-Mead |
+| `settings` | Method settings by name. A missing one comes from `meta.fittingSettings`, then from the method default |
+| `loss` | `RMSE` (default) or `MAD` |
+| `samplesCount` | Number of start points. Default: the `samplesCount` of `meta.fittingSettings`, else 1 |
+
+The result has one point per start, sorted by loss: the values of the varied inputs, the loss,
+the number of iterations, `iterationLimitReached` (the start stopped at `maxIter`, so it may not
+have converged: raise `maxIter` or try another method; `false` does not prove convergence, since a
+method also stops when it cannot improve further) and all outputs of the function at the point. Rows of a target table are matched to the rows of the output table
+by the argument column. A start that fails is left out; when every start fails, the call fails
+with the reason of the first one. With early stopping on in `meta.fittingSettings`, the
+optimization can end before every start has run, and the result has fewer points.
+
+Settings of the methods:
+
+| Method | Settings |
+|--------|----------|
+| Nelder-Mead | `tolerance`, `maxIter`, `nonZeroParam`, `initialScale`, `scaleReflaction`, `scaleExpansion`, `scaleContraction` |
+| Particle swarm | `maxIter`, `tolerance`, `swarmSize`, `inertia`, `cognitive`, `social`, `noImprovementLimit` |
+| L-BFGS-B, L-BFGS | `maxIter`, `tolerance`, `gradTolerance`, `historySize`, `finiteDiffStep` |
+| Gradient descent | `maxIter`, `tolerance`, `learningRate`, `momentum`, `finiteDiffStep` |
+| Adam | `maxIter`, `tolerance`, `learningRate`, `beta1`, `beta2`, `finiteDiffStep` |
+
+Wrong arguments (an unknown input, output or setting, a range with `min >= max`, a target table
+without the argument column or with a non-numeric compared column) are rejected before the
+optimization starts, with a message naming the problem and the valid choices: the inputs, the
+outputs that can be fitted, the table columns, the open tables or the method settings.
+
+`Compute2:DescribeFitting(func)` tells what can be fitted before the call: the `double` inputs
+with their defaults and limits, the other inputs (a `null` default means the input must be given
+in `fixedInputs`), the outputs and whether each can be fitted, the default method and number of
+starts, the settings of every method with the values used when they are not given, and the
+function's `meta.fittingSettings` as is (it may also turn on early stopping).
+
 ## Technology
 
 Built with Vue 3 (Composition API), RxJS for reactive state management, and Tailwind CSS

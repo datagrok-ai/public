@@ -294,6 +294,9 @@ importers:
       '@datagrok-libraries/arrow':
         specifier: workspace:^
         version: link:../arrow
+      '@datagrok-libraries/sci-comp':
+        specifier: workspace:^
+        version: link:../sci-comp
       '@datagrok-libraries/utils':
         specifier: workspace:^
         version: link:../utils

@@ -339,25 +339,20 @@ export class DiffStudio {
       } else { // Process starting URL
         const modelIdx = this.startingPath.lastIndexOf('/') + 1;
         const paramsIdx = findParamsIdx(this.startingPath);
+        const name = this.startingPath.slice(modelIdx, paramsIdx > -1 ? paramsIdx : undefined);
 
-        if (paramsIdx > -1) { // There are parameters in URL
-          const model = this.startingPath.slice(modelIdx, paramsIdx);
+        if (MODELS.includes(name)) { // Built-in model, with or without parameters
+          this.startingInputs = parseStartingInputs(this.startingPath);
+          await this.setState(name as EDITOR_STATE, false);
+        } else {
+          const node = this.appTree.items.find((node) => node.text === name);
 
-          if (MODELS.includes(model)) { // Check & run built-in model
-            this.startingInputs = parseStartingInputs(this.startingPath);
-            await this.setState(model as EDITOR_STATE, false);
-          } else // Unknown model, run last called model
-            await this.runLastCalledModel();
-        } else { // Check folder with models
-          const folderName = this.startingPath.slice(modelIdx);
-          const node = this.appTree.items.find((node) => node.text === folderName);
-
-          if (node !== undefined) { // Folder exists
+          if (node !== undefined) { // Folder with models
             setTimeout(() => {
               node.root.click();
               this.solverView.close();
             }, UI_TIME.SWITCH_TO_FOLDER);
-          } else // Run last called model
+          } else // Unknown name, run last called model
             await this.runLastCalledModel();
         }
       }

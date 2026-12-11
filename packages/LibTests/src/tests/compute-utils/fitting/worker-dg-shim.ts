@@ -11,7 +11,7 @@ import {createWorkerDG, arrowIpcToLite, LiteColumn, LiteDataFrame, compileBody,
 import {toFeather} from '@datagrok-libraries/arrow/src/index';
 import {getErrors} from
   '@datagrok-libraries/compute-utils/function-views/src/fitting/fitting-utils';
-import {buildSetup, LOSS, WorkerPool, RunJob} from './imports';
+import {buildSetup, LOSS, METHOD, WorkerPool, RunJob} from './imports';
 import type {OutputTargetItem, ValueBoundsData} from './imports';
 import {rangeBound, formulaBound} from './utils';
 import {makeWedgedFunc} from './script-fixtures';
@@ -37,7 +37,7 @@ function makeBuildSetupArgs(
     variedInputNames,
     bounds: inputBounds,
     outputTargets,
-    nmSettings: new Map<string, number>(),
+    method: METHOD.NELDER_MEAD, settings: new Map<string, number>(),
   };
 }
 
@@ -662,7 +662,7 @@ category('ComputeUtils: Fitting / Worker DG shim', () => {
         sessionId: 99, fnSource: 'y = a + 1;',
         paramList: ['a'], outputParamNames: ['y'],
         lossType: LOSS.RMSE, fixedInputs: {}, variedInputNames: ['a'],
-        bounds: inputBounds, outputTargets: targets, nmSettings: new Map(),
+        bounds: inputBounds, outputTargets: targets, method: METHOD.NELDER_MEAD, settings: new Map(),
       });
       await pool.setupAll(setup);
       expect(pool._slotsForTest(), 1);
@@ -705,7 +705,7 @@ category('ComputeUtils: Fitting / Worker DG shim', () => {
         sessionId: 77, fnSource: 'y = a + 1;',
         paramList: ['a'], outputParamNames: ['y'],
         lossType: LOSS.RMSE, fixedInputs: {}, variedInputNames: ['a'],
-        bounds: inputBounds, outputTargets: targets, nmSettings: new Map(),
+        bounds: inputBounds, outputTargets: targets, method: METHOD.NELDER_MEAD, settings: new Map(),
       });
       await pool.setupAll(setup);
 
@@ -769,7 +769,7 @@ category('ComputeUtils: Fitting / Worker DG shim', () => {
         sessionId, fnSource: 'y = a + 1;',
         paramList: ['a'], outputParamNames: ['y'],
         lossType: LOSS.RMSE, fixedInputs: {}, variedInputNames: ['a'],
-        bounds: inputBounds, outputTargets: targets, nmSettings: new Map(),
+        bounds: inputBounds, outputTargets: targets, method: METHOD.NELDER_MEAD, settings: new Map(),
       }).setup;
       await pool.setupAll(mkSetup(A));
       await pool.setupAll(mkSetup(B));
@@ -855,7 +855,7 @@ category('ComputeUtils: Fitting / Worker DG shim', () => {
         sessionId: 2, fnSource: (func as DG.Script).script,
         paramList: ['a'], outputParamNames: ['y'],
         lossType: LOSS.RMSE, fixedInputs: {}, variedInputNames: ['a'],
-        bounds: inputBounds, outputTargets: targets, nmSettings: new Map(),
+        bounds: inputBounds, outputTargets: targets, method: METHOD.NELDER_MEAD, settings: new Map(),
       });
       await pool.setupAll(setup); // setup is fast — only compile, no run
       const start = Date.now();

@@ -1,5 +1,9 @@
 # Diff Studio changelog
 
+## v.next
+
+* [public#4931](https://github.com/datagrok-ai/public/issues/4931): Fixed a Library link without parameters (e.g. `/Library/pk`) opening the last opened model instead of the linked one
+
 ## 1.8.0 (2026-11-27)
 
 * Fixed Start, Finish and Step accepting an invalid range silently
