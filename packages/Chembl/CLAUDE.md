@@ -14,6 +14,14 @@ Auth / credentials: built-in — no secrets to set. `Chembl` and `ChemblSql` res
 the package's own Docker container (`dockerfiles/`, `${Chembl<DockerContainer>}`); `Unichem` still
 points at the public Datagrok demo Postgres at `db.datagrok.ai:54326`.
 
+Which database each connection points at is a package setting (`src/settings.ts`): per database (ChEMBL =
+`Chembl` + `ChemblSql`, UniChem = `Unichem`) a source, `Own` (server as `host` or `host:port`, and database name)
+or `db.datagrok.ai` (the demo database: queries leave the instance, the editor says so). `connections/*.json`
+must hold what the defaults in `package.json` `properties` say, because a publish writes the connections anew
+from the JSON: the package then applies the settings again at startup (`applyDatabaseSettings` in `init`, for a
+user who can edit the connections) and when the Settings pane's SAVE is pressed. Credentials are never touched
+by the settings; a publish resets them to the JSON's.
+
 The package version tracks the ChEMBL release it ships: the container's base image is
 `datagrok/demo_db_chembl:<release>` and the package version is `<release>.0.0`, so ChEMBL 37 ships as
 37.0.0. Bumping to a new release means bumping the `FROM` tag and the major version together.
@@ -28,7 +36,7 @@ The package version tracks the ChEMBL release it ships: the container's base ima
   function, the `chemblIdToSmilesTs` converter (regexp `(CHEMBL[0-9]+)` → `Molecule`), and the
   `Database Queries` demo. Also exports two free functions used by the widgets:
   `chemblSubstructureSearch` and `chemblSimilaritySearch`, both of which round-trip through
-  `Chem:getRdKitModule` to canonicalise input before calling the cartridge queries
+  `Chem:convertMolNotation` (Chem's engine in effect) to canonicalise input before calling the cartridge queries
   `patternSubstructureSearch` / `patternSimilaritySearch`.
 - **`src/handlers.ts`** — `registerChemblIdHandler()` boots a `DBExplorer` from `explorerConfig` and
   attaches a custom renderer that draws SMILES cells as molecules. Called once from `init`.
@@ -37,8 +45,12 @@ The package version tracks the ChEMBL release it ships: the container's base ima
   `compound_structures` brings `canonical_smiles`/`standard_inchi`), explicit cross-schema FKs from
   `rdk.mols`/`rdk.fps` to `public.molecule_dictionary`, the column subset shown for
   `molecule_dictionary`, and the per-table "preview" column shown in `headerNames`.
+- **`src/settings.ts`** — the package settings editor (`packageSettingsEditor` role, shown in the package's
+  Settings pane) and `applyDatabaseSettings`, which writes server / port / database into the deployed
+  connections. The platform's SAVE button tells the editor nothing, so the editor listens for its click
+  (`.grok-package-settings-save`).
 - **`src/demo.ts`** — `_demoDatabasesChembl()` builds a two-tab view (input form + raw SQL) that
-  reruns `FracClassificationWithSubstructure` whenever an input changes.
+  reruns `AtcClassificationWithSubstructure` whenever an input changes.
 - **`src/tests/`** — `cartridge.ts` (smoke-tests the three search queries) and `converters.ts`
   (golden values for every converter query). All marked `stressTest: true`.
 - **`queries/*.sql`** — where most of the product lives. See "Queries" below.
@@ -91,7 +103,7 @@ A few SQL conventions worth knowing:
 | **RDKit cartridge** | schema `rdk` (`rdk.mols`, `rdk.fps`), GUC `rdkit.tanimoto_threshold`, operators `@>` (substructure), `%` and `<%>` (Tanimoto), functions `morganbv_fp`, `mol_from_smiles`, `get_mfp2_neighbors` | Postgres extension that adds chemical types/operators. Substructure & similarity searches go through it. | `rdk.mols` / `rdk.fps` join back to `molecule_dictionary` on `molregno` (declared in `explicitReferences` in `explorer-config.ts`). |
 | **target / assay / activity** | tables `target_dictionary`, `assays`, `activities`, `target_components`, `component_sequences` | Bioactivity backbone. A target has assays; assays produce activities for compounds. | Used by `StructuresByOrganism`, `compound activity details for all targets containing @protein`, `bioactivityForBacterialTargets`, etc. |
 | **drug_mechanism / research_companies / molecule_synonyms** | tables of the same names | Used together (`molregno` → `res_stem_id` → `country/company`) in commercial-origin search queries. | See `QueryBySubstructure`, `MolregnoInfo`. |
-| **FRAC classification** | `frac_classification`, `molecule_frac_classification` | Fungicide Resistance Action Committee taxonomy. Four-level hierarchy (level1..level4_description). | Powers the `FracClassification*` queries. |
+| **ATC classification** | `atc_classification` (`level1..level4_description`, `level5` = ATC code, `who_name`), `molecule_atc_classification` | WHO Anatomical Therapeutic Chemical drug classification, four levels above the substance. A few level-3/4 descriptions repeat under different parents. | Powers the `AtcClassification*` queries, the showcase of chained dependent choices (level2 ← level1, level3 ← level2, level4 ← level3). They replaced the FRAC queries when ChEMBL 36 flattened FRAC into `pesticide_classification`. |
 | **Chembl vs ChemblSql connection** | `connections/chembl.json` (`dataSource: Postgres`) vs `connections/chemblsql.json` (`dataSource: PostgresDart`) | Same DB, two providers. The Postgres (Java) provider supports `Choices`, `Suggestions`, `batchMode`. The PostgresDart provider is faster for the high-volume dataframe-in/dataframe-out converter queries. | New `--input` queries with `Choices` or `batchMode` should use `Chembl`. New row-by-row converters that take/return a dataframe should use `ChemblSql`. |
 | **CHEMBL ID handler** | `DBExplorer` from `@datagrok-libraries/db-explorer`, configured by `explorerConfig` | Lets the user click a CHEMBL ID anywhere and explore the schema starting from that row. | Initialised once in `init`; the molecule renderer is added on top. |
 
@@ -103,7 +115,7 @@ A few SQL conventions worth knowing:
   prefix), and a default value for every `--input`. Match the connection convention above.
 - Multi-statement SQL (e.g. `SET LOCAL`, `set_config`) must use `--meta.batchMode: true` and a
   `--batch` line between statements; otherwise the provider rejects it.
-- Substructure / similarity TS code must canonicalise the input via `Chem:getRdKitModule` before
+- Substructure / similarity TS code must canonicalise the input via `Chem:convertMolNotation` before
   hitting the cartridge — see `chemblSubstructureSearch` / `chemblSimilaritySearch` in `package.ts`.
   Mirror that pattern instead of passing user input straight to the SQL.
 - The `Chem` package is a **devDependency only** — it's available at runtime on every server that

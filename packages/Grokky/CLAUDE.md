@@ -1,6 +1,6 @@
 # Grokky
 
-Grokky is the [AI for Datagrok](../../help/explore/ai/ai.md), enabling the following:
+Grokky is the [AI for Datagrok](../../../help/explore/ai/ai.md), enabling the following:
 1. A generic AI JS API for core and other plugins to use LLMs
 2. [Datagrok MCP server](dockerfiles/mcp-server/) so that Datagrok can be used by others
 3. [AI runtime](dockerfiles/claude-runtime) for
@@ -22,34 +22,23 @@ is safe, secure, governed, monitored and measured.
 
 See also [Grokky GitHub issues](https://github.com/datagrok-ai/public/issues/3710). 
 
-## Browser compatibility — the UI must run in Chrome 50 / Dartium
+## Browser compatibility
 
-Grokky is regularly tested in **Dartium (≈ Chromium 50)**, so every UI change — Dart-side and this
-plugin's TS/CSS — must work there. Verify before reporting UI work as done.
+The UI targets current Chrome. Dartium (≈ Chromium 50) and Dart 1 are no longer supported targets, so
+modern CSS (flexbox `gap`, unprefixed `filter`/`user-select`/`mask-image`) and modern runtime APIs
+are fine.
 
-- **CSS**: no flexbox `gap` — use sibling margins (`.container > * + * { margin-…: … }`). No
-  `scrollbar-gutter`. `filter` and `user-select` need `-webkit-` fallbacks (unprefixed = Chrome 53+/54+);
-  `mask-image` needs `-webkit-mask-image`. CSS variables (`var(--…)`) and `calc()` are fine (Chrome 49+).
-- **JS runtime APIs missing in Chrome 50** — avoid them, or rely on `src/polyfills.ts` (imported first
-  from `package.ts` / `package-test.ts`). Already polyfilled: `crypto.randomUUID`,
-  `Object.values`/`entries`/`fromEntries`, `String.prototype.trimStart`/`trimEnd`/`matchAll`,
-  `Array.prototype.flatMap`, `Promise.prototype.finally`,
-  `Element.prototype.append`/`prepend`/`replaceWith`, `Node.isConnected`. If you need another
-  missing API, add it to `polyfills.ts` rather than to call sites.
-- **Clipboard**: use `copyToClipboard()` from `src/utils.ts` — never `navigator.clipboard.writeText`
-  directly (undefined in Chrome 50 and in insecure contexts).
-- **Keyboard**: use `isEnterKey(e)` from `src/utils.ts` — `KeyboardEvent.key` is `undefined` in Chrome 50;
-  use `e.keyCode` fallbacks for other keys too.
-- **Syntax is fine**: the bundle targets `es6` (Chrome 50 supports ES2015), and newer syntax (`?.`, `??`,
-  object spread, `async`/`await`) is transpiled by TypeScript. Only *runtime APIs* need attention.
+`src/polyfills.ts` covers only what current browsers lack (the unprefixed `SpeechRecognition`); the
+platform itself polyfills `crypto.randomUUID` outside a secure context. Keep using `copyToClipboard()` from `src/utils.ts` rather than `navigator.clipboard.writeText`:
+the latter is undefined in insecure (plain-HTTP) contexts.
 
 ## Source Structure
 
 ```
 src/
 ├── package.ts              # Entry point — registers functions, init, search providers
-├── polyfills.ts            # Chrome 50 / Dartium polyfills — imported first from package.ts / package-test.ts
-├── utils.ts                # Shared utilities: viewer/dataframe descriptions, events, isEnterKey/copyToClipboard
+├── polyfills.ts            # SpeechRecognition shim — imported first from package.ts / package-test.ts
+├── utils.ts                # Shared utilities: viewer/dataframe descriptions, events, copyToClipboard
 ├── ai/                     # AI panels, search, and UI wiring
 │   ├── panel.ts            # AIPanel (singleton shell chat), DBAIPanel, ScriptingAIPanel, StreamingPanel
 │   ├── ai-window.ts        # AIWindowManager — mounts panels into grok.shell.windows.ai, Ctrl+I toggle
@@ -231,8 +220,9 @@ per context (connection ID, view, etc.), each with full message history and UI s
 ### Claude Runtime Client (`src/claude/runtime-client.ts`)
 
 Singleton WebSocket client. Discovers `claude-runtime` and `mcp-server` containers via `grok.dapi.docker`,
-then exposes RxJS subjects for streaming events. API: `send()`, `abort()`, `respondToInput()`, and
-promise-based `query()` for one-shot structured-output calls.
+then exposes RxJS subjects for streaming events. API: `send()`, `abort()`, `respondToInput()`,
+promise-based `query()` for one-shot structured-output calls, and `models()`, the runtime's model ids with its
+default and fast model.
 
 ### Executable Blocks (`src/claude/exec-blocks.ts`)
 
@@ -275,10 +265,11 @@ by active code. All active AI features now route through `ClaudeRuntimeClient`.
 
 ## Model credentials
 
-The only model credential is the `claude-runtime` container's `apiKey`, an Anthropic Console API key; the
-browser names each turn's model, and `agent/grokky_agent/models.yaml` lists the models a turn may use with
-their prices. Claude subscription logins are not supported: Anthropic allows them only in its own
-applications. Details: [Credentials](docs/CLAUDE_CODE_FLOW.md#credentials).
+The model provider, key and model are the Grokky package's credentials, per group: `provider`, `apiKey`, `model`
+(the one model every turn runs on) and, where a provider needs them, `baseUrl`, `region`, `apiFormat` and
+`service`. The runtime reads the user's set with the container token of their WebSocket (`src/credentials.ts`);
+it has no other source, so a user without credentials gets an error. Wire formats are classes in `agent/grokky_agent/formats.py`, providers in `agent/grokky_agent/providers/`.
+Claude subscription logins are not supported. Details: [Credentials](docs/CLAUDE_CODE_FLOW.md#credentials).
 
 ## Rebuilding the container images
 

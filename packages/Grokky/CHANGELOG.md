@@ -1,8 +1,64 @@
 # Grokky changelog
 
-## v.next
+## 1.1.1 (WIP)
 
-* AI: The assistant now connects to Anthropic with your organization's Anthropic API key only; Claude subscription sign-in, OpenAI, Amazon Bedrock and Microsoft Foundry are no longer supported
+* [public#4710](https://github.com/datagrok-ai/public/issues/4710): "clear the filter" opens the Filters panel with every filter switched off
+* [public#4713](https://github.com/datagrok-ai/public/issues/4713): Search: the Help tab saves new scripts to the user's account
+* [public#4709](https://github.com/datagrok-ai/public/issues/4709): Voice input stops listening after two voice commands while the icon still shows recording
+* Chem toolkit skill: Lists `getChemModule()`, the module of Chem's engine in effect (Crux, or RDKit in RDKit mode), instead of the RDKit-only module getter; names the chemical engine in effect where it said RDKit (the validators, cLogP, descriptors, the substructure search and filter, the chemical properties)
+
+## 1.1.0 (2026-11-27)
+
+* [public#4667](https://github.com/datagrok-ai/public/issues/4667): A wand suggestion opens in its own tab (Help, Execute or Query) without asking the model which one fits
+* Search: Help and Execute no longer wait on browser tools that the search bar never answers
+* AI panel: Restyled the chat. Blue-tint prompts, a bordered prompt box, code blocks with a header and Copy, questions as a card with clickable options, and search answers use the full width
+* Search: The AI wand finds the home page's search box when PowerPack places it in the top row (no tabs)
+* Grokky: Ctrl+Z undoes the columns, rows, values and viewers a request added, removed or changed
+* [public#4650](https://github.com/datagrok-ai/public/issues/4650): Fixed the AI panel rendering replies as trusted HTML, so scripts in a reply ran
+* Grokky: The chat keeps a reading width in a wide panel: replies on white, your prompt in a bubble that fits its text
+* Grokky: Fixed "Speech recognition error: aborted" in the console when voice input stops
+* Grokky: Added bringing back earlier prompts with the Up and Down arrow keys in the prompt box
+* Grokky: Fixed Try again forgetting the request after a quick Stop
+* Grokky: Added deleting a single chat from the history menu, with undo
+* Grokky: Fixed suggestions naming the wrong column, such as an ID column in the Molecules prompts or a date in the numeric ones
+* Grokky: Confirmation card shows its answer in the header
+* [public#4648](https://github.com/datagrok-ai/public/issues/4648): Fixed asterisks in the Stop notice
+* Grokky: Fixed voice input sending only the first word: the whole phrase is captured, shown as it is spoken, and sent after a pause
+* Grokky: A prompt that fails or loses its connection says why above the prompt box, and the next prompt reconnects
+* Grokky: Fixed SAVE staying active after the AI saved the project
+* Grokky: Properties (F4) open on top of the AI panel instead of beside it, and the AI panel keeps its width when they close
+* Grokky: Clicking the icons under the prompt box no longer takes focus from it
+* Grokky: Answering the AI's question (choosing an option, clicking Submit) returns focus to the prompt box
+* Grokky: Return focus to the prompt box when the AI's actions take it
+* Grokky: Tool activity shows in a status strip above the prompt
+* Grokky: Removed suggestions that asked a question instead of running
+* Grokky: New chat (+) clears the typed prompt and attached entities
+* Grokky: The assistant's question no longer blocks new prompts; Submit sends the choice as the next prompt
+* Grokky: Removed the "Your administrators log your AI ..." notice under the AI panel, answers and search results
+* [public#4552](https://github.com/datagrok-ai/public/issues/4552): Grokky: suggestions use an ID column (USUBJID) for categorical slots
+* [public#4551](https://github.com/datagrok-ai/public/issues/4551): Grokky: AI panel hangs for good when the final answer fails to render (markdown RangeError)
+* Docker: Moved the claude-runtime image to Wolfi and raised @hono/node-server to 2.x in claude-runtime and mcp-server, so both images have no known CVEs; the runtime no longer ships npm or virtualenv
+* Docker: Fixed the claude-runtime container exiting at start (`exec /app/entrypoint.sh failed`) when its image is built from a Windows checkout with CRLF line endings
+
+## 1.0.5 (2026-11-03)
+
+* AI: Introduced per-group model credentials in the package's credentials (Plugins | Grokky | Credentials...): each user's chat runs on the key and model of their group, read by the runtime container through the platform and never sent to the browser. They are the only source: the runtime no longer takes credentials from its container's environment
+* Docker: Rebuilt the claude-runtime, mcp-server and queue images; claude-runtime has setuptools 78.1.1+ in place of Debian's 66.1.1
+* AI: Every completed turn is logged as an `ai-turn` usage event with its feature, status, model, tokens, cost and duration, including failed and stopped turns
+* AI: Prompts moved from the `ai-request` usage events to `ai-turn-content`, logged by default, up to 2500 bytes each, with a notice in the AI panel and AI search
+* AI: Added settings to turn off prompt logging and to opt in to logging responses and tool calls
+* Runtime, MCP server: Updated the Node.js base images to 22.23.4 (Node.js October 2026 security release)
+
+* AI: The assistant runs on Claude and GPT models through Anthropic, OpenRouter, OpenAI, Microsoft Azure, Amazon Bedrock, Databricks or your own Anthropic- or OpenAI-compatible endpoint; Claude subscription sign-in is not supported
+* AI: The model credentials need a `model` naming the model to run, as the provider names it (e.g. `claude-sonnet-5-5`)
+* AI: A turn's cost limit applies only where the AI runtime knows the model's price (OpenAI, OpenRouter, older Claude models); on Claude 5.5, Bedrock, Azure, Databricks and custom endpoints only the call limit bounds a turn
+* AI: Web addresses the assistant writes as plain text, such as a documentation link, are clickable
+* AI: Qwen, Kimi and Gemini models run through OpenRouter (Chat Completions) and Amazon Bedrock (Converse), and pick the matching skill more reliably
+* AI: Spaces the assistant creates are real spaces, not plain projects
+* AI: The assistant uses Datagrok's skills and server tools before reading the platform's source code, so non-Claude models answer with fewer steps
+* AI: Deleting a project, space or file always waits for you to approve it on a confirmation card, even after you declined an earlier one
+* AI: Box plots and pivot tables the assistant adds are split by the columns you asked for, and the averages and medians it reports skip missing values
+* AI: On GPT models the assistant works through its skills and the view's functions instead of searching the platform's source code, and answers a question about the data without detours, in about a quarter fewer steps
 * AI: Web search and web page reading now go through the free tiers of Exa, Parallel, Firecrawl and Keenable (third-party search services)
 * AI: A missing or invalid API key is now reported within seconds instead of minutes, and model errors appear as errors rather than as the assistant's answer
 * AI: A chat goes on after the runtime loses its agent process (killed, out of memory): the next prompt continues from the stored history

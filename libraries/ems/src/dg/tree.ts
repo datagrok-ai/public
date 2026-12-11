@@ -1,16 +1,9 @@
-/* `domains.tree` — a `VirtualTree` over a table the schema declares a hierarchy (`hierarchy:
-   true`, one self-referencing ref column): the roots are the rows whose parent column is empty,
-   a branch loads its children when it is opened, and both go through `DomainTableLike.query` as
-   plain rows — no frame, no writer and no editor per node, which is what makes a tree over a
-   large table affordable. `expandTo` walks the row's ancestors (the platform's `GET …/{id}/path`,
-   which EXCLUDES the row itself), opens every one of them and then selects the row. What the
-   tree is FOR is driving a collection: `selected` feeds a source's query as `<fk> under "<id>"`. */
-import {Control, computed, signal, ReadonlySignal, div, span, VirtualTree, allowedActions,
-  loader} from '@datagrok-libraries/u2';
+import {Access, Control, computed, signal, ReadonlySignal, div, span, VirtualTree, loader}
+  from '@datagrok-libraries/u2';
 import type {TreeNode, Action, DomainRowLike, RowView} from '@datagrok-libraries/u2';
 import {DomainBackendError} from '../core/domain-backend.js';
 import type {DomainQueryLike} from '../core/domain-backend.js';
-import {domains, ActionRegistry, DomainTable} from './facade.js';
+import {domains, DomainTable} from './facade.js';
 import type {DomainAction} from './facade.js';
 import {DomainErrors} from './errors.js';
 
@@ -22,17 +15,21 @@ export interface DomainTreeOptions<TRow extends DomainRowLike = DomainRowLike> {
   /** Actions on top of Open and the table's own registry, per node. */
   actions?: DomainAction<TRow>[];
   /** A first row standing for the whole table ('All locations'): selecting it is `selected`
-   * null, which is what a collection bound to the tree reads as "no subtree filter". Without it
-   * the only way back to everything is clicking the selected node again. */
+   * null, which is what a collection bound to the tree reads as "no subtree filter"; it is selected
+   * whenever no node is. Without it the only way back to everything is clicking the selected node again. */
   allNode?: string;
-  /** How many children one level loads (default 500). */
+  /** How many children one request reads (default 500); a larger level is read in pages. */
   pageSize?: number;
 }
 
 const PAGE_SIZE = 500;
 /** The id of the synthetic {@link DomainTreeOptions.allNode} row — no row of the table carries it. */
 const ALL = '~all';
+const NONE = '~none';
 
+/** A `VirtualTree` over a hierarchy table, a branch loaded when it is opened. Nodes are plain rows: no frame, no
+ * writer and no editor per node, which is what makes a tree over a large table affordable. `selected` feeds a
+ * source's query as `<fk> under "<id>"`. */
 export class DomainTree<TRow extends DomainRowLike = DomainRowLike> extends Control {
   readonly tree: VirtualTree<RowView<TRow>>;
   /** The row the tree has selected, null while it has none. */
@@ -43,6 +40,7 @@ export class DomainTree<TRow extends DomainRowLike = DomainRowLike> extends Cont
 
   private readonly _error = signal<string | null>(null);
   private readonly _loading = signal(true);
+  private _read = false;
   private readonly _status = div([], 'u2-domain-tree-status');
   private readonly _ready: Promise<DomainTable<TRow>>;
   private _table: DomainTable<TRow> | undefined;
@@ -64,9 +62,10 @@ export class DomainTree<TRow extends DomainRowLike = DomainRowLike> extends Cont
     this._status.dataset.u2Part = 'status';
 
     const render = _options.render;
-    this.tree = this.runInScope(() => new VirtualTree<RowView<TRow>>({
+    this.tree = this.build(() => new VirtualTree<RowView<TRow>>({
       contextActions: (node) => node.data === undefined ? [] : this.actionsFor(node.data),
-      render: render === undefined ? undefined : (node) => render(node.data!),
+      render: (node) => node.id === ALL ? span(node.label, 'u2-domain-tree-all') :
+        render === undefined ? span(node.label) : render(node.data!),
     }));
     // a node with no row behind it (the "all" row) reads as no selection, which is what makes
     // selecting it clear a collection's subtree filter
@@ -83,13 +82,13 @@ export class DomainTree<TRow extends DomainRowLike = DomainRowLike> extends Cont
       if (node === null || node.id !== this.tree.selectedNode.peek()?.id)
         return;
       e.stopPropagation();
-      this.tree.clearSelection();
+      this._clear();
     }, {capture: true});
     this.scope.listen(this.root, 'keydown', (e) => {
       if ((e as KeyboardEvent).key !== 'Escape' || this.tree.selectedNode.peek() === null)
         return;
       e.stopPropagation();
-      this.tree.clearSelection();
+      this._clear();
     }, {capture: true});
     this.effect(() => {
       const problem = this._error.value;
@@ -113,18 +112,29 @@ export class DomainTree<TRow extends DomainRowLike = DomainRowLike> extends Cont
     return this._table?.info.parentColumn ?? null;
   }
 
-  /** Reads the roots again; the children of a branch are re-read when it is opened again. */
   async refresh(): Promise<void> {
+    const first = !this._read;
     this._loading.value = true;
     this._error.value = null;
     try {
       const table = await this._ready;
       DomainTree.requireHierarchy(table);
       this._table = table;
-      this.tree.setRoots(await this._children(null));
+      const roots = await this._children(null);
+      if (this.scope.isDisposed)
+        return;
+      const {open, selected} = this._shape();
+      this.tree.setRoots(roots);
+      this._read = true;
+      for (const path of open)
+        await this.tree.expandPath([...path, NONE]);
       const reveal = this._options.expandTo;
-      if (reveal !== undefined)
+      if (first && reveal !== undefined)
         await this.expandTo(reveal);
+      else if (selected === null || !await this._reselect(selected, table))
+        this._clear();
+      if (roots.every((node) => node.data === undefined) && !Access.from(await table.table.access()).can('view'))
+        this._error.value = DomainErrors.noAccess(table.info);
     } catch (e) {
       this._error.value = DomainErrors.message(e);
     } finally {
@@ -136,29 +146,52 @@ export class DomainTree<TRow extends DomainRowLike = DomainRowLike> extends Cont
    * running through a node the caller cannot see stops there, as the server's path does. */
   async expandTo(id: string): Promise<void> {
     const handle = await this._ready;
-    const table = handle.table;
-    if (table.ancestors === undefined) {
+    if (handle.table.ancestors === undefined) {
       throw new DomainBackendError('unsupported',
         `${handle.address}: the backend cannot answer a row's ancestors`);
     }
-    const path = await table.ancestors(id);
-    await this.tree.expandPath([...path.map((a) => a.id), id]);
     // `expandPath` walks down from the roots and stops where a step is missing — which is exactly
     // what a chain truncated at an ancestor the caller cannot see looks like from here
-    if (this.tree.selectedNode.peek()?.data?.id !== id)
-      this._error.value = `${id} is not reachable from here — an ancestor is not visible to you`;
+    if (!await this._select(id, handle))
+      this._error.value = 'The row this address names is not in the tree, or an ancestor of it is not visible to you';
+  }
+
+  private async _select(id: string, table: DomainTable<TRow>): Promise<boolean> {
+    const path = await table.table.ancestors!(id);
+    if (this.scope.isDisposed)
+      return false;
+    await this.tree.expandPath([...path.map((a) => a.id), id]);
+    return this.tree.selectedNode.peek()?.data?.id === id;
+  }
+
+  private _shape(): {open: string[][], selected: string[] | null} {
+    const chain: string[] = [];
+    const open: string[][] = [];
+    const at = this.tree.selectedNode.peek()?.id;
+    let selected: string[] | null = null;
+    for (const item of this.tree.getItems({all: true}).list) {
+      chain.length = (item.level ?? 1) - 1;
+      chain.push(item.key);
+      if (item.expanded === true && item.key !== ALL)
+        open.push([...chain]);
+      if (item.key === at)
+        selected = [...chain];
+    }
+    return {open, selected};
+  }
+
+  private async _reselect(path: string[], table: DomainTable<TRow>): Promise<boolean> {
+    await this.tree.expandPath(path);
+    const id = path[path.length - 1];
+    if (this.tree.selectedNode.peek()?.id === id)
+      return true;
+    return id !== ALL && table.table.ancestors !== undefined && this._select(id, table);
   }
 
   /** Every action that applies to the node's row and that the caller may run on it: Open, the
    * table's registry, the tree's own. */
   actionsFor(row: RowView<TRow>): Action[] {
-    const table = this._table;
-    if (table === undefined)
-      return [];
-    const actions: Action[] = [{name: 'Open', icon: 'folder-open', run: () => table.open(row)}];
-    actions.push(...table.actions.for(row));
-    actions.push(...ActionRegistry.bind(this._options.actions ?? [], row));
-    return allowedActions(actions, {access: table.access, row});
+    return this._table?.rowActions(row, this._options.actions) ?? [];
   }
 
   /** The named refusal for a table the registry does not declare a hierarchy: there is no column
@@ -166,21 +199,36 @@ export class DomainTree<TRow extends DomainRowLike = DomainRowLike> extends Cont
   static requireHierarchy<T extends DomainRowLike>(table: DomainTable<T>): void {
     const parent = table.info.parentColumn;
     if (table.info.hierarchy !== true || parent === null || parent === undefined) {
-      throw new DomainBackendError('filter',
+      const unseen = table.info.childTables.some((c) => `${c.schema}.${c.table}` === table.address &&
+        !table.properties.some((p) => p.name === c.fkColumn));
+      throw new DomainBackendError('filter', unseen ? DomainErrors.noLink(table.info, table.info) :
         `${table.address} is not a hierarchy table — declare "hierarchy": true and one ref column to itself`);
     }
   }
 
-  /** One level: the rows whose parent column is `id` — null for the roots, which is what the
-   * `is empty` operator compiles to. */
+  private _clear(): void {
+    if (this._options.allNode === undefined)
+      this.tree.clearSelection();
+    else
+      void this.tree.expandPath([ALL]).catch((e) => this._error.value = DomainErrors.message(e));
+  }
+
+  // `id` null is the roots: what the `is empty` operator compiles to
   private async _children(id: string | null): Promise<TreeNode<RowView<TRow>>[]> {
     const table = this._table!;
+    const limit = this._options.pageSize ?? PAGE_SIZE;
     const spec: DomainQueryLike = {filter: {property: table.info.parentColumn!, operator: '=', value: id},
-      limit: this._options.pageSize ?? PAGE_SIZE, withAccess: true};
+      limit, withAccess: true};
     const name = table.info.nameColumn;
     if (name !== null)
       spec.sort = name;
-    const rows = await table.table.query(spec);
+    const rows: Record<string, unknown>[] = [];
+    for (;;) {
+      const page = await table.table.query({...spec, offset: rows.length});
+      rows.push(...page);
+      if (page.length < limit)
+        break;
+    }
     const nodes = rows.map((row) => this._node(row as unknown as RowView<TRow>));
     const all = this._options.allNode;
     return id === null && all !== undefined ? [{id: ALL, label: all, tooltip: all}, ...nodes] : nodes;

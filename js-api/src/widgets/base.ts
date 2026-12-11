@@ -81,6 +81,8 @@ export class TypedEventArgs<TData> {
 export class ObjectPropertyBag {
   /** The source object whose properties are being wrapped */
   source: any;
+  /** The object the properties read and write: the look for core viewers, else the source */
+  _target: any;
 
   constructor(source: any, x: any = null) {
 
@@ -89,6 +91,7 @@ export class ObjectPropertyBag {
 
     if (x == null)
       x = source;
+    this._target = x;
 
     let props = this;
 
@@ -129,13 +132,13 @@ export class ObjectPropertyBag {
   /**
    * Gets the value of the specified property */
   get(propertyName: string): object {
-    return this.getProperty(propertyName).get(this.source);
+    return this.getProperty(propertyName).get(this._target);
   }
 
   /**
    * Sets the value of the specified property */
   set(propertyName: string, propertyValue: object) {
-    this.getProperty(propertyName).set(this.source, propertyValue);
+    this.getProperty(propertyName).set(this._target, propertyValue);
   }
 
   /** Sets all properties according to the passed object containing key-value pairs */
@@ -318,7 +321,8 @@ export class Widget<TSettings = any> extends Control {
     this._u2.scope?.dispose();
     // A detached widget must stop showing up in Widget.getAll(): drop the Dart
     // wrapper {@link toDart} registered. Dart-owned widgets ({@link DartWidget})
-    // keep their registration - it belongs to the Dart lifecycle.
+    // keep their registration - it belongs to the Dart lifecycle - except a grid
+    // or viewer no table view owns, which is killed.
     if (this.dart != null)
       api.grok_Widget_Unregister(this.dart);
   }
@@ -387,13 +391,12 @@ export class Widget<TSettings = any> extends Control {
 
     let obj = this;
     // @ts-ignore
-    let p = Property.create(propertyName, propertyType, (_) => obj[fieldName], null, defaultValue);
-    p.set = function (_: any, x: any) {
+    let p: Property = Property.create(propertyName, propertyType, (_) => obj[fieldName], function (_: any, x: any) {
       // @ts-ignore
       obj[fieldName] = x;
       obj._notifyPropertyChange(p);
       obj.onPropertyChanged(p);
-    };
+    }, defaultValue);
 
     if (options !== null) {
       if (options.get)

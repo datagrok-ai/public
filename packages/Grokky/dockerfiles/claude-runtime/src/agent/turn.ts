@@ -2,7 +2,7 @@ import type {AgentEvent, AgentProcessEvent, AgentTurnRequest} from '../types';
 import {toolSummary} from '../tool-summary';
 import {bareToolName} from '../verify';
 import {killDescendants} from '../watchdog';
-import {acquire, dropSession, hasExited, hasSession, processForSession, SessionLost} from './pool';
+import {acquire, dropSession, hasExited, hasSession, parkSession, processForSession, SessionLost} from './pool';
 import type {AgentProcess} from './pool';
 
 class Channel<T> {
@@ -56,6 +56,7 @@ export function runTurn(req: AgentTurnRequest): AsyncIterator<AgentEvent, undefi
     switch (ev.type) {
       case 'text':
       case 'activity':
+      case 'usage':
         return chan.push(ev);
       case 'tool_start':
         return chan.push({type: 'tool_activity', name: bareToolName(ev.name), summary: toolSummary(ev.name, ev.args)});
@@ -67,6 +68,9 @@ export function runTurn(req: AgentTurnRequest): AsyncIterator<AgentEvent, undefi
         req.awaitBrowser(ev.name, ev.input, ev.timeoutMs).then(
           (value) => p?.send({type: 'browser_result', id: ev.id, value}),
           (e) => p?.send({type: 'browser_result', id: ev.id, error: String(e?.message ?? e)}));
+        return chan.push({type: 'activity'});
+      case 'browser_show':
+        req.showInBrowser(ev.name, ev.input);
         return chan.push({type: 'activity'});
       case 'stopped': {
         const feedback = req.gates.map((g) => g.atStop()).filter((f): f is string => !!f);
@@ -94,29 +98,34 @@ export function runTurn(req: AgentTurnRequest): AsyncIterator<AgentEvent, undefi
       // Checked with nothing awaited before `acquire` takes the session, so it cannot vanish in between.
       if (req.resumeExpected && !hasSession(req.sessionKey))
         return chan.push({type: 'session_reset'});
-      p = await acquire(req.sessionKey);
+      p = await acquire(req.sessionKey, req.credentials);
       // A cancelled turn ends a moment after the abort that ended it on this side.
       for (let prev = p.turn; prev; prev = p.turn)
         await prev.settled;
       if (req.signal.aborted)
         return;
       // The process may have exited as the turn before this one ended; the next acquire starts another.
-      if (!hasExited(p))
+      if (hasExited(p))
+        continue;
+      if (p.credentials.id === req.credentials.id)
         break;
+      // Rotated keys or another group: the history is reloaded by a process started with this turn's credentials.
+      parkSession(req.sessionKey, 'credentials changed');
     }
     p.turn = {events: onEvent, settled};
     p.proc.once('exit', onExit);
     p.turns++;
     p.send({type: 'turn', text: req.text, images: req.images, systemPrompt: req.systemPrompt, effort: req.effort,
-      model: req.model, cwd: req.cwd, userDir: req.userDir, outputSchema: req.outputSchema,
-      clientTools: req.clientTools, datagrokMcp: req.datagrokMcp, limits: req.limits, restore: p.restore});
+      cwd: req.cwd, userDir: req.userDir, outputSchema: req.outputSchema,
+      clientTools: req.clientTools, mode: req.mode, datagrokMcp: req.datagrokMcp, limits: req.limits,
+      restore: p.restore});
     await settled;
   };
 
   req.signal.addEventListener('abort', () => {
     const proc = processForSession(req.sessionKey);
     if (proc?.turn?.settled === settled) {
-      proc.send({type: 'cancel'});
+      proc.send({type: 'cancel', reason: (req.signal.reason as Error | undefined)?.message});
       // Hermes stops the tool it is running, but not what that tool started in a session of its own.
       void settled.then(() => {
         if (!proc.disposed && proc.proc.pid)

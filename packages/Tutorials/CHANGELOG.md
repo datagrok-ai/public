@@ -2,6 +2,21 @@
 
 ## v.next
 
+* Activity Cliffs: The step that opens the table of cliffs names the count the run found (Chem leaves out pairs of the same activity by default), not a fixed 15
+* Demo: Network Diagram fills the view with a small grid and no filters and holds still, shows character pictures in Game of Thrones, labels the caffeine reactions and adds UK energy flows in place of kinase inhibitors; Line Chart filters by distance driven
+* [public#4791](https://github.com/datagrok-ai/public/issues/4791): Demo: Line Chart and Network Diagram show three datasets each, with more of each viewer
+* [public#4702](https://github.com/datagrok-ai/public/issues/4702): Widget: Clicking a track on Home opens its view as the current tab, and a track already open is switched to instead of opened again
+
+## 1.12.0 (2026-11-27)
+
+* core#440: Fixed the progress ring running one step ahead; a finished tutorial shows a green check
+* App: Opens as a view of the tracks and tutorials, so Browse previews it instead of showing RUN; the Browse tree lists the tracks and tutorials, and selecting one previews it without starting it
+* [#4437](https://github.com/datagrok-ai/public/issues/4437): Tutorials: Show both Windows and Mac keyboard shortcuts in step instructions
+* [#4444](https://github.com/datagrok-ai/public/issues/4444): Tutorials: Dashboards: saving the project before renaming it gets the project name step stuck, and skipping the next step throws NullError
+* [#4438](https://github.com/datagrok-ai/public/issues/4438): Tutorials: Filters: Esc disables the filter panel instead of resetting, steps 6, 13 and 17 get stuck
+* [core#1146](https://github.com/datagrok-ai/core/issues/1146): Sticky Meta waits for the type dialog on its shown event instead of polling every 50 ms with no deadline; Dashboards, Scripting and Virtual Screening wait for the element a step needs instead of a fixed second and a single lookup that skipped the step on a slow page
+* [core#1146](https://github.com/datagrok-ai/core/issues/1146): Tutorials: Removed fixed 0.5-2 s waits before steps whose actions already wait for their inputs, and checked completion at once instead of after 1-3 s
+* [#4374](https://github.com/datagrok-ai/public/issues/4374): Sticky Meta: The tutorial can be passed again, and by several users on one server: each learner gets their own entity type and schema, removed when the tutorial finishes or is closed
 * [core#964](https://github.com/datagrok-ai/core/issues/964): Sticky Meta tutorial: Fixed the annotation step failing with "the schema for tutorial section never appeared" after clicking a molecule cell
 * [core#662](https://github.com/datagrok-ai/core/issues/662): Sticky Meta: Fixed an error when hovering the row header in the last tutorial step
 * [core#672](https://github.com/datagrok-ai/core/issues/672): Differential equations tutorial: Fixed the "This tutorial can't continue" failure when the Lotka-Volterra model opens slowly

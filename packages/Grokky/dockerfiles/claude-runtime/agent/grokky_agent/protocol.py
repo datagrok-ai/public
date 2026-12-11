@@ -40,17 +40,20 @@ class InitCommand(TypedDict):
     settings: Settings
 
 
+PromptMode = Literal['datagrok', 'search', 'help', 'bash', 'none']
+
+
 class TurnCommand(TypedDict):
     type: Literal['turn']
     text: str
     images: NotRequired[list[Image]]
     systemPrompt: str
     effort: NotRequired[str]
-    model: NotRequired[str]
     cwd: str
     userDir: NotRequired[str]
     outputSchema: NotRequired[JsonObject]
     clientTools: NotRequired[list[ClientTool]]
+    mode: PromptMode
     datagrokMcp: NotRequired[McpServer]
     limits: Limits
     restore: NotRequired[str]
@@ -63,6 +66,7 @@ class ContinueCommand(TypedDict):
 
 class CancelCommand(TypedDict):
     type: Literal['cancel']
+    reason: NotRequired[str]
 
 
 class BrowserResultCommand(TypedDict):
@@ -76,11 +80,12 @@ Command = TurnCommand | ContinueCommand | CancelCommand | BrowserResultCommand
 
 
 class Metrics(TypedDict):
+    model: str
     inputTokens: int
     outputTokens: int
     cacheReadTokens: int
     cacheCreationTokens: int
-    costUsd: float
+    costUsd: float | None
     numTurns: int
     durationMs: int
     durationApiMs: int
@@ -130,6 +135,17 @@ class BrowserCallEvent(TypedDict):
     timeoutMs: int
 
 
+class BrowserShowEvent(TypedDict):
+    type: Literal['browser_show']
+    name: str
+    input: JsonObject
+
+
+class UsageEvent(TypedDict):
+    type: Literal['usage']
+    metrics: Metrics
+
+
 class StoppedEvent(TypedDict):
     type: Literal['stopped']
     text: str
@@ -155,6 +171,7 @@ class SessionLostEvent(TypedDict):
     type: Literal['session_lost']
 
 
-Event = (ReadyEvent | FatalEvent | SessionEvent | TextEvent | ActivityEvent | ToolStartEvent | ToolEndEvent |
-         BrowserCallEvent | StoppedEvent | LimitEvent | ErrorEvent | CancelledEvent | SessionLostEvent)
+Event = (ReadyEvent | FatalEvent | SessionEvent | TextEvent | ActivityEvent | ToolStartEvent |
+         ToolEndEvent | BrowserCallEvent | BrowserShowEvent | UsageEvent | StoppedEvent | LimitEvent | ErrorEvent |
+         CancelledEvent | SessionLostEvent)
 Emit = Callable[[Event], None]

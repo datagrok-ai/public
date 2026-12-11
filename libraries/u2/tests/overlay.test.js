@@ -5,6 +5,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {fire, flush, resetDom} from './dom-shim.js';
+import './layout.mjs';
 import {Scope} from '../src/index.js';
 import {Overlay, OVERLAY_CLOSE_EVENT} from '../src/core/overlay.js';
 
@@ -33,7 +34,7 @@ smoke('reopening never piles disposers up on the owner', async () => {
   const content = document.createElement('div');
 
   for (let i = 0; i < 10; i++) {
-    const close = Overlay.show(anchor, content, scope);
+    const close = Overlay.show(anchor, content, {owner: scope});
     assert.equal(content.isConnected, true);
     close();
     close();
@@ -42,7 +43,7 @@ smoke('reopening never piles disposers up on the owner', async () => {
   // the private list IS the leak: one dead closure per open/close round is what accumulates
   assert.equal(scope._disposers?.size ?? 0, 0, 'a closed overlay leaves no cleanup behind');
 
-  Overlay.show(anchor, content, scope);
+  Overlay.show(anchor, content, {owner: scope});
   assert.equal(scope._disposers?.size ?? 0, 1, 'the open one is still owned');
   scope.dispose();
   assert.equal(content.isConnected, false, 'and disposing the owner closes it');
@@ -54,7 +55,7 @@ smoke('a cleanup that disowns itself does not skip its neighbours', async () => 
   const ran = [];
 
   scope.own(() => ran.push('before'));
-  Overlay.show(anchor, document.createElement('div'), scope);
+  Overlay.show(anchor, document.createElement('div'), {owner: scope});
   scope.own(() => ran.push('after'));
   scope.dispose();
   assert.deepEqual(ran, ['before', 'after']);
@@ -69,8 +70,8 @@ smoke('Escape closes the top popup only, stops there, and returns focus that was
   const b = document.createElement('div');
   const field = document.createElement('input');
   b.append(field);
-  Overlay.show(anchorA, a, scope);
-  Overlay.show(anchorB, b, scope);
+  Overlay.show(anchorA, a, {owner: scope});
+  Overlay.show(anchorB, b, {owner: scope});
   field.focus();
   let below = 0;
   anchorB.addEventListener('keydown', () => below++);
@@ -89,12 +90,12 @@ smoke('an outside press closes the popups above the entry it lands in; a press o
   const a = document.createElement('div');
   const inner = document.createElement('button');
   a.append(inner);
-  Overlay.show(anchorA, a, scope);
+  Overlay.show(anchorA, a, {owner: scope});
   const b = document.createElement('div');
-  Overlay.show(inner, b, scope);
+  Overlay.show(inner, b, {owner: scope});
   fire(anchorA, 'pointerdown');
   assert.deepEqual([a.isConnected, b.isConnected], [true, false], 'a press on A\'s anchor closes only what is above A');
-  Overlay.show(inner, b, scope);
+  Overlay.show(inner, b, {owner: scope});
   fire(inner, 'pointerdown');
   assert.deepEqual([a.isConnected, b.isConnected], [true, true], 'the anchor of B keeps B');
   fire(document.body, 'pointerdown');
@@ -108,7 +109,7 @@ smoke('a removed anchor closes its popup through the one body observer', async (
   const content = document.createElement('div');
   let closed = 0;
   content.addEventListener(OVERLAY_CLOSE_EVENT, () => closed++);
-  Overlay.show(anchor, content, scope);
+  Overlay.show(anchor, content, {owner: scope});
   anchor.remove();
   await flush();
   assert.deepEqual([content.isConnected, closed], [false, 1]);
@@ -123,7 +124,7 @@ smoke('the owner announces the popup: aria-controls, aria-expanded, aria-haspopu
   document.body.append(anchor);
   const content = document.createElement('div');
   content.setAttribute('role', 'listbox');
-  const close = Overlay.show(anchor, content, scope);
+  const close = Overlay.show(anchor, content, {owner: scope});
   assert.match(content.id, /^u2-\d+-popup$/);
   assert.equal(content.dataset.u2Part, 'popup');
   assert.deepEqual(['aria-controls', 'aria-expanded', 'aria-haspopup'].map((a) => editor.getAttribute(a)),
@@ -134,7 +135,7 @@ smoke('the owner announces the popup: aria-controls, aria-expanded, aria-haspopu
   const preset = document.createElement('div');
   preset.id = 'own-popup';
   editor.setAttribute('aria-controls', 'own-popup');
-  Overlay.show(anchor, preset, scope)();
+  Overlay.show(anchor, preset, {owner: scope})();
   assert.equal(editor.getAttribute('aria-controls'), 'own-popup', 'a link the owner made stays');
   scope.dispose();
 });
@@ -148,7 +149,7 @@ smoke('positioning follows events, not a frame loop', async () => {
     return raf(fn);
   };
   try {
-    Overlay.show(anchored(), document.createElement('div'), scope);
+    Overlay.show(anchored(), document.createElement('div'), {owner: scope});
     await flush();
     await flush();
   } finally {
@@ -158,13 +159,39 @@ smoke('positioning follows events, not a frame loop', async () => {
   scope.dispose();
 });
 
+smoke('a popup that resizes is placed in the next frame: a flip inside its observer would loop', async () => {
+  const scope = new Scope();
+  const popup = document.createElement('div');
+  Overlay.show(anchored(), popup, {owner: scope});
+  await new Promise((r) => setTimeout(r, 20));
+  assert.notEqual(popup.style.maxHeight, '', 'the first placement is immediate');
+  const observer = ResizeObserver.instances.find((o) => o.targets.includes(popup) && !o.disconnected);
+  assert.ok(observer, 'the popup watches its own size');
+  const raf = globalThis.requestAnimationFrame;
+  const frames = [];
+  globalThis.requestAnimationFrame = (fn) => frames.push(fn);
+  try {
+    popup.style.maxHeight = '';
+    observer.callback([]);
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal(popup.style.maxHeight, '', 'nothing is written inside the observer');
+    assert.equal(frames.length, 1);
+    frames[0]();
+    await new Promise((r) => setTimeout(r, 20));
+    assert.notEqual(popup.style.maxHeight, '', 'the next frame places it');
+  } finally {
+    globalThis.requestAnimationFrame = raf;
+  }
+  scope.dispose();
+});
+
 smoke('matchWidth: a dropdown is at least as wide as its anchor; false leaves a calendar its own width', async () => {
   const scope = new Scope();
   const anchor = anchored();
   const list = document.createElement('div');
   const calendar = document.createElement('div');
-  Overlay.show(anchor, list, scope);
-  Overlay.show(anchor, calendar, scope, {matchWidth: false});
+  Overlay.show(anchor, list, {owner: scope});
+  Overlay.show(anchor, calendar, {owner: scope, matchWidth: false});
   for (let i = 0; i < 5; i++)
     await flush();
   await new Promise((r) => setTimeout(r, 20));

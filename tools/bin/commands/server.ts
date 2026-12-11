@@ -1,12 +1,13 @@
 /// Docs: [Grok Dapi](/docs/plans/grok-dapi/)
 import * as fs from 'fs';
 import * as path from 'path';
+import {randomUUID} from 'crypto';
 import {NodeDapi, BatchRequest, BatchOperation, InternalDataSource, PackageOpResult, mapPositionalParams} from '../utils/node-dapi';
-import {createClient} from '../utils/server-client';
+import {createClient, logSpecOf} from '../utils/server-client';
 import {printOutput, printBatchOutput, printError, setOutputFormat, OutputFormat} from '../utils/server-output';
 import {handleMigrate} from './server-migrate';
 import {handleDomains} from './server-domains';
-import {handleObserve, OBSERVE_USAGE} from './server-observe';
+import {handleObserve, OBSERVE_USAGE, printRequestLog} from './server-observe';
 import {isUuid} from '../utils/migrate/registry';
 import {resolveEntity} from '../utils/migrate/walker';
 
@@ -17,10 +18,18 @@ const ENTITIES = ['users', 'groups', 'functions', 'connections', 'queries', 'scr
 const COMMANDS = ['shares', 'domains', 'raw', 'batch', 'describe', 'healthcheck', 'status', 'sync', 'pull', 'push', 'migrate', 'diff', 'bundle', 'token',
   'observe', 'o'];
 const VERBS = ['list', 'count', 'get', 'delete'];
+const SHARES_VERBS = ['add', 'list', 'revoke'];
+const SHARES_USAGE = `Usage:
+  grok s shares add <entity> <group>[,<group>...] [--access Use|Full|<permission>]   Share an entity (--access defaults to View)
+  grok s shares list <entity>                                                        Who an entity is shared with
+  grok s shares revoke <entity> <group>[,<group>...] [--access <permission>]         Remove a group's grants (all of them, or one permission)
+
+<entity> is a UUID or a name: "JohnDoe:MyConnection", a package (Chem), a package repository (DatagrokPublic).
+A grant held by a project or space the entity is in is listed with the holder's id in "via": revoke it there.`;
 
 export async function server(argv: any): Promise<boolean> {
   const args: string[] = argv['_'].slice(1);
-  const entity: string | undefined = args[0];
+  const entity: string | undefined = args[0] === 'share' ? 'shares' : args[0];
   const verb: string | undefined = args[1];
   const rest: string[] = args.slice(2);
 
@@ -40,10 +49,22 @@ export async function server(argv: any): Promise<boolean> {
     console.log(OBSERVE_USAGE);
     return true;
   }
+  if (entity === 'shares' && !SHARES_VERBS.includes(verb ?? '')) {
+    if (verb) printError(new Error(`Unknown shares command '${verb}'`));
+    console.log(SHARES_USAGE);
+    if (verb) process.exitCode = 1;
+    return true;
+  }
+  if (!ENTITIES.includes(entity) && !COMMANDS.includes(entity)) {
+    printError(new Error(`Unknown command '${entity}'. Entities: ${ENTITIES.join(', ')}. Other commands: ${COMMANDS.join(', ')}. See grok s --help`));
+    return false;
+  }
 
   let client;
+  const logSpec = logSpecOf(argv);
+  const logId = logSpec || (entity === 'functions' && verb === 'run' && isDebug(argv)) ? randomUUID() : undefined;
   try {
-    client = await createClient(host, !!argv.admin);
+    client = await createClient(host, !!argv.admin, logId ? {logId, spec: logSpec} : undefined);
   } catch (err: any) {
     // a bad alias, URL or key is not a usage error: no help dump, just the reason
     printError(err);
@@ -91,6 +112,7 @@ export async function server(argv: any): Promise<boolean> {
     if (entity === 'files' && verb === 'put') return await handleFilesPut(dapi, rest, output);
     if (entity === 'shares' && verb === 'add') return await handleSharesAdd(dapi, rest, argv, output);
     if (entity === 'shares' && verb === 'list') return await handleSharesList(dapi, rest, output);
+    if (entity === 'shares' && verb === 'revoke') return await handleSharesRevoke(dapi, rest, argv, output);
     if (entity === 'users' && verb === 'save') return await handleUserSave(dapi, argv, output);
     if (entity === 'groups' && verb === 'save') return await handleGroupSave(dapi, argv, output);
     if (entity === 'connections' && verb === 'save') return await handleConnSave(dapi, argv, output);
@@ -112,10 +134,6 @@ export async function server(argv: any): Promise<boolean> {
     if (entity === 'packages' && verb === 'update') return await handlePackagesUpdate(dapi, rest, argv, output);
 
     const source = (dapi as any)[entity];
-    if (!source || !ENTITIES.includes(entity)) {
-      printError(new Error(`Unknown command '${entity}'. Entities: ${ENTITIES.join(', ')}. Other commands: ${COMMANDS.join(', ')}. See grok s --help`));
-      return false;
-    }
     if (!verb) {
       console.log(`Usage: grok s ${entity} <${VERBS.join('|')}> [args]`);
       return true;
@@ -163,6 +181,15 @@ export async function server(argv: any): Promise<boolean> {
     process.exitCode = 1;
     return true;
   }
+  finally {
+    if (logId)
+      await printRequestLog(dapi, logId, output);
+  }
+}
+
+/** `--debug` is not a declared boolean (grok publish reads it too), so it can arrive as a string. */
+function isDebug(argv: any): boolean {
+  return argv.debug !== undefined && argv.debug !== false && argv.debug !== 'false';
 }
 
 async function handleFilesPut(dapi: NodeDapi, rest: string[], output: OutputFormat): Promise<boolean> {
@@ -630,9 +657,11 @@ async function handleDescribe(dapi: NodeDapi, entityType: string | undefined, ou
 }
 
 async function handleFuncRun(dapi: NodeDapi, rest: string[], argv: any, output: OutputFormat): Promise<boolean> {
-  let funcName = rest[0];
+  // `--debug 'Pkg:f()'` hands the call to --debug.
+  let funcName = rest[0] ?? (typeof argv.debug === 'string' ? argv.debug : undefined);
+  const debug = isDebug(argv);
   if (!funcName) {
-    printError(new Error('Usage: grok s functions run <Name:function(args...)> [--json params.json]'));
+    printError(new Error('Usage: grok s functions run <Name:function(args...)> [--json params.json] [--debug]'));
     return false;
   }
 
@@ -654,7 +683,7 @@ async function handleFuncRun(dapi: NodeDapi, rest: string[], argv: any, output: 
       params = mapPositionalParams(params, (await dapi.functions.find(funcName))?.parameterInfos, funcName);
   }
 
-  const result = await dapi.functions.run(funcName, params);
+  const result = await dapi.functions.run(funcName, params, debug);
   printOutput(result, output);
   return true;
 }
@@ -676,16 +705,12 @@ function readJsonBody(argv: any, entity: string): any {
 async function handleSharesAdd(dapi: NodeDapi, rest: string[], argv: any, output: OutputFormat): Promise<boolean> {
   const [entity, ...groupArgs] = rest;
   if (!entity || !groupArgs.length) {
-    printError(new Error('Usage: grok s shares add <entity-id-or-name> <group>[,<group>...] [--access View|Edit]'));
+    printError(new Error('Usage: grok s shares add <entity-id-or-name> <group>[,<group>...] [--access Use|Full|<permission>]'));
     return false;
   }
   const groups = groupArgs.flatMap((g) => g.split(',')).map((g) => g.trim()).filter(Boolean).join(',');
   const access = typeof argv.access === 'string' ? argv.access : 'View';
-  if (access !== 'View' && access !== 'Edit') {
-    printError(new Error(`Invalid --access '${access}'. Use 'View' or 'Edit'.`));
-    return false;
-  }
-  const result = await dapi.shares.share(entity, groups, access);
+  const result = await dapi.shares.share(await packageOrRepositoryId(dapi, String(entity)) ?? entity, groups, access);
   printOutput(result, output);
   if (result?.status === 'failed') process.exitCode = 1;
   return true;
@@ -696,7 +721,7 @@ async function handleSharesList(dapi: NodeDapi, rest: string[], output: OutputFo
     printError(new Error('Usage: grok s shares list <entity-id-or-name>   e.g. grok s shares list "Admin:MyConnection"'));
     return false;
   }
-  const entityId = isUuid(String(rest[0])) ? String(rest[0]) : (await resolveEntity(dapi, String(rest[0]))).id;
+  const entityId = await sharedEntityId(dapi, String(rest[0]));
   const perms: any[] = await dapi.shares.list(entityId);
   // the permissions route returns group ids only; a share touches a handful of groups
   const groups = new Map<string, any>();
@@ -710,9 +735,53 @@ async function handleSharesList(dapi: NodeDapi, rest: string[], output: OutputFo
       access: p?.permission?.name ?? p?.permission?.friendlyName ?? '',
       personal: g.personal ?? false,
       inherited: p?.inheritedByLink === true,
+      via: p?.entityId === entityId ? '' : p?.entityId ?? '',
     };
   });
   printOutput(flat, output);
+  return true;
+}
+
+/** A bare name is a package or a package repository first: `/entities` answers a package's name with its
+ *  published versions and files too, and never with a repository. */
+async function packageOrRepositoryId(dapi: NodeDapi, token: string): Promise<string | undefined> {
+  if (isUuid(token) || token.includes(':')) return undefined;
+  const packages: any[] = await dapi.packages.listFull();
+  const want = token.toLowerCase();
+  const named = (e: any) => [e?.name, e?.friendlyName].some((n) => (n ?? '').toLowerCase() === want);
+  return (packages.find(named) ?? packages.map((p) => p?.repository).find(named))?.id;
+}
+
+async function sharedEntityId(dapi: NodeDapi, token: string): Promise<string> {
+  return isUuid(token) ? token : await packageOrRepositoryId(dapi, token) ?? (await resolveEntity(dapi, token)).id;
+}
+
+export async function handleSharesRevoke(dapi: NodeDapi, rest: string[], argv: any, output: OutputFormat): Promise<boolean> {
+  const [entity, ...groupArgs] = rest;
+  if (!entity || !groupArgs.length) {
+    printError(new Error('Usage: grok s shares revoke <entity-id-or-name> <group>[,<group>...] [--access <permission>]'));
+    return false;
+  }
+  const entityId = await sharedEntityId(dapi, String(entity));
+  const access = typeof argv.access === 'string' ? argv.access.toLowerCase() : undefined;
+  const perms: any[] = await dapi.shares.list(entityId);
+  const result: any[] = [];
+  for (const name of groupArgs.flatMap((g) => String(g).split(',')).map((g) => g.trim()).filter(Boolean)) {
+    const group = await dapi.groups.resolve(name);
+    const granted = perms.filter((p) => p?.userGroup?.id === group.id &&
+      (!access || (p?.permission?.name ?? '').toLowerCase() === access));
+    for (const p of granted) {
+      // a grant held by a containing project or space covers everything in it
+      const own = p.entityId === entityId && p.inheritedByLink !== true;
+      if (own) await dapi.shares.revoke(p.id);
+      result.push({group: group.friendlyName ?? group.name, access: p.permission?.name ?? '',
+        status: own ? 'revoked' : 'inherited', via: own ? '' : p.entityId ?? ''});
+    }
+    if (!granted.length)
+      result.push({group: group.friendlyName ?? group.name, access: argv.access ?? '', status: 'not shared', via: ''});
+  }
+  printOutput(result, output);
+  if (!result.some((r) => r.status === 'revoked')) process.exitCode = 1;
   return true;
 }
 
@@ -936,7 +1005,7 @@ Manage a Datagrok server from the command line.
 Entities:
   users, groups, functions, connections, queries, scripts, packages, reports, files, tables
   (plus domains, shares, batch, raw, describe, healthcheck, sync, pull/push/migrate/diff/bundle below)
-  observe (alias o): problems, problem rules, logger settings, errors, timeline, cloud logs; grok s observe prints its verbs
+  observe (alias o): problems, problem rules, logger settings, errors, health metrics, timeline, cloud logs; grok s observe prints its verbs
 
 Verbs:
   list      List entities (--filter, --limit, --offset)
@@ -958,9 +1027,11 @@ Special commands:
   grok s healthcheck [--module <name>]                Check server + per-module health
   grok s status                                       Server build, uptime, DB pool and HTTP connections
                                                       (/info/server); admins also see requests in flight
-  grok s shares add <entity> <group>[,<group>...] [--access View|Edit]
+  grok s shares add <entity> <group>[,<group>...] [--access Use|Full|<permission>]
                                                       Share an entity with one or more groups
   grok s shares list <entity-id-or-name>              List who an entity is shared with
+  grok s shares revoke <entity> <group>[,<group>...] [--access <permission>]
+                                                      Remove a group's grants on an entity (all, or one permission)
   grok s users save --json user.json                  Create or update a user from a JSON file
   grok s groups save --json group.json [--save-relations]
                                                       Create or update a group from a JSON file
@@ -1062,6 +1133,13 @@ Options:
   --offset <n>          Start offset (default: 0)
   -r, --recursive       Recursive (for files list)
   --verbose             Print the stack of a runtime failure, not just its message
+  --log [<spec>]        Keep what this command's requests log at <spec>, then collect it from
+                        every server instance and print it to stderr: verbose (default),
+                        standard, levels (error, warning, info, debug, audit, usage) and debug
+                        flags (db, storage, credentials, ..., or all), comma-separated. Only
+                        these requests are affected; no permission is needed
+  --debug               functions run: a debug call, as the query debugger runs it; its log (the
+                        query's stages) prints the same way
   --json <file>         Read a JSON body from a file (save, functions run, batch, raw)
   --data '<json>'       Inline JSON body for raw
   -O, --output-file     Write table download to a file instead of stdout
@@ -1084,6 +1162,7 @@ Examples:
   grok s groups save --json group.json --save-relations
   grok s shares add "JohnDoe:MyConnection" Chemists,Admins --access Edit
   grok s shares list <entity-uuid>
+  grok s shares revoke "JohnDoe:MyConnection" Chemists
   grok s connections list --filter "PostgreSQL"
   grok s connections get <id>
   grok s connections delete <id>
@@ -1092,6 +1171,8 @@ Examples:
   grok s connections test --json conn.json
   grok s functions run 'Chem:smilesToMw("ccc")'
   grok s functions run Chem:test --json params.json
+  grok s functions run 'MyPkg:MyQuery()' --debug                   # the query's own log
+  grok s functions run UsageAnalysis:Groups --log verbose,db       # and every SQL statement it ran
   grok s functions list --type script --language python --limit 20
   grok s functions list --package Chem --type query
   grok s functions list --package PowerPack --type package --filter 'name contains "grid"'

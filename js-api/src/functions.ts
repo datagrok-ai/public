@@ -11,6 +11,7 @@ import dayjs from "dayjs";
 import {IDartApi} from "./api/grok_api.g";
 import {ViewBase} from "./views/view";
 import {Logger} from "./logger";
+import * as ui from '../ui';
 declare let grok: any;
 declare let DG: any;
 const api: IDartApi = (typeof window !== 'undefined' ? window : global.window) as any;
@@ -150,6 +151,9 @@ export class Functions {
    * The result depends on the number of declared outputs: exactly one output resolves to that value
    * (for instance a DataFrame); several outputs resolve to an object keyed by output name
    * (`res.result1`, `res.result2`); no outputs resolve to `undefined`.
+   * An output declared with `action: join(table)` is joined into that input table, and the call returns it
+   * emptied. To get the result and leave the input unchanged, prepare the call, set
+   * `call.setAuxValue('addColumn', false)`, and read `call.getOutputParamValue()` after `await call.call()`.
    * @example
    * const mw = await grok.functions.call('Chem:SmilesToMw', {smiles: 'CCO'}); */
   async call(name: string, parameters: object = {}, showProgress: boolean = false, progress: ProgressIndicator | null = null): Promise<any> {
@@ -383,7 +387,8 @@ export class FuncCall extends Entity {
     return toJs(api.grok_FuncCall_Get_Output_Param_Value(this.dart));
   }
 
-  /** Sets an auxiliary value on this call (see {@link aux}). */
+  /** Sets an auxiliary value on this call (see {@link aux}). `addColumn` set to false before the call keeps an
+   * output declared with `action: join(table)` in the call's result instead of moving it into that table. */
   setAuxValue(name: string, value: any): void {
     api.grok_FuncCall_Set_Aux_Value(this.dart, name, toDart(value));
   }
@@ -421,7 +426,8 @@ export class FuncCall extends Entity {
     return toJs(await api.grok_FuncCall_EvalParamValidators(this.dart, name));
   }
 
-  /** Executes the function call */
+  /** Executes the function call. The promise rejects when the function fails; with [showProgress],
+   * the error is also shown in a balloon. */
   async call(showProgress: boolean = false, progress?: ProgressIndicator, options?: {processed?: boolean, report?: boolean}): Promise<FuncCall> {
     await api.grok_FuncCall_Call(this.dart, showProgress, toDart(progress), options?.processed, options?.report);
     return this;
@@ -454,7 +460,7 @@ export class FuncCall extends Entity {
   getResultViews(): ViewBase[] {
     const views: ViewBase[] = toJs(api.grok_FuncCall_GetOutputViews(this.dart));
     for (const view of views)
-      setTimeout(() => api.grok_View_OnAdded(view.dart), 200);
+      ui.tools.waitForElementInDom(view.root).then(() => api.grok_View_OnAdded(view.dart));
     return views;
   }
 

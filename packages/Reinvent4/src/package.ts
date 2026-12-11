@@ -35,7 +35,7 @@ export class PackageFunctions
         call.func.prepare({
           ligand: params.ligand,
           optimize: params.optimize
-        }).call(true);
+        }).call(true).catch(() => {}); // the error balloon reports the failure
       }).show();
   }
 

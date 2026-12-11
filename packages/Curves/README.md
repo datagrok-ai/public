@@ -175,6 +175,27 @@ series options are part of the table data, so a layout cannot carry them to anot
 Labels and statistics share the plot's space: a grid cell has room for about five lines and drops the
 rest. Widen the cell, or open the chart from the **Context Panel**, to see them all.
 
+## Drawing a curve outside a grid
+
+To draw a curve value on a canvas of your own (an export, a custom viewer, a widget), get the renderer from
+`Curves:_FitChartCellRenderer`, which loads the package, keep it, and render a cell made from the value:
+
+```js
+const renderer = await grok.functions.call('Curves:_FitChartCellRenderer');
+const canvas = ui.canvas(300, 200);
+renderer.render(canvas.getContext('2d'), 0, 0, 300, 200, DG.GridCell.fromValue(JSON.stringify(curve)), null);
+```
+
+- Don't use `DG.GridCellRenderer.byName('fit')`: it is `null` until a grid has shown a curve column, and then it
+  is the grid's renderer, which needs a cell of a grid.
+- Outside a grid no dataframe or column options apply: the value's JSON is all the renderer gets. `chartOptions`
+  may be left out (the defaults apply); give a series the options a column would supply, such as `markerType`.
+- For a curve with its mouse interactions, register the renderer (`DG.GridCellRenderer.register(renderer)`) and
+  show the cell in a `DG.GridCellWidget`.
+
+Samples: [curve-on-canvas.js](../ApiSamples/scripts/domains/curves/curve-on-canvas.js),
+[curve-widget.js](../ApiSamples/scripts/domains/curves/curve-widget.js).
+
 ## Creating a custom fit function
 
 To render a custom fit function, you need to write in the following JSON format:

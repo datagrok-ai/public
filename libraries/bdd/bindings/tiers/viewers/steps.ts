@@ -1,19 +1,9 @@
-/* The `viewers` tier: viewers on the current table view — adding them, their properties by
-   caption, their context menus and hit areas, their canvas, their events, and the page's error
-   floor. A project opts in with `{"tiers": ["viewers"]}` in its bdd.config.json.
-   A step that reads or changes a viewer takes `{widget}` — a phrase naming a viewer or a widget —
-   so the general shapes ("X of Y should be Z") stay free for what they say; the context menu and
-   the pointer steps take any element.
-   Every step here asks the platform (properties, hit areas, render and menu events) instead of
-   guessing pixels or sleeping; viewers render immediately (no debounce) on a bdd page.
-   `widgets.ts` next to this file holds the tier's other half: the steps a package wrote for one
-   viewer that a second viewer then wanted. */
 import {Page} from '@playwright/test';
 import {expect, pollMs} from '../../../src/runtime/patience.js';
 import {Given, Then, When} from '../../../src/registry.js';
 import type {ElementRef} from '../../../src/runtime/args.js';
-import {keysOf, withKeys} from '../../../src/runtime/gestures.js';
-import {atFeatureEnd, takeErrors} from '../../../src/runtime/harness.js';
+import {keysOf, typeVerified, withKeys} from '../../../src/runtime/gestures.js';
+import {atFeatureEnd, stacksLogged, takeErrors} from '../../../src/runtime/harness.js';
 import {escapeRegExp} from '../../../src/runtime/locate.js';
 import {RUN_SUFFIX, deleteLayoutsAtEnd} from '../../../src/runtime/server.js';
 import * as v from '../../../src/runtime/viewers.js';
@@ -144,6 +134,23 @@ export const menuLists = Then('the open menu should list {string}', async (page:
   const item = parts.pop();
   await expect.poll(() => v.menuLabels(page, parts.join(' > ')), {message: `the items under "${parts.join(' > ') || 'the menu'}"`}).toContain(item);
 }, {tier: 'ui', description: `the last segment of ${PATH} is among the items, the ones before it are the groups opened to reach them — the menu must already be open`});
+
+export const menuListsAbove = Then('the open menu should list {string} above {string}', async (page: Page, path: string, other: string) => {
+  const parts = path.split(/\s*[>|]\s*/).filter((s) => s.length > 0);
+  const item = parts.pop()!;
+  await expect.poll(async () => {
+    const labels = await v.menuLabels(page, parts.join(' > '));
+    const [a, b] = [labels.indexOf(item), labels.indexOf(other)];
+    return a < 0 || b < 0 ? `shows ${labels.join(' | ')}` : a < b ? 'above' : 'below';
+  }, {message: `"${item}" against "${other}" under "${parts.join(' > ') || 'the menu'}"`}).toBe('above');
+}, {tier: 'ui', description: `the last segment of ${PATH} shows higher on screen than the other item of the same group — the menu must already be open`});
+
+export const typeIntoMenuSearch = When('user types {string} into the search box of {string} in the open menu', async (page: Page, text: string, path: string) => {
+  await v.menuLabels(page, path);
+  const box = page.locator('.d4-menu-popup input.d4-search-input').filter({visible: true}).last();
+  await box.click();
+  await typeVerified(box, text, 'the search box of the open menu');
+}, {tier: 'ui', description: `the box a group (${PATH}, opened first) shows above more than 20 items; the menu narrows its items as you type`});
 
 export const menuListsEnabled = Then('the open menu should list {string} as enabled', async (page: Page, path: string) => {
   await expect.poll(() => v.menuItemState(page, path), {message: `the item "${path}" of the open menu`}).toBe('enabled');
@@ -333,11 +340,11 @@ export const areaColor = Then('the {string} area of {widget} should contain the 
 
 export const areasDiffer = Then('the {string} and {string} areas of {widget} should be painted in different colors',
   (page: Page, a: string, b: string, target: ElementRef) => v.expectAreaColorsAlike(page, target, a, b, false),
-  {description: 'one area has a color the other does not — per-category coloring, not chrome'});
+  {description: 'one area has a hue the other does not — per-category coloring; greys (text, gridlines, edges) do not count'});
 
 export const areasSame = Then('the {string} and {string} areas of {widget} should be painted in the same colors',
   (page: Page, a: string, b: string, target: ElementRef) => v.expectAreaColorsAlike(page, target, a, b, true),
-  {description: 'every significant color of either area has a match in the other — a linked color coding, a swatch and its category'});
+  {description: 'every significant hue of either area has a match in the other — a linked color coding, a swatch and its category; greys do not count'});
 
 export const areaNotColor = Then('the {string} area of {widget} should not contain the color {string}', (page: Page, area: string, target: ElementRef, color: string) =>
   v.expectAreaNotColor(page, target, area, color), {description: 'no pixel of the #rrggbb color (nor a shade of it) inside the hit area, read once'});
@@ -784,6 +791,7 @@ export const eventNotFired = Then('{string} event should not have fired on {widg
   v.expectNotFired(page, target, event), {description: 'not once since "listens for"; the subscription stays'});
 
 export const noErrors = Then('no errors should have been logged', async (page: Page) => {
+  await stacksLogged(page);
   expect(takeErrors(page), 'console errors and page errors since the last check').toEqual([]);
 }, {description: 'console errors and uncaught exceptions since the previous check, the scenario start or the login; checking clears them'});
 

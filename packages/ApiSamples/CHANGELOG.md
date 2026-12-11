@@ -2,6 +2,30 @@
 
 ## v.next
 
+* Added domains/chem samples for the Chem plugin: notations, drawing, properties, descriptors, fingerprints, similarity, search, the chemical engine module and setting, sketchers, reactions (sketcher, rendering, applying, apps), panels, 3D, standardization, SDF, and the analyses
+* Added domains/bio and domains/helm samples: macromolecule columns, the sequence handler, notation conversion, the monomer library, sequences to molecules, masses, regions, and drawing a HELM outside the grid
+* Added domains/peptides, domains/sequence-translator and domains/curves samples: the SAR dialog, panel and viewers, oligo translation, validation, weights and strands, curves in a column and on a canvas, statistics
+* Added domains/curves/curve-widget.js and domains/helm/helm-grid-cell-widget.js (a value drawn by its plugin's renderer outside the grid, in a DG.GridCellWidget, released when its host goes) and domains/bio/any-notation-to-helm.js (any notation to HELM through Bio's sequence handler)
+* Added domains/chem/molecule-grid-cell-widget.js: a computed molecule drawn by Chem's renderer outside the grid, through a table and grid of the plugin's own
+* Added domains/bio/monomer-hover-outside-grid.js: hovering a monomer lights its atoms in the molecule outside the table view, through Bio's link in a one-row table and grid of the sample's own
+* Fixed domains/chem/sketcher.js, which showed an empty sketcher, and ui/inputs/helm-input-ui.js, which failed before the Helm package was loaded
+* core#2013: events/form-creation.js narrows the default form of its own table by assigning `ColumnsArgs.columns` and stops listening when its view closes
+* Added dapi/access-requests.js (`grok.dapi.permissions.listRequests`, `requestAccess`, `approveRequest`, `denyRequest`: the requests waiting for you, and asking for a permission you lack)
+
+## 1.3.0 (2026-11-27)
+
+* Added data-frame/join-link/link-tables-detach.js (`grok.data.linkTables` returns the link, `TableLink.detach()` removes it)
+* [#4677](https://github.com/datagrok-ai/public/issues/4677): ui/views/unsaved-work.js: a view that asks before its unsaved changes are lost
+* dapi/domains/handler.js creates the issue it shows and deletes it, instead of failing on a tracker with no issues
+* Tests: Skipped the samples a test stand cannot run: the ai/ samples that need a model, dapi/cloud-logs.js (AWS), data-access/db-ddl.js and db-table-writes.js (a writable database) and ui/dialogs/pick-file.js (a dialog only a user closes)
+* [core#637](https://github.com/datagrok-ai/core/issues/637): Added ui/components/color-picker.js (`ui.colorPicker` with an alpha channel) and data-frame/metadata/annotation-region-fill.js (`AnnotationRegionsHelper.getFillColor`); formula-lines.js, inputs.js and scatter-plot.js set opacity through the color alpha (`#rrggbbaa`, `useAlphaChannel`, `viewer.setMarkerOpacity`)
+* [#3924](https://github.com/datagrok-ai/public/issues/3924): Added ui/viewers/order-categories-by-property.js (a custom `categoryOrderer` function ordering a viewer's categorical axis)
+* Added data-access/db/catalogs.js (`grok.dapi.connections.getCatalogs`: the catalogs of a database server and the schemas of one of them)
+* Added dapi/docker-status.js (`grok.dapi.docker.getStatus()`: whether the server can run containers)
+* Added ui/widgets/u2-usage.js (`DG.U2.Usage`: a misuse reported, then thrown), u2-task.js (`Scope.root`, `build`, `task` with a serial queue, `subscribe`), u2-lens.js (`lens`, `afterFlush`), u2-operability.js (`DG.U2.operability`) and u2-build.js (`DG.U2.component` with a handle and a name)
+* Added ui/dialogs/pick-file.js (`ui.pickFileFromFiles`: one file, then several from one share) and ui/views/layout-bound-columns.js (`DG.ViewLayout.boundColumnNames` of a view state with a scatter plot and filters)
+* Added ui/widgets/u2-version.js (`DG.U2.version`, the engine version a u2 plugin checks on load) and ui/widgets/u2-thenable.js (`DG.U2.Scope.thenable`: which handler answers are waited for)
+* Added ui/views/table-view-parent-crumb.js (an app's table view with the app home as a crumb, `TableView.showParentCrumb`) and ui/views/table-view-no-save.js (a ribbon without the project Save, `TableView.showSaveButton`)
 * Added ui/widgets/u2-debug.js (a leak check with `DG.U2.debug` snapshot/diff; a `Scope.bind` handler stops with its scope) and ui/widgets/u2-status.js (`DG.U2.state`, `status`, `items` and `revealItem` on a control)
 * GROK-20298: Added dapi/domains/authoring.js (authoring an external binding: `draft` over a connection, the dry run, `createSchema(name, {manifest})`, a table grant, `validate()`, `delete()`)
 * GROK-20298: Added dapi/domains/external-binding.js (a domain table bound to an external database: ids are the remote key, the storage switches in `access().support`, refusals by name) and dapi/domains/external-write.js (writing through a binding: a client-supplied key on insert, `update(id, values, {expected})` guarding on the values last read, the `DomainVersionConflictError` naming `expected`/`current`)
