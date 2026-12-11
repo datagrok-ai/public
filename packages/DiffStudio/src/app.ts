@@ -380,7 +380,7 @@ export class DiffStudio {
     await this.runSolving();
 
     // Last: showing the panel and solving switch it to the view's help, which would replace the demo info
-    const helpMD = ui.markdown(demoInfo);
+    const helpMD = ui.markdown(demoInfo, {trusted: true});
     helpMD.classList.add('diff-studio-demo-app-div-md');
     grok.shell.windows.help.showHelp(ui.div([helpMD], 'diff-studio-demo-app-div-help'));
   } // runSolverDemoApp
