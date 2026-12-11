@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2305: Data: Fixed `Column.getRawData()` throwing "raw data is not a typed array" on dev-compiled (DDC) clients
 * core#2300: Functions: Breaking: `FuncCall.call(true)` and `grok.ml.missingValuesImputation`, `cluster`, `pca` and `randomData` now reject when the function fails (they resolved after the error balloon, with empty outputs or the table unchanged)
 * [core#2186](https://github.com/datagrok-ai/core/issues/2186): Added `ObjectHandler.markupRunsCode`: a handler whose markup runs code (the default) shows as text in sanitized markup (`ui.markdown(text, {sanitize: true})`, log events, comments); return false to render it there too
 * core#2013: Events: `onFormCreating` emits a `ColumnsArgs`; assigning its `columns` sets the fields of the default form, tile viewer and row tooltip
