@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2230: Samples: Noted that browser code reads only package credentials saved with Allow client side ticked
 * core#2013: events/form-creation.js narrows the default form of its own table by assigning `ColumnsArgs.columns` and stops listening when its view closes
 * Added dapi/access-requests.js (`grok.dapi.permissions.listRequests`, `requestAccess`, `approveRequest`, `denyRequest`: the requests waiting for you, and asking for a permission you lack)
 
