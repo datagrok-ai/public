@@ -1,5 +1,9 @@
 # bio changelog
 
+## 6.2.2 (2026-12-11)
+
+* `utils/fasta-handler.ts`: `FastaFileHandler` takes the last sequence to the end of the text: without a final newline it lost its last character (`>a` / `ACDEF` read as `ACDE`)
+
 ## 6.2.1 (2026-12-2)
 
 * `MonomerPlacer`: A hovered bonded monomer repaints its cell alone, not the grid; leaving the grid for no cell also ends the monomer hover links
