@@ -2,6 +2,8 @@
 
 ## v.next
 
+* core#2333: Functions: Breaking: `grok.functions.register` without `namespace` registers the function in the core namespace and no longer rebinds a package function of the same name to the new code (one package could silently replace another's function)
+* core#2333: Functions: Fixed async functions registered with `isAsync: true` that return a widget, viewer or filter (or whose name ends in `Widget`): the call now resolves to the widget instead of failing on the unresolved promise
 * core#2305: Data: Fixed `Column.getRawData()` throwing "raw data is not a typed array" on dev-compiled (DDC) clients
 * core#2300: Functions: Breaking: `FuncCall.call(true)` and `grok.ml.missingValuesImputation`, `cluster`, `pca` and `randomData` now reject when the function fails (they resolved after the error balloon, with empty outputs or the table unchanged)
 * [core#2186](https://github.com/datagrok-ai/core/issues/2186): Added `ObjectHandler.markupRunsCode`: a handler whose markup runs code (the default) shows as text in sanitized markup (`ui.markdown(text, {sanitize: true})`, log events, comments); return false to render it there too
