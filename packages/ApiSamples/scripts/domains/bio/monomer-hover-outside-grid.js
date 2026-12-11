@@ -81,7 +81,10 @@ dialog.onClose.subscribe(() => {
   grid.root.removeEventListener('pointerleave', leave);
   if (window.$monomerHover?.dataFrameId === df.id)
     window.$monomerHover = null;
-  window.grok_Widget_Kill?.(widget.root); // the platform's release; the JS API has no wrapper yet
+  if ('detach' in widget)
+    widget.detach();
+  else
+    window.grok_Widget_Kill?.(widget.root); // a platform before GridCellWidget.detach
   window.grok_Widget_Kill?.(grid.root);
   for (const name of df.columns.names())
     df.columns.remove(name);

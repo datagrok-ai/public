@@ -21,6 +21,9 @@ if (widget.gridCell.renderer?.name !== 'Molecule')
 const view = grok.shell.newView('Molecule widget', [widget.root]);
 // release the widget and the grid when the view goes: removing their elements does not
 DG.Widget.registerCleanup(view.root, () => {
-  window.grok_Widget_Kill?.(widget.root);
+  if ('detach' in widget)
+    widget.detach();
+  else
+    window.grok_Widget_Kill?.(widget.root); // a platform before GridCellWidget.detach
   grid.detach();
 });

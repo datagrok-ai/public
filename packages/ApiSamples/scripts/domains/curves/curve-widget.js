@@ -13,5 +13,5 @@ if (widget.gridCell.renderer?.name !== 'fit')
   throw new Error('the Curves renderer was not found');
 
 const view = grok.shell.newView('Curve widget', [widget.root]);
-// GridCellWidget has no dispose: killing its root releases the platform widget and its resize observer
-DG.Widget.registerCleanup(view.root, () => window.grok_Widget_Kill?.(widget.root));
+// detach() releases the platform widget and its resize observer; removing its root does not
+DG.Widget.registerCleanup(view.root, () => 'detach' in widget ? widget.detach() : window.grok_Widget_Kill?.(widget.root));
