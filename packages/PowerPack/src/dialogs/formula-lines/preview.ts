@@ -1,6 +1,6 @@
 import * as DG from 'datagrok-api/dg';
 
-import {formatAreaFormula, validateBandFormula} from './formulas';
+import {formatAreaFormula, regionBoundary, validateBandFormula} from './formulas';
 import {ItemList} from './item-list';
 import {createPreviewViewer} from './preview-viewer';
 import {AxisColumns, AxisNames, EditorItem, isAnnotationRegionType, ITEM_ORIENTATION, ITEM_TYPE} from './types';
@@ -207,11 +207,11 @@ export class Preview {
 
     const item = region as DG.FormulaAnnotationRegion;
     const meta1 = item.formula1 ?
-      DG.FormulaLinesHelper.getMetaByFormula(item.formula1, ITEM_TYPE.LINE) :
+      DG.FormulaLinesHelper.getMetaByFormula(regionBoundary(item.formula1), ITEM_TYPE.LINE) :
       null;
 
     const meta2 = item.formula2 ?
-      DG.FormulaLinesHelper.getMetaByFormula(item.formula2, ITEM_TYPE.LINE) :
+      DG.FormulaLinesHelper.getMetaByFormula(regionBoundary(item.formula2), ITEM_TYPE.LINE) :
       null;
 
     // For `axisCol = const` formulas argName is undefined, so the srcAxes swap decides which axis funcName belongs to.
