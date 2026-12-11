@@ -10,6 +10,9 @@
 * Fitting: Replaced the "?" next to "Use formula" with an info icon, shown when the toggle is on
 * [public#4811](https://github.com/datagrok-ai/public/issues/4811): Fitting: Fixed L-BFGS-B failing with "row counts differ" and showing no charts; the loss chart of every sci-comp method now ends at the found cost
 * Fitting: Fixed the "Avaliable variables" typo in the formula info popup
+* Fitting: `runOptimizerFinalized` rejects a setting the method does not have, or a value outside the setting's range, naming the valid settings
+* Fitting: An extremum tells whether its start stopped at the iteration limit
+* Fitting: Fixed failed start points showing "Platform issue" instead of the error of the fitted function
 * Fitting: Diff Studio models: matched target table columns to the model's output, ignoring the others
 * Fitting: Fixed goodness-of-fit charts failing when the target table has columns not selected as functions
 * [public#4937](https://github.com/datagrok-ai/public/issues/4937): Fitting: Fixed the empty argument and functions of the preselected target table

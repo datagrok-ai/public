@@ -88,6 +88,7 @@ export type WorkerSuccess = {
   cost: number;
   iterCosts: number[];
   iterCount: number;
+  iterationLimitReached: boolean;
 };
 
 export type WorkerFailure = {

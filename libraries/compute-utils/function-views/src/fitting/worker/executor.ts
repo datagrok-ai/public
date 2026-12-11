@@ -105,7 +105,9 @@ export class MainExecutor implements Executor {
           pi.close();
           throw new Error(`Inconsistent dataframes: ${e.message}`);
         }
-        warnings.push((e instanceof Error) ? e.message : 'Platform issue');
+        // A failed platform call rejects with a string or a message-bearing object, not an Error
+        const msg = (typeof e === 'string') ? e : (e as {message?: unknown})?.message;
+        warnings.push((typeof msg === 'string' && msg !== '') ? msg : 'Platform issue');
         failedInitPoint.push(params[i]);
       }
     }
@@ -212,6 +214,7 @@ export class WorkerExecutor implements Executor {
           cost: reply.cost,
           iterCosts: reply.iterCosts,
           iterCount: reply.iterCount,
+          iterationLimitReached: reply.iterationLimitReached,
         };
         results[idx] = {kind: 'success', extremum};
         // Stop on global valid count (not contiguous-prefix) — matches main arm.

@@ -232,6 +232,7 @@ async function handleRun(run: RunDispatch): Promise<WorkerSuccess | WorkerFailur
       cost: ext.cost,
       iterCosts: ext.iterCosts,
       iterCount: ext.iterCount,
+      iterationLimitReached: ext.iterationLimitReached,
     };
   } catch (e: any) {
     const msg = e instanceof Error ? e.message : String(e);

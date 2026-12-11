@@ -8,6 +8,8 @@ export type Extremum = {
   cost: number,
   iterCosts: number[],
   iterCount: number,
+  /** The method stopped at maxIter, not at a convergence criterion or early stopping */
+  iterationLimitReached: boolean,
 }
 
 export type Setting = {

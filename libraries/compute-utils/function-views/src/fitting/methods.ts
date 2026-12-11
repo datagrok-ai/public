@@ -353,6 +353,7 @@ function toExtremum(p: Prepared, res: SciCompResult): Extremum {
     cost: p.bestCost,
     iterCosts: p.iterCosts,
     iterCount: p.iterCosts.length,
+    iterationLimitReached: !res.converged && (res.iterations >= p.settings.maxIterations!),
   };
 }
 

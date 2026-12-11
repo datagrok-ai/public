@@ -1,0 +1,104 @@
+packageName: Compute2
+description: Model parameter fitting and optimization — finds the inputs of any Datagrok function or model (script, Diff Studio ODE model, JS function) that make its outputs match target values or tables, using Nelder-Mead, particle swarm, L-BFGS-B, L-BFGS, gradient descent or Adam. Not for dose-response curves in grid cells, which belong to the Curves package.
+keywords:
+  - model parameter fitting
+  - parameter estimation
+  - model calibration
+  - inverse problem
+  - fit model inputs
+  - fit function inputs
+  - optimization
+  - minimize loss
+  - RMSE
+  - MAD
+  - Nelder-Mead
+  - particle swarm
+  - L-BFGS-B
+  - L-BFGS
+  - gradient descent
+  - Adam
+  - Diff Studio
+  - ODE model
+  - FitParameters
+  - DescribeFitting
+overview: |
+  Compute2:FitParameters varies the double inputs of a Datagrok function inside given ranges,
+  runs the function many times and returns the input values whose outputs are closest to the targets.
+
+  Compute2 or Curves?
+  - Compute2: the user has a function or model (script, Diff Studio / ODE model, any DG.Func) and
+    wants to find its parameters from known outputs or measured data.
+  - Curves: dose-response data, IC50, Hill slope, 4PL/sigmoid fits of curve cells in a grid. Do not
+    use Compute2 for that.
+
+  How to call. FitParameters and DescribeFitting run in the browser, so call them from a
+  datagrok-exec block, not through the server function call.
+
+  First ask what can be fitted:
+
+    const info = await grok.functions.call('Compute2:DescribeFitting', {func: 'MyPackage:MyModel'});
+    // info: {func, variableInputs: [{name, description, default, min, max}],
+    //        otherInputs: [{name, type, default}],   // default null: must be given in fixedInputs
+    //        outputs: [{name, type, fittable}], method, samplesCount,
+    //        methods: {'Nelder-Mead': {maxIter: 50, ...}, ...},
+    //        fittingSettings}                         // the model's own annotation, may turn on early stopping
+
+  Then fit:
+
+    const points = await grok.functions.call('Compute2:FitParameters', {
+      func: 'MyPackage:MyModel',                       // a name (Package:Name) or a DG.Func
+      variedInputs: {k: {min: 0.01, max: 1}, c0: {min: 0, max: 10}},   // double inputs only
+      targets: {sum: 5, curve: 'Measured'},            // a dataframe or the name of an open table
+      fixedInputs: {ts: 'Times', n: 3},                // optional; other inputs take their defaults
+      method: 'Nelder-Mead',                           // optional
+      settings: {maxIter: 200},                        // optional, method-specific
+      loss: 'RMSE',                                    // optional: RMSE (default) or MAD
+      samplesCount: 5,                                 // optional: number of random start points
+    });
+    // points: [{inputs: {k, c0}, loss, iterations, iterationLimitReached, outputs: {sum, curve}}, ...],
+    // best (lowest loss) first. iterationLimitReached: the start stopped at maxIter and may not
+    // have converged; false does not prove convergence, so also judge by the loss.
+    // outputs: all outputs of the function at the point.
+
+  Arguments:
+  - variedInputs: name -> {min, max}, finite min < max. Only inputs of type double can be varied.
+  - targets: output name -> target.
+    - Scalar output (int, bigint, double): a number.
+    - Dataframe output: a dataframe or an open table name, whose first column is the argument
+      (e.g. time), or {table, argument, columns}. Compared columns must be numeric and exist in the output; by
+      default all columns except the argument.
+  - fixedInputs: name -> value, dataframes allowed, null allowed. An input that is neither fixed nor
+    varied must have a default value, else an error.
+  - method: default is the function's fittingSettings annotation, else Nelder-Mead.
+  - settings: only the names of the chosen method, each within its range (e.g. maxIter 1 to 10000);
+    an unknown name is an error that lists the valid ones.
+  - samplesCount: default is the function's fittingSettings value, else 1.
+  - Wrong arguments throw an error that names the argument and lists the valid choices (inputs,
+    fittable outputs, columns, open tables, settings): fix the call from the message. If every start
+    fails, the error gives the reason from the function. Failed starts are left out of the result.
+
+  Methods, when to use them, settings (default):
+  - Nelder-Mead (default): derivative-free simplex search. Safe first choice for a few (up to ~10)
+    parameters and for noisy or non-smooth models.
+    tolerance (1e-6), maxIter (50), nonZeroParam (1e-4), initialScale (0.02),
+    scaleReflaction (1), scaleExpansion (2), scaleContraction (-0.5).
+  - Particle swarm: derivative-free population-based global search. Use when the loss has many local
+    minima or a good start is unknown; needs many more model runs.
+    maxIter (100), tolerance (1e-6), swarmSize (20), inertia (0.7298), cognitive (1.4962),
+    social (1.4962), noImprovementLimit (50).
+  - L-BFGS-B: quasi-Newton with a numerical gradient that respects the ranges natively. Use for smooth
+    models with many parameters, where it converges in far fewer iterations.
+    maxIter (100), tolerance (1e-6), gradTolerance (1e-5), historySize (10), finiteDiffStep (1e-6).
+  - L-BFGS: the same quasi-Newton method without native bounds. Smooth models.
+    Same settings and defaults as L-BFGS-B.
+  - Gradient descent: gradient descent with momentum and a numerical gradient. Simple smooth problems.
+    maxIter (200), tolerance (1e-6), learningRate (0.01), momentum (0.9), finiteDiffStep (1e-6).
+  - Adam: adaptive-moment gradient method with a numerical gradient. Smooth problems with badly scaled
+    parameters.
+    maxIter (500), tolerance (1e-6), learningRate (0.01), beta1 (0.9), beta2 (0.999), finiteDiffStep (1e-6).
+  learningRate and finiteDiffStep work in the normalized space where each range is [0, 1].
+
+  Tip: if iterationLimitReached is true, raise maxIter. If the best loss is still large, raise
+  samplesCount (more starts) or switch to Particle swarm.
+apiRef: src/package-api.ts
+docsRef: README.md

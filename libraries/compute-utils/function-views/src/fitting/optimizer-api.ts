@@ -53,9 +53,18 @@ function resolveParams(params: OptimizerParams): ResolvedParams {
 
   const method = toMethod(params.method ?? defaultsOverrides.method ?? METHOD.NELDER_MEAD);
 
-  // A `fittingSettings` key applies to every method that has a setting with this name
   const settings = params.settings ?? new Map<string, number>();
-  for (const [key, opts] of methodSettingsOpts.get(method)!) {
+  const methodOpts = methodSettingsOpts.get(method)!;
+  for (const [key, value] of settings) {
+    if (!methodOpts.has(key))
+      throw new Error(`${method} has no setting "${key}". Available: ${[...methodOpts.keys()].join(', ')}`);
+    const {min, max} = methodOpts.get(key)!;
+    if (!Number.isFinite(value) || (value < min) || (value > max))
+      throw new Error(`Fitting setting "${key}" must be a number from ${min} to ${max}, got ${value}`);
+  }
+
+  // A `fittingSettings` key applies to every method that has a setting with this name
+  for (const [key, opts] of methodOpts) {
     if (settings.get(key) == null)
       settings.set(key, defaultsOverrides[key] ?? opts.default);
     // The optimizer would reject it on every start point
