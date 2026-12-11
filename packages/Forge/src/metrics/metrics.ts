@@ -55,42 +55,6 @@ export const METRIC_LABELS: Record<MetricId, string> = {
   brier: 'Brier score',
 };
 
-export const METRIC_DESCRIPTIONS: Record<MetricId, string> = {
-  mse: 'Mean Squared Error of values in the column. It is the average of the squared differences between ' +
-    'predicted and actual values. Lower values indicate better model accuracy.',
-  rmse: 'Root Mean Squared Error of values in the column. It represents the square root of the average squared ' +
-    'differences between predicted and actual values. Lower values indicate better model performance.',
-  mae: 'Mean Absolute Error of values in the column. It is the average of the absolute differences between ' +
-    'predicted and actual values. Lower values indicate better model accuracy.',
-  r2: 'R2 value of the column. It represents the proportion of the variance for a dependent variable that ' +
-    'is explained by an independent variable. Values close to 1 indicate a good fit.',
-  accuracy: 'Accuracy of the model. It measures the proportion of true results (both true positives and true ' +
-    'negatives) among the total number of cases examined. Higher values indicate better overall performance.',
-  f1: 'F1 score of the model. It is the harmonic mean of precision and recall; for more than two classes, ' +
-    'the average of the per-class F1 scores. Higher values indicate better overall performance.',
-  sensitivity: 'Recall (sensitivity) of the model. It measures the proportion of actual positives that are ' +
-    'correctly identified. Higher values indicate fewer false negatives.',
-  specificity: 'Specificity of the model. It measures the proportion of actual negatives that are correctly ' +
-    'identified. Higher values indicate fewer false positives.',
-  precision: 'Precision of the model. It measures the proportion of true positives among the total number of ' +
-    'positive predictions. Higher values indicate fewer false positives.',
-  npv: 'Negative Predictive Value of the model. It measures the proportion of true negatives among the total number ' +
-    'of negative predictions. Higher values indicate fewer false negatives.',
-  auc: 'How well the model separates the classes: 1 is perfect, 0.5 is random guessing. With more than two classes, ' +
-    'the average over the classes.',
-  balancedAccuracy: 'The average over the classes of the share of each class\'s rows predicted correctly: 1 is ' +
-    'perfect. Unlike Accuracy, a large class does not inflate it.',
-  mcc: 'Matthews correlation coefficient: how well the predicted classes agree with the actual ones over all ' +
-    'classes. 1 is perfect, 0 is random guessing, -1 is total disagreement.',
-  averagePrecision: 'The area under the precision-recall curve of the class probabilities: 1 is perfect, the ' +
-    'positive class\'s share of the rows is random guessing. With more than two classes, the average over the classes.',
-  logLoss: 'Log loss: the average of -ln(probability of the actual class): 0 is perfect, lower is better; a ' +
-    'confident wrong prediction costs most.',
-  brier: 'Brier score: the mean squared difference between the class probabilities and the actual class (0 or 1): ' +
-    '0 is perfect, lower is better; 0.25 is guessing 0.5 for two classes. With more than two classes, summed over ' +
-    'the classes.',
-};
-
 /** The metrics the classification threshold can be optimized for (**Best threshold by**, `thresholdMetric`). */
 export const BEST_THRESHOLD_METRICS =
   ['f1', 'balancedAccuracy', 'mcc', 'accuracy'] as const satisfies readonly MetricId[];

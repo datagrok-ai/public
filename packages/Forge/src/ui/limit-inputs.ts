@@ -1,15 +1,13 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {DEFAULT_BUDGET_SECONDS} from '../training/search';
+import {bindTerm, TermKey, termHtml, termTooltip} from './term-tooltip';
 
 export const TIME = 'Time';
 export const TRIALS = 'Trials';
 export type LimitKind = typeof TIME | typeof TRIALS;
 const MINUTES_RANGE = [1, 60];
 const TRIALS_RANGE = [1, 10000];
-const LIMIT_TOOLTIP = 'What ends the search: a time or a trial limit';
-const MINUTES_TOOLTIP = 'Minutes the search may run';
-const TRIALS_TOOLTIP = 'Maximum number of trials, pruned and failed ones included';
 
 /** The one limit of a search as the view keeps it. */
 export interface StoredLimit { limit: LimitKind; minutes: number; trials: number }
@@ -37,21 +35,21 @@ export class LimitInputs {
       }});
     this.kind.root.classList.add('forge-inline-radio');
     this.minutes = ui.input.int('Max time', {value: stored.minutes, min: 1, max: 60, nullable: false, step: 1,
-      showPlusMinus: true, tooltipText: MINUTES_TOOLTIP, onValueChanged: () => onChange()});
+      showPlusMinus: true, tooltipText: termHtml('maxTime'), onValueChanged: () => onChange()});
     this.minutes.addPostfix('min');
     this.trials = ui.input.int('Max trials', {value: stored.trials, min: 1, max: 10000, nullable: false,
-      showPlusMinus: false, tooltipText: TRIALS_TOOLTIP, onValueChanged: () => onChange()});
+      showPlusMinus: false, tooltipText: termHtml('maxTrials'), onValueChanged: () => onChange()});
     this.trials.addValidator(() => {
       const trials = LimitInputs.valid(this.trials.value, TRIALS_RANGE);
       return trials === undefined ? null : trialsProblem(trials);
     });
-    LimitInputs.bindOptionTooltips(this.kind, () => LIMIT_TOOLTIP);
-    const rowOf = (input: DG.InputBase, tooltip: string) => {
-      const {label, cell} = LimitInputs.row(input, tooltip);
+    LimitInputs.bindOptionTooltips(this.kind, () => () => termTooltip('searchLimit'));
+    const rowOf = (input: DG.InputBase, term: TermKey) => {
+      const {label, cell} = LimitInputs.row(input, term);
       return [label, cell];
     };
-    this.rows = {limit: rowOf(this.kind, LIMIT_TOOLTIP), [TIME]: rowOf(this.minutes, MINUTES_TOOLTIP),
-      [TRIALS]: rowOf(this.trials, TRIALS_TOOLTIP)};
+    this.rows = {limit: rowOf(this.kind, 'searchLimit'), [TIME]: rowOf(this.minutes, 'maxTime'),
+      [TRIALS]: rowOf(this.trials, 'maxTrials')};
     this.showKind();
   }
 
@@ -143,16 +141,17 @@ export class LimitInputs {
       trials: LimitInputs.valid(trials, TRIALS_RANGE) ?? defaults.trials};
   }
 
-  /** The grid's label and cell of [input], whose own label is hidden, the label with [tooltip]. */
-  static row(input: DG.InputBase, tooltip: string): {label: HTMLElement; cell: HTMLElement} {
+  /** The grid's label and cell of [input], whose own label is hidden, the label with the tooltip of [term]. */
+  static row(input: DG.InputBase, term: TermKey): {label: HTMLElement; cell: HTMLElement} {
     input.root.classList.add('forge-tune-input');
     const label = ui.div([input.caption], 'forge-tune-label');
-    ui.tooltip.bind(label, tooltip);
+    bindTerm(label, term);
     return {label, cell: ui.div([input.root], 'forge-tune-cell')};
   }
 
   /** Binds to each option of the radio [input] the tooltip [tooltipOf] gives it; the options. */
-  static bindOptionTooltips(input: DG.InputBase, tooltipOf: (option: HTMLElement) => string | null): HTMLElement[] {
+  static bindOptionTooltips(input: DG.InputBase,
+    tooltipOf: (option: HTMLElement) => string | (() => HTMLElement) | null): HTMLElement[] {
     const options = Array.from(input.root.querySelectorAll<HTMLElement>('.ui-radio-button'));
     for (const option of options)
       ui.tooltip.bind(option, tooltipOf(option));

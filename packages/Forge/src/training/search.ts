@@ -208,9 +208,8 @@ export function isQuickMethod(isLive: boolean, probabilities: MethodProbabilitie
 /** Find best model leaves SVM unchecked by default above it: its fits grow fast with the rows. */
 const SVM_DEFAULT_MAX_ROWS = 1000;
 
-export function defaultUncheckReason(name: string, rowCount: number): string | null {
-  return name === 'SVM' && rowCount > SVM_DEFAULT_MAX_ROWS ?
-    `${name}: unchecked by default on more than ${SVM_DEFAULT_MAX_ROWS} rows` : null;
+export function isUncheckedByDefault(name: string, rowCount: number): boolean {
+  return name === 'SVM' && rowCount > SVM_DEFAULT_MAX_ROWS;
 }
 
 /** The search space [engine] declares, checked: every name a hyperparameter of its train function, int / float with
@@ -594,11 +593,6 @@ export function compareCautious<T>(direction: 1 | -1, keyOf: (item: T) => Cautio
 /** The values of [metric] in [foldMetrics] that are there. */
 export function foldScores(foldMetrics: MetricValues[], metric: MetricId): number[] {
   return foldMetrics.map((m) => m[metric]).filter((s): s is number => s !== undefined);
-}
-
-/** `minus its standard error`, `plus its standard error` for a minimized [metric]: how its cautious value is made. */
-export function cautiousPhrase(metric: MetricId): string {
-  return `${directionOf(metric) === 1 ? 'minus' : 'plus'} its standard error`;
 }
 
 /** A trained model's cautious value of [metric]: its validation value ([metrics]) less the standard error over its

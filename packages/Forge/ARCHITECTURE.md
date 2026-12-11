@@ -63,9 +63,9 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
            │                    │                        ui/collapsible-group.ts, ui/button-gate.ts, ui/rich-tooltip.ts,
            │                    │                        metrics/, training/k-fold.ts, training/kept-models.ts (types)
            │                    ├─> ui/model-grid.ts (the ranked grid of Compared models) ──> ui/run-info.ts,
-           │                    │                        training/search.ts (cautiousPhrase, cautiousValue, compareCautious,
+           │                    │                        training/search.ts (cautiousValue, compareCautious,
            │                    │                        directionOf), metrics/, ui/data-grid.ts (pickableGrid, cssColor,
-           │                    │                        numberColumn), ui/runs-panel.ts (isSameModel), ui/rich-tooltip.ts,
+           │                    │                        numberColumn), ui/runs-panel.ts (isSameModel), ui/term-tooltip.ts,
            │                    │                        columns.ts
            │                    ├─> ui/train-panes.ts ──> ui/search-results.ts ──> metrics/search-charts.ts,
            │                    │                        training/finalists.ts (types), training/search.ts,
@@ -135,6 +135,18 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
                                             ui/model-handler.ts (the tooltip), ui/apply-model-dialog.ts (openApplyDialog),
                                             ui/train-view.ts
 ```
+
+- `ui/term-tooltip.ts` (used by every UI module that names an ML term, over `ui/rich-tooltip.ts` and
+  `metrics/` ids) holds `TERMS`, one entry per term key (the metric and statistic ids and the keys of `OTHER_TERMS`): a title,
+  what the term is and how to read it, the texts of the approved tooltip glossary. Three builders give one format for
+  each binding kind: `termTooltip(key, values)` an element (grid headers and cells, `ui.tooltip.bind`), `termHtml` an
+  HTML string (`tooltipText`, `setTooltip`; it escapes the term and the values itself, so callers pass plain text) and `termText`
+  plain lines (an `option`'s `title`, set for a whole select by `describeOptions(select, keyOf)`); `bindTerm(element,
+  key)` binds `termTooltip` on hover. The term's lines come first, the how-to-read line in grey (`forge-tooltip-minor`; plain
+  in `termText`); the place's own values follow under a rule (`forge-term-values`), only lines that carry data of
+  the table, model, run or state (numbers, class or column names, counts, reasons): no rule without them, and no
+  value line repeats a fixed explanation. Logic folders keep no texts of terms: `Insight.term` (`training/insights.ts`) names one as
+  an `InsightTerm` and `results-pane.ts` builds it.
 
 - `package.ts` holds the annotated functions only: `forgeApp` (the Models view; no `app` tag, so not in
   `Browse > Apps`; see "Models view"), `forgeModels` (opens or focuses the view; no menu), `forgeTrain` and `forgeApply` (no menu of their own: the core's `ML | Models
@@ -285,7 +297,8 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   model saved before AUC-ROC, the Crux ids or the probability ids existed gets those rows with Train and Validation empty when evaluated; a change of the
   Test or Evaluation column builds a new one too); a hint shown in between detaches the grid and keeps it. It is a frame of **Metric**, **Train**, **Validation**,
   with `metrics.test` **Test** and, with `MetricsSummary.evaluation`, **Evaluation** (format `0.000`) in a
-  `readOnlyGrid` with the header texts and the metric descriptions as tooltips (a value's tooltip is
+  `readOnlyGrid` with the column terms as header tooltips (`MetricsTable.headers()`) and each metric's term
+  (`termTooltip(id)`) on its **Metric** cell (a value's tooltip is
   `metricTooltip(value, findings)`: its findings' texts, led by `tinyValueText` (`3.2e-05.`) only for a non-zero value
   shown as `0.000`; no tooltip at all, `null`, otherwise), then a
   bullet list (`ul`): `Missing values: kept (the method handles them)` (only under `keep` when the training features
@@ -322,12 +335,14 @@ the search did not choose, `MetricsSummary.method`: `…, the best settings of <
   `CollapsibleGroup.showInput(input, isShown, default)` sets the platform's `input.visible` and gives an input that
   hides its default back (Preparation and Output; both groups hide their inputs once before the first update, so that
   update resets nothing).
-- Table, Target, Features and Method carry short Forge tooltips (`tooltipText`, the caption's tooltip). Hyperparameter
+- Table carries a short Forge tooltip; Target, Features and Method carry their terms (`termHtml` through
+  `tooltipText`, the caption's tooltip; Target adds its skipped-rows line). Hyperparameter
   inputs come from `ui.input.forProperty`, whose caption tooltip is the `train` input's own `description`. For an
   invalid input the platform shows the tooltip text with the validator messages in red below it.
 - **Missing values** (`ui/missing-values-inputs.ts`, `MissingValuesInputs`, used by the Train view and the Apply
   dialog) is a radio of **Skip rows** / **Impute** with its options on one line (`forge-inline-radio`), shown only
-  when its columns have gaps, with the tooltip "Rows with missing values in: <col>: N, ...". **Impute** is offered
+  when its columns have gaps, with the `missingValues` term as its tooltip and `Rows with missing values in: <col>: N,
+  ...` as its value line; the **Skip rows** / **Impute** options carry the `skipRows` / `knnImpute` terms. **Impute** is offered
   only when `Eda:knnImpute` exists; choosing it shows the function's own inputs (**Neighbors**, **Distance**, from
   `imputeSettingsOf` with `defaultValuesOf`) right under it. Hiding them puts their defaults back, so a hidden invalid
   value cannot block the form; that reset and `restore` set the inputs that differ with `notify` off
@@ -359,23 +374,18 @@ the search did not choose, `MetricsSummary.method`: `…, the best settings of <
   **Predict probability** (unchecked; shown while the target is categorical with two or more `classesOf` classes;
   `setProbabilityReason(reason)` from the view's `probabilityReason(form)` (`<Method> gives no class probabilities`
   when the method gives none; under Auto the Find block's reason, `No checked method gives class
-  probabilities`, see "Search"): with a reason it is unchecked, `enabled = false` and the reason is its tooltip,
-  otherwise `Adds the probability of each
-  class when the model is applied` plus, for two classes, `; for two classes, lets you choose the classification
-  threshold of <positive>.`; while the form is locked `fillMethod` keeps that `enabled` for the unlock and disables
+  probabilities`, see "Search"): with a reason it is unchecked, `enabled = false` and the reason is a value line of
+  its term tooltip, otherwise the term alone; while the form is locked `fillMethod` keeps that `enabled` for the unlock and disables
   it again; its own callback `onProbabilityChanged`), under it **Classification threshold**
   (`ui.input.float` 0..1, step 0.01, with a slider, `DEFAULT_THRESHOLD`, `format: '3 significant digits'`: the
   platform's `FloatInput` keeps the full value and only shows it formatted, `0.520` for 0.5201..., `0.0423`, but `0.9`
   and `0.5` as they are, since the formatter drops the digits a value does not have (kept by the user's decision); a
-  typed value is parsed in full; its tooltip `Rows whose probability of <b>positive</b> is at least this value are
-  predicted as <b>positive</b>, the others as <b>negative</b>.` is the input's own (`setTooltip` with HTML, set by
-  `update` from the target's classes): the platform binds its caption and editor to the input's tooltip, and those
+  typed value is parsed in full; its tooltip, the `classificationThreshold` term alone, is the input's own (`setTooltip`
+  with HTML, set once in the constructor): the platform binds its caption and editor to the input's tooltip, and those
   bindings win over one on the root, which therefore never showed while hovering them; a
   validator and `thresholdProblem` refuse an empty value or one outside 0..1; its own callback `onThresholdChanged`),
   and under that **Best threshold by** (`thresholdMetric`, a `ui.input.choice` of the `BEST_THRESHOLD_METRICS` labels,
-  `DEFAULT_THRESHOLD_METRIC` `f1`, labelled `F1 score`; its `tooltipText` is `The metric the classification threshold maximizes on the
-  validation rows.`, each `option`'s `title` the metric's description (`TuneSettings.describeMetricOptions`), Balanced
-  accuracy's naming Youden's J; `metric` maps the label back to the id with `metricOfLabel`) with the button **Set** (`setThresholdButton`, a `ui.button`, appended to the
+  `DEFAULT_THRESHOLD_METRIC` `f1`, labelled `F1 score`; its `tooltipText` is `termHtml('bestThresholdBy')`, each `option`'s `title` the metric's term (`describeOptions(input, metricOfLabel)`); `metric` maps the label back to the id with `metricOfLabel`) with the button **Set** (`setThresholdButton`, a `ui.button`, appended to the
   input's root after the select, not to its options, whose box would underline it and shrink its font; the root has
   `forge-threshold-metric`, whose rule drops the button's right margin and padding, so its letters end at the row's
   right edge). The order is `inputs`'. Both are shown
@@ -412,8 +422,9 @@ the search did not choose, `MetricsSummary.method`: `…, the best settings of <
   it), **Folds** (`ui.input.int` 2..20,
   shown for the K-fold schemes), **Test fraction** (`ui.input.float` 0.05..0.5, shown for Hold-out), **Shuffle** and
   **Split seed** (`ui.input.int` 0..`MAX_SEED`, 42, `showPlusMinus: false`, enabled while Shuffle is checked, no icons
-  after it: the user removed the dice and the copy icon). Every input has a tooltip of at most five words (`How rows
-  are split`, `Seed for random splitting`, ...).
+  after it: the user removed the dice and the copy icon). Every input carries its term (`termHtml` through
+  `tooltipText`: `validationScheme`, `folds`, `holdOutFraction`, `shuffle`, `splitSeed`); each Scheme option's
+  `title` is its scheme's `termText` (`describeSchemes`).
   `settings()` is the `ValidationSettings` (`training/k-fold.ts`; Hold-out is stratified, which a regression ignores),
   `seedValue` the split seed, `usedInputs` the inputs `problem()` checks (Folds or Test fraction, the seed while
   shuffled), `restore(validation, seed)` sets them as a user would (a **Training runs** row). A Table change builds a new form
@@ -671,8 +682,9 @@ categories`, `probability (threshold <t>, best <metric>)` for two classes (`Sess
 `twoClasses(target)` in `runInputsOf`) of a completed run whose steps carry `thresholdMetric`, `probability (threshold
 <t>)` without it, `probability` for more, joined by commas), **Rows**, **Status**, **Split seed** (null when the run
 was not shuffled), then `<metric>
-(validation)` for every metric of `METRIC_IDS` any run's validation has, with header tooltips (the metrics'
-`METRIC_DESCRIPTIONS`) and cell tooltips (the hyperparameters without the method's `probabilityInput`, the feature
+(validation)` for every metric of `METRIC_IDS` any run's validation has, with header tooltips (term blocks,
+`termTooltip(id)`, Split seed `termTooltip('splitSeed')`, no value lines;
+`RunsPanel.headers(metricIds)` gives functions that build the element on each hover, so no element is shared) and cell tooltips (the hyperparameters without the method's `probabilityInput`, the feature
 names, the error or `Stopped from the task
 bar.`, for a metric `Train <0.000>`, the value the cell does not show, `tinyValueText` for a non-zero value shown as
 `0.000`, `-` for a missing value). The newest row is current; a click on a
@@ -718,9 +730,8 @@ search").
 **Compared models.** `ModelCards` (`ui/model-cards.ts`, `TrainView.modelCards`) owns the `CollapsibleGroup` **Compared
 models** (`group`, collapsed at first, hidden while no row of the form's data is listed, so also again once the last
 row is removed) at the end of the `ui.form`, after the action row (`formRoot.append(...groups, actionRow,
-modelCards.group.root)`; its grid is a `ModelGrid`, `ui/model-grid.ts`): **Rank by** (`rankBy`, a `ui.input.choice`, tooltip `The metric the trained models are ordered
-by: the value minus its standard error (plus for an error), a cautious estimate; a model without fold scores by its
-value. Score shows the value.`) and right under it, with no gap, the grid of the models added to the comparison (`grid`, in a `forge-cards-grid`
+modelCards.group.root)`; its grid is a `ModelGrid`, `ui/model-grid.ts`): **Rank by** (`rankBy`, a `ui.input.choice`, tooltip
+`termHtml('rankBy')`) and right under it, with no gap, the grid of the models added to the comparison (`grid`, in a `forge-cards-grid`
 host): the found models of the last completed Find (`rowEntries` with `isFound`, see "Found models and Best model
 search") and the rows added with "+" (the other `rowEntries`). The first model added (`pin`, from the ribbon's "+": no training or Tune adds
 itself) expands the group once per Train view (`isAdded`); after that the group keeps whatever the user sets, except
@@ -752,18 +763,24 @@ and the panel scrolls; it holds the current model's method as the platform's `ui
 two lines: the method bold (`forge-tooltip-title`), then `headKind(run)` or `This method has no settings.` in the
 tooltip's own text colour and weight, like the verdict tooltip's second line; no Best, no settings table) and, on the
 same line, the verdict `statusOf(qualityOfRun(run))` (the status below, with `data-forge-quality`, hidden without a
-quality; tooltip `statusTooltip(run, true)`, the short one: the state line and `qualityText` only, no table, notes or
+quality; tooltip `statusTooltip(run, true)`, the short one: the state line, `qualityText` and `qualityAdvice` only, no table, notes or
 estimated-counts note; the user's decision of 2026-12-08: the grid's cells keep the full tooltips). While the results
 show a hint instead of a model (`setNotTrained(name, status)`, from the view's `showHint` through `showNotTrained`,
 refreshed by `updateControls`; `showResults` sets null) it holds a name and a grey status (`forge-card-status
 forge-card-none`, `data-forge-quality="not-trained"` for all three, no tooltip): under Auto `Best method` / `Not
-searched yet`, in Auto-tune the method / `Not tuned yet`, else the method / `Not trained`, the same while a training
-runs; while a search and its winner's training run (`searchMode`) it keeps the search's `Not searched yet` / `Not
-tuned yet` until the verdict, though the winner sets the method in Manual. The idle hint (`idleHint`: `Click Find`,
+searched yet`, or `Already searched` once a completed Find of the view ran on the form's table, target and set of
+features (`searchedData`, a `TuneContext` list appended at the end of `showFinalists`, compared by
+`TuneSettings.isSameContext`; kept across Table changes, gone with the view; a cancelled Find or one without a found
+model adds nothing), in Auto-tune the method / `Not tuned yet`, else the method / `Not trained`, the same while a
+training runs; while a search and its winner's training run (`searchMode`) it keeps the search's `Not searched yet`
+(or `Already searched`) / `Not tuned yet` until the verdict, though the winner sets the method in Manual. The idle hint
+(`idleHint`: `Click Find` (or, on searched data, `Click Find to run the search again.`, after `The best model is in
+the Compared models list.` while Compared models lists found rows),
 `Click Tune`, `Click Train` for a method known not to retrain live, else `RESULTS_HINT`) is computed from the same
 state (`idleText`, by the view's `action()`, which also picks the action row's button), is not shown again while it is
 shown, and `updateControls` refreshes it with the heading, so a method or Settings change never leaves the hint of the
-one before; "+" is disabled. It is rebuilt by every `render()` and
+one before; a shown idle hint is also refreshed when found rows appear or the last one goes (removed, kept with "+"
+or cleared), through `ModelCards`'s `onFoundChanged`, fired by `render()` when `found.length > 0` changes; "+" is disabled. It is rebuilt by every `render()` and
 hidden (`style.display` `none`) while it shows neither a current model of the form's data nor a not-trained name
 (`ModelCards.notTrained`); so it follows the current model (a training, a row's restore, the
 Find / Tune winner, all through `setCurrent`) and a Target or validation change (`update`).
@@ -789,8 +806,8 @@ own width (no fixed slot: the line is alone, nothing aligns with its word, and a
 `metricsTooltip(run, metric)` is a **Metric** / **Train** / **Validation** table of
 `metricIdsOf` over `valueColumns` without its `Test` column, the metric's row `forge-card-tip-selected`;
 `statusTooltip(run, isShort = false)` (`forge-tooltip forge-quality-tip`): the state line (`forge-quality-tip-state`:
-`stateMark` in the state's colour class, weight 500), the state's `qualityText` (only these two when `isShort`, the
-heading's), the table of the `qualityRows` without a `note`
+`stateMark` in the state's colour class, weight 500), the state's `qualityText`, its recommendation `qualityAdvice`
+(only these three when `isShort`, the heading's), the table of the `qualityRows` without a `note`
 under a header row of the primary metric's label (no colon, flush left with the text above; **Validation**, **Test** after a search with a hold out,
 **Train**, **Naive guess**, indented 8 px under the header; the judged split's row `forge-card-tip-selected`, the
 header being `table.rows[0]`), then one plain line per note of the other rows, in their order:
@@ -810,7 +827,7 @@ added ones). Every mutator
 the current model, the rows of the form's key are listed (the others kept, hidden); **Rank by** lists the
 `METRIC_IDS` a listed row has by their `METRIC_LABELS` (no direction mark; `directionOf` still orders the rows and **Best**; each
 `option`'s `title` its
-`METRIC_DESCRIPTIONS` through `TuneSettings.describeMetricOptions`, a pick read back with `metricOfLabel`); unless the user picked a metric that is still
+term text, `termText(id)`, through `describeOptions(rankBy.input, metricOfLabel)` when the items change, a pick read back with `metricOfLabel`); unless the user picked a metric that is still
 listed (`isMetricChosen`), the metric is `defaultMetricOf` (`metrics/metrics.ts`) of the current model of the form's
 data, else of the first listed row (its `search.metric`, else Balanced accuracy, else R2, else the first listed; a
 pick survives a moment without a listed row). **Rank by** never changes a state: the heading's verdict and Insights
@@ -830,9 +847,8 @@ the 3-decimal ties of 2026-11-23, which marked several rows with different shown
 values is broken as the search breaks one between leaders (`isCautiousBefore`, which `isRankedBefore` uses: the
 value as a frame stores it, then the method's name); none for fewer than two rows or when the first has no value.
 Only that row has its Score bold and `Best` in its Model tooltip, and only it is protected as Best in the kept models;
-the Find's winner (the balloon, the current model) is the same rule's first. The Score header's tooltip is the metric's
-label, `The validation <Metric>. Ordered by the value minus (plus) its standard error over the folds: a cautious
-estimate; a model without fold scores by its value.` and the metric's description; Rank by's says the same; a Score
+the Find's winner (the balloon, the current model) is the same rule's first. The Score header's tooltip is the
+metric's term block (`termTooltip(metric)`, no value lines); Rank by's is `termHtml('rankBy')`; a Score
 cell of a row without fold scores adds `No fold scores: ordered by the value.`. A Best row has
 its value bold and `Best` in its Model tooltip. The current run is protected whether
 or not a row has it (`isProtected`: `currentEntry.run`). The rows go to `shownRows` in their rank (`run`,
@@ -858,9 +874,9 @@ decision of 2026-12-07); the frame's current row, set before the frame goes to t
 (`--green-3`, `--orange-3` and `--forge-quality-bad`, `#CE2C31` in `css/forge.css`, read once from the document's
 computed style: the verdict's three colours)
 at weight 500 (`500 13px "Roboto"`), and a Best row's value `bold 13px "Roboto"`. Tooltips through `readOnlyGrid`'s
-(an element is shown as it is, for a header too): headers `The method. Hover a name for its settings. Right-click a
-row to remove it.`, `How far the model can be trusted on new data.` and, on Score, `richTooltip` with the chosen metric's label bold, the order line above and
-`METRIC_DESCRIPTIONS[metric]` under it; a Model cell `modelTooltip(run, isBest, isFound)` (`forge-tooltip
+(an element is shown as it is, a function builds one on each hover): `ModelGrid.headers()` gives Model `The method.
+Hover a name for its settings. Right-click a row to remove it.` and Quality `() => termTooltip('quality')`; `show`
+sets Score's `() => termTooltip(metric)`; a Model cell `modelTooltip(run, isBest, isFound)` (`forge-tooltip
 forge-cards-tip`: the method bold at the left and, on a Best row, the word `Best` (`forge-card-best`: no fill, no
 border, `--green-3`, weight 500, 11 px) at the right edge of the tooltip (`margin-left: auto`; the tooltip is as wide
 as its widest line); then `headKind(run)` in grey (`forge-tooltip-minor`), or on a found row `Found by the best model
@@ -1171,8 +1187,8 @@ of fitting; an unknown method after it in discovery order); `quickEngines(engine
 `retrainsLive` at once and, for a classifier, drops a method whose probabilities are a train input (`probabilityInput`:
 SVM; `isQuickMethod(isLive, probabilities, isClassification)`), as its fits with them are several times slower; at a
 time limit of `QUICK_BUDGET_SECONDS` (60) or less, or with a trial limit, the default methods are the quick ones, above
-it every searchable one. Independent of the limit, `defaultUncheckReason(name, rowCount)` leaves SVM out of the
-defaults on a table of more than `SVM_DEFAULT_MAX_ROWS` (1000) rows, any task, and gives the Candidates tooltip's line: the table's own row count (known before any
+it every searchable one. Independent of the limit, `isUncheckedByDefault(name, rowCount)` leaves SVM out of the
+defaults on a table of more than `SVM_DEFAULT_MAX_ROWS` (1000) rows, any task: the table's own row count (known before any
 check, the same in the view and the API), in `FindSettings.defaultCheck` (the view's `createForm` passes
 `table.rowCount` through `FindSettings.setRowCount`) and in `autoEngines` (without `methods`); a user's check or a
 named method still searches it.
@@ -1288,9 +1304,9 @@ the fields too. Every input of a row shows the
 setting's Manual tooltip exactly, its `Property.description` (nothing without one): the label, the range fields, the
 pinned / fixed value, the choices button and its checkboxes. A pin's tooltip is `Fix this value: the search does not
 change it`, a pinned one's `Search this setting in its range` (its `aria-label` keeps the state; a fixed one
-`<Caption>: Fixed, can’t be tuned`); the Metric label and select `Metric the search
-optimizes`, Limit (label and options) `What ends the search: a time or a trial limit`, Max time (label and field)
-`Minutes the search may run`, Max trials `Maximum number of trials, pruned and failed ones included`. What
+`<Caption>: Fixed, can’t be tuned`); the Metric label and select carry the `searchMetric` term and each Metric option
+its metric's term as its `title` (`setMetrics` → `describeOptions`), Limit (label and options) the `searchLimit`
+term, Max time (label and field) `maxTime`, Max trials `maxTrials`. What
 the user sees ends on one vertical line, the block's right edge: the reset, ⚙ and pin glyphs (their 30 px buttons put
 the glyph at the right, `justify-content: flex-end`, the hit area extending left), the selects' underlines with their
 chevrons. The fields, selects and choices button
@@ -1443,13 +1459,9 @@ built anew at each render by `SearchResults` (`ui/search-results.ts`) as a neste
 (`ROC curves` for two classes, `REC curves` for a regression, `<Cell metric> by class` for more classes: `cellLabelOf` of the breakdown's cell metric, `Recall` for the accuracies
 and MCC) and
 `Leaderboard`; the chart pane starts open, the Leaderboard folded (`TrainPanes.leaderboardPane`). Each header has a
-tooltip (`bindHeaderTooltip`, as the other Train panes): the group `The models the best model search found: the best
-of each method, compared on the same validation rows.` (`SEARCH_TEXTS`); the chart's `SearchResults.chartTooltipOf`
-(ROC: how well each found model separates the two classes, the diagonal a random guess; REC: the share of rows
-within a given error, the dashed line the mean model; the heat map: `Each found model's <cell metric> on every class
-of the validation rows; red is better.` and `cellsNote(metric)`, the cell metric's label lower-cased but for an
-acronym or Brier); the Leaderboard's `leaderboardTooltipOf(metric)` (ranked by the metric minus, or plus for an error,
-its standard error; a row click shows the model). The accordion's key
+tooltip (`bindHeaderTooltip`, as the other Train panes), a term block without value lines: the group the
+`bestModelSearch` term; the chart the term of `SearchResults.chartTermOf` (`rocCurve`, `recCurve` or `classHeatMap`);
+the Leaderboard the `leaderboard` term. The accordion's key
 (`forge.train.search-results`) keeps the panes as the user left them, across refills, renders and Finds; its grid is
 built folded too, so the hover link works either way. The ROC and REC charts are scatter plots over one frame (`colorColumnName` Model, `linesOrderColumnName`
 Order: one line per model, the categorical colours) in the Results ROC Curve's look (`CURVE_LOOK` of
@@ -1459,11 +1471,14 @@ dot), on the columns' own ranges (no `xMin`/`xMax`: a custom range keeps the axi
 (the axis end, 100), so its Y axis runs 0-100: they carry the first model's label (no legend entry) and stay filtered
 out, by `filter.init` and an `onRowsFiltering` handler, so they are never drawn, hovered or counted by `showOnly`),
 labels `<Method> (AUC x)` / `<Method> (MAE x)` (the REC
-row tooltip lists `<Method> (x%)` at its tolerance) in the legend docked below the plot at its full width
-(`legendPosition: 'Bottom'`, the user's decision of 2026-12-10: a corner legend is capped by the platform at 40% of
-the plot's width, `LegendPlacementPolicy.maxDockedFraction` in d4, and cut long labels such as `Hist Gradient
-Boosting (MAE 0.141)`). The bottom legend wraps its models into rows by the pane's width, so the chart grows by it:
-`fitToLegend` (queued by `onAfterDrawScene` to the next animation frame, never inside the draw its own height change
+row tooltip lists `<Method> (x%)` at its tolerance). The ROC legend sits in the plot's bottom-right corner
+(`legendPosition: 'RightBottom'`, the user's request of 2026-12-11: no useful curve runs there): the platform overlays
+it without taking space, caps it at 40% of the chart's width and height (`LegendPlacementPolicy.maxDockedFraction` in
+d4), cuts long labels with an ellipsis and scrolls more models than fit; the chart stays `PLOT_HEIGHT`. The REC legend
+is docked below the plot at its full width (`legendPosition: 'Bottom'`, the user's decision of 2026-12-10: labels such
+as `Hist Gradient Boosting (MAE 0.141)` stay whole). The bottom legend wraps its models into rows by the pane's width,
+so the REC chart grows by it (`curvesPlot` calls `fitToLegend` for a bottom legend only): `fitToLegend` (queued
+by `onAfterDrawScene` to the next animation frame, never inside the draw its own height change
 starts, and set only when it differs by more than 1 px) sets the root to `PLOT_HEIGHT` (300 px) plus the legend's and
 its splitter's own `offsetHeight` (not the legend's position, which can lag a frame behind a new root height, so a fit
 from it may chase itself; the user saw the form tremble while the panel was open), so the
@@ -1479,9 +1494,9 @@ DG.Color.white, DG.Color.red]`, the correlation plot's and the grid's default), 
 lower-is-better cell metric; the metric column is a plain number (no colour, normal font), and no class cell is
 marked. The metric column is narrow (`narrowHeader`: its header's width, its words split over two lines when that
 narrows it, or its values' width, plus the grid's 25 px header padding, measured on a canvas in the grid's fonts); a
-two-line header makes the header row two of the grid's 18 px header lines tall. The header tooltips carry what notes did: the metric's header its description,
-`cellsNote(metric)` (how the cells make the metric, or `<Metric> has no per-class split; the classes show recall.`)
-and the rows the values come from; a class header `<Cell metric> of <class> (n = <rows>). Colours: <min> (blue) -
+two-line header makes the header row two of the grid's 18 px header lines tall. The header tooltips carry what notes did: the metric's header its term block with the value line
+of the rows the values come from (`On the hold out (<n> rows).` or `On the validation rows: out-of-fold predictions of
+<k>-fold CV.`); a class header `<Cell metric> of <class> (n = <rows>). Colours: <min> (blue) -
 <max> (red), red is better.`. The Leaderboard (Method, `<Metric> (CV|hold-out)`, SE, the
 cautious value, Trials; its rows in rank order, no `#`) reads the runs' values; failed found models and methods
 without a trial are grey with their reason in the tooltip. A row click restores the run as a Compared models row click does. The chart
@@ -1510,12 +1525,13 @@ is `auto`) is the first **Method** item (`createForm`, `showMethods`);
 `userChoice` holds it while chosen (`isAutoMethod`), and `this.engine` stays a real method, the suggestion (`methodOf`
 returns `best ?? engines[0]` under Auto, with no balloon), so the hidden settings belong to it. `chooseMethod(AUTO)`
 refills the Model group on entering Auto (its Search options closed) and requests a check with `requestCheck()`,
-which drops `lastTraining`: the results show `AUTO_HINT` (`Click Find to try every checked method on this data
-and train the best one.`), the heading `Best method` with `Not searched yet`, Save and "+" disabled, and nothing trains until the
+which drops `lastTraining`: the results show `AUTO_HINT` (`Click Find to get the best model.`), the heading `Best method` with `Not searched yet` (on data a Find of the view already
+searched: `Already searched` and the hint `The best model is in the Compared models list.` (only while found rows are
+listed) `Click Find to run the search again.`), Save and "+" disabled, and nothing trains until the
 search's winner; a method name leaves it. `fillMethod` appends `form.method`, `form.tune` and
 `form.find` and shows the tune root or, under Auto, the find root; under Auto **Missing values** never hides
 (`setKeepsMissingValues(false)`), Predict probability follows `probabilityReason(form)` (`form.find.probabilityReason`
-under Auto, else whether the method gives probabilities, through `OutputInputs.setProbabilityReason`) and the Method tooltip is `AUTO_TOOLTIP` (`Picks the method for you: click Find to try several methods on your data and keep the one that predicts best.`; else `METHOD_TOOLTIP`). `form.find` is one `FindSettings` per form
+under Auto, else whether the method gives probabilities, through `OutputInputs.setProbabilityReason`) and the Method tooltip is `termHtml('autoFind')` (else `termHtml('method')`). `form.find` is one `FindSettings` per form
 (`ui/find-settings.ts`), laid out as Auto-tune's block from the same builders (requirement: switching between a method
 and Auto changes nothing visible but the rows): its ⚙ (`TuneSettings.searchOptions`, as Tune's) sits in **Method**'s
 options (`methodInput.addOptions`, the input `forge-method-input`, its editor keeps its width and the options take no
@@ -1536,15 +1552,12 @@ listed methods). A change validates, saves and tells the view (`onChanged`: the 
 new metric and methods). `choice()` is always an equal split (`strategy: 'equal'`): the UI has no Strategy, the API's
 `options.search.strategy` keeps `halving` (focus on leaders).
 `setMethods(entries)` takes `MethodEntry {name, isLive, isServer, probabilities: always | input | none}`; `rebuild`
-lists only the entries without a reason (`reasonOf`: a server method, `<Method>: Runs on the server; not searched in
-the browser`; one with `none` while Predict probability is on, `<Method> gives no class probabilities`; one with
-`none` under a score metric, `<Method> gives no class probabilities, which <Metric> needs`: `exclusionOf`,
-shared with `Forge:trainModel`), the
-reasons going to the Candidates caption's tooltip as `Not listed: <reason>` lines after `METHODS_TOOLTIP` (then
-`SVM: unchecked by default on more than 1000 rows` while that rule applies to a listed SVM), and checks
+lists only the entries that can take part (`isExcluded` leaves out a server method, one with `none` while Predict
+probability is on and one with `none` under a score metric: `exclusionOf`, shared with `Forge:trainModel`; the Candidates caption's tooltip is only the term's title and `The recommended
+methods are checked.`, the user's decision at the check of 2026-12-11), and checks
 them by the user's toggle (`overrides`, kept only against the default and in the view's `searchStore`: the toggles
 survive rebuilds and a new block of the same view, never a new Train view) or the default (`defaultCheck`: never a method
-`defaultUncheckReason` names on the table's `rowCount`, set by `setRowCount`; else not a quick limit, `isQuickLimit`, or
+`isUncheckedByDefault` on the table's `rowCount`, set by `setRowCount`; else not a quick limit, `isQuickLimit`, or
 a quick method, `isQuickMethod`: live and, for a classifier, not a probability input);
 it clears the value first (the platform keeps a checked item it no longer lists) and ignores its own value changes
 (`isRebuilding`). A change of the metric rebuilds, validates, saves and tells the view; one of the limit rebuilds only
@@ -1552,7 +1565,8 @@ when the limit becomes quick or stops being quick (`isQuick`).
 Kept in the view's `searchStore` (key `Find best` = `FIND_KEY`): `{metric, limit, minutes, trials, overrides}`
 (`metric` the select's), each item checked by `FindSettings.load` over `TuneSettings.storedRecord` (`overrides` keeps
 only the yes/no values; the limit by `LimitInputs.load`, an old `seconds` migrated as Tune's). The Candidates
-caption's `METHODS_TOOLTIP`: `The methods to try. The recommended ones are checked.` `inputs` (Limit, Max time, Max
+caption's tooltip (`FindSettings.candidatesTooltip`) is the `candidates` term's title and `The recommended methods
+are checked.` (`CANDIDATES_HINT`). `inputs` (Limit, Max time, Max
 trials, Candidates) join `formInputs()` (the lock) and the Model group's `expandOnError`; `setLocked` disables them
 and Metric. `revalidate` under Auto clears `problems.method` while
 a method can learn, asks each browser method `retrainsLive` at once (into `interactivity`), lists them
@@ -1729,9 +1743,10 @@ keeps the prediction's type and name and is compacted (no stray empty category).
 
 ## Metrics
 
-`metrics/metrics.ts`, ported from the built-in tool's definitions; labels and descriptions are the built-in ones (but
+`metrics/metrics.ts`, ported from the built-in tool's definitions; labels are the built-in ones (but
 `R2` for the built-in "R squared", `Recall (Sensitivity)` for "Sensitivity" and `Negative Predictive Value` for
-"Negative Predicted Value"), values are shown with 3 decimals.
+"Negative Predicted Value"), each metric's explanation is its term in `ui/term-tooltip.ts`, values are shown with 3
+decimals.
 
 - Regression: `mse` = mean of squared errors, `rmse` = its root, `mae` = mean of absolute errors (new),
   `r2` ("R2") = 1 - SSres / SStot; for a constant target (every paired value equal) 1 if the predictions
@@ -1801,16 +1816,16 @@ measures the TS ids only (no average precision), with no per-class values and no
 
 **Statistics** (`metrics/statistics.ts`). `statisticsOf(actual, predicted)` gives a `StatisticRow` per id of
 `STATISTIC_IDS` (`min, max, med, avg, stdev, variance, skew, kurt, q1, q2, q3`, the built-in tool's order; `q2` is the
-median again) from `DG.Stats` of each column; the ids are shown as they are, `STATISTIC_DESCRIPTIONS` holds the
-platform's texts of the statistics. `residualsOf(target, prediction)` is a float column `residuals`, prediction minus target per
+median again) from `DG.Stats` of each column; the ids are shown as they are, their tooltips are the statistics'
+terms in `ui/term-tooltip.ts`. `residualsOf(target, prediction)` is a float column `residuals`, prediction minus target per
 row, empty where either is.
 
 **Search charts** (`metrics/search-charts.ts`, the numbers of **Best model search**; no DOM).
 `sortedAbsoluteErrors(actual, prediction)` gives a regression's absolute errors ascending; `recCurves(models, mean)` the
 REC curves at `REC_POINTS` (300) tolerances from 0 to `recAxis` (the largest 95th percentile of the models' errors,
 capped by the mean model's largest); `classBreakdown(metric, ...)` a classifier's metric by actual class, the cells
-showing `cellMetricOf(metric)` (recall for the accuracies and a metric without a class split), named by `cellLabelOf`
-and explained by `cellsNote`; log loss and Brier per class use `rowLogLoss` / `rowBrier`, the row terms
+showing `cellMetricOf(metric)` (recall for the accuracies and a metric without a class split), named by
+`cellLabelOf`; log loss and Brier per class use `rowLogLoss` / `rowBrier`, the row terms
 `probabilityMetrics` sums too.
 
 ### Quality
@@ -1902,7 +1917,8 @@ migrated. The in-session callers use `runQualityOf(metrics, search)` (the record
 `RunInfo.qualityOfRun`, the Train view's results and Find balloon, `Forge:trainModel`.
 
 **Texts and evidence.** `qualityText(q)` is the state's short text (the quality tooltip, the API's `text`; Reliable has
-two by `isFitCloser`, a gap of `FIT_GAP` 0.1 or more; Weak and Suspicious one per rule); `metricMargin(q)` the
+two by `isFitCloser`, a gap of `FIT_GAP` 0.1 or more; Weak and Suspicious one per rule); `qualityAdvice(q)` the
+state's recommendation, the quality tooltip's third line (one per state, Uncertain one per rule; not in the API); `metricMargin(q)` the
 half-width on the metric's own scale, `halfWidth * (1 - dummy)`, and `allowanceMargin(q)` the allowance likewise;
 `qualityRows(q)` the `QualityRow`s (`caption`, `value`, `isJudged`, `note`) the quality tooltip shows: `Validation`,
 `Test` (when the record has it), `Train`, `Naive guess`, the judged split's row marked, then `Search allowance − <a>`,
@@ -1921,10 +1937,11 @@ by the statistics insight only; the quality works on the skill scale.
 
 ## Insights
 
-`training/insights.ts`, the built-in tool's tips; an `Insight` is `{text, detail?, items?, panel?}`: the detail holds
+`training/insights.ts`, the built-in tool's tips; an `Insight` is `{text, detail?, items?, panel?, term?}`: the detail holds
 the numbers (one line per `\n`), `items` a list of them, `panel` (`InsightPanel`: `classBalance`, `statistics`,
-`correlation`, `residuals`, `confusions`) the results panel that shows what it says; an insight with none of the three
-has no tooltip. `InsightText` is an insight without its panel (`insightText`), as the API returns it. No DOM: the UI
+`correlation`, `residuals`, `confusions`) the results panel that shows what it says, `term` (`InsightTerm`:
+`classImbalance`, `correlatedFeatures`, `uniqueValues`, `oneSidedErrors`) the term its tooltip explains, its own
+lines then the values (`termTooltip(term, values)`); an insight with none of the four has no tooltip. `InsightText` is an insight without its panel and term (`insightText`), as the API returns it. No DOM: the UI
 shows them.
 
 `dataInsights(columns, target)` runs on the columns a method gets and the selection's target (`SelectionCheck.insights`;
@@ -2037,8 +2054,8 @@ classifier's **Features** asks for it in its own options); **Class balance** and
 above the viewer. Every panel's title is the built-in tool's widget title, `ui.div([span], 'd4-dialog-header d4-dialog-title
 forge-results-title')`, restyled by `.d4-dialog-header.forge-results-title` as the platform's docked viewer title
 (`dock-manager.css`, the user's size): 15 px, normal weight (400), `--grey-6`, padding `0 8px` (the header's 34 px height kept, so the viewers
-keep theirs); `PANEL_TEXTS` holds each title (`<name>` for the target's or the method's name) with what the
-panel shows, the span's tooltip (the span takes the mouse, `d4-dialog-title` lets it through). The root holds the hint
+keep theirs); `PANEL_TEXTS` holds each title (`<name>` for the target's or the method's name) with the panel's
+`TermKey`, shown through `termTooltip` as the span's tooltip (the span takes the mouse, `d4-dialog-title` lets it through). The root holds the hint
 host (`forge-results-hint`: the two panels while there is no result, only the hint showing) and the rows host
 (`forge-results-rows`); in the Train view the rows start 12 px under the heading's line and the hint host (only while
 not empty) 20 px, so the hint's text sits 10 px under the line, as the first viewer title's text does; the metrics and insights bodies have an 8 px padding, so the heading's text, every title's text, the hint
@@ -2138,7 +2155,7 @@ saw them (no row skipped, no preparation step) and Forge's own columns: the pred
 | numerical | **Predicted <target> vs Actual** | `scatterPlot`: target by prediction, regression line |
 | | **Residuals** | `scatterPlot`: residuals by prediction, regression line, y from `-m` to `m`, `m` the target's largest magnitude |
 | | **Distributions of predicted and actual <target>** | `histogram` of Forge's own frame of 2N rows: `targets` (the target, then the prediction), split by `label` (`TARGET` / `PREDICTION`) |
-| | **Statistics** | `readOnlyGrid` of **Statistic / Actual / Predicted** (`statisticsOf`, `0.000`), header tooltips, the statistic's description on **Statistic** |
+| | **Statistics** | `readOnlyGrid` of **Statistic / Actual / Predicted** (`statisticsOf`, `0.000`), header tooltips, the statistic's term (`termTooltip(id)`) on **Statistic** |
 | text or yes/no | **ROC Curve** (two classes: with Predict probability, or a method that returns class probabilities; `ResultsData.curves` present) | `scatterPlot` over Forge's own frame of `Threshold`, `FPR (1 − Specificity)`, `Recall (Sensitivity)`, `Mark` (`curveFrame` of the `rocCurve` entry of `CURVES`, from Crux's exact `ml.roc_curve`: one row per distinct probability or score plus the first `(0, 0)` at threshold Infinity, thresholds decreasing), as EDA's probabilistic MPO: a line (`linesOrderColumnName` `Threshold`, `linesWidth` 3) with the markers column `Mark` (`markersColumnName`; `meta.markers` `point` -> `dot`, one pixel whatever the size, `cutoff` -> `circle`; `markerDefaultSize` 8, explicit so a new frame does not resize them; `showCurrentPoint` draws the circle's outline; `legendVisibility: 'Never'`), automatic axis ranges (no `xMin` / `xMax` / `yMin` / `yMax`, so no range sliders; `autoLayout: false`), the dashed formula line `${Recall (Sensitivity)} = ${FPR (1 − Specificity)}` `Non-informative baseline`, the X and Y column selectors, no size or color selector; the frame's current row is the cutoff's point and its only `cutoff` mark (the last row whose threshold is at least the cutoff, as `replayPostprocessing` cuts `score >= cutoff`; set when the frame is built, `markCurves` then moves it: the previous row back to `point`, the new one to `cutoff`, `CurvePanel.marked`), none (-1, every mark `point`) without a cutoff (probabilities only); more classes: no panel; the panel title `ROC Curve (AUC = 0.912)`, the AUC-ROC of **Performance** (`summary.evaluation?.values.auc ?? summary.metrics.train.auc`), the area under the drawn curve |
 | | **PR Curve** (the same cases) | the same scatter plot over `Threshold`, `Recall (Sensitivity)`, `Precision`, `Mark` (`curveFrame` of the `prCurve` entry, from `ml.precision_recall_curve`: thresholds increasing, the last point `(recall 0, precision 1)` at Infinity), automatic axis ranges, with the dashed horizontal `Non-informative baseline` `${Precision} = <pr.precision[0]>` (the lowest threshold predicts every row positive: its precision is the positive class's share of the rows); the current row and the circle the first whose threshold is at least the cutoff; the title `PR Curve (AP = 0.812)` from `averagePrecision` the same way |
 | | **Per-class** (more than two classes, with `metrics.classes` or an evaluation's `classes`) | `perClassPanel(shown, summary)` in `buildShown`: `DG.Viewer.pcPlot` over Forge's own frame (`Shown.perClass`) of **Class** and a column per `PER_CLASS_AXES` id with a value (`precision`, `sensitivity`, `f1`, `auc`, named by `PER_CLASS_NAMES`: `Precision`, `Recall`, `F1 score`, `AUC-ROC`; an all-missing axis left out, so a method without class probabilities gets three) of the shown split (`perClassValues`: the evaluation's when there is one, else the validation's; labels: the union, the evaluation's first); **Class** colored with the target's row colors (`classColors`: `DG.Color.getRowColor` of each class's first row, a user color coding kept, `setCategorical`; a class the rows lack gets `getCategoricalColor`), `colorColumnName` **Class**, the plot's own per-axis ranges (`normalizeEachColumn` default), `showCurrentLine: false` (a click on a line draws nothing extra), `showFilters: false`, `showColorSelector: false`, `legendPosition: 'Top'`, `legendVisibility` `Always` when the class names plus `LEGEND_ITEM_CHARS` (3) per class come to at most `MAX_TOP_LEGEND_CHARS` (40) characters - one line in a third of the pane - else `Never`; in `viewers` like **Features** |
@@ -2220,15 +2237,16 @@ it; `isClosed` reads that.
   which put the check at the title icon's x and the word past the text's edge; a `forge.css` rule resets it inside
   `forge-card-mark`, so the mark starts at the text's left edge and the word 4 px after the mark.
   Then four panes, `allowDragOut: false` (a dragged-out copy would never be refreshed), lazy: **Method settings**
-  (the module's `SETTINGS_TEXTS` pair), `expanded: false` the first time (no stored state for it: older stored states
+  (`SETTINGS_TITLE`), `expanded: false` the first time (no stored state for it: older stored states
   hold only the others), filling a new `ui.divV` host; then **Wrong predictions**, **Best model search** and
-  **Training runs** (titles and header tooltips: `PANEL_TEXTS.wrongPredictions` and the module's `SEARCH_TEXTS` and
-  `RUNS_TEXTS` pairs), expanded the first time, each filling a new `forge-pane-fill` host. **Best model search** is
+  **Training runs** (titles: `PANEL_TEXTS.wrongPredictions`, `SEARCH_TITLE` and the module's `RUNS_TEXTS` pair),
+  expanded the first time, each filling a new `forge-pane-fill` host. **Best model search** is
   hidden (its pane's root `display: none`) while the source's `found()` gives no search (`hasSearchPane` reads it; see
   "Found models and Best model search"). Afterwards each pane keeps the state the accordion stored. Header
-  tooltips: `The settings the shown model was trained with; hover one for its meaning.`, `The rows whose predicted
-  class differs from the actual one.`, `The models the best model search found: the best of each method, compared on
-  the same validation rows.` and `The trainings of this view, newest first; click one to set its inputs again.`
+  tooltips (`bindHeaderTooltip`, a text or an element builder; the terms without value lines): the `hyperparameters`
+  term, the wrong predictions' term of `PANEL_TEXTS`, the `bestModelSearch` term and `The trainings of this view,
+  newest first; click one to set its inputs again.`; the search's chart pane `termTooltip(SearchResults.chartTermOf(
+  search))` and the Leaderboard pane the `leaderboard` term.
 - **Method settings.** Hidden (its pane's root `display: none`, so it comes back in place, first, with its expanded
   state) while `RunInfo.hasSettings(shownRun())` is false (the rule a row's `headKind` uses too): no model
   shown, a shown model without a Training runs row, or a method without visible settings; `showPanes` sets it and
@@ -2490,8 +2508,8 @@ The dialog **Apply predictive model** has:
   is `missingValuesProblems` for Impute. It stays outside the groups. It is preset to the mode the model was trained
   with (`restore(missingValuesOf(model))` once the model's rows are filled), and hidden when that mode is `keep`: the
   rows with gaps are then predicted.
-- **More options** (a `CollapsibleGroup`, collapsed): **Batch size** (10000, 1..100000, `Rows predicted in one step.
-  Lower it for heavy methods.`); an invalid batch size expands it.
+- **More options** (a `CollapsibleGroup`, collapsed): **Batch size** (10000, 1..100000, tooltip
+  `termHtml('batchSize')`); an invalid batch size expands it.
 
 After every change the dialog recomputes the problems, re-validates the visible inputs and disables **OK** with the
 first problem in form order as its tooltip (the model refusal, the rows' messages in feature order, then any other
@@ -2564,7 +2582,7 @@ without the view (`runTrainModel` in `training/train-api.ts`; the view and the f
    caller with its own words): give probabilities while `predictProbability` is on (the sentence above) and have
    them under a score metric (`isScoreMetric`: `<Method> cannot take part in the search: it gives no class
    probabilities, which <Metric> needs.`; a method with a probability input always has them); without `methods`, the
-   pool minus those two kinds and minus what `defaultUncheckReason` names on the table's row count (SVM above 1000
+   pool minus those two kinds and minus what `isUncheckedByDefault` leaves unchecked on the table's row count (SVM above 1000
    rows), and under a quick limit (`isQuickLimit`: a trial limit or `QUICK_BUDGET_SECONDS` or less) `quickEngines` of
    it (`isQuickMethod`); `bestCandidates` of the result. The hyperparameters: `defaultHyperparameters`
    overlaid with the given ones, each checked against its `train` input of `visibleHyperparametersOf` (an unknown
@@ -2862,7 +2880,8 @@ count from `feature_count`, and the card and the tooltip read `features` and `op
   it: the name; `Predicts <target> with <method> from <features>` (`predictsText`: the parts the row has, no line
   without any; the feature names joined by commas, cut to `MAX_FEATURES_TEXT` = 50 characters ending in `…`, filled in
   when a row without them has read them); in grey `Created <YYYY-MM-DD> by <login>` (none without a creation date; the author's login is read through `userOf` (`ui/model-panes.ts`: `grok.dapi.users.find` once per user and session, a failed read retried; shared with Details and the table pane's tooltip) and filled in when it comes).
-  Grid header and cell tooltips stay single short lines.
+  Grid header and cell tooltips are a term block (`termTooltip`), or one short line for structural
+  columns.
 - Card, the built-in tool's in five lines of one height (`forge-model-card`: 90 px of content, each line 18 px, cut
   with an ellipsis; `content-box`, because `ui.card` gives a gallery card 10 px of padding and `div.ui-div` counts it
   into the height): the name (`grok-gallery-grid-item-title`), `Predict <target>`, `by <first five features>...` (`by <N> features` until the
@@ -3192,7 +3211,7 @@ The views publish their state in the DOM, so a test waits on what a view says in
   span the state's word (`Reliable`, `Decent`, `Overtrained`, `Unreliable`, `Weak`, `Ineffective`, `Suspicious`,
   `Uncertain`) and `data-forge-quality` the state id (`reliable`, ...); while the results show a hint the `h2` is the
   selected method (`Best method` under Auto) and the status `.forge-card-status.forge-card-none` reads `Not trained`
-  (`Not tuned yet` in Auto-tune, `Not searched yet` under Auto), always with `data-forge-quality="not-trained"`
+  (`Not tuned yet` in Auto-tune, `Not searched yet` or `Already searched` under Auto), always with `data-forge-quality="not-trained"`
   (`ModelCards.notTrained` the name, else null); "+" is disabled then and while
   `update(key, canAdd)` got `canAdd` false. The current model is `ModelCards.current`.
   The compared models are the platform grid `ModelCards.grid` (in `.forge-cards-grid`, inside `ModelCards.group`,
@@ -3237,8 +3256,8 @@ The views publish their state in the DOM, so a test waits on what a view says in
   `TuneSettings.gear` the same in the Settings row) shows
   `.forge-search-options` (`isExpanded`): the `h3` `Search options` and the `.forge-tune-grid` (`grid`) with the
   `.forge-tune-label`s
-  `Metric`, `Limit`, `Max time`, `Max trials`, `Candidates` (`candidatesLabel`, the reasons of the
-  unlisted methods in its tooltip; `Max time` or `Max trials` hidden by Limit), the select `metric`, the platform radio
+  `Metric`, `Limit`, `Max time`, `Max trials`, `Candidates` (`candidatesLabel`, its tooltip the title
+  `Candidate methods` and `The recommended methods are checked.`; `Max time` or `Max trials` hidden by Limit), the select `metric`, the platform radio
   `limit.kind`, the int inputs `limit.minutes` and `limit.trials` (an invalid one has a `validity` and
   its editor the platform's `d4-invalid`) and the platform multi-choice `candidates`
   (`.forge-find-candidates`, one `.ui-input-multi-choice-checks > div` with its checkbox per listed method). The

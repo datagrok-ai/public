@@ -20,8 +20,8 @@ import {browserSearch} from './browser-search';
 import {defaultFeatures} from './default-features';
 import {QualityReport, qualityReportOf} from './insights';
 import {DEFAULT_SEED, DEFAULT_VALIDATION, TEST_FRACTION_RANGE, ValidationScheme, ValidationSettings} from './k-fold';
-import {bestCandidates, bestSearch, COMBINED_LIMITS, DEFAULT_BUDGET_SECONDS, defaultMetric, defaultUncheckReason,
-  exclusionOf, failedSearchMessage, isQuickLimit, leaderEngine, NO_PROGRESS, probabilitiesOf, quickEngines,
+import {bestCandidates, bestSearch, COMBINED_LIMITS, DEFAULT_BUDGET_SECONDS, defaultMetric, exclusionOf,
+  failedSearchMessage, isQuickLimit, isUncheckedByDefault, leaderEngine, NO_PROGRESS, probabilitiesOf, quickEngines,
   SEARCH_METRICS, SEARCH_STRATEGIES, SearchCandidate, SearchChoice, searchableEngines, searchedRequest, SearchRecord,
   searchTitle, TOP_K, tuneSearch}
   from './search';
@@ -129,7 +129,7 @@ export async function runTrainModel(input: TrainModelInput, discovered?: Engine[
 
 /** The methods of method auto: the browser methods of [check] named by the search's `methods`, each refused when it
  * cannot take part; by default the ones that fit Predict probability and the metric, at a quick time limit or a trial
- * limit only those that retrain live, never by default one {@link defaultUncheckReason} names. */
+ * limit only those that retrain live, never by default one {@link isUncheckedByDefault}. */
 export async function autoEngines(check: SelectionCheck, engines: Engine[], search: SearchChoice,
   predictProbability: boolean, rowCount: number): Promise<Engine[]> {
   const pool = searchableEngines(check.engines, engines);
@@ -153,7 +153,7 @@ export async function autoEngines(check: SelectionCheck, engines: Engine[], sear
   }
   if (search.methods !== undefined)
     return pool.filter((e) => search.methods!.includes(e.name));
-  const eligible = pool.filter((e) => exclusion(e) === null && defaultUncheckReason(e.name, rowCount) === null);
+  const eligible = pool.filter((e) => exclusion(e) === null && !isUncheckedByDefault(e.name, rowCount));
   return isQuickLimit(search.budgetSeconds) ? await quickEngines(eligible, columns, target) : eligible;
 }
 

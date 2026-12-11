@@ -16,6 +16,7 @@ import {ModelComparison, openComparisonView} from './model-comparison';
 import {ForgeModelHandler, forgeModelHandler} from './model-handler';
 import {reportError} from './report-error';
 import {STORAGE_CAPTIONS} from './save-model-dialog';
+import {TermKey, termTooltip} from './term-tooltip';
 import {launchTraining} from './train-launcher';
 import '../../css/forge.css';
 
@@ -27,14 +28,12 @@ const COMPARISON_DELAY_MS = 300;
 const RELOAD_DELAY_MS = 300;
 const MODEL_HEADERS: {[column: string]: string} = {
   name: 'Model name.',
-  engine_name: 'The method that trained the model.',
-  task: 'classification (categories) or regression (numbers).',
-  target_name: 'The column the model predicts.',
   storage_mode: 'What the model keeps of its training data.',
   row_count: 'Rows the model learned from.',
   tags: 'The model\'s tags.',
   created_on: 'When the model was saved.',
 };
+const MODEL_TERMS: {[column: string]: TermKey} = {engine_name: 'method', task: 'task', target_name: 'target'};
 const MODEL_SORT: SortField[] = [
   {caption: 'Created', column: 'created_on'},
   {caption: 'Name', column: 'name'},
@@ -398,8 +397,12 @@ export class ForgeApp extends DG.ViewBase {
 
   /** The column's meaning for a header [cell]; null for any other cell. */
   private static headerTooltip(cell: DG.GridCell): HTMLElement | null {
-    const text = cell.isColHeader ? MODEL_HEADERS[cell.tableColumn?.name ?? ''] : undefined;
-    return text === undefined ? null : ui.divText(text);
+    if (!cell.isColHeader)
+      return null;
+    const name = cell.tableColumn?.name ?? '';
+    const term = MODEL_TERMS[name];
+    const text = MODEL_HEADERS[name];
+    return term !== undefined ? termTooltip(term) : text !== undefined ? ui.divText(text) : null;
   }
 
   /** The catalog row [i] as model values, its features and options as objects. */

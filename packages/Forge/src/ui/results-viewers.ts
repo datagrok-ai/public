@@ -5,11 +5,12 @@ import {copyInto, scatteredColumn} from '../apply/apply-model';
 import {textColumn} from '../columns';
 import {Engine} from '../engines/engine';
 import {classesOf, Curves, METRIC_LABELS} from '../metrics/metrics';
-import {residualsOf, STATISTIC_DESCRIPTIONS, statisticsOf} from '../metrics/statistics';
+import {residualsOf, statisticsOf} from '../metrics/statistics';
 import {releaseFrame, sharedFrame} from '../preparation/shared-frame';
 import {numberColumn, readOnlyGrid} from './data-grid';
 import {MetricsSummary} from './metrics-table';
 import {PanelKey, ResultKind} from './results-layout';
+import {bindTerm, TermKey, termTooltip} from './term-tooltip';
 import '../../css/forge.css';
 
 const NUMERICAL = DG.COLUMN_TYPE_FILTER.NUMERICAL_NO_DATE_TIME;
@@ -20,31 +21,24 @@ const MAX_PC_COLUMNS = 20;
 type PanelText = Exclude<PanelKey, 'predictedVsActual' | `visualize:${number}`> | 'regressionVsActual' |
   'classifierVsActual' | 'visualize';
 
-/** Each panel's title (`<name>` is the target's or the method's name) and what it shows, the title's tooltip. */
-export const PANEL_TEXTS: {[key in PanelText]: [title: string, tooltip: string]} = {
-  regressionVsActual: ['Predicted <name> vs Actual', 'The predicted value of each row against the actual one.'],
-  classifierVsActual: ['Predicted <name> vs Actual',
-    'The rows by two features, colored by the actual class; a cross marks a wrong prediction.'],
-  rocCurve: ['ROC Curve', 'Recall (sensitivity) against the false positive rate (1 − specificity) at every cutoff of ' +
-    'the positive class\'s probability (or score); with Predict probability the circle is the current ' +
-    'Classification threshold. The AUC is the one of Performance.'],
-  prCurve: ['PR Curve', 'Precision against recall at every cutoff of the positive class\'s probability (or score); ' +
-    'the dashed line is the positive class\'s share of the rows (a model that guesses); with Predict probability ' +
-    'the circle is the current Classification threshold. The AP (average precision) is the one of Performance.'],
-  perClass: ['Per-class', 'Each class against the rest: precision, recall (sensitivity), F1 score and, with class ' +
-    'probabilities, AUC-ROC, one line per class in the class\'s color.'],
-  metrics: ['Performance', 'How well the model predicts, on the training rows and in validation.'],
-  confusions: ['Confusions', 'How often each actual class is predicted as each class.'],
-  wrongPredictions: ['Wrong predictions', 'The rows whose predicted class differs from the actual one.'],
-  insights: ['Insights & Tips', 'Notes on the data and the model, and what to check.'],
-  residuals: ['Residuals', 'How far each prediction is from the actual value.'],
-  distributions: ['Distributions of predicted and actual <name>',
-    'How the predicted values are spread compared with the actual ones.'],
-  statistics: ['Statistics', 'Summary numbers of the predictions next to those of the actual values.'],
-  features: ['Features', 'Each row as a line across the features, colored by the target.'],
-  correlation: ['Features correlation', 'How strongly each pair of features moves together.'],
-  classBalance: ['Class balance', 'How many rows each class has.'],
-  visualize: ['<name>', 'The method\'s own view of the model.'],
+/** Each panel's title (`<name>` is the target's or the method's name) and its term, the title's tooltip. */
+export const PANEL_TEXTS: {[key in PanelText]: [title: string, term: TermKey]} = {
+  regressionVsActual: ['Predicted <name> vs Actual', 'regressionVsActual'],
+  classifierVsActual: ['Predicted <name> vs Actual', 'classifierVsActual'],
+  rocCurve: ['ROC Curve', 'rocCurve'],
+  prCurve: ['PR Curve', 'prCurve'],
+  perClass: ['Per-class', 'perClass'],
+  metrics: ['Performance', 'performance'],
+  confusions: ['Confusions', 'confusions'],
+  wrongPredictions: ['Wrong predictions', 'wrongPredictions'],
+  insights: ['Insights & Tips', 'insightsPanel'],
+  residuals: ['Residuals', 'residuals'],
+  distributions: ['Distributions of predicted and actual <name>', 'distributions'],
+  statistics: ['Statistics', 'statisticsPanel'],
+  features: ['Features', 'parallelCoordinates'],
+  correlation: ['Features correlation', 'correlation'],
+  classBalance: ['Class balance', 'classBalance'],
+  visualize: ['<name>', 'methodView'],
 };
 /** Whose predictions the panels show: the final model's of its training rows (the Train view), or the saved model's
  * of the evaluated rows. */
@@ -406,12 +400,11 @@ function copyValues(to: DG.Column, from: DG.Column): void {
   to.fireValuesChanged();
 }
 
-/** The core's widget title (`d4-dialog-header`) of the panel [key], [name] in place of `<name>`, with what the
- * panel shows as the tooltip of its text, [span]. */
+/** The core's widget title (`d4-dialog-header`) of the panel [key], [name] in place of `<name>`, with the panel's
+ * term as the tooltip of its text, [span]. */
 export function resultsTitle(key: PanelText, name = '',
-  span = ui.span([PANEL_TEXTS[key][0].replace('<name>', () => name)]),
-  tooltip: string | (() => string) = PANEL_TEXTS[key][1]): HTMLElement {
-  ui.tooltip.bind(span, tooltip);
+  span = ui.span([PANEL_TEXTS[key][0].replace('<name>', () => name)])): HTMLElement {
+  bindTerm(span, PANEL_TEXTS[key][1]);
   return ui.div([span], 'd4-dialog-header d4-dialog-title forge-results-title');
 }
 
@@ -680,7 +673,7 @@ function regressionPanels(shown: Shown): void {
   shown.statistics = DG.DataFrame.fromColumns([textColumn('Statistic', rows.map((r) => r.id)),
     numberColumn('Actual', rows.map((r) => r.actual)), numberColumn('Predicted', rows.map((r) => r.predicted))]);
   addViewer(shown, 'statistics', readOnlyGrid(shown.statistics,
-    {headers: STATISTICS_HEADERS, cells: {'Statistic': (row) => STATISTIC_DESCRIPTIONS[rows[row].id]}}),
+    {headers: STATISTICS_HEADERS, cells: {'Statistic': (row) => termTooltip(rows[row].id)}}),
   {source: 'prediction'});
 }
 

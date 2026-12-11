@@ -8,15 +8,14 @@ import {PANEL_TEXTS, wrongPredictionsGrid, WrongPredictionsState} from './result
 import {RunInfo} from './run-info';
 import {RunsPanel, SessionRun} from './runs-panel';
 import {FoundSearch, LEADERBOARD, SearchResults} from './search-results';
+import {termTooltip} from './term-tooltip';
 
 const TRAIN_PANES_TYPE = 'forge.train.panes';
 const HANDLER_NAME = 'Forge Train view handler';
-const SETTINGS_TEXTS: [title: string, tooltip: string] = ['Method settings',
-  'The settings the shown model was trained with; hover one for its meaning.'];
+const SETTINGS_TITLE = 'Method settings';
 const RUNS_TEXTS: [title: string, tooltip: string] = ['Training runs',
   'The trainings of this view, newest first; click one to set its inputs again.'];
-export const SEARCH_TEXTS: [title: string, tooltip: string] = ['Best model search',
-  'The models the best model search found: the best of each method, compared on the same validation rows.'];
+const SEARCH_TITLE = 'Best model search';
 // A new key: the old one's stored states, saved for every pane at any click, would open the Leaderboard.
 const SEARCH_RESULTS_TYPE = 'forge.train.search-results';
 const NO_RUNS = 'No trainings yet.';
@@ -157,13 +156,13 @@ export class TrainPanes {
     this.fillHeader(rendered, source);
     const accordion = ui.accordion(TRAIN_PANES_TYPE);
     accordion.addTitle(ui.divV([ui.span([modelIcon(), rendered.title]), rendered.status]));
-    const settingsPane = accordion.addPane(SETTINGS_TEXTS[0], () => {
+    const settingsPane = accordion.addPane(SETTINGS_TITLE, () => {
       this.fillSettings(rendered.settings, source.shownRun());
       return rendered.settings;
     }, {expanded: false, allowDragOut: false});
     rendered.settingsPane = settingsPane.root;
     const options = {expanded: true, allowDragOut: false};
-    const [wrongTitle, wrongTooltip] = PANEL_TEXTS.wrongPredictions;
+    const [wrongTitle, wrongTerm] = PANEL_TEXTS.wrongPredictions;
     const wrongPane = accordion.addPane(wrongTitle, () => {
       const state = source.wrongPredictions();
       if (state.kind !== 'regression')
@@ -171,7 +170,7 @@ export class TrainPanes {
       return rendered.wrong;
     }, options);
     rendered.wrongPane = wrongPane.root;
-    const searchPane = accordion.addPane(SEARCH_TEXTS[0], () => {
+    const searchPane = accordion.addPane(SEARCH_TITLE, () => {
       this.fillSearch(rendered.search, source);
       return rendered.search;
     }, options);
@@ -181,9 +180,9 @@ export class TrainPanes {
       this.fillRuns(rendered.runs, source);
       return rendered.runs;
     }, options);
-    TrainPanes.bindHeaderTooltip(settingsPane, SETTINGS_TEXTS[1]);
-    TrainPanes.bindHeaderTooltip(wrongPane, wrongTooltip);
-    TrainPanes.bindHeaderTooltip(searchPane, SEARCH_TEXTS[1]);
+    TrainPanes.bindHeaderTooltip(settingsPane, () => termTooltip('hyperparameters'));
+    TrainPanes.bindHeaderTooltip(wrongPane, () => termTooltip(wrongTerm));
+    TrainPanes.bindHeaderTooltip(searchPane, () => termTooltip('bestModelSearch'));
     TrainPanes.bindHeaderTooltip(runsPane, RUNS_TEXTS[1]);
     return accordion.root;
   }
@@ -292,11 +291,12 @@ export class TrainPanes {
     const {chartRoot} = results;
     if (chartRoot !== null) {
       TrainPanes.bindHeaderTooltip(accordion.addPane(results.chartTitle, () => chartRoot,
-        {expanded: true, allowDragOut: false}), SearchResults.chartTooltipOf(search));
+        {expanded: true, allowDragOut: false}),
+      () => termTooltip(SearchResults.chartTermOf(search)));
     }
     this.leaderboardPane = accordion.addPane(LEADERBOARD, () => results.leaderboardRoot,
       {expanded: false, allowDragOut: false});
-    TrainPanes.bindHeaderTooltip(this.leaderboardPane, SearchResults.leaderboardTooltipOf(search.plan.metric));
+    TrainPanes.bindHeaderTooltip(this.leaderboardPane, () => termTooltip('leaderboard'));
     host.append(accordion.root);
   }
 
@@ -328,10 +328,10 @@ export class TrainPanes {
     return grid === null || frame === null ? grid === null && frame === null : grid.dataFrame.dart === frame.dart;
   }
 
-  private static bindHeaderTooltip(pane: DG.AccordionPane, text: string): void {
+  private static bindHeaderTooltip(pane: DG.AccordionPane, tooltip: string | (() => HTMLElement)): void {
     const header = pane.root.querySelector('.d4-accordion-pane-header');
     if (header instanceof HTMLElement)
-      ui.tooltip.bind(header, text);
+      ui.tooltip.bind(header, tooltip);
   }
 }
 

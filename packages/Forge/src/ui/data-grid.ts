@@ -7,8 +7,8 @@ const TOOLTIPS = new WeakMap<HTMLElement, GridTooltips>();
 const CSS_COLORS = new Map<string, number>();
 
 export interface GridTooltips {
-  /** Header tooltips by column name; an element is shown as it is. */
-  headers?: {[column: string]: string | HTMLElement};
+  /** Header tooltips by column name; an element is shown as it is, a function builds one on each hover. */
+  headers?: {[column: string]: string | HTMLElement | (() => HTMLElement)};
   /** Cell tooltips by column name, one line per `\n`; an element is shown as it is. `null`: the cell has no tooltip at
    * all; '' or no function: the cell's text. */
   cells?: {[column: string]: (row: number) => string | HTMLElement | null};
@@ -112,8 +112,10 @@ function cellTooltip(grid: DG.Grid, cell: DG.GridCell): string | HTMLElement | n
   const column = cell.tableColumn;
   if (tooltips === undefined || column === null)
     return '';
-  if (cell.isColHeader)
-    return tooltips.headers?.[column.name] ?? '';
+  if (cell.isColHeader) {
+    const header = tooltips.headers?.[column.name] ?? '';
+    return typeof header === 'function' ? header() : header;
+  }
   const row = cell.tableRowIndex;
   if (!cell.isTableCell || row === null)
     return '';

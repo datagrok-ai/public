@@ -67,8 +67,9 @@ The first rule that fires gives the state.
 | 8 | Decent | skill < `HIGH`, the rest |
 | 9 | Reliable | the rest; its second text from a gap of `FIT_GAP` (0.1), with `Keeps <k>% of its gain over a naive guess on new rows.` |
 
-The results heading's tooltip is the state's mark and word in its colour and the state's text, nothing more. The grid's
-Quality tooltip starts with the same two lines, then a table under the
+The results heading's tooltip is the state's mark and word in its colour, the state's text and its recommendation
+(`qualityAdvice`: one per state, one per rule for Uncertain), nothing more. The grid's
+Quality tooltip starts with the same three lines, then a table under the
 primary metric's label: Validation, Test (after a search with a hold out), Train and the naive guess, the split the
 state was judged on bold. Under it, one line each when it applies: `Less <a> for the search.` (in every state
 but Uncertain), `Keeps <k>% of its gain over a naive guess on new rows.` (every gap of 0.1 or more in the states that compute

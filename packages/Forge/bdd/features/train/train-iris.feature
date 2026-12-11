@@ -175,7 +175,7 @@ Feature: Training a classifier on iris in the Train view
 
   Scenario: The methods follow the target; an invalid setting blocks training; the splitter resizes the form (5.1)
     When user hovers over label of Method input
-    Then tooltip should contain text "The machine learning method that builds the model."
+    Then tooltip should contain text "builds the model from the training rows"
     And Method input should offer "CatBoost, Decision Tree, Extra Trees, Hist Gradient Boosting, k-Nearest Neighbors, Linear Regression, Neural Network, PLS Regression, Random Forest, RealMLP, SVM, TabM, XGBoost"
     And the "text of cell 1 of Metric" reading of grid viewer in "Performance" results panel should be "MSE"
     And the "text of cell 4 of Metric" reading of grid viewer in "Performance" results panel should be "R2"

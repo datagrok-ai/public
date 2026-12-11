@@ -7,7 +7,7 @@ import {LoopProgress} from '../engines/engine-calls';
 import {EngineRegistry} from '../engines/engine-registry';
 import {errorMessage, ForgeError} from '../forge-error';
 import {MetricId, metricsOf, MetricValues} from '../metrics/metrics';
-import {cellLabelOf, cellMetricOf, cellsNote, classBreakdown, REC_POINTS, recAxis, recCurves, shareWithin,
+import {cellLabelOf, cellMetricOf, classBreakdown, REC_POINTS, recAxis, recCurves, shareWithin,
   sortedAbsoluteErrors} from '../metrics/search-charts';
 import {replayPostprocessing} from '../preparation/pipeline';
 import {browserSearch} from '../training/browser-search';
@@ -18,8 +18,8 @@ import {KeptModels} from '../training/kept-models';
 import {fnv1a, FNV_OFFSET} from '../storage/dataset-fingerprint';
 import {defaultFeatures} from '../training/default-features';
 import {bestCandidates, bestSearch, bestSearchPlan, canContinue, cautiousValue, chooseLeader, COMBINED_LIMITS,
-  continueSearch, COST_RANK, costRankOf, defaultUncheckReason, drawnPoints, failedSearchMessage,
-  FLOAT_DIGITS, FROM_BELOW_TO, holdOutSplit, isCautiousBefore, isInsideSpace, Leader, leadersOf,
+  continueSearch, COST_RANK, costRankOf, drawnPoints, failedSearchMessage,
+  FLOAT_DIGITS, FROM_BELOW_TO, holdOutSplit, isCautiousBefore, isInsideSpace, isUncheckedByDefault, Leader, leadersOf,
   MAX_FAILED_WITHOUT_COMPLETE, NO_PROGRESS, PARALLEL_FITS, rangeProblem, requestFingerprint, runPlanned, runSearch,
   SearchCandidate, SearchChoice, searchableEngines, searchHoldOutRows, SearchPlan, searchPlanOf, SearchRecord,
   searchRecordFrom, searchRecordOf, SearchResult, SearchSpace, searchSpaceOf, SearchState, SearchStrategy,
@@ -425,10 +425,10 @@ category('Search', () => {
     expect(message.startsWith('No trial completed: ') && message.includes('needs class probabilities'), true, message);
   }, {timeout: TIMEOUT});
 
-  test('defaultUncheckReason: SVM above 1000 rows only', async () => {
-    expect(defaultUncheckReason('SVM', 1000), null);
-    expect(defaultUncheckReason('SVM', 1001), 'SVM: unchecked by default on more than 1000 rows');
-    expect(defaultUncheckReason('XGBoost', 100000), null);
+  test('isUncheckedByDefault: SVM above 1000 rows only', async () => {
+    expect(isUncheckedByDefault('SVM', 1000), false);
+    expect(isUncheckedByDefault('SVM', 1001), true);
+    expect(isUncheckedByDefault('XGBoost', 100000), false);
   });
 
   test('The trials score the labels the step gives', async () => {
@@ -1115,20 +1115,12 @@ category('Best model search', () => {
       '92.5 Finding best model (92%)', '95 Finding best model (95%)', '100 Finding best model (100%)']);
   });
 
-  test('Per-class heat map: the cell metric names the title and the note says how the cells make the metric',
-    async () => {
-      const lines = (['balancedAccuracy', 'accuracy', 'mcc', 'f1', 'auc', 'logLoss', 'brier'] as MetricId[])
-        .map((m) => `${cellLabelOf(cellMetricOf(m))} by class | ${cellsNote(m)}`);
-      expectArray(lines, [
-        'Recall by class | Balanced accuracy is the mean of the class recalls.',
-        'Recall by class | Accuracy is the mean of the class recalls weighted by class size.',
-        'Recall by class | MCC has no per-class split; the classes show recall.',
-        'F1 score by class | F1 score is the mean of the class F1 scores.',
-        'AUC-ROC by class | AUC-ROC is the mean of the one-vs-rest class AUCs.',
-        'Log loss by class | Log loss is the mean over the rows; each class shows the mean on its rows.',
-        'Brier score by class | Brier score is the mean over the rows; each class shows the mean on its rows.',
-      ]);
-    });
+  test('Per-class heat map: the cell metric names the title', async () => {
+    const lines = (['balancedAccuracy', 'accuracy', 'mcc', 'f1', 'auc', 'logLoss', 'brier'] as MetricId[])
+      .map((m) => `${cellLabelOf(cellMetricOf(m))} by class`);
+    expectArray(lines, ['Recall by class', 'Recall by class', 'Recall by class', 'F1 score by class',
+      'AUC-ROC by class', 'Log loss by class', 'Brier score by class']);
+  });
 
   test('classBreakdown: the main value of each split metric is the model\'s validation value; F1 counts a label ' +
     'only predicted; MCC shows recall', async () => {
@@ -1145,7 +1137,6 @@ category('Best model search', () => {
     }
     const mcc = classBreakdown('mcc', actual, labels, outOfFold.probabilities, metrics.classes);
     expect(`${mcc.cellMetric} ${mcc.isSplit} ${mcc.main}`, 'sensitivity false undefined');
-    expect(cellsNote('mcc'), 'MCC has no per-class split; the classes show recall.');
 
     const four = DG.Column.fromStrings('actual', ['a', 'a', 'b', 'b']);
     const predicted = DG.Column.fromStrings('predicted', ['a', 'c', 'b', 'b']);

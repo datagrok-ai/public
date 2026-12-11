@@ -150,7 +150,7 @@ test.describe("Training a classifier on iris in the Train view", () => {
     });
     await run.scenario("The methods follow the target; an invalid setting blocks training; the splitter resizes the form (5.1)", async () => {
       await session.step(177, "When user hovers over label of Method input", () => hoverOver(page, el("label of Method input")));
-      await session.step(178, "Then tooltip should contain text \"The machine learning method that builds the model.\"", () => shouldContainText(page, el("tooltip"), "The machine learning method that builds the model."));
+      await session.step(178, "Then tooltip should contain text \"builds the model from the training rows\"", () => shouldContainText(page, el("tooltip"), "builds the model from the training rows"));
       await session.step(179, "And Method input should offer \"CatBoost, Decision Tree, Extra Trees, Hist Gradient Boosting, k-Nearest Neighbors, Linear Regression, Neural Network, PLS Regression, Random Forest, RealMLP, SVM, TabM, XGBoost\"", () => shouldOffer(page, el("Method input"), "CatBoost, Decision Tree, Extra Trees, Hist Gradient Boosting, k-Nearest Neighbors, Linear Regression, Neural Network, PLS Regression, Random Forest, RealMLP, SVM, TabM, XGBoost"));
       await session.step(180, "And the \"text of cell 1 of Metric\" reading of grid viewer in \"Performance\" results panel should be \"MSE\"", () => readingReads(page, "text of cell 1 of Metric", el("grid viewer in \"Performance\" results panel"), "MSE"));
       await session.step(181, "And the \"text of cell 4 of Metric\" reading of grid viewer in \"Performance\" results panel should be \"R2\"", () => readingReads(page, "text of cell 4 of Metric", el("grid viewer in \"Performance\" results panel"), "R2"));

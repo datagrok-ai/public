@@ -138,7 +138,7 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     And "Performance" pane in context panel should contain text "Validation: 5-fold cross-validation on 150 rows"
     And the seed in the context panel should be the seed of the Forge model "forge-test-cat-iris-{time}" on the server
     When user hovers over the "header Validation" area of grid viewer in "Performance" pane in context panel
-    Then tooltip should contain text "Value on rows the model did not see"
+    Then tooltip should contain text "rows the model did not see"
     And "Run Evaluation" button in "Performance" pane in context panel should be visible
     When user hovers over "Run Evaluation" button in "Performance" pane in context panel
     Then tooltip should contain text "Apply the model to its training data, or to an open table, and show how well it predicts."

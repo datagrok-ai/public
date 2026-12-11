@@ -2,9 +2,12 @@
 
 ## v.next
 
+* GROK-20932: Tooltips: Explained machine learning terms in one format: the term, what it measures, how to read it, then the values of the data, if any
+* GROK-20932: Quality: Added a recommendation line to the quality state tooltip
+* GROK-20932: Find best model: Showed Already searched in the heading under Auto (find best), with a hint to click Find to run the search again (and, while Compared models lists the found models, that the best model is there), once a Find completed on the same table, target and features in the view (before: always Not searched yet)
 * GROK-20932: Find best model: Trained the best model of each searched method and listed them in Compared models in place of the previous search's, the best one current; "+" keeps a found model, a change of the target, features, preparation or validation drops the rest, and a cancel or a Find without a model keeps the previous rows; Find is one task-bar task with its percent
 * GROK-20932: Compared models: Ordered the rows by the validation value less its standard error, with Best on the first row only
-* GROK-20932: Best model search: Added the context pane: ROC curves (two classes), REC curves with the mean model (regression) or a heat map of each found model's per-class values, `<metric> by class` (recall where the metric has no per-class split), and the Leaderboard; a hover over a found model highlights it in the chart, the Leaderboard and the heat map
+* GROK-20932: Best model search: Added the context pane: ROC curves (two classes, the legend in the plot's bottom-right corner), REC curves with the mean model (regression) or a heat map of each found model's per-class values, `<metric> by class` (recall where the metric has no per-class split), and the Leaderboard; a hover over a found model highlights it in the chart, the Leaderboard and the heat map
 * GROK-20932: Train view: Fixed the form taking most of the extra width when the window grows; the results take it now
 * GROK-20932: Train view: One action button after Validation (Train, Tune or Find); Method's Auto reads Auto (find best); the ⚙ next to Method (Auto) and Settings (Auto-tune) shows the search options; the group Method renamed Model; before a model is shown the heading reads Not trained, Not searched yet or Not tuned yet with only a hint under it; the search options are kept only while the view is open; choosing Auto or Auto-tune drops the shown model until Find or Tune trains one
 * GROK-20932: Results: Fixed a read-only grid (such as Performance) sometimes shown scrolled to the right after its width changed, its first column cut

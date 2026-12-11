@@ -5,7 +5,7 @@ import {category, expect, expectArray, expectExceptionAsync, expectFloat, test}
 import {ForgeError} from '../forge-error';
 import {dummyOf, dummyOutOfFold} from '../metrics/dummy';
 import {areValuesSimilar, aucOf, aucOfProbabilities, BEST_THRESHOLD_METRICS, bestThreshold, CLASS_METRIC_IDS,
-  ClassProbabilities, classificationMetrics, defaultMetricOf, measuredRows, METRIC_DESCRIPTIONS, METRIC_IDS,
+  ClassProbabilities, classificationMetrics, defaultMetricOf, measuredRows, METRIC_IDS,
   METRIC_LABELS, MetricId, MetricValues, metricsOf, probabilityMetrics, probabilityOf, r2StandardError,
   regressionMetrics} from '../metrics/metrics';
 import {targetProxyOf} from '../metrics/proxy';
@@ -494,11 +494,11 @@ category('Metrics', () => {
     expect(`${warn.color} ${warn.splits.join()} ${warn.text}`, `warn validation ${qualityText(overtrained)}`);
   });
 
-  test('METRIC_IDS ends with the Crux and the probability ids; every id has a label and a description', async () => {
+  test('METRIC_IDS ends with the Crux and the probability ids; every id has a label', async () => {
     expectArray(METRIC_IDS.slice(-5), ['balancedAccuracy', 'mcc', 'averagePrecision', 'logLoss', 'brier']);
     expectArray(CLASS_METRIC_IDS, ['precision', 'sensitivity', 'f1', 'auc', 'averagePrecision']);
     for (const id of METRIC_IDS)
-      expect(METRIC_LABELS[id].length > 0 && METRIC_DESCRIPTIONS[id].length > 0, true, `${id} has no text`);
+      expect(METRIC_LABELS[id].length > 0, true, `${id} has no label`);
   });
 
   test('metricsRecordOf keeps the classes and drops a malformed one', async () => {

@@ -31,7 +31,9 @@ pane open Forge; without it the platform offers no predictive modeling tool. For
     view's **Training runs** (click one to bring its settings back)
   * **Compared models**: "+" in the ribbon adds the current model to a table of compared models, ranked by a metric of your choice; a heading above the results shows the current model's method and quality; a model shows again at once when the session kept it, else it trains again
   * Quality: one word per model (Reliable, Decent, Overtrained, Unreliable, Weak, Ineffective, Suspicious or Uncertain),
-    judged against a naive guess on rows the model did not see
+    judged against a naive guess on rows the model did not see; its tooltip says what to do next
+  * Hovering a machine learning term (a metric, a chart, a setting) shows its name, what it means and how to read it,
+    then the model's own values
 * Saving: a model keeps only a summary of its training data, a link to its source or an uploaded copy. Training data
   never leaves the browser unless you choose the copy or train with a method that runs on the server
 * Applying (**ML | Models | Apply Model...**, a model's **Apply...**, the table's **Models** pane): the model's

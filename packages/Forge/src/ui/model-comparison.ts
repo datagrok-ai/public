@@ -1,10 +1,12 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {compareFormFields, compareModels, CompareModelRow} from '../catalog/compare-models';
+import {compareFormFields, compareModels, CompareModelRow, metricColumnName, SPLITS} from '../catalog/compare-models';
+import {METRIC_IDS} from '../metrics/metrics';
 import {isRecord} from '../preparation/preparation-options';
 import {readOnlyGrid} from './data-grid';
 import {modelIcon} from './model-panes';
+import {termTooltip} from './term-tooltip';
 
 const COMPARISON_TYPE = 'forge.model.comparison';
 const HANDLER_NAME = 'Forge model comparison handler';
@@ -68,12 +70,23 @@ export function comparisonForms(rows: CompareModelRow[]): HTMLElement {
   // The context panel shows no caption of its own: the title is the platform's accordion title, as in modelAccordion.
   const title = ui.div([ui.span([modelIcon(), ui.label(captionOf(rows.length))])], 'd4-accordion-title');
   if (!hasFormsViewer())
-    return ui.divV([title, ui.divText(NO_FORMS), readOnlyGrid(df).root]);
+    return ui.divV([title, ui.divText(NO_FORMS), readOnlyGrid(df, {headers: comparisonHeaders()}).root]);
   const forms = comparisonFormsViewer(df);
   // Inline, computed: the viewer lays its cards out in the size it is given when attached.
   forms.root.style.width = '100%';
   forms.root.style.height = `${Math.min(rows.length, MAX_SHOWN_CARDS) * CARD_HEIGHT}px`;
   return ui.divV([title, forms.root]);
+}
+
+/** The term tooltips of the comparison grid's headers: Method, Task, Target, Quality and `<metric> (<split>)`. */
+function comparisonHeaders(): {[column: string]: () => HTMLElement} {
+  const headers: {[column: string]: () => HTMLElement} = {Method: () => termTooltip('method'),
+    Task: () => termTooltip('task'), Target: () => termTooltip('target'), Quality: () => termTooltip('quality')};
+  for (const id of METRIC_IDS) {
+    for (const split of SPLITS)
+      headers[metricColumnName(id, split)] = () => termTooltip(id);
+  }
+  return headers;
 }
 
 function captionOf(count: number): string {

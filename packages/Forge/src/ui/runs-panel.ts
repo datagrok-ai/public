@@ -2,7 +2,7 @@ import * as DG from 'datagrok-api/dg';
 import {textColumn} from '../columns';
 import {Engine, Hyperparameters, visibleValuesOf} from '../engines/engine';
 import {TrainingRunStatus} from '../generated/db';
-import {METRIC_DESCRIPTIONS, METRIC_IDS, METRIC_LABELS, MetricId, MetricValues} from '../metrics/metrics';
+import {METRIC_IDS, METRIC_LABELS, MetricId, MetricValues} from '../metrics/metrics';
 import {MissingValuesSettings} from '../preparation/missing-values';
 import {PreparationSteps} from '../preparation/pipeline';
 import {ValidationSettings} from '../training/k-fold';
@@ -10,20 +10,11 @@ import {SEARCH_CAPTIONS, SearchRecord} from '../training/search';
 import {MetricsRecord} from '../training/train-model';
 import {GridTooltips, numberColumn, pickableGrid} from './data-grid';
 import {tinyValueText} from './metrics-table';
+import {termTooltip} from './term-tooltip';
 import {TuneStatus} from './tune-settings';
 
 const CANCELLED_TOOLTIP = 'Stopped from the task bar.';
 const MAX_RUN_ROWS = 10;
-const HEADERS: {[column: string]: string} = {
-  '#': 'The order of the trainings of this view.',
-  'Method': 'The method and, in the cell\'s tooltip, its settings.',
-  'Target': 'The column the model learned to predict.',
-  'Features': 'How many columns the model learned from; hover for their names.',
-  'Preparation': 'The preparation steps of the training.',
-  'Rows': 'Rows the model learned from.',
-  'Status': 'completed, failed or cancelled.',
-  'Split seed': 'The seed that shuffled the rows into the folds or the hold out; empty when they were not shuffled.',
-};
 
 /** One recorded training of a Train view, with what it was trained on. */
 export interface SessionRun {
@@ -122,7 +113,6 @@ export class RunsPanel {
       ...metricIds.map((id) => numberColumn(RunsPanel.metricColumn(id),
         runs.map((run) => run.metrics?.validation[id] ?? null))),
     ]);
-    const headers = {...HEADERS};
     const cells: {[column: string]: (row: number) => string} = {
       'Method': (row) => [...RunsPanel.searchLines(runs[row].search),
         ...Object.entries(visibleValuesOf(runs[row].engine, runs[row].hyperparameters))
@@ -131,13 +121,27 @@ export class RunsPanel {
       'Status': (row) => runs[row].status === 'failed' ? runs[row].error ?? '' :
         runs[row].status === 'cancelled' ? CANCELLED_TOOLTIP : '',
     };
-    for (const id of metricIds) {
-      headers[RunsPanel.metricColumn(id)] = METRIC_DESCRIPTIONS[id];
+    for (const id of metricIds)
       cells[RunsPanel.metricColumn(id)] = (row) => RunsPanel.metricTooltip(runs[row].metrics, id);
-    }
     frame.currentRowIdx = 0;
     this.frame = frame;
-    this.tooltips = {headers, cells};
+    this.tooltips = {headers: RunsPanel.headers(metricIds), cells};
+  }
+
+  private static headers(metricIds: MetricId[]): {[column: string]: string | (() => HTMLElement)} {
+    const headers: {[column: string]: string | (() => HTMLElement)} = {
+      '#': 'The order of the trainings of this view.',
+      'Method': 'The method and, in the cell\'s tooltip, its settings.',
+      'Target': 'The column the model learned to predict.',
+      'Features': 'How many columns the model learned from; hover for their names.',
+      'Preparation': 'The preparation steps of the training.',
+      'Rows': 'Rows the model learned from.',
+      'Status': 'completed, failed or cancelled.',
+      'Split seed': () => termTooltip('splitSeed'),
+    };
+    for (const id of metricIds)
+      headers[RunsPanel.metricColumn(id)] = () => termTooltip(id);
+    return headers;
   }
 
   /** A new grid over {@link frame} with the tooltips, as tall as up to 10 rows; a click on a row, the current one too,

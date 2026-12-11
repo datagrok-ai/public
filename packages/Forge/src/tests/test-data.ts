@@ -5,7 +5,7 @@ import {defaultHyperparameters, DOCKER_FUNC, Engine} from '../engines/engine';
 import {EngineRegistry} from '../engines/engine-registry';
 import {ForgeError} from '../forge-error';
 import {forgeDb, ModelInsert, TrainingRunRow} from '../generated/db';
-import {METRIC_IDS, MetricValues} from '../metrics/metrics';
+import {METRIC_IDS, MetricId, MetricValues} from '../metrics/metrics';
 import {qualityText} from '../metrics/quality';
 import {MissingValuesSettings} from '../preparation/missing-values';
 import {DEFAULT_THRESHOLD, PreparationSteps} from '../preparation/pipeline';
@@ -14,6 +14,7 @@ import {datasetFingerprint} from '../storage/dataset-fingerprint';
 import {ModelFields, modelFieldsOf} from '../storage/model-fields';
 import {deleteModel, saveModel} from '../storage/model-store';
 import {DEFAULT_VALIDATION} from '../training/k-fold';
+import {KeptLimits, keptLimits, KeptModels} from '../training/kept-models';
 import {prepareTraining, TrainingRequest, TrainingResult, TrainingSelection, trainModel}
   from '../training/train-model';
 import {Gallery} from '../ui/gallery';
@@ -21,7 +22,7 @@ import {ModelGrid} from '../ui/model-grid';
 import {RunInfo} from '../ui/run-info';
 import type {SessionRun} from '../ui/runs-panel';
 import type {TrainPanes} from '../ui/train-panes';
-import type {TrainView} from '../ui/train-view';
+import {AUTO, TrainView} from '../ui/train-view';
 
 export const IRIS = 'System:DemoFiles/iris.csv';
 export const WINE = 'System:DemoFiles/winequality.csv';
@@ -297,6 +298,85 @@ export function comparedRows(view: TrainView): string[] {
   return view.modelCards.rows.map((r) => `${r.run.engine.name}${r.isFound ? ' (found)' : ''}`);
 }
 
+export const WAIT_MS = 20000;
+export const TIMEOUT = 60000;
+
+/** The readiness attributes of the results of [view]: `<aria-busy>/<aria-invalid>`. */
+export const resultsState = (view: DG.ViewBase, results = view.root.querySelector('.forge-train-results')) =>
+  `${results?.getAttribute('aria-busy')}/${results?.getAttribute('aria-invalid')}`;
+/** What [view] is doing, for the message of a wait that failed. */
+export const trainState = (view: TrainView) => `training ${view.isTraining}, results ${resultsState(view)}, method ` +
+  `${view.methodInput.value}, last training ${view.lastTraining?.engine.name ?? 'none'}`;
+/** [view] is checked, trains nothing and shows what it has. */
+export const isSettled = (view: TrainView) => !view.isTraining && resultsState(view).startsWith('false/');
+export const isDisabled = (button: HTMLElement) => button.classList.contains('d4-disabled');
+export const isShown = (element: HTMLElement) => element.style.display !== 'none';
+
+export type Training = NonNullable<TrainView['lastTraining']>;
+
+/** Opens the Train view on [table] (with the [discovered] methods instead of the installed ones when given) and waits
+ * for the training it starts by itself. */
+export async function openTrainView(table: DG.DataFrame, discovered?: Engine[]): Promise<TrainView> {
+  const view = await TrainView.create(table, null, discovered);
+  grok.shell.addView(view);
+  await awaitTrained(view);
+  return view;
+}
+
+/** Waits for a training of [view] other than [before] that [isWanted] accepts. */
+export async function awaitTrained(view: TrainView, before?: Training,
+  isWanted: (t: Training) => boolean = () => true): Promise<void> {
+  await waitUntil(() => view.lastTraining !== undefined && view.lastTraining !== before &&
+    isWanted(view.lastTraining) && isSettled(view), () => `No new training: ${trainState(view)}`, TIMEOUT);
+}
+
+/** Closes [view], waits until no training of it is left, then deletes the runs of [tables]. */
+export async function closeTrainView(view: TrainView, tables: DG.DataFrame[]): Promise<void> {
+  view.close();
+  await waitUntil(() => !view.isTraining, 'A training outlives the view', TIMEOUT);
+  await deleteRunsOf(tables);
+}
+
+/** Sets Method to Auto in [view] and waits until Find is offered. */
+export async function chooseAuto(view: TrainView): Promise<void> {
+  view.methodInput.value = AUTO;
+  await waitUntil(() => isSettled(view) && !isDisabled(view.findButton),
+    () => `Find is not offered: ${trainState(view)}`, WAIT_MS);
+}
+
+/** Finds the best of [methods] by [metric] in [maxTrials] trials and waits until the view is settled. */
+export async function searchBest(view: TrainView, methods: string[],
+  {metric = 'balancedAccuracy', maxTrials = 2}: {metric?: MetricId; maxTrials?: number} = {}): Promise<void> {
+  await view.startSearch('best', {metric, strategy: 'equal', maxTrials, methods});
+  await waitUntil(() => isSettled(view), () => `The results stay busy: ${trainState(view)}`, TIMEOUT);
+}
+
+/** Sets Table of [view] to [table] and waits until the form is rebuilt. */
+export async function changeTable(view: TrainView, table: DG.DataFrame): Promise<void> {
+  const features = view.featuresInput;
+  view.tableInput.value = table;
+  await waitUntil(() => view.featuresInput !== features, 'The form was not rebuilt', WAIT_MS);
+}
+
+/** Sets Method to Auto in [view], finds the best of [methods] in two trials and waits until the view is settled. */
+export async function findBest(view: TrainView, methods: string[]): Promise<void> {
+  await chooseAuto(view);
+  await searchBest(view, methods);
+}
+
+/** Runs [body] with a store of kept models of the default limits but [limits] in place of the tab's, put back after. */
+export async function withKeptModels(limits: Partial<KeptLimits>, body: () => Promise<void>): Promise<void> {
+  const previous = TrainView.keptModels;
+  TrainView.keptModels = new KeptModels<SessionRun, Training>({...keptLimits(), ...limits});
+  try {
+    await body();
+  } finally {
+    TrainView.keptModels = previous;
+  }
+}
+
+export const keptStatus = (run: SessionRun) => `${TrainView.keptModels.status(run)}`;
+
 /** Whether [chart] is [plotHeight] px tall above its legend, and whether the legend is docked at its bottom at nearly
  * its full width: `true true` for both. */
 export function legendLayout(chart: DG.Viewer, plotHeight: number): string {
@@ -306,6 +386,13 @@ export function legendLayout(chart: DG.Viewer, plotHeight: number): string {
   const splitter = element?.previousElementSibling?.getBoundingClientRect().height ?? 0;
   return legend === undefined ? 'no legend' : `${Math.abs(legend.top - root.top - splitter - plotHeight) <= 2} ` +
     `${Math.abs(legend.bottom - root.bottom) <= 2 && legend.width >= 0.8 * root.width}`;
+}
+
+/** [chart]'s legend placement as the platform publishes it: `corner rightBottom`, `docked bottom`, ... */
+export function legendPlacement(chart: DG.Viewer): string {
+  const legend = chart.root.querySelector('.d4-legend');
+  return legend === null ? 'no legend' :
+    `${legend.getAttribute('data-legend-mode')} ${legend.getAttribute('data-legend-slot')}`;
 }
 
 /** '' while the sizes of [elements] ([sizeOf], width x height by default) stay the same over 30 animation frames, else

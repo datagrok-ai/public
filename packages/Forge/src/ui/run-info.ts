@@ -2,8 +2,8 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {visibleHyperparametersOf} from '../engines/engine';
 import {METRIC_LABELS, MetricId} from '../metrics/metrics';
-import {ESTIMATED_COUNTS, Quality, QUALITY_COLORS, QUALITY_LABELS, QualityColor, qualityRows, qualityText}
-  from '../metrics/quality';
+import {ESTIMATED_COUNTS, Quality, qualityAdvice, QUALITY_COLORS, QUALITY_LABELS, QualityColor, qualityRows,
+  qualityText} from '../metrics/quality';
 import {runQualityOf} from '../training/stored-quality';
 import {metricIdsOf, valueColumns} from './metrics-table';
 import {SessionRun} from './runs-panel';
@@ -80,15 +80,16 @@ export class RunInfo {
     return table;
   }
 
-  /** The quality of [run]: the state's mark and word in its colour, its text, then, unless [isShort], the table of its
-   * values under the primary metric's label (the judged split's row bold), the rows' notes and, in grey, a note when
-   * the counts are estimated; null without a quality. */
+  /** The quality of [run]: the state's mark and word in its colour, its text and recommendation, then, unless
+   * [isShort], the table of its values under the primary metric's label (the judged split's row bold), the rows' notes
+   * and, in grey, a note when the counts are estimated; null without a quality. */
   static statusTooltip(run: SessionRun, isShort = false): HTMLElement | null {
     const quality = RunInfo.qualityOfRun(run);
     if (quality === undefined)
       return null;
     const head = [ui.divH(RunInfo.stateMark(quality),
-      `forge-quality-tip-state ${COLOR_CLASSES[QUALITY_COLORS[quality.state]]}`), ui.divText(qualityText(quality))];
+      `forge-quality-tip-state ${COLOR_CLASSES[QUALITY_COLORS[quality.state]]}`), ui.divText(qualityText(quality)),
+    ui.divText(qualityAdvice(quality))];
     if (isShort)
       return ui.divV(head, 'forge-tooltip forge-quality-tip');
     const all = qualityRows(quality);

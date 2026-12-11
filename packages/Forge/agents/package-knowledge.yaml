@@ -56,7 +56,8 @@ overview: |
   the model catalog (Browse > Platform > Predictive models, address /models), the table's context pane "Models", the model's panes Details / Performance / Activity /
   Sharing. In the view, one action button sits under Validation: Train (a method that does not retrain live), Tune
   (Settings Auto-tune) or Find (Method "Auto (find best)"); until the search's winner the heading reads Best method
-  Not searched yet (Auto) or the method Not tuned yet (Auto-tune), Save disabled; until a model is shown the right
+  Not searched yet (Auto; Already searched once a Find ran on the same table, target and features in the view) or the
+  method Not tuned yet (Auto-tune), Save disabled; until a model is shown the right
   side has only the heading and a hint (no Performance, no Insights & Tips). The gear next to Method (Auto) or Settings (Auto-tune) shows the search options,
   kept while the view is open: Metric, Limit, which ends the search at a Max time (minutes) or Max trials, and for
   Find the methods to try (by default the default metric, 100 trials and the quick methods); its tooltip lists what

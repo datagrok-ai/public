@@ -87,20 +87,6 @@ export function cellLabelOf(cellMetric: MetricId): string {
   return cellMetric === 'sensitivity' ? 'Recall' : METRIC_LABELS[cellMetric];
 }
 
-/** How the heat map's cells make [metric]'s main value, or that it has no per-class split. */
-export function cellsNote(metric: MetricId): string {
-  const label = METRIC_LABELS[metric];
-  switch (metric) {
-  case 'balancedAccuracy': return `${label} is the mean of the class recalls.`;
-  case 'accuracy': return `${label} is the mean of the class recalls weighted by class size.`;
-  case 'f1': return `${label} is the mean of the class F1 scores.`;
-  case 'auc': return `${label} is the mean of the one-vs-rest class AUCs.`;
-  case 'logLoss':
-  case 'brier': return `${label} is the mean over the rows; each class shows the mean on its rows.`;
-  default: return `${label} has no per-class split; the classes show recall.`;
-  }
-}
-
 /** [metric] of a model's validation rows ([actual], [labels], [probabilities]) split by class, so that the main value
  * is the cells' average: recall (Balanced accuracy: the mean over the classes with rows; Accuracy: weighted by the
  * rows), F1 (the mean over the actual and the predicted labels), AUC (the report's per class, [reportClasses], else

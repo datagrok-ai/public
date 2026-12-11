@@ -10,7 +10,9 @@ import './tests/apply-tests';
 import './tests/check-method-tests';
 import './tests/catalog-tests';
 import './tests/ui-tests';
+import './tests/search-ui-tests';
 import './tests/model-grid-tests';
+import './tests/term-tooltip-tests';
 
 export const _package = new DG.Package();
 export {tests};

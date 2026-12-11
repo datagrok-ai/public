@@ -10,6 +10,7 @@ import {buildShown, markCurves, Mismatches, PANEL_TEXTS, refillShown, releaseLin
   resultsPanel, resultsTitle, Shown, sourceLineOf, updateWrongPredictions, WrongPredictionsState}
   from './results-viewers';
 import {bulletList} from './rich-tooltip';
+import {termTooltip} from './term-tooltip';
 import '../../css/forge.css';
 
 /** A slot's preset width per unit of its weight: the splitter derives the slots' growth from the widths it finds once
@@ -214,13 +215,15 @@ export class ResultsPane {
     const texts = new Set<string>();
     const shown = [...(this.shownResult?.lines ?? []), ...this.dataInsights, ...(this.shownResult?.insights ?? [])]
       .filter(({text}) => !texts.has(text) && texts.add(text));
-    const elements = shown.map(({text, detail, items, panel}) => {
+    const elements = shown.map(({text, detail, items, panel, term}) => {
       const element = ui.divText(text, 'forge-insight');
       const pointer = panel !== undefined && this.mounted.has(panel) ? [`See ${PANEL_TEXTS[panel][0]}.`] : [];
-      if (detail !== undefined || items !== undefined || pointer.length > 0) {
-        ui.tooltip.bind(element, () => ui.divV([...(detail ?? '').split('\n').filter((line) => line !== '')
-          .map((line) => ui.divText(line)), ...ResultsPane.listOf(items ?? []),
-        ...pointer.map((line) => ui.divText(line, 'forge-tooltip-minor'))]));
+      if (term !== undefined || detail !== undefined || items !== undefined || pointer.length > 0) {
+        ui.tooltip.bind(element, () => {
+          const values = [...(detail ?? '').split('\n').filter((line) => line !== '').map((line) => ui.divText(line)),
+            ...ResultsPane.listOf(items ?? []), ...pointer.map((line) => ui.divText(line, 'forge-tooltip-minor'))];
+          return term === undefined ? ui.divV(values) : termTooltip(term, values);
+        });
       }
       return element;
     });

@@ -784,3 +784,9 @@ span.d4-entity-markup-row > div.forge-model-line {
 .forge-tooltip-minor {
   color: var(--text-color-light);
 }
+
+.forge-term-values {
+  border-top: 1px solid var(--grey-2);
+  margin-top: 4px;
+  padding-top: 4px;
+}

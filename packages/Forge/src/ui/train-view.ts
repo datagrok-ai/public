@@ -49,6 +49,7 @@ import {RunInfo} from './run-info';
 import {isSameInputs, isSameModel, RunInputs, RunsPanel, SessionRun} from './runs-panel';
 import {FoundModel, FoundSearch, SearchResults} from './search-results';
 import {saveModelDialog} from './save-model-dialog';
+import {termHtml} from './term-tooltip';
 import {TrainPanes} from './train-panes';
 import {SearchStore, TuneContext, TuneSettings, TuneStatus} from './tune-settings';
 import {ValidationInputs} from './validation-inputs';
@@ -64,14 +65,15 @@ const TUNE_TOOLTIP = 'Find the best settings';
 const FIND_TOOLTIP = 'Find the best model';
 /** The first **Method** item: Find best model. A UI caption only: the API's method is `auto`. */
 export const AUTO = 'Auto (find best)';
-/** The heading under {@link AUTO} before the search: `Best method`, not searched yet. */
+/** The heading under {@link AUTO} before the search: `Best method`, not searched yet or already searched on the form's
+ * data. */
 const BEST_METHOD = 'Best method';
 const NOT_SEARCHED = 'Not searched yet';
+const SEARCHED = 'Already searched';
 const NOT_TUNED = 'Not tuned yet';
-const METHOD_TOOLTIP = 'The machine learning method that builds the model.';
-const AUTO_TOOLTIP =
-  'Picks the method for you: click Find to try several methods on your data and keep the one that predicts best.';
-const AUTO_HINT = 'Click Find to try every checked method on this data and train the best one.';
+const AUTO_HINT = 'Click Find to get the best model.';
+const SEARCHED_FOUND = 'The best model is in the Compared models list.';
+const SEARCH_AGAIN = 'Click Find to run the search again.';
 const tuneHint = (name: string) => `Click Tune to search the settings of ${name} on this data and train the best.`;
 const CONTINUE_TOOLTIP = 'Continue the search';
 const CHECKING = 'Checking the selection...';
@@ -81,7 +83,6 @@ const TRAINED = 'The model is trained on this selection. Change an input to trai
 const CANCELLED = 'Training was cancelled.';
 const SEARCH_CANCELLED = 'Search cancelled.';
 const NO_TARGET = 'Choose a target.';
-const TARGET_TOOLTIP = 'The column the model learns to predict.';
 const STALE = 'Retraining: the table changed since this model was trained.';
 const MEMORY_RELEASED = 'The browser ran low on memory: the kept models were released. A model trains again when ' +
   'its row is clicked.';
@@ -167,7 +168,8 @@ export class TrainView extends DG.ViewBase {
    * results. */
   readonly modelCards = new ModelCards((run) => this.restoreRun(run),
     (...runs) => TrainView.keptModels.release(...runs),
-    () => TrainView.keptModels.refit());
+    () => TrainView.keptModels.refit(),
+    () => this.refreshIdleHint());
   /** The last completed Find best model; its found models are rows of **Compared models** until the next Find or a
    * change of the data searched. */
   foundSearch: FoundSearch | undefined;
@@ -192,6 +194,9 @@ export class TrainView extends DG.ViewBase {
   /** The values the last tune of each method set, the data it ran on and whether Find best model set them, kept as
    * {@link hyperparameterValues}: they read Auto-tuned on that data. */
   private readonly lastTuned = new Map<string, {values: Hyperparameters; context: TuneContext; isFound: boolean}>();
+  /** The data (table, target, features) each completed Find best model of this view ran on: under Auto the heading and
+   * the hint say it was searched. */
+  private readonly searchedData: TuneContext[] = [];
   /** The last search of each mode on this table (Tune's per method, {@link searchKey}) with the inputs it ran on
    * ({@link searchInputs}): **Tune** or **Find** continues it while they stay. In memory only: its plan holds the
    * columns. */
@@ -200,8 +205,8 @@ export class TrainView extends DG.ViewBase {
   private readonly searchStore: SearchStore = new Map();
   /** The text of the shown hint when {@link idleHint} showed it; null for another hint or a result. */
   private idleHintText: string | null = null;
-  /** The mode of the search running with its winner's training: the heading keeps its `Not searched yet` or
-   * `Not tuned yet` until the verdict. */
+  /** The mode of the search running with its winner's training: the heading keeps its `Not searched yet` (or
+   * `Already searched`) or `Not tuned yet` until the verdict. */
   private searchMode: SearchMode | null = null;
   /** The progress of the Find best model running; undefined otherwise. */
   private findProgress: FindProgress | undefined;
@@ -472,7 +477,7 @@ export class TrainView extends DG.ViewBase {
       }});
     const checked = defaultFeatures(table, target).map((c) => c.name);
     const featuresInput = ui.input.columns('Features', {table, checked, nullable: false,
-      tooltipText: 'Columns the model uses to make predictions.', onValueChanged: (columns) => {
+      tooltipText: termHtml('features'), onValueChanged: (columns) => {
         preparation.update(columns);
         onChanged();
       }});
@@ -489,7 +494,7 @@ export class TrainView extends DG.ViewBase {
         }
       }});
     const methodInput = ui.input.choice<string | null>('Method', {items: [AUTO, this.engine.name],
-      value: this.isAutoMethod ? AUTO : this.engine.name, nullable: false, tooltipText: METHOD_TOOLTIP,
+      value: this.isAutoMethod ? AUTO : this.engine.name, nullable: false, tooltipText: termHtml('method'),
       onValueChanged: (name) => this.chooseMethod(name)});
     methodInput.addValidator(() => TrainView.messageOf(this.check?.problems.method));
     const find = new FindSettings(methodInput, this.searchStore, {onChanged: () => {
@@ -552,7 +557,7 @@ export class TrainView extends DG.ViewBase {
     const {predictProbability} = form.output;
     form.find.setPredictProbability(predictProbability.value);
     form.output.setProbabilityReason(this.probabilityReason(form));
-    form.method.setTooltip(this.isAutoMethod ? AUTO_TOOLTIP : METHOD_TOOLTIP);
+    form.method.setTooltip(termHtml(this.isAutoMethod ? 'autoFind' : 'method'));
     if (this.locked !== null) {
       this.locked.set(predictProbability, predictProbability.enabled);
       predictProbability.enabled = false;
@@ -574,8 +579,7 @@ export class TrainView extends DG.ViewBase {
     }
     form.tune = new TuneSettings(engine, form.hyperparameters, this.searchStore, {
       values: () => TrainView.valuesOf(form.hyperparameters),
-      context: () => form.target.value === null ? undefined : {table: form.table, target: form.target.value.name,
-        features: form.features.value.map((c) => c.name)},
+      context: () => TrainView.contextOf(form),
       lastTuned: () => this.lastTuned.get(engine.name),
       onChanged: (affectsRules) => {
         if (affectsRules)
@@ -1031,9 +1035,7 @@ export class TrainView extends DG.ViewBase {
     this.modelCards.update(target == null ? undefined :
       ModelCards.keyOf(target.name, this.form.validation.settings(), this.form.validation.seedValue),
     this.lastTraining !== undefined && !this.isTraining);
-    if (this.idleHintText !== null && this.idleHintText !== this.idleText())
-      this.idleHint();
-    else if (this.modelCards.notTrained !== null)
+    if (!this.refreshIdleHint() && this.modelCards.notTrained !== null)
       this.showNotTrained();
     const training = this.lastTraining;
     ui.setDisabled(this.saveButton, this.isTraining || training === undefined || training.isSaved ||
@@ -1493,7 +1495,7 @@ export class TrainView extends DG.ViewBase {
       this.setWinner(winner, chosen.hyperparameters);
       this.form.preparation.restoreMissingValues(selectedMissingValues(selection));
       this.lastTuned.set(winner.name, {values: TrainView.valuesOf(this.form.hyperparameters),
-        context: this.tuneContextOf(selection), isFound: false});
+        context: TrainView.tuneContextOf(this.form.table, selection), isFound: false});
       if (outcome.stopped === 'cancelled')
         grok.shell.warning('Search cancelled; the best so far is trained.');
       else
@@ -1516,9 +1518,9 @@ export class TrainView extends DG.ViewBase {
    * the newest **Training runs** row and the current model; sets the form to the winner's method, settings and the
    * missing values the search ran on, each found method's settings reading Auto-tuned; keeps the winner's model and
    * the others' that fit; lists them in **Compared models** in place of the last search's rows, and with two found
-   * models or more in **Best model search**; then
-   * shows the winner with a balloon of its value. No found model: the first failure is reported and the last search's
-   * rows and results stay, as after a cancel. */
+   * models or more in **Best model search**; then shows the winner with a balloon of its value and marks the data
+   * searched ({@link searchedData}). No found model: the first failure is reported and the last search's rows and
+   * results stay, as after a cancel. */
   private async showFinalists(selection: TrainingSelection, search: SearchResult, finalists: Finalists,
     {fingerprint, sourceVersions, runs, checkNumber}: {fingerprint: DatasetFingerprint; sourceVersions: number[];
       runs: SessionRun[]; checkNumber: number}): Promise<void> {
@@ -1549,7 +1551,7 @@ export class TrainView extends DG.ViewBase {
     this.clearFound();
     this.setWinner(winner.finalist.engine, winner.finalist.leader.hyperparameters);
     this.form.preparation.restoreMissingValues(selectedMissingValues(selection));
-    const context = this.tuneContextOf(selection);
+    const context = TrainView.tuneContextOf(this.form.table, selection);
     for (const {finalist} of recorded) {
       this.lastTuned.set(finalist.engine.name, {values: TrainView.inputValuesOf(finalist.engine,
         finalist.leader.hyperparameters), context, isFound: true});
@@ -1577,6 +1579,8 @@ export class TrainView extends DG.ViewBase {
     this.isTrained = true;
     this.isFailed = false;
     this.recut();
+    if (!this.isSearched(context))
+      this.searchedData.push(context);
     const value = winner.run.metrics?.validation[plan.metric];
     const quality = RunInfo.qualityOfRun(winner.run);
     grok.shell.info(`Best model: ${winner.finalist.engine.name}` +
@@ -1611,9 +1615,16 @@ export class TrainView extends DG.ViewBase {
     return this.findProgress?.phase;
   }
 
-  /** The data a tune of [selection] ran on, which its values read Auto-tuned on. */
-  private tuneContextOf(selection: TrainingSelection): TuneContext {
-    return {table: this.form.table, target: selection.target.name, features: selection.features.map((c) => c.name)};
+  /** The data a tune of [target] and [features] on [table] ran on, which its values read Auto-tuned on. */
+  private static tuneContextOf(table: DG.DataFrame, {target, features}: {target: DG.Column; features: DG.Column[]}):
+    TuneContext {
+    return {table, target: target.name, features: features.map((c) => c.name)};
+  }
+
+  /** The data of [form]: its table, target and features; undefined without a target. */
+  private static contextOf(form: TrainForm): TuneContext | undefined {
+    const target = form.target.value;
+    return target === null ? undefined : TrainView.tuneContextOf(form.table, {target, features: form.features.value});
   }
 
   /** The selection a search of [mode] runs on: Find best model's with its missing values ({@link searchMissingValues});
@@ -1746,21 +1757,37 @@ export class TrainView extends DG.ViewBase {
     this.idleHintText = text;
   }
 
-  /** Click Find under Auto, Click Tune in Auto-tune, Click Train for a method known not to retrain live (the
-   * {@link action}), else the choice of the target and the features. */
+  /** Shows the idle hint again when it is shown and its text changed; whether it did. */
+  private refreshIdleHint(): boolean {
+    if (this.idleHintText === null || this.idleHintText === this.idleText())
+      return false;
+    this.idleHint();
+    return true;
+  }
+
+  /** Click Find under Auto, or, when a Find already ran on the form's data, `SEARCH_AGAIN`, after `SEARCHED_FOUND`
+   * while Compared models lists found rows; Click Tune in Auto-tune, Click Train for a method known not to retrain
+   * live (the {@link action}), else the choice of the target and the features. */
   private idleText(): string {
     const action = this.action();
+    if (action === 'best' && this.isSearched())
+      return this.modelCards.found.length > 0 ? `${SEARCHED_FOUND} ${SEARCH_AGAIN}` : SEARCH_AGAIN;
     return action === 'best' ? AUTO_HINT : action === 'tune' ? tuneHint(this.engine.name) :
       action === 'train' ? this.notInteractiveHint() : RESULTS_HINT;
   }
 
-  /** Shows in the heading what is not trained yet: under Auto `Best method` not searched, in Auto-tune the method not
-   * tuned, else the method not trained; the same while a training runs, and while a search and its winner's training
-   * run, whatever the winner set in the form. */
+  /** A Find best model of this view completed on [context], by default the form's data ({@link searchedData}). */
+  private isSearched(context = TrainView.contextOf(this.form)): boolean {
+    return this.searchedData.some((d) => TuneSettings.isSameContext(d, context));
+  }
+
+  /** Shows in the heading what is not trained yet: under Auto `Best method` not searched, or searched when a Find
+   * already ran on the form's data, in Auto-tune the method not tuned, else the method not trained; the same while a
+   * training runs, and while a search and its winner's training run, whatever the winner set in the form. */
   private showNotTrained(): void {
     const mode = this.searchMode ?? this.action();
     if (mode === 'best')
-      this.modelCards.setNotTrained(BEST_METHOD, NOT_SEARCHED);
+      this.modelCards.setNotTrained(BEST_METHOD, this.isSearched() ? SEARCHED : NOT_SEARCHED);
     else if (mode === 'tune')
       this.modelCards.setNotTrained(this.engine.name, NOT_TUNED);
     else
@@ -1917,9 +1944,9 @@ export class TrainView extends DG.ViewBase {
   private static targetTooltip(target: DG.Column | null): string {
     const count = target?.stats.missingValueCount ?? 0;
     if (target === null || count === 0)
-      return TARGET_TOOLTIP;
+      return termHtml('target');
     const skipped = count === 1 ? '1 row without a value is skipped' : `${count} rows without a value are skipped`;
-    return `${TARGET_TOOLTIP} ${target.name}: ${skipped}.`;
+    return termHtml('target', [`${target.name}: ${skipped}.`]);
   }
 
   /** The check's own problems: the data and the method, not the settings the user can fix in an input. */

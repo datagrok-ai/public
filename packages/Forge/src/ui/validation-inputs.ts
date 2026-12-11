@@ -5,10 +5,13 @@ import {DEFAULT_SEED, FOLDS, FOLDS_RANGE, TEST_FRACTION, TEST_FRACTION_RANGE, Va
   from '../training/k-fold';
 import {MAX_SEED} from '../training/train-model';
 import {CollapsibleGroup} from './collapsible-group';
+import {describeOptions, TermKey, termHtml} from './term-tooltip';
 
 const STRATIFIED = 'K-fold, stratified';
 const K_FOLD = 'K-fold';
 const HOLD_OUT = 'Hold-out';
+const SCHEME_TERMS: {[item: string]: TermKey} = {[STRATIFIED]: 'stratifiedKFold', [K_FOLD]: 'kFold',
+  [HOLD_OUT]: 'holdOut'};
 
 /** The **Validation** group of the Train view, collapsed at first: Scheme, Folds (k-fold) or Test fraction (hold-out),
  * Shuffle and Split seed (enabled while Shuffle is on). K-fold, stratified is listed for a classification target only,
@@ -27,24 +30,25 @@ export class ValidationInputs {
 
   constructor(onChanged: () => void) {
     this.scheme = ui.input.choice<string | null>('Scheme', {items: [STRATIFIED, K_FOLD, HOLD_OUT], value: STRATIFIED,
-      nullable: false, tooltipText: 'How rows are split',
+      nullable: false, tooltipText: termHtml('validationScheme'),
       onValueChanged: () => {
         this.updateVisibility();
         onChanged();
       }});
+    this.describeSchemes();
     const [fewestFolds, mostFolds] = FOLDS_RANGE;
     this.folds = ui.input.int('Folds', {value: FOLDS, min: fewestFolds, max: mostFolds, nullable: false,
-      tooltipText: 'Number of cross-validation folds', onValueChanged: onChanged});
+      tooltipText: termHtml('folds'), onValueChanged: onChanged});
     const [fewest, most] = TEST_FRACTION_RANGE;
     this.testFraction = ui.input.float('Test fraction', {value: TEST_FRACTION, min: fewest, max: most, step: 0.05,
-      nullable: false, tooltipText: 'Share of rows held out', onValueChanged: onChanged});
-    this.shuffle = ui.input.bool('Shuffle', {value: true, tooltipText: 'Shuffle rows before splitting',
+      nullable: false, tooltipText: termHtml('holdOutFraction'), onValueChanged: onChanged});
+    this.shuffle = ui.input.bool('Shuffle', {value: true, tooltipText: termHtml('shuffle'),
       onValueChanged: () => {
         this.updateVisibility();
         onChanged();
       }});
     this.seed = ui.input.int('Split seed', {value: DEFAULT_SEED, min: 0, max: MAX_SEED, nullable: false,
-      showPlusMinus: false, tooltipText: 'Seed for random splitting', onValueChanged: onChanged});
+      showPlusMinus: false, tooltipText: termHtml('splitSeed'), onValueChanged: onChanged});
     this.group = new CollapsibleGroup('Validation', this.inputs.map((input) => input.root), false);
     this.updateVisibility();
   }
@@ -86,8 +90,13 @@ export class ValidationInputs {
       this.classificationScheme = value;
     const regressionScheme = this.classificationScheme === STRATIFIED ? K_FOLD : this.classificationScheme;
     this.scheme.items = isClassification ? [STRATIFIED, K_FOLD, HOLD_OUT] : [K_FOLD, HOLD_OUT];
+    this.describeSchemes();
     this.scheme.value = isClassification ?
       (value === regressionScheme ? this.classificationScheme : value) : regressionScheme;
+  }
+
+  private describeSchemes(): void {
+    describeOptions(this.scheme.input, (label) => SCHEME_TERMS[label]);
   }
 
   /** Sets the inputs to [validation] and [seed], as a user would. */

@@ -2,16 +2,17 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import * as rxjs from 'rxjs';
 import {intColumn, textColumn} from '../columns';
-import {METRIC_DESCRIPTIONS, METRIC_LABELS, MetricId} from '../metrics/metrics';
-import {cellLabelOf, cellsNote, ClassCell, recCurves} from '../metrics/search-charts';
+import {METRIC_LABELS} from '../metrics/metrics';
+import {cellLabelOf, ClassCell, recCurves} from '../metrics/search-charts';
 import {PreparationSteps} from '../preparation/pipeline';
 import {FinalistChart} from '../training/finalists';
-import {candidateOutcomes, CandidateRecord, cautiousCaption, cautiousPhrase, directionOf, foldScores, Leader,
+import {candidateOutcomes, CandidateRecord, cautiousCaption, directionOf, foldScores, Leader,
   SearchCandidate, SearchOutcome, SearchPlan, standardError} from '../training/search';
 import {cssColor, GridTooltips, numberColumn, pickableGrid} from './data-grid';
 import {ModelGrid} from './model-grid';
 import {BASELINE, CURVE_LOOK, FPR, THRESHOLD} from './results-viewers';
 import {SessionRun} from './runs-panel';
+import {TermKey, termTooltip} from './term-tooltip';
 
 const MODEL = 'Model';
 const RECALL = 'Recall';
@@ -21,7 +22,7 @@ const WITHIN = 'Rows within, %';
 const AT_TOLERANCE = 'At this tolerance';
 const MEAN_MODEL = 'Mean model';
 const MEAN_SEGMENTS = 40;
-/** The height of the ROC and REC plots above their legend. */
+/** The height of the ROC plot, and of the REC plot above its legend. */
 const PLOT_HEIGHT = 300;
 // The share of the X axis where the mean model's label sits, in the plot's left part.
 const MEAN_LABEL_AT = 0.2;
@@ -35,10 +36,6 @@ const HOVER_DELAY_MS = 50;
 const HEADER_LINE_HEIGHT = 18;
 const HEADER_PADDING = 25;
 export const LEADERBOARD = 'Leaderboard';
-const ROC_TOOLTIP = 'How well each found model separates the two classes on the validation rows. Higher and further ' +
-  'left is better; the dashed diagonal is a random guess.';
-const REC_TOOLTIP = 'The share of the validation rows each found model predicts within a given error. Higher and ' +
-  'further left is better; the dashed line is a model that always predicts the mean.';
 
 /** A found model: its recorded run and id, the search's leader of its method, its colour and its chart data, both fixed
  * at Find. */
@@ -174,8 +171,8 @@ export class SearchResults {
     }));
   }
 
-  /** Keeps [chart]'s plot {@link PLOT_HEIGHT} tall above its bottom legend, which wraps its models into rows by the
-   * pane's width: after a draw, in the next animation frame (never inside the draw the new height starts), the root
+  /** Keeps the REC curves' plot {@link PLOT_HEIGHT} tall above its bottom legend, which wraps its models into rows by
+   * the pane's width: after a draw, in the next animation frame (never inside the draw the new height starts), the root
    * is set to the plot's height plus the legend's and its splitter's own heights, and only when that differs. The
    * legend's own height does not move with the root's, so the fit settles at once. Measured only while every curve
    * shows, so a grid hover's one-model legend keeps the chart's height. */
@@ -250,22 +247,10 @@ export class SearchResults {
       `${SearchResults.cellLabelOf(search)} by class`;
   }
 
-  /** The chart pane's header tooltip of {@link chartTitleOf}'s chart: what it shows and how to read it. */
-  static chartTooltipOf(search: FoundSearch): string {
+  /** The term of the chart pane's header tooltip of {@link chartTitleOf}'s chart. */
+  static chartTermOf(search: FoundSearch): TermKey {
     const kind = SearchResults.chartKindOf(search);
-    if (kind !== 'heat')
-      return kind === 'rec' ? REC_TOOLTIP : ROC_TOOLTIP;
-    const label = SearchResults.cellLabelOf(search);
-    const cell = /^[A-Z][a-z]/.test(label) && !label.startsWith('Brier') ? label[0].toLowerCase() + label.slice(1) :
-      label;
-    return `Each found model's ${cell} on every class of the validation rows; red is better. ` +
-      cellsNote(search.plan.metric);
-  }
-
-  /** The Leaderboard pane's header tooltip: the methods ranked by [metric]'s cautious estimate. */
-  static leaderboardTooltipOf(metric: MetricId): string {
-    return `Each method the search tried, with its best settings, ranked by ${METRIC_LABELS[metric]} ` +
-      `${cautiousPhrase(metric)}: a cautious estimate. Click a row to show the model.`;
+    return kind === 'rec' ? 'recCurve' : kind === 'roc' ? 'rocCurve' : 'classHeatMap';
   }
 
   /** The rows of [run] current in the Leaderboard and the heat map; none for another run. */
@@ -293,13 +278,10 @@ export class SearchResults {
   private leaderboardGrid(records: CandidateRecord[]): DG.Grid {
     const {plan} = this.search;
     const {metric, candidates} = plan;
-    const direction = directionOf(metric);
     const rows = this.boardRows;
     const isHoldOut = plan.request.validation.scheme === 'holdout';
-    const label = METRIC_LABELS[metric];
-    const score = `${label} (${isHoldOut ? 'hold-out' : 'CV'})`;
+    const score = `${METRIC_LABELS[metric]} (${isHoldOut ? 'hold-out' : 'CV'})`;
     const cautious = cautiousCaption(metric);
-    const highest = direction === 1 ? 'highest' : 'lowest';
     const seOf = (r: BoardRow) => {
       const folds = r.model?.run.foldMetrics;
       return folds === undefined ? null : standardError(foldScores(folds, metric));
@@ -329,13 +311,10 @@ export class SearchResults {
       headers: {
         [METHOD]: `The method, ranked by ${cautious}, and, in the cell's tooltip, its found settings and the space ` +
           'searched.',
-        [score]: `${METRIC_DESCRIPTIONS[metric]} Of the found model, ` + (isHoldOut ? 'on the hold out of the ' +
-          'search rows.' : 'by cross-validation on the search rows, pooled over the folds.'),
-        'SE': 'The standard error of the metric over the folds: a difference within it is noise.',
-        [cautious]: `${label} ${cautiousPhrase(metric)} ` +
-          `${isHoldOut ? '(0 on a hold out: one score)' : 'over the folds'}: a cautious estimate of ${label}. ` +
-          `The model with the ${highest} value is chosen.`,
-        [TRIALS]: 'Every trial of the method, pruned and failed ones included.',
+        [score]: () => termTooltip(metric),
+        'SE': () => termTooltip('standardError'),
+        [cautious]: () => termTooltip('cautiousEstimate'),
+        [TRIALS]: () => termTooltip('trial'),
       },
       cells: {
         [METHOD]: (row) => {
@@ -384,7 +363,7 @@ export class SearchResults {
   }
 
   /** One ROC curve per found model with one, labelled `<Method> (AUC <x>)` (the run's) by AUC descending, each in its
-   * colour, with the dashed diagonal. */
+   * colour, with the dashed diagonal, the legend in the plot's bottom-right corner. */
   private rocChart(): DG.Viewer {
     const curves = this.search.models.flatMap((m) => m.chart.roc === undefined ? [] : [{model: m, roc: m.chart.roc,
       auc: m.run.metrics?.validation.auc}]);
@@ -410,7 +389,7 @@ export class SearchResults {
       numberColumn(THRESHOLD, thresholds), intColumn(ORDER, order)]);
     frame.meta.formulaLines.addLine({title: BASELINE, formula: `\${${RECALL}} = \${${FPR}}`, width: 1,
       style: 'dashed', min: 0, max: 1});
-    return this.curvesPlot(frame, FPR, RECALL);
+    return this.curvesPlot(frame, FPR, RECALL, 'RightBottom');
   }
 
   /** [model]'s categories in the order of [curves], each in its model's colour, kept for {@link highlight}. */
@@ -456,7 +435,8 @@ export class SearchResults {
     }));
     if (mean.length > 0)
       SearchResults.addMeanModel(frame, tolerances, meanShares);
-    const viewer = this.curvesPlot(frame, TOLERANCE, WITHIN);
+    const viewer = this.curvesPlot(frame, TOLERANCE, WITHIN, 'Bottom');
+    this.fitToLegend(viewer);
     viewer.setOptions({showTooltip: 'show custom tooltip', rowTooltip: AT_TOLERANCE, dataValues: 'Do not add'});
     return viewer;
   }
@@ -486,13 +466,13 @@ export class SearchResults {
 
   /** A scatter plot of [frame]'s curves ({@link setCurves}), [x] against [y] in the look of the Results' ROC Curve
    * ({@link CURVE_LOOK}, one-pixel dots), one line per model in the order of its points, the legend of the models
-   * docked below the plot at its full width (a corner legend is capped at 40% of the plot's width and cuts long
-   * labels), its hover followed ({@link highlight}) and its height fitted to the legend ({@link fitToLegend}). The
-   * axes span the columns' ranges, so a filter of the frame hides curves without moving them. */
-  private curvesPlot(frame: DG.DataFrame, x: string, y: string): DG.Viewer {
+   * at [legendPosition], and its hover followed ({@link highlight}). The axes span the columns' ranges, so a filter
+   * of the frame hides curves without moving them. */
+  private curvesPlot(frame: DG.DataFrame, x: string, y: string,
+    legendPosition: 'Bottom' | 'RightBottom'): DG.Viewer {
     const viewer = DG.Viewer.scatterPlot(frame, {xColumnName: x, yColumnName: y, colorColumnName: MODEL,
       linesOrderColumnName: ORDER, ...CURVE_LOOK, markerType: DG.MARKER_TYPE.DOT, legendVisibility: 'Always',
-      legendPosition: 'Bottom', zoomAndFilter: 'no action'});
+      legendPosition, zoomAndFilter: 'no action'});
     viewer.root.classList.add('forge-search-results-plot');
     viewer.root.style.height = `${PLOT_HEIGHT}px`;
     const model = frame.getCol(MODEL);
@@ -501,7 +481,6 @@ export class SearchResults {
       const label = model.get(row);
       return typeof label === 'string' ? runOf.get(label) : undefined;
     }, true);
-    this.fitToLegend(viewer);
     return viewer;
   }
 
@@ -519,7 +498,7 @@ export class SearchResults {
 
   /** The heat map of the search metric split by class: a row per found model in the Leaderboard's order (Method, the
    * metric), a column per class by rows, most first, of the cell metric on one shared scale ({@link schemeOf}). The
-   * header tooltips say how the cells make the metric, the rows the values come from and the scale. */
+   * header tooltips say the rows the values come from and the scale. */
   private heatMap(): DG.Viewer {
     const {plan} = this.search;
     const {metric} = plan;
@@ -566,8 +545,8 @@ export class SearchResults {
     const total = classes.reduce((n, c) => n + c.rows, 0);
     const source = validation.scheme === 'holdout' ? `On the hold out (${total} rows)` :
       `On the validation rows: out-of-fold predictions of ${validation.folds}-fold CV`;
-    const headers: {[column: string]: string} = {[METHOD]: 'The found model\'s method.',
-      [main]: `${METRIC_DESCRIPTIONS[metric]} The model's value. ${cellsNote(metric)} ${source}.`};
+    const headers: {[column: string]: string | (() => HTMLElement)} = {[METHOD]: 'The found model\'s method.',
+      [main]: () => termTooltip(metric, [`${source}.`])};
     const scale = SearchResults.scaleNote(min, max, isLowerBetter);
     const cells: GridTooltips['cells'] = {};
     for (const {label, rows} of classes) {

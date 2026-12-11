@@ -18,6 +18,7 @@ import {ButtonGate} from './button-gate';
 import {CollapsibleGroup} from './collapsible-group';
 import {MissingValuesInputs} from './missing-values-inputs';
 import {reportError} from './report-error';
+import {termHtml} from './term-tooltip';
 
 const MAX_BATCH_SIZE = 100000;
 const ROWS_HEIGHT_SHARE = 0.4;
@@ -159,7 +160,7 @@ class ApplyForm {
     this.modelInput.addValidator(() => this.modelError);
     this.missingValues = new MissingValuesInputs(() => this.update(), () => this.missingValuesProblem());
     this.batchInput = ui.input.int('Batch size', {value: DEFAULT_BATCH_SIZE, min: 1, max: MAX_BATCH_SIZE,
-      nullable: false, tooltipText: 'Rows predicted in one step. Lower it for heavy methods.',
+      nullable: false, tooltipText: termHtml('batchSize'),
       onValueChanged: () => this.update()});
     const rowsHeight = Math.max(MIN_ROWS_HEIGHT, Math.round(window.innerHeight * ROWS_HEIGHT_SHARE));
     this.rowsBlock.style.maxHeight = `${rowsHeight}px`;

@@ -1,20 +1,17 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {textColumn} from '../columns';
-import {METRIC_DESCRIPTIONS, METRIC_LABELS, MetricId} from '../metrics/metrics';
+import {MetricId} from '../metrics/metrics';
 import {Quality, QUALITY_COLORS, QUALITY_LABELS, QualityColor} from '../metrics/quality';
-import {cautiousPhrase, cautiousValue, compareCautious, directionOf} from '../training/search';
+import {cautiousValue, compareCautious, directionOf} from '../training/search';
 import {cssColor, GridTooltips, numberColumn, pickableGrid} from './data-grid';
-import {richTooltip} from './rich-tooltip';
 import {RunInfo} from './run-info';
 import {isSameModel, SessionRun} from './runs-panel';
+import {termTooltip} from './term-tooltip';
 
 const MODEL = 'Model';
 const QUALITY = 'Quality';
 const SCORE = 'Score';
-const HEADERS: {[column: string]: string} = {
-  [MODEL]: 'The method. Hover a name for its settings. Right-click a row to remove it.',
-  [QUALITY]: 'How far the model can be trusted on new data.'};
 const NO_FOLD_SCORES = 'No fold scores: ordered by the value.';
 // A Find over every installed method (17: EDA's 16 and Chemprop) fits with a few "+" rows.
 export const MAX_MODEL_ROWS = 20;
@@ -49,7 +46,7 @@ export interface ModelRow {
 export class ModelGrid {
   readonly grid: DG.Grid;
   readonly root: HTMLDivElement;
-  private readonly tooltips: GridTooltips = {headers: {...HEADERS}, cells: {}};
+  private readonly tooltips: GridTooltips = {headers: ModelGrid.headers(), cells: {}};
   private shownRows: ModelRow[] = [];
 
   constructor(private readonly onRestore: (run: SessionRun) => void,
@@ -75,6 +72,11 @@ export class ModelGrid {
 
   get rows(): ModelRow[] {
     return [...this.shownRows];
+  }
+
+  private static headers(): {[column: string]: string | (() => HTMLElement)} {
+    return {[MODEL]: 'The method. Hover a name for its settings. Right-click a row to remove it.',
+      [QUALITY]: () => termTooltip('quality')};
   }
 
   /** [run]'s cautious value of [metric]; the plain value without fold metrics; undefined without the value. */
@@ -136,11 +138,7 @@ export class ModelGrid {
         col.width = width;
     }
     this.fitModelColumn();
-    const label = METRIC_LABELS[metric];
-    this.tooltips.headers = {...this.tooltips.headers, [SCORE]: richTooltip({title: label,
-      main: [ui.divText(`The validation ${label}. Ordered by the value ${cautiousPhrase(metric)} over the folds: ` +
-        'a cautious estimate; a model without fold scores by its value.'),
-      ui.divText(METRIC_DESCRIPTIONS[metric])], minor: []})};
+    this.tooltips.headers = {...this.tooltips.headers, [SCORE]: () => termTooltip(metric)};
     const byRow = (tooltip: (r: ModelRow) => HTMLElement | null) => (row: number) => {
       const r = this.shownRows[row];
       return r === undefined ? null : tooltip(r);

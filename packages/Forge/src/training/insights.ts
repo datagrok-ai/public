@@ -8,10 +8,13 @@ import {residualsOf, statisticsOf} from '../metrics/statistics';
 /** The panel of the results an insight is about. */
 type InsightPanel = 'classBalance' | 'statistics' | 'correlation' | 'residuals' | 'confusions';
 
+/** The concept an insight names, whose term its tooltip explains. */
+export type InsightTerm = 'classImbalance' | 'correlatedFeatures' | 'uniqueValues' | 'oneSidedErrors';
+
 /** One line of Insights & Tips: [detail] holds the numbers behind it (one line per `\n`), [items] a list of them;
- * [panel] is the panel of the results that shows what it says. An item without [detail], [items] and [panel] has no
- * tooltip. */
-export interface Insight { text: string; detail?: string; items?: string[]; panel?: InsightPanel }
+ * [panel] is the panel of the results that shows what it says; [term] the concept it names. An item without [term],
+ * [detail], [items] and [panel] has no tooltip. */
+export interface Insight { text: string; detail?: string; items?: string[]; panel?: InsightPanel; term?: InsightTerm }
 
 const NUMERICAL = DG.COLUMN_TYPE_FILTER.NUMERICAL_NO_DATE_TIME;
 const IMBALANCE = 0.2;
@@ -265,10 +268,10 @@ export function evaluationInsights(result: Parameters<typeof resultInsights>[0],
 }
 
 /** An insight as text: what it says, the numbers behind it and a list of them. */
-export type InsightText = Omit<Insight, 'panel'>;
+export type InsightText = Omit<Insight, 'panel' | 'term'>;
 
-/** [insight] without its panel. */
-export const insightText = ({panel: _, ...text}: Insight): InsightText => text;
+/** [insight] without its panel and term. */
+export const insightText = ({panel: _, term: __, ...text}: Insight): InsightText => text;
 
 export interface QualityReport { state: QualityState; label: string; text: string; sentence: string;
   insights: InsightText[]; metric: PrimaryMetric; split: EvaluatedSplit; evaluated: number | null;
@@ -301,8 +304,8 @@ function imbalanceInsights(columns: DG.Column[], target: DG.Column): Insight[] {
     if (![...counts.values()].some((n) => n / reference > 1 + IMBALANCE || n / reference < 1 - IMBALANCE))
       continue;
     const detail = shareLines(counts).join('\n');
-    insights.push(col === target ? {text: 'The classes are unbalanced.', detail, panel: 'classBalance'} :
-      {text: `The classes of ${col.name} are unbalanced.`, detail});
+    insights.push({...(col === target ? {text: 'The classes are unbalanced.', detail, panel: 'classBalance'} :
+      {text: `The classes of ${col.name} are unbalanced.`, detail}), term: 'classImbalance'});
     if (insights.length === MAX_LISTED)
       break;
   }
@@ -350,7 +353,8 @@ function correlationInsights(columns: DG.Column[], target: DG.Column): Insight[]
     }
   }
   return pairs.length === 0 ? [] :
-    [{text: 'Features are highly correlated.', items: pairs, panel: hasFeaturePair ? 'correlation' : undefined}];
+    [{text: 'Features are highly correlated.', items: pairs, panel: hasFeaturePair ? 'correlation' : undefined,
+      term: 'correlatedFeatures'}];
 }
 
 function uniqueInsights(columns: DG.Column[]): Insight[] {
@@ -359,7 +363,8 @@ function uniqueInsights(columns: DG.Column[]): Insight[] {
     const share = col.categories.length / col.length;
     if (share > UNIQUE_SHARE) {
       insights.push({text: `Almost every value of ${col.name} is different; it will not help the model.`,
-        detail: `${Math.round(share * 100)}% of its values are unique (above ${UNIQUE_SHARE * 100}%).`});
+        detail: `${Math.round(share * 100)}% of its values are unique (above ${UNIQUE_SHARE * 100}%).`,
+        term: 'uniqueValues'});
     }
   }
   return insights;
@@ -373,10 +378,12 @@ function residualInsights(target: DG.Column, prediction: DG.Column): Insight[] {
   const middle = `Q3 - Q1 = ${q3.toFixed(3)} - ${q1.toFixed(3)} = ${(q3 - q1).toFixed(3)}`;
   if (q4 - q3 > TAIL_FACTOR * (q3 - q1)) {
     return [{text: 'Large errors are mostly on one side: the model over-predicts.', panel: 'residuals',
+      term: 'oneSidedErrors',
       detail: `Q4 - Q3 = ${q4.toFixed(3)} - ${q3.toFixed(3)} = ${(q4 - q3).toFixed(3)}\n${middle}`}];
   }
   if (q1 - q0 > TAIL_FACTOR * (q3 - q1)) {
     return [{text: 'Large errors are mostly on one side: the model under-predicts.', panel: 'residuals',
+      term: 'oneSidedErrors',
       detail: `Q1 - Q0 = ${q1.toFixed(3)} - ${q0.toFixed(3)} = ${(q1 - q0).toFixed(3)}\n${middle}`}];
   }
   return [];

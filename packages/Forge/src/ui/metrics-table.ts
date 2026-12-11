@@ -3,8 +3,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {textColumn} from '../columns';
 import {ModelRow} from '../generated/db';
-import {ClassValues, METRIC_DESCRIPTIONS, METRIC_IDS, METRIC_LABELS, MetricId, MetricValues, roundTo3}
-  from '../metrics/metrics';
+import {ClassValues, METRIC_IDS, METRIC_LABELS, MetricId, MetricValues, roundTo3} from '../metrics/metrics';
 import {MeasuredSplit, MetricFinding, Quality, qualityFindings} from '../metrics/quality';
 import {CLASS_PROBABILITIES, preparationOptionsOf} from '../preparation/preparation-options';
 import {featuresHadGaps} from '../storage/dataset-fingerprint';
@@ -16,16 +15,7 @@ import {MetricsRecord, metricsRecordOf, Splitting, splittingOf} from '../trainin
 import {numberColumn, readOnlyGrid} from './data-grid';
 import {reportError} from './report-error';
 import {bulletList} from './rich-tooltip';
-
-export const METRIC_HEADERS: {[column: string]: string} = {
-  'Metric': 'Quality measure of the model.',
-  'Train': 'Value on the training rows, from the model trained on all of them.',
-  'Validation': 'Value on rows the model did not see: the pooled out-of-fold predictions of k-fold cross-validation, ' +
-    'or the predictions of the held out rows by a model of the others.',
-  'Test': 'Value on the rows held out before the search: the final model applied to rows neither the search nor ' +
-    'the training saw.',
-  'Evaluation': 'Value on the evaluated table: the saved model applied to its rows.',
-};
+import {termTooltip} from './term-tooltip';
 
 /** A model applied to a table with known targets (Run Evaluation): its metrics there and the rows. */
 export interface MetricsEvaluation {
@@ -143,8 +133,8 @@ export class MetricsTable {
       const value = valueColumns(this.summary).find(([name]) => name === column)?.[1][this.ids[row]];
       return metricTooltip(value, this.findingsOf(column, row));
     };
-    this.grid = readOnlyGrid(metricsFrame(summary, this.ids), {headers: METRIC_HEADERS, cells: {
-      'Metric': (row) => METRIC_DESCRIPTIONS[this.ids[row]],
+    this.grid = readOnlyGrid(metricsFrame(summary, this.ids), {headers: MetricsTable.headers(), cells: {
+      'Metric': (row) => termTooltip(this.ids[row]),
       'Train': valueTooltip('Train'),
       'Validation': valueTooltip('Validation'),
       'Test': valueTooltip('Test'),
@@ -177,6 +167,12 @@ export class MetricsTable {
     this.fillList();
     this.grid.invalidate();
     return true;
+  }
+
+  private static headers(): {[column: string]: () => HTMLElement} {
+    return {Metric: () => termTooltip('metric'), Train: () => termTooltip('train'),
+      Validation: () => termTooltip('validation'), Test: () => termTooltip('test'),
+      Evaluation: () => termTooltip('evaluation')};
   }
 
   /** The findings that mark the value of [column] in [row]. */

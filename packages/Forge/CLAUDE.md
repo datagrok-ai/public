@@ -112,6 +112,13 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   inputs removes `ML | Models`, Browse > Platform > Predictive models (and `/models`) or breaks `grok.ml.applyModel`
   (core#1518). Forge has no `view`-tagged function: `/models` and the view type `models` are the core's. An `app` tag
   would prefix every view path the call creates with `/apps/Forge`.
+- A tooltip that names an ML term goes through `ui/term-tooltip.ts` (`termTooltip` for an element, `termHtml` for
+  `tooltipText`/`setTooltip`, `termText` for an `option`'s `title`, `describeOptions` for a whole select, `bindTerm`
+  for a hover); no inline term texts. Its `values` carry only data
+  of the table, model, run or state (numbers, names, counts, reasons), never a fixed explanation. A new term goes into
+  `TERMS` and the core feature folder's `tooltip-glossary.md` together. A grid header tooltip that is an element is given as a function
+  (`() => termTooltip(...)`, `GridTooltips.headers` in `ui/data-grid.ts`) that builds it on each hover, so no
+  element is shared between grids.
 - `readOnlyGrid`/`bindTooltips`: a cell function returning `null` means no tooltip at all, `''` the cell's text. The
   gallery keeps its mode and sort in `grok.userSettings` (`Gallery.storage`, key `models`); tests switch it to
   `Forge view tests` (`useTestGalleryStorage`). A gallery's frame is its state (filter,
@@ -138,7 +145,9 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   engine: `this.engine` stays the suggested method, and `Forge:trainModel` takes `method: 'auto'`; tests pick it with
   `AUTO`; the winner's engine must reach both the selection and the request.
   Choosing it, or the user choosing Auto-tune, drops `lastTraining` (`requestCheck()`): the heading shows `Best method`
-  Not searched yet or the method Not tuned yet (read the state from `data-forge-quality="not-trained"`), Save
+  Not searched yet (`Already searched` once a Find of the view completed on the form's table, target and features:
+  `searchedData`, compared by `TuneSettings.isSameContext`, the Auto-tuned rule; the hint follows through `idleText`,
+  its Compared models line only while found rows are listed) or the method Not tuned yet (read the state from `data-forge-quality="not-trained"`), Save
   and "+" are disabled until the search's winner is shown. A programmatic switch to Manual
   (`restoreRun`, a winner) goes through `TuneSettings.setManual`, which requests no check.
 - Platform inputs (`BoolInput`, `RadioInput`, `ChoiceInput`, number inputs) fire `onChanged` when set to the value they

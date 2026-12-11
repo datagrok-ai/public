@@ -10,6 +10,7 @@ import {ModelGrid, ModelRow} from './model-grid';
 import {richTooltip} from './rich-tooltip';
 import {RunInfo} from './run-info';
 import {isSameModel, SessionRun} from './runs-panel';
+import {describeOptions, termHtml} from './term-tooltip';
 import {TuneSettings} from './tune-settings';
 
 const GROUP = 'Compared models';
@@ -18,8 +19,6 @@ const KEEP_TOOLTIP = 'Keep the model in the comparison: the next best model sear
 const NO_MODEL = 'Train a model first.';
 const NOT_TRAINED = 'Not trained';
 const IN_COMPARISON = 'The model is already in the comparison.';
-const RANK_TOOLTIP = 'The metric the trained models are ordered by: the value minus its standard error (plus for ' +
-  'an error), a cautious estimate; a model without fold scores by its value. Score shows the value.';
 
 /** A model of the comparison: the current model or a grid row's. */
 interface Entry {
@@ -55,15 +54,19 @@ export class ModelCards implements KeptOwner<SessionRun> {
   private notTrainedHeading: {name: string; status: string} | null = null;
   private metric: MetricId | undefined;
   private isMetricChosen = false;
+  /** Whether the last render listed found rows. */
+  private hadFound = false;
 
   /** [onRestore] gets a clicked row's run; [onDropped] the runs that leave the comparison and stop being current, whose
    * kept models go; [refit] is called when a found run stays without its search (added with "+", or the current model
-   * when the search's rows go), whose kept model counts from then on. */
+   * when the search's rows go), whose kept model counts from then on; [onFoundChanged] when found rows appear or all
+   * go. */
   constructor(onRestore: (run: SessionRun) => void,
     private readonly onDropped: (...runs: SessionRun[]) => void,
-    private readonly refit: () => void) {
+    private readonly refit: () => void,
+    private readonly onFoundChanged: () => void = () => {}) {
     this.rankBy = ui.input.choice<string | null>('Rank by', {items: [], value: null, nullable: false,
-      tooltipText: RANK_TOOLTIP, onValueChanged: (label) => {
+      tooltipText: termHtml('rankBy'), onValueChanged: (label) => {
         this.metric = metricOfLabel(label);
         this.isMetricChosen = true;
         this.render();
@@ -320,6 +323,11 @@ export class ModelCards implements KeptOwner<SessionRun> {
   private render(): void {
     const current = this.shownCurrent();
     const listed = this.rowEntries.filter((e) => e.key === this.key);
+    const hasFound = this.found.length > 0;
+    if (hasFound !== this.hadFound) {
+      this.hadFound = hasFound;
+      this.onFoundChanged();
+    }
     this.renderHeading();
     ui.setDisplay(this.group.root, listed.length > 0);
     if (listed.length === 0) {
@@ -344,7 +352,7 @@ export class ModelCards implements KeptOwner<SessionRun> {
     TuneSettings.silently(this.rankBy, () => {
       if (labels.length !== this.rankBy.items.length || labels.some((l, i) => l !== this.rankBy.items[i])) {
         this.rankBy.items = labels;
-        TuneSettings.describeMetricOptions(this.rankBy.input);
+        describeOptions(this.rankBy.input, metricOfLabel);
       }
       const label = this.metric === undefined ? null : METRIC_LABELS[this.metric];
       // A set while the input fires its own change (the user's pick) throws on the platform.

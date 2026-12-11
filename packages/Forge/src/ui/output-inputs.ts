@@ -1,14 +1,11 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {BEST_THRESHOLD_METRICS, BestThresholdMetric, classesOf, METRIC_DESCRIPTIONS, METRIC_LABELS, MetricId,
-  metricOfLabel} from '../metrics/metrics';
+import {BEST_THRESHOLD_METRICS, BestThresholdMetric, classesOf, METRIC_LABELS, metricOfLabel} from '../metrics/metrics';
 import {DEFAULT_STEPS, DEFAULT_THRESHOLD, DEFAULT_THRESHOLD_METRIC, PreparationSteps, thresholdProblem}
   from '../preparation/pipeline';
 import {CollapsibleGroup} from './collapsible-group';
+import {describeOptions, termHtml} from './term-tooltip';
 import {CUSTOMIZED, TuneSettings} from './tune-settings';
-
-const BALANCED_ACCURACY_TOOLTIP = `${METRIC_DESCRIPTIONS.balancedAccuracy} For two classes it is ` +
-  '(1 + Youden\'s J) / 2, so it picks the threshold Youden\'s J picks.';
 
 /** The **Output** group of the Train view; the threshold follows the chosen metric's best until edited by hand. */
 export class OutputInputs {
@@ -42,9 +39,9 @@ export class OutputInputs {
       }});
     this.thresholdMetric = ui.input.choice<string | null>('Best threshold by', {
       items: BEST_THRESHOLD_METRICS.map((m) => METRIC_LABELS[m]), value: METRIC_LABELS[DEFAULT_THRESHOLD_METRIC],
-      nullable: false, tooltipText: 'The metric the classification threshold maximizes on the validation rows.',
+      nullable: false, tooltipText: termHtml('bestThresholdBy'),
       onValueChanged: () => this.updateSet()});
-    TuneSettings.describeMetricOptions(this.thresholdMetric.input, OutputInputs.metricTooltip);
+    describeOptions(this.thresholdMetric.input, metricOfLabel);
     this.setThresholdButton = ui.button('Set', () => {
       const best = this.bestThreshold(this.metric);
       if (best === undefined || !this.thresholdMetric.enabled)
@@ -62,6 +59,8 @@ export class OutputInputs {
         onThresholdChanged();
       }});
     this.threshold.addValidator(() => this.thresholdProblem);
+    // The input's own tooltip: a tooltip bound to the root never shows over its caption and editor.
+    this.threshold.setTooltip(termHtml('classificationThreshold'));
     const status = OutputInputs.statusLine();
     [this.thresholdStatus, this.thresholdStatusRow] = [status.text, status.row];
     // Hidden first: the first update must not reset Predict probability to its default.
@@ -125,7 +124,6 @@ export class OutputInputs {
       this.setThreshold(DEFAULT_THRESHOLD, DEFAULT_THRESHOLD_METRIC);
     this.classes = classes;
     this.updateProbabilityTooltip();
-    this.updateThresholdTooltip();
     this.updateVisibility();
   }
 
@@ -152,23 +150,8 @@ export class OutputInputs {
   }
 
   private updateProbabilityTooltip(): void {
-    const positive = this.classes.length === 2 ? this.classes[0] : undefined;
-    this.predictProbability.setTooltip(this.probabilityReason ?? (positive === undefined ?
-      'Adds the probability of each class when the model is applied.' :
-      'Adds the probability of each class when the model is applied; for two classes, lets you choose the ' +
-      `classification threshold of ${positive}.`));
-  }
-
-  /** The input's own tooltip (its caption's and editor's: a tooltip bound to the root never shows over them), the
-   * classes in bold. */
-  private updateThresholdTooltip(): void {
-    const [positive, negative] = this.classes.map((c) => {
-      const b = ui.element('b');
-      b.textContent = c;
-      return b.outerHTML;
-    });
-    this.threshold.setTooltip(`Rows whose probability of ${positive} is at least this value are predicted as ` +
-      `${positive}, the others as ${negative}.`);
+    const reason = this.probabilityReason;
+    this.predictProbability.setTooltip(termHtml('predictProbability', reason === null ? [] : [reason]));
   }
 
   /** `Best for <metric>`: the chosen one's while the threshold is its [best], else the one it was set to the best of;
@@ -195,9 +178,5 @@ export class OutputInputs {
     const text = ui.span([], 'forge-tune-status-text');
     text.setAttribute('aria-live', 'polite');
     return {row: ui.div([ui.label(' ', 'ui-input-label'), text], 'ui-input-root forge-tune-status'), text};
-  }
-
-  private static metricTooltip(metric: MetricId): string {
-    return metric === 'balancedAccuracy' ? BALANCED_ACCURACY_TOOLTIP : METRIC_DESCRIPTIONS[metric];
   }
 }

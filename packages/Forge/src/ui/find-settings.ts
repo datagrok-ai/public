@@ -3,11 +3,13 @@ import * as DG from 'datagrok-api/dg';
 import * as rxjs from 'rxjs';
 import {Engine, isServerEngine} from '../engines/engine';
 import {ModelTask} from '../generated/db';
-import {METRIC_LABELS, MetricId} from '../metrics/metrics';
+import {MetricId} from '../metrics/metrics';
 import {isRecord} from '../preparation/preparation-options';
-import {DEFAULT_BUDGET_SECONDS, defaultMetric, defaultUncheckReason, exclusionOf, isQuickLimit, isQuickMethod,
+import {DEFAULT_BUDGET_SECONDS, defaultMetric, exclusionOf, isQuickLimit, isQuickMethod, isUncheckedByDefault,
   MethodProbabilities, probabilitiesOf, SEARCH_METRICS, SearchChoice} from '../training/search';
 import {LimitInputs, StoredLimit, TRIALS} from './limit-inputs';
+import {richTooltip} from './rich-tooltip';
+import {TERMS} from './term-tooltip';
 import {SearchOptions, SearchStore, TuneSettings} from './tune-settings';
 
 /** The key of Find best model's settings in the view's {@link SearchStore}. */
@@ -15,8 +17,7 @@ export const FIND_KEY = 'Find best';
 const DEFAULT_LIMIT: StoredLimit = {limit: TRIALS, minutes: DEFAULT_BUDGET_SECONDS / 60, trials: 100};
 const NO_METHOD_CHECKED = 'Check at least one method';
 const NO_PROBABILITY_METHOD = 'No checked method gives class probabilities';
-const SERVER_TOOLTIP = 'Runs on the server; not searched in the browser';
-const METHODS_TOOLTIP = 'The methods to try. The recommended ones are checked.';
+const CANDIDATES_HINT = 'The recommended methods are checked.';
 
 /** A method of the Candidates list: whether it retrains live on the data and runs on the server, and its
  * probabilities. */
@@ -31,7 +32,7 @@ interface StoredFind extends StoredLimit {
 /** The Find best model block while **Method** is Auto: the ⚙ in Method's options shows or hides its **Search options**
  * (Metric, Limit, Max time or Max trials, and Candidates: the browser methods that can learn from the data, cheapest
  * first; a server method, one without class probabilities while Predict probability is on, or one without them under a
- * probability metric is not listed, its reason in the label's tooltip; a slow one, or a method whose probabilities are
+ * probability metric is not listed; a slow one, or a method whose probabilities are
  * a train input (SVM) on a classifier, unchecked unless the time limit is above a minute; SVM unchecked on a table of
  * more than 1000 rows at any limit). The search always uses these inputs and shares the limit equally between the
  * methods. They start at the task's default metric, 100 trials and the default checks; the metric, the limit and the
@@ -83,7 +84,7 @@ export class FindSettings {
       (trials) => this.trialsProblem(trials));
     this.candidates.root.classList.add('forge-tune-input', 'forge-find-candidates');
     this.candidatesLabel = ui.div(['Candidates'], 'forge-tune-label');
-    ui.tooltip.bind(this.candidatesLabel, () => this.candidatesTooltip());
+    ui.tooltip.bind(this.candidatesLabel, () => FindSettings.candidatesTooltip());
     this.grid.append(metric.label, metric.cell, ...this.limit.elements, this.candidatesLabel,
       ui.div([this.candidates.root], 'forge-tune-cell'));
     this.options = TuneSettings.searchOptions(this.grid,
@@ -147,7 +148,7 @@ export class FindSettings {
     this.updateErrors();
   }
 
-  /** The table has [rowCount] rows: the default checks follow it ({@link defaultUncheckReason}). */
+  /** The table has [rowCount] rows: the default checks follow it ({@link isUncheckedByDefault}). */
   setRowCount(rowCount: number): void {
     if (rowCount === this.rowCount)
       return;
@@ -204,7 +205,7 @@ export class FindSettings {
   /** Candidates again: the entries that can take part, each checked by the user's toggle, else by its default. */
   private rebuild(): void {
     this.isQuick = this.isQuickNow;
-    const listed = this.entries.filter((e) => this.reasonOf(e) === null);
+    const listed = this.entries.filter((e) => !this.isExcluded(e));
     this.isRebuilding = true;
     try {
       // Cleared first: the platform keeps a checked item that is no longer listed.
@@ -222,31 +223,21 @@ export class FindSettings {
     this.options.refresh();
   }
 
-  /** The tooltip of the Candidates label: what the list is, then why each unlisted method is not listed. */
-  private candidatesTooltip(): HTMLElement {
-    const reasons = this.entries.map((e) => this.reasonOf(e)).filter((r): r is string => r !== null);
-    const unchecked = this.entries.filter((e) => this.reasonOf(e) === null)
-      .map((e) => defaultUncheckReason(e.name, this.rowCount)).filter((r): r is string => r !== null);
-    return ui.divV([METHODS_TOOLTIP, ...reasons.map((r) => `Not listed: ${r}`), ...unchecked]
-      .map((text) => ui.divText(text)));
+  /** The tooltip of the Candidates label: its title and that the recommended methods are checked. */
+  private static candidatesTooltip(): HTMLElement {
+    return richTooltip({title: TERMS.candidates.title, main: [ui.divText(CANDIDATES_HINT)], minor: []});
   }
 
-  /** Why [entry] cannot take part: it runs on the server, or it gives no class probabilities while Predict
-   * probability is on or the metric needs them; null when it can. */
-  private reasonOf(entry: MethodEntry): string | null {
-    if (entry.isServer)
-      return `${entry.name}: ${SERVER_TOOLTIP}`;
-    const metric = this.metricId;
-    const exclusion = exclusionOf(entry.probabilities, this.predictProbability, metric);
-    return exclusion === 'predictProbability' ? `${entry.name} gives no class probabilities` :
-      exclusion === 'metric' ? `${entry.name} gives no class probabilities, which ${METRIC_LABELS[metric]} needs` :
-        null;
+  /** Whether [entry] cannot take part: it runs on the server, or it gives no class probabilities while Predict
+   * probability is on or the metric needs them. */
+  private isExcluded(entry: MethodEntry): boolean {
+    return entry.isServer || exclusionOf(entry.probabilities, this.predictProbability, this.metricId) !== null;
   }
 
   /** Checked above the quick limit; at it, only a quick method ({@link isQuickMethod}); never one
-   * {@link defaultUncheckReason} names. */
+   * {@link isUncheckedByDefault}. */
   private defaultCheck(entry: MethodEntry): boolean {
-    return defaultUncheckReason(entry.name, this.rowCount) === null &&
+    return !isUncheckedByDefault(entry.name, this.rowCount) &&
       (!this.isQuick || isQuickMethod(entry.isLive, entry.probabilities, this.task === 'classification'));
   }
 
@@ -269,7 +260,7 @@ export class FindSettings {
       return;
     const checked = this.checkedMethods;
     for (const entry of this.entries) {
-      if (this.reasonOf(entry) !== null)
+      if (this.isExcluded(entry))
         continue;
       const isChecked = checked.includes(entry.name);
       if (isChecked !== this.defaultCheck(entry))

@@ -153,7 +153,7 @@ Feature: Training on demog in the Train view: dates, one-hot, ids, Predict proba
     And the "text of cell 3 of Metric" reading of grid viewer in "Performance" results panel should be "MAE"
     And the "text of cell 4 of Metric" reading of grid viewer in "Performance" results panel should be "R2"
     When user hovers over label of "One-hot encoding" input
-    Then tooltip should contain text "Lets the model use categories as numbers without implying an order: each category gets its own 0/1 column."
+    Then tooltip should contain text "one 0/1 column per category"
     When user remembers the training run count of the table "forge-test-demog-{time}"
     And user unchecks "One-hot encoding" input
     Then editor of Features input should be invalid
@@ -285,7 +285,7 @@ Feature: Training on demog in the Train view: dates, one-hot, ids, Predict proba
     When user hovers over label of "Positive class cutoff" input
     Then tooltip should contain text "Probability from which a row is predicted as F."
     When user hovers over the "cell 7 of Metric" area of grid viewer in "Performance" results panel
-    Then tooltip should contain text "How well the model separates the classes"
+    Then tooltip should contain text "a random positive row scores higher"
     When user scrolls grid viewer in "Performance" results panel to the "Train" column
     Then the "text of cell 7 of Train" reading of grid viewer in "Performance" results panel should be between 0.5 and 1
     And the "text of cell 7 of Validation" reading of grid viewer in "Performance" results panel should be between 0.5 and 1

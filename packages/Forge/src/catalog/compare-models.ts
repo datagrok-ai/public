@@ -2,7 +2,7 @@ import * as DG from 'datagrok-api/dg';
 import {textColumn} from '../columns';
 import {ForgeError} from '../forge-error';
 import {ModelRow} from '../generated/db';
-import {METRIC_IDS, METRIC_LABELS} from '../metrics/metrics';
+import {METRIC_IDS, METRIC_LABELS, MetricId} from '../metrics/metrics';
 import {MeasuredSplit, QUALITY_LABELS} from '../metrics/quality';
 import {STORED_QUALITY_COLUMNS, storedQualityOf, StoredQualityRow} from '../training/stored-quality';
 import {metricsRecordOf} from '../training/train-model';
@@ -12,7 +12,7 @@ export const COMPARE_COLUMNS = ['name', 'description', 'engine_name', 'task', 't
   ...STORED_QUALITY_COLUMNS] as const;
 export type CompareModelRow = Pick<ModelRow, typeof COMPARE_COLUMNS[number] | 'id' | 'created_on'>;
 
-const SPLITS = ['train', 'validation'] as const;
+export const SPLITS = ['train', 'validation'] as const;
 const FORM_SUMMARY = ['Name', 'Method', 'Task', 'Target', 'Training rows', 'Created', 'Quality'];
 
 /** **Quality**: each row's state word, empty without one. */
@@ -32,10 +32,15 @@ export function metricColumns(rows: {metrics?: unknown}[], splits: readonly Meas
     const values = splits.map((split) => metrics.map((m) => m?.[split]?.[id] ?? null));
     if (values.some((list) => list.some((v) => v !== null))) {
       for (const [i, split] of splits.entries())
-        columns.push(DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, `${METRIC_LABELS[id]} (${split})`, values[i]));
+        columns.push(DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, metricColumnName(id, split), values[i]));
     }
   }
   return columns;
+}
+
+/** `<metric> (<split>)`: the name of [id]'s column of [split]. */
+export function metricColumnName(id: MetricId, split: MeasuredSplit): string {
+  return `${METRIC_LABELS[id]} (${split})`;
 }
 
 /** One row per model, in the given order: the summary columns, then `<metric> (train)` and `<metric> (validation)`
@@ -60,5 +65,6 @@ export function compareModels(rows: CompareModelRow[]): DG.DataFrame {
 
 /** The columns of a {@link compareModels} table a Forms comparison shows: the summary and the validation metrics. */
 export function compareFormFields(df: DG.DataFrame): string[] {
-  return [...FORM_SUMMARY, ...df.columns.names().filter((name) => name.endsWith(' (validation)'))];
+  return [...FORM_SUMMARY,
+    ...METRIC_IDS.map((id) => metricColumnName(id, 'validation')).filter((name) => df.col(name) !== null)];
 }

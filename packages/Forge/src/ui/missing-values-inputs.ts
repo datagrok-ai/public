@@ -3,6 +3,8 @@ import * as DG from 'datagrok-api/dg';
 import {defaultValuesOf, Hyperparameters} from '../engines/engine';
 import {imputeFunction, imputeSettings, imputeSettingsOf, MissingColumn, MissingValuesSettings}
   from '../preparation/missing-values';
+import {LimitInputs} from './limit-inputs';
+import {termHtml, termTooltip} from './term-tooltip';
 import {TuneSettings} from './tune-settings';
 
 const SKIP_ROWS = 'Skip rows';
@@ -22,12 +24,14 @@ export class MissingValuesInputs {
     const properties = func === undefined ? [] : imputeSettingsOf(func);
     this.defaults = defaultValuesOf(properties);
     this.choice = ui.input.radio('Missing values', {items: func === undefined ? [SKIP_ROWS] : [SKIP_ROWS, IMPUTE],
-      value: SKIP_ROWS, nullable: false, onValueChanged: () => {
+      value: SKIP_ROWS, nullable: false, tooltipText: termHtml('missingValues'), onValueChanged: () => {
         this.updateVisibility();
         onChanged();
       }});
     this.choice.addValidator(problem);
     this.choice.root.classList.add('forge-inline-radio');
+    LimitInputs.bindOptionTooltips(this.choice,
+      (option) => () => termTooltip(option.textContent === IMPUTE ? 'knnImpute' : 'skipRows'));
     // The default goes in with the options, before the change handler: the owner is not built yet.
     for (const p of properties) {
       this.imputeInputs.set(p.name, ui.input.forProperty(p, null, {value: this.defaults[p.name],
@@ -62,7 +66,8 @@ export class MissingValuesInputs {
    * them with their counts. */
   update(missing: MissingColumn[]): void {
     this.hasGaps = missing.length > 0;
-    this.choice.setTooltip(`Rows with missing values in: ${missing.map((m) => `${m.name}: ${m.count}`).join(', ')}.`);
+    this.choice.setTooltip(termHtml('missingValues',
+      [`Rows with missing values in: ${missing.map((m) => `${m.name}: ${m.count}`).join(', ')}.`]));
     this.updateVisibility();
   }
 

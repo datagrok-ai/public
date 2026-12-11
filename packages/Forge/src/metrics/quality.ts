@@ -218,6 +218,23 @@ export function qualityText(q: Quality): string {
   }
 }
 
+/** The state's recommendation: the third line of the quality tooltip. */
+export function qualityAdvice(q: Pick<Quality, 'state' | 'rule'>): string {
+  switch (q.state) {
+  case 'reliable': return 'Ready to use; check it again when new data arrive.';
+  case 'decent': return 'To improve: try Find best model or more informative features.';
+  case 'overtrained': return 'Try Tune or simpler settings.';
+  case 'unreliable': return 'Try Tune, simpler settings or more rows.';
+  case 'weak': return 'Add informative features or try another method.';
+  case 'ineffective': return 'Do not use it; add informative features or try another method.';
+  case 'suspicious': return 'Do not use it until the leak is ruled out; drop a feature that gives the target away.';
+  case 'uncertain':
+    return q.rule === 'notChecked' ? 'Train it with k-fold cross-validation or a hold out.' :
+      q.rule === 'constantTarget' ? 'Choose a target that varies.' :
+        q.rule === 'rowsUnknown' ? 'Train it again to get a state.' : 'Use more rows or k-fold cross-validation.';
+  }
+}
+
 /** The gap is {@link FIT_GAP} or more: the model fits its training data more closely than new data. */
 export function isFitCloser(q: Quality): boolean {
   return q.gap !== undefined && q.gap >= FIT_GAP;

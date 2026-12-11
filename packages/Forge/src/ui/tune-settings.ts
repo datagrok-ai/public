@@ -5,11 +5,12 @@ import {defaultHyperparameters, defaultValuesOf, Engine, Hyperparameters, visibl
   from '../engines/engine';
 import {errorMessage} from '../forge-error';
 import {ModelTask} from '../generated/db';
-import {METRIC_DESCRIPTIONS, METRIC_LABELS, MetricId, metricOfLabel} from '../metrics/metrics';
+import {METRIC_LABELS, MetricId, metricOfLabel} from '../metrics/metrics';
 import {isRecord} from '../preparation/preparation-options';
 import {chosenOf, DEFAULT_BUDGET_SECONDS, defaultMetric, rangeProblem, SEARCH_METRICS, SearchChoice, SearchSpace,
   searchSpaceOf, SpaceDimension, TunedRange} from '../training/search';
 import {LimitInputs, StoredLimit, TRIALS} from './limit-inputs';
+import {bindTerm, describeOptions, termTooltip} from './term-tooltip';
 
 export const MANUAL = 'Manual';
 export const AUTO_TUNE = 'Auto-tune';
@@ -21,8 +22,6 @@ export type TuneStatus = 'Default' | 'Auto-tuned' | 'Customized';
 export const CUSTOMIZED = 'Customized';
 const PIN_TOOLTIP = 'Fix this value: the search does not change it';
 const UNPIN_TOOLTIP = 'Search this setting in its range';
-const SETTINGS_TOOLTIP = 'How the settings are chosen: by hand or by a search on this data';
-const METRIC_TOOLTIP = 'Metric the search optimizes';
 const FIXED_TOOLTIP = 'Fixed, can’t be tuned';
 const HIDE_OPTIONS_TOOLTIP = 'Click to hide the search options.';
 
@@ -170,11 +169,11 @@ export class TuneSettings {
     this.mode.root.classList.add('forge-inline-radio', 'forge-tune-mode');
     const isUnavailable = (option: HTMLElement) => option.textContent === AUTO_TUNE && this.noSpaceReason !== undefined;
     const options = LimitInputs.bindOptionTooltips(this.mode,
-      (option) => isUnavailable(option) ? this.noSpaceReason! : SETTINGS_TOOLTIP);
+      (option) => isUnavailable(option) ? this.noSpaceReason! : () => termTooltip('tuning'));
     this.autoItem = options.find((item) => item.textContent === AUTO_TUNE);
     if (this.autoItem !== undefined && isUnavailable(this.autoItem))
       this.autoItem.classList.add('forge-tune-unavailable');
-    ui.tooltip.bind(this.mode.captionLabel, SETTINGS_TOOLTIP);
+    bindTerm(this.mode.captionLabel, 'tuning');
 
     const metric = TuneSettings.metricRow(() => this.onSearchChanged());
     this.metric = metric.select;
@@ -730,24 +729,15 @@ export class TuneSettings {
     select.addEventListener('change', onChange);
     const label = ui.div(['Metric'], 'forge-tune-label');
     for (const element of [label, select])
-      ui.tooltip.bind(element, METRIC_TOOLTIP);
+      bindTerm(element, 'searchMetric');
     return {label, cell: TuneSettings.selectBox(select), select};
   }
 
-  /** Lists the metrics [ids] in [select], [id] chosen. */
+  /** Lists the metrics [ids] in [select], [id] chosen, each with its term as the option's tooltip. */
   static setMetrics(select: HTMLSelectElement, ids: MetricId[], id: MetricId): void {
     select.replaceChildren(...ids.map((x) => TuneSettings.option(x, METRIC_LABELS[x])));
+    describeOptions(select, metricOfLabel);
     select.value = id;
-  }
-
-  /** Each metric option in [select] shows [description] of its metric on hover. */
-  static describeMetricOptions(select: HTMLElement,
-    description: (id: MetricId) => string = (id) => METRIC_DESCRIPTIONS[id]): void {
-    for (const option of select.querySelectorAll('option')) {
-      const id = metricOfLabel(option.textContent);
-      if (id !== undefined)
-        option.title = description(id);
-    }
   }
 
   /** The label column of [root]'s grid is as wide as [label] of the form (the platform sets the labels' widths). */
@@ -776,7 +766,7 @@ export class TuneSettings {
   }
 
   /** Whether [a] and [b] are the same data: the same open table, target and set of features. */
-  private static isSameContext(a: TuneContext, b: TuneContext | undefined): boolean {
+  static isSameContext(a: TuneContext, b: TuneContext | undefined): boolean {
     return b !== undefined && a.table.dart === b.table.dart && a.target === b.target &&
       a.features.length === b.features.length && a.features.every((name) => b.features.includes(name));
   }

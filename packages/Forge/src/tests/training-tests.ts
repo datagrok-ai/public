@@ -914,8 +914,9 @@ category('Training', () => {
 
     const unbalanced = dataInsights([text('f', (i) => i < 1 ? 'c' : 'd')], text('t', (i) => i < 8 ? 'a' : 'b'));
     expect(JSON.stringify(unbalanced), JSON.stringify([
-      {text: 'The classes are unbalanced.', detail: 'a: 80.0%\nb: 20.0%', panel: 'classBalance'},
-      {text: 'The classes of f are unbalanced.', detail: 'c: 10.0%\nd: 90.0%'}]));
+      {text: 'The classes are unbalanced.', detail: 'a: 80.0%\nb: 20.0%', panel: 'classBalance',
+        term: 'classImbalance'},
+      {text: 'The classes of f are unbalanced.', detail: 'c: 10.0%\nd: 90.0%', term: 'classImbalance'}]));
     const molecules = smilesColumn('m', Array.from({length: rows}, (_, i) => i < 1 ? 'CO' : 'CCO'));
     expectArray(dataInsights([molecules], balanced).map((i) => i.text), []);
     // 1 : 1 : 4 is 16.67% : 16.67% : 66.67%; the two largest remainders round up so the shares sum to 100%.

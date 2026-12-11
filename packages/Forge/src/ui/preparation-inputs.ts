@@ -5,6 +5,7 @@ import {DEFAULT_STEPS, defaultOneHot, hasUniqueCategories, isEncodable, Preparat
   from '../preparation/pipeline';
 import {CollapsibleGroup} from './collapsible-group';
 import {MissingValuesInputs} from './missing-values-inputs';
+import {termHtml} from './term-tooltip';
 
 /** The **Preparation** group of the Train view: Missing values, One-hot encoding and Skip unique categories, each
  * shown only while it applies to the selection; the group is hidden while none does. An input that hides goes back to
@@ -25,15 +26,14 @@ export class PreparationInputs {
     private readonly semTypes: readonly string[]) {
     this.missingValues = new MissingValuesInputs(onChanged, missingValuesProblem);
     this.oneHot = ui.input.bool('One-hot encoding', {value: false,
-      tooltipText: 'Lets the model use categories as numbers without implying an order: each category gets its own ' +
-        '0/1 column.',
+      tooltipText: termHtml('oneHot'),
       onValueChanged: (value) => {
         if (value !== this.oneHotDefault)
           this.isOneHotChosen = true;
         onChanged();
       }});
     this.skipUniqueCategories = ui.input.bool('Skip unique categories', {value: DEFAULT_STEPS.skipUniqueCategories,
-      tooltipText: 'Leaves out text features whose values are all different, such as ids.',
+      tooltipText: termHtml('skipUniqueCategories'),
       onValueChanged: () => {
         this.updateVisibility();
         onChanged();
