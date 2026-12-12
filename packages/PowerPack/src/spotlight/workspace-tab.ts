@@ -669,9 +669,7 @@ export class WorkspaceTab {
     }
   }
 
-  /** Adds the widgets of the functions with `meta.role: workspaceModelPanel` (signature
-   * `panel(model: func): widget`, null when it has nothing to say about the model) to [host], each as it
-   * arrives. A failing panel is logged and left out; none of them holds up the model's own preview. */
+  // each panel is added as it arrives and a failing one is left out, so none holds up the model's own preview
   private renderModelPanels(func: DG.Func, host: HTMLElement, token: symbol): void {
     const panelFuncs = DG.Func.find({meta: {role: 'workspaceModelPanel'}, returnType: 'widget'})
       .filter((f) => f.inputs.length === 1);
@@ -795,8 +793,7 @@ export class WorkspaceTab {
     showWorkspacePreview(ui.divText(text, 'pp-workspace-preview-text'), fc.func.friendlyName);
   }
 
-  /** An entity of no kind above: a package that registered a handler for it (a domain record, say)
-   * previews it with the handler's card, as the platform shows a selected item; otherwise a hint. */
+  // a package's handler card previews entities of other kinds (a domain record, say), as the platform does
   private renderEntityDetails(entity: DG.Entity): void {
     const handler = DG.ObjectHandler.forEntity(entity);
     if (handler && !(handler instanceof DG.EntityMetaDartProxy)) {
