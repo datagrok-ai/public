@@ -12,9 +12,10 @@ import * as DG from 'datagrok-api/dg';
 import * as jsyaml from 'js-yaml';
 
 import {_package} from '../../package';
-import {ClaudeRuntimeClient, TurnServerMetrics} from '../../claude/runtime-client';
+import {ClaudeRuntimeClient, PromptMode, TurnServerMetrics} from '../../claude/runtime-client';
 import {viewFunctionTools} from '../view-tools';
 import {executeSingleBlock, runVerification, buildWorkspaceContext} from '../../claude/exec-blocks';
+import {AiFeature} from '../../claude/ai-feature';
 
 interface SuitePrompt {
   category: string;
@@ -133,12 +134,12 @@ async function freshTable(name: string): Promise<DG.DataFrame> {
 // ---- One measured turn — mirrors runClaudeStreaming() but headless -----------------------
 
 async function runTurn(client: ClaudeRuntimeClient, prompt: string, view: DG.ViewBase | null,
-  systemPromptMode?: string, difficulty?: string): Promise<RepTurn> {
+  systemPromptMode?: PromptMode, difficulty?: string): Promise<RepTurn> {
   // A bare turn declares no tools: the readiness probe must not be gated, graded or tool-driven.
-  const viewTools = systemPromptMode === 'none' ? {defs: [], runners: new Map()} : viewFunctionTools();
+  const viewTools = systemPromptMode === PromptMode.None ? {defs: [], runners: new Map()} : viewFunctionTools();
   const ctx = view ? buildWorkspaceContext() : '';
   const full = ctx ? ctx + '\n---\n\n' + prompt : prompt;
-  const sid = `bench-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+  const sid = `${AiFeature.Benchmark}-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
   const targetView = view ?? grok.shell.v;
 
   return new Promise<RepTurn>((resolve) => {
@@ -320,7 +321,8 @@ async function judge(client: ClaudeRuntimeClient, prompt: string, answer: string
   // flip a correct answer to failed on transient grounds.
   for (let attempt = 0; ; attempt++) {
     try {
-      const r = await client.query(jp, {outputSchema: JUDGE_SCHEMA, systemPromptMode: 'none'});
+      const r = await client.query(jp,
+        {outputSchema: JUDGE_SCHEMA, systemPromptMode: PromptMode.None, feature: AiFeature.Benchmark});
       return {pass: !!r.pass, score: typeof r.score === 'number' ? r.score : (r.pass ? 1 : 0), reason: r.reason ?? ''};
     } catch (e: any) {
       if (attempt >= 1)
@@ -583,7 +585,7 @@ export async function runBenchmark(label: string, reps: number, only?: string): 
     // systemPromptMode 'none' is essential, not an optimisation: under the full prompt the
     // GroundingGate blocks a content-free probe and sends the model off reading help pages until
     // the turn timeout, so the probe measures the gate rather than whether the runtime is up.
-    const probe = await runTurn(client, 'Reply with exactly: READY', null, 'none');
+    const probe = await runTurn(client, 'Reply with exactly: READY', null, PromptMode.None);
     if (probe.ok && probe.content.trim()) break;
     if (i === READY_ATTEMPTS - 1)
       return `Runtime never became ready (${READY_ATTEMPTS} probes) — is the claude-runtime container up?`;

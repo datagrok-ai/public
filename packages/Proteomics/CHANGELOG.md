@@ -1,6 +1,6 @@
 # Proteomics changelog
 
-## 1.4.0 (2026-10-30)
+## 1.5.0 (2026-12-11)
 
 - **Needs a platform with the u2 engine 1.2** (builds from 2026-10-29 on). The dialogs moved to
   u2 v1; on an older platform they say "update the platform" instead of opening.
@@ -36,7 +36,7 @@
   gene up in one and down in another landed in both. The dialog states what it queries and warns
   when several comparisons are pooled.
 - **Storey q-values as an FDR method.** Differential Expression offers Storey q-values beside
-  Benjamini–Hochberg for every method (t-test, limma, DEqMS): BH scaled by the estimated share
+  Benjamini–Hochberg for limma and DEqMS: BH scaled by the estimated share
   of true nulls (less conservative when many proteins change).
 - **kNN imputation no longer freezes the tab on large studies.** On 70 samples × 9,800 proteins it
   took 52 s of uninterrupted work; it now finishes in about 21 s and yields to the browser as it
@@ -87,9 +87,6 @@
   is now treated as missing instead of being stored as NaN.
 - **Share failures read plainly:** a shared copy that fails its reopen check says it was
   removed and nothing was shared; the technical detail goes to the console.
-- **R steps no longer hang** when the server's R environment cannot be built: VSN, limma and
-  DEqMS each give up after 2 minutes and take their existing fallback (quantile normalization,
-  or limma then the client-side t-test), as they already did on an R error.
 - **Raw reports are no longer mistaken for log2.** The scale check sampled the same few rows of
   every column; on a 46-sample report those were 5 low-abundance proteins, so the log2
   transform was skipped and fold changes ran to ±100,000. It now reads every value.
@@ -115,7 +112,12 @@
   drill-down opens each run's project at most once and no longer fires while arrow-keying.
 - Menu: items that open no dialog no longer end in "…".
 - Tooling: ESLint config added; spike tests removed from the default suite.
-- core#1146: Publish: no 100 ms waits between adding views and viewers, saving and reopening.
+
+## 1.4.0 (2026-11-27)
+
+* core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns
+* [core#637](https://github.com/datagrok-ai/core/issues/637): PCA plot: Fixed confidence ellipses not being drawn: their colors were HTML strings with a near-zero opacity; they now take ARGB colors with a 15% fill
+* [core#1146](https://github.com/datagrok-ai/core/issues/1146): Publish: no 100 ms waits between adding views and viewers, saving and reopening (eight of them)
 
 ## 1.3.0 (2026-07-13)
 

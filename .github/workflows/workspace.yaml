@@ -6,17 +6,26 @@ on:
   push:
     branches: [master, 'release/**']
     paths: ['packages/**', 'libraries/**', 'js-api/**', 'tools/**', 'build-config/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json']
+  # Every PR, so the merge queue can require it; a docs-only PR affects nothing and builds nothing
   pull_request:
-    paths: ['packages/**', 'libraries/**', 'js-api/**', 'tools/**', 'build-config/**', 'pnpm-lock.yaml', 'pnpm-workspace.yaml', 'turbo.json']
+  # The merge queue checks each group of pull requests on top of master before it merges them
+  merge_group:
   workflow_dispatch:
     inputs:
       filter:
         description: 'Turborepo filter (default: everything affected by the diff against origin/master)'
         required: false
         type: string
+  # Other repos run it too (datagrok-ai/private), from their own triggers
+  workflow_call:
+    inputs:
+      filter:
+        description: 'Turborepo filter (default: everything affected by the diff)'
+        required: false
+        type: string
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: workspace-${{ github.repository }}-${{ github.ref }}
   cancel-in-progress: ${{ github.ref != 'refs/heads/master' && !startsWith(github.ref, 'refs/heads/release/') }}
 
 env:
@@ -47,10 +56,12 @@ jobs:
       - name: Resolve filter
         id: filter
         run: |
-          if [ -n "${{ github.event.inputs.filter }}" ]; then
-            echo "filter=${{ github.event.inputs.filter }}" >> "$GITHUB_OUTPUT"
+          if [ -n "${{ inputs.filter }}" ]; then
+            echo "filter=${{ inputs.filter }}" >> "$GITHUB_OUTPUT"
           elif [ "${{ github.event_name }}" = "pull_request" ]; then
             echo "filter=...[origin/${{ github.base_ref }}]" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "merge_group" ]; then
+            echo "filter=...[${{ github.event.merge_group.base_sha }}]" >> "$GITHUB_OUTPUT"
           else
             echo "filter=...[HEAD^1]" >> "$GITHUB_OUTPUT"
           fi

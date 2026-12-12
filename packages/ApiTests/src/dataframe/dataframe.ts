@@ -1,5 +1,6 @@
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
+import dayjs from 'dayjs';
 
 import {category, expect, expectArray, test, expectTable, expectFloat} from '@datagrok-libraries/test/src/test';
 
@@ -231,6 +232,23 @@ category('DataFrame: Methods', () => {
     expectTable(df.unpivot(['countries'], ['population']), df1);
   });
 
+  test('compareTables', async () => {
+    const t1 = DG.DataFrame.fromCsv('name,city\nAnn,Oslo\nBob,Rome\nCid,Oslo');
+    const t2 = DG.DataFrame.fromCsv('name,city\nAnn,Oslo\nBob,Paris\nDan,Oslo');
+    const names = (t: DG.DataFrame): string =>
+      Array.from({length: t.rowCount}, (_, i) => t.get('name', i)).sort().join();
+    const r = grok.data.compareTables(t1, t2, ['name'], ['name'], ['city'], ['city']);
+    expect(names(r.diffTable), 'Bob,Cid,Dan');
+    expect(r.changedValues, 1);
+    expect(r.changedColumns, 1);
+    expect(r.t1MissingRows, 1);
+    expect(r.t2MissingRows, 1);
+    expect(r.missingRows, 2);
+    const keysOnly = grok.data.compareTables(t1, t2, ['name'], ['name'], [], []);
+    expect(names(keysOnly.diffTable), 'Cid,Dan');
+    expect(keysOnly.changedValues, 0);
+  });
+
   test('create', async () => {
     const df = createDf();
     const str = `countries,population
@@ -368,6 +386,62 @@ category('DataFrame: Column', () => {
     expect(col.get(2), 'C');
   });
 
+  test('getRawData returns the live buffer (int)', async () => {
+    const col = DG.Column.fromInt32Array('col', Int32Array.from([1, 2, 3]));
+    const raw = col.getRawData();
+    expect(raw instanceof Int32Array, true);
+    expect(col.getRawData() === raw, true);
+    raw[0] = 42;
+    expect(col.get(0), 42);
+  });
+
+  test('getRawData returns the live buffer (float)', async () => {
+    const col = DG.Column.fromFloat32Array('col', Float32Array.from([1.5, 2.5, 3.5]));
+    const raw = col.getRawData();
+    expect(raw instanceof Float32Array, true);
+    expect(col.getRawData() === raw, true);
+    raw[0] = 4.5;
+    expect(col.get(0), 4.5);
+  });
+
+  test('getRawData returns the live buffer (double)', async () => {
+    const col = DG.Column.fromFloat64Array('col', Float64Array.from([1.1, 2.2, 3.3]));
+    const raw = col.getRawData();
+    expect(raw instanceof Float64Array, true);
+    expect(col.getRawData() === raw, true);
+    raw[0] = 4.4;
+    expect(col.get(0), 4.4);
+  });
+
+  test('getRawData returns the live buffer (string)', async () => {
+    const col = DG.Column.fromStrings('col', ['A', 'B', 'C']);
+    const raw = col.getRawData();
+    expect(raw instanceof Int32Array, true);
+    expect(col.getRawData() === raw, true);
+    raw[0] = col.categories.indexOf('C');
+    expect(col.get(0), 'C');
+  });
+
+  test('getRawData returns the live buffer (bool)', async () => {
+    const col = DG.Column.bool('col', 3);
+    const raw = col.getRawData();
+    expect(raw instanceof Uint32Array, true);
+    expect(col.getRawData() === raw, true);
+    raw[0] |= 1 << 1;
+    expect(col.get(0), false);
+    expect(col.get(1), true);
+  });
+
+  test('getRawData returns the live buffer (datetime)', async () => {
+    const col = DG.Column.dateTime('col', 3);
+    const raw = col.getRawData();
+    expect(raw instanceof Float64Array, true);
+    expect(col.getRawData() === raw, true);
+    const ms = new Date(2021, 5, 15).valueOf();
+    raw[0] = ms * 1000;
+    expect(col.get(0).valueOf(), ms);
+  });
+
   test('getSortedOrder', async () => {
     expectArray(COL1.getSortedOrder(), [1, 2, 3, 0]);
     expectArray(COL2.getSortedOrder(), [0, 2, 3, 1]);
@@ -474,6 +548,14 @@ category('DataFrame: Column', () => {
   test('fromList', async () => {
     const col = DG.Column.fromList('string', 'col', ['a', 'b', 'c']);
     expect(col.get(0), 'a');
+  });
+
+  test('fromList bigint', async () => {
+    const col = DG.Column.fromList('bigint', 'col', [12345678901234567890n, 0n, null]);
+    expect(col.get(0), 12345678901234567890n);
+    expect(col.get(1), 0n);
+    expect(col.isNone(2), true);
+    expect(DG.Column.fromBigInt64Array('col', BigInt64Array.from([-5n])).get(0), -5n);
   });
 
   test('fromStrings', async () => {
@@ -830,6 +912,18 @@ category('DataFrame: RowList', () => {
     const df = createDf();
     df.rows.setValues(0, ['France', 2]);
     expectArray([...df.rows.get(0).cells].map((i) => i.value), ['France', 2]);
+  });
+
+  test('setValues and addNew take the values column.set takes', async () => {
+    const ms = Date.UTC(2024, 0, 15, 10, 30);
+    const df = DG.DataFrame.fromColumns([DG.Column.fromType(DG.COLUMN_TYPE.DATE_TIME, 'date', 1),
+      DG.Column.fromType(DG.COLUMN_TYPE.BIG_INT, 'big', 1)]);
+    df.rows.setValues(0, [ms, 12345678901234567890n]);
+    for (const date of [dayjs(ms), new Date(ms), '2024-01-15T10:30:00Z'])
+      df.rows.addNew([date, 5n]);
+    for (let i = 0; i < df.rowCount; i++)
+      expect(df.col('date')!.get(i)!.valueOf(), ms);
+    expect(df.col('big')!.get(0)!.toString(), '12345678901234567890');
   });
 
   test('toString', async () => {

@@ -46,9 +46,9 @@ const ESTER_SMARTS = '[C:1](=[O:2])[O:3][C:4]>>[C:1](=[O:2])[O:3]';
 // expectation rather than re-deriving the feature's own fragment table.
 const SALT_FRAGMENTS = ['O', 'Cl', 'Br', 'I', 'F', 'O=S(=O)(O)O'];
 // _convertMolNotation swallows a parse failure and RETURNS a sentinel instead of throwing
-// (Chem/src/utils/convert-notation-utils.ts#L62 picks 'MALFORMED_INPUT_VALUE' for a SMILES target,
-// #L28-36 the blank MALFORMED_MOL_V2000/V3000 molblocks whose title line reads `Malformed`). Both
-// are non-empty and differ from every reactant, so with RDKit degraded a whole column of sentinels
+// (Chem/src/utils/convert-notation-utils.ts `notConverted` picks 'MALFORMED_INPUT_VALUE' for a SMILES target,
+// and the blank MALFORMED_MOL_V2000/V3000 molblocks whose title line reads `Malformed`). Both
+// are non-empty and differ from every reactant, so with the engine degraded a whole column of sentinels
 // satisfies every "non-empty and different" comparison in this spec. Every place a converted or
 // produced molecule is compared or accepted must reject these two forms first.
 const MALFORMED_SMILES_SENTINEL = 'MALFORMED_INPUT_VALUE';
@@ -64,8 +64,8 @@ const FIXTURE_ROWS = PAIR_ROWS + CONTROL_ROWS;
 // assumed from a count.
 const ACID_QUERY = 'C(=O)[OH]';
 // Written with the `;` low-precedence AND rather than as `[NH2]`: _isSmarts
-// (Chem/src/utils/mol-creation_rdkit.ts#L21-26) only calls a string SMARTS when it carries one of
-// `[.?#\d`, `$`, `&`, `;`, `,`, `!`, and `[NH2]` carries none of them — getQueryMolSafe then takes
+// (Chem/src/utils/mol-creation_rdkit.ts `_isSmarts`) only calls a string SMARTS when it carries one of
+// `[.?#\d`, `$`, `&`, `;`, `,`, `!`, `~`, and `[NH2]` carries none of them — getQueryMolSafe then takes
 // the plain-SMILES branch and the query becomes a molecule that matches no amine at all.
 const AMINE_QUERY = '[NX3;H2]';
 // Single-molecule positive controls for the two substructure channels below: a carboxylic acid the
@@ -233,7 +233,7 @@ test('Chem: Transform Reactions — Remove Water and Salts, Transformation, Depr
     expect(probe.emptyOnValid,
       'no valid-input row may produce an empty Desalted cell').toBe(0);
 
-    // Both ends of this comparison come out of the same RDKit conversion path, so a degraded RDKit
+    // Both ends of this comparison come out of the same conversion path, so a degraded engine
     // collapses them onto the same failure sentinel and the equality holds no matter what Remove
     // Water and Salts wrote. Reject the sentinel on each end before comparing.
     const passthrough = await page.evaluate(async ({desaltCol, origCol, rows, sentinels}) => {

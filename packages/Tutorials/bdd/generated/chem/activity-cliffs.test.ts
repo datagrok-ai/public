@@ -8,16 +8,30 @@ sub_features_covered: [tutorials.activity-cliffs]
 --- */
 import {test} from '@playwright/test';
 import '../../bindings/elements.js';
+import '../../bindings/howto-basics.js';
+import '../../bindings/howto-compute.js';
+import '../../bindings/howto-curves.js';
+import '../../bindings/howto-data-2.js';
+import '../../bindings/howto-data.js';
+import '../../bindings/howto-databases.js';
+import '../../bindings/howto-filters.js';
+import '../../bindings/howto-ml.js';
+import '../../bindings/howto-molecules.js';
+import '../../bindings/howto-more-viewers.js';
+import '../../bindings/howto-scripting.js';
+import '../../bindings/howto-sequences.js';
+import '../../bindings/howto-viewers.js';
 import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
 import '@datagrok-libraries/bdd/bindings/platform/elements';
+import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {cliffMoleculeIsCurrent, startTutorial, stepCurrent, stepDone, tutorialCompleted, tutorialNotCompleted, tutorialProgress, tutorialStepsListed, tutorialsOpen} from '../../bindings/steps.js';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
 import {clickOn, shouldBe, toggle} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {pickFromTopMenu} from '@datagrok-libraries/bdd/bindings/platform/commands';
 import {autostartsCompleted, noHintShown, packageInstalled, userSettingsPutBack} from '@datagrok-libraries/bdd/bindings/platform/steps';
-import {clickFirstArea, clickTakenArea, dragZoomOverArea, hoverFirstArea, hoverFirstFreeArea, noErrors, readingIs, readingLowerThanRemembered, readingReads, rememberReading, viewerCount} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
+import {clickFirstArea, clickTakenArea, dragZoomOverArea, hoverFirstFreeArea, noErrors, readingIs, readingLowerThanRemembered, readingReads, rememberReading, viewerCount} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {dragTopBorder} from '@datagrok-libraries/bdd/bindings/tiers/viewers/widgets';
 import {el, feature} from '@datagrok-libraries/bdd/runtime';
 
@@ -41,9 +55,9 @@ test.describe("The Activity Cliffs tutorial", () => {
     await session.step(36, "Then the tutorial step \"Click OK\" should be done", () => stepDone(page, "Click OK"));
     await session.step(37, "And the tutorial step \"Wait for analysis to complete\" should be done", () => stepDone(page, "Wait for analysis to complete"));
     await session.step(38, "And scatter plot viewer should be visible", () => shouldBe(page, el("scatter plot viewer"), "visible"));
-    await session.step(39, "And the \"cliffs\" reading of scatter plot viewer should be 15", () => readingIs(page, "cliffs", el("scatter plot viewer"), 15));
+    await session.step(39, "And the \"cliffs\" reading of scatter plot viewer should be 14", () => readingIs(page, "cliffs", el("scatter plot viewer"), 14));
     await session.step(41, "And the tutorial step \"Hover over data points for molecule information\" should be current", () => stepCurrent(page, "Hover over data points for molecule information"));
-    await session.step(42, "When user hovers over the first \"marker\" area of scatter plot viewer", () => hoverFirstArea(page, "marker", el("scatter plot viewer")));
+    await session.step(42, "When user hovers over the first free \"marker\" area of scatter plot viewer", () => hoverFirstFreeArea(page, "marker", el("scatter plot viewer")));
     await session.step(43, "Then the tutorial step \"Hover over data points for molecule information\" should be done", () => stepDone(page, "Hover over data points for molecule information"));
     await session.step(44, "And tooltip should be visible", () => shouldBe(page, el("tooltip"), "visible"));
     await session.step(45, "When user toggles \"Show only cliffs\" input in scatter plot viewer", () => toggle(page, el("\"Show only cliffs\" input in scatter plot viewer")));
@@ -51,7 +65,7 @@ test.describe("The Activity Cliffs tutorial", () => {
     await session.step(47, "And the \"only cliffs\" reading of scatter plot viewer should be \"true\"", () => readingReads(page, "only cliffs", el("scatter plot viewer"), "true"));
     await session.step(49, "When user remembers the \"x axis span\" reading of scatter plot viewer", () => rememberReading(page, "x axis span", el("scatter plot viewer")));
     await session.step(50, "And user drags a zoom box over the \"view\" area of scatter plot viewer", () => dragZoomOverArea(page, "view", el("scatter plot viewer")));
-    await session.step(51, "Then the tutorial step \"Use Alt + Mouse Drag to zoom in\" should be done", () => stepDone(page, "Use Alt + Mouse Drag to zoom in"));
+    await session.step(51, "Then the tutorial step \"Zoom in\" should be done", () => stepDone(page, "Zoom in"));
     await session.step(52, "And the \"x axis span\" reading of scatter plot viewer should be lower than remembered", () => readingLowerThanRemembered(page, "x axis span", el("scatter plot viewer")));
     await session.step(54, "When user hovers over the first free \"line\" area of scatter plot viewer", () => hoverFirstFreeArea(page, "line", el("scatter plot viewer")));
     await session.step(55, "Then the tutorial step \"Hover over the green line to see the pair of molecules\" should be done", () => stepDone(page, "Hover over the green line to see the pair of molecules"));
@@ -62,8 +76,8 @@ test.describe("The Activity Cliffs tutorial", () => {
     await session.step(62, "When user clicks on second cliff molecule in context panel", () => clickOn(page, el("second cliff molecule in context panel")));
     await session.step(63, "Then the tutorial step \"On the Context Panel, click any molecule\" should be done", () => stepDone(page, "On the Context Panel, click any molecule"));
     await session.step(64, "And second cliff molecule in context panel should show the current row", () => cliffMoleculeIsCurrent(page, el("second cliff molecule in context panel")));
-    await session.step(66, "When user clicks on \"15 cliffs\" button in scatter plot viewer", () => clickOn(page, el("\"15 cliffs\" button in scatter plot viewer")));
-    await session.step(67, "Then the tutorial step \"At the top right corner of the scatterplot, click 15 CLIFFS\" should be done", () => stepDone(page, "At the top right corner of the scatterplot, click 15 CLIFFS"));
+    await session.step(66, "When user clicks on \"14 cliffs\" button in scatter plot viewer", () => clickOn(page, el("\"14 cliffs\" button in scatter plot viewer")));
+    await session.step(67, "Then the tutorial step \"At the top right corner of the scatterplot, click 14 CLIFFS\" should be done", () => stepDone(page, "At the top right corner of the scatterplot, click 14 CLIFFS"));
     await session.step(68, "And the open tableview should have 2 grid viewers", () => viewerCount(page, 2, "grid"));
     await session.step(69, "When user drags the top border of second grid viewer by 150 pixels up", () => dragTopBorder(page, el("second grid viewer"), 150));
     await session.step(70, "Then the tutorial step \"Drag the top border of that table upwards to create more space for it\" should be done", () => stepDone(page, "Drag the top border of that table upwards to create more space for it"));

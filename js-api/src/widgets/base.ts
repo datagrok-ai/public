@@ -321,7 +321,8 @@ export class Widget<TSettings = any> extends Control {
     this._u2.scope?.dispose();
     // A detached widget must stop showing up in Widget.getAll(): drop the Dart
     // wrapper {@link toDart} registered. Dart-owned widgets ({@link DartWidget})
-    // keep their registration - it belongs to the Dart lifecycle.
+    // keep their registration - it belongs to the Dart lifecycle - except a grid
+    // or viewer no table view owns, which is killed.
     if (this.dart != null)
       api.grok_Widget_Unregister(this.dart);
   }
@@ -390,13 +391,12 @@ export class Widget<TSettings = any> extends Control {
 
     let obj = this;
     // @ts-ignore
-    let p = Property.create(propertyName, propertyType, (_) => obj[fieldName], null, defaultValue);
-    p.set = function (_: any, x: any) {
+    let p: Property = Property.create(propertyName, propertyType, (_) => obj[fieldName], function (_: any, x: any) {
       // @ts-ignore
       obj[fieldName] = x;
       obj._notifyPropertyChange(p);
       obj.onPropertyChanged(p);
-    };
+    }, defaultValue);
 
     if (options !== null) {
       if (options.get)

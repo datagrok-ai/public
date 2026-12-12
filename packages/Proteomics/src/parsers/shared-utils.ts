@@ -1,6 +1,5 @@
 import * as DG from 'datagrok-api/dg';
 import {SEMTYPE} from '../utils/proteomics-types';
-import {floatRaw} from '../utils/raw-buffers';
 
 /** Creates log2-transformed copies of the specified columns.
  * Original columns get SEMTYPE.INTENSITY. New log2 columns get SEMTYPE.INTENSITY
@@ -96,44 +95,45 @@ export function addPrimaryColumnIfNeeded(
 }
 
 /** Detects whether intensity columns appear to be log2-transformed.
- * Samples up to 200 non-null numeric values across the specified columns.
- * Heuristic: values >= 1000 suggest raw intensities; values in [0, 30] suggest log2. */
+ * Counts every non-null value of the given numeric columns: values >= 1000 suggest raw intensities,
+ * values in [0, 30] suggest log2, values in between carry no signal about scale. */
 export function detectLog2Status(
   df: DG.DataFrame, colNames: string[],
 ): {isLog2: boolean; message: string} {
   let inLog2Range = 0;
   let inRawRange = 0;
-  let total = 0;
 
-  const numericCols = colNames
-    .map((n) => df.col(n))
-    .filter((c): c is DG.Column => c !== null &&
-      (c.type === DG.COLUMN_TYPE.FLOAT || c.type === DG.COLUMN_TYPE.INT));
-
-  // Scan every value rather than sampling. Any sample is a handful of proteins
-  // (a row stride lands on the same rows in every column), and on a
-  // low-dynamic-range raw report a handful of mid/low-abundance proteins reads
-  // as log2 — a 46-sample report sampled 5 proteins and skipped the
-  // transform. A raw-buffer pass over 500K x 70 values costs tens of ms.
-  // Only count values that fall in either bucket — ambiguous "middle" values
-  // (e.g. 31..999) carry no signal about scale, and counting them in `total`
-  // makes the ratios below unreliable on heterogeneous datasets.
-  for (const col of numericCols) {
-    const raw = floatRaw(col);
-    for (let i = 0; i < raw.length; i++) {
-      const val = raw[i];
-      if (val === DG.FLOAT_NULL || Number.isNaN(val)) continue;
-      if (val >= 0 && val <= 30) {inLog2Range++; total++;} else if (val >= 1000) {inRawRange++; total++;}
+  // Every value of every column, not a sample: any sample that favors part of the frame (the first rows, the first
+  // columns) can miss the few values >= 1000 that prove a low-dynamic-range raw report is raw. Reading the raw
+  // buffers keeps it fast on large studies (millions of cells).
+  for (const name of colNames) {
+    const col = df.col(name);
+    if (col === null) continue;
+    if (col.type === DG.COLUMN_TYPE.FLOAT || col.type === DG.COLUMN_TYPE.INT) {
+      const data = col.getRawData();
+      const none = col.type === DG.COLUMN_TYPE.FLOAT ? DG.FLOAT_NULL : DG.INT_NULL;
+      for (let i = 0; i < df.rowCount; i++) {
+        const val = data[i];
+        if (val === none) continue;
+        if (val >= 0 && val <= 30) inLog2Range++;
+        else if (val >= 1000) inRawRange++;
+      }
+    } else if (col.type === DG.COLUMN_TYPE.BIG_INT) {
+      for (let i = 0; i < df.rowCount; i++) {
+        if (col.isNone(i)) continue;
+        const val = Number(col.get(i));
+        if (val >= 0 && val <= 30) inLog2Range++;
+        else if (val >= 1000) inRawRange++;
+      }
     }
   }
 
+  const total = inLog2Range + inRawRange;
   if (total === 0)
     return {isLog2: false, message: 'No intensity values found'};
-  // A value >= 1000 cannot be a log2-transformed abundance (those top out near
-  // ~40), so the PRESENCE of raw-range values means the data is raw even when
-  // most sampled values sit in [0, 30] and superficially look log2. Require a
-  // small floor (>= 2 values and > 2% of the sample) so a lone corrupt outlier
-  // in genuinely log2 data can't flip the verdict.
+  // A value >= 1000 cannot be a log2-transformed abundance (those top out near ~40), so the PRESENCE of raw-range
+  // values means the data is raw even when most values sit in [0, 30] and superficially look log2. Require a small
+  // floor (>= 2 values and > 2% of the counted values) so a lone corrupt outlier in log2 data can't flip the verdict.
   if (inRawRange >= 2 && inRawRange / total > 0.02)
     return {isLog2: false, message: 'Data appears to be raw intensities'};
   if (inLog2Range / total > 0.8)

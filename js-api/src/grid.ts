@@ -2,7 +2,7 @@ import {Cell, Column, DataFrame, Row} from './dataframe';
 import {Viewer} from './viewer';
 import {toDart, toJs} from './wrappers';
 import {__obs, _sub, EventData, GridCellArgs, StreamSubscription} from './events';
-import {_identityInt32, _isDartium}  from './utils';
+import {_identityInt32}  from './utils';
 import {_toIterable} from './utils_convert';
 import { MapProxy} from "./proxies";
 import {Observable} from 'rxjs';
@@ -610,7 +610,8 @@ export class GridCell<TData = any> {
   setValue(x: any, notify: boolean = true): void { api.grok_GridCell_SetValue(this.dart, x, notify); }
 }
 
-/** Renders the content of the specified [gridCell], and provides interactivity as well. */
+/** Renders the content of the specified [gridCell], and provides interactivity as well.
+ * The widget lives until {@link detach} is called: removing its root from the page does not release it. */
 export class GridCellWidget {
   dart: any;
 
@@ -625,8 +626,6 @@ export class GridCellWidget {
     gridCellWidget.root.style.aspectRatio = `${canvasSize.width / canvasSize.height}`;
     gridCellWidget.canvas.width = canvasSize.width;
     gridCellWidget.canvas.height = canvasSize.height;
-    if (_isDartium())
-      gridCellWidget.root.style.height = `${canvasSize.height}px`;
     return gridCellWidget;
   }
 
@@ -640,6 +639,16 @@ export class GridCellWidget {
   get bounds(): Rect { return Rect.fromDart(api.grok_GridCellWidget_Get_Bounds(this.dart)); }
 
   render(): void { api.grok_GridCellWidget_Render(this.dart); }
+
+  /** Releases the widget: its subscriptions, its resize observer and its entry in {@link Widget.getAll}.
+   * Call it when the widget is no longer shown; it cannot be used afterwards.
+   * @example
+   * const w = DG.GridCellWidget.fromGridCell(grid.cell('age', 0), {width: 200, height: 40});
+   * host.appendChild(w.root);
+   * // ... later
+   * w.detach();
+   * w.root.remove(); */
+  detach(): void { api.grok_Widget_Kill(this.root); }
 }
 
 export type GridColumnTooltipType = 'Default' | 'None' | 'Form' | 'Columns';
@@ -917,7 +926,7 @@ export interface IFrameEditor {
   beginEdit(row: number): void;
   commitEdit(row: number, column: string): void;
   isChanged(row: number, column: string): boolean;
-  errorOf(row: number, column: string): {message: string; kind: 'error' | 'conflict'} | null;
+  errorOf(row: number, column: string): {message: string; kind: 'error' | 'refused' | 'conflict'} | null;
   /** Whether this one cell may be edited — the row dimension {@link writableColumns}
    * cannot express (a per-row right, a draft the caller may not insert). */
   canEdit(row: number, column: string): boolean;

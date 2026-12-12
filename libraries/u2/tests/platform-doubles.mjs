@@ -31,6 +31,13 @@ function fields(cls, ...keys) {
     Object.defineProperty(cls.prototype, key, {get() { return this.dart[key]; }, set(x) { this.dart[key] = x; }});
 }
 
+/** `button` off with no reason, as platform code leaves one: u2's own `disabled = true` reports that
+ * (`reason-missing`). */
+export function reasonless(button) {
+  button.setAttribute('aria-disabled', 'true');
+  return button;
+}
+
 /** The rxjs shape u2 subscribes to, plus what a test needs to drive it: `fire` and `count`. */
 export class Stream {
   constructor() { this.subs = new Set(); }
@@ -62,6 +69,14 @@ export class User extends Entity {}
 getters(User, 'email');
 
 export class Package extends Entity {}
+
+/** A project or, with `isSpace`, a space; `children` are what `spaces.id(id).children` answers for it. */
+export class Project extends Entity {}
+getters(Project, 'isSpace', 'createdOn', 'updatedOn');
+
+/** A connection; a space's own file storage carries `isProject` in its parameters. */
+export class DataConnection extends Entity {}
+getters(DataConnection, 'parameters');
 
 /** The function hierarchy the source backends discriminate on. `registry` is what `find` answers
  * from; `run` is what a prepared call executes. */

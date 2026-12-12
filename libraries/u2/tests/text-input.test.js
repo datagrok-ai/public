@@ -2,6 +2,7 @@
 
 import {test, testOwner} from './owned-test.js';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {fire, flush, resetDom} from './dom-shim.js';
 import {layout} from './layout.mjs';
 import {Scope, TextInput, signal, batch} from '../src/index.js';
@@ -146,4 +147,17 @@ smoke('tooltipText: u2 tooltip over the caption, the editor\'s description; none
   fire(bare.root, 'pointerleave');
   input.dispose();
   bare.dispose();
+});
+
+test('focus anywhere in the box — the ⋮ on its rail too — underlines the whole field; an invalid one stays red', () => {
+  const sheet = readFileSync(new URL('../css/inputs.css', import.meta.url), 'utf8');
+  assert.match(sheet, /\.u2-input-box:focus-within > \.u2-input-editor:not\(\.u2-invalid\) \{\s*border-bottom-color: var\(--dg-focus\);/);
+  assert.match(sheet, /\.u2-input-box:focus-within > \.u2-input-editor \+ \.u2-input-options \{\s*border-bottom: var\(--dg-input-border-focus\);/,
+    'and the rail\'s');
+});
+
+test('a text area\'s first line is centred in the control height, as a one-line editor\'s text is: on its caption\'s line', () => {
+  const sheet = readFileSync(new URL('../css/inputs.css', import.meta.url), 'utf8');
+  assert.match(sheet,
+    /^textarea\.u2-input-editor \{[^}]*padding: calc\(\(var\(--dg-control-height\) - var\(--dg-line-height\) \* 1em\) \/ 2\) var\(--dg-space-s\) var\(--dg-space-xs\);/m);
 });

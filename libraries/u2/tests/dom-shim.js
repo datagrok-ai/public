@@ -199,16 +199,29 @@ class EventTargetBase {
 
 const observers = new Set();
 
-function notifyMutation(parent) {
+function notifyMutation(parent, removedNodes = []) {
+  queueRecord({type: 'childList', target: parent, addedNodes: [], removedNodes});
+}
+
+function notifyAttribute(target, attributeName) {
+  queueRecord({type: 'attributes', target, attributeName});
+}
+
+function queueRecord(record) {
   if (observers.size === 0)
     return;
   for (const observer of observers) {
-    if (observer._queued || !observer._watches(parent))
+    if (!observer._watches(record))
+      continue;
+    observer._records.push(record);
+    if (observer._queued)
       continue;
     observer._queued = true;
     queueMicrotask(() => {
       observer._queued = false;
-      observer._callback([], observer);
+      const records = observer.takeRecords();
+      if (records.length > 0)
+        observer._callback(records, observer);
     });
   }
 }
@@ -217,25 +230,35 @@ class MutationObserver {
   constructor(callback) {
     this._callback = callback;
     this._targets = [];
+    this._records = [];
     this._queued = false;
   }
 
+  // as the DOM's, except that an observer asking for neither childList nor attributes gets childList records
   observe(target, options = {}) {
-    this._targets.push({target, subtree: !!options.subtree});
+    const attributes = options.attributes ?? options.attributeFilter !== undefined;
+    this._targets.push({target, subtree: !!options.subtree, childList: options.childList ?? !attributes, attributes,
+      filter: options.attributeFilter});
     observers.add(this);
   }
 
   disconnect() {
     this._targets.length = 0;
+    this._records = [];
     observers.delete(this);
   }
 
   takeRecords() {
-    return [];
+    const records = this._records;
+    this._records = [];
+    return records;
   }
 
-  _watches(node) {
-    return this._targets.some((t) => t.target === node || (t.subtree && t.target.contains(node)));
+  _watches(record) {
+    const node = record.target;
+    return this._targets.some((t) => (t.target === node || (t.subtree && t.target.contains(node))) &&
+      (record.type === 'childList' ? t.childList :
+        t.attributes && (t.filter === undefined || t.filter.includes(record.attributeName))));
   }
 }
 
@@ -445,12 +468,13 @@ class Element extends Node {
   }
 
   set textContent(value) {
-    for (const child of this.childNodes)
+    const removed = [...this.childNodes];
+    for (const child of removed)
       child.parentNode = null;
     this.childNodes.length = 0;
     if (value !== '' && value !== null && value !== undefined)
       this.appendChild(new Text(value));
-    notifyMutation(this);
+    notifyMutation(this, removed);
   }
 
   get id() {
@@ -520,13 +544,17 @@ class Element extends Node {
       this.className = value;
     else
       this._attributes.set(name, String(value));
+    notifyAttribute(this, name);
   }
 
   removeAttribute(name) {
+    if (!this.hasAttribute(name))
+      return;
     if (name === 'class')
       this._classes.clear();
     else
       this._attributes.delete(name);
+    notifyAttribute(this, name);
   }
 
   getAttributeNames() {
@@ -560,12 +588,13 @@ class Element extends Node {
   }
 
   replaceChildren(...nodes) {
-    for (const child of this.childNodes)
+    const removed = [...this.childNodes];
+    for (const child of removed)
       child.parentNode = null;
     this.childNodes.length = 0;
     for (const node of nodes)
       this._insertAt(toNode(node), this.childNodes.length);
-    notifyMutation(this);
+    notifyMutation(this, removed);
   }
 
   removeChild(node) {
@@ -573,7 +602,7 @@ class Element extends Node {
     if (index >= 0) {
       this.childNodes.splice(index, 1);
       node.parentNode = null;
-      notifyMutation(this);
+      notifyMutation(this, [node]);
     }
     return node;
   }
@@ -633,9 +662,17 @@ class Element extends Node {
 
   scrollIntoView() {}
 
-  setPointerCapture() {}
+  setPointerCapture(id) {
+    (this.pointerCaptures ??= new Set()).add(id);
+  }
 
-  releasePointerCapture() {}
+  hasPointerCapture(id) {
+    return this.pointerCaptures?.has(id) ?? false;
+  }
+
+  releasePointerCapture(id) {
+    this.pointerCaptures?.delete(id);
+  }
 
   select() {}
 
@@ -840,6 +877,10 @@ class Document extends EventTargetBase {
 
   createTextNode(data) {
     return new Text(data);
+  }
+
+  contains(node) {
+    return node === this || this.documentElement.contains(node);
   }
 
   querySelector(selector) {

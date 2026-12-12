@@ -2,6 +2,43 @@
 
 ## v.next
 
+* [public#4772](https://github.com/datagrok-ai/public/issues/4772): Restart kernel and run all does not run the cells
+* [public#4773](https://github.com/datagrok-ai/public/issues/4773): Paste cell and Open as script toolbar icons do nothing
+* [public#4779](https://github.com/datagrok-ai/public/issues/4779): Minor UI issues (tab name, file name, Restart dialog, + tooltip)
+* [public#4790](https://github.com/datagrok-ai/public/issues/4790): Open as script names the script after the internal notebook name
+* [public#4766](https://github.com/datagrok-ai/public/issues/4766): Pressing EDIT saved the notebook to the server
+* [public#4768](https://github.com/datagrok-ai/public/issues/4768): Editor changes are saved to the server without Save
+* [public#4769](https://github.com/datagrok-ai/public/issues/4769): Closing the editor tab loses unsaved changes without asking
+* Editor: Replaced the iframe with JupyterLab running in the page, its styles scoped to the editor
+* [public#4775](https://github.com/datagrok-ai/public/issues/4775): After A in command mode, the next command keys are typed into the new cell
+* [public#4778](https://github.com/datagrok-ai/public/issues/4778): LaTeX formulas in Markdown cells are not rendered in the editor
+* [public#4780](https://github.com/datagrok-ai/public/issues/4780): Clicking into a cell does not make it active, so toolbar actions hit another cell
+
+## 1.8.1 (2026-11-30)
+
+* Fixed old notebooks failing with `AttributeError` on `api.download_table` and other pre-0.1.0 `datagrok-api` calls
+
+## 1.8.0 (2026-11-30)
+
+* The npm package no longer includes the `bdd` test folder
+
+## 1.7.0 (2026-11-27)
+
+* Added the `@DATAGROK_API_URL` placeholder for the server API URL
+* [public#4660](https://github.com/datagrok-ai/public/issues/4660): Fixed the session token being shown when a notebook is opened and in cell outputs
+
+## 1.6.5 (2026-11-23)
+
+* Notebooks: A notebook view now opens at once and shows a loader with a message while the Jupyter container starts, then renders in place; a failed start is reported in the view with a Retry button instead of an empty view
+* Dependencies: Restored the security floors the pnpm migration dropped for the @jupyterlab 2.x chain (url-parse 1.5.10, marked 4.3.0, sanitize-html 2.18, codemirror 5.65), now also in effect for the workspace build through pnpm-workspace.yaml `overrides`; the bundle no longer ships url-parse 1.4.7 (GHSA-hgjh-723h-mx2j, critical), marked 0.8.2, sanitize-html 1.20.1 with postcss 7, or codemirror 5.53
+* Docker: Moved the jupyter-notebook image from Ubuntu onto Wolfi (TeX Live, pandoc 3.13, antiword and gnuplot installed from upstream; moment 2.31.0 in the nbclassic static files)
+* Container: Fixed the PDF export of a notebook failing in LaTeX: the hide-input-pdf template's license header used HTML-template comments, which reached the .tex file
+* [public#4535](https://github.com/datagrok-ai/public/issues/4535): Notebooks: Jupyter editor opens unstyled, dist/styles/jupyter-styles.css returns 404
+
+## 1.6.4 (2026-11-03)
+
+* Docker: rebuilt the jupyter-notebook image with patched dependencies (underscore 1.13.8 in the nbclassic static files)
+* Container: Fixed script environments failing to build when a conda package has a non-PEP 440 version (tzdata 2026e)
 * GROK-20991: Fixed the package failing to load since the rspack migration (CodeMirror is not defined, process is not defined), so no notebook could be opened
 * Notebooks: Read the session token from `grok.dapi.token` instead of the `auth` cookie, which is now HttpOnly
 * GROK-20477: Guard mountNotebook against a null iframe browsing context and defer to the 'load' handler

@@ -40,6 +40,9 @@ class InitCommand(TypedDict):
     settings: Settings
 
 
+PromptMode = Literal['datagrok', 'search', 'help', 'bash', 'none']
+
+
 class TurnCommand(TypedDict):
     type: Literal['turn']
     text: str
@@ -50,6 +53,7 @@ class TurnCommand(TypedDict):
     userDir: NotRequired[str]
     outputSchema: NotRequired[JsonObject]
     clientTools: NotRequired[list[ClientTool]]
+    mode: PromptMode
     datagrokMcp: NotRequired[McpServer]
     limits: Limits
     restore: NotRequired[str]
@@ -62,6 +66,7 @@ class ContinueCommand(TypedDict):
 
 class CancelCommand(TypedDict):
     type: Literal['cancel']
+    reason: NotRequired[str]
 
 
 class BrowserResultCommand(TypedDict):
@@ -75,6 +80,7 @@ Command = TurnCommand | ContinueCommand | CancelCommand | BrowserResultCommand
 
 
 class Metrics(TypedDict):
+    model: str
     inputTokens: int
     outputTokens: int
     cacheReadTokens: int
@@ -87,12 +93,6 @@ class Metrics(TypedDict):
 
 class ReadyEvent(TypedDict):
     type: Literal['ready']
-
-
-class CheckedEvent(TypedDict):
-    """The answer of `python -m grokky_agent --check`: why the model could not be reached, if it could not."""
-    type: Literal['checked']
-    error: str | None
 
 
 class FatalEvent(TypedDict):
@@ -135,6 +135,17 @@ class BrowserCallEvent(TypedDict):
     timeoutMs: int
 
 
+class BrowserShowEvent(TypedDict):
+    type: Literal['browser_show']
+    name: str
+    input: JsonObject
+
+
+class UsageEvent(TypedDict):
+    type: Literal['usage']
+    metrics: Metrics
+
+
 class StoppedEvent(TypedDict):
     type: Literal['stopped']
     text: str
@@ -160,6 +171,7 @@ class SessionLostEvent(TypedDict):
     type: Literal['session_lost']
 
 
-Event = (ReadyEvent | CheckedEvent | FatalEvent | SessionEvent | TextEvent | ActivityEvent | ToolStartEvent |
-         ToolEndEvent | BrowserCallEvent | StoppedEvent | LimitEvent | ErrorEvent | CancelledEvent | SessionLostEvent)
+Event = (ReadyEvent | FatalEvent | SessionEvent | TextEvent | ActivityEvent | ToolStartEvent |
+         ToolEndEvent | BrowserCallEvent | BrowserShowEvent | UsageEvent | StoppedEvent | LimitEvent | ErrorEvent |
+         CancelledEvent | SessionLostEvent)
 Emit = Callable[[Event], None]
