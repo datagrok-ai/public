@@ -3,6 +3,7 @@
 ## v.next
 
 * SPC: Fixed a run saved soon after another one dropping the earlier run: the platform can answer an AppData read with a stale cached copy right after a write
+* Volcano plot: The axis titles are now the platform's own, from the columns' friendly names, instead of labels drawn over the plot
 * Normalize: The Spectronaut banner now says the data is pre-normalized instead of "may be"
 
 ## 1.4.1 (2026-12-11)
