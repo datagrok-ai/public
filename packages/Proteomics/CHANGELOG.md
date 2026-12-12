@@ -1,6 +1,6 @@
 # Proteomics changelog
 
-## 1.5.0 (2026-12-11)
+## 1.4.1 (2026-12-11)
 
 - **Needs a platform with the u2 engine 1.2** (builds from 2026-10-29 on). The dialogs moved to
   u2 v1; on an older platform they say "update the platform" instead of opening.
