@@ -26,6 +26,7 @@ import './tests/uniprot-panel';
 import './tests/publish-roundtrip';
 import './tests/project-vocabulary';
 import './tests/spc';
+import './tests/spc-parity';
 import './tests/audit-regressions';
 import './tests/fdr';
 import './tests/spectronaut-ttest';
