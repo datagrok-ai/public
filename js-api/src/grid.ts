@@ -610,7 +610,8 @@ export class GridCell<TData = any> {
   setValue(x: any, notify: boolean = true): void { api.grok_GridCell_SetValue(this.dart, x, notify); }
 }
 
-/** Renders the content of the specified [gridCell], and provides interactivity as well. */
+/** Renders the content of the specified [gridCell], and provides interactivity as well.
+ * The widget lives until {@link detach} is called: removing its root from the page does not release it. */
 export class GridCellWidget {
   dart: any;
 
@@ -638,6 +639,16 @@ export class GridCellWidget {
   get bounds(): Rect { return Rect.fromDart(api.grok_GridCellWidget_Get_Bounds(this.dart)); }
 
   render(): void { api.grok_GridCellWidget_Render(this.dart); }
+
+  /** Releases the widget: its subscriptions, its resize observer and its entry in {@link Widget.getAll}.
+   * Call it when the widget is no longer shown; it cannot be used afterwards.
+   * @example
+   * const w = DG.GridCellWidget.fromGridCell(grid.cell('age', 0), {width: 200, height: 40});
+   * host.appendChild(w.root);
+   * // ... later
+   * w.detach();
+   * w.root.remove(); */
+  detach(): void { api.grok_Widget_Kill(this.root); }
 }
 
 export type GridColumnTooltipType = 'Default' | 'None' | 'Form' | 'Columns';

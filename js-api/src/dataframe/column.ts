@@ -279,6 +279,12 @@ export class Column<T = any, TInit = T> {
       if (v instanceof TypedArray)
         return v;
     }
+    // DDC keeps Dart fields under symbol keys
+    for (const s of Object.getOwnPropertySymbols(handle)) {
+      const v = handle[s];
+      if (v instanceof TypedArray)
+        return v;
+    }
     throw new Error(`Column '${this.name}': raw data is not a typed array`);
   }
 

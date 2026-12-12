@@ -523,7 +523,7 @@ export class Viewer<TSettings = any> extends Widget<TSettings> {
     api.grok_Viewer_Copy_Viewers_Look(this.dart, other.dart);
   }
 
-  /** Removes the viewer from its view without disposing it. */
+  /** Closes and detaches the viewer; same as {@link close}. */
   removeFromView() {
     return toJs(api.grok_Viewer_Remove_From_View(this.dart));
   }

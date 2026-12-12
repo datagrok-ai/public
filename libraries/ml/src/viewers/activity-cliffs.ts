@@ -77,6 +77,24 @@ export type ActivityCliffsLines = {
   linesDf: DG.DataFrame;
 }
 
+/** Pairs whose activities differ by no more than this are not cliffs: by default, pairs of equal activities. */
+export const DEFAULT_MIN_ACTIVITY_DIFFERENCE = 0;
+
+/** What the Min activity difference input says. */
+export const MIN_ACTIVITY_DIFFERENCE_TOOLTIP = 'Pairs whose activities differ by this much or less are not cliffs. ' +
+  '0 leaves out pairs of equal activity and pairs with a missing activity, -1 keeps every pair';
+
+/** Float activities closer than this share of the larger one are equal. A table loaded from a file keeps 16
+ * digits and a calculated column 7, so 0.3 from a file and 0.1 + 0.2 from a formula are 1.2e-8 apart. */
+export const ACTIVITY_TOLERANCE = 1e-6;
+
+/** Whether two activities differ by more than `minDifference`, within `tolerance` of the larger one (a share);
+ * a negative `minDifference` takes every pair. */
+export function activitiesDiffer(a: number, b: number, minDifference: number = DEFAULT_MIN_ACTIVITY_DIFFERENCE,
+  tolerance: number = ACTIVITY_TOLERANCE): boolean {
+  return minDifference < 0 || Math.abs(a - b) - minDifference > tolerance * Math.max(Math.abs(a), Math.abs(b));
+}
+
 const filterCliffsSubj = new Subject<string>();
 const LINES_DF_ACT_DIFF_COL_NAME = '\u0394 activity';
 const LINES_DF_SALI_COL_NAME = 'SALI';
@@ -93,7 +111,8 @@ export async function getActivityCliffs(df: DG.DataFrame, seqCol: DG.Column,
   encodingFunc: DG.Func, tooltipFunc: (params: ITooltipAndPanelParams) => HTMLElement,
   propertyPanelFunc: (params: ITooltipAndPanelParams) => HTMLElement,
   linesGridFunc?: (df: DG.DataFrame, pairColNames: string[]) => DG.Grid,
-  cliffsDockRatio?: number, demo?: boolean) : Promise<DG.Viewer> {
+  cliffsDockRatio?: number, demo?: boolean,
+  minActivityDifference: number = DEFAULT_MIN_ACTIVITY_DIFFERENCE) : Promise<DG.Viewer> {
   activityCliffsIdx++;
   const similarityLimit = similarity / 100;
   // eslint-disable-next-line prefer-const
@@ -141,7 +160,8 @@ export async function getActivityCliffs(df: DG.DataFrame, seqCol: DG.Column,
       .calc(encodedColWithOptions.entries, similarityMetric, similarityLimit, encodedColWithOptions.options);
   }
 
-  const cliffsMetrics: IActivityCliffsMetrics = await getSparseActivityCliffsMetrics(sparseMatrixRes, activities);
+  const cliffsMetrics: IActivityCliffsMetrics = await getSparseActivityCliffsMetrics(sparseMatrixRes, activities,
+    minActivityDifference);
 
   const sali: DG.Column = getSaliCountCol(seqCol.length, `sali_${axesNames[0].substring(axesNames[0].lastIndexOf('_'))}`,
     cliffsMetrics.saliVals, cliffsMetrics.n1, cliffsMetrics.n2, axesNames, activities);
@@ -386,7 +406,8 @@ export async function runActivityCliffs(sp: DG.ScatterPlotViewer, df: DG.DataFra
   tooltipFunc: (params: ITooltipAndPanelParams) => HTMLElement,
   propertyPanelFunc: (params: ITooltipAndPanelParams) => HTMLElement,
   linesGridFunc?: (df: DG.DataFrame, pairColNames: string[]) => DG.Grid,
-  cliffsDockRatio?: number, demo?: boolean) : Promise<void> {
+  cliffsDockRatio?: number, demo?: boolean,
+  minActivityDifference: number = DEFAULT_MIN_ACTIVITY_DIFFERENCE) : Promise<void> {
   activityCliffsIdx++;
   const similarityLimit = similarity / 100;
   // eslint-disable-next-line prefer-const
@@ -412,7 +433,8 @@ export async function runActivityCliffs(sp: DG.ScatterPlotViewer, df: DG.DataFra
       .calc(encodedColWithOptions.entries, similarityMetric, similarityLimit, encodedColWithOptions.options);
   }
 
-  const cliffsMetrics: IActivityCliffsMetrics = await getSparseActivityCliffsMetrics(sparseMatrixRes, activities);
+  const cliffsMetrics: IActivityCliffsMetrics = await getSparseActivityCliffsMetrics(sparseMatrixRes, activities,
+    minActivityDifference);
   const saliColName = `sali_${axesNames[0].substring(axesNames[0].lastIndexOf('_'))}`;
   if (!df.columns.names().includes(saliColName)) {
     const sali: DG.Column = getSaliCountCol(seqCol.length, saliColName, cliffsMetrics.saliVals, cliffsMetrics.n1,
@@ -615,22 +637,39 @@ export async function runActivityCliffs(sp: DG.ScatterPlotViewer, df: DG.DataFra
 }
 
 
-async function getSparseActivityCliffsMetrics(
-  sparseMatrix: SparseMatrixResult, activities: DG.Column
-): Promise<IActivityCliffsMetrics> {
-  const saliVals = sparseMatrix.distance.map((d, idx) => {
-    const diff = Math.abs(activities.get(sparseMatrix.i[idx]) - activities.get(sparseMatrix.j[idx]));
-    return d != 0 ? diff / d : Infinity;
+/** The cliffs among the similar pairs of `sparseMatrix`: those whose activities differ by more than
+ * `minActivityDifference` (see {@link activitiesDiffer}); a pair with a missing activity only when it is negative. */
+async function getSparseActivityCliffsMetrics(sparseMatrix: SparseMatrixResult, activities: DG.Column,
+  minActivityDifference: number): Promise<IActivityCliffsMetrics> {
+  const values = new Float64Array(activities.length);
+  const missing = new Uint8Array(activities.length);
+  for (let row = 0; row < activities.length; row++) {
+    values[row] = activities.get(row);
+    missing[row] = activities.isNone(row) ? 1 : 0;
+  }
+  // integers are exact
+  const tolerance = activities.type === DG.COLUMN_TYPE.FLOAT || activities.type === DG.COLUMN_TYPE.QNUM ?
+    ACTIVITY_TOLERANCE : 0;
+  const pairs: number[] = [];
+  for (let idx = 0; idx < sparseMatrix.distance.length; idx++) {
+    const [i, j] = [sparseMatrix.i[idx], sparseMatrix.j[idx]];
+    if (minActivityDifference < 0 ||
+      (!missing[i] && !missing[j] && activitiesDiffer(values[i], values[j], minActivityDifference, tolerance)))
+      pairs.push(idx);
+  }
+  const n1 = Uint32Array.from(pairs, (idx) => sparseMatrix.i[idx]);
+  const n2 = Uint32Array.from(pairs, (idx) => sparseMatrix.j[idx]);
+  const saliVals = Float32Array.from(pairs, (idx, k) => {
+    const d = sparseMatrix.distance[idx];
+    return d != 0 ? Math.abs(values[n1[k]] - values[n2[k]]) / d : Infinity;
   });
-  const simVals = sparseMatrix.distance.map((d) => 1 - d);
-  const n1 = sparseMatrix.i;
-  const n2 = sparseMatrix.j;
+  const simVals = Float32Array.from(pairs, (idx) => 1 - sparseMatrix.distance[idx]);
   const bitset = DG.BitSet.create(activities.length);
-  sparseMatrix.distance.forEach((_, idx) => {
-    bitset.set(sparseMatrix.i[idx], true);
-    bitset.set(sparseMatrix.j[idx], true);
-  });
-  return {simVals: simVals, saliVals: saliVals, n1: n1, n2: n2, cliffsBitSet: bitset} as IActivityCliffsMetrics;
+  for (let k = 0; k < pairs.length; k++) {
+    bitset.set(n1[k], true);
+    bitset.set(n2[k], true);
+  }
+  return {simVals: simVals, saliVals: saliVals, n1: n1, n2: n2, cliffsBitSet: bitset};
 }
 
 

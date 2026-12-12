@@ -81,6 +81,7 @@ import './widgets/pickers';
 import './widgets/space-save-row';
 import './widgets/viewer-rendering';
 import './widgets/widget-status-providers';
+import './widgets/widget-release';
 import './widgets/tree-view';
 import './widgets/containers';
 import './utils/color';
