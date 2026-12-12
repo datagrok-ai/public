@@ -214,9 +214,7 @@ grok test --host localhost # run the package tests
 
 - [Personas & capabilities](docs/personas-and-capabilities.md) — who (analyst vs biology
   scientist) can do what, and how the boundary is enforced.
-- **TODO:** Datagrok Proteomics documentation — the help page at
-  `https://datagrok.ai/help/domains/bio/proteomics` does not exist yet and still needs to
-  be written.
+- [Proteomics in the Datagrok help](https://datagrok.ai/help/datagrok/solutions/domains/bio/proteomics)
 
 ## License
 
