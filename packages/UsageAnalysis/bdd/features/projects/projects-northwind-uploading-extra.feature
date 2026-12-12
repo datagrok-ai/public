@@ -41,7 +41,7 @@ Feature: Projects uploaded from a Get Top 100 result of the NorthwindTest orders
     When user clicks on Save ribbon item
     Then "Save project" dialog should be visible
     When user clicks on "Creation script" button in "orders" project table in "Save project" dialog
-    Then "orders" project table in "Save project" dialog should contain text "limit = 100"
+    Then the text area of "orders" project table in "Save project" dialog should contain "limit = 100"
     When user enters "<Project>" into Name text input in "Save project" dialog
     And user <switch> Data sync switch in "orders" project table in "Save project" dialog
     Then "Creation script" button in "orders" project table in "Save project" dialog should be <script>

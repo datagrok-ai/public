@@ -1,5 +1,9 @@
 # BDD library changelog
 
+## v.next
+
+* [core#2373](https://github.com/datagrok-ai/core/issues/2373): Added the `project dependency` kind (a Save project dialog dependency row, with its `status`) and the `the text area of {element} should contain {string}` claim; checking a two-button `role="switch"` (Live | Snapshot) presses the matching button
+
 ## 1.0.3 (2026-12-12)
 
 * Vocabulary: Regenerated from the u2 manifest, stale since "U2: Datagrid updates": the `item grid` (alias `card grid`) with its `card` items, `drag` on grid cells, and the grids' styling tokens. u2's and EMS's `npm run manifest` now regenerate it, and their builds fail while it is stale

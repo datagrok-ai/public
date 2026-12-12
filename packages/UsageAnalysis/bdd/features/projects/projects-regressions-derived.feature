@@ -45,7 +45,7 @@ Feature: Projects regressions: a data-sync project with a published pivot saved 
     And Data sync switch in "demog" project table in "Save project" dialog should be checked
     And Data sync switch in "demog aggregation" project table in "Save project" dialog should be checked
     When user clicks on "Creation script" button in "demog aggregation" project table in "Save project" dialog
-    Then "demog aggregation" project table in "Save project" dialog should contain text "Aggregate("
+    Then the text area of "demog aggregation" project table in "Save project" dialog should contain "Aggregate("
     When user enters "BDDRegZip{time}" into Name text input in "Save project" dialog
     And user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close

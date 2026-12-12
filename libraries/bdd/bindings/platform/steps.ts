@@ -687,13 +687,13 @@ export const saveDialogDataSync = Then('the Save project dialog should save the 
     const dialog = Array.from(document.querySelectorAll('[name="dialog-Save-project"]')).pop();
     return Array.from(dialog?.querySelectorAll('.grok-project-move-entity-row') ?? [])
       .filter((row) => row.querySelector('[name="icon-table"]'))
-      .map((row) => `${row.querySelector('label')?.textContent?.trim()}: ${row.querySelector('[name="input-host-Data-sync"] [role="switch"]')?.getAttribute('aria-checked') === 'true' ? 'on' : 'off'}`);
+      .map((row) => `${row.querySelector('label')?.textContent?.trim()}: ${row.querySelector('.grok-project-live-toggle[role="switch"]')?.getAttribute('aria-checked') === 'true' ? 'on' : 'off'}`);
   }).then((rows) => rows.sort()), {message: 'the tables of the Save project dialog and their Data sync switches'}).toEqual(want);
 }, {description: 'the dialog lists exactly these tables (comma-separated), each with its Data sync switch on'});
 
 /* A view without a table has a row of its own, named by its label; a table's views sit, hidden, under the
    table's row. Such a row starts excluded unless the view was chosen for the project (its tab's "Save with
-   project"): the row is greyed out (`disabled`) and its "+" includes it. */
+   project"): the row is greyed out (`disabled`) and its checkbox includes it. */
 const saveDialogViewRow = (page: Page, name: string) => saveDialog(page).last()
   .locator('.grok-project-move-entity-row:not([name^="project-table-"]):not(.grok-project-move-entity-debug)')
   .filter({has: page.locator('label', {hasText: exactText(name)})});
@@ -712,17 +712,17 @@ export const saveDialogViewIncluded = Then('the {string} view should be included
   expectSaveDialogView(page, name, true), {description: 'the dialog lists the view, its row not greyed out: the project is saved with it'});
 
 export const saveDialogViewAbsent = Then('the Save project dialog should not list the {string} view', async (page: Page, name: string) => {
-  // the entity list adds its share-link block after its last row (project_entity_move.dart init)
-  await expect(saveDialog(page).last().locator('.d4-url-params-consolidated-share'), 'the end of the Save project dialog\'s list').toBeAttached({timeout: pollMs(15000)});
+  // the entity list is aria-busy until it has built its last row (project_entity_move.dart init)
+  await expect(saveDialog(page).last().locator('.grok-project-move-entity:not([aria-busy])'), 'the end of the Save project dialog\'s list').toBeAttached({timeout: pollMs(15000)});
   await expect(saveDialogViewRow(page, name), `the "${name}" view in the Save project dialog`).toHaveCount(0);
 }, {description: 'no row of the dialog names the view, once the dialog has built its whole list'});
 
 export const includeSaveDialogView = When('user includes the {string} view in the Save project dialog', async (page: Page, name: string) => {
   const row = saveDialogViewRow(page, name);
   await expect(row, `the "${name}" view in the Save project dialog`).toHaveCount(1, {timeout: pollMs(15000)});
-  await row.locator('.fa-plus').click();
+  await row.locator('.ui-input-bool input').click();
   await expectSaveDialogView(page, name, true);
-}, {tier: 'ui', description: 'the "+" icon of the view\'s row; done when the row is no longer greyed out'});
+}, {tier: 'ui', description: 'the checkbox of the view\'s row; done when the row is no longer greyed out'});
 
 export const saveFromDialog = When('user clicks on OK in the Save project dialog and the project uploads', async (page: Page) => {
   await watchTaskBar(page);

@@ -2,6 +2,7 @@
 
 ## v.next
 
+* [core#2373](https://github.com/datagrok-ai/core/issues/2373): BDD: Projects features follow the redesigned Save project dialog (include checkboxes, Live | Snapshot, editable creation script, dependencies, copy-link icon)
 * [core#1946](https://github.com/datagrok-ai/core/issues/1946): Packages: Fixed Details in the context panel failing when the Events or Functions tab had not been opened yet
 
 ## 2.8.1 (WIP)

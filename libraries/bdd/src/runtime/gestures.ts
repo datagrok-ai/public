@@ -717,8 +717,9 @@ export async function whenPresent(loc: Locator): Promise<Locator> {
 
 export async function setChecked(page: Page, target: ElementRef, checked: boolean): Promise<void> {
   const loc = await whenPresent(await locate(page, target));
-  // the Dart switch keeps its checkbox hidden and takes the click on a div, so it is not settable
-  if (await loc.first().locator('.ui-input-switch').count() > 0)
+  // the Dart switch keeps its checkbox hidden and takes the click on a div, and a two-button switch (Live | Snapshot)
+  // takes it on the button that sets the state: neither is settable as a checkbox
+  if (await loc.first().locator('.ui-input-switch, [role="switch"]:has(> button)').count() > 0)
     return setSwitched(page, target, checked);
   const box = loc.locator(CHECKABLE).first();
   if (await box.count() > 0) {
@@ -975,7 +976,11 @@ export async function setSwitched(page: Page, target: ElementRef, on: boolean): 
   // the switch can sit outside the input it governs (a fitting form puts it before the input): a guide lights it, not
   // the input the step named
   await guide.hop(page, sw);
-  await sw.click();
+  // a two-button switch (the Save project dialog's Live | Snapshot) takes the press of the button that sets the state
+  if (await sw.first().evaluate((el) => el.querySelectorAll(':scope > button').length === 2))
+    await sw.first().locator(':scope > button').nth(on ? 0 : 1).click();
+  else
+    await sw.click();
   await expect.poll(() => readSwitch(sw),
     {message: `the switch of ${target.phrase} after switching it ${on ? 'on' : 'off'}`}).toBe(on);
 }

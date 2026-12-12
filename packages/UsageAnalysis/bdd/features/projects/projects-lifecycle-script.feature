@@ -61,9 +61,10 @@ Feature: A project built from the user's own script, shared, then the script ren
     Then "Save project" dialog should be visible
     And "Creation script" button in "demog" project table in "Save project" dialog should be visible
     And Data sync switch in "demog" project table in "Save project" dialog should be checked
-    And "Save project" dialog should contain text "Some tables require this script for data sync."
+    And "BDDLifeScript{time}" project dependency in "Save project" dialog should be visible
+    And status of "BDDLifeScript{time}" project dependency in "Save project" dialog should have text "Shared"
     When user clicks on "Creation script" button in "demog" project table in "Save project" dialog
-    Then "demog" project table in "Save project" dialog should contain text ":BDDLifeScript{time}()"
+    Then the text area of "demog" project table in "Save project" dialog should contain ":BDDLifeScript{time}()"
     When user enters "BDDLifeScriptProj{time}" into Name text input in "Save project" dialog
     And user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close

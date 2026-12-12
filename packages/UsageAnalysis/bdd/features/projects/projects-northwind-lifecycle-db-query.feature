@@ -40,7 +40,7 @@ Feature: A project of the NorthwindTest query PostgresAll: saved and reopened wi
     And Data sync switch in "PostgresAll" project table in "Save project" dialog should be checked
     When user enters "BDDNwLifeDbQuery{time}" into Name text input in "Save project" dialog
     And user clicks on "Creation script" button in "PostgresAll" project table in "Save project" dialog
-    Then "PostgresAll" project table in "Save project" dialog should contain text ":PostgresAll()"
+    Then the text area of "PostgresAll" project table in "Save project" dialog should contain ":PostgresAll()"
     When user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close
     And an info balloon containing 'Project "BDDNwLifeDbQuery{time}" uploaded' should have been shown
@@ -69,7 +69,7 @@ Feature: A project of the NorthwindTest query PostgresAll: saved and reopened wi
     And "Creation script" button in "PostgresAll" project table in "Save project" dialog should be visible
     And Data sync switch in "PostgresAll" project table in "Save project" dialog should be checked
     When user clicks on "Creation script" button in "PostgresAll" project table in "Save project" dialog
-    Then "PostgresAll" project table in "Save project" dialog should contain text ":PostgresAll()"
+    Then the text area of "PostgresAll" project table in "Save project" dialog should contain ":PostgresAll()"
     When user clicks on CANCEL button in "Save project" dialog
     Then the "Save project" dialog should close
 

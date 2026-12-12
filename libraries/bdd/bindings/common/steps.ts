@@ -598,6 +598,12 @@ export const textAreaHolds = Then('the text area of {element} should hold {strin
   await expect(area, `the text area of ${target.phrase}`).toHaveValue(text, {timeout: 15000});
 }, {description: 'the value of the first <textarea> inside the element'});
 
+export const textAreaContains = Then('the text area of {element} should contain {string}', async (page: Page, target: ElementRef, text: string) => {
+  const area = (await locate(page, target)).first().locator('textarea').first();
+  const literal = new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  await expect(area, `the text area of ${target.phrase}`).toHaveValue(literal, {timeout: 15000});
+}, {description: 'the value of the first <textarea> inside the element contains the text'});
+
 // --- the browser's own dialogs --------------------------------------------------------------------
 
 const alerts = new WeakMap<Page, string[]>();

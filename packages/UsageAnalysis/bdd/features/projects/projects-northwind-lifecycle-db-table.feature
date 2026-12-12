@@ -57,7 +57,7 @@ Feature: A project of the NorthwindTest orders table: saved, reopened and shared
     And Data sync switch in "orders" project table in "Save project" dialog should be checked
     When user enters "BDDNwLifeDbTable{time}" into Name text input in "Save project" dialog
     And user clicks on "Creation script" button in "orders" project table in "Save project" dialog
-    Then "orders" project table in "Save project" dialog should contain text "DbQuery(Dbtests:PostgresTest, \"public.orders\""
+    Then the text area of "orders" project table in "Save project" dialog should contain "DbQuery(Dbtests:PostgresTest, \"public.orders\""
     When user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close
     And an info balloon containing 'Project "BDDNwLifeDbTable{time}" uploaded' should have been shown
@@ -86,7 +86,7 @@ Feature: A project of the NorthwindTest orders table: saved, reopened and shared
     And "Creation script" button in "orders" project table in "Save project" dialog should be visible
     And Data sync switch in "orders" project table in "Save project" dialog should be checked
     When user clicks on "Creation script" button in "orders" project table in "Save project" dialog
-    Then "orders" project table in "Save project" dialog should contain text "DbQuery(Dbtests:PostgresTest, \"public.orders\""
+    Then the text area of "orders" project table in "Save project" dialog should contain "DbQuery(Dbtests:PostgresTest, \"public.orders\""
     When user clicks on CANCEL button in "Save project" dialog
     Then the "Save project" dialog should close
 
