@@ -344,8 +344,9 @@ category('Normalization', () => {
       DG.Column.fromStrings('id', ['P0', 'P1', 'P2', 'P3']),
       r1, r2, c1, c2,
     ]);
-    // In test environment, R is unavailable, so vsnNormalize should fall back to quantile
-    await vsnNormalize(df, ['log2(s1)', 'log2(s2)']);
+    // In the test environment R is unavailable: the call fails or never answers, so bound it well
+    // inside the test timeout and expect the quantile fallback either way.
+    await vsnNormalize(df, ['log2(s1)', 'log2(s2)'], 10000);
     // Should still set the tag even via fallback
     expect(df.getTag('proteomics.normalized'), 'true');
   });
