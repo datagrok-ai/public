@@ -49,6 +49,16 @@ Reusable TypeScript libraries published under `@datagrok-libraries` scope in `li
 | **statistics** | Statistics & aggregation |
 | **utils** | Common utilities (hashing, encoding) |
 
+**A library generated from another changes in the same commit.** CI builds and tests only the libraries a change
+touches, so a file generated from another library's sources goes stale silently and breaks the next pull request
+that touches its own library, not the one that caused it. Known pairs:
+
+| Change to | Regenerate | With |
+|---|---|---|
+| `libraries/u2` or `libraries/ems`, whenever their `manifest.json` changes (components, kinds, gestures, styling) | `libraries/bdd/bindings/common/u2-kinds.g.ts` | `npm run manifest` in `libraries/u2` or `libraries/ems`: it rewrites both, and their `npm run build` fails while either is stale |
+
+Commit the regenerated file with the change that caused it, never in a later one.
+
 ## Tools (datagrok-tools / `grok` CLI)
 
 The `grok` CLI manages the full package lifecycle: `grok create`, `grok publish`, `grok test`, `grok link`, `grok check`, `grok api`. Install via `npm install -g datagrok-tools` or link locally from `tools/`.

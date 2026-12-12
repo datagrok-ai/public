@@ -331,7 +331,8 @@ ruling, 2026-10-06). A feature spends its time on the gestures it tests:
   (`u2-steps.ts`, `geometry.ts`).
 - **The vocabulary is regenerated after a manifest change.** The u2 and EMS nouns are
   `u2-kinds.g.ts`, generated from `libraries/u2/manifest.json` and `libraries/ems/manifest.json`;
-  after any change to either, `npm run vocab`. `vocab:check`, `npm test` and the vocabulary test in
+  after any change to either, `npm run vocab`. u2's and EMS's `npm run manifest` regenerate it too, and their
+  builds fail while it is stale: CI runs bdd's own checks only when bdd changes. `vocab:check`, `npm test` and the vocabulary test in
   `test:unit` fail on a stale table, and the compat test fails when a kind loses a selector,
   strategy, part or Dart name the hand-written table had (`kinds-before.json`) unless `REPLACED`
   lists the narrowing.
