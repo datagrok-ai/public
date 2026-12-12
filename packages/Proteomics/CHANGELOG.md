@@ -3,6 +3,7 @@
 ## v.next
 
 * Enrichment: Added a Pathway Direction chart (mean log2FC of each term's member proteins) and a drill-down panel with the current term's leading-edge proteins and the hub genes shared across terms
+* Analyze: Added Pathway Module Scores: per-sample activity of the top enriched pathways (mean z-score or sign-aligned eigengene), shown as a pathway × sample heatmap and added to the PCA table for coloring
 
 ## 1.4.1 (2026-12-11)
 

@@ -8,6 +8,7 @@ import './tests/qc-dashboard';
 import './tests/enrichment';
 import './tests/enrichment-export';
 import './tests/enrichment-visualization';
+import './tests/module-scores';
 import './tests/spectronaut-parser';
 import './tests/spectronaut-candidates-parser';
 import './tests/spectronaut-candidates-e2e';

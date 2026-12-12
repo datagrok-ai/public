@@ -118,6 +118,11 @@ export async function enrichmentAnalysis() : Promise<void> {
   await PackageFunctions.enrichmentAnalysis();
 }
 
+//name: pathwayModuleScores
+export async function pathwayModuleScores() : Promise<void> {
+  await PackageFunctions.pathwayModuleScores();
+}
+
 //name: exportEnrichmentInputs
 export async function exportEnrichmentInputs() : Promise<void> {
   await PackageFunctions.exportEnrichmentInputs();
