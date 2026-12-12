@@ -5,6 +5,7 @@ import {tTest} from '@datagrok-libraries/statistics/src/tests';
 import {fdrcorrection} from '@datagrok-libraries/statistics/src/multiple-tests';
 import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD} from '../utils/proteomics-types';
 import {getGroups} from './experiment-setup';
+import {callRScript, RScriptTimeoutError} from '../utils/r-call';
 
 /** Guard for menu/dialog handlers that need DE results. Returns true if DE has been
  *  run on `df`; otherwise warns the user via `grok.shell.warning` and returns false.
@@ -216,7 +217,7 @@ async function runLimmaDE(
 ): Promise<number> {
   const exprDf = buildExpressionDf(df, group1Cols, group2Cols);
 
-  const result: DG.DataFrame = await grok.functions.call('Proteomics:LimmaDE', {
+  const result = await callRScript<DG.DataFrame>('Proteomics:LimmaDE', {
     exprDf: exprDf,
     nGroup1: group1Cols.length,
     fcThreshold: fcThreshold,
@@ -249,7 +250,7 @@ async function runDeqmsDE(
   for (let r = 0; r < df.rowCount; r++)
     countCol.set(r, peptideCountCol.isNone(r) ? 1 : Math.round(peptideCountCol.get(r) as number));
 
-  const result: DG.DataFrame = await grok.functions.call('Proteomics:DeqmsDE', {
+  const result = await callRScript<DG.DataFrame>('Proteomics:DeqmsDE', {
     exprDf: exprDf,
     nGroup1: group1Cols.length,
     peptideDf: peptideDf,
@@ -399,10 +400,13 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
             df.setTag('proteomics.de_method', 'deqms');
             grok.shell.info(`DE complete (DEqMS): ${sigCount} significant proteins`);
           } catch (deqmsErr: any) {
-            console.warn('DEqMS failed, trying limma:', deqmsErr);
-            pi.update(50, 'DEqMS unavailable, trying limma...');
-            grok.shell.warning('DEqMS unavailable, trying limma...');
             try {
+              // A timeout means the server isn't dispatching R: limma would wait just as long, so go to the t-test.
+              if (deqmsErr instanceof RScriptTimeoutError)
+                throw deqmsErr;
+              console.warn('DEqMS failed, trying limma:', deqmsErr);
+              pi.update(50, 'DEqMS unavailable, trying limma...');
+              grok.shell.warning('DEqMS unavailable, trying limma...');
               const sigCount = await runLimmaDE(df, denominatorCols, numeratorCols, fc, p);
               df.setTag('proteomics.de_method', 'limma');
               grok.shell.info(`DE complete (limma fallback): ${sigCount} significant proteins`);
