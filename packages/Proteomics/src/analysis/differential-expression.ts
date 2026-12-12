@@ -274,82 +274,84 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
 
   // Comparison direction picker
   const pairs = [`${g2.name} vs ${g1.name}`, `${g1.name} vs ${g2.name}`];
-  const comparisonInput = new ChoiceInput({
-    label: 'Comparison',
-    value: getDefaultComparison(g1.name, g2.name), // D-09: declared contrast, not pairs[0]
-    items: pairs,
-    nullable: false,
+  showU2Dialog('Differential Expression', 'differentialExpression', () => {
+    const comparisonInput = new ChoiceInput({
+      label: 'Comparison',
+      value: getDefaultComparison(g1.name, g2.name), // D-09: declared contrast, not pairs[0]
+      items: pairs,
+      nullable: false,
+    });
+
+    // Dynamic hint text for FC interpretation. Derive direction from pairs index
+    // (not string-splitting) so group names containing " vs " stay intact.
+    const hint = computed(() => {
+      const isReversed = comparisonInput.value === pairs[1];
+      const numerator = isReversed ? g1.name : g2.name;
+      const denominator = isReversed ? g2.name : g1.name;
+      return `Positive log2FC = higher in ${numerator}, Negative log2FC = higher in ${denominator}`;
+    });
+    const hintDiv = ui.div([], 'proteomics-de-hint');
+
+    const methodInput = new ChoiceInput({
+      label: 'Method',
+      value: 'limma',
+      items: ['limma', 'DEqMS', SPECTRONAUT_TTEST],
+      nullable: false,
+      tooltipText: 'limma: empirical-Bayes moderated t-test; DEqMS: limma with a prior variance ' +
+        'that depends on the peptide count, for when proteins are quantified from few to many peptides; ' +
+        `${SPECTRONAUT_TTEST}: Spectronaut's Candidates statistics (Welch t-test on the linear ` +
+        'intensities, Storey q-values), to reproduce its numbers. It ignores normalization and imputation.',
+    });
+
+    // Find default peptide count column
+    const defaultPeptideCol = df.columns.toList().find((c) =>
+      c.name === 'Unique peptides' || c.name === 'Peptides',
+    ) ?? undefined;
+
+    const peptideColInput = columnInput('Peptide count column', df,
+      {filter: (col: DG.Column) => col.type === DG.COLUMN_TYPE.INT || col.type === DG.COLUMN_TYPE.FLOAT});
+    peptideColInput.value = defaultPeptideCol?.name ?? null;
+    peptideColInput.tooltipText = 'Column with peptide/spectra counts per protein';
+
+    const fcInput = new NumberInput({label: '|log2FC| threshold', value: DEFAULT_FC_THRESHOLD,
+      tooltipText: 'Minimum absolute fold change for significance'});
+    const pInput = new NumberInput({label: 'Adj. p-value threshold', value: DEFAULT_P_THRESHOLD,
+      tooltipText: 'Maximum adjusted p-value for significance'});
+
+    const fdrInput = new ChoiceInput({
+      label: 'FDR method',
+      value: FDR_BH, items: [FDR_BH, FDR_STOREY], nullable: false,
+      tooltipText: 'How raw p-values become adjusted ones. Storey estimates the share of ' +
+        'true nulls (pi0) and scales Benjamini–Hochberg by it: less conservative when many ' +
+        'proteins change. Applies to every method above.',
+    });
+
+    const form = new Form()
+      .add(comparisonInput).addElement(hintDiv)
+      .add(methodInput).add(peptideColInput)
+      .add(fcInput).add(pInput).add(fdrInput);
+    // The peptide count picker matters only to DEqMS; Spectronaut's test brings its own FDR.
+    form.effect(() => {
+      peptideColInput.root.style.display = methodInput.value === 'DEqMS' ? '' : 'none';
+      fdrInput.root.style.display = methodInput.value === SPECTRONAUT_TTEST ? 'none' : '';
+      hintDiv.textContent = hint.value;
+    });
+
+    const problem = computed(() => methodInput.value === 'DEqMS' && !peptideColInput.value ?
+      'Select a peptide count column for DEqMS' : null);
+
+    // OK closes at once: a large DE run takes a while and reports in the taskbar.
+    return {form, onOK: () => {
+      const method = methodInput.peek()!;
+      const pepName = method === 'DEqMS' ? peptideColInput.peek() : null;
+      // Determine numerator/denominator from pairs index, not string-splitting,
+      // so group names containing " vs " don't break the comparison.
+      const reversed = comparisonInput.peek() === pairs[1];
+      void runDE(df, method, reversed ? g2.columns : g1.columns, reversed ? g1.columns : g2.columns,
+        fcInput.peek() ?? DEFAULT_FC_THRESHOLD, pInput.peek() ?? DEFAULT_P_THRESHOLD,
+        pepName ? df.col(pepName) ?? undefined : undefined, fdrInput.peek()!, onComplete);
+    }, lead: [infoText], problem};
   });
-
-  // Dynamic hint text for FC interpretation. Derive direction from pairs index
-  // (not string-splitting) so group names containing " vs " stay intact.
-  const hint = computed(() => {
-    const isReversed = comparisonInput.value === pairs[1];
-    const numerator = isReversed ? g1.name : g2.name;
-    const denominator = isReversed ? g2.name : g1.name;
-    return `Positive log2FC = higher in ${numerator}, Negative log2FC = higher in ${denominator}`;
-  });
-  const hintDiv = ui.div([], 'proteomics-de-hint');
-
-  const methodInput = new ChoiceInput({
-    label: 'Method',
-    value: 'limma',
-    items: ['limma', 'DEqMS', SPECTRONAUT_TTEST],
-    nullable: false,
-    tooltipText: 'limma: empirical-Bayes moderated t-test; DEqMS: limma with a prior variance ' +
-      'that depends on the peptide count, for when proteins are quantified from few to many peptides; ' +
-      `${SPECTRONAUT_TTEST}: Spectronaut's Candidates statistics (Welch t-test on the linear ` +
-      'intensities, Storey q-values), to reproduce its numbers. It ignores normalization and imputation.',
-  });
-
-  // Find default peptide count column
-  const defaultPeptideCol = df.columns.toList().find((c) =>
-    c.name === 'Unique peptides' || c.name === 'Peptides',
-  ) ?? undefined;
-
-  const peptideColInput = columnInput('Peptide count column', df,
-    {filter: (col: DG.Column) => col.type === DG.COLUMN_TYPE.INT || col.type === DG.COLUMN_TYPE.FLOAT});
-  peptideColInput.value = defaultPeptideCol?.name ?? null;
-  peptideColInput.tooltipText = 'Column with peptide/spectra counts per protein';
-
-  const fcInput = new NumberInput({label: '|log2FC| threshold', value: DEFAULT_FC_THRESHOLD,
-    tooltipText: 'Minimum absolute fold change for significance'});
-  const pInput = new NumberInput({label: 'Adj. p-value threshold', value: DEFAULT_P_THRESHOLD,
-    tooltipText: 'Maximum adjusted p-value for significance'});
-
-  const fdrInput = new ChoiceInput({
-    label: 'FDR method',
-    value: FDR_BH, items: [FDR_BH, FDR_STOREY], nullable: false,
-    tooltipText: 'How raw p-values become adjusted ones. Storey estimates the share of ' +
-      'true nulls (pi0) and scales Benjamini–Hochberg by it: less conservative when many ' +
-      'proteins change. Applies to every method above.',
-  });
-
-  const form = new Form()
-    .add(comparisonInput).addElement(hintDiv)
-    .add(methodInput).add(peptideColInput)
-    .add(fcInput).add(pInput).add(fdrInput);
-  // The peptide count picker matters only to DEqMS; Spectronaut's test brings its own FDR.
-  form.effect(() => {
-    peptideColInput.root.style.display = methodInput.value === 'DEqMS' ? '' : 'none';
-    fdrInput.root.style.display = methodInput.value === SPECTRONAUT_TTEST ? 'none' : '';
-    hintDiv.textContent = hint.value;
-  });
-
-  const problem = computed(() => methodInput.value === 'DEqMS' && !peptideColInput.value ?
-    'Select a peptide count column for DEqMS' : null);
-
-  // OK closes at once: a large DE run takes a while and reports in the taskbar.
-  showU2Dialog('Differential Expression', 'differentialExpression', form, () => {
-    const method = methodInput.peek()!;
-    const pepName = method === 'DEqMS' ? peptideColInput.peek() : null;
-    // Determine numerator/denominator from pairs index, not string-splitting,
-    // so group names containing " vs " don't break the comparison.
-    const reversed = comparisonInput.peek() === pairs[1];
-    void runDE(df, method, reversed ? g2.columns : g1.columns, reversed ? g1.columns : g2.columns,
-      fcInput.peek() ?? DEFAULT_FC_THRESHOLD, pInput.peek() ?? DEFAULT_P_THRESHOLD,
-      pepName ? df.col(pepName) ?? undefined : undefined, fdrInput.peek()!, onComplete);
-  }, {lead: [infoText], problem});
 }
 
 async function runDE(

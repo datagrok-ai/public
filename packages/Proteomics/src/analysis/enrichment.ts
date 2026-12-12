@@ -530,96 +530,98 @@ export function showEnrichmentDialog(df: DG.DataFrame): void {
   }
 
   const metric = significanceLabel(df);
-  const fcInput = new NumberInput({label: '|log2FC| threshold', value: DEFAULT_FC_THRESHOLD,
-    tooltipText: 'Minimum absolute fold change for significance'});
-  const pInput = new NumberInput({label: `${metric} threshold`, value: DEFAULT_P_THRESHOLD,
-    tooltipText: `Maximum ${metric.toLowerCase()} for significance`});
+  showU2Dialog('Enrichment Analysis', 'enrichmentAnalysis', () => {
+    const fcInput = new NumberInput({label: '|log2FC| threshold', value: DEFAULT_FC_THRESHOLD,
+      tooltipText: 'Minimum absolute fold change for significance'});
+    const pInput = new NumberInput({label: `${metric} threshold`, value: DEFAULT_P_THRESHOLD,
+      tooltipText: `Maximum ${metric.toLowerCase()} for significance`});
 
-  // Seed from the chosen/persisted organism, else auto-detect from the data's
-  // organism column (covers the Candidates path, which skips Annotate), else human.
-  // Sticky + shared with the subcellular-location fetch via the proteomics.organism tag.
-  const seededDisplay = organismDisplayForCode(getOrganism(df) ?? detectOrganismCode(df));
-  const organismInput = new ChoiceInput({
-    label: 'Organism',
-    value: seededDisplay ?? 'Homo sapiens (Human)',
-    items: ORGANISM_LIST.map((o) => o.display),
-    nullable: false,
+    // Seed from the chosen/persisted organism, else auto-detect from the data's
+    // organism column (covers the Candidates path, which skips Annotate), else human.
+    // Sticky + shared with the subcellular-location fetch via the proteomics.organism tag.
+    const seededDisplay = organismDisplayForCode(getOrganism(df) ?? detectOrganismCode(df));
+    const organismInput = new ChoiceInput({
+      label: 'Organism',
+      value: seededDisplay ?? 'Homo sapiens (Human)',
+      items: ORGANISM_LIST.map((o) => o.display),
+      nullable: false,
+    });
+
+    // Enrichment sources, keyed by the g:Profiler source code each checkbox selects.
+    const sourceInputs: [string, BoolInput][] = [
+      ['GO:BP', new BoolInput({label: 'GO: Biological Process', value: true})],
+      ['GO:MF', new BoolInput({label: 'GO: Molecular Function', value: true})],
+      ['GO:CC', new BoolInput({label: 'GO: Cellular Component', value: true})],
+      ['KEGG', new BoolInput({label: 'KEGG Pathways', value: true})],
+      ['REAC', new BoolInput({label: 'Reactome Pathways', value: true})],
+      ['WP', new BoolInput({label: 'WikiPathways', value: true})],
+    ];
+
+    // D-14 — smart pathway filter checkbox, default checked.
+    const smartFilterInput = new BoolInput({
+      label: 'Apply smart pathway filter', value: true,
+      tooltipText: 'Drops generic GO parent terms when more specific child terms are present; ' +
+        'caps each source at top-N by FDR. Recommended for cleaner results; ' +
+        'uncheck for raw g:Profiler output.',
+    });
+
+    // M3 — the per-source top-N cap the smart filter applies (was hardcoded 15).
+    // Only meaningful when the smart filter is on; greyed out otherwise.
+    const maxTermsInput = new NumberInput({
+      label: 'Max terms per source', value: 15, mode: 'int', min: 1,
+      disabled: computed(() => smartFilterInput.value ? null : 'Applies only with the smart pathway filter on'),
+      tooltipText: 'Upper bound on terms kept per enrichment source (top-N by FDR). ' +
+        'Applies only when the smart pathway filter is on.',
+    });
+
+    // What the query covers: the filtered rows (one comparison of a multi-comparison
+    // file, typically) against a background of every detected gene.
+    const queryRows = enrichmentQueryRows(df);
+    const comparisons = queryRows ? enrichedComparisons(df, queryRows) :
+      (comparisonColumn(df)?.categories.filter((c) => !!c) ?? []);
+    const scopeDiv = ui.divText(queryRows ?
+      `Querying the ${queryRows.length.toLocaleString()} filtered rows` +
+      (comparisons.length === 1 ? ` (${comparisons[0]})` : '') +
+      `; background: every detected gene in all ${df.rowCount.toLocaleString()} rows.` :
+      'Querying every row; background: every detected gene.');
+    const lead: HTMLElement[] = [scopeDiv];
+    if (comparisons.length > 1) {
+      lead.push(ui.divText(
+        `${comparisons.length} comparisons are in the query and their genes are pooled. ` +
+        'Filter the Comparison card to one comparison for a per-comparison enrichment.',
+        'proteomics-enrichment-pooled-warning'));
+    }
+
+    // Live count of significant proteins
+    const countDiv = ui.divText('');
+    lead.push(countDiv);
+
+    const form = new Form().add(fcInput).add(pInput).add(organismInput);
+    for (const [, input] of sourceInputs)
+      form.add(input);
+    form.add(smartFilterInput).add(maxTermsInput);
+    form.effect(() => {
+      const fc = fcInput.value ?? DEFAULT_FC_THRESHOLD;
+      const p = pInput.value ?? DEFAULT_P_THRESHOLD;
+      const result = countSignificantProteins(df, fc, p, cols.log2fc!, cols.pValue!, queryRows);
+      countDiv.textContent = `${result.significant} of ${result.total.toLocaleString()} ` +
+        'proteins are significant with these thresholds';
+    });
+
+    const problem = computed(() => sourceInputs.some(([, input]) => input.value) ?
+      null : 'Select at least one enrichment source');
+
+    // OK closes at once: g:Profiler can take a while, and the run reports in the taskbar. The
+    // inputs are read before the dialog disposes them.
+    return {form, onOK: () => {
+      const selectedSources = sourceInputs.filter(([, input]) => input.peek()).map(([src]) => src);
+      const fc = fcInput.peek() ?? DEFAULT_FC_THRESHOLD;
+      const p = pInput.peek() ?? DEFAULT_P_THRESHOLD;
+      const organism = ORGANISM_LIST.find((o) => o.display === organismInput.peek());
+      void runEnrichment(df, fc, p, organism?.code ?? 'hsapiens', selectedSources,
+        smartFilterInput.peek(), maxTermsInput.peek() ?? 15, queryRows);
+    }, lead, problem};
   });
-
-  // Enrichment sources, keyed by the g:Profiler source code each checkbox selects.
-  const sourceInputs: [string, BoolInput][] = [
-    ['GO:BP', new BoolInput({label: 'GO: Biological Process', value: true})],
-    ['GO:MF', new BoolInput({label: 'GO: Molecular Function', value: true})],
-    ['GO:CC', new BoolInput({label: 'GO: Cellular Component', value: true})],
-    ['KEGG', new BoolInput({label: 'KEGG Pathways', value: true})],
-    ['REAC', new BoolInput({label: 'Reactome Pathways', value: true})],
-    ['WP', new BoolInput({label: 'WikiPathways', value: true})],
-  ];
-
-  // D-14 — smart pathway filter checkbox, default checked.
-  const smartFilterInput = new BoolInput({
-    label: 'Apply smart pathway filter', value: true,
-    tooltipText: 'Drops generic GO parent terms when more specific child terms are present; ' +
-      'caps each source at top-N by FDR. Recommended for cleaner results; ' +
-      'uncheck for raw g:Profiler output.',
-  });
-
-  // M3 — the per-source top-N cap the smart filter applies (was hardcoded 15).
-  // Only meaningful when the smart filter is on; greyed out otherwise.
-  const maxTermsInput = new NumberInput({
-    label: 'Max terms per source', value: 15, mode: 'int', min: 1,
-    disabled: computed(() => smartFilterInput.value ? null : 'Applies only with the smart pathway filter on'),
-    tooltipText: 'Upper bound on terms kept per enrichment source (top-N by FDR). ' +
-      'Applies only when the smart pathway filter is on.',
-  });
-
-  // What the query covers: the filtered rows (one comparison of a multi-comparison
-  // file, typically) against a background of every detected gene.
-  const queryRows = enrichmentQueryRows(df);
-  const comparisons = queryRows ? enrichedComparisons(df, queryRows) :
-    (comparisonColumn(df)?.categories.filter((c) => !!c) ?? []);
-  const scopeDiv = ui.divText(queryRows ?
-    `Querying the ${queryRows.length.toLocaleString()} filtered rows` +
-    (comparisons.length === 1 ? ` (${comparisons[0]})` : '') +
-    `; background: every detected gene in all ${df.rowCount.toLocaleString()} rows.` :
-    'Querying every row; background: every detected gene.');
-  const lead: HTMLElement[] = [scopeDiv];
-  if (comparisons.length > 1) {
-    lead.push(ui.divText(
-      `${comparisons.length} comparisons are in the query and their genes are pooled. ` +
-      'Filter the Comparison card to one comparison for a per-comparison enrichment.',
-      'proteomics-enrichment-pooled-warning'));
-  }
-
-  // Live count of significant proteins
-  const countDiv = ui.divText('');
-  lead.push(countDiv);
-
-  const form = new Form().add(fcInput).add(pInput).add(organismInput);
-  for (const [, input] of sourceInputs)
-    form.add(input);
-  form.add(smartFilterInput).add(maxTermsInput);
-  form.effect(() => {
-    const fc = fcInput.value ?? DEFAULT_FC_THRESHOLD;
-    const p = pInput.value ?? DEFAULT_P_THRESHOLD;
-    const result = countSignificantProteins(df, fc, p, cols.log2fc!, cols.pValue!, queryRows);
-    countDiv.textContent = `${result.significant} of ${result.total.toLocaleString()} ` +
-      'proteins are significant with these thresholds';
-  });
-
-  const problem = computed(() => sourceInputs.some(([, input]) => input.value) ?
-    null : 'Select at least one enrichment source');
-
-  // OK closes at once: g:Profiler can take a while, and the run reports in the taskbar. The
-  // inputs are read before the dialog disposes them.
-  showU2Dialog('Enrichment Analysis', 'enrichmentAnalysis', form, () => {
-    const selectedSources = sourceInputs.filter(([, input]) => input.peek()).map(([src]) => src);
-    const fc = fcInput.peek() ?? DEFAULT_FC_THRESHOLD;
-    const p = pInput.peek() ?? DEFAULT_P_THRESHOLD;
-    const organism = ORGANISM_LIST.find((o) => o.display === organismInput.peek());
-    void runEnrichment(df, fc, p, organism?.code ?? 'hsapiens', selectedSources,
-      smartFilterInput.peek(), maxTermsInput.peek() ?? 15, queryRows);
-  }, {lead, problem});
 }
 
 async function runEnrichment(

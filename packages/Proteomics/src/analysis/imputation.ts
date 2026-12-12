@@ -311,116 +311,117 @@ export function showImputationDialog(df: DG.DataFrame): void {
     .filter((c) => c.semType === SEMTYPE.INTENSITY && c.name.startsWith('log2('))
     .map((c) => c.name);
 
-  // Method selector
-  const methodInput = new ChoiceInput({
-    label: 'Method',
-    value: 'MinProb',
-    items: ['MinProb', 'kNN', 'Zero', 'Mean', 'Median'],
-    nullable: false,
-  });
+  showU2Dialog('Impute Missing Values', 'imputeMissingValues', () => {
+    // Method selector
+    const methodInput = new ChoiceInput({
+      label: 'Method',
+      value: 'MinProb',
+      items: ['MinProb', 'kNN', 'Zero', 'Mean', 'Median'],
+      nullable: false,
+    });
 
-  // Column picker
-  const colsInput = columnsInput('Intensity columns', df,
-    {value: log2ColNames, filter: (c: DG.Column) => log2ColNames.includes(c.name)});
+    // Column picker
+    const colsInput = columnsInput('Intensity columns', df,
+      {value: log2ColNames, filter: (c: DG.Column) => log2ColNames.includes(c.name)});
 
-  // MinProb-specific inputs
-  const downshiftInput = new NumberInput({label: 'Downshift', value: 1.8,
-    tooltipText: 'Standard deviations to shift left from mean (Perseus default: 1.8)'});
-  const widthInput = new NumberInput({label: 'Width', value: 0.3,
-    tooltipText: 'Fraction of standard deviation for imputation distribution (Perseus default: 0.3)'});
+    // MinProb-specific inputs
+    const downshiftInput = new NumberInput({label: 'Downshift', value: 1.8,
+      tooltipText: 'Standard deviations to shift left from mean (Perseus default: 1.8)'});
+    const widthInput = new NumberInput({label: 'Width', value: 0.3,
+      tooltipText: 'Fraction of standard deviation for imputation distribution (Perseus default: 0.3)'});
 
-  // kNN-specific input
-  const kInput = new NumberInput({label: 'k (neighbors)', value: 10, mode: 'int'});
+    // kNN-specific input
+    const kInput = new NumberInput({label: 'k (neighbors)', value: 10, mode: 'int'});
 
-  // Valid-values filter
-  const minValidInput = new NumberInput({label: 'Min valid values per group', value: 2, mode: 'int'});
-  const filterCountDiv = ui.divText('', 'proteomics-dialog-note');
+    // Valid-values filter
+    const minValidInput = new NumberInput({label: 'Min valid values per group', value: 2, mode: 'int'});
+    const filterCountDiv = ui.divText('', 'proteomics-dialog-note');
 
-  // Per-row valid-value counts per group, computed ONCE from the raw buffers
-  // when the dialog opens. The count preview re-runs on every keystroke in the
-  // threshold input; scanning rows × columns with isNone() there was ten
-  // million native calls per keystroke on a real report.
-  const groupsForFilter = getGroups(df);
-  const validCounts = groupsForFilter ? countValidPerGroup(df, groupsForFilter) : null;
+    // Per-row valid-value counts per group, computed ONCE from the raw buffers
+    // when the dialog opens. The count preview re-runs on every keystroke in the
+    // threshold input; scanning rows × columns with isNone() there was ten
+    // million native calls per keystroke on a real report.
+    const groupsForFilter = getGroups(df);
+    const validCounts = groupsForFilter ? countValidPerGroup(df, groupsForFilter) : null;
 
-  const filterCount = computed(() => {
-    const threshold = minValidInput.value ?? 0;
-    if (threshold === 0 || !validCounts)
-      return `Will keep all ${df.rowCount} proteins`;
-    let kept = 0;
-    for (let r = 0; r < df.rowCount; r++) {
-      // Protein passes if ANY group has >= threshold valid values
-      if (validCounts.g1[r] >= threshold || validCounts.g2[r] >= threshold)
-        kept++;
-    }
-    const removed = df.rowCount - kept;
-    return `Will keep ${kept}/${df.rowCount} proteins (${removed} removed)`;
-  });
-
-  const form = new Form()
-    .add(methodInput).add(colsInput)
-    .add(downshiftInput).add(widthInput).add(kInput)
-    .add(minValidInput).addElement(filterCountDiv);
-  // Method-specific parameters show only for their method.
-  form.effect(() => {
-    const method = methodInput.value;
-    downshiftInput.root.style.display = widthInput.root.style.display = method === 'MinProb' ? '' : 'none';
-    kInput.root.style.display = method === 'kNN' ? '' : 'none';
-    filterCountDiv.textContent = filterCount.value;
-  });
-
-  showU2Dialog('Impute Missing Values', 'imputeMissingValues', form, async () => {
-    const selected = colsInput.peek();
-    const method = methodInput.peek();
-
-    // Apply valid-values filter if threshold > 0 and groups exist. The
-    // counts were taken at dialog open; nothing mutates the frame in between.
-    const threshold = minValidInput.peek() ?? 0;
-    if (threshold > 0 && validCounts) {
-      const remove = new Uint8Array(df.rowCount);
-      let removed = 0;
+    const filterCount = computed(() => {
+      const threshold = minValidInput.value ?? 0;
+      if (threshold === 0 || !validCounts)
+        return `Will keep all ${df.rowCount} proteins`;
+      let kept = 0;
       for (let r = 0; r < df.rowCount; r++) {
-        if (validCounts.g1[r] < threshold && validCounts.g2[r] < threshold) {
-          remove[r] = 1;
-          removed++;
+        // Protein passes if ANY group has >= threshold valid values
+        if (validCounts.g1[r] >= threshold || validCounts.g2[r] >= threshold)
+          kept++;
+      }
+      const removed = df.rowCount - kept;
+      return `Will keep ${kept}/${df.rowCount} proteins (${removed} removed)`;
+    });
+
+    const form = new Form()
+      .add(methodInput).add(colsInput)
+      .add(downshiftInput).add(widthInput).add(kInput)
+      .add(minValidInput).addElement(filterCountDiv);
+    // Method-specific parameters show only for their method.
+    form.effect(() => {
+      const method = methodInput.value;
+      downshiftInput.root.style.display = widthInput.root.style.display = method === 'MinProb' ? '' : 'none';
+      kInput.root.style.display = method === 'kNN' ? '' : 'none';
+      filterCountDiv.textContent = filterCount.value;
+    });
+    return {form, onOK: async () => {
+      const selected = colsInput.peek();
+      const method = methodInput.peek();
+
+      // Apply valid-values filter if threshold > 0 and groups exist. The
+      // counts were taken at dialog open; nothing mutates the frame in between.
+      const threshold = minValidInput.peek() ?? 0;
+      if (threshold > 0 && validCounts) {
+        const remove = new Uint8Array(df.rowCount);
+        let removed = 0;
+        for (let r = 0; r < df.rowCount; r++) {
+          if (validCounts.g1[r] < threshold && validCounts.g2[r] < threshold) {
+            remove[r] = 1;
+            removed++;
+          }
+        }
+        if (removed > 0) {
+          // removeWhereIdx takes a plain index predicate; removeWhere allocates
+          // a Row per row and calls back from Dart, plus a BitSet.get each.
+          df.rows.removeWhereIdx((i) => remove[i] === 1);
+          grok.shell.info(`Filtered: removed ${removed} proteins below threshold`);
         }
       }
-      if (removed > 0) {
-        // removeWhereIdx takes a plain index predicate; removeWhere allocates
-        // a Row per row and calls back from Dart, plus a BitSet.get each.
-        df.rows.removeWhereIdx((i) => remove[i] === 1);
-        grok.shell.info(`Filtered: removed ${removed} proteins below threshold`);
-      }
-    }
 
-    // Dispatch to selected imputation method. Imputation runs AFTER the valid-values
-    // filter above, which has already mutated df.rows — if imputation throws, the
-    // filter cannot be reverted, so surface the partial state clearly.
-    let count = 0;
-    try {
-      switch (method) {
-      case 'MinProb':
-        count = imputeMinProb(df, selected, downshiftInput.peek()!, widthInput.peek()!);
-        break;
-      case 'kNN':
-        count = await imputeKnn(df, selected, kInput.peek()!);
-        break;
-      case 'Zero':
-        count = imputeZero(df, selected);
-        break;
-      case 'Mean':
-        count = imputeMean(df, selected);
-        break;
-      case 'Median':
-        count = imputeMedian(df, selected);
-        break;
+      // Dispatch to selected imputation method. Imputation runs AFTER the valid-values
+      // filter above, which has already mutated df.rows — if imputation throws, the
+      // filter cannot be reverted, so surface the partial state clearly.
+      let count = 0;
+      try {
+        switch (method) {
+        case 'MinProb':
+          count = imputeMinProb(df, selected, downshiftInput.peek()!, widthInput.peek()!);
+          break;
+        case 'kNN':
+          count = await imputeKnn(df, selected, kInput.peek()!);
+          break;
+        case 'Zero':
+          count = imputeZero(df, selected);
+          break;
+        case 'Mean':
+          count = imputeMean(df, selected);
+          break;
+        case 'Median':
+          count = imputeMedian(df, selected);
+          break;
+        }
+      } catch (e: any) {
+        grok.shell.error(`Imputation failed: ${e?.message ?? e}. ` +
+          'Valid-values filter was already applied; data remains filtered but un-imputed.');
+        return;
       }
-    } catch (e: any) {
-      grok.shell.error(`Imputation failed: ${e?.message ?? e}. ` +
-        'Valid-values filter was already applied; data remains filtered but un-imputed.');
-      return;
-    }
 
-    grok.shell.info(`Imputed ${count} missing values across ${selected.length} columns (${method})`);
+      grok.shell.info(`Imputed ${count} missing values across ${selected.length} columns (${method})`);
+    }};
   });
 }

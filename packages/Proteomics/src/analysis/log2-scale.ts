@@ -109,41 +109,43 @@ export function showLog2ScaleDialog(df: DG.DataFrame): void {
   // so seed from the import-time heuristic instead of defaulting to "transform"
   // — pressing OK unchanged used to re-log2 already-log2 data.
   const seed = current === 'unknown' ? detection.isLog2 : current === 'copy';
-  const alreadyLog2 = new BoolInput({
-    label: 'Data is already log2-transformed',
-    value: seed,
-    tooltipText: 'On: intensities are used as-is. Off: a log2 transform is applied. ' +
-      'Flip this if fold changes look wildly off — the import heuristic can misread ' +
-      'small-magnitude raw intensities as already-log2.',
-  });
+  showU2Dialog('Set Log2 Scale', 'setLog2Scale', () => {
+    const alreadyLog2 = new BoolInput({
+      label: 'Data is already log2-transformed',
+      value: seed,
+      tooltipText: 'On: intensities are used as-is. Off: a log2 transform is applied. ' +
+        'Flip this if fold changes look wildly off — the import heuristic can misread ' +
+        'small-magnitude raw intensities as already-log2.',
+    });
 
-  const hint = ui.divText(`Auto-detection: ${detection.message}.` +
-    (current !== 'unknown' ? ` Currently applied: ${current === 'copy' ?
-      'used as-is (no transform)' : 'log2-transformed'}.` : ''), 'proteomics-dialog-hint');
+    const hint = ui.divText(`Auto-detection: ${detection.message}.` +
+      (current !== 'unknown' ? ` Currently applied: ${current === 'copy' ?
+        'used as-is (no transform)' : 'log2-transformed'}.` : ''), 'proteomics-dialog-hint');
 
-  const pipelineRan = ['proteomics.normalized', 'proteomics.imputed', 'proteomics.de_complete']
-    .some((t) => df.getTag(t) === 'true');
-  const warn = ui.divText(
-    'Normalize / Impute / Differential Expression have already run. Changing the ' +
-    'scale resets those steps — re-run them from Analyze.', 'proteomics-dialog-warning');
-  warn.style.display = pipelineRan ? '' : 'none';
+    const pipelineRan = ['proteomics.normalized', 'proteomics.imputed', 'proteomics.de_complete']
+      .some((t) => df.getTag(t) === 'true');
+    const warn = ui.divText(
+      'Normalize / Impute / Differential Expression have already run. Changing the ' +
+      'scale resets those steps — re-run them from Analyze.', 'proteomics-dialog-warning');
+    warn.style.display = pipelineRan ? '' : 'none';
 
-  const form = new Form().add(alreadyLog2).addElement(hint).addElement(warn);
-  showU2Dialog('Set Log2 Scale', 'setLog2Scale', form, () => {
-    const log2 = alreadyLog2.peek();
-    // When the applied scale can't be read back (normalized data), only act
-    // on an explicit flip — an unchanged checkbox must not rebuild anything.
-    if (current === 'unknown' && log2 === seed) {
-      grok.shell.info('Scale unchanged.');
-      return;
-    }
-    const changed = applyLog2Scale(df, log2);
-    if (!changed) {
-      grok.shell.info('Scale unchanged.');
-      return;
-    }
-    grok.shell.info(log2 ?
-      'Intensities are now used as-is (no log2 transform). Re-run analysis steps.' :
-      'Intensities are now log2-transformed. Re-run analysis steps.');
+    const form = new Form().add(alreadyLog2).addElement(hint).addElement(warn);
+    return {form, onOK: () => {
+      const log2 = alreadyLog2.peek();
+      // When the applied scale can't be read back (normalized data), only act
+      // on an explicit flip — an unchanged checkbox must not rebuild anything.
+      if (current === 'unknown' && log2 === seed) {
+        grok.shell.info('Scale unchanged.');
+        return;
+      }
+      const changed = applyLog2Scale(df, log2);
+      if (!changed) {
+        grok.shell.info('Scale unchanged.');
+        return;
+      }
+      grok.shell.info(log2 ?
+        'Intensities are now used as-is (no log2 transform). Re-run analysis steps.' :
+        'Intensities are now log2-transformed. Re-run analysis steps.');
+    }};
   });
 }

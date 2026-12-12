@@ -12,21 +12,25 @@ const okButton = (root: HTMLElement): HTMLButtonElement => button(root, 'OK');
 category('U2 dialog', () => {
   test('closing a dialog disposes its form and inputs', async () => {
     const before = Scope.liveCount;
-    const form = new Form()
-      .add(new NumberInput({label: 'Threshold', value: 1}))
-      .add(new ChoiceInput({label: 'Method', items: ['A', 'B'], value: 'A'}));
-    const dialog = showU2Dialog('Leak check', 'leakCheck', form, () => {});
+    const dialog = showU2Dialog('Leak check', 'leakCheck', () => ({
+      form: new Form()
+        .add(new NumberInput({label: 'Threshold', value: 1}))
+        .add(new ChoiceInput({label: 'Method', items: ['A', 'B'], value: 'A'})),
+      onOK: () => {},
+    }));
     dialog.close();
     await delay(10);
     expect(Scope.liveCount, before);
   });
 
   test('a problem disables OK and says why until it clears', async () => {
-    const value = new NumberInput({label: 'k', value: null});
-    const problem = computed(() => value.value === null ? 'Set k' : null);
+    let value!: NumberInput;
     let okCalls = 0;
-    const dialog = showU2Dialog('Problem check', 'problemCheck', new Form().add(value), () => {okCalls++;},
-      {problem});
+    const dialog = showU2Dialog('Problem check', 'problemCheck', () => {
+      value = new NumberInput({label: 'k', value: null});
+      return {form: new Form().add(value), onOK: () => {okCalls++;},
+        problem: computed(() => value.value === null ? 'Set k' : null)};
+    });
     try {
       const ok = okButton(dialog.root);
       expect(ok.disabled, true);

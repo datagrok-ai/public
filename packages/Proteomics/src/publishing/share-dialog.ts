@@ -68,108 +68,110 @@ export async function showShareForReviewDialog(df: DG.DataFrame): Promise<void> 
     return;
   }
 
-  const projectInput = new ChoiceInput({
-    label: 'Project', name: 'project', value: projectVocabulary[0], items: projectVocabulary,
-    nullable: false,
-    tooltipText: 'Pick the project to share this analysis under. ' +
-      'Maintained by package administrators in the Proteomics package settings.',
-  });
-  const groupInput = new ChoiceInput({
-    label: 'Share with team', name: 'team', value: defaultGroupName, items: groupItems, nullable: false,
-  });
-  const noteInput = new TextArea({label: 'Note for reviewers', name: 'note', value: ''});
-
-  // Per-share verification toggle. Defaults to the package setting
-  // (`verifyPublishedDashboard`), but lets the user skip the heavy reopen-and-check
-  // round trip for a fast demo share without changing the deployment default.
-  const verifyInput = new BoolInput({
-    label: 'Verify published dashboard', name: 'verify', value: verifyPublishedDashboard(),
-    tooltipText: 'Re-open the shared dashboard after publishing to confirm it survives a reload. ' +
-      'On = safer (recommended for client deliverables); off = faster share.',
-  });
-
-  const banner = ui.div([], 'proteomics-warning-banner');
-  banner.style.display = 'none';
-  const summary = ui.div([], 'proteomics-share-summary');
-
-  let priorVersion: DG.Project | null = null;
-  let lookup = 0;
-
-  const parsePriorVersionN = (priorName: string | null | undefined): number => {
-    if (!priorName) return 0;
-    const m = /-v(\d+)-/.exec(priorName);
-    if (!m) return 0;
-    const n = parseInt(m[1], 10);
-    return Number.isFinite(n) ? n : 0;
-  };
-
-  const updateBannerAndSummary = async (): Promise<void> => {
-    const project = (projectInput.peek() ?? '').trim();
-    const groupName = groupInput.peek();
-    const group = groupName ? groupByName.get(groupName) ?? null : null;
-    const slug = project ? slugifyProject(project) : '<no-project>';
-    const dateStr = new Date().toISOString().slice(0, 10);
-
-    // A slower lookup for an earlier pick must not overwrite a newer one.
-    const mine = ++lookup;
-    let prior: DG.Project | null = null;
-    if (project && group)
-      try {prior = await findPriorShare(project, group);} catch {prior = null;}
-    if (mine !== lookup) return;
-    priorVersion = prior;
-
-
-    const priorN = parsePriorVersionN(priorVersion ? (priorVersion as any).name : null);
-    const nextVersion = priorN > 0 ? priorN + 1 : 1;
-
-    if (priorVersion) {
-      banner.textContent =
-        `⚠ This will share as v${nextVersion} and supersede "${(priorVersion as any).name}". ` +
-        `The previous version stays available for reference.`;
-      banner.style.display = 'block';
-    } else
-      banner.style.display = 'none';
-
-
-    const projectName = `${reviewNamePrefix()}-${slug}-v${nextVersion}-${dateStr}`;
-    const groupLabel = group ?
-      ((group as any).friendlyName ?? (group as any).name ?? '<unnamed team>') :
-      '<pick a team>';
-    const statusLabel = priorVersion ?
-      `Will supersede "${(priorVersion as any).name}" (v${nextVersion})` :
-      'New share';
-
-    summary.innerHTML = '';
-    summary.appendChild(ui.divText(`Published as: ${projectName}`));
-    summary.appendChild(ui.divText(`Will be visible to: ${groupLabel}`));
-    summary.appendChild(ui.divText(`Status: ${statusLabel}`));
-    summary.appendChild(ui.divText(`Date: ${dateStr}`));
-  };
-
-  const form = new Form().add(projectInput).add(groupInput).add(noteInput).add(verifyInput)
-    .addElement(banner).addElement(summary);
-  // Any project or team change re-reads the prior share and redraws the banner and summary.
-  form.effect(() => {
-    void projectInput.value;
-    void groupInput.value;
-    void updateBannerAndSummary();
-  });
-
-  const groupFor = (teamName: string | null): DG.Group | undefined =>
-    teamName ? groupByName.get(teamName) : undefined;
-  const problem = computed(() => !(projectInput.value ?? '').trim() ? 'Project is required.' :
-    !groupFor(groupInput.value) ? 'Pick a team to share with.' : null);
-
-  // The publish runs after the dialog closes.
-  showU2Dialog('Share Analysis for Review', 'shareForReview', form, () => {
-    void share(df, {
-      project: (projectInput.peek() ?? '').trim(),
-      reviewerGroup: groupFor(groupInput.peek())!,
-      note: noteInput.peek() ?? '',
-      priorVersion,
-      verify: verifyInput.peek() ?? true,
+  showU2Dialog('Share Analysis for Review', 'shareForReview', () => {
+    const projectInput = new ChoiceInput({
+      label: 'Project', name: 'project', value: projectVocabulary[0], items: projectVocabulary,
+      nullable: false,
+      tooltipText: 'Pick the project to share this analysis under. ' +
+        'Maintained by package administrators in the Proteomics package settings.',
     });
-  }, {problem});
+    const groupInput = new ChoiceInput({
+      label: 'Share with team', name: 'team', value: defaultGroupName, items: groupItems, nullable: false,
+    });
+    const noteInput = new TextArea({label: 'Note for reviewers', name: 'note', value: ''});
+
+    // Per-share verification toggle. Defaults to the package setting
+    // (`verifyPublishedDashboard`), but lets the user skip the heavy reopen-and-check
+    // round trip for a fast demo share without changing the deployment default.
+    const verifyInput = new BoolInput({
+      label: 'Verify published dashboard', name: 'verify', value: verifyPublishedDashboard(),
+      tooltipText: 'Re-open the shared dashboard after publishing to confirm it survives a reload. ' +
+        'On = safer (recommended for client deliverables); off = faster share.',
+    });
+
+    const banner = ui.div([], 'proteomics-warning-banner');
+    banner.style.display = 'none';
+    const summary = ui.div([], 'proteomics-share-summary');
+
+    let priorVersion: DG.Project | null = null;
+    let lookup = 0;
+
+    const parsePriorVersionN = (priorName: string | null | undefined): number => {
+      if (!priorName) return 0;
+      const m = /-v(\d+)-/.exec(priorName);
+      if (!m) return 0;
+      const n = parseInt(m[1], 10);
+      return Number.isFinite(n) ? n : 0;
+    };
+
+    const updateBannerAndSummary = async (): Promise<void> => {
+      const project = (projectInput.peek() ?? '').trim();
+      const groupName = groupInput.peek();
+      const group = groupName ? groupByName.get(groupName) ?? null : null;
+      const slug = project ? slugifyProject(project) : '<no-project>';
+      const dateStr = new Date().toISOString().slice(0, 10);
+
+      // A slower lookup for an earlier pick must not overwrite a newer one.
+      const mine = ++lookup;
+      let prior: DG.Project | null = null;
+      if (project && group)
+        try {prior = await findPriorShare(project, group);} catch {prior = null;}
+      if (mine !== lookup) return;
+      priorVersion = prior;
+
+
+      const priorN = parsePriorVersionN(priorVersion ? (priorVersion as any).name : null);
+      const nextVersion = priorN > 0 ? priorN + 1 : 1;
+
+      if (priorVersion) {
+        banner.textContent =
+          `⚠ This will share as v${nextVersion} and supersede "${(priorVersion as any).name}". ` +
+          `The previous version stays available for reference.`;
+        banner.style.display = 'block';
+      } else
+        banner.style.display = 'none';
+
+
+      const projectName = `${reviewNamePrefix()}-${slug}-v${nextVersion}-${dateStr}`;
+      const groupLabel = group ?
+        ((group as any).friendlyName ?? (group as any).name ?? '<unnamed team>') :
+        '<pick a team>';
+      const statusLabel = priorVersion ?
+        `Will supersede "${(priorVersion as any).name}" (v${nextVersion})` :
+        'New share';
+
+      summary.innerHTML = '';
+      summary.appendChild(ui.divText(`Published as: ${projectName}`));
+      summary.appendChild(ui.divText(`Will be visible to: ${groupLabel}`));
+      summary.appendChild(ui.divText(`Status: ${statusLabel}`));
+      summary.appendChild(ui.divText(`Date: ${dateStr}`));
+    };
+
+    const form = new Form().add(projectInput).add(groupInput).add(noteInput).add(verifyInput)
+      .addElement(banner).addElement(summary);
+    // Any project or team change re-reads the prior share and redraws the banner and summary.
+    form.effect(() => {
+      void projectInput.value;
+      void groupInput.value;
+      void updateBannerAndSummary();
+    });
+
+    const groupFor = (teamName: string | null): DG.Group | undefined =>
+      teamName ? groupByName.get(teamName) : undefined;
+    const problem = computed(() => !(projectInput.value ?? '').trim() ? 'Project is required.' :
+      !groupFor(groupInput.value) ? 'Pick a team to share with.' : null);
+
+    // The publish runs after the dialog closes.
+    return {form, onOK: () => {
+      void share(df, {
+        project: (projectInput.peek() ?? '').trim(),
+        reviewerGroup: groupFor(groupInput.peek())!,
+        note: noteInput.peek() ?? '',
+        priorVersion,
+        verify: verifyInput.peek() ?? true,
+      });
+    }, problem};
+  });
 }
 
 async function share(df: DG.DataFrame, opts: PublishOptions): Promise<void> {

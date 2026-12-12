@@ -957,7 +957,7 @@
       "cssLines": 84,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 3678,
+      "commentLines": 3679,
       "fileHeaders": 3,
       "privateDocs": 0,
       "classes": {
@@ -971,7 +971,7 @@
         "u2/reason-text": 0,
         "u2/no-raw-column-list": 1,
         "u2/build-in-owner": 0,
-        "u2/no-unowned-root": 59
+        "u2/no-unowned-root": 0
       }
     },
     "packages/RevvitySignalsLink": {

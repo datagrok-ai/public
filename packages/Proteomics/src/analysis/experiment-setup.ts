@@ -134,80 +134,81 @@ export function showAnnotationDialog(df: DG.DataFrame): void {
   const conditions = reportConditions(df, intensityColNames);
   const conditionOf = (cols: string[]): string | null => [...conditions].find(([, c]) =>
     c.length === cols.length && c.every((name) => cols.includes(name)))?.[0] ?? null;
-  const conditionInput = (label: string, name: TextInput, cols: ColumnsInput) =>
-    new ChoiceInput({
-      label, items: [...conditions.keys()], value: conditionOf(cols.peek()), nullable: true,
-      tooltipText: 'Fills the group with the runs of this condition (R.Condition)',
-      onInput: (condition) => {
-        if (condition === null)
-          return;
-        name.value = condition;
-        cols.value = conditions.get(condition)!;
-      },
+  showU2Dialog('Annotate Experiment', 'annotateExperiment', () => {
+    const conditionInput = (label: string, name: TextInput, cols: ColumnsInput) =>
+      new ChoiceInput({
+        label, items: [...conditions.keys()], value: conditionOf(cols.peek()), nullable: true,
+        tooltipText: 'Fills the group with the runs of this condition (R.Condition)',
+        onInput: (condition) => {
+          if (condition === null)
+            return;
+          name.value = condition;
+          cols.value = conditions.get(condition)!;
+        },
+      });
+
+    const group1Name = new TextInput({label: 'Group 1 Name', value: seed.group1Name});
+    const group1Cols = columnsInput('Group 1', df, {filter: intensityOnly, value: seed.group1Cols.map((c) => c.name),
+      onInput: (cols) => {if (group1Condition) group1Condition.value = conditionOf(cols);}});
+    const group2Name = new TextInput({label: 'Group 2 Name', value: seed.group2Name});
+    const group2Cols = columnsInput('Group 2', df, {filter: intensityOnly, value: seed.group2Cols.map((c) => c.name),
+      onInput: (cols) => {if (group2Condition) group2Condition.value = conditionOf(cols);}});
+    const group1Condition = conditions.size > 0 ? conditionInput('Group 1 Condition', group1Name, group1Cols) : null;
+    const group2Condition = conditions.size > 0 ? conditionInput('Group 2 Condition', group2Name, group2Cols) : null;
+    // Phase 16 D-01: two new optional run-identity inputs. Tooltips come VERBATIM from UI-SPEC.
+    const instrumentInput = new TextInput({
+      label: 'Instrument',
+      value: seed.instrumentId ?? '',
+      tooltipText: 'Free-text identifier for the instrument that ran this analysis (e.g. QExactive-01). ' +
+        'Used to group runs in the SPC dashboard.',
+    });
+    const seededDate = seed.acquisitionDatetime ? new Date(seed.acquisitionDatetime) : null;
+    const datetimeInput = new DateTimeInput({
+      label: 'Acquisition datetime',
+      value: seededDate && !isNaN(seededDate.getTime()) ? seededDate : null,
+      tooltipText: 'When the samples were acquired on the instrument. ' +
+        'Used to order runs on the SPC trend chart — not the file-import time.',
+    });
+    // Organism: persisted choice, else auto-detected from the data's organism
+    // column, else human. Sets proteomics.organism early so enrichment and the
+    // subcellular-location fetch narrow to the right species (not always human).
+    const organismInput = new ChoiceInput({
+      label: 'Organism',
+      value: organismDisplayForCode(getOrganism(df) ?? detectOrganismCode(df)) ?? 'Homo sapiens (Human)',
+      items: ORGANISM_LIST.map((o) => o.display),
+      nullable: false,
+      tooltipText: 'Species for enrichment (g:Profiler) and UniProt subcellular-location ' +
+        'lookup. Auto-detected from the data when available.',
     });
 
-  const group1Name = new TextInput({label: 'Group 1 Name', value: seed.group1Name});
-  const group1Cols = columnsInput('Group 1', df, {filter: intensityOnly, value: seed.group1Cols.map((c) => c.name),
-    onInput: (cols) => {if (group1Condition) group1Condition.value = conditionOf(cols);}});
-  const group2Name = new TextInput({label: 'Group 2 Name', value: seed.group2Name});
-  const group2Cols = columnsInput('Group 2', df, {filter: intensityOnly, value: seed.group2Cols.map((c) => c.name),
-    onInput: (cols) => {if (group2Condition) group2Condition.value = conditionOf(cols);}});
-  const group1Condition = conditions.size > 0 ? conditionInput('Group 1 Condition', group1Name, group1Cols) : null;
-  const group2Condition = conditions.size > 0 ? conditionInput('Group 2 Condition', group2Name, group2Cols) : null;
-  // Phase 16 D-01: two new optional run-identity inputs. Tooltips come VERBATIM from UI-SPEC.
-  const instrumentInput = new TextInput({
-    label: 'Instrument',
-    value: seed.instrumentId ?? '',
-    tooltipText: 'Free-text identifier for the instrument that ran this analysis (e.g. QExactive-01). ' +
-      'Used to group runs in the SPC dashboard.',
-  });
-  const seededDate = seed.acquisitionDatetime ? new Date(seed.acquisitionDatetime) : null;
-  const datetimeInput = new DateTimeInput({
-    label: 'Acquisition datetime',
-    value: seededDate && !isNaN(seededDate.getTime()) ? seededDate : null,
-    tooltipText: 'When the samples were acquired on the instrument. ' +
-      'Used to order runs on the SPC trend chart — not the file-import time.',
-  });
-  // Organism: persisted choice, else auto-detected from the data's organism
-  // column, else human. Sets proteomics.organism early so enrichment and the
-  // subcellular-location fetch narrow to the right species (not always human).
-  const organismInput = new ChoiceInput({
-    label: 'Organism',
-    value: organismDisplayForCode(getOrganism(df) ?? detectOrganismCode(df)) ?? 'Homo sapiens (Human)',
-    items: ORGANISM_LIST.map((o) => o.display),
-    nullable: false,
-    tooltipText: 'Species for enrichment (g:Profiler) and UniProt subcellular-location ' +
-      'lookup. Auto-detected from the data when available.',
-  });
+    const form = new Form();
+    if (group1Condition)
+      form.add(group1Condition);
+    form.add(group1Name).add(group1Cols);
+    if (group2Condition)
+      form.add(group2Condition);
+    form.add(group2Name).add(group2Cols)
+      .add(organismInput).add(instrumentInput).add(datetimeInput);
 
-  const form = new Form();
-  if (group1Condition)
-    form.add(group1Condition);
-  form.add(group1Name).add(group1Cols);
-  if (group2Condition)
-    form.add(group2Condition);
-  form.add(group2Name).add(group2Cols)
-    .add(organismInput).add(instrumentInput).add(datetimeInput);
-
-  const problem = computed(() => group1Cols.value.length === 0 || group2Cols.value.length === 0 ?
-    'Select at least one column per group' : null);
-
-  showU2Dialog('Annotate Experiment', 'annotateExperiment', form, () => {
-    const g1 = group1Cols.peek();
-    const g2 = group2Cols.peek();
-    const instrumentValue = instrumentInput.peek().trim();
-    const isoDatetime = datetimeInput.peek()?.toISOString() ?? '';
-    applyAnnotation(df, {
-      group1: {name: group1Name.peek(), columns: [...g1]},
-      group2: {name: group2Name.peek(), columns: [...g2]},
-      organism: organismCodeForDisplay(organismInput.peek() ?? undefined),
-      runMeta: (instrumentValue.length > 0 || isoDatetime.length > 0) ?
-        {instrument_id: instrumentValue, acquisition_datetime: isoDatetime} :
-        undefined,
-    });
-    grok.shell.info(`Groups assigned: ${g1.length} + ${g2.length} samples`);
-    return true;
-  }, {problem});
+    const problem = computed(() => group1Cols.value.length === 0 || group2Cols.value.length === 0 ?
+      'Select at least one column per group' : null);
+    return {form, onOK: () => {
+      const g1 = group1Cols.peek();
+      const g2 = group2Cols.peek();
+      const instrumentValue = instrumentInput.peek().trim();
+      const isoDatetime = datetimeInput.peek()?.toISOString() ?? '';
+      applyAnnotation(df, {
+        group1: {name: group1Name.peek(), columns: [...g1]},
+        group2: {name: group2Name.peek(), columns: [...g2]},
+        organism: organismCodeForDisplay(organismInput.peek() ?? undefined),
+        runMeta: (instrumentValue.length > 0 || isoDatetime.length > 0) ?
+          {instrument_id: instrumentValue, acquisition_datetime: isoDatetime} :
+          undefined,
+      });
+      grok.shell.info(`Groups assigned: ${g1.length} + ${g2.length} samples`);
+      return true;
+    }, problem};
+  });
 }
 
 /** Programmatic Annotate Experiment OK-path. Used by Plan 16-01's

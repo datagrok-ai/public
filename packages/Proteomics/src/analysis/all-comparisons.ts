@@ -146,36 +146,37 @@ export function showAllComparisonsDialog(df: DG.DataFrame, onComplete: (result: 
     return;
   }
 
-  const referenceInput = new ChoiceInput({
-    label: 'Reference condition',
-    value: ALL_PAIRS,
-    items: [ALL_PAIRS, ...conditions],
-    nullable: false,
-    tooltipText: 'Compare every condition against this one, or every pair of conditions',
-  });
-  const pairs = computed(() =>
-    conditionPairs(conditions, referenceInput.value === ALL_PAIRS ? null : referenceInput.value));
-  const summary = ui.divText('');
-  const form = new Form().add(referenceInput);
-  form.effect(() => {
-    const k = pairs.value.length;
-    summary.textContent = `${k} comparison${k === 1 ? '' : 's'} × ${df.rowCount} proteins, ` +
-      'with Spectronaut\'s t-test (Welch t-test on the linear intensities, Storey q-values). ' +
-      'Normalization and imputation are not applied.';
-  });
+  showU2Dialog('Compare All Conditions', 'compareAllConditions', () => {
+    const referenceInput = new ChoiceInput({
+      label: 'Reference condition',
+      value: ALL_PAIRS,
+      items: [ALL_PAIRS, ...conditions],
+      nullable: false,
+      tooltipText: 'Compare every condition against this one, or every pair of conditions',
+    });
+    const pairs = computed(() =>
+      conditionPairs(conditions, referenceInput.value === ALL_PAIRS ? null : referenceInput.value));
+    const summary = ui.divText('');
+    const form = new Form().add(referenceInput);
+    form.effect(() => {
+      const k = pairs.value.length;
+      summary.textContent = `${k} comparison${k === 1 ? '' : 's'} × ${df.rowCount} proteins, ` +
+        'with Spectronaut\'s t-test (Welch t-test on the linear intensities, Storey q-values). ' +
+        'Normalization and imputation are not applied.';
+    });
 
-  const problem = computed(() => pairs.value.length * df.rowCount > MAX_COMPARISON_ROWS ?
-    `${pairs.value.length} comparisons × ${df.rowCount} proteins is more than ` +
-      `${MAX_COMPARISON_ROWS.toLocaleString()} rows; pick a reference condition` : null);
-
-  showU2Dialog('Compare All Conditions', 'compareAllConditions', form, () => {
-    const chosen = pairs.peek();
-    const pi = DG.TaskBarProgressIndicator.create(`Computing ${chosen.length} comparisons...`);
-    computeAllComparisons(df, chosen, samples, (done) => pi.update(100 * done / chosen.length,
-      `${done} of ${chosen.length} comparisons`))
-      .then(onComplete)
-      .catch((e) => grok.shell.error(`Compare All Conditions failed: ${e?.message ?? e}`))
-      .finally(() => pi.close());
-    return true;
-  }, {lead: [summary], problem});
+    const problem = computed(() => pairs.value.length * df.rowCount > MAX_COMPARISON_ROWS ?
+      `${pairs.value.length} comparisons × ${df.rowCount} proteins is more than ` +
+        `${MAX_COMPARISON_ROWS.toLocaleString()} rows; pick a reference condition` : null);
+    return {form, onOK: () => {
+      const chosen = pairs.peek();
+      const pi = DG.TaskBarProgressIndicator.create(`Computing ${chosen.length} comparisons...`);
+      computeAllComparisons(df, chosen, samples, (done) => pi.update(100 * done / chosen.length,
+        `${done} of ${chosen.length} comparisons`))
+        .then(onComplete)
+        .catch((e) => grok.shell.error(`Compare All Conditions failed: ${e?.message ?? e}`))
+        .finally(() => pi.close());
+      return true;
+    }, lead: [summary], problem};
+  });
 }
