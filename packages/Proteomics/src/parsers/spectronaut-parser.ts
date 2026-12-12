@@ -207,7 +207,7 @@ export function sampleCondition(sampleKey: string): string {
 
 /** Auto-populates experimental groups from R.Condition when exactly 2 conditions exist.
  * Groups use log2-prefixed column names for downstream analysis compatibility. */
-function autoPopulateGroups(df: DG.DataFrame, sampleKeys: string[]): void {
+export function autoPopulateGroups(df: DG.DataFrame, sampleKeys: string[]): void {
   const conditionMap = new Map<string, string[]>();
   for (const key of sampleKeys) {
     const condition = sampleCondition(key);

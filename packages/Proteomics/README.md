@@ -82,7 +82,14 @@ are disabled on the pre-computed Spectronaut Candidates table).
 
 ### Import
 `Spectronaut Candidates...` · `Spectronaut Report...` · `MaxQuant...` · `FragPipe...` ·
-`Generic Matrix...` — also available from the left-bar main menu with no table open.
+`Precursor Report (directLFQ)...` · `Generic Matrix...` — also available from the left-bar main
+menu with no table open.
+
+**Precursor Report (directLFQ)** takes a precursor-level long-form report (Spectronaut, DIA-NN,
+MaxQuant `evidence.txt` and the other formats directLFQ reads) and estimates the protein
+intensities in the browser with directLFQ (Ammar et al. 2023), normalized between samples.
+Reports up to 150 MB; larger Spectronaut reports go through the DuckDB pre-aggregation
+(`tools/spectronaut-aggregate.sh`).
 
 ### Annotate
 - **Annotate Experiment** — assign intensity columns to two named groups

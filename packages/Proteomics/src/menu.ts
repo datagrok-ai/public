@@ -28,6 +28,7 @@ export interface ProteomicsMenuHandlers {
   importSpectronaut: () => void;
   importMaxQuant: () => void;
   importFragPipe: () => void;
+  importPrecursorReport: () => void;
   importGenericMatrix: () => void;
   annotateExperiment: () => void;
   setLog2Scale: () => void;
@@ -108,6 +109,7 @@ export function buildProteomicsRibbonMenu(view: DG.TableView, h: ProteomicsMenuH
   imp.item('Spectronaut Report...', h.importSpectronaut);
   imp.item('MaxQuant...', h.importMaxQuant);
   imp.item('FragPipe...', h.importFragPipe);
+  imp.item('Precursor Report (directLFQ)...', h.importPrecursorReport);
   imp.item('Generic Matrix...', h.importGenericMatrix);
 
   root.item('Annotate Experiment...', h.annotateExperiment, null, sampleOnly);

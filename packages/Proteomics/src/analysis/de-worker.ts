@@ -1,5 +1,6 @@
 import {solveTwoGroupDE, DESolveInput} from '../stats/de-solve';
 import {loadStats} from '../stats/wasm';
+import type {LfqOutput} from '../parsers/directlfq-parser';
 
 /** ComBat's input: log2 intensities (proteins × samples, row-major, NaN missing) and per-sample labels. */
 export interface CombatInput {
@@ -10,9 +11,10 @@ export interface CombatInput {
   parametric: boolean;
 }
 
-/** A DE solve, vsn on raw intensities (proteins × samples, row-major), or ComBat. */
+/** A DE solve, vsn on raw intensities (proteins × samples, row-major), ComBat, or directLFQ on a
+ *  report's text (`sep` its delimiter). */
 export type WorkerRequest = {id: number; input: DESolveInput} | {id: number; vsn: Float64Array; nSamples: number} |
-  {id: number; combat: CombatInput};
+  {id: number; combat: CombatInput} | {id: number; lfq: string; sep: string};
 
 onmessage = async (event: MessageEvent<WorkerRequest>) => {
   const request = event.data;
@@ -22,6 +24,15 @@ onmessage = async (event: MessageEvent<WorkerRequest>) => {
     if ('vsn' in request) {
       const result = stats.vsn(request.vsn, request.nSamples);
       postMessage({id: request.id, result, solveMs: performance.now() - t0}, {transfer: [result.buffer]});
+      return;
+    }
+    if ('lfq' in request) {
+      const lfq = stats.directLfq(request.lfq, request.sep);
+      const result: LfqOutput = {inputType: lfq.inputType, samples: lfq.samples,
+        sampleConditions: lfq.sampleConditions, sampleReplicates: lfq.sampleReplicates, proteins: lfq.proteins,
+        intensities: lfq.intensities, annotationNames: lfq.annotationNames, annotations: lfq.annotations};
+      lfq.free();
+      postMessage({id: request.id, result, solveMs: performance.now() - t0}, {transfer: [result.intensities.buffer]});
       return;
     }
     if ('combat' in request) {

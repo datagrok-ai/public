@@ -32,6 +32,10 @@ export namespace funcs {
     return await grok.functions.call('Proteomics:ImportFragPipe', {});
   }
 
+  export async function importPrecursorReport(): Promise<void> {
+    return await grok.functions.call('Proteomics:ImportPrecursorReport', {});
+  }
+
   export async function importGenericMatrix(): Promise<void> {
     return await grok.functions.call('Proteomics:ImportGenericMatrix', {});
   }

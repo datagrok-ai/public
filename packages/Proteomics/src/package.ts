@@ -11,6 +11,7 @@ import {showAllComparisonsDialog} from './analysis/all-comparisons';
 import {parseSpectronautCandidatesText, COMPARISON_COLUMNS}
   from './parsers/spectronaut-candidates-parser';
 import {parseFragPipeText} from './parsers/fragpipe-parser';
+import {parseDirectLfqText, directLfqTooLargeMessage, DIRECTLFQ_MAX_BYTES} from './parsers/directlfq-parser';
 import {showGenericImportDialog} from './parsers/generic-parser';
 import {showAnnotationDialog, getGroups, getOrganism, setOrganism} from './analysis/experiment-setup';
 import {detectOrganismCode} from './utils/organisms';
@@ -358,6 +359,7 @@ export class PackageFunctions {
       importSpectronaut: () => PackageFunctions.importSpectronaut(),
       importMaxQuant: () => PackageFunctions.importMaxQuant(),
       importFragPipe: () => PackageFunctions.importFragPipe(),
+      importPrecursorReport: () => PackageFunctions.importPrecursorReport(),
       importGenericMatrix: () => PackageFunctions.importGenericMatrix(),
       annotateExperiment: () => PackageFunctions.annotateExperiment(),
       setLog2Scale: () => PackageFunctions.setLog2Scale(),
@@ -483,6 +485,33 @@ export class PackageFunctions {
           focusProtein(df);
         } catch (e: any) {
           grok.shell.error(`Failed to import FragPipe file: ${e?.message ?? e}`);
+        }
+      },
+    });
+  }
+
+  @grok.decorators.func({'top-menu': 'Proteomics | Import | Precursor Report (directLFQ)...'})
+  static async importPrecursorReport(): Promise<void> {
+    DG.Utils.openFile({
+      accept: '.tsv,.txt,.csv',
+      open: async (file: File) => {
+        if (file.size > DIRECTLFQ_MAX_BYTES) {
+          grok.shell.warning(directLfqTooLargeMessage(file.size));
+          return;
+        }
+        const pi = DG.TaskBarProgressIndicator.create(`directLFQ: quantifying ${file.name}...`);
+        try {
+          const df = await parseDirectLfqText(await file.text());
+          df.name = file.name.replace(/\.[^.]+$/, '');
+          autoDetectOrganism(df);
+          grok.shell.addTableView(df);
+          grok.shell.info(`Quantified ${df.rowCount} protein groups with directLFQ ` +
+            `(${df.getTag('proteomics.directlfq_input')})`);
+          focusProtein(df);
+        } catch (e: any) {
+          grok.shell.error(`directLFQ could not import ${file.name}: ${e?.message ?? e}`);
+        } finally {
+          pi.close();
         }
       },
     });

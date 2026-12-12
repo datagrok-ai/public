@@ -34,6 +34,7 @@ import './tests/u2-dialog';
 import './tests/all-comparisons';
 import './tests/de-performance';
 import './tests/batch-correction';
+import './tests/directlfq-parser';
 
 export const _package = new DG.Package();
 export {tests};

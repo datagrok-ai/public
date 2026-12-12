@@ -93,7 +93,11 @@ out.
   `spectronaut-candidates-parser.ts` (Candidates report — pre-computed DE; emits the
   canonical `log2FC` / `p-value` / `adj.p-value` / `significant` shape and sets
   `proteomics.de_complete`, so the pipeline skips Annotate/Normalize/Impute/DE),
-  `fragpipe-parser.ts`, `generic-parser.ts`, plus `shared-utils.ts` (log2 transform,
+  `fragpipe-parser.ts`, `generic-parser.ts`, `directlfq-parser.ts` (precursor-level long-form
+  reports of Spectronaut, DIA-NN, MaxQuant evidence and the other formats directLFQ recognizes:
+  Crux `directlfq` in the stats worker estimates the protein intensities; reports over
+  `DIRECTLFQ_MAX_BYTES` (150 MB, ~8.4 bytes of wasm memory per byte) are refused with a
+  pointer to `tools/spectronaut-aggregate.sh`), plus `shared-utils.ts` (log2 transform,
   log2-status detection, delimiter detection, primary-id column extraction). Parsers return
   unnamed DataFrames; the import handler in `package.ts` sets `df.name` from the filename.
 - **`src/viewers/`** — `DG.Viewer` factories that read an already-analysed DataFrame.
@@ -161,7 +165,8 @@ how the pipeline coordinates between steps — there is no other state store.
 
 | Tag | Value | Set by |
 |---|---|---|
-| `proteomics.source` | `'maxquant'` / `'spectronaut'` / `'spectronaut-candidates'` / `'fragpipe'` / `'generic'` | parsers |
+| `proteomics.source` | `'maxquant'` / `'spectronaut'` / `'spectronaut-candidates'` / `'fragpipe'` / `'generic'`; from the directLFQ importer also `'diann'` / `'directlfq'` (a format with no vendor parser, or a Spectronaut report without R.Condition / R.Replicate) | parsers |
+| `proteomics.quantification`, `proteomics.directlfq_input` | `'directlfq'`, directLFQ's input type (e.g. `spectronaut_precursor`) | `directLfqFrame` (`parsers/directlfq-parser.ts`): the protein intensities are directLFQ's, not the engine's |
 | `proteomics.groups` | JSON `GroupAssignment` | `setGroups()` after Annotate Experiment |
 | `proteomics.organism` | g:Profiler code (e.g. `rnorvegicus`) | `setOrganism()` — auto-detected at import from the data's organism column (`detectOrganismCode`), confirmable in Annotate Experiment, and persisted on Enrichment OK; read by enrichment + subcellular-location gene fallback |
 | `proteomics.normalized` | `'true'` | any normalization method |
