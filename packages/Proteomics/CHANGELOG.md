@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Import: Fixed raw intensities read as already log2 when most values are small (a low-dynamic-range report, or one whose first rows are low-abundance proteins): the transform was skipped and fold changes ran into the thousands. The check now counts every value instead of the first 200, and a few percent of values >= 1000 mark the data as raw
 * VSN, limma and DEqMS: An R call that hasn't answered within 3 minutes now falls back to the client-side method (quantile normalization or t-test) instead of waiting forever. A server that can't dispatch R scripts no longer leaves the call hanging
 * Publish: Stopped importing the test library in production code (`awaitCheck` comes from the package's `utils/async`)
 
