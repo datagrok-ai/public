@@ -4,6 +4,7 @@ import * as DG from 'datagrok-api/dg';
 
 import {SEMTYPE} from '../utils/proteomics-types';
 import {unpivotIntensities} from '../viewers/qc-computations';
+import {callRScript, R_CALL_TIMEOUT_MS} from '../utils/r-call';
 
 /** Median-centers each specified column in-place.
  * Subtracts the column median from every non-null value.
@@ -109,8 +110,9 @@ export function quantileNormalize(df: DG.DataFrame, colNames: string[]): void {
 
 /** Performs Variance-Stabilizing Normalization via server-side R script.
  * Operates on raw (non-log2) intensity columns and writes results to log2 columns.
- * Falls back to quantile normalization if R environment is unavailable. */
-export async function vsnNormalize(df: DG.DataFrame, colNames: string[]): Promise<void> {
+ * Falls back to quantile normalization if R is unavailable or doesn't answer within `timeoutMs`. */
+export async function vsnNormalize(df: DG.DataFrame, colNames: string[],
+  timeoutMs: number = R_CALL_TIMEOUT_MS): Promise<void> {
   try {
     // Find raw intensity column names by stripping log2() prefix
     const rawColNames: string[] = [];
@@ -145,7 +147,7 @@ export async function vsnNormalize(df: DG.DataFrame, colNames: string[]): Promis
       dst.init((r) => srcRaw[r]);
     }
 
-    const result: DG.DataFrame = await grok.functions.call('Proteomics:VsnNormalize', {exprDf});
+    const result = await callRScript<DG.DataFrame>('Proteomics:VsnNormalize', {exprDf}, timeoutMs);
 
     // Copy VSN output (glog2 scale) into log2 intensity columns
     for (let i = 0; i < log2ColNames.length; i++) {
