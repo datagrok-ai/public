@@ -42,6 +42,7 @@ export interface ProteomicsMenuHandlers {
   showVolcanoPlot: () => void;
   showHeatmap: () => void;
   showPcaPlot: () => void;
+  pathwayModuleScores: () => void;
   showQcDashboard: () => void;
   showSpcDashboard: () => void;
   enrichmentCharts: () => void;
@@ -122,6 +123,7 @@ export function buildProteomicsRibbonMenu(view: DG.TableView, h: ProteomicsMenuH
   analyze.item('Significance Metric...', h.significanceMetric);
   analyze.item('Enrichment Analysis...', h.enrichmentAnalysis);
   analyze.item('Export Enrichment Inputs...', h.exportEnrichmentInputs);
+  analyze.item('Pathway Module Scores...', h.pathwayModuleScores, null, sampleOnly);
   analyze.item('Compute SPC Status', h.computeSpcStatus, null, sampleOnly);
 
   const viz = root.group('Visualize');

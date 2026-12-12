@@ -31,7 +31,7 @@ function matmul(A: number[][], B: number[][], m: number, n: number, p: number): 
 
 /** Jacobi eigendecomposition for a symmetric matrix.
  *  Returns eigenvalues and eigenvectors sorted descending by eigenvalue. */
-function jacobi(matrix: number[][], n: number): {eigenvalues: number[]; eigenvectors: number[][]} {
+export function jacobi(matrix: number[][], n: number): {eigenvalues: number[]; eigenvectors: number[][]} {
   // Deep copy the matrix
   const A: number[][] = matrix.map((row) => [...row]);
 
