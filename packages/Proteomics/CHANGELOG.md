@@ -1,5 +1,9 @@
 # Proteomics changelog
 
+## v.next
+
+* VSN, limma and DEqMS: An R call that hasn't answered within 3 minutes now falls back to the client-side method (quantile normalization or t-test) instead of waiting forever. A server that can't dispatch R scripts no longer leaves the call hanging
+
 ## 1.4.0 (2026-11-27)
 
 * core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns
