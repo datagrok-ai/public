@@ -451,7 +451,7 @@ category('Enrichment Visualization', () => {
   // --- Phase 19: directionality summary (Mean log2FC) ---
 
   test('prepareDirectionalityColumn averages member log2FC (TP53 1.5, BRCA1 -2.0 → -0.25)', async () => {
-    const enrichDf = makeMockEnrichmentDf(3);       // every Intersection = 'TP53, BRCA1'
+    const enrichDf = makeMockEnrichmentDf(3); // every Intersection = 'TP53, BRCA1'
     const proteinDf = makeMockProteinDf();
     prepareDirectionalityColumn(enrichDf, proteinDf);
     const col = enrichDf.col(MEAN_LOG2FC_COL);
@@ -462,12 +462,12 @@ category('Enrichment Visualization', () => {
 
   test('prepareDirectionalityColumn nulls terms with no resolvable members', async () => {
     const enrichDf = makeMockEnrichmentDf(3);
-    enrichDf.col('Intersection')!.set(0, 'NOT_A_GENE');   // no match in the protein df
+    enrichDf.col('Intersection')!.set(0, 'NOT_A_GENE'); // no match in the protein df
     const proteinDf = makeMockProteinDf();
     prepareDirectionalityColumn(enrichDf, proteinDf);
     const col = enrichDf.col(MEAN_LOG2FC_COL)!;
-    expect(col.isNone(0), true);                           // unresolved → null, not 0
-    expect(col.isNone(1), false);                          // 'TP53, BRCA1' resolves
+    expect(col.isNone(0), true); // unresolved → null, not 0
+    expect(col.isNone(1), false); // 'TP53, BRCA1' resolves
   });
 
   test('prepareDirectionalityColumn is idempotent and no-ops without DE columns', async () => {
@@ -476,18 +476,29 @@ category('Enrichment Visualization', () => {
     prepareDirectionalityColumn(enrichDf, proteinDf);
     const after = enrichDf.columns.length;
     prepareDirectionalityColumn(enrichDf, proteinDf);
-    expect(enrichDf.columns.length, after);               // replace, not duplicate
+    expect(enrichDf.columns.length, after); // replace, not duplicate
     // No gene/log2FC column → no-op (no Mean log2FC added).
     const bare = makeMockEnrichmentDf(3);
     prepareDirectionalityColumn(bare, DG.DataFrame.fromColumns([DG.Column.fromStrings('x', ['a'])]));
     expect(bare.columns.contains(MEAN_LOG2FC_COL), false);
   });
 
+  test('prepareDirectionalityColumn reads only the filtered rows (one comparison)', async () => {
+    const enrichDf = makeMockEnrichmentDf(3); // every Intersection = 'TP53, BRCA1'
+    const proteinDf = makeMockProteinDf();
+    proteinDf.filter.set(1, false); // drop BRCA1 (-2.0)
+    prepareDirectionalityColumn(enrichDf, proteinDf);
+    expect(Math.abs((enrichDf.col(MEAN_LOG2FC_COL)!.get(0) as number) - 1.5) < 1e-4, true);
+    const led = buildLeadingEdgeDf(enrichDf, proteinDf, 0);
+    expect(led.rowCount, 1);
+    expect(led.col('Gene')!.get(0), 'TP53');
+  });
+
   // --- Phase 19: leading-edge proteins ---
 
   test('buildLeadingEdgeDf returns a term\'s members sorted by |log2FC| desc', async () => {
     const enrichDf = makeMockEnrichmentDf(3);
-    enrichDf.col('Intersection')!.set(0, 'TP53, BRCA1');   // TP53=1.5, BRCA1=-2.0
+    enrichDf.col('Intersection')!.set(0, 'TP53, BRCA1'); // TP53=1.5, BRCA1=-2.0
     const proteinDf = makeMockProteinDf();
     const led = buildLeadingEdgeDf(enrichDf, proteinDf, 0);
     expect(led.rowCount, 2);
@@ -506,9 +517,9 @@ category('Enrichment Visualization', () => {
   // --- Phase 19: hub genes ---
 
   test('buildHubGeneDf counts each gene once per term, sorted desc', async () => {
-    const enrichDf = makeMockEnrichmentDf(3);              // 3 terms, each 'TP53, BRCA1'
+    const enrichDf = makeMockEnrichmentDf(3); // 3 terms, each 'TP53, BRCA1'
     const hub = buildHubGeneDf(enrichDf);
-    expect(hub.rowCount, 2);                               // TP53, BRCA1
+    expect(hub.rowCount, 2); // TP53, BRCA1
     // Both appear in all 3 terms.
     expect(hub.col('Term Count')!.get(0), 3);
     expect(hub.col('Term Count')!.get(1), 3);
@@ -516,8 +527,8 @@ category('Enrichment Visualization', () => {
 
   test('openEnrichmentVisualization docks a leading-edge drill-down that tracks the current term', async () => {
     const enrichDf = makeMockEnrichmentDf(3);
-    enrichDf.col('Intersection')!.set(0, 'TP53, BRCA1');  // term 0 → 2 proteins
-    enrichDf.col('Intersection')!.set(1, 'EGFR');         // term 1 → 1 protein
+    enrichDf.col('Intersection')!.set(0, 'TP53, BRCA1'); // term 0 → 2 proteins
+    enrichDf.col('Intersection')!.set(1, 'EGFR'); // term 1 → 1 protein
     enrichDf.name = 'Enrichment (drill-down)';
     const proteinDf = makeMockProteinDf();
     const tv = openEnrichmentVisualization(enrichDf, proteinDf);

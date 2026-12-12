@@ -4,6 +4,7 @@ import * as DG from 'datagrok-api/dg';
 import * as rxjs from 'rxjs';
 import {findColumn, findProteomicsColumns} from '../utils/column-detection';
 import {SEMTYPE} from '../utils/proteomics-types';
+import {categoryReader, floatRaw, setFloatValues} from '../utils/raw-buffers';
 
 /** Module-level subscriptions for cleanup on re-open. */
 let activeSubscriptions: rxjs.Subscription[] = [];
@@ -120,49 +121,89 @@ export function createEnrichmentBarChart(enrichDf: DG.DataFrame, direction?: 'Up
  * (same contract as `negLog10FDR`). Positive = up-regulated direction. */
 export const MEAN_LOG2FC_COL = 'Mean log2FC';
 
+/** Each enrichment term's member genes, parsed once from its comma-separated
+ * `Intersection` (empty for a term without one). */
+export function termMembers(enrichDf: DG.DataFrame): string[][] {
+  const col = enrichDf.col('Intersection');
+  const out: string[][] = [];
+  for (let r = 0; r < enrichDf.rowCount; r++) {
+    out.push(!col || col.isNone(r) ? [] :
+      String(col.get(r)).split(',').map((g) => g.trim()).filter(Boolean));
+  }
+  return out;
+}
+
+/** The protein table's DE result keyed by gene: each gene's protein rows plus the
+ * raw log2FC / p-value / adjusted p-value buffers. */
+export interface ProteinGeneIndex {
+  rows: Map<string, number[]>;
+  fc: Float32Array | Float64Array | null;
+  p: Float32Array | Float64Array | null;
+  adj: Float32Array | Float64Array | null;
+}
+
+/**
+ * Indexes `proteinDf`'s rows by gene symbol, or returns null without a gene column.
+ * Only the rows enrichment queries are indexed — the filtered rows when a filter
+ * is active, which is one comparison of a multi-comparison file — so a term's
+ * members are read from the same comparison the term was enriched in.
+ */
+export function indexProteinGenes(proteinDf: DG.DataFrame): ProteinGeneIndex | null {
+  const cols = findProteomicsColumns(proteinDf);
+  if (!cols.geneName) return null;
+  const {cats, idx} = categoryReader(cols.geneName);
+  const filtered = proteinDf.filter.trueCount < proteinDf.rowCount ? proteinDf.filter.getSelectedIndexes() : null;
+  const n = filtered ? filtered.length : proteinDf.rowCount;
+  const byCat: (number[] | undefined)[] = new Array(cats.length);
+  for (let k = 0; k < n; k++) {
+    const i = filtered ? filtered[k] : k;
+    (byCat[idx[i]] ??= []).push(i);
+  }
+  const rows = new Map<string, number[]>();
+  for (let c = 0; c < cats.length; c++) {
+    const gene = (cats[c] ?? '').trim();
+    if (!gene || !byCat[c]) continue;
+    const existing = rows.get(gene);
+    if (existing) existing.push(...byCat[c]!);
+    else rows.set(gene, byCat[c]!);
+  }
+  const raw = (c: DG.Column | null) => c ? floatRaw(c) : null;
+  return {rows, fc: raw(cols.log2fc), p: raw(cols.rawPValue), adj: raw(cols.adjPValue)};
+}
+
 /**
  * Adds `Mean log2FC` per term onto `enrichDf` (idempotent — remove-then-add): the
  * mean log2FC over the term's `Intersection` member genes, joined from `proteinDf`'s
  * DE result. A gene mapping to several protein rows is averaged first. No-op if the
- * protein df lacks a gene or log2FC column. Terms with no member log2FC are set to
- * null explicitly (the `init(()=>null)` FLOAT_NULL-sentinel caveat).
+ * protein df lacks a gene or log2FC column; terms with no member log2FC are null.
  */
 export function prepareDirectionalityColumn(enrichDf: DG.DataFrame, proteinDf: DG.DataFrame): void {
-  const intersectionCol = enrichDf.col('Intersection');
-  if (!intersectionCol) return;
-  const {geneName: geneCol, log2fc: fcCol} = findProteomicsColumns(proteinDf);
-  if (!geneCol || !fcCol) return;
+  if (!enrichDf.col('Intersection')) return;
+  const index = indexProteinGenes(proteinDf);
+  const fc = index?.fc;
+  if (!index || !fc) return;
 
-  // gene -> mean log2FC (a gene may map to multiple protein rows)
-  const acc = new Map<string, {sum: number; n: number}>();
-  for (let i = 0; i < proteinDf.rowCount; i++) {
-    if (geneCol.isNone(i) || fcCol.isNone(i)) continue;
-    const g = String(geneCol.get(i)).trim();
-    if (!g) continue;
-    const fc = fcCol.get(i) as number;
-    if (!Number.isFinite(fc)) continue;
-    const a = acc.get(g) ?? {sum: 0, n: 0};
-    a.sum += fc; a.n++; acc.set(g, a);
+  const geneFc = new Map<string, number>();
+  for (const [gene, rows] of index.rows) {
+    let sum = 0; let n = 0;
+    for (const i of rows)
+      if (fc[i] !== DG.FLOAT_NULL && Number.isFinite(fc[i])) {sum += fc[i]; n++;}
+    if (n > 0) geneFc.set(gene, sum / n);
   }
-  const geneToFc = new Map<string, number>();
-  for (const [g, a] of acc) geneToFc.set(g, a.sum / a.n);
 
+  const members = termMembers(enrichDf);
   const means = new Float64Array(enrichDf.rowCount);
-  const hasVal = new Array<boolean>(enrichDf.rowCount).fill(false);
-  for (let r = 0; r < enrichDf.rowCount; r++) {
-    if (intersectionCol.isNone(r)) continue;
-    let sum = 0; let cnt = 0;
-    for (const gene of String(intersectionCol.get(r)).split(',').map((x) => x.trim()).filter(Boolean)) {
-      const fc = geneToFc.get(gene);
-      if (fc !== undefined && Number.isFinite(fc)) { sum += fc; cnt++; }
+  for (let r = 0; r < means.length; r++) {
+    let sum = 0; let n = 0;
+    for (const gene of members[r]) {
+      const v = geneFc.get(gene);
+      if (v !== undefined) {sum += v; n++;}
     }
-    if (cnt > 0) { means[r] = sum / cnt; hasVal[r] = true; }
+    means[r] = n > 0 ? sum / n : DG.FLOAT_NULL;
   }
 
   if (enrichDf.columns.contains(MEAN_LOG2FC_COL)) enrichDf.columns.remove(MEAN_LOG2FC_COL);
-  const col = enrichDf.columns.addNewFloat(MEAN_LOG2FC_COL);
-  col.init((i) => hasVal[i] ? means[i] : 0);
-  for (let i = 0; i < enrichDf.rowCount; i++) if (!hasVal[i]) col.set(i, null);
+  setFloatValues(enrichDf.columns.addNewFloat(MEAN_LOG2FC_COL), means);
 }
 
 /**
@@ -189,46 +230,44 @@ export function createDirectionalityBarChart(enrichDf: DG.DataFrame): DG.Viewer 
  * Builds a leading-edge DataFrame for one term: its `Intersection` member proteins
  * with `Gene`, `log2FC`, `p-value`, `adj.p-value`, sorted by |log2FC| descending.
  * Always returns a df (0 rows when the term has no resolvable members) so a bound
- * grid can refresh in place on current-row change.
+ * grid can refresh in place on current-row change. Pass a prebuilt `index` when
+ * calling repeatedly against the same protein table.
  */
 export function buildLeadingEdgeDf(
   enrichDf: DG.DataFrame, proteinDf: DG.DataFrame, termRowIdx: number,
+  index: ProteinGeneIndex | null = indexProteinGenes(proteinDf),
 ): DG.DataFrame {
-  const {geneName: geneCol, log2fc: fcCol} = findProteomicsColumns(proteinDf);
-  const pCol = proteinDf.col('p-value') ?? findColumn(proteinDf, SEMTYPE.P_VALUE, ['p-value', 'pvalue']);
-  const adjCol = proteinDf.col('adj.p-value') ?? findColumn(proteinDf, SEMTYPE.P_VALUE, ['adj.p', 'q-value', 'fdr']);
-
-  const genes = new Set<string>();
   const intersectionCol = enrichDf.col('Intersection');
-  if (intersectionCol && termRowIdx >= 0 && !intersectionCol.isNone(termRowIdx)) {
-    for (const g of String(intersectionCol.get(termRowIdx)).split(',').map((x) => x.trim()).filter(Boolean))
-      genes.add(g);
-  }
+  const genes = intersectionCol && termRowIdx >= 0 && !intersectionCol.isNone(termRowIdx) ?
+    new Set(String(intersectionCol.get(termRowIdx)).split(',').map((g) => g.trim()).filter(Boolean)) :
+    new Set<string>();
 
-  const rows: {gene: string; fc: number; p: number; adj: number}[] = [];
-  if (geneCol && fcCol && genes.size > 0) {
-    for (let i = 0; i < proteinDf.rowCount; i++) {
-      if (geneCol.isNone(i)) continue;
-      const g = String(geneCol.get(i)).trim();
-      if (!genes.has(g)) continue;
-      rows.push({
-        gene: g,
-        fc: fcCol.isNone(i) ? NaN : (fcCol.get(i) as number),
-        p: pCol && !pCol.isNone(i) ? (pCol.get(i) as number) : NaN,
-        adj: adjCol && !adjCol.isNone(i) ? (adjCol.get(i) as number) : NaN,
-      });
-    }
-    rows.sort((a, b) =>
-      (Number.isFinite(b.fc) ? Math.abs(b.fc) : -1) - (Number.isFinite(a.fc) ? Math.abs(a.fc) : -1));
+  const memberGenes: string[] = [];
+  const memberRows: number[] = [];
+  if (index) {
+    for (const gene of genes)
+      for (const i of index.rows.get(gene) ?? []) {memberGenes.push(gene); memberRows.push(i);}
   }
+  const read = (buf: Float32Array | Float64Array | null, i: number): number =>
+    buf && Number.isFinite(buf[i]) ? buf[i] : DG.FLOAT_NULL;
+  const absFc = (k: number): number => {
+    const v = read(index?.fc ?? null, memberRows[k]);
+    return v === DG.FLOAT_NULL ? -1 : Math.abs(v);
+  };
+  const order = memberRows.map((_, k) => k).sort((a, b) => absFc(b) - absFc(a));
 
-  const n = rows.length;
+  const n = order.length;
   const fcBuf = new Float32Array(n);
   const pBuf = new Float32Array(n);
   const adjBuf = new Float32Array(n);
-  for (let i = 0; i < n; i++) { fcBuf[i] = rows[i].fc; pBuf[i] = rows[i].p; adjBuf[i] = rows[i].adj; }
+  for (let k = 0; k < n; k++) {
+    const i = memberRows[order[k]];
+    fcBuf[k] = read(index?.fc ?? null, i);
+    pBuf[k] = read(index?.p ?? null, i);
+    adjBuf[k] = read(index?.adj ?? null, i);
+  }
   const df = DG.DataFrame.fromColumns([
-    DG.Column.fromStrings('Gene', rows.map((r) => r.gene)),
+    DG.Column.fromStrings('Gene', order.map((k) => memberGenes[k])),
     DG.Column.fromFloat32Array('log2FC', fcBuf),
     DG.Column.fromFloat32Array('p-value', pBuf),
     DG.Column.fromFloat32Array('adj.p-value', adjBuf),
@@ -239,23 +278,12 @@ export function buildLeadingEdgeDf(
 
 /**
  * Builds a hub-gene DataFrame: each member gene and how many enriched terms it
- * appears in (a gene counts once per term), sorted descending. Same
- * `Intersection` walk as the leading-edge builder, pivoted gene-wise.
+ * appears in (a gene counts once per term), sorted descending.
  */
 export function buildHubGeneDf(enrichDf: DG.DataFrame): DG.DataFrame {
-  const intersectionCol = enrichDf.col('Intersection');
   const counts = new Map<string, number>();
-  if (intersectionCol) {
-    for (let r = 0; r < enrichDf.rowCount; r++) {
-      if (intersectionCol.isNone(r)) continue;
-      const seen = new Set<string>();
-      for (const g of String(intersectionCol.get(r)).split(',').map((x) => x.trim()).filter(Boolean)) {
-        if (seen.has(g)) continue;
-        seen.add(g);
-        counts.set(g, (counts.get(g) ?? 0) + 1);
-      }
-    }
-  }
+  for (const genes of termMembers(enrichDf))
+    for (const g of new Set(genes)) counts.set(g, (counts.get(g) ?? 0) + 1);
   const entries = [...counts.entries()].sort((a, b) => b[1] - a[1]);
   const df = DG.DataFrame.fromColumns([
     DG.Column.fromStrings('Gene', entries.map((e) => e[0])),
@@ -510,18 +538,18 @@ export function dockEnrichmentDrillDown(
   host: DG.TableView, enrichDf: DG.DataFrame, proteinDf: DG.DataFrame,
 ): rxjs.Subscription {
   const termNameCol = enrichDf.col('Term Name');
-  const leadGrid = DG.Viewer.grid(buildLeadingEdgeDf(enrichDf, proteinDf, enrichDf.currentRowIdx));
-  const header = ui.divText('', {style: {fontWeight: 'bold', padding: '4px 8px'}});
-  (leadGrid.root as HTMLElement).style.flex = '1';
-  const leadPanel = ui.divV([header, leadGrid.root]);
-  (leadPanel as HTMLElement).style.height = '100%';
+  const index = indexProteinGenes(proteinDf);
+  const leadGrid = DG.Viewer.grid(buildLeadingEdgeDf(enrichDf, proteinDf, enrichDf.currentRowIdx, index));
+  const header = ui.h3('');
+  leadGrid.root.style.flex = '1';
+  const leadPanel = ui.divV([header, leadGrid.root], {style: {height: '100%'}});
   leadPanel.dataset.leadingEdgePanel = 'true';
 
   const refreshLead = (): void => {
     const idx = enrichDf.currentRowIdx;
-    const term = idx >= 0 && termNameCol && !termNameCol.isNone(idx)
-      ? String(termNameCol.get(idx)) : '(no term selected)';
-    const df = buildLeadingEdgeDf(enrichDf, proteinDf, idx);
+    const term = idx >= 0 && termNameCol && !termNameCol.isNone(idx) ?
+      String(termNameCol.get(idx)) : '(no term selected)';
+    const df = buildLeadingEdgeDf(enrichDf, proteinDf, idx, index);
     leadGrid.dataFrame = df;
     header.textContent = `Leading edge — ${term} (${df.rowCount} proteins)`;
   };
