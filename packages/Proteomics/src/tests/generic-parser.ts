@@ -89,6 +89,32 @@ category('Generic Parser', () => {
     expect(result.isLog2, true);
   });
 
+  test('Generic: detects raw low-dynamic-range data in a wide study', async () => {
+    // 300 samples x 60 proteins: the first 50 proteins of every sample sit in [0, 30] and look log2, the last 10
+    // are >= 1000. A sample of the top rows (or one row per column) never sees the values that prove it is raw.
+    const cols = Array.from({length: 300}, (_, c) => DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, `s${c}`,
+      Array.from({length: 60}, (_, r) => r < 50 ? 1 + (r % 20) : 5000 + r)));
+    const df = DG.DataFrame.fromColumns(cols);
+    const result = detectLog2Status(df, cols.map((c) => c.name));
+    expect(result.isLog2, false);
+    expect(result.message, 'Data appears to be raw intensities');
+  });
+
+  test('Generic: a lone outlier does not make log2 data raw', async () => {
+    const vals = Array.from({length: 500}, (_, i) => 15 + (i % 10) / 10);
+    vals[123] = 250000;
+    const df = DG.DataFrame.fromColumns([DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'vals', vals)]);
+    expect(detectLog2Status(df, ['vals']).isLog2, true);
+  });
+
+  test('Generic: missing values are not counted as log2', async () => {
+    const df = DG.DataFrame.fromColumns([
+      DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'f', [null, null, null]),
+      DG.Column.fromList(DG.COLUMN_TYPE.INT, 'i', [null, null, null]),
+    ]);
+    expect(detectLog2Status(df, ['f', 'i']).message, 'No intensity values found');
+  });
+
   test('Generic: log2TransformColumns produces correct values', async () => {
     const df = DG.DataFrame.fromColumns([
       DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'Intensity A', [1024, 0, 2048]),
