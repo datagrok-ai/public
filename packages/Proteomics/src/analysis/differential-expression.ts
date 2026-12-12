@@ -5,7 +5,7 @@ import {tTest} from '@datagrok-libraries/statistics/src/tests';
 import {fdrcorrection} from '@datagrok-libraries/statistics/src/multiple-tests';
 import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD} from '../utils/proteomics-types';
 import {getGroups} from './experiment-setup';
-import {callRScript} from '../utils/r-call';
+import {callRScript, RScriptTimeoutError} from '../utils/r-call';
 
 /** Guard for menu/dialog handlers that need DE results. Returns true if DE has been
  *  run on `df`; otherwise warns the user via `grok.shell.warning` and returns false.
@@ -400,10 +400,13 @@ export function showDEDialog(df: DG.DataFrame, onComplete?: () => void): void {
             df.setTag('proteomics.de_method', 'deqms');
             grok.shell.info(`DE complete (DEqMS): ${sigCount} significant proteins`);
           } catch (deqmsErr: any) {
-            console.warn('DEqMS failed, trying limma:', deqmsErr);
-            pi.update(50, 'DEqMS unavailable, trying limma...');
-            grok.shell.warning('DEqMS unavailable, trying limma...');
             try {
+              // A timeout means the server isn't dispatching R: limma would wait just as long, so go to the t-test.
+              if (deqmsErr instanceof RScriptTimeoutError)
+                throw deqmsErr;
+              console.warn('DEqMS failed, trying limma:', deqmsErr);
+              pi.update(50, 'DEqMS unavailable, trying limma...');
+              grok.shell.warning('DEqMS unavailable, trying limma...');
               const sigCount = await runLimmaDE(df, denominatorCols, numeratorCols, fc, p);
               df.setTag('proteomics.de_method', 'limma');
               grok.shell.info(`DE complete (limma fallback): ${sigCount} significant proteins`);
