@@ -14,6 +14,7 @@
 import * as DG from 'datagrok-api/dg';
 
 import {GroupAssignment} from './experiment-setup';
+import {floatRaws} from '../utils/raw-buffers';
 
 /** Run-identity payload persisted in `proteomics.spc_run_meta` JSON tag. */
 export interface RunMeta {
@@ -120,11 +121,8 @@ export function assertSpcEligible(df: DG.DataFrame): void {
 // Metric math (NaN-tolerant; matches qc-computations.ts semantics).
 // =====================================================================================
 
-function isMissing(col: DG.Column, i: number): boolean {
-  if (col.isNone(i)) return true;
-  const v = col.get(i);
-  if (typeof v === 'number' && Number.isNaN(v)) return true;
-  return false;
+function isMissing(v: number): boolean {
+  return v === DG.FLOAT_NULL || Number.isNaN(v);
 }
 
 function median(values: number[]): number {
@@ -138,11 +136,11 @@ function median(values: number[]): number {
 function pearson(xs: number[], ys: number[]): number {
   const n = xs.length;
   if (n < 3) return NaN;
-  let sumX = 0, sumY = 0;
-  for (let i = 0; i < n; i++) { sumX += xs[i]; sumY += ys[i]; }
+  let sumX = 0; let sumY = 0;
+  for (let i = 0; i < n; i++) {sumX += xs[i]; sumY += ys[i];}
   const mx = sumX / n;
   const my = sumY / n;
-  let num = 0, dx2 = 0, dy2 = 0;
+  let num = 0; let dx2 = 0; let dy2 = 0;
   for (let i = 0; i < n; i++) {
     const dx = xs[i] - mx;
     const dy = ys[i] - my;
@@ -172,7 +170,8 @@ export function computeSpcMetrics(
 
   const g1Cols = resolveCols(df, groups.group1.columns);
   const g2Cols = resolveCols(df, groups.group2.columns);
-  const intensityCols = g1Cols.concat(g2Cols);
+  const g1Raw = floatRaws(g1Cols);
+  const intensityRaw = g1Raw.concat(floatRaws(g2Cols));
   const sampleCount = groups.group1.columns.length + groups.group2.columns.length;
 
   // Median: flat array of all non-null intensity cells.
@@ -183,12 +182,13 @@ export function computeSpcMetrics(
   let rowsWithData = 0;
   for (let r = 0; r < rowCount; r++) {
     let rowHasData = false;
-    for (const col of intensityCols) {
+    for (const raw of intensityRaw) {
       totalCells++;
-      if (isMissing(col, r)) {
+      const v = raw[r];
+      if (isMissing(v))
         missingCells++;
-      } else {
-        allValues.push(col.get(r) as number);
+      else {
+        allValues.push(v);
         rowHasData = true;
       }
     }
@@ -200,19 +200,19 @@ export function computeSpcMetrics(
 
   // Pairwise Pearson over Group 1 controls.
   let controlCorr = NaN;
-  if (g1Cols.length >= 2) {
+  if (g1Raw.length >= 2) {
     let sum = 0;
     let pairCount = 0;
-    for (let i = 0; i < g1Cols.length; i++) {
-      for (let j = i + 1; j < g1Cols.length; j++) {
-        const ci = g1Cols[i];
-        const cj = g1Cols[j];
+    for (let i = 0; i < g1Raw.length; i++) {
+      for (let j = i + 1; j < g1Raw.length; j++) {
+        const ci = g1Raw[i];
+        const cj = g1Raw[j];
         const xs: number[] = [];
         const ys: number[] = [];
         for (let r = 0; r < rowCount; r++) {
-          if (!isMissing(ci, r) && !isMissing(cj, r)) {
-            xs.push(ci.get(r) as number);
-            ys.push(cj.get(r) as number);
+          if (!isMissing(ci[r]) && !isMissing(cj[r])) {
+            xs.push(ci[r]);
+            ys.push(cj[r]);
           }
         }
         const r = pearson(xs, ys);
@@ -280,7 +280,7 @@ function rule3(ctx: RuleTripContext): boolean {
   // 6 consecutive points steadily increasing or decreasing.
   if (ctx.series.length < 6) return false;
   const t = ctx.series.slice(-6);
-  let inc = true, dec = true;
+  let inc = true; let dec = true;
   for (let i = 1; i < 6; i++) {
     if (!(t[i] > t[i - 1])) inc = false;
     if (!(t[i] < t[i - 1])) dec = false;
@@ -391,7 +391,7 @@ export function evaluateNelsonRulesAllMetrics(
   ];
   for (const m of metricNames) {
     const newValue = newMetrics[m];
-    if (!Number.isFinite(newValue)) continue;     // D-03: NaN metric = unavailable, skip
+    if (!Number.isFinite(newValue)) continue; // D-03: NaN metric = unavailable, skip
     const series = priorSeries[m].concat([newValue]);
     const r = evaluateNelsonRules(series, baseline[m].mean, baseline[m].sd, enabled[m], m);
     for (const trip of r.rulesTripped) tripped.push(trip);
@@ -401,9 +401,9 @@ export function evaluateNelsonRulesAllMetrics(
 
 export function classifyStatus(rulesTripped: string[]): SpcStatus {
   if (rulesTripped.length === 0) return 'pass';
-  for (const t of rulesTripped) {
+  for (const t of rulesTripped)
     if (t.startsWith('nelson_1@') || t === 'nelson_1') return 'out_of_control';
-  }
+
   return 'flagged';
 }
 
@@ -505,24 +505,6 @@ export function setSpcStatus(
     return;
   }
   col.set(0, payload);
-}
-
-export function getSpcStatus(df: DG.DataFrame): {
-  metrics: SpcMetrics; status: SpcStatus; rulesTripped: string[];
-} | null {
-  const metricsRaw = df.getTag('proteomics.spc_metrics');
-  const statusRaw = df.getTag('proteomics.spc_status');
-  const rulesRaw = df.getTag('proteomics.spc_rules_tripped');
-  if (!metricsRaw || !statusRaw) return null;
-  try {
-    return {
-      metrics: JSON.parse(metricsRaw) as SpcMetrics,
-      status: statusRaw as SpcStatus,
-      rulesTripped: rulesRaw ? (JSON.parse(rulesRaw) as string[]) : [],
-    };
-  } catch {
-    return null;
-  }
 }
 
 /**

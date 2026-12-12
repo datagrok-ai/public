@@ -77,7 +77,7 @@ export interface PublishedMetadata {
   publishedAt: Date;
   publishedBy: string;
   publishedByEmail: string | null;
-  deMethod: 'limma' | 'deqms' | 't-test' | 'spectronaut' | string;
+  deMethod: 'limma' | 'deqms' | 't-test' | 'spectronaut' | 'spectronaut-ttest' | string;
   fcThreshold: number;
   pThreshold: number;
   /** Monotonically increasing per (project, group); first share is version 1. */
@@ -144,7 +144,7 @@ export function getPublishedMetadata(df: DG.DataFrame): PublishedMetadata | null
         const v = col.get(0);
         if (v != null && v !== '') return String(v);
       }
-    } catch { /* fall through to tag */ }
+    } catch {/* fall through to tag */}
     try {
       return df.getTag(PUBLISHED_TAGS[tagKey]) ?? null;
     } catch {
@@ -161,11 +161,11 @@ export function getPublishedMetadata(df: DG.DataFrame): PublishedMetadata | null
         if (typeof v === 'string' && v) return new Date(v);
         if (typeof v === 'number') return new Date(v);
       }
-    } catch { /* fall through */ }
+    } catch {/* fall through */}
     try {
       const raw = df.getTag(PUBLISHED_TAGS.PUBLISHED_AT);
       if (raw) return new Date(raw);
-    } catch { /* return null */ }
+    } catch {/* return null */}
     return null;
   };
 
@@ -192,7 +192,7 @@ export function getPublishedMetadata(df: DG.DataFrame): PublishedMetadata | null
         const v = col.get(0);
         if (v != null && v !== '') return String(v);
       }
-    } catch { /* fall through to legacy tag */ }
+    } catch {/* fall through to legacy tag */}
     try {
       return df.getTag(LEGACY_PUBLISHED_TARGET_TAG) ?? null;
     } catch {
@@ -315,14 +315,14 @@ export async function findPriorShare(project: string, _group: DG.Group | null): 
     const candidates = await grok.dapi.projects.filter(`name like "${namePattern}"`).list();
     if (Array.isArray(candidates) && candidates.length > 0)
       return pickLatest(candidates);
-  } catch { /* fall through to client-side filter */ }
+  } catch {/* fall through to client-side filter */}
 
   try {
     const all = await grok.dapi.projects.list();
     const matching = (Array.isArray(all) ? all : [])
       .filter((p) => ((p as any)?.name ?? '').startsWith(namePrefix));
     if (matching.length > 0) return pickLatest(matching);
-  } catch { /* return null */ }
+  } catch {/* return null */}
 
   return null;
 }

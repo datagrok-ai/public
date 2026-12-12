@@ -80,7 +80,8 @@ export async function assertPublishedShape(
   // ASSERTION 2 — Project name matches (PUB-09)
   if ((reopened as any).name !== contract.expectedProjectName) {
     throw new Error(
-      `assertPublishedShape: project.name: got "${(reopened as any).name}", expected "${contract.expectedProjectName}"`);
+      `assertPublishedShape: project.name: got "${(reopened as any).name}", ` +
+      `expected "${contract.expectedProjectName}"`);
   }
 
   // ASSERTION 3 — Every allowlist column present
@@ -101,20 +102,20 @@ export async function assertPublishedShape(
     const unexpected = visibleCols.filter((n) => !contract.expectedAllowlist.includes(n));
     const missing = contract.expectedAllowlist.filter((n) => !visibleCols.includes(n));
     throw new Error(
-      `assertPublishedShape: visible column count: got ${visibleCols.length}, expected ${contract.expectedAllowlist.length}. ` +
+      `assertPublishedShape: visible column count: got ${visibleCols.length}, ` +
+      `expected ${contract.expectedAllowlist.length}. ` +
       `Unexpected: [${unexpected.join(', ')}]. Missing: [${missing.join(', ')}].`);
   }
 
   // ASSERTION 5 — PROTEIN_ID semType present on protein-id column
   const proteinIdCol = findColumn(reDf, SEMTYPE.PROTEIN_ID, ['protein id', 'majority protein id', 'accession']);
-  if (proteinIdCol == null) {
+  if (proteinIdCol == null)
     throw new Error('assertPublishedShape: protein-id column not found via findColumn');
-  }
+
   if (proteinIdCol.semType !== SEMTYPE.PROTEIN_ID) {
     throw new Error(
       `assertPublishedShape: protein-id semType: got "${proteinIdCol.semType ?? 'null'}", ` +
-      `expected "${SEMTYPE.PROTEIN_ID}". Detectors may not have re-fired on reopen — ` +
-      `re-assign in trim-dataframe.ts Step E.`);
+      `expected "${SEMTYPE.PROTEIN_ID}"; detectors did not re-fire on reopen.`);
   }
 
   // ASSERTION 6 — Required proteomics.published* metadata readable (column FIRST, tag SECOND)
@@ -130,25 +131,35 @@ export async function assertPublishedShape(
     throw new Error(`assertPublishedShape: meta.project: got "${meta.project}", expected "${expectedMeta.project}"`);
   if (meta.deMethod !== expectedMeta.deMethod)
     throw new Error(`assertPublishedShape: meta.deMethod: got "${meta.deMethod}", expected "${expectedMeta.deMethod}"`);
-  if (!eqFloat(meta.fcThreshold, expectedMeta.fcThreshold))
-    throw new Error(`assertPublishedShape: meta.fcThreshold: got ${meta.fcThreshold}, expected ${expectedMeta.fcThreshold}`);
-  if (!eqFloat(meta.pThreshold, expectedMeta.pThreshold))
-    throw new Error(`assertPublishedShape: meta.pThreshold: got ${meta.pThreshold}, expected ${expectedMeta.pThreshold}`);
+  if (!eqFloat(meta.fcThreshold, expectedMeta.fcThreshold)) {
+    throw new Error(
+      `assertPublishedShape: meta.fcThreshold: got ${meta.fcThreshold}, expected ${expectedMeta.fcThreshold}`);
+  }
+  if (!eqFloat(meta.pThreshold, expectedMeta.pThreshold)) {
+    throw new Error(
+      `assertPublishedShape: meta.pThreshold: got ${meta.pThreshold}, expected ${expectedMeta.pThreshold}`);
+  }
   if (meta.version !== expectedMeta.version)
     throw new Error(`assertPublishedShape: meta.version: got ${meta.version}, expected ${expectedMeta.version}`);
-  if (meta.publishId !== expectedMeta.publishId)
-    throw new Error(`assertPublishedShape: meta.publishId: got "${meta.publishId}", expected "${expectedMeta.publishId}"`);
-  if (meta.includesEnrichment !== expectedMeta.includesEnrichment)
-    throw new Error(`assertPublishedShape: meta.includesEnrichment: got ${meta.includesEnrichment}, expected ${expectedMeta.includesEnrichment}`);
-  if (meta.publishedBy !== expectedMeta.publishedBy)
-    throw new Error(`assertPublishedShape: meta.publishedBy: got "${meta.publishedBy}", expected "${expectedMeta.publishedBy}"`);
+  if (meta.publishId !== expectedMeta.publishId) {
+    throw new Error(
+      `assertPublishedShape: meta.publishId: got "${meta.publishId}", expected "${expectedMeta.publishId}"`);
+  }
+  if (meta.includesEnrichment !== expectedMeta.includesEnrichment) {
+    throw new Error(
+      `assertPublishedShape: meta.includesEnrichment: got ${meta.includesEnrichment}, ` +
+      `expected ${expectedMeta.includesEnrichment}`);
+  }
+  if (meta.publishedBy !== expectedMeta.publishedBy) {
+    throw new Error(
+      `assertPublishedShape: meta.publishedBy: got "${meta.publishedBy}", expected "${expectedMeta.publishedBy}"`);
+  }
 
   // ASSERTION 7 — Belt-and-braces metadata column present (PUB-11)
   for (const key of Object.keys(META_COLUMNS) as Array<keyof typeof META_COLUMNS>) {
     const colName = META_COLUMNS[key];
-    if (!reDf.col(colName)) {
+    if (!reDf.col(colName))
       throw new Error(`assertPublishedShape: metadata column missing: "${colName}"`);
-    }
   }
 
   // ASSERTION 8 — Volcano viewer present (PUB-06)
@@ -167,7 +178,8 @@ export async function assertPublishedShape(
           }
           return false;
         },
-        'assertPublishedShape: volcano scatter plot not present on reopen — consider post-open recomputeVolcano in publish-project.ts',
+        'assertPublishedShape: volcano scatter plot not present on reopen — ' +
+        'consider post-open recomputeVolcano in publish-project.ts',
         5000,
       );
     } catch (e) {
@@ -187,18 +199,18 @@ export async function assertPublishedShape(
     try {
       const dfLines = ((reDf as any).meta?.formulaLines?.items ?? []) as FormulaLine[];
       if (Array.isArray(dfLines)) collected.push(...dfLines);
-    } catch { /* fall through */ }
+    } catch {/* fall through */}
     try {
       const opts: any = (volcanoViewer as DG.Viewer).getOptions?.();
       const lookLines = opts?.look?.formulaLines;
       const parsed = typeof lookLines === 'string' ? JSON.parse(lookLines) : lookLines;
       if (Array.isArray(parsed)) collected.push(...(parsed as FormulaLine[]));
-    } catch { /* fall through */ }
+    } catch {/* fall through */}
     try {
       const propLines = (volcanoViewer as any)?.props?.formulaLines;
       const parsed = typeof propLines === 'string' ? JSON.parse(propLines) : propLines;
       if (Array.isArray(parsed)) collected.push(...(parsed as FormulaLine[]));
-    } catch { /* fall through */ }
+    } catch {/* fall through */}
 
     const formulas = collected
       .map((l) => (typeof l?.formula === 'string' ? l.formula : ''))
@@ -211,10 +223,7 @@ export async function assertPublishedShape(
       throw new Error(
         `${FORMULA_LINE_ASSERTION_PREFIX} volcano reopened without formula lines for ` +
         `FC=${expectedMeta.fcThreshold} and/or p=${expectedMeta.pThreshold}. ` +
-        `The look/filter config was stripped by the serializer (Phase 13 e527d07ba1 evidence). ` +
-        `Plan 04 step 8 catch should invoke the post-open recovery hook from tags ` +
-        `${PUBLISHED_TAGS.PUBLISHED_FC_THRESHOLD} / ${PUBLISHED_TAGS.PUBLISHED_P_THRESHOLD} ` +
-        `and re-run this assertion once.`);
+        `The serializer stripped the viewer's look config.`);
     }
   }
 
@@ -223,19 +232,24 @@ export async function assertPublishedShape(
     const tables = (grok.shell as any).tables as DG.DataFrame[] | undefined;
     if (!Array.isArray(tables) || tables.length < 2) {
       throw new Error(
-        `assertPublishedShape: expectEnrichment=true but grok.shell.tables has ${tables?.length ?? 0} DataFrames (need ≥ 2)`);
+        `assertPublishedShape: expectEnrichment=true but grok.shell.tables has ${tables?.length ?? 0} ` +
+        'DataFrames (need ≥ 2)');
     }
     const proteinDf = tables.find((d) => {
       try {
         const col = d.col(META_COLUMNS.PUBLISHED_INCLUDES_ENRICHMENT);
         return col != null && String(col.get(0)) === 'true';
-      } catch { return false; }
+      } catch {return false;}
     });
-    if (!proteinDf)
-      throw new Error('assertPublishedShape: protein DF (with _meta_published_includes_enrichment=true) not found among reopened tables');
+    if (!proteinDf) {
+      throw new Error('assertPublishedShape: protein DF (with _meta_published_includes_enrichment=true) ' +
+        'not found among reopened tables');
+    }
     const enrichDf = tables.find((d) => d.getTag('proteomics.enrichment') === 'true');
-    if (!enrichDf)
-      throw new Error('assertPublishedShape: enrichment DF (proteomics.enrichment=true tag) not found among reopened tables');
+    if (!enrichDf) {
+      throw new Error(
+        'assertPublishedShape: enrichment DF (proteomics.enrichment=true tag) not found among reopened tables');
+    }
   }
 
   // ASSERTION 10 — Project options bidirectional supersede pointers (PUB-10, conditional)

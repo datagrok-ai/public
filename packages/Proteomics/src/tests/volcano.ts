@@ -5,10 +5,11 @@ import {ensureNegLog10Column, ensureDirectionColumn, ensureLocationColumn,
   createVolcanoPlot, recomputeVolcano, applyTopNLabels, VOLCANO_LABEL_COL, readVolcanoState,
   showVolcanoBusy, updateVolcanoBusy, hideVolcanoBusy,
   getVolcanoAxisMax, setVolcanoAxisMax, applyVolcanoAxisBounds,
-  DIRECTION_COLORS_BASE, VOLCANO_METRIC_TAG} from '../viewers/volcano';
+  DIRECTION_COLORS_BASE,
+  refreshVolcanoContrast, readVolcanoThresholds, mixedDirectionLabels} from '../viewers/volcano';
 import {LOCATION_COLORS} from '../analysis/subcellular-location';
-import {SEMTYPE} from '../utils/proteomics-types';
-import {setGroups} from '../analysis/experiment-setup';
+import {SEMTYPE, SIGNIFICANCE_METRIC_TAG} from '../utils/proteomics-types';
+import {setGroups, getGroups} from '../analysis/experiment-setup';
 
 /** Same prototype-patch idiom as src/tests/subcellular-location.ts L22-35.
  * Duplicated inline because the source helper is module-local (no `export`).
@@ -27,6 +28,22 @@ function patchUserDataStorage(opts: {
     proto.get = origGet;
     proto.put = origPut;
   };
+}
+
+/** Runs `fn` with UniProt answering every query with an empty result and the
+ * location cache empty, so the location colour path never leaves the browser
+ * and never reads the developer's real cross-session cache. */
+async function withOfflineUniProt(fn: () => Promise<void>): Promise<void> {
+  const origFetch = grok.dapi.fetchProxy;
+  (grok.dapi as any).fetchProxy = async () => ({ok: true, status: 200,
+    text: async () => 'Entry\tSubcellular location [CC]\tGO\tReviewed\tGene Names (primary)\n'}) as Response;
+  const restore = patchUserDataStorage({get: async () => ({}), put: async () => {}});
+  try {
+    await fn();
+  } finally {
+    (grok.dapi as any).fetchProxy = origFetch;
+    restore();
+  }
 }
 
 /** Synthetic 100-row DE fixture: descending adj.p-value (row 0 = most
@@ -78,8 +95,8 @@ category('Volcano', () => {
     const colCount = df.columns.length;
     const adjVal0 = df.col(n1)!.get(0) as number; // -log10(0.001) = 3
     const n2 = ensureNegLog10Column(df, 'p-value');
-    expect(n1, n2);                       // binding name stable
-    expect(df.columns.length, colCount);  // same column reused, not a 2nd one
+    expect(n1, n2); // binding name stable
+    expect(df.columns.length, colCount); // same column reused, not a 2nd one
     const pVal0 = df.col(n2)!.get(0) as number; // -log10(0.04) ≈ 1.398
     expect(Math.abs(adjVal0 - 3) < 1e-4, true);
     expect(Math.abs(pVal0 - (-Math.log10(0.04))) < 1e-4, true);
@@ -94,7 +111,7 @@ category('Volcano', () => {
     expect(df.col(dn)!.get(0), FALLBACK_G1);
     expect(df.col(dn)!.get(1), NS_LABEL);
     ensureDirectionColumn(df, 1.0, 0.05, 'p-value');
-    expect(df.columns.length, before);    // same 'direction' column reused
+    expect(df.columns.length, before); // same 'direction' column reused
     // p-value: P1 0.04≤0.05 & fc>1 → enriched in g1; P2 0.001≤0.05 & fc<-1 → enriched in g2.
     expect(df.col(dn)!.get(0), FALLBACK_G1);
     expect(df.col(dn)!.get(1), FALLBACK_G2);
@@ -147,11 +164,11 @@ category('Volcano', () => {
     const yName = sp.props.yColumnName;
 
     await recomputeVolcano(df, sp, 'p-value', 'significance', 1.0, 0.05);
-    expect(sp.props.yColumnName, yName);                 // binding stable
+    expect(sp.props.yColumnName, yName); // binding stable
     expect(sp.props.colorColumnName, 'direction');
     // Float32 column → tolerance compare, not exact double equality.
     expect(Math.abs((df.col(yName)!.get(1) as number) - (-Math.log10(0.001))) < 1e-4, true);
-    expect(df.col('direction')!.get(1), FALLBACK_G2);    // reclassified by p-value
+    expect(df.col('direction')!.get(1), FALLBACK_G2); // reclassified by p-value
     const linesAfterP = df.meta.formulaLines.items.length;
 
     await recomputeVolcano(df, sp, 'adj.p-value', 'significance', 1.0, 0.05);
@@ -165,14 +182,16 @@ category('Volcano', () => {
     const df = makeDeDf();
     const sp = createVolcanoPlot(df, {});
     const y = sp.props.yColumnName;
-    for (const metric of ['adj.p-value', 'p-value'] as const) {
-      for (const colorDim of ['significance', 'location'] as const) {
-        await recomputeVolcano(df, sp, metric, colorDim, 1.0, 0.05);
-        expect(sp.props.yColumnName, y); // binding stays stable
-        expect(sp.props.colorColumnName,
-          colorDim === 'location' ? 'Subcellular Location' : 'direction');
+    await withOfflineUniProt(async () => {
+      for (const metric of ['adj.p-value', 'p-value'] as const) {
+        for (const colorDim of ['significance', 'location'] as const) {
+          await recomputeVolcano(df, sp, metric, colorDim, 1.0, 0.05);
+          expect(sp.props.yColumnName, y); // binding stays stable
+          expect(sp.props.colorColumnName,
+            colorDim === 'location' ? 'Subcellular Location' : 'direction');
+        }
       }
-    }
+    });
   });
 
   test('recomputeVolcano: location color dim sets the Subcellular Location column', async () => {
@@ -183,7 +202,7 @@ category('Volcano', () => {
     ]);
     df.col('Protein ID')!.semType = SEMTYPE.PROTEIN_ID;
     const sp = createVolcanoPlot(df, {});
-    await recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05);
+    await withOfflineUniProt(() => recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05));
     expect(sp.props.colorColumnName, 'Subcellular Location');
     expect(df.col('Subcellular Location')!.semType, SEMTYPE.SUBCELLULAR_LOCATION);
   });
@@ -230,7 +249,7 @@ category('Volcano', () => {
     // every accession from the (faked) cross-session cache — no network.
     const restore = patchUserDataStorage({
       get: async () => ({
-        'P12345': 'Cytoplasm', 'P67890': 'Nucleus', 'P11111': 'Membrane',
+        'P12345': 'Cytoplasm', 'P67890': 'Nucleus', 'P11111': 'Plasma Membrane',
         '__schema_v': '13-04-1',
       }),
       put: async () => {},
@@ -441,7 +460,7 @@ category('Proteomics: 14-02', () => {
     let labeled = 0;
     for (let i = 0; i < df.rowCount; i++) {
       const v = labelCol.get(i) as string;
-      if (v.length > 0) { labeled++; expect(v.startsWith('D'), true); }
+      if (v.length > 0) {labeled++; expect(v.startsWith('D'), true);}
     }
     expect(labeled > 0, true);
   });
@@ -457,7 +476,7 @@ category('Proteomics: 14-02', () => {
     let labeled = 0;
     for (let i = 0; i < df.rowCount; i++) {
       const v = labelCol.get(i) as string;
-      if (v.length > 0) { labeled++; expect(v.startsWith('G'), true); }
+      if (v.length > 0) {labeled++; expect(v.startsWith('G'), true);}
     }
     expect(labeled > 0, true);
   });
@@ -482,11 +501,11 @@ category('Proteomics: 14-02', () => {
   test('volcanoMetricTagPersistsViaRecompute: recomputeVolcano writes proteomics.volcano_metric', async () => {
     const df = makeDeDf();
     const sp = createVolcanoPlot(df, {topNLabels: 0});
-    expect(df.getTag(VOLCANO_METRIC_TAG), 'adj.p-value');
+    expect(df.getTag(SIGNIFICANCE_METRIC_TAG), 'adj.p-value');
     await recomputeVolcano(df, sp, 'p-value', 'significance', 1.0, 0.05);
-    expect(df.getTag(VOLCANO_METRIC_TAG), 'p-value');
-    await recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05);
-    expect(df.getTag(VOLCANO_METRIC_TAG), 'adj.p-value');
+    expect(df.getTag(SIGNIFICANCE_METRIC_TAG), 'p-value');
+    await withOfflineUniProt(() => recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05));
+    expect(df.getTag(SIGNIFICANCE_METRIC_TAG), 'adj.p-value');
   });
 
   test('volcanoCounterRenders: heading + Total + per-direction rows', async () => {
@@ -539,7 +558,8 @@ category('Proteomics: 14-02', () => {
       (sp.root.querySelector('[data-volcano-counter]') as HTMLElement | null)?.textContent ?? '';
     await waitUntil(() => counterText().includes('Total: 2'),
       'volcano counter Total did not update to 2 after filter change', 3000);
-  }, {skipReason: 'Quarantined: counter overlay not refreshing on filter change on newer Datagrok runtime — see BACKLOG'});
+  }, {skipReason:
+    'Quarantined: counter overlay not refreshing on filter change on newer Datagrok runtime — see BACKLOG'});
 
   test('volcanoCounterEmptyFilter: zero rows still renders Total: 0', async () => {
     const df = makeRankedDeDf(20);
@@ -550,7 +570,8 @@ category('Proteomics: 14-02', () => {
       (sp.root.querySelector('[data-volcano-counter]') as HTMLElement | null)?.textContent ?? '';
     await waitUntil(() => counterText().includes('Total: 0'),
       'volcano counter Total did not reach 0 on empty filter', 3000);
-  }, {skipReason: 'Quarantined: counter overlay not refreshing on filter change on newer Datagrok runtime — see BACKLOG'});
+  }, {skipReason:
+    'Quarantined: counter overlay not refreshing on filter change on newer Datagrok runtime — see BACKLOG'});
 
   test('volcanoCounterSubscriptionsDisposedOnReentry: only one overlay remains after re-create', async () => {
     const df = makeRankedDeDf(50);
@@ -569,7 +590,7 @@ category('Proteomics: 14-02', () => {
     df.col('Protein ID')!.semType = SEMTYPE.PROTEIN_ID;
     const sp = createVolcanoPlot(df, {topNLabels: 0});
     // Switch color to Subcellular Location. Empty Protein IDs → all Unknown.
-    await recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05);
+    await withOfflineUniProt(() => recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05));
     // Unknown is one of the LOCKED 11+Unknown locations and should be present
     // in either the populated rows or the zero-count list. Poll past the
     // debounced recompute rather than a fixed sleep.
@@ -595,9 +616,151 @@ category('Proteomics: 14-02', () => {
     df.col('Protein ID')!.semType = SEMTYPE.PROTEIN_ID;
     const sp = createVolcanoPlot(df, {topNLabels: 0});
     expect(readVolcanoState(df, sp).colorDim, 'significance');
-    await recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05);
+    await withOfflineUniProt(() => recomputeVolcano(df, sp, 'adj.p-value', 'location', 1.0, 0.05));
     expect(readVolcanoState(df, sp).colorDim, 'location');
     await recomputeVolcano(df, sp, 'adj.p-value', 'significance', 1.0, 0.05);
     expect(readVolcanoState(df, sp).colorDim, 'significance');
+  });
+});
+
+/** Multi-comparison Candidates shape: one row per protein per contrast, plus
+ * the `Comparison (group1/group2)` column the Filters panel drives. Mirrors the
+ * Cytokinetics CSI file (45 contrasts stacked in one frame) at toy scale. */
+function makeMultiContrastDeDf(comparisons: string[]): DG.DataFrame {
+  const n = comparisons.length;
+  const log2fc = new Float32Array(n);
+  const adjp = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    log2fc[i] = i % 2 === 0 ? 3 : -3; // both sides significant at the defaults
+    adjp[i] = 0.001;
+  }
+  const df = DG.DataFrame.fromColumns([
+    DG.Column.fromStrings('Comparison (group1/group2)', comparisons),
+    DG.Column.fromStrings('Protein ID', Array.from({length: n}, (_, i) => `P${i}`)),
+    DG.Column.fromFloat32Array('log2FC', log2fc),
+    DG.Column.fromFloat32Array('adj.p-value', adjp),
+  ]);
+  df.col('log2FC')!.semType = SEMTYPE.LOG2FC;
+  df.col('adj.p-value')!.semType = SEMTYPE.P_VALUE;
+  return df;
+}
+
+const titleOf = (sp: DG.ScatterPlotViewer): string =>
+  ((sp.getOptions() as any)?.look?.title ?? '') as string;
+
+/** Karim Omar / Cytokinetics POC check-in, 2026-09-02: selecting one comparison
+ * in the Filters panel must be reflected by the volcano — the plotted subset,
+ * the title, and the Visible Proteins counter. These pin the title + direction
+ * relabelling half; the subset and the counter follow from df.filter itself
+ * once the old capture-restore handler is gone. */
+category('Proteomics: multi-contrast volcano', () => {
+  test('volcanoContrastMixedTitleCountsComparisons', async () => {
+    const df = makeMultiContrastDeDf(['A / B', 'C / D', 'A / B', 'C / D']);
+    const sp = createVolcanoPlot(df, {topNLabels: 0});
+    const cmp = df.col('Comparison (group1/group2)')!;
+    // Nothing filtered → the frame holds two contrasts, so the title must not
+    // claim either one of them.
+    refreshVolcanoContrast(df, sp, cmp);
+    expect(titleOf(sp), 'Volcano Plot: 2 comparisons');
+  });
+
+  test('volcanoContrastMixedTitleCountsOnlyVisibleComparisons', async () => {
+    const df = makeMultiContrastDeDf(['A / B', 'C / D', 'E / F', 'A / B', 'C / D', 'E / F']);
+    const sp = createVolcanoPlot(df, {topNLabels: 0});
+    const cmp = df.col('Comparison (group1/group2)')!;
+    df.filter.init((i) => cmp.get(i) !== 'E / F', false);
+    refreshVolcanoContrast(df, sp, cmp);
+    expect(titleOf(sp), 'Volcano Plot: 2 comparisons');
+  });
+
+  test('mixedDirectionLabels: shared denominator names the numerators and the denominator', async () => {
+    expect(JSON.stringify(mixedDirectionLabels(['A / V', 'B / V'])),
+      JSON.stringify({up: 'Enriched in A, B', down: 'Enriched in V'}));
+    expect(mixedDirectionLabels(['A / V', 'B / V', 'C / V', 'D / V']).up,
+      'Enriched in numerator (4 comparisons)');
+    expect(JSON.stringify(mixedDirectionLabels(['A / V', 'B / W'])),
+      JSON.stringify({up: 'Enriched in numerator', down: 'Enriched in denominator'}));
+  });
+
+  test('volcanoContrastMixedViewRelabelsDirectionsAndBack', async () => {
+    const df = makeMultiContrastDeDf(['A / V', 'B / V', 'C / W', 'A / V', 'B / V', 'C / W']);
+    const sp = createVolcanoPlot(df, {topNLabels: 0});
+    const cmp = df.col('Comparison (group1/group2)')!;
+    df.filter.init((i) => cmp.get(i) !== 'C / W', false);
+    expect(refreshVolcanoContrast(df, sp, cmp), true);
+    expect(df.col('direction')!.categories.includes('Enriched in A, B'), true);
+    expect(df.col('direction')!.categories.includes('Enriched in V'), true);
+    // Same mix again: nothing to rebuild.
+    expect(refreshVolcanoContrast(df, sp, cmp), false);
+    // A rebuild from elsewhere (Volcano Options) keeps the mixed labels.
+    ensureDirectionColumn(df, 1, 0.05);
+    expect(df.col('direction')!.categories.includes('Enriched in A, B'), true);
+    // One comparison again: its own pair.
+    df.filter.init((i) => cmp.get(i) === 'B / V', false);
+    expect(refreshVolcanoContrast(df, sp, cmp), true);
+    expect(df.col('direction')!.categories.includes('Enriched in B'), true);
+  });
+
+  test('volcanoContrastFollowsSingleFilteredComparison', async () => {
+    const df = makeMultiContrastDeDf(['A / B', 'C / D', 'A / B', 'C / D']);
+    const sp = createVolcanoPlot(df, {topNLabels: 0});
+    const cmp = df.col('Comparison (group1/group2)')!;
+
+    // Filter to the 'C / D' rows only.
+    df.filter.init((i) => cmp.get(i) === 'C / D', false);
+    const changed = refreshVolcanoContrast(df, sp, cmp);
+
+    expect(changed, true);
+    expect(titleOf(sp), 'Volcano Plot: C vs D');
+    const groups = getGroups(df)!;
+    expect(groups.group1.name, 'C');
+    expect(groups.group2.name, 'D');
+    // Direction legend labels must move with the contrast — they are what the
+    // counter overlay and the color legend read.
+    const cats = df.col('direction')!.categories;
+    expect(cats.includes('Enriched in C'), true);
+    expect(cats.includes('Enriched in D'), true);
+    expect(cats.includes('Enriched in A'), false);
+  });
+
+  test('volcanoContrastIsIdempotentOnRepeatedFilterEvents', async () => {
+    const df = makeMultiContrastDeDf(['A / B', 'C / D', 'A / B', 'C / D']);
+    const sp = createVolcanoPlot(df, {topNLabels: 0});
+    const cmp = df.col('Comparison (group1/group2)')!;
+    df.filter.init((i) => cmp.get(i) === 'A / B', false);
+
+    expect(refreshVolcanoContrast(df, sp, cmp), true);
+    // A second filter event on the same contrast must NOT rebuild the direction
+    // column — that is a full-frame rewrite on every debounce tick otherwise.
+    expect(refreshVolcanoContrast(df, sp, cmp), false);
+    expect(titleOf(sp), 'Volcano Plot: A vs B');
+  });
+
+  test('volcanoContrastRestoresCountWhenFilterCleared', async () => {
+    const df = makeMultiContrastDeDf(['A / B', 'C / D', 'A / B', 'C / D']);
+    const sp = createVolcanoPlot(df, {topNLabels: 0});
+    const cmp = df.col('Comparison (group1/group2)')!;
+
+    df.filter.init((i) => cmp.get(i) === 'C / D', false);
+    refreshVolcanoContrast(df, sp, cmp);
+    expect(titleOf(sp), 'Volcano Plot: C vs D');
+
+    df.filter.setAll(true, false);
+    refreshVolcanoContrast(df, sp, cmp);
+    expect(titleOf(sp), 'Volcano Plot: 2 comparisons');
+  });
+
+  test('volcanoThresholdsPersistForContrastRefresh', async () => {
+    const df = makeMultiContrastDeDf(['A / B', 'C / D']);
+    const sp = createVolcanoPlot(df, {topNLabels: 0, fcThreshold: 2.5, pThreshold: 0.01});
+    // The contrast refresh rebuilds the direction column and must reuse the
+    // thresholds the volcano was drawn with, not snap back to the defaults.
+    const t = readVolcanoThresholds(df);
+    expect(t.fcThreshold, 2.5);
+    expect(t.pThreshold, 0.01);
+    await recomputeVolcano(df, sp, 'adj.p-value', 'significance', 1.25, 0.2);
+    const t2 = readVolcanoThresholds(df);
+    expect(t2.fcThreshold, 1.25);
+    expect(t2.pThreshold, 0.2);
   });
 });

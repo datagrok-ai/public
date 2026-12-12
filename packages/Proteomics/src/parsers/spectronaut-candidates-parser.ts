@@ -1,8 +1,9 @@
 import * as DG from 'datagrok-api/dg';
 import {SEMTYPE, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD} from '../utils/proteomics-types';
-import {addPrimaryColumnIfNeeded, detectDelimiter} from './shared-utils';
+import {addPrimaryColumnIfNeeded, detectDelimiter, excludeRowsByValue} from './shared-utils';
 import {resolveGeneLabels} from '../utils/gene-label-resolver';
 import {setGroups} from '../analysis/experiment-setup';
+import {categoryReader} from '../utils/raw-buffers';
 
 /** Column name variants for protein-level identifiers in Spectronaut Candidates output.
  * Modern Spectronaut prefixes with `PG.`; older / re-exported reports may strip it. */
@@ -61,16 +62,7 @@ function findCol(df: DG.DataFrame, names: readonly string[]): DG.Column | null {
 function filterContaminantRows(df: DG.DataFrame, idColName: string): void {
   const col = df.col(idColName);
   if (!col) return;
-  for (let i = 0; i < df.rowCount; i++) {
-    const val = col.get(i);
-    if (typeof val !== 'string') continue;
-    for (const prefix of CONTAMINANT_PREFIXES) {
-      if (val.startsWith(prefix)) {
-        df.filter.set(i, false, false);
-        break;
-      }
-    }
-  }
+  excludeRowsByValue(df, [col], (v) => CONTAMINANT_PREFIXES.some((p) => v.startsWith(p)));
 }
 
 /** Renames a column to the canonical downstream name. Skips the rename if the
@@ -119,10 +111,12 @@ function normalizeCandidatesSign(df: DG.DataFrame): void {
   const reversed = `${canonG2} / ${canonG1}`;
 
   // Flip ONLY rows whose declared comparison is the exact reverse of canonical.
+  const cmp = categoryReader(cmpCol);
+  const reversedCat = cmp.cats.indexOf(reversed);
   const flip = new Uint8Array(n);
   let anyFlip = false;
   for (let i = 0; i < n; i++) {
-    if (cmpCol.get(i) === reversed) {
+    if (cmp.idx[i] === reversedCat) {
       flip[i] = 1;
       anyFlip = true;
     }
@@ -165,17 +159,19 @@ function normalizeCandidatesSign(df: DG.DataFrame): void {
   // set — memory feedback_dg_column_bulk_init).
   const cmpVals: string[] = new Array(n);
   for (let i = 0; i < n; i++)
-    cmpVals[i] = flip[i] ? canonical! : (cmpCol.get(i) as string);
+    cmpVals[i] = flip[i] ? canonical! : cmp.cats[cmp.idx[i]];
   cmpCol.init((i) => cmpVals[i]);
 
   const condNumCol = findCol(df, CONDITION_NUM_COLUMNS);
   const condDenCol = findCol(df, CONDITION_DEN_COLUMNS);
   if (condNumCol && condDenCol) {
+    const cn = categoryReader(condNumCol);
+    const cd = categoryReader(condDenCol);
     const cnVals: string[] = new Array(n);
     const cdVals: string[] = new Array(n);
     for (let i = 0; i < n; i++) {
-      cnVals[i] = flip[i] ? canonG1 : (condNumCol.get(i) as string);
-      cdVals[i] = flip[i] ? canonG2 : (condDenCol.get(i) as string);
+      cnVals[i] = flip[i] ? canonG1 : cn.cats[cn.idx[i]];
+      cdVals[i] = flip[i] ? canonG2 : cd.cats[cd.idx[i]];
     }
     condNumCol.init((i) => cnVals[i]);
     condDenCol.init((i) => cdVals[i]);
@@ -204,21 +200,29 @@ function normalizeCandidatesSign(df: DG.DataFrame): void {
  *   - Significance is computed from |log2FC| ≥ 1.0 and adj.p-value ≤ 0.05 by
  *     default, matching `runDifferentialExpression`'s defaults. */
 export async function parseSpectronautCandidatesText(text: string): Promise<DG.DataFrame> {
-  const delimiter = detectDelimiter(text);
-  const raw = DG.DataFrame.fromCsv(text, {delimiter});
+  return finalizeSpectronautCandidates(DG.DataFrame.fromCsv(text, {delimiter: detectDelimiter(text)}));
+}
 
+/** Everything {@link parseSpectronautCandidatesText} does after reading the file, on a frame
+ *  with Spectronaut's own column names. Comparisons computed from a Report
+ *  (`analysis/all-comparisons.ts`) come through here too, so they open exactly as an
+ *  imported Candidates file does. */
+export async function finalizeSpectronautCandidates(raw: DG.DataFrame): Promise<DG.DataFrame> {
   const idCol = findCol(raw, PROTEIN_ID_COLUMNS);
-  if (!idCol)
+  if (!idCol) {
     throw new Error(`Spectronaut Candidates: missing protein-group column ` +
       `(expected one of ${PROTEIN_ID_COLUMNS.join(', ')})`);
+  }
 
-  if (!findCol(raw, LOG2FC_COLUMNS))
+  if (!findCol(raw, LOG2FC_COLUMNS)) {
     throw new Error(`Spectronaut Candidates: missing log2 ratio column ` +
       `(expected one of ${LOG2FC_COLUMNS.join(', ')})`);
+  }
 
-  if (!findCol(raw, ADJ_P_COLUMNS))
+  if (!findCol(raw, ADJ_P_COLUMNS)) {
     throw new Error(`Spectronaut Candidates: missing q-value column ` +
       `(expected one of ${ADJ_P_COLUMNS.join(', ')})`);
+  }
 
   raw.filter.init((_i) => true);
   filterContaminantRows(raw, idCol.name);

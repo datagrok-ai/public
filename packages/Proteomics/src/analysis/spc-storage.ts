@@ -147,16 +147,15 @@ function parseCsvRow(line: string): string[] {
       i++;
       let cell = '';
       while (i < line.length) {
-        if (line[i] === '"') {
-          if (line[i + 1] === '"') { cell += '"'; i += 2; }
-          else { i++; break; }
-        } else { cell += line[i]; i++; }
+        if (line[i] === '"')
+          if (line[i + 1] === '"') {cell += '"'; i += 2;} else {i++; break;}
+        else {cell += line[i]; i++;}
       }
       out.push(cell);
       if (line[i] === ',') i++;
     } else {
       let cell = '';
-      while (i < line.length && line[i] !== ',') { cell += line[i]; i++; }
+      while (i < line.length && line[i] !== ',') {cell += line[i]; i++;}
       out.push(cell);
       if (line[i] === ',') i++;
     }
@@ -199,7 +198,7 @@ function deserializeRow(cells: string[]): SpcRunRow {
   try {
     const raw = get('rules_tripped');
     if (raw) rulesTripped = JSON.parse(raw) as string[];
-  } catch { /* malformed → empty */ }
+  } catch {/* malformed → empty */}
   const sourceProjectId = get('source_project_id');
   return {
     run_id: get('run_id'),
@@ -216,10 +215,6 @@ function deserializeRow(cells: string[]): SpcRunRow {
     source_df_name: get('source_df_name'),
     computed_at: get('computed_at'),
   };
-}
-
-function emptyCsv(): string {
-  return RUNS_CSV_COLUMNS.map(csvEscape).join(',') + '\n';
 }
 
 function rowsToCsv(rows: SpcRunRow[]): string {
@@ -362,9 +357,9 @@ export async function loadRuns(
   instrumentId?: string, opts?: StorageOpts,
 ): Promise<SpcRunRow[]> {
   const rows = await readRowsFromCsv(opts);
-  const filtered = instrumentId
-    ? rows.filter((r) => r.instrument_id === instrumentId)
-    : rows;
+  const filtered = instrumentId ?
+    rows.filter((r) => r.instrument_id === instrumentId) :
+    rows;
   // Pitfall 7 lever: ALWAYS sort by acquisition_datetime, never by computed_at
   // or insertion order. ISO-8601 lex-sorts correctly.
   filtered.sort((a, b) => a.acquisition_datetime.localeCompare(b.acquisition_datetime));

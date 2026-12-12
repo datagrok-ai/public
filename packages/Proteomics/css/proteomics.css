@@ -1,0 +1,84 @@
+.proteomics-de-hint {
+  font-style: italic;
+  color: var(--grey-4);
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.proteomics-enrichment-pooled-warning {
+  color: var(--red-3);
+}
+
+.proteomics-warning-banner {
+  background: var(--orange-1, #fff3cd);
+  border: 1px solid var(--orange-2, #ffeeba);
+  color: var(--orange-4, #856404);
+  padding: 8px;
+  margin: 4px 0;
+  border-radius: 4px;
+}
+
+.proteomics-norm-preview {
+  width: 100%;
+  height: 250px;
+  border: 1px solid var(--grey-2);
+  margin-top: 8px;
+}
+
+.proteomics-dialog-hint {
+  font-style: italic;
+  color: var(--grey-4);
+  margin: 4px 0;
+  font-size: 12px;
+  max-width: 420px;
+}
+
+.proteomics-dialog-warning {
+  color: var(--orange-4, #b26a00);
+  margin: 4px 0;
+  font-size: 12px;
+  max-width: 420px;
+}
+
+.proteomics-dialog-note {
+  font-size: 12px;
+  color: var(--grey-4);
+  margin-bottom: 8px;
+}
+
+.proteomics-import-preview {
+  border: 1px solid var(--grey-2);
+  margin-top: 8px;
+  width: 100%;
+}
+
+.proteomics-import-preview-grid {
+  width: 100%;
+  height: 180px;
+}
+
+.proteomics-import-preview-caption {
+  font-size: 11px;
+  color: var(--grey-4);
+  padding: 2px 4px;
+}
+
+.proteomics-import-preview-message {
+  padding: 8px;
+  color: var(--grey-4);
+}
+
+.proteomics-share-summary {
+  background: var(--grey-1);
+  padding: 8px;
+  border-radius: 4px;
+  margin: 8px 0;
+  font-family: monospace;
+  font-size: 11px;
+}
+
+.proteomics-spc-run-list {
+  max-height: 300px;
+  overflow-y: auto;
+}
+

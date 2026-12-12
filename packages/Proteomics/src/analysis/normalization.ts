@@ -1,10 +1,15 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
+import {floatRaw} from '../utils/raw-buffers';
+import {vsnInWorker} from './differential-expression';
 
 import {SEMTYPE} from '../utils/proteomics-types';
 import {unpivotIntensities} from '../viewers/qc-computations';
-import {callRScript, R_CALL_TIMEOUT_MS} from '../utils/r-call';
+import {ChoiceInput, Form} from '@datagrok-libraries/u2';
+import {columnsInput} from '@datagrok-libraries/u2/dg';
+import {showU2Dialog} from '../utils/u2-dialog';
+import '../../css/proteomics.css';
 
 /** Median-centers each specified column in-place.
  * Subtracts the column median from every non-null value.
@@ -23,12 +28,20 @@ export function medianNormalize(df: DG.DataFrame, colNames: string[]): void {
 
     const raw = col.getRawData() as Float32Array | Float64Array;
     for (let i = 0; i < raw.length; i++) {
-      if (!col.isNone(i))
+      if (raw[i] !== DG.FLOAT_NULL)
         raw[i] -= median;
     }
   }
   df.fireValuesChanged();
   df.setTag('proteomics.normalized', 'true');
+}
+
+/** Row mask for the normalization preview: every row up to `cap`, else an even
+ * stride through the frame so the sampled distribution mirrors the full one. */
+function previewRowMask(rowCount: number, cap: number = 20000): DG.BitSet {
+  if (rowCount <= cap) return DG.BitSet.create(rowCount, () => true);
+  const stride = Math.ceil(rowCount / cap);
+  return DG.BitSet.create(rowCount, (i) => i % stride === 0);
 }
 
 /** Quantile-normalizes the specified columns in-place.
@@ -50,7 +63,7 @@ export function quantileNormalize(df: DG.DataFrame, colNames: string[]): void {
     const raw = col.getRawData() as Float32Array | Float64Array;
     const indices: number[] = [];
     for (let i = 0; i < nRows; i++) {
-      if (!col.isNone(i))
+      if (raw[i] !== DG.FLOAT_NULL)
         indices.push(i);
     }
     // Sort indices by value (ascending)
@@ -108,70 +121,62 @@ export function quantileNormalize(df: DG.DataFrame, colNames: string[]): void {
   df.setTag('proteomics.normalized', 'true');
 }
 
-/** Performs Variance-Stabilizing Normalization via server-side R script.
- * Operates on raw (non-log2) intensity columns and writes results to log2 columns.
- * Falls back to quantile normalization if R is unavailable or doesn't answer within `timeoutMs`. */
-export async function vsnNormalize(df: DG.DataFrame, colNames: string[],
-  timeoutMs: number = R_CALL_TIMEOUT_MS): Promise<void> {
-  try {
-    // Find raw intensity column names by stripping log2() prefix
-    const rawColNames: string[] = [];
-    const log2ColNames: string[] = [];
-    for (const name of colNames) {
-      if (name.startsWith('log2(') && name.endsWith(')')) {
-        const rawName = name.slice(5, -1);
-        if (df.col(rawName)) {
-          rawColNames.push(rawName);
-          log2ColNames.push(name);
-        }
-      }
+/** Variance-stabilizing normalization (vsn's `justvsn`, in the Web Worker) of the raw
+ * intensities behind the `log2(...)` columns, whose values it replaces with vsn's glog2.
+ * Falls back to quantile normalization when there are no raw columns or vsn fails. */
+export async function vsnNormalize(df: DG.DataFrame, colNames: string[]): Promise<void> {
+  const rawColNames: string[] = [];
+  const log2ColNames: string[] = [];
+  for (const name of colNames) {
+    if (name.startsWith('log2(') && name.endsWith(')') && df.col(name.slice(5, -1))) {
+      rawColNames.push(name.slice(5, -1));
+      log2ColNames.push(name);
     }
-
-    if (rawColNames.length === 0) {
-      // No raw columns found, fall back to quantile
-      if (colNames.length < 2) {
-        grok.shell.warning('Cannot normalize — VSN needs raw intensity columns and quantile fallback needs at least 2 columns');
-        return;
-      }
-      grok.shell.warning('No raw intensity columns found for VSN — using quantile normalization');
-      quantileNormalize(df, colNames);
-      return;
-    }
-
-    // Build clean DataFrame with simple column names (s1, s2, ...)
-    const exprDf = DG.DataFrame.create(df.rowCount);
-    for (let i = 0; i < rawColNames.length; i++) {
-      const src = df.col(rawColNames[i])!;
-      const srcRaw = src.getRawData() as Float32Array | Float64Array;
-      const dst = exprDf.columns.addNewFloat(`s${i + 1}`);
-      dst.init((r) => srcRaw[r]);
-    }
-
-    const result = await callRScript<DG.DataFrame>('Proteomics:VsnNormalize', {exprDf}, timeoutMs);
-
-    // Copy VSN output (glog2 scale) into log2 intensity columns
-    for (let i = 0; i < log2ColNames.length; i++) {
-      const dst = df.col(log2ColNames[i])!;
-      const src = result.col(`s${i + 1}`)!;
-      const dstRaw = dst.getRawData() as Float32Array | Float64Array;
-      const srcRaw = src.getRawData() as Float32Array | Float64Array;
-      for (let r = 0; r < df.rowCount; r++) {
-        if (srcRaw[r] !== DG.FLOAT_NULL)
-          dstRaw[r] = srcRaw[r];
-      }
-    }
-
-    df.fireValuesChanged();
-    df.setTag('proteomics.normalized', 'true');
-  } catch (e: any) {
-    console.warn('VSN normalization failed, using quantile fallback:', e);
-    if (colNames.length < 2) {
-      grok.shell.warning('VSN failed and quantile fallback needs at least 2 columns — data left unnormalized');
-      return;
-    }
-    grok.shell.warning('R environment unavailable — using quantile normalization');
-    quantileNormalize(df, colNames);
   }
+  const fallback = (warning: string): void => {
+    if (colNames.length < 2) {
+      grok.shell.warning(`${warning}; quantile normalization needs at least 2 columns, so the data is left as is`);
+      return;
+    }
+    grok.shell.warning(`${warning} — using quantile normalization`);
+    quantileNormalize(df, colNames);
+  };
+  if (rawColNames.length === 0) {
+    fallback('No raw intensity columns found for VSN');
+    return;
+  }
+
+  // MaxQuant writes 0 for a missing intensity and an INT column's null is INT_NULL: both
+  // must reach vsn as missing, or its glog turns them into low "observations" and erases the
+  // missingness the imputation step handles.
+  const nRows = df.rowCount;
+  const nSamples = rawColNames.length;
+  const x = new Float64Array(nRows * nSamples);
+  rawColNames.forEach((name, s) => {
+    const raw = floatRaw(df.col(name)!);
+    for (let r = 0; r < nRows; r++) {
+      const v = raw[r];
+      x[r * nSamples + s] = v === DG.FLOAT_NULL || !Number.isFinite(v) || v <= 0 ? NaN : v;
+    }
+  });
+
+  let h: Float64Array;
+  try {
+    h = await vsnInWorker(x, nSamples);
+  } catch (e: any) {
+    console.warn('VSN failed, using quantile fallback:', e);
+    fallback(`VSN failed (${e?.message ?? e})`);
+    return;
+  }
+  log2ColNames.forEach((name, s) => {
+    const dstRaw = df.col(name)!.getRawData() as Float32Array | Float64Array;
+    for (let r = 0; r < nRows; r++) {
+      const v = h[r * nSamples + s];
+      if (Number.isFinite(v)) dstRaw[r] = v;
+    }
+  });
+  df.fireValuesChanged();
+  df.setTag('proteomics.normalized', 'true');
 }
 
 /** Shows a dialog for normalizing intensity columns.
@@ -187,69 +192,56 @@ export function showNormalizationDialog(df: DG.DataFrame): void {
     .filter((c) => c.semType === SEMTYPE.INTENSITY && c.name.startsWith('log2('))
     .map((c) => c.name);
 
-  const log2Cols = log2ColNames.map((n) => df.col(n)!);
-
   // Pre-normalized warning banner (NORM-04)
-  const warningDiv = ui.div([], {style: {
-    background: '#FFF3CD', border: '1px solid #FFEEBA', color: '#856404',
-    padding: '8px', margin: '4px 0', borderRadius: '4px',
-    display: df.getTag('proteomics.preNormalized') === 'true' ? '' : 'none',
-  }});
+  const warningDiv = ui.div([], 'proteomics-warning-banner');
+  warningDiv.style.display = df.getTag('proteomics.preNormalized') === 'true' ? '' : 'none';
   warningDiv.textContent =
     'This data may be pre-normalized (Spectronaut). Additional normalization may distort results.';
 
-  // Method selector (NORM-03)
-  const methodInput = ui.input.choice('Method', {
-    value: 'Median Centering',
-    items: ['Median Centering', 'Quantile', 'VSN'],
-    nullable: false,
-  });
+  showU2Dialog('Normalize', 'normalize', () => {
+    // Method selector (NORM-03)
+    const methodInput = new ChoiceInput({
+      label: 'Method',
+      value: 'Median Centering',
+      items: ['Median Centering', 'Quantile', 'VSN'],
+      nullable: false,
+    });
 
-  // Column picker
-  const colsInput = ui.input.columns('Intensity columns', {
-    table: df, available: log2ColNames, value: log2Cols,
-  });
+    // Column picker
+    const colsInput = columnsInput('Intensity columns', df,
+      {value: log2ColNames, filter: (c: DG.Column) => log2ColNames.includes(c.name)});
 
-  // Box plot preview container
-  const plotContainer = ui.div([], {style: {
-    width: '100%', height: '250px', border: '1px solid #ddd', marginTop: '8px',
-  }});
+    // Box plot preview container
+    const plotContainer = ui.div([], 'proteomics-norm-preview');
 
-  function updatePreview(): void {
-    plotContainer.innerHTML = '';
-    const selected = colsInput.value.map((c: DG.Column) => c.name);
-    if (selected.length === 0) return;
+    function updatePreview(method: string | null, selected: string[]): void {
+      plotContainer.innerHTML = '';
+      if (selected.length === 0) return;
 
-    // Clone DataFrame and apply selected normalization for preview
-    const clone = df.clone(null, selected);
-    const method = methodInput.value;
-    if (method === 'Median Centering')
-      medianNormalize(clone, selected);
-    else if (method === 'Quantile')
-      quantileNormalize(clone, selected);
-    // VSN requires async R call -- show un-normalized distributions as preview
+      // Preview on a strided sample of rows: the box plot needs the shape of each
+      // sample's distribution, not every protein, and cloning + normalizing +
+      // unpivoting a 500K-row frame on every input change froze the dialog.
+      const clone = df.clone(previewRowMask(df.rowCount), selected);
+      if (method === 'Median Centering')
+        medianNormalize(clone, selected);
+      else if (method === 'Quantile')
+        quantileNormalize(clone, selected);
+      // VSN runs in the worker on OK; the preview shows the distributions before it.
 
-    const longDf = unpivotIntensities(clone, selected);
-    const boxPlot = DG.Viewer.boxPlot(longDf, {
-      valueColumnName: 'Intensity', categoryColumnName: 'Sample',
-    } as any);
-    boxPlot.root.style.width = '100%';
-    boxPlot.root.style.height = '220px';
-    plotContainer.appendChild(boxPlot.root);
-  }
+      const longDf = unpivotIntensities(clone, selected);
+      const boxPlot = DG.Viewer.boxPlot(longDf, {
+        valueColumnName: 'Intensity', categoryColumnName: 'Sample',
+      } as any);
+      boxPlot.root.style.width = '100%';
+      boxPlot.root.style.height = '220px';
+      plotContainer.appendChild(boxPlot.root);
+    }
 
-  methodInput.onChanged.subscribe(() => updatePreview());
-  colsInput.onChanged.subscribe(() => updatePreview());
-  updatePreview();
-
-  ui.dialog('Normalize')
-    .add(warningDiv)
-    .add(methodInput)
-    .add(colsInput)
-    .add(plotContainer)
-    .onOK(async () => {
-      const selected = colsInput.value.map((c: DG.Column) => c.name);
-      const method = methodInput.value as string;
+    const form = new Form().add(methodInput).add(colsInput).addElement(plotContainer);
+    form.effect(() => updatePreview(methodInput.value, colsInput.value));
+    return {form, onOK: async () => {
+      const selected = colsInput.peek();
+      const method = methodInput.peek();
       if (method === 'Median Centering')
         medianNormalize(df, selected);
       else if (method === 'Quantile')
@@ -257,6 +249,6 @@ export function showNormalizationDialog(df: DG.DataFrame): void {
       else if (method === 'VSN')
         await vsnNormalize(df, selected);
       grok.shell.info(`Normalized ${selected.length} columns (${method})`);
-    })
-    .show();
+    }, lead: [warningDiv]};
+  });
 }

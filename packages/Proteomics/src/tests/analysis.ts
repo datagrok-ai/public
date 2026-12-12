@@ -1,12 +1,13 @@
 import * as DG from 'datagrok-api/dg';
 import {category, test, expect} from '@datagrok-libraries/test/src/test';
 import {setGroups, getGroups, GroupAssignment, seedAnnotationDialogInputs,
-  setOrganism, getOrganism, applyAnnotation} from '../analysis/experiment-setup';
+  setOrganism, getOrganism, applyAnnotation, reportConditions} from '../analysis/experiment-setup';
 import {medianNormalize, quantileNormalize, vsnNormalize} from '../analysis/normalization';
 import {imputeMinProb, imputeKnn, imputeZero, imputeMean, imputeMedian} from '../analysis/imputation';
-import {runDifferentialExpression, copyDEResultsToFrame, getDefaultComparison}
+import {runDifferentialExpression, getDefaultComparison}
   from '../analysis/differential-expression';
 import {SEMTYPE} from '../utils/proteomics-types';
+import {floatRaw} from '../utils/raw-buffers';
 
 /** Build a test DataFrame with protein IDs and intensity columns for two groups. */
 function makeTestDf(
@@ -157,6 +158,19 @@ category('Experiment Setup', () => {
     expect(seed.group2Cols.length, 1);
     expect(seed.group1Cols[0].name, 's1');
     expect(seed.group2Cols[0].name, 's3');
+  });
+
+  test('reportConditions groups a Report\'s runs by condition, and nothing else', async () => {
+    const cols = ['log2(A6-EHT_1)', 'log2(V2_EHT_1)', 'log2(A6-EHT_2)', 'log2(V2_EHT_2)', 'log2(2D_1)'];
+    const df = makeTestDf(3, cols, []);
+    expect(reportConditions(df, cols).size, 0);
+    df.setTag('proteomics.source', 'spectronaut');
+    const conditions = reportConditions(df, cols);
+    expect(JSON.stringify([...conditions]), JSON.stringify([
+      ['A6-EHT', ['log2(A6-EHT_1)', 'log2(A6-EHT_2)']],
+      ['V2_EHT', ['log2(V2_EHT_1)', 'log2(V2_EHT_2)']],
+      ['2D', ['log2(2D_1)']],
+    ]));
   });
 
   test('seedAnnotationDialogInputs falls back to defaults when stored names are empty', async () => {
@@ -332,23 +346,50 @@ category('Normalization', () => {
     expect(df.col('s2')!.isNone(1), true);
   });
 
-  test('vsnNormalize falls back to quantile on R failure', async () => {
-    const c1 = DG.Column.fromFloat32Array('log2(s1)', new Float32Array([5, 2, 3, 6]));
-    const c2 = DG.Column.fromFloat32Array('log2(s2)', new Float32Array([4, 14, 8, 2]));
-    c1.semType = SEMTYPE.INTENSITY;
-    c2.semType = SEMTYPE.INTENSITY;
-    // Also add raw columns so VSN can find them
-    const r1 = DG.Column.fromFloat32Array('s1', new Float32Array([32, 4, 8, 64]));
-    const r2 = DG.Column.fromFloat32Array('s2', new Float32Array([16, 16384, 256, 4]));
-    const df = DG.DataFrame.fromColumns([
-      DG.Column.fromStrings('id', ['P0', 'P1', 'P2', 'P3']),
-      r1, r2, c1, c2,
-    ]);
-    // In the test environment R is unavailable: the call fails or never answers, so bound it well
-    // inside the test timeout and expect the quantile fallback either way.
-    await vsnNormalize(df, ['log2(s1)', 'log2(s2)'], 10000);
-    // Should still set the tag even via fallback
+  test('vsnNormalize replaces the log2 columns with vsn glog2 and keeps missing values missing', async () => {
+    // 300 proteins, 4 samples; sample k is scaled by 2^k, which vsn's per-sample calibration removes.
+    const n = 300;
+    let seed = 1;
+    const rand = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const base = Array.from({length: n}, () => Math.pow(2, 10 + 10 * rand()));
+    const cols: DG.Column[] = [];
+    const names: string[] = [];
+    for (let k = 0; k < 4; k++) {
+      const raw = Float32Array.from(base, (b, i) => k === 0 && i === 0 ? 0 : b * Math.pow(2, k) * (0.9 + 0.2 * rand()));
+      cols.push(DG.Column.fromFloat32Array(`s${k}`, raw));
+      const log2 = DG.Column.fromFloat32Array(`log2(s${k})`, raw.map((v) => v > 0 ? Math.log2(v) : DG.FLOAT_NULL));
+      log2.semType = SEMTYPE.INTENSITY;
+      cols.push(log2);
+      names.push(`log2(s${k})`);
+    }
+    const df = DG.DataFrame.fromColumns(cols);
+    await vsnNormalize(df, names);
     expect(df.getTag('proteomics.normalized'), 'true');
+    expect(df.col('log2(s0)')!.isNone(0), true);
+    const median = (name: string): number => {
+      const v = Array.from(df.col(name)!.getRawData() as Float32Array)
+        .filter((x) => x !== DG.FLOAT_NULL).sort((a, b) => a - b);
+      return v[v.length >> 1];
+    };
+    // Before vsn the medians are 3 log2 units apart; after it, within a fraction of one.
+    expect(Math.abs(median('log2(s3)') - median('log2(s0)')) < 0.3, true);
+  });
+
+  test('vsnNormalize falls back to quantile when vsn cannot fit', async () => {
+    // Two proteins are far too few for vsn's fit.
+    const c1 = DG.Column.fromFloat32Array('log2(s1)', new Float32Array([5, 2]));
+    const c2 = DG.Column.fromFloat32Array('log2(s2)', new Float32Array([4, 14]));
+    const df = DG.DataFrame.fromColumns([
+      DG.Column.fromFloat32Array('s1', new Float32Array([32, 4])),
+      DG.Column.fromFloat32Array('s2', new Float32Array([16, 16384])),
+      c1, c2,
+    ]);
+    await vsnNormalize(df, ['log2(s1)', 'log2(s2)']);
+    expect(df.getTag('proteomics.normalized'), 'true');
+    // Quantile normalization leaves both columns with identical sorted values.
+    const sorted1 = Array.from(df.col('log2(s1)')!.getRawData() as Float32Array).sort((a, b) => a - b);
+    const sorted2 = Array.from(df.col('log2(s2)')!.getRawData() as Float32Array).sort((a, b) => a - b);
+    expect(sorted1.every((v, i) => Math.abs(v - sorted2[i]) < 1e-6), true);
   });
 });
 
@@ -413,7 +454,7 @@ category('Imputation', () => {
       DG.Column.fromStrings('id', ['P0', 'P1', 'P2', 'P3', 'P4']),
       c1, c2, c3,
     ]);
-    const count = imputeKnn(df, ['s1', 's2', 's3'], 3);
+    const count = await imputeKnn(df, ['s1', 's2', 's3'], 3);
     expect(count, 1);
     // The imputed value should be close to 21 (average of 3 nearest neighbors' s2 values)
     const imputed = df.col('s2')!.get(2);
@@ -431,10 +472,65 @@ category('Imputation', () => {
       DG.Column.fromStrings('id', ['P0', 'P1', 'P2']),
       c1, c2,
     ]);
-    const count = imputeKnn(df, ['s1', 's2'], 10);
+    const count = await imputeKnn(df, ['s1', 's2'], 10);
     // Should have imputed 4 values (rows 1 and 2, both columns)
     // Row 1 and 2 are all-missing, so they should get column means
     expect(count >= 2, true);
+  });
+
+  test('kNN imputation matches the sort-every-row reference on random data with ties', async () => {
+    // The reference is the original algorithm: distances to every row, stable sort, first k.
+    let seed = 11;
+    const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const nRows = 120;
+    const nCols = 6;
+    const k = 5;
+    const data: number[][] = [];
+    for (let c = 0; c < nCols; c++) {
+      // Rounded values make equal distances common, so tie order is exercised.
+      data.push(Array.from({length: nRows}, () => rnd() < 0.2 ? NaN : Math.round(rnd() * 4)));
+    }
+    const ref = data.map((col) => col.slice());
+    const miss = (r: number, c: number): boolean => Number.isNaN(data[c][r]);
+    const means = data.map((col) => {
+      const v = col.filter((x) => !Number.isNaN(x));
+      return v.length ? v.reduce((a, b) => a + b, 0) / v.length : NaN;
+    });
+    for (let r = 0; r < nRows; r++) {
+      if (!data.some((_, c) => miss(r, c))) continue;
+      if (data.every((_, c) => miss(r, c))) {
+        for (let c = 0; c < nCols; c++) if (isFinite(means[c])) ref[c][r] = means[c];
+        continue;
+      }
+      const d: {row: number; dist: number}[] = [];
+      for (let o = 0; o < nRows; o++) {
+        if (o === r) continue;
+        let s2 = 0;
+        let n = 0;
+        for (let c = 0; c < nCols; c++)
+          if (!miss(r, c) && !miss(o, c)) {s2 += (data[c][r] - data[c][o]) ** 2; n++;}
+
+        if (n > 0) d.push({row: o, dist: Math.sqrt(s2 / n)});
+      }
+      d.sort((a, b) => a.dist - b.dist);
+      const nb = d.slice(0, k);
+      for (let c = 0; c < nCols; c++) {
+        if (!miss(r, c)) continue;
+        const vals = nb.filter((x) => !miss(x.row, c)).map((x) => data[c][x.row]);
+        const v = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : means[c];
+        if (isFinite(v)) ref[c][r] = v;
+      }
+    }
+    const df = DG.DataFrame.fromColumns(data.map((col, c) => DG.Column.fromFloat32Array(`s${c}`,
+      Float32Array.from(col, (x) => Number.isNaN(x) ? DG.FLOAT_NULL : x))));
+    await imputeKnn(df, data.map((_, c) => `s${c}`), k);
+    let mismatches = 0;
+    for (let c = 0; c < nCols; c++) {
+      const got = df.col(`s${c}`)!.getRawData() as Float32Array;
+      for (let r = 0; r < nRows; r++)
+        if (Math.abs(got[r] - Math.fround(ref[c][r])) > 1e-5) mismatches++;
+    }
+    expect(mismatches, 0);
   });
 
   test('kNN imputation returns correct count and sets tag', async () => {
@@ -446,7 +542,7 @@ category('Imputation', () => {
       DG.Column.fromStrings('id', ['P0', 'P1', 'P2', 'P3']),
       c1, c2,
     ]);
-    const count = imputeKnn(df, ['s1', 's2'], 3);
+    const count = await imputeKnn(df, ['s1', 's2'], 3);
     expect(count, 2);
     expect(df.getTag('proteomics.imputed'), 'true');
     // All values should be filled
@@ -535,7 +631,7 @@ category('Differential Expression', () => {
     const g1Vals = g1Names.map(() => Array.from({length: nProteins}, () => 5.0));
     const g2Vals = g2Names.map(() => Array.from({length: nProteins}, () => 10.0));
     const df = makeTestDf(nProteins, g1Names, g2Names, g1Vals, g2Vals);
-    runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
+    await runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
     const fcCol = df.col('log2FC')!;
     // log2FC = mean(group2) - mean(group1) = 10 - 5 = 5 (positive)
     for (let i = 0; i < nProteins; i++)
@@ -543,7 +639,6 @@ category('Differential Expression', () => {
   });
 
   test('DE produces valid p-values between 0 and 1', async () => {
-    // Use slightly varied values so t-test produces real p-values
     const g1Names = ['ctrl1', 'ctrl2', 'ctrl3'];
     const g2Names = ['treat1', 'treat2', 'treat3'];
     const nProteins = 3;
@@ -558,7 +653,7 @@ category('Differential Expression', () => {
       [10.1, 9.8, 10.0],
     ];
     const df = makeTestDf(nProteins, g1Names, g2Names, g1Vals, g2Vals);
-    runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
+    await runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
     const pCol = df.col('p-value')!;
     const adjCol = df.col('adj.p-value')!;
     for (let i = 0; i < nProteins; i++) {
@@ -567,22 +662,25 @@ category('Differential Expression', () => {
     }
   });
 
-  test('proteins with <2 replicates get null p-values', async () => {
-    // Protein 0: only 1 non-null value in group1
+  test('a protein missing a whole group gets a null p-value', async () => {
+    // limma tests a protein with one value per group (the prior supplies the
+    // variance), but a protein with no value in one group has no contrast.
     const g1Names = ['ctrl1', 'ctrl2', 'ctrl3'];
     const g2Names = ['treat1', 'treat2', 'treat3'];
     const df = DG.DataFrame.fromColumns([
-      DG.Column.fromStrings('Protein ID', ['P0']),
-      DG.Column.fromFloat32Array('ctrl1', new Float32Array([5.0])),
-      DG.Column.fromFloat32Array('ctrl2', new Float32Array([DG.FLOAT_NULL])),
-      DG.Column.fromFloat32Array('ctrl3', new Float32Array([DG.FLOAT_NULL])),
-      DG.Column.fromFloat32Array('treat1', new Float32Array([10.0])),
-      DG.Column.fromFloat32Array('treat2', new Float32Array([10.5])),
-      DG.Column.fromFloat32Array('treat3', new Float32Array([9.5])),
+      DG.Column.fromStrings('Protein ID', ['P0', 'P1', 'P2']),
+      DG.Column.fromFloat32Array('ctrl1', new Float32Array([DG.FLOAT_NULL, 5.0, 6.0])),
+      DG.Column.fromFloat32Array('ctrl2', new Float32Array([DG.FLOAT_NULL, 5.2, 6.1])),
+      DG.Column.fromFloat32Array('ctrl3', new Float32Array([DG.FLOAT_NULL, 4.9, 5.8])),
+      DG.Column.fromFloat32Array('treat1', new Float32Array([10.0, 7.0, 6.2])),
+      DG.Column.fromFloat32Array('treat2', new Float32Array([10.5, 7.1, 5.9])),
+      DG.Column.fromFloat32Array('treat3', new Float32Array([9.5, 6.8, 6.0])),
     ]);
-    runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
+    await runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
     const pCol = df.col('p-value')!;
     expect(pCol.isNone(0), true);
+    expect(df.col('log2FC')!.isNone(0), true);
+    expect(pCol.isNone(1), false);
   });
 
   test('significant column marks proteins passing both thresholds', async () => {
@@ -601,7 +699,7 @@ category('Differential Expression', () => {
       DG.Column.fromFloat32Array('treat2', new Float32Array([12.1, 4.8])),
       DG.Column.fromFloat32Array('treat3', new Float32Array([11.9, 5.0])),
     ]);
-    runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment', 1.0, 0.05);
+    await runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment', 1.0, 0.05);
     const sigCol = df.col('significant')!;
     // Protein 0: FC ~ 7, very significant
     expect(sigCol.get(0), true);
@@ -616,7 +714,7 @@ category('Differential Expression', () => {
     const g1Vals = g1Names.map(() => Array.from({length: nProteins}, () => 5.0));
     const g2Vals = g2Names.map(() => Array.from({length: nProteins}, () => 10.0));
     const df = makeTestDf(nProteins, g1Names, g2Names, g1Vals, g2Vals);
-    runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
+    await runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
     expect(df.getTag('proteomics.de_complete'), 'true');
   });
 
@@ -642,16 +740,16 @@ category('Differential Expression', () => {
     // runDifferentialExpression(df, denominatorCols, numeratorCols, ...) and
     // log2FC = mean(numerator) - mean(denominator).
     const dfDeclared = makeTestDf(n, g1, g2, g1v, g2v);
-    runDifferentialExpression(dfDeclared, g2, g1, 'WT', 'DMD');
+    await runDifferentialExpression(dfDeclared, g2, g1, 'WT', 'DMD');
     const declared = dfDeclared.col('log2FC')!.get(0) as number;
 
     // Reversed selection (manual override): numerator = group2 = WT.
     const dfReversed = makeTestDf(n, g1, g2, g1v, g2v);
-    runDifferentialExpression(dfReversed, g1, g2, 'DMD', 'WT');
+    await runDifferentialExpression(dfReversed, g1, g2, 'DMD', 'WT');
     const reversed = dfReversed.col('log2FC')!.get(0) as number;
 
-    expect(declared > 0, true);  // DMD higher → positive in declared orientation
-    expect(reversed < 0, true);  // sign flips under reversal
+    expect(declared > 0, true); // DMD higher → positive in declared orientation
+    expect(reversed < 0, true); // sign flips under reversal
     expect(Math.abs(Math.abs(declared) - Math.abs(reversed)) < 1e-6, true); // |unchanged|
   });
 
@@ -662,61 +760,67 @@ category('Differential Expression', () => {
     const g1Vals = g1Names.map(() => Array.from({length: nProteins}, () => 5.0));
     const g2Vals = g2Names.map(() => Array.from({length: nProteins}, () => 10.0));
     const df = makeTestDf(nProteins, g1Names, g2Names, g1Vals, g2Vals);
-    runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
+    await runDifferentialExpression(df, g1Names, g2Names, 'Control', 'Treatment');
     expect(df.col('log2FC')!.semType, SEMTYPE.LOG2FC);
     expect(df.col('p-value')!.semType, SEMTYPE.P_VALUE);
     expect(df.col('adj.p-value')!.semType, SEMTYPE.P_VALUE);
   });
 });
 
-// ── R-result alignment (DEqMS scramble regression) ──────────────────
 
-category('DE result alignment', () => {
-  test('copyDEResultsToFrame realigns by row key, not position', async () => {
-    // Simulates an R result returned SORTED by significance (the DEqMS bug):
-    // result row j belongs to df protein index `row[j]-1`, NOT j.
-    const n = 4;
-    const df = DG.DataFrame.fromColumns([
-      DG.Column.fromStrings('Protein ID', ['P0', 'P1', 'P2', 'P3']),
-    ]);
-    const rowKey = [3, 1, 4, 2]; // result rows map to df idx 2,0,3,1
-    // Encode each row's intended df index as its value, so a correct realign
-    // makes df row i hold value i. A positional copy would fail this.
-    const result = DG.DataFrame.fromColumns([
-      DG.Column.fromList('int', 'row', rowKey),
-      DG.Column.fromList('double', 'log2FC', rowKey.map((r) => r - 1)),
-      DG.Column.fromList('double', 'p.value', rowKey.map((r) => r - 1)),
-      DG.Column.fromList('double', 'adj.p.value', rowKey.map((r) => r - 1)),
-      DG.Column.fromList('bool', 'significant', rowKey.map((r) => r - 1 === 0)),
-    ]);
+// ── DEqMS ───────────────────────────────────────────────────────────
 
-    const sigCount = copyDEResultsToFrame(df, result);
+/** 40 proteins, 3 vs 3, peptide counts 1..10; protein 0 shifts by 4 log2 units. */
+function deqmsFrame(): DG.DataFrame {
+  const n = 40;
+  let seed = 11;
+  const noise = (): number => {
+    seed = (seed * 16807) % 2147483647;
+    return seed / 2147483647 - 0.5;
+  };
+  const g1Names = ['ctrl1', 'ctrl2', 'ctrl3'];
+  const g2Names = ['treat1', 'treat2', 'treat3'];
+  const counts = Array.from({length: n}, (_, i) => 1 + (i % 10));
+  const g1Vals = g1Names.map(() => counts.map((c) => 20 + noise() * 2 / Math.sqrt(c)));
+  const g2Vals = g2Names.map(() => counts.map((c, i) => 20 + (i === 0 ? 4 : 0) + noise() * 2 / Math.sqrt(c)));
+  const df = makeTestDf(n, g1Names, g2Names, g1Vals, g2Vals);
+  df.columns.add(DG.Column.fromInt32Array('Peptides', Int32Array.from(counts)));
+  return df;
+}
 
-    for (let i = 0; i < n; i++) {
-      expect(df.col('log2FC')!.get(i), i);
-      expect(df.col('p-value')!.get(i), i);
-      expect(df.col('adj.p-value')!.get(i), i);
-      expect(df.col('significant')!.get(i), i === 0);
-    }
-    expect(sigCount, 1);
+category('DEqMS', () => {
+  const g1 = ['ctrl1', 'ctrl2', 'ctrl3'];
+  const g2 = ['treat1', 'treat2', 'treat3'];
+
+  test('DEqMS with a peptide count column tags the method and finds the shifted protein', async () => {
+    const df = deqmsFrame();
+    await runDifferentialExpression(df, g1, g2, 'Control', 'Treatment', 1.0, 0.05, df.col('Peptides')!);
+    expect(df.getTag('proteomics.de_method'), 'deqms');
+    expect(df.col('significant')!.get(0), true);
+    const p = floatRaw(df.col('p-value')!);
+    for (let i = 0; i < df.rowCount; i++)
+      expect(p[i] >= 0 && p[i] <= 1, true);
   });
 
-  test('copyDEResultsToFrame falls back to positional without row key', async () => {
-    const df = DG.DataFrame.fromColumns([
-      DG.Column.fromStrings('Protein ID', ['P0', 'P1', 'P2']),
-    ]);
-    const result = DG.DataFrame.fromColumns([
-      DG.Column.fromList('double', 'log2FC', [10, 20, 30]),
-      DG.Column.fromList('double', 'p.value', [1, 2, 3]),
-      DG.Column.fromList('double', 'adj.p.value', [4, 5, 6]),
-      DG.Column.fromList('bool', 'significant', [false, true, false]),
-    ]);
+  test('DEqMS p-values differ from limma on the same data', async () => {
+    const limmaDf = deqmsFrame();
+    await runDifferentialExpression(limmaDf, g1, g2, 'Control', 'Treatment');
+    const deqmsDf = deqmsFrame();
+    await runDifferentialExpression(deqmsDf, g1, g2, 'Control', 'Treatment', 1.0, 0.05, deqmsDf.col('Peptides')!);
+    expect(limmaDf.getTag('proteomics.de_method'), 'limma');
+    const a = floatRaw(limmaDf.col('p-value')!);
+    const b = floatRaw(deqmsDf.col('p-value')!);
+    expect(Array.from(a).some((v, i) => Math.abs(v - b[i]) > 1e-6 * v), true);
+    // Same contrast, so the fold changes are identical.
+    expect(limmaDf.col('log2FC')!.get(5), deqmsDf.col('log2FC')!.get(5));
+  });
 
-    copyDEResultsToFrame(df, result);
-
-    expect(df.col('log2FC')!.get(1), 20);
-    expect(df.col('adj.p-value')!.get(2), 6);
-    expect(df.col('significant')!.get(1), true);
-    expect(df.col('significant')!.get(0), false);
+  test('DEqMS tests a constant protein as unchanged, as R does', async () => {
+    // Rounding leaves a constant protein a variance of ~1e-15, not 0, so DEqMS
+    // (R and this port alike) fits it into the trend and gives it p ~ 1.
+    const df = deqmsFrame();
+    for (const name of [...g1, ...g2]) df.col(name)!.set(3, 21);
+    await runDifferentialExpression(df, g1, g2, 'Control', 'Treatment', 1.0, 0.05, df.col('Peptides')!);
+    expect(floatRaw(df.col('p-value')!)[3] > 0.99, true);
   });
 });

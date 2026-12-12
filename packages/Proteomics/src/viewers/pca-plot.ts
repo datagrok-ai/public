@@ -90,7 +90,7 @@ export function createPcaPlot(
   groupAssignment: GroupAssignment,
   title?: string,
 ): {viewer: DG.ScatterPlotViewer; pcaDf: DG.DataFrame} {
-  const {pcaDf, varianceExplained} = computePCA(df, intensityCols, groupAssignment);
+  const {pcaDf} = computePCA(df, intensityCols, groupAssignment);
 
   // Find PC column names (they include variance in the name).
   const pc1ColName = pcaDf.columns.toList().find((c) => c.name.startsWith('PC1'))?.name;

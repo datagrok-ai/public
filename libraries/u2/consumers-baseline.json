@@ -328,7 +328,7 @@
       }
     },
     "packages/ApiTests": {
-      "files": 240,
+      "files": 241,
       "u2Files": 2,
       "valueValue": 1,
       "valuePeek": 0,
@@ -353,7 +353,7 @@
       "cssLines": 0,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 1581,
+      "commentLines": 1588,
       "fileHeaders": 1,
       "privateDocs": 0,
       "classes": {
@@ -699,7 +699,7 @@
       "cssLines": 0,
       "cssInternalLines": 0,
       "cssImportant": 0,
-      "commentLines": 362,
+      "commentLines": 365,
       "fileHeaders": 0,
       "privateDocs": 0,
       "classes": {
@@ -927,6 +927,49 @@
         "u2/no-snapshot-in-live-slot": 0,
         "u2/reason-text": 0,
         "u2/no-raw-column-list": 0,
+        "u2/build-in-owner": 0,
+        "u2/no-unowned-root": 0
+      }
+    },
+    "packages/Proteomics": {
+      "files": 92,
+      "u2Files": 14,
+      "valueValue": 0,
+      "valuePeek": 0,
+      "runInScope": 0,
+      "runWith": 0,
+      "runWithUndefined": 0,
+      "newScope": 0,
+      "viewZoo": 0,
+      "freeSubscribe": 0,
+      "enabledOpt": 3,
+      "okEnabled": 0,
+      "deepDgIndex": 0,
+      "deepImports": 0,
+      "controlBuild": 0,
+      "newAppHeader": 0,
+      "rawSubscribe": 9,
+      "tsInternalSelectors": 5,
+      "subclassU2": 0,
+      "subclassEms": 0,
+      "classBuildsUi": 0,
+      "cssFiles": 1,
+      "cssLines": 84,
+      "cssInternalLines": 0,
+      "cssImportant": 0,
+      "commentLines": 3679,
+      "fileHeaders": 3,
+      "privateDocs": 0,
+      "classes": {
+        "subclassU2": [],
+        "subclassEms": [],
+        "classBuildsUi": []
+      },
+      "lint": {
+        "u2/comments": 1,
+        "u2/no-snapshot-in-live-slot": 0,
+        "u2/reason-text": 0,
+        "u2/no-raw-column-list": 1,
         "u2/build-in-owner": 0,
         "u2/no-unowned-root": 0
       }
@@ -1304,6 +1347,26 @@
       "grown": [
         "../private/plugins/bio/Bio cssInternalLines: 0 → 5",
         "../private/plugins/compute/PmxStudio cssInternalLines: 0 → 5"
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "reason": "Proteomics joins as a u2 consumer: its dialogs moved to u2 on a branch merged after the baseline was cut; inputs are owned by showU2Dialog, which disposes them on close",
+      "grown": [
+        "packages/Proteomics enabledOpt: 0 → 3",
+        "packages/Proteomics rawSubscribe: 0 → 9",
+        "packages/Proteomics tsInternalSelectors: 0 → 5",
+        "packages/Proteomics cssLines: 0 → 84",
+        "packages/Proteomics fileHeaders: 0 → 3"
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "reason": "Proteomics joins as a u2 consumer: its dialogs moved to u2 on a branch merged after the baseline was cut; inputs are owned by showU2Dialog, which disposes them on close",
+      "grown": [
+        "packages/Proteomics u2/comments: 0 → 1",
+        "packages/Proteomics u2/no-raw-column-list: 0 → 1",
+        "packages/Proteomics u2/no-unowned-root: 0 → 59"
       ]
     }
   ]

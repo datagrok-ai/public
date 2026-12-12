@@ -27,11 +27,12 @@ import {getGroups} from '../analysis/experiment-setup';
  *  CONTEXT.md domain pin: narrate what an expert would assume known. */
 function methodLabel(method: string): string {
   switch (method) {
-    case 'limma': return 'limma — moderated t-test';
-    case 'deqms': return 'DEqMS — peptide-count-aware moderated t-test';
-    case 't-test': return 'Welch t-test';
-    case 'spectronaut': return 'Spectronaut Candidates (pre-computed DE)';
-    default: return method || '(unknown method)';
+  case 'limma': return 'limma — moderated t-test';
+  case 'deqms': return 'DEqMS — peptide-count-aware moderated t-test';
+  case 't-test': return 'Welch t-test';
+  case 'spectronaut': return 'Spectronaut Candidates (pre-computed DE)';
+  case 'spectronaut-ttest': return 'Spectronaut t-test — Welch t-test on linear intensities, Storey q-values';
+  default: return method || '(unknown method)';
   }
 }
 
@@ -71,11 +72,11 @@ function readSharerEmail(df: DG.DataFrame, meta: PublishedMetadata): string | nu
       const v = col.get(0);
       if (v != null && v !== '') return String(v);
     }
-  } catch { /* fall through */ }
+  } catch {/* fall through */}
   try {
     const t = df.getTag(PUBLISHED_TAGS.PUBLISHED_BY_EMAIL);
     if (t) return t;
-  } catch { /* fall through */ }
+  } catch {/* fall through */}
   return null;
 }
 
@@ -111,17 +112,17 @@ export function publishedAnalysisPanel(proteinId: string): DG.Widget {
   body.appendChild(ui.h2('Shared analysis details'));
 
   const groups = getGroups(df);
-  const comparison = groups != null
-    ? `${groups.group2.name} vs ${groups.group1.name}`
-    : 'unavailable';
+  const comparison = groups != null ?
+    `${groups.group2.name} vs ${groups.group1.name}` :
+    'unavailable';
 
   const fcFold = Number.isFinite(meta.fcThreshold) ? Math.pow(2, meta.fcThreshold) : NaN;
-  const fcLabel = Number.isFinite(meta.fcThreshold)
-    ? `log2(${meta.fcThreshold}) (${Number.isFinite(fcFold) ? fcFold.toFixed(2) : 'NaN'}-fold)`
-    : '(unknown)';
-  const pLabel = Number.isFinite(meta.pThreshold)
-    ? `${meta.pThreshold} (FDR-adjusted)`
-    : '(unknown)';
+  const fcLabel = Number.isFinite(meta.fcThreshold) ?
+    `log2(${meta.fcThreshold}) (${Number.isFinite(fcFold) ? fcFold.toFixed(2) : 'NaN'}-fold)` :
+    '(unknown)';
+  const pLabel = Number.isFinite(meta.pThreshold) ?
+    `${meta.pThreshold} (FDR-adjusted)` :
+    '(unknown)';
 
   body.appendChild(fieldRow('Project', meta.project || '(unknown)'));
   body.appendChild(fieldRow('Shared', dateSlice(meta.publishedAt)));

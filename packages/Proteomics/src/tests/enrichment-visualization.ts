@@ -1,7 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import * as rxjs from 'rxjs';
-import {category, test, expect} from '@datagrok-libraries/test/src/test';
+import {category, test, expect, delay} from '@datagrok-libraries/test/src/test';
 import {
   CHART_TOP_MARKER_COL,
   NEG_LOG10_FDR_COL,
@@ -83,9 +83,9 @@ function addDirectionColumn(df: DG.DataFrame, dirs: ('Up' | 'Down')[]): void {
  * equality the platform uses). */
 function countViewersBoundTo(tv: DG.TableView, target: DG.DataFrame): number {
   let n = 0;
-  for (const v of tv.viewers) {
+  for (const v of tv.viewers)
     if ((v.dataFrame as any)?.dart === (target as any).dart) n++;
-  }
+
   return n;
 }
 
@@ -100,9 +100,9 @@ function countAllViewers(tv: DG.TableView): number {
 /** Counts `true` cells in a boolean column without relying on stats semantics. */
 function trueCount(col: DG.Column): number {
   let n = 0;
-  for (let i = 0; i < col.length; i++) {
+  for (let i = 0; i < col.length; i++)
     if (col.get(i) === true) n++;
-  }
+
   return n;
 }
 
@@ -178,8 +178,8 @@ category('Enrichment Visualization', () => {
     enrichDf.selection.fireChanged();
 
     // Check that TP53 (row 0) and BRCA1 (row 1) are selected
-    expect(proteinDf.selection.get(0), true);  // TP53
-    expect(proteinDf.selection.get(1), true);  // BRCA1
+    expect(proteinDf.selection.get(0), true); // TP53
+    expect(proteinDf.selection.get(1), true); // BRCA1
     expect(proteinDf.selection.get(2), false); // EGFR
     expect(proteinDf.selection.get(3), false); // MYC
     expect(proteinDf.selection.get(4), false); // AKT1
@@ -201,8 +201,8 @@ category('Enrichment Visualization', () => {
     enrichDf.selection.fireChanged();
 
     // Union: TP53 (row 0) from term 0, EGFR (row 2) from term 1; nothing else.
-    expect(proteinDf.selection.get(0), true);  // TP53
-    expect(proteinDf.selection.get(2), true);  // EGFR
+    expect(proteinDf.selection.get(0), true); // TP53
+    expect(proteinDf.selection.get(2), true); // EGFR
     expect(proteinDf.selection.get(1), false); // BRCA1 — in neither term
     expect(proteinDf.selection.trueCount, 2);
 
@@ -263,8 +263,8 @@ category('Enrichment Visualization', () => {
     // (the visible single-click behavior).
     enrichDf.currentRowIdx = 0;
 
-    expect(proteinDf.selection.get(0), true);  // TP53
-    expect(proteinDf.selection.get(1), true);  // BRCA1
+    expect(proteinDf.selection.get(0), true); // TP53
+    expect(proteinDf.selection.get(1), true); // BRCA1
     expect(proteinDf.selection.trueCount, 2);
 
     sub.unsubscribe();
@@ -272,8 +272,8 @@ category('Enrichment Visualization', () => {
 
   test('wireEnrichmentToVolcano current term is ignored while a term selection is active', async () => {
     const enrichDf = makeMockEnrichmentDf(3);
-    enrichDf.col('Intersection')!.set(0, 'TP53');       // term 0 → TP53 (row 0)
-    enrichDf.col('Intersection')!.set(1, 'EGFR, MYC');  // term 1 → EGFR (row 2), MYC (row 3)
+    enrichDf.col('Intersection')!.set(0, 'TP53'); // term 0 → TP53 (row 0)
+    enrichDf.col('Intersection')!.set(1, 'EGFR, MYC'); // term 1 → EGFR (row 2), MYC (row 3)
     const proteinDf = makeMockProteinDf();
 
     const sub = wireEnrichmentToVolcano(enrichDf, proteinDf);
@@ -288,8 +288,8 @@ category('Enrichment Visualization', () => {
     // Changing the current row to term 0 must NOT clobber the active selection.
     enrichDf.currentRowIdx = 0;
     expect(proteinDf.selection.get(0), false); // TP53 not added
-    expect(proteinDf.selection.get(2), true);  // EGFR still selected
-    expect(proteinDf.selection.trueCount, 2);  // unchanged
+    expect(proteinDf.selection.get(2), true); // EGFR still selected
+    expect(proteinDf.selection.trueCount, 2); // unchanged
 
     sub.unsubscribe();
   });
@@ -328,6 +328,10 @@ category('Enrichment Visualization', () => {
       expect(proteinDf.selection.trueCount >= 1, true,
         'selecting an enrichment term should mark matching protein rows');
     } finally {
+      // The docked charts filter by a formula whose column the platform builds
+      // asynchronously; closing the view before it resolves raises a Dart-side
+      // NullError in DataFrameViewer.createCombinedRowFilter at teardown.
+      await delay(200);
       enrichTv.close();
       proteinTv.close();
     }
@@ -355,6 +359,10 @@ category('Enrichment Visualization', () => {
       expect(countViewersBoundTo(enrichTv, proteinDf), 0,
         'enrichment view must not carry a proteinDf-bound volcano');
     } finally {
+      // The docked charts filter by a formula whose column the platform builds
+      // asynchronously; closing the view before it resolves raises a Dart-side
+      // NullError in DataFrameViewer.createCombinedRowFilter at teardown.
+      await delay(200);
       enrichTv.close();
       proteinTv.close();
     }
@@ -379,6 +387,10 @@ category('Enrichment Visualization', () => {
       expect(focusedDart === (enrichDf as any).dart, true,
         'focused view should be the enrichment TableView after enrichment runs');
     } finally {
+      // The docked charts filter by a formula whose column the platform builds
+      // asynchronously; closing the view before it resolves raises a Dart-side
+      // NullError in DataFrameViewer.createCombinedRowFilter at teardown.
+      await delay(200);
       enrichTv.close();
       proteinTv.close();
     }
@@ -406,6 +418,10 @@ category('Enrichment Visualization', () => {
       expect(txt.includes('capped at 15 per source'), true);
       expect(txt.includes('Re-run with the filter off'), true);
     } finally {
+      // The docked charts filter by a formula whose column the platform builds
+      // asynchronously; closing the view before it resolves raises a Dart-side
+      // NullError in DataFrameViewer.createCombinedRowFilter at teardown.
+      await delay(200);
       tv.close();
     }
   });
@@ -420,6 +436,10 @@ category('Enrichment Visualization', () => {
       const banners = tv.root.querySelectorAll('[data-smart-filter-banner="true"]');
       expect(banners.length, 0);
     } finally {
+      // The docked charts filter by a formula whose column the platform builds
+      // asynchronously; closing the view before it resolves raises a Dart-side
+      // NullError in DataFrameViewer.createCombinedRowFilter at teardown.
+      await delay(200);
       tv.close();
     }
   });

@@ -143,14 +143,28 @@ export function wireEnrichmentToVolcano(
   const geneCol = findColumn(proteinDf, SEMTYPE.GENE_SYMBOL, ['gene name', 'gene symbol']);
   if (!geneCol) return rxjs.Subscription.EMPTY;
 
-  // Build gene -> protein-row index once.
-  const geneToRows = new Map<string, number[]>();
+  // Build gene -> protein-row index once, bucketing by raw category index so
+  // the row scan touches only a typed array — geneCol.get(i)/isNone(i) per row
+  // crosses the JS/native boundary once per protein and is the slow half of
+  // opening this dashboard on a large frame.
+  const cats = geneCol.categories;
+  const raw = geneCol.getRawData();
+  const catRows: (number[] | undefined)[] = new Array(cats.length);
   for (let i = 0; i < proteinDf.rowCount; i++) {
-    if (!geneCol.isNone(i)) {
-      const gene = (geneCol.get(i) as string).trim();
-      if (!geneToRows.has(gene)) geneToRows.set(gene, []);
-      geneToRows.get(gene)!.push(i);
-    }
+    const c = raw[i];
+    (catRows[c] ??= []).push(i);
+  }
+  const geneToRows = new Map<string, number[]>();
+  for (let c = 0; c < cats.length; c++) {
+    const rows = catRows[c];
+    if (!rows) continue;
+    const gene = (cats[c] ?? '').trim();
+    if (!gene) continue; // empty category == the column's null slot
+    const existing = geneToRows.get(gene);
+    if (existing) // two categories can trim to the same gene
+      for (const r of rows) existing.push(r);
+    else
+      geneToRows.set(gene, rows);
   }
 
   // Union of protein rows whose gene is a member of ANY of the given enrichment
@@ -173,9 +187,9 @@ export function wireEnrichmentToVolcano(
 
   // Replace the volcano selection with exactly `rows` (empty set → cleared).
   const selectProteins = (rows: Set<number>): void => {
-    proteinDf.selection.setAll(false, false);
-    for (const row of rows) proteinDf.selection.set(row, true, false);
-    proteinDf.selection.fireChanged();
+    // One native call for the whole mask; selection.set(row) per member
+    // protein was ~90K calls per click on a multi-comparison Candidates frame.
+    proteinDf.selection.init((i) => rows.has(i), true);
   };
 
   // (1)+(3) Selected terms → union of member proteins; no selection → cleared.
@@ -192,9 +206,19 @@ export function wireEnrichmentToVolcano(
     selectProteins(idx >= 0 ? proteinRowsForTerms([idx]) : new Set());
   };
 
+  // Synchronous on purpose: callers (and the cross-link tests) expect the
+  // protein selection to reflect the term selection immediately. Each event
+  // costs one native call now that the mask ships via selection.init.
   const sub = new rxjs.Subscription();
   sub.add(enrichDf.onSelectionChanged.subscribe(() => applySelection()));
   sub.add(enrichDf.onCurrentRowChanged.subscribe(() => applyCurrentRow()));
+  // Tear down with either frame; callers that drop the returned handle (project
+  // reopen) would otherwise keep the protein row map and listeners alive.
+  const isLinked = (df: DG.DataFrame) => (df as any)?.dart === (enrichDf as any).dart ||
+    (df as any)?.dart === (proteinDf as any).dart;
+  sub.add(grok.events.onTableRemoved.subscribe((e) => {
+    if (isLinked(e.args.dataFrame)) sub.unsubscribe();
+  }));
   return sub;
 }
 
@@ -203,10 +227,8 @@ export function wireEnrichmentToVolcano(
 function hasDirection(enrichDf: DG.DataFrame, direction: 'Up' | 'Down'): boolean {
   const dirCol = enrichDf.col('Direction');
   if (!dirCol) return false;
-  for (let i = 0; i < enrichDf.rowCount; i++) {
-    if (dirCol.get(i) === direction) return true;
-  }
-  return false;
+  const cat = dirCol.categories.indexOf(direction);
+  return cat >= 0 && (dirCol.getRawData() as Int32Array).includes(cat);
 }
 
 /**
@@ -231,9 +253,9 @@ export function openEnrichmentVisualization(
   // spawns a duplicate "Enrichment Results (2)" tab (precedent: the protein-TV
   // lookup that used to live here; 13-07 SUMMARY).
   let existing: DG.TableView | undefined;
-  for (const v of grok.shell.tableViews) {
-    if ((v.dataFrame as any)?.dart === (enrichDf as any).dart) { existing = v; break; }
-  }
+  for (const v of grok.shell.tableViews)
+    if ((v.dataFrame as any)?.dart === (enrichDf as any).dart) {existing = v; break;}
+
   const tv = existing ?? grok.shell.addTableView(enrichDf);
 
   // Dock the dot/bar charts onto the ENRICHMENT results view — not the protein

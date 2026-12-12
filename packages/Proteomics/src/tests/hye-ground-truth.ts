@@ -16,22 +16,23 @@ import {_package} from '../package-test';
  *   - E. coli = 3:1 true → |log2FC| ≈ 1.7        (should be recovered)
  *
  * This drives the ACTUAL report path — parse (PG.IBAQ pivot, log2) then the
- * client-side differential-expression (Welch's t-test + BH FDR, the guaranteed
- * fallback that runs without an R environment) — and asserts three invariants
+ * client-side differential expression (limma moderated t + BH FDR, which runs
+ * without an R environment) — and asserts three invariants
  * against ground truth. It is a calibration guard: a regression in log2 handling,
  * group assignment, the FDR correction, or precursor→protein aggregation moves
  * these numbers off their known-good operating point.
  *
  * Thresholds are deliberately loose floors/ceilings around the measured operating
- * point (recall 0.900, human FPR 0.033, null median log2FC +0.023, at a permissive
- * |log2FC| >= 0.58 cut) so ordinary numerical drift does not flake, while a real
+ * point (recall ~0.92, human FPR 0.033, null median log2FC +0.023, at a permissive
+ * |log2FC| >= 0.58 cut; recall was 0.900 under the former Welch t-test, and the
+ * limma figure is from R limma on the same file) so ordinary numerical drift does not flake, while a real
  * breakage trips them. These reproduce the independent report-path HYE validation.
  */
 
 const FIXTURE_PATH = 'demo/spectronaut-hye-mix.tsv';
 
 // Invariant bounds (measured operating point in parentheses; see file header).
-const RECALL_MIN = 0.80; // (0.900) true positives — yeast + E. coli — called significant
+const RECALL_MIN = 0.80; // (~0.92) true positives — yeast + E. coli — called significant
 const HUMAN_FPR_MAX = 0.10; // (0.033) ≈ 2× nominal 5%; human nulls wrongly called significant
 const NULL_MEDFC_MAX = 0.10; // (0.023) |median log2FC| of the human null must sit near 0
 
@@ -66,7 +67,7 @@ category('HYE ground truth', () => {
     // 0.58 clears both true classes (yeast 1.0, E. coli 1.7) so the recall floor
     // reflects the method's discriminative power, not a threshold knife-edge.
     const FC_CUT = 0.58; const P_CUT = 0.05;
-    runDifferentialExpression(df, groups!.group1.columns, groups!.group2.columns,
+    await runDifferentialExpression(df, groups!.group1.columns, groups!.group2.columns,
       groups!.group1.name, groups!.group2.name, FC_CUT, P_CUT);
 
     const orgCol = df.col('PG.Organisms') ??

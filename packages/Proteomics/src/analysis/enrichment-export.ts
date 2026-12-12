@@ -2,9 +2,12 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
-import {findProteomicsColumns} from '../utils/column-detection';
+import {NumberInput, Form} from '@datagrok-libraries/u2';
+import {findProteomicsColumns, significanceLabel} from '../utils/column-detection';
+import {showU2Dialog} from '../utils/u2-dialog';
 import {DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD} from '../utils/proteomics-types';
 import {splitGenesByDirection, countSignificantProteins} from './enrichment';
+import {categoryReader} from '../utils/raw-buffers';
 
 /**
  * Exports the exact inputs an enrichment run would use — the up-regulated gene
@@ -36,9 +39,10 @@ export function buildEnrichmentInputsCsv(
     throw new Error('No gene-name or protein-ID column found to export.');
 
   const geneForRow = new Map<number, string>();
+  const ids = categoryReader(idCol);
   for (let i = 0; i < df.rowCount; i++) {
-    const v = idCol.get(i) as string | null;
-    if (v) geneForRow.set(i, String(v));
+    const v = ids.cats[ids.idx[i]];
+    if (v) geneForRow.set(i, v);
   }
 
   const fcRaw = cols.log2fc.getRawData() as Float32Array | Float64Array;
@@ -69,33 +73,28 @@ export function showEnrichmentInputExportDialog(df: DG.DataFrame): void {
     return;
   }
 
-  const fcInput = ui.input.float('|log2FC| threshold', {value: DEFAULT_FC_THRESHOLD});
-  fcInput.setTooltip('Minimum absolute fold change for a gene to count as up/down.');
-  const pInput = ui.input.float('Adj. p-value threshold', {value: DEFAULT_P_THRESHOLD});
-  pInput.setTooltip('Maximum adjusted p-value for a gene to count as up/down.');
+  const metric = significanceLabel(df);
+  showU2Dialog('Export Enrichment Inputs', 'exportEnrichmentInputs', () => {
+    const fcInput = new NumberInput({label: '|log2FC| threshold', value: DEFAULT_FC_THRESHOLD,
+      tooltipText: 'Minimum absolute fold change for a gene to count as up/down.'});
+    const pInput = new NumberInput({label: `${metric} threshold`, value: DEFAULT_P_THRESHOLD,
+      tooltipText: `Maximum ${metric.toLowerCase()} for a gene to count as up/down.`});
 
-  const countDiv = ui.divText('');
-  const updateCount = () => {
-    const r = countSignificantProteins(df, fcInput.value ?? DEFAULT_FC_THRESHOLD,
-      pInput.value ?? DEFAULT_P_THRESHOLD, cols.log2fc!, cols.pValue!);
-    countDiv.textContent = `${r.significant} of ${r.total.toLocaleString()} proteins significant`;
-  };
-  updateCount();
-  fcInput.onChanged.subscribe(updateCount);
-  pInput.onChanged.subscribe(updateCount);
-
-  ui.dialog('Export Enrichment Inputs')
-    .add(countDiv)
-    .add(fcInput)
-    .add(pInput)
-    .onOK(() => {
-      const fc = fcInput.value ?? DEFAULT_FC_THRESHOLD;
-      const p = pInput.value ?? DEFAULT_P_THRESHOLD;
+    const countDiv = ui.divText('');
+    const form = new Form().add(fcInput).add(pInput);
+    form.effect(() => {
+      const r = countSignificantProteins(df, fcInput.value ?? DEFAULT_FC_THRESHOLD,
+        pInput.value ?? DEFAULT_P_THRESHOLD, cols.log2fc!, cols.pValue!);
+      countDiv.textContent = `${r.significant} of ${r.total.toLocaleString()} proteins significant`;
+    });
+    return {form, onOK: () => {
+      const fc = fcInput.peek() ?? DEFAULT_FC_THRESHOLD;
+      const p = pInput.peek() ?? DEFAULT_P_THRESHOLD;
       const {csv, counts} = buildEnrichmentInputsCsv(df, fc, p);
       const base = df.name ? `${df.name} — enrichment inputs` : 'enrichment inputs';
       DG.Utils.download(`${base}.csv`, csv, 'text/csv');
       grok.shell.info(
         `Exported ${counts.up} up, ${counts.down} down, ${counts.background} background genes.`);
-    })
-    .show();
+    }, lead: [countDiv]};
+  });
 }

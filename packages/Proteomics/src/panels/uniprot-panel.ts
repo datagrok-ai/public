@@ -2,7 +2,7 @@ import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {fetchUniProtEntry} from '../analysis/subcellular-location';
-import {getGroups, GroupAssignment} from '../analysis/experiment-setup';
+import {getGroups} from '../analysis/experiment-setup';
 import {findColumn} from '../utils/column-detection';
 import {SEMTYPE, DIRECTION_COLORS_BASE} from '../utils/proteomics-types';
 
@@ -117,24 +117,44 @@ function getProteinName(entry: UniProtEntry): string {
  */
 export function findHostDataFrameForProtein(accession: string): DG.DataFrame | null {
   if (!accession) return null;
-  const candidates: DG.DataFrame[] = [];
+  // The panel opens for the current cell, so the active table is checked first
+  // and, when it hosts the protein, wins without touching any other table.
+  const activeDf = grok.shell.tv?.dataFrame ?? null;
+  if (activeDf && getGroups(activeDf) && findRowForAccession(activeDf, accession) >= 0)
+    return activeDf;
   for (const df of grok.shell.tables) {
     if (!getGroups(df)) continue;
-    const idCol = findColumn(df, SEMTYPE.PROTEIN_ID,
-      ['primary protein id', 'protein id', 'uniprot', 'accession']);
-    if (!idCol) continue;
-    for (let i = 0; i < df.rowCount; i++) {
-      const raw = idCol.get(i) as string | null;
-      if (raw && parseAccession(raw) === accession) {
-        candidates.push(df);
-        break;
-      }
-    }
+    if (findRowForAccession(df, accession) >= 0) return df;
   }
-  if (candidates.length === 0) return null;
-  const activeDf = grok.shell.tv?.dataFrame ?? null;
-  if (activeDf && candidates.includes(activeDf)) return activeDf;
-  return candidates[0];
+  return null;
+}
+
+/** Row index of the first row whose protein-ID cell parses to `accession`, or
+ * -1. Checks the current row first (the panel fires for the clicked cell), then
+ * resolves each DISTINCT id once and scans the raw category-index buffer — no
+ * per-row get(): this runs three times per click on a 500K-row frame. */
+export function findRowForAccession(df: DG.DataFrame, accession: string): number {
+  const idCol = findColumn(df, SEMTYPE.PROTEIN_ID,
+    ['primary protein id', 'protein id', 'uniprot', 'accession']);
+  if (!idCol) return -1;
+  const cur = df.currentRowIdx;
+  if (cur >= 0 && cur < df.rowCount) {
+    const raw = idCol.get(cur) as string | null;
+    if (raw && parseAccession(raw) === accession) return cur;
+  }
+  if (idCol.type !== DG.COLUMN_TYPE.STRING) return -1;
+  const cats = idCol.categories;
+  const match = new Uint8Array(cats.length);
+  let any = false;
+  for (let c = 0; c < cats.length; c++)
+    if (cats[c] && parseAccession(cats[c]) === accession) {match[c] = 1; any = true;}
+
+  if (!any) return -1;
+  const raw = idCol.getRawData() as Int32Array;
+  for (let i = 0; i < raw.length; i++)
+    if (match[raw[i]]) return i;
+
+  return -1;
 }
 
 /**
@@ -150,15 +170,7 @@ export function renderPerGroupBars(df: DG.DataFrame, accession: string): HTMLEle
   const groups = getGroups(df);
   if (!groups) return null;
 
-  const idCol = findColumn(df, SEMTYPE.PROTEIN_ID,
-    ['primary protein id', 'protein id', 'uniprot', 'accession']);
-  if (!idCol) return null;
-
-  let rowIdx = -1;
-  for (let i = 0; i < df.rowCount; i++) {
-    const raw = idCol.get(i) as string | null;
-    if (raw && parseAccession(raw) === accession) { rowIdx = i; break; }
-  }
+  const rowIdx = findRowForAccession(df, accession);
   if (rowIdx < 0) return null;
 
   const stats = [groups.group1, groups.group2].map((g) => {
@@ -177,7 +189,7 @@ export function renderPerGroupBars(df: DG.DataFrame, accession: string): HTMLEle
     return ui.divText('No per-group quantities available for this protein');
 
   // SVG layout — locked spacing per 14-UI-SPEC §"Spacing Scale > Per-group bar-chart".
-  const W = 200, H = 120, BAR_W = 24, GAP = 8, PAD = 24;
+  const W = 200; const H = 120; const BAR_W = 24; const GAP = 8; const PAD = 24;
   const maxVal = Math.max(
     ...stats.map((s) => (isNaN(s.mean) ? 0 : s.mean + (isNaN(s.sd) ? 0 : s.sd))),
   );

@@ -2986,27 +2986,15 @@ importers:
 
   packages/Proteomics:
     dependencies:
-      '@datagrok-libraries/bio':
-        specifier: workspace:^
-        version: link:../../libraries/bio
-      '@datagrok-libraries/math':
-        specifier: workspace:^
-        version: link:../../libraries/math
-      '@datagrok-libraries/ml':
-        specifier: workspace:^
-        version: link:../../libraries/ml
       '@datagrok-libraries/statistics':
         specifier: workspace:^
         version: link:../../libraries/statistics
       '@datagrok-libraries/test':
         specifier: workspace:^
         version: link:../../libraries/test
-      '@datagrok-libraries/utils':
+      '@datagrok-libraries/u2':
         specifier: workspace:^
-        version: link:../../libraries/utils
-      cash-dom:
-        specifier: 'catalog:'
-        version: 8.1.5
+        version: link:../../libraries/u2
       datagrok-api:
         specifier: workspace:^
         version: link:../../js-api
@@ -3016,13 +3004,13 @@ importers:
       rxjs:
         specifier: 'catalog:'
         version: 6.6.7
-      wu:
-        specifier: 'catalog:'
-        version: 2.1.0
     devDependencies:
-      '@types/wu':
-        specifier: 'catalog:'
-        version: 2.1.44
+      '@datagrok-libraries/bdd':
+        specifier: workspace:^
+        version: link:../../libraries/bdd
+      '@playwright/test':
+        specifier: ^1.48.0
+        version: 1.63.0
 
   packages/PubChemApi:
     dependencies:

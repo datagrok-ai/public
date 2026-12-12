@@ -6,7 +6,7 @@ import {
   resolveGeneLabels, STORE_GENE_LABELS, SCHEMA_V_GENE_LABELS,
   detectSpecies, isEnsemblEligible, isPredicted,
   extractReadableDescription, applyMarkerRules,
-  lookupEnsemblBatch, type EnsemblEntry,
+  lookupEnsemblBatch,
 } from '../utils/gene-label-resolver';
 import {parseMaxQuantText} from '../parsers/maxquant-parser';
 import {parseFragPipeText} from '../parsers/fragpipe-parser';
@@ -59,7 +59,7 @@ async function withUserDataStorage(
   const origGet = proto.get;
   const origPut = proto.put;
   proto.get = async (key: string) => store.get(key) ?? null;
-  proto.put = async (key: string, value: any) => { store.set(key, value); };
+  proto.put = async (key: string, value: any) => {store.set(key, value);};
   try {
     await run();
   } finally {
@@ -74,7 +74,7 @@ async function captureWarnings(run: () => Promise<void>): Promise<string[]> {
   const captured: string[] = [];
   const shell: any = grok.shell;
   const original = shell.warning;
-  shell.warning = (msg: string) => { captured.push(msg); };
+  shell.warning = (msg: string) => {captured.push(msg);};
   try {
     await run();
   } finally {
@@ -213,7 +213,7 @@ category('Proteomics: 14-01', () => {
     ]);
     df.col('Gene name')!.semType = SEMTYPE.GENE_SYMBOL;
     df.col('Protein ID')!.semType = SEMTYPE.PROTEIN_ID;
-    await withFetchProxy(async () => { throw new Error('should not fetch'); }, async () => {
+    await withFetchProxy(async () => {throw new Error('should not fetch');}, async () => {
       await resolveGeneLabels(df);
     });
     const dn = df.col('Display Name');
@@ -235,7 +235,7 @@ category('Proteomics: 14-01', () => {
     let postCount = 0;
     await withUserDataStorage(new Map(), async () => {
       await withFetchProxy(
-        async () => { postCount++; return makeResponse({}); },
+        async () => {postCount++; return makeResponse({});},
         async () => {
           await resolveGeneLabels(df);
         },
@@ -314,7 +314,7 @@ category('Proteomics: 14-01', () => {
     df.col('Gene name')!.semType = SEMTYPE.GENE_SYMBOL;
     const warnings = await captureWarnings(async () => {
       await withUserDataStorage(new Map(), async () => {
-        await withFetchProxy(async () => { throw new Error('network down'); }, async () => {
+        await withFetchProxy(async () => {throw new Error('network down');}, async () => {
           await resolveGeneLabels(df);
         });
       });
@@ -373,7 +373,7 @@ category('Proteomics: 14-01', () => {
         async () => makeResponse({
           'ENSRNOG00000099': {description: 'Predicted to enable kinase activity [Rattus norvegicus]'},
         }),
-        async () => { await resolveGeneLabels(df); },
+        async () => {await resolveGeneLabels(df);},
       );
     });
     // pickBestName uses entry.description.split('[')[0].trim() → 'Predicted to enable kinase activity'

@@ -1,3 +1,8 @@
+/** Resolves after `ms` milliseconds. */
+export function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 /** Polls `check` every `interval` ms until it returns true, rejecting with
  * `error` after `wait` ms. Production counterpart of the test library's
  * awaitCheck (which must not be imported outside tests). */

@@ -13,12 +13,28 @@ export function log2TransformColumns(df: DG.DataFrame, colNames: string[]): void
     col.semType = SEMTYPE.INTENSITY;
     const log2Name = `log2(${name})`;
     const log2Col = df.columns.addNewFloat(log2Name);
-    log2Col.init((i) => {
-      if (col.isNone(i)) return DG.FLOAT_NULL;
-      const val = Number(col.get(i));
-      if (isNaN(val)) { nonFiniteCount++; return DG.FLOAT_NULL; }
-      return val > 0 ? Math.log2(val) : DG.FLOAT_NULL;
-    });
+    // Read the source through its raw buffer. `col.isNone(i)` + `col.get(i)`
+    // inside init() are two JS/native round-trips per row per sample — tens of
+    // millions of them on a 500K-row report with 20 samples. The raw buffer
+    // carries the type's own null sentinel, so the null test comes for free.
+    const raw = col.type === DG.COLUMN_TYPE.FLOAT ? col.getRawData() as Float32Array | Float64Array :
+      col.type === DG.COLUMN_TYPE.INT ? col.getRawData() as Int32Array : null;
+    const rawNull = col.type === DG.COLUMN_TYPE.INT ? DG.INT_NULL : DG.FLOAT_NULL;
+    if (raw != null) {
+      log2Col.init((i) => {
+        const val = raw[i];
+        if (val === rawNull) return DG.FLOAT_NULL;
+        if (Number.isNaN(val)) {nonFiniteCount++; return DG.FLOAT_NULL;}
+        return val > 0 ? Math.log2(val) : DG.FLOAT_NULL;
+      });
+    } else {
+      log2Col.init((i) => {
+        if (col.isNone(i)) return DG.FLOAT_NULL;
+        const val = Number(col.get(i));
+        if (isNaN(val)) {nonFiniteCount++; return DG.FLOAT_NULL;}
+        return val > 0 ? Math.log2(val) : DG.FLOAT_NULL;
+      });
+    }
     log2Col.semType = SEMTYPE.INTENSITY;
   }
   if (nonFiniteCount > 0)
@@ -36,7 +52,14 @@ export function copyAsLog2Columns(df: DG.DataFrame, colNames: string[]): void {
     col.semType = SEMTYPE.INTENSITY;
     const log2Name = `log2(${name})`;
     const log2Col = df.columns.addNewFloat(log2Name);
-    log2Col.init((i) => col.isNone(i) ? DG.FLOAT_NULL : Number(col.get(i)));
+    // Raw-buffer copy — see log2TransformColumns on why not col.get(i).
+    const raw = col.type === DG.COLUMN_TYPE.FLOAT ? col.getRawData() as Float32Array | Float64Array :
+      col.type === DG.COLUMN_TYPE.INT ? col.getRawData() as Int32Array : null;
+    const rawNull = col.type === DG.COLUMN_TYPE.INT ? DG.INT_NULL : DG.FLOAT_NULL;
+    if (raw != null)
+      log2Col.init((i) => raw[i] === rawNull ? DG.FLOAT_NULL : raw[i]);
+    else
+      log2Col.init((i) => col.isNone(i) ? DG.FLOAT_NULL : Number(col.get(i)));
     log2Col.semType = SEMTYPE.INTENSITY;
   }
 }
@@ -49,22 +72,25 @@ export function addPrimaryColumnIfNeeded(
   const srcCol = df.col(sourceColName);
   if (!srcCol) return;
 
-  // Scan for semicolons -- skip creation if none found
+  // Both the semicolon scan and the split run once per DISTINCT value off the
+  // category dictionary; only the final row pass is O(rows), and it is a
+  // typed-array lookup rather than a srcCol.get(i) native call per row.
+  if (srcCol.type !== DG.COLUMN_TYPE.STRING) return;
+  const cats = srcCol.categories;
+  const primaryByCat: (string | null)[] = new Array(cats.length);
   let hasSemicolon = false;
-  for (let i = 0; i < df.rowCount && !hasSemicolon; i++) {
-    const val = srcCol.get(i);
-    if (typeof val === 'string' && val.includes(';'))
-      hasSemicolon = true;
+  for (let c = 0; c < cats.length; c++) {
+    const val = cats[c];
+    if (typeof val !== 'string' || val.length === 0) {primaryByCat[c] = null; continue;}
+    const idx = val.indexOf(';');
+    if (idx >= 0) hasSemicolon = true;
+    primaryByCat[c] = idx >= 0 ? val.substring(0, idx) : val;
   }
   if (!hasSemicolon) return;
 
+  const raw = srcCol.getRawData();
   const newCol = df.columns.addNewString(newName);
-  newCol.init((i) => {
-    const val = srcCol.get(i);
-    if (typeof val !== 'string' || val.length === 0) return null;
-    const idx = val.indexOf(';');
-    return idx >= 0 ? val.substring(0, idx) : val;
-  });
+  newCol.init((i) => primaryByCat[raw[i]]);
   newCol.semType = semType;
 }
 
@@ -161,7 +187,8 @@ export function autoSuggestIntensityColumns(df: DG.DataFrame): string[] {
   const keywords = ['intensity', 'lfq', 'ibaq', 'tmt', 'reporter', 'abundance'];
   const result: string[] = [];
   for (const col of df.columns.toList()) {
-    if (col.type !== DG.COLUMN_TYPE.FLOAT && col.type !== DG.COLUMN_TYPE.INT && col.type !== DG.COLUMN_TYPE.BIG_INT) continue;
+    if (col.type !== DG.COLUMN_TYPE.FLOAT && col.type !== DG.COLUMN_TYPE.INT &&
+      col.type !== DG.COLUMN_TYPE.BIG_INT) continue;
     const lower = col.name.toLowerCase();
     for (const kw of keywords) {
       if (lower.includes(kw)) {
@@ -171,4 +198,49 @@ export function autoSuggestIntensityColumns(df: DG.DataFrame): string[] {
     }
   }
   return result;
+}
+
+/**
+ * Clears `df.filter` bits for rows whose value in any of `cols` satisfies
+ * `matches`. Vendor parsers use this to drop contaminant / decoy / reverse
+ * hits at import.
+ *
+ * Two deliberate shapes, both load-bearing on large reports (Davit,
+ * 2026-09-02):
+ *  - the predicate runs once per distinct value off the column's category
+ *    dictionary, not once per row;
+ *  - the row pass touches only the raw Int32 category buffer and commits via
+ *    one bitwise `df.filter.and(...)`, instead of a `df.filter.set(i, ...)`
+ *    native call per excluded row.
+ *
+ * Non-string columns are skipped: the callers all compared against string
+ * literals, so those columns matched nothing before either.
+ */
+export function excludeRowsByValue(
+  df: DG.DataFrame,
+  cols: readonly DG.Column[],
+  matches: (value: string) => boolean,
+): void {
+  const excluded = new Uint8Array(df.rowCount);
+  let anyExcluded = false;
+
+  for (const col of cols) {
+    if (col.type !== DG.COLUMN_TYPE.STRING) continue;
+    const cats = col.categories;
+    const hitCat = new Uint8Array(cats.length);
+    let anyCat = false;
+    for (let c = 0; c < cats.length; c++)
+      if (typeof cats[c] === 'string' && matches(cats[c])) {hitCat[c] = 1; anyCat = true;}
+
+    if (!anyCat) continue;
+
+    const raw = col.getRawData();
+    for (let i = 0; i < df.rowCount; i++)
+      if (hitCat[raw[i]]) {excluded[i] = 1; anyExcluded = true;}
+  }
+
+  if (!anyExcluded) return;
+  // BitSet.init fills a JS buffer and ships it in a single native call; `and`
+  // composes with any exclusion an earlier pass already applied.
+  df.filter.and(DG.BitSet.create(df.rowCount, (i) => excluded[i] === 0), false);
 }

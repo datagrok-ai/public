@@ -1,0 +1,3 @@
+# crux-core is private: fetch it with the system git, which has the GitHub credentials.
+[net]
+git-fetch-with-cli = true

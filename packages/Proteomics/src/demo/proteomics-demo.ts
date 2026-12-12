@@ -34,8 +34,8 @@ import {focusProtein} from '../panels/protein-focus';
  * The Spectronaut parser auto-annotates the two conditions from R.Condition and
  * tags the data preNormalized, so the demo skips straight to imputation + DE and
  * does NOT re-normalize — re-normalizing an already-normalized export would
- * distort the known species-ratio signal. Differential expression runs the
- * client-side Welch t-test, so the demo needs no R environment. The only network
+ * distort the known species-ratio signal. Differential expression runs limma
+ * in the browser, so the demo needs no R environment. The only network
  * touches are best-effort and cached: the parser's Ensembl gene-label lookup and
  * the UniProt context panel, both of which degrade gracefully offline. The
  * dataset ships at `files/demo/spectronaut-hye-demo.tsv` (see
@@ -60,13 +60,12 @@ export async function runProteomicsDemo(): Promise<void> {
     const allCols = [...groups.group1.columns, ...groups.group2.columns];
 
     pi.update(40, 'Imputing missing values (KNN)…');
-    imputeKnn(df, allCols);
+    await imputeKnn(df, allCols);
     df.setTag('proteomics.imputed', 'true');
 
-    pi.update(60, 'Differential expression (t-test)…');
-    runDifferentialExpression(df, groups.group1.columns, groups.group2.columns,
+    pi.update(60, 'Differential expression (limma)…');
+    await runDifferentialExpression(df, groups.group1.columns, groups.group2.columns,
       groups.group1.name, groups.group2.name);
-    df.setTag('proteomics.de_method', 't-test');
 
     pi.update(78, 'Building volcano and heatmap…');
     const volcano = createVolcanoPlot(df);
@@ -117,7 +116,7 @@ function topHitRow(df: DG.DataFrame): number {
     if (sig && !sig.get(i)) continue;
     if (adj.isNone(i)) continue;
     const p = adj.get(i) as number;
-    if (p < bestP) { bestP = p; best = i; }
+    if (p < bestP) {bestP = p; best = i;}
   }
   return best < 0 ? 0 : best;
 }

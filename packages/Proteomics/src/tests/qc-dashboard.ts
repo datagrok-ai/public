@@ -1,5 +1,6 @@
+import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
-import {category, test, expect} from '@datagrok-libraries/test/src/test';
+import {category, test, expect, delay} from '@datagrok-libraries/test/src/test';
 import {
   computeMA,
   computeCV,
@@ -9,7 +10,8 @@ import {
   computeMissingBarData,
   getIntensityColumns,
 } from '../viewers/qc-computations';
-import {GroupAssignment} from '../analysis/experiment-setup';
+import {GroupAssignment, setGroups} from '../analysis/experiment-setup';
+import {openQcDashboard} from '../viewers/qc-dashboard';
 import {SEMTYPE} from '../utils/proteomics-types';
 
 category('QC Dashboard', () => {
@@ -50,13 +52,37 @@ category('QC Dashboard', () => {
     const aCol = df.col('A')!;
 
     // Row 0: g1Mean = (10+12)/2 = 11, g2Mean = (8+6)/2 = 7
-    // M = g2 - g1 = 7 - 11 = -4, A = (11+7)/2 = 9
-    expect(Math.abs(mCol.get(0) - (-4)) < 0.01, true);
+    // M = g1 - g2 = 11 - 7 = 4, A = (11+7)/2 = 9
+    expect(Math.abs(mCol.get(0) - 4) < 0.01, true);
     expect(Math.abs(aCol.get(0) - 9) < 0.01, true);
 
     // Row 2: all null in group2 -> M and A should be null
     expect(mCol.isNone(2), true);
     expect(aCol.isNone(2), true);
+  });
+
+  test('sample correlation plots only the samples, on an auto color range', async () => {
+    const samples = ['log2(a)', 'log2(b)', 'log2(c)', 'log2(d)'];
+    const cols = samples.map((name, k) => {
+      const col = DG.Column.fromFloat32Array(name, Float32Array.from({length: 50}, (_, i) => 20 + i * 0.1 + k));
+      col.semType = SEMTYPE.INTENSITY;
+      return col;
+    });
+    const other = DG.Column.fromFloat32Array('other', Float32Array.from({length: 50}, (_, i) => i));
+    const df = DG.DataFrame.fromColumns([...cols, other]);
+    setGroups(df, {group1: {name: 'A', columns: samples.slice(0, 2)}, group2: {name: 'B', columns: samples.slice(2)}});
+    const tv = grok.shell.addTableView(df);
+    try {
+      openQcDashboard(df);
+      await delay(500);
+      const corr = [...tv.viewers].find((v) => v.type === DG.VIEWER.CORR_PLOT)!;
+      const look = corr.getOptions().look;
+      expect(JSON.stringify(look.xColumnNames), JSON.stringify(samples));
+      expect(JSON.stringify(look.yColumnNames), JSON.stringify(samples));
+      expect(look.autoColorRange, true);
+    } finally {
+      tv.close();
+    }
   });
 
   test('CV computation', async () => {
