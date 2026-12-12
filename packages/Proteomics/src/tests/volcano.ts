@@ -542,36 +542,33 @@ category('Proteomics: 14-02', () => {
     expect(text.includes('Not significant'), true);
   });
 
-  // QUARANTINED — see .planning/BACKLOG.md "Volcano counter overlay does not
-  // refresh on filter change on newer Datagrok runtime". Diagnosis: onFilterChanged
-  // provably fires and sp.root is stable, but the debounced recompute does not
-  // update the overlay text on the newer runtime (passes on release/1.27.3).
-  // Needs a focused debug session; not a functional regression in the package.
+  // A scatter plot takes part in the frame's filtering, so a direct df.filter write is
+  // reset by the next filtering pass. Filter the way a filter widget does instead.
+  async function filterThroughRowsFiltering(df: DG.DataFrame, keep: (i: number) => boolean,
+    expected: string, sp: DG.ScatterPlotViewer): Promise<void> {
+    const sub = df.onRowsFiltering.subscribe(() => df.filter.and(DG.BitSet.create(df.rowCount, keep)));
+    try {
+      df.rows.requestFilter();
+      const counterText = (): string =>
+        (sp.root.querySelector('[data-volcano-counter]') as HTMLElement | null)?.textContent ?? '';
+      await waitUntil(() => counterText().includes(expected),
+        `volcano counter never showed "${expected}" after the filter change`, 3000);
+    } finally {
+      sub.unsubscribe();
+    }
+  }
+
   test('volcanoCounterFilterRecompute: Total updates within one debounce window on filter change', async () => {
     const df = makeRankedDeDf(100);
     const sp = createVolcanoPlot(df, {topNLabels: 0});
-    df.filter.setAll(false);
-    df.filter.set(0, true);
-    df.filter.set(1, true);
-    df.filter.fireChanged();
-    const counterText = (): string =>
-      (sp.root.querySelector('[data-volcano-counter]') as HTMLElement | null)?.textContent ?? '';
-    await waitUntil(() => counterText().includes('Total: 2'),
-      'volcano counter Total did not update to 2 after filter change', 3000);
-  }, {skipReason:
-    'Quarantined: counter overlay not refreshing on filter change on newer Datagrok runtime — see BACKLOG'});
+    await filterThroughRowsFiltering(df, (i) => i < 2, 'Total: 2', sp);
+  });
 
   test('volcanoCounterEmptyFilter: zero rows still renders Total: 0', async () => {
     const df = makeRankedDeDf(20);
     const sp = createVolcanoPlot(df, {topNLabels: 0});
-    df.filter.setAll(false);
-    df.filter.fireChanged();
-    const counterText = (): string =>
-      (sp.root.querySelector('[data-volcano-counter]') as HTMLElement | null)?.textContent ?? '';
-    await waitUntil(() => counterText().includes('Total: 0'),
-      'volcano counter Total did not reach 0 on empty filter', 3000);
-  }, {skipReason:
-    'Quarantined: counter overlay not refreshing on filter change on newer Datagrok runtime — see BACKLOG'});
+    await filterThroughRowsFiltering(df, () => false, 'Total: 0', sp);
+  });
 
   test('volcanoCounterSubscriptionsDisposedOnReentry: only one overlay remains after re-create', async () => {
     const df = makeRankedDeDf(50);

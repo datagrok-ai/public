@@ -412,8 +412,7 @@ category('SPC', () => {
     } finally {
       await cleanupFixture(path);
     }
-  }, {skipReason: 'Quarantined: userDataStorage write/read consistency — ' +
-    '3 sequential upserts read back 2 on newer Datagrok runtime — see BACKLOG'});
+  });
 
   test('SPC:candidates_refuse', async () => {
     const mod: any = await import('../analysis/spc');
