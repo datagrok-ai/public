@@ -868,7 +868,7 @@
       "subclassEms": 0,
       "classBuildsUi": 0,
       "cssFiles": 1,
-      "cssLines": 1815,
+      "cssLines": 1819,
       "cssInternalLines": 0,
       "cssImportant": 38,
       "commentLines": 1025,
@@ -1304,6 +1304,13 @@
       "grown": [
         "../private/plugins/bio/Bio cssInternalLines: 0 → 5",
         "../private/plugins/compute/PmxStudio cssInternalLines: 0 → 5"
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "reason": "PowerPack's Spotlight preview keeps its 360 px and the home page scrolls when zoomed in (min-height and overflow-y on the widgets panel)",
+      "grown": [
+        "packages/PowerPack cssLines: 1815 → 1819"
       ]
     }
   ]
