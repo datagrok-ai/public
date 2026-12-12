@@ -2,6 +2,13 @@
 
 ## 1.4.1 (2026-12-11)
 
+* Dialogs: Built every dialog's inputs under the dialog, so closing frees them and the current u2 no longer reports them
+* core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns
+* core#637: PCA plot: Fixed confidence ellipses not being drawn: their colors were HTML strings with a near-zero opacity; they now take ARGB colors with a 15% fill
+* core#1146: Publish: Removed the 100 ms waits between adding views and viewers, saving and reopening
+
+## 1.4.0 (2026-10-30)
+
 - **Needs a 1.28 build from 2026-10-29 or later**, prereleases included: one whose `DG.U2.version`
   is 1.2.0 or higher. The dialogs moved to u2 v1; on an older build they say "update the platform"
   instead of opening.
@@ -60,8 +67,7 @@
 - **Dialogs rebuilt on u2**, the new UI library: Annotate Experiment, Set Log2 Scale, Normalize,
   Impute, Differential Expression, Significance Metric, Enrichment Analysis, Export Enrichment
   Inputs, Volcano Options, Heatmap Options, Import Generic Matrix, Share Analysis for Review and the
-  SPC Dashboard and baseline dialogs — every dialog in the package. Same inputs; dialogs that
-  are missing a required pick now stay open with a warning instead of closing. The package
+  SPC Dashboard and baseline dialogs — every dialog in the package. Same inputs. The package
   depends on `@datagrok-libraries/u2`.
 - **Behavioral tests** (`bdd/`): Gherkin scenarios run against a live stand cover the
   multi-comparison volcano, the Visible Proteins counter, the Enrichment dialog's scope and the
@@ -75,10 +81,10 @@
 - **Differential expression can be re-run** after Set Log2 Scale (or deliberately) — the
   result columns are replaced instead of colliding on a duplicate name.
 - **Numerical fixes:** a protein constant in both groups no longer contributes a NaN p-value
-  to the BH correction; VSN receives non-detects as NA instead of zeros; the PCA solver runs
+  to the BH correction; VSN treats non-detects as missing instead of zeros; the PCA solver runs
   to convergence on larger sample counts; Set Log2 Scale no longer double-logs normalized data.
 - **Interactive performance on large reports:** UniProt panel lookups, enrichment-term
-  selection, the imputation and normalization dialogs, the client-side t-test, PCA, QC, and the
+  selection, the imputation and normalization dialogs, PCA, QC, and the
   abundance viewers read raw buffers instead of per-row accessors; volcano subscriptions are
   released when the viewer closes.
 - **Faster imports and SPC on large reports:** the Spectronaut Report pivot, gene-label
@@ -108,17 +114,11 @@
   show gene symbols instead of bare UniProt accessions.
 - **Dialogs say what blocks OK.** OK stays disabled, with the reason above the buttons, until a
   dialog can finish, instead of a warning after the click. Enrichment's "pick a source" check
-  never held before (its OK handler is async), and every dialog now frees its inputs on close.
+  never held before (its OK handler is async).
 - SPC dashboard: rebuilding a baseline replaces the chart panels instead of stacking them;
   drill-down opens each run's project at most once and no longer fires while arrow-keying.
 - Menu: items that open no dialog no longer end in "…".
 - Tooling: ESLint config added; spike tests removed from the default suite.
-
-## 1.4.0 (2026-11-27)
-
-* core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns
-* [core#637](https://github.com/datagrok-ai/core/issues/637): PCA plot: Fixed confidence ellipses not being drawn: their colors were HTML strings with a near-zero opacity; they now take ARGB colors with a 15% fill
-* [core#1146](https://github.com/datagrok-ai/core/issues/1146): Publish: no 100 ms waits between adding views and viewers, saving and reopening (eight of them)
 
 ## 1.3.0 (2026-07-13)
 
