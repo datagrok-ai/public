@@ -10,9 +10,10 @@ Datagrok extension for mass-spectrometry proteomics analysis. Imports search-eng
 and adds the matching viewers (volcano, heatmap, PCA, QC dashboard, enrichment charts).
 Exposed in the platform under the top-menu **Proteomics**.
 
-Minimum platform: **1.28.0** (the QC dashboard's Correlation Plot relies on 1.28's fix:
-computing only the requested columns, and `autoColorRange`) with the u2 engine 1.2 (`DG.U2.version`,
-platform builds from 2026-10-29 on), which u2 v1 requires.
+Minimum platform: a **1.28 build from 2026-10-29 on**, prereleases included. That build has the
+u2 engine 1.2 (`DG.U2.version`), which u2 v1 requires, and the QC dashboard's Correlation Plot relies
+on 1.28's fix (computing only the requested columns, and `autoColorRange`). A version-string check
+would wrongly reject a 1.28 prerelease, so check `DG.U2.version` instead.
 
 Auth / credentials: none. The package only calls public REST APIs (UniProt, g:Profiler).
 No R or server compute: the statistics run in the browser.

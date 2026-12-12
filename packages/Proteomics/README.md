@@ -169,9 +169,10 @@ it hasn't seen — detectors match on column-name hints and validate sample valu
 - **No credentials required.** The package calls only public REST APIs — UniProt (protein
   annotation) and g:Profiler (enrichment).
 - **No R or server compute.** Normalization and differential expression run in the browser.
-- **Platform 1.28.0 or later, with the u2 engine 1.2** (builds from 2026-10-29 on). Earlier
-  versions freeze the QC dashboard's correlation plot on many-sample reports, and without the
-  engine the dialogs do not open.
+- **A 1.28 build from 2026-10-29 or later**, prereleases included: one whose `DG.U2.version` is
+  1.2.0 or higher, or the dialogs do not open. The QC dashboard's correlation plot also needs the
+  1.28 Correlation Plot fix (an early 1.28 prerelease may lack it), or it freezes on many-sample
+  reports.
 
 ## Configuration
 

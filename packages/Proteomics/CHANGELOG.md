@@ -2,8 +2,9 @@
 
 ## 1.4.1 (2026-12-11)
 
-- **Needs a platform with the u2 engine 1.2** (builds from 2026-10-29 on). The dialogs moved to
-  u2 v1; on an older platform they say "update the platform" instead of opening.
+- **Needs a 1.28 build from 2026-10-29 or later**, prereleases included: one whose `DG.U2.version`
+  is 1.2.0 or higher. The dialogs moved to u2 v1; on an older build they say "update the platform"
+  instead of opening.
 - **Dialogs on the current u2.** Differential Expression and Enrichment close on OK and run
   in the taskbar; the other dialogs stay open with a busy OK until they finish, and keep the
   error if one fails. DEqMS keeps OK disabled until a peptide count column is chosen. The
@@ -97,8 +98,8 @@
 - **QC dashboard no longer freezes the tab on many-sample reports.** The platform Correlation
   Plot computed every numeric column of the frame on creation (8 s frozen on 46 samples). Platform
   1.28 computes only the requested samples (~150 ms), and the plot uses its Auto Color Range, so
-  the scale runs from the lowest r and replicate and condition structure is visible. Requires
-  platform 1.28.0 or later.
+  the scale runs from the lowest r and replicate and condition structure is visible. Requires a
+  1.28 build that has the Correlation Plot fix; an early 1.28 prerelease may not.
 - **Annotate Experiment picks groups by condition.** On a Spectronaut Report, each group has a
   Condition picker that fills in the group's name and runs from R.Condition, so a 46-run, 10-condition
   report no longer means finding 8 columns among 46 by hand. The runs stay editable.
