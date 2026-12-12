@@ -328,7 +328,8 @@ pnpm install                 # from public/
 npm run build                # styles, tsc to dist/, manifest and token checks
 npm test                     # compiles to .test-build/ (never into src/) and runs tests/*.test.js
 npm run styles -- --bump     # after a CSS change: the next stylesheet revision, to commit with it
-npm run manifest             # regenerates manifest.json and the rules lists here and in AGENTS.md (from dist)
+npm run manifest             # regenerates manifest.json, the rules lists here and in AGENTS.md (from dist), and
+                             # bdd's vocabulary (libraries/bdd/bindings/common/u2-kinds.g.ts): commit them together
 npm run manifest -- --from .test-build   # the same from what npm test compiled
 npm run gallery              # serves the standalone gallery over that build and prints its URL
 ```

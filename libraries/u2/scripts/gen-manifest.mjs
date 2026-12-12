@@ -4,7 +4,8 @@
    the rules lists of README.md and AGENTS.md. Run `npm run build` first: this loads the compiled sources
    (`--from .test-build` loads what `npm test` compiled instead).
    With --check it compares instead of writing, so a stale checked-in file fails the build. */
-import {readFileSync, realpathSync, writeFileSync} from 'node:fs';
+import {spawnSync} from 'node:child_process';
+import {existsSync, readFileSync, realpathSync, writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import '../tests/dom-shim.js';
 
@@ -196,5 +197,20 @@ if (isMain) {
     if (!outputs.every(([name, text]) => compare(file(name), text, name)))
       process.exit(1);
     console.log(`manifest.json, README.md and AGENTS.md are up to date (${summary})`);
+  }
+  syncBddVocabulary(process.argv.includes('--check'));
+}
+
+// bdd's vocabulary (libraries/bdd/bindings/common/u2-kinds.g.ts) is generated from the u2 and EMS manifests. CI tests
+// only the libraries a change touches, so it is regenerated, or checked, with this manifest: never one without the other.
+function syncBddVocabulary(check) {
+  const tool = fileURLToPath(new URL('../../bdd/tool/gen-u2-kinds.mjs', import.meta.url));
+  if (!existsSync(tool))
+    return;
+  const run = spawnSync(process.execPath, [tool, ...(check ? ['--check'] : [])], {stdio: 'inherit'});
+  if (run.status !== 0) {
+    console.error('libraries/bdd/bindings/common/u2-kinds.g.ts must change with manifest.json: `npm run manifest` ' +
+      'regenerates both; commit them together.');
+    process.exit(run.status ?? 1);
   }
 }
