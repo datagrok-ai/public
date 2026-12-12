@@ -9,6 +9,10 @@ import {setGroups} from '../analysis/experiment-setup';
 import {resolveGeneLabels} from '../utils/gene-label-resolver';
 import {categoryReader, numberValues} from '../utils/raw-buffers';
 
+/** Sample-column tags with the run's R.InstrumentMethod and R.RunDate (ISO-8601). */
+export const SAMPLE_INSTRUMENT_TAG = 'spectronaut.instrumentMethod';
+export const SAMPLE_RUN_DATE_TAG = 'spectronaut.runDate';
+
 /** Required Spectronaut columns for detection. */
 const REQUIRED_COLUMNS = ['R.Condition', 'R.Replicate', 'PG.ProteinGroups'];
 
@@ -29,6 +33,19 @@ interface PivotResult {
   earliestRunDate?: string | null;
   /** Phase 16 SPC seed (D-01): first non-empty R.InstrumentMethod cell, null if absent. */
   firstInstrumentMethod?: string | null;
+  /** Each sample's R.InstrumentMethod and R.RunDate (ISO-8601): the batch suggestion of Correct
+   *  Batch Effects reads them from the sample columns' tags. */
+  sampleInstruments?: Map<string, string>;
+  sampleRunDates?: Map<string, string>;
+}
+
+/** Records a sample's instrument method and run date the first time the sample shows them. */
+function noteSampleRun(result: PivotResult, sampleKey: string, instrument: string | undefined,
+  runDateMs: number | null): void {
+  if (instrument && instrument.trim() && !result.sampleInstruments!.has(sampleKey))
+    result.sampleInstruments!.set(sampleKey, instrument);
+  if (runDateMs !== null && !result.sampleRunDates!.has(sampleKey))
+    result.sampleRunDates!.set(sampleKey, new Date(runDateMs).toISOString());
 }
 
 /** Tries to parse a raw R.RunDate cell into a comparable epoch-ms; returns
@@ -68,6 +85,8 @@ function pivotSpectronaut(
   let earliestRunDateMs: number | null = null;
   let earliestRunDateIso: string | null = null;
   let firstInstrumentMethod: string | null = null;
+  const runs: PivotResult = {proteinMap, sampleKeys: [], sampleFileNames, organisms, genes,
+    sampleInstruments: new Map(), sampleRunDates: new Map()};
 
   // Columns are read once into typed buffers (strings as dictionary + index);
   // per-row col.get on a multi-million-row long report is the import's hot spot.
@@ -121,6 +140,8 @@ function pivotSpectronaut(
       const raw = instr.cats[instr.idx[i]];
       if (raw.trim().length > 0) firstInstrumentMethod = raw;
     }
+    if (instr || runDate)
+      noteSampleRun(runs, sampleKey, instr?.cats[instr.idx[i]], runDate ? runDateMs![runDate.idx[i]] : null);
   }
 
   return {
@@ -131,6 +152,8 @@ function pivotSpectronaut(
     genes,
     earliestRunDate: earliestRunDateIso,
     firstInstrumentMethod,
+    sampleInstruments: runs.sampleInstruments,
+    sampleRunDates: runs.sampleRunDates,
   };
 }
 
@@ -167,6 +190,10 @@ function buildWideDataFrame(result: PivotResult): DG.DataFrame {
     col.semType = SEMTYPE.INTENSITY;
     if (result.sampleFileNames.has(sampleKey))
       col.setTag('spectronaut.fileName', result.sampleFileNames.get(sampleKey)!);
+    if (result.sampleInstruments?.has(sampleKey))
+      col.setTag(SAMPLE_INSTRUMENT_TAG, result.sampleInstruments.get(sampleKey)!);
+    if (result.sampleRunDates?.has(sampleKey))
+      col.setTag(SAMPLE_RUN_DATE_TAG, result.sampleRunDates.get(sampleKey)!);
     cols.push(col);
   }
 
@@ -381,6 +408,8 @@ export async function parseSpectronautStream(
     let earliestRunDateMs: number | null = null;
     let earliestRunDateIso: string | null = null;
     let firstInstrumentMethod: string | null = null;
+    const runs: PivotResult = {proteinMap: new Map(), sampleKeys: [], sampleFileNames: new Map(),
+      organisms: new Map(), genes: new Map(), sampleInstruments: new Map(), sampleRunDates: new Map()};
 
     let bytesRead = 0;
     let rowCount = 0;
@@ -450,13 +479,14 @@ export async function parseSpectronautStream(
       }
       // Phase 16 SPC seed (D-01) — accumulate inline so the streaming-path adds
       // no second pass over the file.
+      let runDateMs: number | null = null;
       if (runDateI >= 0) {
         const rd = f[runDateI];
         if (rd) {
-          const ms = tryParseRunDate(rd);
-          if (ms !== null && (earliestRunDateMs === null || ms < earliestRunDateMs)) {
-            earliestRunDateMs = ms;
-            earliestRunDateIso = new Date(ms).toISOString();
+          runDateMs = tryParseRunDate(rd);
+          if (runDateMs !== null && (earliestRunDateMs === null || runDateMs < earliestRunDateMs)) {
+            earliestRunDateMs = runDateMs;
+            earliestRunDateIso = new Date(runDateMs).toISOString();
           }
         }
       }
@@ -464,6 +494,8 @@ export async function parseSpectronautStream(
         const im = f[instrMethodI];
         if (im && im.trim().length > 0) firstInstrumentMethod = im;
       }
+      if (runDateI >= 0 || instrMethodI >= 0)
+        noteSampleRun(runs, `${condition}_${replicate}`, instrMethodI >= 0 ? f[instrMethodI] : undefined, runDateMs);
       return 'kept';
     };
 
@@ -574,6 +606,8 @@ export async function parseSpectronautStream(
     const pivot = aggToPivotResult(agg);
     pivot.earliestRunDate = earliestRunDateIso;
     pivot.firstInstrumentMethod = firstInstrumentMethod;
+    pivot.sampleInstruments = runs.sampleInstruments;
+    pivot.sampleRunDates = runs.sampleRunDates;
     const df = await finalizeSpectronaut(pivot);
     // Phase 16 D-01: write the `proteomics.spc_run_meta_seed` tag when either
     // capture was made (streaming path).

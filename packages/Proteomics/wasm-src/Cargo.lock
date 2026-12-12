@@ -3,6 +3,12 @@
 version = 4
 
 [[package]]
+name = "arraydeque"
+version = "0.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7d902e3d592a523def97af8f317b08ce16b7ab854c1985a0c671e6f15cebc236"
+
+[[package]]
 name = "bumpalo"
 version = "3.20.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -15,21 +21,75 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
+name = "core_detect"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
+
+[[package]]
 name = "deqms"
 version = "0.1.0"
-source = "git+https://github.com/datagrok-ai/crux-core.git?rev=68b9935d0d823348eb65a53dff477240e7c7fbe3#68b9935d0d823348eb65a53dff477240e7c7fbe3"
+source = "git+https://github.com/datagrok-ai/crux-core.git?rev=1d8eac4b94489abaa959a98ebd255205ff4863e2#1d8eac4b94489abaa959a98ebd255205ff4863e2"
 dependencies = [
  "loess",
  "moderated",
 ]
 
 [[package]]
+name = "directlfq"
+version = "0.1.0"
+source = "git+https://github.com/datagrok-ai/crux-core.git?rev=1d8eac4b94489abaa959a98ebd255205ff4863e2#1d8eac4b94489abaa959a98ebd255205ff4863e2"
+dependencies = [
+ "lapack",
+ "pycompat",
+ "yaml-rust2",
+]
+
+[[package]]
+name = "encoding_rs"
+version = "0.8.44"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "89253175e704ab869b04f9db224d38630e0211a53841a79181deae0889e169f5"
+dependencies = [
+ "cfg-if",
+ "core_detect",
+ "multiversion_no_op",
+ "rustversion",
+ "scopeguard",
+ "simdutf8",
+]
+
+[[package]]
+name = "foldhash"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
+
+[[package]]
 name = "formulaic"
 version = "0.1.0"
-source = "git+https://github.com/datagrok-ai/crux-core.git?rev=68b9935d0d823348eb65a53dff477240e7c7fbe3#68b9935d0d823348eb65a53dff477240e7c7fbe3"
+source = "git+https://github.com/datagrok-ai/crux-core.git?rev=1d8eac4b94489abaa959a98ebd255205ff4863e2#1d8eac4b94489abaa959a98ebd255205ff4863e2"
 dependencies = [
  "pycompat",
  "serde_json",
+]
+
+[[package]]
+name = "hashbrown"
+version = "0.17.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "735eaa21a6a5ffb2e84362faaeb90c05ba8e19797ca30428478cb6ea3a4921bc"
+dependencies = [
+ "foldhash",
+]
+
+[[package]]
+name = "hashlink"
+version = "0.12.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8fe4badf6aa94b0c8888a01da97c6c5b5757556ca683880f3bc77ff3ca3d2aae"
+dependencies = [
+ "hashbrown",
 ]
 
 [[package]]
@@ -41,7 +101,7 @@ checksum = "8f42a60cbdf9a97f5d2305f08a87dc4e09308d1276d28c869c684d7777685682"
 [[package]]
 name = "lapack"
 version = "0.1.0"
-source = "git+https://github.com/datagrok-ai/crux-core.git?rev=68b9935d0d823348eb65a53dff477240e7c7fbe3#68b9935d0d823348eb65a53dff477240e7c7fbe3"
+source = "git+https://github.com/datagrok-ai/crux-core.git?rev=1d8eac4b94489abaa959a98ebd255205ff4863e2#1d8eac4b94489abaa959a98ebd255205ff4863e2"
 
 [[package]]
 name = "libm"
@@ -52,7 +112,7 @@ checksum = "b6d2cec3eae94f9f509c767b45932f1ada8350c4bdb85af2fcab4a3c14807981"
 [[package]]
 name = "loess"
 version = "0.1.0"
-source = "git+https://github.com/datagrok-ai/crux-core.git?rev=68b9935d0d823348eb65a53dff477240e7c7fbe3#68b9935d0d823348eb65a53dff477240e7c7fbe3"
+source = "git+https://github.com/datagrok-ai/crux-core.git?rev=1d8eac4b94489abaa959a98ebd255205ff4863e2#1d8eac4b94489abaa959a98ebd255205ff4863e2"
 dependencies = [
  "lapack",
 ]
@@ -66,10 +126,25 @@ checksum = "cf8baf1c55e62ffcace7a9f06f4bd9cd3f0c4beb022d3b367256b91b87513d98"
 [[package]]
 name = "moderated"
 version = "0.1.0"
-source = "git+https://github.com/datagrok-ai/crux-core.git?rev=68b9935d0d823348eb65a53dff477240e7c7fbe3#68b9935d0d823348eb65a53dff477240e7c7fbe3"
+source = "git+https://github.com/datagrok-ai/crux-core.git?rev=1d8eac4b94489abaa959a98ebd255205ff4863e2#1d8eac4b94489abaa959a98ebd255205ff4863e2"
 dependencies = [
+ "rcompat",
  "scipy",
  "statsmodels",
+]
+
+[[package]]
+name = "multiversion_no_op"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "743fb55ba31b18fb1ecef6bdc9aa2743314978ac084044301a7eee33fb99a20d"
+
+[[package]]
+name = "neurocombat"
+version = "0.1.0"
+source = "git+https://github.com/datagrok-ai/crux-core.git?rev=1d8eac4b94489abaa959a98ebd255205ff4863e2#1d8eac4b94489abaa959a98ebd255205ff4863e2"
+dependencies = [
+ "pycompat",
 ]
 
 [[package]]
@@ -81,7 +156,7 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 [[package]]
 name = "pocketfft"
 version = "0.1.0"
-source = "git+https://github.com/datagrok-ai/crux-core.git?rev=68b9935d0d823348eb65a53dff477240e7c7fbe3#68b9935d0d823348eb65a53dff477240e7c7fbe3"
+source = "git+https://github.com/datagrok-ai/crux-core.git?rev=1d8eac4b94489abaa959a98ebd255205ff4863e2#1d8eac4b94489abaa959a98ebd255205ff4863e2"
 
 [[package]]
 name = "proc-macro2"
@@ -97,7 +172,11 @@ name = "proteomics-stats"
 version = "0.1.0"
 dependencies = [
  "deqms",
+ "directlfq",
  "moderated",
+ "neurocombat",
+ "pycompat",
+ "spc",
  "vsn",
  "wasm-bindgen",
 ]
@@ -105,7 +184,7 @@ dependencies = [
 [[package]]
 name = "pycompat"
 version = "0.1.0"
-source = "git+https://github.com/datagrok-ai/crux-core.git?rev=68b9935d0d823348eb65a53dff477240e7c7fbe3#68b9935d0d823348eb65a53dff477240e7c7fbe3"
+source = "git+https://github.com/datagrok-ai/crux-core.git?rev=1d8eac4b94489abaa959a98ebd255205ff4863e2#1d8eac4b94489abaa959a98ebd255205ff4863e2"
 dependencies = [
  "lapack",
 ]
@@ -120,6 +199,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "rcompat"
+version = "0.1.0"
+source = "git+https://github.com/datagrok-ai/crux-core.git?rev=1d8eac4b94489abaa959a98ebd255205ff4863e2#1d8eac4b94489abaa959a98ebd255205ff4863e2"
+dependencies = [
+ "lapack",
+ "libm",
+ "pycompat",
+]
+
+[[package]]
 name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -128,13 +217,19 @@ checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 [[package]]
 name = "scipy"
 version = "0.1.0"
-source = "git+https://github.com/datagrok-ai/crux-core.git?rev=68b9935d0d823348eb65a53dff477240e7c7fbe3#68b9935d0d823348eb65a53dff477240e7c7fbe3"
+source = "git+https://github.com/datagrok-ai/crux-core.git?rev=1d8eac4b94489abaa959a98ebd255205ff4863e2#1d8eac4b94489abaa959a98ebd255205ff4863e2"
 dependencies = [
  "lapack",
  "libm",
  "pocketfft",
  "pycompat",
 ]
+
+[[package]]
+name = "scopeguard"
+version = "1.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "94143f37725109f92c262ed2cf5e59bce7498c01bcc1502d7b9afe439a4e9f49"
 
 [[package]]
 name = "serde"
@@ -179,9 +274,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "simdutf8"
+version = "0.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e3a9fe34e3e7a50316060351f37187a3f546bce95496156754b601a5fa71b76e"
+
+[[package]]
+name = "spc"
+version = "0.1.0"
+source = "git+https://github.com/datagrok-ai/crux-core.git?rev=1d8eac4b94489abaa959a98ebd255205ff4863e2#1d8eac4b94489abaa959a98ebd255205ff4863e2"
+dependencies = [
+ "lapack",
+ "scipy",
+]
+
+[[package]]
 name = "statsmodels"
 version = "0.1.0"
-source = "git+https://github.com/datagrok-ai/crux-core.git?rev=68b9935d0d823348eb65a53dff477240e7c7fbe3#68b9935d0d823348eb65a53dff477240e7c7fbe3"
+source = "git+https://github.com/datagrok-ai/crux-core.git?rev=1d8eac4b94489abaa959a98ebd255205ff4863e2#1d8eac4b94489abaa959a98ebd255205ff4863e2"
 dependencies = [
  "formulaic",
  "lapack",
@@ -210,7 +320,7 @@ checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
 [[package]]
 name = "vsn"
 version = "0.1.0"
-source = "git+https://github.com/datagrok-ai/crux-core.git?rev=68b9935d0d823348eb65a53dff477240e7c7fbe3#68b9935d0d823348eb65a53dff477240e7c7fbe3"
+source = "git+https://github.com/datagrok-ai/crux-core.git?rev=1d8eac4b94489abaa959a98ebd255205ff4863e2#1d8eac4b94489abaa959a98ebd255205ff4863e2"
 dependencies = [
  "scipy",
 ]
@@ -258,6 +368,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "23f0c9c52aa7cd7d77769a4cfe2a9adb1b331f489a41d912ce14513d5ab995c6"
 dependencies = [
  "unicode-ident",
+]
+
+[[package]]
+name = "yaml-rust2"
+version = "0.13.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4a8af4469040402b7fe43c26575bab9a3069f0717c4a2931ecf4fb8728ee4cec"
+dependencies = [
+ "arraydeque",
+ "encoding_rs",
+ "hashlink",
 ]
 
 [[package]]

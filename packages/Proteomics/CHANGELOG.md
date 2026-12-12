@@ -1,5 +1,9 @@
 # Proteomics changelog
 
+## v.next
+
+* Analyze: Added Correct Batch Effects (ComBat, Crux `neurocombat`): batches suggested from Spectronaut's instrument method or run date, groups kept as a covariate
+
 ## 1.4.1 (2026-12-11)
 
 * Dialogs: Built every dialog's inputs under the dialog, so closing frees them and the current u2 no longer reports them

@@ -53,6 +53,11 @@ export async function normalizeProteomics() : Promise<void> {
   await PackageFunctions.normalizeProteomics();
 }
 
+//name: correctBatchEffects
+export async function correctBatchEffects() : Promise<void> {
+  await PackageFunctions.correctBatchEffects();
+}
+
 //name: imputeMissingValues
 export async function imputeMissingValues() : Promise<void> {
   await PackageFunctions.imputeMissingValues();

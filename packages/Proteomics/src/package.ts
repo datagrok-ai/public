@@ -18,6 +18,7 @@ import {computeSpcMetrics, evaluateNelsonRulesAllMetrics, setSpcStatus, getRunMe
   defaultRulesEnabledAllMetrics, BaselineSnapshot} from './analysis/spc';
 import {upsertRun, loadRuns, loadBaseline, SpcRunRow} from './analysis/spc-storage';
 import {showNormalizationDialog} from './analysis/normalization';
+import {showBatchCorrectionDialog} from './analysis/batch-correction';
 import {showLog2ScaleDialog} from './analysis/log2-scale';
 import {showEnrichmentInputExportDialog} from './analysis/enrichment-export';
 import {showImputationDialog} from './analysis/imputation';
@@ -361,6 +362,7 @@ export class PackageFunctions {
       annotateExperiment: () => PackageFunctions.annotateExperiment(),
       setLog2Scale: () => PackageFunctions.setLog2Scale(),
       normalize: () => PackageFunctions.normalizeProteomics(),
+      correctBatchEffects: () => PackageFunctions.correctBatchEffects(),
       impute: () => PackageFunctions.imputeMissingValues(),
       differentialExpression: () => PackageFunctions.differentialExpression(),
       compareAllConditions: () => PackageFunctions.compareAllConditions(),
@@ -513,6 +515,14 @@ export class PackageFunctions {
     if (!df) {grok.shell.warning('No table open'); return;}
     if (!requireSampleLevelData(df, 'Normalize')) return;
     showNormalizationDialog(df);
+  }
+
+  @grok.decorators.func()
+  static async correctBatchEffects(): Promise<void> {
+    const df = grok.shell.tv?.dataFrame;
+    if (!df) {grok.shell.warning('No table open'); return;}
+    if (!requireSampleLevelData(df, 'Correct Batch Effects')) return;
+    showBatchCorrectionDialog(df);
   }
 
   @grok.decorators.func()

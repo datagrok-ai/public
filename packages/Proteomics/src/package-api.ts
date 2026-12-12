@@ -48,6 +48,10 @@ export namespace funcs {
     return await grok.functions.call('Proteomics:NormalizeProteomics', {});
   }
 
+  export async function correctBatchEffects(): Promise<void> {
+    return await grok.functions.call('Proteomics:CorrectBatchEffects', {});
+  }
+
   export async function imputeMissingValues(): Promise<void> {
     return await grok.functions.call('Proteomics:ImputeMissingValues', {});
   }

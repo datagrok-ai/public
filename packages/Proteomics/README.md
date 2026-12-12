@@ -92,6 +92,10 @@ are disabled on the pre-computed Spectronaut Candidates table).
 ### Analyze
 - **Normalize** — median centering, quantile normalization, or VSN (variance-stabilizing,
   in the browser; falls back to quantile when VSN cannot fit, e.g. on very few proteins).
+- **Correct Batch Effects** — ComBat (parametric or non-parametric empirical Bayes) removes
+  run-batch shifts while keeping the experiment groups. Batches are suggested from the
+  Spectronaut Report's instrument method or acquisition day; the dialog refuses a batch with
+  one sample or batches confounded with the groups.
 - **Impute Missing Values** — k-nearest-neighbor, MinProb (Perseus-style downshifted
   draw), mean, median, or zero.
 - **Differential Expression** — limma (empirical-Bayes moderated t-test) or DEqMS (limma

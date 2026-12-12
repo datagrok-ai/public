@@ -538,7 +538,7 @@ export function showDefineBaselineDialog(
     // Checkboxes laid out in their own rows and grid still join the form (`form.add(input, host)`).
     const form = new Form();
     const runCheckboxes: Array<{run: SpcRunRow; input: BoolInput}> = [];
-    const listEl = ui.divV([], 'proteomics-spc-run-list');
+    const listEl = ui.divV([], 'proteomics-scroll-list');
     for (const r of ordered) {
       const cb = new BoolInput({name: `run_${r.run_id}`, value: checkedSet.has(r.run_id)});
       runCheckboxes.push({run: r, input: cb});
