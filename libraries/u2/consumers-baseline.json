@@ -868,7 +868,7 @@
       "subclassEms": 0,
       "classBuildsUi": 0,
       "cssFiles": 1,
-      "cssLines": 1815,
+      "cssLines": 1849,
       "cssInternalLines": 0,
       "cssImportant": 38,
       "commentLines": 1025,
@@ -1304,6 +1304,13 @@
       "grown": [
         "../private/plugins/bio/Bio cssInternalLines: 0 → 5",
         "../private/plugins/compute/PmxStudio cssInternalLines: 0 → 5"
+      ]
+    },
+    {
+      "date": "2026-12-12",
+      "reason": "PowerPack's Workspace preview lays out a model's preview beside the panels other packages contribute, and a handler's card for a selected item",
+      "grown": [
+        "packages/PowerPack cssLines: 1815 → 1849"
       ]
     }
   ]
