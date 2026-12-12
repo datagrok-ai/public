@@ -82,7 +82,14 @@ are disabled on the pre-computed Spectronaut Candidates table).
 
 ### Import
 `Spectronaut Candidates...` · `Spectronaut Report...` · `MaxQuant...` · `FragPipe...` ·
-`Generic Matrix...` — also available from the left-bar main menu with no table open.
+`Precursor Report (directLFQ)...` · `Generic Matrix...` — also available from the left-bar main
+menu with no table open.
+
+**Precursor Report (directLFQ)** takes a precursor-level long-form report (Spectronaut, DIA-NN,
+MaxQuant `evidence.txt` and the other formats directLFQ reads) and estimates the protein
+intensities in the browser with directLFQ (Ammar et al. 2023), normalized between samples.
+Reports up to 150 MB; larger Spectronaut reports go through the DuckDB pre-aggregation
+(`tools/spectronaut-aggregate.sh`).
 
 ### Annotate
 - **Annotate Experiment** — assign intensity columns to two named groups
@@ -92,6 +99,10 @@ are disabled on the pre-computed Spectronaut Candidates table).
 ### Analyze
 - **Normalize** — median centering, quantile normalization, or VSN (variance-stabilizing,
   in the browser; falls back to quantile when VSN cannot fit, e.g. on very few proteins).
+- **Correct Batch Effects** — ComBat (parametric or non-parametric empirical Bayes) removes
+  run-batch shifts while keeping the experiment groups. Batches are suggested from the
+  Spectronaut Report's instrument method or acquisition day; the dialog refuses a batch with
+  one sample or batches confounded with the groups.
 - **Impute Missing Values** — k-nearest-neighbor, MinProb (Perseus-style downshifted
   draw), mean, median, or zero.
 - **Differential Expression** — limma (empirical-Bayes moderated t-test) or DEqMS (limma

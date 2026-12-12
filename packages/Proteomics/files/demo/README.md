@@ -21,6 +21,7 @@ results are checkable against the truth, not just plausible.
 | `enrichment-demo.csv` | Engineered human DE result | — | **The registered `Proteomics Enrichment Demo`** — a single-organism pathway-enrichment story |
 | `spectronaut-hye-candidates.tsv` | Spectronaut Candidates | DIA | The pre-computed-DE shortcut (straight to volcano/enrichment) |
 | `spectronaut-hye-precursor*.{tsv,json}` | Spectronaut precursor / aggregated | DIA | Streaming-aggregation import and its golden-file equivalence tests |
+| `directlfq-{spectronaut,diann}-precursor.tsv` | Spectronaut / DIA-NN precursor (synthetic) | DIA | The directLFQ importer's tests: 30 proteins x 6 runs, P0-P2 4x up; regenerate with `node tools/generate-directlfq-fixtures.mjs` |
 
 The two HYE files (`spectronaut-hye-mix.tsv` and `spectronaut-hye-candidates.tsv`) tell the
 same biological story from two angles — per-sample quantities vs. pre-computed

@@ -11,6 +11,7 @@ import {showAllComparisonsDialog} from './analysis/all-comparisons';
 import {parseSpectronautCandidatesText, COMPARISON_COLUMNS}
   from './parsers/spectronaut-candidates-parser';
 import {parseFragPipeText} from './parsers/fragpipe-parser';
+import {parseDirectLfqText, directLfqTooLargeMessage, DIRECTLFQ_MAX_BYTES} from './parsers/directlfq-parser';
 import {showGenericImportDialog} from './parsers/generic-parser';
 import {showAnnotationDialog, getGroups, getOrganism, setOrganism} from './analysis/experiment-setup';
 import {detectOrganismCode} from './utils/organisms';
@@ -18,6 +19,7 @@ import {computeSpcMetrics, evaluateNelsonRulesAllMetrics, setSpcStatus, getRunMe
   defaultRulesEnabledAllMetrics, BaselineSnapshot} from './analysis/spc';
 import {upsertRun, loadRuns, loadBaseline, SpcRunRow} from './analysis/spc-storage';
 import {showNormalizationDialog} from './analysis/normalization';
+import {showBatchCorrectionDialog} from './analysis/batch-correction';
 import {showLog2ScaleDialog} from './analysis/log2-scale';
 import {showEnrichmentInputExportDialog} from './analysis/enrichment-export';
 import {showImputationDialog} from './analysis/imputation';
@@ -357,10 +359,12 @@ export class PackageFunctions {
       importSpectronaut: () => PackageFunctions.importSpectronaut(),
       importMaxQuant: () => PackageFunctions.importMaxQuant(),
       importFragPipe: () => PackageFunctions.importFragPipe(),
+      importPrecursorReport: () => PackageFunctions.importPrecursorReport(),
       importGenericMatrix: () => PackageFunctions.importGenericMatrix(),
       annotateExperiment: () => PackageFunctions.annotateExperiment(),
       setLog2Scale: () => PackageFunctions.setLog2Scale(),
       normalize: () => PackageFunctions.normalizeProteomics(),
+      correctBatchEffects: () => PackageFunctions.correctBatchEffects(),
       impute: () => PackageFunctions.imputeMissingValues(),
       differentialExpression: () => PackageFunctions.differentialExpression(),
       compareAllConditions: () => PackageFunctions.compareAllConditions(),
@@ -486,6 +490,33 @@ export class PackageFunctions {
     });
   }
 
+  @grok.decorators.func({'top-menu': 'Proteomics | Import | Precursor Report (directLFQ)...'})
+  static async importPrecursorReport(): Promise<void> {
+    DG.Utils.openFile({
+      accept: '.tsv,.txt,.csv',
+      open: async (file: File) => {
+        if (file.size > DIRECTLFQ_MAX_BYTES) {
+          grok.shell.warning(directLfqTooLargeMessage(file.size));
+          return;
+        }
+        const pi = DG.TaskBarProgressIndicator.create(`directLFQ: quantifying ${file.name}...`);
+        try {
+          const df = await parseDirectLfqText(await file.text());
+          df.name = file.name.replace(/\.[^.]+$/, '');
+          autoDetectOrganism(df);
+          grok.shell.addTableView(df);
+          grok.shell.info(`Quantified ${df.rowCount} protein groups with directLFQ ` +
+            `(${df.getTag('proteomics.directlfq_input')})`);
+          focusProtein(df);
+        } catch (e: any) {
+          grok.shell.error(`directLFQ could not import ${file.name}: ${e?.message ?? e}`);
+        } finally {
+          pi.close();
+        }
+      },
+    });
+  }
+
   @grok.decorators.func({'top-menu': 'Proteomics | Import | Generic Matrix...'})
   static async importGenericMatrix(): Promise<void> {
     showGenericImportDialog();
@@ -513,6 +544,14 @@ export class PackageFunctions {
     if (!df) {grok.shell.warning('No table open'); return;}
     if (!requireSampleLevelData(df, 'Normalize')) return;
     showNormalizationDialog(df);
+  }
+
+  @grok.decorators.func()
+  static async correctBatchEffects(): Promise<void> {
+    const df = grok.shell.tv?.dataFrame;
+    if (!df) {grok.shell.warning('No table open'); return;}
+    if (!requireSampleLevelData(df, 'Correct Batch Effects')) return;
+    showBatchCorrectionDialog(df);
   }
 
   @grok.decorators.func()
@@ -599,7 +638,7 @@ export class PackageFunctions {
           control_corr: priorRuns.map((r) => r.control_corr),
           protein_count: priorRuns.map((r) => r.protein_count),
         };
-        ruleResult = evaluateNelsonRulesAllMetrics(
+        ruleResult = await evaluateNelsonRulesAllMetrics(
           metrics, priorSeries,
           baseline.metrics as BaselineSnapshot,
           baseline.rules_enabled ?? defaultRulesEnabledAllMetrics(),

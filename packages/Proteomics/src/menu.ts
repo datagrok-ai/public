@@ -28,10 +28,12 @@ export interface ProteomicsMenuHandlers {
   importSpectronaut: () => void;
   importMaxQuant: () => void;
   importFragPipe: () => void;
+  importPrecursorReport: () => void;
   importGenericMatrix: () => void;
   annotateExperiment: () => void;
   setLog2Scale: () => void;
   normalize: () => void;
+  correctBatchEffects: () => void;
   impute: () => void;
   differentialExpression: () => void;
   compareAllConditions: () => void;
@@ -107,6 +109,7 @@ export function buildProteomicsRibbonMenu(view: DG.TableView, h: ProteomicsMenuH
   imp.item('Spectronaut Report...', h.importSpectronaut);
   imp.item('MaxQuant...', h.importMaxQuant);
   imp.item('FragPipe...', h.importFragPipe);
+  imp.item('Precursor Report (directLFQ)...', h.importPrecursorReport);
   imp.item('Generic Matrix...', h.importGenericMatrix);
 
   root.item('Annotate Experiment...', h.annotateExperiment, null, sampleOnly);
@@ -114,6 +117,7 @@ export function buildProteomicsRibbonMenu(view: DG.TableView, h: ProteomicsMenuH
   const analyze = root.group('Analyze');
   analyze.item('Set Log2 Scale...', h.setLog2Scale, null, sampleOnly);
   analyze.item('Normalize...', h.normalize, null, sampleOnly);
+  analyze.item('Correct Batch Effects...', h.correctBatchEffects, null, sampleOnly);
   analyze.item('Impute Missing Values...', h.impute, null, sampleOnly);
   analyze.item('Differential Expression...', h.differentialExpression, null, sampleOnly);
   analyze.item('Compare All Conditions...', h.compareAllConditions, null, {isEnabled: () =>
