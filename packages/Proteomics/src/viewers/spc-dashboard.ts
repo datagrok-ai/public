@@ -409,9 +409,11 @@ function ruleTooltip(rule: keyof SpcRulesEnabled['median_intensity']): string {
   case 'nelson_1': return 'Nelson rule 1: a single point beyond 3σ from the centerline.';
   case 'nelson_2': return 'Nelson rule 2: 9 consecutive points on the same side of the centerline.';
   case 'nelson_3': return 'Nelson rule 3: 6 consecutive points all trending up, or all trending down.';
-  case 'nelson_4': return 'Nelson rule 4: 14 consecutive points alternating above and below the centerline.';
-  case 'nelson_5': return 'Nelson rule 5: 2 out of 3 consecutive points beyond 2σ on the same side.';
-  case 'nelson_6': return 'Nelson rule 6: 4 out of 5 consecutive points beyond 1σ on the same side.';
+  case 'nelson_4': return 'Nelson rule 4: 14 consecutive points alternating up and down.';
+  case 'nelson_5':
+    return 'Nelson rule 5: 2 out of 3 consecutive points beyond 2σ on the same side, the run itself one of them.';
+  case 'nelson_6':
+    return 'Nelson rule 6: 4 out of 5 consecutive points beyond 1σ on the same side, the run itself one of them.';
   case 'nelson_7': return 'Nelson rule 7: 15 consecutive points within 1σ of the centerline (unusually stable).';
   case 'nelson_8': return 'Nelson rule 8: 8 consecutive points more than 1σ from the centerline on either side.';
   }
@@ -464,9 +466,9 @@ function wireDrillDown(tv: DG.TableView, df: DG.DataFrame): void {
 // Status recomputation — invoked on every rule toggle to update point colors live.
 // =====================================================================================
 
-function recomputeStatusesInPlace(
+async function recomputeStatusesInPlace(
   runsDf: DG.DataFrame, baseline: LockedBaseline,
-): void {
+): Promise<void> {
   const rowCount = runsDf.rowCount;
   if (rowCount === 0) return;
   const cols = {
@@ -498,7 +500,7 @@ function recomputeStatusesInPlace(
       priorSeries.control_corr.push(Number(cols.control_corr?.get(j)));
       priorSeries.protein_count.push(Number(cols.protein_count?.get(j)));
     }
-    const r = evaluateNelsonRulesAllMetrics(
+    const r = await evaluateNelsonRulesAllMetrics(
       metrics, priorSeries, baseline.metrics, baseline.rules_enabled,
     );
     statusCol.set(i, r.status);
@@ -730,7 +732,7 @@ async function openDashboardForInstrument(instrumentId: string): Promise<void> {
     showDefineBaselineDialog(instrumentId, slice, async (newBaseline) => {
       await saveBaseline(instrumentId, newBaseline);
       baseline = newBaseline;
-      recomputeStatusesInPlace(runsDf, newBaseline);
+      await recomputeStatusesInPlace(runsDf, newBaseline);
       refreshCharts();
     }, baseline ?? undefined);
   };
@@ -743,7 +745,7 @@ async function openDashboardForInstrument(instrumentId: string): Promise<void> {
     if (!baseline) return;
     baseline.rules_enabled[metric][rule] = value;
     await saveBaseline(instrumentId, baseline);
-    recomputeStatusesInPlace(runsDf, baseline);
+    await recomputeStatusesInPlace(runsDf, baseline);
   };
 
   const sidebar = buildSidebar(instrumentId, baseline, onRebuildClick, onRuleToggle);
@@ -758,7 +760,7 @@ async function openDashboardForInstrument(instrumentId: string): Promise<void> {
         showDefineBaselineDialog(instrumentId, slice, async (newBaseline) => {
           await saveBaseline(instrumentId, newBaseline);
           baseline = newBaseline;
-          recomputeStatusesInPlace(runsDf, newBaseline);
+          await recomputeStatusesInPlace(runsDf, newBaseline);
           refreshCharts();
         });
       }),

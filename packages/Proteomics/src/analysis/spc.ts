@@ -3,8 +3,8 @@
  *
  * Pure TS layer — zero shell / UI side effects. AppData I/O lives in
  * `src/analysis/spc-storage.ts` (Plan 16-03); viewers live in
- * `src/viewers/spc-dashboard.ts` (Plan 16-06). Public-domain math: Nelson 1984
- * for the eight rules and Wheeler 1992 for the n=2 MR-chart constants.
+ * `src/viewers/spc-dashboard.ts` (Plan 16-06). The eight Nelson 1984 rules come from Crux's
+ * `spc` crate (the stats wasm); Wheeler 1992 gives the n=2 MR-chart constants.
  *
  * Belt-and-braces (Phase 15 D-05): {@link setSpcStatus} persists a single-row
  * string column `~spc_metrics_meta` carrying `JSON.stringify(metrics)`. One
@@ -15,6 +15,7 @@ import * as DG from 'datagrok-api/dg';
 
 import {GroupAssignment} from './experiment-setup';
 import {floatRaws} from '../utils/raw-buffers';
+import {loadStats} from '../stats/wasm';
 
 /** Run-identity payload persisted in `proteomics.spc_run_meta` JSON tag. */
 export interface RunMeta {
@@ -236,7 +237,7 @@ export function computeSpcMetrics(
 }
 
 // =====================================================================================
-// Nelson rules engine (1984 definitions, locked in CONTEXT.md canonical_refs).
+// Nelson rules (Crux `spc`; 1984 definitions).
 // =====================================================================================
 
 export function defaultRulesEnabled(): FlatRulesEnabled {
@@ -254,121 +255,31 @@ export function defaultRulesEnabledAllMetrics(): SpcRulesEnabled {
   };
 }
 
-interface RuleTripContext {
-  series: number[];
-  z: number[];
-  mean: number;
-  sd: number;
-}
-
-function rule1(ctx: RuleTripContext): boolean {
-  // Single point > 3σ. Evaluated at the tail.
-  const i = ctx.z.length - 1;
-  return Math.abs(ctx.z[i]) > 3;
-}
-
-function rule2(ctx: RuleTripContext): boolean {
-  // 9 consecutive points on the same side of CL.
-  if (ctx.series.length < 9) return false;
-  const tail = ctx.series.slice(-9);
-  const above = tail.every((v) => v > ctx.mean);
-  const below = tail.every((v) => v < ctx.mean);
-  return above || below;
-}
-
-function rule3(ctx: RuleTripContext): boolean {
-  // 6 consecutive points steadily increasing or decreasing.
-  if (ctx.series.length < 6) return false;
-  const t = ctx.series.slice(-6);
-  let inc = true; let dec = true;
-  for (let i = 1; i < 6; i++) {
-    if (!(t[i] > t[i - 1])) inc = false;
-    if (!(t[i] < t[i - 1])) dec = false;
-  }
-  return inc || dec;
-}
-
-function rule4(ctx: RuleTripContext): boolean {
-  // 14 consecutive points alternating above/below CL.
-  if (ctx.series.length < 14) return false;
-  const t = ctx.series.slice(-14);
-  const sides = t.map((v) => v > ctx.mean ? 1 : (v < ctx.mean ? -1 : 0));
-  for (let i = 1; i < sides.length; i++) {
-    if (sides[i] === 0 || sides[i - 1] === 0) return false;
-    if (sides[i] === sides[i - 1]) return false;
-  }
-  return true;
-}
-
-function rule5(ctx: RuleTripContext): boolean {
-  // 2-of-3 consecutive points beyond 2σ on the same side. Evaluated at the tail.
-  if (ctx.z.length < 3) {
-    // With fewer than 3 points, count current + prior(s).
-    const z = ctx.z;
-    if (z.length < 2) return false;
-    const above2 = z.filter((v) => v > 2).length;
-    const below2 = z.filter((v) => v < -2).length;
-    return above2 >= 2 || below2 >= 2;
-  }
-  const last3 = ctx.z.slice(-3);
-  const above = last3.filter((v) => v > 2).length;
-  const below = last3.filter((v) => v < -2).length;
-  return above >= 2 || below >= 2;
-}
-
-function rule6(ctx: RuleTripContext): boolean {
-  // 4-of-5 consecutive points beyond 1σ on the same side.
-  if (ctx.z.length < 5) return false;
-  const last5 = ctx.z.slice(-5);
-  const above = last5.filter((v) => v > 1).length;
-  const below = last5.filter((v) => v < -1).length;
-  return above >= 4 || below >= 4;
-}
-
-function rule7(ctx: RuleTripContext): boolean {
-  // 15 consecutive points within 1σ of CL.
-  if (ctx.z.length < 15) return false;
-  return ctx.z.slice(-15).every((v) => Math.abs(v) < 1);
-}
-
-function rule8(ctx: RuleTripContext): boolean {
-  // 8 consecutive points outside 1σ on either side.
-  if (ctx.z.length < 8) return false;
-  return ctx.z.slice(-8).every((v) => Math.abs(v) > 1);
-}
-
-const RULE_FNS: Record<NelsonRuleId, (ctx: RuleTripContext) => boolean> = {
-  nelson_1: rule1, nelson_2: rule2, nelson_3: rule3, nelson_4: rule4,
-  nelson_5: rule5, nelson_6: rule6, nelson_7: rule7, nelson_8: rule8,
-};
-
 const RULE_IDS: NelsonRuleId[] = [
   'nelson_1', 'nelson_2', 'nelson_3', 'nelson_4',
   'nelson_5', 'nelson_6', 'nelson_7', 'nelson_8',
 ];
 
 /**
- * Simple form — evaluates the enabled Nelson rules on a single metric's series.
- * `enabled` is a flat record (no per-metric grid). For the aggregate form used by
- * the dashboard layer, see {@link evaluateNelsonRulesAllMetrics}.
+ * Simple form — Nelson's eight rules (Crux's `spc` crate, in the stats wasm) on a single metric's
+ * series, read at its newest point: a rule trips there when that point completes its pattern.
+ * `enabled` is a flat record (no per-metric grid). For the aggregate form used by the dashboard
+ * layer, see {@link evaluateNelsonRulesAllMetrics}.
  */
-export function evaluateNelsonRules(
+export async function evaluateNelsonRules(
   series: number[],
   baselineMean: number,
   baselineSd: number,
   enabled: FlatRulesEnabled,
   metricLabel?: string,
-): SpcRuleResult {
+): Promise<SpcRuleResult> {
   if (series.length === 0 || !Number.isFinite(baselineSd) || baselineSd === 0)
     return {status: 'pass', rulesTripped: []};
-  const z = series.map((v) => (v - baselineMean) / baselineSd);
-  const ctx: RuleTripContext = {series, z, mean: baselineMean, sd: baselineSd};
-  const rulesTripped: string[] = [];
-  for (const id of RULE_IDS) {
-    if (!enabled[id]) continue;
-    if (RULE_FNS[id](ctx))
-      rulesTripped.push(metricLabel ? `${id}@${metricLabel}` : id);
-  }
+  const z = Float64Array.from(series, (v) => (v - baselineMean) / baselineSd);
+  const flags = (await loadStats()).nelsonRules(z);
+  const rulesTripped = RULE_IDS
+    .filter((id, k) => enabled[id] && flags[k * z.length + z.length - 1] === 1)
+    .map((id) => metricLabel ? `${id}@${metricLabel}` : id);
   return {status: classifyStatus(rulesTripped), rulesTripped};
 }
 
@@ -376,7 +287,7 @@ export function evaluateNelsonRules(
  * Aggregate form — evaluates rules across all four metrics. Used by the dashboard
  * and storage layers; the simple form above is the test-facing entry point.
  */
-export function evaluateNelsonRulesAllMetrics(
+export async function evaluateNelsonRulesAllMetrics(
   newMetrics: SpcMetrics,
   priorSeries: {
     median_intensity: number[]; missing_pct: number[];
@@ -384,7 +295,7 @@ export function evaluateNelsonRulesAllMetrics(
   },
   baseline: BaselineSnapshot,
   enabled: SpcRulesEnabled,
-): SpcRuleResult {
+): Promise<SpcRuleResult> {
   const tripped: string[] = [];
   const metricNames: Array<keyof BaselineSnapshot> = [
     'median_intensity', 'missing_pct', 'control_corr', 'protein_count',
@@ -393,7 +304,7 @@ export function evaluateNelsonRulesAllMetrics(
     const newValue = newMetrics[m];
     if (!Number.isFinite(newValue)) continue; // D-03: NaN metric = unavailable, skip
     const series = priorSeries[m].concat([newValue]);
-    const r = evaluateNelsonRules(series, baseline[m].mean, baseline[m].sd, enabled[m], m);
+    const r = await evaluateNelsonRules(series, baseline[m].mean, baseline[m].sd, enabled[m], m);
     for (const trip of r.rulesTripped) tripped.push(trip);
   }
   return {status: classifyStatus(tripped), rulesTripped: tripped};

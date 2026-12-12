@@ -609,7 +609,7 @@ export class PackageFunctions {
           control_corr: priorRuns.map((r) => r.control_corr),
           protein_count: priorRuns.map((r) => r.protein_count),
         };
-        ruleResult = evaluateNelsonRulesAllMetrics(
+        ruleResult = await evaluateNelsonRulesAllMetrics(
           metrics, priorSeries,
           baseline.metrics as BaselineSnapshot,
           baseline.rules_enabled ?? defaultRulesEnabledAllMetrics(),

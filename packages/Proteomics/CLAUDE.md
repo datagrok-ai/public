@@ -68,7 +68,8 @@ out.
 - **`src/stats/`** — the statistics, free of `datagrok-api` so the DE Web Worker
   (`analysis/de-worker.ts`) can run them: `Float64Array` + NaN for missing. limma, DEqMS and
   vsn are Crux's clean-room MIT crates (`moderated`, `deqms`, `vsn`), ComBat is Crux's
-  `neurocombat` (a port of MIT neuroCombat), all compiled to wasm from
+  `neurocombat` (a port of MIT neuroCombat), and the SPC Nelson rules (`analysis/spc.ts`,
+  async because they call `loadStats()`) are Crux's clean-room `spc`, all compiled to wasm from
   `wasm-src/` (Rust, a git dependency on the private datagrok-ai/crux-core pinned by rev;
   `wasm-src/build.sh` rebuilds the committed `wasm/` artefacts, `wasm/NOTICE` carries the
   third-party notices). `wasm.ts` instantiates it once per thread (`loadStats()`), resolving

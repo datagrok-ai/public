@@ -172,7 +172,7 @@ category('SPC', () => {
     expect(enabled.nelson_7, false);
     expect(enabled.nelson_8, false);
     const inControl = [9.5, 10.2, 9.8, 10.4, 10.1];
-    const r = mod.evaluateNelsonRules(inControl, baseline.mean, baseline.sd, enabled);
+    const r = await mod.evaluateNelsonRules(inControl, baseline.mean, baseline.sd, enabled);
     expect(r.status, 'pass');
     expect(Array.isArray(r.rulesTripped), true);
     expect(r.rulesTripped.length, 0);
@@ -184,7 +184,7 @@ category('SPC', () => {
     const enabled = mod.defaultRulesEnabled();
     // Last point at +5σ trips rule 1.
     const series = [9.5, 10.2, 9.8, 10.4, 15];
-    const r = mod.evaluateNelsonRules(series, baseline.mean, baseline.sd, enabled);
+    const r = await mod.evaluateNelsonRules(series, baseline.mean, baseline.sd, enabled);
     expect(r.status, 'out_of_control');
     expect(r.rulesTripped.includes('nelson_1'), true);
   });
@@ -196,7 +196,7 @@ category('SPC', () => {
     // 2-of-3 consecutive points beyond 2σ on same side at the trailing window
     // → rule 5 trips at the new point. No 3σ excursion → flagged, not out_of_control.
     const series = [10.0, 9.9, 12.4, 10.0, 12.3];
-    const r = mod.evaluateNelsonRules(series, baseline.mean, baseline.sd, enabled);
+    const r = await mod.evaluateNelsonRules(series, baseline.mean, baseline.sd, enabled);
     expect(r.rulesTripped.includes('nelson_5'), true);
     expect(r.status, 'flagged');
   });
@@ -209,7 +209,7 @@ category('SPC', () => {
     let tripped = 0;
     for (let seed = 1; seed <= 200; seed++) {
       const series = makeInControlSeries(seed, 8, 10, 1);
-      const r = mod.evaluateNelsonRules(series, baseline.mean, baseline.sd, enabled);
+      const r = await mod.evaluateNelsonRules(series, baseline.mean, baseline.sd, enabled);
       if (r.rulesTripped.length > 0) tripped++;
     }
     const rate = tripped / 200;

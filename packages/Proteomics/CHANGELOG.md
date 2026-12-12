@@ -3,6 +3,7 @@
 ## v.next
 
 * Analyze: Added Correct Batch Effects (ComBat, Crux `neurocombat`): batches suggested from Spectronaut's instrument method or run date, groups kept as a covariate
+* SPC: Replaced the Nelson rules engine with Crux `spc`. Rules 1-3, 7 and 8 evaluate as before; rule 4 now counts alternating steps up and down (Nelson 1984) instead of alternating sides of the centerline, and rules 5 and 6 flag a run only when it completes the pattern itself, so an in-control run right after two 2σ excursions is no longer flagged
 
 ## 1.4.1 (2026-12-11)
 

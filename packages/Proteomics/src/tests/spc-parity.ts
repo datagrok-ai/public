@@ -2,9 +2,9 @@ import {category, test, expect} from '@datagrok-libraries/test/src/test';
 import {loadStats} from '../stats/wasm';
 import {evaluateNelsonRules, NelsonRuleId} from '../analysis/spc';
 
-// The Nelson rules as the package's own engine evaluated them, frozen from that engine (one
-// byte per series of the corpus below, bit k = rule k + 1 tripped at the newest point), so the
-// Crux engine that replaces it is held to the same outputs.
+// The Nelson rules as the package's former TypeScript engine evaluated them, frozen from that
+// engine before Crux's spc replaced it (one byte per series of the corpus below, bit k = rule
+// k + 1 tripped at the newest point).
 const OLD_TAIL_FLAGS =
   '310000000000000000000001000031000000000000b0000100000010b300110000000000000000000000b20000001010' +
   '0000009100000000000000000000001000000100000020000000000000b3000100000000330000000000000000000000' +
@@ -106,13 +106,13 @@ function newestCompletes(z: number[], count: number, window: number, k: number):
 }
 
 category('SPC parity', () => {
-  test('the frozen flags are the package engine\'s', async () => {
+  test('the package engine returns Crux\'s flags', async () => {
     const all = Object.fromEntries(RULES.map((r) => [r, true])) as Record<NelsonRuleId, boolean>;
-    parityCorpus().forEach((z, i) => {
-      const tripped = evaluateNelsonRules(z, 0, 1, all).rulesTripped;
-      const bits = RULES.reduce((m, r, k) => tripped.includes(r) ? m | (1 << k) : m, 0);
-      expect(bits, parseInt(OLD_TAIL_FLAGS.substr(2 * i, 2), 16));
-    });
+    for (const z of parityCorpus()) {
+      const tripped = (await evaluateNelsonRules(z, 0, 1, all)).rulesTripped;
+      const crux = await cruxTail(z);
+      expect(RULES.filter((_, k) => crux[k]).join(), tripped.join());
+    }
   });
 
   test('Crux evaluates rules 1, 2, 3, 7 and 8 as the package engine did', async () => {
