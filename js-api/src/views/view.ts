@@ -256,7 +256,8 @@ export class ViewBase extends Widget {
   /** Closes this view. */
   close(): void {
     this._closing = true;
-    api.grok_View_Close(this.dart);
+    if (api.grok_View_Close(this.dart) === false)
+      this._closing = false;
   }
 }
 
