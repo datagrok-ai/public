@@ -204,15 +204,16 @@ export class Package extends Entity {
     return new DG.FilesDataSource(`System:AppData/${this.name}`);
   }
 
-  /** Loads the package test module and returns its registered tests; undefined when the package has none. */
+  /** Loads the package test module and returns its registered tests; undefined when the package has none.
+   * Rejects when `core` is set and the platform's Dart tests fail to load. */
   public async getTests(core: boolean = false) {
+    if (core)
+      await (window as any).loadDartTests?.();
     try {
       await this.load({ file: 'package-test.js' });
       let module = this.getModule('package-test.js');
-      if (core && module.initAutoTests) {
-        await (window as any).loadDartTests?.();
+      if (core && module.initAutoTests)
         await module.initAutoTests();
-      }
       return module.tests;
     } catch (e: any) {
       this.logger.error(e?.msg ?? 'get module error')

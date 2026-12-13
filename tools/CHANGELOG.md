@@ -1,5 +1,9 @@
 # Datagrok-tools changelog
 
+## v.next
+
+* [core#2389](https://github.com/datagrok-ai/core/issues/2389): `grok testall`: Fails with the error when the platform's Dart tests fail to load, instead of running without the Core tests
+
 ## 6.7.13 (2026-12-09)
 
 * Added `grok s shares revoke <entity> <group>[,<group>...] [--access <permission>]`: removes a group's grants on an entity
