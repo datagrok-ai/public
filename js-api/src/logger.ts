@@ -15,7 +15,10 @@ type LoggerPutCallback = (logRecord: LogMessage) => void;
 export class Logger {
   putCallback?: LoggerPutCallback;
   private readonly dart: any;
-  private static consoleLogs: object[] = [];
+  private static consoleLogs: {time: number, message: string}[] = [];
+  /** Error reports read the console lines of the 35 s around an error: the newest 1000 of the last 10 minutes are kept */
+  private static readonly MAX_CONSOLE_LOGS = 1000;
+  private static readonly CONSOLE_LOGS_MS = 10 * 60 * 1000;
 
   constructor(putCallback?: LoggerPutCallback, options?: {staticLogger?: boolean, params?: object, dartLogger?: any}) {
     this.putCallback = putCallback;
@@ -102,6 +105,9 @@ export class Logger {
             }
           }
           this.consoleLogs.push({'time': time, 'message': message});
+          const oldest = Date.now() - Logger.CONSOLE_LOGS_MS;
+          while (this.consoleLogs.length > Logger.MAX_CONSOLE_LOGS || (this.consoleLogs.length > 0 && this.consoleLogs[0].time < oldest))
+            this.consoleLogs.shift();
         } catch (_) {}
         std(...args);
       }

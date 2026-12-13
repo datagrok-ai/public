@@ -94,4 +94,14 @@ category('Dapi', () => {
     //TODO: find log
     // console.log(await grok.dapi.log.list({filter: 'jsApiTest1 = "jsApiTest2"'}));
   }, {owner: 'aparamonov@datagrok.ai', skipReason: typeof process !== 'undefined' ? 'NodeJS environment' : undefined});
+
+  test('console capture keeps the newest lines', async () => {
+    const marker = `consoleCapture${Date.now()}`;
+    for (let i = 0; i <= 1000; i++)
+      console.info(`${marker} ${i}`);
+    const lines: {message: string}[] = JSON.parse(DG.Logger.getConsoleOutput());
+    expect(lines.length <= 1000, true, `${lines.length} lines kept`);
+    expect(lines.some((l) => l.message === `${marker} 0`), false, 'the oldest line is kept');
+    expect(lines[lines.length - 1].message, `${marker} 1000`, 'the newest line');
+  }, {owner: 'dkovalyov@datagrok.ai', skipReason: typeof process !== 'undefined' ? 'NodeJS environment' : undefined});
 });

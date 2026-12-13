@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2384: Logging: Capped the console capture that error reports read (newest 1000 lines, last 10 minutes); it grew with every console call of the session
 * core#2333: Functions: Breaking: `grok.functions.register` without `namespace` registers the function in the core namespace and no longer rebinds a package function of the same name to the new code (one package could silently replace another's function)
 * core#2333: Functions: Fixed async functions registered with `isAsync: true` that return a widget, viewer or filter (or whose name ends in `Widget`): the call now resolves to the widget instead of failing on the unresolved promise
 * Viewers: Fixed a JS viewer created from its type (Add viewer, `tv.addViewer('<type>')`, layouts) leaving a second Dart host behind after it closed (a widget, two ResizeObservers and a `copy` listener per viewer); the help URL, tags and AI description its constructor sets now reach the viewer the platform shows
