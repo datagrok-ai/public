@@ -36,7 +36,7 @@ import {toDart, toJs} from './src/wrappers';
 import {Functions} from './src/functions';
 import $ from 'cash-dom';
 import {__obs, DragDropArgs} from './src/events';
-import {HtmlUtils, _options} from './src/utils';
+import {HtmlUtils, _options, Utils} from './src/utils';
 import * as rxjs from 'rxjs';
 import {CanvasRenderer, Grid, GridCell, GridCellRenderer, Rect, SemanticValue, Size} from './src/grid';
 import {DataConnection, Entity, FileInfo, Func, Group, Property, User} from './src/entities';
@@ -1275,9 +1275,11 @@ export namespace input {
     return _create(d4.InputType.Tags, name, config);
   }
 
-  /** Renders [markdown] (GitHub flavored) to an element, sanitized as `ui.markdown` renders it. */
+  /** Renders [markdown] to an element (loads the renderer on first use), with scripts, event handlers, inline styles and non-web URLs removed. */
   export async function markdownPreview(markdown: string): Promise<HTMLDivElement> {
-    return div([api.grok_UI_Markdown(markdown ?? '', true)], { style: { padding: '12px' } });
+    await Utils.loadJsCss(['/js/common/quill/marked.min.js']);
+    const html: string = (window as any).marked.parse(markdown ?? '');
+    return div([api.grok_UI_SanitizedHtml(html)], { style: { padding: '12px' } });
   }
 
 }

@@ -183,12 +183,15 @@ category('JS API: additions', () => {
   });
 
   test('ui.input.markdownPreview: renders GitHub flavored markdown sanitized', async () => {
-    const md = '**bold**\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n' +
-      '<img src="/no-such-image.png" onerror="window.__mdPreview=1"><script>window.__mdPreview=1</script>';
+    const md = '**bold**\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n`#{t.row[x]}`\n\n' +
+      '[web](https://datagrok.ai/) [js](javascript:window.__mdPreview=1) ![i](javascript:window.__mdPreview=1)\n\n' +
+      '<span style="color: red">red</span><img src="/no-such-image.png" onerror="window.__mdPreview=1"><script>window.__mdPreview=1</script>';
     const el = await ui.input.markdownPreview(md);
     expect(el.querySelector('strong')?.textContent, 'bold');
     expect(el.querySelectorAll('table td').length, 2);
-    expect(el.querySelector('script, [onerror]'), null);
+    expect(el.querySelector('code')?.textContent, '#{t.row[x]}', 'markup snippets stay as written');
+    expect(el.querySelector('script, [onerror], [style], [href^="javascript"], [src^="javascript"]'), null);
+    expect(el.querySelector('a[href="https://datagrok.ai/"]')?.textContent, 'web', 'web links stay');
   });
 
   test('ObjectHandler.markupRunsCode: sanitized markup shows only the handlers that run no code', async () => {
