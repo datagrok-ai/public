@@ -1,5 +1,11 @@
 # Proteomics changelog
 
+## v.next
+
+* Analyze: Added Correct Batch Effects (ComBat, Crux `neurocombat`): batches suggested from Spectronaut's instrument method or run date, groups kept as a covariate
+* SPC: Replaced the Nelson rules engine with Crux `spc`. Rules 1-3, 7 and 8 evaluate as before; rule 4 now counts alternating steps up and down (Nelson 1984) instead of alternating sides of the centerline, and rules 5 and 6 flag a run only when it completes the pattern itself, so an in-control run right after two 2σ excursions is no longer flagged
+* Import: Added Precursor Report (directLFQ): precursor-level Spectronaut, DIA-NN and MaxQuant evidence reports quantified to proteins in the browser with Crux `directlfq`; reports over 150 MB point to the DuckDB pre-aggregation
+
 ## 1.4.1 (2026-12-11)
 
 * Dialogs: Built every dialog's inputs under the dialog, so closing frees them and the current u2 no longer reports them

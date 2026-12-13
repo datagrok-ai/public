@@ -60,13 +60,16 @@ in `package.ts` and an item in the right group in `menu.ts` (pass `sampleOnly` a
 out.
 - **`src/analysis/`** — pure computation that mutates the DataFrame and sets a completion
   tag. One file per step: `experiment-setup.ts` (groups + `getGroups`/`setGroups`),
-  `normalization.ts`, `imputation.ts`, `differential-expression.ts`, `pca.ts`, `enrichment.ts`.
+  `normalization.ts`, `batch-correction.ts` (ComBat, in the stats worker), `imputation.ts`,
+  `differential-expression.ts`, `pca.ts`, `enrichment.ts`.
   `log2-scale.ts` is the exception — a post-import corrective (Analyze | Set Log2 Scale...) that
   rebuilds the `log2(...)` columns from the pristine originals and *clears* the downstream completion
   tags (base data changed → pipeline must re-run).
 - **`src/stats/`** — the statistics, free of `datagrok-api` so the DE Web Worker
   (`analysis/de-worker.ts`) can run them: `Float64Array` + NaN for missing. limma, DEqMS and
-  vsn are Crux's clean-room MIT crates (`moderated`, `deqms`, `vsn`) compiled to wasm from
+  vsn are Crux's clean-room MIT crates (`moderated`, `deqms`, `vsn`), ComBat is Crux's
+  `neurocombat` (a port of MIT neuroCombat), and the SPC Nelson rules (`analysis/spc.ts`,
+  async because they call `loadStats()`) are Crux's clean-room `spc`, all compiled to wasm from
   `wasm-src/` (Rust, a git dependency on the private datagrok-ai/crux-core pinned by rev;
   `wasm-src/build.sh` rebuilds the committed `wasm/` artefacts, `wasm/NOTICE` carries the
   third-party notices). `wasm.ts` instantiates it once per thread (`loadStats()`), resolving
@@ -90,7 +93,11 @@ out.
   `spectronaut-candidates-parser.ts` (Candidates report — pre-computed DE; emits the
   canonical `log2FC` / `p-value` / `adj.p-value` / `significant` shape and sets
   `proteomics.de_complete`, so the pipeline skips Annotate/Normalize/Impute/DE),
-  `fragpipe-parser.ts`, `generic-parser.ts`, plus `shared-utils.ts` (log2 transform,
+  `fragpipe-parser.ts`, `generic-parser.ts`, `directlfq-parser.ts` (precursor-level long-form
+  reports of Spectronaut, DIA-NN, MaxQuant evidence and the other formats directLFQ recognizes:
+  Crux `directlfq` in the stats worker estimates the protein intensities; reports over
+  `DIRECTLFQ_MAX_BYTES` (150 MB, ~8.4 bytes of wasm memory per byte) are refused with a
+  pointer to `tools/spectronaut-aggregate.sh`), plus `shared-utils.ts` (log2 transform,
   log2-status detection, delimiter detection, primary-id column extraction). Parsers return
   unnamed DataFrames; the import handler in `package.ts` sets `df.name` from the filename.
 - **`src/viewers/`** — `DG.Viewer` factories that read an already-analysed DataFrame.
@@ -114,6 +121,7 @@ parse* (parsers/)
   -> grok.shell.addTableView(df)
   -> showAnnotationDialog (analysis/experiment-setup)  sets proteomics.groups
   -> showNormalizationDialog (analysis/normalization)  sets proteomics.normalized
+  -> showBatchCorrectionDialog (analysis/batch-correction) sets proteomics.batch_corrected (optional)
   -> showImputationDialog    (analysis/imputation)     sets proteomics.imputed
   -> showDEDialog            (analysis/differential-expression) sets proteomics.de_complete (+ proteomics.de_method)
   -> createVolcanoPlot / createExpressionHeatmap / showEnrichmentDialog
@@ -157,11 +165,13 @@ how the pipeline coordinates between steps — there is no other state store.
 
 | Tag | Value | Set by |
 |---|---|---|
-| `proteomics.source` | `'maxquant'` / `'spectronaut'` / `'spectronaut-candidates'` / `'fragpipe'` / `'generic'` | parsers |
+| `proteomics.source` | `'maxquant'` / `'spectronaut'` / `'spectronaut-candidates'` / `'fragpipe'` / `'generic'`; from the directLFQ importer also `'diann'` / `'directlfq'` (a format with no vendor parser, or a Spectronaut report without R.Condition / R.Replicate) | parsers |
+| `proteomics.quantification`, `proteomics.directlfq_input` | `'directlfq'`, directLFQ's input type (e.g. `spectronaut_precursor`) | `directLfqFrame` (`parsers/directlfq-parser.ts`): the protein intensities are directLFQ's, not the engine's |
 | `proteomics.groups` | JSON `GroupAssignment` | `setGroups()` after Annotate Experiment |
 | `proteomics.organism` | g:Profiler code (e.g. `rnorvegicus`) | `setOrganism()` — auto-detected at import from the data's organism column (`detectOrganismCode`), confirmable in Annotate Experiment, and persisted on Enrichment OK; read by enrichment + subcellular-location gene fallback |
 | `proteomics.normalized` | `'true'` | any normalization method |
 | `proteomics.preNormalized` | `'true'` | Spectronaut parser (input was already normalized) |
+| `proteomics.batch_corrected` | `'true'` | `correctBatchEffects` (`analysis/batch-correction.ts`): ComBat rewrote the `log2(...)` columns in place, groups kept as a covariate |
 | `proteomics.imputed` | `'true'` | any imputation method |
 | `proteomics.de_complete` | `'true'` | DE pipeline completion, or Spectronaut Candidates parser (already-computed DE) |
 | `proteomics.de_method` | `'limma'` / `'deqms'` / `'spectronaut-ttest'` (Spectronaut's test, computed here) / `'spectronaut'` (imported Candidates) / `'precomputed'` (demo); `'t-test'` only on frames saved before 1.4 | DE on completion (which method actually ran) |

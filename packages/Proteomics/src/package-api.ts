@@ -32,6 +32,10 @@ export namespace funcs {
     return await grok.functions.call('Proteomics:ImportFragPipe', {});
   }
 
+  export async function importPrecursorReport(): Promise<void> {
+    return await grok.functions.call('Proteomics:ImportPrecursorReport', {});
+  }
+
   export async function importGenericMatrix(): Promise<void> {
     return await grok.functions.call('Proteomics:ImportGenericMatrix', {});
   }
@@ -46,6 +50,10 @@ export namespace funcs {
 
   export async function normalizeProteomics(): Promise<void> {
     return await grok.functions.call('Proteomics:NormalizeProteomics', {});
+  }
+
+  export async function correctBatchEffects(): Promise<void> {
+    return await grok.functions.call('Proteomics:CorrectBatchEffects', {});
   }
 
   export async function imputeMissingValues(): Promise<void> {

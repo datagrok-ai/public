@@ -13,7 +13,8 @@ import {detectCurrentLog2Applied} from './log2-scale';
 import {detectLog2Status} from '../parsers/shared-utils';
 import {solveTwoGroupDE, DESolveInput, DESolveResult} from '../stats/de-solve';
 import {loadStats} from '../stats/wasm';
-import type {WorkerRequest} from './de-worker';
+import type {CombatInput, WorkerRequest} from './de-worker';
+import type {LfqOutput} from '../parsers/directlfq-parser';
 
 /** `proteomics.de_method` values a DE run in this package writes. */
 export type DEMethod = 'limma' | 'deqms' | 'spectronaut-ttest';
@@ -179,6 +180,16 @@ export async function solveInWorker(input: DESolveInput): Promise<WorkerResult> 
  *  Worker. `x` is transferred. */
 export async function vsnInWorker(x: Float64Array, nSamples: number): Promise<Float64Array> {
   return (await postToWorker<Float64Array>({id: nextRequestId++, vsn: x, nSamples}, [x.buffer])).result;
+}
+
+/** ComBat-corrected log2 intensities in the Web Worker. `input.expr` is transferred. */
+export async function combatInWorker(input: CombatInput): Promise<Float64Array> {
+  return (await postToWorker<Float64Array>({id: nextRequestId++, combat: input}, [input.expr.buffer])).result;
+}
+
+/** directLFQ's protein intensities of a report's text, in the Web Worker. */
+export async function lfqInWorker(text: string, sep: string): Promise<LfqOutput> {
+  return (await postToWorker<LfqOutput>({id: nextRequestId++, lfq: text, sep}, [])).result;
 }
 
 function postToWorker<T>(request: WorkerRequest, transfer: Transferable[]): Promise<{result: T; solveMs: number}> {

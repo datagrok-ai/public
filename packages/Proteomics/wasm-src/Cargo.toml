@@ -4,17 +4,25 @@ version = "0.1.0"
 edition = "2024"
 license = "MIT"
 publish = false
-description = "limma, DEqMS and vsn for the Proteomics plugin: Crux's clean-room MIT crates, compiled to wasm."
+description = "The Proteomics plugin's statistics (limma, DEqMS, vsn, ComBat, SPC rules, directLFQ) from Crux crates, compiled to wasm."
 
 [lib]
 crate-type = ["cdylib"]
 
 [dependencies]
-# Crux's clean-room MIT crates (datagrok-ai/crux-core, private): limma, DEqMS, vsn. Bumping the rev
-# means rebuilding wasm/ with build.sh and re-running tools/stats-validation/validate.sh.
-moderated = { git = "https://github.com/datagrok-ai/crux-core.git", rev = "68b9935d0d823348eb65a53dff477240e7c7fbe3" }
-deqms = { git = "https://github.com/datagrok-ai/crux-core.git", rev = "68b9935d0d823348eb65a53dff477240e7c7fbe3" }
-vsn = { git = "https://github.com/datagrok-ai/crux-core.git", rev = "68b9935d0d823348eb65a53dff477240e7c7fbe3" }
+# Crux crates (datagrok-ai/crux-core, private): limma, DEqMS and vsn (clean-room MIT), ComBat
+# (neuroCombat port, MIT), SPC run rules (clean-room MIT) and directLFQ (port, Apache-2.0 + iq's
+# BSD-3-Clause). Bumping the rev means rebuilding wasm/ with build.sh and re-running
+# tools/stats-validation/validate.sh.
+moderated = { git = "https://github.com/datagrok-ai/crux-core.git", rev = "1d8eac4b94489abaa959a98ebd255205ff4863e2" }
+deqms = { git = "https://github.com/datagrok-ai/crux-core.git", rev = "1d8eac4b94489abaa959a98ebd255205ff4863e2" }
+vsn = { git = "https://github.com/datagrok-ai/crux-core.git", rev = "1d8eac4b94489abaa959a98ebd255205ff4863e2" }
+neurocombat = { git = "https://github.com/datagrok-ai/crux-core.git", rev = "1d8eac4b94489abaa959a98ebd255205ff4863e2" }
+# neuroCombat takes its matrix as pycompat's Array2.
+pycompat = { git = "https://github.com/datagrok-ai/crux-core.git", rev = "1d8eac4b94489abaa959a98ebd255205ff4863e2" }
+spc = { git = "https://github.com/datagrok-ai/crux-core.git", rev = "1d8eac4b94489abaa959a98ebd255205ff4863e2" }
+# No rayon in wasm: directLFQ runs its proteins sequentially (results do not depend on it).
+directlfq = { git = "https://github.com/datagrok-ai/crux-core.git", rev = "1d8eac4b94489abaa959a98ebd255205ff4863e2", default-features = false }
 # Must match the wasm-bindgen CLI that build.sh runs.
 wasm-bindgen = "=0.2.129"
 

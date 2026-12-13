@@ -33,6 +33,11 @@ export async function importFragPipe() : Promise<void> {
   await PackageFunctions.importFragPipe();
 }
 
+//top-menu: Proteomics | Import | Precursor Report (directLFQ)...
+export async function importPrecursorReport() : Promise<void> {
+  await PackageFunctions.importPrecursorReport();
+}
+
 //top-menu: Proteomics | Import | Generic Matrix...
 export async function importGenericMatrix() : Promise<void> {
   await PackageFunctions.importGenericMatrix();
@@ -51,6 +56,11 @@ export async function setLog2Scale() : Promise<void> {
 //name: normalizeProteomics
 export async function normalizeProteomics() : Promise<void> {
   await PackageFunctions.normalizeProteomics();
+}
+
+//name: correctBatchEffects
+export async function correctBatchEffects() : Promise<void> {
+  await PackageFunctions.correctBatchEffects();
 }
 
 //name: imputeMissingValues
