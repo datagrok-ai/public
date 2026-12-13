@@ -122,3 +122,37 @@ category('View: Unsaved work', () => {
     }
   }, {skipReason: nodeSkip});
 }, {owner: 'drizhinashvili@datagrok.ai'});
+
+class CountingView extends EditorView {
+  closes = 0;
+
+  close(): void {
+    this.closes++;
+    super.close();
+  }
+}
+
+category('View: Close', () => {
+  test('a prevented close leaves the view closable', async () => {
+    const view = new CountingView();
+    grok.shell.addView(view);
+    await until(() => grok.shell.v.name === view.name && view.root.isConnected);
+    const sub = grok.events.onViewRemoving.subscribe((e) => {
+      if (e.args.view.name === view.name)
+        e.preventDefault();
+    });
+    try {
+      view.close();
+      expect(isOpen(view), true, 'the listener kept the view');
+      expect(view.closing, false);
+      sub.unsubscribe();
+      userClose(view);
+      await until(() => !isOpen(view));
+      expect(view.closes, 2, 'the platform close reached the view\'s close');
+    } finally {
+      sub.unsubscribe();
+      if (isOpen(view))
+        view.close();
+    }
+  }, {skipReason: nodeSkip});
+}, {owner: 'drizhinashvili@datagrok.ai'});
