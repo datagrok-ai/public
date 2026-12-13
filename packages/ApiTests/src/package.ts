@@ -221,3 +221,10 @@ export function applyApiTestsEngine(df: DG.DataFrame, model: any): DG.DataFrame 
 export function isApplicableApiTestsEngine(df: DG.DataFrame, predictColumn: DG.Column): boolean {
   return false;
 }
+
+//name: apiTestsDockedWidget
+//description: A widget the package docks as a viewer
+//output: widget result
+export function apiTestsDockedWidget(): DG.Widget {
+  return new DG.Widget(ui.div([], 'api-tests-docked-widget'));
+}

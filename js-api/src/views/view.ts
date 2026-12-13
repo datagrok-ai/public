@@ -663,10 +663,10 @@ export class TableView extends View {
     api.grok_View_DetachViewers(this.dart);
   }
 
-  /** Returns all viewers.
+  /** Returns all viewers, a docked package widget among them as a {@link Viewer} of its host.
    * Resulting array is cloned, so cache the result and do not call repeatedly in inner loops. */
   get viewers(): Viewer[] {
-    return api.grok_View_Get_Viewers(this.dart);
+    return (api.grok_View_Get_Viewers(this.dart) as (Viewer | Widget)[]).map((v) => v instanceof Viewer ? v : new Viewer(v.dart));
   }
 
   get syncCurrentObject(): boolean { return api.grok_TableView_Get_SyncCurrentObject(this.dart); }

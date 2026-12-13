@@ -46,4 +46,15 @@ category('AI: App: TableView Control', () => {
       expect(Array.from(tv.viewers).length, 0);
     });
   });
+
+  test('a docked package widget is listed as a viewer that closes', async () => {
+    await withTableView(demog(), async (tv) => {
+      const host = tv.addViewer('apiTestsDockedWidget').dart;
+      await until(() => tv.root.querySelector('.api-tests-docked-widget') !== null);
+      const widget = tv.viewers.find((v) => v.dart === host)!;
+      expect(widget instanceof DG.Viewer, true, 'the widget is not listed as a DG.Viewer');
+      widget.close();
+      await until(() => !tv.viewers.some((v) => v.dart === host));
+    });
+  });
 }, {owner: 'agolovko@datagrok.ai'});

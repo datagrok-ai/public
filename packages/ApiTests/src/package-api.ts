@@ -110,4 +110,11 @@ export namespace funcs {
   export async function isApplicableApiTestsEngine(df: DG.DataFrame , predictColumn: DG.Column ): Promise<boolean> {
     return await grok.functions.call('APITests:IsApplicableApiTestsEngine', { df, predictColumn });
   }
+
+  /**
+   * A widget the package docks as a viewer
+   */
+  export async function apiTestsDockedWidget(): Promise<any> {
+    return await grok.functions.call('APITests:ApiTestsDockedWidget', {});
+  }
 }
