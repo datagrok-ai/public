@@ -3,6 +3,7 @@
 ## v.next
 
 * core#2343: Curves: Fixed point tooltips and error bars for fit cells that store point coordinates as quoted numbers
+* Rendering: A curve value without `chartOptions` draws outside a grid with `Curves:_FitChartCellRenderer` (statistics `getChartBounds`); it threw. The README says how to draw a curve outside a grid. Tests: `rendering: outside a grid`
 
 ## 1.14.0 (2026-11-27)
 

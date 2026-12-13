@@ -63,6 +63,11 @@ export async function differentialExpression() : Promise<void> {
   await PackageFunctions.differentialExpression();
 }
 
+//name: compareAllConditions
+export async function compareAllConditions() : Promise<void> {
+  await PackageFunctions.compareAllConditions();
+}
+
 //name: computeSpcStatus
 export async function computeSpcStatus() : Promise<void> {
   await PackageFunctions.computeSpcStatus();
@@ -76,6 +81,11 @@ export async function showVolcanoPlot() : Promise<void> {
 //name: showHeatmap
 export async function showHeatmap() : Promise<void> {
   await PackageFunctions.showHeatmap();
+}
+
+//name: significanceMetric
+export async function significanceMetric() : Promise<void> {
+  await PackageFunctions.significanceMetric();
 }
 
 //name: showPcaPlot

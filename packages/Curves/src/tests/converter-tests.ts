@@ -219,6 +219,16 @@ category('converters', () => {
     expect(DG.format(p.x, '#0.000'), '549.000');
   });
 
+  test('parseCellValue.emptyOrNonNumericCoordinatesAreMissing', async () => {
+    const chartData = parseCellValue('{"series":[{"points":[{"x":"","y":"10","stdev":" "},{"x":"5","y":"abc"}]}]}', null);
+    const [p0, p1] = chartData.series![0].points;
+    expect(p0.x === undefined, true);
+    expect(p0.y, 10);
+    expect(p0.stdev === undefined, true);
+    expect(p1.x, 5);
+    expect(p1.y === undefined, true);
+  });
+
   test('parseCellValue.compactDrQuotedPointsAreNumbers', async () => {
     registerCurveConverter('compact-dr', convertCompactDrToJson);
     const value = '{"mnr":0,"mxr":100,"hs":-1,"poi":0.001,"p":[["0.0000000045724736","5"],["0.001","50"]]}';

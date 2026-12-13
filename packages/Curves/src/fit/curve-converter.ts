@@ -91,7 +91,7 @@ export function isNativeFormat(column: DG.Column): boolean {
 
 /** Cell JSON may hold point coordinates as quoted numbers; renderers, fitting and DG.format expect numbers. */
 function toNumericPoints(data: IFitChartData): IFitChartData {
-  const toNumber = <T>(v: T) => typeof v === 'string' ? Number(v) : v;
+  const toNumber = (v: any) => typeof v !== 'string' ? v : v.trim() === '' || isNaN(Number(v)) ? undefined : Number(v);
   for (const series of data.series ?? []) {
     for (const p of series.points ?? []) {
       p.x = toNumber(p.x);
