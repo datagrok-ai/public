@@ -3,6 +3,13 @@
 ## v.next
 
 * core#2384: Logging: Capped the console capture that error reports read (newest 1000 lines, last 10 minutes); it grew with every console call of the session
+* core#2382: Views: Fixed a prevented `ViewBase.close()` leaving the view unable to close later
+* core#2382: Views: Fixed closing a JS view from Dart firing `VIEW_REMOVING`/`VIEW_REMOVED` twice
+* core#2382: Views: Fixed reading `View.toolbox` moving the toolbox out of the toolbox panel
+* core#2382: Inputs: Fixed `InputBase.setTooltip` ignoring `tooltipCheck`
+* core#2382: Grid: Fixed `ColumnGrid` reorder dialog (`columnReorderManagerDialog`) failing to open without checks, and returning an empty grid instead of the dialog's
+* core#2382: Properties: Fixed `Property.fromOptions` without a name or a type failing to make a property
+* core#2382: Notebooks: Fixed reading `Notebook.notebook` printing it to the console
 * core#2333: Functions: Breaking: `grok.functions.register` without `namespace` registers the function in the core namespace and no longer rebinds a package function of the same name to the new code (one package could silently replace another's function)
 * core#2333: Functions: Fixed async functions registered with `isAsync: true` that return a widget, viewer or filter (or whose name ends in `Widget`): the call now resolves to the widget instead of failing on the unresolved promise
 * Viewers: Fixed a JS viewer created from its type (Add viewer, `tv.addViewer('<type>')`, layouts) leaving a second Dart host behind after it closed (a widget, two ResizeObservers and a `copy` listener per viewer); the help URL, tags and AI description its constructor sets now reach the viewer the platform shows
