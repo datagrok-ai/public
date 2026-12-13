@@ -11,11 +11,54 @@ export type LogMessage = {level: LOG_LEVEL, message: string, params?: object, ty
 
 type LoggerPutCallback = (logRecord: LogMessage) => void;
 
+/** A captured console line; [time] is in ms since epoch.
+ * @internal */
+export type ConsoleLine = {time: number, message: string};
+
+const activeSlices = new Set<ConsoleSlice>();
+
+/** The console lines around one moment, see {@link Logger.sliceAround}.
+ * @internal */
+export class ConsoleSlice {
+  readonly from: number;
+  readonly to: number;
+  private readonly _lines: ConsoleLine[];
+
+  constructor(from: number, to: number, lines: ConsoleLine[]) {
+    this.from = from;
+    this.to = to;
+    this._lines = lines;
+    if (Date.now() <= to)
+      activeSlices.add(this);
+  }
+
+  /** The lines dated within [from]..[to]: those kept when the slice was taken, then those logged until [to]. */
+  get lines(): ConsoleLine[] {
+    if (Date.now() > this.to)
+      activeSlices.delete(this);
+    return this._lines;
+  }
+
+  /** @internal */
+  static append(line: ConsoleLine, now: number): void {
+    for (const slice of activeSlices) {
+      if (now > slice.to)
+        activeSlices.delete(slice);
+      else if (line.time >= slice.from && line.time <= slice.to)
+        slice._lines.push(line);
+    }
+  }
+}
+
 
 export class Logger {
   putCallback?: LoggerPutCallback;
   private readonly dart: any;
-  private static consoleLogs: object[] = [];
+  private static consoleLogs: ConsoleLine[] = [];
+  /** When each of [consoleLogs] was logged, tracked once the platform opts in; their own [time] is parsed from
+   * the message and may be anything. */
+  private static consoleArrivals: number[] = [];
+  private static keepMs: number | null = null;
 
   constructor(putCallback?: LoggerPutCallback, options?: {staticLogger?: boolean, params?: object, dartLogger?: any}) {
     this.putCallback = putCallback;
@@ -83,7 +126,44 @@ export class Logger {
   }
 
   static getConsoleOutput(): string {
+    this.pruneConsoleOutput(Date.now());
     return JSON.stringify(this.consoleLogs, null, 2);
+  }
+
+  /** From now on keeps only the console lines logged in the last [keepMs], or every line when null; an error
+   * report reads the lines around its error from the {@link sliceAround} the error took. Returns the previous
+   * [keepMs]. Called by the platform.
+   * @internal */
+  static useErrorSlices(keepMs: number | null): number | null {
+    const previous = this.keepMs;
+    const now = Date.now();
+    if (keepMs == null)
+      this.consoleArrivals = [];
+    else if (previous == null)
+      this.consoleArrivals = this.consoleLogs.map(() => now);
+    this.keepMs = keepMs;
+    this.pruneConsoleOutput(now);
+    return previous;
+  }
+
+  /** The console lines dated from [time] - [before] to [time] + [after] (ms since epoch): the kept ones, and those
+   * logged until [time] + [after]. Called by the platform for each reportable error.
+   * @internal */
+  static sliceAround(time: number, before: number = 30000, after: number = 5000): ConsoleSlice {
+    const from = time - before;
+    const to = time + after;
+    return new ConsoleSlice(from, to, this.consoleLogs.filter((line) => line.time >= from && line.time <= to));
+  }
+
+  private static pruneConsoleOutput(now: number): void {
+    if (this.keepMs == null)
+      return;
+    const since = now - this.keepMs;
+    let cut = 0;
+    while (cut < this.consoleArrivals.length && this.consoleArrivals[cut] <= since)
+      cut++;
+    this.consoleLogs.splice(0, cut);
+    this.consoleArrivals.splice(0, cut);
   }
 
   static interceptConsoleOutput(): void {
@@ -101,7 +181,16 @@ export class Logger {
               message = message.replace(regex, '');
             }
           }
-          this.consoleLogs.push({'time': time, 'message': message});
+          const line = {'time': time, 'message': message};
+          const now = Date.now();
+          this.consoleLogs.push(line);
+          ConsoleSlice.append(line, now);
+          if (this.keepMs != null) {
+            this.consoleArrivals.push(now);
+            // Pruning only once the oldest line is twice the kept span old runs at most once per span: O(1) a line.
+            if (this.consoleArrivals[0] <= now - 2 * this.keepMs)
+              this.pruneConsoleOutput(now);
+          }
         } catch (_) {}
         std(...args);
       }
