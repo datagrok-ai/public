@@ -583,7 +583,7 @@ export function makeProlifWidget(params: {
     // the single-ligand auto-detect path; the multi-ligand picker re-runs
     // the script for each user pick since the batch only computed one ligand.
     const cache = (batchCtx != null && (ligands.length <= 1 || hasExplicitLigand)) ?
-      _findCachedDiagram(batchCtx.df, batchCtx.pdbCol.name) : undefined;
+      findCachedDiagram(batchCtx.df, batchCtx.pdbCol.name) : undefined;
     if (ligands.length > 1 && !hasExplicitLigand) {
       // `nullable: true` + `value: null` forces an intentional pick rather
       // than guessing via the most-common-HETATM heuristic.
@@ -594,14 +594,14 @@ export function makeProlifWidget(params: {
         onValueChanged: (v: string | null) => {
           if (v == null) return;
           ui.empty(diagramHost);
-          void _mountInlineDiagram(diagramHost, {...params, ligand_resname: v});
+          void mountInteractionDiagram(diagramHost, {...params, ligand_resname: v});
         },
       });
       host.append(picker.root);
       host.append(diagramHost);
     } else {
       host.append(diagramHost);
-      void _mountInlineDiagram(diagramHost, params, cache);
+      void mountInteractionDiagram(diagramHost, params, cache);
     }
   }
 
@@ -625,7 +625,7 @@ export function makeProlifWidget(params: {
  *  for the row (kept in sync by the platform with the clicked cell), and
  *  matches the diagram column via the `.%prolif-source` tag. Returns
  *  undefined if no batch has run or no HTML is cached for this row. */
-function _findCachedDiagram(
+export function findCachedDiagram(
   df: DG.DataFrame, sourceColName: string,
 ): {diagramCol: DG.Column<string>; rowIdx: number} | undefined {
   const rowIdx = df.currentRowIdx;
@@ -655,15 +655,17 @@ function _mountCachedDiagram(
 }
 
 /** Fetches the interactive LigNetwork + per-residue breakdown for a single
- *  (protein, ligand) pair via the Python script, then mounts them in the
- *  given target. Used by `makeProlifWidget`'s inline-diagram path. If `cache`
+ *  (protein, ligand) pair via the Python script (or `compute`, where it
+ *  answers), then mounts them in the given target. Used by `makeProlifWidget`'s
+ *  inline-diagram path. If `cache`
  *  is supplied, skips the script entirely and renders from `column.temp`
  *  (same source the `PL Diagram` cell context panel uses). The iframe is
  *  same-origin (no sandbox) so vis.js can read its own canvas; CSS lives
  *  in `viewer.css:.bsv-pl-panel-iframe`. */
-async function _mountInlineDiagram(
+export async function mountInteractionDiagram(
   target: HTMLElement, params: {protein: string; ligand?: string; ligand_resname?: string},
   cache?: {diagramCol: DG.Column<string>; rowIdx: number},
+  compute?: PlCompute,
 ): Promise<void> {
   if (cache != null) {
     _mountCachedDiagram(target, cache.diagramCol, cache.rowIdx);
@@ -672,13 +674,9 @@ async function _mountInlineDiagram(
   const loader = ui.loader();
   target.append(loader);
   try {
-    const result = await grok.functions.call(
-      'BiostructureViewer:ProteinLigandInteractionDiagram', {
-        protein: params.protein,
-        ligand: params.ligand ?? '',
-        ligand_resname: params.ligand_resname ?? '',
-      },
-    ) as DG.DataFrame;
+    const args = {protein: params.protein, ligand: params.ligand ?? '', ligand_resname: params.ligand_resname ?? ''};
+    const result = (await compute?.(args)) ?? await grok.functions.call(
+      'BiostructureViewer:ProteinLigandInteractionDiagram', args) as DG.DataFrame;
     const html = result.col('html')!.get(0) as string;
     const interactionsStr = (result.col('interactions')?.get(0) as string | null) ?? '';
     const iframe = ui.element('iframe') as HTMLIFrameElement;
@@ -730,6 +728,9 @@ export interface PlScriptArgs {
   ligand_resname: string;
 }
 
+/** Computes the script's one-row answer elsewhere (e.g. in the browser); null sends the row to the script. */
+export type PlCompute = (args: PlScriptArgs, rowIdx?: number) => Promise<DG.DataFrame | null>;
+
 /** Options for the per-row batch handler. `buildRowArgs` is the only
  *  required hook — it produces the script args for a row, or null to mark
  *  the row as skipped. `prepare` runs once before the loop and can return
@@ -739,6 +740,7 @@ export interface RunPlBatchOptions {
   ctx: ProlifBatchCtx;
   buildRowArgs: (rowIdx: number) => PlScriptArgs | null;
   prepare?: () => Promise<boolean>;
+  compute?: PlCompute;
 }
 
 /** Sequential per-row script calls (the Python script is single-threaded
@@ -762,7 +764,7 @@ export interface RunPlBatchOptions {
  *  PowerGrid's built-in renderer draws the thumbnails and
  *  `PlDiagramObjectHandler` fires the context panel on cell click. */
 export async function runPlBatch(opts: RunPlBatchOptions): Promise<void> {
-  const {ctx, buildRowArgs, prepare} = opts;
+  const {ctx, buildRowArgs, prepare, compute} = opts;
   const {df} = ctx;
   const rowCount = df.rowCount;
 
@@ -830,7 +832,7 @@ export async function runPlBatch(opts: RunPlBatchOptions): Promise<void> {
         continue;
       }
       try {
-        const result = await grok.functions.call(
+        const result = (await compute?.(args, i)) ?? await grok.functions.call(
           'BiostructureViewer:ProteinLigandInteractionDiagram', args,
         ) as DG.DataFrame;
         interactionsValues[i] = result.col('interactions')!.get(0) as string;

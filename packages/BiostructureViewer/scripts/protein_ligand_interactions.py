@@ -767,8 +767,11 @@ fixer.addMissingHydrogens(pH=7.0)
 # readers to reconstruct them from residue templates) — MDAnalysis doesn't
 # carry templates, but `protein_ag.guess_bonds()` below regenerates them
 # from element distances, so we don't need explicit CONECT for the protein.
+# keepIds keeps the input's chains and residue numbers, so the diagram names
+# residues as the structure does; without it OpenMM numbers the residues of
+# the cut-out binding site from 1 (ASP25 would show as ASP4).
 _buf = StringIO()
-PDBFile.writeFile(fixer.topology, fixer.positions, _buf)
+PDBFile.writeFile(fixer.topology, fixer.positions, _buf, keepIds=True)
 merged_pdb = _buf.getvalue()
 
 u = mda.Universe(NamedStream(StringIO(merged_pdb), 'merged.pdb'))

@@ -24,6 +24,7 @@
   "dependencies": {
     "@datagrok-libraries/bio": "workspace:^",
     "@datagrok-libraries/chem-meta": "workspace:^",
+    "@datagrok-libraries/statistics": "workspace:^",
     "@datagrok-libraries/test": "workspace:^",
     "@datagrok-libraries/tutorials": "workspace:^",
     "@datagrok-libraries/utils": "workspace:^",
