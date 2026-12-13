@@ -209,8 +209,10 @@ export class Package extends Entity {
     try {
       await this.load({ file: 'package-test.js' });
       let module = this.getModule('package-test.js');
-      if (core && module.initAutoTests)
+      if (core && module.initAutoTests) {
+        await (window as any).loadDartTests?.();
         await module.initAutoTests();
+      }
       return module.tests;
     } catch (e: any) {
       this.logger.error(e?.msg ?? 'get module error')
