@@ -61,6 +61,10 @@ out.
 - **`src/analysis/`** — pure computation that mutates the DataFrame and sets a completion
   tag. One file per step: `experiment-setup.ts` (groups + `getGroups`/`setGroups`),
   `normalization.ts`, `imputation.ts`, `differential-expression.ts`, `pca.ts`, `enrichment.ts`.
+  `module-scores.ts` (Analyze | Pathway Module Scores...) scores the top enriched pathways per
+  sample into a NEW pathway × sample frame (own table view + `viewers/module-scores.ts`
+  heatmap) and adds one column per pathway to the protein table's open PCA frame
+  (`PCA: {table name}`; a PCA opened later picks up the open scores itself).
   `log2-scale.ts` is the exception — a post-import corrective (Analyze | Set Log2 Scale...) that
   rebuilds the `log2(...)` columns from the pristine originals and *clears* the downstream completion
   tags (base data changed → pipeline must re-run).
@@ -172,6 +176,7 @@ how the pipeline coordinates between steps — there is no other state store.
 | `proteomics.volcano_metric` (`SIGNIFICANCE_METRIC_TAG`) | `'adj.p-value'` / `'p-value'` | `setSignificanceMetric` (`analysis/fdr.ts`), from Analyze → Significance Metric or Volcano Options — the FRAME's significance metric despite the name (kept for saved projects): `findProteomicsColumns().pValue` returns the raw p-value when it is `'p-value'`, so volcano, enrichment, export and heatmap all follow it |
 | `proteomics.volcano_top_n` / `proteomics.volcano_x_max` / `proteomics.volcano_y_max` | ints | `viewers/volcano.ts` — persisted volcano options (top-N label count, axis bounds) |
 | `proteomics.enrichment_smart_filtered` (+ `_kept`, `_total`, `_dropped_parents`, `_cap`) | `'true'`, counts | `runEnrichmentPipeline` on the enrichment frame when the smart pathway filter dropped rows; read by the enrichment view banner |
+| `proteomics.module_scores` (`MODULE_SCORES_TAG`) | `'mean-z'` / `'eigengene'` | `computeModuleScores` (`analysis/module-scores.ts`) — marks a pathway × sample score frame and records the scoring method; its sample columns carry `proteomics.sample` / `proteomics.group` column tags, and the pathway columns it adds to a PCA frame carry `proteomics.module_score` |
 | `proteomics.enrichment_wired` | `'true'` | `publishing/post-open-recovery.ts` — enrichment↔volcano wiring already attached on this reopened frame |
 | `proteomics.spc_run_meta`, `proteomics.spc_run_meta_seed` | JSON | `analysis/spc.ts` / Spectronaut parser — per-run instrument metadata for SPC |
 | `proteomics.spc_metrics`, `proteomics.spc_status`, `proteomics.spc_rules_tripped` | JSON / string | `computeSpcMetrics` / `setSpcStatus` — SPC evaluation result on the frame |

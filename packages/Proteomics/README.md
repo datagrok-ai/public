@@ -107,6 +107,10 @@ are disabled on the pre-computed Spectronaut Candidates table).
 - **Enrichment Analysis** — over-representation against GO (BP/MF/CC), KEGG, Reactome and
   WikiPathways through g:Profiler, for 9 model organisms (human, mouse, rat, yeast,
   *E. coli*, zebrafish, fly, *Arabidopsis*, *C. elegans*), with optional smart GO pruning.
+- **Pathway Module Scores** — how active each top enriched pathway is in each sample: the
+  mean of its member proteins' z-scored abundances (or their sign-aligned first principal
+  component). Opens a pathway × sample heatmap and adds each pathway as a column to the PCA
+  table, so the PCA can be colored by pathway activity.
 - **Compute SPC Status** — score the active run against an instrument-QC baseline.
 
 ### Visualize
@@ -122,7 +126,9 @@ are disabled on the pre-computed Spectronaut Candidates table).
   (median intensity, missingness, replicate correlation, protein count) with Nelson-rule
   flagging and a Pareto of tripped rules.
 - **Enrichment Charts** — dot plot and bar chart of the top terms, split Up/Down by
-  direction; selecting a term highlights its proteins back in the volcano.
+  direction, a Pathway Direction chart of each term's mean log2FC, and a drill-down panel
+  with the current term's leading-edge proteins and the hub genes shared across terms;
+  selecting a term highlights its proteins back in the volcano.
 
 Selecting a term in the enrichment results highlights that pathway's member proteins back
 on the volcano — a pathway you find in the biology view is immediately located in the

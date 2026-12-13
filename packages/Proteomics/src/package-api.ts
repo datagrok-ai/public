@@ -100,6 +100,10 @@ export namespace funcs {
     return await grok.functions.call('Proteomics:EnrichmentAnalysis', {});
   }
 
+  export async function pathwayModuleScores(): Promise<void> {
+    return await grok.functions.call('Proteomics:PathwayModuleScores', {});
+  }
+
   export async function exportEnrichmentInputs(): Promise<void> {
     return await grok.functions.call('Proteomics:ExportEnrichmentInputs', {});
   }

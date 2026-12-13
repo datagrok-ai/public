@@ -41,6 +41,8 @@ import {recoverPublishedProject} from './publishing/post-open-recovery';
 import {isPublished} from './publishing/publish-state';
 import {showEnrichmentDialog} from './analysis/enrichment';
 import {openEnrichmentVisualization} from './viewers/enrichment-viewers';
+import {showModuleScoresDialog} from './analysis/module-scores';
+import {openModuleScores, addOpenModuleScoresToPca} from './viewers/module-scores';
 import {openRankAbundance} from './viewers/rank-abundance';
 import {findColumn, findProteomicsColumns, significanceLabel} from './utils/column-detection';
 import {SEMTYPE, MetricKind, SIGNIFICANCE_METRIC_TAG}
@@ -371,6 +373,7 @@ export class PackageFunctions {
       showVolcanoPlot: () => PackageFunctions.showVolcanoPlot(),
       showHeatmap: () => PackageFunctions.showHeatmap(),
       showPcaPlot: () => PackageFunctions.showPcaPlot(),
+      pathwayModuleScores: () => PackageFunctions.pathwayModuleScores(),
       abundanceCorrelation: () => PackageFunctions.abundanceCorrelation(),
       showQcDashboard: () => PackageFunctions.showQcDashboard(),
       showSpcDashboard: () => PackageFunctions.showSpcDashboard(),
@@ -866,6 +869,7 @@ export class PackageFunctions {
     const allCols = [...groups.group1.columns, ...groups.group2.columns];
     const {viewer: sp, pcaDf} = createPcaPlot(df, allCols, groups, 'PCA: All Groups');
     pcaDf.name = `PCA: ${df.name}`;
+    addOpenModuleScoresToPca(df, pcaDf);
     // PCA creates its own sample-level DataFrame -- open in separate table view
     const pcaTv = grok.shell.addTableView(pcaDf);
     pcaTv.addViewer(sp);
@@ -927,6 +931,7 @@ export class PackageFunctions {
       const allCols = [...groups.group1.columns, ...groups.group2.columns];
       const {viewer: pcaViewer, pcaDf} = createPcaPlot(df, allCols, groups, 'PCA: All Groups');
       pcaDf.name = `PCA: ${df.name}`;
+      addOpenModuleScoresToPca(df, pcaDf);
       const pcaTv = grok.shell.addTableView(pcaDf);
       pcaTv.addViewer(pcaViewer);
     } catch (e: any) {
@@ -939,6 +944,28 @@ export class PackageFunctions {
     const df = grok.shell.tv?.dataFrame;
     if (!df) {grok.shell.warning('No table open'); return;}
     showEnrichmentDialog(df);
+  }
+
+  @grok.decorators.func()
+  static async pathwayModuleScores(): Promise<void> {
+    const df = grok.shell.tv?.dataFrame;
+    if (!df) {grok.shell.warning('No table open'); return;}
+    if (!requireSampleLevelData(df, 'Pathway Module Scores')) return;
+    if (!requireDifferentialExpression(df,
+      'Run Differential Expression first (Proteomics | Analyze | Differential Expression)')) return;
+    if (!getGroups(df)) {
+      grok.shell.warning('Annotate the experiment first (Proteomics | Annotate Experiment)');
+      return;
+    }
+    const enrichments = grok.shell.tables.filter((t) => t.getTag('proteomics.enrichment') === 'true');
+    if (enrichments.length === 0) {
+      grok.shell.warning('Run Enrichment Analysis first (Proteomics | Analyze | Enrichment Analysis)');
+      return;
+    }
+    const enrichDf = enrichments[enrichments.length - 1];
+    if (enrichments.length > 1)
+      grok.shell.warning(`Several enrichment results are open; scoring the pathways of "${enrichDf.name}"`);
+    showModuleScoresDialog(df, enrichDf, (scoreDf) => openModuleScores(df, scoreDf));
   }
 
   @grok.decorators.func()
