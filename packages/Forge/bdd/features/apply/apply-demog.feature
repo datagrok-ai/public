@@ -15,13 +15,14 @@ Feature: Applying on data with natural gaps: demog's HEIGHT and WEIGHT, skipped 
   empty cells read as near zero); that check records one more application, after the counts are claimed. The user's
   columns keep their gaps row by row: the first prediction column is still empty exactly in the gap rows afterwards.
 
-  Not claimed here: 3.15 step 1 (the Train view on demog: M1c; the Background's run record is claimed instead: 5097
-  rows used, 753 skipped) and step 5 (the delete: the sweep); the grid and the context panel's statistics of steps 3-4
+  Not claimed here: 3.15 step 1 (the Train view on demog: train-demog.feature claims its "5097 used, 753 skipped"; the
+  run record is the package's training tests) and step 5 (the delete: the sweep); the grid and the context panel's statistics of steps 3-4
   (the cells and the missing-value counts are read from the table's columns); the layout: "Skip rows and Impute on one
   line", the Missing values input below Columns, Neighbors and Distance under it; the tooltip of a row "ends with" its
   missing-values sentence (claimed as contained); the prediction's values beyond the imputed copy's (Linear
   Regression on an int target gives decimals, nothing rounds them); the manual's command line over the newest
-  application of the stand (the newest application of this feature's model is claimed instead).
+  application of the stand and the fields of an application (the package's apply tests; this feature counts its
+  model's applications).
 
   Background:
     Given user is logged in
@@ -37,12 +38,7 @@ Feature: Applying on data with natural gaps: demog's HEIGHT and WEIGHT, skipped 
 
   Scenario: Rows with a natural gap in HEIGHT or WEIGHT get no prediction by default, and are counted (3.15, steps 2-3)
     Given user counts the task bar entries
-    Then the newest training run of the table "forge-test-demog-{time}" should have:
-      | source                            | api  |
-      | row_count                         | 5097 |
-      | options.missingValues.mode        | skip |
-      | options.missingValues.skippedRows | 753  |
-    And "HEIGHT" column should have 751 missing values
+    Then "HEIGHT" column should have 751 missing values
     And "WEIGHT" column should have 1 missing value
     And the rows with a missing value in any of "HEIGHT, WEIGHT" columns should be 752
     And the value of "AGE" column in row 1193 should be ""
@@ -84,14 +80,6 @@ Feature: Applying on data with natural gaps: demog's HEIGHT and WEIGHT, skipped 
     And "HEIGHT" column should have 751 missing values
     And "WEIGHT" column should have 1 missing value
     And the model "forge-test-apply-demog-{time}" should have 1 application on the server
-    And the newest application of the model "forge-test-apply-demog-{time}" should have:
-      | table_name   | forge-test-demog-{time} |
-      | row_count    | 5850                    |
-      | skipped_rows | 752                     |
-      | column_name  | AGE (predicted)         |
-      | source       | ui                      |
-      | status       | completed               |
-      | duration_ms  | number                  |
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
@@ -126,14 +114,6 @@ Feature: Applying on data with natural gaps: demog's HEIGHT and WEIGHT, skipped 
     And the value of "WEIGHT" column in row 2222 should be ""
     And the "AGE (predicted)" column should be empty exactly in the rows where any of "HEIGHT, WEIGHT" columns is empty
     And the model "forge-test-apply-demog-{time}" should have 2 applications on the server
-    And the newest application of the model "forge-test-apply-demog-{time}" should have:
-      | table_name   | forge-test-demog-{time} |
-      | row_count    | 5850                    |
-      | skipped_rows | 0                       |
-      | column_name  | AGE (predicted 2)       |
-      | source       | ui                      |
-      | status       | completed               |
-      | duration_ms  | number                  |
     And the "AGE (predicted 2)" column should hold the predictions of the Forge model "forge-test-apply-demog-{time}" on "HEIGHT, WEIGHT" imputed with 4 neighbors and "Euclidean" distance
     And no error or warning balloon should have been shown
     And no errors should have been logged

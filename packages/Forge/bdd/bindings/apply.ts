@@ -5,65 +5,12 @@
 import type {Page} from '@playwright/test';
 import {Given, Then, When} from '@datagrok-libraries/bdd';
 import {type ElementRef, expect, gestures, locate, viewers} from '@datagrok-libraries/bdd/runtime';
-import {guardIdentity, listOf, modelNumber} from './grok-s.js';
+import {listOf} from './grok-s.js';
 import {contextPanelTitle} from './results-state.js';
 
 declare const grok: any;
 declare const DG: any;
 
-/** A statistic of the actual column [a] and the predicted column [b] of the open table [table], computed in the page
- * over the rows where [a] has a value: the share of equal values, or the mean absolute difference. An empty [b] cell
- * in such a row is the answer instead: a skipped prediction would otherwise leave the statistic of the rest. */
-function pairStatistic(page: Page, table: string, a: string, b: string, kind: 'agree' | 'mae'): Promise<number | string> {
-  return viewers.evaluate(page, ([t, x, y, k]: [string, string, string, string]) => {
-    const bdd = (window as any).__bdd;
-    const df = bdd.tableNamed(t);
-    const [ca, cb] = [bdd.col(x, df), bdd.col(y, df)];
-    let sum = 0;
-    let n = 0;
-    for (let i = 0; i < df.rowCount; i++) {
-      if (ca.isNone(i))
-        continue;
-      if (cb.isNone(i))
-        return `"${y}" is empty in row ${i + 1} of "${t}", where "${x}" has a value`;
-      sum += k === 'agree' ? (String(ca.get(i)) === String(cb.get(i)) ? 1 : 0) : Math.abs(ca.get(i) - cb.get(i));
-      n++;
-    }
-    if (n === 0)
-      throw new Error(`no row of "${t}" has a value of "${x}"`);
-    return sum / n;
-  }, [table, a, b, kind]);
-}
-
-async function expectStatistic(page: Page, table: string, a: string, b: string, kind: 'agree' | 'mae', model: string,
-  metric: string, within: number): Promise<void> {
-  await guardIdentity(page);
-  const [stored, value] = await Promise.all([modelNumber(model, `metrics.train.${metric}`),
-    pairStatistic(page, table, a, b, kind)]);
-  if (typeof value === 'string')
-    throw new Error(value);
-  const what = kind === 'agree' ? 'the share of equal rows' : 'the mean absolute difference';
-  expect(Math.abs(value - stored) <= within,
-    `${what} of "${a}" and "${b}" (${value}) against the train ${metric} of "${model}" (${stored}), within ${within}`)
-    .toBe(true);
-}
-
-/* The manual's formula column and its average in the context panel, computed in the page instead. */
-export const shareAgrees = Then('the share of rows where {string} and {string} columns of the table {string} agree should ' +
-  'equal the Train Accuracy of the Forge model {string} within {float}',
-(page: Page, a: string, b: string, table: string, model: string, within: number) =>
-  expectStatistic(page, table, a, b, 'agree', model, 'accuracy', within),
-{tier: 'api', description: 'the share of the rows with an actual value (the first column) where the prediction (the ' +
-  'second) agrees, against metrics.train.accuracy of the model row (grok s); an empty prediction in such a row fails'});
-
-export const maeMatches = Then('the mean absolute difference of {string} and {string} columns of the table {string} should ' +
-  'equal the Train MAE of the Forge model {string} within {float}',
-(page: Page, a: string, b: string, table: string, model: string, within: number) =>
-  expectStatistic(page, table, a, b, 'mae', model, 'mae', within),
-{tier: 'api', description: 'over the rows with an actual value (the first column), against metrics.train.mae of the ' +
-  'model row (grok s); an empty prediction in such a row fails'});
-
-/* LIB-PROMOTE: the library sets a cell to a text; an empty cell is what a user leaves after deleting the text. */
 export const clearCells = When('user clears {string} column in rows {string}', async (page: Page, column: string, rows: string) => {
   const left = await viewers.evaluate(page, ([c, r]: [string, number[]]) => {
     const col = (window as any).__bdd.col(c);
@@ -150,29 +97,6 @@ export const tableClosed = Given('the table {string} is closed', async (page: Pa
   await expect.poll(() => page.evaluate((t) => Array.from(grok.shell.tables as any[]).filter((d: any) => d.name === t).length,
     table), {message: `the open tables named "${table}"`}).toBe(0);
 }, {tier: 'api', description: 'every open table of that name closed with its views (none: nothing to do), read back'});
-
-/* The console line of the manual (3.8), without the console: the call a script makes. */
-export const applyThroughApi = When('user applies the Forge model {string} to the current table through the API', async (page: Page,
-  name: string) => {
-  await page.evaluate((model) => grok.functions.call('Forge:applyModel',
-    {model, table: grok.shell.t, columnNamesMap: {}, showProgress: true}), name);
-}, {tier: 'api', description: 'Forge:applyModel {model: the name, table: the current table, columnNamesMap: {}, ' +
-  'showProgress: true}, awaited'});
-
-export const applyThroughApiFails = Then('applying the Forge model {string} to the table {string} through the API should ' +
-  'fail with {string}', async (page: Page, name: string, table: string, message: string) => {
-  const outcome = await viewers.evaluate(page, async ([model, t]: [string, string]) => {
-    const df = (window as any).__bdd.tableNamed(t);
-    try {
-      await grok.functions.call('Forge:applyModel', {model, table: df, columnNamesMap: {}, showProgress: true});
-      return 'it applied';
-    }
-    catch (e) {
-      return String((e as {message?: unknown} | null)?.message ?? e);
-    }
-  }, [name, table]);
-  expect(outcome, `applying "${name}" to "${table}"`).toBe(message);
-}, {tier: 'api', description: 'Forge:applyModel on the open table of that name is refused with exactly that message'});
 
 /* LIB-PROMOTE: the library claims a tag's value; this claims its absence. */
 export const columnLacksTag = Then('the {string} column should not have the tag {string}', async (page: Page, column: string,

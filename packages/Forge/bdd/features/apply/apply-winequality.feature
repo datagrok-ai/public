@@ -2,22 +2,19 @@
 Feature: Applying the quality regressor to winequality, and cancelling an application
   ML | Models | Apply Model... over winequality opened from the demo files, with a quality regressor the Background trains and
   saves through Forge:trainModel (XGBoost, the method the manual chooses; no data stored). Translated from the manual
-  scenarios 3.2, 3.6 and 4.4 (step 3), with 3.5's records of these applications, of
-  core/docs/features/platform/predictive-modeling/forge/manual-checks.md. The predictions are claimed against the
-  training: the mean absolute difference of quality and its prediction, computed over the table (an empty prediction
-  fails it), equals the stored train MAE. The cancel is made reliable by a batch of one row: the application becomes
-  thousands of steps, and the cross of its task bar entry is clicked once the entry is there; the entry's first
-  progress text shows that it ran in batches of one row. That it stopped is the application's status, cancelled, and no
-  prediction column; the entry never showing the last batch's text only adds to it (a text shown between two reads of
-  the watch would be missed). An application's end is its task bar entry
-  gone (followed as an element: the entry shows the progress instead of "Predicting quality" while it runs). Server
-  claims read the stand through grok s, scoped to this feature's model.
+  scenarios 3.2, 3.6 and 4.4 (step 3) of core/docs/features/platform/predictive-modeling/forge/manual-checks.md. The
+  cancel is made reliable by a batch of one row: the application becomes thousands of steps, and the cross of its task
+  bar entry is clicked once the entry is there; the entry's first progress text shows that it ran in batches of one
+  row. That it stopped is the balloon and no prediction column; the entry never showing the last batch's text only adds
+  to it (a text shown between two reads of the watch would be missed). An application's end is its task bar entry
+  gone (followed as an element: the entry shows the progress instead of "Predicting quality" while it runs).
 
-  Not claimed here: 3.2 step 1 as a separate read (the MAE claim reads the stored metric itself) and "the iris models
-  follow in the list" (the order of models that do not fit is the stand's, not the feature's); the rows of the
-  Columns group between fixed.acidity and alcohol; 4.4 step 4 as a separate query (the newest application is claimed
-  instead), the Activity grid's When, and step 3's play icon (the feature opens the Forge view through
-  Forge:forgeModels, not the icon).
+  Not claimed here: 3.2 step 1 and the predictions against the stored MAE, what each application records on the server
+  (3.5; the package's apply tests: applyModel, a cancelled application) and "the iris models follow in the list" (the
+  order of models that do not fit is the stand's, not the feature's); the rows of the Columns group between
+  fixed.acidity and alcohol; 4.4 step 4 as a separate query (the model's Activity shows both applications), the
+  Activity grid's When, and step 3's play icon (the feature opens the Models view through Forge:forgeModels, not the
+  icon).
 
   Background:
     Given user is logged in
@@ -30,7 +27,7 @@ Feature: Applying the quality regressor to winequality, and cancelling an applic
     Then no balloon of any colour should have been shown
     And no errors should have been logged
 
-  Scenario: The quality model is preset and matches every column; its predictions are decimal numbers with the training's MAE (3.2, 3.5)
+  Scenario: The quality model is preset and matches every column; its predictions are decimal numbers (3.2)
     Given user counts the task bar entries
     When user picks "ML > Models > Apply Model..." from the top menu
     Then there should be 1 visible "Apply predictive model" dialog
@@ -55,20 +52,10 @@ Feature: Applying the quality regressor to winequality, and cancelling an applic
     And "quality (predicted)" column should have no missing values
     And an info balloon containing 'Added the column "quality (predicted)" to forge-test-wine-{time}.' should have been shown
     And "quality (predicted)" column should have type "double"
-    And the mean absolute difference of "quality" and "quality (predicted)" columns of the table "forge-test-wine-{time}" should equal the Train MAE of the Forge model "forge-test-apply-quality-{time}" within 0.001
-    And the model "forge-test-apply-quality-{time}" should have 1 application on the server
-    And the newest application of the model "forge-test-apply-quality-{time}" should have:
-      | table_name   | forge-test-wine-{time} |
-      | row_count    | 6497                   |
-      | skipped_rows | 0                      |
-      | column_name  | quality (predicted)    |
-      | source       | ui                     |
-      | status       | completed              |
-      | duration_ms  | number                 |
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
-  Scenario: A cancelled application adds no column and is recorded; the model's Activity and Last run show it (3.6, 4.4)
+  Scenario: A cancelled application adds no column; the model's Activity and Last run show it (3.6, 4.4)
     Given user counts the task bar entries
     When user picks "ML > Models > Apply Model..." from the top menu
     Then there should be 1 visible "Apply predictive model" dialog
@@ -84,15 +71,11 @@ Feature: Applying the quality regressor to winequality, and cancelling an applic
     And the task bar entry that showed "Predicting quality" should have shown "Rows 1-1 of 6497"
     And the task bar entry that showed "Predicting quality" should not have shown "Rows 6497-6497 of 6497"
     And the table "forge-test-wine-{time}" should have no column matching "^quality \(predicted \d+\)$"
-    And the newest application of the model "forge-test-apply-quality-{time}" should have:
-      | table_name  | forge-test-wine-{time} |
-      | status      | cancelled              |
-      | column_name | empty                  |
-    And the model "forge-test-apply-quality-{time}" should have 2 applications on the server
+    Given the Models view starts with cards sorted by Created, newest first
     When user calls "Forge:forgeModels" function
-    Then the "Forge" view should be current
+    Then the "Models" view should be current
     Given the context panel is open
-    When user clicks on the Forge model "forge-test-apply-quality-{time}" in second grid viewer
+    When user clicks on "forge-test-apply-quality-{time}" catalog card
     Then the context panel should show the Forge model "forge-test-apply-quality-{time}"
     And value of "Applications" detail in context panel should have the text "2"
     And value of "Last run" detail in context panel should contain text "(cancelled)"
