@@ -16,6 +16,9 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
+import {debounceTime} from 'rxjs/operators';
+import {BoolInput, ChoiceInput, Form, computed} from '@datagrok-libraries/u2';
+import {showU2Dialog} from '../utils/u2-dialog';
 
 import {
   WHEELER_D4,
@@ -54,9 +57,11 @@ const LAST_INSTRUMENT_STORAGE_KEY = 'spc.last_picked_instrument';
 // Five canonical false-alarm-rate disclosures per UI-SPEC §"False-alarm-rate".
 const FALSE_ALARM_DISCLOSURE: Record<string, string> = {
   'rule_1_only': 'Expected false-alarm rate at this rule set: ~0.27%. (Rule 1 only — a point beyond 3σ.)',
-  'rules_1_5':   'Expected false-alarm rate at this rule set: ~0.4%. (Rules 1 + 5 — a single point beyond 3σ, or 2 of 3 beyond 2σ.)',
+  'rules_1_5': 'Expected false-alarm rate at this rule set: ~0.4%. ' +
+    '(Rules 1 + 5 — a single point beyond 3σ, or 2 of 3 beyond 2σ.)',
   'rules_1_5_2': 'Enabling rules 1+5+2 raises the expected false-alarm rate to ~1.1%.',
-  'rules_all_8': 'Expected false-alarm rate at this rule set: ~2.65%. Enabling all 8 rules will flag roughly 1 in 38 normal-operation runs.',
+  'rules_all_8': 'Expected false-alarm rate at this rule set: ~2.65%. ' +
+    'Enabling all 8 rules will flag roughly 1 in 38 normal-operation runs.',
   'rules_other': 'More rules enabled → higher false-alarm rate. The Nelson 1+5 default is calibrated for ~0.4%.',
 };
 
@@ -174,7 +179,7 @@ export function createSpcChartPanel(
             color: FORMULA_LINE_COLORS.bound, width: 1, style: 'dashed',
             visible: true, title: 'LCL',
           });
-        } catch (_e) {
+        } catch {
           // Spike FAIL path — formula-line API didn't honor the style. The
           // dashboard still renders; the constant-overlay fallback is
           // deferred to a follow-up if the spike returns FAIL in practice.
@@ -197,7 +202,7 @@ export function createSpcChartPanel(
     for (let i = 0; i < runsDf.rowCount; i++) {
       if (mrCol.isNone(i)) continue;
       const v = Number(mrCol.get(i));
-      if (Number.isFinite(v)) { sum += v; n++; }
+      if (Number.isFinite(v)) {sum += v; n++;}
     }
     if (n > 0) {
       const mrMean = sum / n;
@@ -215,7 +220,7 @@ export function createSpcChartPanel(
             color: FORMULA_LINE_COLORS.cl, width: 1, style: 'solid',
             visible: true, title: 'MR CL',
           });
-        } catch (_e) { /* spike FAIL fallback — same as I-chart */ }
+        } catch {/* spike FAIL fallback — same as I-chart */}
       }
     }
   }
@@ -271,9 +276,9 @@ export function createParetoChart(
   for (let i = 0; i < totalRuns; i++) {
     const raw = String(rulesCol.get(i) ?? '');
     let parsed: string[] = [];
-    if (raw.length > 0) {
-      try { parsed = JSON.parse(raw) as string[]; } catch { parsed = []; }
-    }
+    if (raw.length > 0)
+      try {parsed = JSON.parse(raw) as string[];} catch {parsed = [];}
+
     inputs.push({rules_tripped: parsed});
   }
   const entries = aggregateParetoCounts(inputs);
@@ -300,7 +305,7 @@ export function createParetoChart(
   try {
     chart.props.xLabel = '(rule, metric)';
     chart.props.yLabel = 'Times tripped';
-  } catch (_e) { /* prop names may shift across platform versions — non-fatal */ }
+  } catch {/* prop names may shift across platform versions — non-fatal */}
   return chart;
 }
 
@@ -318,11 +323,11 @@ function addMrColumns(runsDf: DG.DataFrame): void {
     const rc = runsDf.rowCount;
     let prev: number | null = null;
     for (let i = 0; i < rc; i++) {
-      if (i === 0) { mr.set(i, null); prev = null; continue; }
-      if (srcCol.isNone(i) || srcCol.isNone(i - 1)) { mr.set(i, null); continue; }
+      if (i === 0) {mr.set(i, null); prev = null; continue;}
+      if (srcCol.isNone(i) || srcCol.isNone(i - 1)) {mr.set(i, null); continue;}
       const v = Number(srcCol.get(i));
       const p = Number(srcCol.get(i - 1));
-      if (!Number.isFinite(v) || !Number.isFinite(p)) { mr.set(i, null); continue; }
+      if (!Number.isFinite(v) || !Number.isFinite(p)) {mr.set(i, null); continue;}
       mr.set(i, Math.abs(v - p));
       prev = v; void prev;
     }
@@ -367,7 +372,7 @@ function buildSidebar(
 
   const enabled = baseline?.rules_enabled ?? defaultRulesEnabledAllMetrics();
   const disclosure = ui.divText(FALSE_ALARM_DISCLOSURE[disclosureKey(enabled)]);
-  const setDisclosure = (text: string) => { disclosure.textContent = text; };
+  const setDisclosure = (text: string) => {disclosure.textContent = text;};
 
   const gridRows: HTMLElement[] = [];
   gridRows.push(ui.divH([
@@ -417,25 +422,41 @@ function ruleTooltip(rule: keyof SpcRulesEnabled['median_intensity']): string {
 // =====================================================================================
 
 function wireDrillDown(tv: DG.TableView, df: DG.DataFrame): void {
-  tv.dataFrame.onCurrentRowChanged.subscribe(async () => {
+  // Opening a project is a server round trip; arrow-keying through the grid
+  // must not fire one per row. Debounce, open each run at most once per
+  // dashboard session, and surface failures instead of leaving a rejection.
+  const opened = new Set<string>();
+  const sub = tv.dataFrame.onCurrentRowChanged.pipe(debounceTime(300)).subscribe(async () => {
     const i = df.currentRowIdx;
     if (i < 0) return;
     const status = String(df.col('status')?.get(i) ?? '');
     if (status !== 'flagged' && status !== 'out_of_control') return;
+    const runId = String(df.col('run_id')?.get(i) ?? '');
+    if (opened.has(runId)) return;
+    opened.add(runId);
     const sourceRaw = df.col('source_project_id')?.get(i);
     const source = (sourceRaw == null || sourceRaw === '') ? null : String(sourceRaw);
-    const result = await resolveDrillDown(
-      {
-        run_id: String(df.col('run_id')?.get(i) ?? ''),
-        run_label: String(df.col('run_label')?.get(i) ?? ''),
-        source_project_id: source,
-      },
-      {projectsFind: async (id: string) => {
-        const p: any = await grok.dapi.projects.find(id);
-        return p ? {open: () => p.open()} : null;
-      }},
-    );
-    if (result.kind === 'toast') grok.shell.warning(result.message);
+    try {
+      const result = await resolveDrillDown(
+        {
+          run_id: String(df.col('run_id')?.get(i) ?? ''),
+          run_label: String(df.col('run_label')?.get(i) ?? ''),
+          source_project_id: source,
+        },
+        {projectsFind: async (id: string) => {
+          const p: any = await grok.dapi.projects.find(id);
+          return p ? {open: () => p.open()} : null;
+        }},
+      );
+      if (result.kind === 'toast') grok.shell.warning(result.message);
+    } catch (e: any) {
+      grok.shell.warning(`Could not open the source project for this run: ${e?.message ?? e}`);
+    }
+  });
+  const closeSub = grok.events.onViewRemoved.subscribe((v: DG.View) => {
+    if ((v as any)?.dart !== (tv as any).dart) return;
+    sub.unsubscribe();
+    closeSub.unsubscribe();
   });
 }
 
@@ -497,140 +518,130 @@ export function showDefineBaselineDialog(
   existing?: LockedBaseline,
 ): void {
   const isRebuild = !!existing;
-  const title = isRebuild
-    ? `Rebuild baseline for ${instrumentId}`
-    : `Lock baseline for ${instrumentId}`;
+  const title = isRebuild ?
+    `Rebuild baseline for ${instrumentId}` :
+    `Lock baseline for ${instrumentId}`;
 
   const ordered = runs.slice().sort((a, b) =>
     a.acquisition_datetime.localeCompare(b.acquisition_datetime));
 
   // Default check selection per CONTEXT.md D-04.
   const checkedSet = new Set<string>();
-  if (isRebuild) {
+  if (isRebuild)
     for (const id of existing!.included_run_ids) checkedSet.add(id);
-  } else {
+  else {
     const n = Math.min(7, ordered.length);
     for (let i = 0; i < n; i++) checkedSet.add(ordered[i].run_id);
   }
 
-  const runCheckboxes: Array<{run: SpcRunRow; input: DG.InputBase<boolean>}> = [];
-  const listEl = ui.divV([]);
-  listEl.style.maxHeight = '300px';
-  listEl.style.overflowY = 'auto';
-  for (const r of ordered) {
-    const cb = ui.input.bool('', {value: checkedSet.has(r.run_id)});
-    runCheckboxes.push({run: r, input: cb});
-    listEl.appendChild(ui.divH([
-      cb.root,
-      ui.divText(r.acquisition_datetime.slice(0, 10)),
-      ui.divText(r.run_label),
-    ]));
-  }
+  showU2Dialog(title, 'spcBaseline', () => {
+    // Checkboxes laid out in their own rows and grid still join the form (`form.add(input, host)`).
+    const form = new Form();
+    const runCheckboxes: Array<{run: SpcRunRow; input: BoolInput}> = [];
+    const listEl = ui.divV([], 'proteomics-spc-run-list');
+    for (const r of ordered) {
+      const cb = new BoolInput({name: `run_${r.run_id}`, value: checkedSet.has(r.run_id)});
+      runCheckboxes.push({run: r, input: cb});
+      const row = ui.divH([]);
+      listEl.appendChild(row);
+      form.add(cb, row);
+      row.append(ui.divText(r.acquisition_datetime.slice(0, 10)), ui.divText(r.run_label));
+    }
 
-  const iterateToggle = ui.input.bool('Iterate 3σ outlier removal (recommended)', {
-    value: isRebuild ? (existing!.iteration_trace.length > 0) : true,
-    tooltipText: 'When on, runs more than 3 standard deviations from the baseline mean ' +
-      'are dropped from the baseline. Capped at 2 passes.',
-  });
+    const iterateToggle = new BoolInput({
+      label: 'Iterate 3σ outlier removal (recommended)', name: 'iterate',
+      value: isRebuild ? (existing!.iteration_trace.length > 0) : true,
+      tooltipText: 'When on, runs more than 3 standard deviations from the baseline mean ' +
+        'are dropped from the baseline. Capped at 2 passes.',
+    });
 
-  const initialEnabled: SpcRulesEnabled = existing?.rules_enabled ?? defaultRulesEnabledAllMetrics();
-  const ruleIds: Array<keyof SpcRulesEnabled['median_intensity']> = [
-    'nelson_1', 'nelson_2', 'nelson_3', 'nelson_4',
-    'nelson_5', 'nelson_6', 'nelson_7', 'nelson_8',
-  ];
-  const ruleInputs: Record<MetricKey, Record<string, DG.InputBase<boolean>>> = {
-    median_intensity: {} as any, missing_pct: {} as any,
-    control_corr: {} as any, protein_count: {} as any,
-  };
-  const gridRows: HTMLElement[] = [
-    ui.divH([ui.divText(''), ...ruleIds.map((r) => ui.divText(r.replace('nelson_', 'R')))]),
-  ];
-  const disclosureEl = ui.divText(FALSE_ALARM_DISCLOSURE[disclosureKey(initialEnabled)]);
-  for (const metric of METRIC_KEYS) {
-    const row: HTMLElement[] = [ui.divText(METRIC_LABELS[metric])];
-    for (const rid of ruleIds) {
-      const cb = ui.input.bool('', {
-        value: initialEnabled[metric][rid],
-        tooltipText: ruleTooltip(rid),
-      });
-      cb.onChanged.subscribe(() => {
-        const snapshot = currentEnabled();
-        disclosureEl.textContent = FALSE_ALARM_DISCLOSURE[disclosureKey(snapshot)];
-      });
-      ruleInputs[metric][rid] = cb;
-      row.push(cb.root);
-    }
-    gridRows.push(ui.divH(row));
-  }
-  function currentEnabled(): SpcRulesEnabled {
-    const out: any = {};
-    for (const m of METRIC_KEYS) {
-      out[m] = {} as any;
-      for (const rid of ruleIds) out[m][rid] = !!ruleInputs[m][rid].value;
-    }
-    return out as SpcRulesEnabled;
-  }
-
-  const bodyEls: HTMLElement[] = [];
-  if (isRebuild) {
-    bodyEls.push(ui.divText(
-      `This replaces the locked baseline from ${existing!.locked_at}. ` +
-      'The previous baseline is not kept.',
-    ));
-  } else {
-    bodyEls.push(ui.divText('Pick the runs that represent normal operation:'));
-  }
-  bodyEls.push(listEl);
-  bodyEls.push(iterateToggle.root);
-  bodyEls.push(ui.h2('Nelson rules'));
-  bodyEls.push(ui.divV(gridRows));
-  bodyEls.push(disclosureEl);
-
-  const dialog = ui.dialog(title);
-  for (const el of bodyEls) dialog.add(el);
-  dialog.onOK(async () => {
-    const checked = runCheckboxes.filter((c) => c.input.value === true).map((c) => c.run);
-    if (checked.length < 3) {
-      grok.shell.warning('At least 3 runs must remain after outlier removal — ' +
-        'too few to compute a baseline.');
-      return;
-    }
-    const exclusionUnion = new Set<string>();
-    const traceUnion: Array<{iter: number; dropped: string[]}> = [];
-    if (iterateToggle.value) {
-      for (const metric of METRIC_KEYS) {
-        const series = checked.map((r) => ({run_id: r.run_id, value: r[metric] as number}));
-        const res = iterativeOutlierRemoval(series, 2);
-        for (const id of res.excluded_run_ids) exclusionUnion.add(id);
-        for (const t of res.iteration_trace) traceUnion.push(t);
-      }
-    }
-    const retained = checked.filter((r) => !exclusionUnion.has(r.run_id));
-    if (retained.length < 3) {
-      grok.shell.warning('At least 3 runs must remain after outlier removal — ' +
-        'too few to compute a baseline.');
-      return;
-    }
-    const metricsSnapshot = computeBaselineStats(retained);
-    const baseline: LockedBaseline = {
-      instrument_id: instrumentId,
-      locked_at: new Date().toISOString(),
-      included_run_ids: retained.map((r) => r.run_id),
-      excluded_run_ids: Array.from(exclusionUnion),
-      iteration_trace: traceUnion,
-      metrics: metricsSnapshot,
-      rules_enabled: currentEnabled(),
+    const initialEnabled: SpcRulesEnabled = existing?.rules_enabled ?? defaultRulesEnabledAllMetrics();
+    const ruleIds: Array<keyof SpcRulesEnabled['median_intensity']> = [
+      'nelson_1', 'nelson_2', 'nelson_3', 'nelson_4',
+      'nelson_5', 'nelson_6', 'nelson_7', 'nelson_8',
+    ];
+    const ruleInputs: Record<MetricKey, Record<string, BoolInput>> = {
+      median_intensity: {} as any, missing_pct: {} as any,
+      control_corr: {} as any, protein_count: {} as any,
     };
-    await onLocked(baseline);
-    if (isRebuild) {
-      grok.shell.info(`Baseline rebuilt for ${instrumentId}: ${retained.length} runs included, ` +
-        `${exclusionUnion.size} excluded. Previous baseline replaced.`);
-    } else {
-      grok.shell.info(`Baseline locked for ${instrumentId}: ${retained.length} runs included, ` +
-        `${exclusionUnion.size} excluded.`);
+    const gridRows: HTMLElement[] = [
+      ui.divH([ui.divText(''), ...ruleIds.map((r) => ui.divText(r.replace('nelson_', 'R')))]),
+    ];
+    const disclosureEl = ui.divText(FALSE_ALARM_DISCLOSURE[disclosureKey(initialEnabled)]);
+    for (const metric of METRIC_KEYS) {
+      const row = ui.divH([ui.divText(METRIC_LABELS[metric])]);
+      for (const rid of ruleIds) {
+        const cb = new BoolInput({
+          name: `${metric}_${rid}`, value: initialEnabled[metric][rid], tooltipText: ruleTooltip(rid),
+        });
+        ruleInputs[metric][rid] = cb;
+        form.add(cb, row);
+      }
+      gridRows.push(row);
     }
+    function currentEnabled(): SpcRulesEnabled {
+      const out: any = {};
+      for (const m of METRIC_KEYS) {
+        out[m] = {} as any;
+        for (const rid of ruleIds) out[m][rid] = !!ruleInputs[m][rid].value;
+      }
+      return out as SpcRulesEnabled;
+    }
+
+    // Reading every rule checkbox makes the disclosure follow any toggle.
+    form.effect(() => {
+      disclosureEl.textContent = FALSE_ALARM_DISCLOSURE[disclosureKey(currentEnabled())];
+    });
+
+    form.addElement(ui.divText(isRebuild ?
+      `This replaces the locked baseline from ${existing!.locked_at}. The previous baseline is not kept.` :
+      'Pick the runs that represent normal operation:'));
+    form.addElement(listEl);
+    form.add(iterateToggle);
+    form.addElement(ui.h2('Nelson rules'));
+    form.addElement(ui.divV(gridRows));
+    form.addElement(disclosureEl);
+
+    const problem = computed(() => runCheckboxes.filter((c) => c.input.value).length < 3 ?
+      'Pick at least 3 runs to compute a baseline.' : null);
+    return {form, onOK: () => {
+      const checked = runCheckboxes.filter((c) => c.input.peek()).map((c) => c.run);
+      const exclusionUnion = new Set<string>();
+      const traceUnion: Array<{iter: number; dropped: string[]}> = [];
+      if (iterateToggle.peek()) {
+        for (const metric of METRIC_KEYS) {
+          const series = checked.map((r) => ({run_id: r.run_id, value: r[metric] as number}));
+          const res = iterativeOutlierRemoval(series, 2);
+          for (const id of res.excluded_run_ids) exclusionUnion.add(id);
+          for (const t of res.iteration_trace) traceUnion.push(t);
+        }
+      }
+      const retained = checked.filter((r) => !exclusionUnion.has(r.run_id));
+      // Known only once outlier removal has run, so it is checked here rather than in `problem`.
+      if (retained.length < 3) {
+        grok.shell.warning('At least 3 runs must remain after outlier removal — too few to compute a baseline.');
+        return false;
+      }
+      const baseline: LockedBaseline = {
+        instrument_id: instrumentId,
+        locked_at: new Date().toISOString(),
+        included_run_ids: retained.map((r) => r.run_id),
+        excluded_run_ids: Array.from(exclusionUnion),
+        iteration_trace: traceUnion,
+        metrics: computeBaselineStats(retained),
+        rules_enabled: currentEnabled(),
+      };
+      void (async () => {
+        await onLocked(baseline);
+        grok.shell.info(isRebuild ?
+          `Baseline rebuilt for ${instrumentId}: ${retained.length} runs included, ` +
+            `${exclusionUnion.size} excluded. Previous baseline replaced.` :
+          `Baseline locked for ${instrumentId}: ${retained.length} runs included, ` +
+            `${exclusionUnion.size} excluded.`);
+      })();
+      return true;
+    }, problem};
   });
-  dialog.show();
 }
 
 // =====================================================================================
@@ -661,21 +672,20 @@ export async function openSpcDashboard(): Promise<void> {
   for (let i = 0; i < instruments.length; i++) itemToId.set(items[i], instruments[i]);
   const initialItem = items[instruments.indexOf(last)] ?? items[0];
 
-  const picker = ui.input.choice('Instrument', {
-    value: initialItem,
-    items,
-    nullable: false,
-    tooltipText: 'Switches the trend charts and baseline to a different instrument. ' +
-      'Only instruments with computed SPC runs are listed.',
-  } as any);
-
-  ui.dialog('SPC Dashboard').add(picker).onOK(async () => {
-    const picked = itemToId.get(String(picker.value)) ?? instruments[0];
-    // userDataStorage is soft-deprecated; matches v1.3 codebase.
-    await grok.dapi.userDataStorage.put(LAST_INSTRUMENT_STORAGE_KEY,
-      {instrument_id: picked});
-    await openDashboardForInstrument(picked);
-  }).show();
+  showU2Dialog('SPC Dashboard', 'spcDashboard', () => {
+    const picker = new ChoiceInput({
+      label: 'Instrument', name: 'instrument', value: initialItem, items, nullable: false,
+      tooltipText: 'Switches the trend charts and baseline to a different instrument. ' +
+        'Only instruments with computed SPC runs are listed.',
+    });
+    return {form: new Form().add(picker), onOK: async () => {
+      const picked = itemToId.get(String(picker.peek())) ?? instruments[0];
+      // userDataStorage is soft-deprecated; matches v1.3 codebase.
+      await grok.dapi.userDataStorage.put(LAST_INSTRUMENT_STORAGE_KEY,
+        {instrument_id: picked});
+      await openDashboardForInstrument(picked);
+    }};
+  });
 }
 
 async function openDashboardForInstrument(instrumentId: string): Promise<void> {
@@ -691,21 +701,28 @@ async function openDashboardForInstrument(instrumentId: string): Promise<void> {
   const tv = grok.shell.addTableView(runsDf);
   let baseline = await loadBaseline(instrumentId);
 
+  // Everything refreshCharts docks, so a rebuild replaces the panels instead of
+  // stacking a second set of nine beside the first.
+  let dockedNodes: DG.DockNode[] = [];
   const refreshCharts = (): void => {
+    for (const node of dockedNodes)
+      try {tv.dockManager.close(node);} catch {/* already gone */}
+
+    dockedNodes = [];
     for (const metric of METRIC_KEYS) {
       const {iChart, mrChart} = createSpcChartPanel(runsDf, baseline, metric);
-      tv.dockManager.dock(iChart, DG.DOCK_TYPE.RIGHT, null, `I-chart ${METRIC_LABELS[metric]}`, 0.5);
-      tv.dockManager.dock(mrChart, DG.DOCK_TYPE.DOWN, null, `MR-chart ${METRIC_LABELS[metric]}`, 0.5);
+      dockedNodes.push(tv.dockManager.dock(iChart, DG.DOCK_TYPE.RIGHT, null, `I-chart ${METRIC_LABELS[metric]}`, 0.5));
+      dockedNodes.push(tv.dockManager.dock(mrChart, DG.DOCK_TYPE.DOWN, null, `MR-chart ${METRIC_LABELS[metric]}`, 0.5));
     }
     // SPC-08 Pareto panel (Plan 16-07). Empty-state body when slice < 4.
     const pareto = createParetoChart(runsDf, instrumentId);
-    if (pareto !== null) {
-      tv.dockManager.dock(pareto, DG.DOCK_TYPE.DOWN, null, 'Pareto', 0.3);
-    } else {
+    if (pareto !== null)
+      dockedNodes.push(tv.dockManager.dock(pareto, DG.DOCK_TYPE.DOWN, null, 'Pareto', 0.3));
+    else {
       const empty = ui.divV([
         ui.divText('Pareto chart appears once 4 or more runs have been recorded for this instrument.'),
       ]);
-      tv.dockManager.dock(empty, DG.DOCK_TYPE.DOWN, null, 'Pareto', 0.3);
+      dockedNodes.push(tv.dockManager.dock(empty, DG.DOCK_TYPE.DOWN, null, 'Pareto', 0.3));
     }
   };
 
@@ -747,9 +764,9 @@ async function openDashboardForInstrument(instrumentId: string): Promise<void> {
       }),
     ]);
     tv.dockManager.dock(banner, DG.DOCK_TYPE.RIGHT, null, 'Baseline', 0.75);
-  } else {
+  } else
     refreshCharts();
-  }
+
 
   wireDrillDown(tv, runsDf);
 }

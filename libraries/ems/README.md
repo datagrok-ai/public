@@ -34,7 +34,11 @@ still resolve.
 ```bash
 pnpm -C libraries/ems run build
 pnpm -C libraries/ems test
+pnpm -C libraries/ems run manifest   # after a kind changes: manifest.json and bdd's vocabulary, committed together
 ```
+
+`npm run build` fails while `manifest.json` or bdd's vocabulary (`libraries/bdd/bindings/common/u2-kinds.g.ts`,
+generated from the u2 and EMS manifests) is stale.
 
 Browser checks reuse u2's harness (`../u2/e2e`) against a running local client:
 

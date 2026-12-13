@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/proteomics",
   "friendlyName": "Proteomics",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "author": {
     "name": "Ed Jaeger",
     "email": "ejaeger@datagrok.ai"
@@ -13,26 +13,19 @@
     "directory": "packages/Proteomics"
   },
   "dependencies": {
-    "@datagrok-libraries/bio": "workspace:^",
-    "@datagrok-libraries/math": "workspace:^",
-    "@datagrok-libraries/ml": "workspace:^",
     "@datagrok-libraries/statistics": "workspace:^",
     "@datagrok-libraries/test": "workspace:^",
-    "@datagrok-libraries/utils": "workspace:^",
-    "cash-dom": "catalog:",
+    "@datagrok-libraries/u2": "workspace:^",
     "datagrok-api": "workspace:^",
-    "rxjs": "catalog:",
-    "wu": "catalog:",
-    "dayjs": "catalog:"
-  },
-  "devDependencies": {
-    "@types/wu": "catalog:"
+    "dayjs": "catalog:",
+    "rxjs": "catalog:"
   },
   "scripts": {
     "build": "grok build",
     "typecheck": "grok tsc --noEmit -p tsconfig.json",
     "lint": "eslint --ext .ts,.tsx src",
-    "test": "grok test"
+    "test": "grok test",
+    "test:bdd": "grok-bdd run"
   },
   "canEdit": [
     "Administrators"
@@ -77,5 +70,9 @@
       "defaultValue": "",
       "nullable": true
     }
-  ]
+  ],
+  "devDependencies": {
+    "@datagrok-libraries/bdd": "workspace:^",
+    "@playwright/test": "^1.48.0"
+  }
 }

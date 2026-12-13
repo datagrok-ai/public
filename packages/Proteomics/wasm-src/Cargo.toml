@@ -1,0 +1,27 @@
+[package]
+name = "proteomics-stats"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+description = "limma, DEqMS and vsn for the Proteomics plugin: Crux's clean-room MIT crates, compiled to wasm."
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+# Crux's clean-room MIT crates (datagrok-ai/crux-core, private): limma, DEqMS, vsn. Bumping the rev
+# means rebuilding wasm/ with build.sh and re-running tools/stats-validation/validate.sh.
+moderated = { git = "https://github.com/datagrok-ai/crux-core.git", rev = "68b9935d0d823348eb65a53dff477240e7c7fbe3" }
+deqms = { git = "https://github.com/datagrok-ai/crux-core.git", rev = "68b9935d0d823348eb65a53dff477240e7c7fbe3" }
+vsn = { git = "https://github.com/datagrok-ai/crux-core.git", rev = "68b9935d0d823348eb65a53dff477240e7c7fbe3" }
+# Must match the wasm-bindgen CLI that build.sh runs.
+wasm-bindgen = "=0.2.129"
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+
+[workspace]

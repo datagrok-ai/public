@@ -472,6 +472,7 @@ export async function openViewerGear(page: Page, viewerType: string): Promise<vo
     const o = (window as any).grok?.shell?.o;
     return !!document.querySelector('.property-grid') && !!o?.type && norm(o.type) === norm(vt);
   }, viewerType), (ready) => ready, 1000, 50);
+  await waitContextPanelSettled(page);
 }
 
 /**
@@ -1442,6 +1443,31 @@ export async function setViewerProps(
     }
     return out;
   }, {viewerType, steps, delayMs});
+}
+
+/** Resolves once the context panel has gone `quietMs` without replacing any of its content. The panel
+ * follows a current-object change after a debounce, so an editor read right after the change can belong
+ * to content that is about to be thrown away. */
+export async function waitContextPanelSettled(page: Page, quietMs = 300, timeoutMs = 5000): Promise<void> {
+  await page.evaluate(({quietMs, timeoutMs}) => new Promise<void>((resolve) => {
+    const root = document.querySelector('.grok-prop-panel')?.parentElement ?? document.body;
+    const t0 = performance.now();
+    let last = t0;
+    const obs = new MutationObserver((records) => {
+      if (records.some((r) => r.removedNodes.length > 0)) last = performance.now();
+    });
+    obs.observe(root, {childList: true, subtree: true});
+    const tick = () => {
+      const now = performance.now();
+      if (now - last >= quietMs || now - t0 >= timeoutMs) {
+        obs.disconnect();
+        resolve();
+      }
+      else
+        setTimeout(tick, 25);
+    };
+    tick();
+  }), {quietMs, timeoutMs});
 }
 
 export async function waitForViewerRendered(page: Page, viewerType: string, capMs = 1000): Promise<void> {

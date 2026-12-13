@@ -244,6 +244,35 @@ Packages import three namespaces from `datagrok-api`:
 - **`ui`** — UI components: dialogs, inputs, menus, viewers
 - **`DG`** (from `datagrok-api/dg`) — all types, constants, classes (DataFrame, Column, Viewer, etc.)
 
+## DataFrame Performance
+
+`Column` and `BitSet` live on the Dart side. Every `col.get(i)`, `col.isNone(i)`,
+`col.set(i, …)`, `bitSet.get(i)`, `bitSet.set(i, …)` and `df.col(name)` is a JS↔Dart round
+trip. Customer datasets reach hundreds of thousands of rows, so a `for (let i = 0; i <
+df.rowCount; i++)` loop over those accessors — especially one re-run on every filter or
+selection change — is the usual cause of a plugin that "gets slow on real data".
+
+Ask the frame before you scan it:
+
+| Instead of | Use |
+|---|---|
+| looping to collect set bits (`filter.get(i)` + `push`) | `bitSet.getSelectedIndexes()` — one call, cached `Int32Array` |
+| looping to count set bits / nulls | `bitSet.trueCount`, `col.stats.missingValueCount` — cached |
+| looping to collect distinct strings | `col.categories` — the dictionary already exists |
+| looping to copy or combine bitsets | `copyFrom` / `and` / `or` / `andNot` — bitwise |
+| looping with `bitSet.set(i, …)` | `DG.BitSet.create(n, f)` / `bitSet.init(f)` — one native call |
+| looping with `col.set(i, …)` | `col.init(f)` |
+| reading values in a hot loop | `col.getRawData()` + the type's null sentinel |
+
+`getRawData()` gives `Float32Array`/`Float64Array` for floats (null = `DG.FLOAT_NULL`),
+`Int32Array` for ints (null = `DG.INT_NULL`), and for STRING columns an `Int32Array` of
+indices into `col.categories`. That last one is the big lever on text: evaluate an expensive
+predicate once per distinct category, then do one cheap pass over the raw index buffer.
+
+`BitSet.findNext(i, true)` iterates set bits and is right when you can stop early or the set
+is sparse — but it costs one native call per set bit, so prefer `getSelectedIndexes()` when
+you need the whole list. Always hoist `df.col(name)` and `getRawData()` above the loop.
+
 ## Server API (grok.dapi)
 
 Use `grok.dapi.*` for all server interactions. Never use raw `fetch()` for Datagrok server endpoints.

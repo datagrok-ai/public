@@ -1,5 +1,9 @@
 # Curves changelog
 
+## v.next
+
+* Rendering: A curve value without `chartOptions` draws outside a grid with `Curves:_FitChartCellRenderer` (statistics `getChartBounds`); it threw. The README says how to draw a curve outside a grid. Tests: `rendering: outside a grid`
+
 ## 1.14.0 (2026-11-27)
 
 * core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns

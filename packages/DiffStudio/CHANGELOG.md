@@ -1,5 +1,9 @@
 # Diff Studio changelog
 
+## v.next
+
+* core#2186: Demos: Fixed the demo help losing its icon and styles once `ui.markdown` sanitizes by default: the help the package ships is rendered trusted
+
 ## 1.8.0 (2026-11-27)
 
 * Fixed Start, Finish and Step accepting an invalid range silently

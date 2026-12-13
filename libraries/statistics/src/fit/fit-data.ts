@@ -105,9 +105,10 @@ function padBounds(bounds: DG.Rect, chartOptions: IFitChartOptions, ratio = 0.05
   return new DG.Rect(left, top, right - left, bottom - top);
 }
 
-/** Returns the bounds of an {@link IFitChartData} object */
+/** Returns the bounds of an {@link IFitChartData} object. Without `chartOptions` (optional in the cell's JSON, and
+ * a value drawn outside a grid has no column options to fill them in), the defaults: the points padded by 5%. */
 export function getChartBounds(chartData: IFitChartData): DG.Rect {
-  const o = chartData.chartOptions;
+  const o = chartData.chartOptions ?? {};
   if (!chartData.series?.length || chartData.series.length === 0)
     return new DG.Rect(0, 0, 1, 1);
   else {
@@ -119,7 +120,7 @@ export function getChartBounds(chartData: IFitChartData): DG.Rect {
         continue;
       bounds = bounds.union(DG.Rect.fromXYArrays(xs, ys));
     }
-    return o ? changeBounds(bounds, o!): padBounds(bounds, o!);
+    return changeBounds(bounds, o);
   }
 }
 

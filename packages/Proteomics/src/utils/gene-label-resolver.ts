@@ -1,6 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import {findColumn} from './column-detection';
+import {categoryReader} from './raw-buffers';
 import {SEMTYPE} from './proteomics-types';
 import {runWithConcurrency} from '../analysis/subcellular-location';
 
@@ -237,9 +238,9 @@ function pickBestName(rawId: string, entry: EnsemblEntry | undefined): string | 
     entry.display_name,
     entry.description ? entry.description.split('[')[0].trim() : undefined,
   ];
-  for (const c of candidates) {
+  for (const c of candidates)
     if (c && c !== rawId && !isPredicted(c)) return c;
-  }
+
   return null;
 }
 
@@ -262,13 +263,9 @@ export async function resolveGeneLabels(df: DG.DataFrame,
   // Pre-fill from Gene name (when present); the resolver overrides specific
   // rows below. Rows without a Gene name source still get '' for both, so the
   // columns are always rectangular.
-  if (geneCol != null) {
-    for (let i = 0; i < n; i++) {
-      const raw = geneCol.get(i);
-      const s = (raw == null) ? '' : String(raw);
-      displayArr[i] = s;
-    }
-  }
+  const gene = geneCol != null ? categoryReader(geneCol) : null;
+  if (gene != null)
+    for (let i = 0; i < n; i++) displayArr[i] = gene.cats[gene.idx[i]];
 
   // Identify rows whose Gene name (stripped of pre-existing * and †) matches a
   // predicted-pattern prefix. CK-omics line 916-925: also walks FirstGene /
@@ -283,25 +280,26 @@ export async function resolveGeneLabels(df: DG.DataFrame,
   type Predicted = {row: number; clean: string; hadAsterisk: boolean; source: 'gene' | 'protein'};
   const predicted: Predicted[] = [];
 
-  const recordIfPredicted = (row: number, raw: string, source: 'gene' | 'protein'): boolean => {
-    if (!raw) return false;
-    const hadAsterisk = raw.includes('*');
+  // The pattern test runs once per distinct value, not once per row.
+  type Match = {clean: string; hadAsterisk: boolean} | null;
+  const matchOf = (raw: string): Match => {
+    if (!raw) return null;
     const clean = raw.replace(/[*†]/g, '');
-    if (!isPredicted(clean)) return false;
-    predicted.push({row, clean, hadAsterisk, source});
-    return true;
+    return isPredicted(clean) ? {clean, hadAsterisk: raw.includes('*')} : null;
   };
+  const geneMatch = gene?.cats.map(matchOf) ?? null;
+  const id = idCol != null ? categoryReader(idCol) : null;
+  const idMatch = id?.cats.map((c) => matchOf(c.split(';')[0])) ?? null;
 
   for (let i = 0; i < n; i++) {
-    const g = geneCol != null ? geneCol.get(i) : null;
-    const gs = g == null ? '' : String(g);
-    if (recordIfPredicted(i, gs, 'gene')) continue;
+    let m = geneMatch?.[gene!.idx[i]] ?? null;
+    let source: 'gene' | 'protein' = 'gene';
     // Fall through to protein id only when gene name isn't a predicted ID.
-    if (idCol != null) {
-      const p = idCol.get(i);
-      const ps = p == null ? '' : String(p).split(';')[0];
-      recordIfPredicted(i, ps, 'protein');
+    if (m == null && idMatch != null) {
+      m = idMatch[id!.idx[i]];
+      source = 'protein';
     }
+    if (m != null) predicted.push({row: i, clean: m.clean, hadAsterisk: m.hadAsterisk, source});
   }
 
   // Always ensure the two new columns exist (Pitfall 9). Remove first if a
@@ -366,8 +364,8 @@ export async function resolveGeneLabels(df: DG.DataFrame,
   // ProteinDescriptions column (CK-omics line 997-1005). Datagrok parsers
   // surface this as "Protein Descriptions" (Spectronaut) or "Protein names"
   // (MaxQuant); we accept either by name.
-  const descCol = df.col('Protein Descriptions') ?? df.col('Protein names')
-    ?? df.col('Description') ?? df.col('protein_descriptions');
+  const descCol = df.col('Protein Descriptions') ?? df.col('Protein names') ??
+    df.col('Description') ?? df.col('protein_descriptions');
 
   let reclassified = 0;
   for (const p of predicted) {
@@ -419,9 +417,9 @@ export async function resolveGeneLabels(df: DG.DataFrame,
       duplicateRows++;
     }
   }
-  if (duplicateRows > 0) {
+  if (duplicateRows > 0)
     grok.shell.warning(`${duplicateRows} duplicate gene names disambiguated with source IDs.`);
-  }
+
 
   if (unresolvedAny) {
     const unresolvedCount = predicted.filter((p) =>

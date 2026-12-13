@@ -37,7 +37,14 @@ IN_ESC="${IN//\'/\'\'}"
 OUT_ESC="${OUT//\'/\'\'}"
 TMP_SQL="$(mktemp -t spectronaut-aggregate.XXXXXX.sql)"
 trap 'rm -f "$TMP_SQL"' EXIT
-sed -e "s|__IN_PATH__|${IN_ESC}|g" -e "s|__OUT_PATH__|${OUT_ESC}|g" "$SQL" > "$TMP_SQL"
+# Carry gene symbols through when the report has them; naming a missing column
+# is a duckdb Binder Error, which ignore_errors does not cover.
+GENES_SELECT=""
+if head -1 "$IN" | tr -d '\r' | tr '\t' '\n' | grep -qx 'PG.Genes'; then
+  GENES_SELECT='any_value("PG.Genes") AS "PG.Genes",'
+fi
+sed -e "s|__IN_PATH__|${IN_ESC}|g" -e "s|__OUT_PATH__|${OUT_ESC}|g" \
+  -e "s|__GENES_SELECT__|${GENES_SELECT}|g" "$SQL" > "$TMP_SQL"
 
 duckdb < "$TMP_SQL"
 
