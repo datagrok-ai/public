@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2405: Logging: Console capture keeps only the last 35 s once the platform opts in, and each reportable error keeps the lines around it; it used to grow for the whole session
 * core#2382: Views: Fixed a prevented `ViewBase.close()` leaving the view unable to close later
 * core#2382: Views: Fixed closing a JS view from Dart firing `VIEW_REMOVING`/`VIEW_REMOVED` twice
 * core#2382: Views: Fixed reading `View.toolbox` moving the toolbox out of the toolbox panel

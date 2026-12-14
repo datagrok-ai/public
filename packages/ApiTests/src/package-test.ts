@@ -86,6 +86,7 @@ import './widgets/tree-view';
 import './widgets/containers';
 import './utils/color';
 import './utils/string-utils';
+import './utils/logger';
 import './db/db-browser-tests';
 // import './package/upload';
 import './packages/properties';
