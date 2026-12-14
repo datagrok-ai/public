@@ -2,6 +2,8 @@
 
 ## v.next
 
+* core#2426: Views: Added `View.createByTypeAsync` for view types that are created asynchronously (such as 'App', an application view); `View.createByType` throws a clear error for them
+* core#2426: Visual query: `VisualDbQueryEditor.getTableInfoByName` is typed `TableInfo | null`, as it returns null for an unknown table
 * core#2389: Tests: `Package.getTests(true)` on DevTools loads the platform's Dart tests (`window.loadDartTests`) before it lists the Core tests, as the platform no longer registers them at startup, and rejects when they fail to load
 * core#2405: Logging: Console capture keeps only the last 35 s once the platform opts in, and each reportable error keeps the lines around it; it used to grow for the whole session
 * core#2382: Views: Fixed a prevented `ViewBase.close()` leaving the view unable to close later
