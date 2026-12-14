@@ -335,7 +335,7 @@ export class View extends ViewBase {
 
   /** Creates a view of any type, including one that is created asynchronously
    * (such as 'App', an application view, or a view a package registers). */
-  static async createByTypeAsync(viewType: ViewType | string, options?: any): Promise<View> {
+  static async createByTypeAsync(viewType: ViewType | string, options?: object): Promise<View> {
     return toJs(await api.grok_View_CreateByTypeAsync(viewType, options));
   }
 
