@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2421: Viewers: Added a sample of a JS viewer painting its trellis cells (`ui/viewers/trellis-cell-painter`)
 * core#2339: Samples: Fixed the table input sample failing when the blank table is picked
 * Added domains/chem samples for the Chem plugin: notations, drawing, properties, descriptors, fingerprints, similarity, search, the chemical engine module and setting, sketchers, reactions (sketcher, rendering, applying, apps), panels, 3D, standardization, SDF, and the analyses
 * Added domains/bio and domains/helm samples: macromolecule columns, the sequence handler, notation conversion, the monomer library, sequences to molecules, masses, regions, and drawing a HELM outside the grid

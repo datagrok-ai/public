@@ -72,6 +72,7 @@ import './viewers/scatter-plot-js-api';
 import './viewers/tile-viewer-js-api';
 import './viewers/tree-map-js-api';
 import './viewers/trellis-plot-js-api';
+import './viewers/trellis-cell-painter';
 import './viewers/viewer-event-roundup';
 import './viewers/viewer-events';
 import './viewers/viewer-geometry';

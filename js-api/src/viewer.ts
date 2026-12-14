@@ -547,6 +547,38 @@ export class Viewer<TSettings = any> extends Widget<TSettings> {
 }
 
 
+/** The part of a trellis cell a {@link TrellisCellPainter} found under the pointer: a marker, a bin, a slice. */
+export interface TrellisCellHit {
+  /** Tells the part from the other parts of the cell. */
+  part: number;
+  /** Whether the row (its index in the table) is in the part; every row of the cell when omitted. A click on the part
+   * selects these rows, and the tooltip counts them. */
+  rows?: (row: number) => boolean;
+  /** Lines the tooltip adds under the cell's categories, by name. */
+  info?: {[name: string]: string};
+}
+
+
+/** Paints the cells of a trellis plot of a {@link JsViewer} right on the trellis's canvas, when the trellis shows
+ * more cells, or smaller ones, than inner viewers fit (see {@link JsViewer.createTrellisCellPainter}). One painter
+ * paints every cell of a frame. Rectangles and points are in the canvas's css pixels; `rows` are the indexes of the
+ * cell's rows in the table, shown or not.
+ * @see {@link https://public.datagrok.ai/js/samples/ui/viewers/trellis-cell-painter} */
+export interface TrellisCellPainter {
+  /** Called before the cells are painted, with the rows the whole trellis shows, so the cells can share one scale. */
+  prepare(df: DataFrame, shown: BitSet): void;
+
+  /** Paints the cell `r` of the rows `rows`, of which `shown` are shown and `selected` are selected. */
+  paint(g: CanvasRenderingContext2D, r: Rect, rows: Int32Array, shown: BitSet, selected: BitSet): void;
+
+  /** Returns the part of the cell `r`, as {@link paint} drew it, under `p`; `null` over none. */
+  hitTest?(r: Rect, rows: Int32Array, shown: BitSet, p: Point): TrellisCellHit | null;
+
+  /** Marks `hit`, the part of the cell `r` under the pointer, on the trellis's overlay canvas `g`. */
+  paintHit?(g: CanvasRenderingContext2D, r: Rect, rows: Int32Array, shown: BitSet, hit: TrellisCellHit): void;
+}
+
+
 /** Subclass JsViewer to implement a DataFrame-bound Datagrok viewer in JavaScript.
  *  See an example on github: {@link https://github.com/datagrok-ai/labs/tree/master/packages/Leaflet}
  *  */
@@ -618,6 +650,18 @@ export class JsViewer extends Viewer {
   /** Gets property by name (case-sensitive). */
   getProperty(name: string): Property | undefined {
     return this.getProperties().find((p) => p.name === name);
+  }
+
+  /** Returns the painter of this viewer's cells in a trellis plot that shows more cells, or smaller ones, than inner
+   * viewers fit; `null` (the default) shows them as a heat map of their row counts. The platform calls it on one
+   * instance of the viewer made for painting, which gets the trellis's inner viewer settings but no table.
+   * @example
+   * createTrellisCellPainter() {
+   *   return {prepare: () => {}, paint: (g, r, rows) => g.fillRect(r.x, r.y, r.width * rows.length / 100, r.height)};
+   * }
+   * @see {@link https://public.datagrok.ai/js/samples/ui/viewers/trellis-cell-painter} */
+  createTrellisCellPainter(): TrellisCellPainter | null {
+    return null;
   }
 
   getProperties(): Property[] {
