@@ -10,8 +10,8 @@ Feature: A project moved between spaces, and access through a shared space
   TestTrack case Projects/complex-move.
 
   The second account (the library's sharing user) signs in on the feature's page and opens the project
-  from the shared space and from its child space, and no longer finds it after the move to the
-  unshared space. A second project, iris saved as BDDMoveStay, is moved into the child space (Move to
+  from the shared space, finds the second project in its child space, and no longer finds the first
+  after the move to the unshared space. A second project, iris saved as BDDMoveStay, is moved into the child space (Move to
   Space... offers root spaces only, so it goes into the first space and is dragged on) and stays
   there; linked into the second space before it moves on, its link there still opens it (core#382:
   an error until the tree was refreshed). Each "no longer sees" claim follows a claim that this
@@ -148,23 +148,6 @@ Feature: A project moved between spaces, and access through a shared space
     And no error or warning balloon should have been shown
     When user picks "Close All" from the context menu of browse tab
     Then the "Home" view should be current
-
-  Scenario: The second account opens the project in the child space
-    When user signs in as the sharing user
-    Then the sharing user should be signed in
-    Given the browse panel is open
-    And Spaces tree node inside browse tree is expanded
-    And BDDMoveA{time} tree node inside browse tree is expanded
-    When user double-clicks on BDDMoveAChild{time} tree node inside browse tree
-    Then the "BDDMoveAChild{time}" view should be current
-    And "BDDMoveProj{time}" link in gallery should be visible
-    When user double-clicks on "BDDMoveProj{time}" link in gallery
-    Then the "cars" view should be current
-    And the table should have 30 rows
-    And "Data loading error" dialog should be absent
-    When user picks "Close All" from the context menu of browse tab
-    And user signs in as themselves again
-    Then the running account should be signed in
 
   Scenario: The project is moved on to the second space and opens there
     Then the running account should be signed in

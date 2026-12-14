@@ -13,6 +13,7 @@ import {FlowNode, FlowScheme, EXEC_IN_KEY, EXEC_OUT_KEY, ORDER_SOCKET_TYPE, isEx
   hiddenSocketRow, supportsInlinePreview, inlinePreviewEnabled, inlinePreviewSize,
   INLINE_PREVIEW_SIZE_PROP} from './scheme';
 import {InputValueControl} from './nodes/input-value-control';
+import {missingStepAdvice, missingStepLine} from './nodes/missing-step-node';
 import {TypedSocket} from './sockets';
 import {getSlotColor, getSlotLetter, pastelize} from '../types/type-map';
 import {tid} from '../utils/test-ids';
@@ -51,6 +52,7 @@ export function FlowNodeComponent(props: NodeProps): React.JSX.Element {
 
   const dgStatus = (node as unknown as {dgStatus?: string}).dgStatus ?? 'idle';
   const statusText = (node as unknown as {statusText?: string}).statusText ?? '';
+  const statusTip = node.statusTip || statusText;
 
   const needs = nodeMissingRequirements(node, (key) => isConnected(node, 'input', key));
   const idle = !dgStatus || dgStatus === 'idle' || dgStatus === 'stale';
@@ -83,6 +85,7 @@ export function FlowNodeComponent(props: NodeProps): React.JSX.Element {
       data-status={dgStatus}
       data-attention={attention ? 'true' : 'false'}
       data-inline-preview={previewOn ? 'true' : 'false'}
+      data-missing={node.missingFunc ? 'true' : undefined}
     >
       {/* Exec ports always render so edges keep their endpoints; CSS shows them
           only when wired, hovered, or during an order drag. */}
@@ -130,7 +133,7 @@ export function FlowNodeComponent(props: NodeProps): React.JSX.Element {
           className="ff-node-status"
           data-testid={tid('node-status')}
           data-status={dgStatus}
-          title={statusText || 'Not run yet'}
+          title={node.missingFunc ? missingStepAdvice(node.missingFunc) : statusTip || 'Not run yet'}
         />
         <span className="ff-node-title-text" data-testid={tid('node-title-text')} title={node.label}>{node.label}</span>
         {previewCapable && (
@@ -158,16 +161,20 @@ export function FlowNodeComponent(props: NodeProps): React.JSX.Element {
       {/* One always-rendered info line (hint > status > description > summary) —
           the card's height never changes across run states. */}
       {!collapsed && (() => {
-        const line = attention ?
-          {kind: 'hint', text: `Requires: ${needs.join(', ')}`, tip: `Connect or set: ${needs.join(', ')}`,
-            testid: tid('node-hint')} :
-          statusText ?
-            {kind: 'status', text: statusText, tip: statusText, testid: tid('node-statusline')} :
-            node.description ?
-              {kind: 'description', text: node.description, tip: node.description, testid: tid('node-description')} :
-              autoSummary ?
-                {kind: 'summary', text: autoSummary, tip: autoSummary, testid: tid('node-summary')} :
-                {kind: 'empty', text: ' ', tip: '', testid: tid('node-infoline')};
+        const line = node.missingFunc ?
+          {kind: 'missing', text: missingStepLine(node), tip: missingStepAdvice(node.missingFunc),
+            testid: tid('node-missing')} :
+          attention ?
+            {kind: 'hint', text: `Requires: ${needs.join(', ')}`, tip: `Connect or set: ${needs.join(', ')}`,
+              testid: tid('node-hint')} :
+            statusText ?
+              {kind: 'status', text: statusText, tip: statusTip, testid: tid('node-statusline')} :
+              node.description ?
+                {kind: 'description', text: node.description, tip: node.description,
+                  testid: tid('node-description')} :
+                autoSummary ?
+                  {kind: 'summary', text: autoSummary, tip: autoSummary, testid: tid('node-summary')} :
+                  {kind: 'empty', text: ' ', tip: '', testid: tid('node-infoline')};
         return (
           <div
             className="ff-node-infoline" data-testid={line.testid} data-kind={line.kind}

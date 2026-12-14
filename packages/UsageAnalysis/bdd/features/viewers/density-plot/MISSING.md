@@ -23,3 +23,8 @@ surface"; trimmed in the BDD PR round of 8 Nov 2026.
   unless Bin To Range is on`.
 - A column name with markup characters in the bin tooltip (core#1048): Dart `Data shows as text, not markup…`.
 - The bin tooltip's range on a logarithmic axis: not worth a reading.
+- A column holding one value (BDD round 13 Dec 2026, was "A column with one value bins into a single strip…"): constant
+  values are the shared viewer rules' (xamgle `d4 | Viewers | Data Manipulation` / `Non-finite values`, every d4
+  viewer); the scenario claimed only `bins drawn` at least 1. The densest-bin click and tooltip of
+  `density-plot-select-and-zoom` were repeats of `density-plot-bin-selector-escape-tooltip`'s; the project round-trip
+  of the peak setting repeated the layout's.

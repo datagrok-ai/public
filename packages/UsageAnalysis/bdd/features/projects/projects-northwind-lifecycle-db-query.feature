@@ -7,8 +7,8 @@ Feature: A project of the NorthwindTest query PostgresAll: saved and reopened wi
   Test 1 of the md: the saved query PostgresAll is run by a double-click under NorthwindTest (830
   rows), saved through the ribbon's Save dialog with Data sync on and its creation script calling
   PostgresAll, reopened from the Dashboards gallery (830 rows, re-run by data sync), and the Save
-  dialog of the reopened project still shows Data sync on and the call; Delete Project removes it.
-  Translated from the TestTrack case Projects/projects-lifecycle-db; Test 2 (the orders table) is
+  dialog of the reopened project still shows Data sync on and the call. Delete Project from the card is
+  projects-ui-smoke's. Translated from the TestTrack case Projects/projects-lifecycle-db; Test 2 (the orders table) is
   projects-northwind-lifecycle-db-table. Nothing of Test 1 is parked; the System:Datagrok version
   for other stands is parked (see the request document: its row counts differ per server and need
   a remembered row count).
@@ -72,23 +72,3 @@ Feature: A project of the NorthwindTest query PostgresAll: saved and reopened wi
     Then "PostgresAll" project table in "Save project" dialog should contain text ":PostgresAll()"
     When user clicks on CANCEL button in "Save project" dialog
     Then the "Save project" dialog should close
-
-  Scenario: Delete Project removes the query project
-    When user closes all views
-    Given the browse panel is open
-    When user clicks on Dashboards tree node inside browse tree
-    And user enters "BDDNwLifeDbQuery{time}" into gallery search
-    Then BDDNwLifeDbQuery{time} gallery card should be visible
-    When user remembers the gallery counter
-    And user picks "Delete Project" from the context menu of BDDNwLifeDbQuery{time} gallery card
-    Then "Are you sure?" dialog should be visible
-    And "Are you sure?" dialog should contain text "Delete project \"BDDNwLifeDbQuery{time}\"?"
-    When user clicks on DELETE button in "Are you sure?" dialog
-    # the dialog stays open, its button disabled, until the server has deleted the project
-    Then the "Are you sure?" dialog should close
-    And 0 projects named "BDDNwLifeDbQuery{time}" should be on the server
-    When user clicks on "Refresh" icon inside gallery toolbar
-    Then the gallery counter should be lower than remembered
-    And BDDNwLifeDbQuery{time} gallery card should be absent
-    And no errors should have been logged
-    And no error or warning balloon should have been shown

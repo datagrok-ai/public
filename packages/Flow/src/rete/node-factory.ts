@@ -25,6 +25,8 @@ import {
   LessThanNode, LessOrEqualNode, ContainsNode, StartsWithNode, EndsWithNode, IsNullNode,
 } from './nodes/comparison-nodes';
 import {BreakpointNode} from './nodes/breakpoint-node';
+import {MissingStepNode, funcNameOfType} from './nodes/missing-step-node';
+import type {FuncFlowConnection, FuncFlowNode} from '../serialization/flow-schema';
 import {ViewerNode, CORE_VIEWER_SPECS, genericViewerSpec, VIEWER_TYPE_PREFIX, ViewerSpec} from './nodes/viewer-node';
 import {
   getRole, getTags, getPackageName, getFuncDisplayName, getFuncQualifiedName, safeGet,
@@ -337,6 +339,65 @@ export function createNode(typeName: string): FlowNode | null {
   humanizeSlotLabels(node);
   addExecPorts(node);
   return node;
+}
+
+/** The placeholder a load puts in place of a step whose function can't be found; saves back as `typeName`. */
+export function createMissingStepNode(docNode: FuncFlowNode, connections: FuncFlowConnection[]): FlowNode {
+  const node = new MissingStepNode(docNode, connections);
+  node.dgTypeName = docNode.typeName;
+  addExecPorts(node);
+  return node;
+}
+
+function findFuncs(name: string): DG.Func[] {
+  try {
+    return DG.Func.find({name});
+  } catch {
+    return [];
+  }
+}
+
+/** The function behind a node type: the registered one, else the single function its name (and package) finds —
+ *  what loading the type would use. Synchronous: only what this page already knows. */
+export function funcForNodeType(typeName: string): DG.Func | null {
+  const info = funcRegistry.find((f) => f.nodeTypeName === typeName);
+  if (info) return info.func;
+  const ref = funcNameOfType(typeName);
+  if (!ref) return null;
+  const funcs = findFuncs(ref.name).filter((f) => matchesPackage(f, ref.pkg));
+  return funcs.length === 1 ? funcs[0] : null;
+}
+
+function matchesPackage(f: DG.Func, pkg: string | null): boolean {
+  if (!pkg) return true;
+  const p = pkg.toLowerCase();
+  try {
+    return getPackageName(f).toLowerCase() === p || f.nqName.toLowerCase().startsWith(`${p}:`);
+  } catch {
+    return false;
+  }
+}
+
+/** A node type for a function step whose type isn't registered — a function off the catalog, or a script or query
+ *  saved after this page built its catalog — found by its name (and package, when the type name has one). Only a
+ *  single match counts: `matches` says how many there were. */
+export async function resolveFuncNodeType(typeName: string): Promise<{type: string | null; matches: number}> {
+  const ref = funcNameOfType(typeName);
+  if (!ref) return {type: null, matches: 0};
+  const matches = (f: DG.Func): boolean => matchesPackage(f, ref.pkg);
+  let funcs = findFuncs(ref.name).filter(matches);
+  if (funcs.length === 0) {
+    const name = ref.name.replace(/"/g, '\\"');
+    try {
+      // The client catalog lacks scripts and queries saved later; the server has them, with their parameters.
+      const [scripts, queries] = await Promise.all([
+        grok.dapi.scripts.include('params').filter(`name = "${name}"`).list(),
+        grok.dapi.queries.include('params,connection').filter(`name = "${name}"`).list(),
+      ]);
+      funcs = [...scripts, ...queries].filter(matches);
+    } catch {/* no server: unresolved */}
+  }
+  return {type: funcs.length === 1 ? ensureFuncNodeType(funcs[0]) : null, matches: funcs.length};
 }
 
 /** A slot label still equal to its raw key is a fallback, not a caption — humanize it;

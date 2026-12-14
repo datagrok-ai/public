@@ -84,10 +84,20 @@ function filteredPairs(df: DG.DataFrame, xName: string, yName: string): {xs: (nu
   const xc = df.col(xName); const yc = df.col(yName);
   const xs: (number | null)[] = []; const ys: (number | null)[] = [];
   if (!xc || !yc) return {xs, ys};
-  for (let i = 0; i < df.rowCount; i++) {
-    if (!df.filter.get(i)) continue;
-    xs.push(xc.isNone(i) ? null : (xc.get(i) as number));
-    ys.push(yc.isNone(i) ? null : (yc.get(i) as number));
+  // Walk the filter's cached index list and read the raw float buffers. The
+  // previous 0..rowCount scan with df.filter.get(i) + col.get(i) was O(rows)
+  // of native calls on every (debounced) filter change. Comparing the raw
+  // value against DG.FLOAT_NULL is also stricter than isNone() here: these
+  // columns are built by ensureFreshHiddenFloat's init(), which leaves the
+  // FLOAT_NULL sentinel unsynced so isNone() can miss a null and feed
+  // ~2.7e-34 into the correlation.
+  const xr = xc.getRawData() as Float32Array | Float64Array;
+  const yr = yc.getRawData() as Float32Array | Float64Array;
+  const filtered = df.filter.getSelectedIndexes();
+  for (let k = 0; k < filtered.length; k++) {
+    const i = filtered[k];
+    xs.push(xr[i] === DG.FLOAT_NULL ? null : xr[i]);
+    ys.push(yr[i] === DG.FLOAT_NULL ? null : yr[i]);
   }
   return {xs, ys};
 }
@@ -124,9 +134,9 @@ export function createAbundanceCorrelation(df: DG.DataFrame): DG.ScatterPlotView
   // log2FC (e.g. abundance-only) simply renders uncolored.
   let colorCol: string | undefined;
   try {
-    colorCol = df.col('direction') ? 'direction'
-      : ensureDirectionColumn(df, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD);
-  } catch { colorCol = undefined; }
+    colorCol = df.col('direction') ? 'direction' :
+      ensureDirectionColumn(df, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD);
+  } catch {colorCol = undefined;}
 
   // y = x reference diagonal — replace any prior one so re-runs don't stack.
   const diagFormula = `\${${yName}} = \${${xName}}`;
@@ -141,8 +151,8 @@ export function createAbundanceCorrelation(df: DG.DataFrame): DG.ScatterPlotView
       // to suppress the raw `${y} = ${x}` label Datagrok otherwise prints along the line.
       const cur: any[] = Array.isArray(fl.items) ? fl.items : [];
       const added = cur.find((l) => l?.formula === diagFormula);
-      if (added) { added.title = ''; fl.items = cur; }
-    } catch { /* best effort */ }
+      if (added) {added.title = ''; fl.items = cur;}
+    } catch {/* best effort */}
   }
 
   const sp = DG.Viewer.scatterPlot(df, {
@@ -173,7 +183,7 @@ export function createAbundanceCorrelation(df: DG.DataFrame): DG.ScatterPlotView
   const sub = df.onFilterChanged.pipe(debounceTime(100)).subscribe(() => {
     try {
       sp.setOptions({description: correlationDescription(ab.group1.name, ab.group2.name, df, xName, yName)});
-    } catch { /* viewer closed */ }
+    } catch {/* viewer closed */}
   });
   const closeSub = grok.events.onViewerClosed.subscribe((args) => {
     const v: any = (args as any)?.args?.viewer;

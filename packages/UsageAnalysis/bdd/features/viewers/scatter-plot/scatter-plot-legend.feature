@@ -5,10 +5,10 @@ Feature: Scatter plot legend
   the marker section (a date column groups its markers by year, or by what the map picker in the
   legend's markers header says — three years, four quarters of STARTED), clearing Markers takes it away again and takes the marker glyphs off the
   color entries it leaves (GROK-19083), a hovered marker entry offers the shape picker and no color
-  picker while a color entry offers the color picker, a click on a marker entry hides that marker's rows on the
-  canvas as a color entry does, a table filter shrinks the marker
-  section and giving the filter back restores it, a click on an entry hides that category on the
-  canvas without touching the table filter, and Legend Visibility and Legend Position decide
+  picker while a color entry offers the color picker, a click on a marker entry narrows the canvas
+  to that marker's rows as a click on a color entry does (M: the 373 men with a HEIGHT), a table filter shrinks the marker
+  section and giving the filter back restores it, a click on an entry narrows the canvas to that
+  category without touching the table filter, and Legend Visibility and Legend Position decide
   whether and where it shows. The item counts are what the legend lists (every section, rendered
   or not — a corner legend renders only the rows that fit). The item-level rendering — glyphs,
   colors, the cross — belongs to the legend's own feature. One journey on demog-1000, X = WEIGHT,
@@ -21,15 +21,16 @@ Feature: Scatter plot legend
   races they draw, and a zoom-filter on them narrows the legend to the box (rows with no X are not
   placed, so they stay in the table's filter); two scatter plots with the same viewer Filter; a
   legend click on top of a filter panel criterion narrows the drawn rows further and brings none
-  back; and a coloring from the grid — Linear from the header menu, a new scheme and its inversion,
-  Apply to text in the Color-coding dialog, then a Conditional coding — reaches the scatter plot's
-  legend or scale and the box plot's markers, through a layout and a project.
+  back; and a coloring from the grid — Linear from the header menu, a new scheme, its inversion with
+  the Color-coding dialog's exchange icon and Apply to text in the same dialog, then a Conditional
+  coding — reaches the scatter plot's legend or scale and the box plot's markers, through a layout
+  (a project stores the same view layout: ApiTests `Shell: ViewLayout`, `Dapi: projects: viewers`).
   The manual case's SPGI columns are demog-1000's: Series is RACE, Stereo Category is RACE, Primary
   scaffold name is DIS_POP, Chemical Space X is WEIGHT. demog-1000's numeric columns offer no
   Categorical coding (Off, Conditional, Linear, Linked), so the step from linear to categorical
   goes to Conditional, the coding that gives a numeric column items with colors of their own; the
-  new scheme's stops and the inversion are written through the column (the dialog's scheme picker
-  has no named swatches).
+  new scheme's stops are written through the column (the dialog's scheme picker has no named
+  swatches), and the inversion is the dialog's exchange icon.
   GROK-20896 (fixed): a layout holding two scatter plots with the same Filter used to bring the
   second one back with its Filter set but not applied — it drew all 872 rows and its legend listed
   all four races, while the first came back drawing its 38. This scenario guards the fix: the second
@@ -101,7 +102,7 @@ Feature: Scatter plot legend
     And marker picker icon should be absent
     When user clicks on "M" item in the legend of scatter plot viewer
     Then "M" legend item in legend of scatter plot viewer should be selected
-    And scatter plot viewer should show fewer rows than before
+    And scatter plot viewer should show 373 rows
     And all rows should pass the filter
     And the "opacity" style of "F" legend item in legend of scatter plot viewer should contain "0.5"
     And the "opacity" style of "M" legend item in legend of scatter plot viewer should contain "1"
@@ -431,12 +432,14 @@ Feature: Scatter plot legend
     When user colors "WEIGHT" column linearly from "#00FF00" to "#FF00FF"
     Then the "color scale" area of scatter plot viewer should contain the color "#FF00FF"
     And box plot viewer should have repainted
-    When user inverts the color scheme of "WEIGHT" column
+    When user picks "Color Coding > Edit..." from the context menu of the "header WEIGHT" area of grid
+    Then "Color-coding: WEIGHT" dialog should be visible
+    When user takes a snapshot of scatter plot viewer
+    And user takes a snapshot of box plot viewer
+    And user clicks on "exchange" icon in "Color-coding: WEIGHT" dialog
     Then the color scheme of "WEIGHT" column should be "#FF00FF, #00FF00"
     And the "color scale" area of scatter plot viewer should have repainted
     And box plot viewer should have repainted
-    When user picks "Color Coding > Edit..." from the context menu of the "header WEIGHT" area of grid
-    Then "Color-coding: WEIGHT" dialog should be visible
     When user selects "text" in "Apply to" input in "Color-coding: WEIGHT" dialog
     Then "Apply to" input in "Color-coding: WEIGHT" dialog should have value "text"
     When user clicks on CLOSE button in "Color-coding: WEIGHT" dialog
@@ -455,7 +458,7 @@ Feature: Scatter plot legend
     And the "color scale" area of scatter plot viewer should contain the color "#00FF00"
     And no errors should have been logged
 
-  Scenario: A conditional coloring turns the scale into items, and a project brings them back
+  Scenario: A conditional coloring turns the scale into items
     When user colors "WEIGHT" column conditionally:
       | 40-100  | #00FFFF |
       | 100-170 | #FFA500 |
@@ -465,12 +468,6 @@ Feature: Scatter plot legend
     And the "100-170" item in the legend of scatter plot viewer should be colored "#FFA500"
     And scatter plot viewer should not have a "color scale" area
     And the "view" area of box plot viewer should contain the color "#00FFFF"
-    When user saves the current view as project "bdd-scatter-plot-legend-coding-{time}"
-    And user closes all views
-    And user opens the "bdd-scatter-plot-legend-coding-{time}" project
-    Then "WEIGHT" column should be color-coded conditionally
-    And the legend of scatter plot viewer should list 2 items
-    And the "40-100" item in the legend of scatter plot viewer should be colored "#00FFFF"
     And the "view" area of box plot viewer should contain the color "#FFA500"
     When user removes the coloring of "WEIGHT" column
     And user clicks on close icon of box plot viewer

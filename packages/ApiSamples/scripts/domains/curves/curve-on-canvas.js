@@ -2,8 +2,7 @@
 
 const curve = {
   chartOptions: {logX: true, title: 'Compound C1', xAxisName: 'Dose, uM', yAxisName: 'Response, %'},
-  // off a grid no column defaults apply: keep chartOptions (at least {}) and name the markers,
-  // or the renderer throws, or draws only the line
+  // off a grid no column defaults apply: name the markers, or only the line is drawn
   series: [{fitFunction: 'sigmoid', droplines: ['IC50'], showPoints: 'points', markerType: 'circle',
     points: [0.03, 0.1, 0.3, 1, 3, 10, 30, 100].map((x) => ({x, y: 100 / (1 + (x / 0.5) ** 1.5)}))}],
 };

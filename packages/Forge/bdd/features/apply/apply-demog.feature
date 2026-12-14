@@ -1,8 +1,10 @@
-@journey @serial
+@journey
 Feature: Applying on data with natural gaps: demog's HEIGHT and WEIGHT, skipped by default or imputed
   ML | Models | Apply Model... over demog.csv opened from the demo files, whose HEIGHT (751 empty cells) and WEIGHT (one) are
   the features of a regressor of AGE the Background trains and saves through Forge:trainModel (Linear Regression, the
-  method the Train view suggests for this selection; no data stored). Translated from the manual scenario 3.15 (steps
+  method the Train view suggests for this selection; no data stored). The dialogs choose it by name: features beside
+  this one save demog models while it runs, so the newest fitting model, the preset, need not be this feature's.
+  Translated from the manual scenario 3.15 (steps
   2-4) of core/docs/features/platform/predictive-modeling/forge/manual-checks.md. The gaps are the demo file's own:
   the feature reads their counts from its table first (751, 1, 752 rows with a gap in either, the empty AGE of row
   1193), so a changed file fails there, with the numbers; the predictions are claimed row by row against those gaps,
@@ -51,8 +53,8 @@ Feature: Applying on data with natural gaps: demog's HEIGHT and WEIGHT, skipped 
     When user picks "ML > Models > Apply Model..." from the top menu
     Then there should be 1 visible "Apply predictive model" dialog
     And Table input in "Apply predictive model" dialog should have value "forge-test-demog-{time}"
-    And Model input in "Apply predictive model" dialog should have value "forge-test-apply-demog-{time}"
-    And summary of "Columns" group should have the text "2 of 2 matched"
+    When user selects "forge-test-apply-demog-{time}" in Model input in "Apply predictive model" dialog
+    Then summary of "Columns" group should have the text "2 of 2 matched"
     And summary of "Columns" group should be valid
     And "Columns" group should be collapsed
     And "Missing values" input in "Apply predictive model" dialog should be visible
@@ -99,8 +101,8 @@ Feature: Applying on data with natural gaps: demog's HEIGHT and WEIGHT, skipped 
     Given user counts the task bar entries
     When user picks "ML > Models > Apply Model..." from the top menu
     Then there should be 1 visible "Apply predictive model" dialog
-    And Model input in "Apply predictive model" dialog should have value "forge-test-apply-demog-{time}"
-    And "Missing values" input in "Apply predictive model" dialog should be visible
+    When user selects "forge-test-apply-demog-{time}" in Model input in "Apply predictive model" dialog
+    Then "Missing values" input in "Apply predictive model" dialog should be visible
     And "Missing values" input in "Apply predictive model" dialog should have "Skip rows" chosen
     When user selects "Impute" in "Missing values" input in "Apply predictive model" dialog
     Then "Missing values" input in "Apply predictive model" dialog should have "Impute" chosen

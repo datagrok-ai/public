@@ -172,7 +172,11 @@ export class TestManager extends DG.ViewBase {
         if ((coreOnly || this.testFunctions.filter((it) => it.package.name === f.package.name).length !== 0) &&
           selectedPackage.categories === null && selectedPackage.check === false) {
           selectedPackage.check = true;
-          const allPackageTests = await f.package.getTests(true);
+          const allPackageTests = await f.package.getTests(true).catch((e: any) => {
+            grok.shell.error(`${f.package.friendlyName}: ${e?.message ?? e}`);
+            selectedPackage.check = false;
+            this.packagePromises.delete(f.package.name);
+          });
           const packageTestsFinal: { [cat: string]: ICategory } = {};
           if (allPackageTests) {
             Object.keys(allPackageTests).forEach((cat) => {

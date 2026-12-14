@@ -54,7 +54,7 @@ Feature: ML > Cluster runs DBSCAN on two columns and Markov clustering on severa
 
   @realizes:public#4732
   Scenario: The MCL dialog keeps OK disabled until a column is chosen
-    Given user opens demog dataset
+    Given user opens demog-1000 dataset
     When user picks "ML > Cluster > MCL..." from the top menu
     Then "MCL Clustering" dialog should be visible
     And OK button in "MCL Clustering" dialog should be disabled

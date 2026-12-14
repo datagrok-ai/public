@@ -37,3 +37,10 @@ surface"; trimmed in the BDD PR round of 8 Nov 2026.
 - X Min / X Max outside the data, Line Width 0 or −3, a logarithmic Y over non-positive values, whiskers over one-row
   groups, ±Infinity, all-null columns, Min above Max, a layout whose split column is gone: not UI checks, or the shared
   viewer rules.
+- BDD round 13 Dec 2026: the project round-trip of the legend colour (`line-chart-layout`) repeated the layout's — a
+  project restores the view through its layout (projects with a colour on a reloaded table stay in
+  `line-chart-legend-and-persistence`, GROK-19825); the Selection checkboxes and Pack Categories layout scenarios are
+  one save and load in `line-chart-layout`'s first scenario, Show Selected Rows on the chart is `line-chart-selection`;
+  the Stacked Bar Chart overview is `line-chart.feature`'s overview scenario; the one-split-column scenario of
+  `line-chart-multi-axis-and-split` and the Lasso Tool menu scenario of `line-chart-selection` were folded into their
+  neighbours.

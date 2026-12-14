@@ -7,7 +7,7 @@ Feature: Statistics for a date column, and the aggregations added for one from t
   aggregation into a date, `stdev` — a spread, not a point in time — into a duration. Nothing but a
   screenshot could see that. `<stat> of <COLUMN>` is meant to be exactly that text, which is what
   makes them automatable.
-  "Background color" is in `statistics-back-color.feature`.
+  "Background color" is in `statistics.feature`.
   Fixture: demog-1000, STARTED running 1989-12-03 to 1991-11-30 over 541 distinct days, no blanks.
 
   Background:

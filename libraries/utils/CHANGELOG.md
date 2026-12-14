@@ -1,5 +1,9 @@
 # utils changelog
 
+## v.next
+
+* core#2389: `initAutoTests` loads the platform's Dart tests (`window.loadDartTests`) before it lists them, as the platform no longer registers them at startup
+
 ## 4.8.2 (2026-12-09)
 
 * FuncCallParamsEditor: Syncs the funccall when the wrapped editor's `onParamsChanged` fires (`ParamsEditorLike.onParamsChanged`), for the editor's own changes without any event: the platform runs OK with the inputs the funccall has

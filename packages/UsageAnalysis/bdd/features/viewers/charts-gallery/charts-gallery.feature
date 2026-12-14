@@ -8,7 +8,9 @@ Feature: The Add viewer gallery for Charts viewers, Surface plot, Globe and Grou
   its layout is saved and applied from the toolbox's Layouts pane, under the run-unique name its
   table gets.
   Translated from the TestTrack case Charts/charts-other-viewers. The Surface plot is checked on
-  demog-1000: on earthquakes.csv it is not shown.
+  demog-1000: on earthquakes.csv it is not shown. The table with no numerical column is two string
+  columns written in the feature (the TestTrack case opened Chem's chem_standards.csv from the Browse
+  tree, which is not what the gallery claim is about; BDD round 13 Dec 2026).
 
   Background:
     Given user is logged in
@@ -31,12 +33,12 @@ Feature: The Add viewer gallery for Charts viewers, Surface plot, Globe and Grou
       | first "Word cloud" card in "Add Viewer" dialog     |
     When user presses Escape
     Then "Add Viewer" dialog should be absent
-    Given the browse panel is open
-    And Files tree node inside browse tree is expanded
-    And Files---App-Data tree node inside browse tree is expanded
-    And Files---App-Data---Chem tree node inside browse tree is expanded
-    When user double-clicks on Files---App-Data---Chem---chem_standards.csv tree node inside browse tree
-    Then the "chem_standards" view should be current
+    Given user opens a table "two-strings" with:
+      | Name      | Kind   |
+      | metal_non | metal  |
+      | metal_st  | metal  |
+      | parent    | parent |
+    Then the "two-strings" view should be current
     And the table should have 2 columns
     When user clicks on "Add viewer" icon
     Then "Add Viewer" dialog should be visible

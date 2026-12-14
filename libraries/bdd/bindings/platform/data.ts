@@ -479,26 +479,6 @@ export const colorLinkedText = When('user colors the text of {string} column lin
   await textColorCoding(page, column, true);
 }, {tier: 'api', description: 'the Linked type with "Apply to: Text" — the grid column paints the letters, not the cell'});
 
-export const colorPickUp = When('user applies the coloring of {string} column to {string} column', (page: Page, from: string, to: string) =>
-  changeTable(page, ([a, b]) => {
-    const bdd = (window as any).__bdd;
-    const src = bdd.col(a);
-    const dst = bdd.col(b);
-    // Pick Up / Apply copies every color-coding tag the source carries, and nothing else
-    for (const tag of Array.from(src.tags.keys()).filter((k: any) => String(k).includes('color-coding')))
-      dst.setTag(tag as string, src.getTag(tag as string));
-  }, [from, to] as [string, string]),
-{tier: 'api', description: 'the grid header menu\'s Color Coding > Pick Up / Apply pair — every color-coding tag of the source lands on the target'});
-
-export const colorInverted = When('user inverts the color scheme of {string} column', (page: Page, column: string) =>
-  changeTable(page, (c) => {
-    const col = (window as any).__bdd.col(c);
-    const scheme = col.getTag('.color-coding-linear');
-    if (!scheme)
-      throw new Error(`"${c}" has no linear color scheme to invert`);
-    col.setTag('.color-coding-linear', JSON.stringify((JSON.parse(scheme) as unknown[]).reverse()));
-  }, column), {tier: 'api', description: 'the arrows icon next to the scheme — the stops in the opposite order'});
-
 /** The column's color-coding type tag: '' when none. */
 const colorCodingType = (page: Page, column: string): Promise<string> => evaluate(page, (c) => {
   const type = (window as any).__bdd.col(c).getTag('.color-coding-type');

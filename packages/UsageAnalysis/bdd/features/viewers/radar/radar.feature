@@ -5,9 +5,11 @@ Feature: Radar table switch, Values, Title, Normalization, Color legend and the 
   (`rows shown`) and the message it shows in place of or above the chart (`message`). The viewer is
   added from the ribbon's Add viewer gallery and set up in the Context Panel. A legend click narrows
   the lines on demog-1000, where the selected category has fewer than 1000 rows; on demog the cap
-  keeps 1000 either way. The project round trip is made twice: through the ribbon's Save dialog and
-  with a project saved without it, both reopened from Browse > Dashboards with no error logged
-  (GROK-18085, GROK-19376).
+  keeps 1000 either way. The project round trip is made once, through the ribbon's Save dialog, and
+  reopened from Browse > Dashboards with no error logged (GROK-18085, GROK-19376); the same rebound
+  Radar saved through the API instead of the dialog is an ApiTests test to write
+  (`public/libraries/bdd/API_TESTS_TO_WRITE.md`). This walk is the one project save and reopen of the
+  Charts viewers' features: the sunburst and the tree claim their settings through layouts.
   Translated from the TestTrack case Charts/radar.
 
   Background:
@@ -132,7 +134,7 @@ Feature: Radar table switch, Values, Title, Normalization, Color legend and the 
     And the "rows shown" reading of radar viewer should be 1000
     And no errors should have been logged
 
-  Scenario: A Radar rebound to another table survives a project save through the ribbon and reopen
+  Scenario: A Radar rebound to another table survives a project save through the ribbon and reopen (GROK-18085, GROK-19376)
     Given no project named "RadarRebind{time}" is on the server
     And user opens demog-1000 dataset
     And user opens spgi dataset
@@ -162,40 +164,6 @@ Feature: Radar table switch, Values, Title, Normalization, Color legend and the 
     And user clicks on "Refresh" icon inside gallery toolbar
     Given user watches the task bar
     When user double-clicks on RadarRebind{time} gallery card
-    Then the task bar should have finished "Opening project"
-    And the open table views should be exactly "demog-1000, spgi-100"
-    Given user switches to the "spgi-100" table view
-    Then the "spgi-100" view should be current
-    And radar viewer should be bound to table "demog-1000"
-    And "Values" property of radar viewer should be "AGE, HEIGHT, WEIGHT"
-    And radar viewer should be painted
-    And "The Radar viewer requires a minimum of 1 numerical column." text in radar viewer should be absent
-    And no errors should have been logged
-
-  Scenario: Reopening a project saved without the dialog brings the rebound Radar back (GROK-18085, GROK-19376)
-    Given no project named "RadarReopen{time}" is on the server
-    And user opens demog-1000 dataset
-    And user opens spgi dataset
-    When user clicks on "Add viewer" icon
-    And user clicks on first "Radar" card in "Add Viewer" dialog
-    Then radar viewer should be bound to table "spgi-100"
-    When user clicks on grid
-    And user clicks on settings icon of radar viewer
-    Given "Value" category in context panel is expanded
-    Then "Values" property in context panel should be visible
-    When user selects "demog-1000" in "Table" property in context panel
-    Then radar viewer should be bound to table "demog-1000"
-    And no errors should have been logged
-    When user saves all open table views as project "RadarReopen{time}"
-    Then 1 project named "RadarReopen{time}" should be on the server
-    When user picks "Close All" from the context menu of browse tab
-    Then the "Home" view should be current
-    Given the browse panel is open
-    When user clicks on Dashboards tree node inside browse tree
-    And user enters "RadarReopen{time}" into gallery search
-    And user clicks on "Refresh" icon inside gallery toolbar
-    Given user watches the task bar
-    When user double-clicks on RadarReopen{time} gallery card
     Then the task bar should have finished "Opening project"
     And the open table views should be exactly "demog-1000, spgi-100"
     Given user switches to the "spgi-100" table view

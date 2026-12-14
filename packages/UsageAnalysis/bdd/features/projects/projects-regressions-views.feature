@@ -1,9 +1,9 @@
 @realizes:views.projects
 Feature: Projects regressions: the views a reopened project brings back
   Regression guards for GROK-18454 (the active view) and public#2060 (the tab order) on one
-  project: demog, cars and iris are opened from Browse > Files > Demo, saved through the ribbon's
-  Save dialog and reopened from the Dashboards gallery; cars is then dragged after demog, the middle
-  tab (demog) made current, and the project saved again and reopened. GROK-18454 is the middle tab
+  project: demog-1000, cars and iris are opened from Browse > Files > Demo, saved through the ribbon's
+  Save dialog and reopened from the Dashboards gallery; cars is then dragged after demog-1000, the middle
+  tab (demog-1000) made current, and the project saved again and reopened. GROK-18454 is the middle tab
   coming back current, not the first or the last; public#2060 the order the drag left. GROK-17765
   (reopening after each view was closed by the cross on its tab) is the second scenario. Both are
   read in the tab strip of the full shell (simple mode off): the order of the views' tabs, and each
@@ -28,8 +28,8 @@ Feature: Projects regressions: the views a reopened project brings back
     And simple mode is off
     And Files tree node inside browse tree is expanded
     And Files---Demo tree node inside browse tree is expanded
-    When user double-clicks Files---Demo---demog.csv tree node inside browse tree
-    Then the "demog" view should be current
+    When user double-clicks Files---Demo---demog-1000.csv tree node inside browse tree
+    Then the "demog-1000" view should be current
     When user clicks on browse tab
     Then the browse tree should be visible
     When user double-clicks Files---Demo---cars.csv tree node inside browse tree
@@ -53,12 +53,12 @@ Feature: Projects regressions: the views a reopened project brings back
     And user enters "BDDRegResave{time}" into gallery search
     And user clicks on "Refresh" icon inside gallery toolbar
     And user double-clicks on BDDRegResave{time} gallery card and the project opens
-    Then the view tabs should be in the order "iris, cars, demog"
+    Then the view tabs should be in the order "iris, cars, demog-1000"
     And the "iris" view should be current
-    When user drags "cars" view tab to "demog" view tab
-    And user clicks on demog view
-    Then the view tabs should be in the order "iris, demog, cars"
-    And the "demog" view should be current
+    When user drags "cars" view tab to "demog-1000" view tab
+    And user clicks on demog-1000 view
+    Then the view tabs should be in the order "iris, demog-1000, cars"
+    And the "demog-1000" view should be current
     When user clicks on Save ribbon item
     Then "Save project" dialog should be visible
     When user clicks on OK button in "Save project" dialog
@@ -71,8 +71,8 @@ Feature: Projects regressions: the views a reopened project brings back
     And user enters "BDDRegResave{time}" into gallery search
     And user clicks on "Refresh" icon inside gallery toolbar
     And user double-clicks on BDDRegResave{time} gallery card and the project opens
-    Then the view tabs should be in the order "iris, demog, cars"
-    And the "demog" view should be current
+    Then the view tabs should be in the order "iris, demog-1000, cars"
+    And the "demog-1000" view should be current
     And no error or warning balloon should have been shown
 
   @realizes:GROK-17765
@@ -81,8 +81,8 @@ Feature: Projects regressions: the views a reopened project brings back
     And simple mode is off
     And Files tree node inside browse tree is expanded
     And Files---Demo tree node inside browse tree is expanded
-    When user double-clicks Files---Demo---demog.csv tree node inside browse tree
-    Then the "demog" view should be current
+    When user double-clicks Files---Demo---demog-1000.csv tree node inside browse tree
+    Then the "demog-1000" view should be current
     When user clicks on browse tab
     Then the browse tree should be visible
     When user double-clicks Files---Demo---cars.csv tree node inside browse tree
@@ -102,16 +102,16 @@ Feature: Projects regressions: the views a reopened project brings back
     And user enters "BDDRegReopen{time}" into gallery search
     And user clicks on "Refresh" icon inside gallery toolbar
     And user double-clicks on BDDRegReopen{time} gallery card and the project opens
-    Then the view tabs should be in the order "cars, demog"
-    When user closes "demog" view tab
-    Then "demog" view tab should be absent
+    Then the view tabs should be in the order "cars, demog-1000"
+    When user closes "demog-1000" view tab
+    Then "demog-1000" view tab should be absent
     When user closes "cars" view tab
-    Then "demog" view tab should be absent
+    Then "demog-1000" view tab should be absent
     And "cars" view tab should be absent
     Given the browse panel is open
     When user clicks on Dashboards tree node inside browse tree
     And user enters "BDDRegReopen{time}" into gallery search
     And user clicks on "Refresh" icon inside gallery toolbar
     And user double-clicks on BDDRegReopen{time} gallery card and the project opens
-    Then the view tabs should be in the order "cars, demog"
+    Then the view tabs should be in the order "cars, demog-1000"
     And no error or warning balloon should have been shown

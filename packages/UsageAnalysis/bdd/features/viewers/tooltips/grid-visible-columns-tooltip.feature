@@ -61,6 +61,7 @@ Feature: The grid's tooltip and the columns it cannot show
     Then tooltip should be hidden
     When user hovers over the "cell 1 of target" area of grid
     Then the mouse-over row of the table should be 1
+    And tooltip should be hidden
     When user moves the pointer away from grid
     And user sets properties of grid:
       | Row Height | 80 |

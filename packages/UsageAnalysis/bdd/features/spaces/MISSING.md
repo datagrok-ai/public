@@ -11,6 +11,11 @@
 
 ## Won't do
 
+- CANCEL on the Delete Space, Rename, Move entity, file Rename and file Delete dialogs (2026-12-13): every dialog
+  writes on OK only (the representative is `connections/connections-edit`'s Clone...).
+- The search syntax inside the spaces galleries (part of a name, a name nothing carries) and a child space searched
+  in its parent's view (2026-12-13): the syntax is the matcher's; the search in a space's own view is
+  `spaces-hierarchy`'s last scenario (a child space) and `spaces-entity-ops`' (files).
 - core#692 (a View-and-use grantee's link of a query run into a shared space): the Link is refused since core#693
   (`sharing-recipient`, "The Link is refused").
 - How far a delete reaches (child spaces, copied files): datlas `spaces_test.dart`; the UI shows only the space gone.

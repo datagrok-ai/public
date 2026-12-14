@@ -11,10 +11,10 @@ import '../../../bindings/biostructure.js';
 import '../../../bindings/connections.js';
 import '../../../bindings/file-formats.js';
 import '../../../bindings/flow.js';
+import '../../../bindings/function-view.js';
 import '../../../bindings/grid.js';
 import '../../../bindings/queries.js';
 import '../../../bindings/tile-viewer.js';
-import '../../../bindings/trellis-plot.js';
 import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
@@ -31,7 +31,7 @@ test.describe("Heat map layout, column labels, column cap and scrollbars", () =>
   const session = feature(test, "features/viewers/heat-map/heat-map.feature", import.meta.url);
   test("Heat map layout, column labels, column cap and scrollbars", {tag: ["@journey", "@viewers", "@realizes:viewers.heat-map"]}, async ({browser}) => {
     const page = await session.page(browser);
-    const run = journey(test, 8, page);
+    const run = journey(test, 7, page);
     await session.step(15, "Given user is logged in", () => loggedIn(page));
     await session.step(16, "And user opens demog-1000 dataset", () => openDataset(page, ds("demog-1000")));
     await session.step(17, "And user adds a heat map viewer", () => addViewer(page, "heat map"));
@@ -116,19 +116,15 @@ test.describe("Heat map layout, column labels, column cap and scrollbars", () =>
       await session.step(103, "Then the \"columns shown\" reading of heat map viewer should be 11", () => readingIs(page, "columns shown", el("heat map viewer"), 11));
       await session.step(104, "And no errors should have been logged", () => noErrors(page));
     });
-    await run.scenario("The title bar closes the map", async () => {
-      await session.step(107, "When user clicks on close icon of heat map viewer", () => clickOn(page, el("close icon of heat map viewer")));
-      await session.step(108, "Then heat map viewer should be absent", () => shouldBe(page, el("heat map viewer"), "absent"));
-      await session.step(109, "And the open tableview should have 0 heat map viewers", () => viewerCount(page, 0, "heat map"));
-      await session.step(110, "And no errors should have been logged", () => noErrors(page));
-    });
     await run.scenario("Max Heatmap Columns applies before opening settings", async () => {
-      await session.step(116, "Given user adds a heat map viewer", () => addViewer(page, "heat map"));
-      await session.step(117, "Then the \"max heatmap columns\" reading of heat map viewer should be 100", () => readingIs(page, "max heatmap columns", el("heat map viewer"), 100));
-      await session.step(118, "And the \"columns shown\" reading of heat map viewer should be 11", () => readingIs(page, "columns shown", el("heat map viewer"), 11));
-      await session.step(119, "When user sets \"maxHeatmapColumns\" property of heat map viewer to \"3\"", () => setProperty(page, "maxHeatmapColumns", el("heat map viewer"), "3"));
-      await session.step(120, "Then the \"max heatmap columns\" reading of heat map viewer should be 3", () => readingIs(page, "max heatmap columns", el("heat map viewer"), 3));
-      await session.step(121, "And the \"columns shown\" reading of heat map viewer should be 3", () => readingIs(page, "columns shown", el("heat map viewer"), 3));
+      await session.step(110, "When user clicks on close icon of heat map viewer", () => clickOn(page, el("close icon of heat map viewer")));
+      await session.step(111, "Then the open tableview should have 0 heat map viewers", () => viewerCount(page, 0, "heat map"));
+      await session.step(112, "Given user adds a heat map viewer", () => addViewer(page, "heat map"));
+      await session.step(113, "Then the \"max heatmap columns\" reading of heat map viewer should be 100", () => readingIs(page, "max heatmap columns", el("heat map viewer"), 100));
+      await session.step(114, "And the \"columns shown\" reading of heat map viewer should be 11", () => readingIs(page, "columns shown", el("heat map viewer"), 11));
+      await session.step(115, "When user sets \"maxHeatmapColumns\" property of heat map viewer to \"3\"", () => setProperty(page, "maxHeatmapColumns", el("heat map viewer"), "3"));
+      await session.step(116, "Then the \"max heatmap columns\" reading of heat map viewer should be 3", () => readingIs(page, "max heatmap columns", el("heat map viewer"), 3));
+      await session.step(117, "And the \"columns shown\" reading of heat map viewer should be 3", () => readingIs(page, "columns shown", el("heat map viewer"), 3));
     });
     run.finish();
   });

@@ -61,7 +61,9 @@ Feature: A dashboard saves an app view with its state and starts it only when op
     When user closes all views
     Then no table should be left in the workspace
     Given the browse panel is open
-    And My stuff tree node inside browse tree is expanded
+    # a My stuff bucket loads once per page: one expanded earlier does not list a dashboard saved since
+    When user refreshes the browse tree
+    Given My stuff tree node inside browse tree is expanded
     When user expands the "Dashboards" bucket of My stuff
     And user clicks on "BDDLayoutApp{time}" in the "Dashboards" bucket of My stuff
     Then "cars" view should be visible

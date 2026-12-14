@@ -422,7 +422,7 @@ export class VisualDbQueryEditor extends DartWidget {
     return api.grok_VisualDbQueryEditor_Get_TableInfoName(this.dart, toDart(table));
   }
 
-  getTableInfoByName(name: string): TableInfo {
+  getTableInfoByName(name: string): TableInfo | null {
     return api.grok_VisualDbQueryEditor_Get_TableInfoByName(this.dart, name);
   }
 

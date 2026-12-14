@@ -115,6 +115,8 @@ export function outputOrderRank(node: {properties: Record<string, any>}): number
 }
 
 export class FlowEditor {
+  /** The saved flow this graph is (set by the view while one is bound): a step calling it is a self-call. */
+  ownerFlow: () => {id: string; name: string} | null = () => null;
   readonly editor = new NodeEditor<FlowScheme>();
   readonly area: AreaPlugin<FlowScheme>;
   readonly connection = new ConnectionPlugin<FlowScheme>();
@@ -1202,7 +1204,7 @@ export class FlowEditor {
     const paramName = String(node.properties['paramName'] ?? '') || node.label;
     const typeText = String(node.properties['outputType'] ?? node.dgOutputType ?? 'dynamic');
     const dgStatus = (node as unknown as {dgStatus?: string}).dgStatus ?? 'idle';
-    const statusText = (node as unknown as {statusText?: string}).statusText ?? '';
+    const statusText = node.statusTip || node.statusText;
 
     const el = document.createElement('div');
     el.className = 'ff-node ff-output-row';
@@ -2281,7 +2283,7 @@ export class FlowEditor {
     let status = 'idle';
     if (statuses.some((s) => s === 'running')) status = 'running';
     else if (statuses.some((s) => s === 'errored')) status = 'errored';
-    else if (statuses.some((s) => s === 'stale')) status = 'stale';
+    else if (statuses.some((s) => s === 'stale' || s === 'skipped')) status = 'stale';
     else if (statuses.length > 0 && statuses.every((s) => s === 'completed')) status = 'completed';
     g.setStatus(status);
   }
@@ -3276,10 +3278,12 @@ export class FlowEditor {
   /** Instantiate a clip's nodes at an offset; the copies become the selection. */
   private async materializeClip(clip: GraphClip, offset: number): Promise<FlowNode[]> {
     // Lazy import to avoid a circular import.
-    const {createNode} = await import('./node-factory');
+    const {createNode, createMissingStepNode} = await import('./node-factory');
     const idMap = new Map<string, FlowNode>();
     for (const snap of clip.nodes) {
-      const fresh = createNode(snap.typeName);
+      // A step whose function is missing copies as a placeholder too, with the ports its copied wires use.
+      const fresh = createNode(snap.typeName) ?? (snap.typeName ?
+        createMissingStepNode(snap, clip.connections.map((c, i) => ({...c, id: String(i)}))) : null);
       if (!fresh) continue;
       fresh.label = snap.label;
       fresh.description = snap.description;

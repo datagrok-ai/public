@@ -4,6 +4,9 @@ import * as DG from 'datagrok-api/dg';
 
 import {SEMTYPE} from '../utils/proteomics-types';
 import {log2TransformColumns, copyAsLog2Columns, detectLog2Status} from '../parsers/shared-utils';
+import {BoolInput, Form} from '@datagrok-libraries/u2';
+import {showU2Dialog} from '../utils/u2-dialog';
+import '../../css/proteomics.css';
 
 /**
  * Post-import correction for the log2 scale of intensity data.
@@ -101,39 +104,48 @@ export function showLog2ScaleDialog(df: DG.DataFrame): void {
   const current = detectCurrentLog2Applied(df, originals);
   const detection = detectLog2Status(df, originals);
 
-  const alreadyLog2 = ui.input.bool('Data is already log2-transformed', {
-    value: current === 'copy',
-    tooltipText: 'On: intensities are used as-is. Off: a log2 transform is applied. ' +
-      'Flip this if fold changes look wildly off — the import heuristic can misread ' +
-      'small-magnitude raw intensities as already-log2.',
-  });
+  // Seed from what is actually applied. After Normalize the log2 columns no
+  // longer match either derivation of the originals (`current` is 'unknown'),
+  // so seed from the import-time heuristic instead of defaulting to "transform"
+  // — pressing OK unchanged used to re-log2 already-log2 data.
+  const seed = current === 'unknown' ? detection.isLog2 : current === 'copy';
+  showU2Dialog('Set Log2 Scale', 'setLog2Scale', () => {
+    const alreadyLog2 = new BoolInput({
+      label: 'Data is already log2-transformed',
+      value: seed,
+      tooltipText: 'On: intensities are used as-is. Off: a log2 transform is applied. ' +
+        'Flip this if fold changes look wildly off — the import heuristic can misread ' +
+        'small-magnitude raw intensities as already-log2.',
+    });
 
-  const hint = ui.divText(`Auto-detection: ${detection.message}.` +
-    (current !== 'unknown' ? ` Currently applied: ${current === 'copy' ?
-      'used as-is (no transform)' : 'log2-transformed'}.` : ''));
-  hint.style.cssText = 'font-style:italic;color:#888;margin:4px 0;font-size:12px;max-width:420px;';
+    const hint = ui.divText(`Auto-detection: ${detection.message}.` +
+      (current !== 'unknown' ? ` Currently applied: ${current === 'copy' ?
+        'used as-is (no transform)' : 'log2-transformed'}.` : ''), 'proteomics-dialog-hint');
 
-  const pipelineRan = ['proteomics.normalized', 'proteomics.imputed', 'proteomics.de_complete']
-    .some((t) => df.getTag(t) === 'true');
-  const warn = ui.divText(
-    'Normalize / Impute / Differential Expression have already run. Changing the ' +
-    'scale resets those steps — re-run them from Analyze.');
-  warn.style.cssText = 'color:#b26a00;margin:4px 0;font-size:12px;max-width:420px;';
-  warn.style.display = pipelineRan ? '' : 'none';
+    const pipelineRan = ['proteomics.normalized', 'proteomics.imputed', 'proteomics.de_complete']
+      .some((t) => df.getTag(t) === 'true');
+    const warn = ui.divText(
+      'Normalize / Impute / Differential Expression have already run. Changing the ' +
+      'scale resets those steps — re-run them from Analyze.', 'proteomics-dialog-warning');
+    warn.style.display = pipelineRan ? '' : 'none';
 
-  ui.dialog('Set Log2 Scale')
-    .add(alreadyLog2)
-    .add(hint)
-    .add(warn)
-    .onOK(() => {
-      const changed = applyLog2Scale(df, alreadyLog2.value);
+    const form = new Form().add(alreadyLog2).addElement(hint).addElement(warn);
+    return {form, onOK: () => {
+      const log2 = alreadyLog2.peek();
+      // When the applied scale can't be read back (normalized data), only act
+      // on an explicit flip — an unchanged checkbox must not rebuild anything.
+      if (current === 'unknown' && log2 === seed) {
+        grok.shell.info('Scale unchanged.');
+        return;
+      }
+      const changed = applyLog2Scale(df, log2);
       if (!changed) {
         grok.shell.info('Scale unchanged.');
         return;
       }
-      grok.shell.info(alreadyLog2.value ?
+      grok.shell.info(log2 ?
         'Intensities are now used as-is (no log2 transform). Re-run analysis steps.' :
         'Intensities are now log2-transformed. Re-run analysis steps.');
-    })
-    .show();
+    }};
+  });
 }

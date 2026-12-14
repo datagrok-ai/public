@@ -38,3 +38,7 @@ round of 8 Nov 2026.
 - **Bin... with 0 bins (core#1171)**: Dart `Conditional color coding: Bin... accepts only 1 to 500 bins`.
 - **A value on a shared bin edge, a Min typed above Max, a cycle of linked colourings, a linked source renamed or
   removed (core#1139), stop values typed out of order**: colour arithmetic, not UI checks.
+- **Copying or inverting a colouring by its tags** (BDD round 13 Dec 2026): `color-coding.feature`'s "Inverting a linear
+  scheme…" and "Pick Up / Apply copies…" rewrote the tags in the test itself and checked nothing of the product; the
+  invert icon is `color-coding-editor-linear` ("The invert icon swaps the ends of the gradient"), Pick Up / Apply of a
+  categorical and a linear colouring `color-coding-pick-up-apply-and-viewers`, of a conditional one `color-coding`.
