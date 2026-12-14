@@ -5,6 +5,7 @@ import {FlowEditor} from '../rete/flow-editor';
 import {FlowNode, isSetVarNode} from '../rete/scheme';
 import {topologicalSort} from './topological-sort';
 import {isReservedName} from '../utils/naming';
+import {selfCallChain, selfCallMessage} from './self-call';
 
 export type ValidationSeverity = 'error' | 'warning';
 
@@ -65,6 +66,23 @@ export function validateGraph(flow: FlowEditor): ValidationResult[] {
         results.push({severity: 'error', message: `Node '${node.label}' has an invalid parameter name '${paramName}' (must be a valid JS identifier)`, nodeId: node.id});
       else if (isReservedName(paramName))
         results.push({severity: 'error', message: `'${paramName}' is a reserved word, not a valid ${node.dgNodeType} name (node '${node.label}')`, nodeId: node.id});
+    }
+  }
+
+  // A flow that calls itself would run forever: refuse it before anything runs.
+  const stepFuncs = nodes.map((n) => n.dgFunc).filter((f): f is NonNullable<typeof f> => f != null);
+  const cycle = selfCallChain(stepFuncs, flow.ownerFlow());
+  if (cycle) {
+    results.push({
+      severity: 'error', message: selfCallMessage(cycle.chain),
+      nodeId: nodes.find((n) => n.dgFunc === cycle.step)?.id,
+    });
+  }
+
+  for (const node of nodes) {
+    if (node.missingFunc) {
+      results.push({severity: 'warning', nodeId: node.id,
+        message: `Step '${node.label}' calls ${node.missingFunc}, which is not available on this server — it and the steps after it can't run`});
     }
   }
 

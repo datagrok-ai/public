@@ -60,7 +60,7 @@ category('Flow: serializer', () => {
     }
   });
 
-  test('unknown node types are skipped on deserialize', async () => {
+  test('an unknown node type is kept as a placeholder, not dropped', async () => {
     const e = makeEditor();
     try {
       const doc = serializeFlow(e.flow, SETTINGS);
@@ -68,8 +68,10 @@ category('Flow: serializer', () => {
         id: 'ghost', typeName: 'Bogus/Type', label: 'Ghost',
         description: '', pos: {x: 0, y: 0}, properties: {}, inputValues: {},
       });
-      await deserializeFlow(doc, e.flow);
-      expect(e.flow.getNodeCount(), 0);
+      const report = await deserializeFlow(doc, e.flow);
+      expect(e.flow.getNodeCount(), 1);
+      expect(e.flow.getNodes()[0].missingFunc, 'Bogus/Type');
+      expect(report.missingSteps.length, 1);
     } finally {
       destroyEditor(e);
     }
