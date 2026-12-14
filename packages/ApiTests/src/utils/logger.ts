@@ -33,5 +33,6 @@ category('Logger', () => {
     finally {
       DG.Logger.useErrorSlices(previous);
     }
-  }, {owner: 'dkovalyov@datagrok.ai', skipReason: typeof process !== 'undefined' ? 'NodeJS environment' : undefined});
+  }, {owner: 'dkovalyov@datagrok.ai', skipReason: typeof process !== 'undefined' ? 'NodeJS environment'
+    : typeof DG.Logger.useErrorSlices !== 'function' ? 'The platform\'s js-api has no console slices yet' : undefined});
 });
