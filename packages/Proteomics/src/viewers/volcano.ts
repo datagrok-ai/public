@@ -1,12 +1,15 @@
+import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 import * as rxjs from 'rxjs';
 import {debounceTime} from 'rxjs/operators';
 import {findColumn} from '../utils/column-detection';
 import {SEMTYPE, DIRECTION_COLORS_BASE, DEFAULT_FC_THRESHOLD,
-  DEFAULT_P_THRESHOLD} from '../utils/proteomics-types';
+  DEFAULT_P_THRESHOLD, DE_COLUMNS, MetricKind, SIGNIFICANCE_METRIC_TAG} from '../utils/proteomics-types';
+import {floatRaw, setFloatValues} from '../utils/raw-buffers';
 import {parseAccession} from '../panels/uniprot-panel';
-import {getGroups, getOrganism} from '../analysis/experiment-setup';
+import {getGroups, setGroups, getOrganism} from '../analysis/experiment-setup';
+import {setSignificanceMetric} from '../analysis/fdr';
 import {
   getSubcellularLocations,
   LOCATION_COLORS,
@@ -19,9 +22,6 @@ import {
  * rather than colliding with real values like p = 1e-10. */
 const UNDERFLOW_NEGLOG10 = -Math.log10(Number.MIN_VALUE);
 
-/** Significance metric the volcano Y axis / classification is computed from. */
-export type MetricKind = 'adj.p-value' | 'p-value';
-
 /** Active color dimension on the volcano (significance categories vs subcellular location). */
 export type ColorDim = 'significance' | 'location';
 
@@ -31,11 +31,6 @@ export type ColorDim = 'significance' | 'location';
 const NEG_LOG_COL = 'negLog10P';
 const DIRECTION_COL = 'direction';
 export const LOCATION_COL = 'Subcellular Location';
-
-/** Persists the active metric on the DataFrame so the Volcano Options dialog
- * (G2) and the axis-label overlay (G1) can derive Y-axis text without
- * re-reading scatter props. recomputeVolcano updates this on every toggle. */
-export const VOLCANO_METRIC_TAG = 'proteomics.volcano_metric';
 
 /** Module-level subscription store mirrors `enrichment-viewers.ts:9` —
  * disposed at the start of every createVolcanoPlot to prevent stacked
@@ -67,10 +62,10 @@ function ensureVolcanoStyles(): void {
  * (genuinely no DE result). */
 function pickMetricColumn(df: DG.DataFrame, metric: MetricKind): DG.Column {
   if (metric === 'p-value') {
-    const p = df.col('p-value');
+    const p = df.col(DE_COLUMNS.P_VALUE);
     if (p) return p;
   }
-  const adj = df.col('adj.p-value');
+  const adj = df.col(DE_COLUMNS.ADJ_P_VALUE);
   if (!adj)
     throw new Error('adj.p-value column not found');
   return adj;
@@ -84,11 +79,14 @@ export function ensureNegLog10Column(
 ): string {
   const pCol = pickMetricColumn(df, metric);
   const col = df.col(NEG_LOG_COL) ?? df.columns.addNewFloat(NEG_LOG_COL);
-  col.init((i) => {
-    if (pCol.isNone(i)) return DG.FLOAT_NULL;
-    const p = pCol.get(i) as number;
-    return p > 0 ? -Math.log10(p) : UNDERFLOW_NEGLOG10;
-  });
+  const pRaw = floatRaw(pCol);
+  const values = new Float32Array(pRaw.length);
+  for (let i = 0; i < values.length; i++) {
+    const p = pRaw[i];
+    values[i] = p === DG.FLOAT_NULL || !Number.isFinite(p) ? DG.FLOAT_NULL :
+      p > 0 ? -Math.log10(p) : UNDERFLOW_NEGLOG10;
+  }
+  setFloatValues(col, values);
   return NEG_LOG_COL;
 }
 
@@ -97,6 +95,11 @@ export function ensureNegLog10Column(
  * from `getGroups(df)`; the ARGB ints are the invariant base, now sourced from
  * `proteomics-types` and re-exported here for existing importers. */
 export {DIRECTION_COLORS_BASE};
+
+/** Up/down labels (tab-separated) for a frame showing several comparisons at once; empty
+ * when one contrast is shown. Every rebuild of the direction column honors it, so Volcano
+ * Options or a QC view does not snap the legend back to a single contrast. */
+const MIXED_LABELS_TAG = 'proteomics.direction_mixed_labels';
 
 /** Ensures the direction column, classified against the chosen `metric` (same
  * column the Y axis uses, so dots and coloring never disagree). Updated in
@@ -115,16 +118,24 @@ export function ensureDirectionColumn(
   const pCol = pickMetricColumn(df, metric);
 
   const groups = getGroups(df);
-  const g1Label = groups ? `Enriched in ${groups.group1.name}` : 'Enriched in group1';
-  const g2Label = groups ? `Enriched in ${groups.group2.name}` : 'Enriched in group2';
+  const mixed = df.getTag(MIXED_LABELS_TAG)?.split('\t');
+  const g1Label = mixed?.length === 2 ? mixed[0] :
+    groups ? `Enriched in ${groups.group1.name}` : 'Enriched in group1';
+  const g2Label = mixed?.length === 2 ? mixed[1] :
+    groups ? `Enriched in ${groups.group2.name}` : 'Enriched in group2';
   const nsLabel = 'Not significant';
 
+  // Raw buffers, not isNone(i)/get(i): refreshVolcanoContrast re-runs this on
+  // every filter change, and four native calls per row is ~1.8M round trips on
+  // a 440K-row multi-comparison Candidates file.
   const n = df.rowCount;
+  const fcRaw = floatRaw(fcCol);
+  const pRaw = floatRaw(pCol);
   const vals: string[] = new Array(n);
   for (let i = 0; i < n; i++) {
-    if (fcCol.isNone(i) || pCol.isNone(i)) { vals[i] = nsLabel; continue; }
-    const fc = fcCol.get(i) as number;
-    const p = pCol.get(i) as number;
+    const fc = fcRaw[i];
+    const p = pRaw[i];
+    if (fc === DG.FLOAT_NULL || p === DG.FLOAT_NULL) {vals[i] = nsLabel; continue;}
     if (p <= pThreshold && fc > fcThreshold) vals[i] = g1Label;
     else if (p <= pThreshold && fc < -fcThreshold) vals[i] = g2Label;
     else vals[i] = nsLabel;
@@ -182,7 +193,17 @@ export async function ensureLocationColumn(
   const n = df.rowCount;
   const accForRow: (string | null)[] = new Array(n).fill(null);
   const accessions = new Set<string>();
-  if (idCol) {
+  if (idCol && idCol.type === DG.COLUMN_TYPE.STRING) {
+    // Parse each DISTINCT id once, then one pass over the category indices.
+    const cats = idCol.categories;
+    const accForCat: (string | null)[] = cats.map((c) => c ? parseAccession(c) : null);
+    const raw = idCol.getRawData() as Int32Array;
+    for (let i = 0; i < n; i++) {
+      const acc = accForCat[raw[i]];
+      accForRow[i] = acc;
+      if (acc) accessions.add(acc);
+    }
+  } else if (idCol) {
     for (let i = 0; i < n; i++) {
       const raw = idCol.get(i) as string | null;
       const acc = raw ? parseAccession(raw) : null;
@@ -255,7 +276,7 @@ function yAxisLabelForMetric(metric: MetricKind | null | undefined): string {
 /** G2 dialog-preload contract: every input in the Volcano Options dialog is
  * seeded from {@link readVolcanoState}. Source-of-truth precedence:
  *   1. `sp.getOptions().look.colorColumnName` → colorDim
- *   2. `df.tag(VOLCANO_METRIC_TAG)` → metric (set by recomputeVolcano)
+ *   2. `df.tag(SIGNIFICANCE_METRIC_TAG)` → metric (set by recomputeVolcano)
  * Pitfall 2 — the dialog snapshots at open time; OK uses input values, never
  * a re-read of sp.getOptions. */
 export interface VolcanoState {
@@ -267,7 +288,7 @@ export function readVolcanoState(df: DG.DataFrame, sp: DG.ScatterPlotViewer): Vo
   const opts = sp.getOptions() as any;
   const look = opts?.look ?? {};
   const colorDim: ColorDim = look.colorColumnName === LOCATION_COL ? 'location' : 'significance';
-  const metric = (df.getTag(VOLCANO_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
+  const metric = (df.getTag(SIGNIFICANCE_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
   return {metric, colorDim};
 }
 
@@ -280,6 +301,138 @@ function synthesizeVolcanoTitle(df: DG.DataFrame): string {
     'Volcano Plot';
 }
 
+/** Thresholds the volcano was last drawn with, persisted so the filter-driven
+ * contrast refresh redraws the direction column with the SAME cutoffs the user
+ * chose in Volcano Options rather than snapping back to the defaults. */
+export const VOLCANO_FC_TAG = 'proteomics.volcano_fc_threshold';
+export const VOLCANO_P_TAG = 'proteomics.volcano_p_threshold';
+
+function persistVolcanoThresholds(df: DG.DataFrame, fc: number, p: number): void {
+  df.setTag(VOLCANO_FC_TAG, String(fc));
+  df.setTag(VOLCANO_P_TAG, String(p));
+}
+
+/** Reads the persisted thresholds, falling back to the package defaults. */
+export function readVolcanoThresholds(df: DG.DataFrame): {fcThreshold: number; pThreshold: number} {
+  const parse = (tag: string, fallback: number): number => {
+    const v = parseFloat(df.getTag(tag) ?? '');
+    return Number.isFinite(v) ? v : fallback;
+  };
+  return {
+    fcThreshold: parse(VOLCANO_FC_TAG, DEFAULT_FC_THRESHOLD),
+    pThreshold: parse(VOLCANO_P_TAG, DEFAULT_P_THRESHOLD),
+  };
+}
+
+/** Distinct non-empty values of `col` among the filtered-in rows, stopping as
+ * soon as `limit` of them are seen — callers only need to tell apart "one" from
+ * "several", so this stays cheap even with no filter applied. */
+function distinctFilteredValues(df: DG.DataFrame, col: DG.Column, limit: number): string[] {
+  if (col.type !== DG.COLUMN_TYPE.STRING) return [];
+  const cats = col.categories;
+  const raw = col.getRawData();
+  const seen = new Uint8Array(cats.length);
+  const out: string[] = [];
+  const filtered = df.filter.getSelectedIndexes();
+  for (let k = 0; k < filtered.length; k++) {
+    const c = raw[filtered[k]];
+    if (seen[c]) continue;
+    seen[c] = 1;
+    if (cats[c]) {
+      out.push(cats[c]);
+      if (out.length >= limit) break;
+    }
+  }
+  return out;
+}
+
+/**
+ * Re-points the volcano at whichever contrast the user has filtered down to.
+ *
+ * A Spectronaut Candidates export can stack dozens of comparisons in one frame
+ * (the Cytokinetics CSI file is 45 of them, 9,798 proteins each). The parser can
+ * only name ONE contrast at import — it reads the first row's Numerator /
+ * Denominator — so the title and the `direction` legend labels described an
+ * arbitrary comparison no matter which one was on screen. This re-derives them
+ * from the rows that are actually visible.
+ *
+ * Exactly one comparison filtered in → `proteomics.groups`, the direction
+ * labels + colors, and the title all move to that contrast (`{num} / {den}` is
+ * split on `/`, keeping the parser's numerator-is-group1 convention). Several
+ * still visible → the plot is a mixture, so the title says how many rather than
+ * claiming a contrast it isn't showing; the legend labels are left alone
+ * because there is no single honest pair to relabel them to.
+ *
+ * Returns true when the direction column was rebuilt (the counter overlay reads
+ * its categories, so the caller must refresh it).
+ */
+export function refreshVolcanoContrast(
+  df: DG.DataFrame, sp: DG.ScatterPlotViewer, comparisonCol: DG.Column,
+): boolean {
+  const active = distinctFilteredValues(df, comparisonCol, Number.MAX_SAFE_INTEGER);
+
+  if (active.length > 1) {
+    sp.setOptions({title: `Volcano Plot: ${active.length} comparisons`});
+    return relabelMixedDirections(df, active);
+  }
+  if (active.length === 0) {
+    sp.setOptions({title: synthesizeVolcanoTitle(df)});
+    return false;
+  }
+
+  // Same delimiter and shape the Candidates parser uses (`{num} / {den}`,
+  // exactly two parts): splitting on the first bare '/' would cut a condition
+  // name that itself contains a slash.
+  const parts = active[0].split(' / ');
+  if (parts.length !== 2) return false;
+  const g1Name = parts[0].trim();
+  const g2Name = parts[1].trim();
+  if (!g1Name || !g2Name) return false;
+
+  const groups = getGroups(df);
+  const titleIsCurrent = ((sp.getOptions() as any)?.look?.title ?? '')
+    .startsWith(`Volcano Plot: ${g1Name} vs ${g2Name}`);
+  if (groups && groups.group1.name === g1Name && groups.group2.name === g2Name && titleIsCurrent)
+    return false; // already showing this contrast — don't rebuild a 440K-row column
+
+  df.setTag(MIXED_LABELS_TAG, '');
+  setGroups(df, {
+    group1: {name: g1Name, columns: groups?.group1.columns ?? []},
+    group2: {name: g2Name, columns: groups?.group2.columns ?? []},
+  });
+
+  const metric = (df.getTag(SIGNIFICANCE_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
+  const {fcThreshold, pThreshold} = readVolcanoThresholds(df);
+  ensureDirectionColumn(df, fcThreshold, pThreshold, metric);
+  sp.setOptions({title: synthesizeVolcanoTitle(df)});
+  return true;
+}
+
+/** Direction labels that stay true while several comparisons are plotted together.
+ * `proteomics.groups` keeps the last single contrast: no pair describes the mix. */
+export function mixedDirectionLabels(comparisons: string[]): {up: string; down: string} {
+  const pairs = comparisons.map((c) => c.split(' / ').map((s) => s.trim()));
+  const numerators = [...new Set(pairs.map((p) => p[0]))];
+  const denominators = [...new Set(pairs.map((p) => p[1]))];
+  if (denominators.length !== 1 || pairs.some((p) => p.length !== 2 || !p[0] || !p[1]))
+    return {up: 'Enriched in numerator', down: 'Enriched in denominator'};
+  const up = numerators.length <= 3 ?
+    `Enriched in ${numerators.join(', ')}` : `Enriched in numerator (${numerators.length} comparisons)`;
+  return {up, down: `Enriched in ${denominators[0]}`};
+}
+
+function relabelMixedDirections(df: DG.DataFrame, comparisons: string[]): boolean {
+  const labels = mixedDirectionLabels(comparisons);
+  const tag = `${labels.up}\t${labels.down}`;
+  if (df.col(DIRECTION_COL) && df.getTag(MIXED_LABELS_TAG) === tag)
+    return false; // a full-frame rewrite per filter event is what the early-out is for
+  df.setTag(MIXED_LABELS_TAG, tag);
+  const metric = (df.getTag(SIGNIFICANCE_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
+  const {fcThreshold, pThreshold} = readVolcanoThresholds(df);
+  ensureDirectionColumn(df, fcThreshold, pThreshold, metric);
+  return true;
+}
+
 /** Disposes every subscription in `activeVolcanoSubscriptions` and removes any
  * axis-label / counter overlays attached to `sp.root`. Called at the start of
  * every createVolcanoPlot so re-entry never stacks DOM or strands subscribers
@@ -287,12 +440,14 @@ function synthesizeVolcanoTitle(df: DG.DataFrame): string {
 function disposeVolcanoAttachments(sp?: DG.ScatterPlotViewer): void {
   for (const s of activeVolcanoSubscriptions) s.unsubscribe();
   activeVolcanoSubscriptions = [];
+  activeCounterRecompute = null;
   if (sp) {
     for (const sel of [
       '[data-volcano-axis-x]', '[data-volcano-axis-y]', '[data-volcano-counter]',
       '[data-volcano-busy]',
     ])
       sp.root.querySelectorAll(sel).forEach((el) => el.remove());
+    sp.removeStatusProvider(COUNTER_STATUS);
   }
 }
 
@@ -303,7 +458,7 @@ function disposeVolcanoAttachments(sp?: DG.ScatterPlotViewer): void {
 function refreshVolcanoAxisLabel(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void {
   const yLabel = sp.root.querySelector<HTMLElement>('[data-volcano-axis-y]');
   if (yLabel) {
-    const metric = df.getTag(VOLCANO_METRIC_TAG) as MetricKind | null;
+    const metric = df.getTag(SIGNIFICANCE_METRIC_TAG) as MetricKind | null;
     yLabel.textContent = yAxisLabelForMetric(metric);
   }
 }
@@ -315,6 +470,18 @@ function refreshVolcanoAxisLabel(sp: DG.ScatterPlotViewer, df: DG.DataFrame): vo
  * trigger a recompute defensively but never change the displayed counts —
  * CONTEXT D-06). Subscriptions are pushed into `activeVolcanoSubscriptions`
  * so disposeVolcanoAttachments tears them down on re-entry (Pitfall 6). */
+let activeCounterRecompute: (() => void) | null = null;
+
+/** Repaints the counter overlay immediately. The overlay's own subscription is
+ * debounced at 50ms while the contrast refresh runs at 100ms, so relabelling
+ * the direction column would otherwise land AFTER the counter had already
+ * recomputed and leave stale category rows on screen for a beat. */
+export function refreshVolcanoCounter(): void {
+  activeCounterRecompute?.();
+}
+
+const COUNTER_STATUS = 'proteomics-volcano-counter';
+
 function attachCounterOverlay(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void {
   const host = sp.root;
   host.style.position = host.style.position || 'relative';
@@ -329,6 +496,11 @@ function attachCounterOverlay(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void 
   } as Partial<CSSStyleDeclaration>);
   host.appendChild(overlay);
 
+  // The counter is plain DOM, so it publishes its numbers as viewer readings too:
+  // behavioral tests claim them through getWidgetStatus().
+  let readings: {[key: string]: number} = {};
+  sp.addStatusProvider(COUNTER_STATUS, () => ({values: readings}));
+
   const recompute = (): void => {
     const total = df.filter.trueCount;
     const colorColName = sp.props.colorColumnName;
@@ -341,14 +513,26 @@ function attachCounterOverlay(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void 
     let perCategoryEnabled = false;
     if (colorCol && (colorColName === DIRECTION_COL || colorColName === LOCATION_COL)) {
       perCategoryEnabled = true;
-      for (const cat of colorCol.categories) counts.set(cat, 0);
-      for (let i = 0; i < df.rowCount; i++) {
-        if (!df.filter.get(i)) continue;
-        if (colorCol.isNone(i)) continue;
-        const cat = colorCol.get(i) as string;
-        counts.set(cat, (counts.get(cat) ?? 0) + 1);
-      }
+      // Tally against the raw category indices over the filter's cached index
+      // list. The previous shape — a full 0..rowCount scan with
+      // df.filter.get(i) / colorCol.get(i) per row — made every filter change
+      // O(rows) across the JS/native boundary, which stalls the volcano on
+      // 500K-row frames.
+      const cats = colorCol.categories;
+      const raw = colorCol.getRawData();
+      const catCounts = new Int32Array(cats.length);
+      const filtered = df.filter.getSelectedIndexes();
+      for (let k = 0; k < filtered.length; k++)
+        catCounts[raw[filtered[k]]]++;
+      // Empty categories are the string column's null slot: they were skipped
+      // by the old isNone(i) guard, so they stay listed at zero.
+      for (let c = 0; c < cats.length; c++)
+        counts.set(cats[c], cats[c] ? catCounts[c] : 0);
     }
+
+    readings = {'visible proteins': total};
+    for (const [cat, n] of counts)
+      if (cat) readings[`visible proteins: ${cat}`] = n;
 
     overlay.replaceChildren();
     const heading = ui.divText('Visible Proteins');
@@ -362,6 +546,7 @@ function attachCounterOverlay(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void 
   };
 
   recompute();
+  activeCounterRecompute = recompute;
   activeVolcanoSubscriptions.push(
     df.onFilterChanged.pipe(debounceTime(50)).subscribe(recompute),
     df.onSelectionChanged.pipe(debounceTime(50)).subscribe(recompute),
@@ -371,7 +556,7 @@ function attachCounterOverlay(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void 
 
 /** Attaches DOM overlays for X and Y axis labels (the scatter has no
  * xAxisCustomTitle / yAxisCustomTitle prop). X label is invariant; Y label is
- * driven from VOLCANO_METRIC_TAG and re-rendered by refreshVolcanoAxisLabel. */
+ * driven from SIGNIFICANCE_METRIC_TAG and re-rendered by refreshVolcanoAxisLabel. */
 function attachAxisLabels(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void {
   const host = sp.root;
   host.style.position = host.style.position || 'relative';
@@ -386,7 +571,7 @@ function attachAxisLabels(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void {
   } as Partial<CSSStyleDeclaration>);
   host.appendChild(xLabel);
 
-  const metric = df.getTag(VOLCANO_METRIC_TAG) as MetricKind | null;
+  const metric = df.getTag(SIGNIFICANCE_METRIC_TAG) as MetricKind | null;
   const yLabel = ui.divText(yAxisLabelForMetric(metric));
   yLabel.dataset.volcanoAxisY = 'true';
   Object.assign(yLabel.style, {
@@ -468,6 +653,8 @@ export function hideVolcanoBusy(sp: DG.ScatterPlotViewer): void {
  * — that coupling surfaced as the confusing orange "N selected" on open and let
  * the enrichment cross-link wipe the labels. */
 export const VOLCANO_LABEL_COL = '~Volcano label';
+/** df.temp key holding the last top-N label set written by applyTopNLabels. */
+const LABEL_KEY_TEMP = 'proteomics.volcano_label_key';
 /** Persisted top-N label count so the options dialog + search path can read it. */
 export const VOLCANO_TOPN_TAG = 'proteomics.volcano_top_n';
 
@@ -539,23 +726,29 @@ function findLabelSource(df: DG.DataFrame): DG.Column | null {
 function topNBySignificance(df: DG.DataFrame, n: number): number[] {
   if (n <= 0) return [];
   const yCol = df.col(NEG_LOG_COL);
-  const fcCol = df.col('log2FC');
+  const fcCol = df.col(DE_COLUMNS.LOG2FC);
   if (!yCol || !fcCol) return [];
-  const yRaw = yCol.getRawData() as Float32Array | Float64Array;
-  const fcRaw = fcCol.getRawData() as Float32Array | Float64Array;
+  const yRaw = floatRaw(yCol);
+  const fcRaw = floatRaw(fcCol);
 
-  const candidates: number[] = [];
-  for (let i = 0; i < df.rowCount; i++) {
-    if (!df.filter.get(i)) continue;
+  // Filtered-in rows come from the BitSet's cached index list; a 0..rowCount
+  // scan with df.filter.get(i) plus a per-row Array.push is O(rows) of native
+  // calls and reallocation on 500K-row frames.
+  const filtered = df.filter.getSelectedIndexes();
+  const candidates = new Int32Array(filtered.length);
+  let m = 0;
+  for (let k = 0; k < filtered.length; k++) {
+    const i = filtered[k];
     if (yRaw[i] === DG.FLOAT_NULL || fcRaw[i] === DG.FLOAT_NULL) continue;
-    candidates.push(i);
+    candidates[m++] = i;
   }
-  candidates.sort((a, b) => {
+  const kept = candidates.subarray(0, m);
+  kept.sort((a, b) => {
     const dy = yRaw[b] - yRaw[a]; // higher -log10(p) first
     if (dy !== 0) return dy;
     return Math.abs(fcRaw[b]) - Math.abs(fcRaw[a]);
   });
-  return candidates.slice(0, n);
+  return Array.from(kept.subarray(0, Math.min(n, m)));
 }
 
 /** Reads the persisted top-N label count (default 15). */
@@ -581,13 +774,23 @@ export function applyTopNLabels(
   if (!src) return; // nothing to label with → don't add an empty technical column
 
   // ensureFreshFloat-style idempotency: reuse the column if present, else add.
+  const existed = !!df.col(VOLCANO_LABEL_COL);
   const labelCol = df.col(VOLCANO_LABEL_COL) ?? df.columns.addNewString(VOLCANO_LABEL_COL);
 
   const show = new Set<number>(topNBySignificance(df, n));
   if (extraRows) for (const i of extraRows) show.add(i);
 
-  // Bulk init (memory feedback_dg_column_bulk_init — never per-row set).
-  labelCol.init((i) => show.has(i) ? String(src.get(i) ?? '') : '');
+  // This runs on every debounced filter change. Rewriting a 500K-row string
+  // column when the top-N set did not move is pure cost, so key the last
+  // written set on the frame and skip the init when it matches.
+  const key = `${src.name}|${[...show].sort((a, b) => a - b).join(',')}`;
+  const temp = (df as any).temp as Record<string, unknown> | undefined;
+  const unchanged = existed && temp && temp[LABEL_KEY_TEMP] === key;
+  if (!unchanged) {
+    // Bulk init (memory feedback_dg_column_bulk_init — never per-row set).
+    labelCol.init((i) => show.has(i) ? String(src.get(i) ?? '') : '');
+    if (temp) temp[LABEL_KEY_TEMP] = key;
+  }
 
   sp.props.labelColumnNames = [VOLCANO_LABEL_COL];
   sp.props.showLabelsFor = 'All';
@@ -612,9 +815,10 @@ export function createVolcanoPlot(
   // the new sp.root from a previous render is cleared too.
   disposeVolcanoAttachments();
 
-  const initialMetric: MetricKind = (df.getTag(VOLCANO_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
-  df.setTag(VOLCANO_METRIC_TAG, initialMetric);
+  const initialMetric: MetricKind = (df.getTag(SIGNIFICANCE_METRIC_TAG) as MetricKind | null) ?? 'adj.p-value';
+  df.setTag(SIGNIFICANCE_METRIC_TAG, initialMetric);
 
+  persistVolcanoThresholds(df, fcThreshold, pThreshold);
   const yColName = ensureNegLog10Column(df, initialMetric);
   const colorColName = ensureDirectionColumn(df, fcThreshold, pThreshold, initialMetric);
 
@@ -646,9 +850,24 @@ export function createVolcanoPlot(
   const title = options?.title ?? synthesizeVolcanoTitle(df);
   sp.setOptions({title});
 
+  const subsBefore = activeVolcanoSubscriptions.length;
   attachAxisLabels(sp, df);
   attachCounterOverlay(sp, df);
+  const ownSubs = activeVolcanoSubscriptions.slice(subsBefore);
+  const ownRecompute = activeCounterRecompute;
   applyVolcanoAxisBounds(sp, df);
+
+  // Release this volcano's subscriptions when IT closes, not when the next
+  // volcano is created: a closed viewer otherwise keeps recomputing counts into
+  // a detached node on every filter change for the life of the frame.
+  const closeSub = grok.events.onViewerClosed.subscribe((args) => {
+    const v: any = (args as any)?.args?.viewer;
+    if (!v || v.dart !== (sp as any).dart) return;
+    for (const sub of ownSubs) sub.unsubscribe();
+    activeVolcanoSubscriptions = activeVolcanoSubscriptions.filter((sub) => !ownSubs.includes(sub));
+    if (activeCounterRecompute === ownRecompute) activeCounterRecompute = null;
+    closeSub.unsubscribe();
+  });
 
   // D-03 (decoupled): label the top-N by significance via the sparse label
   // column — NOT via df.selection. topNLabels=0 opts out (no labels).
@@ -674,19 +893,20 @@ export async function recomputeVolcano(
   progress?: ProgressCb,
 ): Promise<void> {
   // Persist BEFORE the column-recompute path so the axis-label refresh below
-  // sees the new metric. The tag is the single source of truth for G2.
-  df.setTag(VOLCANO_METRIC_TAG, metric);
+  // sees the new metric. The metric is frame-wide: enrichment and export follow it.
+  setSignificanceMetric(df, metric, fcThreshold, pThreshold);
+  persistVolcanoThresholds(df, fcThreshold, pThreshold);
 
   const yName = ensureNegLog10Column(df, metric);
   const dirName = ensureDirectionColumn(df, fcThreshold, pThreshold, metric);
   applyThresholdLines(df, yName, fcThreshold, pThreshold);
 
-  sp.props.xColumnName = 'log2FC';
-  sp.props.yColumnName = yName;
-  if (colorDim === 'location')
-    sp.props.colorColumnName = await ensureLocationColumn(df, progress);
-  else
-    sp.props.colorColumnName = dirName;
+  // Assigning a column property rebinds the scatter even when the name is unchanged
+  // (~150 ms per axis on 500K rows), and the names rarely change here.
+  const colorName = colorDim === 'location' ? await ensureLocationColumn(df, progress) : dirName;
+  if (sp.props.xColumnName !== 'log2FC') sp.props.xColumnName = 'log2FC';
+  if (sp.props.yColumnName !== yName) sp.props.yColumnName = yName;
+  if (sp.props.colorColumnName !== colorName) sp.props.colorColumnName = colorName;
 
   refreshVolcanoAxisLabel(sp, df);
   applyVolcanoAxisBounds(sp, df);

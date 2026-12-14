@@ -1,6 +1,6 @@
 import * as DG from 'datagrok-api/dg';
 import {SEMTYPE} from '../utils/proteomics-types';
-import {log2TransformColumns, addPrimaryColumnIfNeeded} from './shared-utils';
+import {log2TransformColumns, addPrimaryColumnIfNeeded, excludeRowsByValue} from './shared-utils';
 import {resolveGeneLabels} from '../utils/gene-label-resolver';
 
 /** Per-sample intensity column suffixes in FragPipe's combined_protein.tsv,
@@ -56,23 +56,7 @@ function filterContaminantRows(df: DG.DataFrame): void {
   }
   if (cols.length === 0) return;
 
-  for (let i = 0; i < df.rowCount; i++) {
-    for (const col of cols) {
-      const val = col.get(i);
-      if (typeof val !== 'string') continue;
-      let matched = false;
-      for (const prefix of CONTAMINANT_PREFIXES) {
-        if (val.startsWith(prefix)) {
-          matched = true;
-          break;
-        }
-      }
-      if (matched) {
-        df.filter.set(i, false, false);
-        break;
-      }
-    }
-  }
+  excludeRowsByValue(df, cols, (v) => CONTAMINANT_PREFIXES.some((p) => v.startsWith(p)));
 }
 
 /** Scans the header row to find intensity columns and forces them to `double`

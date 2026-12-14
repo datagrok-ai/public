@@ -21,7 +21,7 @@ import {DocumentManager} from '@jupyterlab/docmanager';
 import {DocumentRegistry} from '@jupyterlab/docregistry';
 import {RenderMimeRegistry, standardRendererFactories as initialFactories} from '@jupyterlab/rendermime';
 import {SetupCommands} from './commands';
-import {editNotebook, setupEnvironment, getAuthToken, getApiRoot} from './utils';
+import {editNotebook, setupEnvironment, getAuthToken, getApiRoot, datagrokMetadata} from './utils';
 
 export const _package = new DG.Package();
 
@@ -295,6 +295,7 @@ class NotebookView extends DG.ViewBase {
 
     await loadJupyterStyles();
     const notebookPath = await editNotebook(this.notebook, CONTAINER_ID);
+    const metadata = await datagrokMetadata(this.notebook);
     const manager = new ServiceManager({serverSettings: NotebookView.getSettings()});
     await manager.ready;
 
@@ -335,6 +336,10 @@ class NotebookView extends DG.ViewBase {
     const {content: notebook, context} = nbWidget;
     const {sessionContext} = context;
     this.nbContext = context;
+    void context.ready.then(() => {
+      context.model.metadata.set('datagrok', metadata);
+      context.model.dirty = false;
+    });
 
     const editor = notebook.activeCell && notebook.activeCell.editor;
     const model = new CompleterModel();

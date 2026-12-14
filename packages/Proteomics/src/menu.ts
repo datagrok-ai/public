@@ -34,6 +34,8 @@ export interface ProteomicsMenuHandlers {
   normalize: () => void;
   impute: () => void;
   differentialExpression: () => void;
+  compareAllConditions: () => void;
+  significanceMetric: () => void;
   enrichmentAnalysis: () => void;
   exportEnrichmentInputs: () => void;
   computeSpcStatus: () => void;
@@ -93,9 +95,9 @@ export function buildProteomicsRibbonMenu(view: DG.TableView, h: ProteomicsMenuH
     return false;
 
   const root = view.ribbonMenu.group('Proteomics');
-  for (const s of DYNAMIC_SECTIONS) {
-    try { root.remove(s); } catch { /* not present — fine */ }
-  }
+  for (const s of DYNAMIC_SECTIONS)
+    try {root.remove(s);} catch {/* not present — fine */}
+
 
   const sampleOnly = {isEnabled: () => sampleLevelDisabledReason(view.dataFrame)};
 
@@ -114,6 +116,10 @@ export function buildProteomicsRibbonMenu(view: DG.TableView, h: ProteomicsMenuH
   analyze.item('Normalize...', h.normalize, null, sampleOnly);
   analyze.item('Impute Missing Values...', h.impute, null, sampleOnly);
   analyze.item('Differential Expression...', h.differentialExpression, null, sampleOnly);
+  analyze.item('Compare All Conditions...', h.compareAllConditions, null, {isEnabled: () =>
+    sampleLevelDisabledReason(view.dataFrame) ?? (view.dataFrame.getTag('proteomics.source') === 'spectronaut' ?
+      null : 'Needs a Spectronaut Report: the conditions come from its R.Condition column')});
+  analyze.item('Significance Metric...', h.significanceMetric);
   analyze.item('Enrichment Analysis...', h.enrichmentAnalysis);
   analyze.item('Export Enrichment Inputs...', h.exportEnrichmentInputs);
   analyze.item('Compute SPC Status', h.computeSpcStatus, null, sampleOnly);
@@ -121,14 +127,14 @@ export function buildProteomicsRibbonMenu(view: DG.TableView, h: ProteomicsMenuH
   const viz = root.group('Visualize');
   viz.item('Volcano Plot...', h.showVolcanoPlot);
   viz.item('Heatmap...', h.showHeatmap, null, sampleOnly);
-  viz.item('PCA...', h.showPcaPlot, null, sampleOnly);
-  viz.item('QC Dashboard...', h.showQcDashboard, null, sampleOnly);
+  viz.item('PCA', h.showPcaPlot, null, sampleOnly);
+  viz.item('QC Dashboard', h.showQcDashboard, null, sampleOnly);
   viz.item('SPC Dashboard...', h.showSpcDashboard);
-  viz.item('Enrichment Charts...', h.enrichmentCharts);
+  viz.item('Enrichment Charts', h.enrichmentCharts);
   // Not sampleOnly: both work on Candidates (AVG Group Quantity) and annotated Reports.
   viz.item('Rank–Abundance', h.rankAbundance);
   viz.item('Abundance Correlation', h.abundanceCorrelation);
-  viz.item('Show All Visualizations...', h.showAllVisualizations, null, sampleOnly);
+  viz.item('Show All Visualizations', h.showAllVisualizations, null, sampleOnly);
 
   const share = root.group('Share');
   share.item('Share Analysis for Review...', h.shareAnalysisForReview);

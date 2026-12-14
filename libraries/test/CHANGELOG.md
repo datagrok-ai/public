@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2389: `initAutoTests` loads the platform's Dart tests (`window.loadDartTests`) before it lists them, as the platform no longer registers them at startup
 * A test that resolves with `skipped: <reason>` (Core's `SkipTest`, e.g. a missing fixture) is reported as skipped, not passed
 * The test runner no longer forces a garbage collection between tests: the 5-second collections cost a Core run about 58 s, and the run peaks at about 700 MB without them
 * Playwright: A package suite run from `private/plugins/<group>/<Pkg>` takes the full Chromium build like one in `public/packages`, so the CI stand's plain-HTTP origin is a secure context there too (clipboard and other secure-context APIs present)

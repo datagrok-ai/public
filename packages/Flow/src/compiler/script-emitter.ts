@@ -4,7 +4,7 @@
 import * as DG from 'datagrok-api/dg';
 import {FlowEditor, outputOrderRank} from '../rete/flow-editor';
 import {FlowNode, isExecKey, isSetVarNode} from '../rete/scheme';
-import {CompiledStep, compileGraph} from './graph-compiler';
+import {CompiledStep, compileGraph, MISSING_STEP_KIND} from './graph-compiler';
 import {NON_HEADER_DEFAULT_TYPES} from '../utils/input-values';
 import {isChoicesRefString, literalChoiceItems} from '../utils/choice-refs';
 import {headerChoicesRef} from '../panel/choice-input-processor';
@@ -24,7 +24,8 @@ export interface EmitOptions {
   runId?: string;
   /** Whether to emit breakpoint pause code (debug mode). */
   enableBreakpoints?: boolean;
-  /** Halt execution on first error (default true). */
+  /** Instrumented only. True (default): the first failed step ends the run. False: the steps that depend on a
+   *  failed one are skipped (`node-skipped`) and every other step still runs. */
   haltOnError?: boolean;
   /** Only emit steps for these node ids — must be closed under "ancestors"
    *  (unless `liveExternalInputs`) so no surviving step references a dropped one. */
@@ -55,84 +56,112 @@ export function emitScript(
   // instrumented emission.
   const bodyStart = lines.length;
 
+  // Each instrumented step is guarded: it is skipped when a step it depends on failed, and a stopped run ends
+  // before it. Only steps of this script count as dependencies: a value read through `_ffLive` was captured.
+  const emitted = new Set(steps.map((s) => s.nodeId));
+  const connections = flow.getConnections();
+  const depsOf = (nodeId: string): string[] => Array.from(new Set(connections
+    .filter((c) => c.target === nodeId && emitted.has(c.source)).map((c) => c.source)));
+  // A step's own code, and what runs once it succeeded (registering its value, detecting semantic types,
+  // stashing it): a failure there fails the step too, it must not end the run.
+  let chunk: string[] = [];
+  let after: string[] = [];
+
   // Stash a step's live output values so a later re-run can read them via `_ffLive`.
   const stash = (step: CompiledStep): void => {
     if (!inst) return;
     const line = stashLine(step, flow.getNodeById(step.nodeId));
-    if (line) lines.push(line);
+    if (line) after.push(line);
   };
 
-  for (const step of steps) {
+  const emitStep = (step: CompiledStep, stepOptions: StepEmitOptions): void => {
     if (step.nodeType === 'input') {
       // Param values are in body scope (declared by //input headers); report a
       // node-complete so the node shows Done and previews like any other output.
-      if (inst) lines.push(emitInputStepComplete(step, flow));
+      if (inst) chunk.push(emitInputStepComplete(step, flow));
       stash(step);
-      continue;
+      return;
     }
 
     if (step.nodeType === 'output') {
       const inputKey = Array.from(step.inputs.keys())[0] ?? 'value';
       const inputExpr = step.inputs.get(inputKey) ?? 'undefined';
-      if (inputExpr === 'undefined') continue;
+      if (inputExpr === 'undefined') return;
       const node = flow.getNodeById(step.nodeId);
       const declaredType = (step.properties['outputType'] as string | undefined)
         ?? node?.dgOutputType ?? undefined;
       const line = `${step.variableName} = ${inputExpr};`;
       if (inst)
-        lines.push(...wrapInstrumented(line, step, options!, {outputExpr: step.variableName, declaredType}));
+        chunk.push(...wrapInstrumented(line, step, stepOptions, {outputExpr: step.variableName, declaredType}));
       else
-        lines.push(line);
+        chunk.push(line);
       // An Output node doubles as a SetVar: register the value in the run
       // context so name-based consumers resolve it.
-      lines.push(`await grok.functions.call('SetVar', ` +
+      after.push(`await grok.functions.call('SetVar', ` +
         `{variableName: ${JSON.stringify(step.variableName)}, value: ${inputExpr}});`);
-      lines.push(emitSetVarByDataframeName(inputExpr));
-      continue;
+      after.push(emitSetVarByDataframeName(inputExpr));
+      return;
     }
 
     if (step.nodeType === 'utility') {
       if (step.funcName === 'Breakpoint') {
-        if (inst && options?.enableBreakpoints) lines.push(...emitBreakpointCode(step));
-        continue;
+        // Outside Debug a breakpoint just passes its value on — and says it did, so no old label lingers.
+        const passOn = [`__ff_emit('node-complete', '${step.nodeId}');`];
+        if (inst) chunk.push(...(stepOptions.enableBreakpoints ? emitBreakpointCode(step) : passOn));
+        return;
       }
-      if (step.properties['viewerType']) {
-        lines.push(...emitViewerStep(step, inst, options));
-        stash(step);
-        continue;
+      // A missing viewer keeps its saved viewerType: it must fail as missing, not draw a viewer.
+      if (step.properties['viewerType'] && step.funcName !== MISSING_STEP_KIND) {
+        chunk.push(...emitViewerStep(step, inst, stepOptions));
+        if (chunk.length > 0) stash(step);
+        return;
       }
       const code = emitUtilityStep(step);
-      if (!code) continue;
+      if (!code) return;
       if (inst) {
         // Side-effect-only utilities declare no variable — summarizing
         // `step.variableName` there would be a ReferenceError at run time.
         const declaresVar = code.startsWith(`let ${step.variableName} =`);
-        lines.push(...wrapInstrumented(code, step, options!,
+        chunk.push(...wrapInstrumented(code, step, stepOptions,
           declaresVar ? {outputExpr: step.variableName} : undefined));
       } else
-        lines.push(code);
+        chunk.push(code);
       stash(step);
-      continue;
+      return;
     }
 
-    if (inst) lines.push(...emitFuncStepInstrumented(step, options!, flow));
-    else lines.push(emitFuncStep(step));
+    if (inst) chunk.push(...emitFuncStepInstrumented(step, stepOptions, flow));
+    else chunk.push(emitFuncStep(step));
 
     const setVarValue = setVarValueExpr(step, flow);
     if (setVarValue) {
-      lines.push(emitSetVarByDataframeName(setVarValue));
+      after.push(emitSetVarByDataframeName(setVarValue));
       // A SetVar doubles as a script output — SetVar and Value Output compile
       // to the same thing.
       const out = setVarAsOutput(step, flow);
-      if (out) lines.push(`${out.name} = ${setVarValue};`);
+      if (out) after.push(`${out.name} = ${setVarValue};`);
     }
 
-    lines.push(...emitDetectSemanticTypes(step, flow));
+    after.push(...emitDetectSemanticTypes(step, flow));
     stash(step);
-  }
+  };
+
+  steps.forEach((step, index) => {
+    chunk = [];
+    after = [];
+    const stepOptions: StepEmitOptions = {
+      ...options,
+      stepTitle: flow.getNodeById(step.nodeId)?.label ?? step.nodeId,
+      breakLabel: inst && options?.haltOnError === false ? `__ff_s${index}` : undefined,
+    };
+    emitStep(step, stepOptions);
+    // A step with no code of its own (a Breakpoint outside Debug) still passes a failure on to what follows it.
+    if (inst) lines.push(...guardStep(step, chunk, after, depsOf(step.nodeId), stepOptions));
+    else lines.push(...chunk, ...after);
+  });
 
   if (inst) {
-    lines.push(`__ff_emit('run-complete', '', {success: true});`);
+    lines.push(`__ff_emit('run-complete', '', {success: Object.keys(__ff_failed).length === 0});`);
     // Statements between instrumented blocks run outside any per-step try/catch
     // — if one throws, the controller must still see the run end. The trailing
     // emit is a no-op when the run already reported (see __ff_done).
@@ -147,6 +176,43 @@ export function emitScript(
   }
 
   return lines.join('\n');
+}
+
+/** Per-step emission context: the step's title for messages and, when the run continues past a failure, the
+ *  label of the step's guarded block that its `catch` breaks out of. */
+type StepEmitOptions = EmitOptions & {stepTitle?: string; breakLabel?: string};
+
+const HOISTED_DECL = /^let [A-Za-z_$][\w$]*;$/;
+
+/** Wraps a step's lines in `if (__ff_ready(...)) {...}`: declarations stay in body scope (later steps read
+ *  them), the rest runs only when no step it depends on failed and the run was not stopped. `after` runs once
+ *  the step succeeded; a failure there fails the step. */
+function guardStep(step: CompiledStep, chunk: string[], after: string[], deps: string[],
+  options: StepEmitOptions): string[] {
+  const decls = chunk.filter((l) => HOISTED_DECL.test(l));
+  const body = chunk.filter((l) => !HOISTED_DECL.test(l));
+  const label = options.breakLabel ? `${options.breakLabel}: ` : '';
+  const ready = `__ff_ready(${JSON.stringify(step.nodeId)}, ${JSON.stringify(deps)})`;
+  const lines = [...decls, `${label}if (${ready}) {`, ...body];
+  if (after.length > 0)
+    lines.push('try {', ...after.map((l) => `  ${l}`), ...catchLines(step, options));
+  lines.push('}');
+  return lines;
+}
+
+/** A step's `catch`: report the failure; then end the run, or (continuing) leave the step's guarded block so
+ *  nothing after its `try` runs. */
+function catchLines(step: CompiledStep, options: StepEmitOptions): string[] {
+  const lines = ['} catch (__ff_err) {',
+    `  __ff_fail(${JSON.stringify(step.nodeId)}, ${JSON.stringify(options.stepTitle ?? step.nodeId)}, __ff_err);`];
+  if (options.breakLabel)
+    lines.push(`  break ${options.breakLabel};`);
+  else if (options.haltOnError !== false) {
+    lines.push(`  __ff_emit('run-complete', '', {success: false});`);
+    lines.push('  throw __ff_err;');
+  }
+  lines.push('}');
+  return lines;
 }
 
 /** The annotation-header block: name / description / language / tags plus
@@ -406,6 +472,12 @@ function emitUtilityStep(step: CompiledStep): string | null {
     const v = step.inputs.get('value') ?? 'undefined';
     return `let ${step.variableName} = JSON.stringify(${v});`;
   }
+  case MISSING_STEP_KIND: {
+    // Editor runs never get here (the step is unready); a headless run must fail, not run without the step.
+    const message = `"${step.properties['stepTitle']}" calls ${step.properties['missingFunc']}, which is not ` +
+      'available on this server: install the package that provides it, or replace the step';
+    return `throw new Error(${JSON.stringify(message)});`;
+  }
   default:
     return `// Unknown utility: ${step.funcName}`;
   }
@@ -447,7 +519,7 @@ function buildViewerOptions(step: CompiledStep): string {
 }
 
 /** `let v = await <table>.plot.fromType('<Type>', {});` plus `v.setOptions(...)`. */
-function emitViewerStep(step: CompiledStep, inst: boolean, options?: EmitOptions): string[] {
+function emitViewerStep(step: CompiledStep, inst: boolean, options?: StepEmitOptions): string[] {
   const tableExpr = step.inputs.get('table');
   if (!tableExpr || tableExpr === 'undefined') return [];
   const type = String(step.properties['viewerType']);
@@ -469,13 +541,7 @@ function emitViewerStep(step: CompiledStep, inst: boolean, options?: EmitOptions
   const outKey = Array.from(step.outputs.entries()).find(([, varName]) => varName === v)?.[0] ?? v;
   lines.push(`  __ff_emit('node-complete', '${step.nodeId}', ` +
     `{outputs:{${JSON.stringify(outKey)}: __ff_summarize(${v}, 'viewer')}});`);
-  lines.push('} catch (__ff_err) {');
-  lines.push(`  __ff_emit('node-error', '${step.nodeId}', {error: __ff_err.message, stack: __ff_err.stack});`);
-  if (options?.haltOnError !== false) {
-    lines.push(`  __ff_emit('run-complete', '', {success: false});`);
-    lines.push('  throw __ff_err;');
-  }
-  lines.push('}');
+  lines.push(...catchLines(step, options ?? {}));
   return lines;
 }
 
@@ -529,6 +595,36 @@ function emitPreamble(runId: string): string[] {
     '  }',
     '  return base;',
     '}',
+    // Steps that failed or were skipped, each mapped to the failed step that caused it.
+    'var __ff_failed = {};',
+    // The text of whatever a step threw: platform failures arrive as raw strings or Dart exceptions, not Errors.
+    'function __ff_errText(e) {',
+    '  if (e == null) return \'Unknown error\';',
+    '  if (typeof e === \'string\') return e;',
+    '  if (typeof e.message === \'string\' && e.message !== \'\') return e.message;',
+    '  try { var s = String(e); if (s && s !== \'[object Object]\') return s; } catch (x) {}',
+    '  try { return JSON.stringify(e); } catch (x) { return \'Unknown error\'; }',
+    '}',
+    'function __ff_fail(id, title, e) {',
+    '  __ff_failed[id] = id;',
+    '  console.error(\'Flow: step "\' + title + \'" failed: \' + __ff_errText(e), e);',
+    '  __ff_emit(\'node-error\', id, {error: __ff_errText(e),',
+    '    stack: e != null && typeof e.stack === \'string\' ? e.stack : undefined});',
+    '}',
+    // False (and reported as skipped) when a step it depends on failed; a stopped run ends here.
+    'function __ff_ready(id, deps) {',
+    '  if (globalThis.__ffAbortedRuns && globalThis.__ffAbortedRuns.has(__ff_runId))',
+    '    throw new Error(\'Flow run stopped\');',
+    '  for (var i = 0; i < deps.length; i++) {',
+    '    var cause = __ff_failed[deps[i]];',
+    '    if (cause !== undefined) {',
+    '      __ff_failed[id] = cause;',
+    '      __ff_emit(\'node-skipped\', id, {cause: cause});',
+    '      return false;',
+    '    }',
+    '  }',
+    '  return true;',
+    '}',
     // run-complete is emitted at most once — the body's finally emits a failure
     // one as a safety net.
     'var __ff_done = false;',
@@ -573,7 +669,7 @@ function emitPreamble(runId: string): string[] {
 }
 
 function wrapInstrumented(
-  codeLine: string, step: CompiledStep, options: EmitOptions,
+  codeLine: string, step: CompiledStep, options: StepEmitOptions,
   extra?: {outputExpr?: string; declaredType?: string},
 ): string[] {
   const lines: string[] = [];
@@ -597,13 +693,7 @@ function wrapInstrumented(
     lines.push(`  __ff_emit('node-complete', '${step.nodeId}', ` +
       `{outputs:{${JSON.stringify(slotKey)}: __ff_summarize(${extra.outputExpr}${typeArg})}});`);
   } else lines.push(`  __ff_emit('node-complete', '${step.nodeId}');`);
-  lines.push('} catch (__ff_err) {');
-  lines.push(`  __ff_emit('node-error', '${step.nodeId}', {error: __ff_err.message, stack: __ff_err.stack});`);
-  if (options.haltOnError !== false) {
-    lines.push(`  __ff_emit('run-complete', '', {success: false});`);
-    lines.push('  throw __ff_err;');
-  }
-  lines.push('}');
+  lines.push(...catchLines(step, options));
   return lines;
 }
 
@@ -640,7 +730,7 @@ function linkTablesCall(step: CompiledStep): string {
     `{filterAllOnNoRowsSelected: ${arg('filterAllOnNoRowsSelected')} === true})`;
 }
 
-function emitFuncStepInstrumented(step: CompiledStep, options: EmitOptions, flow: FlowEditor): string[] {
+function emitFuncStepInstrumented(step: CompiledStep, options: StepEmitOptions, flow: FlowEditor): string[] {
   const paramsStr = funcCallParamsStr(step);
 
   const lines: string[] = [];
@@ -716,13 +806,7 @@ function emitFuncStepInstrumented(step: CompiledStep, options: EmitOptions, flow
 
   const outputsObj = outputEntries.length > 0 ? `{${outputEntries.join(', ')}}` : '{}';
   lines.push(`  __ff_emit('node-complete', '${step.nodeId}', {outputs: ${outputsObj}});`);
-  lines.push('} catch (__ff_err) {');
-  lines.push(`  __ff_emit('node-error', '${step.nodeId}', {error: __ff_err.message, stack: __ff_err.stack});`);
-  if (options.haltOnError !== false) {
-    lines.push(`  __ff_emit('run-complete', '', {success: false});`);
-    lines.push('  throw __ff_err;');
-  }
-  lines.push('}');
+  lines.push(...catchLines(step, options));
   return lines;
 }
 

@@ -45,9 +45,11 @@ Feature: The NX chain: linked tables, calculated columns, viewers, legends and f
   Linear are picked from its header menu (the color-coding editor is not driven).
   How the md's words are read: "not freezing, cannot be broken, check the legend" is every viewer
   of the view reporting a status with no error once its render has settled, plus the legend
-  readings. The first bar chart is stacked, so a click on the Pyrrolidines bar filters to one of its
-  segments: fewer than its 874 rows, none of another series. The rows selected for the scatter
-  plots are the R_ONE | Chemist 2 segment of the second bar chart: their SPGI-linked2 rows cover a
+  readings. The first bar chart is stacked by Scaffold Names, so a click in the middle of the
+  Pyrrolidines bar (874 rows) filters to its larger segment, AMINOPYRROLIDINE: 771 rows, every one of
+  them Pyrrolidines, none of another series. The rows selected for the scatter plots are the R_ONE |
+  Chemist 2 segment of the second bar chart (24 of the 771 filtered rows; 45 in the whole table once
+  the filter is gone): their SPGI-linked2 rows cover a
   narrow part of both axes, which is what lets pack and zoom be seen. After Escape the md expects the
   third scatter plot to be empty: with the link as Link Tables makes it ("Filter All On No Rows
   Selected" off, link.dart) the SPGI-linked2 plot shows all 224 rows and the SPGI-linked1 plot (Row
@@ -423,7 +425,8 @@ Feature: The NX chain: linked tables, calculated columns, viewers, legends and f
 
   Scenario: Viewers - a bar filters SPGI and another selects in it, and the scatter plots follow through the links
     When user clicks on the "bar Pyrrolidines" area of first bar chart viewer
-    Then fewer than 874 rows should pass the filter
+    Then 771 rows should pass the filter
+    And the filter should pass exactly the rows where "Scaffold Names" is "AMINOPYRROLIDINE"
     And no rows where "Primary Series Name" is "Aminopiperidines" should pass the filter
     And no rows where "Primary Series Name" is "Triazoles" should pass the filter
     And no rows where "Primary Series Name" is "Diazabicyclooctane" should pass the filter
@@ -431,7 +434,7 @@ Feature: The NX chain: linked tables, calculated columns, viewers, legends and f
     And the "rows shown" reading of first scatter plot viewer should be at least 100
     And first scatter plot viewer should be zoomed to the rows that pass the filter
     When user clicks on the "bar R_ONE | Chemist 2" area of second bar chart viewer
-    Then some rows should be selected
+    Then 24 rows should be selected
     And every selected row should pass the filter
     And no rows where "Stereo Category" is "S_PART" should be selected
     And no rows where "Chemist 521" is "Chemist 27" should be selected
@@ -501,7 +504,7 @@ Feature: The NX chain: linked tables, calculated columns, viewers, legends and f
     Then "Filter All On No Rows Selected" input in "Link Tables" dialog should be checked
     When user clicks on CLOSE button in "Link Tables" dialog
     And user clicks on the "bar R_ONE | Chemist 2" area of second bar chart viewer
-    Then some rows should be selected
+    Then 45 rows should be selected
     And the rows of table "SPGI-linked2" that pass the filter should be exactly those matching the rows selected in table "SPGI-linked1" on "Sample Name, link column 1, link column 2, link column 3" = "Sample Name, link column 1, link column 2, link column 3"
     When user presses Escape
     Then no rows should be selected

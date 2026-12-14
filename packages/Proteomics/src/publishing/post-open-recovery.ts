@@ -42,9 +42,8 @@ export async function recoverPublishedProject(df: DG.DataFrame): Promise<void> {
         const fc = parseFloat(fcRaw);
         const p = parseFloat(pRaw);
         if (Number.isFinite(fc) && Number.isFinite(p)) {
-          if (!hasFormulaLines(df, volcano)) {
-            try { applyVolcanoFormulaLines(volcano, fc, p); } catch { /* best-effort */ }
-          }
+          if (!hasFormulaLines(df, volcano))
+            try {applyVolcanoFormulaLines(volcano, fc, p);} catch {/* best-effort */}
         }
       }
     }
@@ -56,7 +55,7 @@ export async function recoverPublishedProject(df: DG.DataFrame): Promise<void> {
     try {
       wireEnrichmentToVolcano(enrichDf, df);
       enrichDf.setTag(ENRICHMENT_WIRED_TAG, 'true');
-    } catch { /* best-effort */ }
+    } catch {/* best-effort */}
   }
 }
 
@@ -67,11 +66,11 @@ function findTableViewFor(df: DG.DataFrame): DG.TableView | null {
       const match = views.find((v) => v?.dataFrame === df);
       if (match) return match;
     }
-  } catch { /* fall through */ }
+  } catch {/* fall through */}
   try {
     const tv = grok.shell.tv;
     if (tv && tv.dataFrame === df) return tv;
-  } catch { /* fall through */ }
+  } catch {/* fall through */}
   return null;
 }
 
@@ -79,13 +78,13 @@ function hasFormulaLines(df: DG.DataFrame, viewer: DG.Viewer): boolean {
   try {
     const items = ((df as any).meta?.formulaLines?.items ?? []) as Array<{formula?: string}>;
     if (Array.isArray(items) && items.length > 0) return true;
-  } catch { /* fall through */ }
+  } catch {/* fall through */}
   try {
     const opts: any = (viewer as any).getOptions?.();
     const lookLines = opts?.look?.formulaLines;
     if (typeof lookLines === 'string' && lookLines !== '' && lookLines !== '[]') return true;
     if (Array.isArray(lookLines) && lookLines.length > 0) return true;
-  } catch { /* fall through */ }
+  } catch {/* fall through */}
   return false;
 }
 

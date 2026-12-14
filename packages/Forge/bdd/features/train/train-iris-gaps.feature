@@ -1,8 +1,10 @@
-@journey @serial
+@journey
 Feature: Training on iris with missing values: Skip rows, Impute, and a cell cleared later
   ML | Models | Train Model... over iris opened from the demo files, with two cells of Sepal.Width (rows 3 and 10) and one of
-  Species (row 20) cleared before the view opens. Translated from the manual scenarios 3.11, 3.12, 5.11 (steps 1-3)
-  and 5.13 (step 3) of core/docs/features/platform/predictive-modeling/forge/manual-checks.md. A training is claimed
+  Species (row 20) cleared before the view opens. Translated from the manual scenarios 3.11, 3.12, 5.11 (steps 1-3),
+  5.13 (step 3) and 5.4 of core/docs/features/platform/predictive-modeling/forge/manual-checks.md; 5.4 on RealMLP,
+  which never retrains on a change (one fit about a second on iris, six a training), rather than the manual's SVM on
+  20000 rows. A training is claimed
   by the run its results show (data-forge-run-id): a new run's result, then that run as the table's newest on the
   server with the rows it used and the preparation it recorded (options.missingValues as a whole,
   options.preprocessingInfo), and the seed the Performance panel shows as that run's seed.
@@ -42,7 +44,7 @@ Feature: Training on iris with missing values: Skip rows, Impute, and a cell cle
     And no errors should have been logged
 
   Scenario: Rows with missing values are skipped and counted; Missing values lives in Preparation (3.11, 5.11)
-    Then the groups of train form should be "Data, Preparation, Method, Validation"
+    Then the groups of train form should be "Data, Preparation, Method, Output, Validation, Trained models"
     And the "Preparation" group should show exactly the inputs "Missing values"
     And "Missing values" input in "Data" group should be absent
     And "Missing values" input in "Preparation" group should have "Skip rows" chosen
@@ -70,7 +72,7 @@ Feature: Training on iris with missing values: Skip rows, Impute, and a cell cle
     And the "text of cell 1 of Preparation" reading of grid viewer in "Runs" results panel should be ""
     When user selects "XGBoost" in Method input
     Then a new training's result should be shown
-    And the groups of train form should be "Data, Method, Validation"
+    And the groups of train form should be "Data, Method, Output, Validation, Trained models"
     And "Performance" results panel should contain text "Missing values: kept (the method handles them)"
     And "Performance" results panel should contain text "Validation: 5-fold cross-validation on 149 rows"
     And the shown training should be the newest training run of the table "forge-test-irisgaps-{time}", with:
@@ -80,18 +82,18 @@ Feature: Training on iris with missing values: Skip rows, Impute, and a cell cle
       | options.missingValues     | {"mode":"keep","skippedRows":1} |
     When user selects "SVM" in Method input
     Then a new training's result should be shown
-    And the groups of train form should be "Data, Preparation, Method, Validation"
+    And the groups of train form should be "Data, Preparation, Method, Output, Validation, Trained models"
     When user clicks on editor of Features input
     And user toggles the "Sepal.Width" column in the column list of "Select columns..." dialog
     And user clicks on OK button in "Select columns..." dialog
     Then a new training's result should be shown
-    And the groups of train form should be "Data, Method, Validation"
+    And the groups of train form should be "Data, Method, Output, Validation, Trained models"
     And "Performance" results panel should contain text "Rows: 149 used, 1 skipped (missing values)"
     When user clicks on editor of Features input
     And user toggles the "Sepal.Width" column in the column list of "Select columns..." dialog
     And user clicks on OK button in "Select columns..." dialog
     Then a new training's result should be shown
-    And the groups of train form should be "Data, Preparation, Method, Validation"
+    And the groups of train form should be "Data, Preparation, Method, Output, Validation, Trained models"
     And "Missing values" input in "Preparation" group should have "Skip rows" chosen
     And "Performance" results panel should contain text "Rows: 147 used, 3 skipped (missing values)"
     And no error or warning balloon should have been shown
@@ -148,7 +150,7 @@ Feature: Training on iris with missing values: Skip rows, Impute, and a cell cle
     And user toggles the "Sepal.Width" column in the column list of "Select columns..." dialog
     And user clicks on OK button in "Select columns..." dialog
     Then a new training's result should be shown
-    And the groups of train form should be "Data, Method, Validation"
+    And the groups of train form should be "Data, Method, Output, Validation, Trained models"
     When user switches to the "forge-test-irisgaps-{time}" table view
     And user clears "Petal.Length" column in rows "5"
     And user switches to the "Predictive model" view
@@ -157,7 +159,7 @@ Feature: Training on iris with missing values: Skip rows, Impute, and a cell cle
     And user clicks on OK button in "Select columns..." dialog
     Then a new training's result should be shown
     And editor of Features input should have text "(2) Sepal.Length, Petal.Length"
-    And the groups of train form should be "Data, Preparation, Method, Validation"
+    And the groups of train form should be "Data, Preparation, Method, Output, Validation, Trained models"
     And "Performance" results panel should contain text "Rows: 148 used, 2 skipped (missing values)"
     When user hovers over label of "Missing values" input
     Then tooltip should contain text "Rows with missing values in: Petal.Length: 1."
@@ -178,5 +180,38 @@ Feature: Training on iris with missing values: Skip rows, Impute, and a cell cle
     And the table "forge-test-irisgaps-{time}" should have no mouse-over row
     When user hovers over the "marker of row 17" area of scatter plot viewer in "Predicted Species vs Actual" results panel
     Then the mouse-over row of the table "forge-test-irisgaps-{time}" should hold the "Sepal.Length, Sepal.Width, Petal.Length, Petal.Width" values of the hovered row of scatter plot viewer in "Predicted Species vs Actual" results panel
+    And no error or warning balloon should have been shown
+    And no errors should have been logged
+
+  Scenario: A method that does not retrain on every change trains on Train only; a cancel is recorded (5.4)
+    When user remembers the training run count of the table "forge-test-irisgaps-{time}"
+    And user selects "RealMLP" in Method input
+    Then "Performance" results panel should contain text "RealMLP takes a while on 150 rows, so it does not retrain on every change. Click Train."
+    And Train button in train form should be visible
+    And Train button in train form should be enabled
+    And the training run count of the table "forge-test-irisgaps-{time}" should be as remembered
+    When user hovers over Train button in train form
+    Then tooltip should contain text "Train the model on the current selection."
+    Given user counts the task bar entries
+    When user clicks on Train button in train form
+    And user cancels the "Training RealMLP model" task bar entry
+    Then a warning balloon containing "Training was cancelled." should have been shown
+    And results area should be invalid
+    And "Performance" results panel should contain text "RealMLP takes a while on 150 rows, so it does not retrain on every change. Click Train."
+    And Train button in train form should be enabled
+    And the newest training run of the table "forge-test-irisgaps-{time}" should have:
+      | status      | cancelled |
+      | engine_name | RealMLP   |
+    When user remembers the training run count of the table "forge-test-irisgaps-{time}"
+    And user clicks on Train button in train form
+    Then a new training's result should be shown
+    And the training run count of the table "forge-test-irisgaps-{time}" should be one more than remembered
+    And the shown training should be the newest training run of the table "forge-test-irisgaps-{time}", with:
+      | status      | completed |
+      | engine_name | RealMLP   |
+    And Train button in train form should be disabled
+    When user selects "SVM" in Method input
+    Then Train button in train form should be hidden
+    And a new training's result should be shown
     And no error or warning balloon should have been shown
     And no errors should have been logged

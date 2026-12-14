@@ -1,5 +1,9 @@
 # ml changelog
 
+## 6.13.0 (2026-12-10)
+
+* Activity cliffs: A pair is a cliff only when its activities differ by more than the min activity difference, 0 by default (the editor's Min activity difference input; `runActivityCliffs` and `getActivityCliffs` take it last, as `minActivityDifference`): pairs of the same activity and pairs with a missing activity are no longer cliffs, and -1 keeps every pair as before. Float activities within a millionth of the larger one count as the same (a file's 0.3 and a formula's are 1.2e-8 apart); integers compare exactly. `activitiesDiffer` is the rule
+
 ## 6.12.2 (2026-12-09)
 
 * Dimensionality reduction dialogs (Chemical Space, Sequence Space, Activity Cliffs): Ran on the CPU since they moved to `FuncCallParamsEditor` (2026-07): Use WebGPU turned on after the dialog had synced its options with the funccall, which kept `useWebGPU: false`. `DimReductionBaseEditor.onParamsChanged` fires when the WebGPU check is done, and open UMAP settings show its result; `UMAPOptions.useWebGPU` is null until then, and the check (`gpuChecked`) keeps a value set before it. Chemical Space of 100K molecules from the dialog: 215 s → 4 s on an Apple M5 Pro (with math 1.3.2)

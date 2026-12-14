@@ -5,8 +5,9 @@ Feature: Molecules as the categories of five viewers
   chart splits into 7 bars, the box plot lays out a column per core, the pie chart cuts 7 slices,
   the trellis plot labels 7 columns and the scatter plot spreads its x axis over the 7 categories,
   each one named by its core's SMILES. Structure holds 100 different molecules, more than a category
-  axis shows at once: dragging the bar chart's category slider shows fewer bars, and dragging the
-  scatter plot's x slider moves the start of its axis, with the categories still laid out and no
+  axis shows at once: dragging the bar chart's category slider 120 px narrows its 19 bars to 7, and
+  the scatter plot's x axis spans the 100 molecules before its x slider moves the start of the axis,
+  with the categories still laid out and no
   error (the regression of the old manual case).
 
   That the labels are drawn as structures, not as SMILES text, is Chem's renderer at work: the
@@ -34,7 +35,7 @@ Feature: Molecules as the categories of five viewers
     Then the "bars" reading of bar chart viewer should be 19
     When user drags the max handle of the "y" range slider of bar chart viewer by -120 pixels
     Then the "bars" reading of bar chart viewer should be lower than before
-    And the "bars" reading of bar chart viewer should be at least 1
+    And the "bars" reading of bar chart viewer should be 7
     And bar chart viewer should have a "y axis" area
     And no errors should have been logged
     When user clicks on close icon of bar chart viewer
@@ -74,7 +75,7 @@ Feature: Molecules as the categories of five viewers
       | yColumnName | Chemical Space Y |
     Then the "x axis span" reading of scatter plot viewer should be 6.6
     When user sets "xColumnName" property of scatter plot viewer to "Structure"
-    Then the "x axis span" reading of scatter plot viewer should be at least 90
+    Then the "x axis span" reading of scatter plot viewer should be 100
     When user drags the min handle of the "x" range slider of scatter plot viewer by 150 pixels
     Then the "x axis min" reading of scatter plot viewer should be higher than before
     And scatter plot viewer should have a "x axis" area

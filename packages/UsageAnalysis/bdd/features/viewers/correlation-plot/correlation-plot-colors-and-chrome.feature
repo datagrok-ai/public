@@ -35,6 +35,8 @@ Feature: Correlation plot — cell colours, the cell tooltip switch, the column 
     # After any context menu the grid shows no tooltip until the next press (the table's own grid
     # too), so every menu pick is followed by a click on a cell before the hover; the hover settles
     # the grid's tooltip debounce, so "hidden" is read after the grid had its chance to show one.
+    # Show Tooltip off hiding the cell tooltip was fixed 2026-09-21 in correlation_plot_core.dart (`onCellTooltip`
+    # showed it without reading `showTooltip`); this is that claim since the BDD round of 13 Dec 2026.
     When user hovers over the "cell HEIGHT x AGE" area of correlation plot viewer
     Then tooltip should contain the text "Pearson R: -0.235"
     When user moves the pointer away from correlation plot viewer

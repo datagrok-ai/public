@@ -24,10 +24,10 @@ f_min = 1.0
 f_max = sampleRate / 10.0
 
 signal = data[[signal]].values.ravel()
-
-scalogram = cwt(signal, dt, w0, f_min, f_max, wl='morlet')
 if removeDc:
     signal = signal - np.mean(signal)
+
+scalogram = cwt(signal, dt, w0, f_min, f_max, wl='morlet')
 
 fig = plt.figure()
 ax = fig.add_subplot(111)

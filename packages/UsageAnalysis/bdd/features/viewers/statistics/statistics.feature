@@ -78,6 +78,16 @@ Feature: The statistics table — one row per column, one column per aggregation
     And the "row AGE" area of statistics viewer should be painted
     And no errors should have been logged
 
+  Scenario: Back Color repaints the backdrop, and white takes it away again
+    Then the "view" area of statistics viewer should not contain the color "#9900FF"
+    When user sets "backColor" property of statistics viewer to "#9900FF"
+    Then the "view" area of statistics viewer should contain the color "#9900FF"
+    And the "nulls of HEIGHT" reading of statistics viewer should be "128"
+    And the "columns shown" reading of statistics viewer should be 11
+    When user sets "backColor" property of statistics viewer to "#FFFFFF"
+    Then the "view" area of statistics viewer should not contain the color "#9900FF"
+    And no errors should have been logged
+
   Scenario: The title bar closes the statistics viewer, and adding it again computes the same table
     When user clicks on close icon of statistics viewer
     Then statistics viewer should be absent

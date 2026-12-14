@@ -54,3 +54,9 @@ the Annotations group, its category axis does not).
     And the "region 1 max" reading of box plot viewer should be 56
     And no errors should have been logged
   ```
+
+## Won't do
+
+- **annotation-regions' "The value axis offers Add Line, Add Band and Add Region", removed 2026-12-13**
+  (duplicate): the histogram's value-axis menu is formula-lines-axis-annotations.feature's histogram scenario,
+  which picks Add Line and Add Region there and now lists Add Band before them (:124-126).

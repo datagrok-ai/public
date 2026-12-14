@@ -210,6 +210,11 @@ For JS API method questions, check these files first:
 
 So a code generator emitting `let r = await grok.functions.call('F', …)` must read a multi-output func's results as `r.<outputName>`.
 
+An output declared with `action: join(table)` is moved into that input table after the call, so the call returns it
+emptied (Chem's `Curate`, `MurckoScaffolds`). To get the result and leave the input unchanged, prepare the call and
+set `call.setAuxValue('addColumn', false)` before `await call.call()`; `call.getOutputParamValue()` then holds the
+columns. The `processed: false` option of `call()` does not prevent the join.
+
 ## Filter Panel (`FilterGroup`)
 
 Access via `tv.getFiltersGroup()` on a `TableView`. Use `{ createDefaultFilters: false }` in plugins to avoid adding unwanted default filters.

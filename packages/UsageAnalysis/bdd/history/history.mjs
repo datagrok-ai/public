@@ -113,7 +113,8 @@ function projectRecord(report) {
     walk(s, s.file.replace(/\\/g, '/').replace(/\.test\.ts$/, ''));
   const root = report.config.rootDir;
   return {
-    name: /packages[\\/]([^\\/]+)[\\/]bdd/.exec(root)?.[1] ?? (/libraries[\\/]bdd([\\/]|$)/.test(root) ? 'bdd library' : root),
+    // a project is named by its package folder: public/packages/X, private/plugins/<domain>/X or plugins/X
+    name: /libraries[\\/]bdd([\\/]|$)/.test(root) ? 'bdd library' : /([^\\/]+)[\\/]bdd(?:[\\/]generated)?[\\/]?$/.exec(root)?.[1] ?? root,
     start: report.stats.startTime,
     duration: Math.round(report.stats.duration),
     workers: report.config.metadata?.actualWorkers ?? report.config.workers,

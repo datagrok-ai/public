@@ -21,6 +21,7 @@ import {
   typeQuerySql,
   waitForQuerySql,
 } from './helpers';
+import {waitContextPanelSettled} from '@datagrok-libraries/test/src/playwright/viewers';
 
 // Full lifecycle for the `Postgres / ${POSTGRES_CONNECTION}` connection,
 // mirroring the Test Track scenarios ordered 1..4:
@@ -169,6 +170,7 @@ test.describe.serial(`Query lifecycle (${PROVIDER} / ${POSTGRES_CONNECTION})`, (
     // Open Context Panel and click the query card so it becomes the selected object.
     await showContextPanel(page);
     await page.locator('label', { hasText: new RegExp(`^${RENAMED_QUERY_NAME}$`) }).first().click();
+    await waitContextPanelSettled(page);
 
     // Every section in the Context Panel for a saved query should render and be clickable —
     // the manual asks the tester to "check all tabs", i.e. open each accordion pane and confirm

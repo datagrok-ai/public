@@ -24,13 +24,11 @@ Feature: A dashboard on a query with a parameter: Toolbox > Source, URL paramete
 
   Right after the first save the Source link carries the alias "type" set in the Save dialog and
   Source offers the sliders icon (core#630, core#568: both used to need a reopen of the project).
-  Known failures: core#1127 — typeName unticked under the
-  sliders icon and the dashboard saved (the "Save dashboard to apply changes" hint gone), the
-  Source link still ends with ?type=Script; it loses the parameter only after the project is
-  reopened (the md checks the link right after unticking; before the save the link keeps
-  ?type=Script, as the hint says, so the claim is made after the save). core#569 — the Save
-  dialog's "Share link:" line does not follow the name typed into the dialog. Each is a scenario
-  of its own claiming what the md expects.
+  Two former known failures, fixed and claimed by a scenario each: core#1127 — typeName unticked
+  under the sliders icon and the dashboard saved (the "Save dashboard to apply changes" hint gone),
+  the Source link no longer carries ?type= (the md checks the link right after unticking; before the
+  save the link keeps ?type=Script, as the hint says, so the claim is made after the save); core#569
+  — the Save dialog's "Share link:" line follows the name typed into the dialog.
 
   entity_types has no "Package" row on localhost (the md allows another value of its name column
   then), so "Script" stands for the md's "Package"; "Project" and "Script" are core entity types.

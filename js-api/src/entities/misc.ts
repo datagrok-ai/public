@@ -204,8 +204,12 @@ export class Package extends Entity {
     return new DG.FilesDataSource(`System:AppData/${this.name}`);
   }
 
-  /** Loads the package test module and returns its registered tests; undefined when the package has none. */
+  /** Loads the package test module and returns its registered tests; undefined when the package has none.
+   * For DevTools with `core` set, first loads the platform's Dart tests (it lists them as the Core tests), and
+   * rejects when they fail to load. */
   public async getTests(core: boolean = false) {
+    if (core && this.name === 'DevTools')
+      await (window as any).loadDartTests?.();
     try {
       await this.load({ file: 'package-test.js' });
       let module = this.getModule('package-test.js');

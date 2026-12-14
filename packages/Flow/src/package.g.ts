@@ -7,8 +7,8 @@ import * as DG from 'datagrok-api/dg';
 //input: string path { meta.url: true; optional: true }
 //output: view result
 //meta.role: app
-export function funcflowApp(path?: string) : any {
-  return PackageFunctions.funcflowApp(path);
+export async function funcflowApp(path?: string) : Promise<any> {
+  return await PackageFunctions.funcflowApp(path);
 }
 
 //input: file file 

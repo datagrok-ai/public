@@ -1,5 +1,5 @@
 @journey @viewers @realizes:biostructureviewer.viewer.biostructure
-Feature: Biostructure viewer on a structure table — structure column, representation, camera, download
+Feature: Biostructure viewer on a structure table — structure column, representation, download
   The Biostructure viewer (the Mol* engine) added from the Add Viewer gallery to pdb_data.csv, the
   package's own table of six PDB structures (`pdb` holds full PDB texts, detected as Molecule3D;
   `pdb_id` holds PDB IDs). Nothing here reaches an outside service. Translated from the TestTrack
@@ -70,9 +70,11 @@ Feature: Biostructure viewer on a structure table — structure column, represen
     And no errors should have been logged
     And no error or warning balloon should have been shown
 
-  Scenario: The Reset Camera overlay button keeps the viewer working
+  # the camera itself has no reading: the claim is that the reset leaves the structure loaded
+  Scenario: The Reset Camera overlay button leaves the structure loaded
     When user clicks on "Reset Camera" button in Biostructure viewer
-    Then "Reset Camera" button in Biostructure viewer should be visible
+    Then the "structure loaded" reading of Biostructure viewer should be "true"
+    And "Reset Camera" button in Biostructure viewer should be visible
     And no errors should have been logged
     And no error or warning balloon should have been shown
 

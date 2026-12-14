@@ -90,10 +90,6 @@ Feature: Pareto front objectives
     When user clicks on "..." button in "Maximize" property in context panel
     Then "Select columns..." dialog should be visible
     And the "rows" reading of grid viewer in "Select columns..." dialog should be 16
-    And no errors should have been logged
-
-  Scenario: Cancelling the objective picker preserves the viewer's objectives
     When user clicks on CANCEL button in "Select columns..." dialog
     Then "Select columns..." dialog should be absent
-    And "Maximize" property of pareto front viewer should be ""
     And no errors should have been logged

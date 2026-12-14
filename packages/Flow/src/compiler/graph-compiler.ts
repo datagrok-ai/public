@@ -296,14 +296,19 @@ function compileUtilityNode(
     variableName: varName,
     inputs: inputMap,
     outputs: new Map(firstOutKey ? [[firstOutKey, varName]] : []),
-    properties: {...node.properties},
+    properties: node.missingFunc ?
+      {...node.properties, missingFunc: node.missingFunc, stepTitle: node.label} : {...node.properties},
     inputValues: {...node.inputValues},
   };
 }
 
+/** The utility kind of a placeholder for a step whose function this server lacks. */
+export const MISSING_STEP_KIND = 'Missing step';
+
 /** Stable utility node kind (`Constants/String` → `String`) — labels are
  *  user-editable, so emission dispatch must not read `node.label`. */
 function utilityKind(node: FlowNode): string {
+  if (node.missingFunc) return MISSING_STEP_KIND;
   return node.dgTypeName?.split('/').pop() ?? node.label;
 }
 
