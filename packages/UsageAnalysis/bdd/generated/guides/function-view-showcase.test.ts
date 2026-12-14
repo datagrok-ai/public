@@ -13,7 +13,6 @@ import '../../bindings/flow.js';
 import '../../bindings/grid.js';
 import '../../bindings/queries.js';
 import '../../bindings/tile-viewer.js';
-import '../../bindings/trellis-plot.js';
 import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
