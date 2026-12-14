@@ -327,9 +327,16 @@ export class View extends ViewBase {
     return v;
   }
 
-  /** Creates one of the standard views based on the view type (such as 'functions') */
+  /** Creates one of the standard views based on the view type (such as 'functions').
+   * Throws for a view type that is created asynchronously: use {@link createByTypeAsync}. */
   static createByType(viewType: ViewType | string, options?: any): View {
     return new View(api.grok_View_CreateByType(viewType, options));
+  }
+
+  /** Creates a view of any type, including one that is created asynchronously
+   * (such as 'App', an application view, or a view a package registers). */
+  static async createByTypeAsync(viewType: ViewType | string, options?: any): Promise<View> {
+    return toJs(await api.grok_View_CreateByTypeAsync(viewType, options));
   }
 
   static fromViewAsync(getViewAsync: () => Promise<View>, ribbon: boolean = true) {

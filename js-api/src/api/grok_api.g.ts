@@ -95,6 +95,7 @@ export interface IDartApi {
   grok_View_Get_StatusBarPanels(v: any): any;
   grok_View_Set_StatusBarPanels(v: any, panels: any): any;
   grok_View_CreateByType(viewType: String, options: any): any;
+  grok_View_CreateByTypeAsync(viewType: String, options: any): Promise<any>;
   grok_View_URL_changed(v: any): any;
   grok_View_Get_DataFrame(v: any): any;
   grok_View_Set_DataFrame(v: any, t: any): any;
