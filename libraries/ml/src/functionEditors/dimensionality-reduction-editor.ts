@@ -1,6 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
+import {Subject} from 'rxjs';
 import {DIM_RED_PREPROCESSING_FUNCTION_TAG, SUPPORTED_DISTANCE_FUNCTIONS_TAG,
   SUPPORTED_SEMTYPES_TAG, SUPPORTED_TYPES_TAG, SUPPORTED_UNITS_TAG} from './consts';
 import {IDBScanOptions} from '@datagrok-libraries/math';
@@ -80,6 +81,8 @@ export class DimReductionBaseEditor {
       [DimReductionMethods.T_SNE]: new TSNEOptions()
     };
     dbScanParams = new DBScanOptions();
+    /** Parameters changed without an input event: `useWebGPU` once the WebGPU check is done */
+    onParamsChanged = new Subject<void>();
     similarityMetricInput!: DG.InputBase<string | null>;
     get algorithmOptions(): (IUMAPOptions | ITSNEOptions) & Options {
       const algorithmParams: UMAPOptions | TSNEOptions = this.methodsParams[this.methodInput.value!];
@@ -151,6 +154,11 @@ export class DimReductionBaseEditor {
         else
           this.createAlgorithmSettingsDiv(this.methodSettingsDiv, this.methodsParams[this.methodInput.value!]);
       }, 'Modify methods parameters');
+      (this.methodsParams[DimReductionMethods.UMAP] as UMAPOptions).gpuChecked.then(() => {
+        if (settingsOpened && this.methodInput.value === DimReductionMethods.UMAP)
+          this.createAlgorithmSettingsDiv(this.methodSettingsDiv, this.methodsParams[DimReductionMethods.UMAP]);
+        this.onParamsChanged.next();
+      });
       this.dbScanSettingsIcon = ui.icons.settings(()=> {
         dbScanSettingsOpened = !dbScanSettingsOpened;
         if (!dbScanSettingsOpened)

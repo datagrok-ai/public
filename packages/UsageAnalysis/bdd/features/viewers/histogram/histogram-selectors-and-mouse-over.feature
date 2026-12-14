@@ -34,6 +34,7 @@ Feature: Histogram split selector and mouse-over row
     And user hovers over the "cell 8 of AGE" area of grid
     Then histogram viewer should have a "mouse over row marker" area
     And the "mouse over row marker" area of histogram viewer should have repainted
+    And the "mouse over row marker" area of histogram viewer should contain the color "#AAAAAA"
     When user moves the pointer away from grid
     Then histogram viewer should not have a "mouse over row marker" area
     When user sets "Show Mouse Over Row" property of histogram viewer to "false"

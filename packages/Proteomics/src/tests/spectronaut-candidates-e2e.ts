@@ -14,9 +14,9 @@ function candidatesTsv(rows: string[][]): string {
 }
 
 function hasFiltersViewer(tv: DG.TableView): boolean {
-  for (const v of tv.viewers) {
+  for (const v of tv.viewers)
     if (v.type === DG.VIEWER.FILTERS) return true;
-  }
+
   return false;
 }
 
@@ -56,11 +56,11 @@ category('SpectronautCandidates E2E', () => {
 
     const fc = df.col('log2FC')!;
     const sig = df.col('significant')!;
-    let up = 0, down = 0, ns = 0;
+    let up = 0; let down = 0; let ns = 0;
     for (let i = 0; i < df.rowCount; i++) {
-      if (sig.get(i)) {
+      if (sig.get(i))
         if ((fc.get(i) as number) > 0) up++; else down++;
-      } else ns++;
+      else ns++;
     }
     expect(up, EXPECTED_SIG_UP);
     expect(down, EXPECTED_SIG_DOWN);

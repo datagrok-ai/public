@@ -28,3 +28,27 @@ export const DIRECTION_COLORS_BASE = {
   enrichedG2: 0xFF00FFFF, // cyan (ARGB)
   notSig: 0xFFAAAAAA, // gray (ARGB)
 } as const;
+
+/** Names of the per-protein DE result columns every writer produces (client
+ * t-test, limma, DEqMS, the Spectronaut Candidates parser) and every consumer
+ * reads (volcano, heatmap, enrichment, publishing). Single source — the names
+ * used to be re-typed as literals in eight files. */
+export const DE_COLUMNS = {
+  LOG2FC: 'log2FC',
+  P_VALUE: 'p-value',
+  ADJ_P_VALUE: 'adj.p-value',
+  SIGNIFICANT: 'significant',
+} as const;
+
+/** Which p column the analysis gates on: the multiple-testing-adjusted one (default) or the
+ * raw one. Frames from DE runs and Candidates reports carry both. */
+export type MetricKind = 'adj.p-value' | 'p-value';
+
+/** The frame's significance metric. The value keeps its original volcano-only name so
+ * analyses saved before the metric became frame-wide reopen with their choice. */
+export const SIGNIFICANCE_METRIC_TAG = 'proteomics.volcano_metric';
+
+/** Column names for the adjusted p-value under the naming conventions of the
+ * sources this package reads. Checked in order, case-insensitively, by
+ * substring; the first match wins. */
+export const ADJUSTED_P_NAME_HINTS = ['adj.p-value', 'adj.p.value', 'adj.p', 'q-value', 'qvalue', 'fdr', 'padj'];

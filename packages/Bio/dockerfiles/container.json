@@ -1,6 +1,0 @@
-{
-  "cpu": 1,
-  "memory": 1024,
-  "on_demand": true, 
-  "shutdown_timeout": 30
-}

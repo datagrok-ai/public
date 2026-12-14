@@ -5,7 +5,7 @@ import {category, expect, test, waitUntil} from '@datagrok-libraries/test/src/te
 import {SEMTYPE} from '../utils/proteomics-types';
 import {
   META_COLUMNS, PUBLISHED_TAGS, PublishOptions, PublishedMetadata,
-  isPublished, slugifyProject,
+  slugifyProject,
 } from '../publishing/publish-state';
 import {publishAnalysis} from '../publishing/publish-project';
 import {
@@ -107,7 +107,7 @@ async function pickAnyGroup(): Promise<DG.Group> {
     try {
       const g = await grok.dapi.groups.find(TEST_GROUP_ID);
       if (g) return g;
-    } catch { /* fall through */ }
+    } catch {/* fall through */}
   }
   // Fallback — list groups, find the first non-personal non-hidden one whose
   // friendlyName/name is NOT the current user's personal group.
@@ -175,7 +175,7 @@ async function cleanupChildSpace(projectName: string): Promise<void> {
 }
 
 async function safeDelete(fn: () => Promise<void>): Promise<void> {
-  try { await fn(); } catch { /* best-effort */ }
+  try {await fn();} catch {/* best-effort */}
 }
 
 function expectedAllowlistFromTrimmedView(): string[] {
@@ -210,9 +210,9 @@ function expectedMetaForTest(
   const deMethod = sourceDf.getTag('proteomics.de_method') ?? 't-test';
   return {
     project: projectName,
-    publishedAt: new Date(),                                    // not asserted
+    publishedAt: new Date(), // not asserted
     publishedBy: (grok.shell.user as any)?.friendlyName ?? '',
-    publishedByEmail: (grok.shell.user as any)?.email ?? null,  // not asserted
+    publishedByEmail: (grok.shell.user as any)?.email ?? null, // not asserted
     deMethod,
     fcThreshold: DEFAULT_FC,
     pThreshold: DEFAULT_P,
@@ -229,11 +229,13 @@ category('Publishing', () => {
     async () => {
       const df = createSyntheticDeFixture();
       const tv = grok.shell.addTableView(df);
-      try { (tv as any).scatterPlot?.({x: 'log2FC', y: 'adj.p-value'}); } catch { /* swallow */ }
+      try {(tv as any).scatterPlot?.({x: 'log2FC', y: 'adj.p-value'});} catch {/* swallow */}
 
       const projectName = `${DEFAULT_PROJECT_PREFIX}t1-${Date.now()}`;
       const group = await pickAnyGroup();
-      const opts: PublishOptions = {project: projectName, reviewerGroup: group, note: 'Phase 15 roundtrip Test 1', priorVersion: null};
+      const opts: PublishOptions = {
+        project: projectName, reviewerGroup: group, note: 'Phase 15 roundtrip Test 1', priorVersion: null,
+      };
 
       let project: DG.Project | null = null;
       try {
@@ -264,13 +266,16 @@ category('Publishing', () => {
         try {
           const items = ((reTv!.dataFrame as any).meta?.formulaLines?.items ?? []) as Array<{formula?: string}>;
           for (const i of items) if (typeof i?.formula === 'string') formulaCarriers.push(i.formula);
-        } catch { /* fall through */ }
+        } catch {/* fall through */}
         try {
           const optsAny: any = (volcano as any).getOptions?.();
           const ll = optsAny?.look?.formulaLines;
           const parsed = typeof ll === 'string' ? JSON.parse(ll) : ll;
-          if (Array.isArray(parsed)) for (const i of parsed) if (typeof i?.formula === 'string') formulaCarriers.push(i.formula);
-        } catch { /* fall through */ }
+          if (Array.isArray(parsed)) {
+            for (const i of parsed)
+              if (typeof i?.formula === 'string') formulaCarriers.push(i.formula);
+          }
+        } catch {/* fall through */}
 
         const hasFcLine = formulaCarriers.some((f) =>
           f.includes(String(DEFAULT_FC)) || f.includes(`-${DEFAULT_FC}`));
@@ -284,54 +289,57 @@ category('Publishing', () => {
       }
     });
 
-  test('assertPublishedShape round-trip on Spectronaut Candidates fixture (with-enrichment); cross-DF subscription re-established on reopen',
-    async () => {
-      const {protein, enrichment} = createSpectronautCandidatesFixture();
-      const proteinTv = grok.shell.addTableView(protein);
-      grok.shell.addTableView(enrichment);
-      try { grok.shell.v = proteinTv; } catch { /* swallow */ }
-      try { (proteinTv as any).scatterPlot?.({x: 'log2FC', y: 'adj.p-value'}); } catch { /* swallow */ }
+  test('assertPublishedShape round-trip on Spectronaut Candidates fixture (with-enrichment); ' +
+    'cross-DF subscription re-established on reopen',
+  async () => {
+    const {protein, enrichment} = createSpectronautCandidatesFixture();
+    const proteinTv = grok.shell.addTableView(protein);
+    grok.shell.addTableView(enrichment);
+    try {grok.shell.v = proteinTv;} catch {/* swallow */}
+    try {(proteinTv as any).scatterPlot?.({x: 'log2FC', y: 'adj.p-value'});} catch {/* swallow */}
 
-      const projectName = `${DEFAULT_PROJECT_PREFIX}t2-${Date.now()}`;
-      const group = await pickAnyGroup();
-      const opts: PublishOptions = {project: projectName, reviewerGroup: group, note: 'Phase 15 roundtrip Test 2', priorVersion: null};
+    const projectName = `${DEFAULT_PROJECT_PREFIX}t2-${Date.now()}`;
+    const group = await pickAnyGroup();
+    const opts: PublishOptions = {
+      project: projectName, reviewerGroup: group, note: 'Phase 15 roundtrip Test 2', priorVersion: null,
+    };
 
-      let project: DG.Project | null = null;
-      try {
-        project = await publishAnalysis(protein, opts);
-        expect(!!project, true);
+    let project: DG.Project | null = null;
+    try {
+      project = await publishAnalysis(protein, opts);
+      expect(!!project, true);
 
-        const publishedName = (project as any).name as string;
-        const meta = expectedMetaForTest(project!, protein, projectName, true);
-        const allowlist = expectedAllowlistFromTrimmedView();
-        const contract = buildExpectedContract(
-          `${protein.name}_published_${new Date().toISOString().slice(0, 10)}`,
-          publishedName,
-          allowlist,
-          meta,
-          true,
-        );
+      const publishedName = (project as any).name as string;
+      const meta = expectedMetaForTest(project!, protein, projectName, true);
+      const allowlist = expectedAllowlistFromTrimmedView();
+      const contract = buildExpectedContract(
+        `${protein.name}_published_${new Date().toISOString().slice(0, 10)}`,
+        publishedName,
+        allowlist,
+        meta,
+        true,
+      );
 
-        await assertPublishedShape(project!, contract);
+      await assertPublishedShape(project!, contract);
 
-        // W-5 cross-DF subscription assertion
-        const tables = (grok.shell as any).tables as DG.DataFrame[] | undefined;
-        expect(Array.isArray(tables), true);
-        const reProteinDf = (tables ?? []).find((t) =>
-          t.getTag(PUBLISHED_TAGS.PUBLISHED) === 'true' &&
+      // W-5 cross-DF subscription assertion
+      const tables = (grok.shell as any).tables as DG.DataFrame[] | undefined;
+      expect(Array.isArray(tables), true);
+      const reProteinDf = (tables ?? []).find((t) =>
+        t.getTag(PUBLISHED_TAGS.PUBLISHED) === 'true' &&
           t.getTag('proteomics.enrichment') !== 'true');
-        const reEnrichDf = (tables ?? []).find((t) =>
-          t.getTag('proteomics.enrichment') === 'true');
-        expect(!!reProteinDf, true);
-        expect(!!reEnrichDf, true);
+      const reEnrichDf = (tables ?? []).find((t) =>
+        t.getTag('proteomics.enrichment') === 'true');
+      expect(!!reProteinDf, true);
+      expect(!!reEnrichDf, true);
 
-        // If the autostart hook hasn't run (timing / event-API variance across releases),
-        // run recoverPublishedProject manually so the test stays deterministic.
-        if (reEnrichDf!.getTag('proteomics.enrichment_wired') !== 'true') {
-          try { await recoverPublishedProject(reProteinDf!); } catch { /* swallow */ }
-        }
+      // If the autostart hook hasn't run (timing / event-API variance across releases),
+      // run recoverPublishedProject manually so the test stays deterministic.
+      if (reEnrichDf!.getTag('proteomics.enrichment_wired') !== 'true')
+        try {await recoverPublishedProject(reProteinDf!);} catch {/* swallow */}
 
-        expect(reEnrichDf!.getTag('proteomics.enrichment_wired'), 'true');
+
+      expect(reEnrichDf!.getTag('proteomics.enrichment_wired'), 'true');
 
         // Drive a current-row change and verify the protein selection updates.
         reProteinDf!.selection.setAll(false, false);
@@ -339,11 +347,11 @@ category('Publishing', () => {
         reEnrichDf!.currentRowIdx = 0;
         await waitUntil(() => reProteinDf!.selection.trueCount > beforeCount,
           'Protein selection did not follow the current enrichment row');
-      } finally {
-        await cleanupProject(project);
-        await cleanupChildSpace(projectName);
-      }
-    });
+    } finally {
+      await cleanupProject(project);
+      await cleanupChildSpace(projectName);
+    }
+  });
 
   test('workspace restore (Step 10) brings back BOTH the protein and enrichment views',
     async () => {
@@ -355,7 +363,7 @@ category('Publishing', () => {
       const {protein, enrichment} = createSpectronautCandidatesFixture();
       const proteinTv = grok.shell.addTableView(protein);
       grok.shell.addTableView(enrichment);
-      try { grok.shell.v = proteinTv; } catch { /* swallow */ }
+      try {grok.shell.v = proteinTv;} catch {/* swallow */}
 
       const projectName = `${DEFAULT_PROJECT_PREFIX}restore-${Date.now()}`;
       const group = await pickAnyGroup();
@@ -420,7 +428,7 @@ category('Publishing', () => {
 
         // Mutate the SOURCE DF (the one we still hold in memory)
         df.col('log2FC')!.set(0, 999.999);
-        try { df.columns.remove('Gene Name'); } catch { /* may have been allowlist-only */ }
+        try {df.columns.remove('Gene Name');} catch {/* may have been allowlist-only */}
         df.setTag(PUBLISHED_TAGS.PUBLISHED_PROJECT, 'CHANGED-PROJECT');
 
         // Reopen the project AGAIN — clone must be unchanged
@@ -461,7 +469,8 @@ category('Publishing', () => {
         const v1Name = (projectV1 as any).name as string;
         expect(/-v1-\d{4}-\d{2}-\d{2}$/.test(v1Name), true);
 
-        const optsV2: PublishOptions = {project: projectName, reviewerGroup: group, note: 'v2', priorVersion: projectV1};
+        const optsV2: PublishOptions =
+          {project: projectName, reviewerGroup: group, note: 'v2', priorVersion: projectV1};
         projectV2 = await publishAnalysis(df, optsV2);
         expect(!!projectV2, true);
         const v2Id = (projectV2 as any).id;
@@ -543,19 +552,26 @@ category('Publishing', () => {
         const hitsD03 = caughtMessage.includes('Reviewer group already has elevated access via Space inheritance');
         expect(hitsD03, true);
 
-        // Verify NO Project was left behind under the project slug
+        // Verify NO Project was left behind under the project slug. The search
+        // itself is best-effort (a dapi hiccup is not a rollback failure) but
+        // the assertion must stay outside the try: an expect() throw inside it
+        // was swallowed, so this negative test could never fail.
+        let matchesThisProject: any[] | null = null;
         try {
           const slugSearch = `Proteomics-Review-%`;
           const lingering: any[] = await dapiAny.projects.filter(`name like "${slugSearch}"`).list();
-          const matchesThisProject = (lingering ?? []).filter((p: any) =>
+          matchesThisProject = (lingering ?? []).filter((p: any) =>
             typeof p?.name === 'string' && p.name.includes(projectName));
+        } catch (searchErr) {
+          console.warn(`lingering-project search failed: ${searchErr}`);
+        }
+        if (matchesThisProject !== null)
           expect(matchesThisProject.length, 0);
-        } catch { /* swallow — best-effort search */ }
 
         // If somehow a project was returned (gate failed to throw), clean up so we don't leak.
         if (publishedProject) await cleanupProject(publishedProject);
       } finally {
-        await safeDelete(async () => { await dapiAny.spaces.delete(testUmbrella); });
+        await safeDelete(async () => {await dapiAny.spaces.delete(testUmbrella);});
       }
     });
 });

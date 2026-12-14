@@ -40,6 +40,9 @@ class InitCommand(TypedDict):
     settings: Settings
 
 
+PromptMode = Literal['datagrok', 'search', 'help', 'bash', 'none']
+
+
 class TurnCommand(TypedDict):
     type: Literal['turn']
     text: str
@@ -50,6 +53,7 @@ class TurnCommand(TypedDict):
     userDir: NotRequired[str]
     outputSchema: NotRequired[JsonObject]
     clientTools: NotRequired[list[ClientTool]]
+    mode: PromptMode
     datagrokMcp: NotRequired[McpServer]
     limits: Limits
     restore: NotRequired[str]
@@ -62,6 +66,7 @@ class ContinueCommand(TypedDict):
 
 class CancelCommand(TypedDict):
     type: Literal['cancel']
+    reason: NotRequired[str]
 
 
 class BrowserResultCommand(TypedDict):
@@ -130,6 +135,12 @@ class BrowserCallEvent(TypedDict):
     timeoutMs: int
 
 
+class BrowserShowEvent(TypedDict):
+    type: Literal['browser_show']
+    name: str
+    input: JsonObject
+
+
 class UsageEvent(TypedDict):
     type: Literal['usage']
     metrics: Metrics
@@ -161,6 +172,6 @@ class SessionLostEvent(TypedDict):
 
 
 Event = (ReadyEvent | FatalEvent | SessionEvent | TextEvent | ActivityEvent | ToolStartEvent |
-         ToolEndEvent | BrowserCallEvent | UsageEvent | StoppedEvent | LimitEvent | ErrorEvent |
+         ToolEndEvent | BrowserCallEvent | BrowserShowEvent | UsageEvent | StoppedEvent | LimitEvent | ErrorEvent |
          CancelledEvent | SessionLostEvent)
 Emit = Callable[[Event], None]

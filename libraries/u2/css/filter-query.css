@@ -48,6 +48,7 @@
 .u2-suggest-popup.u2-fq-popup {
   min-width: 160px;
   max-width: 320px;
+  border: var(--dg-overlay-border);
   border-radius: 0;
   box-shadow: var(--dg-shadow-1);
 }

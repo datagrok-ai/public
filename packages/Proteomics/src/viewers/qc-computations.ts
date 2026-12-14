@@ -1,4 +1,5 @@
 import * as DG from 'datagrok-api/dg';
+import {floatRaws} from '../utils/raw-buffers';
 import {SEMTYPE} from '../utils/proteomics-types';
 import {findColumn} from '../utils/column-detection';
 import {GroupAssignment} from '../analysis/experiment-setup';
@@ -10,14 +11,16 @@ export function getIntensityColumns(df: DG.DataFrame): string[] {
     .map((c) => c.name);
 }
 
-/** Computes the mean of non-null values across columns at a given row index.
- *  Returns NaN if all values are null. */
-function groupMean(cols: DG.Column[], rowIdx: number): number {
+/** Computes the mean of non-null values across raw column buffers at a given
+ *  row index. Returns NaN if all values are null. Buffers are resolved once by
+ *  the caller — isNone()/get() per cell was two native calls per cell. */
+function groupMean(raws: (Float32Array | Float64Array)[], rowIdx: number): number {
   let sum = 0;
   let count = 0;
-  for (const col of cols) {
-    if (!col.isNone(rowIdx)) {
-      sum += col.get(rowIdx) as number;
+  for (let c = 0; c < raws.length; c++) {
+    const v = raws[c][rowIdx];
+    if (v !== DG.FLOAT_NULL && Number.isFinite(v)) {
+      sum += v;
       count++;
     }
   }
@@ -31,10 +34,12 @@ function ensureFreshFloat(df: DG.DataFrame, name: string): DG.Column {
   return df.columns.addNewFloat(name);
 }
 
-/** Computes MA values (M = log2 ratio, A = average intensity) and adds M, A columns to df. */
+/** Computes MA values (M = log2 ratio, A = average intensity) and adds M, A columns to df.
+ * M is group1 − group2, the DE dialog's default contrast, so the MA plot's direction colors
+ * (from log2FC) land on the matching side of M = 0. */
 export function computeMA(df: DG.DataFrame, groups: GroupAssignment): void {
-  const g1Cols = groups.group1.columns.map((n) => df.col(n)!);
-  const g2Cols = groups.group2.columns.map((n) => df.col(n)!);
+  const g1Cols = floatRaws(groups.group1.columns.map((n) => df.col(n)).filter((c): c is DG.Column => c != null));
+  const g2Cols = floatRaws(groups.group2.columns.map((n) => df.col(n)).filter((c): c is DG.Column => c != null));
 
   const nRows = df.rowCount;
   const mArr = new Float32Array(nRows);
@@ -46,7 +51,7 @@ export function computeMA(df: DG.DataFrame, groups: GroupAssignment): void {
       mArr[i] = DG.FLOAT_NULL;
       aArr[i] = DG.FLOAT_NULL;
     } else {
-      mArr[i] = g2Mean - g1Mean;
+      mArr[i] = g1Mean - g2Mean;
       aArr[i] = (g1Mean + g2Mean) / 2;
     }
   }
@@ -174,9 +179,9 @@ export function createMissingnessMatrix(df: DG.DataFrame, intensityCols: string[
   // Write directly into a fresh Int32Array, then wrap as the column.
   for (const colName of intensityCols) {
     const srcCol = df.col(colName)!;
-    const srcRaw = srcCol.type === DG.COLUMN_TYPE.FLOAT
-      ? srcCol.getRawData() as Float32Array | Float64Array
-      : null;
+    const srcRaw = srcCol.type === DG.COLUMN_TYPE.FLOAT ?
+      srcCol.getRawData() as Float32Array | Float64Array :
+      null;
     const data = new Int32Array(df.rowCount);
     if (srcRaw) {
       for (let i = 0; i < df.rowCount; i++)
@@ -202,14 +207,44 @@ export function unpivotIntensities(df: DG.DataFrame, intensityCols: string[]): D
   const samples: string[] = [];
   const intensities: number[] = [];
 
+  // Resolve every column and its raw buffer ONCE. The previous shape did
+  // `df.col(colName)` plus `isNone(i)` plus `get(i)` inside the inner loop —
+  // three JS/native round-trips per cell, i.e. ~30M on a 500K-row report with
+  // 20 samples, which is what makes the QC dashboard hang on large frames.
+  const entries = intensityCols
+    .map((name) => {
+      const col = df.col(name);
+      if (!col) return null;
+      const raw = col.type === DG.COLUMN_TYPE.FLOAT ? col.getRawData() as Float32Array | Float64Array :
+        col.type === DG.COLUMN_TYPE.INT ? col.getRawData() as Int32Array : null;
+      return {name, col, raw, rawNull: col.type === DG.COLUMN_TYPE.INT ? DG.INT_NULL : DG.FLOAT_NULL};
+    })
+    .filter((e): e is {name: string; col: DG.Column; raw: Float32Array | Float64Array | Int32Array | null;
+      rawNull: number} => e !== null);
+
+  // Protein ids come off the category dictionary; an empty category is the
+  // column's null slot, which fell back to the row number before.
+  const idCats = proteinIdCol?.type === DG.COLUMN_TYPE.STRING ? proteinIdCol.categories : null;
+  const idRaw = idCats ? proteinIdCol!.getRawData() : null;
+  const idFor = (i: number): string => {
+    if (idCats && idRaw) return idCats[idRaw[i]] || String(i);
+    if (proteinIdCol) return (proteinIdCol.get(i) as string) ?? String(i);
+    return String(i);
+  };
+
   for (let i = 0; i < df.rowCount; i++) {
-    const proteinId = proteinIdCol ? (proteinIdCol.get(i) as string ?? String(i)) : String(i);
-    for (const colName of intensityCols) {
-      const col = df.col(colName)!;
-      if (!col.isNone(i)) {
+    const proteinId = idFor(i);
+    for (const e of entries) {
+      if (e.raw != null) {
+        const v = e.raw[i];
+        if (v === e.rawNull) continue;
         ids.push(proteinId);
-        samples.push(colName);
-        intensities.push(col.get(i) as number);
+        samples.push(e.name);
+        intensities.push(v);
+      } else if (!e.col.isNone(i)) {
+        ids.push(proteinId);
+        samples.push(e.name);
+        intensities.push(e.col.get(i) as number);
       }
     }
   }
@@ -239,11 +274,9 @@ export function computeMissingBarData(
 
   for (const colName of intensityCols) {
     const col = df.col(colName)!;
-    let nullCount = 0;
-    for (let i = 0; i < df.rowCount; i++) {
-      if (col.isNone(i))
-        nullCount++;
-    }
+    // The column already knows this and caches it — a per-row isNone(i) scan
+    // recomputed it with a native call per cell.
+    const nullCount = col.stats.missingValueCount;
 
     sampleNames.push(colName);
     missingPcts.push((nullCount / df.rowCount) * 100);

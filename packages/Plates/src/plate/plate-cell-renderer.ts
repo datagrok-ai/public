@@ -21,7 +21,10 @@ export class PlateCellHandler extends DG.ObjectHandler {
 
 @grok.decorators.cellRenderer({cellType: 'Plate', name: 'PlateGridCellRenderer'})
 export class PlateGridCellRenderer extends DG.GridCellRenderer {
-  plateWidget = PlateWidget.renderingInstance();
+  private _plateWidget?: PlateWidget;
+
+  /** Built on the first render: the platform creates renderers on registration, long before any plate is shown. */
+  get plateWidget(): PlateWidget { return this._plateWidget ??= PlateWidget.renderingInstance(); }
 
   get name(): string { return 'Plate'; }
   get cellType(): string { return 'Plate'; }

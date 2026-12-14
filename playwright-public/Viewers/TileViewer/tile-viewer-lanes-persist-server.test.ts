@@ -34,7 +34,7 @@ test('Tile Viewer — layout and project persistence', async ({page}) => {
   const AMBIENT = /Permissions policy violation: compute-pressure/i;
   const consoleErrors: string[] = [];
   // a stand that ships no help docs 404s on the context help page, which is not the viewer's error
-  const helpDoc404 = (m: any) => /Failed to load resource/.test(m.text()) && /\/help\/.*\.md$/.test(m.location().url);
+  const helpDoc404 = (m: any) => /Failed to load resource/.test(m.text()) && /\/help\/.*\.mdx?$/.test(m.location().url);
   const onConsole = (m: any) => { if (m.type() === 'error' && !helpDoc404(m)) consoleErrors.push(m.text()); };
   const onPageError = (e: any) => { const t = String(e); if (!AMBIENT.test(t)) consoleErrors.push(t); };
   page.on('console', onConsole);
@@ -99,6 +99,8 @@ test('Tile Viewer — layout and project persistence', async ({page}) => {
       const was = w.__laneTop;
       return w.__poll(read, (s: any) => s.top !== was, 120, 20).then(done);
     }, armOnly);
+    // about a second after opening, the table view makes the first row current and the lane scrolls back to it
+    await page.waitForFunction(() => grok.shell.tv.dataFrame.currentRowIdx !== -1, null, {timeout: 5000});
     const lane = page.locator(`${ROOT} .d4-tile-viewer-lane-content`).first();
     const box = await lane.boundingBox();
     await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);

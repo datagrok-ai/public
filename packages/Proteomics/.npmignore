@@ -47,3 +47,10 @@ test-console-output.log
 
 # Playwright MCP scratch output
 .playwright-mcp/
+
+# Development only: behavioral tests, tooling and build caches
+bdd/
+tools/
+wasm-src/
+.claude/
+.turbo/

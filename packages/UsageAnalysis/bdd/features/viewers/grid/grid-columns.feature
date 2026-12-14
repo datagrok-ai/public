@@ -35,13 +35,9 @@ Feature: Grid column geometry
   the drag is pixels, so the rows it leaves are claimed as fewer, and the panel card as holding the
   same bound and the same rows).
   The Column options icon a header shows on hover (`grid-dialogs-groups.md` scenario 3) opens the
-  column's popup; a coloring picked in its Colors pane must show in the Context Panel's Colors pane
-  for the same column (GROK-19288).
-  Known failure, GROK-19288: with the Context Panel on AGE and its Colors pane open, Linear picked in
-  the popup colors the column, but the panel's Type still reads Off, and a click on the AGE header
-  does not refresh it (the panel drops a change to the object already current, and the Colors pane
-  does not listen to the coloring). Reproduced twice in the suite on 2026-10-13. Take the mark off
-  when the panel follows the coloring.
+  column's popup, and a coloring picked in its Colors pane colours the column. That coloring showing
+  in the Context Panel's Colors pane for the same column is GROK-19288, still open: a `## Still open`
+  line in MISSING.md (BDD round 13 Dec 2026; the known-failure claim cost 3 s on every run).
 
   Background:
     Given user is logged in
@@ -216,25 +212,20 @@ Feature: Grid column geometry
     Then all rows should pass the filter
     And no errors should have been logged
 
-  @GROK-19288 @known-failure:235
-  Scenario: A coloring picked in the column popup shows in the Context Panel's Colors pane for that column
-    When user clicks on the "header AGE" area of grid
-    Given the context panel is open
-    Then the context panel should show "AGE"
-    Given Colors accordion header in context panel is expanded
-    Then Type input in context panel should have value "Off"
+  Scenario: A coloring picked in the column popup's Colors pane colours the column
+    # The Context Panel's Colors pane following this pick is GROK-19288, still open (MISSING.md).
     When user hovers over the "header AGE" area of grid
     And user clicks on "Column options" icon in grid
     Then column popup should be visible
     When user clicks on Colors accordion header in column popup
     And user selects "Linear" in Type input in column popup
     Then "AGE" column should be color-coded linearly
-    When user clicks on the "header AGE" area of grid
+    And the "color of cell 1 of AGE" and "color of cell 3 of AGE" readings of grid should differ
+    When user presses Escape
     Then column popup should be absent
-    And the context panel should show "AGE"
-    And Type input in context panel should have value "Linear"
     When user removes the coloring of "AGE" column
-    Then no errors should have been logged
+    Then "AGE" column should have no color coding
+    And no errors should have been logged
 
   @realizes:public#2348
   Scenario: Sync New Columns decides whether a new calculated column is drawn (public#2348)

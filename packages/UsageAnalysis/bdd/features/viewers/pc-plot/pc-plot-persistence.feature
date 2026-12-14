@@ -1,11 +1,11 @@
 @journey @viewers @realizes:viewers.pc-plot
 Feature: PC plot persistence and Pick Up / Apply
-  A configured plot survives the three ways the platform carries a view: a layout saved to the
-  server and loaded back (which also restores the viewer SET, so the scatter plot added meanwhile is
-  gone), a project saved, closed and reopened, and the Pick Up / Apply pair that copies one plot's
-  settings onto another without linking them — a later change to the source must not follow.
-  demog-1000 with AGE, HEIGHT and WEIGHT, coloured by RACE and titled. The project and the layout
-  are deleted when the feature ends.
+  A configured plot survives a layout saved to the server and loaded back (which also restores the
+  viewer SET, so the scatter plot added meanwhile is gone), and the Pick Up / Apply pair copies one
+  plot's settings onto another without linking them — a later change to the source must not follow.
+  demog-1000 with AGE, HEIGHT and WEIGHT, coloured by RACE and titled. The layout is deleted when the
+  feature ends. A project saved and reopened stores the same view layout (ApiTests `Shell: ViewLayout`
+  and `Dapi: projects: viewers`), so the plot's own claim is made once, through the layout.
   The Pick Up scenario configures whichever of the two plots the ordinal resolves to at that moment
   rather than assuming the one added second is the second in the DOM: a dock does not place a new
   viewer after the one already there in a fixed order, and the earlier version of this scenario —
@@ -39,20 +39,6 @@ Feature: PC plot persistence and Pick Up / Apply
     And legend of pc plot viewer should be visible
     And the legend of pc plot viewer should list 4 items
     And pc plot viewer should show 1000 rows
-    And no errors should have been logged
-
-  Scenario: A saved project survives Close All and a reopen
-    When user saves the current view as project "zz-pcplot-bdd-probe"
-    And user closes all views
-    And user opens the "zz-pcplot-bdd-probe" project
-    Then pc plot viewer should be visible
-    And properties of pc plot viewer should be:
-      | Column Names | AGE, HEIGHT, WEIGHT  |
-      | Color        | RACE                 |
-      | Title        | PC Persistence Probe |
-    And the axes of pc plot viewer should be "AGE, HEIGHT, WEIGHT"
-    And pc plot viewer should show 1000 rows
-    And legend of pc plot viewer should be visible
     And no errors should have been logged
 
   Scenario: Pick Up on one plot and Apply on another copies its settings, once

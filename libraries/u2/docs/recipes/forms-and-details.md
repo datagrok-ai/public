@@ -10,7 +10,8 @@
 | Read-only details of a selected item, in a pane of their own | `tableFromMap` — muted keys, wrapping values, a value that is an element shown as it is |
 | A value shown as an element among a form's inputs (a structure drawing, a chart) | `DynamicInput` — a row of the form, in its label column, that grows to the element |
 | Picking a column of a table | `columnInput(label, df, …)` (u2/dg) — what the platform's pickers list, hidden `~` columns left out; never a `ChoiceInput` over `df.columns` |
-| A short list of typed rows edited in place (a template's fields, its stages) | `RecordsInput` — a column per field, add / remove / `orderable` |
+| A short list of typed rows edited in place (a template's fields, its stages) | `RecordsInput` — a column per field, add / remove / `orderable`; `combine` for rows dropped onto one another |
+| Finding things to add among many, under headings (a table's columns by dataset) | `TypeAhead({groupOf, keepQuery: true, onPick})` — a heading and count per group, typing filters across them, `onPick` per pick |
 | A subset where the order matters too (the functions to run, in order) | `ChecklistInput({orderable: true})` |
 | Asking before what cannot be undone | `confirmDialog({title, message, confirmText: 'Delete', destructive: true})` |
 
@@ -110,10 +111,54 @@ async function removeCampaign(name: string, code: string): Promise<void> {
 ```
 
 - Each cell is an inline input from the column's `input`; the value is the records, one new array
-  per edit, the untouched records kept as they were. A cell's verdict is its red underline; the
-  input's own line names the row.
+  per edit, the untouched records kept as they were. A cell's verdict is its red underline and a
+  line of its row, under the cell; the input's own verdict, which OK and a status line read, names
+  the row.
 - A dialog with a fixed height (`show({height})`) or `show({resizable: true})` has its body fill it.
   A dialog that belongs to a platform view is shown with u2/dg `ViewHost.of(view).show(dialog)`.
+
+## Rows joined by a drop, found in groups
+
+```ts
+interface Line { columns: string[]; label?: string }
+interface Choice { column: string; dataset: string }
+const choices: Choice[] = [{column: 'IC50', dataset: 'Kinase panel'}, {column: 'Solubility', dataset: 'ADME'},
+  {column: 'Ki', dataset: 'Kinase panel'}];
+
+const assaysEditor = () => component(() => {
+  const lines = new RecordsInput<Line>({
+    label: 'Assays', orderable: true, allowAdd: false, keyOf: (line) => line.columns[0],
+    columns: [{name: 'label', header: 'Assay',
+      input: (label, line) => new TextInput({inline: true, value: label ?? line.columns.join(' / ')})}],
+    combine: (from, onto) => ({columns: [...onto.columns, ...from.columns]}),
+    combineDisabled: (from, onto) => from.columns.length > 1 && onto.columns.length > 1 ?
+      'Two joined lines do not join' : null,
+    confirmRemove: (line) => line.columns.length === 1 || confirmDialog({title: 'Remove line',
+      message: `Remove ${line.columns.join(' / ')}?`, confirmText: 'Remove', destructive: true}),
+  });
+  const finder = new TypeAhead<Choice>({
+    source: async (query) => {
+      const used = new Set(lines.records.flatMap((line) => line.columns));
+      return choices.filter((c) => !used.has(c.column) && c.column.toLowerCase().includes(query.toLowerCase()));
+    },
+    itemText: (c) => c.column, groupOf: (c) => c.dataset, keepQuery: true,
+    label: 'Find and add assays', placeholder: 'Find and add assays',
+    onPick: (choice) => {
+      lines.value = [...lines.records, {columns: [choice.column]}];
+    },
+  });
+  return {root: [finder, lines], lines, finder};
+}, {name: 'assays-editor'});
+```
+
+- A row let go over the middle of another, not between two, goes onto it: the target is marked while the row is
+  over it, and the row `combine` answers takes its place. Alt+Shift+↑/↓ puts a row onto the one above or below;
+  `lines.combineRows(from, onto)` does it from code (a menu's "Join with"). A pair `combineDisabled` refuses is no
+  target: the drag moves as usual and the reason shows.
+- `confirmRemove` is asked only by the row's remove button, and the row goes on a yes; `remove()` from code is not
+  asked.
+- With `keepQuery` a pick leaves the query and the candidates open; an async source is asked again, so what was
+  taken drops out of them. Act on a pick in `onPick(item)`: typed, and run for the user's picks only.
 
 ## Load, then build rows
 

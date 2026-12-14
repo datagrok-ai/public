@@ -31,7 +31,9 @@ category('Flow: function browser', () => {
     for (const known of ['JoinTables', 'OpenFile', 'AddNewColumn'])
       expect(names.has(known), true, `allowlisted ${known} present`);
 
-    for (const gone of ['Chem:getRdKitModule', 'core:BatchCall', 'core:Project'])
+    const gones = ['Chem:getRdKitModule', 'Chem:getChemModule', 'Chem:getChemModuleSync',
+      'core:BatchCall', 'core:Project'];
+    for (const gone of gones)
       expect(INCLUDED_FUNC_NQNAMES.has(gone), false, `${gone} not on the include list`);
     const devPkgs = new Set(['Dbtests', 'ApiTests', 'UiTests', 'DevTools', 'Tutorials', 'ApiSamples', 'UsageAnalysis']);
     const fromDevPkg = funcs.filter((f) => devPkgs.has(f.packageName));
@@ -282,6 +284,42 @@ category('Flow: function browser', () => {
       expect(browser.accordion!.getPane('Inputs').expanded, true, 'state restored on re-render');
     } finally {
       browser.root.remove();
+      if (saved == null) localStorage.removeItem(lsKey);
+      else localStorage.setItem(lsKey, saved);
+    }
+  });
+
+  test('section chevrons lead the header, as in the files tree, inside the platform toolbox', async () => {
+    const browser = new FunctionBrowser({
+      onFunctionDoubleClick: () => {}, onBuiltinNodeDoubleClick: () => {},
+      onFileDoubleClick: () => {}, onLocalFilesPicked: () => {},
+    });
+    // The platform's `.d4-toolbox` rule moves the chevron after the title; the browser lives in one.
+    const toolbox = document.createElement('div');
+    toolbox.className = 'd4-toolbox';
+    toolbox.appendChild(browser.root);
+    document.body.appendChild(toolbox);
+    const lsKey = 'Accordion:funcflow.toolbox';
+    const saved = localStorage.getItem(lsKey);
+    try {
+      browser.render();
+      const header = browser.root.querySelector('[data-testid="ff-browser-section-inputs"]') as HTMLElement;
+      const chevron = (): CSSStyleDeclaration => getComputedStyle(header, '::after');
+      // The platform animates the rotation (0.1 s): read it once the transition has ended.
+      const settled = (): Promise<void> => new Promise((r) => setTimeout(r, 250));
+      if (browser.accordion!.getPane('Inputs').expanded) {
+        header.click();
+        await settled();
+      }
+      expect(chevron().order, '-1', 'the chevron is the first item of the header');
+      expect(chevron().position, 'static', 'laid out in the row, not shifted after the title');
+      expect(chevron().backgroundImage.includes('chevron.svg'), true, 'the files tree\'s chevron');
+      expect(chevron().transform, 'matrix(0, -1, 1, 0, 0, 0)', 'a collapsed pane points right');
+      header.click();
+      await settled();
+      expect(chevron().transform, 'matrix(1, 0, 0, 1, 0, 0)', 'an expanded pane points down');
+    } finally {
+      toolbox.remove();
       if (saved == null) localStorage.removeItem(lsKey);
       else localStorage.setItem(lsKey, saved);
     }

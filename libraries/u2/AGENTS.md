@@ -166,9 +166,10 @@ sources, and runs the live ones under the testing kit.
 `@datagrok-libraries/u2/testing`, the same in `node:test` and `@datagrok-libraries/test` (an example:
 [README › Testing](README.md#testing)): `u2test(body)` fails a test that leaves a scope, a timer or a listener live,
 raises a usage error or lets an error reach `Scope.onUnhandledError`; `mount(build)` builds under the test;
-`user.click`, `user.type`, `user.press` and `user.pick` act as a user does and refuse what a user could not do;
-`expectOperable(el)` lists what is offered but cannot be operated; `byName(within, name)`, `byKind(within, kind)`
-and `state(el)` find controls and read their state.
+`user.click`, `user.type`, `user.press`, `user.pick` and `user.drag` act as a user does and refuse what a user could
+not do; `expectOperable(el)` lists what is offered but cannot be operated; `byName(within, name)`,
+`byKind(within, kind)`, `byItem(within, keyOrLabel)`, `byPart(within, part)` and `state(el)` find controls, items and
+parts and read their state.
 
 ## Checks
 

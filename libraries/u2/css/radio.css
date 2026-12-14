@@ -1,14 +1,14 @@
 /* Radio group skin — inline items, plus the raised-button variant (Dart `buttonStyle`).
    Tokens only; css/tokens.css and css/inputs.css must be loaded alongside. */
 /* the platform stacks radio items, one 20px row each, with the button 4px in and 8px off its label
-   (ui.css:933-943) */
+   (ui.css:933-943), 4px under the editor's top: the first item's text is then on the caption's line */
 .u2-input-editor.u2-radio {
   display: inline-flex;
   flex-direction: column;
   align-items: flex-start;
   height: auto;
   min-height: var(--dg-control-height);
-  padding: 0;
+  padding: var(--dg-space-s) 0;
 }
 
 .u2-radio-item {
@@ -23,13 +23,20 @@
   margin: 0 var(--dg-space-m) 0 var(--dg-space-s);
 }
 
+/* round, so the focus ring follows the button */
 .u2-input-radio {
   width: 13px;
   height: 13px;
   margin: 0;
   border: none;
+  border-radius: 50%;
   accent-color: var(--dg-accent);
   cursor: pointer;
+}
+
+.u2-input-radio:focus-visible {
+  outline: var(--dg-focus-ring);
+  outline-offset: 1px;
 }
 
 /* button variant: the radio itself is off-screen, the label is the target; laid out as a row of

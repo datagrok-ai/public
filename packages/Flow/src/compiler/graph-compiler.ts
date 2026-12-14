@@ -8,6 +8,7 @@ import {topologicalSort} from './topological-sort';
 import {stringListToArrayLiteral} from '../types/type-map';
 import {effectiveFuncInputs} from '../utils/func-input-overrides';
 import {isInputOptional} from '../utils/dart-proxy-utils';
+import {isReservedName} from '../utils/naming';
 
 export type StepKind = 'input' | 'output' | 'utility' | 'func';
 
@@ -295,14 +296,19 @@ function compileUtilityNode(
     variableName: varName,
     inputs: inputMap,
     outputs: new Map(firstOutKey ? [[firstOutKey, varName]] : []),
-    properties: {...node.properties},
+    properties: node.missingFunc ?
+      {...node.properties, missingFunc: node.missingFunc, stepTitle: node.label} : {...node.properties},
     inputValues: {...node.inputValues},
   };
 }
 
+/** The utility kind of a placeholder for a step whose function this server lacks. */
+export const MISSING_STEP_KIND = 'Missing step';
+
 /** Stable utility node kind (`Constants/String` → `String`) — labels are
  *  user-editable, so emission dispatch must not read `node.label`. */
 function utilityKind(node: FlowNode): string {
+  if (node.missingFunc) return MISSING_STEP_KIND;
   return node.dgTypeName?.split('/').pop() ?? node.label;
 }
 
@@ -383,8 +389,8 @@ function propertyAccessor(key: string): string {
 
 function uniqueVarName(base: string, used: Set<string>): string {
   if (!base) base = 'v';
-  // `toCamelCase` keeps digits — a leading digit is illegal in a variable name.
-  if (/^[0-9]/.test(base)) base = `_${base}`;
+  // `toCamelCase` keeps a leading digit and makes a reserved word of a node titled "Class": both illegal.
+  if (/^[0-9]/.test(base) || isReservedName(base)) base = `_${base}`;
   if (!used.has(base)) return base;
   let i = 2;
   while (used.has(`${base}${i}`)) i++;

@@ -28,6 +28,7 @@ Commands:
     testall     Run packages tests
     migrate     Migrate legacy tags to meta.role
     server (s)  Manage a Datagrok server (list/get/delete entities, run functions)
+    src         Work across the repos of an umbrella checkout (git submodules)
     connect-folder  Connect a local folder to Datagrok as a connection (runs a Docker container)
 
 To get help on a particular command, use:
@@ -63,7 +64,7 @@ Options:
 --in-place              Use current directory instead of creating a git worktree
 --grok-connect-version  grok_connect image version (default: latest)
 --grok-spawner-version  grok_spawner image version (default: latest)
---jkg-version           jupyter_kernel_gateway image version (default: latest)
+--jkg-version           jkg_python and jkg_r image version (default: latest)
 --tools-dev-version     tools-dev image version (default: latest)
 
 Examples:
@@ -246,7 +247,7 @@ Uploads a package
 Checks for errors before publishing — the package won't be published if there are any.
 
 Options:
-[--all] [--refresh] [--link] [--build] [--release] [--rebuild-docker] [--skip-docker-rebuild] [--skip-check] [-v | --verbose]
+[--all] [--refresh] [--link] [--build] [--release] [--rebuild-docker] [--skip-docker-rebuild] [--skip-docker-push] [--skip-check] [-v | --verbose]
 
 --all                  Publish all available packages (run in packages directory)
 --refresh              Publish all available already loaded packages (run in packages directory)
@@ -256,6 +257,7 @@ Options:
 --release              Publish package as release version
 --rebuild-docker       Force rebuild Docker images locally before pushing to registry
 --skip-docker-rebuild  Skip auto-rebuild when Dockerfile folder has changed
+--skip-docker-push     Build and push no Docker image: each container keeps the image the server has
 --skip-check           Skip check stage
 --verbose              Print detailed output
 
@@ -491,14 +493,12 @@ Subcommands:
     fetch    Download a report zip from a managed instance (writes <stem>_meta.json next to it)
     read     Normalize a report (zip or json) into one JSON object on stdout
     resolve  Mark a report as resolved (needs the _meta.json written by fetch)
-    ticket   Create a JIRA ticket for a report directly in JIRA (no dedup; the key is NOT
-             written back to the report — prefer POST /reports/{id}/jira for that)
+    ticket   Request a GitHub issue for a report (POST /reports/{id}/ticket; the monitoring stack files it)
     comment  Add a comment to a JIRA ticket (--body <text> | --body-file <path>)
     label    Add labels to a JIRA ticket
     attach   Attach a file to a JIRA ticket
 
-JIRA subcommands need JIRA_TOKEN (plus JIRA_USER for a user API token); ticket also needs
---project or $JIRA_PROJECT.
+JIRA subcommands need JIRA_TOKEN (plus JIRA_USER for a user API token).
 
 Read flags:
     --extract-screenshot <path>  Write the screenshot binary to <path>
@@ -512,9 +512,46 @@ Examples:
   grok report read dev 1528              Fetch + normalize report #1528 from 'dev'
   grok report read /tmp/report.zip --extract-screenshot ./shot.png
   grok report resolve dev 1528           Resolve report #1528 on the 'dev' instance
-  grok report ticket dev <report-uuid>   Create a JIRA ticket for a report
+  grok report ticket dev <report-uuid>   Request a GitHub issue for a report
 
 The instance name must match a server alias in ~/.grok/config.yaml.
+`;
+
+const HELP_SRC = `
+Usage: grok src <command> [options]
+
+Git recipes across the repos of the datagrok umbrella (git submodules). Runs from anywhere
+in the tree; paths are relative to the umbrella root. Every git command that changes
+something is printed; a repo that fails is listed and the exit code is 1. A child you cannot read
+(not found, or no credentials) is skipped and listed, not failed, unless you typed its path.
+Children that are not cloned get no folder: the umbrella's sparse checkout leaves them out.
+
+Commands:
+    clone [profile | path...]   Clone the umbrella and the given children (profiles: .gitprofiles;
+                                none: profile "default", every child you can read)
+    add <profile | path>...     Clone more children, each on its branch
+    sparse <path> <glob>...     Clone a child with only the matching files
+    switch                      Put every child on its branch from .gitmodules
+    status                      Branch, unpushed commits and changes of every repo
+    pull                        git pull --ff-only in every repo
+    at <ref>                    Check out an umbrella ref with its pinned children
+    bump [path...]              Pin children to their branch tip on origin and move clean checkouts
+                                there; commit in each umbrella (never pushes)
+    wt add <name> <path>...     Worktrees of the umbrella and the given children on branch <name>
+    doctor [--fix]              Detached HEADs, unpushed commits, stale URLs, empty folders of children
+                                not cloned; --fix resets those URLs and the sparse patterns
+
+Options:
+    --explain     Print the git commands without running them
+    --url <url>   clone: the umbrella (default https://github.com/datagrok-ai/datagrok.git;
+                  over SSH: git@github.com:datagrok-ai/datagrok.git)
+    --dir <dir>   clone: target directory; wt add: worktree root (default <umbrella>-worktrees/<name>)
+
+Examples:
+    grok src clone platform
+    grok src sparse help '*.md'
+    grok src bump core public
+    grok src wt add fix-login core public
 `;
 
 
@@ -540,6 +577,7 @@ export const help = {
   server: HELP_SERVER,
   s: HELP_SERVER,
   setup: HELP_SETUP,
+  src: HELP_SRC,
   'connect-folder': HELP_CONNECT_FOLDER,
   help: HELP,
 };

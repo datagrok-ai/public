@@ -31,7 +31,7 @@ Feature: Markup chrome — Edit content, the title bar and the strip under the c
     Then the "text" reading of markup viewer should be "editable probe"
     And markup viewer should report no error
 
-  Scenario: Edit content... is on the viewer's menu and opens on what is on screen
+  Scenario: Edit content... is on the viewer's menu and opens on what is on screen, whenever it was set
     When user opens the context menu of markup viewer
     Then the open menu should list "Edit content..."
     When user closes the context menu
@@ -42,9 +42,6 @@ Feature: Markup chrome — Edit content, the title bar and the strip under the c
     Then Edit dialog should be hidden
     And the "text" reading of markup viewer should be "editable probe"
     And "content" property of markup viewer should be "editable probe"
-    And no errors should have been logged
-
-  Scenario: The dialog opens on whatever the content is at the time, not on the default
     When user sets "content" property of markup viewer to "second probe"
     And user picks "Edit content..." from the context menu of markup viewer
     Then Edit dialog should be visible

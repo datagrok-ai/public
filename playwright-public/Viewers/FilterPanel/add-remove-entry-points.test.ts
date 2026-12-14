@@ -222,6 +222,7 @@ async function addViaHeaderCombo(page: Page, column: string): Promise<void> {
 // current, so the section is collapsed again once the link has been used.
 async function addViaColumnProperties(page: Page, column: string): Promise<void> {
   await page.evaluate((col) => { grok.shell.o = grok.shell.tv.dataFrame.col(col); }, column);
+  await v.waitContextPanelSettled(page);
   const cardsBefore = await cardCount(page);
   const opened = await page.evaluate(async () => {
     const w = window as any;

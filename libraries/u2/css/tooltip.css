@@ -4,6 +4,8 @@
 .u2-tooltip {
   box-sizing: border-box;
   max-width: 600px;
+  /* a long id or SMILES with no space wraps inside the box instead of running out of it */
+  overflow-wrap: anywhere;
   padding: 5px;
   font-family: var(--dg-font-family);
   font-size: calc(var(--dg-font-size) * 0.9);

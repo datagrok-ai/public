@@ -326,9 +326,9 @@ test('Chem: Molecule cell Copy-as / Export / Sort-by-similarity actions', async 
     console.log(`[cell-actions] canonical clipboard = ${JSON.stringify(canonClip)}, ` +
       `canonical cell = ${JSON.stringify(canonCell)}`);
     // technical: _convertMolNotation swallows a parse failure and RETURNS a sentinel instead of
-    // throwing (convert-notation-utils.ts#L60-62 picks 'MALFORMED_INPUT_VALUE' for a SMILES target
-    // and MALFORMED_MOL_V2000 / MALFORMED_MOL_V3000 for a molblock target; #L97-100 returns it from
-    // the finally block) — with RDKit degraded both sides collapse to the same sentinel and the
+    // throwing (convert-notation-utils.ts `notConverted` picks 'MALFORMED_INPUT_VALUE' for a SMILES target
+    // and MALFORMED_MOL_V2000 / MALFORMED_MOL_V3000 for a molblock target, returned for a molecule no
+    // engine reads) — with the engine degraded both sides collapse to the same sentinel and the
     // equality below would hold no matter what Copy as SMILES put on the clipboard
     for (const [what, canon] of [['clipboard', canonClip], ['cell', canonCell]] as [string, string][]) {
       expect(canon.length,

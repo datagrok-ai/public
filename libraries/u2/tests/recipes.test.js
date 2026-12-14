@@ -75,6 +75,7 @@ const BLOCKS = {
     const functionNames = ['Descriptors', 'Solubility', 'Docking'];
     const saved = {order: ['Solubility', 'Descriptors'], hidden: ['Docking']};
     const deleteCampaign = async (_: string): Promise<void> => {};`},
+  'docs/recipes/forms-and-details.md › Rows joined by a drop, found in groups': {run: 'assaysEditor()'},
   'docs/recipes/forms-and-details.md › Load, then build rows': {run: 'fieldsEditor()',
     given: 'const loadTemplate = async (name: string) => ({name, fields: [\'Compound\', \'IC50\']});'},
   'docs/recipes/forms-and-details.md › Dates and the text of a value': {run: 'dates'},
@@ -98,6 +99,7 @@ const BLOCKS = {
     const copy = (_: string): void => {};
     const ticketUrl = (r: Report) => \`https://example.com/browse/\${r.jiraTicket}\`;
     const primaryLine = (r: Report) => span(r.description);`},
+  'docs/recipes/list-item-rendering.md › Reorder cards by dragging': {run: 'grid'},
   'docs/recipes/list-item-rendering.md › Adaptive rendering: `u2-adaptive` + `u2-p*`': {run: 'list', given: `
     const list = new VirtualList<{assignee: string}>({itemHeight: 28, render: (x) => span(x.assignee)});
     const r = {assignee: 'ada'};`},
@@ -279,8 +281,9 @@ function programOver(virtual) {
   const parsed = ts.getParsedCommandLineOfConfigFile(config, {}, {...ts.sys, onUnRecoverableConfigFileDiagnostic: (d) => {
     throw new Error(ts.flattenDiagnosticMessageText(d.messageText, '\n'));
   }});
+  // ems's built declarations where it is built, else its sources: the CI job of u2 builds u2 alone
   const options = {...parsed.options, paths: {...parsed.options.paths,
-    '@datagrok-libraries/ems/src/dg': ['../../../ems/dist/src/dg/index.d.ts']}};
+    '@datagrok-libraries/ems/src/dg': ['../../../ems/dist/src/dg/index.d.ts', '../../../ems/src/dg/index.ts']}};
   const host = ts.createCompilerHost(options, true);
   const getSourceFile = host.getSourceFile.bind(host);
   host.getSourceFile = (name, version, onError, create) => virtual.has(name) ?

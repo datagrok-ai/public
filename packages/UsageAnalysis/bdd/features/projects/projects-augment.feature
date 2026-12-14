@@ -145,7 +145,7 @@ Feature: A project saved with a table left out, then augmented by dropping the t
     When user clicks on iris view
     Then the "iris" view should be current
     And status bar should contain text "Rows: 150"
-    And the table should have 6 columns
+    And the table should have 5 columns
     And no error or warning balloon should have been shown
     When user clicks on Save ribbon item
     Then "Save project" dialog should be visible

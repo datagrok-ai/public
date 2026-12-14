@@ -57,6 +57,44 @@ export function byKind(within: Within, kind: string): HTMLElement[] {
     `; kinds there: ${there.join(', ') || 'none'}`);
 }
 
+/** The item of a list, a grid or a popup's options under `within` keyed `keyOrLabel` (its `data-u2-item`, what a
+ * control's `getItems()` lists as `key`), else the one whose label reads so (case aside). Throws when none or several
+ * are, listing the keys there.
+ * @example
+ * const nibr = byItem(byKind(dialog, 'records-input')[0], 'NIBR logD'); */
+export function byItem(within: Within, keyOrLabel: string): HTMLElement {
+  const root = Query.root(within);
+  const items = Query.all(root, '[data-u2-item]');
+  const keyed = items.filter((el) => el.getAttribute('data-u2-item') === keyOrLabel);
+  const found = keyed.length > 0 ? keyed : items.filter((el) =>
+    Names.same((el.querySelector('[data-u2-part="item-label"]') ?? el).textContent ?? '', keyOrLabel));
+  if (found.length === 1)
+    return found[0];
+  const keys = [...new Set(items.map((el) => `"${el.getAttribute('data-u2-item')}"`))];
+  throw new Error(`byItem: ${found.length === 0 ? 'no item' : `${found.length} items`} in ${Names.of(root)} ` +
+    `${found.length === 0 ? 'is' : 'are'} keyed or labelled "${keyOrLabel}"; items there: ` +
+    `${keys.slice(0, 40).join(', ') || 'none'}`);
+}
+
+/** The part `part` of a control or an item under `within` (its `data-u2-part`, what manifest.json lists as a kind's
+ * `parts`): a row's drag `handle`, a records input's `add` link. Throws when none or several are, naming the parts
+ * there.
+ * @example
+ * user.drag(byPart(byItem(lines, 'NIBR logD'), 'handle'), byItem(lines, 'TPSA'), {onto: true}); */
+export function byPart(within: Within, part: string): HTMLElement {
+  const root = Query.root(within);
+  const parts = Query.all(root, '[data-u2-part]');
+  const found = parts.filter((el) => el.getAttribute('data-u2-part') === part);
+  if (found.length === 1)
+    return found[0];
+  if (found.length > 1) {
+    throw new Error(`byPart: ${found.length} "${part}" parts in ${Names.of(root)}: ` +
+      `${found.map((el) => Names.describe(el)).join(', ')}; look within the one you mean`);
+  }
+  throw new Error(`byPart: no "${part}" part in ${Names.of(root)}; parts there: ` +
+    `${[...new Set(parts.map((el) => el.getAttribute('data-u2-part')))].join(', ') || 'none'}`);
+}
+
 /** The state of the u2 control owning `of` — what automation reads (`DG.U2.state`): label, value, enabled with the
  * reason, readOnly, valid, error, items… Throws outside a u2 control.
  * @example

@@ -326,6 +326,10 @@ export namespace funcs {
     return await grok.functions.call('ChEMBL:Init', {});
   }
 
+  export async function chemblSettingsEditor(propList: any ): Promise<any> {
+    return await grok.functions.call('ChEMBL:ChemblSettingsEditor', { propList });
+  }
+
   /**
    * @param {string} mol
    *   semType: Molecule

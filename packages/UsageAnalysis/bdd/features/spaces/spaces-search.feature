@@ -1,8 +1,9 @@
 @journey @spaces @realizes:views.space
 Feature: Searching spaces
-  The search bar of the Spaces list and of a space's own view: what a match keeps and what a
-  non-match hides. Translated from files/TestTrack/Spaces/spaces-general.test.ts (tests 8 and 14,
-  the part that needs no files).
+  The search bar of the Spaces list: what a match keeps and what a non-match hides. Translated from
+  files/TestTrack/Spaces/spaces-general.test.ts (tests 8 and 14, the part that needs no files). The
+  search inside a space's own view is spaces-hierarchy's last scenario (a child space) and
+  spaces-entity-ops' (files); part of a name and a name nothing carries are the matcher's syntax.
 
   A search is claimed on both sides — the card that must stay and a card that must go — because a
   search box that hides everything passes a one-sided check. The spaces are made through the API: the
@@ -26,26 +27,7 @@ Feature: Searching spaces
     Then BDD-Find link in gallery should be visible
     And BDD-Miss link in gallery should be absent
 
-  Scenario: Part of a name still matches
-    When user enters "BDD-Fi" into gallery search
-    Then BDD-Find link in gallery should be visible
-    And BDD-Miss link in gallery should be absent
-
-  Scenario: A name nothing carries empties the list
-    When user enters "zzz-no-such-space" into gallery search
-    Then BDD-Find link in gallery should be absent
-    And BDD-Miss link in gallery should be absent
-
   Scenario: Clearing the search brings both back
     When user clears gallery search
     Then BDD-Find link in gallery should be visible
     And BDD-Miss link in gallery should be visible
-
-  Scenario: A child space is searchable inside its parent
-    Given a space named "BDD-Find-Child" under "BDD-Find" is on the server
-    When user double-clicks on Spaces---BDD-Find tree node inside browse tree
-    Then BDD-Find-Child link in gallery should be visible
-    When user enters "zzz-no-such-space" into gallery search
-    Then BDD-Find-Child link in gallery should be absent
-    When user clears gallery search
-    Then BDD-Find-Child link in gallery should be visible

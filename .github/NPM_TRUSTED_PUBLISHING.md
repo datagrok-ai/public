@@ -25,6 +25,7 @@ map to exactly one workflow. It already does:
 | `js-api/`             | `datagrok-api`                | `js-api.yml`     |
 | `tools/`              | `datagrok-tools`              | `tools.yml`      |
 | `libraries/<lib>/`    | `@datagrok-libraries/<lib>`   | `libraries.yaml` |
+| `build-config/`       | `@datagrok/build-config`      | `libraries.yaml` |
 | `misc/<project>/`     | `@datagrok-misc/<project>`    | `misc.yaml`      |
 | `packages/<Package>/` | `@datagrok/<package>`         | `packages.yaml`  |
 
