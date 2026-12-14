@@ -18,7 +18,6 @@ Feature: Projects regressions: a dashboard named like its query, moved into a sp
     And simple mode is off
     And the browse panel is open
     And no project named "BDDSameName{time}" is on the server
-    And no space named "BDDSameNameSpace{time}" is on the server
     And a space named "BDDSameNameSpace{time}" is on the server
     And a query "BDDSameName{time}" on "System:Datagrok" is on the server:
       """

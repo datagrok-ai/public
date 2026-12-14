@@ -27,20 +27,18 @@ Feature: Bar chart value axis range and scale
     Then bar chart viewer should have repainted by at least 150 pixels
     And no errors should have been logged
 
-  Scenario: Max below the tallest bar clips it too
+  Scenario: Max below the tallest bar clips it too, and the value-axis slider is there under the pointer on the constrained range
     When user sets "Max" property of bar chart viewer to "60"
     Then the "clipped bars" reading of bar chart viewer should be 4
     When user sets "Show Clipped Bar Indicators" property of bar chart viewer to "false"
     Then bar chart viewer should have repainted by at least 150 pixels
     When user sets "Show Clipped Bar Indicators" property of bar chart viewer to "true"
     Then bar chart viewer should have repainted by at least 150 pixels
-    And no errors should have been logged
-
-  Scenario: The value-axis slider is there under the pointer on the constrained range
     When user hovers over bar chart viewer
     Then x-slider range slider in bar chart viewer should be visible
-    And no errors should have been logged
     When user moves the pointer away from bar chart viewer
+    Then x-slider range slider in bar chart viewer should be hidden
+    And no errors should have been logged
 
   Scenario: A logarithmic axis keeps the clipping and raises no error
     Then "Axis Type" property of bar chart viewer should be "linear"
@@ -62,6 +60,4 @@ Feature: Bar chart value axis range and scale
     Then "Axis Type" property of bar chart viewer should be "linear"
     And the "clipped bars" reading of bar chart viewer should be 0
     And bar chart viewer should be painted
-    When user moves the pointer away from bar chart viewer
-    Then x-slider range slider in bar chart viewer should be hidden
     And no errors should have been logged

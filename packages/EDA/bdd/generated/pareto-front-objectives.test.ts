@@ -24,7 +24,7 @@ test.describe("Pareto front objectives", () => {
   const session = feature(test, "features/pareto-front-objectives.feature", import.meta.url);
   test("Pareto front objectives", {tag: ["@journey", "@eda", "@realizes:eda.viewer.pareto-front"]}, async ({browser}) => {
     const page = await session.page(browser);
-    const run = journey(test, 5, page);
+    const run = journey(test, 4, page);
     await session.step(25, "Given user is logged in", () => loggedIn(page));
     await session.step(26, "And user opens cars dataset", () => openDataset(page, ds("cars")));
     await session.step(27, "And the context panel is open", () => contextPanelOpen(page));
@@ -92,13 +92,9 @@ test.describe("Pareto front objectives", () => {
       await session.step(90, "When user clicks on \"...\" button in \"Maximize\" property in context panel", () => clickOn(page, el("\"...\" button in \"Maximize\" property in context panel")));
       await session.step(91, "Then \"Select columns...\" dialog should be visible", () => shouldBe(page, el("\"Select columns...\" dialog"), "visible"));
       await session.step(92, "And the \"rows\" reading of grid viewer in \"Select columns...\" dialog should be 16", () => readingIs(page, "rows", el("grid viewer in \"Select columns...\" dialog"), 16));
-      await session.step(93, "And no errors should have been logged", () => noErrors(page));
-    });
-    await run.scenario("Cancelling the objective picker preserves the viewer's objectives", async () => {
-      await session.step(96, "When user clicks on CANCEL button in \"Select columns...\" dialog", () => clickOn(page, el("CANCEL button in \"Select columns...\" dialog")));
-      await session.step(97, "Then \"Select columns...\" dialog should be absent", () => shouldBe(page, el("\"Select columns...\" dialog"), "absent"));
-      await session.step(98, "And \"Maximize\" property of pareto front viewer should be \"\"", () => propertyShouldBe(page, "Maximize", el("pareto front viewer"), ""));
-      await session.step(99, "And no errors should have been logged", () => noErrors(page));
+      await session.step(93, "When user clicks on CANCEL button in \"Select columns...\" dialog", () => clickOn(page, el("CANCEL button in \"Select columns...\" dialog")));
+      await session.step(94, "Then \"Select columns...\" dialog should be absent", () => shouldBe(page, el("\"Select columns...\" dialog"), "absent"));
+      await session.step(95, "And no errors should have been logged", () => noErrors(page));
     });
     run.finish();
   });

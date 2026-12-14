@@ -8,7 +8,6 @@ Feature: A view docked under two views side by side reopens under those two, not
 
   A Browse preview of the dashboard (a QA report) made its last view current and left the tab that was in
   front, Home, over cars; it now brings cars, the view saved as active, to the front, as opening it does.
-
   The dashboard is named with the run's time (letters and digits only: the gallery search misses "-") and
   removed with its tables, views and picture when the feature starts and ends.
 
@@ -53,7 +52,9 @@ Feature: A view docked under two views side by side reopens under those two, not
     When user closes all views
     Then no table should be left in the workspace
     Given the browse panel is open
-    And My stuff tree node inside browse tree is expanded
+    # a My stuff bucket loads once per page: one expanded earlier does not list a dashboard saved since
+    When user refreshes the browse tree
+    Given My stuff tree node inside browse tree is expanded
     When user expands the "Dashboards" bucket of My stuff
     And user clicks on "BDDLayoutSpan{time}" in the "Dashboards" bucket of My stuff
     Then the "demog-1000" view should span the "cars" and "iris" views

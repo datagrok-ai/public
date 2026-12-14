@@ -151,7 +151,7 @@ Feature: Box plot statistics and coloring
     When user removes the coloring of "SEX" column
     And user sets "Marker Color Column" property of box plot viewer to ""
 
-  Scenario: A datetime value
+  Scenario: A datetime value keeps its statistics strip, and a date Statistics Format redraws it without an error
     When user sets "Value" property of box plot viewer to "STARTED"
     Then "Value" property of box plot viewer should be "STARTED"
     And box plot viewer should have a "stats" area
@@ -159,7 +159,7 @@ Feature: Box plot statistics and coloring
     And no error or warning balloon should have been shown
     When user sets "Statistics Format" property of box plot viewer to "yyyy-MM-dd HH:mm"
     Then "Statistics Format" property of box plot viewer should be "yyyy-MM-dd HH:mm"
-    And box plot viewer should have a "stats" area
+    And the "stats" area of box plot viewer should have repainted
     And no errors should have been logged
     And no error or warning balloon should have been shown
     When user sets properties of box plot viewer:

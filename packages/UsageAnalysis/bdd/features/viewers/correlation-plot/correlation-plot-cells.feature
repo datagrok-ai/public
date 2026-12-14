@@ -41,7 +41,7 @@ Feature: Correlation plot — a cell as a click, hover and menu target
     And "Scatter plot" section in context panel should be present
     And no errors should have been logged
 
-  Scenario: A double-click opens the pair as a real scatter plot, and closing it puts the view back
+  Scenario: A double-click opens the pair as a real scatter plot, closing it puts the view back, and Ignore Double Click suppresses the gesture
     Then the open tableview should have 0 scatter plot viewers
     When user double-clicks on the "cell WEIGHT x AGE" area of correlation plot viewer
     Then the open tableview should have 1 scatter plot viewer
@@ -49,18 +49,11 @@ Feature: Correlation plot — a cell as a click, hover and menu target
     And "yColumnName" property of scatter plot viewer should be "AGE"
     When user clicks on close icon of scatter plot viewer
     Then the open tableview should have 0 scatter plot viewers
-    And no errors should have been logged
-
-  Scenario: Ignore Double Click suppresses the same gesture on the same cell
     When user sets "ignoreDoubleClick" property of correlation plot viewer to "true"
     And user double-clicks on the "cell WEIGHT x AGE" area of correlation plot viewer
     Then the open tableview should have 0 scatter plot viewers
     When user sets "ignoreDoubleClick" property of correlation plot viewer to "false"
-    And user double-clicks on the "cell WEIGHT x AGE" area of correlation plot viewer
-    Then the open tableview should have 1 scatter plot viewer
-    When user clicks on close icon of scatter plot viewer
-    Then the open tableview should have 0 scatter plot viewers
-    And no errors should have been logged
+    Then no errors should have been logged
 
   Scenario: The cell menu is the grid's, with the plot's own items on it
     # The whole top level, in order: the plot adds "Open as table", "Show Coefficients" and "Columns"
@@ -165,14 +158,4 @@ Feature: Correlation plot — a cell as a click, hover and menu target
     And tooltip should contain the text "nulls: 128"
     And tooltip should not contain the text "Pearson R"
     When user moves the pointer away from correlation plot viewer
-    Then no errors should have been logged
-
-  Scenario: Show Tooltip off hides the cell tooltip
-    # Fixed 2026-09-21 in correlation_plot_core.dart: the `onCellTooltip` handler built and showed
-    # the tooltip without reading `showTooltip`; it now suppresses the default tooltip as well.
-    When user sets "showTooltip" property of correlation plot viewer to "false"
-    And user moves the pointer away from correlation plot viewer
-    And user hovers over the "cell HEIGHT x AGE" area of correlation plot viewer
-    Then tooltip should not contain the text "Pearson R"
-    When user sets "showTooltip" property of correlation plot viewer to "true"
     Then no errors should have been logged

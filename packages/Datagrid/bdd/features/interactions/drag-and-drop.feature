@@ -1,3 +1,4 @@
+@journey
 Feature: Drag and drop: cards into a new order
   A card pressed and dragged over another goes before it (dropped on its left part) or after it (its right part); a
   picked card takes every picked card along, in card order, and the picks stay. The drop starts a custom order, named
@@ -30,6 +31,12 @@ Feature: Drag and drop: cards into a new order
     And the picked cards of Datagrid viewer should be "CPD-106868, CPD-106429, CPD-104037"
     And the status line of Datagrid viewer should read "12 cards, Custom order"
     And 12 rows should be selected
+    # the journey's next scenarios start from the table's order with nothing picked
+    When user clicks on reset order button of Datagrid viewer
+    And user clicks the card "CPD-106868" in Datagrid viewer
+    And user clicks the card "CPD-106868" in Datagrid viewer
+    Then the picked cards of Datagrid viewer should be ""
+    And the status line of Datagrid viewer should read "12 cards"
 
   Scenario: Escape cancels a drag: the order stays, and letting go is no click
     When user drags the card "CPD-106879" after the card "CPD-104065" in Datagrid viewer and holds it

@@ -15,7 +15,6 @@ import '../../bindings/function-view.js';
 import '../../bindings/grid.js';
 import '../../bindings/queries.js';
 import '../../bindings/tile-viewer.js';
-import '../../bindings/trellis-plot.js';
 import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
@@ -58,7 +57,7 @@ test.describe("Asking for access, and granting it", () => {
     await session.step(80, "When user expands Platform tree node inside browse tree", () => expand(page, el("Platform tree node inside browse tree")), undefined, "User 2 opens Platform");
     await session.step(82, "And user clicks on \"Access requests\" tree node inside browse tree", () => clickOn(page, el("\"Access requests\" tree node inside browse tree")), undefined, "User 2 opens Access requests");
     await session.step(83, "Then the \"Access requests\" view should be current", () => viewIsCurrent(page, "Access requests"));
-    await session.step(85, "And \"AskAccess{time}\" access request should contain text \"asks for View on\"", () => shouldContainText(page, el(session.text("\"AskAccess{time}\" access request")), "asks for View on"), undefined, "User 2 reads who asks, and for what");
+    await session.step(85, "And \"AskAccess{time}\" access request should contain text \"asks for View and use (View) on\"", () => shouldContainText(page, el(session.text("\"AskAccess{time}\" access request")), "asks for View and use (View) on"), undefined, "User 2 reads who asks, and for what");
     await session.step(87, "And \"AskAccess{time}\" access request should contain text \"I need it for the weekly report\"", () => shouldContainText(page, el(session.text("\"AskAccess{time}\" access request")), "I need it for the weekly report"), undefined, "… and why");
     await session.step(89, "When user clicks on \"Approve with changes...\" button in \"AskAccess{time}\" access request", () => clickOn(page, el(session.text("\"Approve with changes...\" button in \"AskAccess{time}\" access request"))), undefined, "User 2 clicks Approve with changes");
     await session.step(91, "And user selects \"AskSpace{time} (contains it)\" in \"On\" input in \"Approve with changes\" dialog", () => selectIn(page, session.text("AskSpace{time} (contains it)"), el("\"On\" input in \"Approve with changes\" dialog")), undefined, "User 2 grants View on the whole space");

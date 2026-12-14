@@ -1,8 +1,9 @@
 # Cross-viewer features — what cannot be said yet
 
-The features in this folder rather than in a viewer's own: `viewers-docking.feature`,
-`viewers-layout-download.feature` (View > Layout > Download gives a `.layout` file; what it holds is the layout API's
-test) and `molecule-categories.feature`; and where the rules every viewer shares are checked.
+The features in this folder rather than in a viewer's own: `viewers-docking.feature` (with View > Layout > Download
+giving a `.layout` file — what it holds is the layout API's test; it was `viewers-layout-download.feature` until
+2026-12-13), `viewer-chrome.feature` and `molecule-categories.feature`; and where the rules every viewer shares are
+checked.
 
 ## Rules shared by every viewer
 

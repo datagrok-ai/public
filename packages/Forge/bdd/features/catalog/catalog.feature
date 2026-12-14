@@ -1,6 +1,7 @@
 @journey @serial
 Feature: The model catalog: a model's panes, its commands, comparing, sharing, evaluating and deleting
-  The catalog (opened with Forge:forgeModels) with three iris and quality models the Background trains and saves through Forge:trainModel
+  The catalog (opened with Forge:forgeModels, read in table mode; its search box finds a model by a word of its name,
+  the claim EDA's removed models gallery made) with three iris and quality models the Background trains and saves through Forge:trainModel
   (XGBoost; the iris classifier tagged "demo", a second iris classifier keeping a reference to iris.csv, the quality
   regressor saved last, so it is the newest), and a model row made by hand without a model file. Translated from the
   manual scenarios 2.6, 3.7 (step 3), 4.0 (step 3), 4.1, 4.2 (steps 1-2), 4.3, 4.4 (steps 1-2), 4.5, 4.6, 4.7 (steps
@@ -49,6 +50,7 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
 
   Background:
     Given user is logged in
+    And the "Forge view" user settings are put back at feature end
     And no Forge models named "forge-test-cat-iris-{time}, forge-test-cat-ref-{time}, forge-test-cat-quality-{time}, forge-test-cat-hand-{time}, forge-test-cat-edited-{time}" are on the server
     And no Forge training runs of the tables "forge-test-iris-{time}, forge-test-wine-{time}" are on the server
     And user opens the demo file "iris.csv" as "forge-test-iris-{time}"
@@ -65,17 +67,18 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
       | target | quality |
       | method | XGBoost |
     When user calls "Forge:forgeModels" function
-    Then the "Forge" view should be current
+    Then the "Models" view should be current
     Given the context panel is open
-    Then second grid viewer should list the Forge model "forge-test-cat-iris-{time}"
-    And second grid viewer should list the Forge model "forge-test-cat-ref-{time}"
-    And second grid viewer should list the Forge model "forge-test-cat-quality-{time}"
+    When user clicks on "Show as a table" icon in forge app
+    Then grid viewer in forge app should list the Forge model "forge-test-cat-iris-{time}"
+    And grid viewer in forge app should list the Forge model "forge-test-cat-ref-{time}"
+    And grid viewer in forge app should list the Forge model "forge-test-cat-quality-{time}"
     And no balloon of any colour should have been shown
     And no errors should have been logged
 
   Scenario: A saved model is a platform entity with its author's grants; its Details (4.0, 4.1)
     Then the Forge model "forge-test-cat-iris-{time}" should be an entity on the server with the author's grants
-    When user clicks on the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    When user clicks on the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-iris-{time}"
     And "Details" pane in context panel should be expanded
     And "Performance" pane in context panel should be visible
@@ -96,41 +99,38 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     And there should be 1 visible tag chips in "Details" pane in context panel
     When user switches to the "forge-test-iris-{time}" table view
     And user closes the current view
-    And user switches to the "Forge" view
-    And user clicks on the Forge model "forge-test-cat-quality-{time}" in second grid viewer
+    And user switches to the "Models" view
+    And user clicks on the Forge model "forge-test-cat-quality-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-quality-{time}"
     And value of "Table" detail in context panel should have the text "forge-test-wine-{time} (6497 rows)"
     And value of "Task" detail in context panel should have the text "regression"
     And value of "Applicable to" detail in context panel should have the text "forge-test-wine-{time}"
-    When user clicks on the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    When user clicks on the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-iris-{time}"
     And value of "Method" detail in context panel should have the text "XGBoost"
     And "Details" pane in context panel should not contain text "Applicable to"
     Given user opens the demo file "iris.csv" as "forge-test-iris-{time}"
-    And user switches to the "Forge" view
+    And user switches to the "Models" view
     Then no error or warning balloon should have been shown
     And no errors should have been logged
 
   Scenario: A model's tooltip in the catalog says what it predicts, from what, how, and whose it is (4.2)
-    When user hovers over the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    When user hovers over the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     Then tooltip should contain text "forge-test-cat-iris-{time}"
-    And tooltip should contain text "Predicts Species from 4 features with XGBoost · classification · 150 rows"
-    And tooltip should contain text "Sepal.Length, Sepal.Width, Petal.Length, Petal.Width"
+    And tooltip should contain text "Predicts Species with XGBoost from Sepal.Length, Sepal.Width, Petal.Length"
     And tooltip should contain text "by admin"
-    And tooltip should contain text "Data storage: None · Tags: demo"
-    When user hovers over the Forge model "forge-test-cat-quality-{time}" in second grid viewer
-    Then tooltip should contain text "Predicts quality from 11 features with XGBoost · regression · 6497 rows"
-    And tooltip should contain text "fixed.acidity, volatile.acidity, citric.acid, residual.sugar, chlorides +6 more"
+    When user hovers over the Forge model "forge-test-cat-quality-{time}" in grid viewer in forge app
+    Then tooltip should contain text "Predicts quality with XGBoost from fixed.acidity, volatile.acidity, citric.acid"
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
   Scenario: Performance shows the stored metrics and offers Run Evaluation; a model without metrics says so (4.3)
-    When user reopens the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    When user reopens the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-iris-{time}"
     When user expands "Performance" pane in context panel
     Then the "text of cell 1 of Metric" reading of grid viewer in "Performance" pane in context panel should be "Accuracy"
     And the "text of cell 2 of Metric" reading of grid viewer in "Performance" pane in context panel should be "F1 score"
-    And the "rows" reading of grid viewer in "Performance" pane in context panel should be 6
+    And the "rows" reading of grid viewer in "Performance" pane in context panel should be 8
     And the "text of cell 1 of Train" reading of grid viewer in "Performance" pane in context panel should be the "metrics.train.accuracy" of the Forge model "forge-test-cat-iris-{time}" on the server to three decimals
     And the "text of cell 1 of Validation" reading of grid viewer in "Performance" pane in context panel should be the "metrics.validation.accuracy" of the Forge model "forge-test-cat-iris-{time}" on the server to three decimals
     And the "text of cell 2 of Train" reading of grid viewer in "Performance" pane in context panel should be the "metrics.train.f1" of the Forge model "forge-test-cat-iris-{time}" on the server to three decimals
@@ -142,7 +142,7 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     And "Run Evaluation" button in "Performance" pane in context panel should be visible
     When user hovers over "Run Evaluation" button in "Performance" pane in context panel
     Then tooltip should contain text "Apply the model to its training data, or to an open table, and show how well it predicts."
-    When user clicks on the Forge model "forge-test-cat-quality-{time}" in second grid viewer
+    When user clicks on the Forge model "forge-test-cat-quality-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-quality-{time}"
     When user expands "Performance" pane in context panel
     Then the "text of cell 1 of Metric" reading of grid viewer in "Performance" pane in context panel should be "MSE"
@@ -153,7 +153,7 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     When user remembers the catalog loads
     And user clicks on "Refresh" icon in forge app
     Then every catalog should have reloaded
-    When user clicks on the Forge model "forge-test-cat-hand-{time}" in second grid viewer
+    When user clicks on the Forge model "forge-test-cat-hand-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-hand-{time}"
     When user expands "Performance" pane in context panel
     Then "Performance" pane in context panel should contain text "No metrics were recorded for this model."
@@ -163,13 +163,14 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
 
   Scenario: Applied from the catalog, the model's Activity, Last run and Applications show the application (4.4)
     Given user counts the task bar entries
-    When user clicks on the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    When user clicks on the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-iris-{time}"
     And value of "Last run" detail in context panel should have the text "Never"
     And value of "Applications" detail in context panel should have the text "0"
     When user expands "Activity" pane in context panel
     Then "Activity" pane in context panel should contain text "Not applied yet."
-    When user clicks on "Apply model" icon in forge app
+    When user right-clicks on the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
+    And user picks "Apply..." from the open menu
     Then there should be 1 visible "Apply predictive model" dialog
     And Model input in "Apply predictive model" dialog should have value "forge-test-cat-iris-{time}"
     And Table input in "Apply predictive model" dialog should have value "forge-test-iris-{time}"
@@ -181,7 +182,7 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     And an info balloon containing 'Added the column "Species (predicted)" to forge-test-iris-{time}.' should have been shown
     And the table should have a column "Species (predicted)"
     And the model "forge-test-cat-iris-{time}" should have 1 application on the server
-    Given user switches to the "Forge" view
+    Given user switches to the "Models" view
     Then the context panel should show the Forge model "forge-test-cat-iris-{time}"
     And value of "Applications" detail in context panel should have the text "1"
     And value of "Last run" detail in context panel should start with the time of the newest application of the model "forge-test-cat-iris-{time}"
@@ -208,16 +209,13 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     And no errors should have been logged
 
   Scenario: Two selected models compare in the context panel and in a view of their own (4.5)
-    Then "Compare in a new view" icon in forge app should be disabled
-    When user selects the Forge models "forge-test-cat-quality-{time}, forge-test-cat-iris-{time}" in second grid viewer
-    Then "Compare in a new view" icon in forge app should be enabled
-    And the context panel should contain text "Compare 2 models"
+    When user selects the Forge models "forge-test-cat-quality-{time}, forge-test-cat-iris-{time}" in grid viewer in forge app
+    Then the context panel should contain text "Compare 2 models"
     And forms viewer in context panel should be visible
-    When user hovers over "Compare in a new view" icon in forge app
-    Then tooltip should contain text "Compare in a new view"
-    When user clicks on "Compare in a new view" icon in forge app
+    When user right-clicks on the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
+    And user picks "Compare" from the open menu
     Then the "Compare models" view should be current
-    And table "Compare models" should have columns "Name, Description, Method, Task, Target, Training rows, Created, MSE (train), MSE (validation), RMSE (train), RMSE (validation), MAE (train), MAE (validation), R2 (train), R2 (validation), Accuracy (train), Accuracy (validation), F1 score (train), F1 score (validation)"
+    And table "Compare models" should have columns "Name, Description, Method, Task, Target, Training rows, Created, MSE (train), MSE (validation), RMSE (train), RMSE (validation), MAE (train), MAE (validation), R2 (train), R2 (validation), Accuracy (train), Accuracy (validation), F1 score (train), F1 score (validation), AUC-ROC (train), AUC-ROC (validation), Balanced accuracy (train), Balanced accuracy (validation), MCC (train), MCC (validation), Average precision (train), Average precision (validation), Log loss (train), Log loss (validation), Brier score (train), Brier score (validation)"
     And table "Compare models" should have 2 rows
     And forms viewer should be visible
     And the "text of cell 1 of Name" reading of grid viewer should be "forge-test-cat-quality-{time}"
@@ -230,21 +228,22 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     Then the "text of cell 1 of Accuracy (validation)" reading of grid viewer should be ""
     And the "text of cell 2 of Accuracy (validation)" reading of grid viewer should be between 0.85 and 1
     When user closes the current view
-    And user switches to the "Forge" view
-    And user right-clicks on the Forge model "forge-test-cat-quality-{time}" in second grid viewer
+    And user switches to the "Models" view
+    And user right-clicks on the Forge model "forge-test-cat-quality-{time}" in grid viewer in forge app
     Then the open menu should list "Compare"
     When user closes the context menu
-    And user toggles the selection of the Forge model "forge-test-cat-quality-{time}" in second grid viewer
-    Then "Compare in a new view" icon in forge app should be disabled
-    And the context panel should show the Forge model "forge-test-cat-quality-{time}"
-    When user toggles the selection of the Forge model "forge-test-cat-iris-{time}" in second grid viewer
-    Then "Compare in a new view" icon in forge app should be disabled
-    And second grid viewer should have 0 selected rows
+    And user toggles the selection of the Forge model "forge-test-cat-quality-{time}" in grid viewer in forge app
+    Then the context panel should show the Forge model "forge-test-cat-quality-{time}"
+    When user toggles the selection of the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
+    Then grid viewer in forge app should have 0 selected rows
+    When user right-clicks on the Forge model "forge-test-cat-quality-{time}" in grid viewer in forge app
+    Then the open menu should not list "Compare"
+    When user closes the context menu
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
   Scenario: A model's row menu has Forge's commands; Apply... opens on the table Applicable to holds, else the first open one it fits (4.6)
-    When user right-clicks on the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    When user right-clicks on the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     Then the open menu should list "Apply..."
     And the open menu should list "Edit model..."
     And the open menu should list "Download"
@@ -253,15 +252,15 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     And the open menu should not list "Compare"
     When user closes the context menu
     Given user opens the demo file "iris.csv" as "forge-test-iris2-{time}"
-    And user switches to the "Forge" view
+    And user switches to the "Models" view
     When user closes the current view
     And user switches to the "forge-test-wine-{time}" table view
     And user calls "Forge:forgeModels" function
-    Then the "Forge" view should be current
-    And there should be 1 open view named "Forge"
+    Then the "Models" view should be current
+    And there should be 1 open view named "Models"
     When user selects "forge-test-iris2-{time}" in "Applicable to" input in forge app
     Then "Applicable to" input in forge app should have value "forge-test-iris2-{time}"
-    When user right-clicks on the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    When user right-clicks on the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     And user picks "Apply..." from the open menu
     Then there should be 1 visible "Apply predictive model" dialog
     And Table input in "Apply predictive model" dialog should have value "forge-test-iris2-{time}"
@@ -271,8 +270,8 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     When user selects "" in "Applicable to" input in forge app
     Then "Applicable to" input in forge app should have value ""
     Given user switches to the "forge-test-iris2-{time}" table view
-    And user switches to the "Forge" view
-    When user right-clicks on the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    And user switches to the "Models" view
+    When user right-clicks on the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     And user picks "Apply..." from the open menu
     Then there should be 1 visible "Apply predictive model" dialog
     And Table input in "Apply predictive model" dialog should have value "forge-test-iris-{time}"
@@ -281,14 +280,14 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     Then the "Apply predictive model" dialog should close
     Given user switches to the "forge-test-iris2-{time}" table view
     When user closes the current view
-    And user switches to the "Forge" view
+    And user switches to the "Models" view
     Then no error or warning balloon should have been shown
     And no errors should have been logged
 
   Scenario: Tags are edited in Details and in Edit model..., which renames the model too; the name is never empty (4.7)
     Given the table "forge-test-iris2-{time}" is closed
-    And user switches to the "Forge" view
-    When user reopens the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    And user switches to the "Models" view
+    When user reopens the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-iris-{time}"
     And there should be 1 visible tag chips in "Details" pane in context panel
     When user remembers the catalog loads
@@ -296,10 +295,10 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     And user presses Enter in tags box in "Details" pane in context panel
     Then there should be 2 visible tag chips in "Details" pane in context panel
     And every catalog should have reloaded
-    And the "tags" cell of the Forge model "forge-test-cat-iris-{time}" in second grid viewer should read "demo, second"
+    And the "tags" cell of the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app should read "demo, second"
     And the Forge model "forge-test-cat-iris-{time}" on the server should have:
       | tags | demo, second |
-    When user right-clicks on the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    When user right-clicks on the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     And user picks "Edit model..." from the open menu
     Then there should be 1 visible "Edit model" dialog
     And Name input in "Edit model" dialog should have value "forge-test-cat-iris-{time}"
@@ -316,13 +315,13 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     Then the "Edit model" dialog should close
     And an info balloon containing 'Model "forge-test-cat-edited-{time}" updated.' should have been shown
     And every catalog should have reloaded
-    And second grid viewer should list the Forge model "forge-test-cat-edited-{time}"
-    And second grid viewer should not list the Forge model "forge-test-cat-iris-{time}"
+    And grid viewer in forge app should list the Forge model "forge-test-cat-edited-{time}"
+    And grid viewer in forge app should not list the Forge model "forge-test-cat-iris-{time}"
     And the context panel should show the Forge model "forge-test-cat-edited-{time}"
     And the Forge model "forge-test-cat-edited-{time}" on the server should have:
       | tags | demo, second, third |
     And 0 Forge models named "forge-test-cat-iris-{time}" should be on the server
-    When user right-clicks on the Forge model "forge-test-cat-edited-{time}" in second grid viewer
+    When user right-clicks on the Forge model "forge-test-cat-edited-{time}" in grid viewer in forge app
     And user picks "Edit model..." from the open menu
     Then there should be 1 visible "Edit model" dialog
     When user enters "forge-test-cat-iris-{time}" into Name input in "Edit model" dialog
@@ -330,53 +329,65 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     And user clicks on OK button in "Edit model" dialog
     Then the "Edit model" dialog should close
     And every catalog should have reloaded
-    And second grid viewer should list the Forge model "forge-test-cat-iris-{time}"
+    And grid viewer in forge app should list the Forge model "forge-test-cat-iris-{time}"
     And 1 Forge model named "forge-test-cat-iris-{time}" should be on the server
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
-  Scenario: Download takes the model file out; a row without one offers no Download and is deleted with the trash icon (4.8, 3.7)
+  Scenario: Download takes the model file out; a row without one offers no Download and is deleted from the menu (4.8, 3.7)
     Given user watches downloads
-    When user right-clicks on the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    When user right-clicks on the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     And user picks "Download" from the open menu
     Then a file "forge-test-cat-iris-{time}.bin" should have been downloaded
     And the downloaded file "forge-test-cat-iris-{time}.bin" should have the size of the model file of the Forge model "forge-test-cat-iris-{time}"
-    When user right-clicks on the Forge model "forge-test-cat-hand-{time}" in second grid viewer
+    When user right-clicks on the Forge model "forge-test-cat-hand-{time}" in grid viewer in forge app
     Then the open menu should list "Delete model"
     And the open menu should not list "Download"
     When user closes the context menu
-    And user clicks on the Forge model "forge-test-cat-hand-{time}" in second grid viewer
+    And user clicks on the Forge model "forge-test-cat-hand-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-hand-{time}"
     When user remembers the catalog loads
-    And user clicks on "Delete model" icon in forge app
+    And user right-clicks on the Forge model "forge-test-cat-hand-{time}" in grid viewer in forge app
+    And user picks "Delete model" from the open menu
     Then there should be 1 visible "Delete model" dialog
     And "Delete model" dialog should contain text 'Delete the model "forge-test-cat-hand-{time}"?'
     When user clicks on OK button in "Delete model" dialog
     Then every catalog should have reloaded
-    And second grid viewer should not list the Forge model "forge-test-cat-hand-{time}"
+    And grid viewer in forge app should not list the Forge model "forge-test-cat-hand-{time}"
     And 0 Forge models named "forge-test-cat-hand-{time}" should be on the server
+    And no error or warning balloon should have been shown
+    And no errors should have been logged
+
+  Scenario: The search keeps the models a word of whose name it finds (4.11)
+    When user types "ref" into catalog search
+    Then grid viewer in forge app should list the Forge model "forge-test-cat-ref-{time}"
+    And grid viewer in forge app should not list the Forge model "forge-test-cat-iris-{time}"
+    And grid viewer in forge app should not list the Forge model "forge-test-cat-quality-{time}"
+    When user clears catalog search
+    Then grid viewer in forge app should list the Forge model "forge-test-cat-iris-{time}"
+    And grid viewer in forge app should list the Forge model "forge-test-cat-quality-{time}"
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
   Scenario: Applicable to keeps the models an open table fits, in the browser; a closed table leaves it (4.11)
     When user selects "forge-test-iris-{time}" in "Applicable to" input in forge app
-    Then second grid viewer should list the Forge model "forge-test-cat-iris-{time}"
-    And second grid viewer should list the Forge model "forge-test-cat-ref-{time}"
-    And second grid viewer should not list the Forge model "forge-test-cat-quality-{time}"
+    Then grid viewer in forge app should list the Forge model "forge-test-cat-iris-{time}"
+    And grid viewer in forge app should list the Forge model "forge-test-cat-ref-{time}"
+    And grid viewer in forge app should not list the Forge model "forge-test-cat-quality-{time}"
     When user selects "forge-test-wine-{time}" in "Applicable to" input in forge app
-    Then second grid viewer should list the Forge model "forge-test-cat-quality-{time}"
-    And second grid viewer should not list the Forge model "forge-test-cat-iris-{time}"
-    And second grid viewer should not list the Forge model "forge-test-cat-ref-{time}"
+    Then grid viewer in forge app should list the Forge model "forge-test-cat-quality-{time}"
+    And grid viewer in forge app should not list the Forge model "forge-test-cat-iris-{time}"
+    And grid viewer in forge app should not list the Forge model "forge-test-cat-ref-{time}"
     When user selects "" in "Applicable to" input in forge app
-    Then second grid viewer should list the Forge model "forge-test-cat-iris-{time}"
-    And second grid viewer should list the Forge model "forge-test-cat-ref-{time}"
-    And second grid viewer should list the Forge model "forge-test-cat-quality-{time}"
+    Then grid viewer in forge app should list the Forge model "forge-test-cat-iris-{time}"
+    And grid viewer in forge app should list the Forge model "forge-test-cat-ref-{time}"
+    And grid viewer in forge app should list the Forge model "forge-test-cat-quality-{time}"
     When user selects "forge-test-wine-{time}" in "Applicable to" input in forge app
     And user switches to the "forge-test-wine-{time}" table view
     And user closes the current view
-    And user switches to the "Forge" view
+    And user switches to the "Models" view
     Then "Applicable to" input in forge app should have value ""
-    And second grid viewer should list the Forge model "forge-test-cat-iris-{time}"
+    And grid viewer in forge app should list the Forge model "forge-test-cat-iris-{time}"
     And "Applicable to" input in forge app should contain text "forge-test-iris-{time}"
     And "Applicable to" input in forge app should not contain text "forge-test-wine-{time}"
     And no table named "forge-test-iris-{time}" should be on the server
@@ -384,7 +395,7 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     And no errors should have been logged
 
   Scenario: Shared with a user through the platform's dialog, the model shows the grant; the grant is taken back (4.12)
-    When user reopens the Forge model "forge-test-cat-quality-{time}" in second grid viewer
+    When user reopens the Forge model "forge-test-cat-quality-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-quality-{time}"
     When user expands "Sharing" pane in context panel
     Then "Sharing" pane in context panel should contain text "Not shared yet. Only its author and administrators can see this model."
@@ -411,7 +422,7 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
 
   Scenario: Run Evaluation measures a model on its data or an open table, without a record or a column (5.15)
     Given user counts the task bar entries
-    When user clicks on the Forge model "forge-test-cat-ref-{time}" in second grid viewer
+    When user clicks on the Forge model "forge-test-cat-ref-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-ref-{time}"
     When user expands "Performance" pane in context panel
     And user clicks on "Run Evaluation" button in "Performance" pane in context panel
@@ -425,11 +436,11 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     And "Performance" results panel should contain text "Evaluation: iris (150 rows)"
     And "Predicted Species vs Actual" results panel should be visible
     And the open table views should be exactly "forge-test-iris-{time}"
-    And table "forge-test-iris-{time}" should have columns "col 1, Sepal.Length, Sepal.Width, Petal.Length, Petal.Width, Species, Species (predicted)"
+    And table "forge-test-iris-{time}" should have columns "Sepal.Length, Sepal.Width, Petal.Length, Petal.Width, Species, Species (predicted)"
     And the model "forge-test-cat-ref-{time}" should have 0 applications on the server
     When user closes the current view
-    And user switches to the "Forge" view
-    And user clicks on the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    And user switches to the "Models" view
+    And user clicks on the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-iris-{time}"
     When user expands "Performance" pane in context panel
     And user clicks on "Run Evaluation" button in "Performance" pane in context panel
@@ -442,7 +453,7 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     And the task bar entry that showed "Evaluating forge-test-cat-iris-{time}" should have ended
     And the task bar should have shown 1 entry "Evaluating forge-test-cat-iris-{time}"
     And "Performance" results panel should contain text "Evaluation: forge-test-iris-{time} (150 rows)"
-    And table "forge-test-iris-{time}" should have columns "col 1, Sepal.Length, Sepal.Width, Petal.Length, Petal.Width, Species, Species (predicted)"
+    And table "forge-test-iris-{time}" should have columns "Sepal.Length, Sepal.Width, Petal.Length, Petal.Width, Species, Species (predicted)"
     And the table "forge-test-iris-{time}" should have no mouse-over row
     When user hovers over the "marker of row 5" area of scatter plot viewer in "Predicted Species vs Actual" results panel
     Then the mouse-over row of the table "forge-test-iris-{time}" should be the "hovered row" reading of scatter plot viewer in "Predicted Species vs Actual" results panel
@@ -450,13 +461,13 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     When user closes the current view
     And user switches to the "forge-test-iris-{time}" table view
     And user closes the current view
-    And user switches to the "Forge" view
-    And user reopens the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    And user switches to the "Models" view
+    And user reopens the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-iris-{time}"
     When user expands "Performance" pane in context panel
     And user clicks on "Run Evaluation" button in "Performance" pane in context panel
     Then a warning balloon containing "No open table has the columns the model needs. Open its training data or a similar table." should have been shown
-    When user clicks on the Forge model "forge-test-cat-ref-{time}" in second grid viewer
+    When user clicks on the Forge model "forge-test-cat-ref-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-ref-{time}"
     When user expands "Performance" pane in context panel
     And user clicks on "Run Evaluation" button in "Performance" pane in context panel
@@ -467,34 +478,25 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
     Then no error or warning balloon should have been shown
     And no errors should have been logged
 
-  Scenario: Deleted with the trash icon in a second catalog, the model leaves both catalogs, its file and the panel; its run stays (2.6)
-    Given user opens the "Forge" app
-    Then "Delete model" icon in forge app should be disabled
-    And the newest training run of the table "forge-test-wine-{time}" should be linked to the model "forge-test-cat-quality-{time}"
-    When user clicks on the Forge model "forge-test-cat-quality-{time}" in second grid viewer
-    Then "Delete model" icon in forge app should be enabled
-    And the context panel should show the Forge model "forge-test-cat-quality-{time}"
-    When user hovers over "Delete model" icon in forge app
-    Then tooltip should contain text "Delete model"
+  Scenario: Deleted from the catalog, the model leaves it, its file and the panel; its run stays (2.6)
+    Given the newest training run of the table "forge-test-wine-{time}" should be linked to the model "forge-test-cat-quality-{time}"
+    When user clicks on the Forge model "forge-test-cat-quality-{time}" in grid viewer in forge app
+    Then the context panel should show the Forge model "forge-test-cat-quality-{time}"
     When user remembers the catalog loads
-    And user clicks on "Delete model" icon in forge app
+    And user right-clicks on the Forge model "forge-test-cat-quality-{time}" in grid viewer in forge app
+    And user picks "Delete model" from the open menu
     Then there should be 1 visible "Delete model" dialog
     And "Delete model" dialog should contain text 'Delete the model "forge-test-cat-quality-{time}"?'
     When user clicks on OK button in "Delete model" dialog
-    Then there should be 2 open views named "Forge"
-    And every catalog should have reloaded
-    And second grid viewer should not list the Forge model "forge-test-cat-quality-{time}"
+    Then every catalog should have reloaded
+    And grid viewer in forge app should not list the Forge model "forge-test-cat-quality-{time}"
+    And grid viewer in forge app should list the Forge model "forge-test-cat-iris-{time}"
     And the context panel should not show the Forge model "forge-test-cat-quality-{time}"
-    Given user switches to the "Forge" view
-    Then the first Forge view should be shown
-    And the shown catalog should have reloaded
-    And second grid viewer should not list the Forge model "forge-test-cat-quality-{time}"
-    And second grid viewer should list the Forge model "forge-test-cat-iris-{time}"
     When user remembers the catalog loads
     And user clicks on "Refresh" icon in forge app
     Then the shown catalog should have reloaded
-    And second grid viewer should not list the Forge model "forge-test-cat-quality-{time}"
-    And second grid viewer should list the Forge model "forge-test-cat-iris-{time}"
+    And grid viewer in forge app should not list the Forge model "forge-test-cat-quality-{time}"
+    And grid viewer in forge app should list the Forge model "forge-test-cat-iris-{time}"
     And the model file folder of the deleted Forge model "forge-test-cat-quality-{time}" should be gone
     And the newest training run of the table "forge-test-wine-{time}" should have:
       | status   | completed |
@@ -504,16 +506,16 @@ Feature: The model catalog: a model's panes, its commands, comparing, sharing, e
 
   Scenario: Deleted from the row menu, the model goes with its file and its applications (4.9)
     Then the model "forge-test-cat-iris-{time}" should have 1 application on the server
-    When user reopens the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    When user reopens the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-cat-iris-{time}"
-    When user right-clicks on the Forge model "forge-test-cat-iris-{time}" in second grid viewer
+    When user right-clicks on the Forge model "forge-test-cat-iris-{time}" in grid viewer in forge app
     And user remembers the catalog loads
     And user picks "Delete model" from the open menu
     Then there should be 1 visible "Delete model" dialog
     And "Delete model" dialog should contain text 'Delete the model "forge-test-cat-iris-{time}"?'
     When user clicks on OK button in "Delete model" dialog
     Then every catalog should have reloaded
-    And second grid viewer should not list the Forge model "forge-test-cat-iris-{time}"
+    And grid viewer in forge app should not list the Forge model "forge-test-cat-iris-{time}"
     And the context panel should not show the Forge model "forge-test-cat-iris-{time}"
     And 0 Forge models named "forge-test-cat-iris-{time}" should be on the server
     And the model file folder of the deleted Forge model "forge-test-cat-iris-{time}" should be gone

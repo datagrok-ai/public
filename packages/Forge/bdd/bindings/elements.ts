@@ -46,7 +46,12 @@ element('tags box', {selector: 'input.d4-tags-selector-input',
 element('tag chips', {selector: '.d4-tags-selector-tags-container > *',
   description: 'the chips of a Tags input, one per tag'});
 
-element('forge app', {selector: '.forge-app', description: 'the Forge view: Methods and the model catalog'});
+/* The catalog shows cards by default; its grid ("grid viewer in forge app") is on the page only in table mode ("Show
+   as a table" icon), which the account keeps (`grok.userSettings` "Forge view"): a feature that switches puts the
+   settings back at its end. */
+element('forge app', {selector: '.forge-app', description: 'the Models view: the model catalog'});
+element('catalog search', {selector: '.forge-app .forge-gallery .d4-search-bar input',
+  description: 'the search box of the Models view\'s gallery: words of a model\'s name, target, method or task, and #tags'});
 
 /* LIB-PROMOTE: a line of the table pane Models (`table-models-panel.ts`) has the shape of the built-in Models
    pane's rows (`d4-entity-markup-row`): the run icon, the name as a link, the menu arrow of `ui.contextActions`. */

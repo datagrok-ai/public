@@ -125,4 +125,5 @@ Feature: Pick Up / Apply Coloring from the header menu, and a column's coloring 
     When user picks "Color Coding > Apply Coloring" from the context menu of the "header HEIGHT" area of grid
     Then "HEIGHT" column should be color-coded linearly
     And "WEIGHT" column should be color-coded linearly
+    And the "color of cell 1 of HEIGHT" and "color of cell 2 of HEIGHT" readings of grid should differ
     And "SEX" column should have no color coding

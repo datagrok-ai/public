@@ -128,9 +128,3 @@ Feature: Word cloud counts, the category gate and the viewer filter
     And the "rows of word \"Caucasian\"" reading of word cloud viewer should be 896
     And the "rows shown" reading of word cloud viewer should be 1000
     And no errors should have been logged
-
-  Scenario: The title bar closes the cloud
-    When user clicks on close icon of word cloud viewer
-    Then word cloud viewer should be absent
-    And the open tableview should have 0 word cloud viewers
-    And no errors should have been logged

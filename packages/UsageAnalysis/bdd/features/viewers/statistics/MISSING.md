@@ -1,7 +1,7 @@
 # Statistics — what the features cannot say yet
 
 Written during the viewer gap round of 23 Oct 2026 against `stats_viewer/CLAUDE.md` "Automation
-surface" and `statistics-ui.md` / `statistics.md`. Back Color is in `statistics-back-color.feature`.
+surface" and `statistics-ui.md` / `statistics.md`. Back Color is in `statistics.feature` (it was `statistics-back-color.feature` until 2026-12-13).
 
 ## Still open
 

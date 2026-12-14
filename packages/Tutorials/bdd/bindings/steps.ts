@@ -223,6 +223,40 @@ export const stickySchemaExists = Then('the Sticky Meta schema {string} should e
     {message: `the "${schema}" schema on the server`}).toBe(true);
 }, {tier: 'api', description: 'the schema is saved on the server'});
 
+/** What other packages add to the Tutorials view, read as the app reads it at init (`tutorialsInit`): a track
+ * function's track, and a tutorial function's track (its `track` option, else its package's friendly name). */
+const registeredByPackages = (page: Page): Promise<{tracks: string[]; tutorials: number}> => page.evaluate(() => {
+  const tracks = new Set<string>();
+  for (const f of DG.Func.find({tags: ['track']}))
+    tracks.add(String(f.options['name']));
+  const tutorials = DG.Func.find({tags: ['tutorial']});
+  for (const f of tutorials)
+    tracks.add(String(f.options['track'] ?? f.package.friendlyName));
+  return {tracks: Array.from(tracks), tutorials: tutorials.length};
+});
+
+const shownInView = (page: Page, selector: string): Promise<string[]> => page.evaluate((s) =>
+  Array.from(document.querySelectorAll(s)).filter((e) => (e as HTMLElement).offsetParent !== null)
+    .map((e) => (e.closest('[data-name]') as HTMLElement | null)?.getAttribute('data-name') ?? '').sort(), selector);
+
+export const tracksShown = Then('the Tutorials view should show the tracks {string} and every track another package registers',
+  async (page: Page, list: string) => {
+    const builtIn = list.split(',').map((s) => s.trim()).filter(Boolean);
+    const {tracks} = await registeredByPackages(page);
+    const expected = Array.from(new Set([...builtIn, ...tracks])).sort();
+    await expect.poll(() => shownInView(page, '.tutorials-track[data-name]'),
+      {message: `the tracks of the Tutorials view (built in: ${builtIn.join(', ')}; registered by packages: ${tracks.join(', ') || 'none'})`})
+      .toEqual(expected);
+  }, {description: 'the visible tracks are exactly the built-in ones named and the tracks the stand\'s packages register (track and tutorial functions), so a package installed on the stand changes no claim'});
+
+export const cardsShown = Then('the Tutorials view should show {int} built-in tutorial cards and a card for every tutorial another package registers',
+  async (page: Page, builtIn: number) => {
+    const {tutorials} = await registeredByPackages(page);
+    await expect.poll(async () => (await shownInView(page, '.tutorials-card[role="button"]')).length,
+      {message: `the tutorial cards of the Tutorials view (${builtIn} built in, ${tutorials} registered by packages)`})
+      .toBe(builtIn + tutorials);
+  }, {description: 'the visible cards are the built-in tutorials counted and one per tutorial function of the stand\'s packages'});
+
 export const cliffMoleculeIsCurrent = Then('{element} should show the current row', async (page: Page, target: ElementRef) => {
   const label = await (await locate(page, target)).getAttribute('aria-label') ?? '';
   const row = Number(/ of row (\d+)$/.exec(label)?.[1] ?? 0);

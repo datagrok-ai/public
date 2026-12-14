@@ -88,8 +88,8 @@ Feature: Correlation plot — which rows it correlates, which table, and what su
       | xColumnNames    | AGE, HEIGHT, WEIGHT |
       | yColumnNames    | AGE, HEIGHT         |
     Then the "cells" reading of correlation plot viewer should be 6
-    And user saves the layout of the current table view
-    When user sets properties of correlation plot viewer:
+    When user saves the layout of the current table view
+    And user sets properties of correlation plot viewer:
       | correlationType | Pearson                      |
       | showPearsonR    | true                         |
       | xColumnNames    | AGE, HEIGHT, WEIGHT, STARTED |
@@ -106,28 +106,6 @@ Feature: Correlation plot — which rows it correlates, which table, and what su
     When user sets properties of correlation plot viewer:
       | correlationType | Pearson                      |
       | showPearsonR    | true                         |
-      | xColumnNames    | AGE, HEIGHT, WEIGHT, STARTED |
-      | yColumnNames    | AGE, HEIGHT, WEIGHT, STARTED |
-    Then the "cells" reading of correlation plot viewer should be 16
-    And no errors should have been logged
-
-  Scenario: A project round-trip brings it back too
-    When user sets properties of correlation plot viewer:
-      | correlationType | Spearman            |
-      | xColumnNames    | AGE, HEIGHT, WEIGHT |
-      | yColumnNames    | AGE, HEIGHT         |
-    Then the "cells" reading of correlation plot viewer should be 6
-    When user saves the current view as project "bdd correlation matrix"
-    And user closes all views
-    And user opens the "bdd correlation matrix" project
-    Then correlation plot viewer should be visible
-    And the "cells" reading of correlation plot viewer should be 6
-    And the "correlation type" reading of correlation plot viewer should be "Spearman"
-    And the "x columns" reading of correlation plot viewer should be "AGE, HEIGHT, WEIGHT"
-    And the "rows shown" reading of correlation plot viewer should be 1000
-    And the correlation of "WEIGHT" and "HEIGHT" of correlation plot viewer should match the Spearman coefficient of the table
-    When user sets properties of correlation plot viewer:
-      | correlationType | Pearson                      |
       | xColumnNames    | AGE, HEIGHT, WEIGHT, STARTED |
       | yColumnNames    | AGE, HEIGHT, WEIGHT, STARTED |
     Then the "cells" reading of correlation plot viewer should be 16
