@@ -43,7 +43,7 @@ function readAll(d) {
 }
 const testsText = readAll(path.resolve(root, '../packages/ApiTests/src'));
 const samplesText = readAll(path.resolve(root, '../packages/ApiSamples/scripts'));
-const helpText = readAll(path.resolve(root, '../help/develop'));
+const helpText = readAll(path.resolve(root, '../../help/develop'));
 
 const members = [];
 const fileStats = {};
@@ -51,6 +51,7 @@ const fileStats = {};
 function hasJsDoc(node) { return ts.getJSDocCommentsAndTags(node).length > 0; }
 function docText(node) { return ts.getJSDocCommentsAndTags(node).map((t) => t.getFullText()).join('\n'); }
 function isExported(node) { return !!(ts.getCombinedModifierFlags(node) & ts.ModifierFlags.Export); }
+function isInternal(node) { return /@internal\b/.test(docText(node)); }
 function isPublic(node) {
   const f = ts.getCombinedModifierFlags(node);
   return !(f & ts.ModifierFlags.Private) && !(f & ts.ModifierFlags.Protected);
@@ -81,7 +82,7 @@ for (const file of files) {
 
   ts.forEachChild(sf, function visit(node) {
     if (ts.isClassDeclaration(node) || ts.isInterfaceDeclaration(node)) {
-      if (!isExported(node)) return;
+      if (!isExported(node) || isInternal(node)) return;
       st.exports++;
       const owner = nameOf(node);
       const isIface = ts.isInterfaceDeclaration(node);
@@ -90,24 +91,24 @@ for (const file of files) {
         if (!isPublic(m)) continue;
         if (ts.isConstructorDeclaration(m)) continue;
         const nm = m.name ? m.name.getText() : '(index)';
-        if (nm.startsWith('_') || nm === 'dart') continue;
+        if (nm.startsWith('_') || nm === 'dart' || isInternal(m)) continue;
         const kind = ts.isMethodDeclaration(m) || ts.isMethodSignature(m) ? 'method' : ts.isGetAccessor(m) ? 'getter' : ts.isSetAccessor(m) ? 'setter' : 'prop';
         if (kind === 'setter') continue;
         addMember(owner, kind, m, nm);
       }
     }
     else if (ts.isFunctionDeclaration(node)) {
-      if (!isExported(node)) return;
+      if (!isExported(node) || isInternal(node)) return;
       st.exports++;
       addMember('', 'function', node, nameOf(node));
     }
     else if (ts.isEnumDeclaration(node) || ts.isTypeAliasDeclaration(node)) {
-      if (!isExported(node)) return;
+      if (!isExported(node) || isInternal(node)) return;
       st.exports++;
       addMember('', ts.isEnumDeclaration(node) ? 'enum' : 'type', node, nameOf(node));
     }
     else if (ts.isVariableStatement(node)) {
-      if (!isExported(node)) return;
+      if (!isExported(node) || isInternal(node)) return;
       for (const d of node.declarationList.declarations) {
         st.exports++;
         addMember('', 'const', node, d.name.getText());

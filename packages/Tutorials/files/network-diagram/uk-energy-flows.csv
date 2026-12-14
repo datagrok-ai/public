@@ -1,0 +1,69 @@
+Source,Target,Flow (TWh),Source Stage,Target Stage
+Nuclear,Thermal generation,840.0,Primary source,Conversion
+Thermal generation,Losses,787.1,Conversion,Losses & exports
+Oil,Liquid,612.0,Carrier,Carrier
+Thermal generation,Electricity grid,525.5,Conversion,Carrier
+Oil imports,Oil,504.3,Primary source,Carrier
+Solid,Thermal generation,400.1,Carrier,Conversion
+Electricity grid,Industry,342.2,Carrier,End use
+Wind,Electricity grid,289.4,Primary source,Carrier
+Bio-conversion,Solid,280.3,Conversion,Carrier
+Liquid,International aviation,206.3,Carrier,End use
+Pumped heat,Heating and cooling - homes,193.0,Primary source,End use
+UK land based bioenergy,Bio-conversion,182.0,Primary source,Conversion
+Gas,Thermal generation,151.9,Carrier,Conversion
+Liquid,Road transport,135.8,Carrier,End use
+Liquid,International shipping,128.7,Carrier,End use
+Agricultural 'waste',Bio-conversion,124.7,Primary source,Conversion
+Ngas,Gas,123.0,Carrier,Carrier
+Liquid,Industry,121.1,Carrier,End use
+Electricity grid,Heating and cooling - homes,113.7,Carrier,End use
+Oil reserves,Oil,107.7,Primary source,Carrier
+Electricity grid,Over generation / exports,104.5,Carrier,Losses & exports
+Electricity grid,Lighting & appliances - homes,93.5,Carrier,End use
+Electricity grid,Lighting & appliances - commercial,90.0,Carrier,End use
+Gas reserves,Ngas,82.2,Primary source,Carrier
+Bio-conversion,Gas,81.1,Conversion,Carrier
+Thermal generation,District heating,79.3,Conversion,Conversion
+Other waste,Bio-conversion,77.8,Primary source,Conversion
+Coal,Solid,75.6,Carrier,Carrier
+Pumped heat,Heating and cooling - commercial,70.7,Primary source,End use
+Coal reserves,Coal,64.0,Primary source,Carrier
+Solar PV,Electricity grid,59.9,Conversion,Carrier
+Solar,Solar PV,59.9,Primary source,Conversion
+Electricity grid,Losses,56.7,Carrier,Losses & exports
+Other waste,Solid,56.6,Primary source,Carrier
+Gas,Industry,48.6,Carrier,End use
+Solid,Industry,46.5,Carrier,End use
+District heating,Heating and cooling - homes,46.2,Conversion,End use
+Electricity grid,Heating and cooling - commercial,40.9,Carrier,End use
+Gas imports,Ngas,40.7,Primary source,Carrier
+Electricity grid,Road transport,37.8,Carrier,End use
+Biofuel imports,Liquid,35.0,Primary source,Carrier
+Biomass imports,Solid,35.0,Primary source,Carrier
+Liquid,National navigation,33.2,Carrier,End use
+Electricity grid,H2 conversion,27.1,Carrier,Conversion
+Bio-conversion,Losses,26.9,Conversion,Losses & exports
+District heating,Heating and cooling - commercial,22.5,Conversion,End use
+H2 conversion,H2,20.9,Conversion,Carrier
+H2,Road transport,20.9,Carrier,End use
+Solar Thermal,Heating and cooling - homes,19.3,Conversion,End use
+Solar,Solar Thermal,19.3,Primary source,Conversion
+Wave,Electricity grid,19.0,Primary source,Carrier
+Liquid,Domestic aviation,14.5,Carrier,End use
+Coal imports,Coal,11.6,Primary source,Carrier
+District heating,Industry,10.6,Conversion,End use
+Tidal,Electricity grid,9.5,Primary source,Carrier
+Electricity grid,Rail transport,7.9,Carrier,End use
+Geothermal,Electricity grid,7.0,Primary source,Carrier
+Hydro,Electricity grid,7.0,Primary source,Carrier
+H2 conversion,Losses,6.2,Conversion,Losses & exports
+Liquid,Rail transport,4.4,Carrier,End use
+Electricity grid,Agriculture,4.4,Carrier,End use
+Marine algae,Bio-conversion,4.4,Primary source,Conversion
+Liquid,Agriculture,3.6,Carrier,End use
+Gas,Agriculture,2.1,Carrier,End use
+Gas,Losses,1.4,Carrier,Losses & exports
+Solid,Agriculture,0.88,Carrier,End use
+Bio-conversion,Liquid,0.6,Conversion,Carrier
+Gas,Heating and cooling - commercial,0.13,Carrier,End use

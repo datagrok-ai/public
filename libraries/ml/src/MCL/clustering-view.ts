@@ -30,6 +30,8 @@ export async function markovCluster(
   preprocessingFuncArgs: any[], threshold: number = 80, maxIterations: number = 10,
   useWebGPU: boolean = false, inflate: number = 2, minClusterSize: number = 5, scp?: DG.ScatterPlotViewer
 ): Promise<undefined | MCLClusterViewerResult> {
+  if (cols.length === 0)
+    throw new Error('no columns were chosen');
   const scatterPlotProps = {
     showXAxis: false,
     showYAxis: false,

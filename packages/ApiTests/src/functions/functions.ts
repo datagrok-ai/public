@@ -88,6 +88,20 @@ category('Functions: General', () => {
     await expectExceptionAsync(() => grok.data.query('ApiTests:qqqqqq'));
   });
 
+  test('FuncCall.call with progress rejects when the function fails', async () => {
+    const f = grok.functions.register({
+      signature: 'int testCallWithProgressFails()',
+      run: async () => { throw new Error('testCallWithProgressFails'); },
+      isAsync: true,
+    });
+    try {
+      await expectExceptionAsync(() => f.prepare().call(true));
+    }
+    finally {
+      DG.Balloon.closeAll();
+    }
+  }, {skipReason: nodeSkip});
+
   test(`script's package load`, async () => {
     const f: DG.Func = await grok.functions.eval('ApiTests:dummyPackageScript');
     expect(f.package.nqName, 'ApiTests');
@@ -102,6 +116,41 @@ category('Functions: General', () => {
     const f: DG.Func = await grok.functions.eval('Sin');
     expect(f.package, null);
   });
+
+  test('a column output with a semantic type is processed without an error', async () => {
+    const errors: string[] = [];
+    const origError = console.error;
+    console.error = (...args: any[]) => {
+      errors.push(args.map((x) => String(x?.message ?? x)).join(' '));
+      origError(...args);
+    };
+    try {
+      const f = grok.functions.register({
+        signature: 'column/Molecule testColumnOutputSemType(column col)',
+        run: (col: DG.Column) => DG.Column.fromStrings('copy', col.toList().map((x) => String(x))),
+      });
+      const call = f.prepare({col: DG.DataFrame.fromCsv('smiles\nCCO\nc1ccccc1').col('smiles')});
+      await call.call();
+      expect((call.getOutputParamValue() as DG.Column).length, 2);
+      for (const p of call.outputParams.values())
+        p.processOutput();
+      expect(errors.filter((e) => e.includes('Null check')).join('\n'), '');
+    } finally {
+      console.error = origError;
+    }
+  }, {skipReason: nodeSkip});
+
+  test('a dataframe output gets its semantic type', async () => {
+    const f = grok.functions.register({
+      signature: 'dataframe/Molecule testDataFrameOutputSemType()',
+      run: () => DG.DataFrame.fromCsv('smiles\nCCO\nc1ccccc1'),
+    });
+    const call = f.prepare({});
+    await call.call();
+    for (const p of call.outputParams.values())
+      p.processOutput();
+    expect((call.getOutputParamValue() as DG.DataFrame).col('smiles')!.semType, DG.SEMTYPE.MOLECULE);
+  }, {skipReason: nodeSkip});
 
   test('getResultViews', async () => {
     const f = grok.functions.register({

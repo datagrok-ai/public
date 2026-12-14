@@ -123,6 +123,14 @@ export function deleteColumns(table: DG.DataFrame, columns: Iterable<DG.Column>)
 }
 
 /** Tags are column metadata, so there is nothing to copy — the mutation IS the result. */
+export function tagTable(table: DG.DataFrame, tag: string, value: string): DG.DataFrame {
+  const key = String(tag ?? '').trim();
+  if (key === '')
+    throw new Error('Tag name is empty');
+  table.setTag(key, String(value ?? ''));
+  return table;
+}
+
 export function tagColumns(
   table: DG.DataFrame, columns: Iterable<DG.Column>, tag: string, value: string,
 ): DG.DataFrame {

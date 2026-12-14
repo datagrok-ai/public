@@ -56,6 +56,7 @@ const ids: {next: number} = (globalThis as Record<PropertyKey, any>)[Symbol.for(
 export class Overlay {
   private static _host: HTMLElement | undefined;
   private static _layer = 0;
+  private static _inputs = 0;
   private static readonly _stack: Entry[] = [];
   private static _listeners: Scope | undefined;
 
@@ -183,8 +184,24 @@ export class Overlay {
     };
 
     Overlay._push(entry);
-    // event-driven: scroll, resize, element resize and layout shift of the anchor — no frame loop
-    stopAutoUpdate = autoUpdate(anchor, content, position);
+    // event-driven: scroll, resize, element resize and layout shift of the anchor — no frame loop.
+    // Placed in the next frame: written in the callback of the popup's own resize (results arriving), a flip changes
+    // its max-height and so its size again in the same frame ("ResizeObserver loop completed …")
+    let shown = false;
+    let frame = 0;
+    const stop = autoUpdate(anchor, content, () => {
+      if (!shown)
+        position();
+      else {
+        cancelAnimationFrame(frame);
+        frame = requestAnimationFrame(position);
+      }
+    });
+    shown = true;
+    stopAutoUpdate = () => {
+      stop();
+      cancelAnimationFrame(frame);
+    };
     scope.own(close);
     return close;
   }
@@ -208,6 +225,12 @@ export class Overlay {
     while (j >= 0 && stack[j].dialog === undefined)
       j--;
     stack.splice(j + 1, 0, entry);
+  }
+
+  /** How many key and pointer presses the page has had while a popup or dialog was open: two reads tell whether
+   * the user acted in between. */
+  static get inputs(): number {
+    return Overlay._inputs;
   }
 
   /** Whether a dialog of the platform (`.d4-dialog`) paints above `el`. */
@@ -253,6 +276,7 @@ export class Overlay {
    * the dialog under it never see it. A dialog takes it from its own root (so a control inside can
    * claim it first); here only when the focus fell out onto the page and nothing is above it. */
   private static _onKeyDown(e: KeyboardEvent): void {
+    Overlay._inputs++;
     if (e.key !== 'Escape' || e.defaultPrevented)
       return;
     const top = Overlay._stack[Overlay._stack.length - 1];
@@ -284,6 +308,7 @@ export class Overlay {
 
   /** Closes the popups above the entry the press landed in; dialogs never close on an outside press. */
   private static _onPointerDown(e: Event): void {
+    Overlay._inputs++;
     const target = e.target as Node;
     for (const entry of [...Overlay._stack].reverse()) {
       if (entry.content.contains(target) || entry.anchor?.contains(target))

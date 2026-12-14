@@ -45,7 +45,7 @@ export const SetupCommands = (commands, nbWidget, handler) => {
   commands.addCommand(cmdIds.select, {label: 'Completer: Select', execute: () => handler.completer.selectActive()});
   commands.addCommand(cmdIds.interrupt, {
     label: 'Interrupt',
-    execute: async () => nbWidget.context.sessionContext.session.kernel.interrupt(),
+    execute: async () => nbWidget.context.sessionContext.session?.kernel?.interrupt(),
   });
   commands.addCommand(cmdIds.restart, {
     label: 'Restart Kernel',

@@ -1,13 +1,14 @@
 @journey @viewers @realizes:viewers.grid
 Feature: Colour coding across columns
-  What a colouring keeps when it is switched off, copied to another column, linked to another
-  column's, or inverted. The types themselves (Linear, Conditional, Categorical from the header
-  menu) and the grid-wide Color Coding are covered by `grid/grid-appearance.feature`; this journey
-  is about the state that survives an edit — the md's boolean CONTROL on default categorical colours,
-  STARTED on a three-stop linear scheme, AGE and STARTED switched off and back on with their schemes
-  kept, and a categorical colouring (RACE to a copy of it) and a linear scheme (STARTED to HEIGHT)
-  applied to other columns (through the colouring's own copy, the step the md's Pick Up / Apply
-  performs, not the header menu) — and a layout and a project: a categorical colouring
+  What a colouring keeps when it is switched off, copied to another column or linked to another
+  column's. The types themselves (Linear, Conditional, Categorical from the header menu) are the
+  colour coding editor features' (`color-coding-editor-*.feature`), the grid-wide Color Coding is
+  `grid/grid-appearance.feature`'s; this journey is about the state that survives an edit — the md's
+  boolean CONTROL on default categorical colours, STARTED on a three-stop linear scheme, AGE and
+  STARTED switched off and back on with their schemes kept, and AGE's conditional colouring given to
+  a copy of AGE through the header menu's Pick Up Coloring and Apply Coloring (a categorical and a
+  linear colouring applied the same way are `color-coding-pick-up-apply-and-viewers.feature`'s, the
+  invert icon `color-coding-editor-linear.feature`'s) — and a layout and a project: a categorical colouring
   comes back when the saved layout is applied to the table opened anew, and Color Coding > Off in
   the header menu then takes it away (public#1071), and a linked colouring (a
   link to a link, RACE to AGE, HEIGHT to RACE) comes back from a layout and from a project.
@@ -44,7 +45,7 @@ Feature: Colour coding across columns
     When user removes the coloring of "SEX" column
     Then no errors should have been logged
 
-  Scenario: Applying one column's colouring to another gives it the same colours
+  Scenario: Pick Up Coloring and Apply Coloring give a column another's conditional colours
     When user colors "AGE" column conditionally:
       | <30   | #00FF00 |
       | 30-60 | #FFFF00 |
@@ -55,7 +56,8 @@ Feature: Colour coding across columns
     When user adds a calculated column "Age_copy" with formula "${AGE}"
     Then "Age_copy" column should have no color coding
     And the "color of cell 1 of AGE" and "color of cell 1 of Age_copy" readings of grid should differ
-    When user applies the coloring of "AGE" column to "Age_copy" column
+    When user picks "Color Coding > Pick Up Coloring" from the context menu of the "header AGE" area of grid
+    And user picks "Color Coding > Apply Coloring" from the context menu of the "header Age_copy" area of grid
     Then "Age_copy" column should be color-coded conditionally
     And the "color of cell 1 of AGE" and "color of cell 1 of Age_copy" readings of grid should be the same
     And the "color of cell 3 of AGE" and "color of cell 3 of Age_copy" readings of grid should be the same
@@ -116,18 +118,7 @@ Feature: Colour coding across columns
     And user removes the coloring of "DIS_POP" column
     And user removes the coloring of "CONTROL" column
     And user removes the coloring of "STARTED" column
-    Then no errors should have been logged
-
-  Scenario: Inverting a linear scheme swaps the ends of the gradient
-    When user colors "AGE" column linearly from "#0000FF" to "#FF0000"
-    Then the color scheme of "AGE" column should be "#0000FF, #FF0000"
-    And the "color of cell 1 of AGE" and "color of cell 3 of AGE" readings of grid should differ
-    When user remembers the "color of cell 1 of AGE" reading of grid
-    And user inverts the color scheme of "AGE" column
-    Then the color scheme of "AGE" column should be "#FF0000, #0000FF"
-    And grid should have repainted
-    And the "color of cell 1 of AGE" reading of grid should not be as remembered
-    When user removes the coloring of "AGE" column
+    And user removes the coloring of "AGE" column
     Then "AGE" column should have no color coding
     And no errors should have been logged
 
@@ -162,30 +153,9 @@ Feature: Colour coding across columns
     And "STARTED" column should be color-coded linearly
     And the color scheme of "STARTED" column should be "#0000FF, #FFFFFF, #FF0000"
     And the "color of cell 1 of STARTED" and "color of cell 2 of STARTED" readings of grid should differ
-    And no errors should have been logged
-
-  Scenario: Pick Up / Apply copies a categorical colouring and a linear scheme to other columns
-    When user adds a calculated column "Race_copy" with formula "${RACE}"
-    Then "Race_copy" column should have no color coding
-    And "HEIGHT" column should have no color coding
-    When user colors "RACE" column categorically:
-      | Caucasian | #3366CC |
-      | Other     | #CC6699 |
-    And user applies the coloring of "RACE" column to "Race_copy" column
-    Then "Race_copy" column should be color-coded categorically
-    And the categorical color of "Caucasian" in "Race_copy" column should be "3366CC"
-    And the categorical color of "Other" in "Race_copy" column should be "CC6699"
-    And the "color of cell 1 of Race_copy" and "color of cell 1 of RACE" readings of grid should be the same
-    When user applies the coloring of "STARTED" column to "HEIGHT" column
-    Then "HEIGHT" column should be color-coded linearly
-    And the color scheme of "HEIGHT" column should be "#0000FF, #FFFFFF, #FF0000"
-    And the "color of cell 1 of HEIGHT" and "color of cell 2 of HEIGHT" readings of grid should differ
-    When user removes the coloring of "HEIGHT" column
-    And user removes the coloring of "RACE" column
-    And user removes the coloring of "STARTED" column
+    When user removes the coloring of "STARTED" column
     And user removes the coloring of "AGE" column
-    And user removes "Race_copy" column
-    Then the table should not have a column "Race_copy"
+    Then "AGE" column should have no color coding
     And no errors should have been logged
 
   @realizes:public#1071

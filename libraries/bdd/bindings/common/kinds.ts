@@ -280,7 +280,16 @@ kind('dock panel', {
   selector: '.panel-base',
   match: ['label', 'text'],
   labelSelector: '.panel-titlebar-text',
+  // the titlebar's ×: a panel docked into the shell (Batch Edit, the Ctrl+L suggestions) is no view, so closing every
+  // view leaves it open
+  parts: {'close icon': '.panel-titlebar-button-close[name="Close"]'},
   description: 'a panel of the dock manager by the title its titlebar (or its tab handle) shows — "Activity cliffs"',
+});
+kind('floating panel', {
+  selector: '.dialog-floating .panel-base',
+  match: ['label'],
+  labelSelector: '.panel-titlebar-text',
+  description: 'a dock panel floating on its own, by its title — a pane dragged out of the context panel',
 });
 kind('splitter panel', {aliases: ['split pane'], selector: '.u2-splitter-panel', match: ['name']});
 kind('sash', {aliases: ['splitter sash', 'divider'], selector: '.u2-sash, .u2-splitter-sash', match: ['aria', 'name']});
@@ -356,6 +365,13 @@ kind('project table', {
   selector: '.grok-project-move-entity-row',
   match: ['dart'],
   dartNames: ['project-table-{q}'],
+});
+// a card of Browse > Platform > Access requests or My stuff > My requests (permission_request_meta.dart): who asks, and for what
+kind('access request', {
+  selector: '.grok-requests .grok-request-card',
+  match: ['label'],
+  labelSelector: '.grok-request-title .d4-link-label label',
+  description: 'a request card of the Access requests view (or of My requests), by the entity it asks for or by who asks; its Approve, Deny, "Approve with changes..." (or Withdraw) are buttons in it',
 });
 kind('view', {
   selector: '.d4-view-handle, [name^="view-handle: "]',

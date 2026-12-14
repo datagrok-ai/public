@@ -2,11 +2,11 @@ import type * as _grok from 'datagrok-api/grok';
 import type * as _DG from 'datagrok-api/dg';
 declare let grok: typeof _grok, DG: typeof _DG;
 
-import {category, expect, test} from '@datagrok-libraries/test/src/test';
+import {category, expect, expectExceptionAsync, test} from '@datagrok-libraries/test/src/test';
 
 // Predictive models: the engines packages register, and the /ml surface the Train Model view and the
-// Apply dialog use. The JS API covers the entity (grok.dapi.models); creating one, its blobs and images,
-// the zip and the suggestions have no wrapper, so they are called on the endpoints.
+// Apply dialog use. The JS API covers the entity (grok.dapi.models) and reading its file (getBlob); creating one,
+// writing its blobs and images, the zip and the suggestions have no wrapper, so they are called on the endpoints.
 
 const ml = (path: string, init: RequestInit = {}) => fetch(`${grok.dapi.root}/ml${path}`, {credentials: 'include', ...init});
 
@@ -45,9 +45,11 @@ category('Dapi: models', () => {
     const mlnames = (role: string) => funcs.filter((f) => f.options?.['mlrole'] === role).map((f) => f.options['mlname']);
     const train = mlnames('train');
     const apply = mlnames('apply');
-    expect(train.length > 0, true, 'no function registers meta.mlrole: train');
+    // ApiTests brings an engine of its own (src/package.ts), so there is one on a stand with no EDA or Chem
+    expect(train.includes('ApiTests engine'), true, 'the ApiTests engine is not registered (meta.mlrole: train)');
     for (const name of train)
       expect(apply.includes(name), true, `the "${name}" engine trains but has no apply function`);
+    return `${train.length} engines: ${train.join(', ')}`;
   });
 
   test('A saved model is found, listed and suggested for a table with its inputs', async () => {
@@ -60,6 +62,20 @@ category('Dapi: models', () => {
         'not suggested for demog, which has AGE and WEIGHT');
       expect((await suggestedFor([DG.Column.fromStrings('x', ['a'])])).some((m) => m.id === id), false,
         'suggested for a table without its inputs');
+    }
+    finally {
+      await deleteModel(id);
+    }
+  });
+
+  test('A model reports its input and output columns', async () => {
+    const id = await saveModel();
+    try {
+      const model = await grok.dapi.models.find(id);
+      expect(model.inputs.map((c) => `${c.name}:${c.type}`).join(','), 'AGE:int,WEIGHT:double');
+      expect(model.outputs.map((c) => `${c.name}:${c.type}`).join(','), 'outcome:double');
+      const listed = (await grok.dapi.models.filter(`friendlyName = "${model.friendlyName}"`).list())[0];
+      expect(listed.inputs.length, 2, 'a listed model has no inputs');
     }
     finally {
       await deleteModel(id);
@@ -82,6 +98,21 @@ category('Dapi: models', () => {
       const entries = new TextDecoder('latin1').decode(zip);
       for (const name of [`${id}.json`, images[0], '.bin'])
         expect(entries.includes(name), true, `the zip has no ${name}`);
+    }
+    finally {
+      await deleteModel(id);
+    }
+  });
+
+  test('getBlob returns the file of a model, and rejects for a model without one', async () => {
+    const id = await saveModel();
+    try {
+      await expectExceptionAsync(async () => {await grok.dapi.models.getBlob(id);},
+        (e) => `${e?.message ?? e}`.includes('missing on the server'));
+      await ml(`/blobs/${id}?name=&ext=bin`, {method: 'POST', body: new Uint8Array(blob)});
+      const bytes = await grok.dapi.models.getBlob(id);
+      expect(bytes instanceof Uint8Array, true, `${bytes?.constructor?.name}`);
+      expect(Array.from(bytes).join(','), blob.join(','));
     }
     finally {
       await deleteModel(id);

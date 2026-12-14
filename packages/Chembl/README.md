@@ -8,7 +8,9 @@ the [RDKit cartridge](https://rdkit.org/docs/Cartridge.html) installed.
 
 The package ships the database with it: `dockerfiles/` builds a Postgres + RDKit container from the
 ChEMBL release the package is versioned after, and the `Chembl` / `ChemblSql` connections resolve
-their server from that container. The package works out of the box — no credentials required, and
+their server from that container. An administrator can point them, and `Unichem`, at another database in the
+package's **Settings** pane: your own server, or the Datagrok demo database at db.datagrok.ai (the queries then
+leave your instance). The package works out of the box — no credentials required, and
 nothing to deploy alongside it.
 
 The package version is the ChEMBL release plus `.0.0` — 37.0.0 ships ChEMBL 37.

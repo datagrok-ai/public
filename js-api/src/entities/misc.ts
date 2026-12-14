@@ -12,6 +12,7 @@ import type {FilesDataSource} from "../dapi";
 import {Entity} from "./entity";
 import {Group} from "./user";
 import {Credentials} from "./data-connection";
+import type {ColumnInfo} from "./table-info";
 import {DockerContainerStatus} from "./types";
 
 declare var DG: any;
@@ -25,6 +26,12 @@ export class Model extends Entity {
   constructor(dart: any) {
     super(dart);
   }
+
+  /** The columns the model takes (its features). */
+  get inputs(): ColumnInfo[] { return toJs(api.grok_Model_Get_Inputs(this.dart)); }
+
+  /** The columns the model returns (its predictions). */
+  get outputs(): ColumnInfo[] { return toJs(api.grok_Model_Get_Outputs(this.dart)); }
 }
 
 /**
@@ -197,8 +204,12 @@ export class Package extends Entity {
     return new DG.FilesDataSource(`System:AppData/${this.name}`);
   }
 
-  /** Loads the package test module and returns its registered tests; undefined when the package has none. */
+  /** Loads the package test module and returns its registered tests; undefined when the package has none.
+   * For DevTools with `core` set, first loads the platform's Dart tests (it lists them as the Core tests), and
+   * rejects when they fail to load. */
   public async getTests(core: boolean = false) {
+    if (core && this.name === 'DevTools')
+      await (window as any).loadDartTests?.();
     try {
       await this.load({ file: 'package-test.js' });
       let module = this.getModule('package-test.js');

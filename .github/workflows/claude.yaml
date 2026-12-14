@@ -1,0 +1,20 @@
+# Claude review and @claude answers on pull requests: datagrok-ai/.github/.github/workflows/claude.yaml
+name: Claude
+on:
+  pull_request:
+    types: [opened, synchronize, ready_for_review, reopened]
+  issue_comment:
+    types: [created]
+  pull_request_review_comment:
+    types: [created]
+  pull_request_review:
+    types: [submitted]
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+jobs:
+  claude:
+    uses: datagrok-ai/.github/.github/workflows/claude.yaml@main
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}

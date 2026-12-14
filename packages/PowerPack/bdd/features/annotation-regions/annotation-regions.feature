@@ -10,14 +10,10 @@ Feature: Annotation regions
   that last drew it.
   One journey on demog-1000. PowerPack is installed on this stand, so the Formula Lines dialog
   opens after a region is drawn and each scenario accepts it with OK; the spec's "PowerPack absent"
-  section cannot be translated here. Both the axis annotations group and the viewer's annotation
-  property group are called "Annotations", so the claim about the count axis is made about
-  its Add Line, Add Band and Add Region items. Picking one of them, and the line, band or region it
-  adds, is formula-lines-axis-annotations.feature: the axis is right-clicked at its end, away from
-  the column selector in its middle, and the pick walks into the group's flyout. The count axis is
-  not claimed about: a right-click there carries the viewer's whole menu, where the viewer's own
-  "Annotations" property group has the same name, so the difference cannot be stated honestly at
-  the label level. Region hover and click selection are covered by
+  section cannot be translated here. What the value axis's menu offers (Add Line, Add Band and Add
+  Region), and the line, band or region each adds, is formula-lines-axis-annotations.feature: the
+  axis is right-clicked at its end, away from the column selector in its middle, and the pick walks
+  into the group's flyout. Region hover and click selection are covered by
   `annotation-region-interaction.feature`.
 
   Background:
@@ -85,14 +81,6 @@ Feature: Annotation regions
     And "annotationRegions" property of histogram viewer should contain "formula"
     And "annotationRegions" property of histogram viewer should contain "${AGE}"
     When user clicks OK button in "Formula Lines" dialog
-    Then no errors should have been logged
-
-  Scenario: The value axis offers Add Line, Add Band and Add Region
-    When user right-clicks on the "x axis" area of histogram viewer
-    Then the open menu should list "Annotations > Add Line"
-    And the open menu should list "Annotations > Add Band"
-    And the open menu should list "Annotations > Add Region"
-    When user closes the context menu
     Then no errors should have been logged
 
   Scenario: A multi-axis line chart offers no Draw Annotation Region

@@ -1,8 +1,12 @@
 {
   "name": "@datagrok/build-config",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Shared build toolchain for Datagrok plugins and libraries: rspack + swc bundling, TypeScript 7 type-checking, package checks.",
   "license": "MIT",
+  "author": {
+    "name": "Oleksandra Serhiienko",
+    "email": "oserhiienko@datagrok.ai"
+  },
   "repository": {
     "type": "git",
     "url": "https://github.com/datagrok-ai/public.git",

@@ -361,6 +361,25 @@ ui('Section reports expanded and its title; Accordion lists its panes', () => {
   splitter.dispose();
 });
 
+ui('Splitter: squeezed to minSize and grown back, the panels return to the sizes asked for', () => {
+  const splitter = new Splitter([content('l'), content('r')], {direction: 'horizontal', sizes: [0.2, 0.8], minSize: 260});
+  let width = 1000;
+  Object.defineProperty(splitter.root, 'clientWidth', {configurable: true, get: () => width});
+  const shares = () => splitter.sizes.peek().map((s) => Math.round(s * 100));
+  splitter._clamp();
+  assert.deepEqual(shares(), [26, 74], 'the left panel held at 260 px of 1000');
+  width = 1600;
+  splitter._clamp();
+  assert.deepEqual(shares(), [20, 80], 'back to the asked 20/80 once there is room');
+  splitter.sizes.value = [0.1, 0.9];
+  splitter._clamp();
+  assert.deepEqual(shares(), [16, 84], 'a size written later is the one asked for');
+  width = 3000;
+  splitter._clamp();
+  assert.deepEqual(shares(), [10, 90]);
+  splitter.dispose();
+});
+
 // --- menus -----------------------------------------------------------------------------------------
 
 ui('Menu: a context menu at a point is on the overlay stack — no page listener of its own (P24)', () => tracked((listeners) => {

@@ -3,8 +3,9 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {filter, take} from 'rxjs/operators';
 
-import {badge, Control, div, divH, divV, icon, link, Section, show, signal, span} from '@datagrok-libraries/u2';
-import {ViewHost} from '@datagrok-libraries/u2/dg';
+import {badge, component, Control, div, divH, divV, icon, link, Section, show, signal, span}
+  from '@datagrok-libraries/u2';
+import {host, ViewHost} from '@datagrok-libraries/u2/dg';
 
 import {JmpTable} from './jmp-types';
 import {addSavedAnalyses, dataColumns, hideJmpHiddenColumns, jmpTableToDataFrame, savedAnalyses, skippedColumns}
@@ -33,16 +34,20 @@ export function warnSkipped(table: JmpTable): void {
 export function createJmpTableView(table: JmpTable, fileName: string): DG.TableView {
   const tv = DG.TableView.create(jmpTableToDataFrame(table, fileName.replace(/\.jmp$/i, '')), false);
   // A table view has no grid, and takes no viewers, until the shell shows it, as a preview or a view. The
-  // context panel's small preview of the file builds a view it never shows, so it doesn't warn twice.
-  ViewHost.of(tv).subscribe(grok.events.onViewAdded.pipe(filter((v) => v.dart === tv.dart), take(1)), () => {
-    warnSkipped(table);
-    hideJmpHiddenColumns(tv);
-    addSavedAnalyses(tv, savedAnalyses(table));
-    const about = ui.iconFA('info-circle', () => showJmpSummary(table, fileName), 'About this JMP file');
-    about.dataset.jmpName = 'summary button';
-    about.setAttribute('aria-label', 'About this JMP file');
-    tv.setRibbonPanels([...tv.getRibbonPanels(), [about]]);
-  });
+  // context panel's small preview of the file shows only the root of a view it never adds, so it doesn't warn
+  // twice; the wait is owned by that root, which the platform kills when the pane drops it or the view closes.
+  host(component((self) => {
+    self.subscribe(grok.events.onViewAdded.pipe(filter((v) => v.dart === tv.dart), take(1)), () => {
+      warnSkipped(table);
+      hideJmpHiddenColumns(tv);
+      addSavedAnalyses(tv, savedAnalyses(table));
+      const about = ui.iconFA('info-circle', () => showJmpSummary(table, fileName), 'About this JMP file');
+      about.dataset.jmpName = 'summary button';
+      about.setAttribute('aria-label', 'About this JMP file');
+      tv.setRibbonPanels([...tv.getRibbonPanels(), [about]]);
+    });
+    return tv.root;
+  }, {name: 'jmp table view'}));
   return tv;
 }
 

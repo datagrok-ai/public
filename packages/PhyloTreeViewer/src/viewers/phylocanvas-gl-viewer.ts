@@ -462,7 +462,9 @@ export class PhylocanvasGlViewer extends DG.JsViewer implements IPhylocanvasGlVi
 
   /** Sync selection from nwkDf to PhylocanvasGL viewer */
   protected dfOnSelectionChanged(value: any) {
-    const nodeCol: DG.Column = this.nwkDf.getCol(this.nodeColumnName);
+    const nodeCol: DG.Column | null = this.nwkDf.col(this.nodeColumnName);
+    if (!nodeCol)
+      return;
     const selectedIds: string[] = wu.count(0).take(nodeCol.length)
       .filter((rowI) => this.nwkDf.selection.get(rowI))
       .map((rowI) => nodeCol.get(rowI))
@@ -472,7 +474,9 @@ export class PhylocanvasGlViewer extends DG.JsViewer implements IPhylocanvasGlVi
 
   /** Sync selection from PhylocanvasGL viewer to nwkDf */
   protected viewerOnSelected() {
-    const nodeCol: DG.Column = this.nwkDf.getCol(this.nodeColumnName);
+    const nodeCol: DG.Column | null = this.nwkDf.col(this.nodeColumnName);
+    if (!nodeCol)
+      return;
     const selectedIdSet = new Set(this.viewer!.props.selectedIds);
     this.nwkDf.selection.init((rowI) => selectedIdSet.has(nodeCol.get(rowI)));
   }

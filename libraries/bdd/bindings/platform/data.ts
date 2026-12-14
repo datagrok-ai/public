@@ -1,9 +1,12 @@
 import {Locator, Page} from '@playwright/test';
 import {expect, pollMs} from '../../src/runtime/patience.js';
 import {Given, Then, When} from '../../src/registry.js';
-import {openColumnSelector, pickInColumnGrid} from '../../src/runtime/gestures.js';
+import {el} from '../../src/runtime/args.js';
+import {openColumnSelector, pickInColumnGrid, selectNative, withKeys} from '../../src/runtime/gestures.js';
+import * as guide from '../../src/runtime/guide.js';
 import {atFeatureEnd} from '../../src/runtime/harness.js';
-import {baselineAll, changeAll, evaluate, RowFacts, RowTest, settleAll} from '../../src/runtime/viewers.js';
+import {baselineAll, centerOf, changeAll, evaluate, hitArea, RowFacts, RowTest, settleAll}
+  from '../../src/runtime/viewers.js';
 
 declare const grok: any;
 declare const DG: any;
@@ -49,6 +52,21 @@ export const selectAllRows = When('user selects all rows', (page: Page) =>
 
 export const selectNoRows = When('user selects no rows', (page: Page) =>
   page.evaluate(() => { grok.shell.t.selection.setAll(false); }), {tier: 'api', description: 'the selection cleared'});
+
+/** The way a person selects a run of rows in the grid: a click on the first row's header (that row alone, made
+ * current), a Shift+click on the last one's (every row from the current one to it). A guide films two presses,
+ * each a stop of its own. */
+export const selectRowsByHeaders = When('user selects rows {int} to {int} by their row headers', async (page: Page, from: number, to: number) => {
+  const grid = el('grid');
+  const first = await hitArea(page, grid, `row header ${from}`, true);
+  await guide.hopAt(page, first);
+  await page.mouse.click(centerOf(first).x, centerOf(first).y);
+  const last = await hitArea(page, grid, `row header ${to}`, true);
+  await guide.hopAt(page, last);
+  await withKeys(page, ['Shift'], () => page.mouse.click(centerOf(last).x, centerOf(last).y));
+  await settleAll(page);
+}, {tier: 'ui', description: 'rows counted from 1 as the table counts them (the grid\'s "row header N" areas, both ' +
+  'on screen): a click on the first row\'s header, a Shift+click on the last one\'s'});
 
 export const noneSelected = Then('no rows should be selected', (page: Page) =>
   expect.poll(() => selectedCount(page), {message: 'rows selected'}).toBe(0));
@@ -461,26 +479,6 @@ export const colorLinkedText = When('user colors the text of {string} column lin
   await textColorCoding(page, column, true);
 }, {tier: 'api', description: 'the Linked type with "Apply to: Text" — the grid column paints the letters, not the cell'});
 
-export const colorPickUp = When('user applies the coloring of {string} column to {string} column', (page: Page, from: string, to: string) =>
-  changeTable(page, ([a, b]) => {
-    const bdd = (window as any).__bdd;
-    const src = bdd.col(a);
-    const dst = bdd.col(b);
-    // Pick Up / Apply copies every color-coding tag the source carries, and nothing else
-    for (const tag of Array.from(src.tags.keys()).filter((k: any) => String(k).includes('color-coding')))
-      dst.setTag(tag as string, src.getTag(tag as string));
-  }, [from, to] as [string, string]),
-{tier: 'api', description: 'the grid header menu\'s Color Coding > Pick Up / Apply pair — every color-coding tag of the source lands on the target'});
-
-export const colorInverted = When('user inverts the color scheme of {string} column', (page: Page, column: string) =>
-  changeTable(page, (c) => {
-    const col = (window as any).__bdd.col(c);
-    const scheme = col.getTag('.color-coding-linear');
-    if (!scheme)
-      throw new Error(`"${c}" has no linear color scheme to invert`);
-    col.setTag('.color-coding-linear', JSON.stringify((JSON.parse(scheme) as unknown[]).reverse()));
-  }, column), {tier: 'api', description: 'the arrows icon next to the scheme — the stops in the opposite order'});
-
 /** The column's color-coding type tag: '' when none. */
 const colorCodingType = (page: Page, column: string): Promise<string> => evaluate(page, (c) => {
   const type = (window as any).__bdd.col(c).getTag('.color-coding-type');
@@ -788,7 +786,7 @@ export const setLinkTables = When('user sets the tables of the Link Tables dialo
   async (page: Page, left: string, right: string) => {
     for (const [side, table] of [['Left', left], ['Right', right]]) {
       const select = linkDialog(page).locator(`select[name="input-selectTable${side}"]`).first();
-      await select.selectOption({label: table});
+      await selectNative(page, select, table);
       await expect(select, `the ${side.toLowerCase()} table of the Link Tables dialog`).toHaveValue(table, {timeout: pollMs(5000)});
     }
   }, {tier: 'ui', description: 'chooses the left and the right table of the link being made and reads both back'});

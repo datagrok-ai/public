@@ -15,7 +15,6 @@ public/
 ├── packages/        # Extension packages (viewers, connectors, scientific tools)
 ├── tools/           # CLI tool "grok" (datagrok-tools)
 ├── python-api/      # Python API bindings
-├── help/            # Documentation: the datagrok-ai/help submodule (commit doc changes there)
 ├── docker/          # Docker deployment configs
 ├── environments/    # Environment configurations
 └── misc/            # ESLint config, utilities
@@ -49,6 +48,16 @@ Reusable TypeScript libraries published under `@datagrok-libraries` scope in `li
 | **ml** | Machine learning utilities |
 | **statistics** | Statistics & aggregation |
 | **utils** | Common utilities (hashing, encoding) |
+
+**A library generated from another changes in the same commit.** CI builds and tests only the libraries a change
+touches, so a file generated from another library's sources goes stale silently and breaks the next pull request
+that touches its own library, not the one that caused it. Known pairs:
+
+| Change to | Regenerate | With |
+|---|---|---|
+| `libraries/u2` or `libraries/ems`, whenever their `manifest.json` changes (components, kinds, gestures, styling) | `libraries/bdd/bindings/common/u2-kinds.g.ts` | `npm run manifest` in `libraries/u2` or `libraries/ems`: it rewrites both, and their `npm run build` fails while either is stale |
+
+Commit the regenerated file with the change that caused it, never in a later one.
 
 ## Tools (datagrok-tools / `grok` CLI)
 
@@ -92,6 +101,8 @@ are read-only Jira history; leave them as they are.
 | Branch | `claude/public-4256` | `claude/core-707` (same name in both repos) |
 | PR body | `Closes #4256` | `Closes datagrok-ai/core#707` |
 | Changelog bullet | `* [public#4256](https://github.com/datagrok-ai/public/issues/4256): Fixed …` | `* core#707: Fixed …` (no link, `core` is private) |
+
+A PR body has the fields of the organization's [pull request template](https://github.com/datagrok-ai/.github/blob/main/.github/pull_request_template.md); `gh pr create --body` does not add them.
 
 Use `gh issue view|list|comment|close|edit -R datagrok-ai/public` and
 `gh search issues --owner datagrok-ai`.

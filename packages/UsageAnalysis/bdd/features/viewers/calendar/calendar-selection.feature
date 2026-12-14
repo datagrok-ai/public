@@ -81,7 +81,7 @@ Feature: Calendar selection, On Click and Show Filtered Only
     When user adds a categorical filter on "SEX" keeping "M"
     Then 447 rows should pass the filter
     And the "rows shown" reading of calendar viewer should be 447
-    And the "rows of weekday Sunday" reading of calendar viewer should be lower than before
+    And the "rows of weekday Sunday" reading of calendar viewer should be 61
     And the "days drawn" reading of calendar viewer should be lower than before
     And calendar viewer should have repainted
     When user sets "showFilteredOnly" property of calendar viewer to "false"

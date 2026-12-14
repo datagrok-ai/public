@@ -7,6 +7,7 @@ import {
 } from './shared-utils';
 import {setGroups} from '../analysis/experiment-setup';
 import {resolveGeneLabels} from '../utils/gene-label-resolver';
+import {categoryReader, numberValues} from '../utils/raw-buffers';
 
 /** Required Spectronaut columns for detection. */
 const REQUIRED_COLUMNS = ['R.Condition', 'R.Replicate', 'PG.ProteinGroups'];
@@ -22,6 +23,8 @@ interface PivotResult {
   sampleKeys: string[];
   sampleFileNames: Map<string, string>;
   organisms: Map<string, string>;
+  /** `PG.Genes` per protein group, when the report carries it. */
+  genes: Map<string, string>;
   /** Phase 16 SPC seed (D-01): earliest observed R.RunDate as ISO-8601, null if absent/unparseable. */
   earliestRunDate?: string | null;
   /** Phase 16 SPC seed (D-01): first non-empty R.InstrumentMethod cell, null if absent. */
@@ -51,6 +54,7 @@ function pivotSpectronaut(
   const qvalCol = longDf.col('EG.Qvalue');
   const fileCol = longDf.col('R.FileName');
   const orgCol = longDf.col('PG.Organisms');
+  const geneCol = longDf.col('PG.Genes');
   // Phase 16 SPC-seed columns (D-01): OPTIONAL; never added to REQUIRED_COLUMNS
   // so v1.3 inputs without them still parse.
   const runDateCol = longDf.col('R.RunDate');
@@ -60,55 +64,61 @@ function pivotSpectronaut(
   const sampleSet = new Set<string>();
   const sampleFileNames = new Map<string, string>();
   const organisms = new Map<string, string>();
+  const genes = new Map<string, string>();
   let earliestRunDateMs: number | null = null;
   let earliestRunDateIso: string | null = null;
   let firstInstrumentMethod: string | null = null;
 
-  for (let i = 0; i < longDf.rowCount; i++) {
-    // Q-value filter: numeric values > threshold are excluded; non-numeric pass
-    if (qvalCol) {
-      if (qvalCol.isNone(i)) {
-        // null q-value: treat as passing
-      } else {
-        const raw = qvalCol.get(i);
-        const qval = Number(raw);
-        if (!isNaN(qval) && qval > qValueThreshold)
-          continue;
-      }
-    }
+  // Columns are read once into typed buffers (strings as dictionary + index);
+  // per-row col.get on a multi-million-row long report is the import's hot spot.
+  const qval = qvalCol ? numberValues(qvalCol) : null;
+  const quantity = numberValues(ibaqCol);
+  const prot = categoryReader(protCol);
+  const cond = categoryReader(condCol);
+  const repl = categoryReader(replCol);
+  const file = fileCol ? categoryReader(fileCol) : null;
+  const org = orgCol ? categoryReader(orgCol) : null;
+  const gene = geneCol ? categoryReader(geneCol) : null;
+  const runDate = runDateCol ? categoryReader(runDateCol) : null;
+  const runDateMs = runDate?.cats.map(tryParseRunDate) ?? null;
+  const instr = instrMethodCol ? categoryReader(instrMethodCol) : null;
 
-    const protein = protCol.get(i) as string;
+  for (let i = 0; i < longDf.rowCount; i++) {
+    // Q-value filter: numeric values > threshold are excluded; null and
+    // non-numeric (e.g. 'Profiled') pass.
+    if (qval && qval[i] > qValueThreshold) continue;
+
+    const protein = prot.cats[prot.idx[i]];
     if (!protein) continue;
     if (protein.startsWith('CON__') || protein.startsWith('REV__')) continue;
 
-    const condition = String(condCol.get(i));
-    const replicate = String(replCol.get(i));
-    const sampleKey = `${condition}_${replicate}`;
+    const sampleKey = `${cond.cats[cond.idx[i]]}_${repl.cats[repl.idx[i]]}`;
     sampleSet.add(sampleKey);
 
-    if (!proteinMap.has(protein))
-      proteinMap.set(protein, new Map<string, number>());
+    let samples = proteinMap.get(protein);
+    if (!samples) proteinMap.set(protein, samples = new Map<string, number>());
 
     // First-encountered value wins (PG.IBAQ is constant per protein+sample)
-    if (!proteinMap.get(protein)!.has(sampleKey) && !ibaqCol.isNone(i))
-      proteinMap.get(protein)!.set(sampleKey, Number(ibaqCol.get(i)));
+    if (!samples.has(sampleKey) && Number.isFinite(quantity[i]))
+      samples.set(sampleKey, quantity[i]);
 
-    if (fileCol && !sampleFileNames.has(sampleKey) && !fileCol.isNone(i))
-      sampleFileNames.set(sampleKey, fileCol.get(i) as string);
-    if (orgCol && !organisms.has(protein) && !orgCol.isNone(i))
-      organisms.set(protein, orgCol.get(i) as string);
+    if (file && !sampleFileNames.has(sampleKey) && file.cats[file.idx[i]])
+      sampleFileNames.set(sampleKey, file.cats[file.idx[i]]);
+    if (org && !organisms.has(protein) && org.cats[org.idx[i]])
+      organisms.set(protein, org.cats[org.idx[i]]);
+    if (gene && !genes.has(protein) && gene.cats[gene.idx[i]])
+      genes.set(protein, gene.cats[gene.idx[i]]);
 
     // SPC seed: single-pass accumulators (Plan 16-04 Perf Decision Option A).
-    if (runDateCol && !runDateCol.isNone(i)) {
-      const raw = String(runDateCol.get(i));
-      const ms = tryParseRunDate(raw);
+    if (runDate) {
+      const ms = runDateMs![runDate.idx[i]];
       if (ms !== null && (earliestRunDateMs === null || ms < earliestRunDateMs)) {
         earliestRunDateMs = ms;
         earliestRunDateIso = new Date(ms).toISOString();
       }
     }
-    if (instrMethodCol && firstInstrumentMethod === null && !instrMethodCol.isNone(i)) {
-      const raw = String(instrMethodCol.get(i));
+    if (instr && firstInstrumentMethod === null) {
+      const raw = instr.cats[instr.idx[i]];
       if (raw.trim().length > 0) firstInstrumentMethod = raw;
     }
   }
@@ -118,6 +128,7 @@ function pivotSpectronaut(
     sampleKeys: Array.from(sampleSet).sort(),
     sampleFileNames,
     organisms,
+    genes,
     earliestRunDate: earliestRunDateIso,
     firstInstrumentMethod,
   };
@@ -140,6 +151,12 @@ function buildWideDataFrame(result: PivotResult): DG.DataFrame {
     cols.push(orgCol);
   }
 
+  if (result.genes.size > 0) {
+    const geneCol = DG.Column.fromStrings('PG.Genes', proteins.map((p) => result.genes.get(p) ?? ''));
+    geneCol.semType = SEMTYPE.GENE_SYMBOL;
+    cols.push(geneCol);
+  }
+
   for (const sampleKey of result.sampleKeys) {
     const values = new Float32Array(n);
     for (let i = 0; i < n; i++) {
@@ -156,13 +173,17 @@ function buildWideDataFrame(result: PivotResult): DG.DataFrame {
   return DG.DataFrame.fromColumns(cols);
 }
 
+/** The R.Condition of a sample column, which the pivot names `{R.Condition}_{R.Replicate}`. */
+export function sampleCondition(sampleKey: string): string {
+  return sampleKey.substring(0, sampleKey.lastIndexOf('_'));
+}
+
 /** Auto-populates experimental groups from R.Condition when exactly 2 conditions exist.
  * Groups use log2-prefixed column names for downstream analysis compatibility. */
 function autoPopulateGroups(df: DG.DataFrame, sampleKeys: string[]): void {
   const conditionMap = new Map<string, string[]>();
   for (const key of sampleKeys) {
-    const lastUnderscore = key.lastIndexOf('_');
-    const condition = key.substring(0, lastUnderscore);
+    const condition = sampleCondition(key);
     if (!conditionMap.has(condition))
       conditionMap.set(condition, []);
     conditionMap.get(condition)!.push(`log2(${key})`);
@@ -194,6 +215,8 @@ async function finalizeSpectronaut(result: PivotResult): Promise<DG.DataFrame> {
 
   // Parse semicolon-delimited protein groups into primary column
   addPrimaryColumnIfNeeded(df, 'PG.ProteinGroups', 'Primary Protein ID', SEMTYPE.PROTEIN_ID);
+  if (df.col('PG.Genes'))
+    addPrimaryColumnIfNeeded(df, 'PG.Genes', 'Primary Gene Name', SEMTYPE.GENE_SYMBOL);
 
   // Get intensity column names (the sample columns)
   const intensityColNames = result.sampleKeys;
@@ -258,7 +281,7 @@ type LineOutcome = 'kept' | 'malformed' | 'filtered';
 
 /** Per-(protein × condition × replicate) running aggregate accumulated by the
  * streaming path. Mirrors the duckdb GROUP BY: `max(quantity)`, `min(qvalue)`,
- * first-non-null `R.FileName` / `PG.Organisms`. */
+ * first-non-null `R.FileName` / `PG.Organisms` / `PG.Genes`. */
 interface AggRow {
   protein: string;
   condition: string;
@@ -267,6 +290,7 @@ interface AggRow {
   minQvalue: number;
   fileName: string | null;
   organism: string | null;
+  gene: string | null;
 }
 
 /** Group-key field separator. ASCII Unit Separator (0x1F) is not a TSV-legal
@@ -282,6 +306,7 @@ function aggToPivotResult(agg: Map<string, AggRow>): PivotResult {
   const sampleSet = new Set<string>();
   const sampleFileNames = new Map<string, string>();
   const organisms = new Map<string, string>();
+  const genes = new Map<string, string>();
 
   for (const row of agg.values()) {
     // Never-set groups (no surviving numeric quantity) carry -Infinity; skip
@@ -299,6 +324,8 @@ function aggToPivotResult(agg: Map<string, AggRow>): PivotResult {
       sampleFileNames.set(sampleKey, row.fileName);
     if (row.organism !== null && !organisms.has(row.protein))
       organisms.set(row.protein, row.organism);
+    if (row.gene !== null && !genes.has(row.protein))
+      genes.set(row.protein, row.gene);
   }
 
   return {
@@ -306,6 +333,7 @@ function aggToPivotResult(agg: Map<string, AggRow>): PivotResult {
     sampleKeys: Array.from(sampleSet).sort(),
     sampleFileNames,
     organisms,
+    genes,
   };
 }
 
@@ -322,7 +350,7 @@ function aggToPivotResult(agg: Map<string, AggRow>): PivotResult {
  * - drop a row only if `tryCastDouble(EG.Qvalue) > threshold` (null/non-numeric
  *   passes — duckdb `IS NULL OR <= 0.01`)
  * - per group: `max(tryCastDouble(quantity))`, `min(tryCastDouble(EG.Qvalue))`,
- *   first-non-null `R.FileName` / `PG.Organisms`
+ *   first-non-null `R.FileName` / `PG.Organisms` / `PG.Genes`
  * - the DMD↔WT `R.Condition` flip in the SQL is REFERENCE-FILE-ONLY and is
  *   deliberately NOT ported here (RESEARCH Pitfall 1).
  *
@@ -346,7 +374,7 @@ export async function parseSpectronautStream(
     let headerParsed = false;
     let colIdx: Map<string, number> = new Map();
     let protI = -1; let condI = -1; let repI = -1;
-    let qvalI = -1; let qtyI = -1; let fileI = -1; let orgI = -1;
+    let qvalI = -1; let qtyI = -1; let fileI = -1; let orgI = -1; let geneI = -1;
     // Phase 16 SPC seed (D-01) — OPTIONAL columns, never required.
     let runDateI = -1; let instrMethodI = -1;
     let expectedFields = 0;
@@ -402,7 +430,7 @@ export async function parseSpectronautStream(
         row = {
           protein, condition, replicate,
           maxQuantity: -Infinity, minQvalue: Infinity,
-          fileName: null, organism: null,
+          fileName: null, organism: null, gene: null,
         };
         agg.set(key, row);
       }
@@ -415,6 +443,10 @@ export async function parseSpectronautStream(
       if (row.organism === null && orgI >= 0) {
         const og = f[orgI];
         if (og) row.organism = og;
+      }
+      if (row.gene === null && geneI >= 0) {
+        const g = f[geneI];
+        if (g) row.gene = g;
       }
       // Phase 16 SPC seed (D-01) — accumulate inline so the streaming-path adds
       // no second pass over the file.
@@ -458,13 +490,14 @@ export async function parseSpectronautStream(
       qvalI = colIdx.has('EG.Qvalue') ? colIdx.get('EG.Qvalue')! : -1;
       fileI = colIdx.has('R.FileName') ? colIdx.get('R.FileName')! : -1;
       orgI = colIdx.has('PG.Organisms') ? colIdx.get('PG.Organisms')! : -1;
+      geneI = colIdx.has('PG.Genes') ? colIdx.get('PG.Genes')! : -1;
       // Phase 16 SPC seed: optional indices, contribute to expectedFields ONLY
       // when present so v1.3 headers without them still parse.
       runDateI = colIdx.has('R.RunDate') ? colIdx.get('R.RunDate')! : -1;
       instrMethodI = colIdx.has('R.InstrumentMethod') ? colIdx.get('R.InstrumentMethod')! : -1;
       // Highest index we read; a shorter split means a truncated/malformed row.
       expectedFields = Math.max(
-        protI, condI, repI, qtyI, qvalI, fileI, orgI, runDateI, instrMethodI,
+        protI, condI, repI, qtyI, qvalI, fileI, orgI, geneI, runDateI, instrMethodI,
       ) + 1;
       headerParsed = true;
     };
@@ -501,9 +534,9 @@ export async function parseSpectronautStream(
         const pct = Math.min(99, (bytesRead / fileSize) * 100);
         // Only the genuine-malformed count is surfaced; by-design-filtered rows
         // (CON__/REV__, q > threshold) stay silent — text-path-consistent.
-        const msg = malformed > 0
-          ? `${rowCount} rows (${malformed} malformed skipped)`
-          : `${rowCount} rows`;
+        const msg = malformed > 0 ?
+          `${rowCount} rows (${malformed} malformed skipped)` :
+          `${rowCount} rows`;
         pi.update(pct, msg);
         await new Promise<void>((r) => setTimeout(r, 0));
         lastYield = performance.now();
@@ -515,9 +548,9 @@ export async function parseSpectronautStream(
       let line = buffer;
       if (line.endsWith('\r')) line = line.slice(0, -1);
       if (line.length > 0) {
-        if (!headerParsed) {
+        if (!headerParsed)
           parseHeader(line);
-        } else {
+        else {
           switch (handleFields(line.split('\t'))) {
           case 'kept': rowCount++; break;
           case 'malformed': malformed++; break;

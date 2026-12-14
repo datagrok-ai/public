@@ -6,8 +6,8 @@
 #sample: demog.csv
 #input: dataframe datasetPredict [Input data set table]
 #input: column predict {type:categorical} [Name of column contains values to predict]
-#input: dataframe dataset {columns:numerical} [Input data set table]
-#input: column_list columns {type:numerical} [Input data set table columns]
+#input: dataframe dataset {columns:numerical_no_datetime} [Input data set table]
+#input: column_list columns {type:numerical_no_datetime} [Input data set table columns]
 #input: bool fillMissing = true [Fill missing values using kNN algorithm]
 #input: double perc = 0.5 [Percentage of data that goes to training]
 #output: graphics [ROC plot of predicted test part of dataset]
@@ -25,7 +25,9 @@ if (fillMissing == TRUE) {
 }
 
 # Load the data and construct indices to divide it into training and test data sets.
-dataset <- data.frame(dataset, datasetPredict[[predict]])
+y <- as.factor(datasetPredict[[predict]])
+levels(y) <- make.names(levels(y), unique = TRUE)
+dataset <- data.frame(dataset, y)
 colnames(dataset)[length(dataset)] = predict
 trainYCol = predict
 trainIndex <- createDataPartition(dataset[[trainYCol]], p=perc, list=FALSE)
@@ -52,10 +54,12 @@ set.seed(73)
 predictY = predict(svm.model, testX)
 probY = predict(svm.model, testX, type="prob")
 
-# ROC plot
-df.plot <- data.frame(D=as.numeric(testY) - 1, M1=probY[,1], M2=probY[,2])
-rocPlot <- ggplot(df.plot, aes(d=D, m=M2)) +
+# ROC plot: the last class against all the others (for two classes this is the usual ROC)
+positive <- levels(testY)[nlevels(testY)]
+df.plot <- data.frame(D=as.integer(testY == positive), M=probY[[positive]])
+rocPlot <- ggplot(df.plot, aes(d=D, m=M)) +
     geom_roc(n.cuts=50, labels=FALSE) +
     style_roc(theme=theme_grey)
-rocPlot <- rocPlot + annotate("text", x=0.75, y=0.25, label=paste("AUC =", round((calc_auc(rocPlot))$AUC, 4)))
+rocPlot <- rocPlot + annotate("text", x=0.75, y=0.25,
+    label=paste0("AUC (", positive, ") = ", round(calc_auc(rocPlot)$AUC, 4)))
 print(rocPlot)

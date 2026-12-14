@@ -559,6 +559,11 @@ export class NodeSharesDataSource {
     const q = buildQuery({entityId, all: 'true'});
     return this.client.get(`/privileges/permissions${q}`);
   }
+
+  /** Deletes one permission row of `list`. */
+  revoke(permissionId: string): Promise<any> {
+    return this.client.del(`/privileges/permissions/${encodeURIComponent(permissionId)}`);
+  }
 }
 
 export class NodeUsersDataSource extends NodeHttpDataSource {

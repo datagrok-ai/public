@@ -1,12 +1,9 @@
 @journey @viewers @realizes:viewers.density-plot
 Feature: Density plot selection, zoom and axis bounds
-  Clicking a bin selects the rows binned into it, the wheel and an Alt-drag move the viewport,
-  Reset View puts it back, and the four bound properties pin it by hand.
-  The old spec clicked the geometric centre of the canvas and hoped a bin was there — on
-  demog-1000 over 50 × 50 hexagons the average bin holds 0.35 rows, so that gesture is a coin
-  flip. The plot now reports `densest bin`, and the selection claim is exact: the rows selected
-  after the click equal the rows the plot counted in that bin. Hexagons make it exact rather than
-  approximate, because `_getHexagonDensities` and the click hit test share one mapping.
+  The wheel and an Alt-drag move the viewport, Reset View puts it back, and the four bound
+  properties pin it by hand. A click on the densest bin selecting exactly the rows counted in it,
+  and that bin's tooltip, are `density-plot-bin-selector-escape-tooltip.feature`'s (BDD round
+  13 Dec 2026).
   Zoom and Reset View are read as the viewport, not as a direction of ink: the old spec asserted
   only that a reset moved the pixels *less far* from the baseline than the zoom had, which passes
   for any partial restoration.
@@ -20,20 +17,6 @@ Feature: Density plot selection, zoom and axis bounds
     Then the "rows shown" reading of density plot viewer should be 1000
     And the "bin shape" reading of density plot viewer should be "hexagon"
     And density plot viewer should have a "densest bin" area
-
-  Scenario: Clicking the densest bin selects exactly the rows counted in it
-    Given user clears the row selection
-    Then the "rows in densest bin" reading of density plot viewer should be at least 1
-    When user clicks on the "densest bin" area of density plot viewer
-    Then the "rows selected" and "rows in densest bin" readings of density plot viewer should be the same
-    When user clears the row selection
-    Then no rows should be selected
-    And no errors should have been logged
-
-  Scenario: The densest bin's tooltip reports how many rows fell into it
-    When user hovers over the "densest bin" area of density plot viewer
-    Then tooltip should contain text "rows"
-    And no errors should have been logged
 
   Scenario: An Alt-drag zooms into the box and Reset View restores the viewport
     When user picks "Reset View" from the context menu of density plot viewer

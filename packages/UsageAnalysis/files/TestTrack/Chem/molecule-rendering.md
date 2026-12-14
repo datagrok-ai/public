@@ -14,7 +14,7 @@ related_bugs:
 expected_results:
   - anchor: "Scenario 1 Step 3"
     expectation: >-
-      The Molecule column region of the grid canvas carries coloured ink — RDKit
+      The Molecule column region of the grid canvas carries coloured ink — Chem
       draws heteroatoms in colour (O red, N blue) where a raw-SMILES text
       fallback is monochrome — so the cells are drawn as structures rather than
       as text, the region is painted rather than blank, and the monochrome
@@ -307,7 +307,7 @@ Steps:
 2. Wait for the grid to finish painting its first screen of rows.
 3. Verify that the Molecule column is drawn as structures rather than as text:
    the column region of the grid canvas is painted, and it carries coloured ink
-   — RDKit draws heteroatoms in colour (O red, N blue) while a raw-SMILES text
+   — Chem draws heteroatoms in colour (O red, N blue) while a raw-SMILES text
    fallback is monochrome. Read the same colour measure over the monochrome
    `molregno` column of the same grid as a control: it must carry no coloured
    ink at all, which is what makes the reading over the Molecule column a
@@ -394,7 +394,7 @@ Expected:
   scope reduction and must not be re-added by a future producer.
 - Structure-versus-text discrimination is done by colour, not by pixel count. A
   raw-SMILES text fallback paints plenty of dark pixels, so a non-blank count
-  says only "something was drawn". RDKit's palette draws heteroatoms in
+  says only "something was drawn". Chem's palette (either engine) draws heteroatoms in
   saturated colour (O ≈ rgb(255,0,0), N ≈ rgb(0,0,255)) while canvas text is
   monochrome, so a pixel whose channels differ from each other is ink only a
   structure renderer produces. The non-blank count is kept alongside it as a

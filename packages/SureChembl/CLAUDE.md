@@ -16,7 +16,7 @@ Patent search over a locally-deployed SureCHEMBL Postgres database. The database
                                                           v
                             sureChembl{Substructure,Similarity}Search
                                                           |
-                                          (RDKit normalizes the query)
+                                (Chem's engine normalizes the query)
                                                           |
                                                           v
                                   searchPatentBy{Substructure,Similarity}
@@ -27,20 +27,20 @@ Patent search over a locally-deployed SureCHEMBL Postgres database. The database
 ```
 
 - The two `*Widget` panels are pure UI; they delegate to the two data functions through `grok.functions.call(`${_package.name}:${fnName}`, ...)` where `fnName` is read off the static method (`PackageFunctions.sureChemblXSearch.name`) inside `patentSearch`. Widgets only pass `SearchType`, never a function-name string — IDE renames of the static methods stay in sync. Going through `grok.functions.call` (not a direct call) is required so the per-function `meta.cache` annotations apply.
-- The two data functions are thin wrappers around the shared `patentDataSearch(molecule, limit, searchType, threshold?)` helper. The helper normalizes the query molecule with RDKit (cached via `getRdkitModule()`), then dispatches through `grok.data.query` to the corresponding SQL query.
+- The two data functions are thin wrappers around the shared `patentDataSearch(molecule, limit, searchType, threshold?)` helper. The helper normalizes the query molecule with Chem's engine in effect (`Chem:convertMolNotation` from `unknown` notation, after `Chem:getChemModule` has waited for Crux in Crux mode; a molecule Chem reads neither as a molecule nor as a query throws `Cannot read the molecule`), then dispatches through `grok.data.query` to the corresponding SQL query.
 
 ## The query-normalization contract (load-bearing)
 
-This is the only non-obvious bit of the package and the part most likely to break under naive edits. The branch lives at the single `searchType === SearchType.substructure ? mol.get_smarts() : mol.get_smiles()` line inside `patentDataSearch` — touching it changes both flows at once:
+This is the only non-obvious bit of the package and the part most likely to break under naive edits. The branch lives at the single `targetNotation: searchType === SearchType.substructure ? DG.chem.Notation.Smarts : DG.chem.Notation.Smiles` line inside `patentDataSearch` — touching it changes both flows at once:
 
-| `searchType`                | RDKit method called | What is sent to SQL    | Why                                                          |
-|-----------------------------|---------------------|------------------------|--------------------------------------------------------------|
-| `SearchType.substructure`   | `mol.get_smarts()`  | SMARTS string          | Postgres query casts to `qmol` for `m@>` substructure match  |
-| `SearchType.similarity`     | `mol.get_smiles()`  | Canonical SMILES       | `get_mfp2_neighbors(@pattern)` expects a molecule, not a query|
+| `searchType`                | `convertMolNotation` target | What is sent to SQL    | Why                                                          |
+|-----------------------------|-----------------------------|------------------------|--------------------------------------------------------------|
+| `SearchType.substructure`   | `Smarts` (`get_smarts()`)   | SMARTS string          | Postgres query casts to `qmol` for `m@>` substructure match  |
+| `SearchType.similarity`     | `Smiles` (`get_smiles()`)   | Canonical SMILES       | `get_mfp2_neighbors(@pattern)` expects a molecule, not a query|
 
 Do not unify these two outputs. SMARTS sent to the similarity query, or SMILES sent to the substructure query, will silently return wrong/empty results — not an error.
 
-`patentDataSearch` enforces a `MAX_SMILES_LENGTH` (5000) limit on non-molblock input before invoking RDKit; `grok.chem.isMolBlock(molecule)` is the gate.
+`patentDataSearch` enforces a `MAX_SMILES_LENGTH` (5000) limit on non-molblock input before calling Chem; `grok.chem.isMolBlock(molecule)` is the gate.
 
 ## Stale-result guard
 

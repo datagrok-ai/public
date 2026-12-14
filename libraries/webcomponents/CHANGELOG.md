@@ -1,6 +1,6 @@
 # webcomponents changelog
 
-## v.next
+## 1.0.0 (2026-11-30)
 
 * Viewer: An options change no longer re-sets the frame and fires `viewer-data-frame-changed` for frames created in JS
 * Viewer: A frame set on the viewer itself is kept on later options changes, and its `viewer-data-frame-changed` fires outside the Dart event
@@ -9,6 +9,7 @@
 * InputForm: `destroy()` cancels a form still being built
 * ToggleInput: A value set by the host is no longer sent back as `value-changed`
 * ValidationIcon: A `disabled` or `restricted` input whose value is consistent shows a link icon
+* ValidationIcon: An inconsistent value shows a broken link icon instead of the handshake, matching the link icon of workflow-set values
 * InputForm: Added the `skipLogic` property, passed to `DG.InputForm.forFuncCall`
 * InputForm: Fixed a form opened with invalid or missing required values reporting itself valid
 

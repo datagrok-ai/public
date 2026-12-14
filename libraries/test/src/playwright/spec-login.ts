@@ -19,6 +19,13 @@ export function skipOnMinimalStack(what: string, reason: string): boolean {
   return true;
 }
 
+/** Skips a step whose subject comes from a package the minimal CI stand does not publish. */
+export async function skipWithoutPackage(page: Page, pkg: string, what: string): Promise<boolean> {
+  if (!MINIMAL_CI_STACK) return false;
+  const published = await page.evaluate((p) => (window as any).DG.Func.find({package: p}).length > 0, pkg);
+  return !published && skipOnMinimalStack(what, `the ${pkg} package is not published on this stand`);
+}
+
 export const specTestOptions = {
   viewport: {width: 1920, height: 1080},
   launchOptions: {
@@ -319,7 +326,10 @@ export function isLocalBootNoise(text: string): boolean {
   // companion multi-line "Stack trace <id>". It fires at an arbitrary moment in ~1 run in 3 on
   // ?mode=local and never on the authenticated client, so whichever step happens to be open
   // when it lands fails its no-error floor.
+  // The local fixture (xamgle/web/local/startup_data.json) lists U2demo, which master does not
+  // build, so its autostart fails ~3 s after boot in a line that carries no local/pkg path.
   return /Failed to load resource/.test(text) || /local\/pkg\//.test(text) ||
+    /Failed to autostart <U2demo:/.test(text) ||
     /removeChild.*no longer a child/.test(text) || /^Stack trace [A-Za-z0-9]+/.test(text.trim());
 }
 

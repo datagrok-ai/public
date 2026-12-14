@@ -1,25 +1,24 @@
 /* The query molfile Ketcher writes for Datagrok's substructure filter (src/query-molfile.ts; crux-sketch spike
  * query-roundtrip, K1): every SMARTS-only atom property and custom bond query Ketcher offers, alone and together, written
- * so that RDKit, as Chem's substructure search reads a query molblock, finds what the query's intended SMARTS finds; and
- * read back onto Ketcher as the query it was. */
-import {category, expect, test} from '@datagrok-libraries/test/src/test';
+ * so that Chem's engine in effect (Crux, or RDKit in RDKit mode), as Chem's substructure search reads a query molblock,
+ * finds what the query's intended SMARTS finds; and read back onto Ketcher as the query it was. */
+import {before, category, expect, test, tests} from '@datagrok-libraries/test/src/test';
 import {KetSerializer, MolSerializer} from 'ketcher-core';
-import {asKetcherQuery, customQueryOf, mdlBondQuery, rdkitSmarts, smartsOnly, smartsqGroups, withQueries,
+import {asKetcherQuery, awaitChemModule, customQueryOf, mdlBondQuery, rdkitSmarts, smartsOnly, smartsqGroups,
+  syncChemModule, withQueries,
   withoutSmartsq} from '../query-molfile';
+import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 
 /** Molecules the queries are matched over: carbons in chains and rings, aromatic and not, with 0 to 3 H, a charge. */
 const PROBES = ['CO', 'CCO', 'OC1CCCCC1', 'Oc1ccccc1', 'CC(C)(C)O', 'C=CO', 'CC=O', 'CN', 'c1ccncc1', 'C1CC1O',
   'NCC(=O)O', 'CC(C)CO', 'C1CCCC1C', 'OCc1ccccc1', 'C[N+](C)(C)C', 'CC1CCCCC1', 'c1ccccc1C', 'C=C', 'OC(=O)C1CCCCC1'];
 
-let rdkit: any = null;
+/** The module of Chem's engine in effect, as `rdkitSmarts` asks for it (the category waits for Crux to load first). */
 function module(): any {
-  if (rdkit === null) {
-    const call = DG.Func.find({package: 'Chem', name: 'getRdKitModule'})[0].prepare();
-    call.callSync();
-    rdkit = call.getOutputParamValue();
-  }
-  return rdkit;
+  const call = DG.Func.find({package: 'Chem', name: 'getChemModuleSync'})[0].prepare();
+  call.callSync();
+  return call.getOutputParamValue();
 }
 
 /** Which probes a query (SMARTS, or a molblock read as Chem's search reads a query molblock) matches: '1' and '0'. */
@@ -27,7 +26,7 @@ function matched(query: string): string {
   const rd = module();
   const q = rd.get_qmol(query);
   if (!q)
-    throw new Error(`RDKit cannot read ${query}`);
+    throw new Error(`Chem's engine cannot read ${query}`);
   try {
     if (query.includes('M  END')) {
       try {
@@ -99,6 +98,9 @@ const FEATURES: [string, Ket, string][] = [
 ];
 
 category('ketcher: query molfile', () => {
+  // in Crux mode, the sync module is RDKit's until Crux has loaded: the async one waits for it
+  before(async () => {await grok.functions.call('Chem:getChemModule');});
+
   test('the SMARTS-only atom properties as RDKit writes them, each and together', async () => {
     expect(smartsOnly({}).join(' '), '', 'no property');
     expect(smartsOnly({queryProperties: {aromaticity: 'aromatic'}}).join(' '), 'a');
@@ -167,8 +169,95 @@ category('ketcher: query molfile', () => {
     expect(withoutSmartsq(crux)!.includes('SGROUP'), false, 'the SMARTSQ groups gone');
     const shown = JSON.parse(asKetcherQuery(crux));
     expect(shown.mol0.atoms[0].queryProperties?.customQuery, '#6&r6', 'Crux\'s ring size as Ketcher\'s custom query');
-    expect(matched(rdkitSmarts(crux)), matched('[#6;r6]-[#8]'), 'the SMARTS read as RDKit reads it');
+    expect(matched(rdkitSmarts(crux)), matched('[#6;r6]-[#8]'), 'the SMARTS read as Chem\'s engine reads it');
     // anything else is shown as it is
     expect(asKetcherQuery('CCO'), 'CCO');
+  });
+});
+
+/** Chem's test hook: `held` true makes Crux count as still loading (the engine in effect is RDKit, as between Chem's
+ * init and Crux's load), false ends it. */
+const HOLD = 'setCruxLoadHeldForTests';
+
+/** What `f` gives while Crux counts as still loading, and what it gives after. */
+async function beforeAndAfterCrux<T>(f: () => T): Promise<[T, T]> {
+  await grok.functions.call(`Chem:${HOLD}`, {held: true});
+  let before: T;
+  try {
+    before = f();
+  } finally {
+    await grok.functions.call(`Chem:${HOLD}`, {held: false});
+  }
+  return [before, f()];
+}
+
+const BEFORE_CRUX = 'ketcher: before Crux loads';
+
+/** The synchronous paths into Chem (`rdkitSmarts`, the getters' `DG.chem.convert`) taken before Crux has loaded: no
+ * throw, and the same answer class as after (the same probe hits, the same molecule, malformed where it was). */
+category(BEFORE_CRUX, () => {
+  before(async () => {
+    if (DG.Func.find({package: 'Chem', name: HOLD}).length === 0) {
+      for (const t of tests[BEFORE_CRUX].tests!)
+        t.options!.skipReason ??= `Chem has no ${HOLD} test hook yet`;
+    }
+  });
+
+  test('a query SMARTS written before the sketcher\'s wait has ended (the synchronous module)', async () => {
+    const problems: string[] = [];
+    for (const [what, ket] of FEATURES) {
+      const v2000 = written(ket).v2000;
+      const smarts = () => {
+        const q = syncChemModule().get_qmol(v2000);
+        try {
+          return q.get_smarts() as string;
+        } finally {
+          q.delete();
+        }
+      };
+      const [early, late] = await beforeAndAfterCrux(smarts);
+      if (matched(early) !== matched(late))
+        problems.push(`${what}: ${early} finds ${matched(early)}, ${late} finds ${matched(late)}`);
+    }
+    expect(problems.join('; '), '');
+  });
+
+  test('a query molfile written after the sketcher\'s wait is the same whether Crux is held or not', async () => {
+    await awaitChemModule();
+    for (const [what, ket] of FEATURES) {
+      const [early, late] = await beforeAndAfterCrux(() => written(ket).text);
+      expect(early, late, what);
+    }
+  });
+
+  test('the getters\' conversions (DG.chem.convert) before Crux loads', async () => {
+    const chemModule = await grok.functions.call('Chem:getChemModule');
+    const canonical = (s: string) => {
+      const mol = chemModule.get_mol(s);
+      try {
+        return mol ? mol.get_smiles() : `unread: ${s}`;
+      } finally {
+        mol?.delete();
+      }
+    };
+    const v2000 = DG.chem.convert('C[C@H](N)C(=O)O', DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock);
+    const v3000 = DG.chem.convert('C[C@H](N)C(=O)O', DG.chem.Notation.Smiles, DG.chem.Notation.V3KMolBlock);
+    const cases: [string, DG.chem.Notation, DG.chem.Notation][] = [
+      [v3000, DG.chem.Notation.V3KMolBlock, DG.chem.Notation.Smiles],
+      [v2000, DG.chem.Notation.MolBlock, DG.chem.Notation.Smiles],
+      [v3000, DG.chem.Notation.V3KMolBlock, DG.chem.Notation.MolBlock],
+      ['c1ccc2[nH]ccc2c1', DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock],
+      ['[#6]-[#8]', DG.chem.Notation.Smarts, DG.chem.Notation.MolBlock],
+      [v2000, DG.chem.Notation.MolBlock, DG.chem.Notation.V3KMolBlock],
+      ['OC1=CC=CC=C1', DG.chem.Notation.Smiles, DG.chem.Notation.V3KMolBlock],
+      ['[#7]-[#6]=[#8]', DG.chem.Notation.Smarts, DG.chem.Notation.V3KMolBlock],
+      ['not a molecule', DG.chem.Notation.Smiles, DG.chem.Notation.MolBlock],
+    ];
+    for (const [s, from, to] of cases) {
+      const [early, late] = await beforeAndAfterCrux(() => DG.chem.convert(s, from, to));
+      const what = `${from} to ${to} of ${s.split('\n')[0] || s.slice(0, 30)}`;
+      expect(typeof early, 'string', what);
+      expect(canonical(early), canonical(late), what);
+    }
   });
 });

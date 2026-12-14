@@ -385,6 +385,9 @@ export class MessageInput extends Control {
       scope,
       items,
       view,
+      // two users can share a name: an entity's id is its key
+      keyOf: (item: any) => typeof item?.id === 'string' ? item.id :
+        SuggestionList.keyOf(item, items.value.indexOf(item)),
       text: query,
       minChars: provider.minChars ?? 0,
       render,

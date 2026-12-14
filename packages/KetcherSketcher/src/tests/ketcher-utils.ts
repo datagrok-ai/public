@@ -34,7 +34,7 @@ export async function _testSetSmiles() {
 export async function _testSetMolfile() {
   const {sketcher, dialog} = await createKetcher();
   sketcher.setKetcherMolecule(testMolfile);
-  const rdkit = await grok.functions.call('Chem:getRdKitModule');
+  const rdkit = await grok.functions.call('Chem:getChemModule'); // Chem's engine in effect
   await waitUntil(() => {
     if (!!sketcher._molV2000) {
       const mol1 = rdkit.get_mol(testMolfile);
@@ -58,7 +58,7 @@ export async function _testSetSmarts() {
   sketcher.setKetcherMolecule(testSmarts);
   await waitUntil(() => sketcher._molV3000 !== null && sketcher._molV3000 !== '', 'molecule has not been set', 10000);
   const res = await sketcher.getSmarts();
-  const rdkit = await grok.functions.call('Chem:getRdKitModule');
+  const rdkit = await grok.functions.call('Chem:getChemModule'); // Chem's engine in effect
   let smarts: string;
   const qmolTest = rdkit.get_qmol(testSmarts);
   try {

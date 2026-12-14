@@ -8,7 +8,8 @@ Feature: Where a legend sits, how big it is and when it folds away
   mouse-over wedge) and a clicked one filters the plot, the selection still there when the tooltip
   is opened again; the four corner positions
   lay it over the plot, and the corner legend's chevron folds it into the mini icon, whose click
-  opens it again; and the settings come back from a saved layout and a saved project.
+  opens it again; and the settings come back from a saved layout (a project restores the view through the same
+  layout, so the project round-trip this journey had, BDD round 13 Dec 2026, claimed nothing more).
   One journey on demog-1000 with RACE as the legend column of all seven viewers, set up as in the
   legend-across-viewers feature, each legend docked on the right with Visibility Always to start
   with. The legend publishes its mode (docked, corner, mini icon, hidden) and its slot, which is
@@ -28,10 +29,10 @@ Feature: Where a legend sits, how big it is and when it folds away
   manual case turns auto-positioning off. A corner is claimed by the mode and slot the legend
   publishes and by where its box is drawn. The layout scenario changes every viewer's Visibility
   and Position after the save, so every one of them has to come back.
-  Not translated: that the mini-legend mode survives a layout and a project — the chevron's fold is
-  not a viewer setting, the platform keeps it only until the legend is reopened or its position or
-  visibility changes, so the layout and project claims are about the corner positions and the
-  Visibility and Position settings.
+  Not translated: that the mini-legend mode survives a layout — the chevron's fold is not a viewer
+  setting, the platform keeps it only until the legend is reopened or its position or visibility
+  changes, so the layout claims are about the corner positions and the Visibility and Position
+  settings.
 
   Background:
     Given user is logged in
@@ -301,22 +302,4 @@ Feature: Where a legend sits, how big it is and when it folds away
     And the legend of box plot viewer should be in the "rightTop" slot
     And the legend of bar chart viewer should be in the "rightBottom" slot
     And the legend of trellis plot viewer should be in a corner
-    And no errors should have been logged
-
-  Scenario: Corner positions and the visibility come back from a saved project
-    When user sets "Legend Visibility" property of histogram viewer to "Never"
-    And user sets "Legend Position" property of bar chart viewer to "Auto"
-    And user saves the current view as project "bdd-legend-placement"
-    And user closes all views
-    And user opens the "bdd-legend-placement" project
-    Then the open tableview should have 1 scatter plot viewer
-    And the legend of scatter plot viewer should be in the "leftTop" slot
-    And the legend of pie chart viewer should be in the "leftBottom" slot
-    And the legend of box plot viewer should be in the "rightTop" slot
-    And the legend of line chart viewer should be in the "rightBottom" slot
-    And the legend of line chart viewer should be in a corner
-    And "Legend Visibility" property of histogram viewer should be "Never"
-    And legend of histogram viewer should be hidden
-    And "Legend Visibility" property of scatter plot viewer should be "Always"
-    And "Legend Position" property of bar chart viewer should be "Auto"
     And no errors should have been logged

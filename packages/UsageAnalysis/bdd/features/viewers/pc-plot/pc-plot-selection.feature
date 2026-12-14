@@ -16,10 +16,11 @@ Feature: PC plot selection, current row and mouse-over
   outside that filter and survive the drag only because the drag adds.
   The Background makes row 1 current (as the table view does a second after a table opens), so
   `current row` reads 1 and `lines drawn` never falls below that one line. Every scenario clears what it selected and puts the current row back.
-  Defect found while writing this: `_belongsToRect` and `_hitTest` call `col.toDouble(row)` without
-  the `isFinite` guard `_renderLines` uses, so a row with a blank value is hit-tested at ~0 instead
-  of being skipped — on the full table 61 of the 128 blank-HEIGHT rows are selected by a drag that
-  never crossed their line.
+  Defect found while writing this (`MISSING.md` Still open): the rectangle selection
+  (`_forEachRowInRect`) calls `col.toDouble(row)` without the `isFinite` guard `_renderLines` and,
+  since, `_hitTest` use, so a row with a blank value is hit-tested at ~0 instead of being skipped —
+  on the full table 61 of the 128 blank-HEIGHT rows are selected by a drag that never crossed their
+  line.
 
   Background:
     Given user is logged in

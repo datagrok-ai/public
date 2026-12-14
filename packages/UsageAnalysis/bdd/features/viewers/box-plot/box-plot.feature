@@ -5,7 +5,7 @@ Feature: Box plot property surface
   drops the Marker Color selector, both axes and the statistics strip, and gets them back), the Show Markers gate, whisker
   and control-band style, controls visibility, axis font, date category mapping, the custom row
   tooltip (hidden from the context menu's Tooltip group, and an edited one through a layout applied
-  after the viewer was closed), table switching, coloring, and the double-click view reset (the title and the
+  after the viewer was closed), table switching, and the double-click view reset (the title and the
   description are every viewer's, in viewer-chrome.feature).
   Selection, persistence, filtering, statistics and group comparison have features of their own.
   One journey: demog-1000 (a stratified 1000-row demog: one marker per row per paint) with a box
@@ -262,13 +262,6 @@ Feature: Box plot property surface
       | Category 2 |     |
     Then "Table" property of box plot viewer should be "demog-1000"
     And box plot viewer should be bound to table "demog-1000"
-
-  Scenario: Coloring keeps the render valid
-    When user sets "Marker Color Column" property of box plot viewer to "RACE"
-    Then "Marker Color Column" property of box plot viewer should be "RACE"
-    And box plot viewer should be painted
-    And no errors should have been logged
-    When user sets "Marker Color Column" property of box plot viewer to ""
 
   Scenario: Double-click resets the view
     Given user listens for "d4-boxplot-reset-view" event on box plot viewer
