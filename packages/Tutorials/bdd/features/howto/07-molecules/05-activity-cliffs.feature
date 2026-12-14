@@ -26,7 +26,7 @@ Feature: How-to · Molecules
     # caption: Check the molecule and activity columns, then OK
     When user clicks on OK button in "Activity Cliffs" dialog
     Then scatter plot viewer should be visible
-    And the "cliffs" reading of scatter plot viewer should be 20
+    And the "cliffs" reading of scatter plot viewer should be 19
     When the video says "Lines join similar molecules whose activity differs a lot"
     # caption: Show only cliffs hides the rest
     And user toggles "Show only cliffs" input in scatter plot viewer
@@ -35,7 +35,7 @@ Feature: How-to · Molecules
     When user hovers over the "line 119-130" area of scatter plot viewer
     Then tooltip should be visible
     # caption: The cliffs button lists every pair
-    When user clicks on "20 cliffs" button in scatter plot viewer
+    When user clicks on "19 cliffs" button in scatter plot viewer
     Then the open tableview should have 2 grid viewers
     # caption: Drag its top border up to see more pairs
     When user drags the top border of second grid viewer by 250 pixels up

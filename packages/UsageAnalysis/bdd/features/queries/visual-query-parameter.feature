@@ -1,5 +1,5 @@
-@journey @serial @realizes:views.queries @realizes:sharing.share-dialog
-Feature: A visual query with a parameter, from the builder to the shared query
+@journey @serial @realizes:views.queries
+Feature: A visual query with a parameter, from the builder to the saved query
   The visual query builder turns a Where condition into a parameter of the query when "Expose as
   function parameter" is checked: the saved query asks for it before it runs, and its result keeps it
   in the toolbox, where a new value and REFRESH run it again. An aggregation brings up the Pivot and
@@ -12,9 +12,10 @@ Feature: A visual query with a parameter, from the builder to the shared query
   database (System:Datagrok, its entity_types table) instead of NorthwindTest, so it needs no outside
   database: the entity types User and UserGroup are on every stand, and neither comes from a package.
 
-  The query is named with the run's time and removed when the feature ends, its share and its layout
-  with it; the share is made with Send notifications off. @serial for the same reason as the other
-  features that save queries.
+  The query is named with the run's time and removed when the feature ends, its layout with it; the
+  feature is @serial for the same reason as the other features that save queries. The case's share of the query
+  is not repeated here: the Share dialog of a query is sharing/sharing-recipient's (the share, its
+  "Shared" balloon and the grant's level read back).
 
   A table joined through the Data row's menu (catalog > schema > table) makes every row's + a menu of
   the tables, each opening its own column picker. The builder joins on the first column two tables
@@ -122,28 +123,11 @@ Feature: A visual query with a parameter, from the builder to the shared query
     And no errors should have been logged
     And no error or warning balloon should have been shown
 
-  Scenario: The owner shares the visual query
+  Scenario: A click on the saved query previews the edited query with its layout and runs its post-process
     When user closes all views
     Given the toolbox pane is hidden
     And the browse panel is open
     And Databases---Postgres---Datagrok tree node inside browse tree is expanded
-    When user picks "Share..." from the context menu of Databases---Postgres---Datagrok---BDD-VQ-{time} tree node inside browse tree
-    Then "Share BDD-VQ-{time}" dialog should be visible
-    And share access selector should contain text "View and use"
-    When user picks the sharing user in "User, group, or email" input in "Share BDD-VQ-{time}" dialog
-    And user unchecks "Send notifications" input in "Share BDD-VQ-{time}" dialog
-    And user clicks on OK button in "Share BDD-VQ-{time}" dialog
-    Then the "Share BDD-VQ-{time}" dialog should close
-    And an info balloon containing "Shared" should have been shown
-    When user picks "Share..." from the context menu of Databases---Postgres---Datagrok---BDD-VQ-{time} tree node inside browse tree
-    Then "Share BDD-VQ-{time}" dialog should be visible
-    And the access level of the sharing user in "Share BDD-VQ-{time}" dialog should be "View and use"
-    When user clicks on CANCEL button in "Share BDD-VQ-{time}" dialog
-    Then the "Share BDD-VQ-{time}" dialog should close
-    And no error or warning balloon should have been shown
-
-  # the preview makes its table current, not the query: the share is claimed in the Share dialog above
-  Scenario: A click on the saved query previews the edited query with its layout and runs its post-process
     When user clicks on Databases---Postgres---Datagrok---BDD-VQ-{time} tree node inside browse tree
     Then the current view should be a TableView view
     And the table should have the columns "name, values(id)"

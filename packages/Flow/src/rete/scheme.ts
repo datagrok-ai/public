@@ -92,6 +92,12 @@ export class FlowNode extends ClassicPreset.Node<
   /** Run status shown under the title (e.g. "Done · 1,204 × 8"); empty when idle. */
   statusText = '';
 
+  /** Tooltip of the status line and dot when it says more than {@link statusText} (a failed step's full error). */
+  statusTip = '';
+
+  /** Set on a placeholder for a step whose function this server lacks (`MissingStepNode`): that function's name. */
+  missingFunc?: string;
+
   /** Input keys hidden from the node body but still data-carrying (slot, seeded value,
    *  compilation, import/emit untouched); a connected hidden socket still renders. */
   hiddenInputs: ReadonlySet<string> = new Set();
@@ -205,6 +211,7 @@ export const INLINE_HOSTED_DATA_KEY = 'ffInlineHosted';
  *  a view, or graphics (a manual viewer node, or a function declaring such an
  *  output — e.g. Chem's Gasteiger Partial Charges script). */
 export function supportsInlinePreview(node: FlowNode): boolean {
+  if (node.missingFunc) return false;
   if (node.properties['viewerType'] != null) return true;
   for (const [key, out] of Object.entries(
     node.outputs as Record<string, {socket?: TypedSocket} | undefined>)) {

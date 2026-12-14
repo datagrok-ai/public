@@ -11,10 +11,10 @@ import '../../../bindings/biostructure.js';
 import '../../../bindings/connections.js';
 import '../../../bindings/file-formats.js';
 import '../../../bindings/flow.js';
+import '../../../bindings/function-view.js';
 import '../../../bindings/grid.js';
 import '../../../bindings/queries.js';
 import '../../../bindings/tile-viewer.js';
-import '../../../bindings/trellis-plot.js';
 import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
@@ -39,7 +39,7 @@ test.describe("Filter presets in the Save or Apply menu", () => {
     await session.step(18, "And 24 saved filter presets \"bdd bulk #\" on the text column \"SEX\" are kept until the feature ends", () => keepPresets(page, 24, "bdd bulk #", "SEX"));
     await session.step(19, "And user opens demog-1000 dataset", () => openDataset(page, ds("demog-1000")));
     await session.step(20, "And user opens an empty filter panel", () => openEmptyFilterPanel(page));
-    await run.scenario("A preset saved with a description is listed first, as one's own", async () => {
+    await run.scenario("A preset saved from the dialog is listed first, as one's own", async () => {
       await session.step(23, "When user adds a card for \"RACE\" to the filter panel", () => addCardFor(page, "RACE"));
       await session.step(24, "And user clicks on the \"category Asian of RACE\" area of filter panel", () => clickArea(page, "category Asian of RACE", el("filter panel")));
       await session.step(25, "Then 15 rows should pass the filter", () => filterPasses(page, 15));

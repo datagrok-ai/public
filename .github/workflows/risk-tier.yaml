@@ -4,6 +4,8 @@ name: Risk tier
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
+  pull_request_review:
+    types: [submitted, dismissed]
 
 permissions: {}
 
@@ -12,4 +14,4 @@ jobs:
     uses: datagrok-ai/.github/.github/workflows/risk-tier.yaml@main
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write # the tier label

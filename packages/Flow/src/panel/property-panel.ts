@@ -19,6 +19,7 @@ import {
 import {buildInputValueEditor} from '../utils/input-values';
 import {editorAnnotation, INPUT_EDITOR_OPTION} from './editors/annotated-editor';
 import {PROPERTY_INPUT_TYPE, applyPropertyInputShape} from '../rete/nodes/input-nodes';
+import {missingStepAdvice} from '../rete/nodes/missing-step-node';
 import {ColumnPickRequest} from './column-picker';
 import {checkChoices, processChoiceInput} from './choice-input-processor';
 import {checkFuncRef, paramOption, suggestionsFor} from '../utils/param-context';
@@ -155,7 +156,8 @@ export class PropertyPanel {
     if (node.dgFunc) this.addFuncNodePanes(acc, node);
     if (node.dgNodeType === 'input') this.addInputNodePane(acc, node);
     if (node.dgNodeType === 'output') this.addOutputNodePane(acc, node);
-    if (node.properties['viewerType']) this.addViewerNodePane(acc, node);
+    if (node.missingFunc) this.addMissingStepPane(acc, node);
+    else if (node.properties['viewerType']) this.addViewerNodePane(acc, node);
     else if (node.dgNodeType === 'utility') this.addUtilityNodePane(acc, node);
 
     this.addConnectionsPane(acc, node);
@@ -468,6 +470,22 @@ export class PropertyPanel {
         '“Edit settings” to change every other setting — your changes are saved on the node.');
       note.style.cssText = 'font-size:11px;color:#888;margin-top:6px;line-height:1.4;';
       content.appendChild(note);
+      return content;
+    }, true);
+  }
+
+  /** A placeholder for a step whose function this server lacks: what is missing, and the saved settings it keeps
+   *  (read-only — they are written back unchanged, so the step comes back once the function is installed). */
+  private addMissingStepPane(acc: DG.Accordion, node: FlowNode): void {
+    acc.addPane('Missing function', () => {
+      const content = ui.div([ui.divText(missingStepAdvice(node.missingFunc!), 'ff-missing-step-note')],
+        'funcflow-accordion-content');
+      const saved = Object.fromEntries(Object.entries(node.inputValues)
+        .map(([k, v]) => [propertyNameToFriendly(k), typeof v === 'object' ? JSON.stringify(v) : String(v)]));
+      if (Object.keys(saved).length > 0) {
+        content.appendChild(ui.divText('Saved settings', 'ff-missing-step-caption'));
+        content.appendChild(ui.tableFromMap(saved));
+      }
       return content;
     }, true);
   }

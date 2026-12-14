@@ -117,6 +117,18 @@ category('Shell', () => {
     }, (e) => `${e?.message ?? e}`.includes('Unknown view type: unknown-view-type'));
   }, {skipReason: nodeSkip});
 
+  test('createByTypeAsync', async () => {
+    const v = await DG.View.createByTypeAsync(DG.View.PACKAGES);
+    expect(v.root instanceof HTMLElement, true);
+    v.close();
+    await expectExceptionAsync(async () => {
+      DG.View.createByType('App');
+    }, (e) => `${e?.message ?? e}`.includes('created asynchronously'));
+    await expectExceptionAsync(async () => {
+      await DG.View.createByTypeAsync('App');
+    }, (e) => `${e?.message ?? e}`.includes('The view has no application address'));
+  }, {skipReason: nodeSkip});
+
   test('sideBar', async () => {
     grok.shell.sidebar.addPane('testSideBarElement', ()=>ui.div());
     let pane = document.querySelector('[name="testSideBarElement"]');

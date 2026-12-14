@@ -8,7 +8,7 @@ Feature: How-to · Sequences
   the three families apart, colored by cluster. The pointer on a dot shows its peptide; a click makes it the grid's
   current row. Then Bio > Analyze > Activity Cliffs, with the same similarity, embeds them again and links every pair
   at least 80% alike, the peptides colored by activity and sized by how steep a cliff they sit on (SALI); its cliffs
-  button lists the 14 pairs (21 before the December 2026 Bio), the residue that differs marked, and a click on a pair zooms the plot to it and makes its
+  button lists the 12 pairs (two more share their activity, which leaves them out), the residue that differs marked, and a click on a pair zooms the plot to it and makes its
   first peptide the grid's current row: 3.84 over -2.81. Off camera: before the first step the grid shows only the
   sequence and the activity; after the cliffs plot appears, that plot is set not to filter the table by its zoom
   (nothing on screen changes). Nothing is made on the server. Merged from the former clips "Map the sequence space"
@@ -51,7 +51,7 @@ Feature: How-to · Sequences
     And user clicks on OK button in "Sequence Activity Cliffs" dialog
     Then the top menu command should have completed
     And second scatter plot viewer should be visible
-    And the "cliffs" reading of second scatter plot viewer should be 14
+    And the "cliffs" reading of second scatter plot viewer should be 12
     And second scatter plot viewer should be painted
     Given user sets "zoomAndFilter" property of second scatter plot viewer to "no action"
     When the video says "Color: activity. Lines: alike pairs. Bigger dots: steeper cliffs"

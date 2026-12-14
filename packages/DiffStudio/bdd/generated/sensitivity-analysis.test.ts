@@ -12,10 +12,10 @@ import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
 import '@datagrok-libraries/bdd/bindings/platform/elements';
-import {openLibraryModel} from '../bindings/diff-studio.js';
+import {openLibraryModel, viewHoldsExactly} from '../bindings/diff-studio.js';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
 import {clickOn, shouldBe, shouldBeSwitchedOn, switchOff, switchOn} from '@datagrok-libraries/bdd/bindings/common/steps';
-import {viewHoldsViewers, viewIsCurrent} from '@datagrok-libraries/bdd/bindings/platform/steps';
+import {viewIsCurrent} from '@datagrok-libraries/bdd/bindings/platform/steps';
 import {noErrors} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {el, feature, journey} from '@datagrok-libraries/bdd/runtime';
 
@@ -47,7 +47,7 @@ test.describe("Sensitivity analysis over a model", () => {
       await session.step(35, "And user switches on \"FKox\" input", () => switchOn(page, el("\"FKox\" input")));
       await session.step(36, "And user switches on \"FFred\" input", () => switchOn(page, el("\"FFred\" input")));
       await session.step(37, "And user clicks on \"Run\" icon", () => clickOn(page, el("\"Run\" icon")));
-      await session.step(38, "Then the current view should hold at least 4 viewers", () => viewHoldsViewers(page, 4));
+      await session.step(38, "Then the current view should hold exactly 4 viewers", () => viewHoldsExactly(page, 4));
       await session.step(39, "And no errors should have been logged", () => noErrors(page));
     });
     run.finish();

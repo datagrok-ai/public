@@ -7,29 +7,6 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 
 
-export namespace scripts {
-  /**
-   * DEqMS peptide-count-weighted differential expression
-   */
-  export async function deqmsDE(exprDf: DG.DataFrame , nGroup1: number , peptideDf: DG.DataFrame , fcThreshold: number , pThreshold: number ): Promise<DG.DataFrame> {
-    return await grok.functions.call('Proteomics:DeqmsDE', { exprDf, nGroup1, peptideDf, fcThreshold, pThreshold });
-  }
-
-  /**
-   * Differential expression via limma moderated t-test
-   */
-  export async function limmaDE(exprDf: DG.DataFrame , nGroup1: number , fcThreshold: number , pThreshold: number ): Promise<DG.DataFrame> {
-    return await grok.functions.call('Proteomics:LimmaDE', { exprDf, nGroup1, fcThreshold, pThreshold });
-  }
-
-  /**
-   * Variance-stabilizing normalization via vsn
-   */
-  export async function vsnNormalize(exprDf: DG.DataFrame ): Promise<DG.DataFrame> {
-    return await grok.functions.call('Proteomics:VsnNormalize', { exprDf });
-  }
-}
-
 export namespace funcs {
   export async function initProteomics(): Promise<void> {
     return await grok.functions.call('Proteomics:InitProteomics', {});
@@ -79,6 +56,10 @@ export namespace funcs {
     return await grok.functions.call('Proteomics:DifferentialExpression', {});
   }
 
+  export async function compareAllConditions(): Promise<void> {
+    return await grok.functions.call('Proteomics:CompareAllConditions', {});
+  }
+
   export async function computeSpcStatus(): Promise<void> {
     return await grok.functions.call('Proteomics:ComputeSpcStatus', {});
   }
@@ -89,6 +70,10 @@ export namespace funcs {
 
   export async function showHeatmap(): Promise<void> {
     return await grok.functions.call('Proteomics:ShowHeatmap', {});
+  }
+
+  export async function significanceMetric(): Promise<void> {
+    return await grok.functions.call('Proteomics:SignificanceMetric', {});
   }
 
   export async function showPcaPlot(): Promise<void> {

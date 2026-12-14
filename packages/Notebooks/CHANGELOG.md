@@ -2,10 +2,13 @@
 
 ## v.next
 
+* core#1694: Docker: Raised nginx-mainline in the Jupyter image to 1.31.9 or later (nginx2root, CVE-2026-123007)
+* Docker: Fixed the Jupyter image build: the image takes the protobuf runtime that its cld3 bindings were built against
 * [public#4772](https://github.com/datagrok-ai/public/issues/4772): Restart kernel and run all does not run the cells
 * [public#4773](https://github.com/datagrok-ai/public/issues/4773): Paste cell and Open as script toolbar icons do nothing
 * [public#4779](https://github.com/datagrok-ai/public/issues/4779): Minor UI issues (tab name, file name, Restart dialog, + tooltip)
 * [public#4790](https://github.com/datagrok-ai/public/issues/4790): Open as script names the script after the internal notebook name
+* [public#4766](https://github.com/datagrok-ai/public/issues/4766): Pressing EDIT saved the notebook to the server
 * [public#4768](https://github.com/datagrok-ai/public/issues/4768): Editor changes are saved to the server without Save
 * [public#4769](https://github.com/datagrok-ai/public/issues/4769): Closing the editor tab loses unsaved changes without asking
 * Editor: Replaced the iframe with JupyterLab running in the page, its styles scoped to the editor

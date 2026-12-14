@@ -31,23 +31,26 @@ Feature: Closing a view that holds unsaved work
     And simple mode is off
     And the "Ask to save on close" setting is on until the feature ends
 
-  Scenario: The last view of a changed saved project asks before it closes
+  Scenario: A changed saved project asks before it closes, from the Dashboards pane and at its last view
     Given no project named "BDDCloseUnsaved{time}" is on the server
     And user opens cars dataset
     When user saves the current view as project "BDDCloseUnsaved{time}"
     And user closes all views
     And user opens the "BDDCloseUnsaved{time}" project and waits for its table
     And user adds a histogram viewer
-    And user closes "cars" view tab
-    Then "Close cars?" dialog should be visible
-    And "Close cars?" dialog should contain text 'Project "BDDCloseUnsaved{time}"'
-    And "Close cars?" dialog should contain text "Added histogram"
-    When user clicks on CANCEL button in "Close cars?" dialog
-    Then the "Close cars?" dialog should close
+    And user picks "Close" from the context menu of the "BDDCloseUnsaved{time}" project in the Dashboards pane
+    Then "Close BDDCloseUnsaved{time}?" dialog should be visible
+    And "Close BDDCloseUnsaved{time}?" dialog should contain text "Added histogram"
+    When user clicks on CANCEL button in "Close BDDCloseUnsaved{time}?" dialog
+    Then the "Close BDDCloseUnsaved{time}?" dialog should close
+    And the project "BDDCloseUnsaved{time}" should be open
     And "cars" view tab should be visible
     And histogram viewer should be visible
     When user closes "cars" view tab
-    And user clicks on CLOSE button in "Close cars?" dialog
+    Then "Close cars?" dialog should be visible
+    And "Close cars?" dialog should contain text 'Project "BDDCloseUnsaved{time}"'
+    And "Close cars?" dialog should contain text "Added histogram"
+    When user clicks on CLOSE button in "Close cars?" dialog
     Then the "Close cars?" dialog should close
     And "cars" view tab should be absent
     And the project "BDDCloseUnsaved{time}" should not be open
@@ -93,21 +96,6 @@ Feature: Closing a view that holds unsaved work
     And user closes "cars10" view tab
     Then no table should be left in the workspace
     And "Close cars10?" dialog should be absent
-
-  Scenario: Closing a changed saved project from the Dashboards pane asks
-    Given no project named "BDDCloseProject{time}" is on the server
-    And user opens cars dataset
-    When user saves the current view as project "BDDCloseProject{time}"
-    And user closes all views
-    And user opens the "BDDCloseProject{time}" project and waits for its table
-    And user adds a histogram viewer
-    And user picks "Close" from the context menu of the "BDDCloseProject{time}" project in the Dashboards pane
-    Then "Close BDDCloseProject{time}?" dialog should be visible
-    And "Close BDDCloseProject{time}?" dialog should contain text "Added histogram"
-    When user clicks on CANCEL button in "Close BDDCloseProject{time}?" dialog
-    Then the "Close BDDCloseProject{time}?" dialog should close
-    And the project "BDDCloseProject{time}" should be open
-    And "cars" view tab should be visible
 
   Scenario: A table never saved asks only once the user has worked on it
     Given user opens cars dataset

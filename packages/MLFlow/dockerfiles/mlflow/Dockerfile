@@ -5,10 +5,6 @@
 # which pulls openssl-4.0-dev); no tk-dev either, as Tcl 9 breaks their _tkinter build.
 FROM cgr.dev/chainguard/wolfi-base
 
-ENV MLFLOW_TRACKING_URI=http://192.168.1.101:5000
-ENV MODEL_NAME=datagrok-linear-regression
-ENV MODEL_VERSION=1
-
 RUN apk upgrade --no-cache && apk add --no-cache \
     bash git curl wget patch python-3.11 py3.11-pip \
     build-base openssl-3.6-dev zlib-dev bzip2-dev readline-dev sqlite-dev ncurses-dev xz-dev \

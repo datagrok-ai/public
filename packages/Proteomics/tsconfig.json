@@ -5,5 +5,8 @@
   ],
   "compilerOptions": {
     "strictPropertyInitialization": false
-  }
+  },
+  "exclude": [
+    "bdd"
+  ]
 }

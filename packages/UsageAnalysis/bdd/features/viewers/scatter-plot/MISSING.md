@@ -25,3 +25,6 @@ PowerPack's `formula-lines-dialog.feature`.
 - A layout naming a missing Color column, a removed Color or Size column, a renamed X or Color column, no rows, a one-row
   table: the rules every viewer shares (`../MISSING.md`).
 - Scale (1M-row hover and drag): timing belongs to the Dart benchmarks, not a feature.
+- Removed 2026-12-13: `scatter-plot-conditional-legend.feature` (the same claim is `scatter-plot-legend.feature` "A
+  conditional coloring turns the scale into items"), and that scenario's project round trip (a project stores the same
+  view layout: ApiTests `Shell: ViewLayout`, `Dapi: projects: viewers`; the coloring through a layout is the scenario before it).

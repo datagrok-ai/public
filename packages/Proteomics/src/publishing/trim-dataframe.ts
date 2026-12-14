@@ -33,33 +33,33 @@ function addMetadataColumn(df: DG.DataFrame, spec: MetadataColumnSpec): void {
   if (df.columns.contains(spec.name)) df.columns.remove(spec.name);
   let col: DG.Column;
   switch (spec.type) {
-    case 'datetime':
-      col = df.columns.addNewDateTime(spec.name);
-      break;
-    case 'float':
-      col = df.columns.addNewFloat(spec.name);
-      break;
-    case 'int':
-      col = df.columns.addNewInt(spec.name);
-      break;
-    case 'string':
-    default:
-      col = df.columns.addNewString(spec.name);
-      break;
+  case 'datetime':
+    col = df.columns.addNewDateTime(spec.name);
+    break;
+  case 'float':
+    col = df.columns.addNewFloat(spec.name);
+    break;
+  case 'int':
+    col = df.columns.addNewInt(spec.name);
+    break;
+  case 'string':
+  default:
+    col = df.columns.addNewString(spec.name);
+    break;
   }
   let constant: any;
   if (spec.value == null) {
     if (!spec.emptyForNull) return;
     constant = spec.type === 'string' ? '' : 0;
-  } else if (spec.value instanceof Date) {
+  } else if (spec.value instanceof Date)
     constant = spec.value;
-  } else if (typeof spec.value === 'boolean') {
+  else if (typeof spec.value === 'boolean')
     constant = spec.value ? 'true' : 'false';
-  } else if (spec.type === 'string') {
+  else if (spec.type === 'string')
     constant = String(spec.value);
-  } else {
+  else
     constant = spec.value;
-  }
+
   col.init(() => constant);
   col.setTag('.hidden', 'true');
 }
@@ -101,8 +101,10 @@ export function trimForPublish(source: DG.DataFrame, meta: PublishedMetadata): D
     ['significant', significant],
   ];
   for (const [label, col] of required) {
-    if (col == null)
-      throw new Error(`Cannot publish: missing required column [${label}]. Run Differential Expression to completion before publishing.`);
+    if (col == null) {
+      throw new Error(`Cannot publish: missing required column [${label}]. ` +
+        'Run Differential Expression to completion before publishing.');
+    }
   }
 
   const allowlist: string[] = Array.from(new Set([
@@ -132,9 +134,9 @@ export function trimForPublish(source: DG.DataFrame, meta: PublishedMetadata): D
 
   setPublishedTags(frozen, meta);
 
-  const dateSlice = meta.publishedAt instanceof Date
-    ? meta.publishedAt.toISOString().slice(0, 10)
-    : new Date(String(meta.publishedAt)).toISOString().slice(0, 10);
+  const dateSlice = meta.publishedAt instanceof Date ?
+    meta.publishedAt.toISOString().slice(0, 10) :
+    new Date(String(meta.publishedAt)).toISOString().slice(0, 10);
   frozen.name = `${source.name || 'analysis'}_published_${dateSlice}`;
 
   const semTypeAssignments: Array<[DG.Column | null, string]> = [
@@ -211,8 +213,10 @@ export function trimEnrichmentForPublish(enrichSource: DG.DataFrame, meta: Publi
     ['Intersection', intersection],
   ];
   for (const [label, col] of required) {
-    if (col == null)
-      throw new Error(`Cannot publish enrichment: missing required column [${label}]. Re-run enrichment before publishing.`);
+    if (col == null) {
+      throw new Error(
+        `Cannot publish enrichment: missing required column [${label}]. Re-run enrichment before publishing.`);
+    }
   }
 
   const allowlist: string[] = [
@@ -228,9 +232,9 @@ export function trimEnrichmentForPublish(enrichSource: DG.DataFrame, meta: Publi
   const enrichClone = enrichSource.clone(null, allowlist);
   enrichClone.setTag('proteomics.enrichment', 'true');
 
-  const dateSlice = meta.publishedAt instanceof Date
-    ? meta.publishedAt.toISOString().slice(0, 10)
-    : new Date(String(meta.publishedAt)).toISOString().slice(0, 10);
+  const dateSlice = meta.publishedAt instanceof Date ?
+    meta.publishedAt.toISOString().slice(0, 10) :
+    new Date(String(meta.publishedAt)).toISOString().slice(0, 10);
   enrichClone.name = `enrichment_published_${dateSlice}`;
 
   addMetadataColumn(enrichClone, {

@@ -2357,8 +2357,13 @@ export const U2_KINDS: (U2KindSpec & {interactive?: string[], styling?: Record<s
       "noun": "cell",
       "gestures": [
         "select",
-        "pick"
+        "pick",
+        "drag"
       ]
+    },
+    "styling": {
+      "--u2-grid-border": "its border (a CSS `border`, `none` for none); a hairline by default",
+      "--u2-grid-bg": "the background behind its cells"
     },
     "source": "u2"
   },
@@ -2493,6 +2498,39 @@ export const U2_KINDS: (U2KindSpec & {interactive?: string[], styling?: Record<s
     "gestures": [
       "clear"
     ],
+    "source": "u2"
+  },
+  {
+    "kind": "item-grid",
+    "noun": "item grid",
+    "aliases": [
+      "card grid"
+    ],
+    "family": "collection",
+    "role": "list",
+    "nameFrom": [
+      "aria"
+    ],
+    "parts": {},
+    "state": [
+      "items"
+    ],
+    "props": [],
+    "gestures": [
+      "scroll"
+    ],
+    "items": {
+      "role": "listitem",
+      "noun": "card",
+      "gestures": [
+        "press",
+        "drag"
+      ]
+    },
+    "styling": {
+      "--u2-grid-border": "its border (a CSS `border`, `none` for none); a hairline by default",
+      "--u2-grid-bg": "the background behind its cells"
+    },
     "source": "u2"
   },
   {

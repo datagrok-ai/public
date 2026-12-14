@@ -201,6 +201,7 @@ const HIDDEN_CHECKS: RegExp[] = [
   /\bpixels tall$/, /\bareas? of\b/, /\bshould (not )?have an? ".*" area$/, /\bproperty of\b/, /^properties of /,
   /\bvalue range of\b/, /\bcolor scale of\b/, /\bcells of\b.*\bwide\b/, /\bshould show (fewer|more) rows\b/,
   /^the (open tableview|current view) should (have|hold)/, /\bshould be added to the open tableview$/,
+  /^the current table should have the ".*" tag\b/,
   /^the .* view should be current$/, /\bnever increase$/, /\bshould have finished updating$/, / should match "/, /\bmatching "/,
   /^the legend of .* should (be (wider|narrower|taller|shorter|placed|docked|in a corner|in the|collapsed|on the)|list (fewer|the same))/,
   /^every item in the legend of/,

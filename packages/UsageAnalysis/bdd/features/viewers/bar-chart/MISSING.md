@@ -26,3 +26,6 @@ Written during the bar chart / box plot / histogram / pie / line chart / density
 - Stack Maps the editor cannot make, 200-character names, frame budgets, corner radius −5, every row filtered with Show
   Filtered Rows, zoom under a filter, empty-bar sorting, the Stack column removed: not UI checks (Dart `Data
   Manipulation`, `Non-finite values`, `Column removal`).
+- BDD round 13 Dec 2026: "The value-axis slider is there under the pointer on the constrained range" was folded into
+  `bar-chart-value-axis`'s "Max below the tallest bar clips it too…", which now hovers on the constrained range and
+  claims the slider shown, then hidden once the pointer leaves.

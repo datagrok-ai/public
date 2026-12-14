@@ -56,9 +56,12 @@ Feature: Calendar counting, chrome and tooltips
     And calendar viewer should have a "months" area
     And no errors should have been logged
 
-  Scenario: The busiest drawn day's tooltip names it and counts its rows
-    When user hovers over the "busiest day" area of calendar viewer
-    Then tooltip should contain text "rows"
+  Scenario: A day's tooltip names the day, counts its rows and offers the click
+    When user hovers over the "day 1989-12-21" area of calendar viewer
+    # The tooltip's lines run together in its text ("…Click to select5 rows"), so "select5 rows" is the
+    # exact count: "5 rows" alone would also match "15 rows".
+    Then tooltip should contain text "1989-12-21"
+    And tooltip should contain text "select5 rows"
     And tooltip should contain text "Click to select"
     And exactly one tooltip should be shown
     When user moves the pointer away from calendar viewer

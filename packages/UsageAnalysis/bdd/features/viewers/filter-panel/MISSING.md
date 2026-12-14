@@ -35,3 +35,10 @@
 - **A numeric card of empties, a decimal comma under a comma locale, the text card's `!` and `^`**: not planned.
 - **Already covered**: all rows filtered out and a column with one value (`filter-panel-categorical.feature`), Filter out
   missing values (`filter-panel-cloned-view.feature`).
+- **The expression card's matching cases** (BDD round 13 Dec 2026): "equals" / "=" in any case, spaces around a text,
+  an integer or a double, a comparison over every numeric column, a date, a value no column holds, All Columns "equals"
+  with a number (the old Outlines of `expression-filter-all-columns.feature` and `numeric-matching.feature`'s expression
+  scenarios) permute one rule: the xamgle `filters_test.dart` regTest over the same five-row table; the feature keeps
+  the card's gesture for a text value and for GROK-20977's 32-bit decimal.
+- **The categorical card's name click and checkbox click** (BDD round 13 Dec 2026): `filter-panel-ladder.feature` ("A
+  click on a category name…", "A click on a checkbox…"), no longer repeated in `filter-panel-categorical.feature`.

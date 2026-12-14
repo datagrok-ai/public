@@ -46,7 +46,8 @@ export class FastaFileHandler {
         this._sequencesArray.push(this.parseMacromolecule(startOfSequence, match.index));
       startOfSequence = regex.lastIndex + 1;
     }
-    this._sequencesArray.push(this.parseMacromolecule(startOfSequence, -1));
+    // the last sequence runs to the end of the text, with or without a final newline (whitespace is dropped anyway)
+    this._sequencesArray.push(this.parseMacromolecule(startOfSequence, this._fileContent.length));
 
     // this._columnsParsed = true;
   }

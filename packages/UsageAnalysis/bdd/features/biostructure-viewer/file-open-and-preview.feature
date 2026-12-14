@@ -22,9 +22,10 @@ Feature: Opening and previewing structure files from the Files browser
   means by "open Help and close it" is toggled with F1, which is what the CLAUDE-33 scenario does.
 
 
-  The NGL-only formats (Scenario 2 and Scenario 6) preview and open in an NGL host, claimed as the
-  "NGL host" element (`data-u2-name="ngl-host"` on the `.d4-ngl-viewer` that holds the NGL canvas)
-  with no Mol* engine beside it.
+  The NGL-only formats preview and open in an NGL host, claimed as the "NGL host" element
+  (`data-u2-name="ngl-host"` on the `.d4-ngl-viewer` that holds the NGL canvas) with no Mol* engine
+  beside it. A double-click is claimed on a PDB: an mmCIF or a PDBQT opens its own view the same way,
+  and both formats are claimed in Mol* by their previews.
 
   Background:
     Given user is logged in
@@ -118,40 +119,15 @@ Feature: Opening and previewing structure files from the Files browser
     And no errors should have been logged
     And no error or warning balloon should have been shown
 
-  Scenario: A double-click on an mmCIF opens it in a view of its own
-    Given simple mode is off
-    When user double-clicks on Files---App-Data---BiostructureViewer---samples---1RQ9.mmcif tree node inside browse tree
-    Then "1RQ9.mmcif" view should be visible
-    And the "1RQ9.mmcif" view should be current
-    And "Reset Camera" button should be visible
-    When user clicks on Files---App-Data---BiostructureViewer---samples---1rq9-assembly1.cif tree node inside browse tree
-    Then the "1rq9-assembly1.cif" view should be current
-    And "1RQ9.mmcif" view should be visible
-    And no errors should have been logged
-    And no error or warning balloon should have been shown
-
-  Scenario: A double-click on a PDBQT opens it in a view of its own
-    Given simple mode is off
-    When user double-clicks on Files---App-Data---BiostructureViewer---samples---1bdq.autodock-gpu.pdbqt tree node inside browse tree
-    Then "1bdq.autodock-gpu.pdbqt" view should be visible
-    And the "1bdq.autodock-gpu.pdbqt" view should be current
-    And "Reset Camera" button should be visible
-    When user clicks on Files---App-Data---BiostructureViewer---samples---1rq9-assembly1.cif tree node inside browse tree
-    Then the "1rq9-assembly1.cif" view should be current
-    And "1bdq.autodock-gpu.pdbqt" view should be visible
-    And no errors should have been logged
-    And no error or warning balloon should have been shown
-
   Scenario: Closing an unrelated view while a structure preview is shown raises nothing (CLAUDE-33)
     Given simple mode is off
     When user clicks on Files---App-Data---BiostructureViewer---samples---1bdq.pdb tree node inside browse tree
     Then the "1bdq.pdb" view should be current
     And "Reset Camera" button should be visible
-    Given Files---Demo tree node inside browse tree is expanded
-    When user double-clicks on Files---Demo---demog.csv tree node inside browse tree
-    Then the "demog" view should be current
-    When user closes demog view
-    Then "demog" view should be absent
+    Given user opens cars dataset
+    Then the "cars" view should be current
+    When user closes cars view
+    Then "cars" view should be absent
     And no errors should have been logged
     And no error or warning balloon should have been shown
     Given the browse panel is open

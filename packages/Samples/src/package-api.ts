@@ -65,10 +65,6 @@ export namespace scripts {
     return await grok.functions.call('Samples:CellImagingSegmentation', { file });
   }
 
-  export async function datawigTest(): Promise<DG.DataFrame> {
-    return await grok.functions.call('Samples:DatawigTest', {});
-  }
-
   /**
    * Gets EXIF data from PNG, JPEG, WEBP
    */
@@ -125,10 +121,6 @@ export namespace scripts {
    */
   export async function tTestPython(data: DG.DataFrame , x: DG.Column , y: DG.Column ): Promise<number> {
     return await grok.functions.call('Samples:TTestPython', { data, x, y });
-  }
-
-  export async function ulmo(): Promise<DG.DataFrame> {
-    return await grok.functions.call('Samples:Ulmo', {});
   }
 
   /**

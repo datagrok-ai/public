@@ -41,6 +41,7 @@ import {
 const STAMP = Date.now();
 const ROLE = `qa_autotest_r_${STAMP}`;
 const ROLE_RENAMED = `${ROLE}_renamed`;
+const ROLE_SEARCH_OTHER = `${ROLE}_search`;
 const ASSIGNEE_USER = 'opavlenko656';  // seeded user the role is assigned to
 // A built-in role present on a fresh stack, used by the search case.
 const BUILTIN_ROLE_SEARCH = 'Admin';
@@ -116,12 +117,22 @@ test.describe('Roles View (Roles-*)', () => {
   });
 
   test('Roles-06 — search by name filters list and updates URL', async ({ page }) => {
-    const before = await readGalleryCount(page);
-    await searchGallery(page, 'roles', BUILTIN_ROLE_SEARCH);
-    await expect(page).toHaveURL(new RegExp(`/roles\\?q=${BUILTIN_ROLE_SEARCH}`));
-    expect((await readGalleryCount(page)).shown).toBeLessThan(before.total);
-    await clearGallerySearch(page, 'roles');
-    expect((await readGalleryCount(page)).total).toBe(before.total);
+    // A fresh stack may hold Administrators alone, and then the search has nothing to filter out
+    await createRole(page, ROLE_SEARCH_OTHER);
+    try {
+      await openPlatformView(page, 'Roles');
+      const before = await readGalleryCount(page);
+      await searchGallery(page, 'roles', BUILTIN_ROLE_SEARCH);
+      await expect(page).toHaveURL(new RegExp(`/roles\\?q=${BUILTIN_ROLE_SEARCH}`));
+      expect((await readGalleryCount(page)).shown).toBeLessThan(before.total);
+      await clearGallerySearch(page, 'roles');
+      expect((await readGalleryCount(page)).total).toBe(before.total);
+    } finally {
+      await openPlatformView(page, 'Roles');
+      await searchGallery(page, 'roles', ROLE_SEARCH_OTHER);
+      if (await galleryCardByName(page, ROLE_SEARCH_OTHER).isVisible().catch(() => false))
+        await deleteEntityViaContextMenu(page, ROLE_SEARCH_OTHER);
+    }
   });
 
   // Roles-08 + Roles-10: context menu items and context-panel info panes.

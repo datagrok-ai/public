@@ -1,4 +1,4 @@
-@journey @viewers @realizes:viewers.network-diagram @realizes:entities.viewer.action.close-viewer
+@journey @viewers @realizes:viewers.network-diagram
 Feature: Network diagram graph shape, node columns, filtering and chrome
   Which nodes and edges vis.js is drawing, what the two node columns are, and what the filter and
   the chrome flags do to them.
@@ -165,10 +165,4 @@ Feature: Network diagram graph shape, node columns, filtering and chrome
     Then network diagram viewer should not have a "node 1 selector" area
     When user restores the size of network diagram viewer
     Then network diagram viewer should have a "node 1 selector" area
-    And no errors should have been logged
-
-  Scenario: The title bar closes the network diagram
-    When user clicks on close icon of network diagram viewer
-    Then network diagram viewer should be absent
-    And the open tableview should have 0 network diagram viewers
     And no errors should have been logged

@@ -1,5 +1,9 @@
 # MLflow changelog
 
+## v.next
+
+* [public#4848](https://github.com/datagrok-ai/public/issues/4848): Fixed the container hardcoding the tracking server to 192.168.1.101 and restarting every 20 minutes outside that network; without a model it now waits instead of crash-looping
+
 ## 1.2.0 (2026-11-27)
 
 * Forge: the published MLflow models you may use appear in the Forge catalog as your own rows; their containers stop after 60 idle minutes
