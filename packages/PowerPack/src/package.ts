@@ -546,7 +546,7 @@ grok.events.onContextMenu.subscribe((args) => {
   else if (src.type === DG.VIEWER.TRELLIS_PLOT) {
     const viewerType = src.getOptions().look['viewerType'];
     if (viewersToSetMenu.includes(viewerType as DG.VIEWER))
-      menu = args.args.menu.find(viewerType).find('Tools');
+      menu = args.args.menu.find(viewerType)?.find('Tools');
   }
 
   menu?.item('Formula Lines...', () => PackageFunctions.formulaLinesDialog(src));

@@ -3,6 +3,7 @@
 ## v.next
 
 * core#2513: Add new column: Fixed a column named with `]`, `\` or `}`, such as `IC50 [nM]`, inserted as a reference the formula does not read (`Avg($[IC50 [nM]])` gave a text column)
+* core#2421: Fixed an error on the context menu of a trellis plot that paints its cells, having no inner viewers
 * core#2186: Markdown file viewer: Fixed scripts and event handlers in a shared `.md` or `.mdx` file running for everyone who opens it: the file is rendered sanitized (needs the platform's `ui.input.markdownPreview` fix)
 * Formula Lines: Added `<`, `>`, `<=` and `>=` to the formulas of an annotation region, such as `${height} > 185` and `${height} < 195`: each bounds the region as `=` does
 * Formula Lines: Fixed the Delete button of an annotation region listed below formula lines removing another region, or none
