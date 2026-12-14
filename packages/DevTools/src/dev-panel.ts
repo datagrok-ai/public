@@ -119,6 +119,7 @@ export async function _renderDevPanel(ent: EntityType, minifiedClassNameMap: {})
     try {
       await eval(`(async () => {\n${codeMirror.getValue()}\n})()`); // TODO: script approval
     } catch (e: any) {
+      console.error(e);
       grok.shell.error(e?.message ?? `${e}`);
     }
   }, 'Run');
