@@ -1,5 +1,9 @@
 # Docking changelog
 
+## v.next
+
+* Docker: autodock moved from Ubuntu 20.04 and Python 2.7 MGLTools to Wolfi with Python 3.13 and the Python 3 port of AutoDockTools, keeping only what runs at runtime (zero CVEs)
+
 ## 1.4.0 (2026-11-27)
 
 * Tests: Added an AutoDock panel test that the receptor is shown together with the pose
