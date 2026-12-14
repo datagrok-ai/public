@@ -1,5 +1,6 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
+import {ModelTask} from '../generated/db';
 import {defaultMetricOf, METRIC_IDS, METRIC_LABELS, MetricId, metricOfLabel} from '../metrics/metrics';
 import {KeptOwner} from '../training/kept-models';
 import {ValidationSettings} from '../training/k-fold';
@@ -105,11 +106,11 @@ export class ModelCards implements KeptOwner<SessionRun> {
     return this.modelGrid.rows;
   }
 
-  /** The data a run or the form trains on: the target, the validation scheme with its folds or test fraction,
-   * stratified, shuffle, and the seed when shuffled. */
-  static keyOf(targetName: string, {scheme, folds, testFraction, stratified, shuffle}: ValidationSettings,
-    seed: number): string {
-    return JSON.stringify([targetName, scheme, scheme === 'holdout' ? testFraction : folds, stratified, shuffle,
+  /** The data a run or the form trains on: the target and its task, the validation scheme with its folds or test
+   * fraction, stratified, shuffle, and the seed when shuffled. */
+  static keyOf(targetName: string, task: ModelTask, {scheme, folds, testFraction, stratified, shuffle}:
+    ValidationSettings, seed: number): string {
+    return JSON.stringify([targetName, task, scheme, scheme === 'holdout' ? testFraction : folds, stratified, shuffle,
       shuffle ? seed : null]);
   }
 
@@ -314,7 +315,7 @@ export class ModelCards implements KeptOwner<SessionRun> {
   }
 
   private static entryOf(run: SessionRun): Entry {
-    return {run, key: ModelCards.keyOf(run.targetName, run.validation, run.seed),
+    return {run, key: ModelCards.keyOf(run.targetName, run.task, run.validation, run.seed),
       metricIds: run.metrics === undefined ? [] : metricIdsOf({metrics: run.metrics})};
   }
 

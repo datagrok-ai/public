@@ -76,10 +76,12 @@ interface Row extends TuneRow {
   problem: string | null;
 }
 
-/** The data a tune ran on: the open table (compared by its `dart`), the target's and the features' names. */
+/** The data a tune ran on: the open table (compared by its `dart`), the target's name, its task and the features'
+ * names. */
 export interface TuneContext {
   table: DG.DataFrame;
   target: string;
+  task: ModelTask;
   features: string[];
 }
 
@@ -765,9 +767,9 @@ export class TuneSettings {
       .filter((c): c is Control => c !== undefined);
   }
 
-  /** Whether [a] and [b] are the same data: the same open table, target and set of features. */
+  /** Whether [a] and [b] are the same data: the same open table, target, task and set of features. */
   static isSameContext(a: TuneContext, b: TuneContext | undefined): boolean {
-    return b !== undefined && a.table.dart === b.table.dart && a.target === b.target &&
+    return b !== undefined && a.table.dart === b.table.dart && a.target === b.target && a.task === b.task &&
       a.features.length === b.features.length && a.features.every((name) => b.features.includes(name));
   }
 

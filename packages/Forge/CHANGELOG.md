@@ -2,7 +2,19 @@
 
 ## v.next
 
-* GROK-20932: Tooltips: Explained machine learning terms in one format: the term, what it measures, how to read it, then the values of the data, if any
+* GROK-20932: Train: Changed the default task of an integer target with two values to classification (was regression)
+* GROK-20932: Train: Added options.task to Forge:trainModel to choose the task
+* GROK-20932: Train: Added the Task choice for an integer target with 2 to 20 values
+* GROK-20932: Train: Changed an integer target named like a measurement (age, weight, price, a unit such as mg) to train as a regression without the Task choice; to classify it, change its type to string
+* GROK-20932: Train: Refused task classification in Forge:trainModel and listMethods for an integer target without the Task choice
+* GROK-20932: Train: Refused an ID-like target
+* GROK-20932: Train: Refused a text target with more than 100 classes
+* GROK-20932: Train view: Changed a target with more than 50 classes to not retrain on every change (Click Train)
+* GROK-20932: Train view: Added Cancel while the reports are measured (the progress reads Measuring)
+* GROK-20932: Train view: Changed a superseded training's progress to close at once
+* GROK-20932: Train view: Changed the progress of a Find, a Tune or a found model's retrain to close at once when the view closes
+* GROK-20932: Train view: Changed a change of the target or the validation to clear the shown results at once
+* GROK-20932: Tooltips: Explained machine learning terms in one format: the term, what it measures, how to read it where needed, then the values of the data, if any
 * GROK-20932: Quality: Added a recommendation line to the quality state tooltip
 * GROK-20932: Find best model: Showed Already searched in the heading under Auto (find best), with a hint to click Find to run the search again (and, while Compared models lists the found models, that the best model is there), once a Find completed on the same table, target and features in the view (before: always Not searched yet)
 * GROK-20932: Find best model: Trained the best model of each searched method and listed them in Compared models in place of the previous search's, the best one current; "+" keeps a found model, a change of the target, features, preparation or validation drops the rest, and a cancel or a Find without a model keeps the previous rows; Find is one task-bar task with its percent

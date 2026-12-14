@@ -22,6 +22,8 @@ keywords:
   - PR curve
   - class probabilities
   - classification threshold
+  - task
+  - 0/1 target
   - log loss
   - Brier score
   - R2
@@ -46,7 +48,9 @@ keywords:
   - compare models
 overview: |
   Trains a model on a table (a target column and feature columns), measures it by k-fold cross-validation or a hold out
-  (stratified for classifiers), tunes a method's settings (Tune, `options.search`), finds the best model among the
+  (stratified for classifiers); a text or boolean target is classified, a decimal one a regression, and an integer
+  target with 2 to 20 values whose name is not a measurement (age, weight, a unit) may be either (Task in the view, `options.task` and listMethods' `task` in the API;
+  two values are classified by default, as 0/1 codes), tunes a method's settings (Tune, `options.search`), finds the best model among the
   methods (Method "Auto (find best)" and Find, `method: 'auto'`: every method tried, by an equal share of the one limit, time or
   trials, or, through the API only, by successive halving down to the best three, those tuned), saves it
   to the Forge catalog without its training data unless asked, applies it to new tables as a prediction column,

@@ -9,11 +9,15 @@ pane open Forge; without it the platform offers no predictive modeling tool. For
 **<minimum platform version: TBD>** or later.
 
 * Training (**ML | Models | Train Model...**)
-  * Regression for a numerical target, classification for a text or yes/no target
+  * Regression for a numerical target, classification for a text or yes/no target; an integer target with few values
+    (2 to 20, such as a 0/1 code) can be either: **Task** chooses, classification by default for two values. An
+    integer target named like a measurement (age, weight, price, a unit such as mg) is a regression; to classify it,
+    change its type to string
   * Every installed method: EDA's Linear Regression, Softmax, PLS Regression, XGBoost, SVM, Random Forest, Extra Trees,
     Hist Gradient Boosting, CatBoost, Decision Tree, k-Nearest Neighbors, Naive Bayes, LDA, Neural Network, RealMLP and
     TabM; Chem's Chemprop for molecules, where it is installed; scripts that follow the same contract
-  * Fast methods retrain as you change the inputs; the results show performance, plots and insights
+  * Fast methods retrain as you change the inputs (a target with more than 50 classes waits for Train); the results
+    show performance, plots and insights
   * **Auto (find best)** finds the best model: it tries the suitable methods (the quick ones unless you check others) and trains
     the best model of each method it found, then shows the best of them; the ⚙ next to Method shows the search options
     (the metric, the time or trial limit and the methods to try). The found models go into **Compared models** (click

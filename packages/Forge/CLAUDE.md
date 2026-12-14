@@ -27,8 +27,11 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   view at `/models`: the catalog gallery), `gallery.ts` (search, list/cards/table, sort and count over a frame),
   `train-launcher.ts` (the empty catalog's **Train a model...**), `apply-model-dialog.ts`, `model-*.ts`; their
   readiness attributes: ARCHITECTURE.md, "Automation surface".
-- `src/training/` (`train-api.ts`: `Forge:trainModel`; `training-queue.ts`: one at a time; `search.ts`: the Tune and
-  Find best model (equal split or successive halving) searches, their record and continuation (`canContinue`,
+- `src/training/` (`train-api.ts`: `Forge:trainModel`; `training-queue.ts`: one at a time; `target-task.ts`: the
+  target rules (ID-like, `MAX_CLASSES` for text, `MAX_INTEGER_CLASSES` for integers, `MAX_LIVE_CLASSES`) and the
+  tasks a target allows (`targetTasksOf`, shown as the Train view's Task radio, `ui/task-input.ts`);
+  `measure-column.ts`: the measure names (`measureOf`) that make an integer target a regression; `search.ts`: the
+  Tune and Find best model (equal split or successive halving) searches, their record and continuation (`canContinue`,
   `continueSearch`);
   `browser-search.ts`: its trials; `finalists.ts`: the found models of a Find best model and their chart data
   (`metrics/search-charts.ts`); `find-progress.ts`: Find's one task-bar progress over both phases; `evaluation.ts`: records
@@ -60,8 +63,10 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   `ResultsPane` keeps frames and viewers until `clear()`, a hint or other data; `ui.empty` kills widgets (`close` needs a view).
 - A masked `clone` of a text column keeps every source category (the empty one too): copy rows with `columnRowCopy`,
   never compact a user's column; the k-fold copies keep the full list on purpose.
-- The method gets `TrainingRequest.prepared` (its target is always the selection's); `features`/`target` are the
-  selection (feature list, fingerprint). Replay: `oneHotCategories`; `skippedColumns` are not needed at apply.
+- The method gets `TrainingRequest.prepared`; its target is the task's target (`taskTargetOf`): the selection's column,
+  or for a classified integer target its class column (`preparation/class-column.ts`). `request.target` keeps the
+  user's column; metrics, reports and thresholds read `prepared.target`. `features`/`target` are the selection
+  (feature list, fingerprint). Replay: `oneHotCategories`; `skippedColumns` are not needed at apply.
 - Predict probability is post-processing (`class-probabilities`): every label comes from `replayPostprocessing(prediction,
   options, probabilities)`; a toggle or a threshold change re-cuts (`recutResult`) without retraining. A method's
   probability input (`meta.mlprobabilities` naming a `train` input: SVM's `probability`) is hidden from the form

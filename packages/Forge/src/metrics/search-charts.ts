@@ -1,6 +1,6 @@
 import * as DG from 'datagrok-api/dg';
-import {aucOf, classLabelMetrics, ClassMetrics, ClassProbabilities, METRIC_LABELS, MetricId, probabilityOf, rowBrier,
-  rowLogLoss} from './metrics';
+import {aucOf, classIndexesOf, classLabelMetrics, ClassMetrics, ClassProbabilities, columnsWithGaps, METRIC_LABELS,
+  MetricId, MISSING_CLASS, numbersOf, probabilityOf, rowBrier, rowLogLoss} from './metrics';
 
 /** The tolerances of a REC curve: shared by every model of a chart. */
 export const REC_POINTS = 300;
@@ -177,12 +177,15 @@ function rowTermMeans(metric: 'logLoss' | 'brier', actual: DG.Column, probabilit
   if (probabilities === undefined || probabilities.columns.length === 0)
     return terms;
   const {classes, columns} = probabilities;
-  for (let i = 0; i < actual.length; i++) {
-    if (actual.isNone(i) || columns.some((c) => c.isNone(i)))
+  const values = columns.map(numbersOf);
+  const gapped = columnsWithGaps(columns);
+  const classOf = classIndexesOf(actual, classes);
+  for (let i = 0; i < classOf.length; i++) {
+    const k = classOf[i];
+    if (k === MISSING_CLASS || gapped.some((c) => c.isNone(i)))
       continue;
-    const label = String(actual.get(i));
-    const k = classes.indexOf(label);
-    const term = metric === 'logLoss' ? rowLogLoss(columns, i, k) : rowBrier(columns, i, k, -1);
+    const label = k >= 0 ? classes[k] : String(actual.get(i));
+    const term = metric === 'logLoss' ? rowLogLoss(values, i, k) : rowBrier(values, i, k, -1);
     const t = terms.get(label) ?? {sum: 0, rows: 0};
     t.sum += term;
     t.rows++;

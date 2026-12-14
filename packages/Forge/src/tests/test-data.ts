@@ -68,9 +68,12 @@ export function balloonWith(text: string): HTMLElement | null {
     .find((b) => (b.textContent ?? '').includes(text)) ?? null;
 }
 
-/** The task-bar entry whose text includes [text], or undefined. */
-export const taskBarEntry = (text: string) => Array.from(document.querySelectorAll('.d4-task-bar-entry'))
-  .find((e) => (e.textContent ?? '').includes(text));
+/** The task-bar entries shown now. */
+export const taskBarEntries = () => Array.from(document.querySelectorAll('.d4-task-bar-entry'));
+
+/** The task-bar entry whose text includes [text], or undefined; [except] are entries of others, left out. */
+export const taskBarEntry = (text: string, except: ReadonlySet<Element> = new Set()) => taskBarEntries()
+  .find((e) => !except.has(e) && (e.textContent ?? '').includes(text));
 
 /** Clicks the cancel icon of the task-bar [entry], as the user does. */
 export function cancelTaskBarEntry(entry: Element | undefined): void {
@@ -268,7 +271,8 @@ export function failingFits(base: Engine, error: string, isFailing: () => boolea
  * validation and seed 42, with [overrides]. */
 export function sessionRun(number: number, overrides: Partial<SessionRun> = {}): SessionRun {
   return {number, status: 'completed', engine: emptyEngine('forge-test-a'), targetName: 'label',
-    featureNames: ['a', 'b'], hyperparameters: {iterations: number}, missingValues: {mode: 'skip'},
+    task: 'classification', featureNames: ['a', 'b'], hyperparameters: {iterations: number},
+    missingValues: {mode: 'skip'},
     steps: NO_PREPARATION_STEPS, twoClasses: true, featureGaps: false, rowCount: 100, validation: DEFAULT_VALIDATION,
     seed: 42, settingsStatus: 'Default', ...overrides};
 }
@@ -376,24 +380,6 @@ export async function withKeptModels(limits: Partial<KeptLimits>, body: () => Pr
 }
 
 export const keptStatus = (run: SessionRun) => `${TrainView.keptModels.status(run)}`;
-
-/** Whether [chart] is [plotHeight] px tall above its legend, and whether the legend is docked at its bottom at nearly
- * its full width: `true true` for both. */
-export function legendLayout(chart: DG.Viewer, plotHeight: number): string {
-  const root = chart.root.getBoundingClientRect();
-  const element = chart.root.querySelector('.d4-legend');
-  const legend = element?.getBoundingClientRect();
-  const splitter = element?.previousElementSibling?.getBoundingClientRect().height ?? 0;
-  return legend === undefined ? 'no legend' : `${Math.abs(legend.top - root.top - splitter - plotHeight) <= 2} ` +
-    `${Math.abs(legend.bottom - root.bottom) <= 2 && legend.width >= 0.8 * root.width}`;
-}
-
-/** [chart]'s legend placement as the platform publishes it: `corner rightBottom`, `docked bottom`, ... */
-export function legendPlacement(chart: DG.Viewer): string {
-  const legend = chart.root.querySelector('.d4-legend');
-  return legend === null ? 'no legend' :
-    `${legend.getAttribute('data-legend-mode')} ${legend.getAttribute('data-legend-slot')}`;
-}
 
 /** '' while the sizes of [elements] ([sizeOf], width x height by default) stay the same over 30 animation frames, else
  * the sizes seen. */
@@ -675,6 +661,11 @@ export function expectMetrics(actual: MetricValues, expected: MetricValues, tole
 /** Values 0..length-1 mapped by [value], empty at [nullRows]. */
 export function valuesOf(length: number, value: (i: number) => number, nullRows: number[] = []): (number | null)[] {
   return Array.from({length}, (_, i) => nullRows.includes(i) ? null : value(i));
+}
+
+/** An integer column [name] of [rows] values 0..rows-1 mapped by [value]. */
+export function intColumn(rows: number, value: (i: number) => number, name = 't'): DG.Column {
+  return DG.Column.fromList(DG.COLUMN_TYPE.INT, name, valuesOf(rows, value));
 }
 
 /** The column's raw values, to compare a column before and after an operation. */

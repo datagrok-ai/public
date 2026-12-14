@@ -7,6 +7,7 @@ import {LoopProgress} from '../engines/engine-calls';
 import {ModelRow} from '../generated/db';
 import {ClassProbabilities, ClassValues, Curves, MetricValues, taskOf} from '../metrics/metrics';
 import {classValuesOf, curvesOf, measure} from '../metrics/report';
+import {classColumnOf} from '../preparation/class-column';
 import {BINARY_CLASSIFICATION} from '../preparation/preparation-options';
 import {columnRowCopy} from '../preparation/row-copy';
 import {openDatasetRef, storedDatasetRef} from '../storage/dataset-ref';
@@ -24,7 +25,8 @@ export interface EvaluationRequest {
 export interface EvaluationResult {
   /** What the method got. */
   columns: DG.Column[];
-  /** The actual values of the kept rows: the request's target, or a copy of its kept rows. */
+  /** The actual values of the kept rows: the request's target, or a copy of its kept rows; for a classifier of an
+   * integer target its class column ({@link classColumnOf}). */
   target: DG.Column;
   /** The labels (or values) of the kept rows. */
   prediction: DG.Column;
@@ -55,7 +57,9 @@ export async function evaluateModel(request: EvaluationRequest, progress?: LoopP
     missingValues: missingValuesOf(model)};
   checkApplyRequest(applyRequest);
   const rows = await predictRows(applyRequest, progress);
-  const target = rows.keptRows === null ? request.target : columnRowCopy(request.target, rows.keptRows);
+  const kept = rows.keptRows === null ? request.target : columnRowCopy(request.target, rows.keptRows);
+  const target = model.predictionType === undefined ? kept :
+    classColumnOf(kept.type === DG.COLUMN_TYPE.INT ? kept : kept.convertTo(DG.COLUMN_TYPE.INT));
   const {options} = model;
   const positiveClass = request.positiveClass ?? options.positiveClass;
   const result = {columns: rows.columns, target, prediction: rows.labels, keptRows: rows.keptRows,

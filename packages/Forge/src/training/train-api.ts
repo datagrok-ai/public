@@ -8,8 +8,8 @@ import {ModelStorageMode, ModelTask, TrainingRunStatus} from '../generated/db';
 import {BEST_THRESHOLD_METRICS, METRIC_LABELS, taskOf} from '../metrics/metrics';
 import {imputeFunction, imputeSettings, imputeSettingsOf, MISSING_VALUES_MODES, MissingValuesSettings}
   from '../preparation/missing-values';
-import {DEFAULT_STEPS, DEFAULT_THRESHOLD, DEFAULT_THRESHOLD_METRIC, defaultOneHot, PreparationSteps, thresholdProblem,
-  twoClasses} from '../preparation/pipeline';
+import {DEFAULT_STEPS, DEFAULT_THRESHOLD, DEFAULT_THRESHOLD_METRIC, defaultOneHot, PreparationSteps, thresholdProblem}
+  from '../preparation/pipeline';
 import {isRecord} from '../preparation/preparation-options';
 import {datasetFingerprint} from '../storage/dataset-fingerprint';
 import {datasetRefOf} from '../storage/dataset-ref';
@@ -26,13 +26,14 @@ import {bestCandidates, bestSearch, COMBINED_LIMITS, DEFAULT_BUDGET_SECONDS, def
   searchTitle, TOP_K, tuneSearch}
   from './search';
 import {runQualityOf} from './stored-quality';
+import {classesOfTask, isModelTask, TASKS} from './target-task';
 import {checkSelection, hasDataProblems, MAX_SEED, MetricsRecord, prepareTraining, problemMessages,
-  SelectionCheck, trainingEngines, TrainingRequest, TrainingResult, TrainingSelection, trainModel}
+  selectedTask, SelectionCheck, trainingEngines, TrainingRequest, TrainingResult, TrainingSelection, trainModel}
   from './train-model';
 
 const OPTION_NAMES = ['missingValues', 'neighbors', 'distance', 'oneHot', 'skipUniqueCategories',
   'predictProbability', 'threshold', 'thresholdMetric', 'seed', 'scheme', 'folds', 'testFraction', 'stratified',
-  'shuffle', 'search'];
+  'shuffle', 'search', 'task'];
 const SCHEMES: ValidationScheme[] = ['kfold', 'holdout'];
 const SEARCH_OPTION_NAMES = ['metric', 'budgetSeconds', 'maxTrials', 'strategy', 'methods', 'topK'];
 const SEARCH_METRIC_IDS = [...new Set([...SEARCH_METRICS.regression, ...SEARCH_METRICS.classification])];
@@ -80,6 +81,8 @@ interface TrainingOptions {
   seed: number;
   validation: ValidationSettings;
   search?: SearchChoice;
+  /** Undefined when the option was not given: the target's default. */
+  task?: ModelTask;
 }
 type ModelSave = Pick<TrainedModel, 'name' | 'description' | 'tags' | 'storage'>;
 
@@ -105,7 +108,7 @@ export async function runTrainModel(input: TrainModelInput, discovered?: Engine[
   }
   const save = modelSaveOf(input, table);
   const selection: TrainingSelection = {engine: chosen, features, target, hyperparameters: {}, seed: options.seed,
-    validation: options.validation, missingValues: options.missingValues, steps: options.steps};
+    validation: options.validation, missingValues: options.missingValues, steps: options.steps, task: options.task};
   const check = await checkSelection(selection, engines);
   const engine = engineOf(check, chosen, method !== null && !isAuto);
   // A suggested method has its own rules (an explicit keep, for one): they are checked against it.
@@ -158,8 +161,10 @@ export async function autoEngines(check: SelectionCheck, engines: Engine[], sear
 }
 
 /** The body of `Forge:listMethods`: {@link methodList}; with a table, **Applicable** and **Suggested** as `trainModel`
- * decides them for the [target] column (by default the table's last column), its default features and options. */
-export async function runListMethods(table: DG.DataFrame | null, target: string | null): Promise<DG.DataFrame> {
+ * decides them for the [target] column (by default the table's last column) and [task] (by default the target's), its
+ * default features and options. */
+export async function runListMethods(table: DG.DataFrame | null, target: string | null, task: string | null = null):
+  Promise<DG.DataFrame> {
   if (!table)
     return methodList();
   const targetColumn = target ? table.col(target) : table.columns.toList().pop() ?? null;
@@ -168,7 +173,7 @@ export async function runListMethods(table: DG.DataFrame | null, target: string 
   const features = defaultFeatures(table, targetColumn);
   const {engines, engine: preferred} = trainingEngines();
   const semTypes = featureSemTypes(engines);
-  const options = optionsOf({}, features, targetColumn, semTypes);
+  const options = optionsOf(task ? {task} : {}, features, targetColumn, semTypes);
   const check = await checkSelection({engine: preferred, features, target: targetColumn, hyperparameters: {},
     ...options}, engines, {semTypes});
   const suggested = engineOf(check, preferred, false);
@@ -306,11 +311,18 @@ function optionsOf(input: {[name: string]: unknown}, features: DG.Column[], targ
   const skipUniqueCategories = boolOption(options, 'skipUniqueCategories', DEFAULT_STEPS.skipUniqueCategories);
   const search = options.search === undefined ? (isAuto ? {budgetSeconds: DEFAULT_BUDGET_SECONDS} : undefined) :
     searchChoiceOf(options.search, isAuto);
+  const task = options.task;
+  if (task !== undefined && !isModelTask(task))
+    throw new ForgeError(`The option 'task' needs ${TASKS.join(' or ')}.`);
+  const resolvedTask = selectedTask({task, target});
   const predictProbability = boolOption(options, 'predictProbability', DEFAULT_STEPS.predictProbability);
-  if (predictProbability && target.matches(DG.COLUMN_TYPE_FILTER.NUMERICAL_NO_DATE_TIME))
-    throw new ForgeError('Predict probability needs a text or boolean target.');
+  if (predictProbability && resolvedTask !== 'classification') {
+    throw new ForgeError('Predict probability needs a classification: a text or boolean target, ' +
+      'or an integer target with task classification.');
+  }
   const threshold = numberOption(options, 'threshold', DEFAULT_THRESHOLD);
-  const problem = predictProbability && twoClasses(target) !== null ? thresholdProblem(threshold) : null;
+  const problem = predictProbability && classesOfTask(target, resolvedTask).length === 2 ?
+    thresholdProblem(threshold) : null;
   if (problem !== null)
     throw new ForgeError(problem);
   const thresholdMetric = BEST_THRESHOLD_METRICS.find((m) => m === (options.thresholdMetric ??
@@ -333,7 +345,7 @@ function optionsOf(input: {[name: string]: unknown}, features: DG.Column[], targ
     shuffle: boolOption(options, 'shuffle', DEFAULT_VALIDATION.shuffle)};
   const missingValues: MissingValuesSettings | undefined = modeName === null ? (isAuto ? {mode: 'skip'} : undefined) :
     modeName === 'impute' ? imputeOf(options) : {mode: modeName};
-  return {missingValues, steps, seed, validation, search};
+  return {missingValues, steps, seed, validation, search, ...(task === undefined ? {} : {task})};
 }
 
 /** The `search` option: a metric of either task (the task's check is the plan's), one limit, a whole time in seconds

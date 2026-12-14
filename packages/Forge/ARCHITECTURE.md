@@ -36,6 +36,9 @@ an EMS schema owned by Forge, and the UI on top.
 - **Missing values reach only a method that handles them.** Rows with gaps are skipped or the gaps are imputed before
   the engine is called, unless the method has `meta.mlnativenans` (see "Missing values"); dates and very large whole
   numbers (bigint) are not numerical features.
+- **An integer target with few values can be classified.** For an integer target with 2 to 20 values that are not
+  almost all different and not named like a measurement the user chooses the task (two values: classification by default); the classifier learns a
+  text class column and predicts integers again (see "Training pipeline").
 - **The current model and the Compared models grid keep their models in the browser session, within a memory budget** (see "Kept models"); nothing of it
   reaches the server or survives a reload.
 - **Later:** more engines, MLflow models and the migration of existing models.
@@ -86,6 +89,8 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
            │                    │                          ui/tune-settings.ts (TuneSettings, CUSTOMIZED)
            │                    ├─> ui/tune-settings.ts ──> training/search.ts (searchSpaceOf, rangeProblem), engines/, metrics/
            │                    ├─> ui/validation-inputs.ts ──> training/k-fold.ts, ui/collapsible-group.ts
+           │                    ├─> ui/task-input.ts ──> training/target-task.ts (targetTasksOf), ui/limit-inputs.ts
+           │                    │     training/target-task.ts (targetTasksOf) ──> training/measure-column.ts (measureOf)
            │                    ├─> ui/button-gate.ts (Train, Tune)
            │                    ├─> training/search.ts (tuneSearch) ──> training/k-fold.ts, training/train-model.ts, engines/
            │                    ├─> training/browser-search.ts (browserSearch: the trials) ──> training/search.ts,
@@ -142,7 +147,8 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   each binding kind: `termTooltip(key, values)` an element (grid headers and cells, `ui.tooltip.bind`), `termHtml` an
   HTML string (`tooltipText`, `setTooltip`; it escapes the term and the values itself, so callers pass plain text) and `termText`
   plain lines (an `option`'s `title`, set for a whole select by `describeOptions(select, keyOf)`); `bindTerm(element,
-  key)` binds `termTooltip` on hover. The term's lines come first, the how-to-read line in grey (`forge-tooltip-minor`; plain
+  key)` binds `termTooltip` on hover. The term's lines come first, the how-to-read line in grey when the term has one (`howToRead` is
+  optional: `target` has none; `forge-tooltip-minor`; plain
   in `termText`); the place's own values follow under a rule (`forge-term-values`), only lines that carry data of
   the table, model, run or state (numbers, class or column names, counts, reasons): no rule without them, and no
   value line repeats a fixed explanation. Logic folders keep no texts of terms: `Insight.term` (`training/insights.ts`) names one as
@@ -245,7 +251,7 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   holds the form, the live validation, the live training and the results. `TrainView.openFor(table)` opens it on a
   table (the boundary of the table pane's **Train**); `TrainView.open()` (`forgeTrain`, the core's `ML | Models | Train Model...`) calls it with the
   current table, or says "Open a table first.". The form is one `ui.form`, so the platform
-  aligns every label in it: the group **Data** (Table, Target, Features), the group **Preparation**
+  aligns every label in it: the group **Data** (Table, Target, Task, Features), the group **Preparation**
   (`PreparationInputs`, below; hidden while none of its inputs applies), the group **Model** (the input Method, whose
   first item is `Auto (find best)`, and the method's `TuneSettings`, see "Search": **Settings** with its ↺ reset in Manual or its ⚙
   in Auto-tune, then the hyperparameters in Manual or the ⚙'s **Search options** in Auto-tune; under Auto the form's
@@ -410,12 +416,13 @@ the search did not choose, `MetricsSummary.method`: `…, the best settings of <
   `setThreshold` last set the best of. A click
   (ignored while the form is locked) calls `setThreshold(best, metric)` and `onThresholdChanged`, which re-cuts.
   `restoreThreshold(steps)` sets a shown threshold from a run's steps (with their metric, else as a hand edit).
-  `update(target)` runs on every Target change; a hidden Predict probability gets its default back. `steps()` gives
+  `update(classes)` runs with the task's classes (`classesOfTask`) on every Target or Task change (`applyTask`); a
+  hidden Predict probability gets its default back. `steps()` gives
   `predictProbability`, `threshold` and `thresholdMetric`; `restore(steps)` sets a shown Predict probability, then
   `restoreThreshold`. The view merges both groups' `steps()` into the selection's `PreparationSteps`.
 - **Validation** (`ui/validation-inputs.ts`, `ValidationInputs`, Train view only) owns its `CollapsibleGroup`
-  (collapsed): **Scheme** (`K-fold, stratified` | `K-fold` | `Hold-out`; `update(target)` on every Target change lists
-  the stratified one only for a classification target, turns it into `K-fold` for a regression; a switch to a
+  (collapsed): **Scheme** (`K-fold, stratified` | `K-fold` | `Hold-out`; `update(task)` on every Target or Task change
+  (`applyTask`) lists the stratified one only for a classification, turns it into `K-fold` for a regression; a switch to a
   regression remembers the classification's scheme (`classificationScheme`; the one the switch set follows from it),
   and the next classification target gets the remembered scheme back while the scheme is still the one the switch set,
   else keeps the user's pick made meanwhile; the rule reads no input event, so a late `onValueChanged` cannot change
@@ -429,10 +436,22 @@ the search did not choose, `MetricsSummary.method`: `…, the best settings of <
   `seedValue` the split seed, `usedInputs` the inputs `problem()` checks (Folds or Test fraction, the seed while
   shuffled), `restore(validation, seed)` sets them as a user would (a **Training runs** row). A Table change builds a new form
   whose `ValidationInputs` takes the old one's values (`createForm(table, previous)`).
+- **Task** (`ui/task-input.ts`, `TaskInput`, `form.task`, in **Data** under Target): the radio **Task**
+  (`Classification` | `Regression`, `forge-inline-radio`), shown only while `targetTasksOf(target).isChoosable` (an
+  integer target with 2 to `MAX_INTEGER_CLASSES` (20) values, not ID-like, not a measure name; see "Training pipeline"), hidden, never disabled, for any
+  other target. `update(target)` on every Target change sets it silently (`TuneSettings.silently`) to the target's
+  default (two values: Classification, otherwise Regression), so a Target change resets the task; `task` is the chosen
+  task, or the target's only one while hidden; `restore(task)` sets a run's task silently (`setRunInputs`, after the
+  target); each update and restore sets the visibility and the caption's tooltip, `termHtml('task', ["'<t>' has <n>
+  different values."])`; each option's tooltip is its term (`classification`, `regression`, through
+  `LimitInputs.bindOptionTooltips`). A Target or Task change calls `applyTask()`: Output follows the task's classes
+  (`classesOfTask(target, task)`) and Validation the task (`TrainView.updateTask`, also used by `createForm`), then
+  `applyRules`. The task is part of `selection()`, `formKey`, the
+  run's inputs (`SessionRun.task`, `inputsKey`), `searchInputs`, `searchDataKey` and `TuneContext`.
 - **Settings the method ignores** (`meta.mlenabled`, see "Engine contract"). `applyRules(form)` runs at the end of
-  `fillMethod`, on every hyperparameter change and on every Target change (`formSubs`): it
+  `fillMethod`, on every hyperparameter change and on every Target or Task change (`applyTask`): it
   evaluates `isEnabled(enabledRules(engine), name, values, task)` per hyperparameter, with the task the method trains
-  (`taskOf(target)`, unknown without a target), sets `input.enabled` (never
+  (`form.task.task`, unknown without a target), sets `input.enabled` (never
   hides) and passes the ignored names to `form.tune.setInactive` (read back by `isActive`; in Auto-tune with the tuned
   settings free and the target's task, see "Search"). `problem()` and `revalidate()` skip the inactive inputs
   (`activeHyperparameters()`), so a disabled invalid value blocks nothing; `selection()` still sends every value. A
@@ -455,8 +474,10 @@ themselves (a list, no frame), the target column, the hyperparameters, the split
 (`validation`, a `ValidationSettings` of `training/k-fold.ts`: `scheme` `kfold` | `holdout`, `folds`, `testFraction`,
 `stratified`, `shuffle`; the view's **Validation** group, `DEFAULT_VALIDATION` for the API), the
 missing-value handling and the preparation steps (`steps`, a `PreparationSteps`, see "Preparation"; the Train view
-merges `PreparationInputs.steps()` and `OutputInputs.steps()`). `prepareTraining(selection)`
-handles the missing values (see "Missing values"), then applies the steps (`prepareFeatures`), and returns the
+merges `PreparationInputs.steps()` and `OutputInputs.steps()`) and the `task` (undefined: `selectedTask` gives the
+target's default). `prepareTraining(selection)`
+handles the missing values (see "Missing values"), then applies the steps (`prepareFeatures`) to the features and the
+task's target, and returns the
 `TrainingRequest`: `features` and `target`, the selection's columns with the missing values handled (the user's own
 columns where nothing changed; the model's feature list, target schema and data summary describe them), `keptRows`
 (the selection's rows they hold, a `BitSet` over the table, or `null` when no row was skipped), and
@@ -465,6 +486,33 @@ columns where nothing changed; the model's feature list, target schema and data 
 build their own. After preparation fewer than `minimumRows(validation)` rows (`2 * folds`, or two held out rows:
 `ceil(2 / testFraction)`) is a `ForgeError` ("After skipping rows with missing values, N rows remain; training needs
 at least 10.").
+
+**Task.** `training/target-task.ts`: `targetTasksOf(target)` gives the tasks a target allows. A text or yes/no target
+is classified, a decimal one (float, qnum) a regression. An integer target with `n` distinct non-empty values over `m`
+non-empty rows may be either (`isChoosable`) when `2 <= n <= MAX_INTEGER_CLASSES` (20) and `n <= UNIQUE_SHARE·m` (0.8,
+not ID-like); its default is classification for two values, otherwise regression. Any other integer target is a
+regression, with the `reason` it cannot be classified (in this order: one value, every value different, more than
+20 values, almost every value different, named like a measurement (from three values)), which only the API's
+refusal of `classification` reads. `distinctValues` counts a text target's classes, else `stats.uniqueCount`;
+`uniqueShare` (distinct non-empty values over non-empty rows) is also the Insights rule for features.
+`classesOfTask(target, task)` is the class list without building a column (the sorted values of a classified integer
+target as text, a categorical target's classes, else none). `taskTargetOf(target,
+task)` is the column a model of the task learns: for a classified integer target its class column (`classColumnOf`,
+`preparation/class-column.ts`: a text column of the same name built with `DG.Column.fromIndexes`, one category per
+value ascending by number, `''` last for the empty cells, tagged `.forge-class-column`, which clones keep), else the
+target itself. The invariant: the method gets `TrainingRequest.prepared`, whose target is the task's target;
+`request.target` keeps the user's column (the model's target schema keeps its name and type, the categories are the
+class column's); `checkSelection`, the stratified split, the positive class, `actual`, the target proxy, the search,
+the found models and the results read `prepared.target`. The positive class of two classes is `twoClasses(col)[0]`
+(`preparation/class-column.ts`): the first category, or for a class column the larger value (`1` of 0/1);
+`positiveClassOf(actual)` there is the default positive class the metrics, the report and Insights use.
+
+**Measurement names.** `training/measure-column.ts`: `measureOf(column)` reads only the name: chunks of letters and
+digits (and `%`, `$`, `€`, `£`), their letter pieces, the pieces split at case borders, plus a word glued to a unit
+(`HEIGHTCM`); any blocker among them (`group`, `class`, `level`, `code`, `id`, 39 in all) cancels the match; else the
+first word or unit in any case, code as written (`HR`, `MAP`, `pM`, 12) or phrase of two adjacent pieces (`heart
+rate`, 9) is the entry; 261 English entries; a dose is not a blocker (`Dose (mg)` matches through `mg`, `EXDOSE`
+matches nothing).
 
 **Missing values in the view.** **Missing values** (see Components) is the first input of **Preparation** and follows
 the checked features; `fillMethod`, which every method change goes through, hides it for a method that handles
@@ -501,6 +549,9 @@ as a method would get them); rule 8 calls the engines on those prepared columns,
 | 3 | fewer rows with a target value than `minimumRows(validation)` (`2 * folds`, 10 by default; `ceil(2 / testFraction)` for a hold out) | Target |
 | 4 | a bigint target ("holds very large whole numbers", `bigIntProblem` in `training/default-features.ts`) | Target |
 | 5 | a classification target with fewer than two values | Target |
+| 5b | a text or boolean target whose values are almost all different (`targetProblem` in `training/target-task.ts`: distinct non-empty values above `UNIQUE_SHARE` 0.8 of the non-empty rows, a semantic type included): `Almost every value of '<t>' is different, so a model cannot learn to predict it. Choose another target.` | Target |
+| 5c | a text target with more than `MAX_CLASSES` (100) classes: `'<t>' has <n> different values: too many to be classes (at most 100). Choose another target.` | Target |
+| 5d | the selection's task does not fit the target (only through the API's `options.task`; the view offers only the tasks that fit): `The task '<task>' does not fit '<t>'. '<t>' holds text or yes/no values, so it can only be classified.`, `... '<t>' holds decimal numbers, so it can only be a regression.`, or for an integer target `The task 'classification' does not fit '<t>'. <reason>` (the reason of `targetTasksOf`) | Target |
 | 6 | the target is neither numerical, text nor boolean (dates included) | Target |
 | 7 | a prepared feature is text or yes/no, which happens only while One-hot encoding is off: `<Method> needs numerical features. Check One-hot encoding in Preparation, or uncheck: SEX, RACE.`; any other prepared feature that is not numerical (dates included): `<Method> needs numerical features. Uncheck: <names>.` Semantic-type features (`isSemTypeFeature`, see "Preparation") are left out | Features |
 | 7b | a bigint feature, one message per column | Features |
@@ -533,8 +584,10 @@ check's `semTypeFeatures`), `best` kept (the first listed when there was none). 
 `best` (`selectBestEngine` over the listed methods, the prepared columns (one-hot copies count as numerical features)
 and the selection's target; the molecule rule reads the selection's features, as preparation drops or one-hot encodes
 a molecule column while no installed method declares `Molecule`), `failed` (the methods whose check threw, for the caller to log),
-`isInteractive`: the selection's method is listed and `retrainsLive` (its `isLiveUpdate` is on and its
-`isInteractive` says yes on the prepared columns), `prepared`, those columns and target (none from
+`isInteractive`: the selection's method is listed and `trainsOnChange` (a classification target has at most
+`MAX_LIVE_CLASSES` (50) classes, `hasTooManyLiveClasses`, and `retrainsLive`: its `isLiveUpdate` is on and its
+`isInteractive` says yes on the prepared columns; Find's quick candidates read `retrainsLive` alone, so the cap never
+empties Find), `prepared`, those columns and target (none from
 `failedCheck`), and `insights`, the data insights of the prepared columns and the selection's target (see "Insights";
 empty from `failedCheck`), and `pending` (empty everywhere but the view's check). A method's `isInteractive` that
 throws or does not answer in time makes the whole check throw.
@@ -557,7 +610,7 @@ same `checkNumber` (a newer check, or closing the view, discards it). When the m
 only **Method**'s items and Find's Candidates with the Predict probability reason (under Auto) change: nothing
 retrains, no balloon. When it
 was pending (a chosen server method) or nothing was listed, the merged check is applied as a fresh one (`applyCheck`):
-listed, it is asked `retrainsLive` and trains or shows **Train**; refused or silent, the balloon of `mismatchText`
+listed, it is asked `trainsOnChange` and trains or shows **Train**; refused or silent, the balloon of `mismatchText`
 and the suggested method. While the method in force is pending, `waitingFor()` gives
 `Waiting for <Method> to check the data...`, the view's problem (Train and Tune disabled with it, the results' hint);
 **Method** keeps showing that method, not red. The pending and silent methods are not named in the UI. Then
@@ -567,7 +620,7 @@ balloon of `mismatchText` (`<Method> cannot learn from this selection; <suggeste
 method's check error after a colon; for a method that does not take the check's `semTypeFeatures`, the rule 7c
 sentence of `semTypeProblem`: `XGBoost cannot learn from Molecule features. Uncheck: smiles. <suggested> is chosen for
 now.`) when it replaces the user's choice, which
-is then forgotten; for a changed method, which is listed, only `retrainsLive` is asked again, on the check's
+is then forgotten; for a changed method, which is listed, only `trainsOnChange` is asked again, on the check's
 `prepared` columns; the method in force while it is pending stays. **Method** then lists the methods by name, and the
 method in force while it is pending (empty with the
 `No method can learn ...` problem); a failing target or features rule leaves the list as it is. Hyperparameter inputs
@@ -577,7 +630,8 @@ inputs, the hyperparameters' own range validators included, are validated again 
 An invalid **Neighbors** or hyperparameter (`<caption>: <message>`, e.g. `Iterations: Value must be less than 100`) is
 a problem like the check's own: nothing trains, live or on **Train**, and nothing is recorded. **Train** is shown only
 for a method known not to be interactive on this table (`interactivity`, kept per method from the last check that
-could ask, that is one without a data problem; cleared on a Table change; an unknown method hides it), never for an
+could ask, that is one without a data problem, and not under Auto, whose Find candidates keep their own
+`retrainsLive`; cleared on a Table change; an unknown method hides it), never for an
 interactive one, a problem or not. For a shown **Train**, the tooltip is `Train the model on the current selection.`
 while enabled, and it stays
 disabled with the first problem as its tooltip, while a training runs ("Training is in progress.") and after a
@@ -597,11 +651,12 @@ Features shows the platform's "Can't be empty". A rejected selection writes noth
 
 **Live training.** A check without problems starts a training at once when `isInteractive` is true (`startTraining`
 live); otherwise the results show only the hint `<Method> takes a while on <N> rows, so it does not retrain on every
-change. Click Train.` (N, the target's length) under the heading (`<Method>` `Not trained`), with no **Performance**
-title. **Train** (`train()`) starts one when the selection has no problem and nothing
+change. Click Train.` (N, the target's length), or for a target with more than `MAX_LIVE_CLASSES` classes `'<t>' has
+<n> classes, so the model does not retrain on every change. Click Train.`, under the heading (`<Method>` `Not
+trained`), with no **Performance** title. **Train** (`train()`) starts one when the selection has no problem and nothing
 trains. Every training runs through the view's `TrainingQueue` with a task-bar indicator `Training <Method> model`,
 created when the training starts (a request superseded while waiting shows none; cancellable: the indicator's cancel
-stops it before its next fit); a loader without text
+stops it at its next check; a superseded training's indicator closes at once, before its training stops); a loader without text
 stands next to the **Performance** header over the previous results (live), else under the heading in place of the
 hint (**Train**) or before it (a live training with no previous result). The
 queued function prepares the data, builds the run record from the request and trains. Before any training, and after a
@@ -611,10 +666,14 @@ that does not retrain live, else `Choose the target ...`); there is no **Perform
 only problems are invalid settings (hyperparameters, missing-values settings or the **Classification threshold**), the
 hint reads `Fix the settings.`. `isTraining` is true from the start of a training until its run is recorded; **Save**
 waits for it. A result
-that arrives after a newer change is recorded but not shown.
+that arrives after a newer change is recorded but not shown. A change of Target, Task or Validation (scheme, folds, test
+fraction, stratification, shuffle, the seed while shuffled: `formKey`, the key `ModelCards.keyOf` reads) clears the
+shown results at once (`requestCheck` compares it with `shownKey`, the key of the shown results, and shows the hint
+`Choose the target ...`); any other change keeps them until the new ones arrive.
 
-**Task.** A numerical target (not a date) is regression; text and boolean targets are classification. The task and
-the target schema follow the selection's target, which is also the prepared one (Predict probability changes no
+**Task.** A decimal target is regression; text and boolean targets are classification; an integer target with few
+values is either, by the selection's task (see "Training pipeline", Task). The task and the target's categories follow
+the prepared target (`trainingSetupOf`), the target's name and type the selection's (Predict probability changes no
 target since 0.1.20).
 
 **Validation.** `validationSplit(request)` gives every row's fold by the request's `validation` and split `seed`
@@ -643,18 +702,24 @@ the schema's column description since 0.1.18) are saved; `splittingOf` reads a s
 per-class values or curves).
 
 **Progress and cancel.** `trainModel(request, progress?)` (a `LoopProgress`, the cancel flag and `update` of a
-progress indicator, in `engines/engine-calls.ts`) reports "Fold i of k" (a hold out: "Hold out") after each fit and throws
-`ForgeError('Training was cancelled.')` before a fit when the progress indicator was cancelled. Before that check it
+progress indicator, in `engines/engine-calls.ts`) reports "Fold i of k" (a hold out: "Hold out") after each fit,
+"Final model" before the final fit and "Measuring" (100%) after the final model's prediction, and throws
+`ForgeError('Training was cancelled.')` when the progress indicator was cancelled: before every fit, after the final
+model's prediction, after the reports (train, validation and test) and after the quality facts. Before that check it
 gives the event loop a turn (`yieldToEventLoop` in `engines/engine-calls.ts`): an engine call that finishes without
 I/O resumes as a microtask, so without the turn a click on the progress's cancel (and the progress repaint) would wait
 for the whole training. The turn is a `MessageChannel` message, which a background tab does not throttle the way it
 throttles timers (to about one a second). A running fit cannot be interrupted.
 
 **Training queue.** `TrainingQueue` (`training/training-queue.ts`) runs one training at a time for a view that
-retrains as the user changes the form. `run(train, indicator?)` waits until the trainings before it have settled,
-then, unless superseded meanwhile, creates the indicator (`indicator` is a factory, so a request that never starts
-has none) and calls `train` with a `LoopProgress` whose `canceled` is true once the request is superseded or the
-indicator is cancelled, and whose `update` goes to the indicator. A newer `run` supersedes the running training,
+retrains as the user changes the form. `run(train, indicator?)` waits until the trainings before it
+have settled, then, unless superseded meanwhile, creates the indicator (`indicator` is a factory of a
+`QueueIndicator`, a `LoopProgress` with `close()`, so a request that never starts has none) and calls `train` with a
+`LoopProgress` whose `canceled` is true once the request is superseded or the indicator is cancelled, and whose
+`update` goes to the indicator until the request is superseded. The queue closes the indicator at the moment the
+request is superseded, so a superseded progress never waits for its fit to end; otherwise the caller closes it (the
+view's `startTraining`, `retrainFound` and `startSearch` leave a superseded one alone; a Find or Tune of a closed view
+stops at its next trial check). A newer `run` supersedes the running training,
 which stops before its next fit (`trainModel`'s check), and every waiting one, which never starts; `supersede()` does
 the same without a newer request (the view's change that may not lead to a training). It resolves, never rejects,
 with a `QueuedTraining`, a union on `outcome`: `completed` with `result`; `superseded` whatever the training did;
@@ -889,7 +954,7 @@ guards apply), then the grid's current row back on the current model's row. A ri
 (`showRowMenu`, a `contextmenu` listener on the grid's root: `preventDefault` and `stopPropagation`, so never the
 browser's menu) finds the row by `grid.hitTest` in the overlay's coordinates and, on a row, shows a `DG.Menu.popup()`
 with one item, `Remove from the comparison` (`removeRow(row)` -> `unpin`); a header or the empty area shows none.
-Each entry has a key (`ModelCards.keyOf`: the target, the scheme, the folds or the test fraction, stratified, shuffle
+Each entry has a key (`ModelCards.keyOf`: the target, its task, the scheme, the folds or the test fraction, stratified, shuffle
 and the seed when shuffled); `updateControls` calls `update(key)` with the form's key (undefined while there is no
 form or target). `clear()` runs in `createForm` before `ui.empty(formPane)` and in `detach`. Nothing is written: the
 current model, the rows and the Rank by pick live with the view.
@@ -1244,9 +1309,9 @@ under `isSettingMode` and requests no check. Choosing Auto-tune also closes its 
 (`forge-tune-icons`) hold the reset button (`resetButton`, a native `button` with `fa-undo`, shown in Manual) and the
 ⚙ (`gear`, shown in Auto-tune); there is no status line under Settings. The settings' status (`status`, which a run
 records as `settingsStatus`) is computed from the values: the view's `lastTuned` of the method (the values a tune set
-with its `TuneContext`, the table, the target's and the features' names, and `isFound` for Find best model's, in
-memory like `hyperparameterValues`) when the host's `context()` is the same (`isSameContext`: the table by `dart`, the
-target by name, the features as a set of names; the preparation and the validation are not part of it) ->
+with its `TuneContext`, the table, the target's name, its task and the features' names, and `isFound` for Find best
+model's, in memory like `hyperparameterValues`) when the host's `context()` is the same (`isSameContext`: the table by
+`dart`, the target by name, the task, the features as a set of names; the preparation and the validation are not part of it) ->
 `Auto-tuned`, unless the values are the method's defaults (`isDefault`, their text kept from the constructor) and a
 Tune set them; else the defaults -> `Default`, else `Customized`, the values compared as text over every setting.
 The reset button follows `isDefault` (`updateReset`: its `aria-disabled` and label, the same as its tooltip:
@@ -1366,7 +1431,7 @@ search would be continued). `startSearch(mode, choice)` runs through the view's 
 the search with the queue's progress (`Tuning <Method>`, cancelable, closed in a `finally` before the winner's
 training starts). **Continuing.** The view keeps the last `SearchState` of each mode (`searches`, keyed by
 `searchKey`: `best`, or `tune <Method>`; in memory, as the plan holds the columns; a Table change clears it) with the
-`searchInputs` it ran on (JSON of the target, the feature names, the preparation steps with the threshold and its
+`searchInputs` it ran on (JSON of the target, the task, the feature names, the preparation steps with the threshold and its
 metric, as `requestFingerprint` keeps them in the options, `selectedMissingValues`, the validation, the seed, the
 metric, the strategy, the checked methods, Tune's space and the values of the settings not tuned; not the limit), so
 the tooltip promises a continuation only for a search `canContinue` accepts (a Predict-probability threshold moved by
@@ -1444,7 +1509,7 @@ heading and the verdict read the numbers Find recorded. The Leaderboard's and th
 current run (`TrainView.foundShown`) only while the form's cut is the recorded one (`SearchResults.isRecordedCut`).
 `createForm` (a Table change) and `detach` clear the found rows (`clearFound`), and so does `requestCheck` once the
 data searched changed: `FoundSearch.dataKey` is `TrainView.searchDataKey(selection)`, the JSON of the target, the
-features, the preparation steps without the cut (Predict probability, the threshold and its metric), the missing
+task, the features, the preparation steps without the cut (Predict probability, the threshold and its metric), the missing
 values as Find takes them (`searchMissingValues`), the validation and the seed; a change of the method, its settings
 or the cut keeps them. The "+" rows stay in every case but the Table change.
 
@@ -1595,7 +1660,7 @@ missing values (through `searchWinner`), whose `prepare` runs `prepareTraining`,
 holdOut, search: run.search}` with the fingerprint of all the rows, as `startSearch` did, so its Rows, Validation and
 Test equal the run's; its row, if added, then shows the new run (`replacePinned`). A found model's run (its Compared models
 row or the Leaderboard) trains through `retrainFound`: the same reproduction, but it records nothing and shows the result
-as that run (see "Found models and Best model search").
+as that run (see "Found models and Best model search"); a superseded retrain's progress closes at once.
 
 **API.** `Forge:trainModel` with `options.search` (`searchChoiceOf`: keys `metric`, ONE limit `budgetSeconds` (whole,
 >= 1) or `maxTrials` (whole, >= 1), both refused with `COMBINED_LIMITS`, neither: `budgetSeconds` 60; with `method:
@@ -1713,7 +1778,8 @@ refused by rule 7c and never trained.
   `options.oneHotCategories` records `{<column>: [categories]}` in that order.
 - **Predict probability**, for a categorical target with two or more classes (`classesOf`, the empty one aside): the
   target is not changed (the method trains the classifier it is); `postprocessingInfo` gains `class-probabilities`
-  (`CLASS_PROBABILITIES`), and for two classes `positiveClass` (the first class), `negativeClass` and
+  (`CLASS_PROBABILITIES`), and for two classes `positiveClass` (`twoClasses`: the first class, or the larger value of a
+  class column), `negativeClass` and
   `binaryClassificationThreshold` (the threshold) are recorded, the keys of the built-in tool's models, so
   `preparationOptionsOf` reads them as before, plus Forge's `thresholdMetric` when the steps carry one (`recutResult`
   keeps it only when it found the best; `preparationOptionsOf` keeps a known metric id only). Since 0.1.20 Forge never records `binary-classification`, the former
@@ -1752,12 +1818,13 @@ decimals.
   `r2` ("R2") = 1 - SSres / SStot; for a constant target (every paired value equal) 1 if the predictions
   equal it in single precision, else 0.
 - Classification: labels compare as text (a boolean `true` equals the label `'true'`). `accuracy` = correct / n.
-  When at most two labels occur, the shares are computed for the positive class, the target's first category:
+  When at most two labels occur, the shares are computed for the positive class, the target's first category (the
+  larger value of a class column, `twoClasses`):
   `sensitivity` = TP / (TP + FN), `specificity` = TN / (TN + FP), `precision` = TP / (TP + FP),
   `npv` ("Negative Predictive Value") = TN / (TN + FN); a share whose denominator is 0 is left out, as the built-in
   tool hid it. `f1` (new): of the positive class for two classes, the macro average over the classes otherwise.
-  For a two-class target (`classesOf`: its empty category aside) the positive class, the first class, is saved as
-  `metrics.positiveClass`.
+  For a two-class target (`classesOf`: its empty category aside) the positive class (`twoClasses(target)[0]`: the
+  first class, or `1` of a 0/1 integer target's class column) is saved as `metrics.positiveClass`.
 - Rows where the actual or the predicted value is empty are skipped; no rows left is a `ForgeError`.
 - `auc` ("AUC-ROC"): `aucOf(actual, score, positiveClass)`, the trapezoid over the rows
   sorted by score, highest first, the rows of one score taken as one step (one diagonal segment, as scikit-learn; the
@@ -1803,8 +1870,8 @@ there, not logged). `measure(task, actual, predicted, positiveClass?,
 probabilities?, curves, score?)` = `metricsOf(...)` for a regression; for a classifier, `metricsOf` of the labels plus
 `probabilityMetrics` (with probabilities), then `auc` and `averagePrecision` (with probabilities, or with `score`, the
 positive class's score of a model of the former regression step, which the report gets as that class's only
-probability) are the report's, and the report itself is returned (the positive class defaults to the target's first
-class, `classesOf`); without the report `auc` is `aucOfProbabilities`', as in `metricsOf` (`aucOf` of the `score`). `SCORE_METRIC_IDS` (`auc`, `averagePrecision`, `logLoss`,
+probability) are the report's, and the report itself is returned (the positive class defaults to `twoClasses`' positive
+one, else the target's first class, `classesOf`); without the report `auc` is `aucOfProbabilities`', as in `metricsOf` (`aucOf` of the `score`). `SCORE_METRIC_IDS` (`auc`, `averagePrecision`, `logLoss`,
 `brier`) are the values no threshold changes, which a re-cut keeps. The report gives the per-class values (`classMetricsOf(train, validation)` by label from both
 splits' reports, a label of one report only with empty values for the other; `classValuesOf(report)` for an
 evaluation; the report's recall is `sensitivity`) and the curves (`curvesOf`: float arrays, the PR's null last
@@ -1951,7 +2018,7 @@ with Predict probability that is the text target, not the 0/1 one, so its classe
 |---|---|---|
 | Unbalanced classes | text and yes/no (a feature with a semantic type, such as a molecule column, is not checked), the target first; a class whose rows are more than 20% off the average per class (empty cells and unused categories aside); the first four such columns | the target: `The classes are unbalanced.` (panel `classBalance`); a feature: `The classes of <column> are unbalanced.`; detail `<class>: 24.6%` per class, one decimal, rounded so the shares add up to exactly 100% (largest remainders); past ten classes the nine largest and `other <n> classes: <share>%` |
 | Highly correlated | numerical (not dates), 2 to 99 of them; the pairs with Pearson correlation above 0.9 | one insight `Features are highly correlated.`; `items` `<a> and <b>: 0.96` per pair; panel `correlation` when a pair has no target |
-| Almost unique | text and yes/no without a semantic type, more than 80% of the values different | `Almost every value of <column> is different; it will not help the model.`; detail `90% of its values are unique (above 80%).` |
+| Almost unique | text and yes/no features (never the target: an ID-like target is the Target problem 5b) without a semantic type, more than 80% of the values different | `Almost every value of <column> is different; it will not help the model.`; detail `90% of its values are unique (above 80%).` |
 
 The built-in tool's `<column> is text` tip is gone: rule 7 already reports such a feature, and the insights are
 computed only when no target or features rule fails.
@@ -2361,8 +2428,10 @@ file"), a blob outside Forge's own `forge/model/<uuid>/` layout (`ownBlob` in `s
 without a `{name, type}` feature list, and an engine that is not discovered or incomplete ("The method 'X' is not
 installed. Install the <package> package."). The result (`LoadedModel`) holds the row, the engine, the features a
 table must provide (`requiredFeaturesOf`: the row's feature list without `options.skippedColumns`, which the model
-keeps as the record of the user's choice but never needs), the options (`preparationOptionsOf`) and the blob path;
-the target is the row's `target_name`.
+keeps as the record of the user's choice but never needs), the options (`preparationOptionsOf`), the blob path and,
+for a classifier (`task` `classification`) whose stored target (`targetSchemaOf(row.target)`) is an integer column,
+`predictionType` `int`: its method learned the text class column, so its labels are text; the target is the row's
+`target_name`.
 
 An `ApplyRequest` is the model, the table, the column mapping, the batch size (`DEFAULT_BATCH_SIZE` 10000) and the
 missing-value settings. `applyAndRecord(request, source, progress?)`:
@@ -2388,8 +2457,9 @@ missing-value settings. `applyAndRecord(request, source, progress?)`:
    former regression mode): scores at or above `binaryClassificationThreshold` become `positiveClass`, the others
    `negativeClass`, in a column of `targetType`; `compact()` then drops the unused `''` category the new text column
    starts with; `class-probabilities`: the labels of the class probabilities.
-7. With skipped rows, the predictions are spread over a full-length column (`scatteredColumn`); skipped rows stay
-   empty.
+7. With `predictionType`, the labels are converted to it (`convertTo(INT)`: `'0'`/`'1'` become 0/1), so the
+   prediction column has the type of the target. With skipped rows, the predictions are spread over a full-length
+   column (`scatteredColumn`); skipped rows stay empty.
 8. Names the column `predictionName(table, target)`: `<target> (predicted)`, or `<target> (predicted 2)`, ... when a
    column of that name exists (ignoring case); tags it `predictive.model` = the model id (`PREDICTION_TAG` in
    `constants.ts`, the tag the platform's earlier tool wrote too), describes it (`meta.description`, first in the
@@ -2409,7 +2479,8 @@ schema with its categories.
 `target` column holds the actual values (an `EvaluationRequest`: the `LoadedModel`, the table, the target, the column
 mapping, the positive class): `checkApplyRequest`, then `predictRows` with the default batch size and the
 missing-values mode the model was trained with (`missingValuesOf`, see "Missing values"); the target is the given column, or a copy of its kept rows
-(`columnRowCopy`). A model of the former regression step (`binary-classification`) is measured on its scores: the
+(`columnRowCopy`), and for a model with `predictionType` (a classifier of an integer target) of an integer column its
+class column (`classColumnOf`), which the text labels are measured against. A model of the former regression step (`binary-classification`) is measured on its scores: the
 classification metrics of the labels with the positive class (the request's, else the options') plus `auc` and
 `averagePrecision` of the scores (`measure` with no probabilities and the scores as `score`), but no `logLoss` or
 `brier` (scores are not probabilities, so they are not passed as probabilities), the scores coming back as `score`; any
@@ -2555,7 +2626,9 @@ without the view (`runTrainModel` in `training/train-api.ts`; the view and the f
    `Eda:knnImpute`'s inputs, its defaults otherwise; an explicit `keep` for a method that does not handle missing
    values is the check's Missing values problem, `needsRowsWithoutGaps`: when the suggestion replaces the chosen
    method, the selection is checked again against the suggested one), `oneHot` `defaultOneHot`, `skipUniqueCategories` `true`, `predictProbability`
-   `false` (kept with `search`; refused on a numerical target: `Predict probability needs a text or boolean target.`),
+   `false` (kept with `search`; refused unless the task is classification), `task` the target's
+   (`targetTasksOf(target).task`; `classification` or `regression`, else `The option 'task' needs classification or
+   regression.`; a task the target cannot take is the check's problem 5d),
    `threshold` `DEFAULT_THRESHOLD` (`cutoff` accepted as its old name: the unknown-key check takes it on top of
    `OPTION_NAMES`, which the "Unknown option" list shows, then becomes `threshold` when that is absent, so `threshold`
    wins when both are given; with Predict probability on two classes, 0..1 or the
@@ -2573,7 +2646,8 @@ without the view (`runTrainModel` in `training/train-api.ts`; the view and the f
    keep cannot be used with method auto. Use skip or impute.`).
 4. The save, checked before any work: a blank name ("Enter a name for the model."), an unknown storage, `reference`
    without `datasetRefOf(table)`.
-5. `checkSelection`; every problem goes into one `ForgeError`, target and features first.
+5. `checkSelection`; every problem goes into one `ForgeError`, target and features first (an ID-like target, or a
+   text target with more than 100 classes, is refused there: problems 5b and 5c; nothing is recorded).
 6. With `predictProbability`, a final method without `givesProbabilities` is refused (`<Method> gives no class
    probabilities, so Predict probability cannot be used with it.`; not under `auto`). Under `auto`, `autoEngines`
    picks the methods: the pool is `searchableEngines(check.engines)`; each name of `search.methods` must be installed
@@ -2617,7 +2691,7 @@ application rows go with the row (`onDelete: cascade`), the training runs keep t
 
 ## `Forge:listMethods`
 
-`listMethods(table?, target?) -> dataframe` (`runListMethods` in `training/train-api.ts`, which adds the table's
+`listMethods(table?, target?, task?) -> dataframe` (`runListMethods` in `training/train-api.ts`, which adds the table's
 columns to `methodList` of `engines/method-list.ts`) lists the complete methods
 (the ones `trainModel` accepts) in discovery order as the frame **Methods**:
 
@@ -2633,7 +2707,7 @@ columns to `methodList` of `engines/method-list.ts`) lists the complete methods
    from `defaultHyperparameters`, a key the input does not declare is left out).
 3. With a `table`: the target column is `target` by name ("The table has no column 'x'.", as `trainModel`), by
    default the table's last column (the Train view's default; no columns: "The table has no columns."); the features are `defaultFeatures(table, target)`.
-   Then `trainModel`'s steps without a method: `trainingEngines`, `optionsOf({}, ..., featureSemTypes(engines))`,
+   Then `trainModel`'s steps without a method: `trainingEngines`, `optionsOf` of `{task}` (`{}` without a `task`) with `featureSemTypes(engines)`,
    `checkSelection` and `engineOf`,
    which throws the check's problems as `trainModel` does. **Applicable** is the check's `engines` (the prepared
    columns, an engine whose check throws is not applicable), **Suggested** the one `engineOf` gives (`best`, else the
@@ -3052,7 +3126,8 @@ to share this object"), so the tests share nothing; `grok s shares add` (the pub
 
 ## What differs from the built-in tool
 
-The form starts ready to train: the last column is the target and the numerical columns except row numbers and ids
+An integer target with few values, such as 0/1, can be classified (**Task**; the built-in tool made every integer
+target a regression). The form starts ready to train: the last column is the target and the numerical columns except row numbers and ids
 are the features, where the built-in tool starts with nothing selected. Problems are shown live on the input they
 concern and nothing trains until they are fixed. The live retraining and the 200 ms delay are the built-in tool's,
 but a method chosen by the user stays chosen while it applies (the built-in tool reset it on every data change), its

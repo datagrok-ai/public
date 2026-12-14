@@ -386,7 +386,7 @@ category('Engines', () => {
 
   test('listMethods is registered and callable without inputs', async () => {
     const func = DG.Func.find({package: 'Forge', name: 'listMethods'})[0];
-    expectArray(func?.inputs.map((p) => p.name) ?? [], ['table', 'target']);
+    expectArray(func?.inputs.map((p) => p.name) ?? [], ['table', 'target', 'task']);
     expect(func?.outputs[0]?.propertyType, DG.TYPE.DATA_FRAME);
     const methods: unknown = await grok.functions.call('Forge:listMethods', {});
     expect(methods instanceof DG.DataFrame && methods.col('Method') !== null, true, `Result: ${methods}`);

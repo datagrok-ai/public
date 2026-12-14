@@ -1,7 +1,8 @@
 import * as DG from 'datagrok-api/dg';
 import {ModelTask} from '../generated/db';
+import {positiveClassOf} from '../preparation/class-column';
 import {onFrame} from '../preparation/shared-frame';
-import {aucOf, aucOfProbabilities, CLASS_METRIC_IDS, ClassMetrics, classesOf, ClassProbabilities, ClassValues, Curves,
+import {aucOf, aucOfProbabilities, CLASS_METRIC_IDS, ClassMetrics, ClassProbabilities, ClassValues, Curves,
   MetricId, MetricValues, metricsOf, probabilityMetrics} from './metrics';
 
 /** Mirrors `ClassReport` of EDA's `src/crux/crux-metrics.ts`: one class against the rest. */
@@ -78,7 +79,7 @@ export async function measure(task: ModelTask, actual: DG.Column, predicted: DG.
   probabilities?: ClassProbabilities, curves = false, score?: DG.Column): Promise<Measured> {
   if (task === 'regression')
     return {values: metricsOf(task, actual, predicted)};
-  const positive = positiveClass ?? classesOf(actual)[0];
+  const positive = positiveClass ?? positiveClassOf(actual);
   // The report takes a score as the positive class's only probability.
   const scores = score === undefined ? probabilities : {classes: [positive], columns: [score]};
   const report = await classificationReport(actual, predicted, positive, scores, curves);

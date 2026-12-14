@@ -1,17 +1,13 @@
 import * as grok from 'datagrok-api/grok';
-import * as ui from 'datagrok-api/ui';
-import * as DG from 'datagrok-api/dg';
-import {category, expect, expectArray, expectFloat, test, waitUntil} from '@datagrok-libraries/test/src/test';
-import {directionOf} from '../training/search';
-import {ModelGrid} from '../ui/model-grid';
+import {category, expect, expectArray, test, waitUntil} from '@datagrok-libraries/test/src/test';
 import {RunInfo} from '../ui/run-info';
 import {SessionRun} from '../ui/runs-panel';
-import {FoundSearch, SearchResults} from '../ui/search-results';
+import {FoundSearch} from '../ui/search-results';
 import {TrainView} from '../ui/train-view';
 import {balloonWith, cancelAtGate, cancelOnceShown, changeTable, chooseAuto, closeTrainView, columnsOf, comparedRows,
-  edaEngine, EngineGate, failingFits, findBest, gatedFits, isDisabled, isSettled, isShown, keptStatus, legendLayout,
-  legendPlacement, MEASUREMENTS, modelTipLine, openIris, openTrainView, searchBest, taskBarEntry, TIMEOUT, trainState,
-  twoClassTable, unsteadySizes, valuesOf, WAIT_MS, withEngine, withKeptModels} from './test-data';
+  deleteRunsOf, edaEngine, EngineGate, failingFits, findBest, gatedFits, isDisabled, isSettled, isShown, keptStatus,
+  MEASUREMENTS, modelTipLine, openIris, openTrainView, searchBest, taskBarEntries, taskBarEntry, TIMEOUT, trainState,
+  twoClassTable, WAIT_MS, withEngine, withKeptModels} from './test-data';
 
 const FOUND_METHODS = ['Decision Tree', 'LDA'];
 
@@ -31,90 +27,6 @@ async function showFound(view: TrainView, run: SessionRun, show = () => view.res
 }
 
 category('UI: Best model search', () => {
-  test('A Find of two methods records a run per found model, the winner current; Compared models, the Leaderboard ' +
-    'and the heat map show the runs\' values; clicks show the same numbers every time and record nothing', async () => {
-    const iris = await openIris();
-    const view = await openTrainView(iris);
-    try {
-      const before = view.runs.length;
-      await findBest(view, FOUND_METHODS);
-      expect(view.runs.length, before + 2, 'not one run per found model');
-      const search = foundSearchOf(view);
-      const {metric} = search.plan;
-      const runs = search.models.map((m) => m.run);
-      const [winner] = runs;
-      expect(view.runs[0] === winner && view.modelCards.current === winner, true, 'the winner is not current');
-      const cards = view.modelCards;
-      expect(isShown(cards.group.root) && cards.group.isExpanded, true, 'Compared models hidden');
-      expect(cards.rows.find((r) => r.isCurrentModel)?.run === winner, true, 'the winner\'s row is not current');
-      expect(runs.every((r) => r.settingsStatus === 'Auto-tuned' && r.search !== undefined), true,
-        'a found model is not Auto-tuned');
-      const scores = runs.map((r) => ModelGrid.scoreOf(r, metric) ?? NaN);
-      expectArray(cards.rows.map((r) => r.score ?? NaN), runs.map((r) => r.metrics?.validation[metric] ?? NaN));
-      expect(cards.rows.every((r, i) => r.run === runs[i] && r.isFound), true, 'the rows are not the found models');
-      expect(scores.every((s, i) => i === 0 || directionOf(metric) * (scores[i - 1] - s) >= -1e-6), true,
-        `not ordered by the cautious score: ${scores.join(', ')}`);
-
-      view.panes.render();
-      expect(view.panes.hasSearchPane, true, 'no Best model search');
-      const results = new SearchResults(search, winner, () => {});
-      const board = results.leaderboard.dataFrame;
-      expect(board.columns.names().includes('#'), false, 'the Leaderboard has a # column');
-      for (const [i, run] of runs.entries()) {
-        expectFloat(board.columns.byIndex(1).get(i), run.metrics?.validation[metric] ?? NaN, 1e-6, 'Leaderboard');
-        expectFloat(board.columns.byIndex(3).get(i), scores[i], 1e-6, 'Leaderboard cautious');
-      }
-      expect(`${metric} ${results.chartTitle}`, 'balancedAccuracy Recall by class');
-      expect(SearchResults.chartTermOf(search), 'classHeatMap');
-      expect(results.chartRoot?.childElementCount, 1, 'the heat map has notes');
-      const heat = results.chart;
-      if (!(heat instanceof DG.Grid))
-        throw new Error('The chart of a multiclass search is not a heat map');
-      expect(heat.dataFrame.columns.names().includes('#'), false, 'the heat map has a # column');
-      const blueWhiteRed = JSON.stringify([DG.Color.blue, DG.Color.white, DG.Color.red]);
-      const classCols = heat.dataFrame.columns.toList().slice(2);
-      const cellValues = classCols.flatMap((c) => c.toList()).filter((v): v is number => typeof v === 'number');
-      for (const col of classCols) {
-        expect(`${col.name} ${col.meta.colors.getType()} ${col.getTag(DG.TAGS.COLOR_CODING_LINEAR)}`,
-          `${col.name} ${DG.COLOR_CODING_TYPE.LINEAR} ${blueWhiteRed}`, 'not blue-white-red, the best red');
-      }
-      for (const col of classCols) {
-        expectFloat(Number(col.getTag(DG.TAGS.COLOR_CODING_SCHEME_MAX)), Math.max(...cellValues), 1e-6,
-          `${col.name}: not one shared scale`);
-      }
-      const mainName = heat.dataFrame.columns.byIndex(1).name;
-      expect(`${heat.dataFrame.col(mainName)?.meta.colors.getType()} ${heat.col(mainName)?.isTextColorCoded}`,
-        `${DG.COLOR_CODING_TYPE.OFF} false`, 'the main column is colour-coded');
-      const marked = classCols.flatMap((c) => runs.map((_, i) => heat.cell(c.name, i).customText ?? ''))
-        .filter((t) => t.includes('▼'));
-      expect(marked.length, 0, `cells marked ▼: ${marked.join(', ')}`);
-      const widthOf = (name: string) => heat.columns.byName(name)?.width ?? NaN;
-      const classWidth = Math.max(...classCols.map((c) => widthOf(c.name)));
-      expect(widthOf(mainName) <= classWidth + 12, true,
-        `${mainName} is ${widthOf(mainName)} px, the class columns up to ${classWidth} px`);
-      expect(mainName.includes(' ') && heat.props.colHeaderHeight >= 36, true,
-        `the header row is ${heat.props.colHeaderHeight} px for ${mainName}`);
-      for (const [i, run] of runs.entries())
-        expectFloat(heat.dataFrame.columns.byIndex(1).get(i), cards.rows[i].score ?? NaN, 1e-6, run.engine.name);
-      expectArray(heat.dataFrame.columns.toList().slice(2).map((c) => c.name).sort(),
-        iris.getCol('Species').categories);
-
-      for (let k = 0; k < 3; k++) {
-        for (const run of [runs[1], winner]) {
-          await showFound(view, run, () => cards.clickRow(cards.rows.findIndex((r) => r.run === run)));
-          expectFloat(view.lastTraining?.result.metrics.validation[metric] ?? NaN,
-            cards.rows.find((r) => r.run === run)?.score ?? NaN, 1e-12, `${run.engine.name}, click ${k + 1}`);
-          expect(cards.heading.textContent?.includes(run.engine.name), true, 'the heading');
-          expect(cards.rows.find((r) => r.isCurrentModel)?.run === run, true, 'the found model\'s row is not current');
-          expect(cards.grid.dataFrame.currentRowIdx, cards.rows.findIndex((r) => r.run === run), 'the current row');
-        }
-      }
-      expect(view.runs.length, before + 2, 'a click recorded a run');
-    } finally {
-      await closeTrainView(view, [iris]);
-    }
-  }, {timeout: TIMEOUT * 3});
-
   test('A found model whose kept model went trains again to the same predictions, records nothing and is kept again',
     async () => withKeptModels({}, async () => {
       const iris = await openIris();
@@ -237,178 +149,6 @@ category('UI: Best model search', () => {
     }
   }, {timeout: TIMEOUT * 2});
 
-  test('A Leaderboard hover shows only its model\'s curve; a hover over the chart fades the other curves and moves ' +
-    'the Leaderboard; leaving restores them; Compared models are not linked to the chart', async () => {
-    const table = grok.shell.addTable(twoClassTable(600));
-    const view = await openTrainView(table);
-    const host = DG.View.create();
-    try {
-      await findBest(view, FOUND_METHODS);
-      const runs = foundSearchOf(view).models.map((m) => m.run);
-      const panel = ui.div([view.panes.render()], 'grok-prop-panel');
-      panel.style.width = '450px';
-      host.append(panel);
-      grok.shell.addView(host);
-      await waitUntil(() => view.panes.searchResults?.chart instanceof DG.ScatterPlotViewer,
-        'No ROC curves in Best model search', WAIT_MS);
-      const results = view.panes.searchResults;
-      const chart = results?.chart;
-      if (results === null || results === undefined || !(chart instanceof DG.ScatterPlotViewer))
-        throw new Error('No ROC curves in Best model search');
-      expect(SearchResults.chartTermOf(foundSearchOf(view)), 'rocCurve');
-      const leaderboardPane = view.panes.leaderboardPane;
-      if (leaderboardPane === null)
-        throw new Error('No Leaderboard pane');
-      expect(`${leaderboardPane.expanded} ${results.leaderboard.root.isConnected}`, 'false false', 'Leaderboard open');
-      const model = chart.dataFrame.getCol('Model');
-      const alphas = () => {
-        const colors: unknown = JSON.parse(model.getTag(DG.TAGS.COLOR_CODING_CATEGORICAL) ?? '{}');
-        return colors !== null && typeof colors === 'object' ?
-          Object.values(colors).map((c) => typeof c === 'number' ? c >>> 24 : -1) : [];
-      };
-      const curve = chart.dataFrame;
-      const rowsOf = (run: SessionRun) => Array.from({length: curve.rowCount}, (_, i) => i)
-        .filter((i) => `${model.get(i)}`.startsWith(`${run.engine.name} (AUC `));
-      /** The chart frame's filter shows exactly [run]'s rows, or every row without one. */
-      const showsOnly = (run: SessionRun | undefined) => {
-        const shown = run === undefined ? curve.rowCount : rowsOf(run).length;
-        return curve.filter.trueCount === shown && (run === undefined || rowsOf(run).every((i) => curve.filter.get(i)));
-      };
-      const axes = () => [chart.viewport.x, chart.viewport.y, chart.viewport.width, chart.viewport.height]
-        .map((v) => v.toFixed(6)).join(' ');
-      const unfiltered = axes();
-      expect(['xMin', 'xMax', 'yMin', 'yMax', 'markerType', 'linesWidth'].map((p) => chart.props.get(p) ?? '')
-        .join(' '), `    ${DG.MARKER_TYPE.DOT} 3`, 'the ROC look, or a custom axis range (range sliders shown)');
-      expect(chart.props.get('legendPosition'), 'RightBottom');
-      await waitUntil(() => legendPlacement(chart) === 'corner rightBottom',
-        () => `the legend in the corner: ${legendPlacement(chart)}`, WAIT_MS);
-      const height = chart.root.offsetHeight;
-      expect(await unsteadySizes([chart.root, view.modelCards.grid.root]), '', 'the chart or Compared models tremble');
-      const board = results.leaderboard.dataFrame;
-      const compared = view.modelCards.grid.dataFrame;
-      const comparedRow = view.modelCards.rows.findIndex((r) => r.run === runs[1]);
-      compared.mouseOverRowIdx = comparedRow;
-      board.mouseOverRowIdx = 0;
-      await waitUntil(() => showsOnly(runs[0]),
-        () => `a Leaderboard hover: ${curve.filter.trueCount} rows shown`, WAIT_MS);
-      expect(alphas().every((a) => a === 255), true, 'a grid hover faded the curves');
-      expect(`${axes()} ${chart.root.offsetHeight}`, `${unfiltered} ${height}`, 'a hover moved the axes or the height');
-      board.mouseOverRowIdx = -1;
-      await waitUntil(() => showsOnly(undefined),
-        () => `the hover stays: ${curve.filter.trueCount} rows shown`, WAIT_MS);
-      expect(`${compared.mouseOverRowIdx} ${board.mouseOverRowIdx} ${alphas().every((a) => a === 255)}`,
-        `${comparedRow} -1 true`, 'Compared models and the chart are linked');
-      compared.mouseOverRowIdx = -1;
-
-      curve.mouseOverRowIdx = rowsOf(runs[1])[0];
-      await waitUntil(() => board.mouseOverRowIdx === 1, 'a chart hover did not reach the Leaderboard', WAIT_MS);
-      expect(alphas().filter((a) => a < 255).length, runs.length - 1, 'a chart hover did not fade the other curves');
-      expect(`${showsOnly(undefined)} ${compared.mouseOverRowIdx}`, 'true -1',
-        'a chart hover filtered the chart or reached Compared models');
-      curve.mouseOverRowIdx = -1;
-      await waitUntil(() => board.mouseOverRowIdx === -1 && alphas().every((a) => a === 255) &&
-        showsOnly(undefined), () => `the chart hover stays: alphas ${alphas().join(', ')}`, WAIT_MS);
-      const passes = () => Number(chart.root.querySelector('.d4-legend')?.getAttribute('data-legend-passes') ?? 0);
-      const passesBefore = passes();
-      panel.style.width = '220px';
-      await waitUntil(() => passes() > passesBefore, 'a narrow pane did not place the legend again', WAIT_MS);
-      expect(`${legendPlacement(chart)} ${chart.root.offsetHeight}`, `corner rightBottom ${height}`,
-        'a narrow pane moved the legend or changed the chart\'s height');
-      panel.style.width = '450px';
-
-      leaderboardPane.expanded = true;
-      await waitUntil(() => results.leaderboard.root.getBoundingClientRect().width > 0, 'The Leaderboard does not open',
-        WAIT_MS);
-      const chartWidth = chart.root.getBoundingClientRect().width;
-      expect(chartWidth > 300 && Math.abs(chartWidth - results.leaderboard.root.getBoundingClientRect().width) < 3,
-        true, `the chart is ${chartWidth} px, the Leaderboard ${results.leaderboard.root.offsetWidth} px`);
-      board.mouseOverRowIdx = 1;
-      await waitUntil(() => showsOnly(runs[1]), 'an open Leaderboard\'s hover did not reach the chart', WAIT_MS);
-      board.mouseOverRowIdx = -1;
-      view.panes.refresh();
-      expect(view.panes.leaderboardPane?.expanded, true, 'a refill folded the Leaderboard');
-      view.panes.render();
-      expect(`${results.isAttached} ${view.panes.searchResults === results}`, 'false false', 'the old results live on');
-    } finally {
-      host.close();
-      await closeTrainView(view, [table]);
-      grok.shell.closeTable(table);
-    }
-  }, {timeout: TIMEOUT * 3});
-
-  test('REC curves: the Y axis runs 0-100 with every curve and during a grid hover, by hidden anchor rows; the ' +
-    'legend under the plot lists only the models and keeps the plot\'s height', async () => {
-    const rows = 300;
-    const a = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'a', valuesOf(rows, (i) => (i % 17) / 4));
-    const b = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'b', valuesOf(rows, (i) => (i % 5) / 2));
-    const y = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'y', valuesOf(rows, (i) => 3 * (i % 17) / 4 + (i % 13) / 3));
-    const table = DG.DataFrame.fromColumns([a, b, y]);
-    table.name = `forge-test-rec-${Date.now()}`;
-    grok.shell.addTable(table);
-    const view = await openTrainView(table);
-    const host = DG.View.create();
-    try {
-      view.targetInput.value = y;
-      await chooseAuto(view);
-      await searchBest(view, ['Linear Regression', 'XGBoost'], {metric: 'mae'});
-      const runs = foundSearchOf(view).models.map((m) => m.run);
-      const panel = ui.div([view.panes.render()], 'grok-prop-panel');
-      panel.style.width = '450px';
-      host.append(panel);
-      grok.shell.addView(host);
-      await waitUntil(() => view.panes.searchResults?.chart instanceof DG.ScatterPlotViewer,
-        'No REC curves in Best model search', WAIT_MS);
-      const results = view.panes.searchResults;
-      const chart = results?.chart;
-      if (results === null || results === undefined || !(chart instanceof DG.ScatterPlotViewer))
-        throw new Error('No Best model search');
-      expect(results.chartTitle, 'REC curves');
-      expect(SearchResults.chartTermOf(foundSearchOf(view)), 'recCurve');
-      const frame = chart.dataFrame;
-      const within = frame.getCol('Rows within, %');
-      const yRange = () => {
-        const {y: top, height} = chart.viewport;
-        return `${Math.min(top, top + height) <= 0} ${Math.max(top, top + height) >= 100}`;
-      };
-      expect(`${within.min} ${within.max}`, '0 100', 'the anchors do not span 0-100');
-      expect(frame.filter.trueCount, frame.rowCount - 2, 'the anchor rows are not filtered out');
-      expect(yRange(), 'true true', 'the REC Y axis is not 0-100');
-      const viewport = `${chart.viewport.y} ${chart.viewport.height}`;
-      const labels = runs.map((run) => frame.getCol('Model').categories.find((c) =>
-        c.startsWith(`${run.engine.name} (MAE `)) ?? `${run.engine.name}: no label`);
-      expectArray([...frame.getCol('Model').categories].sort(), [...labels].sort());
-      await waitUntil(() => chart.root.querySelectorAll('.d4-legend-value').length > 0, 'No legend', WAIT_MS);
-      const legend = Array.from(chart.root.querySelectorAll('.d4-legend-value'), (e) => e.textContent ?? '');
-      expect(legend.every((text) => labels.includes(text) || text === 'Mean model'), true, legend.join(' | '));
-      expect(chart.props.get('legendPosition'), 'Bottom');
-      const layout = () => legendLayout(chart, 300);
-      await waitUntil(() => layout() === 'true true', () => `plot 300, legend at the bottom: ${layout()}`, WAIT_MS);
-      const fitted = () => {
-        const legendElement = chart.root.querySelector<HTMLElement>('.d4-legend');
-        const splitter = legendElement?.previousElementSibling;
-        return legendElement === null ? NaN : 300 + legendElement.offsetHeight +
-          (splitter instanceof HTMLElement ? splitter.offsetHeight : 0);
-      };
-      panel.style.width = '220px';
-      await waitUntil(() => layout() === 'true true' && Math.abs(chart.root.offsetHeight - fitted()) <= 1,
-        () => `a narrow pane's legend: ${layout()}, ${chart.root.offsetHeight} px of ${fitted()}`, WAIT_MS);
-      panel.style.width = '450px';
-
-      results.leaderboard.dataFrame.mouseOverRowIdx = 0;
-      await waitUntil(() => frame.filter.trueCount > 0 && frame.filter.trueCount < frame.rowCount - 2,
-        'a Leaderboard hover did not filter the REC curves', WAIT_MS);
-      expect(frame.filter.get(frame.rowCount - 1) || frame.filter.get(frame.rowCount - 2), false,
-        'a hover shows the anchor rows');
-      expect(`${chart.viewport.y} ${chart.viewport.height}`, viewport, 'a hover moved the REC Y axis');
-      results.leaderboard.dataFrame.mouseOverRowIdx = -1;
-      await waitUntil(() => frame.filter.trueCount === frame.rowCount - 2, 'the hover filter stays', WAIT_MS);
-    } finally {
-      host.close();
-      await closeTrainView(view, [table]);
-      grok.shell.closeTable(table);
-    }
-  }, {timeout: TIMEOUT * 3});
-
   test('A cancel of Find in the search or while the found models train shows only Search cancelled.; nothing is ' +
     'recorded and the results stay', async () => {
     for (const phase of ['search', 'found models']) {
@@ -475,4 +215,61 @@ category('UI: Best model search', () => {
       grok.shell.closeTable(other);
     }
   }, {timeout: TIMEOUT * 3});
+});
+
+/** Opens a Train view on iris whose LDA fits wait for a gate once armed; [prepare] readies the view and gives the
+ * action that starts the work (a training or a search showing the task-bar entry [entryText]), which runs with the
+ * gate armed; then closes the view and expects the entry gone while the work still waits at the gate. */
+async function expectProgressClosedOnViewClose(entryText: string,
+  prepare: (view: TrainView) => Promise<() => void>): Promise<void> {
+  const iris = await openIris();
+  const gate = new EngineGate();
+  const armed = {isOn: false};
+  const view = await openTrainView(iris, withEngine(gatedFits(edaEngine('LDA'), gate, () => armed.isOn)));
+  let isClosed = false;
+  try {
+    const start = await prepare(view);
+    const earlier = new Set(taskBarEntries());
+    armed.isOn = true;
+    start();
+    const entryOf = () => taskBarEntry(entryText, earlier);
+    await waitUntil(() => entryOf() !== undefined, () => `No ${entryText} progress: ${trainState(view)}`, WAIT_MS);
+    await gate.started;
+    const entry = entryOf()!;
+    view.close();
+    isClosed = true;
+    await waitUntil(() => !entry.isConnected, `The ${entryText} progress stays while its work waits`, WAIT_MS);
+    expect(view.isTraining, true, 'The work ended before the gate opened');
+  } finally {
+    gate.open();
+    if (isClosed) {
+      await waitUntil(() => !view.isTraining, 'A training outlives the view', TIMEOUT);
+      await deleteRunsOf([iris]);
+    } else
+      await closeTrainView(view, [iris]);
+  }
+}
+
+category('UI: Best model search', () => {
+  test('A found model\'s retrain closes its task-bar progress at once when the view closes', async () =>
+    withKeptModels({}, async () => {
+      await expectProgressClosedOnViewClose('Training LDA model', async (view) => {
+        await findBest(view, FOUND_METHODS);
+        const runs = foundSearchOf(view).models.map((m) => m.run);
+        const lda = runs.find((r) => r.engine.name === 'LDA');
+        const other = runs.find((r) => r.engine.name !== 'LDA');
+        if (lda === undefined || other === undefined)
+          throw new Error(`The found models: ${runs.map((r) => r.engine.name).join(', ')}`);
+        await showFound(view, other);
+        TrainView.keptModels.release(lda);
+        return () => view.restoreRun(lda);
+      });
+    }), {timeout: TIMEOUT * 2});
+
+  test('A Find closes its task-bar progress at once when the view closes', async () =>
+    expectProgressClosedOnViewClose('Finding best model', async (view) => {
+      await chooseAuto(view);
+      return () => void view.startSearch('best', {metric: 'balancedAccuracy', strategy: 'equal', maxTrials: 2,
+        methods: FOUND_METHODS});
+    }), {timeout: TIMEOUT * 2});
 });

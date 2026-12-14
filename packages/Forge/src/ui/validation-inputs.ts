@@ -1,6 +1,6 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {taskOf} from '../metrics/metrics';
+import {ModelTask} from '../generated/db';
 import {DEFAULT_SEED, FOLDS, FOLDS_RANGE, TEST_FRACTION, TEST_FRACTION_RANGE, ValidationSettings}
   from '../training/k-fold';
 import {MAX_SEED} from '../training/train-model';
@@ -77,11 +77,11 @@ export class ValidationInputs {
       shuffle: this.shuffle.value};
   }
 
-  /** Lists the schemes of the [target]'s task. A regression has no stratified one, so K-fold replaces it; the
-   * classification's scheme is remembered and comes back with the next classification target, unless the user picked
-   * another scheme meanwhile, which stays. */
-  update(target: DG.Column | null): void {
-    const isClassification = target === null ? this.isClassification : taskOf(target) === 'classification';
+  /** Lists the schemes of [task] (null without a target: unchanged). A regression has no stratified one, so K-fold
+   * replaces it; the classification's scheme is remembered and comes back with the next classification, unless the
+   * user picked another scheme meanwhile, which stays. */
+  update(task: ModelTask | null): void {
+    const isClassification = task === null ? this.isClassification : task === 'classification';
     if (isClassification === this.isClassification)
       return;
     this.isClassification = isClassification;

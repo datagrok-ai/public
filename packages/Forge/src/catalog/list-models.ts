@@ -4,14 +4,14 @@ import {featureSchemasOf} from '../apply/apply-model';
 import {textColumn} from '../columns';
 import {MAX_MODELS} from '../constants';
 import {ForgeError} from '../forge-error';
-import {forgeDb, ModelRow, ModelTask} from '../generated/db';
+import {forgeDb, ModelRow} from '../generated/db';
 import {tagsOf, tagsText} from '../storage/model-fields';
 import {STORED_QUALITY_COLUMNS} from '../training/stored-quality';
+import {isModelTask} from '../training/target-task';
 import {applicableTables} from './applicable-tables';
 import {metricColumns, qualityColumn} from './compare-models';
 
 const DEFAULT_LIMIT = 100;
-const TASKS: readonly ModelTask[] = ['regression', 'classification'];
 
 /** The `model` columns `Forge:listModels` reads (the system columns come with any query). */
 const LIST_COLUMNS = ['name', 'description', 'engine_name', 'task', 'target_name', 'features', 'options',
@@ -34,7 +34,7 @@ export interface ListModelsInput {
  * {@link MAX_MODELS} rows. Nothing is uploaded. */
 export async function runListModels(input: ListModelsInput): Promise<DG.DataFrame> {
   const task = input.task || null;
-  if (task !== null && !TASKS.some((t) => t === task))
+  if (task !== null && !isModelTask(task))
     throw new ForgeError('The task must be regression or classification.');
   const limit = input.limit ?? DEFAULT_LIMIT;
   if (!Number.isInteger(limit) || limit < 1)

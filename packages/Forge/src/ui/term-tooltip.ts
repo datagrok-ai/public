@@ -3,8 +3,8 @@ import {MetricId} from '../metrics/metrics';
 import {STATISTIC_IDS} from '../metrics/statistics';
 import {richTooltip} from './rich-tooltip';
 
-/** A term's tooltip lines: the bold title, what it measures or does, how to read it or when to use it. */
-export interface Term { title: string; what: string; howToRead: string }
+/** A term's tooltip lines: the bold title, what it measures or does, how to read it or when to use it, if needed. */
+export interface Term { title: string; what: string; howToRead?: string }
 
 const METRIC_TERMS: Record<MetricId, Term> = {
   mse: {title: 'Mean squared error (MSE)',
@@ -199,8 +199,7 @@ const OTHER_TERMS = {
     howToRead: 'Use Reliable models; hover a state for its reason and what to do.'},
 
   target: {title: 'Target',
-    what: 'The column the model learns to predict.',
-    howToRead: 'Numbers make a regression, categories a classification.'},
+    what: 'The column the model learns to predict.'},
   features: {title: 'Features',
     what: 'The columns the model uses as inputs to predict the target.',
     howToRead: 'Use columns known at prediction time; a column derived from the target leaks it.'},
@@ -211,8 +210,14 @@ const OTHER_TERMS = {
     what: 'Lets the search choose the method: Find tries several and keeps the one that predicts best.',
     howToRead: 'Use it when unsure which method fits your data.'},
   task: {title: 'Task',
-    what: 'Classification predicts categories; regression predicts numbers.',
-    howToRead: 'The target\'s type sets it; it decides the available metrics and methods.'},
+    what: 'What the model predicts: a class or a number.',
+    howToRead: 'It decides the methods and metrics.'},
+  classification: {title: 'Classification',
+    what: 'Predicts the class of a row; each value of the target is a class.',
+    howToRead: 'For categories and codes such as 0/1.'},
+  regression: {title: 'Regression',
+    what: 'Predicts a number on a continuous scale.',
+    howToRead: 'For amounts and measurements.'},
   tuning: {title: 'Hyperparameter tuning',
     what: 'How the method\'s settings are chosen: by hand, or by a search that optimizes validation on this data.',
     howToRead: 'Tune when defaults underperform; a long search can overfit the validation rows.'},
@@ -314,29 +319,39 @@ function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
-/** The term block of [key] (title bold, then what, then how to read) and, after a rule, [values]. */
+/** The term block of [key] (title bold, then what, then, if the term has one, how to read) and, after a rule,
+ * [values]. */
 export function termTooltip(key: TermKey, values: (string | HTMLElement)[] = []): HTMLElement {
-  const {title, what, howToRead} = TERMS[key];
-  const tooltip = richTooltip({title, main: [ui.divText(what), ui.divText(howToRead, 'forge-tooltip-minor')],
+  const term = TERMS[key];
+  const main = linesOf(term).map((line, i) => i === 0 ? ui.divText(line) : ui.divText(line, 'forge-tooltip-minor'));
+  const tooltip = richTooltip({title: term.title, main,
     minor: values.length === 0 ? [] : [ui.divV(values.map((v) => typeof v === 'string' ? ui.divText(v) : v),
       'forge-term-values')]});
   tooltip.classList.add('forge-term');
   return tooltip;
 }
 
-/** The same as HTML for `InputBase.setTooltip` / `tooltipText`; [values] are plain text. */
+/** The same as HTML for `InputBase.setTooltip` / `tooltipText`, the how-to-read line only if the term has one;
+ * [values] are plain text. */
 export function termHtml(key: TermKey, values: string[] = []): string {
-  const {title, what, howToRead} = TERMS[key];
+  const term = TERMS[key];
   const rows = values.length === 0 ? '' :
     `<div class="forge-term-values">${values.map((v) => `<div>${escapeHtml(v)}</div>`).join('')}</div>`;
-  return `<div class="forge-tooltip forge-term"><div class="forge-tooltip-title">${escapeHtml(title)}</div>` +
-    `<div>${escapeHtml(what)}</div><div class="forge-tooltip-minor">${escapeHtml(howToRead)}</div>${rows}</div>`;
+  const lines = linesOf(term).map((line, i) =>
+    `<div${i === 0 ? '' : ' class="forge-tooltip-minor"'}>${escapeHtml(line)}</div>`).join('');
+  return `<div class="forge-tooltip forge-term"><div class="forge-tooltip-title">${escapeHtml(term.title)}</div>` +
+    `${lines}${rows}</div>`;
 }
 
-/** The same as plain lines for a native `option.title`. */
+/** The same as plain lines for a native `option.title`, the how-to-read line only if the term has one. */
 export function termText(key: TermKey): string {
-  const {title, what, howToRead} = TERMS[key];
-  return [title, what, howToRead].join('\n');
+  const term = TERMS[key];
+  return [term.title, ...linesOf(term)].join('\n');
+}
+
+/** The lines of [term] under its title: what it is, then how to read it if it has that line. */
+function linesOf({what, howToRead}: Term): string[] {
+  return howToRead === undefined ? [what] : [what, howToRead];
 }
 
 /** Each option of [select] that [keyOf] gives a term to shows the term as plain lines on hover. */

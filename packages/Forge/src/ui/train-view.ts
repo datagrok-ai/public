@@ -10,11 +10,11 @@ import {defaultHyperparameters, enabledRules, EnabledRules, Engine, featureSemTy
   from '../engines/engine';
 import {errorMessage, ForgeError} from '../forge-error';
 import {ModelTask, TrainingRunStatus} from '../generated/db';
-import {BestThresholdMetric, METRIC_LABELS, taskOf} from '../metrics/metrics';
+import {BestThresholdMetric, METRIC_LABELS} from '../metrics/metrics';
 import {QUALITY_LABELS} from '../metrics/quality';
 import {_package} from '../package';
 import {missingColumnsOf, MissingValuesSettings} from '../preparation/missing-values';
-import {PreparationSteps, PreparedFeatures, twoClasses} from '../preparation/pipeline';
+import {PreparationSteps, PreparedFeatures} from '../preparation/pipeline';
 import {DatasetFingerprint, datasetFingerprint, featuresHadGaps} from '../storage/dataset-fingerprint';
 import {datasetRefOf} from '../storage/dataset-ref';
 import {StorageChoice, TrainingRunRecord, trainingRunOf} from '../storage/model-fields';
@@ -29,10 +29,11 @@ import {bestCandidates, bestSearchPlan, canContinue, failedSearchMessage, holdOu
   requestFingerprint, runPlanned, SearchChoice, SearchMode, searchableEngines, searchedRequest, SearchRecord,
   SearchResult, SearchState, searchTitle, tuneSearchPlan} from '../training/search';
 import {runQualityOf} from '../training/stored-quality';
+import {classesOfTask, distinctValues, MAX_LIVE_CLASSES} from '../training/target-task';
 import {bestThresholdOf, checkSelection, failedCheck, hasDataProblems, MetricsRecord, prepareTraining,
-  problemMessages, recutResult, retrainsLive, selectedMissingValues, SelectionCheck, semTypeProblem, trainingEngines,
-  TrainingRequest, TrainingResult, TrainingSelection, trainModel, trainPredictionOf, withLateEngines}
-  from '../training/train-model';
+  problemMessages, recutResult, retrainsLive, selectedMissingValues, selectedTask, SelectionCheck, semTypeProblem,
+  trainingEngines, TrainingRequest, TrainingResult, TrainingSelection, trainModel, trainPredictionOf, trainsOnChange,
+  withLateEngines} from '../training/train-model';
 import {TrainingQueue} from '../training/training-queue';
 import {openApplyDialog} from './apply-model-dialog';
 import {ButtonGate} from './button-gate';
@@ -51,6 +52,7 @@ import {FoundModel, FoundSearch, SearchResults} from './search-results';
 import {saveModelDialog} from './save-model-dialog';
 import {termHtml} from './term-tooltip';
 import {TrainPanes} from './train-panes';
+import {TaskInput} from './task-input';
 import {SearchStore, TuneContext, TuneSettings, TuneStatus} from './tune-settings';
 import {ValidationInputs} from './validation-inputs';
 
@@ -93,6 +95,8 @@ interface TrainForm {
   table: DG.DataFrame;
   tableInput: DG.InputBase<DG.DataFrame | null>;
   target: DG.InputBase<DG.Column | null>;
+  /** Classification or Regression of an integer target with few values; hidden for any other target. */
+  task: TaskInput;
   features: DG.InputBase<DG.Column[]>;
   preparation: PreparationInputs;
   output: OutputInputs;
@@ -205,6 +209,8 @@ export class TrainView extends DG.ViewBase {
   private readonly searchStore: SearchStore = new Map();
   /** The text of the shown hint when {@link idleHint} showed it; null for another hint or a result. */
   private idleHintText: string | null = null;
+  /** The {@link formKey} of the shown results; undefined while a hint is shown. */
+  private shownKey: string | undefined;
   /** The mode of the search running with its winner's training: the heading keeps its `Not searched yet` (or
    * `Already searched`) or `Not tuned yet` until the verdict. */
   private searchMode: SearchMode | null = null;
@@ -323,6 +329,10 @@ export class TrainView extends DG.ViewBase {
 
   get targetInput(): DG.InputBase<DG.Column | null> {
     return this.form.target;
+  }
+
+  get taskInput(): TaskInput {
+    return this.form.task;
   }
 
   get featuresInput(): DG.InputBase<DG.Column[]> {
@@ -466,13 +476,17 @@ export class TrainView extends DG.ViewBase {
     const validation = new ValidationInputs(onChanged);
     if (previous !== undefined)
       validation.restore(previous.settings(), previous.seedValue);
-    validation.update(target);
+    const task = new TaskInput(() => {
+      this.applyTask();
+      onChanged();
+    });
+    task.update(target);
     const targetInput = ui.input.column('Target', {table, value: target, nullable: false,
       tooltipText: TrainView.targetTooltip(target), onValueChanged: (t, input) => {
         input.setTooltip(TrainView.targetTooltip(t));
         preparation.update(featuresInput.value);
-        output.update(t);
-        validation.update(t);
+        task.update(t);
+        this.applyTask();
         onChanged();
       }});
     const checked = defaultFeatures(table, target).map((c) => c.name);
@@ -482,7 +496,7 @@ export class TrainView extends DG.ViewBase {
         onChanged();
       }});
     preparation.update(featuresInput.value);
-    output.update(target);
+    TrainView.updateTask(output, validation, target, task.task);
     targetInput.addValidator(() => TrainView.messageOf(this.check?.problems.target));
     featuresInput.addValidator(() => TrainView.messageOf(this.check?.problems.features));
     const tableInput = ui.input.table('Table', {items: grok.shell.tables, value: table,
@@ -504,7 +518,7 @@ export class TrainView extends DG.ViewBase {
     }});
     find.setRowCount(table.rowCount);
 
-    const dataInputs = [tableInput, targetInput, featuresInput];
+    const dataInputs = [tableInput, targetInput, task.input, featuresInput];
     const methodBody = ui.div([]);
     const groups = [new CollapsibleGroup('Data', dataInputs.map((input) => input.root)), preparation.group,
       new CollapsibleGroup('Model', [methodBody]), output.group, validation.group];
@@ -515,9 +529,7 @@ export class TrainView extends DG.ViewBase {
       ...groups[4].expandOnError(validation.inputs),
       ...find.subs,
       // The platform's column inputs keep a removed column until their dialog is opened again.
-      table.onColumnsRemoved.subscribe(() => TrainView.dropRemovedColumns(table, targetInput, featuresInput)),
-      // The task the method trains decides some of its settings' rules.
-      targetInput.onChanged.subscribe(() => this.applyRules(this.form))];
+      table.onColumnsRemoved.subscribe(() => TrainView.dropRemovedColumns(table, targetInput, featuresInput))];
     this.modelCards.clear();
     this.clearFound();
     ui.empty(this.formPane);
@@ -533,7 +545,7 @@ export class TrainView extends DG.ViewBase {
     this.resultsPane.layout();
     this.showHint(RESULTS_HINT);
     // fillMethod adds the tune settings.
-    const form = {table, tableInput, target: targetInput, features: featuresInput, preparation, output,
+    const form = {table, tableInput, target: targetInput, task, features: featuresInput, preparation, output,
       validation, method: methodInput, hyperparameters: new Map(), find, methodBody, groups} as TrainForm;
     this.fillMethod(form);
     this.requestCheck();
@@ -610,13 +622,27 @@ export class TrainView extends DG.ViewBase {
       `${this.engine.name} gives no class probabilities`;
   }
 
+  /** The target or the task changed: Predict probability and the validation schemes follow the task's target, the
+   * method's settings their rules. */
+  private applyTask(): void {
+    const {target, task, output, validation} = this.form;
+    TrainView.updateTask(output, validation, target.value, task.task);
+    this.applyRules(this.form);
+  }
+
+  /** Predict probability and the validation schemes follow [task] of [target]. */
+  private static updateTask(output: OutputInputs, validation: ValidationInputs, target: DG.Column | null,
+    task: ModelTask): void {
+    output.update(target === null ? [] : classesOfTask(target, task));
+    validation.update(target === null ? null : task);
+  }
+
   /** Disables the settings of [form] the method ignores with its values and task (`meta.mlenabled`) and enables the
    * others; a disabled setting keeps its value. In Auto-tune a rule on a tuned setting may hold. The setting's row in
    * Search options follows it. While the form is locked, the states are kept for the unlock. */
   private applyRules(form: TrainForm): void {
     const {tune} = form;
-    const target = form.target.value;
-    const task: ModelTask | undefined = target === null ? undefined : taskOf(target);
+    const task: ModelTask | undefined = form.target.value === null ? undefined : form.task.task;
     tune.setTask(task);
     form.find.setTask(task);
     const free = tune.isAuto ? tune.tunedNames : undefined;
@@ -680,7 +706,7 @@ export class TrainView extends DG.ViewBase {
     return {engine: this.engine, features: this.form.features.value, target,
       hyperparameters: withProbabilityInput(this.engine, TrainView.valuesOf(this.form.hyperparameters)),
       seed: validation.seedValue, validation: validation.settings(),
-      missingValues: this.form.preparation.missingValues.settings(), steps: this.steps()};
+      missingValues: this.form.preparation.missingValues.settings(), steps: this.steps(), task: this.form.task.task};
   }
 
   private steps(): PreparationSteps {
@@ -735,6 +761,8 @@ export class TrainView extends DG.ViewBase {
       const action = this.action();
       if (this.modelCards.notTrained === null && this.searchMode === null && (action === 'best' || action === 'tune'))
         this.idleHint();
+      else if (this.shownKey !== undefined && this.shownKey !== this.formKey())
+        this.showHint(RESULTS_HINT);
     }
     this.updateControls();
     this.changes.next();
@@ -789,7 +817,7 @@ export class TrainView extends DG.ViewBase {
       this.fillMethod(this.form);
       // The data and the list stand; only the new method, which is listed, is asked whether it retrains live.
       const {columns, target} = check.prepared;
-      const isInteractive = await retrainsLive(engine, columns, target, this.checkTimeoutMs);
+      const isInteractive = await trainsOnChange(engine, columns, target, this.checkTimeoutMs);
       if (checkNumber !== this.checkNumber)
         return;
       check = {...check, problems: {...check.problems, method: []}, isInteractive};
@@ -814,7 +842,8 @@ export class TrainView extends DG.ViewBase {
     for (const input of [this.form.target, this.form.features, this.form.method, this.form.output.threshold,
       ...settings, ...this.form.validation.usedInputs, ...this.activeHyperparameters(), ...this.form.find.inputs])
       input.validate();
-    if (check.engines.length > 0)
+    // Under Auto the methods' own interactivity was set above: the class cap must not hide them from Find.
+    if (check.engines.length > 0 && !this.isAutoMethod)
       this.interactivity.set(this.engine.name, check.isInteractive);
     this.showActions();
     this.updateControls();
@@ -883,7 +912,7 @@ export class TrainView extends DG.ViewBase {
       }
       if (wasPending && !this.isAutoMethod && named(merged.engines)) {
         merged = {...merged,
-          isInteractive: await retrainsLive(this.engine, prepared.columns, prepared.target, this.checkTimeoutMs)};
+          isInteractive: await trainsOnChange(this.engine, prepared.columns, prepared.target, this.checkTimeoutMs)};
         if (checkNumber !== this.checkNumber)
           return;
       }
@@ -1031,10 +1060,7 @@ export class TrainView extends DG.ViewBase {
       this.tuneGate.update(this.tuneBlocker(problem));
     else
       this.tuneGate.release();
-    const target = this.form?.target.value;
-    this.modelCards.update(target == null ? undefined :
-      ModelCards.keyOf(target.name, this.form.validation.settings(), this.form.validation.seedValue),
-    this.lastTraining !== undefined && !this.isTraining);
+    this.modelCards.update(this.formKey(), this.lastTraining !== undefined && !this.isTraining);
     if (!this.refreshIdleHint() && this.modelCards.notTrained !== null)
       this.showNotTrained();
     const training = this.lastTraining;
@@ -1042,6 +1068,13 @@ export class TrainView extends DG.ViewBase {
       this.form.output.thresholdProblem !== null);
     this.form?.output.updateSet();
     this.publishState(problem);
+  }
+
+  /** The form's target, task and validation ({@link ModelCards.keyOf}); undefined without a form or a target. */
+  private formKey(): string | undefined {
+    const target = this.form?.target.value;
+    return target == null ? undefined : ModelCards.keyOf(target.name, this.form.task.task,
+      this.form.validation.settings(), this.form.validation.seedValue);
   }
 
   /** The results' readiness for automation (ARCHITECTURE.md, "Automation surface"). */
@@ -1097,8 +1130,11 @@ export class TrainView extends DG.ViewBase {
         run.progress = DG.TaskBarProgressIndicator.create(`Training ${engine.name} model`, {cancelable: true});
         return run.progress;
       });
-      if (queued.outcome === 'superseded')
+      if (queued.outcome === 'superseded') {
+        // The queue closed the progress.
+        run.progress = undefined;
         return undefined;
+      }
       const durationMs = Date.now() - (run.startedOn ?? Date.now());
       const record = async (status: TrainingRunStatus, metrics?: MetricsRecord, message?: string) =>
         run.record === undefined ? '' : recordTrainingRun({...run.record, status, metrics, error: message,
@@ -1264,6 +1300,8 @@ export class TrainView extends DG.ViewBase {
     try {
       this.setMethod(run.engine, run.hyperparameters);
       this.form.target.value = target;
+      this.form.task.restore(run.task);
+      this.applyTask();
       this.form.features.value = run.featureNames.map((name) => table.getCol(name));
       this.form.preparation.restore(run.steps, run.missingValues);
       this.form.output.restore(run.steps);
@@ -1290,7 +1328,8 @@ export class TrainView extends DG.ViewBase {
   }
 
   /** Trains the found model [run], whose kept model went, again as Find trained it, through the queue with a task-bar
-   * progress; records nothing and adds no **Training runs** row: the result shows as [run] and is kept as its. */
+   * progress; records nothing and adds no **Training runs** row: the result shows as [run] and is kept as its. A
+   * superseded retrain's progress closes at once. */
   private async retrainFound(run: SessionRun): Promise<void> {
     const override = this.reproducedSearch(run);
     const runId = this.foundModelOf(run)?.runId;
@@ -1314,8 +1353,11 @@ export class TrainView extends DG.ViewBase {
         progress = DG.TaskBarProgressIndicator.create(`Training ${run.engine.name} model`, {cancelable: true});
         return progress;
       });
-      if (queued.outcome === 'superseded')
+      if (queued.outcome === 'superseded') {
+        // The queue closed the progress.
+        progress = undefined;
         return;
+      }
       const isCurrent = checkNumber === this.checkNumber;
       if (queued.outcome !== 'completed') {
         TrainView.releaseOnMemoryError(queued.outcome === 'failed' && isMemoryError(queued.error));
@@ -1390,7 +1432,8 @@ export class TrainView extends DG.ViewBase {
    * the leader of each method ({@link trainFinalists}) and shows them ({@link showFinalists}); a cancel of Find shows
    * only `Search cancelled.`, the results as before; a Find without a found model shows its error, the results as
    * before. Meanwhile the form is locked: its inputs are disabled, and a click
-   * on a **Training runs** row sets nothing. */
+   * on a **Training runs** row sets nothing. A superseded search (the view closed) closes its progress at once and
+   * stops at its next trial check. */
   async startSearch(mode: SearchMode, choice: SearchChoice): Promise<void> {
     const selection = this.searchSelection(mode);
     if (selection === null || (mode === 'tune' ? this.tuneBlocker() : this.findBlocker()) !== null)
@@ -1454,7 +1497,9 @@ export class TrainView extends DG.ViewBase {
           return indicator;
         });
       } finally {
-        indicator?.close();
+        // A superseded search's progress the queue closed.
+        if (queued?.outcome !== 'superseded')
+          indicator?.close();
       }
       if (queued.outcome === 'superseded')
         return;
@@ -1615,16 +1660,18 @@ export class TrainView extends DG.ViewBase {
     return this.findProgress?.phase;
   }
 
-  /** The data a tune of [target] and [features] on [table] ran on, which its values read Auto-tuned on. */
-  private static tuneContextOf(table: DG.DataFrame, {target, features}: {target: DG.Column; features: DG.Column[]}):
+  /** The data a tune of [target] with [task] and [features] on [table] ran on, which its values read Auto-tuned on. */
+  private static tuneContextOf(table: DG.DataFrame, selection: Pick<TrainingSelection, 'target' | 'task' | 'features'>):
     TuneContext {
-    return {table, target: target.name, features: features.map((c) => c.name)};
+    return {table, target: selection.target.name, task: selectedTask(selection),
+      features: selection.features.map((c) => c.name)};
   }
 
-  /** The data of [form]: its table, target and features; undefined without a target. */
+  /** The data of [form]: its table, target, task and features; undefined without a target. */
   private static contextOf(form: TrainForm): TuneContext | undefined {
     const target = form.target.value;
-    return target === null ? undefined : TrainView.tuneContextOf(form.table, {target, features: form.features.value});
+    return target === null ? undefined :
+      TrainView.tuneContextOf(form.table, {target, task: form.task.task, features: form.features.value});
   }
 
   /** The selection a search of [mode] runs on: Find best model's with its missing values ({@link searchMissingValues});
@@ -1647,9 +1694,9 @@ export class TrainView extends DG.ViewBase {
     const {target, features, hyperparameters, steps, validation, seed} = selection;
     const tuned = this.form.tune.tunedNames;
     const fixed = mode === 'tune' ? Object.entries(hyperparameters).filter(([name]) => !tuned.has(name)) : [];
-    return JSON.stringify([target.name, features.map((c) => c.name), steps, selectedMissingValues(selection),
-      validation, seed, choice.metric ?? null, choice.strategy ?? null, choice.methods ?? [], choice.space ?? null,
-      fixed]);
+    return JSON.stringify([target.name, selectedTask(selection), features.map((c) => c.name), steps,
+      selectedMissingValues(selection), validation, seed, choice.metric ?? null, choice.strategy ?? null,
+      choice.methods ?? [], choice.space ?? null, fixed]);
   }
 
   /** The kept search of [mode] when [selection] and [choice] ask what it ran on ({@link searchInputs}). */
@@ -1678,7 +1725,7 @@ export class TrainView extends DG.ViewBase {
    * as Find takes them, the validation and its seed; not the method or its settings. */
   private static searchDataKey(selection: TrainingSelection): string {
     const {target, features, steps, validation, seed} = selection;
-    return JSON.stringify([target.name, features.map((c) => c.name),
+    return JSON.stringify([target.name, selectedTask(selection), features.map((c) => c.name),
       {...steps, predictProbability: undefined, threshold: undefined, thresholdMetric: undefined},
       TrainView.searchMissingValues(selection), validation, seed]);
   }
@@ -1693,9 +1740,10 @@ export class TrainView extends DG.ViewBase {
   /** Every input of the form: the data, the preparation, the validation, the method, its settings and the Find best
    * model block. */
   private formInputs(): DG.InputBase[] {
-    const {tableInput, target, features, preparation, output, validation, method, hyperparameters, find} = this.form;
-    return [tableInput, target, features, ...preparation.inputs, ...output.inputs, ...validation.inputs, method,
-      ...hyperparameters.values(), ...find.inputs];
+    const {tableInput, target, task, features, preparation, output, validation, method, hyperparameters, find} =
+      this.form;
+    return [tableInput, target, task.input, features, ...preparation.inputs, ...output.inputs, ...validation.inputs,
+      method, ...hyperparameters.values(), ...find.inputs];
   }
 
   /** Disables every input of the form, Settings and the controls of Search options, keeping each input's own enabled
@@ -1795,12 +1843,19 @@ export class TrainView extends DG.ViewBase {
   }
 
   private notInteractiveHint(): string {
-    const rows = this.form.target.value?.length ?? this.form.table.rowCount;
+    const target = this.form.target.value;
+    const classes = target?.isCategorical ? distinctValues(target) : 0;
+    if (target !== null && classes > MAX_LIVE_CLASSES) {
+      return `'${target.name}' has ${classes} classes, so the model does not retrain on every ` +
+        'change. Click Train.';
+    }
+    const rows = target?.length ?? this.form.table.rowCount;
     return `${this.engine.name} takes a while on ${rows} rows, so it does not retrain on every change. Click Train.`;
   }
 
   private showHint(text: string): void {
     this.idleHintText = null;
+    this.shownKey = undefined;
     this.showNotTrained();
     this.shownModel = undefined;
     this.foundShown = undefined;
@@ -1849,6 +1904,7 @@ export class TrainView extends DG.ViewBase {
    * insights and the viewers over the rows it was trained on. */
   private showResults({result, request, engine, table, runId, fingerprint, run}: Training): void {
     this.idleHintText = null;
+    this.shownKey = this.formKey();
     this.modelCards.setNotTrained(null);
     const summary = {metrics: result.metrics, rowCount: result.rowCount, splitting: result.splitting, seed: result.seed,
       skippedRows: result.options.missingValues?.skippedRows ?? 0,
@@ -1860,7 +1916,7 @@ export class TrainView extends DG.ViewBase {
     this.results.setAttribute(SHOWN_RUN, runId);
     this.showing++;
     this.publishState(this.problem());
-    this.resultsPane.show({engine, table, columns: request.prepared.columns, target: request.target,
+    this.resultsPane.show({engine, table, columns: request.prepared.columns, target: request.prepared.target,
       prediction: trainPredictionOf(result), curves: result.curves,
       keptRows: request.keptRows, positiveClass, threshold: result.options.binaryClassificationThreshold,
       blob: result.blob, summary, rows: 'training'}).then((isShown) => {
@@ -1889,9 +1945,10 @@ export class TrainView extends DG.ViewBase {
   /** The inputs of [selection] that a **Training runs** row keeps and a restore sets again. */
   private static runInputsOf(selection: TrainingSelection): RunInputs {
     const {engine, target, features, hyperparameters, steps, validation, seed} = selection;
-    return {engine, targetName: target.name, featureNames: features.map((c) => c.name), hyperparameters,
-      missingValues: selectedMissingValues(selection), steps, twoClasses: twoClasses(target) !== null, validation,
-      seed};
+    const task = selectedTask(selection);
+    return {engine, targetName: target.name, task, featureNames: features.map((c) => c.name), hyperparameters,
+      missingValues: selectedMissingValues(selection), steps,
+      twoClasses: classesOfTask(target, task).length === 2, validation, seed};
   }
 
   /** The device memory the browser reports, in GiB; undefined where it reports none. */

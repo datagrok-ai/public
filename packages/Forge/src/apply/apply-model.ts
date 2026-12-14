@@ -25,7 +25,7 @@ const RAW_COPY_TYPES: string[] = [DG.COLUMN_TYPE.INT, DG.COLUMN_TYPE.FLOAT, DG.C
 
 /** The `model` columns applying reads (the system columns come with any query). */
 export const APPLY_COLUMNS = ['name', 'engine_name', 'engine_namespace', 'target_name', 'features', 'options',
-  'blob'] as const;
+  'blob', 'task', 'target'] as const;
 export type ApplyModelRow = Pick<ModelRow, typeof APPLY_COLUMNS[number] | 'id' | 'created_on'>;
 
 export interface LoadedModel {
@@ -35,6 +35,8 @@ export interface LoadedModel {
   features: ColumnSchema[];
   options: PreparationOptions;
   blobPath: string;
+  /** The type the labels are converted to: INT for a classifier of an integer target, whose method predicts text. */
+  predictionType?: DG.ColumnType;
 }
 
 export interface ApplyRequest {
@@ -91,7 +93,9 @@ export function loadedModelOf(row: ApplyModelRow, engines: Engine[]): LoadedMode
     throw new ForgeError(`The method '${row.engine_name}' is not installed. ` +
       `Install the ${row.engine_namespace} package.`);
   }
-  return {row, engine, features, options: preparationOptionsOf(row.options), blobPath: blob.path};
+  const isIntClasses = row.task === 'classification' && targetSchemaOf(row.target)?.type === DG.COLUMN_TYPE.INT;
+  return {row, engine, features, options: preparationOptionsOf(row.options), blobPath: blob.path,
+    ...(isIntClasses ? {predictionType: DG.COLUMN_TYPE.INT} : {})};
 }
 
 /** Adds the prediction column to the request's table and records the application as completed, failed or
@@ -204,7 +208,9 @@ export async function predictRows(request: ApplyRequest, progress?: LoopProgress
 
 async function predict(request: ApplyRequest, progress?: LoopProgress): Promise<ApplyResult> {
   const {model, table} = request;
-  const {labels, keptRows, skippedRows, probabilities} = await predictRows(request, progress);
+  const rows = await predictRows(request, progress);
+  const {keptRows, skippedRows, probabilities} = rows;
+  const labels = model.predictionType === undefined ? rows.labels : rows.labels.convertTo(model.predictionType);
   const target = model.row.target_name;
   const added = (values: DG.Column, name: string): DG.Column => {
     const column = keptRows === null ? values : scatteredColumn(values, keptRows, table.rowCount);

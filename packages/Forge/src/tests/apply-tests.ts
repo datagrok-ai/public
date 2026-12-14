@@ -607,6 +607,53 @@ category('Apply', () => {
     }
   }, {timeout: TIMEOUT});
 
+  /** Saves a classifier with Predict probability of the integer 0/1 target `versicolor` on two species of iris, runs
+   * [check] on the loaded model, a copy of the table, the target and the result, then deletes the model. */
+  const withVersicolorModel = async (check: (model: LoadedModel, table: DG.DataFrame, target: DG.Column,
+    result: TrainingResult) => Promise<void>) => {
+    const iris = await twoSpeciesIris();
+    const species = iris.getCol('Species');
+    const target = DG.Column.fromList(DG.COLUMN_TYPE.INT, 'versicolor',
+      Array.from({length: iris.rowCount}, (_, i) => species.get(i) === 'versicolor' ? 1 : 0));
+    const {id, result} = await saveTestModel(columnsOf(iris, MEASUREMENTS), target, iris.name, {},
+      PREDICT_PROBABILITY);
+    try {
+      const table = iris.clone();
+      table.name = iris.name;
+      await check(await loadModel(id), table, target, result);
+    } finally {
+      await deleteModel(id);
+    }
+  };
+
+  test('a classifier of an integer 0/1 target predicts integers and is evaluated as a classifier', async () =>
+    withVersicolorModel(async (model, table, target, result) => {
+      expect(result.task, 'classification');
+      expect(model.predictionType, DG.COLUMN_TYPE.INT);
+      const {column, probabilityColumns} = await applyAndRecord(requestFor(model, table), 'api');
+      expect(column.type, DG.COLUMN_TYPE.INT);
+      expect(column.toList().every((v) => v === 0 || v === 1), true, column.toList().join());
+      expectArray(column.toList(), trainPredictionOf(result).toList().map(Number));
+      expectArray(probabilityColumns.map((c) => c.name), ['P(versicolor = 1)']);
+      const evaluation = await evaluateModel({model, table, target, mapping: exactMapping(model.features, table),
+        positiveClass: result.metrics.positiveClass});
+      expect(evaluation.target.type, DG.COLUMN_TYPE.STRING);
+      expect(typeof evaluation.values.balancedAccuracy, 'number');
+      expect(evaluation.values.r2 === undefined, true, 'A classifier was measured as a regression');
+      expectMetrics(evaluation.values, result.metrics.train, 1e-6);
+    }), {timeout: TIMEOUT});
+
+  test('a classifier of an integer 0/1 target is evaluated as a classifier on a decimal 0.0/1.0 target', async () =>
+    withVersicolorModel(async (model, table, target, result) => {
+      const decimal = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'versicolor', target.toList());
+      const evaluation = await evaluateModel({model, table, target: decimal,
+        mapping: exactMapping(model.features, table), positiveClass: result.metrics.positiveClass});
+      expect(evaluation.target.type, DG.COLUMN_TYPE.STRING);
+      expect(typeof evaluation.values.accuracy, 'number');
+      expect(evaluation.values.r2 === undefined, true, 'A classifier was measured as a regression');
+      expectMetrics(evaluation.values, result.metrics.train, 1e-6);
+    }), {timeout: TIMEOUT});
+
   test('a three-class model saved with Predict probability adds every class\'s probability', async () => {
     const iris = await openIris();
     const {id, result} = await saveTestModel(columnsOf(iris, MEASUREMENTS), iris.getCol('Species'), iris.name, {},

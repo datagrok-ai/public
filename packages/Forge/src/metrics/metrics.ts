@@ -1,6 +1,8 @@
 import * as DG from 'datagrok-api/dg';
 import {ForgeError} from '../forge-error';
 import {ModelTask} from '../generated/db';
+import {positiveClassOf} from '../preparation/class-column';
+export {classesOf} from '../preparation/class-column';
 
 export const METRIC_IDS = ['mse', 'rmse', 'mae', 'r2', 'accuracy', 'f1', 'sensitivity', 'specificity', 'precision',
   'npv', 'auc', 'balancedAccuracy', 'mcc', 'averagePrecision', 'logLoss', 'brier'] as const;
@@ -259,18 +261,13 @@ export function classLabelMetrics(actual: DG.Column, predicted: DG.Column): Map<
   return values;
 }
 
-/** The classes of [target], its empty category aside. */
-export function classesOf(target: DG.Column): string[] {
-  return target.categories.filter((c) => c !== '');
-}
-
 /** The metrics of [predicted]; with a classifier's [probabilities], also `auc` ({@link aucOfProbabilities}), `logLoss`
  * and `brier` ({@link probabilityMetrics}). */
 export function metricsOf(task: ModelTask, actual: DG.Column, predicted: DG.Column, positiveClass?: string,
   probabilities?: ClassProbabilities): MetricValues {
   if (task === 'regression')
     return regressionMetrics(actual, predicted);
-  const values = classificationMetrics(actual, predicted, positiveClass ?? actual.categories[0]);
+  const values = classificationMetrics(actual, predicted, positiveClass ?? positiveClassOf(actual));
   if (probabilities === undefined)
     return values;
   const auc = aucOfProbabilities(actual, probabilities, positiveClass);
@@ -289,36 +286,73 @@ export function probabilityMetrics(actual: DG.Column, probabilities: ClassProbab
   if (columns.length === 0)
     return {};
   const positive = positiveClass === undefined || classes.length !== 2 ? -1 : classes.indexOf(positiveClass);
+  const classOf = classIndexesOf(actual, classes);
+  const values = columns.map(numbersOf);
+  const gapped = columnsWithGaps(columns);
   let rows = 0;
   let logLoss = 0;
   let brier = 0;
-  for (let i = 0; i < actual.length; i++) {
-    if (actual.isNone(i) || columns.some((c) => c.isNone(i)))
+  for (let i = 0; i < classOf.length; i++) {
+    const k = classOf[i];
+    if (k === MISSING_CLASS || gapped.some((c) => c.isNone(i)))
       continue;
-    const k = classes.indexOf(String(actual.get(i)));
-    logLoss += rowLogLoss(columns, i, k);
-    brier += rowBrier(columns, i, k, positive);
+    logLoss += rowLogLoss(values, i, k);
+    brier += rowBrier(values, i, k, positive);
     rows++;
   }
   return rows === 0 ? {} : {logLoss: logLoss / rows, brier: brier / rows};
 }
 
 /** Row [i]'s log loss: -ln of the probability of its actual class [k] (0 for a class without a column, k < 0), clipped
- * to [1e-15, 1 - 1e-15]. */
-export function rowLogLoss(columns: DG.Column[], i: number, k: number): number {
-  const p = k < 0 ? 0 : columns[k].getNumber(i);
+ * to [1e-15, 1 - 1e-15]; [columns] are the probabilities' values ({@link numbersOf}). */
+export function rowLogLoss(columns: ArrayLike<number>[], i: number, k: number): number {
+  const p = k < 0 ? 0 : columns[k][i];
   return -Math.log(Math.min(Math.max(p, MIN_PROBABILITY), 1 - MIN_PROBABILITY));
 }
 
 /** Row [i]'s Brier term for its actual class [k]: with the [positive] column (two classes), the squared difference of
- * its probability and 1 / 0; otherwise that difference summed over the classes. */
-export function rowBrier(columns: DG.Column[], i: number, k: number, positive: number): number {
+ * its probability and 1 / 0; otherwise that difference summed over the classes; [columns] are the probabilities'
+ * values ({@link numbersOf}). */
+export function rowBrier(columns: ArrayLike<number>[], i: number, k: number, positive: number): number {
   if (positive >= 0)
-    return (columns[positive].getNumber(i) - (k === positive ? 1 : 0)) ** 2;
+    return (columns[positive][i] - (k === positive ? 1 : 0)) ** 2;
   let sum = 0;
-  for (const [j, col] of columns.entries())
-    sum += (col.getNumber(i) - (j === k ? 1 : 0)) ** 2;
+  for (const [j, values] of columns.entries())
+    sum += (values[i] - (j === k ? 1 : 0)) ** 2;
   return sum;
+}
+
+/** The class index of an empty actual cell ({@link classIndexesOf}). */
+export const MISSING_CLASS = -2;
+
+/** Each row's index of its actual class in [classes] (compared as text): -1 for a class not listed,
+ * {@link MISSING_CLASS} for an empty cell. */
+export function classIndexesOf(actual: DG.Column, classes: string[]): Int32Array {
+  const indexes = new Int32Array(actual.length);
+  if (actual.type === DG.COLUMN_TYPE.STRING) {
+    // A text column's raw data are the indexes of its categories; the empty category is the missing value.
+    const byCategory = actual.categories.map((c) => c === '' ? MISSING_CLASS : classes.indexOf(c));
+    const raw = actual.getRawData();
+    for (let i = 0; i < actual.length; i++)
+      indexes[i] = byCategory[raw[i]];
+    return indexes;
+  }
+  const hasGaps = actual.stats.missingValueCount > 0;
+  for (let i = 0; i < actual.length; i++)
+    indexes[i] = hasGaps && actual.isNone(i) ? MISSING_CLASS : classes.indexOf(String(actual.get(i)));
+  return indexes;
+}
+
+/** The values of a numerical [col] as numbers: the raw array of a float or int column (an empty cell holds its null
+ * marker: check `isNone` where {@link columnsWithGaps} lists the column). */
+export function numbersOf(col: DG.Column): ArrayLike<number> {
+  return col.type === DG.COLUMN_TYPE.FLOAT || col.type === DG.COLUMN_TYPE.INT ? col.getRawData() :
+    Float64Array.from({length: col.length}, (_, i) => col.getNumber(i));
+}
+
+/** The [columns] with an empty cell. */
+export function columnsWithGaps(columns: DG.Column[]): DG.Column[] {
+  return columns.filter((c) => c.stats.missingValueCount > 0);
 }
 
 /** The threshold on [probability] (of [positiveClass]) that maximizes [metric] on the rows where [actual] and
@@ -386,11 +420,23 @@ export function taskOf(target: DG.Column): ModelTask {
  * tool stepped row by row, so ties counted in their row order); undefined when the rows hold only one of the
  * classes. */
 export function aucOf(actual: DG.Column, score: DG.Column, positiveClass: string): number | undefined {
-  const paired = pairedRows(actual, score);
-  const values = Float64Array.from(paired, (i) => score.getNumber(i));
-  const order = Array.from(paired.keys()).sort((a, b) => values[b] - values[a]);
-  const scores = order.map((k) => values[k]);
-  const isPositive = order.map((k) => String(actual.get(paired[k])) === positiveClass);
+  return aucOfClass(classIndexesOf(actual, [positiveClass]), 0, score);
+}
+
+/** {@link aucOf} for class [k] of each row's class index [classOf] ({@link classIndexesOf}). */
+function aucOfClass(classOf: Int32Array, k: number, score: DG.Column): number | undefined {
+  const values = numbersOf(score);
+  const hasGaps = score.stats.missingValueCount > 0;
+  const paired: number[] = [];
+  for (let i = 0; i < classOf.length; i++) {
+    if (classOf[i] !== MISSING_CLASS && !(hasGaps && score.isNone(i)))
+      paired.push(i);
+  }
+  if (paired.length === 0)
+    throw new ForgeError(NO_PAIRED_ROWS);
+  const order = paired.sort((a, b) => values[b] - values[a]);
+  const scores = order.map((i) => values[i]);
+  const isPositive = order.map((i) => classOf[i] === k);
   const positives = isPositive.filter((p) => p).length;
   const negatives = order.length - positives;
   if (positives === 0 || negatives === 0)
@@ -419,7 +465,8 @@ export function aucOfProbabilities(actual: DG.Column, probabilities: ClassProbab
     const column = probabilityOf(probabilities, positiveClass);
     return column === undefined ? undefined : aucOf(actual, column, positiveClass);
   }
-  const aucs = probabilities.classes.map((cls, k) => aucOf(actual, probabilities.columns[k], cls))
+  const classOf = classIndexesOf(actual, probabilities.classes);
+  const aucs = probabilities.columns.map((column, k) => aucOfClass(classOf, k, column))
     .filter((auc): auc is number => auc !== undefined);
   return aucs.length === 0 ? undefined : aucs.reduce((sum, auc) => sum + auc, 0) / aucs.length;
 }
@@ -458,9 +505,11 @@ function pairedRows(actual: DG.Column, predicted: DG.Column): number[] {
       rows.push(i);
   }
   if (rows.length === 0)
-    throw new ForgeError('No row has both an actual and a predicted value, so the quality cannot be measured.');
+    throw new ForgeError(NO_PAIRED_ROWS);
   return rows;
 }
+
+const NO_PAIRED_ROWS = 'No row has both an actual and a predicted value, so the quality cannot be measured.';
 
 function meanOf(col: DG.Column, rows: number[]): number {
   let sum = 0;

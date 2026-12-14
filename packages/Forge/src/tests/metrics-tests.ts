@@ -634,6 +634,40 @@ category('Metrics', () => {
     expectFloat(gapped.brier ?? NaN, (0.2 ** 2 + 0.4 ** 2) / 2, 1e-6, 'brier without the gap');
   });
 
+  test('probability metrics of several classes with an empty actual and a class without a column', async () => {
+    const actual = labels(['a', 'b', '', 'c', 'd', 'a', 'b', 'c']);
+    const classes = ['a', 'b', 'c'];
+    const columns = [numbers([0.6, 0.1, 0.3, 0.2, 0.5, 0.4, 0.3, 0.1]),
+      numbers([0.3, 0.7, 0.3, 0.2, 0.2, 0.4, 0.5, null]), numbers([0.1, 0.2, 0.4, 0.6, 0.3, 0.2, 0.2, 0.9])];
+    const rows = [0, 1, 3, 4, 5, 6];
+    let [logLoss, brier] = [0, 0];
+    for (const i of rows) {
+      const k = classes.indexOf(actual.get(i));
+      logLoss -= Math.log(Math.min(Math.max(k < 0 ? 0 : columns[k].getNumber(i), 1e-15), 1 - 1e-15));
+      brier += columns.reduce((sum, c, j) => sum + (c.getNumber(i) - (j === k ? 1 : 0)) ** 2, 0);
+    }
+    const values = probabilityMetrics(actual, {classes, columns});
+    expectFloat(values.logLoss ?? NaN, logLoss / rows.length, 1e-12, 'logLoss');
+    expectFloat(values.brier ?? NaN, brier / rows.length, 1e-12, 'brier');
+
+    const aucs = classes.map((cls, k) => {
+      const paired = Array.from({length: actual.length}, (_, i) => i)
+        .filter((i) => !actual.isNone(i) && !columns[k].isNone(i));
+      let [ordered, pairs] = [0, 0];
+      for (const p of paired.filter((i) => actual.get(i) === cls)) {
+        for (const n of paired.filter((i) => actual.get(i) !== cls)) {
+          const [sp, sn] = [columns[k].getNumber(p), columns[k].getNumber(n)];
+          ordered += sp > sn ? 1 : sp === sn ? 0.5 : 0;
+          pairs++;
+        }
+      }
+      return ordered / pairs;
+    });
+    expectFloat(aucOfProbabilities(actual, {classes, columns}) ?? NaN, (aucs[0] + aucs[1] + aucs[2]) / 3, 1e-9,
+      'macro AUC');
+    expectFloat(aucOf(actual, columns[1], 'b') ?? NaN, aucs[1], 1e-9, 'AUC of b');
+  });
+
   test('bestThreshold: the midpoint below the best candidate, ties to the one nearest 0.5', async () => {
     const separated = numbers([0.9, 0.6, 0.4, 0.1]);
     const overlapping = numbers([0.9, 0.8, 0.3, 0.1]);

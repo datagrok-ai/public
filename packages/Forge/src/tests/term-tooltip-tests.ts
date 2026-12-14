@@ -10,14 +10,17 @@ import {TERM_KEYS, termHtml, TERMS, termText, termTooltip} from '../ui/term-tool
 const CAPS = {title: 48, what: 140, howToRead: 140};
 
 category('UI: Terms', () => {
-  test('every term has three lines', async () => {
+  test('every term has a title, a what line and at most one grey line', async () => {
     for (const key of TERM_KEYS) {
       for (const part of ['title', 'what', 'howToRead'] as const) {
         const line = TERMS[key][part];
-        expect(line.trim().length > 0 && !line.includes('\n') && line.length <= CAPS[part], true,
+        if (part === 'howToRead' && line === undefined)
+          continue;
+        expect(line !== undefined && line.trim().length > 0 && !line.includes('\n') && line.length <= CAPS[part], true,
           `${key}.${part}: ${line}`);
       }
     }
+    expect(TERMS.target.howToRead === undefined, true, 'target has a grey line');
   });
 
   test('every metric and statistic has a term', async () => {
@@ -37,6 +40,8 @@ category('UI: Terms', () => {
     const withValues = termTooltip('auc', ['x']);
     expect(`${withValues.childElementCount} ${withValues.lastElementChild?.classList.contains('forge-term-values')}`,
       '4 true');
+    const target = termTooltip('target');
+    expect(`${target.childElementCount} ${target.querySelector('.forge-tooltip-minor') === null}`, '2 true');
   });
 
   test('termHtml escapes the term and the values', async () => {
@@ -45,10 +50,12 @@ category('UI: Terms', () => {
     const values = host.querySelectorAll('.forge-term-values');
     expect(`${host.querySelector('i') === null} ${values.length} ` +
       `${host.querySelectorAll('.forge-tooltip-title').length} ${values[0]?.textContent}`, 'true 1 1 <i>x</i> & y');
+    expect(host.querySelectorAll('.forge-tooltip-minor').length, 0);
   });
 
   test('termText has one line per part', async () => {
     expect(termText('auc').split('\n').length, 3);
+    expect(termText('target').split('\n').length, 2);
   });
 
   test('the builders never throw', async () => {
@@ -71,6 +78,11 @@ category('UI: Terms', () => {
   test('every insight term is a term', async () => {
     const terms: InsightTerm[] = ['classImbalance', 'correlatedFeatures', 'uniqueValues', 'oneSidedErrors'];
     for (const term of terms)
+      expect(term in TERMS, true, `${term} has no term`);
+  });
+
+  test('the Task radio\'s terms are terms', async () => {
+    for (const term of ['task', 'classification', 'regression'])
       expect(term in TERMS, true, `${term} has no term`);
   });
 });

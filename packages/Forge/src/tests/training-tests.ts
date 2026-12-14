@@ -17,25 +17,28 @@ import {classificationReport} from '../metrics/report';
 import {MissingValuesSettings, prepareMissingValues} from '../preparation/missing-values';
 import {prepareFeatures, replayPostprocessing, replayPreprocessing} from '../preparation/pipeline';
 import {isRecord, PreparationOptions, preparationOptionsOf, stringsOf} from '../preparation/preparation-options';
-import {forgeDb} from '../generated/db';
+import {forgeDb, ModelTask} from '../generated/db';
 import {deleteModel} from '../storage/model-store';
 import {datasetFingerprint} from '../storage/dataset-fingerprint';
 import {dataInsights, evaluatedLine, evaluationInsights, qualityInsights, resultInsights} from '../training/insights';
 import {isMemoryError, KeptLimits, keptLimits, KeptModels, KeptOwner, trainingBytes} from '../training/kept-models';
 import {holdOutSplit, quickEngines, searchableEngines, searchRecordOf} from '../training/search';
 import {storedQualityOf} from '../training/stored-quality';
-import {autoEngines, runTrainModel, TrainModelInput} from '../training/train-api';
+import {autoEngines, runListMethods, runTrainModel, TrainModelInput} from '../training/train-api';
+import {targetTasksOf} from '../training/target-task';
+import {measureOf} from '../training/measure-column';
+import {isClassColumn} from '../preparation/class-column';
 import {bestThresholdOf, checkSelection, failedCheck, foldMasks, foldPrediction, needsRowsWithoutGaps,
   outOfFoldProbabilities, prepareTraining, problemMessages, recutResult, TrainingProblems, TrainingRequest,
   TrainingResult, TrainingSelection, trainingEngines, trainModel, trainPredictionOf, validationSplit, withLateEngines,
   metricsRecordOf} from '../training/train-model';
-import {QueuedTraining, TrainingQueue} from '../training/training-queue';
+import {QueuedTraining, QueueIndicator, TrainingQueue} from '../training/training-queue';
 import {cancelAtGate, cancelOnceShown, CLASSIFIERS, columnNamed, columnsOf, deleteModelsNamed, deleteRunsOf, demoDemog,
   EDA_METHODS, EngineGate, engineByName, expectMetrics, expectNoFrames, expectReleased, failingEngine, failsWith,
-  framesSharing, GAP_ROWS, IMPUTE, inDiscoveryOrder, IRIS, MEASUREMENTS, moleculeEngine, moleculeFrame, names,
-  NO_OPTIONS, NO_PREPARATION_STEPS, ONE_HOT_STEPS, openDemoTable, openIris, PREDICT_PROBABILITY, REGRESSORS, requestOf,
-  runsOf, selectionOf, SKIP_UNIQUE_STEPS, slowEngine, smilesColumn, stuckEngine, twoClassTable, twoSpeciesIris,
-  valuesOf, withEngine, withGaps, xgboost}
+  framesSharing, GAP_ROWS, IMPUTE, inDiscoveryOrder, instantEngine, intColumn, IRIS, MEASUREMENTS, moleculeEngine,
+  moleculeFrame, names, NO_OPTIONS, NO_PREPARATION_STEPS, ONE_HOT_STEPS, openDemoTable, openIris, PREDICT_PROBABILITY,
+  REGRESSORS, requestOf, runsOf, selectionOf, SKIP_UNIQUE_STEPS, slowEngine, smilesColumn, stuckEngine, twoClassTable,
+  twoSpeciesIris, valuesOf, withEngine, withGaps, xgboost}
   from './test-data';
 
 const TIMEOUT = 60000;
@@ -121,9 +124,9 @@ async function problemsOf(selection: TrainingSelection): Promise<TrainingProblem
 }
 
 /** A task-bar indicator stand-in whose cancel is clicked [ms] after it is created. */
-function cancelledAfter(ms: number): () => LoopProgress {
+function cancelledAfter(ms: number): () => QueueIndicator {
   return () => {
-    const indicator = {canceled: false, update: () => {}};
+    const indicator = {canceled: false, update: () => {}, close: () => {}};
     setTimeout(() => indicator.canceled = true, ms);
     return indicator;
   };
@@ -145,6 +148,12 @@ async function irisRequest(features: string[], target: string): Promise<Training
 
 /** `forge-test-api-<time>` from the demo file [path] (no creation script). */
 const apiTable = (path: string = IRIS) => openDemoTable(path, 'api');
+
+const measureCase = (name: string) => `${name}: ${measureOf(DG.Column.fromList(DG.COLUMN_TYPE.INT, name, [0, 1, 2]))}`;
+
+function expectMeasures(cases: [string, string | undefined][]): void {
+  expectArray(cases.map(([n]) => measureCase(n)), cases.map(([n, e]) => `${n}: ${e}`));
+}
 
 /** 12 rows: `smiles` (Molecule) and `x` as the features, a numerical `y`. */
 function moleculeData(): {features: DG.Column[]; y: DG.Column} {
@@ -352,6 +361,225 @@ category('Training', () => {
     expect(messages.length, 2, messages.join(' '));
   });
 
+  test('an ID-like target or a text target with more than 100 classes is refused', async () => {
+    const rows = 1000;
+    const x = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'x', valuesOf(rows, (i) => i % 13));
+    const text = (classes: number) =>
+      DG.Column.fromStrings('t', Array.from({length: rows}, (_, i) => `c${i % classes}`));
+    const idLike = 'Almost every value of \'t\' is different, so a model cannot learn to predict it. ' +
+      'Choose another target.';
+    expectArray((await problemsOf(selectionOf([x], text(rows)))).target, [idLike]);
+    expectArray((await problemsOf(selectionOf([x], text(101)))).target,
+      ['\'t\' has 101 different values: too many to be classes (at most 100). Choose another target.']);
+    expectArray((await problemsOf(selectionOf([x], text(100)))).target, []);
+    const yesNo = DG.Column.fromList(DG.COLUMN_TYPE.BOOL, 't', [true, false, true, false, true, false, true, false,
+      true, false, true, false]);
+    expectArray((await problemsOf(selectionOf([x.clone(DG.BitSet.create(rows, (i) => i < 12))], yesNo))).target, []);
+
+    const table = DG.DataFrame.fromColumns([x, text(rows)]);
+    table.name = `forge-test-id-like-${Date.now()}`;
+    try {
+      await expectExceptionAsync(async () => {
+        await runTrainModel({table, target: 't', features: ['x'], showProgress: false});
+      }, (e) => e instanceof ForgeError && e.message.includes(idLike));
+      expect((await runsOf([table])).length, 0, 'A refused target recorded a run');
+    } finally {
+      await deleteRunsOf([table]);
+    }
+  }, {timeout: TIMEOUT});
+
+  test('Forge:trainModel refuses demog\'s USUBJID', async () => {
+    const demog = await apiTable('System:DemoFiles/demog.csv');
+    try {
+      await expectExceptionAsync(async () => {
+        await runTrainModel({table: demog, target: 'USUBJID', showProgress: false});
+      }, (e) => e instanceof ForgeError &&
+          e.message.includes('Almost every value of \'USUBJID\' is different, so a model cannot learn to predict it.'));
+      expect((await runsOf([demog])).length, 0, 'A refused target recorded a run');
+    } finally {
+      await deleteRunsOf([demog]);
+    }
+  }, {timeout: TIMEOUT});
+
+  test('targetTasksOf: a choice only for an integer target with 2 to 20 values, not ID-like, not a measure name',
+    async () => {
+      const tasksOf = (target: DG.Column) => {
+        const {isChoosable, task, reason} = targetTasksOf(target);
+        return `${isChoosable} ${task}${reason === undefined ? '' : ` ${reason}`}`;
+      };
+      const cases: [DG.Column, string][] = [
+        [intColumn(200, (i) => i % 2), 'true classification'],
+        [intColumn(200, (i) => i % 20), 'true regression'],
+        [intColumn(200, () => 1), 'false regression \'t\' has only one value; a classifier needs at least two.'],
+        [intColumn(200, (i) => i), 'false regression Every value of \'t\' is different, so it cannot be split into ' +
+          'classes.'],
+        [intColumn(200, (i) => i % 21), 'false regression \'t\' has 21 different values: too many to be classes ' +
+          '(at most 20 for an integer target).'],
+        [intColumn(22, (i) => i % 20), 'false regression Almost every value of \'t\' is different, so it cannot be ' +
+          'split into classes.'],
+        [DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 't', [0, 1, 0, 1]), 'false regression'],
+        [DG.Column.fromList(DG.COLUMN_TYPE.STRING, 't', ['0', '1', '0', '1']), 'false classification'],
+        [DG.Column.fromList(DG.COLUMN_TYPE.BOOL, 't', [true, false, true]), 'false classification'],
+        [intColumn(77, (i) => i % 11, 'Calories'), 'false regression \'Calories\' is named like a measurement ' +
+          '(calories). To classify it, change its type to string.'],
+        [intColumn(77, (i) => i % 11, 'quality'), 'true regression'],
+        [intColumn(200, (i) => i % 2, 'AGE65'), 'true classification'],
+        [intColumn(200, (i) => i % 3, 'weight_class'), 'true regression'],
+        [intColumn(200, (i) => i % 3, 'EXDOSE'), 'true regression'],
+        [intColumn(200, (i) => i % 3, 'Dose (mg)'), 'false regression \'Dose (mg)\' is named like a measurement ' +
+          '(mg). To classify it, change its type to string.'],
+      ];
+      expectArray(cases.map(([target]) => tasksOf(target)), cases.map(([, expected]) => expected));
+
+      const rows = 200;
+      const x = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'x', valuesOf(rows, (i) => i % 13));
+      const targetProblems = async (target: DG.Column, task: ModelTask) =>
+        (await problemsOf({...selectionOf([x], target), task})).target;
+      expectArray(await targetProblems(intColumn(rows, (i) => i), 'classification'), ['The task \'classification\' ' +
+        'does not fit \'t\'. Every value of \'t\' is different, so it cannot be split into classes.']);
+      expectArray(await targetProblems(intColumn(rows, (i) => i), 'regression'), []);
+      expectArray(await targetProblems(DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 't', valuesOf(rows, (i) => i % 2)),
+        'classification'), ['The task \'classification\' does not fit \'t\'. \'t\' holds decimal numbers, so it ' +
+        'can only be a regression.']);
+      expectArray(await targetProblems(DG.Column.fromStrings('t', Array.from({length: rows}, (_, i) => `c${i % 2}`)),
+        'regression'), ['The task \'regression\' does not fit \'t\'. \'t\' holds text or yes/no values, so it can ' +
+        'only be classified.']);
+      expectArray(await targetProblems(intColumn(rows, (i) => i % 11, 'Calories'), 'classification'), ['The task ' +
+        '\'classification\' does not fit \'Calories\'. \'Calories\' is named like a measurement (calories). To ' +
+        'classify it, change its type to string.']);
+      expectArray(await targetProblems(intColumn(rows, (i) => i % 11, 'Calories'), 'regression'), []);
+    }, {timeout: TIMEOUT});
+
+  test('measureOf: body measurements, glued units, letter case', async () => {
+    expectMeasures([['AGE', 'age'], ['Age', 'age'], ['age', 'age'], ['HeightCm', 'height'], ['BODY_WEIGHT', 'weight'],
+      ['bodyWeightKg', 'bodyweight'], ['WT_KG', 'wt'], ['wt_kg', 'wt'], ['HT', 'ht'], ['BMIValue', 'bmi'],
+      ['HEIGHTBL', 'heightbl'], ['HEIGHTCM', 'height'], ['WEIGHTKG', 'weight'], ['Weight (kg)', 'weight'],
+      ['curb.weight', 'weight'], ['stature', 'stature']]);
+  });
+
+  test('measureOf: vital signs, codes only in capitals', async () => {
+    expectMeasures([['SysBP', 'sysbp'], ['SYSBP', 'sysbp'], ['DIABP', 'diabp'], ['PULSE', 'pulse'], ['MaxHR', 'HR'],
+      ['TIME_HR', 'HR'], ['HR', 'HR'], ['hr', undefined], ['Hr', undefined], ['start_hr', undefined], ['MAP', 'MAP'],
+      ['MeanMAP', 'MAP'], ['map', undefined], ['Map', undefined], ['RR', 'RR'], ['TEMP', 'temp'], ['temp', 'temp'],
+      ['TEMPFL', undefined], ['QTcF', 'qtcf'], ['SpO2', 'spo2'], ['Heart Rate', 'heart rate'],
+      ['heartRate', 'heartrate'], ['heart_rate', 'heart rate'], ['resp_rate', 'resp rate'], ['RESP', undefined]]);
+  });
+
+  test('measureOf: laboratory', async () => {
+    expectMeasures([['GLUCOSE', 'glucose'], ['HbA1c', 'hba1c'], ['ALT', 'ALT'], ['ALT_U_L', 'ALT'], ['alt', undefined],
+      ['Alt', undefined], ['AST', 'AST'], ['BUN', 'BUN'], ['bun', undefined], ['HB', 'HB'], ['Hb', undefined],
+      ['CREAT', 'creat'], ['viral_load', 'viral load'], ['EGFR', undefined], ['K', undefined], ['NA', undefined]]);
+  });
+
+  test('measureOf: pharmacology, molecular counts, exact units', async () => {
+    expectMeasures([['IC50', 'ic50'], ['hERG_IC50_uM', 'ic50'], ['IC50uM', 'ic50'], ['conc_uM', 'conc'],
+      ['potency_pM', 'pM'], ['potency_PM', undefined], ['PM', undefined], ['time_pm', undefined], ['IU/mL', 'IU'],
+      ['mIU/mL', 'mIU'], ['kDa', 'kda'], ['x (mmHg)', 'mmhg'], ['Dose (µg)', 'µg'], ['MW', 'mw'], ['HBD', 'hbd'],
+      ['Num Heavy Atoms', 'heavy atoms'], ['NumRotatableBonds', 'rotatable bonds'], ['half_life', 'half life'],
+      ['Half-Life', 'half life']]);
+  });
+
+  test('measureOf: physical quantities, nutrition, money, time spans and other names', async () => {
+    expectMeasures([['peak.rpm', 'rpm'], ['city.mpg', 'mpg'], ['horsepower', 'horsepower'], ['hp', 'hp'], ['HP', 'hp'],
+      ['Calories', 'calories'], ['Fat %', 'fat'], ['Protein', 'protein'], ['Price $', 'price'], ['x ($)', '$'],
+      ['x (%)', '%'], ['x [€]', '€'], ['gdpPercap', 'gdp'], ['days', 'days'], ['LOS', 'los'], ['TRTDURD', 'trtdurd'],
+      ['survival_time', 'survival time'], ['Vitamins/Minerals', undefined], ['year', undefined], ['month', undefined],
+      ['VISIT', undefined], ['quality', undefined], ['symbol', undefined], ['pclass', undefined], ['cyl', undefined],
+      ['body', undefined], ['count', undefined], ['score', undefined], ['Größe', undefined]]);
+  });
+
+  test('measureOf: grouping words cancel a match, doses do not', async () => {
+    expectMeasures([['age_group', undefined], ['AgeGroup', undefined], ['AGE_GROUP', undefined],
+      ['AGE_GRP', undefined], ['AGE_GR', undefined], ['AGEGR1', undefined], ['AGEGR1N', undefined],
+      ['BMI_CAT', undefined], ['BMICAT', undefined], ['bmiCategory', undefined], ['Weight Class', undefined],
+      ['WeightClass', undefined], ['price_tier', undefined], ['height_band', undefined], ['age_decade', undefined],
+      ['age_range', undefined], ['Area Code', undefined], ['Mass_Spec_Run', undefined], ['height_id', undefined],
+      ['weight_ids', undefined], ['CD4_count', undefined], ['Weight (gr)', undefined], ['dose_level', undefined],
+      ['EXDOSE', undefined], ['DOSE', undefined], ['dosage', undefined], ['page', undefined], ['Stage', undefined],
+      ['USAGE', undefined], ['Dose (mg)', 'mg'], ['DOSE_MG', 'mg']]);
+  });
+
+  test('Forge:trainModel and listMethods refuse to classify cereal\'s Calories, a regression by default', async () => {
+    const cereal = await apiTable('System:DemoFiles/cereal.csv');
+    const refusal = '\'Calories\' is named like a measurement (calories).';
+    const input = {table: cereal, target: 'Calories', features: ['Fat', 'Protein'], showProgress: false};
+    try {
+      await expectExceptionAsync(async () => {
+        await runTrainModel({...input, options: {task: 'classification'}});
+      }, (e) => e instanceof ForgeError && e.message.includes(refusal));
+      expect((await runsOf([cereal])).length, 0, 'A refused task recorded a run');
+      await expectExceptionAsync(async () => {
+        await runListMethods(cereal, 'Calories', 'classification');
+      }, (e) => e instanceof ForgeError && e.message.includes(refusal));
+      expect((await runTrainModel(input)).task, 'regression');
+    } finally {
+      await deleteRunsOf([cereal]);
+    }
+  }, {timeout: TIMEOUT});
+
+  test('an integer 0/1 target is classified by default and is a regression when chosen', async () => {
+    const engines = EngineRegistry.discover();
+    const edaNames = (list: Engine[]) => list.map((e) => e.name).filter((name) => EDA_METHODS.includes(name));
+    const rows = 200;
+    const features = columnsOf(twoClassTable(rows), ['a', 'b']);
+    const y = DG.Column.fromList(DG.COLUMN_TYPE.INT, 'y', valuesOf(rows, (i) => i % 2));
+    expectArray(edaNames((await checkSelection(selectionOf(features, y), engines)).engines),
+      inDiscoveryOrder(engines, CLASSIFIERS));
+    const request = await requestOf(features, y);
+    expect(request.target.type, DG.COLUMN_TYPE.INT);
+    expect(isClassColumn(request.prepared.target), true, 'The method does not get the class column');
+    const classified = await trainModel(request);
+    expect(classified.task, 'classification');
+    expect(classified.actual === request.prepared.target, true, 'actual is not the class column');
+    expect(classified.metrics.positiveClass, '1');
+    expect(typeof classified.metrics.validation.balancedAccuracy, 'number');
+    expect(classified.target.type, DG.COLUMN_TYPE.INT);
+    expectArray(classified.target.categories ?? [], ['0', '1']);
+
+    const regression = await trainModel(await prepareTraining({...selectionOf(features, y), task: 'regression'}));
+    expect(regression.task, 'regression');
+    expect(typeof regression.metrics.validation.r2, 'number');
+    expect(regression.actual.type, DG.COLUMN_TYPE.INT);
+
+    const three = DG.Column.fromList(DG.COLUMN_TYPE.INT, 'y', valuesOf(rows, (i) => i % 3));
+    expectArray(edaNames((await checkSelection(selectionOf(features, three), engines)).engines),
+      inDiscoveryOrder(engines, REGRESSORS));
+  }, {timeout: ENGINE_TIMEOUT});
+
+  test('Forge:trainModel and Forge:listMethods take the task of an integer target', async () => {
+    const rows = 200;
+    const table = twoClassTable(rows);
+    table.columns.add(DG.Column.fromList(DG.COLUMN_TYPE.INT, 'y', valuesOf(rows, (i) => i % 2)));
+    const input = {table, target: 'y', features: ['a', 'b'], showProgress: false};
+    try {
+      const classified = await runTrainModel(input);
+      expect(classified.task, 'classification');
+      expect(classified.metrics.positiveClass, '1');
+      const regression = await runTrainModel({...input, options: {task: 'regression'}});
+      expect(regression.task, 'regression');
+      const probability = await runTrainModel({...input, options: {predictProbability: true}});
+      expect(typeof probability.metrics.validation.logLoss, 'number');
+      await expectExceptionAsync(async () => {
+        await runTrainModel({...input, options: {task: 'regression', predictProbability: true}});
+      }, (e) => e instanceof ForgeError && e.message === 'Predict probability needs a classification: a text or ' +
+        'boolean target, or an integer target with task classification.');
+      const applicable = async (task: string | null) => {
+        const frame = await runListMethods(table, 'y', task);
+        const names = frame.getCol('Method').toList();
+        const isApplicable = frame.getCol('Applicable').toList();
+        return names.filter((name, i) => isApplicable[i] && EDA_METHODS.includes(name));
+      };
+      const engines = EngineRegistry.discover();
+      expectArray(await applicable(null), inDiscoveryOrder(engines, CLASSIFIERS));
+      expectArray(await applicable('regression'), inDiscoveryOrder(engines, REGRESSORS));
+      await expectExceptionAsync(async () => {
+        await runListMethods(table, 'y', 'cluster');
+      }, (e) => e instanceof ForgeError && e.message === 'The option \'task\' needs classification or regression.');
+    } finally {
+      await deleteRunsOf([table]);
+    }
+  }, {timeout: ENGINE_TIMEOUT});
+
   test('datetime target is refused', async () => {
     const values = Array.from({length: 12}, (_, i) => i + 1);
     const n = DG.Column.fromList(DG.COLUMN_TYPE.INT, 'n', values);
@@ -476,6 +704,46 @@ category('Training', () => {
     }, (e) => e instanceof ForgeError && e.message.includes('cancelled'));
   }, {timeout: TIMEOUT});
 
+  test('a cancel while the reports are measured stops the training', async () => {
+    const table = twoClassTable(100);
+    const request = await requestOf(columnsOf(table, ['a', 'b']), table.getCol('label'), NO_PREPARATION_STEPS,
+      instantEngine());
+    const stages: string[] = [];
+    const progress = {canceled: false, update: (_: number, text: string) => {
+      stages.push(text);
+      if (text === 'Measuring')
+        progress.canceled = true;
+    }};
+    await expectExceptionAsync(async () => {
+      await trainModel(request, progress);
+    }, failsWith('Training was cancelled.'));
+    expectArray(stages.slice(-2), ['Final model', 'Measuring']);
+  }, {timeout: TIMEOUT});
+
+  test('TrainingQueue: a superseded training\'s indicator closes at once', async () => {
+    const queue = new TrainingQueue();
+    const gate = new EngineGate();
+    const indicator = {canceled: false, isClosed: false, updates: [] as string[],
+      update(_: number, text: string) {
+        this.updates.push(text);
+      },
+      close() {
+        this.isClosed = true;
+      }};
+    const first = queue.run(async (progress) => {
+      await gate.pass();
+      progress.update(50, 'Fold 1 of 5');
+      return 1;
+    }, () => indicator);
+    await gate.started;
+    const second = queue.run(stubTraining(1, []));
+    expect(indicator.isClosed, true, 'The superseded indicator stays open while its training runs');
+    gate.open();
+    const [older, newer] = await Promise.all([first, second]);
+    expectArray([older.outcome, newer.outcome], ['superseded', 'completed']);
+    expectArray(indicator.updates, []);
+  });
+
   test('TrainingQueue: a newer training supersedes the running one before its next fit', async () => {
     const queue = new TrainingQueue();
     const first: number[] = [];
@@ -511,7 +779,7 @@ category('Training', () => {
     const indicators: number[] = [];
     const outcomes = await Promise.all(fits.map((done, i) => queue.run(stubTraining(3, done), () => {
       indicators.push(i);
-      return {canceled: false, update: () => {}};
+      return {canceled: false, update: () => {}, close: () => {}};
     })));
     expectArray(outcomes.map((o) => o.outcome), ['superseded', 'superseded', 'completed']);
     expect(fits[1].length, 0, 'The waiting training started');
@@ -540,7 +808,8 @@ category('Training', () => {
     const reported = await queue.run(async (progress) => {
       progress.update(50, 'Fold 1 of 5');
       return 1;
-    }, () => ({canceled: false, update: (_: number, description: string) => updates.push(description)}));
+    }, () => ({canceled: false, update: (_: number, description: string) => updates.push(description),
+      close: () => {}}));
     expect(reported.outcome, 'completed');
     expectArray(updates, ['Fold 1 of 5']);
 
@@ -937,10 +1206,12 @@ category('Training', () => {
     expect(correlated[0].panel, 'correlation');
     expect(dataInsights([x], float('y', (i) => 2 * i))[0].panel === undefined, true, 'A pair with the target points ' +
       'to Features correlation');
-    const unique = dataInsights([z], text('t', (i) => `v${Math.min(i, 8)}`));
+    const unique = dataInsights([z, text('f', (i) => `v${Math.min(i, 8)}`)], balanced);
     const uniqueInsight = unique.find((i) =>
-      i.text === 'Almost every value of t is different; it will not help the model.');
+      i.text === 'Almost every value of f is different; it will not help the model.');
     expect(uniqueInsight?.detail, '90% of its values are unique (above 80%).');
+    expectArray(dataInsights([z], text('t', (i) => `v${Math.min(i, 8)}`)).filter((i) => i.term === 'uniqueValues'),
+      []);
     expectArray(dataInsights([x, z], balanced), []);
   });
 
@@ -1722,15 +1993,20 @@ category('Training', () => {
       [{hyperparameters: {iterations: 500}}, 'The setting \'iterations\' of XGBoost must be at most 100.'],
       [{options: {cutof: 0.5}}, 'Unknown option \'cutof\'. The options are: missingValues, neighbors, distance, ' +
         'oneHot, skipUniqueCategories, predictProbability, threshold, thresholdMetric, seed, scheme, folds, ' +
-        'testFraction, stratified, shuffle, search.'],
+        'testFraction, stratified, shuffle, search, task.'],
+      [{options: {task: 'classify'}}, 'The option \'task\' needs classification or regression.'],
+      [{options: {task: 'regression'}}, 'The task \'regression\' does not fit \'Species\'. \'Species\' holds text ' +
+        'or yes/no values, so it can only be classified.'],
+      [{target: 'Petal.Length', options: {task: 'classification'}}, 'The task \'classification\' does not fit ' +
+        '\'Petal.Length\'. \'Petal.Length\' holds decimal numbers, so it can only be a regression.'],
       [{options: {predictProbability: true, thresholdMetric: 'auc'}}, 'The option \'thresholdMetric\' needs one of: ' +
         'f1, balancedAccuracy, mcc, accuracy.'],
       [{options: {scheme: 'loo'}}, 'The option \'scheme\' needs kfold or holdout.'],
       [{options: {scheme: 'holdout', testFraction: 0.6}}, 'The option \'testFraction\' needs a number from 0.05 to ' +
         '0.5.'],
       [{options: {shuffle: 'no'}}, 'The option \'shuffle\' needs true or false.'],
-      [{target: 'Petal.Length', options: {predictProbability: true}}, 'Predict probability needs a text or boolean ' +
-        'target.'],
+      [{target: 'Petal.Length', options: {predictProbability: true}}, 'Predict probability needs a classification: ' +
+        'a text or boolean target, or an integer target with task classification.'],
       [{method: 'SVM', hyperparameters: {probability: true}}, 'The method SVM has no setting \'probability\'. Its ' +
         'settings are: kernel, cost, gamma, degree, coef0, epsilon, maxIterations.'],
       [{options: {missingValues: 'fill'}}, 'The option \'missingValues\' needs skip, impute, keep ' +

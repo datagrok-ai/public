@@ -1,6 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import {category, expect, expectArray, expectExceptionAsync, test} from '@datagrok-libraries/test/src/test';
 import {defaultValuesOf} from '../engines/engine';
+import {classColumnOf, isClassColumn, twoClasses} from '../preparation/class-column';
 import {imputeFunction, imputeSettingsOf, missingValuesProblems, prepareMissingValues}
   from '../preparation/missing-values';
 import {defaultOneHot, prepareFeatures, replayPostprocessing, replayPreprocessing} from '../preparation/pipeline';
@@ -322,4 +323,19 @@ category('Preparation', () => {
     expect(copy.semType, DG.SEMTYPE.MOLECULE);
     expect(copy.length, rows - 1);
   }, {timeout: 30000});
+
+  test('classColumnOf: the classes of an integer target in numeric order, the larger of two positive', async () => {
+    const gapped = classColumnOf(DG.Column.fromList(DG.COLUMN_TYPE.INT, 'y', [1, 0, null, 1, 0]));
+    expect(gapped.type, DG.COLUMN_TYPE.STRING);
+    expect(gapped.name, 'y');
+    expectArray(gapped.categories, ['0', '1', '']);
+    expectArray(gapped.toList(), ['1', '0', '', '1', '0']);
+    expect(isClassColumn(gapped), true);
+    expect(isClassColumn(gapped.clone()), true, 'A clone lost the class column tag');
+    expectArray(twoClasses(gapped) ?? [], ['1', '0']);
+    expectArray(classColumnOf(DG.Column.fromList(DG.COLUMN_TYPE.INT, 'y', [10, 2, 10])).categories, ['2', '10']);
+    const text = DG.Column.fromList(DG.COLUMN_TYPE.STRING, 'y', ['b', 'a', 'b']);
+    expect(isClassColumn(text), false);
+    expectArray(twoClasses(text) ?? [], [text.categories[0], text.categories[1]]);
+  });
 });

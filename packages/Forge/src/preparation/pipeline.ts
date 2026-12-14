@@ -1,6 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import {ForgeError} from '../forge-error';
 import {BestThresholdMetric, ClassProbabilities, classesOf, isAtThreshold, probabilityOf} from '../metrics/metrics';
+import {twoClasses} from './class-column';
 import {BINARY_CLASSIFICATION, CLASS_PROBABILITIES, IGNORE_MISSING, IMPUTE_MISSING, ONE_HOT, PreparationOptions,
   SKIP_UNIQUE_CATEGORIES} from './preparation-options';
 import {isSemTypeFeature} from './semtype-feature';
@@ -55,9 +56,10 @@ export function prepareFeatures(columns: DG.Column[], target: DG.Column, steps: 
   const classes = steps.predictProbability && target.isCategorical ? classesOf(target) : [];
   if (classes.length < 2)
     return {columns: features, target, options: prepared};
+  const two = twoClasses(target);
   return {columns: features, target, options: {...prepared,
     postprocessingInfo: [...prepared.postprocessingInfo, CLASS_PROBABILITIES],
-    ...(classes.length === 2 ? {positiveClass: classes[0], negativeClass: classes[1],
+    ...(two !== null ? {positiveClass: two[0], negativeClass: two[1],
       binaryClassificationThreshold: steps.threshold,
       ...(steps.thresholdMetric === undefined ? {} : {thresholdMetric: steps.thresholdMetric})} : {})}};
 }
@@ -91,14 +93,6 @@ export function replayPostprocessing(prediction: DG.Column, options: Preparation
       probabilityLabels(result, options, probabilities);
   }
   return result;
-}
-
-/** The two classes of a text or yes/no target, the first one positive; null for any other target. */
-export function twoClasses(target: DG.Column): [string, string] | null {
-  if (!target.isCategorical)
-    return null;
-  const classes = target.categories.filter((c) => c !== '');
-  return classes.length === 2 ? [classes[0], classes[1]] : null;
 }
 
 /** One-hot encoding's default for [features]: on while a feature is text or yes/no and every such feature it would

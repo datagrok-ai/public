@@ -1,7 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import {textColumn} from '../columns';
 import {Engine, Hyperparameters, visibleValuesOf} from '../engines/engine';
-import {TrainingRunStatus} from '../generated/db';
+import {ModelTask, TrainingRunStatus} from '../generated/db';
 import {METRIC_IDS, METRIC_LABELS, MetricId, MetricValues} from '../metrics/metrics';
 import {MissingValuesSettings} from '../preparation/missing-values';
 import {PreparationSteps} from '../preparation/pipeline';
@@ -23,6 +23,7 @@ export interface SessionRun {
   status: TrainingRunStatus;
   engine: Engine;
   targetName: string;
+  task: ModelTask;
   featureNames: string[];
   hyperparameters: Hyperparameters;
   missingValues: MissingValuesSettings;
@@ -48,7 +49,7 @@ export interface SessionRun {
 }
 
 /** What a run trained on: the inputs a restore sets again. */
-export type RunInputs = Pick<SessionRun, 'engine' | 'targetName' | 'featureNames' | 'hyperparameters' |
+export type RunInputs = Pick<SessionRun, 'engine' | 'targetName' | 'task' | 'featureNames' | 'hyperparameters' |
   'missingValues' | 'steps' | 'twoClasses' | 'validation' | 'seed'>;
 
 /** Whether [a] and [b] train the same model: every input but Predict probability, the threshold and its metric, which
@@ -58,7 +59,7 @@ export function isSameInputs(a: RunInputs, b: RunInputs): boolean {
 }
 
 function inputsKey(x: RunInputs): string {
-  return JSON.stringify([x.engine.name, x.targetName, x.featureNames, x.hyperparameters, x.missingValues,
+  return JSON.stringify([x.engine.name, x.targetName, x.task, x.featureNames, x.hyperparameters, x.missingValues,
     {...x.steps, predictProbability: undefined, threshold: undefined, thresholdMetric: undefined}, x.validation,
     x.seed]);
 }

@@ -1,6 +1,6 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {BEST_THRESHOLD_METRICS, BestThresholdMetric, classesOf, METRIC_LABELS, metricOfLabel} from '../metrics/metrics';
+import {BEST_THRESHOLD_METRICS, BestThresholdMetric, METRIC_LABELS, metricOfLabel} from '../metrics/metrics';
 import {DEFAULT_STEPS, DEFAULT_THRESHOLD, DEFAULT_THRESHOLD_METRIC, PreparationSteps, thresholdProblem}
   from '../preparation/pipeline';
 import {CollapsibleGroup} from './collapsible-group';
@@ -117,9 +117,8 @@ export class OutputInputs {
     this.thresholdStatus.textContent = best === undefined ? '' : this.statusOf(best);
   }
 
-  /** Shows the inputs that apply to the [target]. */
-  update(target: DG.Column | null): void {
-    const classes = target !== null && target.isCategorical ? classesOf(target) : [];
+  /** Shows the inputs that apply to a target of [classes] (none for a regression or without a target). */
+  update(classes: string[]): void {
     if (classes.length !== this.classes.length || classes.some((c, i) => c !== this.classes[i]))
       this.setThreshold(DEFAULT_THRESHOLD, DEFAULT_THRESHOLD_METRIC);
     this.classes = classes;

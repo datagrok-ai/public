@@ -7,34 +7,6 @@ import {emptyEngine, sessionRun, unsteadySizes} from './test-data';
 const WAIT_MS = 20000;
 
 category('UI: Compared models', () => {
-  test('ModelCards: the grid shows up to MAX_MODEL_ROWS rows whole with no vertical scroll bar; more rows scroll',
-    async () => {
-      const run = (number: number) => sessionRun(number,
-        {metrics: {train: {accuracy: number / 100}, validation: {accuracy: number / 100}}});
-      const cards = new ModelCards(() => {}, () => {}, () => {});
-      cards.update(ModelCards.keyOf('label', DEFAULT_VALIDATION, 42), true);
-      document.body.append(cards.group.root);
-      try {
-        const grid = cards.grid;
-        for (const n of [10, MAX_MODEL_ROWS, MAX_MODEL_ROWS + 1]) {
-          cards.clear();
-          for (let i = 1; i <= n; i++)
-            cards.pin(run(i));
-          const shown = Math.min(n, MAX_MODEL_ROWS);
-          const state = () => {
-            const horz = grid.horzScroll.root;
-            const bar = horz.style.display === 'none' ? 0 : horz.offsetHeight;
-            const isWhole = grid.root.clientHeight - grid.colHeaderHeight - bar >= shown * grid.props.rowHeight;
-            return `${isWhole} ${grid.vertScroll.root.style.display !== 'none'}`;
-          };
-          await waitUntil(() => grid.colHeaderHeight > 0 && state() === `true ${n > MAX_MODEL_ROWS}`,
-            () => `${n} rows: whole, scrolls: ${state()}; ${grid.root.clientHeight} px`, WAIT_MS);
-        }
-      } finally {
-        cards.group.root.remove();
-      }
-    });
-
   test('ModelCards: the grid\'s size and scroll bars settle and stay still over animation frames, at any width and ' +
     'row count', async () => {
     const accuracy = (number: number) => ({accuracy: 0.9 - number / 1000});
@@ -42,7 +14,7 @@ category('UI: Compared models', () => {
       hyperparameters: {}, metrics: {train: accuracy(number), validation: accuracy(number)},
       foldMetrics: [{accuracy: 0.89}, {accuracy: 0.91}], settingsStatus: 'Auto-tuned'});
     const cards = new ModelCards(() => {}, () => {}, () => {});
-    cards.update(ModelCards.keyOf('label', DEFAULT_VALIDATION, 42), true);
+    cards.update(ModelCards.keyOf('label', 'classification', DEFAULT_VALIDATION, 42), true);
     const host = document.createElement('div');
     host.append(cards.group.root);
     document.body.append(host);

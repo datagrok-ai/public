@@ -4,6 +4,8 @@ import {allowanceMargin, ESTIMATED_COUNTS, EvaluatedSplit, finiteHalfWidth, isFi
   MIN_GAIN, percentDown, PrimaryMetric, Quality, QUALITY_LABELS, QualityState, qualityText, TargetProxy}
   from '../metrics/quality';
 import {residualsOf, statisticsOf} from '../metrics/statistics';
+import {classesOf, positiveClassOf} from '../preparation/class-column';
+import {UNIQUE_SHARE, uniqueShare} from './target-task';
 
 /** The panel of the results an insight is about. */
 type InsightPanel = 'classBalance' | 'statistics' | 'correlation' | 'residuals' | 'confusions';
@@ -23,18 +25,17 @@ const MAX_LISTED = 4;
 const MAX_SHARES = 10;
 const CORRELATION = 0.9;
 const MAX_CORRELATED_COLUMNS = 99;
-const UNIQUE_SHARE = 0.8;
 const LOW_RATIO = 0.6;
 const TAIL_FACTOR = 4;
 const RANKING_SKILL = 0.4;
 const MAX_COUNTED = 5;
 
 /** The built-in tool's data checks on [columns] and [target]: unbalanced classes (the target's first), highly
- * correlated numerical columns, text columns whose values are almost all different. */
+ * correlated numerical columns, text features whose values are almost all different (an ID-like target is a target
+ * problem instead). */
 export function dataInsights(columns: DG.Column[], target: DG.Column): Insight[] {
-  const all = [...columns, target];
-  return [...imbalanceInsights([target, ...columns], target), ...correlationInsights(all, target),
-    ...uniqueInsights(all)];
+  return [...imbalanceInsights([target, ...columns], target), ...correlationInsights([...columns, target], target),
+    ...uniqueInsights(columns)];
 }
 
 /** The built-in tool's checks of a trained model's predictions of [target]: one class found much better than the
@@ -47,8 +48,8 @@ export function resultInsights(input: {values: MetricValues; target: DG.Column; 
     return [...residualInsights(target, prediction), ...statisticInsights(target, prediction)];
   const insights: Insight[] = [];
   const {sensitivity, specificity} = values;
-  const classes = target.categories.filter((c) => c !== '');
-  const positive = input.positiveClass ?? classes[0];
+  const classes = classesOf(target);
+  const positive = input.positiveClass ?? positiveClassOf(target);
   const negative = classes.find((c) => c !== positive);
   if (sensitivity === undefined || specificity === undefined || sensitivity + specificity === 0 ||
     negative === undefined)
@@ -360,7 +361,7 @@ function correlationInsights(columns: DG.Column[], target: DG.Column): Insight[]
 function uniqueInsights(columns: DG.Column[]): Insight[] {
   const insights: Insight[] = [];
   for (const col of columns.filter((c) => c.isCategorical && !c.semType)) {
-    const share = col.categories.length / col.length;
+    const share = uniqueShare(col);
     if (share > UNIQUE_SHARE) {
       insights.push({text: `Almost every value of ${col.name} is different; it will not help the model.`,
         detail: `${Math.round(share * 100)}% of its values are unique (above ${UNIQUE_SHARE * 100}%).`,

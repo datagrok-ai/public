@@ -3,7 +3,8 @@ import {LoopProgress} from '../engines/engine-calls';
 import {dummyOutOfFold} from '../metrics/dummy';
 import {Curves} from '../metrics/metrics';
 import {ClassBreakdown, classBreakdown, sortedAbsoluteErrors} from '../metrics/search-charts';
-import {replayPostprocessing, twoClasses} from '../preparation/pipeline';
+import {twoClasses} from '../preparation/class-column';
+import {replayPostprocessing} from '../preparation/pipeline';
 import {FinalistsProgress} from './find-progress';
 import {cautiousScore, cautiousValue, compareCautious, Leader, leaderEngine, SearchRecord, SearchResult,
   searchedRequest} from './search';
@@ -44,7 +45,7 @@ export async function trainFinalists(search: SearchResult, progress: FinalistsPr
     (l: Leader) => ({value: cautiousScore(l, direction), method: l.method})));
   const trained: Finalist[] = [];
   const failed: {leader: Leader; error: unknown}[] = [];
-  const isBinary = twoClasses(plan.request.target) !== null;
+  const isBinary = twoClasses(plan.request.prepared.target) !== null;
   progress.start(leaders);
   for (const [i, leader] of leaders.entries()) {
     const engine = leaderEngine(plan, leader);

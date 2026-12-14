@@ -44,6 +44,8 @@ let fixture: Fixture | undefined;
 let quality: QualityFixture | undefined;
 let qualityName: string | undefined;
 let qualityTable: DG.DataFrame | undefined;
+/** The quality fixture's training and save: it outlives `before` when the runner's timeout rejects `before`. */
+let qualitySaving: Promise<unknown> | undefined;
 const shared = () => savedFixture(fixture);
 const sharedQuality = () => savedFixture(quality);
 
@@ -81,7 +83,9 @@ category('Catalog', () => {
     qualityTable = table;
     const name = `forge-test-cat-quality-${Date.now()}`;
     qualityName = name;
-    const {modelId} = await runTrainModel({table, target: 'quality', name, showProgress: false});
+    const saving = runTrainModel({table, target: 'quality', name, options: {scheme: 'holdout'}, showProgress: false});
+    qualitySaving = saving;
+    const {modelId} = await saving;
     if (modelId !== null)
       quality = {id: modelId, name, table};
   });
@@ -90,6 +94,7 @@ category('Catalog', () => {
     clearTestGalleryStorage();
     if (fixture !== undefined)
       await deleteModel(fixture.id);
+    await qualitySaving?.catch(() => undefined);
     if (qualityName !== undefined)
       await deleteModelsNamed(qualityName);
     if (qualityTable !== undefined)

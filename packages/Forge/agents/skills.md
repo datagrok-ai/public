@@ -39,11 +39,12 @@ shows only a note and offers no commands.
 ### listMethods
 
 ```
-Forge:listMethods(table?: dataframe, target?: string) -> dataframe
+Forge:listMethods(table?: dataframe, target?: string, task?: string) -> dataframe
 ```
 
 - `table`: a table to check the methods against, with the view's default features
 - `target`: name of the column to predict in the table; by default the table's last column
+- `task`: `classification` or `regression`, as `trainModel`'s `options.task`; by default the target's
 
 Returns the table **Methods**, one row per method `trainModel` accepts: **Method**, **Package**, **Method type**
 (`function`, or `script` for a script or a package container's function), **Runs on** (`browser`, or `server` when the
@@ -166,7 +167,9 @@ Forge:trainModel(table: dataframe, target: string, features?: list<string>, meth
 
 Trains as the Predictive model view does, with its defaults (5-fold cross-validation, the split seed 42):
 
-- `table`, `target` (a column name): a numerical target makes a regression model, a text or boolean one a classifier
+- `table`, `target` (a column name): a text or boolean target makes a classifier, a decimal one a regression model,
+  an integer one either (`options.task`); a text or boolean target whose values are almost all different (an ID) and a
+  text target with more than 100 classes are refused; an integer target named like a measurement is a regression
 - `features`: column names; by default every numerical column except the target, bigint columns and integer columns
   without empty cells whose values are all different (row numbers, ids)
 - `method`: `CatBoost`, `Decision Tree`, `Extra Trees`, `Hist Gradient Boosting`, `k-Nearest Neighbors`, `LDA`,
@@ -185,12 +188,13 @@ Trains as the Predictive model view does, with its defaults (5-fold cross-valida
 
   | Key | Default | Meaning |
   |---|---|---|
+  | `task` | by the target | `classification` or `regression`, for an integer target with 2 to 20 values that are not almost all different and whose name is not a measurement (the classes are its values; by default `classification` for two values, otherwise `regression`); any other target has the one task of its type. From 3 values a name is a measurement when a whole word of it is a measure (`age`, `weight`, `price`, `calories`, `temp`), a unit (`mg`, `kg`, `%`), a code in capitals (`HR`, `MAP`, `ALT`) or a measure glued to a unit (`HEIGHTCM`); a word such as `group`, `class`, `level`, `code` or `id` in the name cancels it. To classify such a column, change its type to string |
   | `missingValues` | `skip`; `keep` for a method that handles missing values (XGBoost, Random Forest, Extra Trees, Hist Gradient Boosting, CatBoost, Decision Tree, TabM) | `skip` leaves out the rows with empty cells; `impute` fills the features' empty cells; `keep` gives the rows with empty cells to the method as they are, only for a method that handles missing values and not with method `auto` (rows without a target are always left out) |
   | `neighbors`, `distance` | the EDA imputer's (`4`, `Euclidean`) | the settings of `impute` |
   | `oneHot` | on when every text or yes/no feature has at most 20 categories (while `skipUniqueCategories` is on, features whose values are all different do not count) | One-hot encoding of text and yes/no features |
   | `skipUniqueCategories` | `true` | leaves out text features whose values are all different |
-  | `predictProbability` | `false` | for a text or boolean target: the saved model adds the class probabilities when applied, and the labels come from them (for two classes, at `threshold`; for more, the most probable class). It stays on with `search` (the trials score those labels) (SVM always trains with its `probability` setting on, which `hyperparameters` cannot set) |
-  | `threshold` | optimized | two classes with `predictProbability`: the probability of the first class from which a row is predicted as it. Without it, the value that maximizes `thresholdMetric` on the validation rows (after a search, on the winner's), stored with the model as `thresholdMetric`; `0.5` when there is none (the validation rows hold one class). A given `threshold` is used as it is and no metric is stored. `cutoff` is accepted as its old name; `threshold` wins when both are given |
+  | `predictProbability` | `false` | for a classification: the saved model adds the class probabilities when applied, and the labels come from them (for two classes, at `threshold`; for more, the most probable class). It stays on with `search` (the trials score those labels) (SVM always trains with its `probability` setting on, which `hyperparameters` cannot set) |
+  | `threshold` | optimized | two classes with `predictProbability`: the probability of the positive class (the first class, or the larger value of an integer target such as 1 of 0/1) from which a row is predicted as it. Without it, the value that maximizes `thresholdMetric` on the validation rows (after a search, on the winner's), stored with the model as `thresholdMetric`; `0.5` when there is none (the validation rows hold one class). A given `threshold` is used as it is and no metric is stored. `cutoff` is accepted as its old name; `threshold` wins when both are given |
   | `thresholdMetric` | `f1` | the metric the threshold is optimized for: `f1`, `balancedAccuracy`, `mcc` or `accuracy`; ignored when `threshold` (or `cutoff`) is given |
   | `scheme` | `kfold` | how Validation is measured: `kfold` (cross-validation) or `holdout` (one held out part, then the final model on all rows) |
   | `folds` | `5` | `kfold`: the number of cross-validation parts, at least 2 |
@@ -240,7 +244,14 @@ Errors, for example:
   **Semantic types** in `listMethods` lacks `Molecule`; leave `method` out to get one that takes it)
 - `The method XGBoost has no setting 'speed'. Its settings are: <settings>.`,
   `The setting 'rate' of Softmax needs a number.`, `The setting 'iterations' of XGBoost must be at most 100.`
-- `Unknown option 'cutof'. The options are: missingValues, neighbors, distance, oneHot, skipUniqueCategories, predictProbability, threshold, thresholdMetric, seed, scheme, folds, testFraction, stratified, shuffle, search.`
+- `Unknown option 'cutof'. The options are: missingValues, neighbors, distance, oneHot, skipUniqueCategories, predictProbability, threshold, thresholdMetric, seed, scheme, folds, testFraction, stratified, shuffle, search, task.`
+- `The option 'task' needs classification or regression.`,
+  `The task 'regression' does not fit 'Species'. 'Species' holds text or yes/no values, so it can only be classified.`,
+  `The task 'classification' does not fit 'price'. 'price' holds decimal numbers, so it can only be a regression.`,
+  `The task 'classification' does not fit '<t>'. Every value of '<t>' is different, so it cannot be split into
+  classes.` (an integer target: also `'<t>' has only one value; a classifier needs at least two.`, `'<t>' has <n>
+  different values: too many to be classes (at most 20 for an integer target).`, `Almost every value of '<t>' is different, so it cannot
+  be split into classes.`, `'<t>' is named like a measurement (<word>). To classify it, change its type to string.`)
 - `The option 'thresholdMetric' needs one of: f1, balancedAccuracy, mcc, accuracy.`
 - `The option 'scheme' needs kfold or holdout.`, `The option 'testFraction' needs a number from 0.05 to 0.5.`,
   `The option 'shuffle' needs true or false.`
@@ -267,7 +278,7 @@ Errors, for example:
   `<Method> cannot take part in the search: it gives no class probabilities, which AUC-ROC needs.`,
   `No method can take part in the search. Check the features and the target.`;
   with a method: `The search options 'strategy', 'methods' and 'topK' need method auto.`
-- `Predict probability needs a text or boolean target.`,
+- `Predict probability needs a classification: a text or boolean target, or an integer target with task classification.`,
   `Chemprop gives no class probabilities, so Predict probability cannot be used with it.`,
   `Enter a number from 0 to 1.` (a two-class `threshold` outside 0..1),
   `The method SVM has no setting 'probability'. Its settings are: kernel, cost, gamma, degree, coef0, epsilon, maxIterations.`
@@ -276,6 +287,8 @@ Errors, for example:
   `SVM needs rows without missing values. Choose Skip rows or Impute.`
 - `Enter a name for the model.`,
   `The table has no known source, so the model cannot keep a reference to it. Use storage none or copy.`
+- `Almost every value of 'USUBJID' is different, so a model cannot learn to predict it. Choose another target.`,
+  `'<target>' has 150 different values: too many to be classes (at most 100). Choose another target.`
 - any problem the view shows for the selection, such as `Choose at least one feature.`
 
 ### applyModel

@@ -15,6 +15,7 @@ import {forgeDb} from '../generated/db';
 import {Curves, METRIC_LABELS, MetricValues} from '../metrics/metrics';
 import {deleteModel} from '../storage/model-store';
 import {evaluationInsights, qualityInsights} from '../training/insights';
+import {defaultFeatures} from '../training/default-features';
 import {storedQualityOf} from '../training/stored-quality';
 import {DEFAULT_VALIDATION} from '../training/k-fold';
 import {CandidateRecord, SearchRecord, searchSpaceOf} from '../training/search';
@@ -35,6 +36,7 @@ import {PanelKey, ResultKind, resultsLayout} from '../ui/results-layout';
 import {ResultsPane} from '../ui/results-pane';
 import {buildShown, markCurves, PanelSource, refillShown, releaseShown, ResultsData, sourceLineOf,
   WrongPredictionsState} from '../ui/results-viewers';
+import {TaskInput} from '../ui/task-input';
 import {TrainPanes} from '../ui/train-panes';
 import {AUTO, SHOWN_RUN, TrainView} from '../ui/train-view';
 import {AUTO_TUNE, MANUAL, SearchStore, TuneSettings} from '../ui/tune-settings';
@@ -42,9 +44,10 @@ import {ValidationInputs} from '../ui/validation-inputs';
 import {awaitTrained, balloonWith, cancelAtGate, cancelOnceShown, changeTable, chooseAuto, clearTestGalleryStorage,
   closeTrainView, columnsOf, comparedRows, deferred, demoDemog, emptyEngine, EngineGate, expectHeader, expectReleased,
   expectSettings, findBest, framesSharing, isDisabled, isSettled, isShown, keptStatus, insertModelRow, instantEngine,
-  NO_PREPARATION_STEPS, openIris, openSolubility, openTrainView, resultsState, runsOf, saveIrisModel, searchBest,
-  sessionRun, slowEngine, stuckEngine, svm, taskBarEntry, TIMEOUT, Training, trainState, twoClassTable,
-  unbalancedIris, useTestGalleryStorage, valuesOf, WAIT_MS, withEngine, withKeptModels, xgboost} from './test-data';
+  intColumn, NO_PREPARATION_STEPS, openDemoTable, openIris, openSolubility, openTrainView, resultsState, runsOf,
+  saveIrisModel, searchBest, sessionRun, slowEngine, stuckEngine, svm, taskBarEntries, taskBarEntry, TIMEOUT, Training,
+  trainState, twoClassTable, unbalancedIris, useTestGalleryStorage, valuesOf, WAIT_MS, withEngine, withKeptModels,
+  xgboost} from './test-data';
 
 const STUCK = 'forge-test-stuck';
 
@@ -238,6 +241,40 @@ category('UI', () => {
     }
   }, {timeout: TIMEOUT});
 
+  test('TaskInput shows only for an integer target with 2 to 20 values, not almost all different, not a measure name',
+    async () => {
+      let changes = 0;
+      const task = new TaskInput(() => changes++);
+      const stateOf = (target: DG.Column | null) => {
+        task.update(target);
+        return `${isShown(task.input.root)} ${task.input.value} ${task.task}`;
+      };
+      const cases: [DG.Column | null, string][] = [
+        [DG.Column.fromStrings('t', ['a', 'b', 'a']), 'false Regression classification'],
+        [DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 't', [0.5, 1, 0.5]), 'false Regression regression'],
+        [intColumn(200, () => 1), 'false Regression regression'],
+        [intColumn(200, (i) => i), 'false Regression regression'],
+        [intColumn(200, (i) => i % 101), 'false Regression regression'],
+        [intColumn(110, (i) => i % 100), 'false Regression regression'],
+        [intColumn(200, (i) => i % 21), 'false Regression regression'],
+        [intColumn(200, (i) => i % 20), 'true Regression regression'],
+        [intColumn(200, (i) => i % 2), 'true Classification classification'],
+        [intColumn(200, (i) => i % 2, 'AGE65'), 'true Classification classification'],
+        [intColumn(200, (i) => i % 3), 'true Regression regression'],
+        [intColumn(77, (i) => i % 11, 'Calories'), 'false Regression regression'],
+        [intColumn(77, (i) => i % 5, 'rating'), 'true Regression regression'],
+        [null, 'false Regression regression'],
+      ];
+      expectArray(cases.map(([target]) => stateOf(target)), cases.map(([, state]) => state));
+      expect(changes, 0, 'A target change told the owner');
+
+      task.update(intColumn(200, (i) => i % 2));
+      task.input.value = 'Regression';
+      expect(`${changes} ${task.task}`, '1 regression');
+      task.restore('classification');
+      expect(`${changes} ${task.task}`, '1 classification');
+    });
+
   test('a disabled ButtonGate keeps one overlay', async () => {
     let reason = 'forge-test-reason-0';
     const button = ui.button('forge-test-gate', () => {});
@@ -266,6 +303,40 @@ category('UI', () => {
 
 category('UI: Train', () => {
   testStorageHooks();
+
+  test('Task: cars diesel is classified by default, a regression when chosen, reset by Target and restored by a run',
+    async () => {
+      const cars = await openDemoTable('System:DemoFiles/cars.csv', 'task');
+      const view = await openTrainView(cars);
+      const {taskInput} = view;
+      try {
+        const diesel = cars.getCol('diesel');
+        await retrain(view, () => {
+          view.targetInput.value = diesel;
+          view.featuresInput.value = defaultFeatures(cars, diesel);
+        }, (t) => t.request.target.name === 'diesel');
+        expect(`${isShown(taskInput.input.root)} ${taskInput.input.value}`, 'true Classification');
+        const classified = view.lastTraining?.result;
+        expect(`${classified?.task} ${classified?.metrics.positiveClass}`, 'classification 1');
+        expect(typeof classified?.metrics.validation.balancedAccuracy, 'number');
+
+        await retrain(view, () => taskInput.input.value = 'Regression', (t) => t.result.task === 'regression');
+        expect(typeof view.lastTraining?.result.metrics.validation.r2, 'number');
+
+        view.targetInput.value = cars.getCol('price');
+        expect(isShown(taskInput.input.root), false, 'Task is shown for price');
+        view.targetInput.value = diesel;
+        expect(taskInput.input.value, 'Classification', 'A Target change keeps the task');
+
+        const regressionRun = view.runs.find((r) => r.targetName === 'diesel' && r.task === 'regression');
+        if (regressionRun === undefined)
+          throw new Error('No regression run of diesel');
+        view.restoreRun(regressionRun);
+        expect(`${taskInput.input.value} ${taskInput.task}`, 'Regression regression');
+      } finally {
+        await closeTrainView(view, [cars]);
+      }
+    }, {timeout: TIMEOUT});
 
   test('openFor leaves a hidden context panel hidden', async () => {
     const table = grok.shell.addTable(twoClassTable(100));
@@ -381,21 +452,19 @@ category('UI: Train', () => {
       expect(!isShown(v.folds.root) && isShown(v.testFraction.root), true, 'Folds is shown for Hold-out');
       expect(v.settings().scheme, 'holdout');
       v.scheme.value = 'K-fold, stratified';
-      v.update(DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'y', [1, 2, 3, 4]));
+      v.update('regression');
       expectArray(v.scheme.items, ['K-fold', 'Hold-out']);
       expect(`${v.scheme.value} ${v.settings().stratified}`, 'K-fold false');
-      v.update(DG.Column.fromStrings('label', ['a', 'b', 'a', 'b']));
+      v.update('classification');
       expectArray(v.scheme.items, ['K-fold, stratified', 'K-fold', 'Hold-out']);
       expect(v.scheme.value, 'K-fold, stratified');
-      const regression = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'y', [1, 2, 3, 4]);
-      const classification = DG.Column.fromStrings('label', ['a', 'b', 'a', 'b']);
       v.scheme.value = 'K-fold';
-      v.update(regression);
-      v.update(classification);
+      v.update('regression');
+      v.update('classification');
       expect(v.scheme.value, 'K-fold', 'the classification\'s K-fold is not given back');
-      v.update(regression);
+      v.update('regression');
       v.scheme.value = 'Hold-out';
-      v.update(classification);
+      v.update('classification');
       expect(v.scheme.value, 'Hold-out', 'the scheme picked for the regression is not kept');
 
       v.restore({...v.settings(), scheme: 'holdout'}, 7);
@@ -530,6 +599,55 @@ category('UI: Train', () => {
         await closeTrainView(liveView, [live]);
       }
     }, {timeout: TIMEOUT * 2});
+
+  test('a superseded training\'s task-bar progress closes before its training stops', async () => {
+    const iris = await openIris();
+    const gate = new EngineGate();
+    // Entries of earlier tests may still show the same text: only this view's own count.
+    const earlier = new Set(taskBarEntries());
+    const view = await TrainView.create(iris, null, withGatedXgboost(gate));
+    grok.shell.addView(view);
+    const progressOf = () => taskBarEntry('Training XGBoost model', earlier);
+    try {
+      await waitUntil(() => view.isTraining && progressOf() !== undefined,
+        () => `XGBoost does not train with a progress: ${trainState(view)}`, WAIT_MS);
+      const superseded = progressOf()!;
+      setHyperparameter(view, 'maxDepth', 2);
+      await waitUntil(() => !superseded.isConnected, () => 'The superseded progress stays while its training waits ' +
+        `(${progressOf() === superseded ? 'the same' : 'another'} entry; ${trainState(view)})`, WAIT_MS);
+      expect(progressOf() === undefined, true, 'A newer training shows a progress before the superseded one stops');
+      expect(view.isTraining, true, 'The superseded training ended before the gate opened');
+      await retrain(view, () => gate.open());
+    } finally {
+      gate.open();
+      await closeTrainView(view, [iris]);
+    }
+  }, {timeout: TIMEOUT});
+
+  test('a target with more than the live classes does not retrain on a change and says why', async () => {
+    const rows = 600;
+    const table = DG.DataFrame.fromColumns([
+      DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'a', valuesOf(rows, (i) => i % 7)),
+      DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'b', valuesOf(rows, (i) => i % 11)),
+      textOf(rows, 'c', (i) => `c${i % 60}`)]);
+    table.name = `forge-test-classes-${Date.now()}`;
+    const view = await TrainView.create(table, null, [instantEngine()]);
+    grok.shell.addView(view);
+    const hint = '\'c\' has 60 classes, so the model does not retrain on every change. Click Train.';
+    try {
+      view.targetInput.value = table.getCol('c');
+      await waitUntil(() => isSettled(view) && isTrainShown(view) && resultsText(view).includes(hint),
+        () => `Train and the class-cap hint are not shown: ${trainState(view)}`, WAIT_MS);
+      const runs = (await runsOf([table])).length;
+      view.featuresInput.value = [table.getCol('a')];
+      await waitUntil(() => isSettled(view) && isTrainShown(view) && resultsText(view).includes(hint),
+        () => `Train and the class-cap hint are not shown after a change: ${trainState(view)}`, WAIT_MS);
+      expect(view.lastTraining === undefined, true, 'A change trained the model');
+      expect((await runsOf([table])).length, runs, 'A change recorded a run');
+    } finally {
+      await closeTrainView(view, [table]);
+    }
+  }, {timeout: TIMEOUT});
 });
 
 /** A text column of [rows] values made by [value]. */
@@ -817,6 +935,33 @@ category('UI: Results', () => {
     expect(body()?.querySelectorAll(':scope > ul').length, 1);
     expect(body()?.querySelectorAll(':scope > ul > li').length, 2);
   });
+
+  test('a Target or Validation change clears the results at once; a setting keeps them until new ones', async () => {
+    const table = twoClassTable(100);
+    table.columns.insert(textOf(100, 'kind', (i) => ['p', 'q', 'r'][i % 3]), 0);
+    const view = await openTrainView(table, [instantEngine()]);
+    const awaitShown = async (old: string | null) => {
+      await awaitTrained(view);
+      await waitUntil(() => shownRun(view) !== null && shownRun(view) !== old,
+        () => `No new result is shown: ${trainState(view)}`, WAIT_MS);
+    };
+    try {
+      const first = shownRun(view);
+      expect(first !== null, true, 'No result is shown');
+      setHyperparameter(view, 'maxDepth', 2);
+      expect(shownRun(view), first, 'A setting change cleared the results');
+      await awaitShown(first);
+
+      view.validationInputs.scheme.value = 'Hold-out';
+      expect(shownRun(view), null, 'A Validation change kept the results');
+      await awaitShown(null);
+
+      view.targetInput.value = table.getCol('kind');
+      expect(shownRun(view), null, 'A Target change kept the results');
+    } finally {
+      await closeTrainView(view, [table]);
+    }
+  }, {timeout: TIMEOUT});
 
   test('resultsLayout: Insights & Tips is always in row 2, Class balance in its template row', async () => {
     const withoutWrong = new Set<PanelKey>(['predictedVsActual', 'confusions', 'insights', 'features', 'correlation',
@@ -1234,13 +1379,12 @@ category('UI: Runs', () => {
 
   test('isSameInputs: every input but Predict probability, the threshold and its metric trains another model',
     async () => {
-      const engine = emptyEngine('forge-test-a');
-      const run: RunInputs = {engine, targetName: 'label', featureNames: ['a', 'b'], hyperparameters: {iterations: 20},
-        missingValues: {mode: 'skip'}, steps: NO_PREPARATION_STEPS, twoClasses: true, validation: DEFAULT_VALIDATION,
-        seed: 42};
+      const run = sessionRun(1, {hyperparameters: {iterations: 20}});
+      const {engine} = run;
       const changes: [string, Partial<RunInputs>][] = [
         ['method', {engine: {...engine, name: 'forge-test-b'}}],
         ['target', {targetName: 'b'}],
+        ['task', {task: 'regression'}],
         ['features', {featureNames: ['a']}],
         ['settings', {hyperparameters: {iterations: 30}}],
         ['missing values', {missingValues: {mode: 'keep'}}],
@@ -1260,8 +1404,7 @@ category('UI: Runs', () => {
       for (const [name, change] of recuts)
         expect(isSameInputs(run, {...run, ...change}), true, name);
 
-      const session = (search?: SearchRecord): SessionRun => ({...run, number: 1, status: 'completed',
-        featureGaps: false, rowCount: 100, settingsStatus: 'Default', search});
+      const session = (search?: SearchRecord): SessionRun => ({...run, search});
       const all = session();
       const heldOut = session(searchRecord({rows: 120, fraction: 0.2}));
       expectArray([isSameModel(all, all), isSameModel(heldOut, {...heldOut}), isSameModel(all, heldOut),
@@ -1270,11 +1413,7 @@ category('UI: Runs', () => {
 
   test('RunsPanel.grid: a new grid over the runs frame each call, the frame\'s current row, no current-object change ' +
     'from a header', async () => {
-    const inputs: RunInputs = {engine: emptyEngine('forge-test-a'), targetName: 'label', featureNames: ['a', 'b'],
-      hyperparameters: {iterations: 20}, missingValues: {mode: 'skip'}, steps: NO_PREPARATION_STEPS, twoClasses: true,
-      validation: DEFAULT_VALIDATION, seed: 42};
-    const runOf = (number: number): SessionRun => ({...inputs, number, status: 'completed', rowCount: 100,
-      featureGaps: false, settingsStatus: 'Default'});
+    const runOf = (number: number) => sessionRun(number, {hyperparameters: {iterations: 20}});
     const [newest, older] = [runOf(2), runOf(1)];
     const panel = new RunsPanel(() => {});
     panel.update([newest, older]);
@@ -1818,7 +1957,7 @@ category('UI: Compared models', () => {
       sessionRun(number, {metrics: {train: {accuracy}, validation: {accuracy}}});
     const dropped: number[] = [];
     const cards = new ModelCards(() => {}, (...runs) => dropped.push(...runs.map((r) => r.number)), () => {});
-    cards.update(ModelCards.keyOf('label', DEFAULT_VALIDATION, 42), true);
+    cards.update(ModelCards.keyOf('label', 'classification', DEFAULT_VALIDATION, 42), true);
     const [r1, r2, r3] = [run(1, 0.9), run(2, 0.8), run(3, 0.7)];
     cards.setCurrent(r1);
     cards.pin(r1);
@@ -1843,7 +1982,7 @@ category('UI: Compared models', () => {
     'follows the key, shows all its rows each time it shows; the ribbon\'s "+" and the group', async () => {
     const run = (number: number, metrics: MetricValues) =>
       sessionRun(number, {metrics: {train: metrics, validation: metrics}});
-    const key = ModelCards.keyOf('label', DEFAULT_VALIDATION, 42);
+    const key = ModelCards.keyOf('label', 'classification', DEFAULT_VALIDATION, 42);
     const restored: SessionRun[] = [];
     const newCards = () => {
       const cards = new ModelCards((r) => restored.push(r), () => {}, () => {});
@@ -1897,7 +2036,7 @@ category('UI: Compared models', () => {
       expect(cards.grid.dataFrame.currentRowIdx, -1);
       expectArray(Array.from(cards.grid.getRowOrder()), [0, 1, 2]);
 
-      cards.update(ModelCards.keyOf('other', DEFAULT_VALIDATION, 42), true);
+      cards.update(ModelCards.keyOf('other', 'classification', DEFAULT_VALIDATION, 42), true);
       expect(cards.rows.length, 0);
       expect(isDisabled(cards.addButton), true, '"+" is enabled for a model of other data');
       expect(isShown(cards.group.root), false, 'the group shows without a row');

@@ -9,14 +9,15 @@ import {apply, CHECK_TIMEOUT_MS, EnginePrediction, isInteractive, LoopProgress, 
 import {ForgeError} from '../forge-error';
 import {ModelTask} from '../generated/db';
 import {dummyFit, dummyOutOfFold, DummyPrediction} from '../metrics/dummy';
-import {bestThreshold, BestThresholdMetric, classesOf, classLabelMetrics, ClassMetrics, ClassProbabilities, Curves,
+import {bestThreshold, BestThresholdMetric, classLabelMetrics, ClassMetrics, ClassProbabilities, Curves,
   measuredRows, METRIC_IDS, MetricValues, metricsOf, probabilityOf, r2StandardError, taskOf} from '../metrics/metrics';
 import {targetProxyOf} from '../metrics/proxy';
 import {SplitClassRows, SplitCounts, SplitErrors, SplitValues, TargetProxy} from '../metrics/quality';
 import {classMetricsOf, curvesOf, measure, Measured, SCORE_METRIC_IDS} from '../metrics/report';
 import {missingColumnsOf, MissingValuesSettings, missingValuesProblems, prepareMissingValues}
   from '../preparation/missing-values';
-import {DEFAULT_THRESHOLD, PreparationSteps, PreparedFeatures, prepareFeatures, replayPostprocessing, twoClasses}
+import {twoClasses} from '../preparation/class-column';
+import {DEFAULT_THRESHOLD, PreparationSteps, PreparedFeatures, prepareFeatures, replayPostprocessing}
   from '../preparation/pipeline';
 import {CLASS_PROBABILITIES, IGNORE_MISSING, IMPUTE_MISSING, isRecord, MissingValuesRecord, PreparationOptions}
   from '../preparation/preparation-options';
@@ -25,6 +26,8 @@ import {bigIntProblem} from './default-features';
 import {dataInsights, Insight} from './insights';
 import {minimumRows, splitRows, validationFolds, ValidationSettings} from './k-fold';
 import type {SearchRecord} from './search';
+import {distinctValues, MAX_LIVE_CLASSES, onlyOneValue, targetProblem, targetTasksOf, taskTargetOf}
+  from './target-task';
 
 export interface ColumnSchema { name: string; type: string; semType?: string }
 export interface TargetSchema extends ColumnSchema { categories?: string[] }
@@ -69,11 +72,18 @@ export interface TrainingSelection {
   /** Undefined when none was chosen: {@link selectedMissingValues} gives the method's default. */
   missingValues?: MissingValuesSettings;
   steps: PreparationSteps;
+  /** Undefined when none was chosen: {@link selectedTask} gives the target's default. */
+  task?: ModelTask;
 }
 
 /** The selection's missing-values handling, or the method's default when none was chosen. */
 export function selectedMissingValues(selection: TrainingSelection): MissingValuesSettings {
   return selection.missingValues ?? defaultMissingValues(selection.engine);
+}
+
+/** The selection's task, or the target's default ({@link targetTasksOf}) when none was chosen. */
+export function selectedTask(selection: Pick<TrainingSelection, 'task' | 'target'>): ModelTask {
+  return selection.task ?? targetTasksOf(selection.target).task;
 }
 
 /** The data a model is trained on. `features` and `target` are the selection's columns with the missing values
@@ -117,7 +127,7 @@ export interface TrainingResult extends TrainingSetup {
   seed: number;
   hyperparameters: Hyperparameters;
   rowCount: number;
-  /** The selection's target the predictions are measured against. */
+  /** The prepared target the predictions are measured against. */
   actual: DG.Column;
   /** The out-of-fold prediction (null for a row of no fold), probabilities and each row's fold (-1 for none), kept to
    * re-cut the labels. */
@@ -169,12 +179,12 @@ const NUMERICAL = DG.COLUMN_TYPE_FILTER.NUMERICAL_NO_DATE_TIME;
 const NO_METHOD = 'No method can learn from this selection. Check the features and the target.';
 const NO_FEATURE_LEFT = 'Skip unique categories leaves no feature. Check more features.';
 
-/** The task and the target schema follow the selection's target. */
+/** The task and the target's categories follow the prepared target, the target's name and type the selection's. */
 export function trainingSetupOf(request: TrainingRequest): TrainingSetup {
   const {target, features, validation, prepared} = request;
   const targetSchema: TargetSchema = columnSchemaOf(target);
-  if (!target.matches(NUMERICAL))
-    targetSchema.categories = target.categories;
+  if (!prepared.target.matches(NUMERICAL))
+    targetSchema.categories = prepared.target.categories;
   const split = {isStratified: stratifyColumn(request) !== undefined, isShuffled: validation.shuffle};
   return {
     task: taskOf(prepared.target),
@@ -191,9 +201,9 @@ export function validationSplit(request: TrainingRequest): Int32Array {
   return splitRows(request.prepared.target.length, request.validation, request.seed, stratifyColumn(request));
 }
 
-/** The selection's target when the validation is stratified and it is a classification (with Predict probability
- * too: the classes of the selection's target); undefined when the split is not stratified. */
-function stratifyColumn({validation, target}: TrainingRequest): DG.Column | undefined {
+/** The prepared target when the validation is stratified and it is a classification (with Predict probability too:
+ * its classes); undefined when the split is not stratified. */
+function stratifyColumn({validation, prepared: {target}}: TrainingRequest): DG.Column | undefined {
   return validation.stratified && taskOf(target) === 'classification' ? target : undefined;
 }
 
@@ -218,11 +228,12 @@ export async function checkSelection(selection: TrainingSelection, engines: Engi
   CheckOptions = {}): Promise<SelectionCheck> {
   const {engine} = selection;
   const complete = engines.filter(isComplete);
+  const task = selectedTask(selection);
   // The missing values are handled only when it trains.
-  const prepared = prepareFeatures(selection.features, selection.target, selection.steps,
+  const prepared = prepareFeatures(selection.features, taskTargetOf(selection.target, task), selection.steps,
     {preprocessingInfo: [], postprocessingInfo: []}, semTypes);
   const {columns, target} = prepared;
-  const problems = ruleProblems(selection, columns, semTypes);
+  const problems = ruleProblems(selection, task, columns, semTypes);
   if (hasDataProblems(problems))
     return failedCheck(problems);
   const semTypeFeatures = columns.filter((c) => isSemTypeFeature(c, semTypes)).map(columnSchemaOf);
@@ -234,9 +245,9 @@ export async function checkSelection(selection: TrainingSelection, engines: Engi
   problems.method.push(...methodProblem(engine, applicable, pending, failed, semTypeFeatures));
   const isListed = applicable.some((e) => e.name === engine.name);
   return {problems, engines: applicable,
-    best: selectBestEngine(applicable, columns, selection.target, selection.features),
-    isInteractive: isListed && await retrainsLive(engine, columns, target, timeoutMs), failed, pending, prepared,
-    insights: dataInsights(columns, selection.target), semTypeFeatures};
+    best: selectBestEngine(applicable, columns, target, selection.features),
+    isInteractive: isListed && await trainsOnChange(engine, columns, target, timeoutMs), failed, pending, prepared,
+    insights: dataInsights(columns, target), semTypeFeatures};
 }
 
 /** [check] with the [late] answers of its pending methods: the methods in [discovery] order, nothing pending, the
@@ -316,11 +327,23 @@ export async function retrainsLive(engine: Engine, features: DG.Column[], target
   return engine.isLiveUpdate && await isInteractive(engine, features, target, timeoutMs);
 }
 
+/** A change of the selection retrains [engine] at once: [target] has at most {@link MAX_LIVE_CLASSES} classes and it
+ * {@link retrainsLive}. */
+export async function trainsOnChange(engine: Engine, features: DG.Column[], target: DG.Column,
+  timeoutMs: number = CHECK_TIMEOUT_MS): Promise<boolean> {
+  return !hasTooManyLiveClasses(target) && await retrainsLive(engine, features, target, timeoutMs);
+}
+
+/** [target] is a classification target with more than {@link MAX_LIVE_CLASSES} classes: no live retraining. */
+export function hasTooManyLiveClasses(target: DG.Column): boolean {
+  return target.isCategorical && distinctValues(target) > MAX_LIVE_CLASSES;
+}
+
 /** Rules 1-7 and 9: checks of the column list that call no method; rules 1b and 7 look at the [prepared] columns,
  * which only Skip unique categories can leave empty; rule 7 leaves out the features of [semTypes] (rule 7c is the
  * method's, {@link methodProblem}). */
-function ruleProblems(selection: TrainingSelection, prepared: DG.Column[], semTypes: readonly string[]):
-  TrainingProblems {
+function ruleProblems(selection: TrainingSelection, task: ModelTask, prepared: DG.Column[],
+  semTypes: readonly string[]): TrainingProblems {
   const {engine, features, target} = selection;
   const problems = noProblems();
   const targetName = target.name;
@@ -340,7 +363,10 @@ function ruleProblems(selection: TrainingSelection, prepared: DG.Column[], semTy
   if (target.type === DG.COLUMN_TYPE.BIG_INT)
     problems.target.push(bigIntProblem(targetName, engine.name, 'choose another target'));
   if (!isNumerical && !hasTwoValues(target))
-    problems.target.push(`The target '${targetName}' has only one value; a classifier needs at least two.`);
+    problems.target.push(`The target ${onlyOneValue(targetName)}`);
+  const unlearnable = targetProblem(target, task);
+  if (unlearnable !== undefined)
+    problems.target.push(unlearnable);
   if (!isNumerical && !target.isCategorical) {
     problems.target.push(`${engine.name} cannot predict '${targetName}' (type ${target.type}). ` +
       'Choose a numerical, text or boolean target.');
@@ -375,7 +401,7 @@ function cannotLearn(engine: Engine): string {
 }
 
 /** Skips the rows with a missing target, handles the features' missing values as chosen, then applies the
- * preparation steps. */
+ * preparation steps to the features and the task's target ({@link taskTargetOf}). */
 export async function prepareTraining(selection: TrainingSelection): Promise<TrainingRequest> {
   const {engine, hyperparameters, seed, validation} = selection;
   const missingValues = selectedMissingValues(selection);
@@ -397,7 +423,7 @@ export async function prepareTraining(selection: TrainingSelection): Promise<Tra
   const impute = missingValues.mode === 'impute' ? missingValues.impute : undefined;
   const record: MissingValuesRecord = impute === undefined ? {mode: missingValues.mode, skippedRows} :
     {mode: 'impute', neighbors: impute.neighbors, distance: impute.distance, skippedRows};
-  const prepared = prepareFeatures(features, target, selection.steps,
+  const prepared = prepareFeatures(features, taskTargetOf(target, selectedTask(selection)), selection.steps,
     {preprocessingInfo, postprocessingInfo: [], missingValues: record}, semTypes);
   return {engine, features, target, keptRows: handled.keptRows, prepared, hyperparameters, seed, validation};
 }
@@ -426,14 +452,15 @@ export async function trainModel(request: TrainingRequest, progress?: LoopProgre
   const validated = (col: DG.Column) => heldOut === null ? col : col.clone(heldOut);
 
   await checkCancelled(progress);
+  progress?.update(100 * folds / steps, 'Final model');
   const blob = await train(engine, columns, target, hyperparameters);
   const {prediction: trainPrediction, probabilities} = await apply(engine, columns, blob);
-  progress?.update(100, 'Final model');
+  progress?.update(100, 'Measuring');
+  await checkCancelled(progress);
 
   const result = {...setup, blob, prediction: trainPrediction, seed, hyperparameters: {...hyperparameters}, rowCount,
     ...(request.search === undefined ? {} : {search: request.search})};
-  const classes = setup.target.categories === undefined ? [] : classesOf(request.target);
-  const positiveClass = classes.length === 2 ? classes[0] : undefined;
+  const positiveClass = twoClasses(target)?.[0];
   const validationProbabilities = probabilities === undefined ? undefined :
     outOfFoldProbabilities(foldResults, probabilities, fold, position);
   const validatedTarget = validated(target);
@@ -444,12 +471,14 @@ export async function trainModel(request: TrainingRequest, progress?: LoopProgre
       undefined : {...validationProbabilities, columns: validationProbabilities.columns.map(validated)},
     request.keepsValidationCurves === true),
     request.holdOut === undefined ? undefined : testMetrics(engine, request.holdOut, blob, setup.task, positiveClass)]);
+  await checkCancelled(progress);
   const {record, curves} = recordOf(onTrain, onValidation, positiveClass, test?.values);
   Object.assign(record, qualityFactsOf(request, setup.task, positiveClass, fold, validated,
     {train: {actual: target, prediction: trainPrediction},
       validation: {actual: validatedTarget, prediction: validatedOutOfFold}, test: test?.test}));
+  await checkCancelled(progress);
   const validationCurves = request.keepsValidationCurves === true ? curvesOf(onValidation.report) : undefined;
-  const plain: TrainingResult = {...result, metrics: record, probabilities, curves, actual: request.target,
+  const plain: TrainingResult = {...result, metrics: record, probabilities, curves, actual: target,
     outOfFold: {prediction: outOfFold, probabilities: validationProbabilities, fold},
     foldMetrics: foldMetricsOf(setup.task, target, outOfFold, positiveClass, validationProbabilities, fold),
     ...(validationCurves === undefined ? {} : {validationCurves}), ...(test === undefined ? {} : {test: test.test})};
@@ -499,7 +528,7 @@ function qualityFactsOf(request: TrainingRequest, task: ModelTask, positiveClass
   }
   if (trainDummy.label !== undefined)
     facts.majorityClass = trainDummy.label;
-  const proxy = targetProxyOf(request.features, request.target, positiveClass, featureSemTypesOf(engine));
+  const proxy = targetProxyOf(request.features, target, positiveClass, featureSemTypesOf(engine));
   if (proxy !== undefined)
     facts.proxy = proxy;
   return facts;
