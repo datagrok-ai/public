@@ -19,6 +19,8 @@ Feature: Trellis plot cells, full screen and legend
     Then some rows should be selected
     And no rows where "SEX" is "M" should be selected
     And no rows where "RACE" is "Black" should be selected
+    And no rows where "RACE" is "Asian" should be selected
+    And no rows where "RACE" is "Other" should be selected
     When user sets "labelColumnNames" inner property of trellis plot viewer to "USUBJID"
     And user selects rows where "AGE" is between 20 and 25
     Then the "cell labels shown F | Black" reading of trellis plot viewer should be 1

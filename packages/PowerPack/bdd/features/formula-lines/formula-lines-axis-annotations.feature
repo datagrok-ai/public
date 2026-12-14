@@ -121,7 +121,10 @@ Feature: The Annotations group on a numeric axis
     Given user adds a histogram viewer with:
       | valueColumnName | AGE |
     And user resizes histogram viewer to 800 by 500
-    When user picks "Annotations > Add Line" from the context menu of the "left edge of x axis" area of histogram viewer
+    When user right-clicks on the "left edge of x axis" area of histogram viewer
+    Then the open menu should list "Annotations > Add Band"
+    When user closes the context menu
+    And user picks "Annotations > Add Line" from the context menu of the "left edge of x axis" area of histogram viewer
     And user clicks OK button in "Formula Lines" dialog
     Then "formulaLines" property of histogram viewer should contain "${AGE} = 45.0"
     When user sets "formulaLines" property of histogram viewer to ""

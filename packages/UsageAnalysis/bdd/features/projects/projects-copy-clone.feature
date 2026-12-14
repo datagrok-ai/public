@@ -1,10 +1,10 @@
 @journey @realizes:views.projects @realizes:sharing.share-dialog
 Feature: A project saved as the original, as a copy with link and as a copy with clone
-  demog.csv with a bar chart is saved as a project, shared with the second account from its
+  demog-1000.csv with a bar chart is saved as a project, shared with the second account from its
   Dashboards card and saved again with a scatter plot ("Save original project"). A line chart is
   added and the project saved as a copy whose table is linked to the original's; the original still
   has no line chart (GROK-19750). A histogram is added and the project saved as a copy with its own
-  (cloned) table. The copies are shared too. The link copy's Content pane marks demog as linked;
+  (cloned) table. The copies are shared too. The link copy's Content pane marks demog-1000 as linked;
   deleting the original leaves the demo file and the clone copy working, while the link copy loses
   the table. Translated from the TestTrack case Projects/projects-copy-clone.
 
@@ -40,18 +40,18 @@ Feature: A project saved as the original, as a copy with link and as a copy with
     And no project named "BDDCopyCloneLink{time}" is on the server
     And no project named "BDDCopyCloneClone{time}" is on the server
 
-  Scenario: The original is saved from demog with a bar chart
+  Scenario: The original is saved from demog-1000 with a bar chart
     Given Files tree node inside browse tree is expanded
     And Files---Demo tree node inside browse tree is expanded
-    When user double-clicks Files---Demo---demog.csv tree node inside browse tree
-    Then the "demog" view should be current
+    When user double-clicks Files---Demo---demog-1000.csv tree node inside browse tree
+    Then the "demog-1000" view should be current
     Given the toolbox pane is shown
     When user clicks on "bar chart" icon in toolbox
     Then bar chart viewer should be visible
     When user clicks on Save ribbon item
     Then "Save project" dialog should be visible
-    And "Creation script" button in "demog" project table in "Save project" dialog should be visible
-    And Data sync switch in "demog" project table in "Save project" dialog should be checked
+    And "Creation script" button in "demog-1000" project table in "Save project" dialog should be visible
+    And Data sync switch in "demog-1000" project table in "Save project" dialog should be checked
     When user enters "BDDCopyClone{time}" into Name text input in "Save project" dialog
     And user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close
@@ -71,7 +71,7 @@ Feature: A project saved as the original, as a copy with link and as a copy with
     Then the context panel should show "BDDCopyClone{time}"
     And value of "Created by" details field in context panel should contain text "Admin"
     Given Content pane in context panel is expanded
-    Then Content pane in context panel should contain text "demog"
+    Then Content pane in context panel should contain text "demog-1000"
     Given "Custom views" pane in context panel is expanded
     Then "Custom views" pane in context panel should contain text "No personal view customizations"
 
@@ -89,7 +89,7 @@ Feature: A project saved as the original, as a copy with link and as a copy with
 
   Scenario: The original is saved again with a scatter plot
     When user double-clicks on BDDCopyClone{time} gallery card and the project opens
-    Then the "demog" view should be current
+    Then the "demog-1000" view should be current
     And bar chart viewer should be visible
     Given the toolbox pane is shown
     When user clicks on "scatter plot" icon in toolbox
@@ -108,7 +108,7 @@ Feature: A project saved as the original, as a copy with link and as a copy with
     And user enters "BDDCopyClone{time}" into gallery search
     And user clicks on "Refresh" icon inside gallery toolbar
     And user double-clicks on BDDCopyClone{time} gallery card and the project opens
-    Then the "demog" view should be current
+    Then the "demog-1000" view should be current
     Given the toolbox pane is shown
     When user clicks on "line chart" icon in toolbox
     Then line chart viewer should be visible
@@ -117,9 +117,9 @@ Feature: A project saved as the original, as a copy with link and as a copy with
     When user selects "Save a copy" in radio input in "Save project" dialog
     Then Name text input in "Save project" dialog should have value "Copy of BDDCopyClone{time}"
     When user enters "BDDCopyCloneLink{time}" into Name text input in "Save project" dialog
-    And user selects "Link" in choice input in "demog" project table in "Save project" dialog
-    Then choice input in "demog" project table in "Save project" dialog should have value "Link"
-    And "Local data changes will not be saved" text in "demog" project table in "Save project" dialog should be visible
+    And user selects "Link" in choice input in "demog-1000" project table in "Save project" dialog
+    Then choice input in "demog-1000" project table in "Save project" dialog should have value "Link"
+    And "Local data changes will not be saved" text in "demog-1000" project table in "Save project" dialog should be visible
     When user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close
     And an info balloon containing 'Project "BDDCopyCloneLink{time}" uploaded' should have been shown
@@ -132,12 +132,12 @@ Feature: A project saved as the original, as a copy with link and as a copy with
     And user enters "BDDCopyCloneLink{time}" into gallery search
     And user clicks on "Refresh" icon inside gallery toolbar
     And user double-clicks on BDDCopyCloneLink{time} gallery card and the project opens
-    Then the "demog" view should be current
+    Then the "demog-1000" view should be current
     And grid should be visible
     And line chart viewer should be visible
     And bar chart viewer should be visible
     And scatter plot viewer should be visible
-    And the table should have 5850 rows
+    And the table should have 1000 rows
 
   Scenario: The original still has no line chart (GROK-19750)
     When user picks "Close All" from the context menu of browse tab
@@ -147,14 +147,14 @@ Feature: A project saved as the original, as a copy with link and as a copy with
     And user enters "BDDCopyClone{time}" into gallery search
     And user clicks on "Refresh" icon inside gallery toolbar
     And user double-clicks on BDDCopyClone{time} gallery card and the project opens
-    Then the "demog" view should be current
+    Then the "demog-1000" view should be current
     And grid should be visible
     And bar chart viewer should be visible
     And scatter plot viewer should be visible
     And line chart viewer should be absent
 
   Scenario: A copy with clone is saved with a histogram and opens with its own table
-    Then the "demog" view should be current
+    Then the "demog-1000" view should be current
     Given the toolbox pane is shown
     When user clicks on "histogram" icon in toolbox
     Then histogram viewer should be visible
@@ -162,7 +162,7 @@ Feature: A project saved as the original, as a copy with link and as a copy with
     Then "Save project" dialog should be visible
     When user selects "Save a copy" in radio input in "Save project" dialog
     And user enters "BDDCopyCloneClone{time}" into Name text input in "Save project" dialog
-    Then choice input in "demog" project table in "Save project" dialog should have value "Clone"
+    Then choice input in "demog-1000" project table in "Save project" dialog should have value "Clone"
     When user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close
     And an info balloon containing 'Project "BDDCopyCloneClone{time}" uploaded' should have been shown
@@ -173,11 +173,11 @@ Feature: A project saved as the original, as a copy with link and as a copy with
     And user enters "BDDCopyCloneClone{time}" into gallery search
     And user clicks on "Refresh" icon inside gallery toolbar
     And user double-clicks on BDDCopyCloneClone{time} gallery card and the project opens
-    Then the "demog" view should be current
+    Then the "demog-1000" view should be current
     And histogram viewer should be visible
     And bar chart viewer should be visible
     And scatter plot viewer should be visible
-    And the table should have 5850 rows
+    And the table should have 1000 rows
 
   Scenario: The original opens from the address its Links... dialog gives
     When user picks "Close All" from the context menu of browse tab
@@ -199,7 +199,7 @@ Feature: A project saved as the original, as a copy with link and as a copy with
     When user picks "Close All" from the context menu of browse tab
     Then the "Home" view should be current
     When user opens the address "/p/Admin.BDDCopyClone{time}"
-    Then the "demog" view should be current
+    Then the "demog-1000" view should be current
     And bar chart viewer should be visible
     And scatter plot viewer should be visible
     And line chart viewer should be absent
@@ -243,8 +243,8 @@ Feature: A project saved as the original, as a copy with link and as a copy with
     And user enters "BDDCopyCloneLink{time}" into gallery search
     And user clicks on "Refresh" icon inside gallery toolbar
     And user double-clicks on BDDCopyCloneLink{time} gallery card and the project opens
-    Then the "demog" view should be current
-    And the table should have 5850 rows
+    Then the "demog-1000" view should be current
+    And the table should have 1000 rows
     And line chart viewer should be visible
     And bar chart viewer should be visible
     And scatter plot viewer should be visible
@@ -263,8 +263,8 @@ Feature: A project saved as the original, as a copy with link and as a copy with
     And user clicks on BDDCopyCloneLink{time} gallery card
     Then the context panel should show "BDDCopyCloneLink{time}"
     Given Content pane in context panel is expanded
-    Then Content pane in context panel should contain text "demog"
-    When user hovers over link icon in demog tree node in Content pane in context panel
+    Then Content pane in context panel should contain text "demog-1000"
+    When user hovers over link icon in demog-1000 tree node in Content pane in context panel
     Then tooltip should contain text "This entity is not included to this project, but linked."
 
   Scenario: The original is deleted; the copies stay, and so does the demo file
@@ -280,15 +280,15 @@ Feature: A project saved as the original, as a copy with link and as a copy with
     Given Files tree node inside browse tree is expanded
     When user clicks on "Files > Demo" tree node inside browse tree
     Then the "Demo" view should be current
-    And demog.csv link in gallery should be visible
+    And demog-1000.csv link in gallery should be visible
 
   Scenario: The copy with clone still opens with its data
     When user clicks on Dashboards tree node inside browse tree
     And user enters "BDDCopyClone" into gallery search
     And user clicks on "Refresh" icon inside gallery toolbar
     And user double-clicks on BDDCopyCloneClone{time} gallery card and the project opens
-    Then the "demog" view should be current
-    And the table should have 5850 rows
+    Then the "demog-1000" view should be current
+    And the table should have 1000 rows
     And "Data loading error" dialog should be absent
     And no error or warning balloon should have been shown
 

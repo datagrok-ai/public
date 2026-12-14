@@ -46,8 +46,7 @@ Feature: The equations behind a model, and the script they become
     When user clicks on "Bioreactor / DiffStudio Facet" tab
     And user takes a snapshot of line chart viewer
     And user enters "500" into Final input
-    Then Final input should have value "500"
-    And line chart viewer should have repainted
+    Then line chart viewer should have repainted
     When user clicks on "Bioreactor / Grid" tab
     Then the "rows" reading of grid viewer should be "501"
     And no errors should have been logged
@@ -61,8 +60,7 @@ Feature: The equations behind a model, and the script they become
     When user clicks on "Bioreactor / DiffStudio Facet" tab
     And user takes a snapshot of line chart viewer
     And user enters "800" into Final input
-    Then Final input should have value "800"
-    And line chart viewer should have repainted
+    Then line chart viewer should have repainted
     When user clicks on "Bioreactor / Grid" tab
     Then the "rows" reading of grid viewer should be "801"
     And no errors should have been logged

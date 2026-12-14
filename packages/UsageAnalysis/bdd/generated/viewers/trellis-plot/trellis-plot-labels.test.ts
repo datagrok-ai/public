@@ -23,7 +23,7 @@ import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {insideWindow} from '@datagrok-libraries/bdd/bindings/common/geometry';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
 import {pressKeyIn, shouldBe, shouldContainText} from '@datagrok-libraries/bdd/bindings/common/steps';
-import {clearSelection, noneOfSelected, noneSelected, onlyOfAnySelected, onlyOfSelected, selectedRowCount, someSelected} from '@datagrok-libraries/bdd/bindings/platform/data';
+import {clearSelection, noneOfSelected, noneSelected, onlyOfAnySelected, onlyOfSelected, selectedRowCount} from '@datagrok-libraries/bdd/bindings/platform/data';
 import {closeCurrentView, openDataset, packageInstalled, switchTableView} from '@datagrok-libraries/bdd/bindings/platform/steps';
 import {detectTypes} from '@datagrok-libraries/bdd/bindings/tiers/molecules/molecules';
 import {addViewerWith, areaPainted, areaRepainted, areaTaller, areasSameSize, clickArea, clickAreaHolding, doubleClickArea, hasArea, hasNoArea, hoverArea, noErrors, oneTooltip, pointerAway, readingAsRemembered, readingAtLeast, readingBetween, readingHigherThanRemembered, readingIs, readingReads, rememberReading, resizeTo, restoreSize, setProperties, setProperty, tooltipValue} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
@@ -200,7 +200,7 @@ test.describe("Trellis plot category labels", () => {
       await session.step(209, "Then exactly one tooltip should be shown", () => oneTooltip(page));
       await session.step(210, "And tooltip should contain text \"Series\"", () => shouldContainText(page, el("tooltip"), "Series"));
       await session.step(211, "When user clicks on the \"y label (no value)\" area of trellis plot viewer", () => clickArea(page, "y label (no value)", el("trellis plot viewer")));
-      await session.step(212, "Then some rows should be selected", () => someSelected(page));
+      await session.step(212, "Then 388 rows should be selected", () => selectedRowCount(page, 388));
       await session.step(213, "And no errors should have been logged", () => noErrors(page));
       await session.step(214, "When user clears the row selection", () => clearSelection(page));
       await session.step(215, "And user closes the current view", () => closeCurrentView(page));

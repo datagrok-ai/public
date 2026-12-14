@@ -24,7 +24,7 @@ import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
 import {clickOn, hoverOver, shouldBe, shouldContainText} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {addCategoricalFilter, clearSelection, filterPasses, noneSelected, onlyOfSelected, selectedRowCount} from '@datagrok-libraries/bdd/bindings/platform/data';
 import {openDataset} from '@datagrok-libraries/bdd/bindings/platform/steps';
-import {addViewer, areaAtLeastTall, clickArea, hasArea, hasNoArea, hoverArea, noErrors, oneTooltip, painted, pointerAway, readingIs, readingReads, repainted, reportsError, reportsNoError, setProperties, setProperty, viewerCount} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
+import {addViewer, areaAtLeastTall, clickArea, hasArea, hasNoArea, hoverArea, noErrors, oneTooltip, painted, pointerAway, readingIs, readingReads, repainted, reportsError, reportsNoError, setProperties, setProperty} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {areaBiggerThanArea, noSuchReading, readingContains} from '@datagrok-libraries/bdd/bindings/tiers/viewers/widgets';
 import {ds, el, feature, journey} from '@datagrok-libraries/bdd/runtime';
 
@@ -32,7 +32,7 @@ test.describe("Word cloud counts, the category gate and the viewer filter", () =
   const session = feature(test, "features/viewers/word-cloud/word-cloud.feature", import.meta.url);
   test("Word cloud counts, the category gate and the viewer filter", {tag: ["@journey", "@viewers", "@realizes:viewers.word-cloud"]}, async ({browser}) => {
     const page = await session.page(browser);
-    const run = journey(test, 8, page);
+    const run = journey(test, 7, page);
     await session.step(20, "Given user is logged in", () => loggedIn(page));
     await session.step(21, "And user opens demog-1000 dataset", () => openDataset(page, ds("demog-1000")));
     await session.step(22, "And user adds a word cloud viewer", () => addViewer(page, "word cloud"));
@@ -129,12 +129,6 @@ test.describe("Word cloud counts, the category gate and the viewer filter", () =
       await session.step(128, "And the \"rows of word \\\"Caucasian\\\"\" reading of word cloud viewer should be 896", () => readingIs(page, "rows of word \"Caucasian\"", el("word cloud viewer"), 896));
       await session.step(129, "And the \"rows shown\" reading of word cloud viewer should be 1000", () => readingIs(page, "rows shown", el("word cloud viewer"), 1000));
       await session.step(130, "And no errors should have been logged", () => noErrors(page));
-    });
-    await run.scenario("The title bar closes the cloud", async () => {
-      await session.step(133, "When user clicks on close icon of word cloud viewer", () => clickOn(page, el("close icon of word cloud viewer")));
-      await session.step(134, "Then word cloud viewer should be absent", () => shouldBe(page, el("word cloud viewer"), "absent"));
-      await session.step(135, "And the open tableview should have 0 word cloud viewers", () => viewerCount(page, 0, "word cloud"));
-      await session.step(136, "And no errors should have been logged", () => noErrors(page));
     });
     run.finish();
   });

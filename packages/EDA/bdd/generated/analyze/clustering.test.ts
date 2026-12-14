@@ -51,7 +51,7 @@ test.describe("ML > Cluster runs DBSCAN on two columns and Markov clustering on 
       await session.step(53, "And no errors should have been logged", () => noErrors(page));
     });
     await run.scenario("The MCL dialog keeps OK disabled until a column is chosen", async () => {
-      await session.step(57, "Given user opens demog dataset", () => openDataset(page, ds("demog")));
+      await session.step(57, "Given user opens demog-1000 dataset", () => openDataset(page, ds("demog-1000")));
       await session.step(58, "When user picks \"ML > Cluster > MCL...\" from the top menu", () => pickFromTopMenu(page, "ML > Cluster > MCL..."));
       await session.step(59, "Then \"MCL Clustering\" dialog should be visible", () => shouldBe(page, el("\"MCL Clustering\" dialog"), "visible"));
       await session.step(60, "And OK button in \"MCL Clustering\" dialog should be disabled", () => shouldBe(page, el("OK button in \"MCL Clustering\" dialog"), "disabled"));

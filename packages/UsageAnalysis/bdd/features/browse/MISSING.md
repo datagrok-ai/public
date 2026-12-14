@@ -6,6 +6,14 @@
   exists"), a `/script/` address naming no script an empty Script view (logs the 404); the outcome is undecided, and
   the router's NullError on the next address followed is a bug either way. Claim when fixed: both addresses followed
   in `browse-routing`, what the fix shows, and the next address opening.
+- The Recent activity feed shows nothing once the user's newest 100 events are UI usage (BDD round 13 Dec 2026): datlas
+  `action_logger_service.dart` `getActivity` takes the newest `limit` raw events and only then drops those without an
+  entity, and the client ends the feed on an empty page; a run of another worker as the same account empties it, as do
+  ~100 clicks after a save. Fix: filter the showable events before the limit (an `exists` on an entity or markup
+  parameter in `applicable_events`; 2.45 s instead of 0.7 s on this stand's admin log, so look at the plan first). Claim
+  when fixed, in `browse-my-stuff` "A project just saved is in Recent": `And the current view should show the text
+  "bdd-browse-recent-{run}"` after both RecentActivity views, and after `/recent` `When user clicks on
+  "bdd-browse-recent-{run}" link` / `Then the context panel should show "bdd-browse-recent-{run}"`.
 
 ## Won't do
 

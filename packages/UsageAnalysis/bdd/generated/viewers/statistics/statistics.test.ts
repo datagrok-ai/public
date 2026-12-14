@@ -24,14 +24,14 @@ import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
 import {clickOn, shouldBe} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {filterPasses} from '@datagrok-libraries/bdd/bindings/platform/data';
 import {openDataset} from '@datagrok-libraries/bdd/bindings/platform/steps';
-import {addViewer, areaPainted, hasArea, hasNoArea, noErrors, readingIs, readingReads, reportsNoError, resizeTo, viewerCount} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
+import {addViewer, areaColor, areaNotColor, areaPainted, hasArea, hasNoArea, noErrors, readingIs, readingReads, reportsNoError, resizeTo, setProperty, viewerCount} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {ds, el, feature, journey} from '@datagrok-libraries/bdd/runtime';
 
 test.describe("The statistics table — one row per column, one column per aggregation", () => {
   const session = feature(test, "features/viewers/statistics/statistics.feature", import.meta.url);
   test("The statistics table — one row per column, one column per aggregation", {tag: ["@journey", "@viewers", "@realizes:viewers.stats-viewer", "@realizes:entities.viewer.action.close-viewer"]}, async ({browser}) => {
     const page = await session.page(browser);
-    const run = journey(test, 6, page);
+    const run = journey(test, 7, page);
     await session.step(17, "Given user is logged in", () => loggedIn(page));
     await session.step(18, "And user opens demog-1000 dataset", () => openDataset(page, ds("demog-1000")));
     await session.step(19, "And user adds a statistics viewer", () => addViewer(page, "statistics"));
@@ -95,16 +95,26 @@ test.describe("The statistics table — one row per column, one column per aggre
       await session.step(78, "And the \"row AGE\" area of statistics viewer should be painted", () => areaPainted(page, "row AGE", el("statistics viewer")));
       await session.step(79, "And no errors should have been logged", () => noErrors(page));
     });
+    await run.scenario("Back Color repaints the backdrop, and white takes it away again", async () => {
+      await session.step(82, "Then the \"view\" area of statistics viewer should not contain the color \"#9900FF\"", () => areaNotColor(page, "view", el("statistics viewer"), "#9900FF"));
+      await session.step(83, "When user sets \"backColor\" property of statistics viewer to \"#9900FF\"", () => setProperty(page, "backColor", el("statistics viewer"), "#9900FF"));
+      await session.step(84, "Then the \"view\" area of statistics viewer should contain the color \"#9900FF\"", () => areaColor(page, "view", el("statistics viewer"), "#9900FF"));
+      await session.step(85, "And the \"nulls of HEIGHT\" reading of statistics viewer should be \"128\"", () => readingReads(page, "nulls of HEIGHT", el("statistics viewer"), "128"));
+      await session.step(86, "And the \"columns shown\" reading of statistics viewer should be 11", () => readingIs(page, "columns shown", el("statistics viewer"), 11));
+      await session.step(87, "When user sets \"backColor\" property of statistics viewer to \"#FFFFFF\"", () => setProperty(page, "backColor", el("statistics viewer"), "#FFFFFF"));
+      await session.step(88, "Then the \"view\" area of statistics viewer should not contain the color \"#9900FF\"", () => areaNotColor(page, "view", el("statistics viewer"), "#9900FF"));
+      await session.step(89, "And no errors should have been logged", () => noErrors(page));
+    });
     await run.scenario("The title bar closes the statistics viewer, and adding it again computes the same table", async () => {
-      await session.step(82, "When user clicks on close icon of statistics viewer", () => clickOn(page, el("close icon of statistics viewer")));
-      await session.step(83, "Then statistics viewer should be absent", () => shouldBe(page, el("statistics viewer"), "absent"));
-      await session.step(84, "And the open tableview should have 0 statistics viewers", () => viewerCount(page, 0, "statistics"));
-      await session.step(85, "When user adds a statistics viewer", () => addViewer(page, "statistics"));
-      await session.step(86, "Then the open tableview should have 1 statistics viewer", () => viewerCount(page, 1, "statistics"));
-      await session.step(87, "And the \"columns shown\" reading of statistics viewer should be 11", () => readingIs(page, "columns shown", el("statistics viewer"), 11));
-      await session.step(88, "And the \"rows shown\" reading of statistics viewer should be 1000", () => readingIs(page, "rows shown", el("statistics viewer"), 1000));
-      await session.step(89, "And the \"avg of AGE\" reading of statistics viewer should be \"45.68\"", () => readingReads(page, "avg of AGE", el("statistics viewer"), "45.68"));
-      await session.step(90, "And no errors should have been logged", () => noErrors(page));
+      await session.step(92, "When user clicks on close icon of statistics viewer", () => clickOn(page, el("close icon of statistics viewer")));
+      await session.step(93, "Then statistics viewer should be absent", () => shouldBe(page, el("statistics viewer"), "absent"));
+      await session.step(94, "And the open tableview should have 0 statistics viewers", () => viewerCount(page, 0, "statistics"));
+      await session.step(95, "When user adds a statistics viewer", () => addViewer(page, "statistics"));
+      await session.step(96, "Then the open tableview should have 1 statistics viewer", () => viewerCount(page, 1, "statistics"));
+      await session.step(97, "And the \"columns shown\" reading of statistics viewer should be 11", () => readingIs(page, "columns shown", el("statistics viewer"), 11));
+      await session.step(98, "And the \"rows shown\" reading of statistics viewer should be 1000", () => readingIs(page, "rows shown", el("statistics viewer"), 1000));
+      await session.step(99, "And the \"avg of AGE\" reading of statistics viewer should be \"45.68\"", () => readingReads(page, "avg of AGE", el("statistics viewer"), "45.68"));
+      await session.step(100, "And no errors should have been logged", () => noErrors(page));
     });
     run.finish();
   });

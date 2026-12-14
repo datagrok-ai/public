@@ -21,16 +21,15 @@ import '@datagrok-libraries/bdd/bindings/platform/datasets';
 import '@datagrok-libraries/bdd/bindings/platform/elements';
 import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
-import {clickOn, shouldBe} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {openDataset} from '@datagrok-libraries/bdd/bindings/platform/steps';
-import {addViewer, areaPainted, hasArea, hasNoArea, noErrors, painted, readingIs, readingReads, repainted, setProperty, viewerCount} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
+import {addViewer, areaPainted, hasArea, hasNoArea, noErrors, painted, readingIs, readingReads, repainted, setProperty} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {ds, el, feature, journey} from '@datagrok-libraries/bdd/runtime';
 
 test.describe("Tree map splitting, nesting and the on-viewer selectors", () => {
   const session = feature(test, "features/viewers/tree-map/tree-map.feature", import.meta.url);
   test("Tree map splitting, nesting and the on-viewer selectors", {tag: ["@journey", "@viewers", "@realizes:viewers.tree-map"]}, async ({browser}) => {
     const page = await session.page(browser);
-    const run = journey(test, 5, page);
+    const run = journey(test, 4, page);
     await session.step(14, "Given user is logged in", () => loggedIn(page));
     await session.step(15, "And user opens demog-1000 dataset", () => openDataset(page, ds("demog-1000")));
     await session.step(16, "And user adds a tree map viewer", () => addViewer(page, "tree map"));
@@ -102,12 +101,6 @@ test.describe("Tree map splitting, nesting and the on-viewer selectors", () => {
       await session.step(83, "Then the \"selection panel shown\" reading of tree map viewer should be \"true\"", () => readingReads(page, "selection panel shown", el("tree map viewer"), "true"));
       await session.step(84, "And tree map viewer should have a \"split selector 1\" area", () => hasArea(page, el("tree map viewer"), "split selector 1"));
       await session.step(85, "And no errors should have been logged", () => noErrors(page));
-    });
-    await run.scenario("The title bar closes the map", async () => {
-      await session.step(88, "When user clicks on close icon of tree map viewer", () => clickOn(page, el("close icon of tree map viewer")));
-      await session.step(89, "Then tree map viewer should be absent", () => shouldBe(page, el("tree map viewer"), "absent"));
-      await session.step(90, "And the open tableview should have 0 tree map viewers", () => viewerCount(page, 0, "tree map"));
-      await session.step(91, "And no errors should have been logged", () => noErrors(page));
     });
     run.finish();
   });

@@ -11,6 +11,11 @@
 
 ## Won't do
 
+- The New Group and New Role dialogs cancelled (Groups-03, Roles-03), and their emptied name as a scenario of its own
+  (2026-12-13): every dialog writes on OK only; the emptied name's invalid mark and disabled OK are steps of each
+  creation scenario (`groups-lifecycle`, `roles-lifecycle`).
+- `users-create`'s "A user is found in the Users view" (2026-12-13): the same search and counter claims as
+  `users-view` Users-09, which also claims the address.
 - A taken group or role name, the only admin unticking Admin or leaving, a group nested into its own member: ApiTests
   `Dapi: groups` ('a name a group or role already has is refused', 'the only admin cannot leave a group or lose
   Admin') and datlas `saveGroupWithCircularReference`; the UI claims one refusal (`groups-lifecycle`, Groups-04).

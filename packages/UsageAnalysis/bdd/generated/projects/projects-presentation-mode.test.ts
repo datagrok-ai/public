@@ -37,11 +37,11 @@ test.describe("The Presentation mode switch of a saved project's Save dialog", (
     await session.step(34, "And no project named \"BDDPresentProj{time}\" is on the server", () => noProjectOnServer(page, session.text("BDDPresentProj{time}")));
     await session.step(35, "And no project named \"BDDPresentPlain{time}\" is on the server", () => noProjectOnServer(page, session.text("BDDPresentPlain{time}")));
     await session.step(36, "And no project named \"BDDPresentNew{time}\" is on the server", () => noProjectOnServer(page, session.text("BDDPresentNew{time}")));
-    await run.scenario("demog with a scatter plot is saved as a project", async () => {
+    await run.scenario("demog-1000 with a scatter plot is saved as a project", async () => {
       await session.step(39, "Given Files tree node inside browse tree is expanded", () => isExpanded(page, el("Files tree node inside browse tree")));
       await session.step(40, "And Files---Demo tree node inside browse tree is expanded", () => isExpanded(page, el("Files---Demo tree node inside browse tree")));
-      await session.step(41, "When user double-clicks Files---Demo---demog.csv tree node inside browse tree", () => doubleClickOn(page, el("Files---Demo---demog.csv tree node inside browse tree")));
-      await session.step(42, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
+      await session.step(41, "When user double-clicks Files---Demo---demog-1000.csv tree node inside browse tree", () => doubleClickOn(page, el("Files---Demo---demog-1000.csv tree node inside browse tree")));
+      await session.step(42, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
       await session.step(43, "Given the toolbox pane is shown", () => toolboxPaneShown(page));
       await session.step(44, "When user clicks on \"scatter plot\" icon in toolbox", () => clickOn(page, el("\"scatter plot\" icon in toolbox")));
       await session.step(45, "Then scatter plot viewer should be visible", () => shouldBe(page, el("scatter plot viewer"), "visible"));
@@ -59,8 +59,8 @@ test.describe("The Presentation mode switch of a saved project's Save dialog", (
       await session.step(57, "When user picks \"Close All\" from the context menu of browse tab", () => pickFromContextMenu(page, "Close All", el("browse tab")));
       await session.step(58, "Then the \"Home\" view should be current", () => viewIsCurrent(page, "Home"));
       await session.step(59, "Given the browse panel is open", () => browsePanelOpen(page));
-      await session.step(60, "When user double-clicks Files---Demo---demog.csv tree node inside browse tree", () => doubleClickOn(page, el("Files---Demo---demog.csv tree node inside browse tree")));
-      await session.step(61, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
+      await session.step(60, "When user double-clicks Files---Demo---demog-1000.csv tree node inside browse tree", () => doubleClickOn(page, el("Files---Demo---demog-1000.csv tree node inside browse tree")));
+      await session.step(61, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
       await session.step(62, "When user clicks on Save ribbon item", () => clickOn(page, el("Save ribbon item")));
       await session.step(63, "Then \"Save project\" dialog should be visible", () => shouldBe(page, el("\"Save project\" dialog"), "visible"));
       await session.step(64, "When user enters \"BDDPresentPlain{time}\" into Name text input in \"Save project\" dialog", () => enterInto(page, session.text("BDDPresentPlain{time}"), el("Name text input in \"Save project\" dialog")));
@@ -78,7 +78,7 @@ test.describe("The Presentation mode switch of a saved project's Save dialog", (
       await session.step(76, "And user enters \"BDDPresent\" into gallery search", () => enterInto(page, "BDDPresent", el("gallery search")));
       await session.step(77, "And user clicks on \"Refresh\" icon inside gallery toolbar", () => clickOn(page, el("\"Refresh\" icon inside gallery toolbar")));
       await session.step(78, "And user double-clicks on BDDPresentProj{time} gallery card and the project opens", () => doubleClickOpensProject(page, el(session.text("BDDPresentProj{time} gallery card"))));
-      await session.step(79, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
+      await session.step(79, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
       await session.step(80, "And scatter plot viewer should be visible", () => shouldBe(page, el("scatter plot viewer"), "visible"));
       await session.step(81, "And \"Data\" menu item should be visible", () => shouldBe(page, el("\"Data\" menu item"), "visible"));
       await session.step(82, "And browse tab should be visible", () => shouldBe(page, el("browse tab"), "visible"));
@@ -139,10 +139,10 @@ test.describe("The Presentation mode switch of a saved project's Save dialog", (
       await session.step(137, "Given the browse panel is open", () => browsePanelOpen(page));
       await session.step(138, "And Files tree node inside browse tree is expanded", () => isExpanded(page, el("Files tree node inside browse tree")));
       await session.step(139, "And Files---Demo tree node inside browse tree is expanded", () => isExpanded(page, el("Files---Demo tree node inside browse tree")));
-      await session.step(140, "When user double-clicks Files---Demo---demog.csv tree node inside browse tree", () => doubleClickOn(page, el("Files---Demo---demog.csv tree node inside browse tree")));
-      await session.step(141, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
+      await session.step(140, "When user double-clicks Files---Demo---demog-1000.csv tree node inside browse tree", () => doubleClickOn(page, el("Files---Demo---demog-1000.csv tree node inside browse tree")));
+      await session.step(141, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
       await session.step(142, "When user clicks on Dashboards tab", () => clickOn(page, el("Dashboards tab")));
-      await session.step(143, "Then \"New Dashboard > demog\" tree node inside browse tree should be visible", () => shouldBe(page, el("\"New Dashboard > demog\" tree node inside browse tree"), "visible"));
+      await session.step(143, "Then \"New Dashboard > demog-1000\" tree node inside browse tree should be visible", () => shouldBe(page, el("\"New Dashboard > demog-1000\" tree node inside browse tree"), "visible"));
       await session.step(144, "When user clicks on Save button in \"New Dashboard\" tree node inside browse tree", () => clickOn(page, el("Save button in \"New Dashboard\" tree node inside browse tree")));
       await session.step(145, "Then \"Save project\" dialog should be visible", () => shouldBe(page, el("\"Save project\" dialog"), "visible"));
       await session.step(146, "When user enters \"BDDPresentNew{time}\" into Name text input in \"Save project\" dialog", () => enterInto(page, session.text("BDDPresentNew{time}"), el("Name text input in \"Save project\" dialog")));
@@ -157,7 +157,7 @@ test.describe("The Presentation mode switch of a saved project's Save dialog", (
       await session.step(157, "When user clicks on \"back to design mode\" link", () => clickOn(page, el("\"back to design mode\" link")));
       await session.step(158, "Then status bar should be visible", () => shouldBe(page, el("status bar"), "visible"));
       await session.step(159, "And BDDPresentNew{time} tree node inside browse tree should be visible", () => shouldBe(page, el(session.text("BDDPresentNew{time} tree node inside browse tree")), "visible"));
-      await session.step(160, "And \"New Dashboard > demog\" tree node inside browse tree should be absent", () => shouldBe(page, el("\"New Dashboard > demog\" tree node inside browse tree"), "absent"));
+      await session.step(160, "And \"New Dashboard > demog-1000\" tree node inside browse tree should be absent", () => shouldBe(page, el("\"New Dashboard > demog-1000\" tree node inside browse tree"), "absent"));
       await session.step(162, "When user clicks on Dashboards tab", () => clickOn(page, el("Dashboards tab")));
       await session.step(163, "Then \"New Dashboard\" tree node inside browse tree should be hidden", () => shouldBe(page, el("\"New Dashboard\" tree node inside browse tree"), "hidden"));
       await session.step(164, "When user picks \"Close All\" from the context menu of browse tab", () => pickFromContextMenu(page, "Close All", el("browse tab")));
@@ -186,7 +186,7 @@ test.describe("The Presentation mode switch of a saved project's Save dialog", (
       await session.step(187, "When user picks \"Close All\" from the context menu of browse tab", () => pickFromContextMenu(page, "Close All", el("browse tab")));
       await session.step(188, "Then the \"Home\" view should be current", () => viewIsCurrent(page, "Home"));
       await session.step(189, "When user opens the address \"/p/Admin.BDDPresentPlain{time}\"", () => openAddress(page, session.text("/p/Admin.BDDPresentPlain{time}")));
-      await session.step(190, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
+      await session.step(190, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
       await session.step(191, "And grid should be visible", () => shouldBe(page, el("grid"), "visible"));
       await session.step(192, "And scatter plot viewer should be absent", () => shouldBe(page, el("scatter plot viewer"), "absent"));
       await session.step(193, "And status bar should be visible", () => shouldBe(page, el("status bar"), "visible"));

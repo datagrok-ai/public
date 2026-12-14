@@ -20,7 +20,7 @@ import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
 import '@datagrok-libraries/bdd/bindings/platform/elements';
 import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
-import {loggedIn, reloadPage} from '@datagrok-libraries/bdd/bindings/common/session';
+import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
 import {appendToEditor, clearField, clickOn, doubleClickOn, enterInto, replaceCode, shouldBe, shouldContainText, typeInto, uncheck} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {openAddress} from '@datagrok-libraries/bdd/bindings/platform/browse';
 import {rowCount} from '@datagrok-libraries/bdd/bindings/platform/data';
@@ -147,8 +147,8 @@ test.describe("A project built from the user's own script, shared, then the scri
       await session.step(135, "And no errors should have been logged", () => noErrors(page));
       await session.step(136, "And no error or warning balloon should have been shown", () => noBalloons(page));
     });
-    await run.scenario("After a reload, the project runs the renamed script's new body", async () => {
-      await session.step(139, "When user reloads the page", () => reloadPage(page));
+    await run.scenario("Reopened in the same session, the project runs the renamed script's new body", async () => {
+      await session.step(139, "When user picks \"Close All\" from the context menu of browse tab", () => pickFromContextMenu(page, "Close All", el("browse tab")));
       await session.step(140, "Given the browse panel is open", () => browsePanelOpen(page));
       await session.step(141, "When user clicks on Dashboards tree node inside browse tree", () => clickOn(page, el("Dashboards tree node inside browse tree")));
       await session.step(142, "And user enters \"BDDLifeScriptProj{time}\" into gallery search", () => enterInto(page, session.text("BDDLifeScriptProj{time}"), el("gallery search")));

@@ -15,7 +15,7 @@ Feature: A column edited from the table view — removed, renamed, color-coded, 
   Replace (general/find-and-replace.feature); a viewer closed from its title bar coming back
   (pc-plot-hover-and-layout, trellis-plot-legend-and-lifecycle); Edit category colors...
   (viewers/color-coding/color-coding-editor-conditional-and-categorical.feature); the rename itself (PowerPack
-  add-new-column/persistence-sources); a formula column added through Add New Column, which is not undone
+  add-new-column/persistence-northwind); a formula column added through Add New Column, which is not undone
   today (public#4461). The record list itself is the Dart undo_test.dart's job; the type and format matrix is
   the ddt tests of ChangeColumnsType and of the formats. Nothing is put on the server.
 

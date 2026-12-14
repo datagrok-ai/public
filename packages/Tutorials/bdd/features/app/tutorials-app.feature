@@ -25,8 +25,10 @@ Feature: The Tutorials application
     And user double-clicks on Tutorials gallery card
     Then Tutorials view should be visible
     And Tutorials panel should be absent
-    And there should be 7 visible tutorial tracks
-    And there should be 20 visible tutorial cards
+    # the built-in tracks by name and the 20 built-in tutorials, plus whatever the stand's packages register (Holo
+    # adds a track): the claim does not change with the packages installed
+    And the Tutorials view should show the tracks "Exploratory Data Analysis, Machine Learning, Cheminformatics, Bioinformatics, Data Access, Data transformation, Scientific computing" and every track another package registers
+    And the Tutorials view should show 20 built-in tutorial cards and a card for every tutorial another package registers
     And "Exploratory data analysis" tutorial track should be visible
     And "Scatter Plot" tutorial card should be visible
     And no errors should have been logged

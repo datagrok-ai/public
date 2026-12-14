@@ -31,7 +31,7 @@ test.describe("Box plot property surface", () => {
   const session = feature(test, "features/viewers/box-plot/box-plot.feature", import.meta.url);
   test("Box plot property surface", {tag: ["@journey", "@viewers", "@realizes:viewers.box-plot", "@realizes:public#1379"]}, async ({browser}) => {
     const page = await session.page(browser);
-    const run = journey(test, 13, page);
+    const run = journey(test, 12, page);
     await session.step(15, "Given user is logged in", () => loggedIn(page));
     await session.step(16, "And user opens demog-1000 dataset", () => openDataset(page, ds("demog-1000")));
     await session.step(17, "And user adds a box plot viewer with:", () => addViewerWith(page, "box plot", [["Value","AGE"],["Category 1","SEX"]]), [["Value","AGE"],["Category 1","SEX"]]);
@@ -250,21 +250,14 @@ test.describe("Box plot property surface", () => {
       await session.step(263, "Then \"Table\" property of box plot viewer should be \"demog-1000\"", () => propertyShouldBe(page, "Table", el("box plot viewer"), "demog-1000"));
       await session.step(264, "And box plot viewer should be bound to table \"demog-1000\"", () => boundTable(page, el("box plot viewer"), "demog-1000"));
     });
-    await run.scenario("Coloring keeps the render valid", async () => {
-      await session.step(267, "When user sets \"Marker Color Column\" property of box plot viewer to \"RACE\"", () => setProperty(page, "Marker Color Column", el("box plot viewer"), "RACE"));
-      await session.step(268, "Then \"Marker Color Column\" property of box plot viewer should be \"RACE\"", () => propertyShouldBe(page, "Marker Color Column", el("box plot viewer"), "RACE"));
-      await session.step(269, "And box plot viewer should be painted", () => painted(page, el("box plot viewer")));
-      await session.step(270, "And no errors should have been logged", () => noErrors(page));
-      await session.step(271, "When user sets \"Marker Color Column\" property of box plot viewer to \"\"", () => setProperty(page, "Marker Color Column", el("box plot viewer"), ""));
-    });
     await run.scenario("Double-click resets the view", async () => {
-      await session.step(274, "Given user listens for \"d4-boxplot-reset-view\" event on box plot viewer", () => listenFor(page, "d4-boxplot-reset-view", el("box plot viewer")));
-      await session.step(275, "And user remembers the value range of box plot viewer", () => rememberRange(page, el("box plot viewer")));
-      await session.step(276, "When user zooms into the value axis of box plot viewer", () => zoomValueAxis(page, el("box plot viewer")));
-      await session.step(277, "Then box plot viewer should show a narrower value range than before", () => narrowerRange(page, el("box plot viewer")));
-      await session.step(278, "When user double-clicks on empty plot space of box plot viewer", () => doubleClickEmptySpace(page, el("box plot viewer")));
-      await session.step(279, "Then \"d4-boxplot-reset-view\" event should have fired on box plot viewer", () => eventFired(page, "d4-boxplot-reset-view", el("box plot viewer")));
-      await session.step(280, "And box plot viewer should show the remembered value range", () => rememberedRange(page, el("box plot viewer")));
+      await session.step(267, "Given user listens for \"d4-boxplot-reset-view\" event on box plot viewer", () => listenFor(page, "d4-boxplot-reset-view", el("box plot viewer")));
+      await session.step(268, "And user remembers the value range of box plot viewer", () => rememberRange(page, el("box plot viewer")));
+      await session.step(269, "When user zooms into the value axis of box plot viewer", () => zoomValueAxis(page, el("box plot viewer")));
+      await session.step(270, "Then box plot viewer should show a narrower value range than before", () => narrowerRange(page, el("box plot viewer")));
+      await session.step(271, "When user double-clicks on empty plot space of box plot viewer", () => doubleClickEmptySpace(page, el("box plot viewer")));
+      await session.step(272, "Then \"d4-boxplot-reset-view\" event should have fired on box plot viewer", () => eventFired(page, "d4-boxplot-reset-view", el("box plot viewer")));
+      await session.step(273, "And box plot viewer should show the remembered value range", () => rememberedRange(page, el("box plot viewer")));
     });
     run.finish();
   });

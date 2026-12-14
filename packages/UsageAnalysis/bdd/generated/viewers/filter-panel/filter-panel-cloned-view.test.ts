@@ -27,7 +27,7 @@ import {pickFromTopMenu} from '@datagrok-libraries/bdd/bindings/platform/command
 import {addCategoricalFilter, addRangeFilter, filterPasses, filterPassesAll, filterPassesFewer, noneOfFiltered, openEmptyFilterPanel, tableFilterCount} from '@datagrok-libraries/bdd/bindings/platform/data';
 import {openDataset, openDatasetRowsAs, switchView, viewIsCurrent} from '@datagrok-libraries/bdd/bindings/platform/steps';
 import {addCardFor, openCardIndicatorMenu, pickCardIndicatorMenu} from '@datagrok-libraries/bdd/bindings/tiers/viewers/filter-panel';
-import {clickArea, closeContextMenu, loadLayout, menuLists, noErrors, readingAsRemembered, readingAtLeast, readingNotAsRemembered, readingReads, rememberReading, saveLayoutToServer} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
+import {clickArea, closeContextMenu, loadLayout, menuLists, noErrors, readingAsRemembered, readingAtLeast, readingIs, readingNotAsRemembered, readingReads, rememberReading, saveLayoutToServer} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {dragAreaOntoWidget} from '@datagrok-libraries/bdd/bindings/tiers/viewers/widgets';
 import {ds, el, feature, journey} from '@datagrok-libraries/bdd/runtime';
 
@@ -106,8 +106,8 @@ test.describe("Filter panel of a cloned view", () => {
     await run.scenario("Switching off a card of another type in the clone leaves the original's card alone", async () => {
       await session.step(98, "When user switches to the \"demog-1000\" view", () => switchView(page, "demog-1000"));
       await session.step(99, "And user adds a range filter on \"AGE\" from 30 to 60", () => addRangeFilter(page, "AGE", 30, 60));
-      await session.step(100, "Then fewer than 18 rows should pass the filter", () => filterPassesFewer(page, 18));
-      await session.step(101, "And the \"rows shown\" reading of filter panel should be at least 1", () => readingAtLeast(page, "rows shown", el("filter panel"), 1));
+      await session.step(100, "Then 11 rows should pass the filter", () => filterPasses(page, 11));
+      await session.step(101, "And the \"rows shown\" reading of filter panel should be 11", () => readingIs(page, "rows shown", el("filter panel"), 11));
       await session.step(102, "When user remembers the \"rows shown\" reading of filter panel", () => rememberReading(page, "rows shown", el("filter panel")));
       await session.step(103, "And user switches to the \"demog-1000 copy\" view", () => switchView(page, "demog-1000 copy"));
       await session.step(104, "And user adds a card for \"AGE\" to the filter panel", () => addCardFor(page, "AGE"));

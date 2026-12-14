@@ -1,17 +1,18 @@
 @journey @viewers @realizes:viewers.tile-viewer
 Feature: Tile viewer persistence
-  A configured tile viewer survives a layout saved on the server and a project saved and reopened:
-  the lanes come back in the order the explicit list gave them, the designed field set comes back
-  short of the field it lost, and the layout restores the viewer set it was saved with (a viewer
-  added afterwards is gone). The lane a user scrolled keeps its position when another viewer is
-  docked beside it — the deferred layout pass that puts it back is what the viewer counts as
-  render-pending, so the claim is exact and needs no tolerance.
-  One journey on demog-1000 with lanes on RACE narrowed to Black and Asian and a title.
+  A configured tile viewer survives a layout saved on the server: the lanes come back in the order
+  the explicit list gave them, the designed field set comes back short of the field it lost, and the
+  layout restores the viewer set it was saved with (a viewer added afterwards is gone). The lane a
+  user scrolled keeps the tile it shows first when another viewer is docked beside it: the resize lays
+  the cards out again and scrolls to the top of the first one in view (`VirtualItemView._onResized`),
+  so the pixel offset moves by up to a card (600 to 562 on 281 px cards) and the card does not. One
+  journey on demog-1000 with lanes on RACE narrowed to Black and Asian and a title.
+  A project saved and reopened stores the same view layout (ApiTests `Shell: ViewLayout` and `Dapi:
+  projects`), so the viewer's claim is made once, through the layout.
 
-  The scroll scenario runs before the round-trips on purpose: on a view restored from a project the
-  docking resets the lane to the top instead of putting it back. Closing the docked viewer resets
-  it too, even in a plain view — both are defects of their own and neither is what this scenario
-  claims, so the scenario ends at the dock and closes the histogram only to put the view back.
+  The scroll scenario runs before the round-trips on purpose: closing the docked viewer resets the
+  lane to the top (GROK-20912, `MISSING.md` Still open), which is not what this scenario claims, so
+  it ends at the dock and closes the histogram only to put the view back.
 
   Not translated: the old server spec's "the saved layout reads back by id", which is an echo of
   the dapi call and not a claim about the viewer — the round-trip scenarios below prove what it
@@ -38,14 +39,15 @@ Feature: Tile viewer persistence
     And the "lane of row 10" reading of tile viewer should be "Asian"
     And no errors should have been logged
 
-  Scenario: A scrolled lane keeps its position when another viewer is docked beside it
+  Scenario: A scrolled lane keeps its first tile when another viewer is docked beside it
     Then the "scroll of lane Black" reading of tile viewer should be 0
-    When user scrolls the mouse wheel down over the "lane content Black" area of tile viewer
-    Then the "scroll of lane Black" reading of tile viewer should be higher than before
-    When user remembers the "scroll of lane Black" reading of tile viewer
+    When user remembers the "first tile of lane Black" reading of tile viewer
+    And user scrolls the mouse wheel down over the "lane content Black" area of tile viewer
+    Then the "first tile of lane Black" reading of tile viewer should not be as remembered
+    When user remembers the "first tile of lane Black" reading of tile viewer
     And user adds a histogram viewer
     Then histogram viewer should be visible
-    And the "scroll of lane Black" reading of tile viewer should be as remembered
+    And the "first tile of lane Black" reading of tile viewer should be as remembered
     When user clicks on close icon of histogram viewer
     Then histogram viewer should be absent
     And no errors should have been logged
@@ -93,22 +95,5 @@ Feature: Tile viewer persistence
     And the "form designed" reading of tile viewer should be "true"
     And the "auto generate" reading of tile viewer should be "false"
     And the "lane names" reading of tile viewer should be "Black, Asian"
-    And no errors should have been logged
-
-  Scenario: A project saved, closed and reopened brings all of it back
-    When user saves the current view as project "bdd tile viewer round trip"
-    And user closes all views
-    And user opens the "bdd tile viewer round trip" project
-    Then tile viewer should be visible
-    And properties of tile viewer should be:
-      | Lanes Column Name | RACE          |
-      | Lanes             | Black, Asian  |
-      | Title             | Patient cards |
-    And the "lanes" reading of tile viewer should be 2
-    And the "lane names" reading of tile viewer should be "Black, Asian"
-    And the "fields shown" reading of tile viewer should be 9
-    And the "fields" reading of tile viewer should not contain "WEIGHT"
-    And the "form designed" reading of tile viewer should be "true"
-    And the "lane of row 101" reading of tile viewer should be "Black"
     And no errors should have been logged
 

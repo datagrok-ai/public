@@ -1,5 +1,8 @@
 # Models — what the features could not say yet
 
+**The features of this folder were removed on 2026-12-13** (see `## Won't do`): the built-in Train Model view, the
+Predictive models gallery and model sharing they tested are gone from the platform. What follows is their record.
+
 Translated on 2026-10-09 with the bindings as they are; the review of 2026-10-11 added a library step
 (a click with a key held) and two core fixes (§2). Sources:
 `files/TestTrack/Models/*.md` and `playwright-public/Models/*.test.ts`. Probed and run on a local stand
@@ -51,6 +54,17 @@ Nothing planned.
 
 ## Won't do
 
+- **All seven features (train-on-cars, train-on-iris, train-options, train-data-checks, apply-and-delete,
+  models-gallery, share-model), removed 2026-12-13**: core#1518 (e47c5a72d4) replaced the built-in tool with Forge's
+  ("no predictive modeling tools without Forge"; old model entities inert), so ML | Models | Train Model... opens
+  Forge's Train view and every one of them failed at its second step (2026-11-23 and 2026-12-13 runs, ~1,120 s).
+  Predictive modeling is Forge's: its training, apply, catalog and share claims are `public/packages/Forge/bdd/features`
+  (train/*, apply/*, catalog/catalog.feature). Not claimed anywhere now: PLS's own charts in the view, the
+  class-imbalance and correlated-pairs tips (old core validators), a shared model applied by the second account (the
+  Shared with me chip is gone). The `@realizes:` ids left without a realizer here: `ml.menu.models.train-model`,
+  `ml.menu.models.apply-model`, `views.models`, `eda.model.linear-regression`, `eda.model.pls-regression`,
+  `eda.model.xg-boost`, `eda.model.softmax`, `core#751` (`sharing.share-dialog` and `sharing.browse-shared-with-me`
+  keep realizers in other features).
 - **Is applicable to...** (the old §1.1 and §2.1): the filter only writes `isApplicableTo = "<id>"` into the search,
   which neither narrows the gallery nor sorts it by applicability, and saves the chosen table again (a foreign-key
   error the second time). Filed on GitHub by Olesia; the feature waits for the answer to "filter or sort".
