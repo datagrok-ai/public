@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Docker: nginx-mainline 1.31.9 or later in the Jupyter image (nginx2root, CVE-2026-123007); the image takes the protobuf runtime its cld3 bindings were built against, where the build failed on a stale one
 * [public#4772](https://github.com/datagrok-ai/public/issues/4772): Restart kernel and run all does not run the cells
 * [public#4773](https://github.com/datagrok-ai/public/issues/4773): Paste cell and Open as script toolbar icons do nothing
 * [public#4779](https://github.com/datagrok-ai/public/issues/4779): Minor UI issues (tab name, file name, Restart dialog, + tooltip)
