@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2445: Grid: `GridCell.tableColumn` returns the cell's column (null for a value cell rendered in a tooltip, legend or form) instead of throwing; `GridCell.style` and rendering such a cell with `DG.GridCellRenderer.byName(...)`, `Grid.scrollToCell` with a column the grid does not contain and `invalidate()` on a cell's missing grid no longer throw
 * core#2426: Views: Added `View.createByTypeAsync` for view types that are created asynchronously (such as 'App', an application view); `View.createByType` throws a clear error for them
 * core#2426: Visual query: `VisualDbQueryEditor.getTableInfoByName` is typed `TableInfo | null`, as it returns null for an unknown table
 * core#2389: Tests: `Package.getTests(true)` on DevTools loads the platform's Dart tests (`window.loadDartTests`) before it lists the Core tests, as the platform no longer registers them at startup, and rejects when they fail to load

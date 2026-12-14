@@ -153,6 +153,18 @@ category('Grid', () => {
     expect(gc.renderer.cellType, DG.TYPE.STRING);
   });
 
+  test('A value cell without a grid column renders and answers for no column', async () => {
+    const gc = DG.GridCell.fromValue('value');
+    expect(gc.tableColumn, null);
+    const g = document.createElement('canvas').getContext('2d')!;
+    DG.GridCellRenderer.byName(DG.TYPE.STRING)!.render(g, 0, 0, 100, 20, gc, gc.style);
+    gc.grid.invalidate();
+  });
+
+  test('scrollToCell to a column the grid does not contain', async () => {
+    grid.scrollToCell('api-tests-no-such-column', 0);
+  });
+
   test('getOptions', async () => {
     expect(Object.keys(grid.getOptions().look).length, 2);
   });

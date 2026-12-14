@@ -519,7 +519,7 @@ export class GridCell<TData = any> {
 
   /** @returns Corresponding table column, or null. */
   get tableColumn(): Column<TData> | null {
-    return this.gridColumn.column;
+    return toJs(api.grok_GridCell_Get_TableColumn(this.dart));
   }
 
   /** @returns Corresponding table row, or null. */
@@ -1253,6 +1253,7 @@ export class Grid extends Viewer<IGridSettings> {
   }
 
   /** Returns a grid cell at the specified position.
+   * A column the grid does not contain is skipped, and only the row is scrolled.
    * Sample: {@link https://public.datagrok.ai/js/samples/grid/navigate/scroll-to-cell}
    */
   scrollToCell(column: string | Column, row: number): void {
