@@ -201946,8 +201946,8 @@
     call$0() {
       var t1 = new self.DG.ComponentBuildInfo();
       t1.branch = "aparamonov/permission-scope";
-      t1.commit = "6c5a2c37b1476d49ee9c156f4591082dd9b7d1a6";
-      t1.date = "2026-12-14T16:37:52.255Z";
+      t1.commit = "cf495447a81cb2bd18d94e0be071c82b987e3fa9";
+      t1.date = "2026-12-14T19:43:31.112Z";
       t1.version = "1.28.3";
       return t1;
     },

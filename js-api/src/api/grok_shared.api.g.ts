@@ -251,6 +251,7 @@ export class Permission {
    * See sections of the Browse tree, granted by tree node, see [PermissionScope]. */
   static BROWSE = 'Browse';
 
+  /** See the Files node of the Browse tree; a tree node of [BROWSE]. */
   static BROWSE_FILE_CONNECTIONS = 'BrowseFileConnections';
 
   static BROWSE_DATABASE_CONNECTIONS = 'BrowseDatabaseConnections';
