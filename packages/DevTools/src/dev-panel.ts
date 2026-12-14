@@ -115,8 +115,12 @@ export async function _renderDevPanel(ent: EntityType, minifiedClassNameMap: {})
   setTimeout(() => codeMirror.refresh(), 0);
   codeMirror.getWrapperElement().classList.add('dt-cd-wrapper');
 
-  const playBtn = ui.button(ui.iconFA('play'), () => {
-    eval(`(async () => {\n${codeMirror.getValue()}\n})()`); // TODO: script approval
+  const playBtn = ui.button(ui.iconFA('play'), async () => {
+    try {
+      await eval(`(async () => {\n${codeMirror.getValue()}\n})()`); // TODO: script approval
+    } catch (e: any) {
+      grok.shell.error(e?.message ?? `${e}`);
+    }
   }, 'Run');
   $(playBtn).addClass('dt-snippet-editor-icon dt-play-icon');
 

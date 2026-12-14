@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2446: Dev panel: An error in a snippet you run shows in a balloon instead of being reported as a platform error
 * core#2389: Test manager: A package whose tests fail to load shows the error and can be expanded again, instead of loading forever
 * [core#1892](https://github.com/datagrok-ai/core/issues/1892): Test manager: Fixed the Tests details panel failing to open after an unhandled exception on a node with no results of its own
 
