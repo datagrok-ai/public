@@ -11,6 +11,7 @@ import {parseFlowBody} from '../serialization/flow-script-format';
 import {FuncFlowDocument} from '../serialization/flow-schema';
 import {emitScript, ScriptSettings} from '../compiler/script-emitter';
 import {FuncFlowView} from '../funcflow-view';
+import {selfCallChainOfFlow, selfCallMessage} from '../compiler/self-call';
 
 function settingsOf(doc: FuncFlowDocument): ScriptSettings {
   const s = doc.metadata?.settings;
@@ -44,13 +45,26 @@ export class FlowEntityHandler {
     }
   }
 
+  /** Throws before anything runs when a step's function is missing: the flow must not run without it. */
   compileToJs(doc: FuncFlowDocument): Promise<string> {
-    return this.withDetachedEditor(doc, (flow) => emitScript(flow, settingsOf(doc)));
+    return this.withDetachedEditor(doc, (flow) => {
+      const missing = flow.getNodes().filter((n) => n.missingFunc != null);
+      if (missing.length > 0) {
+        throw new Error(`"${settingsOf(doc).name}" can't run: ` + missing.map((n) =>
+          `step "${n.label}" calls ${n.missingFunc}, which is not available on this server`).join('; '));
+      }
+      return emitScript(flow, settingsOf(doc));
+    });
   }
 
   /** Executes a flow-script call: compile to the JS twin, run it, copy the outputs back onto the call. */
   async run(scriptCall: DG.FuncCall): Promise<void> {
     const script = scriptCall.func as DG.Script;
+    // Each call would start another: fail before anything runs, not after thousands of nested calls. Step types
+    // resolve through the catalog, so it must exist even on a page where no Flow editor has opened yet.
+    ensureFunctionsRegistered();
+    const cycle = selfCallChainOfFlow(script);
+    if (cycle) throw new Error(selfCallMessage(cycle));
     const {doc} = parseFlowBody(script.script);
     const js = await this.compileToJs(doc);
     const params: Record<string, unknown> = {};
@@ -67,7 +81,7 @@ export class FlowEntityHandler {
   }
 
   previewView(script: DG.Script): DG.ViewBase {
-    return FuncFlowView.forScript(script);
+    return FuncFlowView.forScript(script, {preview: true});
   }
 
   widget(script: DG.Script): DG.Widget {

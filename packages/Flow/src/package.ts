@@ -85,7 +85,16 @@ export class PackageFunctions {
     description: 'Interactive function chain designer',
     tags: ['app'],
   })
-  static funcflowApp(@grok.decorators.param({options: {metaUrl: true, optional: true}}) path?: string): DG.ViewBase {
+  static async funcflowApp(@grok.decorators.param({options: {metaUrl: true, optional: true}}) path?: string):
+    Promise<DG.ViewBase> {
+    // An open flow's address is /apps/Flow/script/<id>: a reload or a shared link reopens that flow.
+    const id = /^\/?script\/([^/?#]+)/i.exec(path ?? '')?.[1];
+    if (id) {
+      const script = await grok.dapi.scripts.find(id).catch(() => null);
+      if (script != null && (script.language as string) === FLOW_LANGUAGE)
+        return FlowEntityHandler.instance.editorView(script);
+      grok.shell.warning('The flow in this link is not available: it may have been deleted, or not shared with you');
+    }
     return new FuncFlowView();
   }
 

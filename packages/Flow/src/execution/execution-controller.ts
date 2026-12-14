@@ -7,7 +7,7 @@ import * as ui from 'datagrok-api/ui';
 
 import {FlowEditor, GraphEdit} from '../rete/flow-editor';
 import {ExecutionState, NodeExecStatus, ExecEvent} from './execution-state';
-import {ExecutionVisualizer, errorSummary, normalizeErrorMessage} from './execution-visualizer';
+import {ExecutionVisualizer, errorSummary, errorTooltip, normalizeErrorMessage} from './execution-visualizer';
 import {OutputPreviewPanel} from './output-preview';
 import {graphicsElement} from './value-inspector';
 import {emitScript, ScriptSettings, EmitOptions, LINK_STASH_KEY} from '../compiler/script-emitter';
@@ -86,7 +86,8 @@ export class ExecutionController {
   /** The table link each link node made in its latest run. It outlives the node going stale (its tables are
    *  still shown) and goes when the node makes a new one, is deleted, or the view closes. */
   private readonly links = new Map<string, Detachable>();
-  private runFailedNodeId: string | null = null;
+  /** The steps that failed in the current run, in the order they failed. */
+  private runFailedNodeIds: string[] = [];
   private runIsBackground = false;
   outputPreview: OutputPreviewPanel;
 
@@ -242,7 +243,7 @@ export class ExecutionController {
     if (!this.state.isRunning) return false;
     if (this.runNodeIds && !this.runNodeIds.has(nodeId)) return false;
     const s = this.state.getNodeState(nodeId)?.status;
-    return s !== NodeExecStatus.completed && s !== NodeExecStatus.errored;
+    return s !== NodeExecStatus.completed && s !== NodeExecStatus.errored && s !== NodeExecStatus.skipped;
   }
 
   /** Stamp/clear the hosted marker on the node's live root. A stamped root makes
@@ -388,6 +389,7 @@ export class ExecutionController {
       liveExternalInputs: true,
       preserveState: true,
       skipValidation: true,
+      background: true,
       onComplete: () => {
         if (!restorePreviewId) return;
         const node = this.flow.getNodeById(restorePreviewId);
@@ -432,6 +434,7 @@ export class ExecutionController {
       liveExternalInputs: slice !== null,
       preserveState: slice !== null,
       skipValidation: true,
+      background: true,
       onComplete: () => {
         // Bring back the preview the invalidation closed — content only, no
         // selection change.
@@ -482,7 +485,9 @@ export class ExecutionController {
   private executeInstrumented(
     settings: ScriptSettings, debug: boolean,
     opts?: {onlyNodeIds?: Set<string>; focusNodeId?: string; skipValidation?: boolean;
-      onComplete?: () => void; preserveState?: boolean; liveExternalInputs?: boolean},
+      onComplete?: () => void; preserveState?: boolean; liveExternalInputs?: boolean;
+      /** Autorun and live runs: no balloons; the cards say what happened. */
+      background?: boolean},
   ): void {
     if (!opts?.skipValidation) {
       const errors = validateGraph(this.flow);
@@ -493,6 +498,8 @@ export class ExecutionController {
       }
     }
 
+    // A run that replaces one still going settles whoever waited on the old one (a column pick, a wired editor).
+    this.settleWaiter();
     this.stopRun();
 
     const runId = crypto.randomUUID();
@@ -512,8 +519,8 @@ export class ExecutionController {
     this.pendingPreviewNodeId = opts?.focusNodeId ?? null;
     this.pendingOnComplete = opts?.onComplete ?? null;
     this.runNodeIds = new Set(opts?.onlyNodeIds ?? this.flow.getNodes().map((n) => n.id));
-    this.runFailedNodeId = null;
-    this.runIsBackground = opts?.preserveState === true;
+    this.runFailedNodeIds = [];
+    this.runIsBackground = opts?.preserveState === true || opts?.background === true;
 
     const channel = `funcflow.exec.${runId}`;
     this.subscription = grok.events.onCustomEvent(channel).subscribe((event: ExecEvent) => {
@@ -524,7 +531,8 @@ export class ExecutionController {
       instrumented: true,
       runId,
       enableBreakpoints: debug,
-      haltOnError: true,
+      // A failed step skips only the steps that depend on it; independent branches still run.
+      haltOnError: false,
       onlyNodeIds: opts?.onlyNodeIds,
       liveExternalInputs: opts?.liveExternalInputs,
     };
@@ -541,8 +549,11 @@ export class ExecutionController {
         void fc.call(undefined, undefined, {processed: true}).catch((err: unknown) => {
           // A failed node has reported itself and ended the run; a script that could not start reports nothing.
           if (this.state.runId !== runId || !this.state.isRunning) return;
-          if (!this.runIsBackground)
-            grok.shell.error(`Run failed: ${normalizeErrorMessage(err instanceof Error ? err.message : String(err))}`);
+          const msg = normalizeErrorMessage(err instanceof Error ? err.message : String(err));
+          console.error(`Flow: the run could not start: ${msg}`, err);
+          // A broken script is worth a balloon even in a fresh autorun; an incremental slice stays quiet.
+          if (opts?.preserveState !== true)
+            grok.shell.error(`Run failed: ${msg}`);
           this.abortPendingRun();
         });
       };
@@ -559,7 +570,8 @@ export class ExecutionController {
             startCall();
           });
           dlg.onClose.subscribe(() => {
-            if (!started) this.abortPendingRun();
+            // a run stopped (or replaced) while its dialog was open is already settled
+            if (!started && this.state.runId === runId && this.state.isRunning) this.abortPendingRun();
           });
           dlg.show();
         }).catch((err: unknown) => {
@@ -573,18 +585,28 @@ export class ExecutionController {
     }
   }
 
-  /** A run that was set up but never got going: release the run state and
-   *  settle every waiter. */
+  /** A run that was set up but never got going, or that the user stopped: release the run state and settle
+   *  every waiter. */
   private abortPendingRun(): void {
     this.stopRun();
     this.pendingPreviewNodeId = null;
-    if (this.pendingOnComplete) {
-      const cb = this.pendingOnComplete;
-      this.pendingOnComplete = null;
-      cb();
-    }
-    else
+    if (!this.settleWaiter())
       this.onRunEnd?.(false);
+  }
+
+  /** Stop: the run ends before its next step, and whoever waits on it (the save dialog, the AI's runFlow, a
+   *  column pick) hears that it ended. */
+  stop(): void {
+    if (this.state.isRunning) this.abortPendingRun();
+  }
+
+  /** Calls and clears the headless-run callback; false when there was none. */
+  private settleWaiter(): boolean {
+    if (!this.pendingOnComplete) return false;
+    const cb = this.pendingOnComplete;
+    this.pendingOnComplete = null;
+    cb();
+    return true;
   }
 
   showOutputsForNode(node: {id: string; label: string}): void {
@@ -634,16 +656,19 @@ export class ExecutionController {
       }
       break;
     case 'node-error': {
-      const msg = normalizeErrorMessage(event.error);
-      if (this.runFailedNodeId == null) this.runFailedNodeId = event.nodeId;
+      const msg = normalizeErrorMessage(event.error) || 'The step failed without a message';
+      this.runFailedNodeIds.push(event.nodeId);
       this.state.setNodeStatus(event.nodeId, NodeExecStatus.errored, {
         endTime: event.timestamp, error: msg, stack: event.stack,
       });
-      this.visualizer.highlightNode(event.nodeId, NodeExecStatus.errored, errorSummary(msg));
+      this.visualizer.highlightNode(event.nodeId, NodeExecStatus.errored, errorSummary(msg), errorTooltip(msg));
       if (this.outputPreview.pinnedNodeId === event.nodeId) this.outputPreview.clearUpdating();
       this.onNodeStateChanged?.(event.nodeId);
       break;
     }
+    case 'node-skipped':
+      this.skipNode(event.nodeId, event.cause);
+      break;
     case 'breakpoint-hit':
       this.state.setNodeStatus(event.nodeId, NodeExecStatus.running, {startTime: event.timestamp});
       this.visualizer.highlightNode(event.nodeId, NodeExecStatus.running);
@@ -655,20 +680,20 @@ export class ExecutionController {
       // an input node's card editor built from its target's tables rebuilds when the run replaced them
       this.flow.refreshWiredEditors();
       this.currentCall = null;
-      // A halted run must explain itself on the nodes it never reached — a
-      // silent grey branch gives the user no path to the actual cause.
-      if (this.runFailedNodeId != null) {
-        const failed = this.flow.getNodeById(this.runFailedNodeId);
-        const failedLabel = failed?.label ?? 'a previous step';
-        const skipped = [...(this.runNodeIds ?? [])].filter((id) => {
-          const s = this.state.getNodeState(id)?.status;
-          return id !== this.runFailedNodeId &&
-            s !== NodeExecStatus.completed && s !== NodeExecStatus.errored;
-        });
-        this.visualizer.markSkipped(skipped, failedLabel);
+      // A step the run never reached must say why — a silent grey card gives the user no path to the cause.
+      // The script reports the steps it skipped; anything else unreached means the run ended early.
+      if (this.runFailedNodeIds.length > 0) {
+        for (const failed of this.runFailedNodeIds) {
+          for (const id of sliceDownFrom(this.flow, failed)) {
+            const s = this.state.getNodeState(id)?.status;
+            if (this.runNodeIds?.has(id) && s !== NodeExecStatus.completed && s !== NodeExecStatus.errored &&
+                s !== NodeExecStatus.skipped)
+              this.skipNode(id, failed);
+          }
+        }
         if (!this.runIsBackground)
-          grok.shell.error(`Run stopped: "${failedLabel}" failed`);
-        this.runFailedNodeId = null;
+          grok.shell.error(this.failureSummary());
+        this.runFailedNodeIds = [];
       }
       // Drop the subscription now, not at the next run — a view that never runs
       // again would keep it (and everything it captures) alive.
@@ -698,12 +723,41 @@ export class ExecutionController {
     }
   }
 
+  /** A step that did not run because `causeId`, a step it depends on, failed. */
+  private skipNode(nodeId: string, causeId?: string): void {
+    const cause = causeId ? this.flow.getNodeById(causeId)?.label ?? 'a previous step' : 'a previous step';
+    this.state.setNodeStatus(nodeId, NodeExecStatus.skipped, {skippedBy: cause});
+    this.visualizer.markSkipped(nodeId, cause);
+    this.onNodeStateChanged?.(nodeId);
+  }
+
+  /** `"X" failed — 2 steps after it were skipped`, naming every failed step. */
+  private failureSummary(): string {
+    const labels = this.runFailedNodeIds.map((id) => `"${this.flow.getNodeById(id)?.label ?? id}"`);
+    const skipped = [...(this.runNodeIds ?? [])]
+      .filter((id) => this.state.getNodeState(id)?.status === NodeExecStatus.skipped).length;
+    const what = labels.length === 1 ? `${labels[0]} failed` : `${labels.length} steps failed: ${labels.join(', ')}`;
+    if (skipped === 0) return what;
+    const them = labels.length === 1 ? 'it' : 'them';
+    return `${what} — ${skipped} ${skipped === 1 ? `step after ${them} was` : `steps after ${them} were`} skipped`;
+  }
+
   continueBreakpoint(): void {
     if (!this.state.runId) return;
     grok.events.fireCustomEvent(`funcflow.exec.${this.state.runId}.continue`, {type: 'continue'});
   }
 
-  stopRun(): void {
+  /** `markStopped`: label the step that was running "Stopped" (not when the view is going away). */
+  stopRun(markStopped = true): void {
+    // The step being executed finishes in the background (a JS call can't be interrupted), but its result is
+    // dropped and the script ends before the next step: the card must not keep saying "Running…".
+    if (markStopped && this.state.isRunning) {
+      const running = [...this.state.nodeStates.entries()]
+        .filter(([, st]) => st.status === NodeExecStatus.running).map(([id]) => id);
+      for (const id of running) this.state.setNodeStatus(id, NodeExecStatus.stale);
+      this.visualizer.markStopped(running);
+      for (const id of running) this.onNodeStateChanged?.(id);
+    }
     this.adoptLinks();
     if (this.subscription) {
       this.subscription.unsubscribe();
@@ -815,7 +869,8 @@ export class ExecutionController {
   }
 
   dispose(): void {
-    this.stopRun();
+    this.settleWaiter();
+    this.stopRun(false);
     for (const id of [...this.links.keys()]) this.detachLink(id);
     this.visualizer.resetAllNodes();
     // The captured DataFrame clones on the page-global registry must not outlive the view.

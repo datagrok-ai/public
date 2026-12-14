@@ -52,9 +52,10 @@ category('Flow: start templates', () => {
     expect(doc.metadata?.settings?.autorun, true, 'saved live — reopens live');
     const e = makeEditor();
     try {
-      await deserializeFlow(doc, e.flow);
-      expect(e.flow.getNodes().length, IV_NODES,
-        'every node type resolved (an unregistered func is silently skipped)');
+      const report = await deserializeFlow(doc, e.flow);
+      // a function this stand lacks becomes a placeholder that keeps the counts: check for one by name
+      expect(report.missingSteps.map((m) => `${m.label} (${m.func})`).join(', '), '', 'every node type resolved');
+      expect(e.flow.getNodes().length, IV_NODES, 'no node dropped');
       expect(e.flow.getConnections().length, IV_CONNECTIONS, 'all wires survived');
     } finally {
       destroyEditor(e);
@@ -83,6 +84,8 @@ category('Flow: start templates', () => {
       expect(await until(() => flow.getNodes().length === IV_NODES, 20000), true,
         `template loaded — got ${flow.getNodes().length}/${IV_NODES} nodes`);
       expect(flow.getConnections().length, IV_CONNECTIONS, 'all wires survived');
+      expect(flow.getNodes().filter((n) => n.missingFunc != null).map((n) => n.label).join(', '), '',
+        'no step is a placeholder for a missing function');
       const overlay = view.root.querySelector<HTMLElement>('[data-testid="ff-start-overlay"]');
       expect(overlay?.style.display, 'none', 'the start panel is gone after loading');
       expect(((view as any).autorunScheduler as {enabled: boolean}).enabled, true,
