@@ -563,6 +563,14 @@ export const categoricalColorIs = Then('the categorical color of {string} in {st
   }, [column, category] as [string, string]), {message: `the categorical color of ${category} in "${column}"`}).toBe(want);
 }, {description: 'the column\'s categorical color-coding map (what a legend picker writes), as #rrggbb'});
 
+export const categoryMarkerIs = Then('the marker of {string} in {string} column should be {string}', async (page: Page, category: string, column: string, marker: string) => {
+  await expect.poll(() => evaluate(page, ([c, cat]) => {
+    const tag = (window as any).__bdd.col(c).getTag('.marker-coding');
+    const map: Record<string, string> = tag ? JSON.parse(tag) : {};
+    return map[cat] ?? `(no marker for ${cat}; marked: ${Object.keys(map).join(', ') || 'nothing'})`;
+  }, [column, category] as [string, string]), {message: `the marker of ${category} in "${column}"`}).toBe(marker);
+}, {description: 'the column\'s marker coding (what the legend\'s marker picker writes), by marker type ("star")'});
+
 // --- other tables ------------------------------------------------------------------------------------
 
 const tableInfo = (page: Page, name: string): Promise<{columns: string[]; rows: number}> => evaluate(page, (n) => {

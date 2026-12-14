@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Vocabulary: Added the `marker shape` kind (a shape of the menu a legend's marker item opens, "star" marker shape) and `the marker of {string} in {string} column should be {string}` (the column's marker coding)
 * Guides: A `@tutorial` note is read at ease and is never gone before its action: it is a callout beside the element its first action is about, pointing at it, held twice as long (2.4 s + 0.6 s a word, 4.4–14 s), up from its step through every action until the next note — it glides beside a later action of its span that is elsewhere, and goes once the last of them has shown its result, a view that action opened included. The title card is held twice as long too. `timeline.json` lists every note (when it was up, its reading time, the presses of its actions), and the renderer warns about a note gone before one of its presses or up for less than its reading time
 * Guides: A press on a page an earlier press of the same step changed (a dropdown or a popup it opened: a trellis plot's viewer selector) gets a picture of its own, so the open list is shown before its item is pressed; an on-viewer column selector is shown coming up on hover before the press
 * Guides: A file dropped from disk (`user drops the "…" file of the project onto …`) is filmed coming from the computer: a small window with the file, the pointer picking it up and dragging it onto the page under its name, the page's drop layer, the drop. Exported `guideFileGrab`, `guideFileDrag` and `guideFileDrop` for a package's own drop step
