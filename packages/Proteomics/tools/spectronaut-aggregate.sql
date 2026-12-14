@@ -47,6 +47,10 @@ COPY (
     END                              AS "R.Condition",
     "R.Replicate",
     any_value("R.FileName")          AS "R.FileName",
+    -- __GENES_SELECT__ becomes `any_value("PG.Genes") AS "PG.Genes",` when the
+    -- report has that column (the wrapper checks the header), and nothing
+    -- otherwise, so the fixture-derived golden is unchanged.
+    __GENES_SELECT__
     -- PG.Quantity is constant per (protein-group, run) in Spectronaut output;
     -- max() collapses the precursor-level duplicates safely.
     max(TRY_CAST("PG.Quantity" AS DOUBLE)) AS "PG.Quantity",

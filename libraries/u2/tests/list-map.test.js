@@ -61,6 +61,8 @@ smoke('ListInput: the quote-aware split round-trips', async () => {
   assert.deepEqual(ListInput.parse(''), []);
   assert.deepEqual(ListInput.parse(' a , b '), ['a', 'b'], 'items are trimmed');
   assert.deepEqual(ListInput.parse('a,\nb'), ['a', 'b'], 'line breaks never split an item');
+  assert.deepEqual(ListInput.parse('"'), ['"'], 'a lone quote is kept');
+  assert.deepEqual(ListInput.parse('"ab'), ['"ab'], 'an unterminated quote is kept');
   assert.equal(ListInput.join(['a', 'b,c', 'd']), 'a,"b,c",d');
   assert.equal(ListInput.join([]), '');
 

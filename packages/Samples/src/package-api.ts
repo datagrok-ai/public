@@ -65,10 +65,6 @@ export namespace scripts {
     return await grok.functions.call('Samples:CellImagingSegmentation', { file });
   }
 
-  export async function datawigTest(): Promise<DG.DataFrame> {
-    return await grok.functions.call('Samples:DatawigTest', {});
-  }
-
   /**
    * Gets EXIF data from PNG, JPEG, WEBP
    */
@@ -125,10 +121,6 @@ export namespace scripts {
    */
   export async function tTestPython(data: DG.DataFrame , x: DG.Column , y: DG.Column ): Promise<number> {
     return await grok.functions.call('Samples:TTestPython', { data, x, y });
-  }
-
-  export async function ulmo(): Promise<DG.DataFrame> {
-    return await grok.functions.call('Samples:Ulmo', {});
   }
 
   /**
@@ -275,13 +267,6 @@ export namespace scripts {
 
   export async function scatterPlotR(t: DG.DataFrame , xColumnName: DG.Column , yColumnName: DG.Column , colorColumnName: DG.Column ): Promise<any> {
     return await grok.functions.call('Samples:ScatterPlotR', { t, xColumnName, yColumnName, colorColumnName });
-  }
-
-  /**
-   * Sentiment classification of emotions and polarity
-   */
-  export async function sentimentClassification(data: DG.DataFrame , col: DG.Column ): Promise<{emotion: DG.DataFrame, polarity: DG.DataFrame, plotEmo: any, plotPol: any}> {
-    return await grok.functions.call('Samples:SentimentClassification', { data, col });
   }
 
   /**

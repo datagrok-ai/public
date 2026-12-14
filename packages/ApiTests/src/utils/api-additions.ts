@@ -4,6 +4,26 @@ import * as DG from 'datagrok-api/dg';
 
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 
+class MarkupProbe extends DG.ObjectHandler {
+  constructor(private prefix: string, private runsCode: boolean) { super(); }
+  get type(): string { return `api-tests-markup-probe-${this.prefix}`; }
+  isApplicable(_x: any): boolean { return false; }
+  get markupRegexp(): string { return `^${this.prefix}\\.(.+)$`; }
+  get markupRunsCode(): boolean { return this.runsCode; }
+  fromMarkup(matches: string[]): any { return matches[1]; }
+  renderMarkup(x: any): HTMLElement { return ui.span([x], 'api-tests-markup-probe'); }
+}
+
+// Object handlers cannot be unregistered: register the probes once per page, not on every run.
+let markupProbesRegistered = false;
+function registerMarkupProbes(): void {
+  if (markupProbesRegistered)
+    return;
+  DG.ObjectHandler.register(new MarkupProbe('apiTestsMarkupRuns', true));
+  DG.ObjectHandler.register(new MarkupProbe('apiTestsMarkupInert', false));
+  markupProbesRegistered = true;
+}
+
 // Additive surface from phase 3 of the 2026-09 JS API audit (core/docs/reviews/js-api-audit/plan.md).
 category('JS API: additions', () => {
   const table = () => DG.DataFrame.fromColumns([
@@ -142,5 +162,44 @@ category('JS API: additions', () => {
     expect((await paged.list()).length, 1, 'nextPage() must not advance its source');
     expect((await users.order('login', true).first()).login >= (await users.order('login').first()).login, true);
     expect((await users.list()).length, all.length);
+  });
+
+  test('ui.markdown: sanitizes by default, keeps formatting', async () => {
+    const md = '**bold** [ok](https://datagrok.ai) [bad](javascript:window.__mdSanitize=1)\n\n' +
+      '<img src="/no-such-image.png" onerror="window.__mdSanitize=1"><script>window.__mdSanitize=1</script>';
+    for (const el of [ui.markdown(md), ui.markdown(md, {sanitize: true})]) {
+      expect(el.querySelector('strong')?.textContent, 'bold');
+      expect(el.querySelector('a[href="https://datagrok.ai"]') != null, true);
+      expect(el.querySelector('script, [onerror], a[href^="javascript"]'), null);
+    }
+  });
+
+  test('ui.markdown: trusted keeps scripts and handlers', async () => {
+    const md = '**bold** <img src="/no-such-image.png" onerror="void 0"><script>void 0</script>';
+    for (const el of [ui.markdown(md, {trusted: true}), ui.markdown(md, {sanitize: false})]) {
+      expect(el.querySelector('strong')?.textContent, 'bold');
+      expect(el.querySelector('img[onerror]') != null && el.querySelector('script') != null, true);
+    }
+  });
+
+  test('ui.input.markdownPreview: renders GitHub flavored markdown sanitized', async () => {
+    const md = '**bold**\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n`#{t.row[x]}`\n\n' +
+      '[web](https://datagrok.ai/) [js](javascript:window.__mdPreview=1) ![i](javascript:window.__mdPreview=1)\n\n' +
+      '<span style="color: red">red</span><img src="/no-such-image.png" onerror="window.__mdPreview=1"><script>window.__mdPreview=1</script>';
+    const el = await ui.input.markdownPreview(md);
+    expect(el.querySelector('strong')?.textContent, 'bold');
+    expect(el.querySelectorAll('table td').length, 2);
+    expect(el.querySelector('code')?.textContent, '#{t.row[x]}', 'markup snippets stay as written');
+    expect(el.querySelector('script, [onerror], [style], [href^="javascript"], [src^="javascript"]'), null);
+    expect(el.querySelector('a[href="https://datagrok.ai/"]')?.textContent, 'web', 'web links stay');
+  });
+
+  test('ObjectHandler.markupRunsCode: sanitized markup shows only the handlers that run no code', async () => {
+    registerMarkupProbes();
+    const sanitized = ui.markdown('#{apiTestsMarkupRuns.one} #{apiTestsMarkupInert.two}');
+    expect(sanitized.querySelector('.d4-markup-unresolved')?.textContent, 'apiTestsMarkupRuns.one');
+    expect(sanitized.querySelector('.api-tests-markup-probe')?.textContent, 'two');
+    const trusted = ui.markdown('#{apiTestsMarkupRuns.one}', {trusted: true});
+    expect(trusted.querySelector('.api-tests-markup-probe')?.textContent, 'one', 'trusted markup runs the handler');
   });
 });

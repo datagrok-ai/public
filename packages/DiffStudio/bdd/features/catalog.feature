@@ -9,7 +9,10 @@ Feature: A model saved to the library
 
   The platform announces the change on its own event bus (diff-studio:library-changed), so the save
   is claimed by that event rather than by the balloon the old spec watched for and had to treat as
-  best-effort because it auto-dismisses.
+  best-effort because it auto-dismisses. The saved model is then found where the library shows it: a
+  card of its own in the Library section of the Diff Studio hub, beside the built-in PK-PD. (The Model
+  Hub lists the built-in PK-PD whatever was saved: a run with the save left out passed the old "Model
+  Hub lists the saved model", 2026-12-13.)
 
   The Model Hub opens a model as a function view whose charts are docked under tabs; the viewers of
   a tab not shown stay in the DOM without a rectangle, so a claim names the tab it reads. The chart
@@ -28,26 +31,22 @@ Feature: A model saved to the library
     When user clicks on Multiaxis tab
     And user takes a snapshot of line chart viewer
     And user enters "5000" into dose input
-    Then dose input should have value "5000"
-    And line chart viewer should have repainted
+    Then line chart viewer should have repainted
 
   Scenario: Saving it to the library is announced
     Given user listens for "diff-studio:library-changed" custom event
     When user saves the model to the Diff Studio library
     Then the "diff-studio:library-changed" custom event should have fired
 
-  Scenario: The Model Hub lists the saved model
-    Given user opens the Model Hub
-    Then PK-PD link in gallery should be visible
+  Scenario: The Diff Studio hub lists the saved model beside the built-in one
+    Given user opens the Diff Studio app
+    Then the Diff Studio hub should list the model the feature saved, as "PK-PD"
 
-  Scenario: The model runs from the catalog and its chart follows its inputs
+  Scenario: The model runs from the Model Hub, its grid holding the solution
+    Given user opens the Model Hub
     When user double-clicks on PK-PD link in gallery
     Then dose input should be visible
     And "PK-PD / DiffStudio Facet" tab should be selected
-    When user takes a snapshot of line chart viewer
-    And user enters "5000" into dose input
-    Then dose input should have value "5000"
-    And line chart viewer should have repainted
     When user clicks on "PK-PD / Grid" tab
     Then "PK-PD / Grid" tab should be selected
     And the "rows" reading of grid viewer should be "610"

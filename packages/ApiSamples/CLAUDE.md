@@ -29,7 +29,7 @@ the source when it is absent.
 | `grid/`        | Table grid customization                                            |
 | `events/`      | Event subscriptions                                                 |
 | `functions/`   | Function API                                                        |
-| `domains/`     | Bio, chem, data-science domain APIs                                 |
+| `domains/`     | The plugins' APIs (chem, bio, helm, peptides, sequence-translator, curves), data science |
 | `scripting/`   | Script parameter/input/output patterns                              |
 | `performance/` | Benchmarks (large data)                                             |
 | `shell/`       | Shell view management, notifications                                |

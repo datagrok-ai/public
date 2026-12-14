@@ -11,10 +11,10 @@ import '../../../bindings/biostructure.js';
 import '../../../bindings/connections.js';
 import '../../../bindings/file-formats.js';
 import '../../../bindings/flow.js';
+import '../../../bindings/function-view.js';
 import '../../../bindings/grid.js';
 import '../../../bindings/queries.js';
 import '../../../bindings/tile-viewer.js';
-import '../../../bindings/trellis-plot.js';
 import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
@@ -30,7 +30,7 @@ test.describe("Bar chart value axis range and scale", () => {
   const session = feature(test, "features/viewers/bar-chart/bar-chart-value-axis.feature", import.meta.url);
   test("Bar chart value axis range and scale", {tag: ["@journey", "@viewers", "@realizes:viewers.bar-chart"]}, async ({browser}) => {
     const page = await session.page(browser);
-    const run = journey(test, 5, page);
+    const run = journey(test, 4, page);
     await session.step(11, "Given user is logged in", () => loggedIn(page));
     await session.step(12, "And user opens spgi dataset", () => openDataset(page, ds("spgi")));
     await session.step(13, "And user adds a bar chart viewer with:", () => addViewerWith(page, "bar chart", [["Split","Primary Series Name"],["Value","CAST Idea ID"],["Value Aggr Type","count"],["Show Clipped Bar Indicators","true"]]), [["Split","Primary Series Name"],["Value","CAST Idea ID"],["Value Aggr Type","count"],["Show Clipped Bar Indicators","true"]]);
@@ -45,42 +45,38 @@ test.describe("Bar chart value axis range and scale", () => {
       await session.step(27, "Then bar chart viewer should have repainted by at least 150 pixels", () => repaintedBy(page, el("bar chart viewer"), 150));
       await session.step(28, "And no errors should have been logged", () => noErrors(page));
     });
-    await run.scenario("Max below the tallest bar clips it too", async () => {
+    await run.scenario("Max below the tallest bar clips it too, and the value-axis slider is there under the pointer on the constrained range", async () => {
       await session.step(31, "When user sets \"Max\" property of bar chart viewer to \"60\"", () => setProperty(page, "Max", el("bar chart viewer"), "60"));
       await session.step(32, "Then the \"clipped bars\" reading of bar chart viewer should be 4", () => readingIs(page, "clipped bars", el("bar chart viewer"), 4));
       await session.step(33, "When user sets \"Show Clipped Bar Indicators\" property of bar chart viewer to \"false\"", () => setProperty(page, "Show Clipped Bar Indicators", el("bar chart viewer"), "false"));
       await session.step(34, "Then bar chart viewer should have repainted by at least 150 pixels", () => repaintedBy(page, el("bar chart viewer"), 150));
       await session.step(35, "When user sets \"Show Clipped Bar Indicators\" property of bar chart viewer to \"true\"", () => setProperty(page, "Show Clipped Bar Indicators", el("bar chart viewer"), "true"));
       await session.step(36, "Then bar chart viewer should have repainted by at least 150 pixels", () => repaintedBy(page, el("bar chart viewer"), 150));
-      await session.step(37, "And no errors should have been logged", () => noErrors(page));
-    });
-    await run.scenario("The value-axis slider is there under the pointer on the constrained range", async () => {
-      await session.step(40, "When user hovers over bar chart viewer", () => hoverOver(page, el("bar chart viewer")));
-      await session.step(41, "Then x-slider range slider in bar chart viewer should be visible", () => shouldBe(page, el("x-slider range slider in bar chart viewer"), "visible"));
-      await session.step(42, "And no errors should have been logged", () => noErrors(page));
-      await session.step(43, "When user moves the pointer away from bar chart viewer", () => pointerAway(page, el("bar chart viewer")));
+      await session.step(37, "When user hovers over bar chart viewer", () => hoverOver(page, el("bar chart viewer")));
+      await session.step(38, "Then x-slider range slider in bar chart viewer should be visible", () => shouldBe(page, el("x-slider range slider in bar chart viewer"), "visible"));
+      await session.step(39, "When user moves the pointer away from bar chart viewer", () => pointerAway(page, el("bar chart viewer")));
+      await session.step(40, "Then x-slider range slider in bar chart viewer should be hidden", () => shouldBe(page, el("x-slider range slider in bar chart viewer"), "hidden"));
+      await session.step(41, "And no errors should have been logged", () => noErrors(page));
     });
     await run.scenario("A logarithmic axis keeps the clipping and raises no error", async () => {
-      await session.step(46, "Then \"Axis Type\" property of bar chart viewer should be \"linear\"", () => propertyShouldBe(page, "Axis Type", el("bar chart viewer"), "linear"));
-      await session.step(47, "When user sets \"Axis Type\" property of bar chart viewer to \"logarithmic\"", () => setProperty(page, "Axis Type", el("bar chart viewer"), "logarithmic"));
-      await session.step(48, "Then \"Axis Type\" property of bar chart viewer should be \"logarithmic\"", () => propertyShouldBe(page, "Axis Type", el("bar chart viewer"), "logarithmic"));
-      await session.step(49, "And bar chart viewer should have repainted", () => repainted(page, el("bar chart viewer")));
-      await session.step(50, "And \"Min\" property of bar chart viewer should be \"10\"", () => propertyShouldBe(page, "Min", el("bar chart viewer"), "10"));
-      await session.step(51, "And \"Show Clipped Bar Indicators\" property of bar chart viewer should be \"true\"", () => propertyShouldBe(page, "Show Clipped Bar Indicators", el("bar chart viewer"), "true"));
-      await session.step(52, "And the \"clipped bars\" reading of bar chart viewer should be 4", () => readingIs(page, "clipped bars", el("bar chart viewer"), 4));
-      await session.step(53, "And no errors should have been logged", () => noErrors(page));
-      await session.step(54, "When user sets \"Axis Type\" property of bar chart viewer to \"linear\"", () => setProperty(page, "Axis Type", el("bar chart viewer"), "linear"));
-      await session.step(55, "Then bar chart viewer should have repainted", () => repainted(page, el("bar chart viewer")));
-      await session.step(56, "And no errors should have been logged", () => noErrors(page));
+      await session.step(44, "Then \"Axis Type\" property of bar chart viewer should be \"linear\"", () => propertyShouldBe(page, "Axis Type", el("bar chart viewer"), "linear"));
+      await session.step(45, "When user sets \"Axis Type\" property of bar chart viewer to \"logarithmic\"", () => setProperty(page, "Axis Type", el("bar chart viewer"), "logarithmic"));
+      await session.step(46, "Then \"Axis Type\" property of bar chart viewer should be \"logarithmic\"", () => propertyShouldBe(page, "Axis Type", el("bar chart viewer"), "logarithmic"));
+      await session.step(47, "And bar chart viewer should have repainted", () => repainted(page, el("bar chart viewer")));
+      await session.step(48, "And \"Min\" property of bar chart viewer should be \"10\"", () => propertyShouldBe(page, "Min", el("bar chart viewer"), "10"));
+      await session.step(49, "And \"Show Clipped Bar Indicators\" property of bar chart viewer should be \"true\"", () => propertyShouldBe(page, "Show Clipped Bar Indicators", el("bar chart viewer"), "true"));
+      await session.step(50, "And the \"clipped bars\" reading of bar chart viewer should be 4", () => readingIs(page, "clipped bars", el("bar chart viewer"), 4));
+      await session.step(51, "And no errors should have been logged", () => noErrors(page));
+      await session.step(52, "When user sets \"Axis Type\" property of bar chart viewer to \"linear\"", () => setProperty(page, "Axis Type", el("bar chart viewer"), "linear"));
+      await session.step(53, "Then bar chart viewer should have repainted", () => repainted(page, el("bar chart viewer")));
+      await session.step(54, "And no errors should have been logged", () => noErrors(page));
     });
     await run.scenario("Clearing Min and Max unclips every bar", async () => {
-      await session.step(59, "When user sets properties of bar chart viewer:", () => setProperties(page, el("bar chart viewer"), [["Min",""],["Max",""]]), [["Min",""],["Max",""]]);
-      await session.step(62, "Then \"Axis Type\" property of bar chart viewer should be \"linear\"", () => propertyShouldBe(page, "Axis Type", el("bar chart viewer"), "linear"));
-      await session.step(63, "And the \"clipped bars\" reading of bar chart viewer should be 0", () => readingIs(page, "clipped bars", el("bar chart viewer"), 0));
-      await session.step(64, "And bar chart viewer should be painted", () => painted(page, el("bar chart viewer")));
-      await session.step(65, "When user moves the pointer away from bar chart viewer", () => pointerAway(page, el("bar chart viewer")));
-      await session.step(66, "Then x-slider range slider in bar chart viewer should be hidden", () => shouldBe(page, el("x-slider range slider in bar chart viewer"), "hidden"));
-      await session.step(67, "And no errors should have been logged", () => noErrors(page));
+      await session.step(57, "When user sets properties of bar chart viewer:", () => setProperties(page, el("bar chart viewer"), [["Min",""],["Max",""]]), [["Min",""],["Max",""]]);
+      await session.step(60, "Then \"Axis Type\" property of bar chart viewer should be \"linear\"", () => propertyShouldBe(page, "Axis Type", el("bar chart viewer"), "linear"));
+      await session.step(61, "And the \"clipped bars\" reading of bar chart viewer should be 0", () => readingIs(page, "clipped bars", el("bar chart viewer"), 0));
+      await session.step(62, "And bar chart viewer should be painted", () => painted(page, el("bar chart viewer")));
+      await session.step(63, "And no errors should have been logged", () => noErrors(page));
     });
     run.finish();
   });

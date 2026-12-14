@@ -19,7 +19,7 @@ Feature: Scatter plot trend lines
     Then scatter plot viewer should show 872 rows
     And the "formula lines" reading of scatter plot viewer should be 0
 
-  Scenario: A regression line is drawn, on a logarithmic axis too
+  Scenario: A regression line is drawn, on a logarithmic axis too, and the R key toggles it
     Then "Show Regression Line" property of scatter plot viewer should be "false"
     And the "regression lines" reading of scatter plot viewer should be 0
     And scatter plot viewer should not have a "regression line" area
@@ -36,6 +36,12 @@ Feature: Scatter plot trend lines
       | Show Regression Line | false  |
     Then the "regression lines" reading of scatter plot viewer should be 0
     And scatter plot viewer should not have a "regression line" area
+    When user presses R in scatter plot viewer
+    Then "Show Regression Line" property of scatter plot viewer should be "true"
+    And the "regression lines" reading of scatter plot viewer should be 1
+    When user presses R in scatter plot viewer
+    Then "Show Regression Line" property of scatter plot viewer should be "false"
+    And the "regression lines" reading of scatter plot viewer should be 0
     And no errors should have been logged
 
   @realizes:public#3695

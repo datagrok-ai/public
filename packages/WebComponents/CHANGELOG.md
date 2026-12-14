@@ -1,7 +1,14 @@
 # WebComponents changelog
 
-## v.next
+## 1.5.1 (2026-11-30)
 
+- Maintenance release: Deps updated
+
+## 1.5.0 (2026-11-27)
+
+- Maintenance release: build toolchain and dependency updates
+- InputForm: Removed the multiple choice overrides for condensed forms, outdated by the platform layout
+- DockManager: Esc no longer closes the active panel
 - Viewer: An options change no longer re-sets the frame and fires `viewer-data-frame-changed` for frames created in JS
 - Viewer: A frame set on the viewer itself is kept on later options changes, and its `viewer-data-frame-changed` fires outside the Dart event
 - Viewer: Removed the unused `viewer-type-changed` event and `getViewerEventObservable`
@@ -9,6 +16,7 @@
 - InputForm: `destroy()` cancels a form still being built
 - ToggleInput: A value set by the host is no longer sent back as `value-changed`
 - ValidationIcon: A `disabled` or `restricted` input whose value is consistent shows a link icon
+- ValidationIcon: An inconsistent value shows a broken link icon instead of the handshake, matching the link icon of workflow-set values
 - InputForm: Added the `skipLogic` property
 - DockManager: Fixed views opened, or re-rendered, in the background splitting their panels evenly instead of by the declared ratios
 - ValidationIcon: Advice actions send their `additionalParams` with the action request

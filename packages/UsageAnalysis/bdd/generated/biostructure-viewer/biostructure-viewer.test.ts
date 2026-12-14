@@ -11,10 +11,10 @@ import '../../bindings/biostructure.js';
 import '../../bindings/connections.js';
 import '../../bindings/file-formats.js';
 import '../../bindings/flow.js';
+import '../../bindings/function-view.js';
 import '../../bindings/grid.js';
 import '../../bindings/queries.js';
 import '../../bindings/tile-viewer.js';
-import '../../bindings/trellis-plot.js';
 import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
@@ -28,9 +28,9 @@ import {tableViewOpened} from '@datagrok-libraries/bdd/bindings/platform/workspa
 import {clickArea, closeContextMenu, menuLists, noBalloons, noErrors, openContextMenu, pickFromContextMenu, propertyShouldBe, readingReads} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {el, feature, journey} from '@datagrok-libraries/bdd/runtime';
 
-test.describe("Biostructure viewer on a structure table — structure column, representation, camera, download", () => {
+test.describe("Biostructure viewer on a structure table — structure column, representation, download", () => {
   const session = feature(test, "features/biostructure-viewer/biostructure-viewer.feature", import.meta.url);
-  test("Biostructure viewer on a structure table — structure column, representation, camera, download", {tag: ["@journey", "@viewers", "@realizes:biostructureviewer.viewer.biostructure"]}, async ({browser}) => {
+  test("Biostructure viewer on a structure table — structure column, representation, download", {tag: ["@journey", "@viewers", "@realizes:biostructureviewer.viewer.biostructure"]}, async ({browser}) => {
     const page = await session.page(browser);
     const run = journey(test, 4, page);
     await session.step(25, "Given user is logged in", () => loggedIn(page));
@@ -80,27 +80,28 @@ test.describe("Biostructure viewer on a structure table — structure column, re
       await session.step(70, "And no errors should have been logged", () => noErrors(page));
       await session.step(71, "And no error or warning balloon should have been shown", () => noBalloons(page));
     });
-    await run.scenario("The Reset Camera overlay button keeps the viewer working", async () => {
-      await session.step(74, "When user clicks on \"Reset Camera\" button in Biostructure viewer", () => clickOn(page, el("\"Reset Camera\" button in Biostructure viewer")));
-      await session.step(75, "Then \"Reset Camera\" button in Biostructure viewer should be visible", () => shouldBe(page, el("\"Reset Camera\" button in Biostructure viewer"), "visible"));
-      await session.step(76, "And no errors should have been logged", () => noErrors(page));
-      await session.step(77, "And no error or warning balloon should have been shown", () => noBalloons(page));
+    await run.scenario("The Reset Camera overlay button leaves the structure loaded", async () => {
+      await session.step(75, "When user clicks on \"Reset Camera\" button in Biostructure viewer", () => clickOn(page, el("\"Reset Camera\" button in Biostructure viewer")));
+      await session.step(76, "Then the \"structure loaded\" reading of Biostructure viewer should be \"true\"", () => readingReads(page, "structure loaded", el("Biostructure viewer"), "true"));
+      await session.step(77, "And \"Reset Camera\" button in Biostructure viewer should be visible", () => shouldBe(page, el("\"Reset Camera\" button in Biostructure viewer"), "visible"));
+      await session.step(78, "And no errors should have been logged", () => noErrors(page));
+      await session.step(79, "And no error or warning balloon should have been shown", () => noBalloons(page));
     });
     await run.scenario("The viewer's context menu downloads the structure as PDB and as CIF", async () => {
-      await session.step(80, "Given user watches downloads", () => watchDownloads(page));
-      await session.step(81, "When user opens the context menu of Biostructure viewer", () => openContextMenu(page, el("Biostructure viewer")));
-      await session.step(82, "Then the open menu should list \"Download > As PDB\"", () => menuLists(page, "Download > As PDB"));
-      await session.step(83, "And the open menu should list \"Download > As CIF\"", () => menuLists(page, "Download > As CIF"));
-      await session.step(84, "When user closes the context menu", () => closeContextMenu(page));
-      await session.step(85, "And user picks \"Download > As PDB\" from the context menu of Biostructure viewer", () => pickFromContextMenu(page, "Download > As PDB", el("Biostructure viewer")));
-      await session.step(86, "Then a file \"file.pdb\" should have been downloaded", () => fileDownloaded(page, "file.pdb"));
-      await session.step(87, "And the downloaded file \"file.pdb\" should contain text \"CRYST1   42.100   54.600   69.000\"", () => downloadContains(page, "file.pdb", "CRYST1   42.100   54.600   69.000"));
-      await session.step(88, "When user picks \"Download > As CIF\" from the context menu of Biostructure viewer", () => pickFromContextMenu(page, "Download > As CIF", el("Biostructure viewer")));
-      await session.step(89, "Then a file \"file.cif\" should have been downloaded", () => fileDownloaded(page, "file.cif"));
-      await session.step(90, "And the downloaded file \"file.cif\" should contain text \"_atom_site\"", () => downloadContains(page, "file.cif", "_atom_site"));
-      await session.step(91, "And the downloaded file \"file.cif\" should contain text \"PROTO-ONCOGENE TYROSINE-PROTEIN KINASE SRC\"", () => downloadContains(page, "file.cif", "PROTO-ONCOGENE TYROSINE-PROTEIN KINASE SRC"));
-      await session.step(92, "And no errors should have been logged", () => noErrors(page));
-      await session.step(93, "And no error or warning balloon should have been shown", () => noBalloons(page));
+      await session.step(82, "Given user watches downloads", () => watchDownloads(page));
+      await session.step(83, "When user opens the context menu of Biostructure viewer", () => openContextMenu(page, el("Biostructure viewer")));
+      await session.step(84, "Then the open menu should list \"Download > As PDB\"", () => menuLists(page, "Download > As PDB"));
+      await session.step(85, "And the open menu should list \"Download > As CIF\"", () => menuLists(page, "Download > As CIF"));
+      await session.step(86, "When user closes the context menu", () => closeContextMenu(page));
+      await session.step(87, "And user picks \"Download > As PDB\" from the context menu of Biostructure viewer", () => pickFromContextMenu(page, "Download > As PDB", el("Biostructure viewer")));
+      await session.step(88, "Then a file \"file.pdb\" should have been downloaded", () => fileDownloaded(page, "file.pdb"));
+      await session.step(89, "And the downloaded file \"file.pdb\" should contain text \"CRYST1   42.100   54.600   69.000\"", () => downloadContains(page, "file.pdb", "CRYST1   42.100   54.600   69.000"));
+      await session.step(90, "When user picks \"Download > As CIF\" from the context menu of Biostructure viewer", () => pickFromContextMenu(page, "Download > As CIF", el("Biostructure viewer")));
+      await session.step(91, "Then a file \"file.cif\" should have been downloaded", () => fileDownloaded(page, "file.cif"));
+      await session.step(92, "And the downloaded file \"file.cif\" should contain text \"_atom_site\"", () => downloadContains(page, "file.cif", "_atom_site"));
+      await session.step(93, "And the downloaded file \"file.cif\" should contain text \"PROTO-ONCOGENE TYROSINE-PROTEIN KINASE SRC\"", () => downloadContains(page, "file.cif", "PROTO-ONCOGENE TYROSINE-PROTEIN KINASE SRC"));
+      await session.step(94, "And no errors should have been logged", () => noErrors(page));
+      await session.step(95, "And no error or warning balloon should have been shown", () => noBalloons(page));
     });
     run.finish();
   });

@@ -46,6 +46,12 @@ interface ITestFromUrl {
   testName: string
 }
 
+interface ITestsFilterCondition {
+  package: string,
+  category?: string,
+  name?: string
+}
+
 export function addView(view: DG.ViewBase): DG.ViewBase {
   view.box = true;
   view.parentCall = c;
@@ -166,7 +172,11 @@ export class TestManager extends DG.ViewBase {
         if ((coreOnly || this.testFunctions.filter((it) => it.package.name === f.package.name).length !== 0) &&
           selectedPackage.categories === null && selectedPackage.check === false) {
           selectedPackage.check = true;
-          const allPackageTests = await f.package.getTests(true);
+          const allPackageTests = await f.package.getTests(true).catch((e: any) => {
+            grok.shell.error(`${f.package.friendlyName}: ${e?.message ?? e}`);
+            selectedPackage.check = false;
+            this.packagePromises.delete(f.package.name);
+          });
           const packageTestsFinal: { [cat: string]: ICategory } = {};
           if (allPackageTests) {
             Object.keys(allPackageTests).forEach((cat) => {
@@ -717,7 +727,7 @@ export class TestManager extends DG.ViewBase {
     return acc.root;
   };
 
-  resultsGridFilterCondition(tests: any, nodeType: NODE_TYPE): { package: string, category?: string, name?: string } {
+  resultsGridFilterCondition(tests: any, nodeType: NODE_TYPE): ITestsFilterCondition {
     switch (nodeType) {
     case NODE_TYPE.PACKAGE:
       return {package: tests.package.name};
@@ -746,7 +756,7 @@ export class TestManager extends DG.ViewBase {
     ]);
   }
 
-  getTestsInfoGrid(condition: object, nodeType: NODE_TYPE, isTooltip?: boolean,
+  getTestsInfoGrid(condition: ITestsFilterCondition, nodeType: NODE_TYPE, isTooltip?: boolean,
     unhandled?: string, isAggrTest?: boolean): { info: HTMLDivElement, testInfo: DG.DataFrame } {
     let info = ui.divText('No tests have been run');
     let testInfo: DG.DataFrame;
@@ -769,7 +779,7 @@ export class TestManager extends DG.ViewBase {
           hour12: false,
         }) + '.' + currentDate.getMilliseconds().toString().padStart(3, '0');
         const values = {date: formattedDate, success: false, category: 'unhandled', result: unhandled, ms: 0,
-          skipped: false, package: testInfo.get('package', 0)};
+          skipped: false, package: condition.package};
         const idx = testInfo.rows.addNew().idx;
         for (const [name, value] of Object.entries(values))
           testInfo.col(name)?.set(idx, value);

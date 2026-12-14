@@ -1,7 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
-import {gritDb, IssueRow} from './generated/db';
+import {gritDb, IssueRow, ProjectRow} from './generated/db';
 
 /** semType (= entity type) of `grit.issue` rows. */
 const ISSUE_TYPE = 'grit.issue';
@@ -22,11 +22,41 @@ const typeColor = '#6c5fc7';
  * badges appear once the maps are in (rows arrive over the network anyway). */
 let lookupNames: Map<string, string> | null = null;
 let lookupsLoading: Promise<Map<string, string>> | null = null;
+let projectKeys: string[] = [];
+const PAGE = 1000;
+
+async function allProjects(): Promise<Pick<ProjectRow, 'id' | 'key'>[]> {
+  const rows: Pick<ProjectRow, 'id' | 'key'>[] = [];
+  for (let offset = 0; ; offset += PAGE) {
+    const page = await gritDb.projects.query({columns: ['key'], sort: 'id', limit: PAGE, offset});
+    rows.push(...page);
+    if (page.length < PAGE)
+      return rows;
+  }
+}
 
 export function warmLookups(): Promise<Map<string, string>> {
   return lookupsLoading ??= Promise
-    .all([gritDb.statuses.query({}), gritDb.priorities.query({}), gritDb.issueTypes.query({})])
-    .then((tables) => lookupNames = new Map(tables.flat().map((r) => [r.id, r.name])));
+    .all([gritDb.statuses.query({}), gritDb.priorities.query({}), gritDb.issueTypes.query({}),
+      allProjects()])
+    .then(([statuses, priorities, types, projects]) => {
+      projectKeys = projects.map((p) => p.key);
+      return lookupNames = new Map([
+        ...[...statuses, ...priorities, ...types].map((r): [string, string] => [r.id, r.name]),
+        ...projects.map((p): [string, string] => [p.id, p.key])]);
+    }, (e) => {
+      lookupsLoading = null;
+      throw e;
+    });
+}
+
+export function reloadLookups(): Promise<Map<string, string>> {
+  lookupsLoading = null;
+  return warmLookups();
+}
+
+export function projectKey(typed: string): string {
+  return projectKeys.find((key) => key.toLowerCase() === typed.toLowerCase()) ?? typed;
 }
 
 export function lookupName(id?: string): string | null {

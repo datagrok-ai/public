@@ -11,10 +11,10 @@ import '../../../bindings/biostructure.js';
 import '../../../bindings/connections.js';
 import '../../../bindings/file-formats.js';
 import '../../../bindings/flow.js';
+import '../../../bindings/function-view.js';
 import '../../../bindings/grid.js';
 import '../../../bindings/queries.js';
 import '../../../bindings/tile-viewer.js';
-import '../../../bindings/trellis-plot.js';
 import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
@@ -148,7 +148,7 @@ test.describe("Box plot statistics and coloring", () => {
       await session.step(151, "When user removes the coloring of \"SEX\" column", () => colorOff(page, "SEX"));
       await session.step(152, "And user sets \"Marker Color Column\" property of box plot viewer to \"\"", () => setProperty(page, "Marker Color Column", el("box plot viewer"), ""));
     });
-    await run.scenario("A datetime value", async () => {
+    await run.scenario("A datetime value keeps its statistics strip, and a date Statistics Format redraws it without an error", async () => {
       await session.step(155, "When user sets \"Value\" property of box plot viewer to \"STARTED\"", () => setProperty(page, "Value", el("box plot viewer"), "STARTED"));
       await session.step(156, "Then \"Value\" property of box plot viewer should be \"STARTED\"", () => propertyShouldBe(page, "Value", el("box plot viewer"), "STARTED"));
       await session.step(157, "And box plot viewer should have a \"stats\" area", () => hasArea(page, el("box plot viewer"), "stats"));
@@ -156,7 +156,7 @@ test.describe("Box plot statistics and coloring", () => {
       await session.step(159, "And no error or warning balloon should have been shown", () => noBalloons(page));
       await session.step(160, "When user sets \"Statistics Format\" property of box plot viewer to \"yyyy-MM-dd HH:mm\"", () => setProperty(page, "Statistics Format", el("box plot viewer"), "yyyy-MM-dd HH:mm"));
       await session.step(161, "Then \"Statistics Format\" property of box plot viewer should be \"yyyy-MM-dd HH:mm\"", () => propertyShouldBe(page, "Statistics Format", el("box plot viewer"), "yyyy-MM-dd HH:mm"));
-      await session.step(162, "And box plot viewer should have a \"stats\" area", () => hasArea(page, el("box plot viewer"), "stats"));
+      await session.step(162, "And the \"stats\" area of box plot viewer should have repainted", () => areaRepainted(page, "stats", el("box plot viewer")));
       await session.step(163, "And no errors should have been logged", () => noErrors(page));
       await session.step(164, "And no error or warning balloon should have been shown", () => noBalloons(page));
       await session.step(165, "When user sets properties of box plot viewer:", () => setProperties(page, el("box plot viewer"), [["Value","AGE"],["Statistics Format","auto"]]), [["Value","AGE"],["Statistics Format","auto"]]);

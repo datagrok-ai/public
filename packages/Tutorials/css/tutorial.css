@@ -286,6 +286,23 @@ progress[value]::-webkit-progress-value::after {
     conic-gradient(var(--blue-1) var(--tutorials-progress), var(--grey-2) 0);
 }
 
+.tutorials-bar-ring-done {
+  position: relative;
+  background: var(--green-2);
+}
+
+.tutorials-bar-ring-done::after {
+  content: '';
+  position: absolute;
+  left: 5.5px;
+  top: 2.5px;
+  width: 3px;
+  height: 7px;
+  border: solid var(--white);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
 /* Animation */
 /* Add div container with class blob*/
 .blob {
@@ -436,4 +453,27 @@ kbd[data-keys] {
   font-weight: bold;
   border-bottom: 1px dotted var(--grey-3);
   cursor: pointer;
+}
+
+/* Tutorials view: the tracks side by side */
+.tutorials-view-tracks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.tutorials-tutorial-view .ui-image {
+  border: 1px solid var(--grey-1);
+  background-size: cover;
+}
+
+.tutorials-tutorial-view-track {
+  color: var(--grey-4);
+  margin-bottom: 8px;
+}
+
+.tutorials-tutorial-view-status {
+  color: var(--green-2);
+  margin: 8px 0;
 }

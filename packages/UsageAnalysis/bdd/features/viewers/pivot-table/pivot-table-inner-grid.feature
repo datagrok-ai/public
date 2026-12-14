@@ -10,10 +10,11 @@ Feature: Pivot table — the inner grid that shows the aggregation
   at Row Source Selected (public#2606). One journey on demog-1000 with
   the automatic cross tab, where None avg(AGE) runs from 36.92 for Indigestion to 52.30 for RA, so a
   linear scheme paints those two cells the ends of its scale.
-  Not translated: dragging a key column header inside the inner grid to re-sort the rows (the manual
-  checklist's second item). The gesture does not re-sort: it turns the dragged key column into a
-  pivot column and the grid then logs a NullError from `col2screen` on every repaint — reported, not
-  asserted.
+  The manual checklist's second item, a key column header dragged inside the inner grid, closes the
+  journey: it used to turn the dragged key column into a pivot column and log a NullError from
+  `GridCore.col2screen` on every repaint (core#467, fixed 2026-11-10); now the header only moves among
+  the grid's columns, and the pivot keeps its group and its pivot column. (It was
+  `pivot-table-inner-grid-drag.feature`, whose only claim was that nothing was logged.)
 
   Background:
     Given user is logged in
@@ -125,4 +126,17 @@ Feature: Pivot table — the inner grid that shows the aggregation
     And the "color coding of None avg(AGE)" reading of pivot table viewer should be "Linear"
     And the "color of grid cell 2 of None avg(AGE)" reading of pivot table viewer should not be "#ffffff"
     And the "column visible of High avg(AGE)" reading of pivot table viewer should be "false"
+    And no errors should have been logged
+
+  @realizes:core#467
+  Scenario: A key column header dragged inside the inner grid only reorders the grid's columns (core#467)
+    When user sets "Row Source" property of pivot table viewer to "Filtered"
+    And user clears the row selection
+    Then the "rows shown" reading of pivot table viewer should be 1000
+    And the "grid header DIS_POP" area of pivot table viewer should lie to the left of the "grid header None avg(AGE)" area
+    When user drags the "grid header DIS_POP" area of pivot table viewer onto the "grid header None avg(AGE)" area of pivot table viewer
+    Then the "grid header DIS_POP" area of pivot table viewer should lie to the right of the "grid header None avg(AGE)" area
+    And the "pivot" reading of pivot table viewer should be "SEVERITY"
+    And the "group by" reading of pivot table viewer should be "DIS_POP"
+    And the "aggregated rows" reading of pivot table viewer should be 6
     And no errors should have been logged

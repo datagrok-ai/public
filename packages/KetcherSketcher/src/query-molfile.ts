@@ -1,3 +1,4 @@
+import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import {KetSerializer, MolSerializer, Struct} from 'ketcher-core';
 
@@ -9,8 +10,8 @@ import {KetSerializer, MolSerializer, Struct} from 'ketcher-core';
  * without them. Here:
  * - `queryMolfile`: Ketcher's V2000 with each custom bond query MDL can hold written as its type and topology, and, for a
  *   drawing with a SMARTS-only atom property, the same drawing as V3000 with an RDKit SMARTSQ data group on every query
- *   atom: its SMARTS is RDKit's reading of the atom's MDL query (as RDKit reads Ketcher's V2000) and its SMARTS-only
- *   properties, in RDKit's SMARTS.
+ *   atom: its SMARTS is Chem's engine's reading of the atom's MDL query (`rdkitSmarts`: Crux, or RDKit in RDKit mode,
+ *   reading Ketcher's V2000 as RDKit does) and its SMARTS-only properties, in RDKit's SMARTS.
  * - `ketcherQuery`: the reverse, for a V3000 with SMARTSQ groups set on Ketcher (its own, or another sketcher's): each
  *   group's SMARTS on its atom as Ketcher's custom query, the groups removed.
  * Not held: an atom's chirality query (SMARTS `@`/`@@` depend on the neighbours' order), a custom bond query MDL's types
@@ -153,8 +154,8 @@ export function parseV2000(text: string): V2000Parsed | null {
   return out;
 }
 
-/** The V2000 with each atom numbered by its atom-atom mapping field (1, 2 …): RDKit then writes each atom's expression in
- * SMARTS with that number. */
+/** The V2000 with each atom numbered by its atom-atom mapping field (1, 2 …): the engine (`rdkitSmarts`) then writes
+ * each atom's expression in SMARTS with that number. */
 export function numbered(text: string): string {
   const lines = text.split(/\r?\n/);
   const na = parseInt(lines[3].slice(0, 3));
@@ -202,10 +203,10 @@ function smartsqLines(index: number, atom: number, smarts: string): string[] {
 
 /**
  * Ketcher's V2000 (`v2000`, ketcher-core's) of a drawing whose atoms and bonds are `atoms` and `bonds` in its order, made a
- * molblock RDKit reads as the query Ketcher shows: each custom bond query MDL can say written as its type and topology;
- * and, where an atom has a SMARTS-only property, the V3000 of it with a SMARTSQ group on every query atom.
- * `rdkitSmarts(molblock)` is RDKit's SMARTS of a query molblock (get_qmol). Returns `v2000` itself when there is nothing
- * to add.
+ * molblock Chem's search reads as the query Ketcher shows: each custom bond query MDL can say written as its type and
+ * topology; and, where an atom has a SMARTS-only property, the V3000 of it with a SMARTSQ group on every query atom.
+ * `rdkitSmarts(molblock)` is Chem's engine's SMARTS of a query molblock (get_qmol). Returns `v2000` itself when there
+ * is nothing to add.
  */
 export function queryMolfile(v2000: string, atoms: QueryAtomFields[], bonds: {customQuery?: string | null}[],
   rdkitSmarts: (molblock: string) => string): string {
@@ -229,9 +230,9 @@ export function queryMolfile(v2000: string, atoms: QueryAtomFields[], bonds: {cu
   if (parsed === null || parsed.others.length > 0 || parsed.atoms.length !== atoms.length)
     return patched;
   const expressions = atomExpressions(rdkitSmarts(numbered(patched)));
-  // every atom RDKit reads as more than an element (with its charge or isotope) gets its SMARTS: a list, a generic, an MDL
-  // query field (as RDKit resolves it: a ring bond count "as drawn" is the count drawn, which RDKit's V3000 reader would
-  // read as `x-2`), and the SMARTS-only properties
+  // every atom the engine reads as more than an element (with its charge or isotope) gets its SMARTS: a list, a
+  // generic, an MDL query field (as RDKit resolves it, and Crux as RDKit: a ring bond count "as drawn" is the count
+  // drawn, which RDKit's V3000 reader would read as `x-2`), and the SMARTS-only properties
   const isQueryAtom = (k: number) => needsSmarts(atoms[k]) ||
     !/^(\d+)?#\d+(&[+-]\d*)?$/.test(expressions.get(k + 1) ?? '#0');
   const sgroups: string[] = [];
@@ -320,17 +321,43 @@ export function withoutSmartsq(v3000: string): string | null {
 
 // ---------------------------------------------------------------- Ketcher's structures
 
-/** Chem's RDKit module, as `DG.chem.convert` reaches it: Chem's function, called synchronously. */
-let rdkit: any = null;
+/** The module of Chem's engine in effect as `Chem:getChemModule` gave it once it had waited for Crux (Crux mode), kept
+ * for {@link rdkitSmarts}; null until that wait has ended. */
+let awaitedModule: any = null;
+let awaiting: Promise<void> | null = null;
 
-/** RDKit's SMARTS of a query molblock, read as a substructure search reads one (`get_qmol`). */
+/** Waits, once per page, for the module of Chem's engine in effect (`Chem:getChemModule`: in Crux mode it waits for
+ * Crux to load; RDKit's in RDKit mode or when Crux fails to load) and keeps it: the sketcher's init awaits this, so the
+ * query SMARTS are Crux's from the first drawing, not RDKit's while Crux is still loading. Never rejects: on a failure
+ * the next init tries again, and {@link rdkitSmarts} meanwhile asks synchronously. Like Helm's module, it does not
+ * follow a switch of the engine setting later in the session (a reload does), nor Crux loaded on Chem's retry after a
+ * failed first load: the RDKit module kept then stays. */
+export function awaitChemModule(): Promise<void> {
+  return awaiting ??= (grok.functions.call('Chem:getChemModule') as Promise<any>).then((module) => {
+    awaitedModule = module;
+  }, (e) => {
+    console.error(e);
+    awaiting = null;
+  });
+}
+
+/** Chem's function that gives the module of its engine in effect now, called synchronously as `DG.chem.convert`
+ * reaches Chem (`Chem:getChemModuleSync`: Crux's, or RDKit's in RDKit mode or while Crux is still loading). */
+let syncModuleFunc: DG.Func | null = null;
+
+/** The module of Chem's engine in effect now (`Chem:getChemModuleSync`): the fallback of {@link rdkitSmarts} for a
+ * query written before {@link awaitChemModule} has ended, which is RDKit's while Crux is still loading. */
+export function syncChemModule(): any {
+  syncModuleFunc ??= DG.Func.find({package: 'Chem', name: 'getChemModuleSync'})[0];
+  const call = syncModuleFunc.prepare();
+  call.callSync();
+  return call.getOutputParamValue();
+}
+
+/** The SMARTS of a query molblock by Chem's engine in effect, read as a substructure search reads one (`get_qmol`):
+ * by the module {@link awaitChemModule} kept, else (a query written before it) by {@link syncChemModule}'s. */
 export function rdkitSmarts(molblock: string): string {
-  if (rdkit === null) {
-    const call = DG.Func.find({package: 'Chem', name: 'getRdKitModule'})[0].prepare();
-    call.callSync();
-    rdkit = call.getOutputParamValue();
-  }
-  const mol = rdkit.get_qmol(molblock);
+  const mol = (awaitedModule ?? syncChemModule()).get_qmol(molblock);
   try {
     return mol.get_smarts();
   } finally {

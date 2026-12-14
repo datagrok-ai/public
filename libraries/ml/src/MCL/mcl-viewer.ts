@@ -155,6 +155,7 @@ export class MCLViewer extends DG.JsViewer {
           if (generation !== this.initializationGeneration || this.isDetached)
             return;
           this.initializationError = error instanceof Error ? error.message : String(error);
+          grok.shell.error(`MCL failed: ${this.initializationError}`);
           if (this.sc)
             ui.setUpdateIndicator(this.sc.root, false);
           this.rejectInitialization(error);

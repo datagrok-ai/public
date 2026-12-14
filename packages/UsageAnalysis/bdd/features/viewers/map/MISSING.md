@@ -1,8 +1,8 @@
 # Map — what the features cannot say yet
 
 Written during the viewer-gaps round of 23 Oct 2026, against `files/TestTrack/Viewers/Map/map.md` and
-the GIS package's `CLAUDE.md` "Automation surface". `map.feature` and `map-navigation.feature` (wheel
-zoom, drag pan) hold what could be said. Every claim on this viewer has to be a reading, never the
+the GIS package's `CLAUDE.md` "Automation surface". `map.feature` (with the wheel zoom and the drag pan, which were
+`map-navigation.feature` until 2026-12-13) holds what could be said. Every claim on this viewer has to be a reading, never the
 picture: the base maps are internet tiles.
 
 ## Still open

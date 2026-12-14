@@ -104,6 +104,10 @@ Feature: Line chart chrome, chart types and the empty chart
     When user picks "Overview > Area Chart" from the context menu of line chart viewer
     Then "overviewType" property of line chart viewer should be "Area Chart"
     And the "overview" area of line chart viewer should have repainted
+    When user picks "Overview > Stacked Bar Chart" from the context menu of line chart viewer
+    Then "overviewType" property of line chart viewer should be "Stacked Bar Chart"
+    And line chart viewer should have an "overview" area
+    And the "overview" area of line chart viewer should have repainted
     When user picks "Overview > None" from the context menu of line chart viewer
     Then "overviewType" property of line chart viewer should be "None"
     And line chart viewer should not have an "overview" area

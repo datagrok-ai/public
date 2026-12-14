@@ -29,6 +29,7 @@ Feature: Scatter plot zoom and filter synchronization
     Then "Zoom and Filter" property of scatter plot viewer should be "filter by zoom"
     When user scrolls the mouse wheel up over the "view" area of scatter plot viewer
     Then fewer than 1000 rows should pass the filter
+    And scatter plot viewer should show every row that passes the filter of its table
     And scatter plot viewer should show fewer rows than before
     And the "rows selected" reading of scatter plot viewer should be the same as before
     When user picks "Reset View" from the context menu of scatter plot viewer
@@ -39,6 +40,7 @@ Feature: Scatter plot zoom and filter synchronization
   Scenario: Pack and zoom by filter does not leave the table filtered
     When user scrolls the mouse wheel up over the "view" area of scatter plot viewer
     Then fewer than 1000 rows should pass the filter
+    And scatter plot viewer should show every row that passes the filter of its table
     When user sets "Zoom and Filter" property of scatter plot viewer to "pack and zoom by filter"
     And user picks "Reset View" from the context menu of scatter plot viewer
     Then all rows should pass the filter
@@ -70,6 +72,7 @@ Feature: Scatter plot zoom and filter synchronization
     And status bar should not show the text "Filtered:"
     When user scrolls the mouse wheel up over the "view" area of scatter plot viewer
     Then fewer than 1000 rows should pass the filter
+    And scatter plot viewer should show every row that passes the filter of its table
     And scatter plot viewer should show fewer rows than before
     And the "rows selected" reading of scatter plot viewer should be the same as before
     And status bar should show the text "Filtered:"

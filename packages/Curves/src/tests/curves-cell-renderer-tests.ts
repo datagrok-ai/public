@@ -5,10 +5,11 @@ import * as ui from 'datagrok-api/ui';
 
 import wu from 'wu';
 import {createSigmoidPoints, createDemoDataFrame} from '../fit/fit-demo';
-import {category, test, settled} from '@datagrok-libraries/test/src/test';
+import {category, test, settled, expect, expectFloat} from '@datagrok-libraries/test/src/test';
 import {FitChartCellRenderer} from '../fit/fit-renderer';
 import {IFitChartData} from '@datagrok-libraries/statistics/src/fit/fit-curve';
 import {FitConstants} from '@datagrok-libraries/statistics/src/fit/const';
+import {getChartBounds} from '@datagrok-libraries/statistics/src/fit/fit-data';
 
 
 export function createIFitChartData(seriesLength: number): IFitChartData {
@@ -125,4 +126,42 @@ category('rendering', () => {
     console.log(`curves rendering took ${time} ms`);
     return time;
   }, {benchmark: true});
+});
+
+/** The pixels [renderer] inks drawing [chartData] as a cell outside any grid, as a plugin draws a curve. */
+function inkedOffGrid(renderer: DG.GridCellRenderer, chartData: IFitChartData): number {
+  const canvas = ui.canvas(300, 200);
+  const g = canvas.getContext('2d')!;
+  renderer.render(g, 0, 0, 300, 200, DG.GridCell.fromValue(JSON.stringify(chartData)), null as any);
+  const pixels = g.getImageData(0, 0, 300, 200).data;
+  let inked = 0;
+  for (let i = 3; i < pixels.length; i += 4) {
+    if (pixels[i] > 0)
+      inked++;
+  }
+  return inked;
+}
+
+category('rendering: outside a grid', () => {
+  // chartOptions is optional in the cell's JSON, and off a grid no column options fill it in
+  test('getChartBounds without chartOptions', async () => {
+    const series = createIFitChartData(15).series!;
+    const bounds = getChartBounds({series});
+    expect(JSON.stringify(bounds), JSON.stringify(getChartBounds({chartOptions: {}, series})), 'the defaults');
+    const xs = series[0].points.map((p) => p.x);
+    const span = Math.max(...xs) - Math.min(...xs);
+    expectFloat(bounds.left, Math.min(...xs) - span * 0.05, 1e-9, 'the points padded by 5%');
+    expectFloat(bounds.right, Math.max(...xs) + span * 0.05, 1e-9, 'the points padded by 5%');
+  });
+
+  test('Curves:_FitChartCellRenderer draws a value without chartOptions', async () => {
+    const withOptions = createIFitChartData(15);
+    const withoutOptions: IFitChartData = {series: withOptions.series};
+    const published: DG.GridCellRenderer = await grok.functions.call('Curves:_FitChartCellRenderer');
+    for (const [name, renderer] of [['the published renderer', published], ['the bundle\'s', new FitChartCellRenderer()]] as
+      [string, DG.GridCellRenderer][]) {
+      expect(inkedOffGrid(renderer, withOptions) > 500, true, `${name}: a value with chartOptions`);
+      expect(inkedOffGrid(renderer, withoutOptions) > 500, true, `${name}: a value without chartOptions`);
+    }
+  });
 });

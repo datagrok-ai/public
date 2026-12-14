@@ -95,6 +95,7 @@ Feature: Box plot group comparison
       | Show Group Comparison | true   |
     When user sets "Adjust By" property of box plot viewer to "HEIGHT"
     Then "Adjustment" property of box plot viewer should be "regressOut"
+    And box plot viewer should show a narrower value range than before
     When user hovers over box plot viewer
     Then "Adjust by" column input in box plot viewer should be visible
     And "Adjust by" column input in box plot viewer should contain text "HEIGHT"

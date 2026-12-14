@@ -207,6 +207,11 @@ def disconnect_mcp(name: str) -> None:
     shutdown_mcp_servers(names={name})
 
 
+def define_toolset(name: str, tools: list[str]) -> None:
+    from toolsets import create_custom_toolset
+    create_custom_toolset(name, name, tools)
+
+
 def load_plugins() -> None:
     from hermes_cli.plugins import discover_plugins
     discover_plugins()

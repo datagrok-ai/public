@@ -20,7 +20,7 @@ Feature: Box plot filter semantics
     And box plot viewer should show 100 rows
     When user filters rows where "Average Mass" is between 300 and 400
     Then the filter should pass exactly the rows where "Average Mass" is between 300 and 400
-    And box plot viewer should show fewer rows than before
+    And box plot viewer should show 38 rows
     And box plot viewer should show a narrower value range than before
     When user resets the filter
     Then all rows should pass the filter
@@ -38,7 +38,7 @@ Feature: Box plot filter semantics
   Scenario: The viewer's own filter leaves the table's alone
     When user filters rows where "Average Mass" is between 300 and 400
     And user sets "Filter" property of box plot viewer to "${Average Mass} > 350"
-    Then box plot viewer should show fewer rows than before
+    Then box plot viewer should show 25 rows
     And the filter should pass exactly the rows where "Average Mass" is between 300 and 400
     When user sets "Filter" property of box plot viewer to ""
     And user resets the filter

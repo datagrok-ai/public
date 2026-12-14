@@ -76,7 +76,7 @@ export function openQcDashboard(df: DG.DataFrame): void {
       try {
         const dirColName = ensureDirectionColumn(df, DEFAULT_FC_THRESHOLD, DEFAULT_P_THRESHOLD);
         maPlotOptions['colorColumnName'] = dirColName;
-      } catch (_e) {
+      } catch {
         // DE columns may not exist despite tag -- skip coloring
       }
     }
@@ -110,10 +110,12 @@ export function openQcDashboard(df: DG.DataFrame): void {
       markerDefaultSize: 2,
     });
 
-    // 9. Sample correlation plot
+    // 9. Sample correlation. Auto Color Range scales from the lowest r to the highest:
+    // replicate correlations all sit near 1, so a -1..1 scale paints every cell one color.
     const corrPlot = tv.addViewer(DG.VIEWER.CORR_PLOT, {
       xColumnNames: intensityCols,
       yColumnNames: intensityCols,
+      autoColorRange: true,
       title: 'Sample Correlation',
     });
 
@@ -166,7 +168,7 @@ export function openQcDashboard(df: DG.DataFrame): void {
       try {
         const node = dm.findNode(v.root);
         if (node?.parent) node.parent.container.setActiveChild(node.container);
-      } catch { /* best-effort */ }
+      } catch {/* best-effort */}
     };
     activateTab(maPlot);
     activateTab(corrPlot);

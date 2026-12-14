@@ -16,7 +16,8 @@ Feature: Molecule cells of a pinned column, edited in Crux
     And the package autostarts have completed
 
   # HOST-051, a pinned SMILES column
-  Scenario: In a pinned SMILES column, a typed C1CCCCC1 and a drawn edit are written as SMILES, and the table keeps its rows
+  @realizes:public#3452
+  Scenario: In a pinned SMILES column a typed C1CCCCC1 and a drawn edit are written as SMILES, and the table keeps its rows
     Given user opens a table "pinned-smiles" with:
       | id | molecule |
       | 1  | CCO      |

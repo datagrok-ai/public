@@ -11,10 +11,10 @@ import '../../bindings/biostructure.js';
 import '../../bindings/connections.js';
 import '../../bindings/file-formats.js';
 import '../../bindings/flow.js';
+import '../../bindings/function-view.js';
 import '../../bindings/grid.js';
 import '../../bindings/queries.js';
 import '../../bindings/tile-viewer.js';
-import '../../bindings/trellis-plot.js';
 import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
@@ -40,18 +40,18 @@ test.describe("A project saved as the original, as a copy with link and as a cop
     await session.step(39, "And no project named \"BDDCopyClone{time}\" is on the server", () => noProjectOnServer(page, session.text("BDDCopyClone{time}")));
     await session.step(40, "And no project named \"BDDCopyCloneLink{time}\" is on the server", () => noProjectOnServer(page, session.text("BDDCopyCloneLink{time}")));
     await session.step(41, "And no project named \"BDDCopyCloneClone{time}\" is on the server", () => noProjectOnServer(page, session.text("BDDCopyCloneClone{time}")));
-    await run.scenario("The original is saved from demog with a bar chart", async () => {
+    await run.scenario("The original is saved from demog-1000 with a bar chart", async () => {
       await session.step(44, "Given Files tree node inside browse tree is expanded", () => isExpanded(page, el("Files tree node inside browse tree")));
       await session.step(45, "And Files---Demo tree node inside browse tree is expanded", () => isExpanded(page, el("Files---Demo tree node inside browse tree")));
-      await session.step(46, "When user double-clicks Files---Demo---demog.csv tree node inside browse tree", () => doubleClickOn(page, el("Files---Demo---demog.csv tree node inside browse tree")));
-      await session.step(47, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
+      await session.step(46, "When user double-clicks Files---Demo---demog-1000.csv tree node inside browse tree", () => doubleClickOn(page, el("Files---Demo---demog-1000.csv tree node inside browse tree")));
+      await session.step(47, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
       await session.step(48, "Given the toolbox pane is shown", () => toolboxPaneShown(page));
       await session.step(49, "When user clicks on \"bar chart\" icon in toolbox", () => clickOn(page, el("\"bar chart\" icon in toolbox")));
       await session.step(50, "Then bar chart viewer should be visible", () => shouldBe(page, el("bar chart viewer"), "visible"));
       await session.step(51, "When user clicks on Save ribbon item", () => clickOn(page, el("Save ribbon item")));
       await session.step(52, "Then \"Save project\" dialog should be visible", () => shouldBe(page, el("\"Save project\" dialog"), "visible"));
-      await session.step(53, "And \"Creation script\" button in \"demog\" project table in \"Save project\" dialog should be visible", () => shouldBe(page, el("\"Creation script\" button in \"demog\" project table in \"Save project\" dialog"), "visible"));
-      await session.step(54, "And Data sync switch in \"demog\" project table in \"Save project\" dialog should be checked", () => shouldBe(page, el("Data sync switch in \"demog\" project table in \"Save project\" dialog"), "checked"));
+      await session.step(53, "And \"Creation script\" button in \"demog-1000\" project table in \"Save project\" dialog should be visible", () => shouldBe(page, el("\"Creation script\" button in \"demog-1000\" project table in \"Save project\" dialog"), "visible"));
+      await session.step(54, "And Data sync switch in \"demog-1000\" project table in \"Save project\" dialog should be checked", () => shouldBe(page, el("Data sync switch in \"demog-1000\" project table in \"Save project\" dialog"), "checked"));
       await session.step(55, "When user enters \"BDDCopyClone{time}\" into Name text input in \"Save project\" dialog", () => enterInto(page, session.text("BDDCopyClone{time}"), el("Name text input in \"Save project\" dialog")));
       await session.step(56, "And user clicks on OK button in \"Save project\" dialog", () => clickOn(page, el("OK button in \"Save project\" dialog")));
       await session.step(57, "Then the \"Save project\" dialog should close", () => dialogCloses(page, "Save project"));
@@ -71,7 +71,7 @@ test.describe("A project saved as the original, as a copy with link and as a cop
       await session.step(71, "Then the context panel should show \"BDDCopyClone{time}\"", () => contextPanelShows(page, session.text("BDDCopyClone{time}")));
       await session.step(72, "And value of \"Created by\" details field in context panel should contain text \"Admin\"", () => shouldContainText(page, el("value of \"Created by\" details field in context panel"), "Admin"));
       await session.step(73, "Given Content pane in context panel is expanded", () => isExpanded(page, el("Content pane in context panel")));
-      await session.step(74, "Then Content pane in context panel should contain text \"demog\"", () => shouldContainText(page, el("Content pane in context panel"), "demog"));
+      await session.step(74, "Then Content pane in context panel should contain text \"demog-1000\"", () => shouldContainText(page, el("Content pane in context panel"), "demog-1000"));
       await session.step(75, "Given \"Custom views\" pane in context panel is expanded", () => isExpanded(page, el("\"Custom views\" pane in context panel")));
       await session.step(76, "Then \"Custom views\" pane in context panel should contain text \"No personal view customizations\"", () => shouldContainText(page, el("\"Custom views\" pane in context panel"), "No personal view customizations"));
     });
@@ -89,7 +89,7 @@ test.describe("A project saved as the original, as a copy with link and as a cop
     });
     await run.scenario("The original is saved again with a scatter plot", async () => {
       await session.step(91, "When user double-clicks on BDDCopyClone{time} gallery card and the project opens", () => doubleClickOpensProject(page, el(session.text("BDDCopyClone{time} gallery card"))));
-      await session.step(92, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
+      await session.step(92, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
       await session.step(93, "And bar chart viewer should be visible", () => shouldBe(page, el("bar chart viewer"), "visible"));
       await session.step(94, "Given the toolbox pane is shown", () => toolboxPaneShown(page));
       await session.step(95, "When user clicks on \"scatter plot\" icon in toolbox", () => clickOn(page, el("\"scatter plot\" icon in toolbox")));
@@ -108,7 +108,7 @@ test.describe("A project saved as the original, as a copy with link and as a cop
       await session.step(108, "And user enters \"BDDCopyClone{time}\" into gallery search", () => enterInto(page, session.text("BDDCopyClone{time}"), el("gallery search")));
       await session.step(109, "And user clicks on \"Refresh\" icon inside gallery toolbar", () => clickOn(page, el("\"Refresh\" icon inside gallery toolbar")));
       await session.step(110, "And user double-clicks on BDDCopyClone{time} gallery card and the project opens", () => doubleClickOpensProject(page, el(session.text("BDDCopyClone{time} gallery card"))));
-      await session.step(111, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
+      await session.step(111, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
       await session.step(112, "Given the toolbox pane is shown", () => toolboxPaneShown(page));
       await session.step(113, "When user clicks on \"line chart\" icon in toolbox", () => clickOn(page, el("\"line chart\" icon in toolbox")));
       await session.step(114, "Then line chart viewer should be visible", () => shouldBe(page, el("line chart viewer"), "visible"));
@@ -117,9 +117,9 @@ test.describe("A project saved as the original, as a copy with link and as a cop
       await session.step(117, "When user selects \"Save a copy\" in radio input in \"Save project\" dialog", () => selectIn(page, "Save a copy", el("radio input in \"Save project\" dialog")));
       await session.step(118, "Then Name text input in \"Save project\" dialog should have value \"Copy of BDDCopyClone{time}\"", () => shouldHaveValue(page, el("Name text input in \"Save project\" dialog"), session.text("Copy of BDDCopyClone{time}")));
       await session.step(119, "When user enters \"BDDCopyCloneLink{time}\" into Name text input in \"Save project\" dialog", () => enterInto(page, session.text("BDDCopyCloneLink{time}"), el("Name text input in \"Save project\" dialog")));
-      await session.step(120, "And user selects \"Link\" in choice input in \"demog\" project table in \"Save project\" dialog", () => selectIn(page, "Link", el("choice input in \"demog\" project table in \"Save project\" dialog")));
-      await session.step(121, "Then choice input in \"demog\" project table in \"Save project\" dialog should have value \"Link\"", () => shouldHaveValue(page, el("choice input in \"demog\" project table in \"Save project\" dialog"), "Link"));
-      await session.step(122, "And \"Local data changes will not be saved\" text in \"demog\" project table in \"Save project\" dialog should be visible", () => shouldBe(page, el("\"Local data changes will not be saved\" text in \"demog\" project table in \"Save project\" dialog"), "visible"));
+      await session.step(120, "And user selects \"Link\" in choice input in \"demog-1000\" project table in \"Save project\" dialog", () => selectIn(page, "Link", el("choice input in \"demog-1000\" project table in \"Save project\" dialog")));
+      await session.step(121, "Then choice input in \"demog-1000\" project table in \"Save project\" dialog should have value \"Link\"", () => shouldHaveValue(page, el("choice input in \"demog-1000\" project table in \"Save project\" dialog"), "Link"));
+      await session.step(122, "And \"Local data changes will not be saved\" text in \"demog-1000\" project table in \"Save project\" dialog should be visible", () => shouldBe(page, el("\"Local data changes will not be saved\" text in \"demog-1000\" project table in \"Save project\" dialog"), "visible"));
       await session.step(123, "When user clicks on OK button in \"Save project\" dialog", () => clickOn(page, el("OK button in \"Save project\" dialog")));
       await session.step(124, "Then the \"Save project\" dialog should close", () => dialogCloses(page, "Save project"));
       await session.step(125, "And an info balloon containing 'Project \"BDDCopyCloneLink{time}\" uploaded' should have been shown", () => infoBalloonText(page, session.text("Project \"BDDCopyCloneLink{time}\" uploaded")));
@@ -132,12 +132,12 @@ test.describe("A project saved as the original, as a copy with link and as a cop
       await session.step(132, "And user enters \"BDDCopyCloneLink{time}\" into gallery search", () => enterInto(page, session.text("BDDCopyCloneLink{time}"), el("gallery search")));
       await session.step(133, "And user clicks on \"Refresh\" icon inside gallery toolbar", () => clickOn(page, el("\"Refresh\" icon inside gallery toolbar")));
       await session.step(134, "And user double-clicks on BDDCopyCloneLink{time} gallery card and the project opens", () => doubleClickOpensProject(page, el(session.text("BDDCopyCloneLink{time} gallery card"))));
-      await session.step(135, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
+      await session.step(135, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
       await session.step(136, "And grid should be visible", () => shouldBe(page, el("grid"), "visible"));
       await session.step(137, "And line chart viewer should be visible", () => shouldBe(page, el("line chart viewer"), "visible"));
       await session.step(138, "And bar chart viewer should be visible", () => shouldBe(page, el("bar chart viewer"), "visible"));
       await session.step(139, "And scatter plot viewer should be visible", () => shouldBe(page, el("scatter plot viewer"), "visible"));
-      await session.step(140, "And the table should have 5850 rows", () => rowCount(page, 5850));
+      await session.step(140, "And the table should have 1000 rows", () => rowCount(page, 1000));
     });
     await run.scenario("The original still has no line chart (GROK-19750)", async () => {
       await session.step(143, "When user picks \"Close All\" from the context menu of browse tab", () => pickFromContextMenu(page, "Close All", el("browse tab")));
@@ -147,14 +147,14 @@ test.describe("A project saved as the original, as a copy with link and as a cop
       await session.step(147, "And user enters \"BDDCopyClone{time}\" into gallery search", () => enterInto(page, session.text("BDDCopyClone{time}"), el("gallery search")));
       await session.step(148, "And user clicks on \"Refresh\" icon inside gallery toolbar", () => clickOn(page, el("\"Refresh\" icon inside gallery toolbar")));
       await session.step(149, "And user double-clicks on BDDCopyClone{time} gallery card and the project opens", () => doubleClickOpensProject(page, el(session.text("BDDCopyClone{time} gallery card"))));
-      await session.step(150, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
+      await session.step(150, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
       await session.step(151, "And grid should be visible", () => shouldBe(page, el("grid"), "visible"));
       await session.step(152, "And bar chart viewer should be visible", () => shouldBe(page, el("bar chart viewer"), "visible"));
       await session.step(153, "And scatter plot viewer should be visible", () => shouldBe(page, el("scatter plot viewer"), "visible"));
       await session.step(154, "And line chart viewer should be absent", () => shouldBe(page, el("line chart viewer"), "absent"));
     });
     await run.scenario("A copy with clone is saved with a histogram and opens with its own table", async () => {
-      await session.step(157, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
+      await session.step(157, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
       await session.step(158, "Given the toolbox pane is shown", () => toolboxPaneShown(page));
       await session.step(159, "When user clicks on \"histogram\" icon in toolbox", () => clickOn(page, el("\"histogram\" icon in toolbox")));
       await session.step(160, "Then histogram viewer should be visible", () => shouldBe(page, el("histogram viewer"), "visible"));
@@ -162,7 +162,7 @@ test.describe("A project saved as the original, as a copy with link and as a cop
       await session.step(162, "Then \"Save project\" dialog should be visible", () => shouldBe(page, el("\"Save project\" dialog"), "visible"));
       await session.step(163, "When user selects \"Save a copy\" in radio input in \"Save project\" dialog", () => selectIn(page, "Save a copy", el("radio input in \"Save project\" dialog")));
       await session.step(164, "And user enters \"BDDCopyCloneClone{time}\" into Name text input in \"Save project\" dialog", () => enterInto(page, session.text("BDDCopyCloneClone{time}"), el("Name text input in \"Save project\" dialog")));
-      await session.step(165, "Then choice input in \"demog\" project table in \"Save project\" dialog should have value \"Clone\"", () => shouldHaveValue(page, el("choice input in \"demog\" project table in \"Save project\" dialog"), "Clone"));
+      await session.step(165, "Then choice input in \"demog-1000\" project table in \"Save project\" dialog should have value \"Clone\"", () => shouldHaveValue(page, el("choice input in \"demog-1000\" project table in \"Save project\" dialog"), "Clone"));
       await session.step(166, "When user clicks on OK button in \"Save project\" dialog", () => clickOn(page, el("OK button in \"Save project\" dialog")));
       await session.step(167, "Then the \"Save project\" dialog should close", () => dialogCloses(page, "Save project"));
       await session.step(168, "And an info balloon containing 'Project \"BDDCopyCloneClone{time}\" uploaded' should have been shown", () => infoBalloonText(page, session.text("Project \"BDDCopyCloneClone{time}\" uploaded")));
@@ -173,11 +173,11 @@ test.describe("A project saved as the original, as a copy with link and as a cop
       await session.step(173, "And user enters \"BDDCopyCloneClone{time}\" into gallery search", () => enterInto(page, session.text("BDDCopyCloneClone{time}"), el("gallery search")));
       await session.step(174, "And user clicks on \"Refresh\" icon inside gallery toolbar", () => clickOn(page, el("\"Refresh\" icon inside gallery toolbar")));
       await session.step(175, "And user double-clicks on BDDCopyCloneClone{time} gallery card and the project opens", () => doubleClickOpensProject(page, el(session.text("BDDCopyCloneClone{time} gallery card"))));
-      await session.step(176, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
+      await session.step(176, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
       await session.step(177, "And histogram viewer should be visible", () => shouldBe(page, el("histogram viewer"), "visible"));
       await session.step(178, "And bar chart viewer should be visible", () => shouldBe(page, el("bar chart viewer"), "visible"));
       await session.step(179, "And scatter plot viewer should be visible", () => shouldBe(page, el("scatter plot viewer"), "visible"));
-      await session.step(180, "And the table should have 5850 rows", () => rowCount(page, 5850));
+      await session.step(180, "And the table should have 1000 rows", () => rowCount(page, 1000));
     });
     await run.scenario("The original opens from the address its Links... dialog gives", async () => {
       await session.step(183, "When user picks \"Close All\" from the context menu of browse tab", () => pickFromContextMenu(page, "Close All", el("browse tab")));
@@ -199,7 +199,7 @@ test.describe("A project saved as the original, as a copy with link and as a cop
       await session.step(199, "When user picks \"Close All\" from the context menu of browse tab", () => pickFromContextMenu(page, "Close All", el("browse tab")));
       await session.step(200, "Then the \"Home\" view should be current", () => viewIsCurrent(page, "Home"));
       await session.step(201, "When user opens the address \"/p/Admin.BDDCopyClone{time}\"", () => openAddress(page, session.text("/p/Admin.BDDCopyClone{time}")));
-      await session.step(202, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
+      await session.step(202, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
       await session.step(203, "And bar chart viewer should be visible", () => shouldBe(page, el("bar chart viewer"), "visible"));
       await session.step(204, "And scatter plot viewer should be visible", () => shouldBe(page, el("scatter plot viewer"), "visible"));
       await session.step(205, "And line chart viewer should be absent", () => shouldBe(page, el("line chart viewer"), "absent"));
@@ -243,8 +243,8 @@ test.describe("A project saved as the original, as a copy with link and as a cop
       await session.step(243, "And user enters \"BDDCopyCloneLink{time}\" into gallery search", () => enterInto(page, session.text("BDDCopyCloneLink{time}"), el("gallery search")));
       await session.step(244, "And user clicks on \"Refresh\" icon inside gallery toolbar", () => clickOn(page, el("\"Refresh\" icon inside gallery toolbar")));
       await session.step(245, "And user double-clicks on BDDCopyCloneLink{time} gallery card and the project opens", () => doubleClickOpensProject(page, el(session.text("BDDCopyCloneLink{time} gallery card"))));
-      await session.step(246, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
-      await session.step(247, "And the table should have 5850 rows", () => rowCount(page, 5850));
+      await session.step(246, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
+      await session.step(247, "And the table should have 1000 rows", () => rowCount(page, 1000));
       await session.step(248, "And line chart viewer should be visible", () => shouldBe(page, el("line chart viewer"), "visible"));
       await session.step(249, "And bar chart viewer should be visible", () => shouldBe(page, el("bar chart viewer"), "visible"));
       await session.step(250, "And scatter plot viewer should be visible", () => shouldBe(page, el("scatter plot viewer"), "visible"));
@@ -263,8 +263,8 @@ test.describe("A project saved as the original, as a copy with link and as a cop
       await session.step(263, "And user clicks on BDDCopyCloneLink{time} gallery card", () => clickOn(page, el(session.text("BDDCopyCloneLink{time} gallery card"))));
       await session.step(264, "Then the context panel should show \"BDDCopyCloneLink{time}\"", () => contextPanelShows(page, session.text("BDDCopyCloneLink{time}")));
       await session.step(265, "Given Content pane in context panel is expanded", () => isExpanded(page, el("Content pane in context panel")));
-      await session.step(266, "Then Content pane in context panel should contain text \"demog\"", () => shouldContainText(page, el("Content pane in context panel"), "demog"));
-      await session.step(267, "When user hovers over link icon in demog tree node in Content pane in context panel", () => hoverOver(page, el("link icon in demog tree node in Content pane in context panel")));
+      await session.step(266, "Then Content pane in context panel should contain text \"demog-1000\"", () => shouldContainText(page, el("Content pane in context panel"), "demog-1000"));
+      await session.step(267, "When user hovers over link icon in demog-1000 tree node in Content pane in context panel", () => hoverOver(page, el("link icon in demog-1000 tree node in Content pane in context panel")));
       await session.step(268, "Then tooltip should contain text \"This entity is not included to this project, but linked.\"", () => shouldContainText(page, el("tooltip"), "This entity is not included to this project, but linked."));
     });
     await run.scenario("The original is deleted; the copies stay, and so does the demo file", async () => {
@@ -280,15 +280,15 @@ test.describe("A project saved as the original, as a copy with link and as a cop
       await session.step(280, "Given Files tree node inside browse tree is expanded", () => isExpanded(page, el("Files tree node inside browse tree")));
       await session.step(281, "When user clicks on \"Files > Demo\" tree node inside browse tree", () => clickOn(page, el("\"Files > Demo\" tree node inside browse tree")));
       await session.step(282, "Then the \"Demo\" view should be current", () => viewIsCurrent(page, "Demo"));
-      await session.step(283, "And demog.csv link in gallery should be visible", () => shouldBe(page, el("demog.csv link in gallery"), "visible"));
+      await session.step(283, "And demog-1000.csv link in gallery should be visible", () => shouldBe(page, el("demog-1000.csv link in gallery"), "visible"));
     });
     await run.scenario("The copy with clone still opens with its data", async () => {
       await session.step(286, "When user clicks on Dashboards tree node inside browse tree", () => clickOn(page, el("Dashboards tree node inside browse tree")));
       await session.step(287, "And user enters \"BDDCopyClone\" into gallery search", () => enterInto(page, "BDDCopyClone", el("gallery search")));
       await session.step(288, "And user clicks on \"Refresh\" icon inside gallery toolbar", () => clickOn(page, el("\"Refresh\" icon inside gallery toolbar")));
       await session.step(289, "And user double-clicks on BDDCopyCloneClone{time} gallery card and the project opens", () => doubleClickOpensProject(page, el(session.text("BDDCopyCloneClone{time} gallery card"))));
-      await session.step(290, "Then the \"demog\" view should be current", () => viewIsCurrent(page, "demog"));
-      await session.step(291, "And the table should have 5850 rows", () => rowCount(page, 5850));
+      await session.step(290, "Then the \"demog-1000\" view should be current", () => viewIsCurrent(page, "demog-1000"));
+      await session.step(291, "And the table should have 1000 rows", () => rowCount(page, 1000));
       await session.step(292, "And \"Data loading error\" dialog should be absent", () => shouldBe(page, el("\"Data loading error\" dialog"), "absent"));
       await session.step(293, "And no error or warning balloon should have been shown", () => noBalloons(page));
     });

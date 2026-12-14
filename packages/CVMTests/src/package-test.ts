@@ -3,9 +3,12 @@ import * as DG from 'datagrok-api/dg';
 // import './scripts/scripts';
 import './shell/ml';
 import './scripts/scripts_tests';
+import './scripts/calculated_columns_tests';
 import './celery/celery_tests';
-import './celery/node_celery_tests';
+// The benchmark goes first: its cold-start case then times the worker container's real first
+// start, instead of stopping and restarting the one 'Celery: node worker' has just warmed up.
 import './celery/node_celery_benchmark';
+import './celery/node_celery_tests';
 import './docker/docker';
 import './files/files';
 // import './gui/dialogs'; To fix!

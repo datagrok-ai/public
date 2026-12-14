@@ -14,7 +14,7 @@ set -euo pipefail
 # versions the published package carries; a synthetic root keeps the package's
 # own `overrides`, which are in effect for the shipped bundle.
 #
-# Requires on PATH: pnpm, npm, jq, aws. Env: AWS_ACCESS_KEY_ID/SECRET (S3 upload).
+# Requires on PATH: pnpm, npm, jq, aws. Env: AWS credentials (S3 upload; in Actions: the assumed role).
 # Usage: npm-audit-vex.sh <package_dir>   e.g. npm-audit-vex.sh packages/Chem
 
 PKG_DIR="${1:?package dir required}"

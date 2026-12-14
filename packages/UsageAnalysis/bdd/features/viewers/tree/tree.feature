@@ -1,5 +1,5 @@
-@viewers @realizes:charts.viewer.tree @realizes:viewers.filters.categorical
-Feature: Tree filter panel, style settings, On Click and the Clone View and project round trips
+@journey @viewers @realizes:charts.viewer.tree @realizes:viewers.filters.categorical
+Feature: Tree filter panel, clicks, style settings, On Click and the Clone View round trip
   The Tree viewer draws a categorical hierarchy as branches and reports each one it drew as a
   `branch <path>` area (the names from the root down, `branch All | false | F | Asian`, on the line
   into the node, where a click selects its rows), with `branches` and `rows of branch <path>`
@@ -8,9 +8,21 @@ Feature: Tree filter panel, style settings, On Click and the Clone View and proj
   (1000 rows; CONTROL true 6, all Caucasian: 5 F, 1 M; false | F | Asian 7, false | F | Black 18,
   false | M | Asian 8) and its hierarchy is picked in the Select columns dialog of the
   Hierarchy property.
-  Translated from the TestTrack cases Charts/tree and Charts/charts-ui (branch clicks with Shift). The
-  hierarchy is checked in the order CONTROL, SEX, RACE; the dialog keeps the check order, so no row
-  is dragged.
+  With On Click set to Filter, a click on a branch filters the table to the rows under it, a Shift+click
+  or a Control+click adds another branch's rows, and a plain click starts over from the new branch;
+  switched back to Select, the clicks select again (public#3298). Rows selected in the grid are drawn on
+  the tree, and clearing the selection takes the highlight away (public#3249). A first click made with
+  Shift filters to the branch too (public#4393, fixed). The rows a Filter click filtered out come back
+  when On Click goes back to Select, when the tree is closed (public#4425) and when the column of the
+  clicked branch is removed (core#1174).
+  Translated from the TestTrack cases Charts/tree and Charts/charts-ui (branch clicks with Shift), and
+  the github-3245 spec tree-rowsource-onclick-state-bug. The hierarchy is checked in the order CONTROL,
+  SEX, RACE; the dialog keeps the check order, so no row is dragged.
+  One journey (it was tree.feature and tree-on-click-filter.feature, each scenario a test of its own,
+  until 2026-12-13): every scenario puts back what it changed, a scenario that reads the Context Panel
+  first brings the tree's properties back to it, and the last one removes RACE and closes the tree.
+  That the settings survive a project is the Charts package's `Viewers | Tree` test (every option
+  through a layout); the one project walk of the Charts viewers is `radar.feature`'s.
 
   Background:
     Given user is logged in
@@ -36,6 +48,7 @@ Feature: Tree filter panel, style settings, On Click and the Clone View and proj
     Then "Select columns..." dialog should be absent
     And "Hierarchy" property of tree viewer should be "CONTROL, SEX, RACE"
     And tree viewer should be painted
+    And tree viewer should have a "branch All | false | F | Asian" area
 
   Scenario: The Tree follows the Filter Panel
     When user clicks on filter icon in toolbar
@@ -73,9 +86,8 @@ Feature: Tree filter panel, style settings, On Click and the Clone View and proj
     And user clicks on the "branch All | false | F | Black" area of tree viewer holding Shift
     And user clicks on the "branch All | false | M | Asian" area of tree viewer holding Shift
     Then 33 rows should be selected
-    When user clicks on filter icon in toolbar
-    Then filter panel should be visible
-    When user clicks on the "category true of CONTROL" area of filter panel
+    When user adds a card for "CONTROL" to the filter panel
+    And user clicks on the "category true of CONTROL" area of filter panel
     Then 6 rows should pass the filter
     And 0 selected rows should pass the filter
     When user clicks on the "branch All | true | F | Caucasian" area of tree viewer holding Shift
@@ -84,9 +96,75 @@ Feature: Tree filter panel, style settings, On Click and the Clone View and proj
     And user clicks on close of "CONTROL" filter card
     Then 1000 rows should pass the filter
     And 38 rows should be selected
+    When user presses Escape in grid
+    Then no rows should be selected
+    And no errors should have been logged
+
+  Scenario: On Click sets Row Source (github-3245, GROK-18323)
+    When user clicks on settings icon of tree viewer
+    Then the context panel should show "Tree"
+    Given "Misc" category in context panel is expanded
+    When user clicks on value of "On Click" property in context panel
+    Then "On Click" property in context panel should offer "Select, Filter, None"
+    When user selects "Filter" in "On Click" property in context panel
+    Then "On Click" property of tree viewer should be "Filter"
+    And "Row Source" property in context panel should contain text "All"
+    When user selects "None" in "On Click" property in context panel
+    Then "Row Source" property in context panel should contain text "All"
+    When user selects "Select" in "On Click" property in context panel
+    Then "Row Source" property in context panel should contain text "Filtered"
+    And no errors should have been logged
+
+  @realizes:public#3249 @realizes:public#3298 @realizes:public#4425
+  Scenario: The grid's selection is drawn on the tree; a click filters to the branch, Shift or Control adds a branch, a plain click starts over, and Select gives the rows back and selects again (public#3249, public#3298, public#4425)
+    When user takes a snapshot of tree viewer
+    And user selects rows where "RACE" is "Asian"
+    Then 15 rows should be selected
+    And tree viewer should show more selection highlight than before
+    When user takes a snapshot of tree viewer
+    And user clears the row selection
+    Then no rows should be selected
+    And tree viewer should show less selection highlight than before
+    When user clicks on settings icon of tree viewer
+    Then the context panel should show "Tree"
+    Given "Misc" category in context panel is expanded
+    When user selects "Filter" in "On Click" property in context panel
+    Then "On Click" property of tree viewer should be "Filter"
+    And 1000 rows should pass the filter
+    When user clicks on the "branch All | false | F | Asian" area of tree viewer
+    Then 7 rows should pass the filter
+    And no rows where "SEX" is "M" should pass the filter
+    And no rows where "RACE" is "Caucasian" should pass the filter
+    And no rows should be selected
+    When user clicks on the "branch All | false | M | Asian" area of tree viewer holding Shift
+    Then 15 rows should pass the filter
+    And the filter should pass exactly the rows where "RACE" is "Asian"
+    When user clicks on the "branch All | true | F | Caucasian" area of tree viewer
+    Then 5 rows should pass the filter
+    And no rows where "CONTROL" is "false" should pass the filter
+    And no rows where "RACE" is "Asian" should pass the filter
+    And no rows should be selected
+    When user clicks on the "branch All | false | F | Asian" area of tree viewer
+    Then 7 rows should pass the filter
+    When user clicks on the "branch All | false | M | Asian" area of tree viewer holding Control
+    Then 15 rows should pass the filter
+    And the filter should pass exactly the rows where "RACE" is "Asian"
+    And no rows should be selected
+    When user selects "Select" in "On Click" property in context panel
+    Then "On Click" property of tree viewer should be "Select"
+    And 1000 rows should pass the filter
+    When user clicks on the "branch All | false | F | Asian" area of tree viewer
+    Then 7 rows should be selected
+    And no rows where "SEX" is "M" should be selected
+    When user clicks on the "branch All | false | M | Asian" area of tree viewer holding Control
+    Then 15 rows should be selected
+    When user presses Escape in grid
+    Then no rows should be selected
     And no errors should have been logged
 
   Scenario: Style, size and color settings apply without errors (github-3221, GROK-17376, GROK-17405, GROK-18087)
+    When user clicks on settings icon of tree viewer
+    Then the context panel should show "Tree"
     Given "Style" category in context panel is expanded
     Then "Orient" property of tree viewer should be "LR"
     And "Layout" property of tree viewer should be "orthogonal"
@@ -156,30 +234,14 @@ Feature: Tree filter panel, style settings, On Click and the Clone View and proj
     And user presses Enter
     Then the value of "RACE" column in row 1 should be "Other"
     And tree viewer should have repainted
+    When user sets "RACE" column in row 1 to "Caucasian"
+    Then the value of "RACE" column in row 1 should be "Caucasian"
     And no errors should have been logged
 
-  Scenario: On Click sets Row Source (github-3245, GROK-18323)
-    Given "Misc" category in context panel is expanded
-    When user clicks on value of "On Click" property in context panel
-    Then "On Click" property in context panel should offer "Select, Filter, None"
-    When user selects "Filter" in "On Click" property in context panel
-    Then "On Click" property of tree viewer should be "Filter"
-    And "Row Source" property in context panel should contain text "All"
-    When user selects "None" in "On Click" property in context panel
-    Then "Row Source" property in context panel should contain text "All"
-    When user selects "Select" in "On Click" property in context panel
-    Then "Row Source" property in context panel should contain text "Filtered"
-    When user clicks on the "row header 1" area of grid
-    And user clicks on the "row header 5" area of grid holding Shift
-    Then 5 rows should be selected
-    And rows 1 to 5 should be selected
-    When user presses Escape in grid
-    Then no rows should be selected
-    And no errors should have been logged
-
-  Scenario: Settings survive Clone View and a project save and reopen (GROK-18322, GROK-18265, GROK-18324)
-    Given no project named "TreeRoundTrip{time}" is on the server
-    And "Style" category in context panel is expanded
+  Scenario: Settings survive Clone View (GROK-18322, GROK-18265, GROK-18324)
+    When user clicks on settings icon of tree viewer
+    Then the context panel should show "Tree"
+    Given "Style" category in context panel is expanded
     When user checks "Show Counts" property in context panel
     And user enters "20" into "Font Size" property in context panel
     And user selects "TB" in "Orient" property in context panel
@@ -203,30 +265,23 @@ Feature: Tree filter panel, style settings, On Click and the Clone View and proj
       | On Click    | Filter             |
     When user closes the current view
     Then the "demog-1000" view should be current
-    When user clicks on Save ribbon item
-    Then "Save project" dialog should be visible
-    When user enters "TreeRoundTrip{time}" into Name text input in "Save project" dialog
-    And user clicks on OK button in "Save project" dialog
-    Then the "Save project" dialog should close
-    And "Share TreeRoundTrip{time}" dialog should be visible
-    When user clicks on CANCEL button in "Share TreeRoundTrip{time}" dialog
-    Then the "Share TreeRoundTrip{time}" dialog should close
-    And 1 project named "TreeRoundTrip{time}" should be on the server
-    When user picks "Close All" from the context menu of browse tab
-    Then the "Home" view should be current
-    Given the browse panel is open
-    When user clicks on Dashboards tree node inside browse tree
-    And user enters "TreeRoundTrip{time}" into gallery search
-    And user clicks on "Refresh" icon inside gallery toolbar
-    Given user watches the task bar
-    When user double-clicks on TreeRoundTrip{time} gallery card
-    Then the task bar should have finished "Opening project"
-    And the "demog-1000" view should be current
-    And tree viewer should be painted
-    And properties of tree viewer should be:
-      | Hierarchy   | CONTROL, SEX, RACE |
-      | Show Counts | true               |
-      | Font Size   | 20                 |
-      | Orient      | TB                 |
-      | On Click    | Filter             |
+    And no errors should have been logged
+
+  @realizes:core#1174 @realizes:public#4425
+  Scenario: A first click made with Shift filters to the branch as a plain click does; removing the clicked column or closing the tree gives the rows back (core#1174, public#4425)
+    When user clicks on settings icon of tree viewer
+    Then the context panel should show "Tree"
+    Given "Misc" category in context panel is expanded
+    When user selects "Filter" in "On Click" property in context panel
+    Then "On Click" property of tree viewer should be "Filter"
+    And 1000 rows should pass the filter
+    When user clicks on the "branch All | false | F | Asian" area of tree viewer holding Shift
+    Then 7 rows should pass the filter
+    When user scrolls the grid to the "RACE" column
+    And user picks "Remove" from the context menu of the "header RACE" area of grid
+    Then 1000 rows should pass the filter
+    When user clicks on the "branch All | false | F" area of tree viewer
+    Then 548 rows should pass the filter
+    When user clicks on close icon of tree viewer
+    Then 1000 rows should pass the filter
     And no errors should have been logged

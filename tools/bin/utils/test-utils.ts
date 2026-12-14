@@ -377,11 +377,7 @@ export async function loadTestsList(packages: string[], core: boolean = false, r
             const p = (<any>window).DG.Func.find({package: packageName, name: 'test'})[0]?.package;
             if (p) {
               try {
-                promises.push(p.getTests(coreTests).catch((e: any) => {
-                  console.error('something else went wrong with collecting package tests');
-                  console.error(e?.message);
-                })
-                  .then((ts: any) => ({packageName: packageName, tests: ts})));
+                promises.push(p.getTests(coreTests).then((ts: any) => ({packageName: packageName, tests: ts})));
               } catch (e: any) {
                 console.error('something went wrong while adding test collection promise');
                 console.error(e.message);
@@ -398,11 +394,8 @@ export async function loadTestsList(packages: string[], core: boolean = false, r
           .then((results: any[]) => {
             resolve(results);
           }).catch((e: any) => {
-            const stack = ((<any>window).DG.Logger.translateStackTrace(e.stack)).then(() => {
-              resolve({
-                failReport: `${e.message}\n${stack}`,
-              });
-            });
+            const report = (stack: string) => resolve({failReport: `${e?.message ?? e}\n${stack}`});
+            (<any>window).DG.Logger.translateStackTrace(e?.stack ?? '').then(report, () => report(e?.stack ?? ''));
           });
       });
     }, packages, core);
@@ -412,6 +405,8 @@ export async function loadTestsList(packages: string[], core: boolean = false, r
 
     return r;
   }, testCollectionTimeout);
+  if ('failReport' in packageTestsData)
+    throw new Error(`Failed to load the tests: ${packageTestsData.failReport}`);
   const testsList: Test[] = [];
 
   for (const testPackage of packageTestsData) {

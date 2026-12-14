@@ -29,7 +29,7 @@ see grok-browser `references/helm.md`.
 1. Authenticate to Datagrok as the test user.
 2. Helm package init complete (`initHelm` `@init` has run): the new
    `@datagrok-libraries/helm-web-editor` SVG editor is loaded, the monomer
-   library is wired through Bio, and the RDKit module is loaded from Chem.
+   library is wired through Bio, and the module of Chem's engine in effect is taken from Chem.
    The functions exercised here all depend on a fully initialised
    `HelmHelper` singleton.
 3. Datagrok monomer library: default platform monomer library loaded by Bio

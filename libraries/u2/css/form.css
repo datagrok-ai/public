@@ -241,12 +241,14 @@
 }
 
 /* tall — the platform's ui-form-condensed "tall view" (ui.css:1081-1246): the caption becomes its
-   own small grey line above a full-width editor */
-.u2-form-tall .u2-input-root {
+   own small grey line above a full-width editor. Not an inline input: one inside a control's rows (a
+   RecordsInput cell) would sit lower than the row's handle and buttons. */
+.u2-form-tall .u2-input-root:not(.u2-input-inline) {
   flex-wrap: wrap;
   padding-top: var(--dg-space-m);
 }
 
+/* a caption over its editor: a whole 16px line (12px × 1.4 put every row under it on .8 of a pixel) */
 .u2-form-tall .u2-input-label {
   flex-basis: 100%;
   min-width: 0;
@@ -254,6 +256,7 @@
   height: auto;
   margin: 0;
   font-size: var(--dg-font-size-small);
+  line-height: 16px;
   color: var(--dg-text-color-light);
   text-align: left;
 }
@@ -284,6 +287,7 @@
 .u2-form-tall .u2-input-root[data-u2='bool-input'] > .u2-input-label {
   flex-basis: auto;
   font-size: var(--dg-font-size);
+  line-height: var(--dg-line-height);
   margin-right: var(--dg-space-m);
 }
 

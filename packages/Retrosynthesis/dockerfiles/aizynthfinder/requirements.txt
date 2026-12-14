@@ -1,5 +1,5 @@
 numpy==1.26.4
-# pyarrow 26 (pulled in by datagrok-celery-task) refuses to import with NumPy 1.x
+# datagrok-celery-task needs pyarrow (>=17, unpinned); pyarrow 26 requires NumPy 2, which the numpy pin above excludes
 pyarrow<26
 datagrok-celery-task
 celery

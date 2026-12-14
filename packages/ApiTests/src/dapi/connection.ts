@@ -54,6 +54,29 @@ category('Dapi: connection', () => {
     }
   }, {stressTest: true});
 
+  test('deleting a connection deletes its queries', async () => {
+    const dcName = `Local DG Test ${DG.Utils.randomString(8)}`;
+    let dc: _DG.DataConnection | null = DG.DataConnection.create(dcName, dcParams);
+    dc.newId();
+    let query: _DG.DataQuery | null = null;
+    try {
+      dc = await grok.dapi.connections.save(dc);
+      const q = dc.query(`${dcName} query`, 'select 1');
+      q.newId();
+      query = await grok.dapi.queries.save(q);
+      expect((await grok.dapi.queries.find(query.id))?.id, query.id);
+      await grok.dapi.connections.delete(dc);
+      dc = null;
+      expect(await grok.dapi.queries.find(query.id) == undefined);
+      query = null;
+    } finally {
+      if (query)
+        await grok.dapi.queries.delete(query);
+      if (dc)
+        await grok.dapi.connections.delete(dc);
+    }
+  });
+
   test('JS postprocess', async () => {
     const script = `//language: javascript
 //input: dataframe result
@@ -85,15 +108,16 @@ FROM generate_series(1, 10) AS s(i);
     await grok.dapi.queries.delete(query);
   });
 
-  after(async () => {
-    // Safety net for any leaked test connections (names are randomized per run).
-    const connections: _DG.DataConnection[] = await grok.dapi.connections.filter(`name like "Local DG Test%"`).list();
-    for (const conn of connections) {
-      try {
-        await grok.dapi.connections.delete(conn);
-      } catch (_) {}
-    }
-  });
+  test('getCatalogs lists the databases of the server, the connection\'s own among them', async () => {
+    const dc = await grok.dapi.connections.filter('shortName = "CatalogsDemo"').first();
+    expect(dc != null, true, 'the CatalogsDemo connection');
+    const own = (dc.parameters as any)['db'];
+    expect(own, 'archive');
+    const catalogs = await grok.dapi.connections.getCatalogs(dc);
+    for (const catalog of [own, 'research', 'sales'])
+      expect(catalogs.includes(catalog), true, `${catalog} is not among the ${catalogs.length} catalogs`);
+  }, {skipReason: 'Development only: needs the CatalogsDemo connection to the SQL Server fixture that ' +
+    'PowerPack/bdd/features/identifiers/catalogs-db.mjs makes; unskip while working on catalogs'});
 }, { owner: 'oserhiienko@datagrok.ai'});
 
 category('Dapi: connection cache', () => {

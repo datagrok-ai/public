@@ -7,8 +7,8 @@ import * as DG from 'datagrok-api/dg';
 //input: string path { meta.url: true; optional: true }
 //output: view result
 //meta.role: app
-export function funcflowApp(path?: string) : any {
-  return PackageFunctions.funcflowApp(path);
+export async function funcflowApp(path?: string) : Promise<any> {
+  return await PackageFunctions.funcflowApp(path);
 }
 
 //input: file file 
@@ -240,6 +240,16 @@ export function selectRandomRows(table: DG.DataFrame, count: number, seed: numbe
 //meta.includeInFlow: true
 export function deleteColumns(table: DG.DataFrame, columns: DG.ColumnList) : any {
   return PackageFunctions.deleteColumns(table, columns);
+}
+
+//description: Sets a tag on the table and passes it on: a tag says what the table is to whatever reads it later
+//input: dataframe table { nullable: false }
+//input: string tag { nullable: false; description: Tag name, for example source or .help-url }
+//input: string value { nullable: true; description: Tag value }
+//output: dataframe result
+//meta.includeInFlow: true
+export function tagTable(table: DG.DataFrame, tag: string, value: string) : any {
+  return PackageFunctions.tagTable(table, tag, value);
 }
 
 //description: Sets a tag on the chosen columns and passes the table on

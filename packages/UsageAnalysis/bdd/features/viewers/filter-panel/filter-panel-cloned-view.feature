@@ -97,8 +97,8 @@ Feature: Filter panel of a cloned view
   Scenario: Switching off a card of another type in the clone leaves the original's card alone
     When user switches to the "demog-1000" view
     And user adds a range filter on "AGE" from 30 to 60
-    Then fewer than 18 rows should pass the filter
-    And the "rows shown" reading of filter panel should be at least 1
+    Then 11 rows should pass the filter
+    And the "rows shown" reading of filter panel should be 11
     When user remembers the "rows shown" reading of filter panel
     And user switches to the "demog-1000 copy" view
     And user adds a card for "AGE" to the filter panel

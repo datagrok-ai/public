@@ -326,7 +326,9 @@ export async function initAutoTests(package_: _DG.Package, module?: any) {
   if (wasRegistered[packageId]) return;
   const moduleTests = module ? module.tests : tests;
   if (package_.name === 'DevTools' || (!!module && module._package.name === 'DevTools')) {
-    for (const f of (<any>window).dartTests) {
+    // the platform loads its Dart tests only on demand; older platforms register them at startup
+    await (<any>window).loadDartTests?.();
+    for (const f of (<any>window).dartTests ?? []) {
       const arr = f.name.split(/\s*\|\s*!/g);
       let name = arr.pop() ?? f.name;
       let cat = arr.length ? coreCatName + ': ' + arr.join(': ') : coreCatName;

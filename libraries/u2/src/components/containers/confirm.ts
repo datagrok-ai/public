@@ -3,6 +3,7 @@
    browser's. */
 import {Dialog} from './dialog.js';
 import type {DialogOkContext} from './dialog.js';
+import type {Owner} from '../../core/owner.js';
 import {div, span} from '../../core/elements.js';
 import {icon} from '../display/icon.js';
 
@@ -21,6 +22,8 @@ export interface ConfirmDialogOptions {
   onConfirm?: (ctx: DialogOkContext) => unknown;
   /** Blocks the page under it. */
   modal?: boolean;
+  /** Closes it, as a CANCEL, when disposed: the dialog or view it asks for, so the question never outlives it. */
+  owner?: Owner;
   /** The automation id (`data-u2-name`). */
   name?: string;
 }
@@ -37,9 +40,9 @@ export function confirmDialog(options: ConfirmDialogOptions): Promise<boolean> {
       'u2-confirm');
     const dialog = new Dialog(options.title, {name: options.name})
       .add(body)
-      .onOK((ctx) => options.onConfirm?.(ctx), {text: options.confirmText ?? 'OK', primary: true})
+      .onOK((ctx) => options.onConfirm?.(ctx), {text: options.confirmText ?? 'OK'})
       .onClose((reason) => resolve(reason === 'ok'))
-      .show({modal: options.modal});
+      .show({modal: options.modal, owner: options.owner});
     dialog.getButton('CANCEL')?.focus();
   });
 }

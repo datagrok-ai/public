@@ -1,8 +1,10 @@
 @journey @viewers @realizes:viewers.grid
 Feature: Grid cell appearance
   What decides the colour and the text of a cell: the per-column colour coding picked from the
-  header menu (Linear, Conditional, Categorical, Linked), the grid-wide Color Coding that overrides
-  it, a custom number format (shown in the cells and in the `format` row of the Context Panel's
+  header menu (the types themselves — Linear, Conditional, Categorical — are the colour coding
+  editor features', `color-coding/color-coding-editor-*.feature`; here AGE is made Linear and HEIGHT
+  Conditional under a header colour), the grid-wide Color Coding that overrides it and that colours a
+  boolean column too under All (GROK-11394), a custom number format (shown in the cells and in the `format` row of the Context Panel's
   Details), the missing-value colour, the row height, the default cell font, the Selected Rows
   Color, and a column's Style > Content background, which its colour coding overrides
   (GROK-18638). The grid reports the renderer-resolved colour and text of every visible cell as the
@@ -26,16 +28,11 @@ Feature: Grid cell appearance
     And "Color Coding" property of grid should be "Auto"
     And "HEIGHT" column should have missing values
 
-  Scenario: Linear coding from the header menu paints the column by value
+  Scenario: The grid-wide Color Coding overrides the column's, and All colours a boolean column too
     When user picks "Color Coding > Linear" from the context menu of the "header AGE" area of grid
-    Then "AGE" column should have tag ".color-coding-type" equal to "Linear"
-    And grid should have repainted
-    When user moves the pointer away from grid
-    Then the "cell 2 of AGE" and "cell 3 of AGE" areas of grid should be painted in different colors
-    And the "cell 2 of AGE" and "cell 2 of USUBJID" areas of grid should be painted in different colors
-    And no errors should have been logged
-
-  Scenario: The grid-wide Color Coding overrides the column's
+    Then "AGE" column should be color-coded linearly
+    And "CONTROL" column should have no color coding
+    And the "color of cell 1 of CONTROL" and "color of cell 3 of CONTROL" readings of grid should be the same
     When user picks "Grid Color Coding > None" from the context menu of the "cell 8 of AGE" area of grid
     And user moves the pointer away from grid
     Then "Color Coding" property of grid should be "None"
@@ -45,11 +42,13 @@ Feature: Grid cell appearance
     Then "Color Coding" property of grid should be "All"
     And the "cell 2 of HEIGHT" and "cell 4 of HEIGHT" areas of grid should be painted in different colors
     And the "cell 2 of AGE" and "cell 3 of AGE" areas of grid should be painted in different colors
+    And the "color of cell 1 of CONTROL" and "color of cell 3 of CONTROL" readings of grid should differ
     When user picks "Grid Color Coding > Auto" from the context menu of the "cell 8 of AGE" area of grid
     And user moves the pointer away from grid
     Then "Color Coding" property of grid should be "Auto"
     And the "cell 2 of AGE" and "cell 3 of AGE" areas of grid should be painted in different colors
     And the "cell 2 of HEIGHT" and "cell 4 of HEIGHT" areas of grid should be painted in the same colors
+    And the "color of cell 1 of CONTROL" and "color of cell 3 of CONTROL" readings of grid should be the same
     And no errors should have been logged
 
   Scenario: Narrowing a coloured column keeps its colour
@@ -81,7 +80,8 @@ Feature: Grid cell appearance
     Then the "text of cell 1 of AGE" reading of grid should be "26"
     And no errors should have been logged
 
-  Scenario: Conditional coding paints the cells its ranges name
+  @realizes:public#3856
+  Scenario: Conditional coding paints the cells its ranges name, and a header colour set over it shows too
     When user picks "Color Coding > Conditional" from the context menu of the "header HEIGHT" area of grid
     Then "HEIGHT" column should have tag ".color-coding-type" equal to "Conditional"
     When user colors "HEIGHT" column conditionally:
@@ -91,16 +91,12 @@ Feature: Grid cell appearance
     And the "cell 4 of HEIGHT" area of grid should contain the color "#FF0000"
     And the "cell 1 of HEIGHT" area of grid should not contain the color "#0000FF"
     And the "cell 1 of HEIGHT" area of grid should not contain the color "#FF0000"
+    When user sets the back color of the header of "HEIGHT" column to "#904040"
+    Then the "header HEIGHT" area of grid should contain the color "#904040"
+    And the "cell 2 of HEIGHT" area of grid should contain the color "#0000FF"
+    And the "cell 4 of HEIGHT" area of grid should contain the color "#FF0000"
     When user removes the coloring of "HEIGHT" column
     Then "HEIGHT" column should have no color coding
-    And no errors should have been logged
-
-  Scenario: Categorical coding tells the categories apart
-    When user picks "Color Coding > Categorical" from the context menu of the "header SEX" area of grid
-    Then "SEX" column should be color-coded categorically
-    And the "cell 1 of SEX" and "cell 4 of SEX" areas of grid should be painted in different colors
-    When user removes the coloring of "SEX" column
-    Then "SEX" column should have no color coding
     And no errors should have been logged
 
   Scenario: Row height and the missing-value colour paint through the grid's own properties
