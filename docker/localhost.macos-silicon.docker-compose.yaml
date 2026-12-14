@@ -4,7 +4,7 @@
 # datagrok/* image below defaults to a tag from that train. The compose file and the images
 # it starts must always come from the same train — pairing them across trains makes the
 # server fail to start. See `localhost.docker-compose.yaml` for the full rationale.
-x-datagrok-release: 1.28.2
+x-datagrok-release: 1.28.3
 
 # Shared by every jkg_* gateway below. They differ only in image and network alias.
 x-jkg: &jkg
@@ -51,7 +51,7 @@ services:
 
   datagrok:
     privileged: true
-    image: datagrok/datagrok:${DATAGROK_VERSION:-1.28.2}
+    image: datagrok/datagrok:${DATAGROK_VERSION:-1.28.3}
     platform: linux/amd64
     environment:
       GROK_PARAMETERS: |
@@ -108,7 +108,7 @@ services:
     profiles: [ "all", "datagrok" ]
 
   grok_spawner:
-    image: datagrok/grok_spawner:${GROK_SPAWNER_VERSION:-2.26.0}
+    image: datagrok/grok_spawner:${GROK_SPAWNER_VERSION:-2.27.0}
     platform: linux/amd64
     user: root
     environment:
