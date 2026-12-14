@@ -205,21 +205,21 @@ export class Package extends Entity {
   }
 
   /** Loads the package test module and returns its registered tests; undefined when the package has none.
-   * Rejects when `core` is set and the platform's Dart tests fail to load. */
+   * For DevTools with `core` set, first loads the platform's Dart tests (it lists them as the Core tests), and
+   * rejects when they fail to load. */
   public async getTests(core: boolean = false) {
-    let module: any;
+    if (core && this.name === 'DevTools')
+      await (window as any).loadDartTests?.();
     try {
       await this.load({ file: 'package-test.js' });
-      module = this.getModule('package-test.js');
+      let module = this.getModule('package-test.js');
+      if (core && module.initAutoTests)
+        await module.initAutoTests();
+      return module.tests;
     } catch (e: any) {
       this.logger.error(e?.msg ?? 'get module error')
       return undefined;
     }
-    if (core && module?.initAutoTests) {
-      await (window as any).loadDartTests?.();
-      await module.initAutoTests();
-    }
-    return module?.tests;
   }
 }
 

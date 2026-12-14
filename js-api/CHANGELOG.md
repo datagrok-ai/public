@@ -2,7 +2,7 @@
 
 ## v.next
 
-* core#2389: Tests: `Package.getTests(true)` loads the platform's Dart tests (`window.loadDartTests`) before it lists the Core tests, as the platform no longer registers them at startup, and rejects when they fail to load
+* core#2389: Tests: `Package.getTests(true)` on DevTools loads the platform's Dart tests (`window.loadDartTests`) before it lists the Core tests, as the platform no longer registers them at startup, and rejects when they fail to load
 * core#2405: Logging: Console capture keeps only the last 35 s once the platform opts in, and each reportable error keeps the lines around it; it used to grow for the whole session
 * core#2382: Views: Fixed a prevented `ViewBase.close()` leaving the view unable to close later
 * core#2382: Views: Fixed closing a JS view from Dart firing `VIEW_REMOVING`/`VIEW_REMOVED` twice
