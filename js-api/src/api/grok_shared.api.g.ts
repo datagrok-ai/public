@@ -204,6 +204,10 @@ export class Permission {
   /** Resolve membership requests, for the groups the holder administers. */
   static APPROVE_GROUPS = 'ApproveGroups';
 
+  /** ===== Edit =====
+   * Edit an entity, granted by type, see [PermissionScope]. */
+  static EDIT_ENTITY = 'EditEntity';
+
   /** ===== Create ===== */
   static SAVE_ENTITY_TYPE = 'SaveEntityType';
 
@@ -233,11 +237,20 @@ export class Permission {
 
   static SHARE_WITH_EVERYONE = 'ShareWithEveryone';
 
+  /** Share entities, on top of Share on the entity; granted by entity type, see [PermissionScope]. */
+  static SHARE_ENTITY = 'ShareEntity';
+
+  /** Run functions on the server, on top of the function's own grants; granted by function type. */
+  static EXECUTE_FUNCTION = 'ExecuteFunction';
+
   static SEND_EMAIL = 'SendEmail';
 
   static EDIT_ALL_USERS_FAVORITES = 'EditAllUsersFavorites';
 
-  /** ===== Browse ===== */
+  /** ===== Browse =====
+   * See sections of the Browse tree, granted by tree node, see [PermissionScope]. */
+  static BROWSE = 'Browse';
+
   static BROWSE_FILE_CONNECTIONS = 'BrowseFileConnections';
 
   static BROWSE_DATABASE_CONNECTIONS = 'BrowseDatabaseConnections';
