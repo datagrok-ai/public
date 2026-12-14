@@ -14,16 +14,18 @@ Feature: A project of the user's own NorthwindTest query survives renaming the q
   Delete Project and the query through its Delete. Translated from the TestTrack case
   Projects/projects-lifecycle-query.
 
-  The query's SQL is then changed to "limit 100" in its editor and, after the page is reloaded as
-  the md does, the owner's reopen shows 100 rows.
+  The query's SQL is then changed to "limit 100" in its editor, and the owner's reopen in the same
+  session shows 100 rows (the md reloads the page first; a reload would hide a session that kept the
+  old SQL).
 
   The project is shared with the second account (the library's sharing user). Sharing a project shares
   its query, not the query's connection: the second account, without NorthwindTest, is told so by
   the Data loading error dialog when it opens the project (core#755; the dialog's message, which does
   not name the connection, is enough — operator 2026-10-12), set up by the scenario before it. Then
   the NorthwindTest connection is shared from its Browse tree node, and the second account opens the
-  project before the rename, and after the rename and the SQL change. The connection's grant is
-  taken back through its Share dialog after the second open, and swept when the feature starts and ends, since a run that failed before that point leaves it. The
+  project (its open after the rename and the SQL change is the owner's open with the same grant: that a
+  rename keeps the grants is projects-lifecycle-files'). The connection's grant is taken back through its
+  Share dialog, and swept when the feature starts and ends, since a run that failed before that point leaves it. The
   System:Datagrok version for other stands is parked (row counts differ per server).
 
   The query and the project are named with the run's time (letters and digits only) and removed,
@@ -206,7 +208,6 @@ Feature: A project of the user's own NorthwindTest query survives renaming the q
     Then code editor should hold the code "select * from public.orders limit 100"
     And the query "BDDNwLifeQRenamed{time}" on the server should read "limit 100"
     When user closes the current view
-    When user reloads the page
     Given the browse panel is open
     When user clicks on Dashboards tree node inside browse tree
     And user enters "BDDNwLifeQProj{time}" into gallery search
@@ -216,22 +217,6 @@ Feature: A project of the user's own NorthwindTest query survives renaming the q
     And the table should have 100 rows
     And "Data loading error" dialog should be absent
     And no error or warning balloon should have been shown
-
-  Scenario: The second account opens the project after the rename and the SQL change (github-3550)
-    When user closes all views
-    When user signs in as the sharing user
-    Then the sharing user should be signed in
-    Given the browse panel is open
-    When user clicks on Dashboards tree node inside browse tree
-    And user enters "BDDNwLifeQProj{time}" into gallery search
-    And user clicks on "Refresh" icon inside gallery toolbar
-    And user double-clicks on BDDNwLifeQProj{time} gallery card and the project opens
-    Then the current view should be a TableView view
-    And the table should have 100 rows
-    And "Data loading error" dialog should be absent
-    When user closes all views
-    When user signs in as themselves again
-    Then the running account should be signed in
 
   Scenario: The owner takes the connection's share back
     Then the running account should be signed in

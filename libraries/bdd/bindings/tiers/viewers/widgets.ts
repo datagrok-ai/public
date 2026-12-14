@@ -62,24 +62,37 @@ export const pickFromViewerMenu = When('user picks {string} from the viewer menu
 
 // --- where the description sits -----------------------------------------------------------------
 
-async function expectDescriptionPlace(page: Page, target: ElementRef, above: boolean): Promise<void> {
+type DescriptionSide = 'above' | 'below' | 'left of' | 'right of';
+
+async function expectDescriptionPlace(page: Page, target: ElementRef, side: DescriptionSide): Promise<void> {
   const loc = await v.viewerLocator(page, target);
   const view = await v.hitArea(page, target, 'view');
   const box = await loc.locator('.d4-viewer-description').filter({visible: true}).first().boundingBox();
   if (box === null)
     throw new Error(`${target.phrase} shows no description`);
-  const ok = above ? box.y + box.height <= view.y + 1 : box.y + 1 >= view.y + view.height;
-  expect(ok, `the description of ${target.phrase} is not ${above ? 'above' : 'below'} its content: the description spans ` +
-    `${Math.round(box.y)}..${Math.round(box.y + box.height)} and the content ${Math.round(view.y)}..${Math.round(view.y + view.height)}`).toBe(true);
+  const vertical = side === 'above' || side === 'below';
+  const [start, size, viewStart, viewSize] = vertical ? [box.y, box.height, view.y, view.height] : [box.x, box.width, view.x, view.width];
+  const before = side === 'above' || side === 'left of';
+  const ok = before ? start + size <= viewStart + 1 : start + 1 >= viewStart + viewSize;
+  expect(ok, `the description of ${target.phrase} is not ${side} its content: the description spans ` +
+    `${Math.round(start)}..${Math.round(start + size)} and the content ${Math.round(viewStart)}..${Math.round(viewStart + viewSize)}`).toBe(true);
 }
 
 export const descriptionAbove = Then('the description of {widget} should be above its content',
-  (page: Page, target: ElementRef) => expectDescriptionPlace(page, target, true),
+  (page: Page, target: ElementRef) => expectDescriptionPlace(page, target, 'above'),
 {description: 'Description Position Top: the description box ends where the "view" area begins'});
 
 export const descriptionBelow = Then('the description of {widget} should be below its content',
-  (page: Page, target: ElementRef) => expectDescriptionPlace(page, target, false),
+  (page: Page, target: ElementRef) => expectDescriptionPlace(page, target, 'below'),
 {description: 'Description Position Bottom: the description box starts where the "view" area ends'});
+
+export const descriptionLeft = Then('the description of {widget} should be left of its content',
+  (page: Page, target: ElementRef) => expectDescriptionPlace(page, target, 'left of'),
+{description: 'Description Position Left: the description box ends where the "view" area begins'});
+
+export const descriptionRight = Then('the description of {widget} should be right of its content',
+  (page: Page, target: ElementRef) => expectDescriptionPlace(page, target, 'right of'),
+{description: 'Description Position Right: the description box starts where the "view" area ends'});
 
 // --- plot space nothing covers --------------------------------------------------------------------
 

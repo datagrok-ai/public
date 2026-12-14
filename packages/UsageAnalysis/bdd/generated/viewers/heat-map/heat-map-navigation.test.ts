@@ -31,7 +31,7 @@ test.describe("Heat map navigation and grid mode", () => {
   const session = feature(test, "features/viewers/heat-map/heat-map-navigation.feature", import.meta.url);
   test("Heat map navigation and grid mode", {tag: ["@journey", "@viewers", "@realizes:viewers.heat-map"]}, async ({browser}) => {
     const page = await session.page(browser);
-    const run = journey(test, 4, page);
+    const run = journey(test, 3, page);
     await session.step(14, "Given user is logged in", () => loggedIn(page));
     await session.step(15, "And user opens demog-1000 dataset", () => openDataset(page, ds("demog-1000")));
     await session.step(16, "And user adds a heat map viewer", () => addViewer(page, "heat map"));
@@ -65,29 +65,23 @@ test.describe("Heat map navigation and grid mode", () => {
       await session.step(45, "And the \"y scroll span\" reading of heat map viewer should be 1", () => readingIs(page, "y scroll span", el("heat map viewer"), 1));
       await session.step(46, "And no errors should have been logged", () => noErrors(page));
     });
-    await run.scenario("Is Heatmap off draws the same table as a spreadsheet", async () => {
-      await session.step(49, "Then heat map viewer should have a \"column AGE\" area", () => hasArea(page, el("heat map viewer"), "column AGE"));
-      await session.step(50, "And heat map viewer should not have a \"cell 1 of AGE\" area", () => hasNoArea(page, el("heat map viewer"), "cell 1 of AGE"));
-      await session.step(51, "When user sets \"isHeatmap\" property of heat map viewer to \"false\"", () => setProperty(page, "isHeatmap", el("heat map viewer"), "false"));
-      await session.step(52, "Then the \"is heatmap\" reading of heat map viewer should be \"false\"", () => readingReads(page, "is heatmap", el("heat map viewer"), "false"));
-      await session.step(53, "And the \"row height\" reading of heat map viewer should be between 20 and 40", () => readingBetween(page, "row height", el("heat map viewer"), 20, 40));
-      await session.step(54, "And the \"y scroll span\" reading of heat map viewer should be lower than before", () => readingLower(page, "y scroll span", el("heat map viewer")));
-      await session.step(55, "And heat map viewer should have a \"cell 1 of AGE\" area", () => hasArea(page, el("heat map viewer"), "cell 1 of AGE"));
-      await session.step(56, "And the \"text of cell 1 of AGE\" reading of heat map viewer should be \"26\"", () => readingReads(page, "text of cell 1 of AGE", el("heat map viewer"), "26"));
-      await session.step(57, "And heat map viewer should not have a \"column AGE\" area", () => hasNoArea(page, el("heat map viewer"), "column AGE"));
-      await session.step(58, "And heat map viewer should have repainted", () => repainted(page, el("heat map viewer")));
-      await session.step(59, "When user sets \"isHeatmap\" property of heat map viewer to \"true\"", () => setProperty(page, "isHeatmap", el("heat map viewer"), "true"));
-      await session.step(60, "Then the \"is heatmap\" reading of heat map viewer should be \"true\"", () => readingReads(page, "is heatmap", el("heat map viewer"), "true"));
-      await session.step(61, "And no errors should have been logged", () => noErrors(page));
-    });
-    await run.scenario("Is Heatmap on again brings the whole table back on screen", async () => {
-      await session.step(69, "Given user sets \"isHeatmap\" property of heat map viewer to \"false\"", () => setProperty(page, "isHeatmap", el("heat map viewer"), "false"));
-      await session.step(70, "Then the \"row height\" reading of heat map viewer should be between 20 and 40", () => readingBetween(page, "row height", el("heat map viewer"), 20, 40));
-      await session.step(71, "When user sets \"isHeatmap\" property of heat map viewer to \"true\"", () => setProperty(page, "isHeatmap", el("heat map viewer"), "true"));
-      await session.step(72, "Then the \"is heatmap\" reading of heat map viewer should be \"true\"", () => readingReads(page, "is heatmap", el("heat map viewer"), "true"));
-      await session.step(73, "And the \"row height\" reading of heat map viewer should be between 0 and 8", () => readingBetween(page, "row height", el("heat map viewer"), 0, 8));
-      await session.step(74, "And the \"y scroll span\" reading of heat map viewer should be 1", () => readingIs(page, "y scroll span", el("heat map viewer"), 1));
-      await session.step(75, "And heat map viewer should have a \"column AGE\" area", () => hasArea(page, el("heat map viewer"), "column AGE"));
+    await run.scenario("Is Heatmap off draws the same table as a spreadsheet, and on again brings the whole table back on screen", async () => {
+      await session.step(54, "Then heat map viewer should have a \"column AGE\" area", () => hasArea(page, el("heat map viewer"), "column AGE"));
+      await session.step(55, "And heat map viewer should not have a \"cell 1 of AGE\" area", () => hasNoArea(page, el("heat map viewer"), "cell 1 of AGE"));
+      await session.step(56, "When user sets \"isHeatmap\" property of heat map viewer to \"false\"", () => setProperty(page, "isHeatmap", el("heat map viewer"), "false"));
+      await session.step(57, "Then the \"is heatmap\" reading of heat map viewer should be \"false\"", () => readingReads(page, "is heatmap", el("heat map viewer"), "false"));
+      await session.step(58, "And the \"row height\" reading of heat map viewer should be between 20 and 40", () => readingBetween(page, "row height", el("heat map viewer"), 20, 40));
+      await session.step(59, "And the \"y scroll span\" reading of heat map viewer should be lower than before", () => readingLower(page, "y scroll span", el("heat map viewer")));
+      await session.step(60, "And heat map viewer should have a \"cell 1 of AGE\" area", () => hasArea(page, el("heat map viewer"), "cell 1 of AGE"));
+      await session.step(61, "And the \"text of cell 1 of AGE\" reading of heat map viewer should be \"26\"", () => readingReads(page, "text of cell 1 of AGE", el("heat map viewer"), "26"));
+      await session.step(62, "And heat map viewer should not have a \"column AGE\" area", () => hasNoArea(page, el("heat map viewer"), "column AGE"));
+      await session.step(63, "And heat map viewer should have repainted", () => repainted(page, el("heat map viewer")));
+      await session.step(64, "When user sets \"isHeatmap\" property of heat map viewer to \"true\"", () => setProperty(page, "isHeatmap", el("heat map viewer"), "true"));
+      await session.step(65, "Then the \"is heatmap\" reading of heat map viewer should be \"true\"", () => readingReads(page, "is heatmap", el("heat map viewer"), "true"));
+      await session.step(66, "And the \"row height\" reading of heat map viewer should be between 0 and 8", () => readingBetween(page, "row height", el("heat map viewer"), 0, 8));
+      await session.step(67, "And the \"y scroll span\" reading of heat map viewer should be 1", () => readingIs(page, "y scroll span", el("heat map viewer"), 1));
+      await session.step(68, "And heat map viewer should have a \"column AGE\" area", () => hasArea(page, el("heat map viewer"), "column AGE"));
+      await session.step(69, "And no errors should have been logged", () => noErrors(page));
     });
     run.finish();
   });

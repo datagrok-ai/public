@@ -28,3 +28,7 @@ and `files/TestTrack/Viewers/BoxPlot/box-plot-ui.md`; trimmed in the BDD PR roun
 - Alpha typed in the panel, Category 1 removed, every row filtered out, listener counts: the shared viewer rules (Dart
   `Data Manipulation`, `Lifecycle`). The control group filtered out, the comparison at 30 and 31 categories, the
   comparison under a filter: observations, not gaps.
+- "Coloring keeps the render valid" (`box-plot.feature`, BDD round 13 Dec 2026) read back the property and "painted"
+  only; a categorical marker colouring is the colour of its markers in `box-plot-selection.feature` (the github-3065
+  hover scenario, the deleted-rows scenario). The project round-trip of the settings ladder stays: it is the one
+  claim that the zoom comes back.

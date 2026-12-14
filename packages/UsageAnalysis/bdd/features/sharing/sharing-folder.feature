@@ -16,11 +16,10 @@ Feature: A folder in your files, shared
   stay closed to it is an API test (ApiTests, Dapi: permissions).
 
   Known failure: public#4268 "Sharing: My files: error on opening the shared folder" — the second
-  account gets a "Credentials required" view instead of the file list (localhost, 2026-10-12). The
-  folder's view is first opened from Shared with me and claimed current in an ordinary scenario, and
-  closed; the known-failure scenario opens it again the same way and claims only its content.
-  Both opens go through the node under My stuff > Shared with me: the second account also sees the
-  folder's connection under Files.
+  account gets a "Credentials required" view instead of the file list (localhost, 2026-10-12); since
+  2026-12-13 the double-click opens an empty view named "Files". The folder is claimed listed under
+  Shared with me in an ordinary scenario; the known-failure scenario opens it from there and claims its
+  content. The second account also sees the folder's connection under Files.
 
   Serial: it signs in as the second account on its page.
 
@@ -81,13 +80,10 @@ Feature: A folder in your files, shared
     Given "My stuff" tree node inside browse tree is expanded
     And "My stuff > Shared with me" tree node inside browse tree is expanded
     When user expands "." shared by the running account
-    And user double-clicks on "My files/ShareFolder1" shared by the running account
-    Then the "My files/ShareFolder1" view should be current
-    When user picks "Close All" from the context menu of browse tab
-    Then the "Home" view should be current
+    Then "My files/ShareFolder1" shared by the running account should be visible
 
-  @known-failure:92 @realizes:public#4268
-  Scenario: The second account sees the folder's files, not a credentials form (public#4268)
+  @known-failure:88 @realizes:public#4268
+  Scenario: The second account opens the folder and sees its files, not a credentials form (public#4268)
     When user double-clicks on "My files/ShareFolder1" shared by the running account
     Then data1.csv link in gallery should be visible
     And "Credentials required" text should be absent

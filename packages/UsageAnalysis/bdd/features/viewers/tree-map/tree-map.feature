@@ -83,9 +83,3 @@ Feature: Tree map splitting, nesting and the on-viewer selectors
     Then the "selection panel shown" reading of tree map viewer should be "true"
     And tree map viewer should have a "split selector 1" area
     And no errors should have been logged
-
-  Scenario: The title bar closes the map
-    When user clicks on close icon of tree map viewer
-    Then tree map viewer should be absent
-    And the open tableview should have 0 tree map viewers
-    And no errors should have been logged

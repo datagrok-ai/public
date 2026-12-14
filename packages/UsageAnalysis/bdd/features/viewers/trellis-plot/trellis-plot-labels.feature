@@ -209,7 +209,7 @@ Feature: Trellis plot category labels
     Then exactly one tooltip should be shown
     And tooltip should contain text "Series"
     When user clicks on the "y label (no value)" area of trellis plot viewer
-    Then some rows should be selected
+    Then 388 rows should be selected
     And no errors should have been logged
     When user clears the row selection
     And user closes the current view

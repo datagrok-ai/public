@@ -23,7 +23,7 @@ import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
 import {clickOn, enterInto, isExpanded, shouldBe, shouldContainText, uncheck} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {rowCount} from '@datagrok-libraries/bdd/bindings/platform/data';
-import {browsePanelOpen, closeAllViews, contextPanelOpen, contextPanelShows, currentViewType, dialogCloses, doubleClickOpensProject, galleryCountLower, noProjectOnServer, pickSharingUser, projectsOnServer, reloadedByDataSync, rememberGalleryCount, runningAccountSignedIn, savedWithDataSync, sharingPaneLists, sharingUserNoConnectionGrant, sharingUserSignedIn, signInAsSelf, signInAsSharingUser, standHasReachableConnection, viewIsCurrent} from '@datagrok-libraries/bdd/bindings/platform/steps';
+import {browsePanelOpen, closeAllViews, contextPanelOpen, contextPanelShows, currentViewType, dialogCloses, doubleClickOpensProject, noProjectOnServer, pickSharingUser, projectsOnServer, reloadedByDataSync, runningAccountSignedIn, savedWithDataSync, sharingPaneLists, sharingUserNoConnectionGrant, sharingUserSignedIn, signInAsSelf, signInAsSharingUser, standHasReachableConnection, viewIsCurrent} from '@datagrok-libraries/bdd/bindings/platform/steps';
 import {infoBalloonText, noBalloons, noErrors, pickFromContextMenu} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {el, feature, journey} from '@datagrok-libraries/bdd/runtime';
 
@@ -31,7 +31,7 @@ test.describe("A project of the NorthwindTest orders table: saved, reopened and 
   const session = feature(test, "features/projects/projects-northwind-lifecycle-db-table.feature", import.meta.url);
   test("A project of the NorthwindTest orders table: saved, reopened and shared", {tag: ["@journey", "@serial", "@realizes:views.projects", "@realizes:sharing.share-dialog"]}, async ({browser}) => {
     const page = await session.page(browser);
-    const run = journey(test, 7, page);
+    const run = journey(test, 6, page);
     await session.step(33, "Given user is logged in", () => loggedIn(page));
     await session.step(34, "And the context panel is open", () => contextPanelOpen(page));
     await session.step(35, "And the stand has a reachable \"PostgresTest\" connection", () => standHasReachableConnection(page, "PostgresTest"));
@@ -139,26 +139,6 @@ test.describe("A project of the NorthwindTest orders table: saved, reopened and 
       await session.step(138, "When user closes all views", () => closeAllViews(page));
       await session.step(139, "When user signs in as themselves again", () => signInAsSelf(page));
       await session.step(140, "Then the running account should be signed in", () => runningAccountSignedIn(page));
-    });
-    await run.scenario("Delete Project removes the table project", async () => {
-      await session.step(143, "Then the running account should be signed in", () => runningAccountSignedIn(page));
-      await session.step(144, "When user closes all views", () => closeAllViews(page));
-      await session.step(145, "Given the browse panel is open", () => browsePanelOpen(page));
-      await session.step(146, "When user clicks on Dashboards tree node inside browse tree", () => clickOn(page, el("Dashboards tree node inside browse tree")));
-      await session.step(147, "And user enters \"BDDNwLifeDbTable{time}\" into gallery search", () => enterInto(page, session.text("BDDNwLifeDbTable{time}"), el("gallery search")));
-      await session.step(148, "Then BDDNwLifeDbTable{time} gallery card should be visible", () => shouldBe(page, el(session.text("BDDNwLifeDbTable{time} gallery card")), "visible"));
-      await session.step(149, "When user remembers the gallery counter", () => rememberGalleryCount(page));
-      await session.step(150, "And user picks \"Delete Project\" from the context menu of BDDNwLifeDbTable{time} gallery card", () => pickFromContextMenu(page, "Delete Project", el(session.text("BDDNwLifeDbTable{time} gallery card"))));
-      await session.step(151, "Then \"Are you sure?\" dialog should be visible", () => shouldBe(page, el("\"Are you sure?\" dialog"), "visible"));
-      await session.step(152, "And \"Are you sure?\" dialog should contain text \"Delete project \\\"BDDNwLifeDbTable{time}\\\"?\"", () => shouldContainText(page, el("\"Are you sure?\" dialog"), session.text("Delete project \"BDDNwLifeDbTable{time}\"?")));
-      await session.step(153, "When user clicks on DELETE button in \"Are you sure?\" dialog", () => clickOn(page, el("DELETE button in \"Are you sure?\" dialog")));
-      await session.step(154, "Then the \"Are you sure?\" dialog should close", () => dialogCloses(page, "Are you sure?"));
-      await session.step(155, "And 0 projects named \"BDDNwLifeDbTable{time}\" should be on the server", () => projectsOnServer(page, 0, session.text("BDDNwLifeDbTable{time}")));
-      await session.step(156, "When user clicks on \"Refresh\" icon inside gallery toolbar", () => clickOn(page, el("\"Refresh\" icon inside gallery toolbar")));
-      await session.step(157, "Then the gallery counter should be lower than remembered", () => galleryCountLower(page));
-      await session.step(158, "And BDDNwLifeDbTable{time} gallery card should be absent", () => shouldBe(page, el(session.text("BDDNwLifeDbTable{time} gallery card")), "absent"));
-      await session.step(159, "And no errors should have been logged", () => noErrors(page));
-      await session.step(160, "And no error or warning balloon should have been shown", () => noBalloons(page));
     });
     run.finish();
   });

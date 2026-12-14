@@ -1,6 +1,6 @@
 @journey @realizes:views.projects
 Feature: The Presentation mode switch of a saved project's Save dialog
-  demog.csv from Browse > Files > Demo with a scatter plot is saved as a project; reopened from its
+  demog-1000.csv from Browse > Files > Demo with a scatter plot is saved as a project; reopened from its
   Dashboards card it opens in design mode (the top menu, the left sidebar, the toolbox and the
   status bar shown), and its Save dialog offers the Presentation mode switch with a tooltip that
   tells how to get back. The switch turned on and saved, the project reopens in presentation mode
@@ -35,11 +35,11 @@ Feature: The Presentation mode switch of a saved project's Save dialog
     And no project named "BDDPresentPlain{time}" is on the server
     And no project named "BDDPresentNew{time}" is on the server
 
-  Scenario: demog with a scatter plot is saved as a project
+  Scenario: demog-1000 with a scatter plot is saved as a project
     Given Files tree node inside browse tree is expanded
     And Files---Demo tree node inside browse tree is expanded
-    When user double-clicks Files---Demo---demog.csv tree node inside browse tree
-    Then the "demog" view should be current
+    When user double-clicks Files---Demo---demog-1000.csv tree node inside browse tree
+    Then the "demog-1000" view should be current
     Given the toolbox pane is shown
     When user clicks on "scatter plot" icon in toolbox
     Then scatter plot viewer should be visible
@@ -57,8 +57,8 @@ Feature: The Presentation mode switch of a saved project's Save dialog
     When user picks "Close All" from the context menu of browse tab
     Then the "Home" view should be current
     Given the browse panel is open
-    When user double-clicks Files---Demo---demog.csv tree node inside browse tree
-    Then the "demog" view should be current
+    When user double-clicks Files---Demo---demog-1000.csv tree node inside browse tree
+    Then the "demog-1000" view should be current
     When user clicks on Save ribbon item
     Then "Save project" dialog should be visible
     When user enters "BDDPresentPlain{time}" into Name text input in "Save project" dialog
@@ -76,7 +76,7 @@ Feature: The Presentation mode switch of a saved project's Save dialog
     And user enters "BDDPresent" into gallery search
     And user clicks on "Refresh" icon inside gallery toolbar
     And user double-clicks on BDDPresentProj{time} gallery card and the project opens
-    Then the "demog" view should be current
+    Then the "demog-1000" view should be current
     And scatter plot viewer should be visible
     And "Data" menu item should be visible
     And browse tab should be visible
@@ -137,10 +137,10 @@ Feature: The Presentation mode switch of a saved project's Save dialog
     Given the browse panel is open
     And Files tree node inside browse tree is expanded
     And Files---Demo tree node inside browse tree is expanded
-    When user double-clicks Files---Demo---demog.csv tree node inside browse tree
-    Then the "demog" view should be current
+    When user double-clicks Files---Demo---demog-1000.csv tree node inside browse tree
+    Then the "demog-1000" view should be current
     When user clicks on Dashboards tab
-    Then "New Dashboard > demog" tree node inside browse tree should be visible
+    Then "New Dashboard > demog-1000" tree node inside browse tree should be visible
     When user clicks on Save button in "New Dashboard" tree node inside browse tree
     Then "Save project" dialog should be visible
     When user enters "BDDPresentNew{time}" into Name text input in "Save project" dialog
@@ -157,7 +157,7 @@ Feature: The Presentation mode switch of a saved project's Save dialog
     When user clicks on "back to design mode" link
     Then status bar should be visible
     And BDDPresentNew{time} tree node inside browse tree should be visible
-    And "New Dashboard > demog" tree node inside browse tree should be absent
+    And "New Dashboard > demog-1000" tree node inside browse tree should be absent
     # the sidebar tab toggles the Dashboards panel; left open, it adds a second Save button to every table view
     When user clicks on Dashboards tab
     Then "New Dashboard" tree node inside browse tree should be hidden
@@ -187,7 +187,7 @@ Feature: The Presentation mode switch of a saved project's Save dialog
     When user picks "Close All" from the context menu of browse tab
     Then the "Home" view should be current
     When user opens the address "/p/Admin.BDDPresentPlain{time}"
-    Then the "demog" view should be current
+    Then the "demog-1000" view should be current
     And grid should be visible
     And scatter plot viewer should be absent
     And status bar should be visible

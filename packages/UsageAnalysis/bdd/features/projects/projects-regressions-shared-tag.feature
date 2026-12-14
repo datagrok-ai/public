@@ -5,8 +5,8 @@ Feature: Projects regressions: a tag added to a project shared for viewing
   sharing user) at the default "View and use" level, notifications off. The second account selects
   the project's Dashboards card and adds a tag through the pencil of the Tags row in Context Panel >
   Details. It has no right to edit the project: the server refuses the save ("Insufficient privileges
-  to save Project"), and the refusal should reach the user as an error balloon; today it goes to the
-  console only. The scenario is a known failure until the balloon is shown.
+  to save Project"), and the refusal reaches the user as an error balloon (it went to the console
+  only until core#296 was fixed), and the server keeps the project untagged.
 
   The project carries the run's time and is removed with its table, view and grant when the feature
   starts and ends.
@@ -18,8 +18,7 @@ Feature: Projects regressions: a tag added to a project shared for viewing
     And the browse panel is open
     And no project named "BDDSharedTag{time}" is on the server
 
-  # core#296: the refused save is logged to the console, with no balloon
-  @known-failure:54 @realizes:core#296
+  @realizes:core#296
   Scenario: The second account adding a tag to a project shared for viewing is told it cannot
     Given Files tree node inside browse tree is expanded
     And Files---Demo tree node inside browse tree is expanded

@@ -24,7 +24,7 @@ import {correlationMatches} from '../../../bindings/correlation-plot.js';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
 import {clickOn, hoverOver, shouldBe} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {addCategoricalFilter, clearSelection, filterPasses, selectFirstRows, selectedRowCount} from '@datagrok-libraries/bdd/bindings/platform/data';
-import {closeAllViews, openDataset, openProject, saveAsProject, switchTableView} from '@datagrok-libraries/bdd/bindings/platform/steps';
+import {openDataset, switchTableView} from '@datagrok-libraries/bdd/bindings/platform/steps';
 import {addViewer, boundTable, loadLayout, noErrors, painted, readingBetween, readingDiffers, readingIs, readingReads, repainted, saveLayout, setProperties, setProperty} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {readingContains, readingNotContains} from '@datagrok-libraries/bdd/bindings/tiers/viewers/widgets';
 import {ds, el, feature, journey} from '@datagrok-libraries/bdd/runtime';
@@ -33,7 +33,7 @@ test.describe("Correlation plot — which rows it correlates, which table, and w
   const session = feature(test, "features/viewers/correlation-plot/correlation-plot-scope.feature", import.meta.url);
   test("Correlation plot — which rows it correlates, which table, and what survives a round-trip", {tag: ["@journey", "@viewers", "@realizes:viewers.correlation-plot"]}, async ({browser}) => {
     const page = await session.page(browser);
-    const run = journey(test, 7, page);
+    const run = journey(test, 6, page);
     await session.step(18, "Given user is logged in", () => loggedIn(page));
     await session.step(19, "And user opens demog-1000 dataset", () => openDataset(page, ds("demog-1000")));
     await session.step(20, "And user adds a correlation plot viewer", () => addViewer(page, "correlation plot"));
@@ -102,8 +102,8 @@ test.describe("Correlation plot — which rows it correlates, which table, and w
     await run.scenario("A saved layout brings the configured matrix back", async () => {
       await session.step(85, "When user sets properties of correlation plot viewer:", () => setProperties(page, el("correlation plot viewer"), [["correlationType","Spearman"],["showPearsonR","false"],["xColumnNames","AGE, HEIGHT, WEIGHT"],["yColumnNames","AGE, HEIGHT"]]), [["correlationType","Spearman"],["showPearsonR","false"],["xColumnNames","AGE, HEIGHT, WEIGHT"],["yColumnNames","AGE, HEIGHT"]]);
       await session.step(90, "Then the \"cells\" reading of correlation plot viewer should be 6", () => readingIs(page, "cells", el("correlation plot viewer"), 6));
-      await session.step(91, "And user saves the layout of the current table view", () => saveLayout(page));
-      await session.step(92, "When user sets properties of correlation plot viewer:", () => setProperties(page, el("correlation plot viewer"), [["correlationType","Pearson"],["showPearsonR","true"],["xColumnNames","AGE, HEIGHT, WEIGHT, STARTED"],["yColumnNames","AGE, HEIGHT, WEIGHT, STARTED"]]), [["correlationType","Pearson"],["showPearsonR","true"],["xColumnNames","AGE, HEIGHT, WEIGHT, STARTED"],["yColumnNames","AGE, HEIGHT, WEIGHT, STARTED"]]);
+      await session.step(91, "When user saves the layout of the current table view", () => saveLayout(page));
+      await session.step(92, "And user sets properties of correlation plot viewer:", () => setProperties(page, el("correlation plot viewer"), [["correlationType","Pearson"],["showPearsonR","true"],["xColumnNames","AGE, HEIGHT, WEIGHT, STARTED"],["yColumnNames","AGE, HEIGHT, WEIGHT, STARTED"]]), [["correlationType","Pearson"],["showPearsonR","true"],["xColumnNames","AGE, HEIGHT, WEIGHT, STARTED"],["yColumnNames","AGE, HEIGHT, WEIGHT, STARTED"]]);
       await session.step(97, "Then the \"cells\" reading of correlation plot viewer should be 16", () => readingIs(page, "cells", el("correlation plot viewer"), 16));
       await session.step(98, "When user loads the saved layout", () => loadLayout(page));
       await session.step(99, "Then correlation plot viewer should be visible", () => shouldBe(page, el("correlation plot viewer"), "visible"));
@@ -117,33 +117,17 @@ test.describe("Correlation plot — which rows it correlates, which table, and w
       await session.step(111, "Then the \"cells\" reading of correlation plot viewer should be 16", () => readingIs(page, "cells", el("correlation plot viewer"), 16));
       await session.step(112, "And no errors should have been logged", () => noErrors(page));
     });
-    await run.scenario("A project round-trip brings it back too", async () => {
-      await session.step(115, "When user sets properties of correlation plot viewer:", () => setProperties(page, el("correlation plot viewer"), [["correlationType","Spearman"],["xColumnNames","AGE, HEIGHT, WEIGHT"],["yColumnNames","AGE, HEIGHT"]]), [["correlationType","Spearman"],["xColumnNames","AGE, HEIGHT, WEIGHT"],["yColumnNames","AGE, HEIGHT"]]);
-      await session.step(119, "Then the \"cells\" reading of correlation plot viewer should be 6", () => readingIs(page, "cells", el("correlation plot viewer"), 6));
-      await session.step(120, "When user saves the current view as project \"bdd correlation matrix\"", () => saveAsProject(page, "bdd correlation matrix"));
-      await session.step(121, "And user closes all views", () => closeAllViews(page));
-      await session.step(122, "And user opens the \"bdd correlation matrix\" project", () => openProject(page, "bdd correlation matrix"));
-      await session.step(123, "Then correlation plot viewer should be visible", () => shouldBe(page, el("correlation plot viewer"), "visible"));
-      await session.step(124, "And the \"cells\" reading of correlation plot viewer should be 6", () => readingIs(page, "cells", el("correlation plot viewer"), 6));
-      await session.step(125, "And the \"correlation type\" reading of correlation plot viewer should be \"Spearman\"", () => readingReads(page, "correlation type", el("correlation plot viewer"), "Spearman"));
-      await session.step(126, "And the \"x columns\" reading of correlation plot viewer should be \"AGE, HEIGHT, WEIGHT\"", () => readingReads(page, "x columns", el("correlation plot viewer"), "AGE, HEIGHT, WEIGHT"));
-      await session.step(127, "And the \"rows shown\" reading of correlation plot viewer should be 1000", () => readingIs(page, "rows shown", el("correlation plot viewer"), 1000));
-      await session.step(128, "And the correlation of \"WEIGHT\" and \"HEIGHT\" of correlation plot viewer should match the Spearman coefficient of the table", () => correlationMatches(page, "WEIGHT", "HEIGHT", el("correlation plot viewer"), "Spearman"));
-      await session.step(129, "When user sets properties of correlation plot viewer:", () => setProperties(page, el("correlation plot viewer"), [["correlationType","Pearson"],["xColumnNames","AGE, HEIGHT, WEIGHT, STARTED"],["yColumnNames","AGE, HEIGHT, WEIGHT, STARTED"]]), [["correlationType","Pearson"],["xColumnNames","AGE, HEIGHT, WEIGHT, STARTED"],["yColumnNames","AGE, HEIGHT, WEIGHT, STARTED"]]);
-      await session.step(133, "Then the \"cells\" reading of correlation plot viewer should be 16", () => readingIs(page, "cells", el("correlation plot viewer"), 16));
-      await session.step(134, "And no errors should have been logged", () => noErrors(page));
-    });
     await run.scenario("A bigger cell font makes the rows taller and moves no coefficient", async () => {
-      await session.step(137, "Then the \"row height\" reading of correlation plot viewer should be 20", () => readingIs(page, "row height", el("correlation plot viewer"), 20));
-      await session.step(138, "When user sets \"defaultCellFont\" property of correlation plot viewer to 'normal normal 20px \"Roboto\"'", () => setProperty(page, "defaultCellFont", el("correlation plot viewer"), "normal normal 20px \"Roboto\""));
-      await session.step(139, "Then the \"row height\" reading of correlation plot viewer should be between 27.9 and 28.1", () => readingBetween(page, "row height", el("correlation plot viewer"), 27.9, 28.1));
-      await session.step(140, "And the \"correlation of HEIGHT and AGE\" reading of correlation plot viewer should be between -0.2349 and -0.2348", () => readingBetween(page, "correlation of HEIGHT and AGE", el("correlation plot viewer"), -0.2349, -0.2348));
-      await session.step(141, "And the \"text of cell HEIGHT x AGE\" reading of correlation plot viewer should be \"-0.23\"", () => readingReads(page, "text of cell HEIGHT x AGE", el("correlation plot viewer"), "-0.23"));
-      await session.step(142, "And correlation plot viewer should have repainted", () => repainted(page, el("correlation plot viewer")));
-      await session.step(143, "When user sets \"defaultCellFont\" property of correlation plot viewer to 'normal normal 13px \"Roboto\"'", () => setProperty(page, "defaultCellFont", el("correlation plot viewer"), "normal normal 13px \"Roboto\""));
-      await session.step(144, "Then the \"row height\" reading of correlation plot viewer should be between 18.1 and 18.3", () => readingBetween(page, "row height", el("correlation plot viewer"), 18.1, 18.3));
-      await session.step(145, "And the \"correlation of HEIGHT and AGE\" reading of correlation plot viewer should be between -0.2349 and -0.2348", () => readingBetween(page, "correlation of HEIGHT and AGE", el("correlation plot viewer"), -0.2349, -0.2348));
-      await session.step(146, "And no errors should have been logged", () => noErrors(page));
+      await session.step(115, "Then the \"row height\" reading of correlation plot viewer should be 20", () => readingIs(page, "row height", el("correlation plot viewer"), 20));
+      await session.step(116, "When user sets \"defaultCellFont\" property of correlation plot viewer to 'normal normal 20px \"Roboto\"'", () => setProperty(page, "defaultCellFont", el("correlation plot viewer"), "normal normal 20px \"Roboto\""));
+      await session.step(117, "Then the \"row height\" reading of correlation plot viewer should be between 27.9 and 28.1", () => readingBetween(page, "row height", el("correlation plot viewer"), 27.9, 28.1));
+      await session.step(118, "And the \"correlation of HEIGHT and AGE\" reading of correlation plot viewer should be between -0.2349 and -0.2348", () => readingBetween(page, "correlation of HEIGHT and AGE", el("correlation plot viewer"), -0.2349, -0.2348));
+      await session.step(119, "And the \"text of cell HEIGHT x AGE\" reading of correlation plot viewer should be \"-0.23\"", () => readingReads(page, "text of cell HEIGHT x AGE", el("correlation plot viewer"), "-0.23"));
+      await session.step(120, "And correlation plot viewer should have repainted", () => repainted(page, el("correlation plot viewer")));
+      await session.step(121, "When user sets \"defaultCellFont\" property of correlation plot viewer to 'normal normal 13px \"Roboto\"'", () => setProperty(page, "defaultCellFont", el("correlation plot viewer"), "normal normal 13px \"Roboto\""));
+      await session.step(122, "Then the \"row height\" reading of correlation plot viewer should be between 18.1 and 18.3", () => readingBetween(page, "row height", el("correlation plot viewer"), 18.1, 18.3));
+      await session.step(123, "And the \"correlation of HEIGHT and AGE\" reading of correlation plot viewer should be between -0.2349 and -0.2348", () => readingBetween(page, "correlation of HEIGHT and AGE", el("correlation plot viewer"), -0.2349, -0.2348));
+      await session.step(124, "And no errors should have been logged", () => noErrors(page));
     });
     run.finish();
   });

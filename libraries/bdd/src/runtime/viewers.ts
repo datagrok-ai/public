@@ -478,6 +478,8 @@ export async function typeIntoArea(page: Page, target: ElementRef, area: string,
     await editor.press('Enter');
   }
   finally {
-    await editor.evaluate((e) => e.removeAttribute('data-bdd-editor')).catch(() => undefined);
+    // an editor that closed on Enter is gone: unmark what is still there, never wait for the editor to come back
+    await loc.evaluate((el, m) => el.querySelectorAll(`[data-bdd-editor="${m}"]`)
+      .forEach((e) => e.removeAttribute('data-bdd-editor')), mark).catch(() => undefined);
   }
 }

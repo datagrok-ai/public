@@ -1,8 +1,9 @@
 # Forms viewer — what the features cannot say yet
 
-Written during the viewer-gaps round of 23 Oct 2026, against `files/TestTrack/Viewers/FormsViewer/`
-and the viewer's "Automation surface" (`public/libraries/utils/src/viewers/CLAUDE.md`); trimmed in the BDD PR
-round of 8 Nov 2026.
+Carried over from UsageAnalysis `viewers/forms/MISSING.md` in the BDD round of 13 Dec 2026, when the UsageAnalysis
+copy of these features was folded into this folder (written in the viewer-gaps round of 23 Oct 2026 against
+`files/TestTrack/Viewers/FormsViewer/` and the viewer's "Automation surface",
+`public/libraries/utils/src/viewers/CLAUDE.md`).
 
 ## Still open
 
@@ -14,8 +15,11 @@ round of 8 Nov 2026.
 ## Won't do
 
 - **Each card draws that row's molecule** (`forms.md` Step 4c): what a cell renderer draws is the renderer's package
-  test; `forms-cards-drawn.feature` claims which row each card shows.
+  test; `forms-renderers.feature` claims which row each card shows and that its molecule field is a canvas.
 - A pinned row under a filter that hides it, a pinned row deleted: PowerGrid `Forms viewer` "A pinned row stays pinned
   under a filter that hides it and leaves the pinned pane once deleted".
 - No rows, rows deleted, all columns removed or empty, `fixedRowNumbers` before Show Current Row, "molecules on the
   left of the card": the shared viewer rules or no gap.
+- **A project round-trip of the field set, the sort and the pinned row** (BDD round 13 Dec 2026): the layout round-trip
+  in `forms-persistence.feature` restores the same settings (a project restores the view through its layout), and
+  PowerGrid `src/tests/forms-tests.ts` 'Project' covers the project.

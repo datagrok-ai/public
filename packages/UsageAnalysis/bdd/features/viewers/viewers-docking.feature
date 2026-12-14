@@ -11,7 +11,10 @@ Feature: Docking viewers by their title bars
   it becomes a tab of that viewer's group. A viewer added after another is already docked under it,
   so the md's drop on the scatter plot's bottom side would change nothing: the histogram is dropped on
   its top side instead. Every drop is preceded by the claim that the viewer is not yet where the drop
-  puts it. The arrangement comes back from a layout applied to demog-1000 opened anew.
+  puts it. The arrangement comes back from a layout applied to demog-1000 opened anew, and View > Layout >
+  Download saves it as a `.layout` file (claimed once, by its name; what a layout stores is the layout
+  API's test). The left edge is the bar chart's here; the edge drop is dock_spawn's, whatever the
+  viewer (the pc plot and the trellis plot used to claim it in `viewer-chrome.feature`).
   The drop targets are the wheel items dock-spawn draws, the edge ones told from the compass ones by
   the compass's centre item, and the drop waits for the item's hover mark. The claims are the
   panels' boxes after the drop, against each other and against the area the docked panels cover.
@@ -27,15 +30,16 @@ Feature: Docking viewers by their title bars
     And user adds a bar chart viewer
     Then the current view should hold at least 3 viewers
 
-  Scenario: A viewer dropped at the right edge of the view docks along the whole edge
-    Then histogram viewer should not be docked along the right edge of the view
-    When user docks histogram viewer to the right edge of the view
-    Then histogram viewer should be docked along the right edge of the view
-    And bar chart viewer should be visible
+  Scenario: A viewer dropped at the left edge of the view docks along the whole edge
+    Then bar chart viewer should not be docked along the left edge of the view
+    When user docks bar chart viewer to the left edge of the view
+    Then bar chart viewer should be docked along the left edge of the view
+    And histogram viewer should be visible
     And scatter plot viewer should be visible
     And no errors should have been logged
 
-  Scenario: A viewer dropped at the bottom edge after the right edge was taken runs under all of them
+  Scenario: A viewer dropped at the bottom edge after the right edge was taken runs under all of them, and the arrangement downloads as a .layout file
+    Then histogram viewer should not be docked along the right edge of the view
     When user docks histogram viewer to the right edge of the view
     Then histogram viewer should be docked along the right edge of the view
     And bar chart viewer should not be docked along the bottom edge of the view
@@ -44,6 +48,9 @@ Feature: Docking viewers by their title bars
     And histogram viewer should not be docked along the right edge of the view
     And histogram viewer should be docked in the top right corner of the view
     And scatter plot viewer should be visible
+    Given user watches downloads
+    When user picks "View > Layout > Download" from the top menu
+    Then a file matching "\.layout$" should have been downloaded
     And no errors should have been logged
 
   Scenario: A viewer dropped on a side of another viewer docks next to that viewer only

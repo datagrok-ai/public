@@ -4,21 +4,21 @@ Feature: Forms viewer renderers, renderer size and the twenty-field cap
   in an input, and the canvas is sized by the Renderer Size property. On spgi-100 `Structure` and
   `Core` carry Molecule; `Primary Series Name` is a plain string next to them, which is how "two
   molecular canvases per card" is claimed without counting DOM nodes.
-  The Renderer Size ladder is claimed as MONOTONE GROWTH. The spec this replaces re-implemented the
-  product's own sizing formula in the test — `w * 0.66`, `w`, `floor(w * 1.5)`, floored and
-  multiplied by the device pixel ratio — and compared it with the canvas it had just derived it
-  from, which can only fail when the arithmetic is retyped wrongly. What a user can see is that
-  large is bigger than normal and normal bigger than small, and that is what is asserted.
+  The Renderer Size ladder is claimed as monotone growth: large is bigger than normal and normal
+  bigger than small, not the product's own sizing formula retyped in the test.
   The twenty-field cap is silent: spgi-100 has far more than twenty columns and the viewer takes
-  the first twenty in table order with no message and no balloon. `COLS_LIMIT_EXCEEDED_WARNING` is
-  still declared in the source but nothing reads it, the message having been removed deliberately.
+  the first twenty in table order with no message and no balloon.
   A substructure filter drawn on the Structure card of the filter panel drives the cards as any
   filter does (GROK-18814): of four selected rows, the two whose structure holds a pyridine keep
   their cards, each with its molecule canvas, and the other two lose theirs. The molecules and the
   filter card are Chem's: a stand without the Chem package skips the feature.
   The last scenario is the fit renderer on curves.csv, where the semantic type promotes Renderer
-  Size to `normal` without anyone setting it — the same claim the old Step 4a made by re-deriving
-  the ladder, made here by reading the property and the canvas box.
+  Size to `normal` without anyone setting it.
+  Cards are read by position: card 1 is the current row's, card 2 the mouse-over card (blank while
+  nothing is hovered), and the selected rows follow from card 3 in table order. What a renderer draws
+  inside its canvas is the Chem and Curves package tests', not a claim here.
+  Moved from UsageAnalysis `viewers/forms` (BDD round 13 Dec 2026), which tested this viewer a second
+  time; the record cards are read through `record of card <n>` and `<COL> of card <n>`.
 
   Background:
     Given user is logged in
@@ -63,24 +63,27 @@ Feature: Forms viewer renderers, renderer size and the twenty-field cap
     And the "height of Structure of card 1" reading of forms viewer should be lower than before
     And no errors should have been logged
 
-  Scenario: Every card of a selection carries its own molecule canvas, and a filter keeps them
-    The selection is kept to three rows on purpose: the card list is virtual, so a selection larger
-    than the strip can hold leaves the rest of the cards out of the DOM, and "the record cards are
-    exactly the selected rows that pass the filter" would then be false for a reason that is not
-    the viewer's fault.
+  Scenario: Every card of a selection carries its own molecule canvas, and a filter keeps the cards of the rows it keeps
+    # Three rows: the card list is virtual, so a selection larger than the strip leaves cards out of the DOM.
+    # Rows 1 and 2 are Pyrrolidines, row 8 is Triazoles, so the filter takes row 8's card away.
     When user sets "fieldsColumnNames" property of forms viewer to "Structure, Core, Primary Series Name"
     And user sets "rendererSize" property of forms viewer to "normal"
-    And user selects the first 3 rows
+    And user selects rows where "Id" is one of "CAST-634783, CAST-634784, CAST-634790"
     Then 3 rows should be selected
-    And the record cards of forms viewer should show rows "1, 2, 3"
-    And the record cards of forms viewer should be exactly the selected rows that pass the filter
-    And every record card of forms viewer should show "canvas" in "Structure"
-    And every record card of forms viewer should show "canvas" in "Core"
+    And the "cards" reading of forms viewer should be 5
+    And the "record of card 3" reading of forms viewer should be "1"
+    And the "record of card 4" reading of forms viewer should be "2"
+    And the "record of card 5" reading of forms viewer should be "8"
+    And the "Structure of card 3" reading of forms viewer should be "canvas"
+    And the "Structure of card 5" reading of forms viewer should be "canvas"
+    And the "Core of card 4" reading of forms viewer should be "canvas"
     When user adds a categorical filter on "Primary Series Name" keeping "Pyrrolidines"
-    Then fewer than 100 rows should pass the filter
-    And the record cards of forms viewer should be exactly the selected rows that pass the filter
-    And every record card of forms viewer should show "canvas" in "Structure"
-    And every record card of forms viewer should show "Pyrrolidines" in "Primary Series Name"
+    Then 21 rows should pass the filter
+    And the "cards" reading of forms viewer should be 4
+    And the "record of card 3" reading of forms viewer should be "1"
+    And the "record of card 4" reading of forms viewer should be "2"
+    And the "Structure of card 4" reading of forms viewer should be "canvas"
+    And the "Primary Series Name of card 3" reading of forms viewer should be "Pyrrolidines"
     When user hovers over "Primary Series Name" filter card
     And user clicks on close of "Primary Series Name" filter card
     And user clears the row selection
@@ -91,7 +94,9 @@ Feature: Forms viewer renderers, renderer size and the twenty-field cap
   Scenario: A substructure filter on the Structure card keeps the cards of the selected rows that hold it
     When user sets "fieldsColumnNames" property of forms viewer to "Structure, Core, Primary Series Name"
     And user selects rows where "Id" is one of "CAST-634790, CAST-634791, CAST-634802, CAST-634803"
-    Then the record cards of forms viewer should show rows "8, 9, 20, 21"
+    Then the "cards" reading of forms viewer should be 6
+    And the "record of card 3" reading of forms viewer should be "8"
+    And the "record of card 6" reading of forms viewer should be "21"
     When user opens the filter panel
     And user adds a card for "Structure" to the filter panel
     And user clicks on "Sketch" text in "Structure" filter card
@@ -100,10 +105,11 @@ Feature: Forms viewer renderers, renderer size and the twenty-field cap
     And user presses Enter in molecule input of sketcher dialog
     And user clicks on OK button in sketcher dialog
     Then 17 rows should pass the filter
-    And the record cards of forms viewer should show rows "9, 21"
-    And the record cards of forms viewer should be exactly the selected rows that pass the filter
-    And every record card of forms viewer should show "canvas" in "Structure"
-    And every record card of forms viewer should show "canvas" in "Core"
+    And the "cards" reading of forms viewer should be 4
+    And the "record of card 3" reading of forms viewer should be "9"
+    And the "record of card 4" reading of forms viewer should be "21"
+    And the "Structure of card 3" reading of forms viewer should be "canvas"
+    And the "Core of card 4" reading of forms viewer should be "canvas"
     When user hovers over "Structure" filter card
     And user clicks on close of "Structure" filter card
     And user clears the row selection

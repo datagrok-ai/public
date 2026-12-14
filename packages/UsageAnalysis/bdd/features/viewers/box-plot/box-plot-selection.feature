@@ -28,6 +28,8 @@ Feature: Box plot selection and highlight
     When user clears the row selection
     And user drags a selection box over the "Caucasian values" area of box plot viewer
     Then some rows where "RACE" is "Caucasian" should be selected
+    And no rows where "RACE" is "Asian" should be selected
+    And no rows where "RACE" is "Black" should be selected
     And box plot viewer should show more selection highlight than before
 
   Scenario: The highlight survives a categorical coloring
@@ -35,6 +37,8 @@ Feature: Box plot selection and highlight
     And user sets "Marker Color Column" property of box plot viewer to "SEX"
     And user drags a selection box over the "Caucasian values" area of box plot viewer
     Then some rows where "RACE" is "Caucasian" should be selected
+    And no rows where "RACE" is "Asian" should be selected
+    And no rows where "RACE" is "Black" should be selected
     And box plot viewer should show more selection highlight than before
     When user sets "Marker Color Column" property of box plot viewer to ""
 
@@ -135,7 +139,7 @@ Feature: Box plot selection and highlight
     Then only rows where "RACE" is "Other" should be selected
     When user deletes the selected rows
     Then the table should have no rows where "RACE" is "Other"
-    And box plot viewer should be painted
+    And the "Caucasian values" area of box plot viewer should contain the color "#2CA02C"
     And box plot viewer should not have a "category Other" area
     And no errors should have been logged
     And no error or warning balloon should have been shown

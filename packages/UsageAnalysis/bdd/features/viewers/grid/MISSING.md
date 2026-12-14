@@ -27,6 +27,13 @@
   test "d4 | Viewers | Fixed issues | A property keeps a value inside its declared bounds" once `min: 0` is declared.
 - **core#1193**: Shift+Delete removes the rows of a grid with Allow Edit off — awaiting a product decision.
 - **core#1194 (the filter)**: Shift+Enter also selects the matching rows the filter hides — awaiting a product decision.
+- **GROK-19288** (still failing on 13 Dec 2026; in the BDD round the `@known-failure` scenario of `grid-columns.feature`
+  lost its context-panel claim and kept the popup's own path as "A coloring picked in the column popup's Colors pane
+  colours the column"): with the Context Panel on AGE and its Colors pane open, Linear picked in the column popup's
+  Colors pane colors the column, but the panel's Type still reads Off, and a click on the AGE header does not refresh it
+  (the panel drops a change to the object already current; the Colors pane does not listen to the coloring). Claim when
+  fixed, in that scenario: header AGE clicked and the Colors pane expanded first (Type "Off"), then after the pick and a
+  click on the AGE header → `Type input in context panel should have value "Linear"`.
 
 ## Won't do
 
@@ -43,3 +50,10 @@
 - **public#1812 part 2, no source row selected**: not reachable, the selection-to-filter link stops filtering.
 - **Design a Form... closed by its tab's cross, Editable by as a user picker, a layout over a table missing its sort,
   pinned or frozen columns, a multi-line external paste**: not planned.
+- **Edit Helm... on a right-clicked cell of a scrolled grid** (BDD round 13 Dec 2026): the scroll is
+  `grid-context-menu.feature`'s first scenario on demog-1000, Edit Helm... on a cell other than the current one Helm's
+  `editor/open.feature` (GROK-20962); Copy as SMILES is claimed without the 200-notch scroll.
+- **Linear and Categorical from the header menu in `grid-appearance.feature`** (BDD round 13 Dec 2026): the same picks
+  and cell-colour claims are the colour coding editor features' first scenarios (`color-coding-editor-linear`,
+  `color-coding-editor-conditional-and-categorical`); AGE is still made Linear at the start of the grid-wide Color
+  Coding scenario, which now also claims All on the boolean CONTROL (was `color-coding-text-extract-and-grid-all`).

@@ -37,6 +37,7 @@ Feature: Training a classifier on iris in the Train view
   Background:
     Given user is logged in
     And no Forge models named "forge-test-iris-{time}, forge-test-iris-ref-{time}, forge-test-iris-copy-{time}, forge-test-iris-svm-{time}, forge-test-iris-link-{time}, forge-test-iris-link2-{time}" are on the server
+    And the "Forge view" user settings are put back at feature end
     And no Forge training runs of the table "forge-test-iris-{time}" are on the server
     And user opens the demo file "iris.csv" as "forge-test-iris-{time}"
     And user watches the task bar
@@ -61,13 +62,12 @@ Feature: Training a classifier on iris in the Train view
     And editor of Target input should have text "Species"
     And editor of Features input should have text "(4) Sepal.Length, Sepal.Width, Petal.Length, Petal.Width"
     When user clicks on editor of Features input
-    Then the "col 1" column should not be checked in the column list of "Select columns..." dialog
-    And the "Petal.Width" column should be checked in the column list of "Select columns..." dialog
+    Then the "Petal.Width" column should be checked in the column list of "Select columns..." dialog
     When user clicks on CANCEL button in "Select columns..." dialog
     Then the "Select columns..." dialog should close
     And the same training's result should be shown
     And Method input should have value "XGBoost"
-    And Method input should offer "CatBoost, Decision Tree, Extra Trees, Hist Gradient Boosting, k-Nearest Neighbors, LDA, Naive Bayes, Neural Network, Random Forest, RealMLP, Softmax, SVM, TabM, XGBoost"
+    And Method input should offer "Auto, CatBoost, Decision Tree, Extra Trees, Hist Gradient Boosting, k-Nearest Neighbors, LDA, Naive Bayes, Neural Network, Random Forest, RealMLP, Softmax, SVM, TabM, XGBoost"
     And Iterations input should have value "20"
     And Rate input should have value "0.3"
     And "Max Depth" input should have value "6"
@@ -84,7 +84,7 @@ Feature: Training a classifier on iris in the Train view
     Then Target input should be visible
     And the "text of cell 1 of Metric" reading of grid viewer in "Performance" results panel should be "Accuracy"
     And the "text of cell 2 of Metric" reading of grid viewer in "Performance" results panel should be "F1 score"
-    And the "rows" reading of grid viewer in "Performance" results panel should be 6
+    And the "rows" reading of grid viewer in "Performance" results panel should be 8
     And the "text of cell 1 of Train" reading of grid viewer in "Performance" results panel should be between 0.95 and 1
     And the "text of cell 1 of Validation" reading of grid viewer in "Performance" results panel should be between 0.85 and 1
     And "Performance" results panel should contain text "Validation: 5-fold cross-validation on 150 rows"
@@ -176,7 +176,7 @@ Feature: Training a classifier on iris in the Train view
   Scenario: The methods follow the target; an invalid setting blocks training; the splitter resizes the form (5.1)
     When user hovers over label of Method input
     Then tooltip should contain text "The machine learning method that builds the model."
-    And Method input should offer "CatBoost, Decision Tree, Extra Trees, Hist Gradient Boosting, k-Nearest Neighbors, Linear Regression, Neural Network, PLS Regression, Random Forest, RealMLP, SVM, TabM, XGBoost"
+    And Method input should offer "Auto, CatBoost, Decision Tree, Extra Trees, Hist Gradient Boosting, k-Nearest Neighbors, Linear Regression, Neural Network, PLS Regression, Random Forest, RealMLP, SVM, TabM, XGBoost"
     And the "text of cell 1 of Metric" reading of grid viewer in "Performance" results panel should be "MSE"
     And the "text of cell 4 of Metric" reading of grid viewer in "Performance" results panel should be "R2"
     When user remembers the training run count of the table "forge-test-iris-{time}"
@@ -225,7 +225,7 @@ Feature: Training a classifier on iris in the Train view
     Then a new training's result should be shown
     And Method input should have value "Softmax"
     When user selects "Petal.Width" in Target input
-    Then an info balloon containing "Softmax cannot be used with this selection; Linear Regression is chosen." should have been shown
+    Then an info balloon containing "Softmax cannot learn from this selection; Linear Regression is chosen for now." should have been shown
     And a new training's result should be shown
     And Method input should have value "Linear Regression"
     And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
@@ -250,14 +250,13 @@ Feature: Training a classifier on iris in the Train view
     And Method input should have value "PLS Regression"
     And editor of Features input should have text "(2) Sepal.Length, Petal.Length"
     When user selects "Species" in Target input
-    Then an info balloon containing "PLS Regression cannot be used with this selection; XGBoost is chosen." should have been shown
+    Then an info balloon containing "PLS Regression cannot learn from this selection; XGBoost is chosen for now." should have been shown
     And a new training's result should be shown
     And the shown training should be the newest training run of the table "forge-test-iris-{time}", with:
       | engine_name | XGBoost |
       | target_name | Species |
     When user clicks on editor of Features input
     And user clicks on All label in "Select columns..." dialog
-    And user toggles the "col 1" column in the column list of "Select columns..." dialog
     And user toggles the "Species" column in the column list of "Select columns..." dialog
     And user clicks on OK button in "Select columns..." dialog
     Then a new training's result should be shown
@@ -355,13 +354,12 @@ Feature: Training a classifier on iris in the Train view
     And the shown seed should be the seed of the Forge model "forge-test-iris-{time}" on the server
     When user switches to the "forge-test-iris-{time}" table view
     And user calls "Forge:forgeModels" function
-    Then the "Forge" view should be current
-    And second grid viewer should list the Forge model "forge-test-iris-{time}"
+    Then the "Models" view should be current
+    When user clicks on "Show as a table" icon in forge app
+    Then grid viewer in forge app should list the Forge model "forge-test-iris-{time}"
     Given the context panel is open
-    When user clicks on the Forge model "forge-test-iris-{time}" in second grid viewer
-    Then "Apply model" icon should be enabled
-    And "Delete model" icon should be enabled
-    And the context panel should show the Forge model "forge-test-iris-{time}"
+    When user clicks on the Forge model "forge-test-iris-{time}" in grid viewer in forge app
+    Then the context panel should show the Forge model "forge-test-iris-{time}"
     When user switches to the "Predictive model" view
     Then the same training's result should be shown
     And no error or warning balloon should have been shown
@@ -399,11 +397,11 @@ Feature: Training a classifier on iris in the Train view
     And the training copy of the Forge model "forge-test-iris-copy-{time}" should be the table "forge-test-iris-copy-{time} (training data)" of 150 rows and the columns "Sepal.Length, Petal.Length, Sepal.Width, Petal.Width, Species"
     When user switches to the "forge-test-iris-{time}" table view
     And user calls "Forge:forgeModels" function
-    Then the "Forge" view should be current
-    When user clicks on the Forge model "forge-test-iris-copy-{time}" in second grid viewer
+    Then the "Models" view should be current
+    When user clicks on the Forge model "forge-test-iris-copy-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-iris-copy-{time}"
     And "Details" pane in context panel should contain text "forge-test-iris-copy-{time} (training data)"
-    When user clicks on the Forge model "forge-test-iris-ref-{time}" in second grid viewer
+    When user clicks on the Forge model "forge-test-iris-ref-{time}" in grid viewer in forge app
     Then the context panel should show the Forge model "forge-test-iris-ref-{time}"
     And "Details" pane in context panel should contain text "System:DemoFiles/iris.csv"
     When user switches to the "Predictive model" view
@@ -466,7 +464,7 @@ Feature: Training a classifier on iris in the Train view
     When user clicks on CANCEL button in "Apply predictive model" dialog
     Then the "Apply predictive model" dialog should close
     When user clicks on "Show in the catalog" link in the balloon of the Forge model "forge-test-iris-link2-{time}"
-    Then the "Forge" view should be current
-    And second grid viewer should list the Forge model "forge-test-iris-link2-{time}"
+    Then the "Models" view should be current
+    And grid viewer in forge app should list the Forge model "forge-test-iris-link2-{time}"
     And no error or warning balloon should have been shown
     And no errors should have been logged

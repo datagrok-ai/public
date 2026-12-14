@@ -18,9 +18,13 @@ claim.
 | `app/app-and-menus.feature` | 1.1, 1.2, 6.4, 4.13 (1-2), 1.3, 1.4, 1.6, 2.9 | the app from Apps, from Browse > Platform > Predictive models and from Forge:forgeModels, ML > Models listed exactly, the Methods grid and its tooltips, the catalog's captions and icons, ML \| Models opening Forge's Train view and Apply dialog |
 
 All are `@journey`: one test each, the Background once, the scenarios in order, each putting back what it changed.
-The eight that save models are `@serial` (one at a time; the catalog, the Apply dialog, Applicable to and the table
-pane read every model the account sees), and so is `train-iris-gaps`, which saves nothing but keeps a run to two lanes
-(three sessions starting at once have stalled the stand); `app-and-menus` saves only its own table's training run, swept at its start and end, and runs beside them. The
+Four are `@serial`, the ones that switch the catalog to table mode (`app-and-menus`, `apply-iris`, `catalog`,
+`train-iris`): the mode is one setting of the account, which each puts back at its end and reads back from the server,
+and another page's switch in between would fail that read. The other six run beside them (2026-12-14: a two-worker
+run 95 s, all ten serial 152-157 s). Every claim names the feature's own models: an Apply dialog presets the newest
+model that fits the table, which may be another feature's, so `apply-iris` and `apply-demog` choose theirs by name,
+and `apply-winequality`, which claims the preset, renames its table's density column first so that only its own model
+fits it; `app-and-menus` puts a model row without a model file on the server, which fits no table. The
 apply, catalog and table-pane features train their models in the Background through `Forge:trainModel` (no data
 stored unless a step says so), so every claim names the feature's own models. Every Background ends with `no balloon of any colour should have been shown` and `no errors should have
 been logged`: the journey harness takes the balloons and the logged errors at each scenario's start, so what a
@@ -32,47 +36,13 @@ tagged, the scenario passes by failing and fails the run once the tooltip shows:
 fixed. A scenario stops at its first failing step, so its last step (CANCEL) keeps the journey clean only once the
 tooltip shows; until then the harness closes the dialog with Escape after the failure.
 
-Stale since Predict probability uses the method's class probabilities (schema 0.1.20: no regression mode, the
-**Classification threshold** renamed from Positive class cutoff, a toggle that re-cuts without a run); left unedited
-for the BDD resume:
-
-- `train-demog` 5.10 and 5.14: they expect the regression mode (the regressors listed, a retrain and a new run on the
-  toggle, **Positive class cutoff**).
-- `train-winequality`: its Predict probability steps expect the regression mode in the same way.
-- `train-iris` (`"Preparation" group should be hidden`, `:79`) and any claim of a hidden Preparation group for a text
-  target (`train-demog` 3.14, `train-iris-gaps`): Predict probability is now shown for every text or yes/no target with
-  two or more classes, so the group shows for such a target.
-
-Stale since stage U1: the view is **Models** (no longer **Forge**) at `/models`, Forge is no app (no **Browse > Apps >
-Forge**, no `/apps/Forge`), the view has no Methods grid, and it shows the models as cards by default (the catalog grid
-only in table mode); left unedited for the BDD resume:
-
-- `app/app-and-menus.feature`: opens Forge from Apps, names the view `Forge` and claims the Methods grid and its
-  tooltips.
-- `catalog/catalog.feature`: names the view `Forge` and reads the catalog's grid rows.
-- `train/train-iris.feature`, `apply/apply-iris.feature`, `apply/apply-winequality.feature`: their `the "Forge" view`
-  steps.
-- `bindings/catalog-grid.ts`, `bindings/catalog.ts`: read the Methods grid, the catalog grid outside table mode and the
-  removed toolbar icons.
-
-Stale since stage U2: Predict probability, Classification threshold and Best threshold by are in the **Output** group,
-the model cards in **Trained models** without tabs, and SVM always trains with class probabilities; left unedited for
-the BDD resume:
-
-- `train-demog`: 5.10 claims Predict probability in the **Preparation** group (`:262`) and **Positive class cutoff**
-  there (`:278`).
-- `train-iris` (`"Preparation" group should be hidden`, `:79`) and `train-iris-gaps` (the **Preparation** group showing
-  exactly Missing values): hold again, since Predict probability left that group; the note above on them no longer
-  applies.
-- `train-winequality`, `train-iris`, `train-iris-gaps`: their SVM trainings now fit class probabilities (slower; the
-  stored `hyperparameters.probability` is `true`).
-- No feature claims the model cards (their tabs, Show more / Show less or captions).
-
-Train SVM on more than 1000 rows, against the rule that tests keep SVM at 1000 rows or fewer (on resume: a smaller
-table, or a slow stub method as the UI tests use):
-
-- `train/train-demog.feature:405-430` (`demog(50000)`: cancel, then a full training).
-- `train/train-winequality.feature:126-146` (6497 rows).
+Resumed on 2026-12-13 against the **Models** view (stage U1: no Forge app, no Methods grid, cards by default), the
+**Output** group (stage U2) and Predict probability as the method's class probabilities (re-cut without a training,
+**Classification threshold**, **Best threshold by**). The catalog is read in table mode (its "Show as a table" icon,
+`grid viewer in forge app`; the account's `Forge view` gallery settings are put back at feature end), the toolbar's
+Apply model, Delete model and Compare icons are the row menu's Apply..., Delete model and Compare, Method lists Auto
+first, `iris.csv` has no `col 1`, and no feature trains SVM on more than 1000 rows. What no longer has a UI, or is the
+package tests' now, is in `MISSING.md`. No feature claims the model cards (Trained models) beyond the group's caption.
 
 ## Running
 

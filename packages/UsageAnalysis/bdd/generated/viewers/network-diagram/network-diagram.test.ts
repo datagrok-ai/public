@@ -4,7 +4,7 @@
 /* ---
 generated: features/viewers/network-diagram/network-diagram.feature
 generator: @datagrok-libraries/bdd — do not edit; run `grok-bdd compile` to regenerate
-sub_features_covered: [viewers.network-diagram, entities.viewer.action.close-viewer, core#869, public#2129]
+sub_features_covered: [viewers.network-diagram, core#869, public#2129]
 --- */
 import {test} from '@playwright/test';
 import '../../../bindings/biostructure.js';
@@ -21,18 +21,18 @@ import '@datagrok-libraries/bdd/bindings/platform/datasets';
 import '@datagrok-libraries/bdd/bindings/platform/elements';
 import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
-import {clickOn, hoverOver, shouldBe} from '@datagrok-libraries/bdd/bindings/common/steps';
+import {clickOn, hoverOver} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {addCategoricalFilter, filterPasses} from '@datagrok-libraries/bdd/bindings/platform/data';
 import {openDataset} from '@datagrok-libraries/bdd/bindings/platform/steps';
-import {addViewer, areaPainted, areaWider, areasDiffer, areasSame, hasArea, hasNoArea, noErrors, painted, readingIs, readingReads, repainted, reportsNoError, resizeTo, restoreSize, setProperties, setProperty, viewerCount} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
+import {addViewer, areaPainted, areaWider, areasDiffer, areasSame, hasArea, hasNoArea, noErrors, painted, readingIs, readingReads, repainted, reportsNoError, resizeTo, restoreSize, setProperties, setProperty} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {readingContains, readingNotContains} from '@datagrok-libraries/bdd/bindings/tiers/viewers/widgets';
 import {ds, el, feature, journey} from '@datagrok-libraries/bdd/runtime';
 
 test.describe("Network diagram graph shape, node columns, filtering and chrome", () => {
   const session = feature(test, "features/viewers/network-diagram/network-diagram.feature", import.meta.url);
-  test("Network diagram graph shape, node columns, filtering and chrome", {tag: ["@journey", "@viewers", "@realizes:viewers.network-diagram", "@realizes:entities.viewer.action.close-viewer", "@realizes:core#869", "@realizes:public#2129"]}, async ({browser}) => {
+  test("Network diagram graph shape, node columns, filtering and chrome", {tag: ["@journey", "@viewers", "@realizes:viewers.network-diagram", "@realizes:core#869", "@realizes:public#2129"]}, async ({browser}) => {
     const page = await session.page(browser);
-    const run = journey(test, 9, page);
+    const run = journey(test, 8, page);
     await session.step(33, "Given user is logged in", () => loggedIn(page));
     await session.step(34, "And user opens demog-1000 dataset", () => openDataset(page, ds("demog-1000")));
     await session.step(35, "And user adds a network diagram viewer", () => addViewer(page, "network diagram"));
@@ -161,12 +161,6 @@ test.describe("Network diagram graph shape, node columns, filtering and chrome",
       await session.step(166, "When user restores the size of network diagram viewer", () => restoreSize(page, el("network diagram viewer")));
       await session.step(167, "Then network diagram viewer should have a \"node 1 selector\" area", () => hasArea(page, el("network diagram viewer"), "node 1 selector"));
       await session.step(168, "And no errors should have been logged", () => noErrors(page));
-    });
-    await run.scenario("The title bar closes the network diagram", async () => {
-      await session.step(171, "When user clicks on close icon of network diagram viewer", () => clickOn(page, el("close icon of network diagram viewer")));
-      await session.step(172, "Then network diagram viewer should be absent", () => shouldBe(page, el("network diagram viewer"), "absent"));
-      await session.step(173, "And the open tableview should have 0 network diagram viewers", () => viewerCount(page, 0, "network diagram"));
-      await session.step(174, "And no errors should have been logged", () => noErrors(page));
     });
     run.finish();
   });

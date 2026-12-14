@@ -41,14 +41,14 @@ Feature: Legend interaction
     When user clicks on "Black" item in the legend of scatter plot viewer
     Then "Black" legend item in legend of scatter plot viewer should be visible
     And "Black" legend item in legend of scatter plot viewer should be selected
-    And scatter plot viewer should show fewer rows than before
+    And scatter plot viewer should show 25 rows
     And scatter plot viewer should have less ink than before
     And all rows should pass the filter
     And no rows should be selected
     When user clicks on "Black" item in the legend of scatter plot viewer
     Then "Black" legend item in legend of scatter plot viewer should be visible
     And "Black" legend item in legend of scatter plot viewer should not be selected
-    And scatter plot viewer should show more rows than before
+    And scatter plot viewer should show 872 rows
     And scatter plot viewer should have more ink than before
 
   Scenario: Control-click adds a category and the cross takes one back
@@ -56,12 +56,12 @@ Feature: Legend interaction
     And user clicks on "Asian" item in the legend of scatter plot viewer holding Control
     Then "Black" legend item in legend of scatter plot viewer should be selected
     And "Asian" legend item in legend of scatter plot viewer should be selected
-    And scatter plot viewer should show more rows than before
+    And scatter plot viewer should show 38 rows
     When user clicks on the cross of "Asian" item in the legend of scatter plot viewer
     Then "Asian" legend item in legend of scatter plot viewer should be visible
     And "Asian" legend item in legend of scatter plot viewer should not be selected
     And "Black" legend item in legend of scatter plot viewer should be selected
-    And scatter plot viewer should show fewer rows than before
+    And scatter plot viewer should show 25 rows
     When user clicks on "Black" item in the legend of scatter plot viewer
     Then scatter plot viewer should show 872 rows
 
