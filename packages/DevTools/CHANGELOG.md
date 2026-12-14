@@ -2,7 +2,7 @@
 
 ## v.next
 
-* [core#2389](https://github.com/datagrok-ai/core/issues/2389): Test manager: A package whose tests fail to load shows the error and can be expanded again, instead of loading forever
+* core#2389: Test manager: A package whose tests fail to load shows the error and can be expanded again, instead of loading forever
 * [core#1892](https://github.com/datagrok-ai/core/issues/1892): Test manager: Fixed the Tests details panel failing to open after an unhandled exception on a node with no results of its own
 
 ## 1.8.0 (2026-11-27)
