@@ -116,9 +116,12 @@ function categorical(col: DG.Column): GroupColors {
   }
 }
 
-/** Gives `to` the categorical colour coding of `from` (a column copied into another table keeps its colours). */
+/** Gives `to` the colour coding of `from`, whatever its type: every colour-coding tag `from` has (a column copied
+ *  into another table keeps its colours). */
 export function copyColors(from: DG.Column, to: DG.Column): void {
-  for (const tag of [DG.TAGS.COLOR_CODING_TYPE, DG.TAGS.COLOR_CODING_CATEGORICAL]) {
+  const tags = Object.entries(DG.TAGS).filter(([key]) => key.startsWith('COLOR_CODING_'))
+    .map(([, tag]) => tag as string);
+  for (const tag of tags) {
     const v = from.getTag(tag);
     if (v)
       to.setTag(tag, v);

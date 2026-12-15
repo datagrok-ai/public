@@ -71,4 +71,11 @@ test('colorGroups writes the categories present; copyColors carries the coding t
   copyColors(from, to);
   assert.equal(to.getTag(DG.TAGS.COLOR_CODING_TYPE), 'Categorical');
   assert.equal(to.getTag(DG.TAGS.COLOR_CODING_CATEGORICAL), '{"Placebo":"#5b6b7f"}');
+
+  const linear = new DG.Column('AGE');
+  const copied = new DG.Column('AGE');
+  linear.setTag(DG.TAGS.COLOR_CODING_TYPE, 'Linear');
+  linear.setTag(DG.TAGS.COLOR_CODING_LINEAR, '[4294944000, 4278255360]');
+  copyColors(linear, copied);
+  assert.equal(copied.getTag(DG.TAGS.COLOR_CODING_LINEAR), '[4294944000, 4278255360]', 'a linear coding comes whole');
 });

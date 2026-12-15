@@ -18,7 +18,8 @@ export {TYPE, COLUMN_TYPE, SEMTYPE} from 'datagrok-api/u2core';
 
 /** `DG.TAGS` — the column tags u2 writes; u2core does not re-export them (js-api const.ts:360). */
 export const TAGS = {FRIENDLY_NAME: 'friendlyName', FORMAT: 'format',
-  COLOR_CODING_TYPE: '.color-coding-type', COLOR_CODING_CATEGORICAL: '.color-coding-categorical'};
+  COLOR_CODING_TYPE: '.color-coding-type', COLOR_CODING_CATEGORICAL: '.color-coding-categorical',
+  COLOR_CODING_LINEAR: '.color-coding-linear'};
 
 /** Prototype getters over the handle — what every field of a real entity is. */
 function getters(cls, ...keys) {
