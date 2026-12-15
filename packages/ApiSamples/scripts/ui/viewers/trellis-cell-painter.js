@@ -1,4 +1,4 @@
-//api: DG.JsViewer.createTrellisCellPainter, DG.TrellisCellPainter
+//api: DG.JsViewer.createTrellisCellPainter, DG.TrellisCellPainter, DG.TrellisCell
 // A JS viewer that paints its own trellis cells. When a trellis plot paints its cells,
 // each cell is a bar of its mean value, the selected share of its rows in orange at the foot; a click on a bar selects the cell's rows above the mean.
 
@@ -26,7 +26,7 @@ class MeanBarViewer extends DG.JsViewer {
         col = df.col(viewer.valueColumnName) ?? Array.from(df.columns.numerical)[0];
         max = col.stats.max || 1;
       },
-      paint(g, r, rows, shown, selected) {
+      paint(g, {rect: r, rows, shown, selected}) {
         const m = mean(rows, shown);
         if (m === null)
           return;
@@ -43,11 +43,11 @@ class MeanBarViewer extends DG.JsViewer {
         g.fillStyle = '#ff8c00';
         g.fillRect(r.x, r.y + r.height - hs, r.width, hs);
       },
-      hitTest(r, rows, shown, p) {
+      hitTest({rows, shown}, p) {
         const m = mean(rows, shown);
         return m === null ? null : {part: 0, has: (row) => shown.get(row) && col.get(row) > m, info: {[`mean ${col.name}`]: m.toFixed(2)}};
       },
-      paintHit(g, r) {
+      paintHit(g, {rect: r}) {
         g.strokeStyle = '#000';
         g.strokeRect(r.x, r.y, r.width, r.height);
       },

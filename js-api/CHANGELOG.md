@@ -2,7 +2,7 @@
 
 ## v.next
 
-* core#2421: Viewers: Added `JsViewer.createTrellisCellPainter` and `TrellisCellPainter`: a JS viewer paints its own cells of a trellis plot that shows more cells than inner viewers fit, with hover and click on the parts its `hitTest` names
+* core#2421: Viewers: Added `JsViewer.createTrellisCellPainter`, `TrellisCellPainter` and `TrellisCell`: a JS viewer paints its own cells of a trellis plot that shows more cells than inner viewers fit, with hover and click on the parts its `hitTest` names
 * core#2426: Views: Added `View.createByTypeAsync` for view types that are created asynchronously (such as 'App', an application view); `View.createByType` throws a clear error for them
 * core#2426: Visual query: `VisualDbQueryEditor.getTableInfoByName` is typed `TableInfo | null`, as it returns null for an unknown table
 * core#2389: Tests: `Package.getTests(true)` on DevTools loads the platform's Dart tests (`window.loadDartTests`) before it lists the Core tests, as the platform no longer registers them at startup, and rejects when they fail to load

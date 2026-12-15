@@ -14,7 +14,8 @@ function cellsDf(): DG.DataFrame {
 
 category('AI: Viewers: Trellis cell painter', () => {
   test('a JS viewer paints the trellis cells, and a click on the part its hitTest names selects that part\'s rows', async () => {
-    const cells: {r: DG.Rect, first: number, canvas: HTMLCanvasElement}[] = [];
+    let last: {r: DG.Rect, first: number, canvas: HTMLCanvasElement} | null = null;
+    let painted = 0;
     let prepared = 0;
     let wrapped = true;
 
@@ -25,12 +26,13 @@ category('AI: Viewers: Trellis cell painter', () => {
             prepared++;
             wrapped &&= data instanceof DG.DataFrame && shown instanceof DG.BitSet;
           },
-          paint: (g, r, rows, shown, selected) => {
-            wrapped &&= rows instanceof Int32Array && selected instanceof DG.BitSet;
-            cells.push({r, first: rows[0], canvas: g.canvas});
+          paint: (g, {rect: r, rows, shown, selected}) => {
+            wrapped &&= rows instanceof Int32Array && shown instanceof DG.BitSet && selected instanceof DG.BitSet;
+            last = {r, first: rows[0], canvas: g.canvas};
+            painted++;
             g.fillRect(r.x, r.y, r.width, r.height);
           },
-          hitTest: (_r, rows) => ({part: 0, has: (row) => row === rows[0], info: {first: `${rows[0]}`}}),
+          hitTest: ({rows}) => ({part: 0, has: (row) => row === rows[0], info: {first: `${rows[0]}`}}),
         };
       }
     }
@@ -40,12 +42,12 @@ category('AI: Viewers: Trellis cell painter', () => {
     await withTableView(cellsDf(), async (tv) => {
       // Paint Cells paints the cells in view even where inner viewers would fit
       const v = tv.addViewer(DG.VIEWER.TRELLIS_PLOT, {xColumnNames: ['x'], yColumnNames: ['y'], viewerType: name, paintCells: true});
-      await until(() => cells.length >= 25);
+      await until(() => painted >= 25);
       await settled(v);
       expect(prepared > 0, true);
       expect(wrapped, true);
 
-      const cell = cells[cells.length - 1];
+      const cell = last!;
       const box = cell.canvas.getBoundingClientRect();
       const x = box.left + cell.r.x + cell.r.width / 2;
       const y = box.top + cell.r.y + cell.r.height / 2;
