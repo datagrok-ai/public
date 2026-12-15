@@ -99,7 +99,7 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
     const check = () => {
       const columnOk = this.markInput(ibColumn, validateLineFormula(item.formula ?? '', this.ctx.singleAxisColumnName));
       const valueOk = this.markInput(ibValue, tryGetMeta(item) ?
-        validateFormulaNames(item.formula ?? '', this.ctx.dataFrame, false) : 'Invalid formula syntax');
+        validateFormulaNames(item.formula ?? '', this.ctx.namesDataFrame, false) : 'Invalid formula syntax');
       this.ctx.onFormulaValidation(columnOk && valueOk);
     };
 

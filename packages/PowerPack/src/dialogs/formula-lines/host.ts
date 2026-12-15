@@ -21,6 +21,8 @@ export class Host {
   public readonly defaultBandColor?: string;
   /** The value column of a single-axis viewer: the only column its formulas can refer to. */
   public readonly singleAxisColumnName?: string;
+  /** The table of the source: the formulas of its DataFrame items refer to its columns. */
+  public readonly dataFrame: DG.DataFrame;
 
   constructor(public readonly src: DG.DataFrame | DG.Viewer) {
     if (!src)
@@ -30,6 +32,7 @@ export class Host {
     const df = viewer ? viewer.dataFrame : src as DG.DataFrame;
     if (!df)
       throw new Error('Viewer not attached to table.');
+    this.dataFrame = df;
 
     if (viewer)
       this.viewerItems = new ItemList(viewer.meta);

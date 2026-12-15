@@ -28,7 +28,7 @@ category('Dialogs', () => {
   // A formula with no `${column} =`, such as `${height}-2.9`, has no column: it is edited as text
   // and is not moved to an axis column, which would rewrite it into `${weight} = 0`.
   test('FormulaLines: a formula with no column on the left opens as a formula', async () => {
-    const ctx = {dataFrame: df, defaultItemZIndex: 100, onItemChanged: () => true,
+    const ctx = {dataFrame: df, namesDataFrame: df, defaultItemZIndex: 100, onItemChanged: () => true,
       onFormulaValidation: () => {}, invalid: false, applyChange: (change: () => void) => change()};
     const form = new FormulaLineForm({type: 'line', formula: '${height}-2.9'}, ctx);
     expect(form.columnInput == null, true, 'a Column input for "${height}-2.9"');
@@ -69,14 +69,17 @@ category('Dialogs', () => {
   // An item the dialog holds invalid is checked again when its form opens: a fix made in the grid counts
   test('FormulaLines: a held-invalid line that is fixed is reported valid when its form opens', async () => {
     const reports: boolean[] = [];
-    const ctx = {dataFrame: df, defaultItemZIndex: 100, onItemChanged: () => true,
+    const ctx = {dataFrame: df, namesDataFrame: df, defaultItemZIndex: 100, onItemChanged: () => true,
       onFormulaValidation: (v: boolean) => reports.push(v), invalid: true,
       applyChange: (change: () => void) => change()};
     new FormulaLineForm({type: 'line', formula: '${height} = ${weight} + 1'}, ctx);
     new FormulaLineForm({type: 'line', formula: '${height} = ${height} + 1'}, ctx);
     new FormulaLineForm({type: 'line', formula: '${height} = 150'}, ctx);
     new FormulaLineForm({type: 'line', formula: '${height} = ${weight} +'}, {...ctx, invalid: false});
-    expectArray(reports, [true, false, true]);
+    // A table line is checked against the table, not the aggregated table of a line chart preview
+    const aggregated = DG.DataFrame.fromColumns([DG.Column.fromFloat32Array('avg(height)', new Float32Array([1]))]);
+    new FormulaLineForm({type: 'line', formula: '${height} = 150'}, {...ctx, dataFrame: aggregated});
+    expectArray(reports, [true, false, true, true]);
   });
 
   test('Viewer gallery with a package-less viewer', async () => {

@@ -7,6 +7,9 @@ import {EditorItem} from './types';
 /** What a form needs from the editor it belongs to. */
 export interface FormContext {
   dataFrame: DG.DataFrame,
+  /** The table whose columns the item's formula refers to: the source table for a DataFrame item,
+   *  the preview's one (aggregated, for a line chart) for a viewer item. */
+  namesDataFrame: DG.DataFrame,
   /** Single-axis viewers (box plot, histogram, bar chart) restrict the column picker
    *  to their value column. `undefined` means "no restriction" (scatter / line / density). */
   singleAxisColumnName?: string,
@@ -99,7 +102,7 @@ export abstract class ItemForm<T extends EditorItem> {
       validateBandFormula(value) :
       validateLineFormula(value, this.ctx.singleAxisColumnName);
     // Expression syntax validation comes last
-    const namesError = checkNames ? validateFormulaNames(value, this.ctx.dataFrame, isBand) : '';
+    const namesError = checkNames ? validateFormulaNames(value, this.ctx.namesDataFrame, isBand) : '';
     return this.markInput(ibFormula, structureError || namesError || (resultOk ? '' : 'Invalid formula syntax'));
   }
 

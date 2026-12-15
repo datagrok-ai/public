@@ -42,7 +42,7 @@ export class Table {
 
   constructor(
     public readonly items: ItemList,
-    /** [edited] is true when the formula of the item has been edited in the list */
+    // [edited] is true when the formula of the item has been edited in the list
     private onItemChangedAction: (rowIdx: number, edited?: boolean) => void,
     private onItemRemovedAction: (item: EditorItem) => void,
     srcAxes?: AxisNames,

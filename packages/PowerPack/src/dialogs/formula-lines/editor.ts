@@ -30,6 +30,7 @@ export class Editor {
     private isInvalid: (item: EditorItem) => boolean,
     private singleAxisColumnName: string | undefined,
     private defaultItemZIndex: number,
+    private namesDataFrame: (items: ItemList) => DG.DataFrame,
   ) {}
 
   /** Creates and fills editor for the item of the [rowIdx] row; [check] checks the item, as one edited in the list */
@@ -63,6 +64,7 @@ export class Editor {
   private formContext(rowIdx: number, item: EditorItem, check: boolean): FormContext {
     return {
       dataFrame: this.dataFrame,
+      namesDataFrame: this.namesDataFrame(this.items),
       singleAxisColumnName: this.singleAxisColumnName,
       defaultItemZIndex: this.defaultItemZIndex,
       onItemChanged: () => this.onItemChangedAction(rowIdx),
