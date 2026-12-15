@@ -25,6 +25,14 @@ declare let DG: any;
 declare let ui: any;
 let api = (typeof window !== 'undefined' ? window : global.window) as any;
 
+/** The platform ignores a non-finite viewport, which its own pan and zoom produce over a collapsed view box; a caller
+ * passing one is told. */
+function setCanvasViewport(dart: any, viewport: Rect): void {
+  if (![viewport.x, viewport.y, viewport.width, viewport.height].every(Number.isFinite))
+    throw new Error(`Viewport can't be infinite: (${viewport.x}, ${viewport.y}, ${viewport.width}, ${viewport.height})`);
+  api.grok_CanvasViewportViewer_SetViewport(dart, viewport.x, viewport.y, viewport.width, viewport.height);
+}
+
 /** The walkable `table` step every viewer answers first: the DataFrame binding surface over
  * the viewer's frame, repointing with it. */
 const TABLE_STEP: BindProp = Object.freeze({name: 'table', type: 'dataframe', walkable: true});
@@ -848,7 +856,7 @@ export class ScatterPlotViewer extends Viewer<interfaces.IScatterPlotSettings> {
 
   /** Visible region in world (data) coordinates; set it to zoom programmatically. */
   get viewport(): Rect { return toJs(api.grok_CanvasViewportViewer_Get_Viewport(this.dart)); }
-  set viewport(viewport: Rect) { api.grok_CanvasViewportViewer_SetViewport(this.dart, viewport.x, viewport.y, viewport.width, viewport.height); }
+  set viewport(viewport: Rect) { setCanvasViewport(this.dart, viewport); }
 
   /** The horizontal (X) axis range slider. Its `isCustomRange` flips to true
    *  once the X range is narrowed; drives whether the slider auto-hides. */
@@ -918,7 +926,7 @@ export class DensityPlotViewer extends Viewer<interfaces.IDensityPlotSettings> {
 
   /** The world rectangle the plot currently shows. */
   get viewport(): Rect { return toJs(api.grok_CanvasViewportViewer_Get_Viewport(this.dart)); }
-  set viewport(viewport: Rect) { api.grok_CanvasViewportViewer_SetViewport(this.dart, viewport.x, viewport.y, viewport.width, viewport.height); }
+  set viewport(viewport: Rect) { setCanvasViewport(this.dart, viewport); }
 
   /** Fires whenever the visible region changes (zoom, pan, reset). */
   get onViewportChanged(): rxjs.Observable<Rect> { return this.onEvent('d4-viewport-changed'); }
@@ -1027,7 +1035,7 @@ export class BoxPlot extends Viewer<interfaces.IBoxPlotSettings> {
   }
 
   get viewport(): Rect { return toJs(api.grok_CanvasViewportViewer_Get_Viewport(this.dart)); }
-  set viewport(viewport: Rect) { api.grok_CanvasViewportViewer_SetViewport(this.dart, viewport.x, viewport.y, viewport.width, viewport.height); }
+  set viewport(viewport: Rect) { setCanvasViewport(this.dart, viewport); }
 
   enableAnnotationRegionDrawing(lassoMode?: boolean, onAfterDraw?: (region: { [key: string]: unknown }) => void): void {
     api.grok_BoxPlotViewer_EnableAnnotationRegionDrawing(this.dart, lassoMode ?? null,
