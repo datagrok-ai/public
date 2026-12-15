@@ -2,6 +2,17 @@
 
 ## v.next
 
+* GROK-20932: Train: Named no method in the problems that hold for every method (features not numerical, a target of an unsupported type, very large whole numbers)
+* GROK-20932: Insights: Reported features correlated below −0.9
+* GROK-20932: Insights: Stopped pairing a feature with the target in the correlation check
+* GROK-20932: Insights: Stopped pairing the one-hot columns of one feature in the correlation check
+* GROK-20932: Insights: Showed unbalanced and almost unique features, checked before one-hot encoding
+* GROK-20932: Insights: Named an unbalanced feature's categories in their own text and term
+* GROK-20932: Tooltips: Shortened the term tooltips
+* GROK-20932: Tooltips: Corrected the imprecise ones (MSE, RMSE, standard deviation, Rank by, Skip rows, Quality, the Insights terms)
+* GROK-20932: Insights: Put a negative subtracted value of the residual arithmetic in brackets (0.012 - (-0.007))
+* GROK-20932: Train view: Renamed the Validation input Test fraction to Hold-out fraction
+* GROK-20932: Train view: Showed the form's first problem in Results instead of the generic hint when the check fails
 * GROK-20932: Train: Changed the default task of an integer target with two values to classification (was regression)
 * GROK-20932: Train: Added options.task to Forge:trainModel to choose the task
 * GROK-20932: Train: Added the Task choice for an integer target with 2 to 20 values

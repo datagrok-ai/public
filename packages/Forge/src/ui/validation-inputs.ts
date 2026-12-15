@@ -13,14 +13,14 @@ const HOLD_OUT = 'Hold-out';
 const SCHEME_TERMS: {[item: string]: TermKey} = {[STRATIFIED]: 'stratifiedKFold', [K_FOLD]: 'kFold',
   [HOLD_OUT]: 'holdOut'};
 
-/** The **Validation** group of the Train view, collapsed at first: Scheme, Folds (k-fold) or Test fraction (hold-out),
- * Shuffle and Split seed (enabled while Shuffle is on). K-fold, stratified is listed for a classification target only,
- * and is its default. */
+/** The **Validation** group of the Train view, collapsed at first: Scheme, Folds (k-fold) or Hold-out fraction
+ * (hold-out), Shuffle and Split seed (enabled while Shuffle is on). K-fold, stratified is listed for a classification
+ * target only, and is its default. */
 export class ValidationInputs {
   readonly group: CollapsibleGroup;
   readonly scheme: DG.ChoiceInput<string | null>;
   readonly folds: DG.InputBase<number | null>;
-  readonly testFraction: DG.InputBase<number | null>;
+  readonly holdOutFraction: DG.InputBase<number | null>;
   readonly shuffle: DG.InputBase<boolean>;
   readonly seed: DG.InputBase<number | null>;
   private isClassification = true;
@@ -40,8 +40,8 @@ export class ValidationInputs {
     this.folds = ui.input.int('Folds', {value: FOLDS, min: fewestFolds, max: mostFolds, nullable: false,
       tooltipText: termHtml('folds'), onValueChanged: onChanged});
     const [fewest, most] = TEST_FRACTION_RANGE;
-    this.testFraction = ui.input.float('Test fraction', {value: TEST_FRACTION, min: fewest, max: most, step: 0.05,
-      nullable: false, tooltipText: termHtml('holdOutFraction'), onValueChanged: onChanged});
+    this.holdOutFraction = ui.input.float('Hold-out fraction', {value: TEST_FRACTION, min: fewest, max: most,
+      step: 0.05, nullable: false, tooltipText: termHtml('holdOutFraction'), onValueChanged: onChanged});
     this.shuffle = ui.input.bool('Shuffle', {value: true, tooltipText: termHtml('shuffle'),
       onValueChanged: () => {
         this.updateVisibility();
@@ -54,14 +54,14 @@ export class ValidationInputs {
   }
 
   get inputs(): DG.InputBase[] {
-    return [this.scheme, this.folds, this.testFraction, this.shuffle, this.seed];
+    return [this.scheme, this.folds, this.holdOutFraction, this.shuffle, this.seed];
   }
 
-  /** The inputs whose values the validation uses now: Folds or Test fraction for the scheme, Split seed when
+  /** The inputs whose values the validation uses now: Folds or Hold-out fraction for the scheme, Split seed when
    * shuffled. */
   get usedInputs(): DG.InputBase[] {
     const isHoldOut = this.scheme.value === HOLD_OUT;
-    return [this.scheme, isHoldOut ? this.testFraction : this.folds, this.shuffle,
+    return [this.scheme, isHoldOut ? this.holdOutFraction : this.folds, this.shuffle,
       ...(this.shuffle.value ? [this.seed] : [])];
   }
 
@@ -73,7 +73,7 @@ export class ValidationInputs {
   settings(): ValidationSettings {
     const scheme = this.scheme.value;
     return {scheme: scheme === HOLD_OUT ? 'holdout' : 'kfold', folds: this.folds.value ?? FOLDS,
-      testFraction: this.testFraction.value ?? TEST_FRACTION, stratified: scheme !== K_FOLD,
+      testFraction: this.holdOutFraction.value ?? TEST_FRACTION, stratified: scheme !== K_FOLD,
       shuffle: this.shuffle.value};
   }
 
@@ -104,7 +104,7 @@ export class ValidationInputs {
     this.scheme.value = validation.scheme === 'holdout' ? HOLD_OUT :
       validation.stratified && this.isClassification ? STRATIFIED : K_FOLD;
     this.folds.value = validation.folds;
-    this.testFraction.value = validation.testFraction;
+    this.holdOutFraction.value = validation.testFraction;
     this.shuffle.value = validation.shuffle;
     this.seed.value = seed;
   }
@@ -112,7 +112,7 @@ export class ValidationInputs {
   private updateVisibility(): void {
     const isHoldOut = this.scheme.value === HOLD_OUT;
     ui.setDisplay(this.folds.root, !isHoldOut);
-    ui.setDisplay(this.testFraction.root, isHoldOut);
+    ui.setDisplay(this.holdOutFraction.root, isHoldOut);
     this.seed.enabled = this.shuffle.value;
   }
 }

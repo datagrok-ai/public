@@ -17,8 +17,8 @@ import {classMetricsOf, curvesOf, measure, Measured, SCORE_METRIC_IDS} from '../
 import {missingColumnsOf, MissingValuesSettings, missingValuesProblems, prepareMissingValues}
   from '../preparation/missing-values';
 import {twoClasses} from '../preparation/class-column';
-import {DEFAULT_THRESHOLD, PreparationSteps, PreparedFeatures, prepareFeatures, replayPostprocessing}
-  from '../preparation/pipeline';
+import {DEFAULT_THRESHOLD, PreparationSteps, PreparedFeatures, prepareFeatures, replayPostprocessing,
+  withoutUniqueCategories} from '../preparation/pipeline';
 import {CLASS_PROBABILITIES, IGNORE_MISSING, IMPUTE_MISSING, isRecord, MissingValuesRecord, PreparationOptions}
   from '../preparation/preparation-options';
 import {isSemTypeFeature} from '../preparation/semtype-feature';
@@ -244,10 +244,12 @@ export async function checkSelection(selection: TrainingSelection, engines: Engi
     timeoutMs);
   problems.method.push(...methodProblem(engine, applicable, pending, failed, semTypeFeatures));
   const isListed = applicable.some((e) => e.name === engine.name);
+  const features = withoutUniqueCategories(selection.features, prepared.options.skippedColumns ?? []);
   return {problems, engines: applicable,
     best: selectBestEngine(applicable, columns, target, selection.features),
     isInteractive: isListed && await trainsOnChange(engine, columns, target, timeoutMs), failed, pending, prepared,
-    insights: dataInsights(columns, target), semTypeFeatures};
+    insights: dataInsights({features, columns, target, oneHotCategories: prepared.options.oneHotCategories}),
+    semTypeFeatures};
 }
 
 /** [check] with the [late] answers of its pending methods: the methods in [discovery] order, nothing pending, the
@@ -361,28 +363,28 @@ function ruleProblems(selection: TrainingSelection, task: ModelTask, prepared: D
     problems.target.push(`Training needs at least ${needed} rows; the table has ${rows}.`);
   const isNumerical = target.matches(NUMERICAL);
   if (target.type === DG.COLUMN_TYPE.BIG_INT)
-    problems.target.push(bigIntProblem(targetName, engine.name, 'choose another target'));
+    problems.target.push(bigIntProblem(targetName, undefined, 'choose another target'));
   if (!isNumerical && !hasTwoValues(target))
     problems.target.push(`The target ${onlyOneValue(targetName)}`);
   const unlearnable = targetProblem(target, task);
   if (unlearnable !== undefined)
     problems.target.push(unlearnable);
   if (!isNumerical && !target.isCategorical) {
-    problems.target.push(`${engine.name} cannot predict '${targetName}' (type ${target.type}). ` +
-      'Choose a numerical, text or boolean target.');
+    problems.target.push(`'${targetName}' (type ${target.type}) cannot be a target. ` +
+      'Choose a numerical, text or boolean column.');
   }
   // Text and yes/no columns are left only while One-hot encoding is off.
   const nonNumerical = prepared.filter((c) => !c.matches(NUMERICAL) && !isSemTypeFeature(c, semTypes));
   const text = nonNumerical.filter((c) => c.isCategorical).map((c) => c.name);
   const others = nonNumerical.filter((c) => !c.isCategorical).map((c) => c.name);
   if (text.length > 0) {
-    problems.features.push(`${engine.name} needs numerical features. Check One-hot encoding in Preparation, ` +
+    problems.features.push('Features must be numerical. Check One-hot encoding in Preparation, ' +
       `or uncheck: ${text.join(', ')}.`);
   }
   if (others.length > 0)
-    problems.features.push(`${engine.name} needs numerical features. Uncheck: ${others.join(', ')}.`);
+    problems.features.push(`Features must be numerical. Uncheck: ${others.join(', ')}.`);
   for (const col of features.filter((c) => c.type === DG.COLUMN_TYPE.BIG_INT))
-    problems.features.push(bigIntProblem(col.name, engine.name, 'uncheck it'));
+    problems.features.push(bigIntProblem(col.name, undefined, 'uncheck it'));
   const missingValues = selectedMissingValues(selection);
   problems.missingValues.push(...missingValuesProblems(features, missingValues, semTypes));
   if (missingValues.mode === 'keep' && !handlesMissingValues(engine))

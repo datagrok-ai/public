@@ -434,14 +434,15 @@ category('UI: Train', () => {
     });
   }, {timeout: TIMEOUT});
 
-  test('ValidationInputs: the schemes of the target\'s task, Folds or Test fraction, Split seed with Shuffle',
+  test('ValidationInputs: the schemes of the target\'s task, Folds or Hold-out fraction, Split seed with Shuffle',
     async () => {
       const v = new ValidationInputs(() => {});
       expect(v.group.isExpanded, false, 'Validation starts expanded');
       expectArray(v.scheme.items, ['K-fold, stratified', 'K-fold', 'Hold-out']);
-      expectArray([v.scheme.value, v.folds.value, v.testFraction.value, v.shuffle.value, v.seed.value],
+      expectArray([v.scheme.value, v.folds.value, v.holdOutFraction.value, v.shuffle.value, v.seed.value],
         ['K-fold, stratified', 5, 0.2, true, 42]);
-      expect(isShown(v.folds.root) && !isShown(v.testFraction.root), true, 'Folds is hidden or Test fraction shown');
+      expect(isShown(v.folds.root) && !isShown(v.holdOutFraction.root), true,
+        'Folds is hidden or Hold-out fraction shown');
 
       v.shuffle.value = false;
       expect(`${v.seed.enabled} ${v.settings().shuffle}`, 'false false', 'Split seed is enabled without Shuffle');
@@ -449,7 +450,7 @@ category('UI: Train', () => {
       expect(v.seed.enabled, true, 'Split seed stays disabled with Shuffle');
 
       v.scheme.value = 'Hold-out';
-      expect(!isShown(v.folds.root) && isShown(v.testFraction.root), true, 'Folds is shown for Hold-out');
+      expect(!isShown(v.folds.root) && isShown(v.holdOutFraction.root), true, 'Folds is shown for Hold-out');
       expect(v.settings().scheme, 'holdout');
       v.scheme.value = 'K-fold, stratified';
       v.update('regression');
@@ -648,6 +649,50 @@ category('UI: Train', () => {
       await closeTrainView(view, [table]);
     }
   }, {timeout: TIMEOUT});
+
+  test('A failed check shows the form\'s first problem in Results; settings show Fix the settings; the fix brings ' +
+    'the result or the idle hint back', async () => {
+    const table = twoClassTable(100);
+    table.columns.insert(textOf(100, 'g', (i) => i % 4 === 0 ? 'x' : 'y'), 2);
+    const view = await openTrainView(table, [instantEngine()]);
+    const problemText = 'Features must be numerical. Check One-hot encoding in Preparation, or uncheck: g.';
+    const {oneHot} = view.preparationInputs;
+    try {
+      await retrain(view, () => view.featuresInput.value = columnsOf(table, ['a', 'g']));
+      expect(oneHot.value, true);
+      const count = view.runs.length;
+      oneHot.value = false;
+      await waitUntil(() => resultsState(view) === 'false/true' && resultsText(view).includes(problemText),
+        () => `No problem shown: ${trainState(view)} ${resultsText(view)}`, WAIT_MS);
+      expect(resultsText(view).includes('Choose the target and the features'), false);
+      expect(view.runs.length, count);
+
+      view.featuresInput.value = [];
+      await waitUntil(() => resultsText(view).includes('Choose at least one feature.') &&
+        resultsState(view) === 'false/true', () => `The features problem is not shown: ${resultsText(view)}`, WAIT_MS);
+
+      await retrain(view, () => view.featuresInput.value = columnsOf(table, ['a', 'g']));
+      expect(shownRun(view) !== null, true);
+      expect(resultsText(view).includes(problemText), false);
+
+      setHyperparameter(view, 'iterations', 500);
+      await waitUntil(() => resultsState(view) === 'false/true' && resultsText(view).includes('Fix the settings.'),
+        () => `Fix the settings is not shown: ${trainState(view)} ${resultsText(view)}`, WAIT_MS);
+      await retrain(view, () => setHyperparameter(view, 'iterations', 20));
+      expect(resultsText(view).includes('Fix the settings.'), false);
+
+      await chooseAuto(view);
+      expect(resultsText(view).includes('Click Find to get'), true);
+      oneHot.value = false;
+      await waitUntil(() => resultsState(view) === 'false/true' && resultsText(view).includes(problemText),
+        () => `No problem shown under Auto: ${trainState(view)} ${resultsText(view)}`, WAIT_MS);
+      oneHot.value = true;
+      await waitUntil(() => isSettled(view) && resultsText(view).includes('Click Find to get'),
+        () => `The idle hint is not back: ${trainState(view)} ${resultsText(view)}`, WAIT_MS);
+    } finally {
+      await closeTrainView(view, [table]);
+    }
+  }, {timeout: TIMEOUT * 2});
 });
 
 /** A text column of [rows] values made by [value]. */

@@ -20,7 +20,8 @@ import {isRecord, PreparationOptions, preparationOptionsOf, stringsOf} from '../
 import {forgeDb, ModelTask} from '../generated/db';
 import {deleteModel} from '../storage/model-store';
 import {datasetFingerprint} from '../storage/dataset-fingerprint';
-import {dataInsights, evaluatedLine, evaluationInsights, qualityInsights, resultInsights} from '../training/insights';
+import {dataInsights, evaluatedLine, evaluationInsights, Insight, qualityInsights, resultInsights}
+  from '../training/insights';
 import {isMemoryError, KeptLimits, keptLimits, KeptModels, KeptOwner, trainingBytes} from '../training/kept-models';
 import {holdOutSplit, quickEngines, searchableEngines, searchRecordOf} from '../training/search';
 import {storedQualityOf} from '../training/stored-quality';
@@ -332,15 +333,15 @@ category('Training', () => {
     expect(problems.target.some((m) => m.includes('only one value')), true, problems.target.join(' '));
 
     problems = await problemsOf(selectionOf([n, date], y));
-    expect(problems.features.some((m) => m.includes('needs numerical features. Uncheck: date.')), true,
+    expect(problems.features.includes('Features must be numerical. Uncheck: date.'), true,
       problems.features.join(' '));
 
     problems = await problemsOf(selectionOf([n, big], y));
-    expect(problems.features.includes('\'big\' holds very large whole numbers, which XGBoost cannot read. ' +
+    expect(problems.features.includes('\'big\' holds very large whole numbers, which no method can read. ' +
       'Convert the column to a decimal type or uncheck it.'), true, problems.features.join(' '));
 
     problems = await problemsOf(selectionOf([n], big));
-    expect(problems.target.includes('\'big\' holds very large whole numbers, which XGBoost cannot read. ' +
+    expect(problems.target.includes('\'big\' holds very large whole numbers, which no method can read. ' +
       'Convert the column to a decimal type or choose another target.'), true, problems.target.join(' '));
 
     const nWithGap = DG.Column.fromList(DG.COLUMN_TYPE.INT, 'n', values.map((v) => v === 3 ? null : v));
@@ -585,8 +586,8 @@ category('Training', () => {
     const n = DG.Column.fromList(DG.COLUMN_TYPE.INT, 'n', values);
     const date = DG.Column.fromList(DG.COLUMN_TYPE.DATE_TIME, 'date', values.map((v) => new Date(2020, 0, v)));
     const problems = await problemsOf(selectionOf([n], date));
-    expect(problems.target.some((m) => m.includes('Choose a numerical, text or boolean target.')), true,
-      problems.target.join(' '));
+    expect(problems.target.includes('\'date\' (type datetime) cannot be a target. ' +
+      'Choose a numerical, text or boolean column.'), true, problems.target.join(' '));
   });
 
   test('prepareTraining skips rows with a missing target in both modes', async () => {
@@ -946,12 +947,15 @@ category('Training', () => {
     const date = DG.Column.fromList(DG.COLUMN_TYPE.DATE_TIME, 'date', values.map((v) => new Date(2020, 0, v)));
     const y = DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'y', values.map((v) => v * 1.5 + (v % 3)));
     let problems = await problemsOf(selectionOf([n, cls, flag], y));
-    expectArray(problems.features, ['XGBoost needs numerical features. Check One-hot encoding in Preparation, ' +
+    expectArray(problems.features, ['Features must be numerical. Check One-hot encoding in Preparation, ' +
       'or uncheck: cls, flag.']);
     problems = await problemsOf({...selectionOf([n, cls, flag], y), steps: ONE_HOT_STEPS});
     expectArray([...problems.features, ...problems.method], []);
     problems = await problemsOf({...selectionOf([n, cls, date], y), steps: ONE_HOT_STEPS});
-    expectArray(problems.features, ['XGBoost needs numerical features. Uncheck: date.']);
+    expectArray(problems.features, ['Features must be numerical. Uncheck: date.']);
+    const pls = engineByName(EngineRegistry.discover(), 'PLS Regression');
+    problems = await problemsOf({...selectionOf([n, cls, date], y, SKIP, pls), steps: ONE_HOT_STEPS});
+    expectArray(problems.features, ['Features must be numerical. Uncheck: date.']);
   }, {timeout: TIMEOUT});
 
   test('prepareFeatures: one-hot records the categories and builds their columns in that order', async () => {
@@ -1177,52 +1181,81 @@ category('Training', () => {
       DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, name, valuesOf(rows, value));
     const text = (name: string, value: (i: number) => string) =>
       DG.Column.fromList(DG.COLUMN_TYPE.STRING, name, Array.from({length: rows}, (_, i) => value(i)));
+    const int = (name: string, value: (i: number) => number) =>
+      DG.Column.fromList(DG.COLUMN_TYPE.INT, name, valuesOf(rows, value));
+    const insightsOf = (columns: DG.Column[], target: DG.Column, oneHotCategories?: {[column: string]: string[]}) =>
+      dataInsights({features: columns, columns, target, oneHotCategories});
+    const isCorrelated = (i: Insight) => i.term === 'correlatedFeatures';
     const x = float('x', (i) => i);
     const z = float('z', (i) => (i * 7) % 5);
     const balanced = text('t', (i) => i % 2 === 0 ? 'a' : 'b');
 
-    const unbalanced = dataInsights([text('f', (i) => i < 1 ? 'c' : 'd')], text('t', (i) => i < 8 ? 'a' : 'b'));
+    const unbalanced = insightsOf([text('f', (i) => i < 1 ? 'c' : 'd')], text('t', (i) => i < 8 ? 'a' : 'b'));
     expect(JSON.stringify(unbalanced), JSON.stringify([
       {text: 'The classes are unbalanced.', detail: 'a: 80.0%\nb: 20.0%', panel: 'classBalance',
         term: 'classImbalance'},
-      {text: 'The classes of f are unbalanced.', detail: 'c: 10.0%\nd: 90.0%', term: 'classImbalance'}]));
+      {text: 'The categories of f are unbalanced.', detail: 'c: 10.0%\nd: 90.0%', term: 'featureImbalance'}]));
     const molecules = smilesColumn('m', Array.from({length: rows}, (_, i) => i < 1 ? 'CO' : 'CCO'));
-    expectArray(dataInsights([molecules], balanced).map((i) => i.text), []);
+    expectArray(insightsOf([molecules], balanced).map((i) => i.text), []);
     // 1 : 1 : 4 is 16.67% : 16.67% : 66.67%; the two largest remainders round up so the shares sum to 100%.
     const sixths = DG.Column.fromList(DG.COLUMN_TYPE.STRING, 't', ['a', 'b', 'c', 'c', 'c', 'c']);
-    const shares = dataInsights([], sixths)[0].detail ?? '';
+    const shares = insightsOf([], sixths)[0].detail ?? '';
     expect(shares, 'a: 16.7%\nb: 16.7%\nc: 66.6%');
     const percents = shares.split('\n').map((line) => Number(line.slice(line.indexOf(': ') + 2, -1)));
     expectFloat(percents.reduce((sum, p) => sum + p, 0), 100, 1e-9);
     const wine = DG.Column.fromList(DG.COLUMN_TYPE.STRING, 'type',
       Array.from({length: 6497}, (_, i) => i < 1599 ? 'red' : 'white'));
-    expect(dataInsights([], wine)[0].detail, 'red: 24.6%\nwhite: 75.4%');
+    expect(insightsOf([], wine)[0].detail, 'red: 24.6%\nwhite: 75.4%');
+    const eleven = ['k0', 'k0', 'k0', 'k0', ...Array.from({length: 11}, (_, i) => `k${i}`)];
+    const many = DG.Column.fromList(DG.COLUMN_TYPE.STRING, 'many', eleven);
+    const pairs = DG.Column.fromList(DG.COLUMN_TYPE.STRING, 't', eleven.map((_, i) => i % 2 === 0 ? 'a' : 'b'));
+    const manyFeature = insightsOf([many], pairs).find((i) => i.term === 'featureImbalance');
+    expect(manyFeature?.detail?.endsWith('\nother 2 categories: 13.3%'), true, manyFeature?.detail);
+    const manyTarget = insightsOf([], many)[0].detail;
+    expect(manyTarget?.endsWith('\nother 2 classes: 13.3%'), true, manyTarget);
     // One short line for every correlated pair, the pairs in its list.
-    const correlated = dataInsights([x, float('y', (i) => 2 * i), float('w', (i) => -i), float('v', (i) => 3 * i)],
+    const correlated = insightsOf([x, float('y', (i) => 2 * i), float('w', (i) => -i), float('v', (i) => 3 * i)],
       balanced);
     expectArray(correlated.map((i) => i.text), ['Features are highly correlated.']);
-    expectArray(correlated[0].items ?? [], ['x and y: 1.00', 'x and v: 1.00', 'y and v: 1.00']);
+    expectArray(correlated[0].items ?? [],
+      ['x and y: 1.00', 'x and w: -1.00', 'x and v: 1.00', 'y and w: -1.00', 'y and v: 1.00', 'w and v: -1.00']);
     expect(correlated[0].detail === undefined, true, 'The correlation has a detail line');
     expect(correlated[0].panel, 'correlation');
-    expect(dataInsights([x], float('y', (i) => 2 * i))[0].panel === undefined, true, 'A pair with the target points ' +
-      'to Features correlation');
-    const unique = dataInsights([z, text('f', (i) => `v${Math.min(i, 8)}`)], balanced);
+    expectArray(insightsOf([x], float('y', (i) => 2 * i)).filter(isCorrelated), []);
+    expectArray(insightsOf([x], float('y', (i) => -i)).filter(isCorrelated), []);
+    const siblings = [int('s=a', (i) => i % 2), int('s=b', (i) => 1 - i % 2)];
+    expectArray(insightsOf(siblings, balanced, {s: ['a', 'b']}).filter(isCorrelated), []);
+    expectArray(insightsOf(siblings, balanced).find(isCorrelated)?.items ?? [], ['s=a and s=b: -1.00']);
+    const unique = insightsOf([z, text('f', (i) => `v${Math.min(i, 8)}`)], balanced);
     const uniqueInsight = unique.find((i) =>
       i.text === 'Almost every value of f is different; it will not help the model.');
     expect(uniqueInsight?.detail, '90% of its values are unique (above 80%).');
-    expectArray(dataInsights([z], text('t', (i) => `v${Math.min(i, 8)}`)).filter((i) => i.term === 'uniqueValues'),
+    expectArray(insightsOf([z], text('t', (i) => `v${Math.min(i, 8)}`)).filter((i) => i.term === 'uniqueValues'),
       []);
-    expectArray(dataInsights([x, z], balanced), []);
+    expectArray(insightsOf([x, z], balanced), []);
   });
 
   test('checkSelection gives the data insights of iris', async () => {
     const iris = await openIris();
     const check = await checkSelection(selectionOf(columnsOf(iris, MEASUREMENTS), iris.getCol('Species')),
-      EngineRegistry.discover());
+      [xgboost()]);
     const correlated = check.insights.find((i) => i.text === 'Features are highly correlated.');
     expect(correlated?.items?.includes('Petal.Length and Petal.Width: 0.96'), true, JSON.stringify(check.insights));
-    const failed = await checkSelection(selectionOf([], iris.getCol('Species')), EngineRegistry.discover());
+    const failed = await checkSelection(selectionOf([], iris.getCol('Species')), [xgboost()]);
     expectArray(failed.insights, []);
+  }, {timeout: TIMEOUT});
+
+  test('checkSelection checks the features before one-hot encoding and skips the one-hot siblings', async () => {
+    const rows = 20;
+    const text = (name: string, value: (i: number) => string) =>
+      DG.Column.fromList(DG.COLUMN_TYPE.STRING, name, Array.from({length: rows}, (_, i) => value(i)));
+    const features = [text('g', (i) => i % 2 === 0 ? 'a' : 'b'), text('f', (i) => i < 2 ? 'c' : 'd'),
+      DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, 'x', valuesOf(rows, (i) => i))];
+    const check = await checkSelection({...selectionOf(features, text('t', (i) => i < 10 ? 'p' : 'q')),
+      steps: ONE_HOT_STEPS}, [xgboost()]);
+    const imbalance = check.insights.find((i) => i.text === 'The categories of f are unbalanced.');
+    expect(imbalance?.term, 'featureImbalance', JSON.stringify(check.insights));
+    expect(check.insights.some((i) => i.term === 'correlatedFeatures'), false, JSON.stringify(check.insights));
   }, {timeout: TIMEOUT});
 
   test('resultInsights: a classifier\'s class balance, a regressor\'s residuals and statistics',
@@ -1248,6 +1281,12 @@ category('Training', () => {
         'Large errors are mostly on one side: the model over-predicts.'), true);
       expect(regression(predicted((i) => i === 5 ? -100 : near(i))).includes(
         'Large errors are mostly on one side: the model under-predicts.'), true);
+      const detail = (prediction: DG.Column) =>
+        insightsOf(prediction).find((i) => i.term === 'oneSidedErrors')?.detail;
+      expect(detail(predicted((i) => i === 5 ? 100 : near(i))),
+        'Q4 - Q3 = 95.000 - 0.100 = 94.900\nQ3 - Q1 = 0.100 - (-0.100) = 0.200');
+      expect(detail(predicted((i) => i === 5 ? -100 : near(i))),
+        'Q1 - Q0 = -0.100 - (-105.000) = 104.900\nQ3 - Q1 = 0.100 - (-0.100) = 0.200');
       const constant = insightsOf(predicted(() => 9.5));
       const deviations = constant.filter((i) => i.panel === 'statistics');
       expectArray(deviations.map((i) => i.text),
@@ -2325,7 +2364,7 @@ category('Training', () => {
   test('nothing declared: a molecule feature is text as before', async () => {
     const {features, y} = moleculeData();
     const check = await checkSelection(selectionOf(features, y), [xgboost()]);
-    expectArray(check.problems.features, ['XGBoost needs numerical features. Check One-hot encoding in Preparation, ' +
+    expectArray(check.problems.features, ['Features must be numerical. Check One-hot encoding in Preparation, ' +
       'or uncheck: smiles.']);
     expectArray(check.semTypeFeatures, []);
   });
@@ -2338,7 +2377,7 @@ category('Training', () => {
     const counted = moleculeEngine('XGBoost', {calls: xgboostCalls, semTypes: ''});
     const engines = [counted, moleculeEngine('forge-test-mol', {calls})];
     const text = await checkSelection(selectionOf([smiles, x], y, SKIP, counted), engines);
-    expectArray(text.problems.features, ['XGBoost needs numerical features. Check One-hot encoding in Preparation, ' +
+    expectArray(text.problems.features, ['Features must be numerical. Check One-hot encoding in Preparation, ' +
       'or uncheck: smiles.']);
     expectArray(text.semTypeFeatures, []);
     const selection = selectionOf([smiles, x], y, SKIP, counted);

@@ -148,11 +148,12 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   HTML string (`tooltipText`, `setTooltip`; it escapes the term and the values itself, so callers pass plain text) and `termText`
   plain lines (an `option`'s `title`, set for a whole select by `describeOptions(select, keyOf)`); `bindTerm(element,
   key)` binds `termTooltip` on hover. The term's lines come first, the how-to-read line in grey when the term has one (`howToRead` is
-  optional: `target` has none; `forge-tooltip-minor`; plain
+  optional: `target`, `q1`-`q3`, `methodView`, `classHeatMap`, `rankBy` and `searchLimit` have none;
+  `forge-tooltip-minor`; plain
   in `termText`); the place's own values follow under a rule (`forge-term-values`), only lines that carry data of
   the table, model, run or state (numbers, class or column names, counts, reasons): no rule without them, and no
   value line repeats a fixed explanation. Logic folders keep no texts of terms: `Insight.term` (`training/insights.ts`) names one as
-  an `InsightTerm` and `results-pane.ts` builds it.
+  an `InsightTerm` (one of `INSIGHT_TERMS`) and `results-pane.ts` builds it.
 
 - `package.ts` holds the annotated functions only: `forgeApp` (the Models view; no `app` tag, so not in
   `Browse > Apps`; see "Models view"), `forgeModels` (opens or focuses the view; no menu), `forgeTrain` and `forgeApply` (no menu of their own: the core's `ML | Models
@@ -427,13 +428,14 @@ the search did not choose, `MetricsSummary.method`: `…, the best settings of <
   and the next classification target gets the remembered scheme back while the scheme is still the one the switch set,
   else keeps the user's pick made meanwhile; the rule reads no input event, so a late `onValueChanged` cannot change
   it), **Folds** (`ui.input.int` 2..20,
-  shown for the K-fold schemes), **Test fraction** (`ui.input.float` 0.05..0.5, shown for Hold-out), **Shuffle** and
+  shown for the K-fold schemes), **Hold-out fraction** (`ui.input.float` 0.05..0.5, shown for Hold-out; `holdOutFraction`, stored as
+  `ValidationSettings.testFraction`), **Shuffle** and
   **Split seed** (`ui.input.int` 0..`MAX_SEED`, 42, `showPlusMinus: false`, enabled while Shuffle is checked, no icons
   after it: the user removed the dice and the copy icon). Every input carries its term (`termHtml` through
   `tooltipText`: `validationScheme`, `folds`, `holdOutFraction`, `shuffle`, `splitSeed`); each Scheme option's
   `title` is its scheme's `termText` (`describeSchemes`).
   `settings()` is the `ValidationSettings` (`training/k-fold.ts`; Hold-out is stratified, which a regression ignores),
-  `seedValue` the split seed, `usedInputs` the inputs `problem()` checks (Folds or Test fraction, the seed while
+  `seedValue` the split seed, `usedInputs` the inputs `problem()` checks (Folds or Hold-out fraction, the seed while
   shuffled), `restore(validation, seed)` sets them as a user would (a **Training runs** row). A Table change builds a new form
   whose `ValidationInputs` takes the old one's values (`createForm(table, previous)`).
 - **Task** (`ui/task-input.ts`, `TaskInput`, `form.task`, in **Data** under Target): the radio **Task**
@@ -547,14 +549,14 @@ as a method would get them); rule 8 calls the engines on those prepared columns,
 | 1b | Skip unique categories leaves no prepared feature: `Skip unique categories leaves no feature. Check more features.` | Features |
 | 2 | the target is also a feature | Features |
 | 3 | fewer rows with a target value than `minimumRows(validation)` (`2 * folds`, 10 by default; `ceil(2 / testFraction)` for a hold out) | Target |
-| 4 | a bigint target ("holds very large whole numbers", `bigIntProblem` in `training/default-features.ts`) | Target |
+| 4 | a bigint target (`'<t>' holds very large whole numbers, which no method can read. Convert the column to a decimal type or choose another target.`, `bigIntProblem` in `training/default-features.ts`) | Target |
 | 5 | a classification target with fewer than two values | Target |
 | 5b | a text or boolean target whose values are almost all different (`targetProblem` in `training/target-task.ts`: distinct non-empty values above `UNIQUE_SHARE` 0.8 of the non-empty rows, a semantic type included): `Almost every value of '<t>' is different, so a model cannot learn to predict it. Choose another target.` | Target |
 | 5c | a text target with more than `MAX_CLASSES` (100) classes: `'<t>' has <n> different values: too many to be classes (at most 100). Choose another target.` | Target |
 | 5d | the selection's task does not fit the target (only through the API's `options.task`; the view offers only the tasks that fit): `The task '<task>' does not fit '<t>'. '<t>' holds text or yes/no values, so it can only be classified.`, `... '<t>' holds decimal numbers, so it can only be a regression.`, or for an integer target `The task 'classification' does not fit '<t>'. <reason>` (the reason of `targetTasksOf`) | Target |
-| 6 | the target is neither numerical, text nor boolean (dates included) | Target |
-| 7 | a prepared feature is text or yes/no, which happens only while One-hot encoding is off: `<Method> needs numerical features. Check One-hot encoding in Preparation, or uncheck: SEX, RACE.`; any other prepared feature that is not numerical (dates included): `<Method> needs numerical features. Uncheck: <names>.` Semantic-type features (`isSemTypeFeature`, see "Preparation") are left out | Features |
-| 7b | a bigint feature, one message per column | Features |
+| 6 | the target is neither numerical, text nor boolean (dates included): `'<t>' (type <type>) cannot be a target. Choose a numerical, text or boolean column.` | Target |
+| 7 | a prepared feature is text or yes/no, which happens only while One-hot encoding is off: `Features must be numerical. Check One-hot encoding in Preparation, or uncheck: SEX, RACE.`; any other prepared feature that is not numerical (dates included): `Features must be numerical. Uncheck: <names>.` Semantic-type features (`isSemTypeFeature`, see "Preparation") are left out | Features |
+| 7b | a bigint feature, one message per column: `'<f>' holds very large whole numbers, which no method can read. Convert the column to a decimal type or uncheck it.` | Features |
 | 7c | the selection's method does not take every semantic-type feature present (`takesSemTypes`): `XGBoost cannot learn from Molecule features. Uncheck: smiles.` (the distinct semantic types as the columns have them, the names); only the methods that take them all are asked | Method |
 | 8 | the engine's `isApplicable` says no: `<Method> cannot learn from this selection. It needs numerical features and a numerical, text or boolean target.` | Method |
 | 9 | Impute chosen but not available, a yes/no feature with gaps, a semantic-type feature with gaps (`isSemTypeFeature`: "Impute cannot fill the Molecule column 'smiles'. Choose Skip rows."), or fewer than two features to impute from | Missing values |
@@ -659,14 +661,18 @@ created when the training starts (a request superseded while waiting shows none;
 stops it at its next check; a superseded training's indicator closes at once, before its training stops); a loader without text
 stands next to the **Performance** header over the previous results (live), else under the heading in place of the
 hint (**Train**) or before it (a live training with no previous result). The
-queued function prepares the data, builds the run record from the request and trains. Before any training, and after a
-data problem or a failure, the hint reads `Choose the target and the features; the model trains as you change them.`;
-after a cancel, the idle hint (`idleText`: Click Find under Auto, Click Tune in Auto-tune, Click Train for a method
+queued function prepares the data, builds the run record from the request and trains. Before the first check and after
+a failed training, the hint reads `Choose the target and the features; the model trains as you change them.` (also
+shown before a live training starts while a hint is shown); when the check finds a problem it reads the form's first
+problem (`problem()`: `Waiting for <Method> to check the data...` while a chosen server method checks, else the first
+target, features, missing-values or method message, the text the disabled **Train** / **Tune** / **Find** tooltip
+shows); after a cancel, the idle hint (`idleText`: Click Find under Auto, Click Tune in Auto-tune, Click Train for a method
 that does not retrain live, else `Choose the target ...`); there is no **Performance** title in either case. When the
-only problems are invalid settings (hyperparameters, missing-values settings or the **Classification threshold**), the
-hint reads `Fix the settings.`. `isTraining` is true from the start of a training until its run is recorded; **Save**
+only problems are invalid settings (missing-values settings, the validation inputs **Folds**, **Hold-out fraction** or
+**Split seed**, hyperparameters (none under Auto) or the **Classification threshold**), the hint reads
+`Fix the settings.`. `isTraining` is true from the start of a training until its run is recorded; **Save**
 waits for it. A result
-that arrives after a newer change is recorded but not shown. A change of Target, Task or Validation (scheme, folds, test
+that arrives after a newer change is recorded but not shown. A change of Target, Task or Validation (scheme, folds, hold-out
 fraction, stratification, shuffle, the seed while shuffled: `formKey`, the key `ModelCards.keyOf` reads) clears the
 shown results at once (`requestCheck` compares it with `shownKey`, the key of the shown results, and shows the hint
 `Choose the target ...`); any other change keeps them until the new ones arrive.
@@ -954,7 +960,7 @@ guards apply), then the grid's current row back on the current model's row. A ri
 (`showRowMenu`, a `contextmenu` listener on the grid's root: `preventDefault` and `stopPropagation`, so never the
 browser's menu) finds the row by `grid.hitTest` in the overlay's coordinates and, on a row, shows a `DG.Menu.popup()`
 with one item, `Remove from the comparison` (`removeRow(row)` -> `unpin`); a header or the empty area shows none.
-Each entry has a key (`ModelCards.keyOf`: the target, its task, the scheme, the folds or the test fraction, stratified, shuffle
+Each entry has a key (`ModelCards.keyOf`: the target, its task, the scheme, the folds or the hold-out fraction, stratified, shuffle
 and the seed when shuffled); `updateControls` calls `update(key)` with the form's key (undefined while there is no
 form or target). `clear()` runs in `createForm` before `ui.empty(formPane)` and in `detach`. Nothing is written: the
 current model, the rows and the Rank by pick live with the view.
@@ -2006,19 +2012,22 @@ by the statistics insight only; the quality works on the skill scale.
 
 `training/insights.ts`, the built-in tool's tips; an `Insight` is `{text, detail?, items?, panel?, term?}`: the detail holds
 the numbers (one line per `\n`), `items` a list of them, `panel` (`InsightPanel`: `classBalance`, `statistics`,
-`correlation`, `residuals`, `confusions`) the results panel that shows what it says, `term` (`InsightTerm`:
-`classImbalance`, `correlatedFeatures`, `uniqueValues`, `oneSidedErrors`) the term its tooltip explains, its own
+`correlation`, `residuals`, `confusions`) the results panel that shows what it says, `term` (`InsightTerm`, one of
+`INSIGHT_TERMS`: `classImbalance`, `featureImbalance`, `correlatedFeatures`, `uniqueValues`, `oneSidedErrors`) the
+term its tooltip explains, its own
 lines then the values (`termTooltip(term, values)`); an insight with none of the four has no tooltip. `InsightText` is an insight without its panel and term (`insightText`), as the API returns it. No DOM: the UI
 shows them.
 
-`dataInsights(columns, target)` runs on the columns a method gets and the selection's target (`SelectionCheck.insights`;
-with Predict probability that is the text target, not the 0/1 one, so its classes are checked too):
+`dataInsights({features, columns, target, oneHotCategories})` runs on the selected features before encoding (those Skip
+unique categories left out aside), the columns a method gets (the prepared ones, with the one-hot record of
+`PreparationOptions.oneHotCategories`) and the selection's target (`SelectionCheck.insights`; with Predict probability
+that is the text target, not the 0/1 one, so its classes are checked too):
 
 | Check | Columns | Text |
 |---|---|---|
-| Unbalanced classes | text and yes/no (a feature with a semantic type, such as a molecule column, is not checked), the target first; a class whose rows are more than 20% off the average per class (empty cells and unused categories aside); the first four such columns | the target: `The classes are unbalanced.` (panel `classBalance`); a feature: `The classes of <column> are unbalanced.`; detail `<class>: 24.6%` per class, one decimal, rounded so the shares add up to exactly 100% (largest remainders); past ten classes the nine largest and `other <n> classes: <share>%` |
-| Highly correlated | numerical (not dates), 2 to 99 of them; the pairs with Pearson correlation above 0.9 | one insight `Features are highly correlated.`; `items` `<a> and <b>: 0.96` per pair; panel `correlation` when a pair has no target |
-| Almost unique | text and yes/no features (never the target: an ID-like target is the Target problem 5b) without a semantic type, more than 80% of the values different | `Almost every value of <column> is different; it will not help the model.`; detail `90% of its values are unique (above 80%).` |
+| Unbalanced classes | text and yes/no among the target and the selected features (those Skip unique categories left out aside; a feature with a semantic type, such as a molecule column, is not checked), the target first; a class whose rows are more than 20% off the average per class (empty cells and unused categories aside); the first four such columns | the target: `The classes are unbalanced.` (panel `classBalance`, term `classImbalance`); a feature: `The categories of <column> are unbalanced.` (term `featureImbalance`); detail `<class>: 24.6%` per class, one decimal, rounded so the shares add up to exactly 100% (largest remainders); past ten classes the nine largest and `other <n> classes: <share>%` (the target) or `other <n> categories: <share>%` (a feature) |
+| Highly correlated | 2 to 99 prepared numerical columns (one-hot columns included; not dates, not the target); pairs with \|r\| above 0.9, the one-hot columns of one feature not paired with each other | one insight `Features are highly correlated.`; `items` `<a> and <b>: -0.96` per pair (signed); panel `correlation` |
+| Almost unique | the selected text and yes/no features (those Skip unique categories left out aside; never the target: an ID-like target is the Target problem 5b) without a semantic type, more than 80% of the values different | `Almost every value of <column> is different; it will not help the model.`; detail `90% of its values are unique (above 80%).` |
 
 The built-in tool's `<column> is text` tip is gone: rule 7 already reports such a feature, and the insights are
 computed only when no target or features rule fails.
@@ -2031,7 +2040,7 @@ kept rows), `values` being its metrics:
   0.900, Specificity 0.300.`, panel `confusions`);
 - numerical target: the residuals' quartiles: the top quarter more than four times as wide as the middle half ->
   `Large errors are mostly on one side: the model over-predicts.`, the bottom quarter -> `... under-predicts.` (detail
-  the built-in arithmetic `Q4 - Q3 = a - b = c` and `Q3 - Q1 = ...`, panel `residuals`); then one insight for the
+  the built-in arithmetic `Q4 - Q3 = a - b = c` and `Q3 - Q1 = ...`, a negative subtracted value in brackets: `0.012 - (-0.007)`, panel `residuals`); then one insight for the
   statistics of `statisticsOf` whose predicted value is not similar to the actual one (`areValuesSimilar`; a value that
   is not finite is skipped): `The predictions' statistics deviate significantly from the actual ones.`, `items`
   `variance: predicted 0.214, actual 0.762` per such statistic, panel `statistics`.
@@ -2519,7 +2528,8 @@ and `Forge:applyModel` (with `showProgress`) use it.
 **Compatibility** (`compatibility(feature, col, method)`), one rule for every path: a numerical feature accepts any
 numerical column except bigint ("'X' holds very large whole numbers, which <method> cannot read. Convert the column
 to a decimal type or choose another column.") and dates or other kinds ("'X' holds dates but 'F' needs numbers.
-Choose a column with numbers."), by the same `isReadableNumber` rule and `bigIntProblem` sentence as training; a
+Choose a column with numbers."), by the same `isReadableNumber` rule and `bigIntProblem` sentence as training (which
+says "no method can read" there, since rules 4 and 7b hold for every method); a
 semantic type the column lacks is only a hint ("'X' is not marked as <SemType>; check that it is the same kind of
 value."). A text, boolean or date feature needs a column of the same type ("'X'
 holds numbers but 'F' needs text. Choose a column with text.") and, when the feature has a semantic type, the same one
@@ -3233,7 +3243,7 @@ one limit (time or trials), the **Best model search** Leaderboard and a held out
 with its defaults, then an equal share of the limit each (or, through the API, successive halving down to the best
 three, tuning those), and trains the one with the best score less its standard error (the Train view trains the best
 settings of each method and shows the found model with the best value less its standard error). The **Validation** group is new
-too (the built-in tool always validated on five overlapping random samples): the scheme (stratified K-fold by default for a classifier, K-fold, Hold-out), the folds or the test fraction,
+too (the built-in tool always validated on five overlapping random samples): the scheme (stratified K-fold by default for a classifier, K-fold, Hold-out), the folds or the hold-out fraction,
 the shuffle and a split seed (42 by default); settings a method ignores are disabled (`meta.mlenabled`).
 
 ## Automation surface

@@ -3,7 +3,7 @@ import {category, expect, test} from '@datagrok-libraries/test/src/test';
 import {METRIC_IDS} from '../metrics/metrics';
 import {Quality, qualityAdvice, QUALITY_LABELS, QualityState} from '../metrics/quality';
 import {STATISTIC_IDS} from '../metrics/statistics';
-import {InsightTerm} from '../training/insights';
+import {INSIGHT_TERMS} from '../training/insights';
 import {PANEL_TEXTS} from '../ui/results-viewers';
 import {TERM_KEYS, termHtml, TERMS, termText, termTooltip} from '../ui/term-tooltip';
 
@@ -76,8 +76,7 @@ category('UI: Terms', () => {
   });
 
   test('every insight term is a term', async () => {
-    const terms: InsightTerm[] = ['classImbalance', 'correlatedFeatures', 'uniqueValues', 'oneSidedErrors'];
-    for (const term of terms)
+    for (const term of INSIGHT_TERMS)
       expect(term in TERMS, true, `${term} has no term`);
   });
 

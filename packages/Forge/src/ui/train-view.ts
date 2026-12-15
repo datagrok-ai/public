@@ -851,7 +851,7 @@ export class TrainView extends DG.ViewBase {
     if (late !== undefined && check.prepared !== undefined)
       void this.joinLate(late, check.prepared, checkNumber);
     if (this.problem() !== null)
-      this.showHint(this.waitingFor() ?? (TrainView.dataProblems(check).length === 0 ? FIX_SETTINGS : RESULTS_HINT));
+      this.showHint(this.waitingFor() ?? TrainView.dataProblems(check)[0] ?? FIX_SETTINGS);
     else if (this.pendingRestore !== undefined) {
       const run = this.pendingRestore;
       this.pendingRestore = undefined;
@@ -859,9 +859,11 @@ export class TrainView extends DG.ViewBase {
     } else if (this.isAutoMethod || this.form.tune.isAuto)
       this.idleHint();
     else if (this.lastTraining === undefined) {
-      if (check.isInteractive)
+      if (check.isInteractive) {
+        if (this.shownKey === undefined)
+          this.showHint(RESULTS_HINT);
         await this.startTraining(true);
-      else
+      } else
         this.idleHint();
     }
   }

@@ -9,9 +9,11 @@ export function isReadableNumber(col: DG.Column): boolean {
   return col.matches(DG.COLUMN_TYPE_FILTER.NUMERICAL_NO_DATE_TIME) && col.type !== DG.COLUMN_TYPE.BIG_INT;
 }
 
-/** Why [method] cannot read the bigint column [name]; [ending] says what to do instead. */
-export function bigIntProblem(name: string, method: string, ending: string): string {
-  return `'${name}' holds very large whole numbers, which ${method} cannot read. ` +
+/** Why [method], or no method when it is undefined, cannot read the bigint column [name]; [ending] says what to do
+ * instead. */
+export function bigIntProblem(name: string, method: string | undefined, ending: string): string {
+  const reader = method === undefined ? 'no method can' : `${method} cannot`;
+  return `'${name}' holds very large whole numbers, which ${reader} read. ` +
     `Convert the column to a decimal type or ${ending}.`;
 }
 

@@ -170,16 +170,21 @@ function oneHotEncoded(columns: DG.Column[], recorded?: {[column: string]: strin
       Array.from({length: col.length}, (_, i) => col.isNone(i) ? '' : String(col.get(i)));
     for (const category of recorded !== undefined ? recorded[col.name] : col.categories) {
       const code = isText ? col.categories.indexOf(category) : category;
-      encoded.push(DG.Column.fromInt32Array(`${col.name}=${category}`,
+      encoded.push(DG.Column.fromInt32Array(oneHotName(col.name, category),
         Int32Array.from(codes, (value) => value === code ? 1 : 0)));
     }
   }
   return [...columns.filter((c) => !isEncoded(c)), ...encoded];
 }
 
+/** The name of the one-hot column of [column]'s [category]. */
+export function oneHotName(column: string, category: string): string {
+  return `${column}=${category}`;
+}
+
 /** [columns] without the ones training left out: the [skipped] names when recorded, else those whose values are all
  * different. */
-function withoutUniqueCategories(columns: DG.Column[], skipped?: string[]): DG.Column[] {
+export function withoutUniqueCategories(columns: DG.Column[], skipped?: string[]): DG.Column[] {
   return columns.filter((c) => skipped !== undefined ? !skipped.includes(c.name) : !hasUniqueCategories(c));
 }
 
