@@ -162,7 +162,8 @@ export class FormulaLinesDialog {
       (item) => this.invalidItems.has(item),
       this.host.singleAxisColumnName,
       this.host.defaultItemZIndex,
-      (items) => items === this.host.dframeItems ? this.host.dataFrame : this.preview.dataFrame,
+      this.host.dataFrame,
+      (items) => items === this.host.dframeItems,
     );
   }
 

@@ -30,7 +30,8 @@ export class Editor {
     private isInvalid: (item: EditorItem) => boolean,
     private singleAxisColumnName: string | undefined,
     private defaultItemZIndex: number,
-    private namesDataFrame: (items: ItemList) => DG.DataFrame,
+    private sourceDataFrame: DG.DataFrame,
+    private isTableItems: (items: ItemList) => boolean,
   ) {}
 
   /** Creates and fills editor for the item of the [rowIdx] row; [check] checks the item, as one edited in the list */
@@ -62,10 +63,12 @@ export class Editor {
   }
 
   private formContext(rowIdx: number, item: EditorItem, check: boolean): FormContext {
+    const tableItems = this.isTableItems(this.items);
     return {
       dataFrame: this.dataFrame,
-      namesDataFrame: this.namesDataFrame(this.items),
-      singleAxisColumnName: this.singleAxisColumnName,
+      // The formulas of the table refer to its own columns, whatever the viewer shows
+      namesDataFrame: tableItems ? this.sourceDataFrame : this.dataFrame,
+      singleAxisColumnName: tableItems ? undefined : this.singleAxisColumnName,
       defaultItemZIndex: this.defaultItemZIndex,
       onItemChanged: () => this.onItemChangedAction(rowIdx),
       onFormulaValidation: (isValid) => this.onFormulaValidation(item, isValid),
