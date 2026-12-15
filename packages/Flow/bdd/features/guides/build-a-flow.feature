@@ -10,7 +10,7 @@ Feature: Build a flow
     And simple mode is off
     And the Flow app is open
     And the toolbox pane is shown
-    And the canvas is zoomed to 70%
+    And the canvas is zoomed to 85%
     And the Files tab shows "demog.csv" of the "Demo" connection
     And the notification balloons are closed
     When user double-clicks on "demog.csv" tree node

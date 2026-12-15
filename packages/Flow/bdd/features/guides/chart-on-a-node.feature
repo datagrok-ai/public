@@ -11,7 +11,7 @@ Feature: Chart on a step
     And the Flow app is open
     And the toolbox pane is shown
     And the flow "demog.flow" is loaded
-    And the canvas is zoomed to 65%
+    And the canvas is zoomed to 70%
     And the notification balloons are closed
     When user clicks on catalog search
     And user types "scatter" into catalog search

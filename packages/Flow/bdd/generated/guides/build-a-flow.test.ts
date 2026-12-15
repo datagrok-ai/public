@@ -26,7 +26,7 @@ test.describe("Build a flow", () => {
     await session.step(11, "And the Flow app is open", () => flowAppOpen(page));
     enter(page, "Flow app");
     await session.step(12, "And the toolbox pane is shown", () => toolboxPaneShown(page));
-    await session.step(13, "And the canvas is zoomed to 70%", () => canvasZoomed(page, 70));
+    await session.step(13, "And the canvas is zoomed to 85%", () => canvasZoomed(page, 85));
     await session.step(14, "And the Files tab shows \"demog.csv\" of the \"Demo\" connection", () => filesTabShows(page, "demog.csv", "Demo"));
     await session.step(15, "And the notification balloons are closed", () => balloonsClosed(page));
     await session.step(16, "When user double-clicks on \"demog.csv\" tree node", () => doubleClickOn(page, el("\"demog.csv\" tree node")));

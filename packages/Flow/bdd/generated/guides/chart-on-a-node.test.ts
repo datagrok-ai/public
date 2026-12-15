@@ -27,7 +27,7 @@ test.describe("Chart on a step", () => {
     enter(page, "Flow app");
     await session.step(12, "And the toolbox pane is shown", () => toolboxPaneShown(page));
     await session.step(13, "And the flow \"demog.flow\" is loaded", () => flowLoaded(page, "demog.flow"));
-    await session.step(14, "And the canvas is zoomed to 65%", () => canvasZoomed(page, 65));
+    await session.step(14, "And the canvas is zoomed to 70%", () => canvasZoomed(page, 70));
     await session.step(15, "And the notification balloons are closed", () => balloonsClosed(page));
     await session.step(16, "When user clicks on catalog search", () => clickOn(page, el("catalog search")));
     await session.step(17, "And user types \"scatter\" into catalog search", () => typeInto(page, "scatter", el("catalog search")));
