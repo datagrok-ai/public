@@ -1,7 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
-import {before, after, category, test, expect, waitUntil} from '@datagrok-libraries/test/src/test';
+import {before, after, category, test, expect, waitUntil, settled} from '@datagrok-libraries/test/src/test';
 import {ViewHandler} from '../view-handler';
 import {PackagesView} from '../tabs/packages';
 import {Filter} from '../tabs/ua';
@@ -78,14 +78,31 @@ category('App', () => {
     handler.changeTab('Overview');
     const packages = await loadedChart(handler, 'Overview', 'PackageStats');
     const users = await loadedChart(handler, 'Overview', 'UserStats');
-    const bar = firstBar(packages);
-    clickChart(packages, bar);
-    await waitUntil(() => users.props.rowSource === DG.RowSet.Filtered &&
-      users.props.title === `Users activity in ${bar.substring(4)} package`,
-    `a click on ${bar} did not narrow Users activity: ${users.props.title}`, 10000);
+    const shows = (v: DG.Viewer, rowSource: string, title: string) =>
+      v.props.rowSource === rowSource && v.props.title === title;
+    const pkg = firstBar(packages);
+    const usersOfPackage = `Users activity in ${pkg.substring(4)} package`;
+    grok.shell.o = null;
+    clickChart(packages, pkg);
+    await waitUntil(() => shows(users, DG.RowSet.Filtered, usersOfPackage),
+      `a click on ${pkg} did not narrow Users activity: ${users.props.title}`, 10000);
+    await waitUntil(() => grok.shell.o instanceof HTMLElement && grok.shell.o.textContent!.includes('Total'),
+      'the Context Panel does not show the selection summary', 10000);
+
+    await settled(users);
+    const user = firstBar(users);
+    clickChart(users, user);
+    await waitUntil(() => shows(packages, DG.RowSet.Filtered, `Package used by ${user.substring(4)}`),
+      `a click on ${user} did not narrow the packages: ${packages.props.title}`, 10000);
+    expect(shows(users, DG.RowSet.Filtered, usersOfPackage), true,
+      `the click on ${user} also reset Users activity: ${users.props.title}`);
+
     clickChart(packages, null);
-    await waitUntil(() => users.props.rowSource === DG.RowSet.All && users.props.title === 'Users activity',
+    await waitUntil(() => shows(users, DG.RowSet.All, 'Users activity'),
       `a click on empty space did not restore Users activity: ${users.props.title}`, 10000);
+    clickChart(packages, null);
+    await waitUntil(() => shows(packages, DG.RowSet.All, 'Packages unique users'),
+      `a second click on empty space did not restore the packages: ${packages.props.title}`, 10000);
     expect(packages.dataFrame.filter.trueCount, packages.dataFrame.rowCount, 'the filter was not cleared');
   });
 
