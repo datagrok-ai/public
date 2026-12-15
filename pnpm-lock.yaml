@@ -2009,7 +2009,7 @@ importers:
         specifier: 'catalog:'
         version: 8.1.5
       datagrok-api:
-        specifier: workspace:^
+        specifier: ^1.28.1
         version: link:../../js-api
       dayjs:
         specifier: 'catalog:'

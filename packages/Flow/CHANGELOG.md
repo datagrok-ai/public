@@ -1,6 +1,6 @@
 # Flow changelog
 
-## 1.0.4 (2026-12-15)
+## 1.0.5 (2026-12-15)
 
 * Canvas: A step added from the toolbox goes to the nearest free spot in view (centered, else just past the steps in its way); the canvas pans only when nothing fits, and then only as far as it takes, so the steps already there stay in sight
 * Preview panel: Opening the panel under the canvas keeps the step whose result it shows in view

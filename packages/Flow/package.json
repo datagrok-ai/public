@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/flow",
   "friendlyName": "Flow",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Flow package",
   "author": {
     "name": "Davit Rizhinashvili",
@@ -10,7 +10,7 @@
   "dependencies": {
     "@datagrok-libraries/utils": "workspace:^",
     "cash-dom": "catalog:",
-    "datagrok-api": "workspace:^",
+    "datagrok-api": "^1.28.1",
     "dayjs": "catalog:",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
