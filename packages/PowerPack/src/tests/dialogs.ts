@@ -41,8 +41,11 @@ category('Dialogs', () => {
     const line: DG.FormulaLine = {type: 'line', formula: '${height}-2.9'};
     expect(syncConstantLine(line, 'xColumnName', axes) == null, true, '"${height}-2.9" moved to an axis column');
     expect(line.formula, '${height}-2.9');
+    // A constant line with no orientation stays on the axis that shows its column, and follows the changed axis
+    // only when neither axis shows it
     const constant: DG.FormulaLine = {type: 'line', formula: '${height} = 150'};
-    expect(syncConstantLine(constant, 'xColumnName', axes), 'weight');
+    expect(syncConstantLine(constant, 'xColumnName', axes) == null, true, '"${height} = 150" moved off the Y axis');
+    expect(syncConstantLine(constant, 'xColumnName', {x: df.col('weight'), y: df.col('age')}), 'weight');
     expect(constant.formula, '${weight} = 150');
   });
 

@@ -32,8 +32,8 @@ export class Editor {
     private defaultItemZIndex: number,
   ) {}
 
-  /** Creates and fills editor for the item of the [rowIdx] row */
-  public update(rowIdx: number) {
+  /** Creates and fills editor for the item of the [rowIdx] row; [check] checks the item, as one edited in the list */
+  public update(rowIdx: number, check: boolean = false) {
     const item = this.items.at(rowIdx);
     this.formulaLineForm = undefined;
 
@@ -41,10 +41,10 @@ export class Editor {
     if (!item)
       newForm = this.emptyForm();
     else if (this.items.isFormulaLine(rowIdx)) {
-      this.formulaLineForm = new FormulaLineForm(item, this.formContext(rowIdx, item));
+      this.formulaLineForm = new FormulaLineForm(item, this.formContext(rowIdx, item, check));
       newForm = this.formulaLineForm.root;
     } else
-      newForm = new AnnotationRegionForm(item, this.formContext(rowIdx, item)).root;
+      newForm = new AnnotationRegionForm(item, this.formContext(rowIdx, item, check)).root;
 
     this.form.replaceWith(newForm);
     this.form = newForm;
@@ -60,14 +60,14 @@ export class Editor {
     }
   }
 
-  private formContext(rowIdx: number, item: EditorItem): FormContext {
+  private formContext(rowIdx: number, item: EditorItem, check: boolean): FormContext {
     return {
       dataFrame: this.dataFrame,
       singleAxisColumnName: this.singleAxisColumnName,
       defaultItemZIndex: this.defaultItemZIndex,
       onItemChanged: () => this.onItemChangedAction(rowIdx),
       onFormulaValidation: (isValid) => this.onFormulaValidation(item, isValid),
-      invalid: this.isInvalid(item),
+      invalid: check || this.isInvalid(item),
       applyChange: (change) => this.applyChange(change),
     };
   }

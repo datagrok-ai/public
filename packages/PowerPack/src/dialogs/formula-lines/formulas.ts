@@ -40,6 +40,13 @@ export function getTitleFromFormula(formula: string): string {
   return title;
 }
 
+/** The right side of a line formula as typed: the parsed formula holds it rewritten, as `Mul(Avg(...), 4)`.
+ *  An `=` inside a `${...}` column name does not count. */
+export function getRightSide(formula: string): string {
+  const eq = formula.replace(COL_REF_REGEX, (ref) => ' '.repeat(ref.length)).indexOf('=');
+  return eq === -1 ? '' : formula.substring(eq + 1).trim();
+}
+
 /** The parsed formula of a line or band; undefined while it does not parse (an edit in progress). */
 export function tryGetMeta(item: DG.FormulaLine): DG.FormulaLineMeta | undefined {
   try {
@@ -48,6 +55,9 @@ export function tryGetMeta(item: DG.FormulaLine): DG.FormulaLineMeta | undefined
     return undefined;
   }
 }
+
+/** The statistics a band bound may name: d4 replaces them with the values of the column. */
+const BAND_STATS: string[] = [...Object.values(DG.STATS), 'geomean'];
 
 /** Returns what is wrong with the structure of a band formula, or an empty string. The viewers draw
  *  `${column} in(min, max)` and `${column} > value` (also `>=`, `<`, `<=`); a bound may be a statistic such as q1. */
@@ -60,7 +70,51 @@ export function validateBandFormula(value: string): string {
   const pattern =
     /^\s*(?:\$\{(?:\\.|[^}\\])*\}|[xXyY](?= ))(?:\s+in\s*\(\s*[^,()]+\s*,\s*[^,()]+\s*\)|\s*[<>]=?\s*[^\s,()]+)\s*$/;
   const refCount = v.match(COL_REF_REGEX)?.length ?? 0;
-  return refCount <= 1 && pattern.test(v) ? '' : bandFormulaHelp;
+  if (refCount > 1 || !pattern.test(v))
+    return bandFormulaHelp;
+  // A bound is a number or a statistic of the column, as `avg`; the viewers draw no other bound
+  const bounds = v.replace(LEADING_COL_REF, '').replace(/^\s*[xXyY](?= )/, '')
+    .replace(/^\s*(?:in\s*\(|[<>]=?)|\)\s*$/g, '').split(',');
+  const unknown = bounds.map((b) => b.trim()).find((b) => !isFinite(Number(b)) && !BAND_STATS.includes(b));
+  return unknown === undefined ? '' : `Unknown bound "${unknown}": use a number or a statistic such as q1 or avg`;
+}
+
+/** Returns what the [formula] of a line or band refers to that does not exist: a column of the [dataFrame],
+ *  a function, or a name other than the axis tokens X and Y. Empty when it refers to nothing unknown,
+ *  also when it does not parse: the syntax is checked elsewhere. */
+export function validateFormulaNames(formula: string, dataFrame: DG.DataFrame, isBand: boolean): string {
+  const leading = formula.match(LEADING_COL_REF)?.[0];
+  const missing = (name: string) => dataFrame.col(name) ? '' : `Column "${name}" is missing`;
+  if (leading) {
+    const error = missing(grok.functions.handleOuterBracketsInColName(leading.trim().slice(2, -1), false));
+    if (error || isBand)
+      return error;
+  }
+  if (isBand)
+    return '';
+
+  let call: DG.FuncCall;
+  try {
+    call = grok.functions.parse(getRightSide(formula), false);
+  } catch {
+    return '';
+  }
+  const check = (c: DG.FuncCall): string => {
+    const name = c.func.name;
+    if (name === 'GetVar' && !isAxisToken(c.inputs['variableName']))
+      return `Unknown name "${c.inputs['variableName']}"`;
+    if (name === 'Call')
+      return `Unknown function "${c.inputs['methodName']}"`;
+    if (name === 'GetCurrentRowField' && missing(c.inputs['field']))
+      return missing(c.inputs['field']);
+    for (const value of Object.values(c.inputs)) {
+      const error = value instanceof DG.FuncCall ? check(value) : '';
+      if (error)
+        return error;
+    }
+    return '';
+  };
+  return call instanceof DG.FuncCall ? check(call) : '';
 }
 
 /** Returns what is wrong with the structure of a line formula, or an empty string.

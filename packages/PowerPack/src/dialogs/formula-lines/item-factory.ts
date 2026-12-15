@@ -1,8 +1,7 @@
 import * as DG from 'datagrok-api/dg';
 
 import {wrapCol} from './formulas';
-import {AxisColumns, BTN_CAPTION, EditorItem, isAnnotationRegionType, ITEM_CAPTION, ITEM_ORIENTATION,
-  ITEM_TYPE} from './types';
+import {AxisColumns, BTN_CAPTION, EditorItem, ITEM_CAPTION, ITEM_ORIENTATION, ITEM_TYPE} from './types';
 
 /** Host-specific defaults of the new items. */
 export interface NewItemDefaults {
@@ -20,6 +19,17 @@ const NEEDS_Y: string[] = [ITEM_CAPTION.LINE, ITEM_CAPTION.HORZ_LINE, ITEM_CAPTI
 
 const hasRequiredColumns = (caption: string, cols: AxisColumns): boolean =>
   !(NEEDS_X.includes(caption) && !cols.x || NEEDS_Y.includes(caption) && !cols.y);
+
+/** A default value as formula text: one decimal, or two significant digits below 0.1, which one decimal would
+ *  round to zero. A line on a datetime [col] gets the date, as the value of a datetime axis is in microseconds. */
+function formatValue(value: number, col?: DG.Column | null): string {
+  if (col?.type === DG.COLUMN_TYPE.DATE_TIME) {
+    const date = new Date(value / 1000);
+    return `Date(${date.getUTCFullYear()}, ${date.getUTCMonth() + 1}, ${date.getUTCDate()})`;
+  }
+  const abs = Math.abs(value);
+  return value.toFixed(abs >= 0.1 || abs === 0 ? 1 : Math.min(100, 1 - Math.floor(Math.log10(abs))));
+}
 
 /** Returns Formula Line type by its user-friendly [caption]. */
 function getItemTypeByCaption(caption: string): string {
@@ -58,7 +68,7 @@ export function createItem(caption: string, cols: AxisColumns, defaults: NewItem
   switch (caption) {
   case ITEM_CAPTION.FORMULA_REGION: {
     const line = `${wrapCol(colY!.name)} = ${wrapCol(colX!.name)}`;
-    const offset = yStats!.q2.toFixed(1);
+    const offset = formatValue(yStats!.q2);
     return region(`${line} + ${offset}`, `${line} - ${offset}`);
   }
 
@@ -71,7 +81,7 @@ export function createItem(caption: string, cols: AxisColumns, defaults: NewItem
     if (!col || !stats)
       return null;
     const lhs = wrapCol(col.name);
-    return region(`${lhs} = ${stats.q1.toFixed(1)}`, `${lhs} = ${stats.q3.toFixed(1)}`);
+    return region(`${lhs} = ${formatValue(stats.q1)}`, `${lhs} = ${formatValue(stats.q3)}`);
   }
 
   case ITEM_CAPTION.LINE:
@@ -80,34 +90,31 @@ export function createItem(caption: string, cols: AxisColumns, defaults: NewItem
 
   case ITEM_CAPTION.VERT_LINE:
     item.orientation = ITEM_ORIENTATION.VERTICAL;
-    item.formula = `${wrapCol(colX!.name)} = ${(valX ?? xStats!.q2).toFixed(1)}`;
+    item.formula = `${wrapCol(colX!.name)} = ${formatValue(valX ?? xStats!.q2, colX)}`;
     break;
 
   case ITEM_CAPTION.HORZ_LINE:
     item.orientation = ITEM_ORIENTATION.HORIZONTAL;
-    item.formula = `${wrapCol(colY!.name)} = ${(valY ?? yStats!.q2).toFixed(1)}`;
+    item.formula = `${wrapCol(colY!.name)} = ${formatValue(valY ?? yStats!.q2, colY)}`;
     break;
 
   case ITEM_CAPTION.VERT_BAND:
-    item.formula = `${wrapCol(colX!.name)} in(${xStats!.q1.toFixed(1)}, ${xStats!.q3.toFixed(1)})`;
+    item.formula = `${wrapCol(colX!.name)} in(${formatValue(xStats!.q1)}, ${formatValue(xStats!.q3)})`;
     item.orientation = ITEM_ORIENTATION.VERTICAL;
     // For single-axis hosts (no Y), fall back to the X column for `column2`.
     item.column2 = (colY ?? colX!).name;
     break;
 
   case ITEM_CAPTION.HORZ_BAND:
-    item.formula = `${wrapCol(colY!.name)} in(${yStats!.q1.toFixed(1)}, ${yStats!.q3.toFixed(1)})`;
+    item.formula = `${wrapCol(colY!.name)} in(${formatValue(yStats!.q1)}, ${formatValue(yStats!.q3)})`;
     item.orientation = ITEM_ORIENTATION.HORIZONTAL;
     // For single-axis hosts (no X), fall back to the Y column for `column2`.
     item.column2 = (colX ?? colY!).name;
     break;
 
   case BTN_CAPTION.CLONE:
-    // A region takes no formula line defaults
-    if (isAnnotationRegionType(currentItem!.type))
-      return structuredClone(currentItem!);
-    item = currentItem!;
-    break;
+    // A copy keeps every setting of its original, so it takes none of the defaults of new items
+    return structuredClone(currentItem!);
   }
 
   item.type ??= getItemTypeByCaption(caption);

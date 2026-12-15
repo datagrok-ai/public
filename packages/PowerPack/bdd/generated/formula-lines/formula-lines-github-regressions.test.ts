@@ -36,13 +36,13 @@ test.describe("Formula Lines dialog regressions from GitHub", () => {
     await session.step(47, "When user clicks on \"ADD NEW\" button in \"Formula Lines\" dialog", () => clickOn(page, el("\"ADD NEW\" button in \"Formula Lines\" dialog")));
     await session.step(48, "And user picks \"Line - Vertical\" from the open menu", () => pickFromOpenMenu(page, "Line - Vertical"));
     await session.step(49, "Then editor of Column input in \"Formula Lines\" dialog should have text \"Competition assay Date\"", () => shouldHaveText(page, el("editor of Column input in \"Formula Lines\" dialog"), "Competition assay Date"));
-    await session.step(50, "And Value input in \"Formula Lines\" dialog should have value \"1528502400000000\"", () => shouldHaveValue(page, el("Value input in \"Formula Lines\" dialog"), "1528502400000000"));
-    await session.step(51, "And the \"current item\" reading of scatter plot viewer in \"Formula Lines\" dialog should be \"${Competition assay Date} = 1528502400000000.0\"", () => readingReads(page, "current item", el("scatter plot viewer in \"Formula Lines\" dialog"), "${Competition assay Date} = 1528502400000000.0"));
+    await session.step(50, "And Value input in \"Formula Lines\" dialog should have value \"Date(2018, 6, 9)\"", () => shouldHaveValue(page, el("Value input in \"Formula Lines\" dialog"), "Date(2018, 6, 9)"));
+    await session.step(51, "And the \"current item\" reading of scatter plot viewer in \"Formula Lines\" dialog should be \"${Competition assay Date} = Date(2018, 6, 9)\"", () => readingReads(page, "current item", el("scatter plot viewer in \"Formula Lines\" dialog"), "${Competition assay Date} = Date(2018, 6, 9)"));
     await session.step(52, "And the \"formula lines\" reading of scatter plot viewer in \"Formula Lines\" dialog should be 1", () => readingIs(page, "formula lines", el("scatter plot viewer in \"Formula Lines\" dialog"), 1));
     await session.step(53, "And no error or warning balloon should have been shown", () => noBalloons(page));
     await session.step(54, "When user clicks OK button in \"Formula Lines\" dialog", () => clickOn(page, el("OK button in \"Formula Lines\" dialog")));
     await session.step(55, "Then the \"Formula Lines\" dialog should close", () => dialogCloses(page, "Formula Lines"));
-    await session.step(56, "And \"formulaLines\" property of scatter plot viewer should contain \"${Competition assay Date} = 1528502400000000.0\"", () => propertyShouldContain(page, "formulaLines", el("scatter plot viewer"), "${Competition assay Date} = 1528502400000000.0"));
+    await session.step(56, "And \"formulaLines\" property of scatter plot viewer should contain \"${Competition assay Date} = Date(2018, 6, 9)\"", () => propertyShouldContain(page, "formulaLines", el("scatter plot viewer"), "${Competition assay Date} = Date(2018, 6, 9)"));
     await session.step(57, "And the \"formula lines\" reading of scatter plot viewer should be 1", () => readingIs(page, "formula lines", el("scatter plot viewer"), 1));
     await session.step(58, "And scatter plot viewer should draw 1 formula line", () => drawsFormulaLines(page, el("scatter plot viewer"), 1));
     await session.step(59, "And the \"Competition assay Date\" line of scatter plot viewer should lie within its x axis", () => lineWithinXAxis(page, "Competition assay Date", el("scatter plot viewer")));

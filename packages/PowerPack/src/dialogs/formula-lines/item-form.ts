@@ -1,7 +1,7 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
-import {validateBandFormula, validateLineFormula} from './formulas';
+import {validateBandFormula, validateFormulaNames, validateLineFormula} from './formulas';
 import {EditorItem} from './types';
 
 /** What a form needs from the editor it belongs to. */
@@ -15,7 +15,8 @@ export interface FormContext {
   /** Shows the changed item in the table and on the preview; false if the preview failed to render it. */
   onItemChanged: () => boolean,
   onFormulaValidation: (isValid: boolean) => void,
-  /** The dialog holds the item invalid: its form checks the saved values again, so a fix made elsewhere counts. */
+  /** The form checks the saved values again: the dialog holds the item invalid, so a fix made elsewhere counts,
+   *  or its formula has just been edited in the list. */
   invalid: boolean,
   /** Runs [change] so that the axes it moves on the preview are not synced back to the item. */
   applyChange: (change: () => void) => void,
@@ -90,14 +91,16 @@ export abstract class ItemForm<T extends EditorItem> {
     return ui.divH([ibArrange.root]);
   }
 
-  // [resultOk] is false when the formula does not parse; marks [ibFormula] and returns whether [value] is valid
+  // [resultOk] is false when the formula does not parse; marks [ibFormula] and returns whether [value] is valid.
+  // [checkNames] also checks the columns and names it refers to
   protected checkFormula(resultOk: boolean, value: string, ibFormula: DG.InputBase<string>,
-    isBand: boolean = false): boolean {
+    isBand: boolean = false, checkNames: boolean = true): boolean {
     const structureError = isBand ?
       validateBandFormula(value) :
       validateLineFormula(value, this.ctx.singleAxisColumnName);
     // Expression syntax validation comes last
-    return this.markInput(ibFormula, structureError || (resultOk ? '' : 'Invalid formula syntax'));
+    const namesError = checkNames ? validateFormulaNames(value, this.ctx.dataFrame, isBand) : '';
+    return this.markInput(ibFormula, structureError || namesError || (resultOk ? '' : 'Invalid formula syntax'));
   }
 
   // Shows [error] on [input], red while there is one; returns whether there is none

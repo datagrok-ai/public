@@ -1,7 +1,8 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
-import {getTitleFromFormula, isAxisToken, tryGetMeta, validateLineFormula, wrapCol} from './formulas';
+import {getRightSide, getTitleFromFormula, isAxisToken, tryGetMeta, validateFormulaNames, validateLineFormula,
+  wrapCol} from './formulas';
 import {FormContext, ItemForm, savedColor} from './item-form';
 import {ITEM_CAPTION, ITEM_TYPE} from './types';
 
@@ -23,7 +24,7 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
     // An in-progress edit that does not parse keeps the form alive, so the user can fix it
     const itemMeta = item.type === ITEM_TYPE.BAND ? undefined : tryGetMeta(item);
     if (item.type !== ITEM_TYPE.BAND) {
-      [itemY, expression] = [itemMeta?.funcName ?? '', itemMeta?.expression ?? ''];
+      [itemY, expression] = [itemMeta?.funcName ?? '', getRightSide(item.formula ?? '')];
       // A formula with no `${column} = ...` assignment, such as `${y} - 2.9`, parses with no
       // column; as a constant line its Column picker would show the table's first column.
       caption = !itemMeta || itemMeta.argName || !itemY ? ITEM_CAPTION.LINE : ITEM_CAPTION.CONST_LINE;
@@ -84,20 +85,21 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
     ui.tools.initFormulaAccelerators(ibFormula, this.ctx.dataFrame);
 
     // A band is checked as it is shown; a line only while it is held invalid, as a valid table line may
-    // not suit this viewer's axes
+    // not suit this viewer's axes. The columns of a table band may not be in the table of the preview either.
     if (isBand || this.ctx.invalid)
-      this.ctx.onFormulaValidation(this.checkFormula(parsed, item.formula ?? '', ibFormula, isBand));
+      this.ctx.onFormulaValidation(this.checkFormula(parsed, item.formula ?? '', ibFormula, isBand, this.ctx.invalid));
 
     return ibFormula.root;
   }
 
   private inputConstant(colName: string, value: string): HTMLElement {
     const item = this.item;
-    // Checked only for an item the dialog holds invalid, as a table line on another column is valid
-    // though the column rule of a single-axis viewer would reject it
+    // Checked on an edit and for an item the dialog holds invalid, not on opening: a table line on another
+    // column is valid though the column rule of a single-axis viewer would reject it
     const check = () => {
       const columnOk = this.markInput(ibColumn, validateLineFormula(item.formula ?? '', this.ctx.singleAxisColumnName));
-      const valueOk = this.markInput(ibValue, tryGetMeta(item) ? '' : 'Invalid formula syntax');
+      const valueOk = this.markInput(ibValue, tryGetMeta(item) ?
+        validateFormulaNames(item.formula ?? '', this.ctx.dataFrame, false) : 'Invalid formula syntax');
       this.ctx.onFormulaValidation(columnOk && valueOk);
     };
 
@@ -105,8 +107,7 @@ export class FormulaLineForm extends ItemForm<DG.FormulaLine> {
       const oldFormula = item.formula!;
       item.formula = `${wrapCol(column.name)} = ${value}`;
       this.ctx.onItemChanged();
-      if (this.ctx.invalid)
-        check();
+      check();
       this.setTitleIfEmpty(oldFormula, item.formula);
     };
 
