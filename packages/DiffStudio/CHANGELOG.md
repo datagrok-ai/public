@@ -2,6 +2,7 @@
 
 ## v.next
 
+* [public#4931](https://github.com/datagrok-ai/public/issues/4931): Fixed a Library link without parameters (e.g. `/Library/pk`) opening the last opened model instead of the linked one
 * core#2186: Demos: Fixed the demo help losing its icon and styles once `ui.markdown` sanitizes by default: the help the package ships is rendered trusted
 
 ## 1.8.0 (2026-11-27)

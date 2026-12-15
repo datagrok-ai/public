@@ -1,5 +1,11 @@
 # Compute2 changelog
 
+## v.next
+
+* Fitting: Added particle swarm, L-BFGS-B, L-BFGS, gradient descent and Adam methods; `RunOptimizer` takes `method` (default: Nelder-Mead)
+* Fitting: Added `FitParameters`, which other packages call to fit a function's inputs to scalar and table targets, with fixed inputs (dataframes included), input ranges, a method and its settings; returns the final point of each start with the outputs there and whether it stopped at `maxIter`. The function and tables can be given by name, and wrong arguments are rejected with the valid choices
+* Fitting: Added `DescribeFitting`, which tells an agent what inputs of a function can be varied, what outputs fitted, and the settings of each method
+
 ## 1.7.2 (2026-12-02)
 
 * Runs: Add export selected

@@ -1,5 +1,25 @@
 # compute-utils changelog
 
+## v.next
+
+* Fitting: Added particle swarm, L-BFGS-B, L-BFGS, gradient descent and Adam methods from sci-comp next to Nelder-Mead, in the view, in workers and in Diff Studio's workers
+* Fitting: Added `method` to `OptimizerParams`, `getFittedParams`, `ExecutorArgs` and the `fittingSettings` annotation (default: Nelder-Mead); an unknown method raises an error; a `fittingSettings` key applies to every method that has a setting with this name
+* Fitting: Added `performOptimization`; deprecated `performNelderMeadOptimization`
+* Fitting: Renamed `FitSessionSetup.nmSettings` to `settings` and added the required `method` (breaking)
+* Fitting: Fixed the Issues view, which showed no method settings; it now shows the settings of the method that ran
+* Fitting: Replaced the "?" next to "Use formula" with an info icon, shown when the toggle is on
+* [public#4811](https://github.com/datagrok-ai/public/issues/4811): Fitting: Fixed L-BFGS-B failing with "row counts differ" and showing no charts; the loss chart of every sci-comp method now ends at the found cost
+* Fitting: Fixed the "Avaliable variables" typo in the formula info popup
+* Fitting: `runOptimizerFinalized` rejects a setting the method does not have, or a value outside the setting's range, naming the valid settings
+* Fitting: An extremum tells whether its start stopped at the iteration limit
+* Fitting: Fixed failed start points showing "Platform issue" instead of the error of the fitted function
+* Fitting: Diff Studio models: matched target table columns to the model's output, ignoring the others
+* Fitting: Fixed goodness-of-fit charts failing when the target table has columns not selected as functions
+* [public#4937](https://github.com/datagrok-ai/public/issues/4937): Fitting: Fixed the empty argument and functions of the preselected target table
+* Fitting: Fixed "Cannot read properties of undefined (reading 'point')" on a click in the results grid; a click on a fitted point shows its outputs at once, without running the model again
+* Fitting: A non-integer value of an integer method setting (e.g. `historySize` from `fittingSettings`) disables the run in the view and raises an error in the API; every start point used to fail
+* Fitting: Removed the fitting view's own table ("<model> - comparison") from the choices of a target table
+
 ## 1.48.0 (2026-11-27)
 
 * Maintenance release: build toolchain and dependency updates
