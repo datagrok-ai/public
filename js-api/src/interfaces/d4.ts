@@ -3996,6 +3996,12 @@ export interface ITrellisPlotSettings {
 
   backColor: number;
 
+  /** Paints the cells on the trellis's canvas even where inner viewers fit, for an inner viewer that can paint them. */
+  paintCells: boolean;
+
+  /** Colours the heat map cells, painted when cells are too many or too small for inner viewers, by row count. */
+  heatMapColorScheme: Array<number>;
+
   viewport: string;
 
   legendVisibility: keyof typeof VisibilityMode;
