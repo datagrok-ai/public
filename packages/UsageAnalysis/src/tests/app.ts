@@ -131,7 +131,9 @@ category('App', () => {
     const errors = view.viewers.find((v) => v.name === 'Event Errors')!;
     await waitUntil(() => errors.viewer != null, 'Event Errors did not load', 30000);
     const df = errors.viewer!.dataFrame;
-    const bar = firstBar(top);
+    // the issue's error is not the top one: a bar below the first one shows the filter is by signature, not position
+    const bars = Object.keys(top.getWidgetStatus().hitAreas).filter((k) => k.startsWith('bar '));
+    const bar = bars[1] ?? bars[0];
     const t = top.dataFrame;
     const signatures = new Set([...Array(t.rowCount).keys()].filter((i) => t.get('error', i) === bar.substring(4))
       .map((i) => t.get('signature', i)));
