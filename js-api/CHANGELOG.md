@@ -3,6 +3,7 @@
 ## v.next
 
 * core#2480: Dates: Fixed a Dart date of a year below 100 (such as `Time()`, on 0001-01-01) reaching JS as a date in 2001
+* core#2443: Viewers: `ScatterPlotViewer.zoom()` and the `viewport` setters of the scatter, density and box plots throw "Viewport can't be infinite" on a non-finite value and keep the view; the platform's own pan and zoom over a collapsed plot no longer set a NaN viewport
 * core#2426: Views: Added `View.createByTypeAsync` for view types that are created asynchronously (such as 'App', an application view); `View.createByType` throws a clear error for them
 * core#2426: Visual query: `VisualDbQueryEditor.getTableInfoByName` is typed `TableInfo | null`, as it returns null for an unknown table
 * core#2389: Tests: `Package.getTests(true)` on DevTools loads the platform's Dart tests (`window.loadDartTests`) before it lists the Core tests, as the platform no longer registers them at startup, and rejects when they fail to load
