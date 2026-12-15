@@ -1,7 +1,9 @@
 # Diff Studio changelog
 
-## v.next
+## 1.9.0 (2026-12-15)
 
+* Fitting: Added particle swarm, L-BFGS-B, L-BFGS, gradient descent and Adam methods next to Nelder-Mead (compute-utils 1.49.0)
+* Fitting: Matched target table columns to the model's output by name, ignoring the others
 * [public#4931](https://github.com/datagrok-ai/public/issues/4931): Fixed a Library link without parameters (e.g. `/Library/pk`) opening the last opened model instead of the linked one
 * core#2186: Demos: Fixed the demo help losing its icon and styles once `ui.markdown` sanitizes by default: the help the package ships is rendered trusted
 
