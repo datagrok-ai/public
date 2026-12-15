@@ -122,7 +122,7 @@ export class DataSourceType {
 
   static CoreWeave = 'CoreWeave';
 
-  static get GCP(): any { return api.grok_DataSourceType_Get_GCP(); };
+  static GCP = 'GCP';
 
   static Git = 'Git';
 
