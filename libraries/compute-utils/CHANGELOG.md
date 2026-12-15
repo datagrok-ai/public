@@ -1,6 +1,6 @@
 # compute-utils changelog
 
-## v.next
+## 1.49.0 (2026-12-15)
 
 * Fitting: Added particle swarm, L-BFGS-B, L-BFGS, gradient descent and Adam methods from sci-comp next to Nelder-Mead, in the view, in workers and in Diff Studio's workers
 * Fitting: Added `method` to `OptimizerParams`, `getFittedParams`, `ExecutorArgs` and the `fittingSettings` annotation (default: Nelder-Mead); an unknown method raises an error; a `fittingSettings` key applies to every method that has a setting with this name
