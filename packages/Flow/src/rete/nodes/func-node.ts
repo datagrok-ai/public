@@ -71,6 +71,7 @@ export class FuncNode extends FlowNode {
     this.dgFuncName = qualifiedName;
     this.dgRole = role;
     this.dgPackageName = getPackageName(func);
+    this.dgCategory = category;
     (this as unknown as {color: string; bgcolor: string}).color = colors.color;
     (this as unknown as {color: string; bgcolor: string}).bgcolor = colors.bgcolor;
 

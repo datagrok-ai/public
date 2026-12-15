@@ -7,6 +7,8 @@ import {FlowEditor} from '../rete/flow-editor';
 import {createNode, createMissingStepNode, ensureFunctionsRegistered, resolveFuncNodeType} from '../rete/node-factory';
 import {applyPropertyInputShape} from '../rete/nodes/input-nodes';
 import {FlowSettings, FuncFlowDocument, FuncFlowConnection} from './flow-schema';
+import {fileNameOf} from '../utils/naming';
+import {getFuncDisplayName} from '../utils/dart-proxy-utils';
 
 export function serializeFlow(flow: FlowEditor, settings: FlowSettings): FuncFlowDocument {
   const nodes = flow.getNodes().map((n): FuncFlowDocument['nodes'][number] => ({
@@ -111,6 +113,11 @@ export async function deserializeFlow(doc: FuncFlowDocument, flow: FlowEditor): 
     node.properties = node.dgNodeType === 'input' ?
       {...node.properties, ...docNode.properties} : {...docNode.properties};
     node.inputValues = {...docNode.inputValues};
+    // Open File was titled "Open File: <file>" before 1.0.3; the stamped title is the file name alone now.
+    const path = String(node.inputValues['fullPath'] ?? '');
+    if (node.dgFunc && node.dgFunc.name.toLowerCase() === 'openfile' && path !== '' &&
+      node.label === `${getFuncDisplayName(node.dgFunc)}: ${fileNameOf(path)}`)
+      node.label = fileNameOf(path);
     // Migration: older saves carried the per-node annotation in properties.description.
     node.description = docNode.description ?? String(docNode.properties?.description ?? '');
     delete (node.properties as Record<string, unknown>).description;
