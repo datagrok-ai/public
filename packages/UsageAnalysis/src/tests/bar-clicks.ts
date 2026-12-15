@@ -106,7 +106,6 @@ category('Bar clicks', () => {
     const users = await chart(view, 'UserStats');
     const shows = (v: DG.Viewer, rowSource: string, title: string) =>
       v.props.rowSource === rowSource && v.props.title === title;
-    grok.shell.o = null;
 
     click(packages, 'bar DiffStudio');
     await waitUntil(() => shows(users, DG.RowSet.Filtered, 'Users activity in DiffStudio package'),
