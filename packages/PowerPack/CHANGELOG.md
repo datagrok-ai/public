@@ -2,6 +2,17 @@
 
 ## v.next
 
+* [public#4992](https://github.com/datagrok-ai/public/issues/4992): Formula Lines: Fixed a constant line such as `${HEIGHT} = 180` moving to the other axis when that axis changes; it stays on the axis that shows its column
+* [public#4995](https://github.com/datagrok-ai/public/issues/4995): Formula Lines: Fixed Line - Horizontal on a trellis of line charts taking the column instead of the aggregated `${avg(AGE)}`, and not being drawn
+* [public#4996](https://github.com/datagrok-ai/public/issues/4996): Formula Lines: Fixed Line - Horizontal and Line on a line chart picking the X column instead of the Y column
+* [public#4997](https://github.com/datagrok-ai/public/issues/4997): Formula Lines: Fixed the default value of a line or band on a small-valued column rounding to `0.0`
+* [public#4998](https://github.com/datagrok-ai/public/issues/4998): Formula Lines: Fixed unknown names, functions, missing columns and bad band bounds being accepted with OK enabled, also when typed in the list
+* [public#5000](https://github.com/datagrok-ai/public/issues/5000): Formula Lines: Fixed Clone losing the color and the arrangement of the item
+* [public#5003](https://github.com/datagrok-ai/public/issues/5003): Formula Lines: Fixed the default title not following a formula edited in the list
+* [public#5004](https://github.com/datagrok-ai/public/issues/5004): Formula Lines: Fixed the Value of a constant line showing the parsed formula, such as `Mul(Avg(GetColumn("AGE")), 4)`, instead of what was typed
+* core#2508: Formula Lines: Fixed a line added from a trellis cell's menu being drawn in that cell only; the dialog previews the inner viewer of a trellis plot
+* core#2509: Formula Lines: Fixed CANCEL keeping an item added from the axis menu (needs the platform's axis-menu fix)
+* core#2523: Formula Lines: Fixed a line on a datetime column being misplaced; its default value is `Date(y, m, d)`, or `DateTime(...)` when the time is not midnight
 * core#2513: Add new column: Fixed a column named with `]`, `\` or `}`, such as `IC50 [nM]`, inserted as a reference the formula does not read (`Avg($[IC50 [nM]])` gave a text column)
 * core#2421: Fixed an error on the context menu of a trellis plot that paints its cells, having no inner viewers
 * core#2186: Markdown file viewer: Fixed scripts and event handlers in a shared `.md` or `.mdx` file running for everyone who opens it: the file is rendered sanitized (needs the platform's `ui.input.markdownPreview` fix)

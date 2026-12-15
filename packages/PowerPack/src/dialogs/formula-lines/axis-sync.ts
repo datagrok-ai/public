@@ -2,7 +2,7 @@ import * as DG from 'datagrok-api/dg';
 import {Subscription} from 'rxjs';
 
 import {Editor} from './editor';
-import {getAreaColumn, isAxisToken, regionBoundary, replaceLeadingCol, setAreaColumn, tryGetMeta,
+import {getAreaColumn, getRightSide, isAxisToken, regionBoundary, replaceLeadingCol, setAreaColumn, tryGetMeta,
   wrapCol} from './formulas';
 import {Preview} from './preview';
 import {Table} from './table';
@@ -91,8 +91,17 @@ export function syncConstantLine(item: DG.FormulaLine, propertyName: string,
   if (!meta || meta.argName || !meta.funcName || isAxisToken(meta.funcName))
     return undefined;
 
+  // A line with no orientation, as one typed into a Line item, is on the axis that shows its column;
+  // it follows the axis that has changed only when neither axis shows the column any more.
+  // Column names are case-insensitive: `${HEIGHT}` is on the `height` axis.
+  const name = meta.funcName.toLowerCase();
+  if (!item.orientation && [axisCols.x?.name, axisCols.y?.name].some((n) => n?.toLowerCase() === name))
+    return undefined;
+  const isHorz = item.orientation ? item.orientation === ITEM_ORIENTATION.HORIZONTAL :
+    Y_AXIS_PROPERTIES.includes(propertyName);
+
   let newCol: string | undefined;
-  if (item.orientation === ITEM_ORIENTATION.HORIZONTAL) {
+  if (isHorz) {
     if (Y_AXIS_PROPERTIES.includes(propertyName))
       newCol = axisCols.y?.name;
   } else if (propertyName === 'xColumnName')
@@ -100,7 +109,7 @@ export function syncConstantLine(item: DG.FormulaLine, propertyName: string,
 
   if (!newCol || newCol === meta.funcName)
     return undefined;
-  item.formula = `${wrapCol(newCol)} = ${meta.expression ?? '0'}`;
+  item.formula = `${wrapCol(newCol)} = ${getRightSide(item.formula ?? '') || '0'}`;
   return newCol;
 }
 

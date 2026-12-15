@@ -33,7 +33,7 @@ test.describe("The Annotations group on the box plot's value axis", () => {
     await session.step(24, "When user picks \"Annotations > Add Line\" from the context menu of the \"bottom edge of y axis\" area of box plot viewer", () => pickFromAreaContextMenu(page, "Annotations > Add Line", "bottom edge of y axis", el("box plot viewer")));
     await session.step(25, "Then \"Formula Lines\" dialog should be visible", () => shouldBe(page, el("\"Formula Lines\" dialog"), "visible"));
     await session.step(26, "And editor of Column input in \"Formula Lines\" dialog should have text \"AGE\"", () => shouldHaveText(page, el("editor of Column input in \"Formula Lines\" dialog"), "AGE"));
-    await session.step(27, "And Value input in \"Formula Lines\" dialog should have value \"45\"", () => shouldHaveValue(page, el("Value input in \"Formula Lines\" dialog"), "45"));
+    await session.step(27, "And Value input in \"Formula Lines\" dialog should have value \"45.0\"", () => shouldHaveValue(page, el("Value input in \"Formula Lines\" dialog"), "45.0"));
     await session.step(28, "When user clicks OK button in \"Formula Lines\" dialog", () => clickOn(page, el("OK button in \"Formula Lines\" dialog")));
     await session.step(29, "Then the \"Formula Lines\" dialog should close", () => dialogCloses(page, "Formula Lines"));
     await session.step(30, "And \"formulaLines\" property of box plot viewer should contain \"${AGE} = 45.0\"", () => propertyShouldContain(page, "formulaLines", el("box plot viewer"), "${AGE} = 45.0"));

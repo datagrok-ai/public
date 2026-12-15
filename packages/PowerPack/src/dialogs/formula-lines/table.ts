@@ -1,7 +1,7 @@
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
-import {escapeColName, formatAreaFormula, parseAreaFormula} from './formulas';
+import {escapeColName, formatAreaFormula, getTitleFromFormula, parseAreaFormula} from './formulas';
 import {ItemList} from './item-list';
 import {AxisNames, BTN_CAPTION, EditorItem, isAnnotationRegionType, ITEM_TYPE} from './types';
 
@@ -42,7 +42,8 @@ export class Table {
 
   constructor(
     public readonly items: ItemList,
-    private onItemChangedAction: (rowIdx: number) => void,
+    // [edited] is true when the formula of the item has been edited in the list
+    private onItemChangedAction: (rowIdx: number, edited?: boolean) => void,
     private onItemRemovedAction: (item: EditorItem) => void,
     srcAxes?: AxisNames,
     setCurrentByAxes?: boolean,
@@ -72,12 +73,17 @@ export class Table {
 
   /** Shows the changed title and formula of the item in the [rowIdx] row and makes the row current. */
   public update(rowIdx: number) {
+    this.writeCells(rowIdx);
+    this.currentItemIdx = rowIdx;
+  }
+
+  // Writes the title and the formula of the item in the [rowIdx] row to its cells
+  private writeCells(rowIdx: number) {
     const {title, formula} = this.cellValues(rowIdx);
     this.notify = false;
     this.dataFrame.set('title', rowIdx, title);
     this.dataFrame.set('formula', rowIdx, formula);
     this.notify = true;
-    this.currentItemIdx = rowIdx;
   }
 
   /** Adds the item to the list and makes its row current; returns the row. */
@@ -209,18 +215,33 @@ export class Table {
     if (!item)
       return;
 
+    const formula: string = this.dataFrame.get('formula', rowIdx);
+    let edited: boolean;
     if (isAnnotationRegionType(item.type)) {
       const region = item as DG.AnnotationRegion;
+      edited = formula !== formatAreaFormula(region);
       region.header = this.dataFrame.get('title', rowIdx);
       region.hidden = !this.dataFrame.get('visible', rowIdx);
-      parseAreaFormula(region, this.dataFrame.get('formula', rowIdx));
+      parseAreaFormula(region, formula);
     } else {
       const line = item as DG.FormulaLine;
-      line.title = this.dataFrame.get('title', rowIdx);
-      line.formula = this.dataFrame.get('formula', rowIdx);
+      edited = formula !== line.formula;
+      let title: string = this.dataFrame.get('title', rowIdx);
+      // A default title follows the formula, as on an edit in the form
+      if (edited && (!title || [line.formula, getTitleFromFormula(line.formula ?? '')].includes(title))) {
+        title = getTitleFromFormula(formula);
+        // The table is still firing this change, so the cells are written after it, unless the row holds
+        // another item by then
+        DG.delay(0).then(() => {
+          if (this.items.at(rowIdx) === line)
+            this.writeCells(rowIdx);
+        });
+      }
+      line.title = title;
+      line.formula = formula;
       line.visible = this.dataFrame.get('visible', rowIdx);
     }
-    this.onItemChangedAction(rowIdx);
+    this.onItemChangedAction(rowIdx, edited);
   }
 
   // The row of the first item on the [x] and [y] axes, or -1
