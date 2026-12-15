@@ -29,7 +29,10 @@
       },
       "properties": {
         "viewerType": "Scatter plot",
-        "viewerLook": {},
+        "viewerLook": {
+          "xColumnName": "WEIGHT",
+          "yColumnName": "HEIGHT"
+        },
         "viewerOptionSpecs": [
           {
             "key": "xColumnName",
@@ -57,7 +60,11 @@
             "kind": "string"
           }
         ],
-        "inlinePreview": true
+        "inlinePreview": true,
+        "inlinePreviewSize": {
+          "width": 360,
+          "height": 350
+        }
       },
       "inputValues": {
         "xColumnName": "HEIGHT",

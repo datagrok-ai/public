@@ -27,7 +27,7 @@ test.describe("Show, hide and resize a step's chart", () => {
     enter(page, "Flow app");
     await session.step(12, "And the toolbox pane is hidden", () => toolboxPaneHidden(page));
     await session.step(13, "And the flow \"scatter-on-node.flow\" is loaded", () => flowLoaded(page, "scatter-on-node.flow"));
-    await session.step(14, "And the canvas is zoomed to 70%", () => canvasZoomed(page, 70));
+    await session.step(14, "And the canvas is zoomed to 65%", () => canvasZoomed(page, 65));
     await session.step(15, "And the notification balloons are closed", () => balloonsClosed(page));
     await session.step(16, "When user clicks on preview toggle of \"Scatter Plot\" flow node", () => clickOn(page, el("preview toggle of \"Scatter Plot\" flow node")));
     await session.step(17, "Then \"Scatter Plot\" step chart should be absent", () => shouldBe(page, el("\"Scatter Plot\" step chart"), "absent"));

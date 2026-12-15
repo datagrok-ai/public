@@ -11,7 +11,7 @@ Feature: Show, hide and resize a step's chart
     And the Flow app is open
     And the toolbox pane is hidden
     And the flow "scatter-on-node.flow" is loaded
-    And the canvas is zoomed to 70%
+    And the canvas is zoomed to 65%
     And the notification balloons are closed
     When user clicks on preview toggle of "Scatter Plot" flow node
     Then "Scatter Plot" step chart should be absent
