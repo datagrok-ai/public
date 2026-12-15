@@ -1,6 +1,6 @@
 //api: DG.JsViewer.createTrellisCellPainter, DG.TrellisCellPainter
 // A JS viewer that paints its own trellis cells. When a trellis plot paints its cells,
-// each cell is a bar of its mean value, the selected rows in orange; a click on a bar selects the cell's rows above the mean.
+// each cell is a bar of its mean value, the selected share of its rows in orange at the foot; a click on a bar selects the cell's rows above the mean.
 
 class MeanBarViewer extends DG.JsViewer {
   constructor() {
@@ -30,13 +30,22 @@ class MeanBarViewer extends DG.JsViewer {
         const m = mean(rows, shown);
         if (m === null)
           return;
-        const h = r.height * m / max;
-        g.fillStyle = selected.trueCount > 0 && rows.some((row) => shown.get(row) && selected.get(row)) ? '#ff8c00' : '#2083d5';
+        let n = 0, s = 0;
+        for (const row of rows)
+          if (shown.get(row)) {
+            n++;
+            if (selected.get(row))
+              s++;
+          }
+        const h = r.height * m / max, hs = h * s / n;
+        g.fillStyle = '#2083d5';
         g.fillRect(r.x, r.y + r.height - h, r.width, h);
+        g.fillStyle = '#ff8c00';
+        g.fillRect(r.x, r.y + r.height - hs, r.width, hs);
       },
       hitTest(r, rows, shown, p) {
         const m = mean(rows, shown);
-        return m === null ? null : {part: 0, rows: (row) => shown.get(row) && col.get(row) > m, info: {[`mean ${col.name}`]: m.toFixed(2)}};
+        return m === null ? null : {part: 0, has: (row) => shown.get(row) && col.get(row) > m, info: {[`mean ${col.name}`]: m.toFixed(2)}};
       },
       paintHit(g, r) {
         g.strokeStyle = '#000';

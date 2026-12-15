@@ -553,7 +553,7 @@ export interface TrellisCellHit {
   part: number;
   /** Whether the row (its index in the table) is in the part; every row of the cell when omitted. A click on the part
    * selects these rows, and the tooltip counts them. */
-  rows?: (row: number) => boolean;
+  has?: (row: number) => boolean;
   /** Lines the tooltip adds under the cell's categories, by name. */
   info?: {[name: string]: string};
 }
@@ -565,7 +565,7 @@ export interface TrellisCellHit {
  * cell's rows in the table, shown or not.
  * @see {@link https://public.datagrok.ai/js/samples/ui/viewers/trellis-cell-painter} */
 export interface TrellisCellPainter {
-  /** Called before the cells are painted, with the rows the whole trellis shows, so the cells can share one scale. */
+  /** Called before the cells are painted, with the shown rows of the cells in view, so the cells can share one scale. */
   prepare(df: DataFrame, shown: BitSet): void;
 
   /** Paints the cell `r` of the rows `rows`, of which `shown` are shown and `selected` are selected. */

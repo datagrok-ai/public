@@ -30,7 +30,7 @@ category('AI: Viewers: Trellis cell painter', () => {
             cells.push({r, first: rows[0], canvas: g.canvas});
             g.fillRect(r.x, r.y, r.width, r.height);
           },
-          hitTest: (_r, rows) => ({part: 0, rows: (row) => row === rows[0], info: {first: `${rows[0]}`}}),
+          hitTest: (_r, rows) => ({part: 0, has: (row) => row === rows[0], info: {first: `${rows[0]}`}}),
         };
       }
     }
