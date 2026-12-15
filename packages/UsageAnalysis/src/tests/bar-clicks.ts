@@ -119,7 +119,6 @@ category('Bar clicks', () => {
     expect(shows(users, DG.RowSet.Filtered, 'Users activity in DiffStudio package'), true,
       `the click on alice also reset Users activity: ${users.props.title}`);
 
-    // each click on empty space takes one narrowing back, the first one too
     click(packages, null);
     await waitUntil(() => shows(users, DG.RowSet.All, 'Users activity'),
       `a click on empty space did not restore Users activity: ${users.props.title}`, 5000);
@@ -146,7 +145,6 @@ category('Bar clicks', () => {
     const top = await chart(view, 'Top Errors');
     const df = await table(view, 'Event Errors');
     const hash = df.getCol('error_stack_trace_hash');
-    // not the first error: the filter goes by the clicked error, not by the grid's first row
     click(top, 'bar Range error');
     await waitUntil(() => df.filter.trueCount === 2 && df.filter.getSelectedIndexes().every((i) => hash.get(i) === 's2'),
       `a click on Range error did not filter the errors to its signature: ${df.filter.trueCount} rows`, 5000);
