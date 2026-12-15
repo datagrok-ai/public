@@ -1678,6 +1678,45 @@
   background: var(--grey-1, #f2f2f5);
 }
 
+/* What the step does: one 14px box whatever draws it (a Font Awesome glyph, a platform sprite or image). */
+.ff-node-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-right: -3px;
+  color: var(--grey-6, #4d5261);
+}
+
+.ff-node-icon > .grok-icon {
+  margin: 0;
+  font-size: 13px;
+  line-height: 14px;
+  color: inherit;
+  cursor: inherit;
+}
+
+.ff-node-icon > .image-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+/* The platform's viewer sprites are padded: drawn 18px over the 14px slot, their glyph matches the others. */
+.ff-node-icon[data-icon^="viewer:"] > .svg-icon {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+}
+
+.ff-node-icon > .svg-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
 .ff-node-title-text {
   flex: 1;
   white-space: nowrap;

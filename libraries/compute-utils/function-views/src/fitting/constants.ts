@@ -3,12 +3,20 @@
 
 export enum METHOD {
    NELDER_MEAD = 'Nelder-Mead',
+   PSO = 'Particle swarm',
+   LBFGSB = 'L-BFGS-B',
+   LBFGS = 'L-BFGS',
    GRAD_DESC = 'Gradient descent',
+   ADAM = 'Adam',
  };
 
 export const methodTooltip = new Map([
-  [METHOD.NELDER_MEAD, 'The Nelder-Mead method'],
-  [METHOD.GRAD_DESC, 'The gradient descent method'],
+  [METHOD.NELDER_MEAD, 'The Nelder-Mead method: derivative-free simplex search'],
+  [METHOD.PSO, 'Particle swarm optimization: derivative-free population-based global search'],
+  [METHOD.LBFGSB, 'Limited-memory BFGS with native box bounds: quasi-Newton method with numerical gradient'],
+  [METHOD.LBFGS, 'Limited-memory BFGS: quasi-Newton method with numerical gradient'],
+  [METHOD.GRAD_DESC, 'Gradient descent with momentum and numerical gradient'],
+  [METHOD.ADAM, 'Adam: adaptive-moment gradient method with numerical gradient'],
 ]);
 
 export enum LOSS {
@@ -92,7 +100,10 @@ It computes inputs minimizing deviation measured by [loss function](https://en.w
    * Use switchers to specify target outputs
    * Set target value for each selected item
 
-3. Choose ${HELP_ITEMS.METHOD}. Press <i class="grok-icon fal fa-cog"></i> to specify its settings.
+3. Choose ${HELP_ITEMS.METHOD}. Press <i class="grok-icon fal fa-cog"></i> to specify its settings:
+   * Nelder-Mead and particle swarm do not use derivatives: robust to noisy or non-smooth models
+   * L-BFGS-B, L-BFGS, gradient descent and Adam use a numerical gradient: fast on smooth models.
+     L-BFGS-B handles the input bounds natively
 
 4. Press the "Run" icon <i class="fas fa-play"></i> on the top panel to perform fitting. You will get a
 [grid](https://datagrok.ai/help/visualize/viewers/grid) containing
@@ -110,7 +121,11 @@ It computes inputs minimizing deviation measured by [loss function](https://en.w
 # Learn more
 
 * [Parameters optimization](${HELP_LINK})
-* [Nelder-Mead method](https://en.wikipedia.org/wiki/Nelder%E2%80%93Mead_method)`;
+* [Nelder-Mead method](https://en.wikipedia.org/wiki/Nelder%E2%80%93Mead_method)
+* [Particle swarm optimization](https://en.wikipedia.org/wiki/Particle_swarm_optimization)
+* [L-BFGS and L-BFGS-B](https://en.wikipedia.org/wiki/Limited-memory_BFGS)
+* [Gradient descent](https://en.wikipedia.org/wiki/Gradient_descent)
+* [Adam](https://en.wikipedia.org/wiki/Stochastic_gradient_descent#Adam)`;
 
 export enum INDICES {
   SINGLE_VAL = 0,

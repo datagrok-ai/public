@@ -2078,6 +2078,7 @@ export interface IDartApi {
   grok_DockerContainer_Status(dc: any): any;
   grok_MathActions_GetDensity(dataFrame: any, xBins: Num, yBins: Num, xColName: String, yColName: String): any;
   grok_DayJs_To_DateTime(milliseconds: Num): any;
+  grok_DateTime_To_Milliseconds(dt: any): any;
   grok_Test_GetTestDataGeneratorByType(type: String): any;
   grok_Reports_Get(num: Num): Promise<any>;
   grok_Reports_Find(id: String): Promise<any>;

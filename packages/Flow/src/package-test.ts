@@ -52,6 +52,7 @@ import './tests/slot-visibility-tests';
 import './tests/unsaved-changes-tests';
 import './tests/dependent-inputs-tests';
 import './tests/run-failure-tests';
+import './tests/node-icon-tests';
 
 export let _package = new DG.Package();
 export { tests };

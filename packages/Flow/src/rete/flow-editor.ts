@@ -39,7 +39,7 @@ import {FlowAnnotation, AnnotationDoc, ANNOTATION_COLORS, ANNOTATION_TITLE_SIZES
 import {
   FlowGroup, GroupDoc, GROUP_TITLE_H, GROUP_PAD, GROUP_DOT_TOP, GROUP_DOT_STEP,
 } from './node-group';
-import {computeLayers, layoutGraph, LayoutEdge} from './graph-layout';
+import {computeLayers, layoutGraph, LayoutEdge, estimateNodeHeight, estimateNodeWidth} from './graph-layout';
 // Type-only — the value side of node-factory stays a dynamic import (lazy).
 import type {CompatibleNodeType, SocketSuggestion} from './node-factory';
 
@@ -3339,13 +3339,19 @@ export class FlowEditor {
 
   async addNodeAtCenter(node: FlowNode): Promise<FlowNode> {
     await this.editor.addNode(node);
-    const spot = this.findFreeSpot(this.viewportCenter(), node.id);
+    // Sized as it renders: a viewer arrives with its in-node chart, far larger than a plain card.
+    const w = estimateNodeWidth(node);
+    const h = estimateNodeHeight(node);
+    // Centered on the view's center: a top-left there leaves a viewer's chart hanging off the bottom, and the
+    // pan that brings it back walks the earlier nodes off-screen.
+    const c = this.viewportCenter();
+    const spot = this.findFreeSpot({x: c.x - w / 2, y: c.y - h / 2}, node.id, w, h);
     node.pos = spot;
     await this.area.translate(node.id, spot);
-    // Pan only when the spot isn't already in view — chasing every new node
-    // walks the earlier nodes off-screen.
-    if (!this.isSpotVisible(spot))
-      await this.panToNode(node.id);
+    // Pan only when the spot isn't already in view, and only as far as it takes —
+    // centering every new node walks the earlier nodes off-screen.
+    if (!this.isSpotVisible(spot, w, h))
+      await this.keepNodeInView(node.id);
     return node;
   }
 
@@ -3371,24 +3377,31 @@ export class FlowEditor {
         return {x: n.pos.x, y: n.pos.y, w: sz.w, h: sz.h};
       });
     const margin = 30;
-    const free = (x: number, y: number): boolean => others.every((o) =>
-      x + w + margin <= o.x || x >= o.x + o.w + margin ||
-      y + h + margin <= o.y || y >= o.y + o.h + margin);
+    const clearOf = (o: {x: number; y: number; w: number; h: number}, x: number, y: number): boolean =>
+      x + w + margin <= o.x || x >= o.x + o.w + margin || y + h + margin <= o.y || y >= o.y + o.h + margin;
+    const free = (x: number, y: number): boolean => others.every((o) => clearOf(o, x, y));
     if (free(start.x, start.y)) return start;
+    // First just past what is in the way, on the same row: a whole ring step overshoots a narrow canvas, and the
+    // pan that brings the node back pushes the earlier ones out of view.
+    let slid = {x: start.x, y: start.y};
+    for (let i = 0; i <= others.length && !free(slid.x, slid.y); i++) {
+      const inTheWay = others.filter((o) => !clearOf(o, slid.x, slid.y));
+      slid = {x: Math.max(...inTheWay.map((o) => o.x + o.w + margin)), y: slid.y};
+    }
+    const candidates = [slid];
     for (let ring = 1; ring <= 8; ring++) {
-      const dx = ring * 260;
-      const dy = ring * 180;
-      const candidates = [
+      const dx = ring * Math.max(260, w + margin);
+      const dy = ring * Math.max(180, h + margin);
+      candidates.push(
         {x: start.x + dx, y: start.y}, {x: start.x, y: start.y + dy},
         {x: start.x + dx, y: start.y + dy}, {x: start.x - dx, y: start.y},
         {x: start.x, y: start.y - dy}, {x: start.x - dx, y: start.y + dy},
         {x: start.x + dx, y: start.y - dy}, {x: start.x - dx, y: start.y - dy},
-      ];
-      for (const c of candidates) {
-        if (free(c.x, c.y)) return c;
-      }
+      );
     }
-    return start;
+    // A free spot in view needs no pan; failing that, the first free one.
+    const fits = candidates.filter((c) => free(c.x, c.y));
+    return fits.find((c) => this.isSpotVisible(c, w, h)) ?? fits[0] ?? start;
   }
 
   async addNodeAt(node: FlowNode, x: number, y: number): Promise<FlowNode> {
@@ -3398,17 +3411,25 @@ export class FlowEditor {
     return node;
   }
 
-  /** Pure translate (zoom preserved); waits one rAF so the node is measurable. */
-  async panToNode(id: string): Promise<void> {
+  /** Pan (zoom kept) the least distance that brings the node's card fully into
+   *  view: a node added outside it, or the canvas shrinking under it when the preview panel opens. */
+  async keepNodeInView(id: string, margin = 16): Promise<void> {
     const node = this.editor.getNode(id);
     if (!node) return;
     await new Promise<void>((r) => requestAnimationFrame(() => r()));
     const sz = this.measureNode(id);
-    const cx = node.pos.x + sz.w / 2;
-    const cy = node.pos.y + sz.h / 2;
-    const rect = this.area.container.getBoundingClientRect();
-    const k = this.area.area.transform.k;
-    await this.area.area.translate(rect.width / 2 - cx * k, rect.height / 2 - cy * k);
+    const rect = this.canvasEl.getBoundingClientRect();
+    const t = this.area.area.transform;
+    const shift = (start: number, size: number, room: number): number => {
+      let d = 0;
+      if (start + size + margin > room) d = room - margin - (start + size);
+      if (start + d < margin) d = margin - start;
+      return d;
+    };
+    const dx = shift(node.pos.x * t.k + t.x, sz.w * t.k, rect.width);
+    const dy = shift(node.pos.y * t.k + t.y, sz.h * t.k, rect.height);
+    if (dx !== 0 || dy !== 0)
+      await this.area.area.translate(t.x + dx, t.y + dy);
   }
 
   /** Snap to native zoom (1) and pan so a `w`×`h` box anchored at the node's
@@ -3601,6 +3622,8 @@ export class FlowEditor {
       entry.portal.insertBefore(content, entry.portal.firstChild);
       entry.content = content;
     }
+    // Named after its step, as the card is: the portal lives outside the card's DOM.
+    entry.portal.setAttribute('aria-label', this.editor.getNode(nodeId)?.label ?? '');
     // A kept (stale) preview whose node a run has not reached yet gets a
     // recalculating overlay instead of silently showing outdated content.
     const pending = this.callbacks.isInlinePreviewPending?.(nodeId) ?? false;

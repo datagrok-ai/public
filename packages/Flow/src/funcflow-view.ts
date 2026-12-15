@@ -53,6 +53,7 @@ import {createHelpButton, openGuideMenu} from './guide/guide-launcher';
 import {TUTORIALS} from './guide/guide-content';
 import {summarizeFlow} from './summary/summary-generator';
 import {FlowAIContext} from './ai-tools';
+import {fileNameOf, isStampedFileTitle} from './utils/naming';
 
 const FLOW_TEMPLATES: {label: string; file: string; desc: string}[] = [
   {label: 'Workflow demo', file: 'Workflow Demo.flow', desc: 'A sample multi-step data workflow.'},
@@ -357,6 +358,14 @@ export class FuncFlowView extends DG.ViewBase {
       syncDivider(state);
       if (lastPanelState === 'hidden' && state !== 'hidden')
         this.flow?.setMinimapCollapsed(true);
+      // The panel takes its height from the canvas: keep the step whose result it shows in view
+      // once the splitter has laid the smaller canvas out.
+      if (lastPanelState === 'hidden' && state === 'expanded') {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const id = this.outputPreview.currentNodeId;
+          if (id) void this.flow?.keepNodeInView(id);
+        }));
+      }
       lastPanelState = state;
     };
     syncDivider(this.outputPreview.panelState);
@@ -771,9 +780,9 @@ export class FuncFlowView extends DG.ViewBase {
     if (path === '') return;
     // Restamp only machine-stamped titles — a user-renamed node keeps its name.
     const base = (node.dgFunc ? getFuncDisplayName(node.dgFunc) : '') || 'Open File';
-    if (node.label !== base && !node.label.startsWith(`${base}: `)) return;
-    const fileName = path.split('/').pop() || path;
-    const label = `${base}: ${fileName}`;
+    if (!isStampedFileTitle(node.label, base)) return;
+    // The file name alone: the node's icon already says it is a file being opened.
+    const label = fileNameOf(path);
     if (node.label === label) return;
     const clean = !this.hasUnsavedChanges();
     node.label = label;
@@ -977,8 +986,7 @@ export class FuncFlowView extends DG.ViewBase {
     const node = await this.addNodeByTypeAtDrop(typeName, dropEvent);
     if (node) {
       node.inputValues['fullPath'] = filePath;
-      const fileName = filePath.split('/').pop() || filePath;
-      node.label = `${node.label}: ${fileName}`;
+      node.label = fileNameOf(filePath);
       await this.flow.updateNode(node.id);
       this.flow.notifyNodeParamsChanged(node.id);
     }

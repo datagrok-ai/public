@@ -1,7 +1,17 @@
 # Flow changelog
 
-## v.next
+## 1.0.5 (2026-12-15)
 
+* Canvas: A step added from the toolbox goes to the nearest free spot in view (centered, else just past the steps in its way); the canvas pans only when nothing fits, and then only as far as it takes, so the steps already there stay in sight
+* Preview panel: Opening the panel under the canvas keeps the step whose result it shows in view
+* Tests: Added BDD guides (filmed as the GIFs of the Flow help page): building, running, and a chart on a step
+
+## 1.0.3 (2026-12-15)
+
+* Viewers: A viewer node added to the canvas shows its chart on the node from the start (in-node preview on, ⊟ in its title hides it); saved flows keep what they had, and a new node is placed clear of the others at its full size
+* Open File: A node that opens a file is titled with the file name alone (`SPGI.csv`, was `Open File: SPGI.csv`); flows saved with the longer titles load with the short ones
+* Nodes: Every node's title carries an icon of what it does, collapsed nodes too: a file by its type, a viewer, a script by its language, a query, a saved flow, a filter, a sum; files, viewers, scripts and queries use the platform's own icons
+* Guides: Added "How do I show a chart on its node?"; the guides name a file's node by its file name
 * [public#4895](https://github.com/datagrok-ai/public/issues/4895): A failed step no longer stops the whole run: only the steps that depend on it are skipped and every other branch runs, in Run and in autorun. A skipped step says which step it waited for, with its own status dot that reads on a collapsed card too. A flow called as a function (Run… from Browse, a dashboard refresh, a step of another flow) still fails at its first failed step
 * [public#4849](https://github.com/datagrok-ai/public/issues/4849): Fixed a failed step showing only "Error": the message is read from whatever the step threw (platform failures arrive as plain strings), shown on the card (first sentence), in the tooltip and on the collapsed card's status dot (full text, capped), and in the Execution section as a formatted error; every failure is also logged to the console
 * [public#4828](https://github.com/datagrok-ai/public/issues/4828): Fixed Stop and closing the view not stopping a run: the run ends before its next step and the step that was running says "Stopped"
@@ -29,7 +39,7 @@
 
 * Fixed the npm package: 1.0.0 was published with unresolved `workspace:` and `catalog:` dependency versions
 
-## 1.0.0
+## 1.0.0 (2026-11-28)
 
 * String Input and the other input nodes: Choices commit on Enter or when the field loses focus and update the node's editor and the panel; a function reference (`Package:func()`) is checked and written into the input's header, so the run dialog shows its values as a dropdown, and what can't be used is flagged on the field
 * Added: Run from here in a node's context menu: the node and everything after it, with the other branches read from what earlier runs captured

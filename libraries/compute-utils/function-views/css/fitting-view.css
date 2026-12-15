@@ -24,6 +24,31 @@
     font-weight: bold;
 }
 
+.ui-input-root.fit-view-formula-toggle {
+    position: relative;
+}
+
+/* In the side column of the form, as the info icon of a target (the root has a 50px left margin) */
+.fit-view-formula-toggle > .fit-view-formula-info {
+    position: absolute;
+    left: -36px;
+    top: 50%;
+    transform: translateY(-50%);
+}
+
+.fit-view-formula-vars {
+    max-width: 500px;
+    max-height: 800px;
+    overflow-y: auto;
+    user-select: text;
+    padding: 10px;
+}
+
+.fit-view-formula-vars-grid {
+    display: grid;
+    grid-template-columns: 50% 50%;
+}
+
 .fit-view-ribbon-text {    
     font-weight: normal;
     margin-left: 2px;

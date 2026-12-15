@@ -8,7 +8,7 @@ The package is accessible via **Apps > Compute > Diff Studio** in the Datagrok p
 
 ## Key Dependencies
 
-- **diff-grok** (v1.2.0+) - Core ODE solver library implementing CVODE, LSODA, MRT, ROS3PRw, ROS34PRw, RK3, RK4, RKDP, AB4, and AB5 methods
+- **diff-grok** (1.4.0) - Core ODE solver library implementing CVODE, LSODA, MRT, ROS3PRw, ROS34PRw, RK3, RK4, RKDP, AB4, and AB5 methods
 - **@datagrok-libraries/compute-utils** - Provides sensitivity analysis and fitting views
 - **CodeMirror 6** - Code editor for IVP formula editing
 - **@datagrok-libraries/test** - Testing utilities
@@ -23,13 +23,26 @@ The package is accessible via **Apps > Compute > Diff Studio** in the Datagrok p
 - Manages templates, library examples, and user models
 - Integrates with sensitivity analysis and parameter fitting
 - File preview and browser integration
-- ~2300+ lines - the heart of the user interface
+- ~3200 lines - the heart of the user interface
+
+**editor-state.ts** - Registry of built-in models and templates
+- `EDITOR_STATE` enum, the state/title/model maps (`MODEL_BY_STATE`, `STATE_BY_TITLE`, `TITLE_BY_STATE`) and the `MODELS` list
+- `stateToPath()`, `getLink()` (help link), `getModelIconUrl()`, `buildModelTooltip()`
+
+**editor-completions.ts** - `contrCompletions()`, CodeMirror autocompletion of `#` control expressions
+
+**app-types.ts** - Types shared by `app.ts` and its callers (`UiOptions`, `ItemPreviewMeta`, `Browsing`, ...)
+
+**hub.ts** - `DiffStudioHub`, the start view with cards of templates, library, recent and user models
+
+**facet-grid.ts**, **diff-studio-facet-viewer.ts** - Faceted grid of line charts (one per output variable); the viewer is registered as `DiffStudio Facet` and hidden from the Add-viewer gallery
+
+**ivp-runtime.ts** - `runDiffStudioModel()`, solves an `.ivp` from App Data with given inputs; called by the generated model functions (see Package Functions)
 
 **solver-tools.ts**
-- Thin wrapper around `diff-grok` methods (lsoda, mrt, ros3prw, ros34prw, rk3, rk4, rkdp, ab4, ab5)
+- Thin wrapper around `diff-grok` methods (cvode, lsoda, mrt, ros3prw, ros34prw, rk3, rk4, rkdp, ab4, ab5)
 - `solveDefault()` - uses ROS34PRw by default
-- `solveIVP()` - customizable solver with options
-- `getMethod()` - resolves method name from solver options
+- `solveIVP()` - customizable solver with options; the method is resolved from the options by the internal `getMethod()`
 - Converts solver output to Datagrok DataFrames
 
 **scripting-tools.ts**
@@ -44,9 +57,13 @@ The package is accessible via **Apps > Compute > Diff Studio** in the Datagrok p
 - Manages model execution with Diff Studio UI
 - Handles dock layout ratios for inputs/graphs
 
-**utils.ts**
-- `error()` - Calculates max absolute deviation between DataFrames
-- `unusedFileName()` - Generates unused IVP file names
+**utils.ts** - Helpers of `app.ts` and the hub, grouped by area:
+- Model files: `unusedFileName()`, `sanitizeModelFileName()`, reading and caching model content
+- Caches with prefetch / sync snapshot / invalidate for Recent models, My Models files, external library entries and folder listings
+- Lookup tables (`#meta.inputs`): `getLookupsInfo()`, `getInputsTable()`
+- Starting URL: `findParamsIdx()`, `parseStartingInputs()`; argument checks: `getArgIssue()`
+- UI: `closeWindows()`, `removeTitle()`, `removeTitleBar()`, `getCategoryWidget()`, `getLineChartOptions()`
+- `error()` - max absolute deviation between DataFrames (used by tests)
 
 **callbacks/** directory
 - `callback-base.ts` - Base callback interface
@@ -67,6 +84,8 @@ The package is accessible via **Apps > Compute > Diff Studio** in the Datagrok p
 - Advanced - includes expressions, constants, parameters, tolerance
 - Extended - demonstrates annotation features for UI generation
 
+Also `DEMO_TEMPLATE` (model of the Diff Studio demo) and `ENERGY_N_CONTROL`.
+
 **use-cases.ts** - Built-in examples:
 - Chemical reactions (mass-action kinetics)
 - Robertson's model (stiff equations)
@@ -77,13 +96,11 @@ The package is accessible via **Apps > Compute > Diff Studio** in the Datagrok p
 - Nimotuzumab (population pharmacokinetic)
 - Bioreactor processes
 - Pollution (air pollution model, 25 reactions)
+- Lotka-Volterra (predator-prey)
 
-**demo/** directory - Standalone model demonstrations:
-- `acid-production.ts` - Gluconic acid production model
-- `ball-flight.ts` - Ball trajectory simulation
-- `bioreactor.ts` - Controlled fab-arm exchange mechanism
-- `pk-pd.ts` - PK-PD simulation demo
-- `pollution.ts` - Air pollution model
+**demo/** directory:
+- `ball-flight.ts` - Ball trajectory simulation (`ballFlight` model function)
+- `demo-defs.ts` - Equations and help text of the PK-PD and Bioreactor demos
 
 ### Files Structure
 
@@ -93,19 +110,21 @@ files/
     basic.ivp
     advanced.ivp
     extended.ivp
-  library/            # Example .ivp files
+  library/            # Example .ivp files, plus .csv inputs/data and .md help of some of them
     chem-react.ivp
     robertson.ivp
     fermentation.ivp
     pk.ivp
     pk-pd.ivp
-    ga-production.ivp
+    acid-production.ivp
     nimotuzumab.ivp
     bioreactor.ivp
     pollution.ivp
     energy-n-control.ivp
-  icons/              # Model icons
+  models/             # .ivp + .md of the Bioreactor and PK-PD Model Hub models
+  icons/              # Model and ribbon icons
   ball-flight-trajectory.csv
+  ball-flight.md
 ```
 
 ## IVP File Format
@@ -154,17 +173,19 @@ Annotations (in `{...}`) control UI generation: `caption`, `category`, `min`, `m
 - `solveEquations(problem: ODEs, options: SolverOptions)` - Solve with custom options
 - `solveODE(problem: string)` - Parse and solve IVP from string
 
-**Model functions:**
-- `acidProduction()` - Gluconic acid production model
-- `ballFlight()` - Ball trajectory model
-- `Bioreactor()` - Bioreactor model
-- `pkPdNew()` - PK-PD model
-- `pollution()` - Air pollution model
+**Model functions (Model Hub):**
+- `ballFlight()` - Ball trajectory model, declared in `package.ts`
+- Acid Production, Pollution, Bioreactor, PK-PD - generated into `package.g.ts` (`ivpModel_*`) by the build from `.ivp` files with `#meta.role: model` (`files/library/acid-production.ivp`, `files/library/pollution.ivp`, `files/models/*.ivp`); they call `runDiffStudioModel()`. To add such a model, add the meta line to an `.ivp`; do not edit `package.g.ts`.
 - `runModel()` - Run model with Diff Studio UI
+
+**Viewers:**
+- `diffStudioFacetViewer()` - `DiffStudio Facet`, faceted line charts of a solution
 
 **Utility functions:**
 - `serializeEquations(problem: string)` - Parse IVP to object
 - `odesToCode(serialization: IVP)` - Generate JS code from IVP
+- `runDiffStudioTreeBrowser(treeNode)` - Builds the Diff Studio tree in the Browse panel
+- `dock()`, `info()` - Developer sandboxes (docking experiment, prints `webRoot`)
 
 **Demos:**
 - `runDiffStudioDemo()` - Interactive demo
@@ -195,8 +216,8 @@ Tests are organized in `src/tests/`:
 **parser-tests.ts**
 - Tests for IVP parser
 
-**test-utils.ts**
-- Shared test utilities
+**test-utils.ts**, **output-expr-models.ts**
+- Shared test utilities and test models with `#output` expressions
 
 ## Numerical Methods
 

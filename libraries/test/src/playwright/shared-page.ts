@@ -81,9 +81,13 @@ export async function resetShell(page: Page): Promise<void> {
 
     // a closed viewer's property grid outlives it in the context panel and `shell.o = null` is
     // ignored, so the next spec's property helpers edit a dead grid; the accordion section state
-    // is persisted per column and gives later specs a live filter widget they never opened
+    // is persisted per column and gives later specs a live filter widget they never opened; a property
+    // category left collapsed ("d4-panel-Data") hides the rows a later spec expects to see
     for (const g of Array.from(document.querySelectorAll('.property-grid'))) g.remove();
-    try { for (const k of Object.keys(localStorage)) if (k.startsWith('Accordion:')) localStorage.removeItem(k); } catch (_) {}
+    try {
+      for (const k of Object.keys(localStorage))
+        if (k.startsWith('Accordion:') || k.startsWith('d4-panel-')) localStorage.removeItem(k);
+    } catch (_) {}
 
     try { grok.shell.windows.simpleMode = false; } catch (_) {}
     // with the context panel hidden, `grok.shell.o = viewer` is ignored and no property grid is

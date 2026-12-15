@@ -126,6 +126,9 @@ export class FlowNode extends ClassicPreset.Node<
   /** Source package of the underlying function (`''` for core / built-ins). */
   dgPackageName = '';
 
+  /** Func nodes: the "what it does" category (title color, icon); runtime-only, recomputed on construction. */
+  dgCategory?: string;
+
   /** Visual position, kept in sync with AreaPlugin's NodeView for serialization. */
   pos: {x: number; y: number} = {x: 0, y: 0};
 

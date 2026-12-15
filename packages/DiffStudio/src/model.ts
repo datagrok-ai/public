@@ -6,7 +6,8 @@ import * as DG from 'datagrok-api/dg';
 
 // @ts-ignore
 import '../css/app-styles.css';
-import {DiffStudio, UiOptions} from './app';
+import {DiffStudio} from './app';
+import {UiOptions} from './app-types';
 
 export type ModelInfo = {
   equations: string;

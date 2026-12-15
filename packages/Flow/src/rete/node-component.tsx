@@ -13,6 +13,7 @@ import {FlowNode, FlowScheme, EXEC_IN_KEY, EXEC_OUT_KEY, ORDER_SOCKET_TYPE, isEx
   hiddenSocketRow, supportsInlinePreview, inlinePreviewEnabled, inlinePreviewSize,
   INLINE_PREVIEW_SIZE_PROP} from './scheme';
 import {InputValueControl} from './nodes/input-value-control';
+import {buildNodeIcon, iconDrawsNothing, nodeIconKey, nodeIconSpec, viewerIconFallback} from './node-icons';
 import {missingStepAdvice, missingStepLine} from './nodes/missing-step-node';
 import {TypedSocket} from './sockets';
 import {getSlotColor, getSlotLetter, pastelize} from '../types/type-map';
@@ -135,6 +136,7 @@ export function FlowNodeComponent(props: NodeProps): React.JSX.Element {
           data-status={dgStatus}
           title={node.missingFunc ? missingStepAdvice(node.missingFunc) : statusTip || 'Not run yet'}
         />
+        {nodeIcon(node)}
         <span className="ff-node-title-text" data-testid={tid('node-title-text')} title={node.label}>{node.label}</span>
         {previewCapable && (
           <span
@@ -293,6 +295,21 @@ export function FlowNodeComponent(props: NodeProps): React.JSX.Element {
       )}
     </div>
   );
+}
+
+/** The title's icon, rebuilt only when what it shows changes (a file of another type, another viewer). A ref
+ *  callback rather than a hook: the span's children are ours, React renders none into it. */
+function nodeIcon(node: FlowNode): React.JSX.Element {
+  const spec = nodeIconSpec(node);
+  const key = nodeIconKey(spec);
+  const mount = (host: HTMLSpanElement | null): void => {
+    if (!host || host.dataset.built === key) return;
+    host.dataset.built = key;
+    const el = buildNodeIcon(spec, node);
+    host.replaceChildren(el);
+    if (iconDrawsNothing(el)) host.replaceChildren(viewerIconFallback(spec));
+  };
+  return <span className="ff-node-icon" data-testid={tid('node-icon')} data-icon={key} ref={mount} />;
 }
 
 /** In-node preview of a viewer/widget output. The in-card container only

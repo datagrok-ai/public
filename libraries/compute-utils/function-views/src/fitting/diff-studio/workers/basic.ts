@@ -2,17 +2,19 @@
 
 import {Extremum, ValueBoundsData} from '../../optimizer-misc';
 import {fit} from '../fitting-utils';
-import {NO_ERRORS, NelderMeadInput, RESULT_CODE} from '../defs';
+import {NO_ERRORS, FittingInput, RESULT_CODE} from '../defs';
 import {COST_FUNC_THRESH, STOP_AFTER_DEFAULT} from '../../constants';
 
 export interface FittingWorkerData {
-  task: NelderMeadInput,
+  task: FittingInput,
   startPoints: Float64Array[],
+  /** Index of the first start point among all ones */
+  startIndex: number,
 }
 
 onmessage = async function(evt: MessageEvent<FittingWorkerData>) {
   try {
-    const {task, startPoints} = evt.data;
+    const {task, startPoints, startIndex} = evt.data;
     const pointsCount = startPoints.length;
     const fitRes = new Array<string>(pointsCount);
     const extremums: Extremum[] = [];
@@ -23,7 +25,7 @@ onmessage = async function(evt: MessageEvent<FittingWorkerData>) {
 
     for (let i = 0; i < pointsCount; ++i) {
       try {
-        const extremum = await fit(task, startPoints[i]);
+        const extremum = await fit(task, startPoints[i], startIndex + i);
         extremums.push(extremum);
         fitRes[i] = NO_ERRORS;
 

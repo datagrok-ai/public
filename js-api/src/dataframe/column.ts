@@ -99,10 +99,11 @@ export class Column<T = any, TInit = T> {
   }
 
   /**
-   * Crates a {@link Column} of string type from categories and indexes
-   * @param name
-   * @param categories
-   * @param indexes */
+   * Creates a {@link Column} of string type from categories and indexes.
+   * The column sorts the categories, so its {@link Column.categories} may come in another order than `categories`.
+   * @param name - column name
+   * @param categories - distinct values
+   * @param indexes - index into `categories` per row; a negative index is an empty cell */
   static fromIndexes(name: string, categories: string[], indexes: Int32Array): Column {
     return toJs(api.grok_Column_FromIndexes(name, categories, indexes));
   }
