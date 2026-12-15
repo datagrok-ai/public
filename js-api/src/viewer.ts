@@ -27,9 +27,13 @@ let api = (typeof window !== 'undefined' ? window : global.window) as any;
 
 /** The platform ignores a non-finite viewport, which its own pan and zoom produce over a collapsed view box; a caller
  * passing one is told. */
+function requireFiniteViewport(values: number[]): void {
+  if (!values.every(Number.isFinite))
+    throw new Error(`Viewport can't be infinite: (${values.join(', ')})`);
+}
+
 function setCanvasViewport(dart: any, viewport: Rect): void {
-  if (![viewport.x, viewport.y, viewport.width, viewport.height].every(Number.isFinite))
-    throw new Error(`Viewport can't be infinite: (${viewport.x}, ${viewport.y}, ${viewport.width}, ${viewport.height})`);
+  requireFiniteViewport([viewport.x, viewport.y, viewport.width, viewport.height]);
   api.grok_CanvasViewportViewer_SetViewport(dart, viewport.x, viewport.y, viewport.width, viewport.height);
 }
 
@@ -844,6 +848,7 @@ export class ScatterPlotViewer extends Viewer<interfaces.IScatterPlotSettings> {
 
   /** Zoom using world coords */
   zoom(x1: number, y1: number, x2: number, y2: number) {
+    requireFiniteViewport([x1, y1, x2, y2]);
     api.grok_ScatterPlotViewer_Zoom(this.dart, x1, y1, x2, y2);
   }
 

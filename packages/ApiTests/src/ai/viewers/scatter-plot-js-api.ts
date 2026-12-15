@@ -67,6 +67,22 @@ category('AI: Viewers: ScatterPlot JS API', () => {
     }
   });
 
+  test('zoom() to a non-finite area throws and keeps the view', async () => {
+    await withAttachedViewer<DG.ScatterPlotViewer>(demog(), DG.VIEWER.SCATTER_PLOT,
+      {xColumnName: 'age', yColumnName: 'height'}, (v) => {
+        const before = v.viewport;
+        let error = '';
+        try {
+          v.zoom(NaN, 150, 60, 200);
+        } catch (e) {
+          error = `${e}`;
+        }
+        expect(error.includes('Viewport can\'t be infinite'), true);
+        const after = v.viewport;
+        expect([after.x, after.y, after.width, after.height].join(), [before.x, before.y, before.width, before.height].join());
+      });
+  });
+
   test('Scatter event Observables are subscribable', async () => {
     const v = demog(20).plot.scatter({xColumnName: 'age', yColumnName: 'height'});
     subscribeAll([v.onZoomed, v.onResetView, v.onViewportChanged,
