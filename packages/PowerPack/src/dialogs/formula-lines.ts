@@ -160,10 +160,7 @@ export class FormulaLinesDialog {
       },
       (item, isValid) => this.setItemValidity(item, isValid),
       (item) => this.invalidItems.has(item),
-      this.host.singleAxisColumnName,
-      this.host.defaultItemZIndex,
-      this.host.dataFrame,
-      (items) => items === this.host.dframeItems,
+      this.host,
     );
   }
 

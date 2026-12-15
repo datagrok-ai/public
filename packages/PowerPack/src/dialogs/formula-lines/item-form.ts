@@ -20,7 +20,7 @@ export interface FormContext {
   onFormulaValidation: (isValid: boolean) => void,
   /** The form checks the saved values again: the dialog holds the item invalid, so a fix made elsewhere counts,
    *  or its formula has just been edited in the list. */
-  invalid: boolean,
+  recheck: boolean,
   /** Runs [change] so that the axes it moves on the preview are not synced back to the item. */
   applyChange: (change: () => void) => void,
 }

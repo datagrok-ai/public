@@ -29,7 +29,7 @@ category('Dialogs', () => {
   // and is not moved to an axis column, which would rewrite it into `${weight} = 0`.
   test('FormulaLines: a formula with no column on the left opens as a formula', async () => {
     const ctx = {dataFrame: df, namesDataFrame: df, defaultItemZIndex: 100, onItemChanged: () => true,
-      onFormulaValidation: () => {}, invalid: false, applyChange: (change: () => void) => change()};
+      onFormulaValidation: () => {}, recheck: false, applyChange: (change: () => void) => change()};
     const form = new FormulaLineForm({type: 'line', formula: '${height}-2.9'}, ctx);
     expect(form.columnInput == null, true, 'a Column input for "${height}-2.9"');
     expect(form.root.querySelector('textarea')?.value, '${height}-2.9');
@@ -73,12 +73,12 @@ category('Dialogs', () => {
   test('FormulaLines: a held-invalid line that is fixed is reported valid when its form opens', async () => {
     const reports: boolean[] = [];
     const ctx = {dataFrame: df, namesDataFrame: df, defaultItemZIndex: 100, onItemChanged: () => true,
-      onFormulaValidation: (v: boolean) => reports.push(v), invalid: true,
+      onFormulaValidation: (v: boolean) => reports.push(v), recheck: true,
       applyChange: (change: () => void) => change()};
     new FormulaLineForm({type: 'line', formula: '${height} = ${weight} + 1'}, ctx);
     new FormulaLineForm({type: 'line', formula: '${height} = ${height} + 1'}, ctx);
     new FormulaLineForm({type: 'line', formula: '${height} = 150'}, ctx);
-    new FormulaLineForm({type: 'line', formula: '${height} = ${weight} +'}, {...ctx, invalid: false});
+    new FormulaLineForm({type: 'line', formula: '${height} = ${weight} +'}, {...ctx, recheck: false});
     // A table line is checked against the table, not the aggregated table of a line chart preview
     const aggregated = DG.DataFrame.fromColumns([DG.Column.fromFloat32Array('avg(height)', new Float32Array([1]))]);
     new FormulaLineForm({type: 'line', formula: '${height} = 150'}, {...ctx, dataFrame: aggregated});

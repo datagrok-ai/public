@@ -22,7 +22,8 @@ const hasRequiredColumns = (caption: string, cols: AxisColumns): boolean =>
 
 /** A default value as formula text: one decimal, or two significant digits below 0.1, which one decimal would
  *  round to zero. A line on a datetime [col] gets the date, with the time unless it is midnight, as the value
- *  of a datetime axis is in microseconds. */
+ *  of a datetime axis is in microseconds. Mirrors `format` and `lineValue` of `addAxisAnnotationsMenu` in core's
+ *  d4 utils.dart, which caps the digits at 20. */
 function formatValue(value: number, col?: DG.Column | null): string {
   if (col?.type === DG.COLUMN_TYPE.DATE_TIME) {
     const d = new Date(value / 1000);
