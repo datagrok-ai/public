@@ -30,3 +30,15 @@ node_modules/
 # Package-owned Playwright E2E suite — not shipped in the npm artifact
 playwright/
 bdd/
+
+# Test run output and auth state written by CI and grok test
+.auth.json
+e2e/
+test-*.log
+test-*.csv
+test-*.json
+test-*.mp4
+
+# Build cache and agent settings
+.turbo/
+.claude/
