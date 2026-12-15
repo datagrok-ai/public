@@ -1,4 +1,4 @@
-// Editor states of Diff Studio: built-in models and templates, their titles, paths, links and icons
+// Editor states of Diff Studio - built-in models and templates, their titles, paths, links and icons
 
 import * as ui from 'datagrok-api/ui';
 
