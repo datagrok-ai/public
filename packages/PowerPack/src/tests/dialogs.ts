@@ -45,6 +45,9 @@ category('Dialogs', () => {
     // only when neither axis shows it
     const constant: DG.FormulaLine = {type: 'line', formula: '${height} = 150'};
     expect(syncConstantLine(constant, 'xColumnName', axes) == null, true, '"${height} = 150" moved off the Y axis');
+    const upperCase: DG.FormulaLine = {type: 'line', formula: '${HEIGHT} = 150'};
+    expect(syncConstantLine(upperCase, 'yColumnName', axes) == null, true, '"${HEIGHT} = 150" moved to "height"');
+    expect(upperCase.formula, '${HEIGHT} = 150');
     expect(syncConstantLine(constant, 'xColumnName', {x: df.col('weight'), y: df.col('age')}), 'weight');
     expect(constant.formula, '${weight} = 150');
   });

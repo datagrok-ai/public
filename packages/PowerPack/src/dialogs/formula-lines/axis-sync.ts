@@ -92,8 +92,10 @@ export function syncConstantLine(item: DG.FormulaLine, propertyName: string,
     return undefined;
 
   // A line with no orientation, as one typed into a Line item, is on the axis that shows its column;
-  // it follows the axis that has changed only when neither axis shows the column any more
-  if (!item.orientation && (meta.funcName === axisCols.x?.name || meta.funcName === axisCols.y?.name))
+  // it follows the axis that has changed only when neither axis shows the column any more.
+  // Column names are case-insensitive: `${HEIGHT}` is on the `height` axis.
+  const name = meta.funcName.toLowerCase();
+  if (!item.orientation && [axisCols.x?.name, axisCols.y?.name].some((n) => n?.toLowerCase() === name))
     return undefined;
   const isHorz = item.orientation ? item.orientation === ITEM_ORIENTATION.HORIZONTAL :
     Y_AXIS_PROPERTIES.includes(propertyName);
