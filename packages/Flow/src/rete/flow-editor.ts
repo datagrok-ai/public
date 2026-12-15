@@ -39,7 +39,7 @@ import {FlowAnnotation, AnnotationDoc, ANNOTATION_COLORS, ANNOTATION_TITLE_SIZES
 import {
   FlowGroup, GroupDoc, GROUP_TITLE_H, GROUP_PAD, GROUP_DOT_TOP, GROUP_DOT_STEP,
 } from './node-group';
-import {computeLayers, layoutGraph, LayoutEdge} from './graph-layout';
+import {computeLayers, layoutGraph, LayoutEdge, estimateNodeHeight, estimateNodeWidth} from './graph-layout';
 // Type-only — the value side of node-factory stays a dynamic import (lazy).
 import type {CompatibleNodeType, SocketSuggestion} from './node-factory';
 
@@ -3339,12 +3339,15 @@ export class FlowEditor {
 
   async addNodeAtCenter(node: FlowNode): Promise<FlowNode> {
     await this.editor.addNode(node);
-    const spot = this.findFreeSpot(this.viewportCenter(), node.id);
+    // Sized as it renders: a viewer arrives with its in-node chart, far larger than a plain card.
+    const w = estimateNodeWidth(node);
+    const h = estimateNodeHeight(node);
+    const spot = this.findFreeSpot(this.viewportCenter(), node.id, w, h);
     node.pos = spot;
     await this.area.translate(node.id, spot);
     // Pan only when the spot isn't already in view — chasing every new node
     // walks the earlier nodes off-screen.
-    if (!this.isSpotVisible(spot))
+    if (!this.isSpotVisible(spot, w, h))
       await this.panToNode(node.id);
     return node;
   }
@@ -3376,8 +3379,8 @@ export class FlowEditor {
       y + h + margin <= o.y || y >= o.y + o.h + margin);
     if (free(start.x, start.y)) return start;
     for (let ring = 1; ring <= 8; ring++) {
-      const dx = ring * 260;
-      const dy = ring * 180;
+      const dx = ring * Math.max(260, w + margin);
+      const dy = ring * Math.max(180, h + margin);
       const candidates = [
         {x: start.x + dx, y: start.y}, {x: start.x, y: start.y + dy},
         {x: start.x + dx, y: start.y + dy}, {x: start.x - dx, y: start.y},

@@ -218,7 +218,8 @@ export function estimateNodeHeight(node: FlowNode): number {
 
 /** Estimated rendered width; constants mirror the funcflow.css min-widths and title font. */
 export function estimateNodeWidth(node: FlowNode): number {
-  const labelWidth = 44 + String(node.label ?? '').length * 6.5;
+  // Title chrome: paddings, status dot, the 14px icon, caret and the gaps between them.
+  const labelWidth = 63 + String(node.label ?? '').length * 6.5;
   // Must cap with the CSS max-width 280 or long-titled nodes get phantom column width.
   const base = Math.min(280, Math.max(node.collapsed ? 160 : 220, labelWidth));
   // A node with the in-node preview lifts the CSS cap — its width is the container's.
