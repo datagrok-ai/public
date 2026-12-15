@@ -393,6 +393,7 @@ export class Data {
 
   /**
    * Merges two tables by the specified key columns.
+   * Rows with an empty key match no row (like SQL NULL); left, right and outer joins keep them as unmatched rows.
    * @param t1 - a table to join
    * @param t2 - a table to join
    * @param keyColumns1 - key column names from the first table
