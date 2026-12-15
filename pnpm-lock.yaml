@@ -2045,6 +2045,12 @@ importers:
         specifier: ^5.3.11
         version: 5.3.11(@babel/core@7.29.7)(react-dom@18.3.1(react@18.3.1))(react-is@19.3.0)(react@18.3.1)
     devDependencies:
+      '@datagrok-libraries/bdd':
+        specifier: workspace:^
+        version: link:../../libraries/bdd
+      '@playwright/test':
+        specifier: ^1.62.1
+        version: 1.63.0
       '@types/react':
         specifier: ^18.3.28
         version: 18.3.31
