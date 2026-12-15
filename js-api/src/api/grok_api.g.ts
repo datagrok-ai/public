@@ -1371,6 +1371,7 @@ export interface IDartApi {
   grok_DomainRow_Get_UpdatedOn(r: any): any;
   grok_DomainRow_Get_AuthorId(r: any): any;
   grok_GetType(x: any): any;
+  grok_GetWrapper(...args: any[]): any;
   grok_EventData_Get_CausedBy(e: any): any;
   grok_EventData_Get_Sender(e: any): any;
   grok_EventData_Get_IsDefaultPrevented(e: any): any;
@@ -2149,16 +2150,22 @@ export interface IDartApi {
   grok_Permission_Create(): any;
   grok_ScriptLanguage_Create(): any;
   grok_DockerImage(): any;
+  grok_DockerImage_fromJson(map: any): any;
   grok_DockerImage_Create(): any;
   grok_DockerImage_Get_description(x: any): any;
+  grok_DockerImage_Set_description(x: any, v: String): any;
   grok_DockerImage_Get_dockerfile(x: any): any;
+  grok_DockerImage_Set_dockerfile(x: any, v: String): any;
   grok_DockerImage_Get_status(x: any): any;
   grok_DockerImage_Set_status(x: any, v: String): any;
   grok_DockerImage_Get_dockerName(x: any): any;
+  grok_DockerImage_Set_dockerName(x: any, v: String): any;
   grok_DockerImage_Get_version(x: any): any;
   grok_DockerImage_Set_version(x: any, v: String): any;
   grok_DockerImage_Get_dockerfilePath(x: any): any;
+  grok_DockerImage_Set_dockerfilePath(x: any, v: String): any;
   grok_DockerImage_Get_updatedBy(x: any): any;
+  grok_DockerImage_Set_updatedBy(x: any, v: String): any;
   grok_DockerImage_Get_logs(x: any): any;
   grok_DockerImage_Set_logs(x: any, v: String): any;
   grok_DockerImage_Get_imageRef(x: any): any;
@@ -2168,6 +2175,7 @@ export interface IDartApi {
   grok_DockerImage_Get_dockerFullName(x: any): any;
 
   // Generated from ../../shared/ddt/lib/ddt.api.g.dart
+  grok_histogram(col: any, bitset: any, flag: Bool, bins: Num, logScale: Bool): any;
   grok_Tags_Create(): any;
   grok_FuncOptions_Create(): any;
   grok_FuncParamOptions_Create(): any;
