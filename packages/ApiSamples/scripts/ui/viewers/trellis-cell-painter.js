@@ -27,17 +27,17 @@ class MeanBarViewer extends DG.JsViewer {
         max = col.stats.max || 1;
       },
       paint(g, {rect: r, rows, shown, selected}) {
-        const m = mean(rows, shown);
-        if (m === null)
-          return;
-        let n = 0, s = 0;
+        let sum = 0, n = 0, s = 0;
         for (const row of rows)
           if (shown.get(row)) {
+            sum += col.get(row);
             n++;
             if (selected.get(row))
               s++;
           }
-        const h = r.height * m / max, hs = h * s / n;
+        if (n === 0)
+          return;
+        const h = r.height * sum / n / max, hs = h * s / n;
         g.fillStyle = '#2083d5';
         g.fillRect(r.x, r.y + r.height - h, r.width, h);
         g.fillStyle = '#ff8c00';
@@ -47,9 +47,11 @@ class MeanBarViewer extends DG.JsViewer {
         const m = mean(rows, shown);
         return m === null ? null : {part: 0, has: (row) => shown.get(row) && col.get(row) > m, info: {[`mean ${col.name}`]: m.toFixed(2)}};
       },
-      paintHit(g, {rect: r}) {
+      // the trellis frames the hovered cell; this outlines its bar
+      paintHit(g, {rect: r, rows, shown}) {
+        const h = r.height * mean(rows, shown) / max;
         g.strokeStyle = '#000';
-        g.strokeRect(r.x, r.y, r.width, r.height);
+        g.strokeRect(r.x, r.y + r.height - h, r.width, h);
       },
     };
   }
