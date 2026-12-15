@@ -34,6 +34,14 @@ export {BitSet, Column, DartWidget, DataConnection, DataFrame, DataQuery, Entity
 
 export const toDart = (x) => x?.dart ?? x;
 
+/** The categorical palette as a short sample (js-api color.ts), a grey among its hues; toHtml as the platform
+ * writes it (#rrggbb). */
+export class Color {
+  static categoricalPalette = [0xFF1F77B4, 0xFF7F7F7F, 0xFFFF7F0E, 0xFF2CA02C];
+  static getCategoricalColor(i) { return Color.categoricalPalette[i % Color.categoricalPalette.length]; }
+  static toHtml(c) { return '#' + (c & 0xFFFFFF).toString(16).padStart(6, '0'); }
+}
+
 export class StringUtils {
   static levenshteinDistance = levenshteinDistance;
   static jaroWinklerDistance = jaroWinklerDistance;
