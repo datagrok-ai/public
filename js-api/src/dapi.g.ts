@@ -17,7 +17,4 @@ async function _fetch(url: string, options: RequestInit = {}): Promise<any> {
 }
 
 export namespace dapi2 {
-  export namespace chats {
-  }
-
 }
