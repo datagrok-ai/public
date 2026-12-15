@@ -785,6 +785,17 @@ span.d4-entity-markup-row > div.forge-model-line {
   color: var(--text-color-light);
 }
 
+/* 4 px under a title and before the first grey line of a run; flex margins do not collapse. */
+.forge-tooltip > .forge-tooltip-title,
+.forge-tooltip > .forge-cards-tip-head,
+.forge-tooltip > .forge-quality-tip-state {
+  margin-bottom: 4px;
+}
+
+.forge-tooltip :not(.forge-tooltip-minor):not(.forge-tooltip-title):not(.forge-cards-tip-head):not(.forge-quality-tip-state) + .forge-tooltip-minor {
+  margin-top: 4px;
+}
+
 .forge-term-values {
   border-top: 1px solid var(--grey-2);
   margin-top: 4px;

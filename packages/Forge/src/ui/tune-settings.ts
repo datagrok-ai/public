@@ -10,7 +10,7 @@ import {isRecord} from '../preparation/preparation-options';
 import {chosenOf, DEFAULT_BUDGET_SECONDS, defaultMetric, rangeProblem, SEARCH_METRICS, SearchChoice, SearchSpace,
   searchSpaceOf, SpaceDimension, TunedRange} from '../training/search';
 import {LimitInputs, StoredLimit, TRIALS} from './limit-inputs';
-import {bindTerm, describeOptions, termTooltip} from './term-tooltip';
+import {bindSetting, bindTerm, describeOptions, settingTextOf, termTooltip} from './term-tooltip';
 
 export const MANUAL = 'Manual';
 export const AUTO_TUNE = 'Auto-tune';
@@ -443,8 +443,8 @@ export class TuneSettings {
     const name = property.name;
     const dim = this.space?.find((d) => d.name === name);
     const caption = own.caption;
-    const describe = (element: HTMLElement) => property.description ? ui.tooltip.bind(element, property.description) :
-      element;
+    const text = settingTextOf(caption, property, this.engine.functions.train);
+    const describe = (element: HTMLElement) => bindSetting(element, text);
     const label = describe(ui.div([caption], 'forge-tune-label'));
     const pin = TuneSettings.iconButton(ui.iconFA('thumbtack'));
     pin.classList.add('forge-tune-pin');

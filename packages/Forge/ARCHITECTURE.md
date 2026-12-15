@@ -154,6 +154,22 @@ package.ts ──> ui/forge-app.ts ───> storage/, generated/db.ts    (cata
   the table, model, run or state (numbers, class or column names, counts, reasons): no rule without them, and no
   value line repeats a fixed explanation. Logic folders keep no texts of terms: `Insight.term` (`training/insights.ts`) names one as
   an `InsightTerm` (one of `INSIGHT_TERMS`) and `results-pane.ts` builds it.
+  The same file holds `INPUT_TEXTS`: the texts of the Train view inputs that name no term (only its Table), in the
+  term format but not terms and not glossary texts; the inputs of the other dialogs keep their plain tooltips.
+  `inputTooltip(text, values)` and `inputHtml(text, values)` build that format from a `Term` without the `forge-term`
+  class; `termTooltip` and `termHtml` delegate to them. A method setting's tooltip is built from its description:
+  `settingText(caption, description, choices, note)` collapses the whitespace, drops paired backticks, and splits at the
+  first sentence end (`.`, `!` or `?` before whitespace and an uppercase letter or a digit, not after `e.g`, `i.e`,
+  `etc`, `vs`, `cf`, `approx`): the first sentence black, the rest grey; a description that starts with one of the
+  setting's choices and a colon stays whole; an empty one gives no tooltip. A setting whose rest runs long gets
+  Forge's own grey line from `SETTING_NOTES` (by the `train` function's `nqName`, any case, and the setting's name; at
+  most 8 words; the engines' descriptions are not changed): `note` replaces the rest. `settingTextOf(caption,
+  property, func)` gives a setting's text with its note; `describeSetting(input, property, func)` sets it on an input
+  (hyperparameters, Impute's Neighbors and Distance), `bindSetting(element, text)` binds a text computed once per row on
+  hover (Tune's search options); `func` is the function the property belongs to (required, so every place passes it);
+  the Method settings pane keeps the plain description. Spacing is CSS on
+  `forge-tooltip`: 4 px under the title (`forge-tooltip-title`, `forge-cards-tip-head`, `forge-quality-tip-state`) and
+  before the first grey line of a run.
 
 - `package.ts` holds the annotated functions only: `forgeApp` (the Models view; no `app` tag, so not in
   `Browse > Apps`; see "Models view"), `forgeModels` (opens or focuses the view; no menu), `forgeTrain` and `forgeApply` (no menu of their own: the core's `ML | Models
@@ -342,16 +358,17 @@ the search did not choose, `MetricsSummary.method`: `…, the best settings of <
   `CollapsibleGroup.showInput(input, isShown, default)` sets the platform's `input.visible` and gives an input that
   hides its default back (Preparation and Output; both groups hide their inputs once before the first update, so that
   update resets nothing).
-- Table carries a short Forge tooltip; Target, Features and Method carry their terms (`termHtml` through
+- Table carries `INPUT_TEXTS.trainTable` (`inputHtml`); Target, Features and Method carry their terms (`termHtml` through
   `tooltipText`, the caption's tooltip; Target adds its skipped-rows line). Hyperparameter
-  inputs come from `ui.input.forProperty`, whose caption tooltip is the `train` input's own `description`. For an
+  inputs come from `ui.input.forProperty`; their caption tooltip is `describeSetting` over the `train` input's
+  `description` and the `train` function (its grey line from `SETTING_NOTES` where Forge has one). For an
   invalid input the platform shows the tooltip text with the validator messages in red below it.
 - **Missing values** (`ui/missing-values-inputs.ts`, `MissingValuesInputs`, used by the Train view and the Apply
   dialog) is a radio of **Skip rows** / **Impute** with its options on one line (`forge-inline-radio`), shown only
   when its columns have gaps, with the `missingValues` term as its tooltip and `Rows with missing values in: <col>: N,
   ...` as its value line; the **Skip rows** / **Impute** options carry the `skipRows` / `knnImpute` terms. **Impute** is offered
   only when `Eda:knnImpute` exists; choosing it shows the function's own inputs (**Neighbors**, **Distance**, from
-  `imputeSettingsOf` with `defaultValuesOf`) right under it. Hiding them puts their defaults back, so a hidden invalid
+  `imputeSettingsOf` with `defaultValuesOf`, their tooltips by `describeSetting`) right under it. Hiding them puts their defaults back, so a hidden invalid
   value cannot block the form; that reset and `restore` set the inputs that differ with `notify` off
   (`TuneSettings.silently`), so they never
   call the owner's `onChanged`: `restore` shows the inputs as they then apply itself, and its callers check the form
@@ -1372,7 +1389,7 @@ that measures the labels waits for them to settle; when the
 platform switches the form to `ui-form-condensed` (a form narrower than its labels and widest input: the Train form at
 400 px sits near that line, so a resize such as opening Search options can switch it), the grid puts its labels above
 the fields too. Every input of a row shows the
-setting's Manual tooltip exactly, its `Property.description` (nothing without one): the label, the range fields, the
+setting's Manual tooltip, `bindSetting` of its `settingTextOf` (computed once per row from its `Property.description` and the method's `train` function; nothing without a description): the label, the range fields, the
 pinned / fixed value, the choices button and its checkboxes. A pin's tooltip is `Fix this value: the search does not
 change it`, a pinned one's `Search this setting in its range` (its `aria-label` keeps the state; a fixed one
 `<Caption>: Fixed, can’t be tuned`); the Metric label and select carry the `searchMetric` term and each Metric option
@@ -2329,8 +2346,8 @@ it; `isClosed` reads that.
   **Wrong predictions** from `render()` and `refresh()`, `hasSettingsPane` reads it. Its content (`fillSettings`) is only the shown run's
   `RunInfo.settingsTable(RunInfo.settingsOf(run))` (the kind stays in a row's Model tooltip): a headerless
   `ui.table` (`d4-item-table`, `forge-settings-table`), one setting a row (`MethodSetting`: the `camelCaseToSentence`
-  caption `ui.input.forProperty` gives, the value, defaults included, and the property's `description`, which its
-  Manual input shows as the tooltip on both the name and the value), names `--text-color-light`, no wrap, 10 px
+  caption `ui.input.forProperty` gives, the value, defaults included, and the property's `description`, shown as
+  plain text on both the name and the value, not in the Manual input's `describeSetting` format), names `--text-color-light`, no wrap, 10 px
   before the value. Not `ui.tableFromMap`: its names take no pointer events (`d4-info-table`), so their descriptions
   would never show. The content is rebuilt only when the shown run changes (`settingsRun`, as the header's
   `headerRun`), so a refresh for the same run never replaces a hovered value; the fill takes `source.shownRun()`, as a

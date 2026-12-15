@@ -1,3 +1,4 @@
+import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 import {MetricId} from '../metrics/metrics';
 import {STATISTIC_IDS} from '../metrics/statistics';
@@ -300,33 +301,139 @@ export type TermKey = MetricId | typeof STATISTIC_IDS[number] | keyof typeof OTH
 export const TERMS: Record<TermKey, Term> = {...METRIC_TERMS, ...STATISTIC_TERMS, ...OTHER_TERMS};
 export const TERM_KEYS = Object.keys(TERMS) as TermKey[];
 
+export type InputTextKey = 'trainTable';
+
+/** The tooltip texts of the inputs that name no ML term; in the term format, but not terms and not in the glossary. */
+export const INPUT_TEXTS: Record<InputTextKey, Term> = {
+  trainTable: {title: 'Table',
+    what: 'The table whose rows the model learns from.',
+    howToRead: 'Another table clears the results and Compared models.'},
+};
+
+/** Forge's grey lines of the method settings whose description runs on after its first sentence, by the train
+ * function's nqName and the setting's name: at most 8 words each; the method's own dialogs keep the full
+ * description. */
+export const SETTING_NOTES: Record<string, Record<string, string>> = {
+  'Eda:trainXGBooster': {
+    iterations: 'More rounds fit closer; use a lower Rate.',
+    eta: 'Lower values are safer but need more rounds.',
+    maxDepth: 'Deeper trees overfit more easily.',
+    alpha: 'Larger values give a more conservative model.',
+    seed: 'Matters only when Row or Column sample < 1.',
+  },
+  'Eda:trainLinearRegression': {
+    seed: 'No effect: the solvers are deterministic.',
+  },
+  'Eda:trainSVM': {
+    cost: 'Higher values fit tighter and risk overfitting.',
+    gamma: 'Not for the linear kernel; 0 means 1/features.',
+    degree: 'Polynomial kernel only; higher is more flexible.',
+    epsilon: 'Regression only; larger values give smoother models.',
+    maxIterations: 'The fit stops there and returns the model.',
+  },
+  'Eda:trainRealMlp': {
+    epochs: 'The best epoch on early-stopping rows is kept.',
+    learningRate: '0 keeps the default: 0.04, or 0.2 for regression.',
+  },
+  'Eda:trainTabm': {
+    embeddings: 'Piecewise linear performed best in the TabM paper.',
+  },
+  'Chem:trainChemprop': {
+    metric: 'Does not change the training loss.',
+    data_seed: 'Each next fold adds 1 to the seed.',
+  },
+};
+
+// A function name's case can change between a package's releases (Chem's `trainChemprop` / `TrainChemprop`).
+const NOTES_BY_FUNC = new Map(Object.entries(SETTING_NOTES).map(([nqName, notes]) =>
+  [nqName.toLowerCase(), new Map(Object.entries(notes))]));
+
+/** The note of setting [name] of the function [nqName], whatever its case, if Forge has one. */
+export function settingNote(nqName: string | undefined, name: string): string | undefined {
+  return nqName === undefined ? undefined : NOTES_BY_FUNC.get(nqName.toLowerCase())?.get(name);
+}
+
 /** [text] with `&`, `<` and `>` escaped, for HTML element content. */
 function escapeHtml(text: string): string {
   return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+/** The block of [text] (title bold, then what, then, if it has one, how to read) and, after a rule, [values]: an
+ * input's tooltip, the format of the terms without being one. */
+export function inputTooltip(text: Term, values: (string | HTMLElement)[] = []): HTMLElement {
+  const main = linesOf(text).map((line, i) => i === 0 ? ui.divText(line) : ui.divText(line, 'forge-tooltip-minor'));
+  return richTooltip({title: text.title, main,
+    minor: values.length === 0 ? [] : [ui.divV(values.map((v) => typeof v === 'string' ? ui.divText(v) : v),
+      'forge-term-values')]});
+}
+
 /** The term block of [key] (title bold, then what, then, if the term has one, how to read) and, after a rule,
  * [values]. */
 export function termTooltip(key: TermKey, values: (string | HTMLElement)[] = []): HTMLElement {
-  const term = TERMS[key];
-  const main = linesOf(term).map((line, i) => i === 0 ? ui.divText(line) : ui.divText(line, 'forge-tooltip-minor'));
-  const tooltip = richTooltip({title: term.title, main,
-    minor: values.length === 0 ? [] : [ui.divV(values.map((v) => typeof v === 'string' ? ui.divText(v) : v),
-      'forge-term-values')]});
+  const tooltip = inputTooltip(TERMS[key], values);
   tooltip.classList.add('forge-term');
   return tooltip;
+}
+
+function tooltipHtml(text: Term, values: string[], className: string): string {
+  const rows = values.length === 0 ? '' :
+    `<div class="forge-term-values">${values.map((v) => `<div>${escapeHtml(v)}</div>`).join('')}</div>`;
+  const lines = linesOf(text).map((line, i) =>
+    `<div${i === 0 ? '' : ' class="forge-tooltip-minor"'}>${escapeHtml(line)}</div>`).join('');
+  return `<div class="${className}"><div class="forge-tooltip-title">${escapeHtml(text.title)}</div>` +
+    `${lines}${rows}</div>`;
+}
+
+/** [inputTooltip] as HTML for `InputBase.setTooltip` / `tooltipText`; [values] are plain text. An input text is not a
+ * term. */
+export function inputHtml(text: Term, values: string[] = []): string {
+  return tooltipHtml(text, values, 'forge-tooltip');
 }
 
 /** The same as HTML for `InputBase.setTooltip` / `tooltipText`, the how-to-read line only if the term has one;
  * [values] are plain text. */
 export function termHtml(key: TermKey, values: string[] = []): string {
-  const term = TERMS[key];
-  const rows = values.length === 0 ? '' :
-    `<div class="forge-term-values">${values.map((v) => `<div>${escapeHtml(v)}</div>`).join('')}</div>`;
-  const lines = linesOf(term).map((line, i) =>
-    `<div${i === 0 ? '' : ' class="forge-tooltip-minor"'}>${escapeHtml(line)}</div>`).join('');
-  return `<div class="forge-tooltip forge-term"><div class="forge-tooltip-title">${escapeHtml(term.title)}</div>` +
-    `${lines}${rows}</div>`;
+  return tooltipHtml(TERMS[key], values, 'forge-tooltip forge-term');
+}
+
+const SENTENCE_END = /[.!?](?=\s+[A-Z0-9])/g;
+const ABBREVIATION = /(?:^|[\s(,])(?:e\.g|i\.e|etc|vs|cf|approx)$/i;
+
+/** A method setting's tooltip text from its [description]: the first sentence black, the rest grey, or [note] grey in
+ * place of the rest; a description that starts with one of [choices] and a colon stays whole. Null for an empty
+ * description. */
+export function settingText(caption: string, description: string | null | undefined,
+  choices: readonly string[] = [], note?: string): Term | null {
+  const text = (description ?? '').trim().replace(/\s+/g, ' ').replace(/`([^`]*)`/g, '$1');
+  if (text === '')
+    return null;
+  if (!choices.some((choice) => text.startsWith(`${choice}:`))) {
+    for (const match of text.matchAll(SENTENCE_END)) {
+      const end = match.index;
+      if (!ABBREVIATION.test(text.slice(0, end)))
+        return {title: caption, what: text.slice(0, end + 1), howToRead: note ?? text.slice(end + 1).trim()};
+    }
+  }
+  return {title: caption, what: text, howToRead: note};
+}
+
+/** The tooltip text of setting [property] of [func], with Forge's note when it has one. */
+export function settingTextOf(caption: string, property: DG.Property, func: DG.Func | undefined): Term | null {
+  return settingText(caption, property.description, property.choices ?? [], settingNote(func?.nqName, property.name));
+}
+
+/** [input]'s tooltip from setting [property] of [func], if the property has a description. */
+export function describeSetting(input: DG.InputBase, property: DG.Property, func: DG.Func | undefined): void {
+  const text = settingTextOf(input.caption, property, func);
+  if (text !== null)
+    input.setTooltip(inputHtml(text));
+}
+
+/** [element] shows [text], a setting's {@link settingTextOf}, on hover, if there is one. */
+export function bindSetting(element: HTMLElement, text: Term | null): HTMLElement {
+  if (text !== null)
+    ui.tooltip.bind(element, () => inputTooltip(text));
+  return element;
 }
 
 /** The same as plain lines for a native `option.title`, the how-to-read line only if the term has one. */

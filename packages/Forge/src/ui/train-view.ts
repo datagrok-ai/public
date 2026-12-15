@@ -50,7 +50,7 @@ import {RunInfo} from './run-info';
 import {isSameInputs, isSameModel, RunInputs, RunsPanel, SessionRun} from './runs-panel';
 import {FoundModel, FoundSearch, SearchResults} from './search-results';
 import {saveModelDialog} from './save-model-dialog';
-import {termHtml} from './term-tooltip';
+import {describeSetting, INPUT_TEXTS, inputHtml, termHtml} from './term-tooltip';
 import {TrainPanes} from './train-panes';
 import {TaskInput} from './task-input';
 import {SearchStore, TuneContext, TuneSettings, TuneStatus} from './tune-settings';
@@ -500,7 +500,7 @@ export class TrainView extends DG.ViewBase {
     targetInput.addValidator(() => TrainView.messageOf(this.check?.problems.target));
     featuresInput.addValidator(() => TrainView.messageOf(this.check?.problems.features));
     const tableInput = ui.input.table('Table', {items: grok.shell.tables, value: table,
-      tooltipText: 'Data to train the model on.', onValueChanged: (t) => {
+      tooltipText: inputHtml(INPUT_TEXTS.trainTable), onValueChanged: (t) => {
         if (t !== null) {
           this.form = this.createForm(t, this.form.validation);
           // After the assignment: the panes' title reads the form's table.
@@ -579,6 +579,7 @@ export class TrainView extends DG.ViewBase {
     form.hyperparameters.clear();
     for (const p of visibleHyperparametersOf(engine)) {
       const input = ui.input.forProperty(p);
+      describeSetting(input, p, engine.functions.train);
       const value = values[p.name];
       if (value !== undefined)
         input.value = value;

@@ -4,7 +4,7 @@ import {defaultValuesOf, Hyperparameters} from '../engines/engine';
 import {imputeFunction, imputeSettings, imputeSettingsOf, MissingColumn, MissingValuesSettings}
   from '../preparation/missing-values';
 import {LimitInputs} from './limit-inputs';
-import {termHtml, termTooltip} from './term-tooltip';
+import {describeSetting, termHtml, termTooltip} from './term-tooltip';
 import {TuneSettings} from './tune-settings';
 
 const SKIP_ROWS = 'Skip rows';
@@ -34,8 +34,9 @@ export class MissingValuesInputs {
       (option) => () => termTooltip(option.textContent === IMPUTE ? 'knnImpute' : 'skipRows'));
     // The default goes in with the options, before the change handler: the owner is not built yet.
     for (const p of properties) {
-      this.imputeInputs.set(p.name, ui.input.forProperty(p, null, {value: this.defaults[p.name],
-        onValueChanged: () => onChanged()}));
+      const input = ui.input.forProperty(p, null, {value: this.defaults[p.name], onValueChanged: () => onChanged()});
+      describeSetting(input, p, func);
+      this.imputeInputs.set(p.name, input);
     }
     this.updateVisibility();
   }

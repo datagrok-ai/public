@@ -2,6 +2,8 @@
 
 ## v.next
 
+* GROK-20932: Tooltips: Gave the Train view's Table and method settings term-format tooltips, with Forge's own short grey lines for long descriptions
+* GROK-20932: Tooltips: Added space under the title and before the grey line
 * GROK-20932: Train: Named no method in the problems that hold for every method (features not numerical, a target of an unsupported type, very large whole numbers)
 * GROK-20932: Insights: Reported features correlated below −0.9
 * GROK-20932: Insights: Stopped pairing a feature with the target in the correlation check

@@ -119,7 +119,10 @@ Predictive modeling (train, apply, catalog) behind the platform's `ML | Models` 
   would prefix every view path the call creates with `/apps/Forge`.
 - A tooltip that names an ML term goes through `ui/term-tooltip.ts` (`termTooltip` for an element, `termHtml` for
   `tooltipText`/`setTooltip`, `termText` for an `option`'s `title`, `describeOptions` for a whole select, `bindTerm`
-  for a hover); no inline term texts. Its `values` carry only data
+  for a hover); no inline term texts. A Train view input without a term uses `INPUT_TEXTS` with `inputHtml` /
+  `inputTooltip`; a method setting in the Train view's form `describeSetting` / `bindSetting` (its description is never
+  a term); its grey line is at most 8 words: a longer rest gets a note in `SETTING_NOTES` (by the `train` function's
+  `nqName` and the setting's name), never an edit of the method's package. Its `values` carry only data
   of the table, model, run or state (numbers, names, counts, reasons), never a fixed explanation. A new term goes into
   `TERMS` and the core feature folder's `tooltip-glossary.md` together. A grid header tooltip that is an element is given as a function
   (`() => termTooltip(...)`, `GridTooltips.headers` in `ui/data-grid.ts`) that builds it on each hover, so no
