@@ -50,6 +50,23 @@ category('AI: Viewers: ScatterPlot JS API', () => {
       });
   });
 
+  test('viewport set to a non-finite rect throws and keeps the view', async () => {
+    for (const type of [DG.VIEWER.SCATTER_PLOT, DG.VIEWER.DENSITY_PLOT, DG.VIEWER.BOX_PLOT]) {
+      await withAttachedViewer<DG.Viewer & {viewport: DG.Rect}>(demog(), type, {}, (v) => {
+        const before = v.viewport;
+        let error = '';
+        try {
+          v.viewport = new DG.Rect(NaN, before.y, NaN, before.height);
+        } catch (e) {
+          error = `${e}`;
+        }
+        expect(error.includes('Viewport can\'t be infinite'), true);
+        const after = v.viewport;
+        expect([after.x, after.y, after.width, after.height].join(), [before.x, before.y, before.width, before.height].join());
+      });
+    }
+  });
+
   test('Scatter event Observables are subscribable', async () => {
     const v = demog(20).plot.scatter({xColumnName: 'age', yColumnName: 'height'});
     subscribeAll([v.onZoomed, v.onResetView, v.onViewportChanged,
