@@ -31,12 +31,12 @@ class MeanBarViewer extends DG.JsViewer {
         if (m === null)
           return;
         const h = r.height * m / max;
-        g.fillStyle = selected.trueCount > 0 && rows.some((row) => selected.get(row)) ? '#ff8c00' : '#2083d5';
+        g.fillStyle = selected.trueCount > 0 && rows.some((row) => shown.get(row) && selected.get(row)) ? '#ff8c00' : '#2083d5';
         g.fillRect(r.x, r.y + r.height - h, r.width, h);
       },
       hitTest(r, rows, shown, p) {
         const m = mean(rows, shown);
-        return m === null ? null : {part: 0, rows: (row) => col.get(row) > m, info: {[`mean ${col.name}`]: m.toFixed(2)}};
+        return m === null ? null : {part: 0, rows: (row) => shown.get(row) && col.get(row) > m, info: {[`mean ${col.name}`]: m.toFixed(2)}};
       },
       paintHit(g, r) {
         g.strokeStyle = '#000';
