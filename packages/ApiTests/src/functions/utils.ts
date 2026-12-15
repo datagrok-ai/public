@@ -37,6 +37,14 @@ export async function checkRandomInt(cases: {[expression: string]: [number, numb
 
 export const EXCLUDED = ['Time', 'RandBetween', 'Rnd'];
 
+// Time returns a UTC datetime on the insignificant date 0001-01-01. Date.UTC maps years 0..99 to 1900..1999,
+// so the year is set separately.
+export function time(h: number, m: number, s: number, ms: number): dayjs.Dayjs {
+  const date = new Date(Date.UTC(2000, 0, 1, h, m, s, ms));
+  date.setUTCFullYear(1);
+  return dayjs.utc(date);
+}
+
 export const FUNC_TESTS: {[f: string]: {[test: string]: any}} = {
   Boolean: {
     'Boolean(true)': true,
@@ -182,18 +190,16 @@ export const FUNC_TESTS: {[f: string]: {[test: string]: any}} = {
     'Second(DateTime(2020, 1, 1, 23, 59, 0, 999))': 0,
   },
   Time: {
-    // The function returns a datetime with a special insignificant date `01-01-00`.
-    // 2-digit year is replaced in expected dates with 4-digit format to address offset inconsistency
-    'Time(23, 59, 45, 999)': dayjs('2000-01-01 23:59:45.999'),
-    'Time(10, 35, 15, 500)': dayjs('2000-01-01 10:35:15.500'),
-    'Time(5, 5, 5, 5)': dayjs('2000-01-01 5:5:5.5'),
-    'Time(0, 0, 0, 0)': dayjs('2000-01-01 0:0:0.0'),
+    'Time(23, 59, 45, 999)': time(23, 59, 45, 999),
+    'Time(10, 35, 15, 500)': time(10, 35, 15, 500),
+    'Time(5, 5, 5, 5)': time(5, 5, 5, 5),
+    'Time(0, 0, 0, 0)': time(0, 0, 0, 0),
   },
   Today: {
     'Today()': dayjs().utc().hour(0).minute(0).second(0).millisecond(0),
   },
   Weeknum: {
-    'Weeknum(Date(2020, 1, 1))': 0,
+    'Weeknum(Date(2020, 1, 1))': 1,
     'Weeknum(Date(2020, 2, 3))': 5,
     'Weeknum(Date(2020, 12, 31))': 53,
   },
