@@ -1,5 +1,11 @@
 # Flow changelog
 
+## 1.0.4 (2026-12-15)
+
+* Canvas: A step added from the toolbox goes to the nearest free spot in view (centered, else just past the steps in its way); the canvas pans only when nothing fits, and then only as far as it takes, so the steps already there stay in sight
+* Preview panel: Opening the panel under the canvas keeps the step whose result it shows in view
+* Tests: Added BDD guides (filmed as the GIFs of the Flow help page): building, running, and a chart on a step
+
 ## 1.0.3 (2026-12-15)
 
 * Viewers: A viewer node added to the canvas shows its chart on the node from the start (in-node preview on, ⊟ in its title hides it); saved flows keep what they had, and a new node is placed clear of the others at its full size

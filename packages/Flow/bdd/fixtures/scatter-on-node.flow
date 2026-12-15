@@ -1,0 +1,89 @@
+{
+  "version": "2.0",
+  "name": "Height and weight",
+  "description": "",
+  "nodes": [
+    {
+      "id": "6d395ed15572a333",
+      "typeName": "DG Functions/Uncategorized/OpenFile",
+      "label": "demog.csv",
+      "description": "",
+      "pos": {
+        "x": 0,
+        "y": 0
+      },
+      "properties": {},
+      "inputValues": {
+        "fullPath": "System:DemoFiles/demog.csv",
+        "sheetName": ""
+      }
+    },
+    {
+      "id": "f38de49c7f81444c",
+      "typeName": "Viewers/Scatter Plot",
+      "label": "Scatter Plot",
+      "description": "",
+      "pos": {
+        "x": 300,
+        "y": 0
+      },
+      "properties": {
+        "viewerType": "Scatter plot",
+        "viewerLook": {},
+        "viewerOptionSpecs": [
+          {
+            "key": "xColumnName",
+            "label": "X",
+            "kind": "column"
+          },
+          {
+            "key": "yColumnName",
+            "label": "Y",
+            "kind": "column"
+          },
+          {
+            "key": "colorColumnName",
+            "label": "Color",
+            "kind": "column"
+          },
+          {
+            "key": "sizeColumnName",
+            "label": "Size",
+            "kind": "column"
+          },
+          {
+            "key": "title",
+            "label": "Chart title",
+            "kind": "string"
+          }
+        ],
+        "inlinePreview": true
+      },
+      "inputValues": {
+        "xColumnName": "HEIGHT",
+        "yColumnName": "WEIGHT"
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "a22cb874b98ae1d3",
+      "source": "6d395ed15572a333",
+      "sourceOutput": "result",
+      "target": "f38de49c7f81444c",
+      "targetInput": "table"
+    }
+  ],
+  "annotations": [],
+  "groups": [],
+  "metadata": {
+    "settings": {
+      "scriptName": "Height and weight",
+      "scriptDescription": "",
+      "tags": [
+        "funcflow"
+      ],
+      "autorun": false
+    }
+  }
+}

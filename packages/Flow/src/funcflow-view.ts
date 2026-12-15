@@ -358,6 +358,14 @@ export class FuncFlowView extends DG.ViewBase {
       syncDivider(state);
       if (lastPanelState === 'hidden' && state !== 'hidden')
         this.flow?.setMinimapCollapsed(true);
+      // The panel takes its height from the canvas: keep the step whose result it shows in view
+      // once the splitter has laid the smaller canvas out.
+      if (lastPanelState === 'hidden' && state === 'expanded') {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const id = this.outputPreview.currentNodeId;
+          if (id) void this.flow?.keepNodeInView(id);
+        }));
+      }
       lastPanelState = state;
     };
     syncDivider(this.outputPreview.panelState);

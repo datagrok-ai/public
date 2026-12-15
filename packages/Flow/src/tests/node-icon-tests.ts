@@ -219,4 +219,37 @@ category('Flow: node icons', () => {
       destroyEditor(e);
     }
   });
+
+  test('on a narrow canvas a new viewer goes beside the step already there, and nothing pans', async () => {
+    const e = makeEditor();
+    try {
+      // the Flow view at 800×500 with the toolbox open, at 65%, one step at the canvas' top-left: room for two
+      // steps side by side, not for a whole ring step to the right (the container also holds the Outputs strip)
+      e.container.style.width = '500px';
+      e.container.style.height = '420px';
+      const file = await addNode(e.flow, 'Inputs/Table Input', 0, 0);
+      expect(await until(() => !!e.container.querySelector(`.ff-node[data-node-id="${file.id}"]`)), true, 'rendered');
+      await e.flow.area.area.zoom(0.65);
+      await e.flow.area.area.translate(16, 40);
+      const before = {...e.flow.area.area.transform};
+      const viewer = createNode('Viewers/Scatter Plot')!;
+      await e.flow.addNodeAtCenter(viewer);
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      const after = e.flow.area.area.transform;
+      expect(after.x === before.x && after.y === before.y, true,
+        `the canvas did not pan (${before.x},${before.y} → ${after.x},${after.y})`);
+      expect(viewer.pos.x > file.pos.x, true, 'the viewer is to the right of the step');
+      expect(await until(() => !!e.container.querySelector(`.ff-node[data-node-id="${viewer.id}"]`)), true,
+        'the viewer rendered');
+      const c = e.container.getBoundingClientRect();
+      const v = (e.container.querySelector(`.ff-node[data-node-id="${viewer.id}"]`) as HTMLElement)
+        .getBoundingClientRect();
+      const f = (e.container.querySelector(`.ff-node[data-node-id="${file.id}"]`) as HTMLElement)
+        .getBoundingClientRect();
+      expect(f.left >= c.left && v.right <= c.right, true, 'both steps are in view');
+      expect(v.left >= f.right, true, 'they do not overlap');
+    } finally {
+      destroyEditor(e);
+    }
+  });
 });
