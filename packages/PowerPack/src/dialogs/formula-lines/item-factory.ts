@@ -21,11 +21,14 @@ const hasRequiredColumns = (caption: string, cols: AxisColumns): boolean =>
   !(NEEDS_X.includes(caption) && !cols.x || NEEDS_Y.includes(caption) && !cols.y);
 
 /** A default value as formula text: one decimal, or two significant digits below 0.1, which one decimal would
- *  round to zero. A line on a datetime [col] gets the date, as the value of a datetime axis is in microseconds. */
+ *  round to zero. A line on a datetime [col] gets the date, with the time unless it is midnight, as the value
+ *  of a datetime axis is in microseconds. */
 function formatValue(value: number, col?: DG.Column | null): string {
   if (col?.type === DG.COLUMN_TYPE.DATE_TIME) {
-    const date = new Date(value / 1000);
-    return `Date(${date.getUTCFullYear()}, ${date.getUTCMonth() + 1}, ${date.getUTCDate()})`;
+    const d = new Date(value / 1000);
+    const day = `${d.getUTCFullYear()}, ${d.getUTCMonth() + 1}, ${d.getUTCDate()}`;
+    const time = [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds(), d.getUTCMilliseconds()];
+    return time.some((t) => t !== 0) ? `DateTime(${day}, ${time.join(', ')})` : `Date(${day})`;
   }
   const abs = Math.abs(value);
   return value.toFixed(abs >= 0.1 || abs === 0 ? 1 : Math.min(100, 1 - Math.floor(Math.log10(abs))));

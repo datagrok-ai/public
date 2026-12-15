@@ -123,8 +123,8 @@ export const tableFormulasLack = Then('no formula line of the table should name 
 }, {description: 'the formulas of the table\'s ".formula-lines" (not their titles), of which there must be some'});
 
 /** The `${column} = <number>` line among formula lines (each a JSON list: the viewer's look, its table's
- * tag) and the number it sits at. A `Date(y, m, d)` value sits at that UTC day in microseconds, the unit
- * of a datetime axis. */
+ * tag) and the number it sits at. A `Date(y, m, d)` or `DateTime(y, m, d, h, mi, s, ms)` value sits at that UTC
+ * time in microseconds, the unit of a datetime axis. */
 function constantLine(looks: string[], column: string): {line: {formula?: string; title?: string}; value: number} | null {
   const prefix = `\${${column}} = `;
   const line = looks.flatMap((l) => JSON.parse(l || '[]') as {formula?: string; title?: string}[])
@@ -132,8 +132,8 @@ function constantLine(looks: string[], column: string): {line: {formula?: string
   if (!line)
     return null;
   const text = line.formula!.substring(prefix.length);
-  const date = text.match(/^Date\((\d+),\s*(\d+),\s*(\d+)\)$/);
-  return {line, value: date ? Date.UTC(+date[1], +date[2] - 1, +date[3]) * 1000 : Number(text)};
+  const date = text.match(/^Date(?:Time)?\(([\d,\s]+)\)$/)?.[1].split(',').map(Number);
+  return {line, value: date ? Date.UTC(date[0], date[1] - 1, date[2], date[3] ?? 0, date[4] ?? 0, date[5] ?? 0, date[6] ?? 0) * 1000 : Number(text)};
 }
 
 /** The constant a `${column} = <number>` line of the viewer's look sits at, and the X axis range the
