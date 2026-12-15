@@ -846,7 +846,7 @@ export class ScatterPlotViewer extends Viewer<interfaces.IScatterPlotSettings> {
     return api.grok_ScatterPlotViewer_HitTest(this.dart, x, y);
   }
 
-  /** Zoom using world coords */
+  /** Zoom using world coords. Throws when a coordinate is not finite. */
   zoom(x1: number, y1: number, x2: number, y2: number) {
     requireFiniteViewport([x1, y1, x2, y2]);
     api.grok_ScatterPlotViewer_Zoom(this.dart, x1, y1, x2, y2);
@@ -859,7 +859,8 @@ export class ScatterPlotViewer extends Viewer<interfaces.IScatterPlotSettings> {
   /** Y-axis area in canvas coordinates. */
   get yAxisBox(): Rect { return toJs(api.grok_ScatterPlotViewer_Get_YAxisBox(this.dart)); }
 
-  /** Visible region in world (data) coordinates; set it to zoom programmatically. */
+  /** Visible region in world (data) coordinates; set it to zoom programmatically. Setting it throws when a coordinate
+   * is not finite. */
   get viewport(): Rect { return toJs(api.grok_CanvasViewportViewer_Get_Viewport(this.dart)); }
   set viewport(viewport: Rect) { setCanvasViewport(this.dart, viewport); }
 
@@ -929,7 +930,7 @@ export class DensityPlotViewer extends Viewer<interfaces.IDensityPlotSettings> {
 
   get onZoomed(): rxjs.Observable<Rect> { return this.onEvent('d4-density-plot-zoomed'); }
 
-  /** The world rectangle the plot currently shows. */
+  /** The world rectangle the plot currently shows. Setting it throws when a coordinate is not finite. */
   get viewport(): Rect { return toJs(api.grok_CanvasViewportViewer_Get_Viewport(this.dart)); }
   set viewport(viewport: Rect) { setCanvasViewport(this.dart, viewport); }
 
@@ -1039,6 +1040,7 @@ export class BoxPlot extends Viewer<interfaces.IBoxPlotSettings> {
     api.grok_BoxPlotViewer_ResetView(this.dart);
   }
 
+  /** The world rectangle the plot currently shows. Setting it throws when a coordinate is not finite. */
   get viewport(): Rect { return toJs(api.grok_CanvasViewportViewer_Get_Viewport(this.dart)); }
   set viewport(viewport: Rect) { setCanvasViewport(this.dart, viewport); }
 
