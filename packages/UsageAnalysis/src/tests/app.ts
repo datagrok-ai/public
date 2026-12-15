@@ -5,6 +5,38 @@ import {before, after, category, test, expect, waitUntil} from '@datagrok-librar
 import {ViewHandler} from '../view-handler';
 import {PackagesView} from '../tabs/packages';
 import {Filter} from '../tabs/ua';
+import {UaQueryViewer} from '../viewers/abstract/ua-query-viewer';
+
+
+async function loadedChart(handler: ViewHandler, tab: string, name: string): Promise<DG.Viewer> {
+  let v: UaQueryViewer | undefined;
+  await waitUntil(() => {
+    v = handler.getCurrentView().viewers.find((x) => x.name === name);
+    return handler.getCurrentView().name === tab && v?.viewer != null &&
+      Object.keys(v.viewer.getWidgetStatus().hitAreas).some((k) => k.startsWith('bar '));
+  }, `"${name}" on ${tab} drew no bars`, 30000);
+  return v!.viewer!;
+}
+
+function clickChart(viewer: DG.Viewer, bar: string | null): void {
+  const areas = viewer.getWidgetStatus().hitAreas;
+  const canvas = viewer.root.querySelector('canvas')!;
+  const r = canvas.getBoundingClientRect();
+  let x: number;
+  let y: number;
+  if (bar != null)
+    [x, y] = [areas[bar].x + areas[bar].width / 2, areas[bar].y + areas[bar].height / 2];
+  else {
+    const bars = Object.entries(areas).filter(([k]) => k.startsWith('bar ')).map(([, a]) => a);
+    [x, y] = [r.width - 2, r.height - 2];
+    expect(bars.every((a) => x < a.x || x > a.x + a.width || y < a.y || y > a.y + a.height), true,
+      'the corner of the chart is covered by a bar');
+  }
+  canvas.dispatchEvent(new MouseEvent('click', {bubbles: true, button: 0, clientX: r.left + x, clientY: r.top + y}));
+}
+
+const firstBar = (viewer: DG.Viewer): string =>
+  Object.keys(viewer.getWidgetStatus().hitAreas).find((k) => k.startsWith('bar '))!;
 
 
 category('App', () => {
@@ -40,6 +72,58 @@ category('App', () => {
     const signature = errors.top[0]?.signature ?? '000000000000';
     const problem = await grok.dapi.admin.getProblem(`error-incident:${signature.substring(0, 12)}`);
     expect(problem === null || problem.kind === 'error-incident', true);
+  });
+
+  test('Overview: a bar click narrows the other chart, a click on empty space restores it', async () => {
+    handler.changeTab('Overview');
+    const packages = await loadedChart(handler, 'Overview', 'PackageStats');
+    const users = await loadedChart(handler, 'Overview', 'UserStats');
+    const bar = firstBar(packages);
+    clickChart(packages, bar);
+    await waitUntil(() => users.props.rowSource === DG.RowSet.Filtered &&
+      users.props.title === `Users activity in ${bar.substring(4)} package`,
+    `a click on ${bar} did not narrow Users activity: ${users.props.title}`, 10000);
+    clickChart(packages, null);
+    await waitUntil(() => users.props.rowSource === DG.RowSet.All && users.props.title === 'Users activity',
+      `a click on empty space did not restore Users activity: ${users.props.title}`, 10000);
+    expect(packages.dataFrame.filter.trueCount, packages.dataFrame.rowCount, 'the filter was not cleared');
+  });
+
+  test('Projects: a bar selects the project in the other viewers', async () => {
+    handler.changeTab('Projects');
+    const bars = await loadedChart(handler, 'Projects', 'Unique Users Per Project');
+    const view = handler.getCurrentView();
+    const others = ['Projects Usage', 'Daily Project Access'].map((n) => view.viewers.find((v) => v.name === n)!);
+    await waitUntil(() => others.every((v) => v.viewer != null), 'the Projects viewers did not load', 30000);
+    const bar = firstBar(bars);
+    const project = bar.substring(4);
+    clickChart(bars, bar);
+    for (const v of others) {
+      const df = v.viewer!.dataFrame;
+      const col = df.getCol('project_name');
+      await waitUntil(() => df.selection.anyTrue &&
+        df.selection.getSelectedIndexes().every((i) => col.get(i) === project),
+      `${v.name} did not select ${project}`, 10000);
+    }
+  });
+
+  test('Errors: a bar filters the errors to its signature, a second click clears the filter', async () => {
+    handler.changeTab('Errors');
+    const top = await loadedChart(handler, 'Errors', 'Top Errors');
+    const view = handler.getCurrentView();
+    const errors = view.viewers.find((v) => v.name === 'Event Errors')!;
+    await waitUntil(() => errors.viewer != null, 'Event Errors did not load', 30000);
+    const df = errors.viewer!.dataFrame;
+    const bar = firstBar(top);
+    const t = top.dataFrame;
+    const signatures = new Set([...Array(t.rowCount).keys()].filter((i) => t.get('error', i) === bar.substring(4))
+      .map((i) => t.get('signature', i)));
+    const matching = [...Array(df.rowCount).keys()]
+      .filter((i) => signatures.has(df.get('error_stack_trace_hash', i) ?? '')).length;
+    clickChart(top, bar);
+    await waitUntil(() => df.filter.trueCount === matching, `a click on ${bar} did not filter the errors`, 10000);
+    clickChart(top, bar);
+    await waitUntil(() => df.filter.trueCount === df.rowCount, 'a second click did not clear the filter', 10000);
   });
 
   test('Log: the timeline of the current session', async () => {

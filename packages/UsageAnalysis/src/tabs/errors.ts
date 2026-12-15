@@ -117,14 +117,22 @@ export class ErrorsView extends UaView {
         },
         createViewer: (t: DG.DataFrame) => {
           const viewer = createCountBarChart(t, 'error', 'Top errors', ERROR_BAR_COLOR);
+          let applied: {df: DG.DataFrame, error: string} | null = null;
 
-          viewer.onEvent('d4-bar-chart-on-category-clicked').subscribe(async (args) => {
+          viewer.onEvent('d4-bar-chart-on-category-clicked').subscribe((args) => {
             const df: DG.DataFrame | undefined = errorViewer.viewer?.dataFrame;
+            if (!df)
+              return;
             const error = args.args.options.categories[0];
+            if (applied?.df === df && applied.error === error) {
+              applied = null;
+              df.filter.setAll(true);
+              return;
+            }
+            applied = {df, error};
             const signatures = new Set([...Array(t.rowCount).keys()].filter((i) => t.get('error', i) === error)
               .map((i) => t.get('signature', i)));
-            if (df)
-              df.filter.handleClick((i) => signatures.has(df.get('error_stack_trace_hash', i) ?? ''), new MouseEvent(''));
+            df.filter.init((i) => signatures.has(df.get('error_stack_trace_hash', i) ?? ''));
           });
           return viewer;
         }
