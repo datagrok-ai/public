@@ -68,14 +68,14 @@ export function validateBandFormula(value: string): string {
   // The left side is a ${...} column ref or a bare axis token, which the viewers read only before a space;
   // a token carries no ref, hence `<= 1`.
   const pattern =
-    /^\s*(?:\$\{(?:\\.|[^}\\])*\}|[xXyY](?= ))(?:\s+in\s*\(\s*[^,()]+\s*,\s*[^,()]+\s*\)|\s*[<>]=?\s*[^\s,()]+)\s*$/;
+    /^\s*(?:\$\{(?:\\.|[^}\\])*\}|[xXyY](?= ))(?:\s+in\s*\(\s*([^,()]+)\s*,\s*([^,()]+)\s*\)|\s*[<>]=?\s*([^\s,()]+))\s*$/; // eslint-disable-line max-len
   const refCount = v.match(COL_REF_REGEX)?.length ?? 0;
-  if (refCount > 1 || !pattern.test(v))
+  const match = refCount > 1 ? null : pattern.exec(v);
+  if (!match)
     return bandFormulaHelp;
   // A bound is a number or a statistic of the column, as `avg`; the viewers draw no other bound
-  const bounds = v.replace(LEADING_COL_REF, '').replace(/^\s*[xXyY](?= )/, '')
-    .replace(/^\s*(?:in\s*\(|[<>]=?)|\)\s*$/g, '').split(',');
-  const unknown = bounds.map((b) => b.trim()).find((b) => !isFinite(Number(b)) && !BAND_STATS.includes(b));
+  const bounds = match.slice(1).filter((b) => b !== undefined).map((b) => b.trim());
+  const unknown = bounds.find((b) => !isFinite(Number(b)) && !BAND_STATS.includes(b));
   return unknown === undefined ? '' : `Unknown bound "${unknown}": use a number or a statistic such as q1 or avg`;
 }
 
@@ -85,13 +85,10 @@ export function validateBandFormula(value: string): string {
 export function validateFormulaNames(formula: string, dataFrame: DG.DataFrame, isBand: boolean): string {
   const leading = formula.match(LEADING_COL_REF)?.[0];
   const missing = (name: string) => dataFrame.col(name) ? '' : `Column "${name}" is missing`;
-  if (leading) {
-    const error = missing(grok.functions.handleOuterBracketsInColName(leading.trim().slice(2, -1), false));
-    if (error || isBand)
-      return error;
-  }
-  if (isBand)
-    return '';
+  const leadingError = leading ?
+    missing(grok.functions.handleOuterBracketsInColName(leading.trim().slice(2, -1), false)) : '';
+  if (leadingError || isBand)
+    return leadingError;
 
   let call: DG.FuncCall;
   try {
@@ -105,8 +102,9 @@ export function validateFormulaNames(formula: string, dataFrame: DG.DataFrame, i
       return `Unknown name "${c.inputs['variableName']}"`;
     if (name === 'Call')
       return `Unknown function "${c.inputs['methodName']}"`;
-    if (name === 'GetCurrentRowField' && missing(c.inputs['field']))
-      return missing(c.inputs['field']);
+    const columnError = name === 'GetCurrentRowField' ? missing(c.inputs['field']) : '';
+    if (columnError)
+      return columnError;
     for (const value of Object.values(c.inputs)) {
       const error = value instanceof DG.FuncCall ? check(value) : '';
       if (error)

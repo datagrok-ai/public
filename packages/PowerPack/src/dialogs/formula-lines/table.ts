@@ -73,12 +73,17 @@ export class Table {
 
   /** Shows the changed title and formula of the item in the [rowIdx] row and makes the row current. */
   public update(rowIdx: number) {
+    this.writeCells(rowIdx);
+    this.currentItemIdx = rowIdx;
+  }
+
+  // Writes the title and the formula of the item in the [rowIdx] row to its cells
+  private writeCells(rowIdx: number) {
     const {title, formula} = this.cellValues(rowIdx);
     this.notify = false;
     this.dataFrame.set('title', rowIdx, title);
     this.dataFrame.set('formula', rowIdx, formula);
     this.notify = true;
-    this.currentItemIdx = rowIdx;
   }
 
   /** Adds the item to the list and makes its row current; returns the row. */
@@ -225,8 +230,12 @@ export class Table {
       // A default title follows the formula, as on an edit in the form
       if (edited && (!title || [line.formula, getTitleFromFormula(line.formula ?? '')].includes(title))) {
         title = getTitleFromFormula(formula);
-        // The table is still firing this change, so the title cell is written after it
-        DG.delay(0).then(() => this.update(rowIdx));
+        // The table is still firing this change, so the cells are written after it, unless the row holds
+        // another item by then
+        DG.delay(0).then(() => {
+          if (this.items.at(rowIdx) === line)
+            this.writeCells(rowIdx);
+        });
       }
       line.title = title;
       line.formula = formula;
