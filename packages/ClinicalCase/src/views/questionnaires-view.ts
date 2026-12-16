@@ -321,6 +321,11 @@ export class QuestionnaiesView extends ClinicalCaseViewBase {
 
   override async propertyPanel() {
     const acc = this.createAccWithTitle(this.name);
+    // the view opens with no question selected: selectedQuestionDf is set when a grid row becomes current
+    if (!this.selectedQuestionDf) {
+      acc.addPane('Summary', () => ui.divText('Select a question to see its summary and charts'), true);
+      return acc.root;
+    }
 
     acc.addPane('Summary', () => ui.tableFromMap(this.getQuestionSummary(this.selectedQuestionDf)), true);
 

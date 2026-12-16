@@ -1,4 +1,6 @@
 import { category, test } from "@datagrok-libraries/test/src/test";
+import { expect } from "@datagrok-libraries/test/src/test";
+import { QuestionnaiesView } from "../views/questionnaires-view";
 import { _testBaselineEndpoint, _testCumulativeEnrollment, _testHysLaw, _testLabChangesBetweenMinMax, _testLabChangesComparedToBaseline, _testLabChangesRelatedToRef, _testLabValuesByVisit, _testOpenApp, _testPatientVisit, _testStudyVisit, _testSurvivalDataframe, _testValidation } from "./utils";
 
 category('clinicalCase', () => {
@@ -49,6 +51,12 @@ category('clinicalCase', () => {
 
     test('clinicalCase.patientVisit', async () => {
         await _testPatientVisit();
+    })
+
+    test('clinicalCase.questionnairesPanelWithoutSelectedQuestion', async () => {
+        const view = new QuestionnaiesView('Questionnaires', 'test-study');
+        const panel = await view.propertyPanel();
+        expect(panel.textContent.includes('Select a question'), true);
     })
 
 });
