@@ -3,7 +3,9 @@ import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 import { _testSetMolfile, _testSetSmarts, _testSetSmiles } from './ketcher-utils';
+import { ZoomTool } from 'ketcher-core';
 import { KetcherSketcher } from '../ketcher';
+import { _package } from '../package';
 
 /** A Ketcher sketcher in a dialog of its own, once its Ketcher has started. */
 async function openKetcher(): Promise<{ketcher: any, dialog: DG.Dialog, sketcher: KetcherSketcher}> {
@@ -155,6 +157,32 @@ category('ketcher', async () => {
       expect(await smarts, '', 'the SMARTS of the closed sketcher');
     } finally {
       dialog.close();
+    }
+  }, {timeout: 40000});
+
+  // the hidden macromolecules editor's ZoomTool finds its canvas by a page-wide selector, and passed ResizeObserver
+  // a null node when the Ketcher's host was not in the page
+  test('a Ketcher mounted in a host not in the page starts its macromolecules editor', async () => {
+    const errors: string[] = [];
+    const onError = (e: ErrorEvent): void => {
+      errors.push(String(e.message));
+    };
+    window.addEventListener('error', onError);
+    // this bundle's Ketcher, so that its ZoomTool is the one imported here; its package object is not the one the
+    // platform set up, so it takes the web root from that one
+    const func = DG.Func.find({meta: {role: DG.FUNC_TYPES.MOLECULE_SKETCHER}, name: 'ketcherSketcher'})[0];
+    Object.defineProperty(_package, 'webRoot', {value: func.package.webRoot, configurable: true});
+    const before = ZoomTool.instance;
+    const sketcher = new KetcherSketcher();
+    try {
+      await waitUntil(() => ZoomTool.instance !== before || errors.length > 0,
+        'the macromolecules editor did not start', 30000);
+      expect(errors.filter((m) => m.includes('ResizeObserver')).join('; '), '', 'the errors of the mount');
+      expect(sketcher.ketcherHost.childElementCount > 0, true, 'the editor is still mounted');
+    } finally {
+      window.removeEventListener('error', onError);
+      sketcher.detach();
+      delete (_package as any).webRoot;
     }
   }, {timeout: 40000});
 
