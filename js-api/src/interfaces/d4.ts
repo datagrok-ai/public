@@ -28,8 +28,9 @@ export interface IBarChartSettings {
   /** Value aggregation. */
   valueAggrType: string;
 
-  /** Error bars on each bar, drawn when Value Aggr Type is the center the choice names (Avg or Med).
-   * Not drawn under Relative Values. */
+  /** Error bars on each bar: the median with quartiles, or the average with the min and max, standard deviation,
+   * or standard error. Drawn when Value Aggr Type is the center the choice names (Avg or Med), not under
+   * Relative Values. */
   whiskersType: string;
 
   /** When true, each outermost bar is of the same width.
@@ -155,8 +156,10 @@ export interface IBarChartSettings {
 
   barBorderLineColor: number;
 
+  /** Color of the error bars. */
   whiskerColor: number;
 
+  /** Line width of the error bars. */
   whiskerWidth: number;
 
   outerMarginLeft: number;
@@ -2753,6 +2756,8 @@ export interface IPieChartSettings {
   /** Category time unit map function (applicable to dates only). */
   categoryMap: string;
 
+  /** Determines pie sort type (by value, by category, or in a *custom* order - see *Category Order*).
+   * See also *Pie Sort Order* */
   pieSortType: string;
 
   pieSortOrder: string;
