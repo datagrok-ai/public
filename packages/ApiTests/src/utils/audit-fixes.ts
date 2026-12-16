@@ -85,4 +85,11 @@ category('JS API: audit fixes', () => {
     style.horzAlign = DG.GridCellStyleEx.HORZ_ALIGN_RIGHT;
     expect(style.horzAlign, 'right');
   });
+
+  test('histogram without options takes the Dart defaults (core#2532)', async () => {
+    const df = DG.DataFrame.fromColumns([DG.Column.fromList(DG.TYPE.INT, 'x', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9])]);
+    const col = df.getCol('x');
+    expectArray(Array.from(DG.histogram(col, df.filter, true)), [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]);
+    expectArray(Array.from(DG.histogram(col, df.filter, true, {bins: 2})), [5, 5]);
+  });
 });
