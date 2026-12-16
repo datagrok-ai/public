@@ -67,7 +67,7 @@ export class GridCellStyleEx {
     this.dart = dart;
   }
   static create(): GridCellStyleEx {
-    return new GridCellStyleEx(api.grok_GridCellStyleEx_Create());
+    return new GridCellStyleEx(api.grok_GridCellStyle_Create());
   }
   static DATA_TYPE = 'data type';
 
