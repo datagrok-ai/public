@@ -209,6 +209,7 @@ Feature: Trellis plot clicks, selection, filter and row source
     And user clears the row selection
     And user hovers over "SEX" filter card
     And user clicks on close of "SEX" filter card
+    And user clicks on settings icon of trellis plot viewer
     And user types "${AGE} > 40" into "Filter" property in context panel
     And user presses Enter
     Then the "rows shown" reading of trellis plot viewer should be 635
