@@ -46,8 +46,8 @@ async function createFile(containerId, path, name, content = '') {
 }
 
 // statusText is empty over HTTP/2, so the status code and the response body tell what failed
-export async function requestError(response, action) {
-  const body = (await response.text().catch(() => '')).trim();
+export async function requestError(response, action, scrub = (text) => text) {
+  const body = scrub((await response.text().catch(() => '')).trim());
   return new Error(`${action} failed with HTTP ${response.status}${body ? `: ${body.slice(0, 500)}` : ''}`);
 }
 

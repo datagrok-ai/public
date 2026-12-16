@@ -642,7 +642,7 @@ export async function convertNotebook(notebook, format = 'html', execute = false
   const response = await grok.dapi.docker.dockerContainers.fetchProxy(CONTAINER_ID, `/notebook/helper/notebooks/convert?format=${format}&execute=${execute}`,
     {method: 'POST', body: new TextEncoder().encode(notebook)});
   if (response.status > 201)
-    throw await requestError(response, 'Notebook conversion');
+    throw await requestError(response, 'Notebook conversion', scrubToken);
   if (execute && format === 'html')
     return new TextEncoder().encode(scrubToken(await response.text())).buffer;
   return response.arrayBuffer();
