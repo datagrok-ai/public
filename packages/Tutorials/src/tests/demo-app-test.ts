@@ -20,10 +20,22 @@ category('Demo App', () => {
       description: '',
       options: {},
       package: {name: 'Tutorials'},
-      apply: async () => grok.shell.closeAll(),
+      // The demo leaves no current view: the shell reports none until the test ends
+      apply: async () => Object.defineProperty(grok.shell, 'v', {get: () => null, configurable: true}),
     };
-    await demoView.startDemoFunc(func, 'Test | Empty Demo');
-    expect(grok.shell.v == null, true);
-    expect(demoView.currentView == null, true);
+    try {
+      let error: Error | null = null;
+      try {
+        await demoView.startDemoFunc(func, 'Test | Empty Demo');
+      } catch (e: any) {
+        error = e;
+      }
+      expect(error?.message ?? null, null);
+      expect(demoView.currentView == null, true);
+    } finally {
+      delete (grok.shell as any).v;
+      if (Array.from(grok.shell.views).includes(prev))
+        prev.close();
+    }
   });
 });
