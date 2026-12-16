@@ -3360,6 +3360,7 @@ export interface IScatterPlotSettings {
 
   defaultRenderer: boolean;
 
+  /** @deprecated Kept for plugins built before the color alpha: the alpha of the marker colors. */
   markerOpacity: number;
 
   legendVisibility: keyof typeof VisibilityMode;
