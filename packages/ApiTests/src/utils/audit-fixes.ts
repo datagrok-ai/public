@@ -79,4 +79,10 @@ category('JS API: audit fixes', () => {
   test('DG.DataSourceType.GCP reads as a string (core#2532)', async () => {
     expect(DG.DataSourceType.GCP, 'GCP');
   });
+
+  test('GridCellStyleEx.create() makes a style (core#2532)', async () => {
+    const style = DG.GridCellStyleEx.create();
+    style.horzAlign = DG.GridCellStyleEx.HORZ_ALIGN_RIGHT;
+    expect(style.horzAlign, 'right');
+  });
 });
