@@ -91,6 +91,7 @@ import './db/db-browser-tests';
 // import './package/upload';
 import './packages/properties';
 import './packages/docker';
+import './packages/notebooks';
 import './packages/user-settings-storage';
 import './packages/upload-migrations';
 import './packages/upload-project-isolation';

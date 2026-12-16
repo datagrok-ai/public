@@ -21,7 +21,7 @@ import {DocumentManager} from '@jupyterlab/docmanager';
 import {DocumentRegistry} from '@jupyterlab/docregistry';
 import {RenderMimeRegistry, standardRendererFactories as initialFactories} from '@jupyterlab/rendermime';
 import {SetupCommands} from './commands';
-import {editNotebook, setupEnvironment, getAuthToken, getApiRoot, datagrokMetadata} from './utils';
+import {editNotebook, setupEnvironment, getAuthToken, getApiRoot, datagrokMetadata, requestError} from './utils';
 
 export const _package = new DG.Package();
 
@@ -642,7 +642,7 @@ export async function convertNotebook(notebook, format = 'html', execute = false
   const response = await grok.dapi.docker.dockerContainers.fetchProxy(CONTAINER_ID, `/notebook/helper/notebooks/convert?format=${format}&execute=${execute}`,
     {method: 'POST', body: new TextEncoder().encode(notebook)});
   if (response.status > 201)
-    throw response.statusText;
+    throw await requestError(response, 'Notebook conversion');
   if (execute && format === 'html')
     return new TextEncoder().encode(scrubToken(await response.text())).buffer;
   return response.arrayBuffer();
