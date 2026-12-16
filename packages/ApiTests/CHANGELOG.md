@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2532: JS API: Added `JS API: audit fixes` 'DG.DataSourceType.GCP reads as a string (core#2532)'
 * core#2443: Viewers: Added `AI: Viewers: ScatterPlot JS API` 'viewport set to a non-finite rect throws and keeps the view' for the scatter, density and box plots, and 'zoom() to a non-finite area throws and keeps the view'
 * core#2305: Data: Added `DataFrame: Column` 'getRawData returns the live buffer' for int, float, double, string, bool and datetime columns: the same typed array on each call, and a write into it is seen by the column
 * core#2300: Functions: Added `Functions: General` 'FuncCall.call with progress rejects when the function fails'

@@ -4,7 +4,8 @@ import * as DG from 'datagrok-api/dg';
 
 import {category, expect, expectArray, test} from '@datagrok-libraries/test/src/test';
 
-// Regressions for the defects fixed after the 2026-09 JS API audit (core/docs/reviews/js-api-audit/defects.md).
+// Regressions for the defects fixed after the 2026-09 JS API audit (core/docs/reviews/js-api-audit/defects.md)
+// and the 2026-12 prop_gen audit.
 category('JS API: audit fixes', () => {
   test('DataFrame.onDataChanged fires on column and row changes', async () => {
     const df = DG.DataFrame.fromColumns([DG.Column.fromList(DG.TYPE.INT, 'x', [1, 2, 3])]);
@@ -73,5 +74,9 @@ category('JS API: audit fixes', () => {
     const groups = grok.data.demo.demog(100).groupBy(['sex']).getGroups();
     expect(Object.keys(groups).length > 0, true);
     expect(Object.values(groups)[0] instanceof DG.DataFrame, true);
+  });
+
+  test('DG.DataSourceType.GCP reads as a string (core#2532)', async () => {
+    expect(DG.DataSourceType.GCP, 'GCP');
   });
 });
