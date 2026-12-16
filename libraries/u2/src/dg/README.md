@@ -233,22 +233,6 @@ Dart's aggregation editor applies (`aggregated_columns_input.dart:8-12`) — so 
 column offers the four counts, and a datetime one those plus `range`. Changing a row's column to a
 type that does not offer the row's aggregation resets it to `defaultAggregation(column)`.
 
-## Group colours
-
-```ts
-const colors = groupColors(arms, {controls: ['Placebo'], muted: ['Screen Failure'], slots: study.slots});
-colorGroups(dm.col('ARM')!, colors);  // every viewer of dm shows the arms in them
-```
-
-An app's groups (a trial's arms, a study's dose groups) keep one colour in every viewer, grid and chip: the control
-in a slate (`CONTROL_COLOR`), groups outside the comparison in a lighter grey (`MUTED_COLOR`), each treated group
-a hue of the platform's categorical palette, its greys skipped so none reads as the control. A group's hue comes from
-its place (`groupSlots`): places a caller keeps survive the group being renamed, removed or listed in another
-order (`slotsAfter`), and the free ones go by name, so two views listing the groups differently agree. The user's
-own colours (`own`) win. `colorGroups` writes the categories a string column has into its categorical colour coding, keeping the colours
-its other categories had;
-`copyColors` carries that coding to a column copied into another table.
-
 ## Files and keys
 
 ```ts
