@@ -1,5 +1,9 @@
 # Scripting changelog
 
+## 1.1.7 (2026-12-16)
+
+* Rebuilt the jkg_* kernel images from master: current Alpine base patches (busybox, OpenSSL). The ffmpeg CVEs in jkg_python (CVE-2026-135736, CVE-2026-135743 and the rest of the 8.1.2 batch) are published as not affected: ffmpeg is only OpenCV's video I/O dependency, and the 9.1 fix cannot be installed next to gcld3 yet
+
 ## 1.1.6 (2026-11-23)
 
 * Rebuilt the jkg_* kernel images from master: the Node.js kernel runs on Node 22.23.5 (November 2026 security release), the other images pick up current base and dependency patches
