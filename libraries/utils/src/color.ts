@@ -1,6 +1,7 @@
 import * as grok from 'datagrok-api/grok';
 import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
+import {tryParseJson} from './string-utils';
 
 /** Set alpha over {@link color} */
 export function setAlpha(color: number, alpha: number): number {
@@ -133,17 +134,22 @@ export function categoryColors(categories: string[], options: CategoryColorOptio
 }
 
 /** Colours `col`'s categories found in `colors`, for every viewer of its table. When `col` is colour-coded by
- *  category already, its other categories keep the colours they show. A column that is not a string one is left
- *  alone. */
+ *  category already, the colours it has stay, also for categories not in it now, and its other categories keep the
+ *  colours they show. A column that is not a string one, or coloured by rules (a match type other than `equals`),
+ *  is left alone. */
 export function setCategoryColors(col: DG.Column, colors: CategoryColors): void {
   if (col.type !== DG.TYPE.STRING || !col.categories.some((c) => Object.hasOwn(colors, c)))
     return;
   const had = col.meta.colors.getType() === DG.COLOR_CODING_TYPE.CATEGORICAL;
-  const map = new Map<string, string>();
+  const match = col.getTag(DG.TAGS.COLOR_CODING_MATCH_TYPE);
+  if (had && match && match !== 'equals')
+    return;
+  const old = had ? tryParseJson(col.getTag(DG.TAGS.COLOR_CODING_CATEGORICAL) ?? '') : null;
+  const map = new Map<string, string>(old && typeof old === 'object' ? Object.entries(old) : []);
   for (const c of col.categories) {
     if (Object.hasOwn(colors, c))
       map.set(c, colors[c]);
-    else if (had)
+    else if (had && !map.has(c))
       map.set(c, DG.Color.toHtml(DG.Color.getCategoryColor(col, c)));
   }
   col.meta.colors.setCategorical(Object.fromEntries(map));

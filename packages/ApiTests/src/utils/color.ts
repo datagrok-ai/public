@@ -71,6 +71,14 @@ category('Utils: color', () => {
     expect(map['A'], '#ff0000');
     expect(map['B'], shown);
     expect(map['C'], '#00ff00');
+    const kept = DG.Column.fromStrings('arm', ['A', 'B']);
+    kept.meta.colors.setCategorical({Z: '#0000ff'});
+    setCategoryColors(kept, {A: '#ff0000'});
+    expect(JSON.parse(kept.getTag(DG.TAGS.COLOR_CODING_CATEGORICAL))['Z'], '#0000ff');
+    const rules = DG.Column.fromStrings('arm', ['Drug A', 'Drug B']);
+    rules.meta.colors.setCategorical({Drug: '#0000ff'}, {fallbackColor: '#cccccc', matchType: 'contains'});
+    setCategoryColors(rules, {'Drug A': '#ff0000'});
+    expect(rules.getTag(DG.TAGS.COLOR_CODING_CATEGORICAL), JSON.stringify({Drug: '#0000ff'}));
     const ints = DG.Column.fromInt32Array('n', new Int32Array([1, 2]));
     setCategoryColors(ints, {'1': '#ff0000'});
     expect(ints.meta.colors.getType(), DG.COLOR_CODING_TYPE.OFF);
