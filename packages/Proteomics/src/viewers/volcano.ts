@@ -37,25 +37,6 @@ export const LOCATION_COL = 'Subcellular Location';
  * overlays / frozen counters on viewer re-entry (Pitfall 6). */
 let activeVolcanoSubscriptions: rxjs.Subscription[] = [];
 
-/** Marker class on a volcano's scatter root; scopes the axis-chip-hiding
- * stylesheet so it only affects our volcanoes, never other scatterplots. */
-const VOLCANO_ROOT_CLASS = 'proteomics-volcano';
-
-/** Injects the scoped stylesheet that hides the platform's X/Y axis
- * column-selector chips inside a volcano (they duplicated our custom axis
- * labels). `.d4-vertical` (Y) and `.d4-bottom-center` (X) only — the color
- * (`.d4-vertical-right`) and size selectors stay. Idempotent: injected once. */
-function ensureVolcanoStyles(): void {
-  const id = 'proteomics-volcano-styles';
-  if (document.getElementById(id)) return;
-  const style = document.createElement('style');
-  style.id = id;
-  style.textContent =
-    `.${VOLCANO_ROOT_CLASS} .d4-column-selector.d4-vertical,` +
-    `.${VOLCANO_ROOT_CLASS} .d4-column-selector.d4-bottom-center{display:none !important;}`;
-  document.head.appendChild(style);
-}
-
 /** Resolves the significance column for the requested metric. `p-value` falls
  * back to `adj.p-value` when the raw p-value column is absent (D-06 guard — no
  * throw, stays on adj.p-value). Throws only when adj.p-value itself is missing
@@ -87,6 +68,8 @@ export function ensureNegLog10Column(
       p > 0 ? -Math.log10(p) : UNDERFLOW_NEGLOG10;
   }
   setFloatValues(col, values);
+  // 1.28 draws an axis title from the column's friendly name.
+  col.meta.friendlyName = pCol.name === DE_COLUMNS.P_VALUE ? '-Log10(p-value)' : '-Log10(Q-value)';
   return NEG_LOG_COL;
 }
 
@@ -267,12 +250,6 @@ function applyThresholdLines(
     {formula: `${fcFormulaPrefix} = ${-fcThreshold}`, color: '#888888', width: 1, visible: true});
 }
 
-/** UI-SPEC §"Copywriting": Y-axis label depends on the active metric;
- * defaults to adj.p-value mode when the tag is absent. */
-function yAxisLabelForMetric(metric: MetricKind | null | undefined): string {
-  return metric === 'p-value' ? '-Log10(p-value)' : '-Log10(Q-value)';
-}
-
 /** G2 dialog-preload contract: every input in the Volcano Options dialog is
  * seeded from {@link readVolcanoState}. Source-of-truth precedence:
  *   1. `sp.getOptions().look.colorColumnName` → colorDim
@@ -443,23 +420,10 @@ function disposeVolcanoAttachments(sp?: DG.ScatterPlotViewer): void {
   activeCounterRecompute = null;
   if (sp) {
     for (const sel of [
-      '[data-volcano-axis-x]', '[data-volcano-axis-y]', '[data-volcano-counter]',
-      '[data-volcano-busy]',
+      '[data-volcano-counter]', '[data-volcano-busy]',
     ])
       sp.root.querySelectorAll(sel).forEach((el) => el.remove());
     sp.removeStatusProvider(COUNTER_STATUS);
-  }
-}
-
-/** Re-reads the Y-axis label DOM (if present) from the current metric tag.
- * Called by recomputeVolcano after the tag is persisted so the label reflects
- * the new metric immediately (sp.onPropertyChanged doesn't fire when only the
- * tag changes — the yColumnName stays stable). */
-function refreshVolcanoAxisLabel(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void {
-  const yLabel = sp.root.querySelector<HTMLElement>('[data-volcano-axis-y]');
-  if (yLabel) {
-    const metric = df.getTag(SIGNIFICANCE_METRIC_TAG) as MetricKind | null;
-    yLabel.textContent = yAxisLabelForMetric(metric);
   }
 }
 
@@ -551,44 +515,6 @@ function attachCounterOverlay(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void 
     df.onFilterChanged.pipe(debounceTime(50)).subscribe(recompute),
     df.onSelectionChanged.pipe(debounceTime(50)).subscribe(recompute),
     sp.onPropertyValueChanged.pipe(debounceTime(50)).subscribe(recompute),
-  );
-}
-
-/** Attaches DOM overlays for X and Y axis labels (the scatter has no
- * xAxisCustomTitle / yAxisCustomTitle prop). X label is invariant; Y label is
- * driven from SIGNIFICANCE_METRIC_TAG and re-rendered by refreshVolcanoAxisLabel. */
-function attachAxisLabels(sp: DG.ScatterPlotViewer, df: DG.DataFrame): void {
-  const host = sp.root;
-  host.style.position = host.style.position || 'relative';
-
-  const xLabel = ui.divText('Log2 Fold Change');
-  xLabel.dataset.volcanoAxisX = 'true';
-  Object.assign(xLabel.style, {
-    position: 'absolute', bottom: '4px', left: '50%',
-    transform: 'translateX(-50%)', fontSize: '0.85em',
-    pointerEvents: 'none', background: 'rgba(255,255,255,0.7)',
-    padding: '0 4px', zIndex: '4',
-  } as Partial<CSSStyleDeclaration>);
-  host.appendChild(xLabel);
-
-  const metric = df.getTag(SIGNIFICANCE_METRIC_TAG) as MetricKind | null;
-  const yLabel = ui.divText(yAxisLabelForMetric(metric));
-  yLabel.dataset.volcanoAxisY = 'true';
-  Object.assign(yLabel.style, {
-    position: 'absolute', left: '4px', top: '50%',
-    transform: 'translateY(-50%) rotate(-90deg)',
-    transformOrigin: 'left center', fontSize: '0.85em',
-    pointerEvents: 'none', background: 'rgba(255,255,255,0.7)',
-    padding: '0 4px', zIndex: '4',
-  } as Partial<CSSStyleDeclaration>);
-  host.appendChild(yLabel);
-
-  // Defensive: refresh on any property change as a secondary trigger
-  // (recomputeVolcano calls refreshVolcanoAxisLabel directly — this catches
-  // any external prop edit, e.g. user changes color column via property panel).
-  activeVolcanoSubscriptions.push(
-    sp.onPropertyValueChanged.pipe(debounceTime(50))
-      .subscribe(() => refreshVolcanoAxisLabel(sp, df)),
   );
 }
 
@@ -834,15 +760,7 @@ export function createVolcanoPlot(
   // without dropping the surrounding context.
   sp.props.showFilteredOutPoints = true;
 
-  // Hide the platform's interactive axis column-selector chips. They render the
-  // raw column name ('log2FC' / 'negLog10P') next to each axis and collided with
-  // our custom rotated axis labels below (the two overlapping Y titles the fix
-  // targets). The `showXSelector`/`showYSelector` props don't suppress them on
-  // the current runtime, so we hide the chips with a scoped stylesheet keyed off
-  // a marker class; the color/size selectors and canvas ticks are untouched.
-  // attachAxisLabels supplies the sole, pretty axis titles.
-  ensureVolcanoStyles();
-  sp.root.classList.add(VOLCANO_ROOT_CLASS);
+  df.col('log2FC')!.meta.friendlyName = 'Log2 Fold Change';
 
   // G1 title synthesis — runs AFTER any caller-passed options.title so the
   // contract is the synthesized string. Callers that need an explicit title
@@ -851,7 +769,6 @@ export function createVolcanoPlot(
   sp.setOptions({title});
 
   const subsBefore = activeVolcanoSubscriptions.length;
-  attachAxisLabels(sp, df);
   attachCounterOverlay(sp, df);
   const ownSubs = activeVolcanoSubscriptions.slice(subsBefore);
   const ownRecompute = activeCounterRecompute;
@@ -892,8 +809,7 @@ export async function recomputeVolcano(
   pThreshold = DEFAULT_P_THRESHOLD,
   progress?: ProgressCb,
 ): Promise<void> {
-  // Persist BEFORE the column-recompute path so the axis-label refresh below
-  // sees the new metric. The metric is frame-wide: enrichment and export follow it.
+  // The metric is frame-wide: enrichment and export follow it.
   setSignificanceMetric(df, metric, fcThreshold, pThreshold);
   persistVolcanoThresholds(df, fcThreshold, pThreshold);
 
@@ -908,6 +824,5 @@ export async function recomputeVolcano(
   if (sp.props.yColumnName !== yName) sp.props.yColumnName = yName;
   if (sp.props.colorColumnName !== colorName) sp.props.colorColumnName = colorName;
 
-  refreshVolcanoAxisLabel(sp, df);
   applyVolcanoAxisBounds(sp, df);
 }

@@ -141,23 +141,6 @@ category('Volcano', () => {
     expect(Object.keys(LOCATION_COLORS).length, 12);
   });
 
-  test('createVolcanoPlot: axis-chip-hiding stylesheet + marker class (custom labels are sole titles)', async () => {
-    const df = makeDeDf();
-    const sp = createVolcanoPlot(df, {topNLabels: 0});
-    // The platform's native axis column-name chips collided with the custom
-    // rotated labels; a scoped stylesheet keyed off the marker class hides just
-    // the X (.d4-bottom-center) and Y (.d4-vertical) chips.
-    expect(sp.root.classList.contains('proteomics-volcano'), true, 'volcano marker class set');
-    const style = document.getElementById('proteomics-volcano-styles');
-    expect(style !== null, true, 'scoped stylesheet injected');
-    expect(style!.textContent!.includes('.d4-vertical') &&
-      style!.textContent!.includes('.d4-bottom-center'), true, 'hides both axis chips');
-    // Scoped to the marker class so other scatterplots are untouched.
-    expect(style!.textContent!.includes('.proteomics-volcano'), true, 'rule is scoped');
-    // Color chip class (.d4-vertical-right) is NOT in the rule — color selector stays.
-    expect(style!.textContent!.includes('.d4-vertical-right'), false, 'color selector preserved');
-  });
-
   test('recomputeVolcano: Y, class, threshold lines stay consistent across Q↔P toggle', async () => {
     const df = makeDeDf();
     const sp = createVolcanoPlot(df, {fcThreshold: 1.0, pThreshold: 0.05});
@@ -230,8 +213,7 @@ category('Volcano', () => {
         'overlay should be removed after hideVolcanoBusy');
     } finally {
       sp.root.querySelectorAll(
-        '[data-volcano-busy], [data-volcano-counter], ' +
-        '[data-volcano-axis-x], [data-volcano-axis-y]',
+        '[data-volcano-busy], [data-volcano-counter]',
       ).forEach((el) => el.remove());
     }
   });
@@ -400,25 +382,16 @@ category('Proteomics: 14-02', () => {
     expect(opts.look.title, 'Volcano Plot');
   });
 
-  test('volcanoAxisLabels: X invariant; Y rewrites live on metric toggle', async () => {
+  test('volcanoAxisLabels: axis titles are the friendly names; Y follows the metric', async () => {
     const df = makeDeDf();
     const sp = createVolcanoPlot(df, {topNLabels: 0});
-    // X axis label is invariant.
-    const xLabel = sp.root.querySelector('[data-volcano-axis-x]') as HTMLElement | null;
-    expect(xLabel != null, true);
-    expect(xLabel!.textContent, 'Log2 Fold Change');
-    // Default Y label (adj.p-value mode).
-    let yLabel = sp.root.querySelector('[data-volcano-axis-y]') as HTMLElement | null;
-    expect(yLabel != null, true);
-    expect(yLabel!.textContent, '-Log10(Q-value)');
-    // Toggle metric to p-value → Y rewrites.
+    const yName = (): string | null => df.col(sp.props.yColumnName)!.meta.friendlyName;
+    expect(df.col(sp.props.xColumnName)!.meta.friendlyName, 'Log2 Fold Change');
+    expect(yName(), '-Log10(Q-value)');
     await recomputeVolcano(df, sp, 'p-value', 'significance', 1.0, 0.05);
-    yLabel = sp.root.querySelector('[data-volcano-axis-y]') as HTMLElement | null;
-    expect(yLabel!.textContent, '-Log10(p-value)');
-    // Toggle back → Y rewrites again.
+    expect(yName(), '-Log10(p-value)');
     await recomputeVolcano(df, sp, 'adj.p-value', 'significance', 1.0, 0.05);
-    yLabel = sp.root.querySelector('[data-volcano-axis-y]') as HTMLElement | null;
-    expect(yLabel!.textContent, '-Log10(Q-value)');
+    expect(yName(), '-Log10(Q-value)');
   });
 
   test('volcanoTopN: applyTopNLabels labels top-15 via the label column, not selection', async () => {
@@ -542,36 +515,33 @@ category('Proteomics: 14-02', () => {
     expect(text.includes('Not significant'), true);
   });
 
-  // QUARANTINED — see .planning/BACKLOG.md "Volcano counter overlay does not
-  // refresh on filter change on newer Datagrok runtime". Diagnosis: onFilterChanged
-  // provably fires and sp.root is stable, but the debounced recompute does not
-  // update the overlay text on the newer runtime (passes on release/1.27.3).
-  // Needs a focused debug session; not a functional regression in the package.
+  // A scatter plot takes part in the frame's filtering, so a direct df.filter write is
+  // reset by the next filtering pass. Filter the way a filter widget does instead.
+  async function filterThroughRowsFiltering(df: DG.DataFrame, keep: (i: number) => boolean,
+    expected: string, sp: DG.ScatterPlotViewer): Promise<void> {
+    const sub = df.onRowsFiltering.subscribe(() => df.filter.and(DG.BitSet.create(df.rowCount, keep)));
+    try {
+      df.rows.requestFilter();
+      const counterText = (): string =>
+        (sp.root.querySelector('[data-volcano-counter]') as HTMLElement | null)?.textContent ?? '';
+      await waitUntil(() => counterText().includes(expected),
+        `volcano counter never showed "${expected}" after the filter change`, 3000);
+    } finally {
+      sub.unsubscribe();
+    }
+  }
+
   test('volcanoCounterFilterRecompute: Total updates within one debounce window on filter change', async () => {
     const df = makeRankedDeDf(100);
     const sp = createVolcanoPlot(df, {topNLabels: 0});
-    df.filter.setAll(false);
-    df.filter.set(0, true);
-    df.filter.set(1, true);
-    df.filter.fireChanged();
-    const counterText = (): string =>
-      (sp.root.querySelector('[data-volcano-counter]') as HTMLElement | null)?.textContent ?? '';
-    await waitUntil(() => counterText().includes('Total: 2'),
-      'volcano counter Total did not update to 2 after filter change', 3000);
-  }, {skipReason:
-    'Quarantined: counter overlay not refreshing on filter change on newer Datagrok runtime — see BACKLOG'});
+    await filterThroughRowsFiltering(df, (i) => i < 2, 'Total: 2', sp);
+  });
 
   test('volcanoCounterEmptyFilter: zero rows still renders Total: 0', async () => {
     const df = makeRankedDeDf(20);
     const sp = createVolcanoPlot(df, {topNLabels: 0});
-    df.filter.setAll(false);
-    df.filter.fireChanged();
-    const counterText = (): string =>
-      (sp.root.querySelector('[data-volcano-counter]') as HTMLElement | null)?.textContent ?? '';
-    await waitUntil(() => counterText().includes('Total: 0'),
-      'volcano counter Total did not reach 0 on empty filter', 3000);
-  }, {skipReason:
-    'Quarantined: counter overlay not refreshing on filter change on newer Datagrok runtime — see BACKLOG'});
+    await filterThroughRowsFiltering(df, () => false, 'Total: 0', sp);
+  });
 
   test('volcanoCounterSubscriptionsDisposedOnReentry: only one overlay remains after re-create', async () => {
     const df = makeRankedDeDf(50);

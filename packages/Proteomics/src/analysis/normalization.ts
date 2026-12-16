@@ -196,7 +196,7 @@ export function showNormalizationDialog(df: DG.DataFrame): void {
   const warningDiv = ui.div([], 'proteomics-warning-banner');
   warningDiv.style.display = df.getTag('proteomics.preNormalized') === 'true' ? '' : 'none';
   warningDiv.textContent =
-    'This data may be pre-normalized (Spectronaut). Additional normalization may distort results.';
+    'This data is pre-normalized (Spectronaut). Additional normalization may distort results.';
 
   showU2Dialog('Normalize', 'normalize', () => {
     // Method selector (NORM-03)

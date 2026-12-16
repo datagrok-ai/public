@@ -223,10 +223,27 @@ function rowsToCsv(rows: SpcRunRow[]): string {
   return lines.join('\n') + '\n';
 }
 
+// The platform can serve a stale copy of an AppData file read soon after a write: a read
+// response may carry an older cache flag, the client adopts it, and the browser then answers
+// the next read of that flag from its immutable cache. Three upserts in a row read back two.
+// Reads in this session therefore prefer what this session last wrote.
+const writtenThisSession = new Map<string, string>();
+
+async function writeText(path: string, text: string): Promise<void> {
+  await grok.dapi.files.writeAsText(path, text);
+  writtenThisSession.set(path, text);
+}
+
+async function readText(path: string): Promise<string | null> {
+  const written = writtenThisSession.get(path);
+  if (written !== undefined) return written;
+  if (!await grok.dapi.files.exists(path)) return null;
+  return grok.dapi.files.readAsText(path);
+}
+
 async function readRowsFromCsv(opts?: StorageOpts): Promise<SpcRunRow[]> {
-  const path = runsCsvPath(opts);
-  if (!await grok.dapi.files.exists(path)) return [];
-  const text = await grok.dapi.files.readAsText(path);
+  const text = await readText(runsCsvPath(opts));
+  if (text === null) return [];
   const parsed = parseCsv(text);
   if (parsed.length <= 1) return [];
   // First row is the header. Skip it.
@@ -239,9 +256,10 @@ async function readRowsFromCsv(opts?: StorageOpts): Promise<SpcRunRow[]> {
 
 export async function readRunsMeta(opts?: StorageOpts): Promise<Record<string, string>> {
   const path = runsMetaPath(opts);
-  if (!await grok.dapi.files.exists(path)) return {};
+  const text = await readText(path);
+  if (text === null) return {};
   try {
-    return JSON.parse(await grok.dapi.files.readAsText(path)) as Record<string, string>;
+    return JSON.parse(text) as Record<string, string>;
   } catch (err) {
     // Storage layer is shell-free; user-facing warnings live in the viewer.
     // eslint-disable-next-line no-console
@@ -253,7 +271,7 @@ export async function readRunsMeta(opts?: StorageOpts): Promise<Record<string, s
 export async function writeRunsMeta(
   meta: Record<string, string>, opts?: StorageOpts,
 ): Promise<void> {
-  await grok.dapi.files.writeAsText(runsMetaPath(opts), JSON.stringify(meta, null, 2));
+  await writeText(runsMetaPath(opts), JSON.stringify(meta, null, 2));
 }
 
 export async function readSchemaVersion(opts?: StorageOpts): Promise<string | null> {
@@ -337,7 +355,7 @@ export async function upsertRun(
     };
     rows.push(persisted);
   }
-  await grok.dapi.files.writeAsText(runsCsvPath(opts), rowsToCsv(rows));
+  await writeText(runsCsvPath(opts), rowsToCsv(rows));
   // First-ever write: pin the schema version. Idempotent on subsequent calls
   // because writeSchemaVersion merges into existing runs-meta.json.
   const version = await readSchemaVersion(opts);
@@ -374,9 +392,10 @@ export async function loadBaseline(
   instrumentId: string, opts?: StorageOpts,
 ): Promise<LockedBaseline | null> {
   const path = baselinePath(instrumentId, opts);
-  if (!await grok.dapi.files.exists(path)) return null;
+  const text = await readText(path);
+  if (text === null) return null;
   try {
-    return JSON.parse(await grok.dapi.files.readAsText(path)) as LockedBaseline;
+    return JSON.parse(text) as LockedBaseline;
   } catch (err) {
     // eslint-disable-next-line no-console
     console.warn(`[spc-storage] failed to parse baseline at ${path}: ${err}`);
@@ -387,10 +406,7 @@ export async function loadBaseline(
 export async function saveBaseline(
   instrumentId: string, baseline: LockedBaseline, opts?: StorageOpts,
 ): Promise<void> {
-  await grok.dapi.files.writeAsText(
-    baselinePath(instrumentId, opts),
-    JSON.stringify(baseline, null, 2),
-  );
+  await writeText(baselinePath(instrumentId, opts), JSON.stringify(baseline, null, 2));
 }
 
 // =====================================================================================
