@@ -2,7 +2,7 @@
 
 ## 1.1.8 (2026-12-16)
 
-* Octave scripts run on Octave 10.3 (was 6.4) with current Forge packages: control 4.3.0, signal 1.4.9, statistics 1.8.2, io 2.7.2, optim 1.6.3, symbolic 3.2.2, and NLopt 2.11.0. The old environment's OpenSSL 1.1.1w, HDF5, GLib, libxml2, GraphicsMagick, Qt and Perl CVEs are gone; Qt, Perl and Python are no longer in the Octave image
+* Octave scripts run on Octave 10.3 (was 6.4) with current Forge packages: control 4.3.0, signal 1.4.9, statistics 1.8.2, io 2.7.2, optim 1.6.3, and NLopt 2.11.0. The symbolic package (3.2.2) is installed but cannot run: it needs Python and SymPy, which the image does not have (1.1.7 had no SymPy either). The old environment's OpenSSL 1.1.1w, HDF5, GLib, libxml2, GraphicsMagick, Qt and Perl CVEs are gone; Qt, Perl and Python are no longer in the Octave image
 * The R image no longer carries Python (it came only with nlopt's Python bindings), which closes CVE-2026-115557
 
 ## 1.1.7 (2026-12-16)
