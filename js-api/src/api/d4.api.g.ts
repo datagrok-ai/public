@@ -11,7 +11,31 @@ export class UsageType {
 
   static DIALOG_SHOW = 'dialog show';
 
+  static DIALOG_CLOSE = 'dialog close';
+
+  static COMMAND = 'command';
+
   static USER_REPORT_POSTED = 'user report posted';
+
+  static INPUT = 'input';
+
+  static NAVIGATE = 'navigate';
+
+  static DRAG_START = 'dragstart';
+
+  static DROP = 'drop';
+
+  static DOCK = 'dock';
+
+  static UNDOCK = 'undock';
+
+  static DIALOG_SHOWED = 'dialog-showed';
+
+  static DIALOG_CLOSED = 'dialog-closed';
+
+  static TABLE_ADDED = 'table-added';
+
+  static FUNC_RUN = 'func-run';
 
 }
 export class ViewerEvent {
@@ -35,74 +59,6 @@ export class ViewerEvent {
   get mouseEvent(): any { return api.grok_ViewerEvent_Get_mouseEvent(this.dart); };
   set mouseEvent(x: any) {api.grok_ViewerEvent_Set_mouseEvent(this.dart, toDart(x)); }
   get bitset(): any { return api.grok_ViewerEvent_Get_bitset(this.dart); };
-
-}
-export class InputType {
-  static Int = 'Int';
-
-  static BigInt = 'BigInt';
-
-  static Float = 'Float';
-
-  static QNum = 'QNum';
-
-  static Slider = 'Slider';
-
-  static Bool = 'Bool';
-
-  static Switch = 'Switch';
-
-  static Text = 'Text';
-
-  static TextArea = 'TextArea';
-
-  static Markdown = 'Markdown';
-
-  static Code = 'Code';
-
-  static Search = 'Search';
-
-  static Date = 'Date';
-
-  static Map = 'Map';
-
-  static File = 'File';
-
-  static Files = 'Files';
-
-  static Folder = 'Folder';
-
-  static List = 'List';
-
-  static Color = 'Color';
-
-  static Column = 'Column';
-
-  static Columns = 'Columns';
-
-  static ColumnsMap = 'ColumnsMap';
-
-  static Radio = 'Radio';
-
-  static Choice = 'Choice';
-
-  static MultiChoice = 'MultiChoice';
-
-  static Tags = 'Tags';
-
-  static Table = 'Table';
-
-  static Molecule = 'Molecule';
-
-  static User = 'User';
-
-  static UserGroups = 'UserGroups';
-
-  static Dynamic = 'Dynamic';
-
-  static Image = 'Image';
-
-  static JsInputProxy = 'JsInputProxy';
 
 }
 export class GridCellStyleEx {
@@ -195,3 +151,77 @@ export class GridCellStyleEx {
 export function renderMultipleHistograms(g: CanvasRenderingContext2D, bounds: any, histograms: Array<Int32List>, options?: {categoryColumn?: any, colors?: Array<number>, tension?: number, normalize?: boolean, markerSize?: number, fill?: boolean, minBin?: number, maxBin?: number, localMaximum?: boolean, highlightedHistogram?: number}): any
   { return api.grok_renderMultipleHistograms(toDart(g), toDart(bounds), toDart(histograms), toDart(options?.categoryColumn), toDart(options?.colors), toDart(options?.tension), toDart(options?.normalize), toDart(options?.markerSize), toDart(options?.fill), toDart(options?.minBin), toDart(options?.maxBin), toDart(options?.localMaximum), toDart(options?.highlightedHistogram)); }
 
+export class InputType {
+  static Int = 'Int';
+
+  static BigInt = 'BigInt';
+
+  static Float = 'Float';
+
+  static QNum = 'QNum';
+
+  static Slider = 'Slider';
+
+  static Bool = 'Bool';
+
+  static Switch = 'Switch';
+
+  static Text = 'Text';
+
+  static TextArea = 'TextArea';
+
+  static Markdown = 'Markdown';
+
+  static Code = 'Code';
+
+  static Search = 'Search';
+
+  static Date = 'Date';
+
+  static Map = 'Map';
+
+  static File = 'File';
+
+  static Files = 'Files';
+
+  static Folder = 'Folder';
+
+  static List = 'List';
+
+  static Color = 'Color';
+
+  static Column = 'Column';
+
+  static Columns = 'Columns';
+
+  static ColumnsMap = 'ColumnsMap';
+
+  static Radio = 'Radio';
+
+  static Choice = 'Choice';
+
+  static MultiChoice = 'MultiChoice';
+
+  static Tags = 'Tags';
+
+  static Table = 'Table';
+
+  static TablesMultiChoice = 'TablesMultiChoice';
+
+  static Molecule = 'Molecule';
+
+  static User = 'User';
+
+  static UserGroups = 'UserGroups';
+
+  static Dynamic = 'Dynamic';
+
+  static Image = 'Image';
+
+  static JsInputProxy = 'JsInputProxy';
+
+  static Pem = 'Pem';
+
+  static Font = 'Font';
+
+}
