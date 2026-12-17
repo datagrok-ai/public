@@ -80,7 +80,9 @@ function slotOf(slots: CategorySlots, c: string): number | undefined {
   return Object.hasOwn(slots, c) && Number.isInteger(slots[c]) && slots[c] >= 0 ? slots[c] : undefined;
 }
 
-const byName = (a: string, b: string) => a.localeCompare(b) || (a < b ? -1 : a > b ? 1 : 0);
+/** Natural order (3 mg/kg before 10 mg/kg) in a fixed locale: the same places, so colours, in every browser. */
+const collator = new Intl.Collator('en', {numeric: true, sensitivity: 'base'});
+const byName = (a: string, b: string) => collator.compare(a, b) || (a < b ? -1 : a > b ? 1 : 0);
 
 /** `categories` placed: each keeps its place in `slots` (the first of two given one), the rest take the free places
  *  in their names' order, not the order listed, so a category gets one colour whatever order a view lists it in. */
@@ -129,8 +131,8 @@ export function slotsAfter(slots: CategorySlots, before: string[], names: string
 export function categoryColors(categories: string[], options: CategoryColorOptions = {}): CategoryColors {
   const {reference = [], muted = [], own = {}, slots = {}} = options;
   const at = categorySlots(categories.filter((c) => !reference.includes(c) && !muted.includes(c)), slots);
-  return Object.fromEntries(categories.map((c) => [c, Object.hasOwn(own, c) ? own[c] :
-    reference.includes(c) ? REFERENCE_COLOR : muted.includes(c) ? MUTED_COLOR : paletteHue(at[c])]));
+  return Object.fromEntries(categories.map((c) => [c, (Object.hasOwn(own, c) ? own[c] : null) ??
+    (reference.includes(c) ? REFERENCE_COLOR : muted.includes(c) ? MUTED_COLOR : paletteHue(at[c]))]));
 }
 
 /** Colours `col`'s categories found in `colors`, for every viewer of its table. When `col` is colour-coded by
@@ -152,6 +154,9 @@ export function setCategoryColors(col: DG.Column, colors: CategoryColors): void 
     else if (had && !map.has(c))
       map.set(c, DG.Color.toHtml(DG.Color.getCategoryColor(col, c)));
   }
+  // a coding turned off leaves its matching rule and fallback behind: these colours are for exact names
+  if (!had)
+    [DG.TAGS.COLOR_CODING_MATCH_TYPE, DG.TAGS.COLOR_CODING_FALLBACK_COLOR].forEach((tag) => col.tags.delete(tag));
   col.meta.colors.setCategorical(Object.fromEntries(map));
 }
 
@@ -161,8 +166,10 @@ const isColorTag = (tag: string) => /^\.%?color-coding/.test(tag);
 /** Gives `to` the colour coding of `from`, whatever its kind (a column copied into another table keeps its
  *  colours): every colour-coding tag of `from`, and none `to` had before. */
 export function copyColorCoding(from: DG.Column, to: DG.Column): void {
+  const coding = Array.from(from.tags.keys() as Iterable<string>).filter(isColorTag)
+    .map((tag) => [tag, from.getTag(tag)]);
   for (const tag of Array.from(to.tags.keys() as Iterable<string>).filter(isColorTag))
     to.tags.delete(tag);
-  for (const tag of Array.from(from.tags.keys() as Iterable<string>).filter(isColorTag))
-    to.setTag(tag, from.getTag(tag));
+  for (const [tag, value] of coding)
+    to.setTag(tag, value);
 }

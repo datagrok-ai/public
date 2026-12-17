@@ -43,6 +43,8 @@ category('Utils: color', () => {
     expect(colors['B'], paletteHue(1));
     expect(categoryColors(['A', 'B'], {own: {B: '#123456'}})['B'], '#123456');
     expect(categoryColors(['A', 'B'], {slots: {B: 0}})['A'], paletteHue(1));
+    expect(categoryColors(['A'], {own: JSON.parse('{"A": null}')})['A'], paletteHue(0));
+    expect(categoryColors(['toString'])['toString'], paletteHue(0));
   });
 
   test('paletteHue skips greys', async () => {
@@ -56,6 +58,8 @@ category('Utils: color', () => {
   test('categorySlots and slotsAfter', async () => {
     expect(JSON.stringify(categorySlots(['B', 'A', 'C'], {C: 0, x: 5})), JSON.stringify({C: 0, A: 1, B: 2}));
     expect(JSON.stringify(categorySlots(['A'], {A: -1})), JSON.stringify({A: 0}));
+    expect(JSON.stringify(categorySlots(['30 mg/kg', '10 mg/kg', '3 mg/kg'])),
+      JSON.stringify({'3 mg/kg': 0, '10 mg/kg': 1, '30 mg/kg': 2}));
     expect(JSON.stringify(slotsAfter({A: 0, B: 1}, ['A', 'B'], ['A', 'B2'])), JSON.stringify({A: 0, B2: 1}));
     expect(JSON.stringify(slotsAfter({A: 0, B: 1}, ['A', 'B'], ['B'])), JSON.stringify({B: 1}));
     expect(JSON.stringify(slotsAfter({A: 0}, ['A'], [])), JSON.stringify({A: 0}));
@@ -79,6 +83,10 @@ category('Utils: color', () => {
     rules.meta.colors.setCategorical({Drug: '#0000ff'}, {fallbackColor: '#cccccc', matchType: 'contains'});
     setCategoryColors(rules, {'Drug A': '#ff0000'});
     expect(rules.getTag(DG.TAGS.COLOR_CODING_CATEGORICAL), JSON.stringify({Drug: '#0000ff'}));
+    rules.meta.colors.setDisabled();
+    setCategoryColors(rules, {'Drug A': '#ff0000'});
+    expect(rules.getTag(DG.TAGS.COLOR_CODING_CATEGORICAL), JSON.stringify({'Drug A': '#ff0000'}));
+    expect(rules.tags.has(DG.TAGS.COLOR_CODING_MATCH_TYPE), false);
     const ints = DG.Column.fromInt32Array('n', new Int32Array([1, 2]));
     setCategoryColors(ints, {'1': '#ff0000'});
     expect(ints.meta.colors.getType(), DG.COLOR_CODING_TYPE.OFF);
@@ -93,5 +101,7 @@ category('Utils: color', () => {
     expect(to.meta.colors.getType(), DG.COLOR_CODING_TYPE.LINEAR);
     expect(to.getTag(DG.TAGS.COLOR_CODING_LINEAR), from.getTag(DG.TAGS.COLOR_CODING_LINEAR));
     expect(to.tags.has(DG.TAGS.COLOR_CODING_CATEGORICAL), false);
+    copyColorCoding(to, to);
+    expect(to.getTag(DG.TAGS.COLOR_CODING_LINEAR), from.getTag(DG.TAGS.COLOR_CODING_LINEAR));
   });
 });
