@@ -112,11 +112,16 @@ category('Tutorials', () => {
   test('Closing a tutorial mid-step stops it', async () => {
     const closing = new ClosedMidStepTutorial();
     new Track('Closing track', [closing], '');
-    const run = closing.start();
-    await waitUntil(() => closing.root.querySelector('.grok-tutorial-entry[aria-current="step"]') != null,
-      'The first step did not show', 10000);
-    closing.close();
-    await run;
-    expect(closing.ranPastClosedStep, false);
+    try {
+      const run = closing.start();
+      await waitUntil(() => closing.root.querySelector('.grok-tutorial-entry[aria-current="step"]') != null,
+        'The first step did not show', 10000);
+      closing.close();
+      await run;
+      expect(closing.ranPastClosedStep, false);
+    } finally {
+      // a closed run still records the tutorial as not completed
+      grok.userSettings.delete(Tutorial.DATA_STORAGE_KEY, closing.name);
+    }
   });
 });

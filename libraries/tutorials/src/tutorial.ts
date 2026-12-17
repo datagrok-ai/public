@@ -15,8 +15,7 @@ import {Shortcuts} from './shortcuts';
 export type HintTarget = HTMLElement | (() => HTMLElement | null);
 
 
-/** Thrown by a step of a closed tutorial, so the tutorial body stops there instead of running on with
- * what the step never produced (the dialog or view it waited for); the tutorial's run swallows it. */
+/** Thrown by a step of a closed tutorial; the tutorial's run swallows it. */
 export class TutorialClosedError extends Error {
   constructor(name: string) {
     super(`Tutorial "${name}" was closed`);
@@ -542,6 +541,8 @@ export abstract class Tutorial extends DG.Widget {
     }
   }
 
+  /** Shows a step and waits for it. Throws TutorialClosedError once the tutorial is closed, so release in a
+   * `finally` what the body holds across a step. */
   async action(instructions: string, completed: Observable<any> | Promise<void>,
     hint: HintTarget | HintTarget[] | null = null, description: string = '',
     skip?: (() => unknown) | null): Promise<void> {
