@@ -1,5 +1,12 @@
 # Scripting changelog
 
+## 1.1.10 (2026-12-17)
+
+* core#2760: Fixed the curl and Kerberos CVEs in the Octave image: libcurl 8.23.0 (was 8.18.0) and krb5 1.22.3 (was 1.21.3) close 13 Critical and 41 High findings; HTTPS `urlread`/`webread` work as before
+* core#2764: Upgraded Julia's HTTP package to 2.17.1 (was 1.11.1), which closes 14 HTTP.jl advisories and drops MbedTLS. `HTTP.get`/`post`/`request` work as before; `HTTP.download` is gone (use `Downloads.download`), and `sslconfig`, `pool` and retry options are ignored. `using MbedTLS` in an old script header still loads
+* core#2758: Upgraded the kernel gateway's own Python to 3.13.18 (was 3.11); Python scripts still run on 3.11
+* GNU wget is no longer in the kernel images, and BusyBox is at the patched 1.37.0-r34
+
 ## 1.1.9 (2026-12-17)
 
 * core#2754: Upgraded Julia scripts to Julia 1.13.5 (was 1.9.4) with current packages: IJulia 1.34.5, CSV 1.3.0, DataFrames 1.8.3, JSON 1.13.4, Plots 1.41.11, HTTP 1.11.1, Parquet2 0.2.37, HypothesisTests 0.12.3, MultivariateStats 0.10.5. This removes 16 Critical and 91 High CVEs from Julia's bundled libraries (curl, libssh2, libgit2, mbedTLS, nghttp2, p7zip). `JSON.parse` now returns a `JSON.Object`, which still works like a dictionary
