@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/diff-studio",
   "friendlyName": "Diff Studio",
-  "version": "1.9.0",
+  "version": "1.9.1",
   "description": "Environment for in-browser modeling with ordinary differential equations.",
   "author": {
     "name": "Viktor Makarichev",
@@ -19,7 +19,7 @@
     "@datagrok-libraries/u2": "workspace:^",
     "cash-dom": "catalog:",
     "codemirror": "^6.0.1",
-    "datagrok-api": "workspace:^",
+    "datagrok-api": "workspace:^1.28.1",
     "dayjs": "catalog:",
     "diff-grok": "1.4.0",
     "@codemirror/language": "^6.10.0",

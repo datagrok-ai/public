@@ -1,5 +1,9 @@
 # Compute2 changelog
 
+## 1.8.1 (2026-12-17)
+
+* Lowered the required Datagrok API version to 1.28.1
+
 ## 1.8.0 (2026-12-15)
 
 * Fitting: Added particle swarm, L-BFGS-B, L-BFGS, gradient descent and Adam methods; `RunOptimizer` takes `method` (default: Nelder-Mead)
