@@ -2,9 +2,9 @@
 
 ## 1.1.9 (2026-12-17)
 
-* Julia scripts run on Julia 1.13.5 (was 1.9.4) with current packages: IJulia 1.34.5, CSV 1.3.0, DataFrames 1.8.3, JSON 1.13.4, Plots 1.41.11, HTTP 1.11.1, Parquet2 0.2.37, HypothesisTests 0.12.3, MultivariateStats 0.10.5. This removes 16 Critical and 91 High CVEs from Julia's bundled libraries (curl, libssh2, libgit2, mbedTLS, nghttp2, p7zip). `JSON.parse` now returns a `JSON.Object`, which still works like a dictionary
-* Julia plots render again: `display(plot)` returns PNG and SVG output (datagrok-ai/core#1952)
-* Node.js scripts run on Node 22.24.0 (security release, 4 High CVEs)
+* Upgraded Julia scripts to Julia 1.13.5 (was 1.9.4) with current packages: IJulia 1.34.5, CSV 1.3.0, DataFrames 1.8.3, JSON 1.13.4, Plots 1.41.11, HTTP 1.11.1, Parquet2 0.2.37, HypothesisTests 0.12.3, MultivariateStats 0.10.5. This removes 16 Critical and 91 High CVEs from Julia's bundled libraries (curl, libssh2, libgit2, mbedTLS, nghttp2, p7zip). `JSON.parse` now returns a `JSON.Object`, which still works like a dictionary
+* core#1952: Fixed Julia plots: `display(plot)` returns PNG and SVG output again
+* Upgraded Node.js scripts to Node 22.24.0 (security release, 4 High CVEs)
 
 ## 1.1.8 (2026-12-16)
 
