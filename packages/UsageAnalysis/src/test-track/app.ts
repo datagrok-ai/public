@@ -548,8 +548,8 @@ export class TestTrack extends DG.ViewBase {
     if (this.tableViewReport !== null) {
       this.reportSelection = this.tableViewReport?.dataFrame.onCurrentRowChanged.subscribe(() => {
         this.testTrackSelection?.unsubscribe();
-        let selected = this.tableViewReport?.dataFrame?.currentRowIdx;
-        if (selected !== undefined)
+        const selected = this.tableViewReport?.dataFrame?.currentRowIdx;
+        if (selected != null && selected >= 0)
           this.UpdateTestTrackAccordingReportSelection(`${this.tableViewReport?.dataFrame?.rows?.get(selected)['category']}: ${this.tableViewReport?.dataFrame?.rows?.get(selected)['name']}` || '');
         this.addOnTestTrackCaseSubscription();
       }) || null;
