@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/eda",
   "friendlyName": "EDA",
-  "version": "1.10.0",
+  "version": "1.10.1",
   "description": "Exploratory Data Analysis Tools",
   "license": "MIT",
   "dependencies": {
@@ -31,6 +31,13 @@
   "devDependencies": {
     "@datagrok-libraries/bdd": "workspace:^",
     "@playwright/test": "^1.48.0"
+  },
+  "overrides": {
+    "uuid": "^11.1.1",
+    "unzipper": "^0.12.5",
+    "archiver-utils": {
+      "glob": "^15.0.5"
+    }
   },
   "scripts": {
     "build": "grok build",
