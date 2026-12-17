@@ -189,7 +189,11 @@ export function renderPerGroupBars(df: DG.DataFrame, accession: string): HTMLEle
     return ui.divText('No per-group quantities available for this protein');
 
   // SVG layout — locked spacing per 14-UI-SPEC §"Spacing Scale > Per-group bar-chart".
-  const W = 200; const H = 120; const BAR_W = 24; const GAP = 8; const PAD = 24;
+  const W = 200; const H = 120; const BAR_W = 24; const PAD = 24;
+  // Each group gets an equal slot with its bar and label centered in it; a label
+  // longer than the slot is shortened (the full name is in its tooltip and the lines below).
+  const SLOT_W = W / stats.length;
+  const maxLabelChars = Math.floor(SLOT_W / 5.5);
   const maxVal = Math.max(
     ...stats.map((s) => (isNaN(s.mean) ? 0 : s.mean + (isNaN(s.sd) ? 0 : s.sd))),
   );
@@ -209,7 +213,7 @@ export function renderPerGroupBars(df: DG.DataFrame, accession: string): HTMLEle
   svg.setAttribute('height', String(H));
 
   stats.forEach((s, i) => {
-    const x = PAD + i * (BAR_W + GAP * 2);
+    const x = i * SLOT_W + (SLOT_W - BAR_W) / 2;
     if (s.n === 0) return;
     const y = scale(s.mean);
     const rect = document.createElementNS(svgNs, 'rect');
@@ -240,7 +244,13 @@ export function renderPerGroupBars(df: DG.DataFrame, accession: string): HTMLEle
     label.setAttribute('y', String(H - 4));
     label.setAttribute('text-anchor', 'middle');
     label.setAttribute('font-size', '10');
-    label.textContent = `${s.name} (n=${s.n})`;
+    const full = `${s.name} (n=${s.n})`;
+    const suffix = ` (n=${s.n})`;
+    label.textContent = full.length <= maxLabelChars ? full :
+      `${s.name.slice(0, Math.max(1, maxLabelChars - suffix.length - 1))}…${suffix}`;
+    const tooltip = document.createElementNS(svgNs, 'title');
+    tooltip.textContent = full;
+    label.appendChild(tooltip);
     svg.appendChild(label);
   });
 
