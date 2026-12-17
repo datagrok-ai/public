@@ -22,4 +22,24 @@ category('Widgets: containers', () => {
     expect(v.classList.contains('d4-flex-col'), true);
     expect(h.classList.contains('d4-flex-row'), true);
   });
+
+  test('splitH and splitV dividers resize widget and input items', async () => {
+    for (const horizontal of [true, false]) {
+      const items = [ui.input.string('a'), DG.Widget.fromRoot(ui.div())] as unknown as HTMLElement[];
+      const split = horizontal ? ui.splitH(items, null, true) : ui.splitV(items, null, true);
+      split.style.width = split.style.height = '400px';
+      document.body.append(split);
+      try {
+        const divider = split.children[1] as HTMLElement;
+        divider.onmousedown!(new MouseEvent('mousedown', {clientX: 100, clientY: 100}));
+        document.onmousemove!(new MouseEvent('mousemove', {clientX: 90, clientY: 90}));
+        document.onmouseup!(new MouseEvent('mouseup'));
+        const first = split.children[0] as HTMLElement;
+        expect((horizontal ? first.style.width : first.style.height) != '', true);
+      } finally {
+        document.onmousemove = document.onmouseup = null;
+        split.remove();
+      }
+    }
+  });
 });
