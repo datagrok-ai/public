@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2644: `ensureContainerRunning` fails with `Container <name> is not deployed on this server` when no container matches, instead of a `TypeError` reading `status`
 * core#2389: `initAutoTests` loads the platform's Dart tests (`window.loadDartTests`) before it lists them, as the platform no longer registers them at startup
 
 ## 4.8.2 (2026-12-09)

@@ -20,6 +20,8 @@ export async function skipCategoryWithoutSpawner(category: string, what: string)
 
 export async function ensureContainerRunning(containerName: string, timeout: number = 300000) {
   const container = await grok.dapi.docker.dockerContainers.filter(containerName).first();
+  if (container == null)
+    throw new Error(`Container ${containerName} is not deployed on this server`);
   if (!(container.status.startsWith('started') || container.status.startsWith('checking'))) {
     console.log(`starting container ${container.name}`);
     await grok.dapi.docker.dockerContainers.run(container.id, false);
@@ -29,6 +31,8 @@ export async function ensureContainerRunning(containerName: string, timeout: num
   let restartCount = 0;
   while (Date.now() < deadline) {
     const cont = await grok.dapi.docker.dockerContainers.find(container.id) as any;
+    if (cont == null)
+      throw new Error(`Container ${containerName} was removed from this server while starting`);
     if (cont.status.startsWith('started') || cont.status.startsWith('checking'))
       return;
     if (cont.status === 'error' || cont.status.includes('stopped')) {
