@@ -114,6 +114,8 @@ export class ActivityCliffsTutorial extends Tutorial {
       })), undefined, 'Note the difference in their structures');
 
     await this.action('Click on the green line connecting that molecule pair', new Observable((subscriber: any) => {
+      // the pair opens in the Context Panel; the learner may have closed it, and then there is no panel to watch
+      grok.shell.windows.showContextPanel = true;
       const observer = new MutationObserver((mutationsList, observer) => {
         mutationsList.forEach((m) => {
           if (m.addedNodes.length && m.addedNodes[0].textContent?.startsWith('Activity cliffs')) {

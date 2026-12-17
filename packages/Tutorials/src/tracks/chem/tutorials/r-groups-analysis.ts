@@ -120,6 +120,8 @@ export class RGroupsAnalysisTutorial extends Tutorial {
 
     await this.action('In the grid, press Shift+Drag Mouse Down', combineLatest([this.t.onSelectionChanged,
       new Observable((subscriber: any) => {
+        // the selection shows in the Context Panel; the learner may have closed it, leaving no panel to watch
+        grok.shell.windows.showContextPanel = true;
         const observer = new MutationObserver((mutationsList, observer) => {
           mutationsList.forEach((m) => {
             //@ts-ignore
