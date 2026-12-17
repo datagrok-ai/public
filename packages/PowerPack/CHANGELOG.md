@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Add New Column: Fixed "Package ... not found" under the formula editor when the caret stood after a colon inside quoted text, such as a SMARTS edited in place (`'[#6]1:[#6]:1'`): quoted text is no function name, for the error, the hint, the hover and the autocomplete. Tests: `Add new column` (a colon in quoted text is not a package name), bdd `add-new-column/result-type-and-validation`
 * [public#4992](https://github.com/datagrok-ai/public/issues/4992): Formula Lines: Fixed a constant line such as `${HEIGHT} = 180` moving to the other axis when that axis changes; it stays on the axis that shows its column
 * [public#4995](https://github.com/datagrok-ai/public/issues/4995): Formula Lines: Fixed Line - Horizontal on a trellis of line charts taking the column instead of the aggregated `${avg(AGE)}`, and not being drawn
 * [public#4996](https://github.com/datagrok-ai/public/issues/4996): Formula Lines: Fixed Line - Horizontal and Line on a line chart picking the X column instead of the Y column

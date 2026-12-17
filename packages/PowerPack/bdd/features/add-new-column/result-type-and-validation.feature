@@ -11,7 +11,8 @@ Feature: Add New Column: the result type, a formula the dialog refuses, and a na
   the numbers as text and plain text the formula's text; the type is picked before the formula, so
   OK is pressed once the preview computed under it is shown. With the formula left empty, the
   preview shows the empty column and OK adds it with the picked type (that it carries no formula is
-  the package test's). Translated from help/transform/add-new-column.md (Validation, the type
+  the package test's). A colon inside quoted text, a SMARTS such as '[#6]1:[#6]:1' edited in place, is
+  text, not a package name: no "Package ... not found" under the editor, and OK adds the column. Translated from help/transform/add-new-column.md (Validation, the type
   picker) and the QA round of 13 Oct 2026 on calculated columns.
 
   Not translated: what each formula computes on every row, and the cases of the validator, are the
@@ -144,4 +145,22 @@ Feature: Add New Column: the result type, a formula the dialog refuses, and a na
     And "notes" column should have type "int"
     And the value of "notes" column in row 1 should be ""
     And the value of "notes" column in row 3 should be ""
+    And no errors should have been logged
+
+  Scenario: A colon inside quoted text is not read as a package name
+    When user clicks on "Add New Column..." icon
+    Then "Add New Column" dialog should be visible
+    When user types "colon" into column name input
+    And user types "Contains(${s}, '[#6]1:[#6]:')" into formula editor
+    And user presses End in formula editor
+    And user presses ArrowLeft in formula editor
+    And user presses ArrowLeft in formula editor
+    And user types "1" at the caret
+    Then formula editor should hold the code "Contains(${s}, '[#6]1:[#6]:1')"
+    And formula error should have the text ""
+    And OK button in "Add New Column" dialog should be enabled
+    When user clicks on OK button in "Add New Column" dialog
+    Then "Add New Column" dialog should be hidden
+    And "colon" column should have type "bool"
+    And the value of "colon" column in row 1 should be "false"
     And no errors should have been logged

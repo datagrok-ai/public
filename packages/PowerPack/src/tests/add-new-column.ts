@@ -72,6 +72,20 @@ category('Add new column', () => {
     }
   });
 
+  test('a colon in quoted text is not a package name', async () => {
+    const call = DG.Func.find({name: 'AddNewColumn'})[0].prepare({'table': df});
+    const dlg = new AddNewColumnDialog(call);
+    await waitUntil(() => dlg.codeMirror != null, 'cannot load CodeMirror', 5000);
+    await waitUntil(() => isDialogPresent(dlg.addColumnTitle),
+      'timed out waiting for isDialogPresent(dlg.addColumnTitle)');
+    const f = 'Contains(${race}, \'[#6]1:[#6]:1\')';
+    // the caret right after ":1", where a SMARTS edited in place leaves it
+    dlg.codeMirror!.dispatch({changes: {from: 0, to: dlg.codeMirror!.state.doc.length, insert: f},
+      selection: {anchor: f.length - 2}});
+    await waitUntil(() => dlg.codeMirror!.state.doc.toString() === f, 'expression has\'t been set');
+    expect(dlg.error, '', 'the error under the editor');
+  });
+
   // The editor also serves hosts that store a FORMULA as a value (a pipeline
   // node's filter condition, a viewer's `filter` property) — `expressionEditorOnly`.
   // Deciding whether a formula is a condition means evaluating it, so the check

@@ -1393,6 +1393,8 @@ export class AddNewColumnDialog {
   getFunctionNameAtPosition(view: EditorView, pos: number, side: number):
     { funcName: string, signature?: string, start: number, end: number } | null {
     const {from, to, text} = view.state.doc.lineAt(pos);
+    if (AddNewColumnDialog.isInQuotes(text, pos - from))
+      return null;
     let start = pos; let end = pos;
     while (start > from && /\w|:/.test(text[start - from - 1]))
       start--;
@@ -1478,6 +1480,26 @@ export class AddNewColumnDialog {
     const registry = name.includes(':') ? this.packageFunctionsParams : this.coreFunctionsParams;
     const key = Object.prototype.hasOwnProperty.call(registry, name) ? name : getKeyCaseInsensitive(registry, name);
     return key ? registry[key] : null;
+  }
+
+  /** Whether `pos` lies inside a quoted string of `text` (an unclosed one runs to the end), as {@link getCallContext}
+   *  reads quotes: a colon there, as in the SMARTS `'[#6]1:[#6]:1'`, names no package. */
+  static isInQuotes(text: string, pos: number): boolean {
+    for (let i = 0; i < pos; i++) {
+      const c = text[i];
+      if (c === '"' || c === '\'') {
+        const close = text.indexOf(c, i + 1);
+        if (close === -1 || close >= pos)
+          return true;
+        i = close;
+      } else if (c === '$' && (text[i + 1] === '{' || text[i + 1] === '[')) {
+        const close = text[i + 1] === '{' ? '}' : ']';
+        i += 2;
+        while (i < text.length && !AddNewColumnDialog.closesReference(text, i, close))
+          i++;
+      }
+    }
+    return false;
   }
 
   /** Scans `text` up to `pos`, treating quoted strings and `${...}` / `$[...]`
