@@ -170,7 +170,8 @@ export const fillIn = When('user fills in:', async (page: Page, table: string[][
     const target = el(phrase);
     const editor = await g.editorOf(page, target);
     const shape = await editor.evaluate((e) => {
-      const role = e.getAttribute('role') ?? e.querySelector('[role="switch"], [role="checkbox"], [role="radio"]')?.getAttribute('role');
+      const role = e.getAttribute('role') ?? e.querySelector('[role="switch"], [role="checkbox"], [role="radio"]')?.getAttribute('role') ??
+        (e.querySelector(':scope [role="group"] > button[aria-pressed]') !== null ? 'switch' : null);
       return `${e.tagName}:${(e as HTMLInputElement).type ?? ''}:${role ?? ''}`;
     }).catch(() => '');
     if (shape.startsWith('SELECT:'))

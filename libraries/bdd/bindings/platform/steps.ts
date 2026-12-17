@@ -687,7 +687,7 @@ export const saveDialogDataSync = Then('the Save project dialog should save the 
     const dialog = Array.from(document.querySelectorAll('[name="dialog-Save-project"]')).pop();
     return Array.from(dialog?.querySelectorAll('.grok-project-move-entity-row') ?? [])
       .filter((row) => row.querySelector('[name="icon-table"]'))
-      .map((row) => `${row.querySelector('label')?.textContent?.trim()}: ${row.querySelector('.grok-project-live-toggle[role="switch"]')?.getAttribute('aria-checked') === 'true' ? 'on' : 'off'}`);
+      .map((row) => `${row.querySelector('label')?.textContent?.trim()}: ${row.querySelector('.grok-project-live-toggle > button[aria-pressed]')?.getAttribute('aria-pressed') === 'true' ? 'on' : 'off'}`);
   }).then((rows) => rows.sort()), {message: 'the tables of the Save project dialog and their Data sync switches'}).toEqual(want);
 }, {description: 'the dialog lists exactly these tables (comma-separated), each with its Data sync switch on'});
 

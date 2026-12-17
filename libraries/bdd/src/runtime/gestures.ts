@@ -707,6 +707,10 @@ function optionsNamed(page: Page, option: string): Locator {
 
 export const CHECKABLE = 'input[type="checkbox"], input[type="radio"], [role="checkbox"], [role="switch"]';
 
+/** Two buttons that set an on/off state, the first one on (the Save project dialog's Live | Snapshot): a group of
+ * `aria-pressed` buttons, not a switch, since a switch hides its children from assistive tech. */
+export const PRESSED_PAIR = '[role="group"]:has(> button[aria-pressed])';
+
 /** The locator once something matches it, so a choice between the element and a control inside it
  * is made on what the page shows, not on a dialog still building its rows (a Data sync switch is
  * hidden until the dialog has looked at the table's source). */
@@ -717,9 +721,9 @@ export async function whenPresent(loc: Locator): Promise<Locator> {
 
 export async function setChecked(page: Page, target: ElementRef, checked: boolean): Promise<void> {
   const loc = await whenPresent(await locate(page, target));
-  // the Dart switch keeps its checkbox hidden and takes the click on a div, and a two-button switch (Live | Snapshot)
+  // the Dart switch keeps its checkbox hidden and takes the click on a div, and a pressed pair (Live | Snapshot)
   // takes it on the button that sets the state: neither is settable as a checkbox
-  if (await loc.first().locator('.ui-input-switch, [role="switch"]:has(> button)').count() > 0)
+  if (await loc.first().locator(`.ui-input-switch, ${PRESSED_PAIR}`).count() > 0)
     return setSwitched(page, target, checked);
   const box = loc.locator(CHECKABLE).first();
   if (await box.count() > 0) {
@@ -931,7 +935,7 @@ export async function setExpanded(page: Page, target: ElementRef, expanded: bool
 
 /** A switch that governs something: the Dart `SwitchInput` draws it as `div.ui-input-switch` and
  * keeps its real checkbox hidden, so neither a click nor a read can go through the control. */
-const SWITCH = '[role="switch"], .ui-input-switch';
+const SWITCH = `[role="switch"], .ui-input-switch, ${PRESSED_PAIR}`;
 
 /** The switch of an element, which a parameter form does not put inside it: the sensitivity
  * analysis form inserts the switch into the input's own host, the fitting form leaves it as a
@@ -957,9 +961,12 @@ export async function switchOf(page: Page, target: ElementRef): Promise<Locator>
   return page.locator('[data-bdd-switch]');
 }
 
-/** `aria-checked` when the platform says it, else the class the Dart switch carries. */
+/** `aria-checked` when the platform says it, the first button of a pressed pair, else the class the Dart switch carries. */
 export function readSwitch(loc: Locator): Promise<boolean | null> {
   return loc.first().evaluate((el) => {
+    const first = el.querySelector(':scope > button[aria-pressed]');
+    if (first !== null)
+      return first.getAttribute('aria-pressed') === 'true';
     const aria = el.getAttribute('aria-checked');
     if (aria !== null)
       return aria === 'true';
@@ -976,8 +983,8 @@ export async function setSwitched(page: Page, target: ElementRef, on: boolean): 
   // the switch can sit outside the input it governs (a fitting form puts it before the input): a guide lights it, not
   // the input the step named
   await guide.hop(page, sw);
-  // a two-button switch (the Save project dialog's Live | Snapshot) takes the press of the button that sets the state
-  if (await sw.first().evaluate((el) => el.querySelectorAll(':scope > button').length === 2))
+  // a pressed pair (the Save project dialog's Live | Snapshot) takes the press of the button that sets the state
+  if (await sw.first().evaluate((el) => el.querySelectorAll(':scope > button[aria-pressed]').length === 2))
     await sw.first().locator(':scope > button').nth(on ? 0 : 1).click();
   else
     await sw.click();

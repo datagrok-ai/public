@@ -2,7 +2,7 @@
 
 ## v.next
 
-* core#2373: Added the `project dependency` kind (a Save project dialog dependency row, with its `status`) and the `the text area of {element} should contain {string}` claim; checking a two-button `role="switch"` (Live | Snapshot) presses the matching button
+* core#2373: Added the `project dependency` kind (a Save project dialog dependency row, with its `status`) and the `the text area of {element} should contain {string}` claim; checking a pressed pair (a `role="group"` of two `aria-pressed` buttons, as Live | Snapshot) presses the matching button, and its state reads from the first button
 
 ## 1.0.3 (2026-12-12)
 
