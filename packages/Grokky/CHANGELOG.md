@@ -2,6 +2,7 @@
 
 ## 1.1.1 (WIP)
 
+* Custom provider: The baseUrl credential accepts an http endpoint, not only https
 * [public#4710](https://github.com/datagrok-ai/public/issues/4710): "clear the filter" opens the Filters panel with every filter switched off
 * [public#4713](https://github.com/datagrok-ai/public/issues/4713): Search: the Help tab saves new scripts to the user's account
 * [public#4709](https://github.com/datagrok-ai/public/issues/4709): Voice input stops listening after two voice commands while the icon still shows recording

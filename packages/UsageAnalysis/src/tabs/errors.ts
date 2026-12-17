@@ -60,12 +60,22 @@ export class ErrorsView extends UaView {
 
     const filters = ui.box();
     filters.classList.add('ua-filters');
+    let topError: {error: string, signatures: Set<string>} | null = null;
 
     const errorViewer = new UaFilterableQueryViewer({
       filterSubscription: this.uaToolbox.filterStream,
       name: 'Event Errors',
       queryName: 'EventErrors',
       processDataFrame: (t: DG.DataFrame) => {
+        topError = null;
+        t.onRowsFiltering.subscribe(() => {
+          if (topError === null)
+            return;
+          const hash = t.getCol('error_stack_trace_hash');
+          const keep = hash.categories.map((s) => topError!.signatures.has(s));
+          const raw = hash.getRawData();
+          t.filter.and(DG.BitSet.create(t.rowCount, (i) => keep[raw[i]]));
+        });
         t.onSelectionChanged.subscribe(async () => {
           await this.showErrorContextPanel(t);
         });
@@ -118,13 +128,14 @@ export class ErrorsView extends UaView {
         createViewer: (t: DG.DataFrame) => {
           const viewer = createCountBarChart(t, 'error', 'Top errors', ERROR_BAR_COLOR);
 
-          viewer.onEvent('d4-bar-chart-on-category-clicked').subscribe(async (args) => {
+          viewer.onEvent('d4-bar-chart-on-category-clicked').subscribe((args) => {
             const df: DG.DataFrame | undefined = errorViewer.viewer?.dataFrame;
-            const error = args.args.options.categories[0];
-            const signatures = new Set([...Array(t.rowCount).keys()].filter((i) => t.get('error', i) === error)
-              .map((i) => t.get('signature', i)));
-            if (df)
-              df.filter.handleClick((i) => signatures.has(df.get('error_stack_trace_hash', i) ?? ''), new MouseEvent(''));
+            if (!df)
+              return;
+            const error: string = args.args.options.categories[0];
+            topError = topError?.error === error ? null : {error, signatures: new Set([...Array(t.rowCount).keys()]
+              .filter((i) => t.get('error', i) === error).map((i) => t.get('signature', i)))};
+            df.rows.requestFilter();
           });
           return viewer;
         }

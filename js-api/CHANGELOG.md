@@ -2,6 +2,10 @@
 
 ## v.next
 
+* core#2708: Viewer settings: `IScatterPlotSettings.markerOpacity` carries its `@deprecated` JSDoc; the generator now reads the comments written on property getters
+* core#2532: Generated API: Fixed reading `DG.DataSourceType.GCP` and other static constants of generated classes, and `DG.GridCellStyleEx.create()` calling an unregistered function; options a caller leaves out of a generated call now take their Dart defaults: `DG.renderMultipleHistograms` without `markerSize` draws no markers (0) and without `normalize` scales each histogram to its own maximum (true), and `DG.histogram` without `logScale` uses false
+* core#2537: Inputs: Added `DG.InputType.TablesMultiChoice`, `Pem` and `Font`; the generated `d4.api.g.ts` behind `DG` had stopped following the platform's d4 classes
+* core#2537: Usage: Added the 12 `DG.UsageType` constants the platform logs (`DIALOG_CLOSE`, `COMMAND`, `INPUT`, `NAVIGATE`, `DRAG_START`, `DROP`, `DOCK`, `UNDOCK`, `DIALOG_SHOWED`, `DIALOG_CLOSED`, `TABLE_ADDED`, `FUNC_RUN`)
 * core#2480: Dates: Fixed a Dart date of a year below 100 (such as `Time()`, on 0001-01-01) reaching JS as a date in 2001
 * core#2443: Viewers: `ScatterPlotViewer.zoom()` and the `viewport` setters of the scatter, density and box plots throw "Viewport can't be infinite" on a non-finite value and keep the view; the platform's own pan and zoom over a collapsed plot no longer set a NaN viewport
 * core#2426: Views: Added `View.createByTypeAsync` for view types that are created asynchronously (such as 'App', an application view); `View.createByType` throws a clear error for them

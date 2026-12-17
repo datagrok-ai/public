@@ -24,7 +24,7 @@ Feature: The Annotations group on the box plot's value axis
     When user picks "Annotations > Add Line" from the context menu of the "bottom edge of y axis" area of box plot viewer
     Then "Formula Lines" dialog should be visible
     And editor of Column input in "Formula Lines" dialog should have text "AGE"
-    And Value input in "Formula Lines" dialog should have value "45"
+    And Value input in "Formula Lines" dialog should have value "45.0"
     When user clicks OK button in "Formula Lines" dialog
     Then the "Formula Lines" dialog should close
     And "formulaLines" property of box plot viewer should contain "${AGE} = 45.0"

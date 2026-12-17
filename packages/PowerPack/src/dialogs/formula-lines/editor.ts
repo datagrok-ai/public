@@ -3,6 +3,7 @@ import * as DG from 'datagrok-api/dg';
 
 import {AnnotationRegionForm} from './annotation-region-form';
 import {FormulaLineForm} from './formula-line-form';
+import {Host} from './host';
 import {ItemList} from './item-list';
 import {FormContext} from './item-form';
 import {EditorItem} from './types';
@@ -28,12 +29,11 @@ export class Editor {
     private onItemChangedAction: (rowIdx: number) => boolean,
     private onFormulaValidation: (item: EditorItem, isValid: boolean) => void,
     private isInvalid: (item: EditorItem) => boolean,
-    private singleAxisColumnName: string | undefined,
-    private defaultItemZIndex: number,
+    private host: Host,
   ) {}
 
-  /** Creates and fills editor for the item of the [rowIdx] row */
-  public update(rowIdx: number) {
+  /** Creates and fills editor for the item of the [rowIdx] row; [recheck] checks the item, as one edited in the list */
+  public update(rowIdx: number, recheck: boolean = false) {
     const item = this.items.at(rowIdx);
     this.formulaLineForm = undefined;
 
@@ -41,10 +41,10 @@ export class Editor {
     if (!item)
       newForm = this.emptyForm();
     else if (this.items.isFormulaLine(rowIdx)) {
-      this.formulaLineForm = new FormulaLineForm(item, this.formContext(rowIdx, item));
+      this.formulaLineForm = new FormulaLineForm(item, this.formContext(rowIdx, item, recheck));
       newForm = this.formulaLineForm.root;
     } else
-      newForm = new AnnotationRegionForm(item, this.formContext(rowIdx, item)).root;
+      newForm = new AnnotationRegionForm(item, this.formContext(rowIdx, item, recheck)).root;
 
     this.form.replaceWith(newForm);
     this.form = newForm;
@@ -60,14 +60,17 @@ export class Editor {
     }
   }
 
-  private formContext(rowIdx: number, item: EditorItem): FormContext {
+  private formContext(rowIdx: number, item: EditorItem, recheck: boolean): FormContext {
+    const tableItems = this.items === this.host.dframeItems;
     return {
       dataFrame: this.dataFrame,
-      singleAxisColumnName: this.singleAxisColumnName,
-      defaultItemZIndex: this.defaultItemZIndex,
+      // The formulas of the table refer to its own columns, whatever the viewer shows
+      namesDataFrame: tableItems ? this.host.dataFrame : this.dataFrame,
+      singleAxisColumnName: tableItems ? undefined : this.host.singleAxisColumnName,
+      defaultItemZIndex: this.host.defaultItemZIndex,
       onItemChanged: () => this.onItemChangedAction(rowIdx),
       onFormulaValidation: (isValid) => this.onFormulaValidation(item, isValid),
-      invalid: this.isInvalid(item),
+      recheck: recheck || this.isInvalid(item),
       applyChange: (change) => this.applyChange(change),
     };
   }

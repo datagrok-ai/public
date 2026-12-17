@@ -239,7 +239,8 @@ export class Property implements IProperty {
 
   /** Registers the attached (dynamic) property for the specified type.
    * It is editable via the context panel, and gets saved into the view layout as well.
-   * Property getter/setter typically uses Widget's "temp" property for storing the value. */
+   * Property getter/setter typically uses Widget's "temp" property for storing the value.
+   * A property with a name the type already has is ignored; an unknown type throws. */
   static registerAttachedProperty(typeName: string, property: Property) {
     api.grok_Property_RegisterAttachedProperty(typeName, property.dart);
   }

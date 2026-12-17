@@ -8,7 +8,7 @@ import {Host} from './formula-lines/host';
 import {ItemList} from './formula-lines/item-list';
 import {Preview, supportsRegionDrawing} from './formula-lines/preview';
 import {Table} from './formula-lines/table';
-import {DEFAULT_OPTIONS, EditorItem, EditorOptions, ITEM_SOURCE} from './formula-lines/types';
+import {DEFAULT_OPTIONS, EditorItem, EditorOptions, isAnnotationRegionType, ITEM_SOURCE} from './formula-lines/types';
 
 export {DEFAULT_OPTIONS};
 export type {EditorOptions};
@@ -37,11 +37,14 @@ export class FormulaLinesDialog {
     return this.tabs.currentPane.name === ITEM_SOURCE.VIEWER ? this.viewerTable! : this.dframeTable!;
   }
 
-  /** Initializes all parameters and opens the Dialog window */
+  /** Initializes all parameters and opens the Dialog window.
+   *  [showValueOnOpen] names the item to show first, or brings a [newItem] the dialog adds as ADD NEW does:
+   *  it is saved on OK only. */
   constructor(
     src: DG.DataFrame | DG.Viewer,
     private options: EditorOptions = DEFAULT_OPTIONS,
-    private showValueOnOpen?: { index?: number, isDataFrame?: boolean, isAnnotationArea?: boolean }) {
+    private showValueOnOpen?: { index?: number, isDataFrame?: boolean, isAnnotationArea?: boolean,
+      newItem?: EditorItem }) {
     /** Init Helpers */
     this.host = new Host(src);
     this.creationControl = this.initCreationControl();
@@ -103,7 +106,11 @@ export class FormulaLinesDialog {
     if (pane)
       this.tabs.currentPane = pane;
     const table = this.currentTable;
-    if (pane && this.showValueOnOpen.index != null)
+    const newItem = this.showValueOnOpen.newItem;
+    if (pane && newItem) {
+      this.onItemCreatedAction(isAnnotationRegionType(newItem.type) ? newItem :
+        DG.FormulaLinesHelper.setDefaults(newItem));
+    } else if (pane && this.showValueOnOpen.index != null)
       table.update(table.items.rowIdx(this.showValueOnOpen.index, !this.showValueOnOpen.isAnnotationArea));
     else
       table.setFirstItemAsCurrent();
@@ -153,8 +160,7 @@ export class FormulaLinesDialog {
       },
       (item, isValid) => this.setItemValidity(item, isValid),
       (item) => this.invalidItems.has(item),
-      this.host.singleAxisColumnName,
-      this.host.defaultItemZIndex,
+      this.host,
     );
   }
 
@@ -203,8 +209,8 @@ export class FormulaLinesDialog {
 
   private initTable(items: ItemList): Table {
     return new Table(items,
-      (rowIdx: number): void => {
-        this.editor.update(rowIdx);
+      (rowIdx: number, edited?: boolean): void => {
+        this.editor.update(rowIdx, edited);
         this.preview.update(rowIdx);
       }, (item) => this.setItemValidity(item, true), this.preview.srcAxes, !this.showValueOnOpen);
   }

@@ -28,8 +28,9 @@ export interface IBarChartSettings {
   /** Value aggregation. */
   valueAggrType: string;
 
-  /** Error bars on each bar, drawn when Value Aggr Type is the center the choice names (Avg or Med).
-   * Not drawn under Relative Values. */
+  /** Error bars on each bar: the median with quartiles, or the average with the min and max, standard deviation,
+   * or standard error. Drawn when Value Aggr Type is the center the choice names (Avg or Med), not under
+   * Relative Values. */
   whiskersType: string;
 
   /** When true, each outermost bar is of the same width.
@@ -155,8 +156,10 @@ export interface IBarChartSettings {
 
   barBorderLineColor: number;
 
+  /** Color of the error bars. */
   whiskerColor: number;
 
+  /** Line width of the error bars. */
   whiskerWidth: number;
 
   outerMarginLeft: number;
@@ -2073,8 +2076,7 @@ export interface ILineChartSettings {
 
   allowDynamicMenus: boolean;
 
-  /** Whether the context menu is shown
-   * Whether the context menu is shown */
+  /** Whether the context menu is shown */
   showContextMenu: boolean;
 
   title: string;
@@ -2084,23 +2086,17 @@ export interface ILineChartSettings {
   table: string;
 
   /** Viewer description that gets shown at the *Descriptor Position*.
-   * Markup is supported.
-   * Viewer description that gets shown at the *Descriptor Position*.
    * Markup is supported. */
   description: string;
 
   /** Help to be shown when user clicks on the '?' icon on top.
-   * Could either be in markdown, or a URL (starting with '/' or 'http').
-   * Help to be shown when user clicks on the '?' icon on top.
    * Could either be in markdown, or a URL (starting with '/' or 'http'). */
   help: string;
 
-  /** Namespace-qualified function that gets executed when a viewer is initialized
-   * Namespace-qualified function that gets executed when a viewer is initialized */
+  /** Namespace-qualified function that gets executed when a viewer is initialized */
   initializationFunction: string;
 
-  /** JavaScript that gets executed after a viewer is initialized and added to the TableView
-   * JavaScript that gets executed after a viewer is initialized and added to the TableView */
+  /** JavaScript that gets executed after a viewer is initialized and added to the TableView */
   onInitializedScript: string;
 
   descriptionPosition: keyof typeof FlexPosition;
@@ -2753,6 +2749,8 @@ export interface IPieChartSettings {
   /** Category time unit map function (applicable to dates only). */
   categoryMap: string;
 
+  /** Determines pie sort type (by value, by category, or in a *custom* order - see *Category Order*).
+   * See also *Pie Sort Order* */
   pieSortType: string;
 
   pieSortOrder: string;
@@ -3362,6 +3360,7 @@ export interface IScatterPlotSettings {
 
   defaultRenderer: boolean;
 
+  /** @deprecated Kept for plugins built before the color alpha: the alpha of the marker colors. */
   markerOpacity: number;
 
   legendVisibility: keyof typeof VisibilityMode;

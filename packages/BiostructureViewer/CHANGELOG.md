@@ -1,5 +1,9 @@
 # Biostructure Viewer changelog
 
+## v.next
+
+* core#2571: Proteins and Docking Conformations demos no longer fail with 'timeout' when the grid or 3D structures render slowly; the late render is logged
+
 ## 1.5.0 (2026-11-27)
 
 * core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns

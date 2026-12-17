@@ -1101,9 +1101,7 @@ export class AddNewColumnDialog {
       return bracket;
     };
 
-    const isClosingBracket = (i: number): boolean => {
-      return i > 0 && formula[i - 1] !== '\\' && formula[i] === closingBracket;
-    };
+    const isClosingBracket = (i: number): boolean => AddNewColumnDialog.closesReference(formula, i, closingBracket);
     const getClosingBracketSym = (sym: string) => {
       return sym === '{' ? '}' : sym === '[' ? ']' : '';
     };
@@ -1134,7 +1132,8 @@ export class AddNewColumnDialog {
         }
         if (openingBracket && isClosingBracket(j)) {
           columnSelections.push({from: openingBracketIdx!, to: j + 1});
-          columnNames.push(formula.substring(openingBracketIdx! + 2, j));
+          columnNames.push(AddNewColumnDialog.unescapeColumnName(formula.substring(openingBracketIdx! + 2, j),
+            openingBracket === '['));
           if (openingBracketIdx === 0 + leadingSpaces && j === formula.length - 1 - closingSpaces)
             isSingleCol = true;
           openingBracket = '';
@@ -1358,6 +1357,39 @@ export class AddNewColumnDialog {
       Object.values(call.inputs).some((v) => v instanceof DG.FuncCall && AddNewColumnDialog.boundToTable(v));
   }
 
+  /** A `$[..]` (whole column) or `${..}` reference to the column, written as core's formula parser reads it. */
+  static columnReference(name: string, wholeColumn: boolean): string {
+    const escaped = AddNewColumnDialog.escapeColumnName(name, wholeColumn);
+    return wholeColumn ? `$[${escaped}]` : `\${${escaped}}`;
+  }
+
+  /** As core's `replaceColumnName` writes a name: a nested reference escaped by `handleOuterBracketsInColName`,
+   * otherwise `\` and `]` escaped with a backslash inside `$[..]`, and `}` as `]>` inside `${..}`. */
+  static escapeColumnName(name: string, inBrackets: boolean): string {
+    const escaped = grok.functions.handleOuterBracketsInColName(name, true);
+    if (escaped.includes('$\\{') || escaped.includes('$\\['))
+      return escaped;
+    return inBrackets ? escaped.replace(/[\\\]]/g, '\\$&') : escaped.replace(/}/g, ']>');
+  }
+
+  /** The name {@link escapeColumnName} wrote, as core's formula parser reads it; a nested reference stays escaped. */
+  static unescapeColumnName(name: string, inBrackets: boolean): string {
+    if (inBrackets && !name.includes('$\\{') && !name.includes('$\\['))
+      name = name.replace(/\\([\\\]])/g, '$1');
+    return name.replace(/<\[/g, '{').replace(/]>/g, '}').replace(/\^\^/g, '"');
+  }
+
+  /** Whether `text[i]` is the `close` bracket that ends a reference: inside `$[..]` a backslash escapes the next
+   * character, so `\\]` ends it. */
+  static closesReference(text: string, i: number, close: string): boolean {
+    if (text[i] !== close)
+      return false;
+    let backslashes = 0;
+    while (i - backslashes > 0 && text[i - backslashes - 1] === '\\')
+      backslashes++;
+    return close === ']' ? backslashes % 2 === 0 : backslashes === 0;
+  }
+
   getFunctionNameAtPosition(view: EditorView, pos: number, side: number):
     { funcName: string, signature?: string, start: number, end: number } | null {
     const {from, to, text} = view.state.doc.lineAt(pos);
@@ -1465,8 +1497,10 @@ export class AddNewColumnDialog {
         const close = text.indexOf(c, i + 1);
         i = close === -1 ? text.length : close;
       } else if (c === '$' && (text[i + 1] === '{' || text[i + 1] === '[')) {
-        const close = text.indexOf(text[i + 1] === '{' ? '}' : ']', i + 2);
-        i = close === -1 ? text.length : close;
+        const close = text[i + 1] === '{' ? '}' : ']';
+        i += 2;
+        while (i < text.length && !AddNewColumnDialog.closesReference(text, i, close))
+          i++;
       } else if (c === '(') {
         let start = i;
         while (start > 0 && /[\w:]/.test(text[start - 1]))
@@ -1547,8 +1581,7 @@ export class AddNewColumnDialog {
       // a string parameter, or a column of another table, takes the name.
       if (table.name === this.sourceDf!.name && param.propertyType === DG.TYPE.COLUMN && !quote) {
         const isAggr = Object.values(DG.AGG).includes(ctx.funcName.toLowerCase() as DG.AGG);
-        apply = (name) => isAggr ? `\$[${grok.functions.handleOuterBracketsInColName(name, true)}]` :
-          `\${${grok.functions.handleOuterBracketsInColName(name, true)}}`;
+        apply = (name) => AddNewColumnDialog.columnReference(name, isAggr);
       }
     }
     return {
@@ -1985,16 +2018,14 @@ export class AddNewColumnDialog {
       const funcName = this.getFunctionNameAtPosition(cm, parenthesesPos, -1)?.funcName;
       const isAggr = funcName ?
         Object.entries(DG.AGG).map(([key, value]) => value).includes(funcName!.toLocaleLowerCase() as DG.AGG) : false;
-      const escapedColName = grok.functions.handleOuterBracketsInColName(x.name, true);
-      snippet = isAggr ? `\$[${escapedColName}]` : `\${${escapedColName}}`;
+      snippet = AddNewColumnDialog.columnReference(x.name, isAggr);
     } else if (this.typeOf(x, DG.Func)) {
       const params = (x as DG.Func).inputs.map((it) => it.name);
       const colPos = this.findColumnTypeMatchingParam(x);
       if (colPos !== -1) {
         const isAggr = Object.entries(DG.AGG).map(([key, value]) => value)
           .includes((x as DG.Func).name.toLocaleLowerCase() as DG.AGG);
-        const escapedColName = grok.functions.handleOuterBracketsInColName(this.selectedColumn!.name, true);
-        params[colPos] = isAggr ? `\$[${escapedColName}]` : `\${${escapedColName}}`;
+        params[colPos] = AddNewColumnDialog.columnReference(this.selectedColumn!.name, isAggr);
       }
       const paramsStr = params.join(', ');
       const funcName = (x as DG.Func).nqName.startsWith('core:') ? (x as DG.Func).name : (x as DG.Func).nqName;
@@ -2264,12 +2295,11 @@ export class AddNewColumnDialog {
         const openingBracketIdx = word.text.indexOf(openingSym) > dollarIdx ? word.text.indexOf(openingSym) : -1;
         const closingBracket = context.state.doc.length > word.text.length ?
           context.state.doc.toString()[word.to] === closingSym : false;
+        const escaped = (name: string) => AddNewColumnDialog.escapeColumnName(name, openingSym === '[');
         colNames.forEach((name: string) => options.push({label: name, type: 'variable',
           apply: openingBracketIdx !== -1 ?
-            closingBracket ? `${grok.functions.handleOuterBracketsInColName(name, true)}` :
-              `${grok.functions.handleOuterBracketsInColName(name, true)}${closingSym}` :
-            closingBracket ? `${openingSym}${grok.functions.handleOuterBracketsInColName(name, true)}` :
-              `${openingSym}${grok.functions.handleOuterBracketsInColName(name, true)}${closingSym}`}));
+            closingBracket ? escaped(name) : `${escaped(name)}${closingSym}` :
+            closingBracket ? `${openingSym}${escaped(name)}` : `${openingSym}${escaped(name)}${closingSym}`}));
         index = word!.from + (openingBracketIdx === -1 ? word.text.lastIndexOf('$') + 1 : openingBracketIdx + 1);
         filter = !word.text.endsWith('$') && !word.text.endsWith(openingSym);
       } else {

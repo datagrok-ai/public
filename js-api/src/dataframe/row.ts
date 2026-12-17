@@ -268,7 +268,7 @@ export class RowList {
 
   /** Sets values for the specified row.
    * @param idx - Row index.
-   * @param values - List of values (length and types should match columns)
+   * @param values - List of values (length and types should match columns); a null clears the cell
    * @param notify - Raise onDataChanged event  */
   setValues(idx: number, values: any[], notify: boolean = true): void {
     api.grok_RowList_SetValues(this.dart, idx, this.toDartValues(values), notify);

@@ -13,11 +13,10 @@ export function init(root: string, token: string) {
 async function _fetch(url: string, options: RequestInit = {}): Promise<any> {
   options.headers = { ...options.headers as any, 'Authorization': _token };
   const res = await fetch(`${_root}${url}`, options);
+  if (!res.ok)
+    throw new Error(`${res.status} ${res.statusText}: ${await res.text()}`);
   return res.json();
 }
 
 export namespace dapi2 {
-  export namespace chats {
-  }
-
 }

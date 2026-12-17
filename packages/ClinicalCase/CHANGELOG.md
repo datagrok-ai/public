@@ -1,5 +1,9 @@
 # Clinical Case changelog
 
+## v.next
+
+* core#2572: Questionnaires: Fixed the context panel error when the view opens before a question is selected
+
 ## 1.5.0 (2026-11-27)
 
 * Docker: Rebuilt the clinical-case image on Wolfi (multi-stage, no pip or build tools in the final image) to clear the Debian CVEs; the worker starts with default queue and host names when TASK_QUEUE_NAME/CELERY_HOSTNAME are unset
