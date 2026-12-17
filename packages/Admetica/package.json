@@ -2,7 +2,7 @@
   "name": "@datagrok/admetica",
   "friendlyName": "Admetica",
   "fullName": "Admetica",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "author": {
     "name": "Oleksandra Serhiienko",
     "email": "oserhiienko@datagrok.ai"
@@ -26,7 +26,11 @@
     "rxjs": "catalog:"
   },
   "overrides": {
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "unzipper": "^0.12.5",
+    "archiver-utils": {
+      "glob": "^15.0.5"
+    }
   },
   "scripts": {
     "build": "grok build",
