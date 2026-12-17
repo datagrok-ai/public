@@ -1,5 +1,9 @@
 # Diff Studio changelog
 
+## 1.9.1 (2026-12-17)
+
+* Lowered the required Datagrok API version to 1.28.1
+
 ## 1.9.0 (2026-12-15)
 
 * Fitting: Added particle swarm, L-BFGS-B, L-BFGS, gradient descent and Adam methods next to Nelder-Mead (compute-utils 1.49.0)
