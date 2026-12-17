@@ -19,6 +19,7 @@ import './functions/text-functions';
 import './functions/cache';
 import './functions/param-eval';
 import './shell/shell';
+import './shell/docking';
 import './shell/undo';
 import './shell/ml';
 import './shell/settings';
