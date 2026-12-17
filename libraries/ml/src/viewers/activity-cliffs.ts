@@ -605,6 +605,8 @@ export async function runActivityCliffs(sp: DG.ScatterPlotViewer, df: DG.DataFra
     if (event.id !== -1) {
       const savedSelection = linesRes.linesDf.selection.clone();
       setTimeout(() => { //clicking on a scatter plot leads to selection reset, thus we need to set selection after a little timeout
+        if (sp.dataFrame == null) // the viewer was closed meanwhile
+          return;
         if (event.event.ctrlKey) {
           savedSelection.set(event.id, !savedSelection.get(event.id));
           linesRes.linesDf.selection.copyFrom(savedSelection);

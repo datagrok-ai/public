@@ -1,5 +1,9 @@
 # ml changelog
 
+## v.next
+
+* core#2634: Activity cliffs: A cliff clicked on the plot just before its view closed no longer throws on the closed plot
+
 ## 6.13.0 (2026-12-10)
 
 * Activity cliffs: A pair is a cliff only when its activities differ by more than the min activity difference, 0 by default (the editor's Min activity difference input; `runActivityCliffs` and `getActivityCliffs` take it last, as `minActivityDifference`): pairs of the same activity and pairs with a missing activity are no longer cliffs, and -1 keeps every pair as before. Float activities within a millionth of the larger one count as the same (a file's 0.3 and a formula's are 1.2e-8 apart); integers compare exactly. `activitiesDiffer` is the rule
