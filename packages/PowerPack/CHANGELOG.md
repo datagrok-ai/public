@@ -1,5 +1,9 @@
 # Power Pack changelog
 
+## 1.9.2 (2026-12-17)
+
+* Dependencies: Restored the npm `overrides` for the exceljs tree (unzipper ^0.12.5, glob ^15.0.5, uuid ^11.1.1), which clear the published dependency tree's unzipper Zip Slip (High) and glob/uuid findings; the bundle is unchanged
+
 ## 1.9.1 (2026-12-17)
 
 * Dependencies: Declares `datagrok-api` `^1.28.1`, so it installs on platforms from 1.28.1; there, the fixes below that need a platform fix (core#2509, core#2186) do not apply
