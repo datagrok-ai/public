@@ -1,5 +1,11 @@
 # Scripting changelog
 
+## 1.1.9 (2026-12-17)
+
+* Julia scripts run on Julia 1.13.5 (was 1.9.4) with current packages: IJulia 1.34.5, CSV 1.3.0, DataFrames 1.8.3, JSON 1.13.4, Plots 1.41.11, HTTP 1.11.1, Parquet2 0.2.37, HypothesisTests 0.12.3, MultivariateStats 0.10.5. This removes 16 Critical and 91 High CVEs from Julia's bundled libraries (curl, libssh2, libgit2, mbedTLS, nghttp2, p7zip). `JSON.parse` now returns a `JSON.Object`, which still works like a dictionary
+* Julia plots render again: `display(plot)` returns PNG and SVG output (datagrok-ai/core#1952)
+* Node.js scripts run on Node 22.24.0 (security release, 4 High CVEs)
+
 ## 1.1.8 (2026-12-16)
 
 * Octave scripts run on Octave 10.3 (was 6.4) with current Forge packages: control 4.3.0, signal 1.4.9, statistics 1.8.2, io 2.7.2, optim 1.6.3, and NLopt 2.11.0. The symbolic package (3.2.2) is installed but cannot run: it needs Python and SymPy, which the image does not have (1.1.7 had no SymPy either). The old environment's OpenSSL 1.1.1w, HDF5, GLib, libxml2, GraphicsMagick, Qt and Perl CVEs are gone; Qt, Perl and Python are no longer in the Octave image
