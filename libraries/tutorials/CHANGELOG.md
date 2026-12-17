@@ -1,5 +1,9 @@
 # tutorials changelog
 
+## v.next
+
+* core#2575: Tutorial: Closing a tutorial mid-step stops its body (steps throw `TutorialClosedError`) instead of running on with an undefined dialog or view
+
 ## 1.8.0 (2026-11-27)
 
 * core#440: Tutorial: Fixed the progress ring running one step ahead

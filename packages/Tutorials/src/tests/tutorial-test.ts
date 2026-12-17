@@ -69,6 +69,22 @@ async function reachStepWithContextPanelClosed(name: string, closeAt: string, st
     'the tutorial\'s bar is left in the document');
 }
 
+/** Waits on a dialog that never opens, so the only way out of its step is closing the tutorial. */
+class ClosedMidStepTutorial extends Tutorial {
+  name = 'Closed mid-step tutorial';
+  description = 'Test description';
+  icon = '';
+  steps = 2;
+  demoTable = '';
+  ranPastClosedStep = false;
+
+  protected async _run(): Promise<void> {
+    const dlg = await this.openDialog('Open the dialog', 'A dialog that never opens');
+    this.ranPastClosedStep = true;
+    await this.dlgInputAction(dlg, 'Set "Name" to "x"', 'Name', 'x');
+  }
+}
+
 category('Tutorials', () => {
   const tutorial = new TestTutorial();
   const track = new Track('Test track', [tutorial], 'test-track-url');
@@ -93,4 +109,14 @@ category('Tutorials', () => {
       'Click on the green line connecting that molecule pair');
   }, {timeout: 120000});
 
+  test('Closing a tutorial mid-step stops it', async () => {
+    const closing = new ClosedMidStepTutorial();
+    new Track('Closing track', [closing], '');
+    const run = closing.start();
+    await waitUntil(() => closing.root.querySelector('.grok-tutorial-entry[aria-current="step"]') != null,
+      'The first step did not show', 10000);
+    closing.close();
+    await run;
+    expect(closing.ranPastClosedStep, false);
+  });
 });

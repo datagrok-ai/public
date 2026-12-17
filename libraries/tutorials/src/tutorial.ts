@@ -15,6 +15,16 @@ import {Shortcuts} from './shortcuts';
 export type HintTarget = HTMLElement | (() => HTMLElement | null);
 
 
+/** Thrown by a step of a closed tutorial, so the tutorial body stops there instead of running on with
+ * what the step never produced (the dialog or view it waited for); the tutorial's run swallows it. */
+export class TutorialClosedError extends Error {
+  constructor(name: string) {
+    super(`Tutorial "${name}" was closed`);
+    this.name = 'TutorialClosedError';
+  }
+}
+
+
 /** A base class for tutorials */
 export abstract class Tutorial extends DG.Widget {
   get type(): string {
@@ -241,7 +251,7 @@ export abstract class Tutorial extends DG.Widget {
       await this._run();
       await this.cleanup();
     } catch (error) {
-      // If the tutorial was closed during execution, exit without error
+      // If the tutorial was closed during execution (its steps throw TutorialClosedError), exit without error
       if (!this.closed) {
         this._exitBarMode();
         this.showFailure(error);
@@ -536,7 +546,7 @@ export abstract class Tutorial extends DG.Widget {
     hint: HintTarget | HintTarget[] | null = null, description: string = '',
     skip?: (() => unknown) | null): Promise<void> {
     if (this.closed)
-      return;
+      throw new TutorialClosedError(this.name);
 
     this._setViewPath();
     this.activeHints.length = 0;
@@ -614,7 +624,7 @@ export abstract class Tutorial extends DG.Widget {
     skipIcon?.remove();
     if (this.closed) {
       sub.unsubscribe();
-      return;
+      throw new TutorialClosedError(this.name);
     }
 
     entry.removeAttribute('aria-current');
