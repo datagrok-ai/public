@@ -1,5 +1,9 @@
 # Scripting changelog
 
+## 1.1.11 (2026-12-17)
+
+* Rebuilt the kernel images on BusyBox 1.37.0-r35, which Alpine released after 1.1.10 (CVE-2026-124747, CVE-2026-38755, both High)
+
 ## 1.1.10 (2026-12-17)
 
 * core#2760: Fixed the curl and Kerberos CVEs in the Octave image: libcurl 8.23.0 (was 8.18.0) and krb5 1.22.3 (was 1.21.3) close 13 Critical and 41 High findings; HTTPS `urlread`/`webread` work as before
