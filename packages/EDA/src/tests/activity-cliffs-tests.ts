@@ -10,8 +10,6 @@ import {runActivityCliffs} from '@datagrok-libraries/ml/src/viewers/activity-cli
 
 category('Activity cliffs', () => {
   test('View closed after a cliff click', async () => {
-    // a click on a cliff makes it current half a second later: closing the view meanwhile left that callback
-    // working on the closed plot
     const rowCount = 50;
     const df = DG.DataFrame.create(rowCount);
     df.name = 'cliffs';
