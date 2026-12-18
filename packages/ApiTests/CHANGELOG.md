@@ -2,6 +2,7 @@
 
 ## v.next
 
+* Utils: Added `Utils: color` tests for `categoryColors`, `paletteHue`, `categorySlots`, `slotsAfter`, `setCategoryColors` and `copyColorCoding`
 * core#2532: JS API: Added `JS API: audit fixes` 'DG.DataSourceType.GCP reads as a string (core#2532)'
 * core#2532: JS API: Added `JS API: audit fixes` 'GridCellStyleEx.create() makes a style (core#2532)'
 * core#2532: JS API: Added `JS API: audit fixes` 'histogram without options takes the Dart defaults (core#2532)'

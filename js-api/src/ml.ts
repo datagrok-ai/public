@@ -43,6 +43,7 @@ export namespace ml {
   }
 
   /** Clusters data.
+   * Rows with a missing value in any feature are left out and get an empty cluster.
    * See example: {@link https://public.datagrok.ai/js/samples/domains/data-science/cluster}
    * The promise rejects when the clustering fails, after an error balloon.
    * @param table - Data table.

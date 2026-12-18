@@ -56,6 +56,34 @@ category('MapViewer', async () => {
     expect(options.defaultColor, 0xff00ff);
   });
 
+  test('filterAfterRowsAdded', async () => {
+    const df = grok.data.demo.geo(50);
+    await grok.data.detectSemanticTypes(df);
+    const tv = grok.shell.addTableView(df);
+    try {
+      const mapViewer = (await df.plot.fromType('Map')) as unknown as GisViewer;
+      tv.addViewer(mapViewer);
+      await waitUntil(() => mapViewer.featuresFull?.length === df.rowCount,
+        () => `the map did not load its markers: ${mapViewer.featuresFull?.length} of ${df.rowCount}`);
+      // the markers the map loaded no longer cover the table
+      df.rows.addNew();
+      df.rows.addNew();
+      df.filter.set(0, false);
+      const shown = df.filter.trueCount;
+      await waitUntil(() => mapViewer.features.length === shown, 'the map did not apply the filter');
+      expect(mapViewer.features.every((f) => f != null), true);
+      expect(mapViewer.featuresFull.length, df.rowCount);
+      // the reloaded markers cover the table again, so the next filter reuses them
+      const firstFeature = mapViewer.featuresFull[2];
+      df.filter.set(1, false);
+      await waitUntil(() => mapViewer.features.length === shown - 1, 'the map did not apply the second filter');
+      expect(mapViewer.featuresFull[2] === firstFeature, true);
+    } finally {
+      tv.close();
+      grok.shell.closeTable(df);
+    }
+  });
+
   test('detectLonLat', async () => {
     if (!testDF)
       testDF = grok.data.demo.geo(300);

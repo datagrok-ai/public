@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/curves",
   "friendlyName": "Curves",
-  "version": "1.14.0",
+  "version": "1.14.1",
   "description": "Curves provides support for fitted curves (such as dose-response curves), including in-grid rendering, storing charts in cells, interactivity, and automatic fitting.",
   "author": {
     "name": "Dmytro Kovalyov",
@@ -20,7 +20,11 @@
     "rxjs": "catalog:"
   },
   "overrides": {
-    "uuid": "^11.1.1"
+    "uuid": "^11.1.1",
+    "unzipper": "^0.12.5",
+    "archiver-utils": {
+      "glob": "^15.0.5"
+    }
   },
   "devDependencies": {
     "@datagrok-libraries/bdd": "workspace:^",

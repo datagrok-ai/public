@@ -699,6 +699,12 @@ export interface IDartApi {
   grok_DockManager_HandleResize(d: any): any;
   grok_DockManager_OnElementClosed(d: any): any;
   grok_DockManager_OnPanelShown(d: any): any;
+  grok_DockManager_Get_AutoStickToCorners(d: any): any;
+  grok_DockManager_Set_AutoStickToCorners(d: any, value: Bool): any;
+  grok_DockManager_Get_AutoOpacity(d: any): any;
+  grok_DockManager_Set_AutoOpacity(d: any, value: Bool): any;
+  grok_DockManager_Get_StickInsets(d: any): any;
+  grok_DockManager_Set_StickInsets(d: any, left: Num, top: Num, right: Num, bottom: Num): any;
   grok_DockManager_OnPanelHidden(d: any): any;
   grok_ViewByName(s: String): any;
   grok_DockView(addToWorkspace: Bool): any;

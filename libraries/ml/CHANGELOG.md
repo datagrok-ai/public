@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2634: Activity cliffs: A cliff made current after its molecule column was removed no longer throws scrolling the table to it
 * core#2634: Activity cliffs: A cliff clicked on the plot just before its view closed no longer throws on the closed plot
 
 ## 6.13.0 (2026-12-10)

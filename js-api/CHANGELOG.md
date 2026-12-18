@@ -3,6 +3,7 @@
 ## v.next
 
 * core#2579: UI: Fixed dragging a `ui.splitH`/`ui.splitV` divider throwing "Cannot read properties of undefined" when the items are widgets or inputs; both now accept `Widget` and `InputBase` items
+* core#2796: ML: `ml.cluster` leaves rows with a missing value in any feature out of clustering and gives them an empty cluster; they used to be clustered as zeros
 * core#2708: Viewer settings: `IScatterPlotSettings.markerOpacity` carries its `@deprecated` JSDoc; the generator now reads the comments written on property getters
 * core#2532: Generated API: Fixed reading `DG.DataSourceType.GCP` and other static constants of generated classes, and `DG.GridCellStyleEx.create()` calling an unregistered function; options a caller leaves out of a generated call now take their Dart defaults: `DG.renderMultipleHistograms` without `markerSize` draws no markers (0) and without `normalize` scales each histogram to its own maximum (true), and `DG.histogram` without `logScale` uses false
 * core#2537: Inputs: Added `DG.InputType.TablesMultiChoice`, `Pem` and `Font`; the generated `d4.api.g.ts` behind `DG` had stopped following the platform's d4 classes

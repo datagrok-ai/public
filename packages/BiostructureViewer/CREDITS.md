@@ -78,7 +78,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-### @rcsb/rcsb-saguaro (2.0.0), @rcsb/rcsb-saguaro-api (2.1.0), @rcsb/rcsb-saguaro-app (3.1.1), @rcsb/rcsb-api-tools (2.3.1)
+### @rcsb/rcsb-saguaro (2.0.0), @rcsb/rcsb-saguaro-app (3.1.1), @rcsb/rcsb-api-tools (2.3.1)
 
 RCSB 1D feature viewer (saguaro), its application bindings, and the GraphQL
 client tools used to query the RCSB Data API and 1D Coordinate Server.
