@@ -1,5 +1,5 @@
 import { readdir } from 'fs/promises';
-import { writeFileSync } from 'fs';
+import { readFileSync, writeFileSync } from 'fs';
 import { fork, ChildProcess } from 'child_process';
 import { availableParallelism } from 'os';
 import { basename, dirname, join } from 'path';
@@ -49,8 +49,8 @@ const extraTestPackages = ['DBTests'];
 let mode: 'functional' | 'stress' = 'stress';
 
 async function main(): Promise<void> {
-    const { apiUrl, devKey, token, concurrentRuns, categories, loop, concurrencyRange, workers, worker } = parseArgs();
-    const apiToken = token ?? await getToken(apiUrl, devKey);
+    const { apiUrl, devKey, token, concurrentRuns, categories, loop, concurrencyRange, workers, worker, duration, tokensFile } = parseArgs();
+    const apiToken = tokensFile ? userToken(tokensFile, worker ?? 0) : token ?? await getToken(apiUrl, devKey);
     console.log('Received token.');
     // Loaded dynamically (not a static import) so Node/tsx resolve datagrok-api's
     // named exports through cjs-module-lexer instead of failing at link time.
@@ -69,7 +69,7 @@ async function main(): Promise<void> {
 
     await loadTestFiles();
 
-    if (worker)
+    if (worker !== undefined)
         return await workerMain(new Set(categories));
 
     const results: _DG.DataFrame[] = [];
@@ -99,10 +99,10 @@ async function main(): Promise<void> {
 
     if (concurrencyRange) {
         for (const runs of concurrencyRange)
-            await (pool ? pool.runLevel(runs) : runPool(results, runs, new Set(categories)));
+            await (pool ? pool.runLevel(runs, false, duration) : runPool(results, runs, new Set(categories), false, duration));
     }
     else
-        await (pool ? pool.runLevel(concurrentRuns, loop) : runPool(results, concurrentRuns, new Set(categories), loop));
+        await (pool ? pool.runLevel(concurrentRuns, loop, duration) : runPool(results, concurrentRuns, new Set(categories), loop, duration));
 
     await pool?.stop();
     await saveResults(results);
@@ -163,15 +163,25 @@ function parseArgs() {
                 'level, at most a quarter of the cores; 1 keeps every run in this process'
         })
         .option('worker', {
-            type: 'boolean',
+            type: 'number',
             hidden: true,
-            describe: 'Internal: this process runs the share of the runs its parent sends it'
+            describe: 'Internal: the number of this worker process, which runs the share of the runs its parent sends it'
         })
         .option('loop', {
             alias: 'l',
             type: 'boolean',
             default: false,
             describe: 'If true, continuously repeat tasks with the specified number of concurrent runs',
+        })
+        .option('duration', {
+            type: 'number',
+            default: 0,
+            describe: 'Seconds to hold each level: a run that finishes earlier starts again. 0: one pass of the suite per run'
+        })
+        .option('tokensFile', {
+            type: 'string',
+            describe: 'File with one session token per line, one per user. Every worker process acts as one of ' +
+                'them, and there are as many workers as users (never more than runs) unless --workers says otherwise'
         })
         .option('mode', {
             type: 'string',
@@ -191,6 +201,11 @@ function parseArgs() {
             if (argv.step && argv.concurrencyRange === undefined)
                 throw new Error('The --step parameter can only be used with --concurrencyRange.');
 
+            if (argv.duration < 0)
+                throw new Error('The --duration parameter must not be negative.');
+            if (argv.loop === true && argv.duration > 0)
+                throw new Error('--loop never ends; use either it or --duration.');
+
             if (argv.step && argv.step <= 0)
                 throw new Error('The --step parameter must be a positive integer.');
 
@@ -206,7 +221,9 @@ function parseArgs() {
         token: argv.token,
         concurrentRuns: argv.concurrentRuns,
         categories: argv.categories,
-        loop: argv.loop
+        loop: argv.loop,
+        duration: argv.duration,
+        tokensFile: argv.tokensFile
     };
     if (argv.concurrencyRange) {
         const { start, end } = argv.concurrencyRange;
@@ -224,11 +241,25 @@ function parseArgs() {
     // One process runs every test of every run on one thread: past a few dozen runs the tests wait for
     // that thread, not for the server, and the load test measures its own runner.
     const widest = res.concurrencyRange ? Math.max(...res.concurrencyRange) : res.concurrentRuns;
-    res.worker = argv.worker === true;
+    res.worker = argv.worker;
     res.workers = Math.max(1, Math.floor(argv.workers ??
-        Math.min(Math.ceil(widest / 16), Math.floor(availableParallelism() / 4))));
+        (argv.tokensFile ? Math.min(widest, readTokens(argv.tokensFile).length) :
+            Math.min(Math.ceil(widest / 16), Math.floor(availableParallelism() / 4)))));
 
     return res;
+}
+
+function readTokens(file: string): string[] {
+    const tokens = readFileSync(file, 'utf8').split('\n').map((t) => t.trim()).filter(Boolean);
+    if (tokens.length === 0)
+        throw new Error(`No tokens in ${file}`);
+    return tokens;
+}
+
+// One user per process: runs of different users in one process send each other's token.
+function userToken(file: string, worker: number): string {
+    const tokens = readTokens(file);
+    return tokens[worker % tokens.length];
 }
 
 async function getToken(url: string, key: string) {
@@ -333,8 +364,10 @@ async function rowsToFrame(data: any[], concurrentRun: number, concurrency: numb
     return df;
 }
 const running = new Set();
-async function runPool(results: _DG.DataFrame[], concurrency: number = 1, categories: Set<string>, infinite: boolean = false): Promise<void> {
+async function runPool(results: _DG.DataFrame[], concurrency: number = 1, categories: Set<string>, infinite: boolean = false,
+    durationSec: number = 0): Promise<void> {
     let counter = 0;
+    const until = Date.now() + durationSec * 1000;
 
     function startNew() {
         const id = ++counter;
@@ -343,7 +376,7 @@ async function runPool(results: _DG.DataFrame[], concurrency: number = 1, catego
             .catch((err: any) => console.error(`❌ Task ${id} failed:`, err))
             .finally(() => {
                 running.delete(promise);
-                if (infinite)
+                if (infinite || Date.now() < until)
                     startNew();
             });
         running.add(promise);
@@ -352,10 +385,8 @@ async function runPool(results: _DG.DataFrame[], concurrency: number = 1, catego
     for (let i = 0; i < concurrency; i++)
         startNew();
 
-    if (infinite)
-        await new Promise(() => {});
-    else
-        await Promise.allSettled(running);
+    while (running.size > 0)
+        await Promise.race(running);
 }
 
 /** In a worker process: runs the share of each level its parent sends and hands the rows of every run back. */
@@ -375,7 +406,7 @@ async function workerMain(categories: Set<string>): Promise<void> {
                 .then((rows) => { if (rows != null) process.send!({type: 'rows', run: id, total: m.total, rows}); })
                 .catch((err: any) => console.error(`❌ Task ${id} failed:`, err))
                 .finally(() => {
-                    if (m.infinite)
+                    if (m.infinite || Date.now() < m.until)
                         start(m.total + 1 + m.worker + m.workers * restarts++);
                     else if (--left === 0)
                         process.send!({type: 'done'});
@@ -397,8 +428,8 @@ class WorkerPool {
 
     static async start(count: number, results: _DG.DataFrame[]): Promise<WorkerPool> {
         console.log(`Starting ${count} worker processes...`);
-        const children = Array.from({length: count}, () => fork(fileURLToPath(import.meta.url),
-            [...process.argv.slice(2), '--worker'], {execArgv: process.execArgv, serialization: 'advanced'}));
+        const children = Array.from({length: count}, (_, i) => fork(fileURLToPath(import.meta.url),
+            [...process.argv.slice(2), `--worker=${i}`], {execArgv: process.execArgv, serialization: 'advanced'}));
         const pool = new WorkerPool(children, results);
         await Promise.all(children.map((child, i) => new Promise<void>((resolve, reject) => {
             child.on('message', (m: any) => {
@@ -422,9 +453,10 @@ class WorkerPool {
     }
 
     /** Runs [runs] concurrent runs, as evenly over the workers as they divide; an infinite level never ends. */
-    async runLevel(runs: number, infinite: boolean = false): Promise<void> {
+    async runLevel(runs: number, infinite: boolean = false, durationSec: number = 0): Promise<void> {
         const count = this.children.length;
         const waits: Promise<void>[] = [];
+        const until = Date.now() + durationSec * 1000;
         let next = 1;
         for (let i = 0; i < count; i++) {
             const share = Math.floor(runs / count) + (i < runs % count ? 1 : 0);
@@ -432,7 +464,7 @@ class WorkerPool {
                 continue;
             const ids = Array.from({length: share}, () => next++);
             waits.push(new Promise<void>((resolve) => this.levelDone[i] = resolve));
-            this.children[i].send({type: 'level', ids, total: runs, infinite, worker: i, workers: count});
+            this.children[i].send({type: 'level', ids, total: runs, infinite, until, worker: i, workers: count});
         }
         await Promise.all(waits);
         await this.frames;
