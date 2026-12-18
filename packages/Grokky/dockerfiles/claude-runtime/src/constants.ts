@@ -16,5 +16,7 @@ export const AGENT_PYTHON = process.env['GROKKY_AGENT_PYTHON'] || '/opt/hermes/.
 export const HERMES_HOMES = process.env['GROKKY_HERMES_HOMES'] || '/var/lib/grokky/hermes';
 
 /** The keys of Grokky's package credentials handed to the agent's provider (agent/grokky_agent/providers). */
-export const PROVIDER_CREDENTIALS = ['provider', 'apiKey', 'baseUrl', 'region', 'apiFormat', 'model', 'service',
-  'TEST_UPSTREAM'];
+export const PROVIDER_CREDENTIALS = ['provider', 'apiKey', 'apiKeyHeader', 'baseUrl', 'region', 'apiFormat', 'model',
+  'baseModel', 'service', 'TEST_UPSTREAM'];
+/** A `header.<name>` credential: the header <name> on every model request. Its value may be a secret. */
+export const HEADER_CREDENTIAL = 'header.';

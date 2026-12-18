@@ -13,10 +13,14 @@ def load_yaml(name: str) -> Any:
     return YAML(typ='safe').load(HERE / name)
 
 
-def write_home(home: Path, settings: Settings) -> None:
+def write_home(home: Path, settings: Settings, alias: str | None) -> None:
+    """Writes Hermes' config. `alias` is the model's name on the wire where Hermes knows it by another (baseModel):
+    Hermes' summary call for compression skips the llm_request middleware that puts the alias on every other call."""
     config = load_yaml('hermes.yaml')
     config['skills']['external_dirs'] = [settings['skillsDir']]
     config['compression']['threshold_tokens'] = settings['compressionThresholdTokens']
+    if alias:
+        config['auxiliary']['compression'] = {'model': alias}
     # As JSON, which is YAML, a string such as "off" reaches Hermes as a string whatever YAML version it reads.
     (home / 'config.yaml').write_text(json.dumps(config))
     plugins = home / 'plugins'
