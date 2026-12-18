@@ -14,32 +14,39 @@ class BedrockProvider(Provider):
     Converse API. A model is named by its inference profile,
     such as global.anthropic.claude-sonnet-5-5: a global profile reaches the model from every commercial region at the
     vendor's own price, a geographic one costs 10% more
-    (https://docs.aws.amazon.com/bedrock/latest/userguide/models-endpoint-availability.html)."""
+    (https://docs.aws.amazon.com/bedrock/latest/userguide/models-endpoint-availability.html).
+    `baseUrl` replaces the region's endpoint: a VPC endpoint's own name, or a gateway serving Bedrock's paths."""
 
     name = 'Bedrock'
     key_kind = 'an Amazon Bedrock API key'
     model_example = 'global.anthropic.claude-sonnet-5-5'
 
     def routes(self, credentials: Credentials) -> dict[ApiMode, Route]:
+        host = self.base_url(credentials)
         region = credentials.get('region') or ''
-        if not REGION.fullmatch(region):
-            raise ProviderError('The region Grokky credential must name the AWS commercial region the Bedrock API '
-                                'key was created in, such as us-east-1')
-        host = f'https://bedrock-runtime.{region}.amazonaws.com'
+        if host is None:
+            if not REGION.fullmatch(region):
+                raise ProviderError('The region Grokky credential must name the AWS commercial region the Bedrock API '
+                                    'key was created in, such as us-east-1')
+            host = f'https://bedrock-runtime.{region}.amazonaws.com'
+        self.region = region if REGION.fullmatch(region) else 'us-east-1'
         return {'anthropic_messages': Route(self.endpoint(host + '/anthropic')),
                 'codex_responses': Route(self.endpoint(host + '/openai/v1')),
                 'bedrock_converse': Route(self.endpoint(host))}
 
     def mode(self) -> ApiMode:
-        if CLAUDE.search(self.model):
+        if CLAUDE.search(self.base_model):
             return 'anthropic_messages'
-        return 'codex_responses' if re.match(r'([a-z]+\.)?openai\.', self.model) else 'bedrock_converse'
+        return 'codex_responses' if re.match(r'([a-z]+\.)?openai\.', self.base_model) else 'bedrock_converse'
 
     def connection(self) -> Connection:
         if self.format.mode != 'bedrock_converse':
             return super().connection()
-        # Hermes' own Bedrock provider; hermes.use_bedrock_key gives its boto3 clients the key.
-        return {'provider': 'bedrock', 'api_mode': 'bedrock_converse', 'base_url': self.route.url, 'api_key': 'aws-sdk'}
+        # Hermes' own Bedrock provider; hermes.use_bedrock_key gives its boto3 clients the key and the endpoint. Hermes
+        # takes only the region from base_url, and its calls recurse without end on any other host (a VPC endpoint,
+        # a gateway), so it gets the region's own.
+        return {'provider': 'bedrock', 'api_mode': 'bedrock_converse',
+                'base_url': f'https://bedrock-runtime.{self.region}.amazonaws.com', 'api_key': 'aws-sdk'}
 
     def error_hint(self, status: int | None) -> str:
         return (' (check the apiKey and region Grokky credentials: a Bedrock API key works only in the region it '

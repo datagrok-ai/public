@@ -335,7 +335,7 @@ class Session:
 
     def build_agent(self, hermes_session: str | None = None) -> hermes.Agent:
         self.hermes_session = hermes_session or uuid.uuid4().hex
-        self.agent = hermes.new_agent(self.provider.model, self.provider.connection(), self.hermes_session,
+        self.agent = hermes.new_agent(self.provider.base_model, self.provider.connection(), self.hermes_session,
                                       self.store, self._toolsets(), self._on_delta)
         self.emit({'type': 'session', 'id': self.hermes_session})
         return self.agent
