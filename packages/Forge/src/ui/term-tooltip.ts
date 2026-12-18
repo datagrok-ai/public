@@ -182,7 +182,7 @@ const OTHER_TERMS = {
 
   quality: {title: 'Quality',
     what: 'How far the model can be trusted on new data.',
-    howToRead: 'Hover a state for its reason and advice.'},
+    howToRead: 'Hover a state for its reason.'},
 
   target: {title: 'Target',
     what: 'The column the model learns to predict.'},

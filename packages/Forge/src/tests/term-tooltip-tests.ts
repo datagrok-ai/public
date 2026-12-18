@@ -3,7 +3,6 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
 import {METRIC_IDS} from '../metrics/metrics';
-import {Quality, qualityAdvice, QUALITY_LABELS, QualityState} from '../metrics/quality';
 import {STATISTIC_IDS} from '../metrics/statistics';
 import {INSIGHT_TERMS} from '../training/insights';
 import {PANEL_TEXTS} from '../ui/results-viewers';
@@ -229,15 +228,6 @@ category('UI: Terms', () => {
         expect(grey === undefined || wordsOf(grey) <= NOTE_WORDS, true, `${engine.name}.${p.name}: ${grey}`);
       }
     }
-  });
-
-  test('every quality state has a recommendation', async () => {
-    const states = Object.keys(QUALITY_LABELS) as QualityState[];
-    const rules: Quality['rule'][] = ['notChecked', 'constantTarget', 'rowsUnknown', 'fewRows'];
-    const cases: Pick<Quality, 'state' | 'rule'>[] = [...states.map((state) => ({state, rule: 'high' as const})),
-      ...rules.map((rule) => ({state: 'uncertain' as const, rule}))];
-    for (const q of cases)
-      expect(qualityAdvice(q).trim().length > 0, true, `${q.state} ${q.rule} has no recommendation`);
   });
 
   test('every insight term is a term', async () => {

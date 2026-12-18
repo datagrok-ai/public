@@ -851,7 +851,7 @@ and the panel scrolls; it holds the current model's method as the platform's `ui
 two lines: the method bold (`forge-tooltip-title`), then `headKind(run)` or `This method has no settings.` in the
 tooltip's own text colour and weight, like the verdict tooltip's second line; no Best, no settings table) and, on the
 same line, the verdict `statusOf(qualityOfRun(run))` (the status below, with `data-forge-quality`, hidden without a
-quality; tooltip `statusTooltip(run, true)`, the short one: the state line, `qualityText` and `qualityAdvice` only, no table, notes or
+quality; tooltip `statusTooltip(run, true)`, the short one: the state line and `qualityText` only, no table, notes or
 estimated-counts note; the user's decision of 2026-12-08: the grid's cells keep the full tooltips). While the results
 show a hint instead of a model (`setNotTrained(name, status)`, from the view's `showHint` through `showNotTrained`,
 refreshed by `updateControls`; `showResults` sets null) it holds a name and a grey status (`forge-card-status
@@ -894,8 +894,8 @@ own width (no fixed slot: the line is alone, nothing aligns with its word, and a
 `metricsTooltip(run, metric)` is a **Metric** / **Train** / **Validation** table of
 `metricIdsOf` over `valueColumns` without its `Test` column, the metric's row `forge-card-tip-selected`;
 `statusTooltip(run, isShort = false)` (`forge-tooltip forge-quality-tip`): the state line (`forge-quality-tip-state`:
-`stateMark` in the state's colour class, weight 500), the state's `qualityText`, its recommendation `qualityAdvice`
-(only these three when `isShort`, the heading's), the table of the `qualityRows` without a `note`
+`stateMark` in the state's colour class, weight 500), the state's `qualityText`
+(only these two when `isShort`, the heading's), the table of the `qualityRows` without a `note`
 under a header row of the primary metric's label (no colon, flush left with the text above; **Validation**, **Test** after a search with a hold out,
 **Train**, **Naive guess**, indented 8 px under the header; the judged split's row `forge-card-tip-selected`, the
 header being `table.rows[0]`), then one plain line per note of the other rows, in their order:
@@ -2007,8 +2007,7 @@ migrated. The in-session callers use `runQualityOf(metrics, search)` (the record
 `RunInfo.qualityOfRun`, the Train view's results and Find balloon, `Forge:trainModel`.
 
 **Texts and evidence.** `qualityText(q)` is the state's short text (the quality tooltip, the API's `text`; Reliable has
-two by `isFitCloser`, a gap of `FIT_GAP` 0.1 or more; Weak and Suspicious one per rule); `qualityAdvice(q)` the
-state's recommendation, the quality tooltip's third line (one per state, Uncertain one per rule; not in the API); `metricMargin(q)` the
+two by `isFitCloser`, a gap of `FIT_GAP` 0.1 or more; Weak and Suspicious one per rule); `metricMargin(q)` the
 half-width on the metric's own scale, `halfWidth * (1 - dummy)`, and `allowanceMargin(q)` the allowance likewise;
 `qualityRows(q)` the `QualityRow`s (`caption`, `value`, `isJudged`, `note`) the quality tooltip shows: `Validation`,
 `Test` (when the record has it), `Train`, `Naive guess`, the judged split's row marked, then `Search allowance − <a>`,
