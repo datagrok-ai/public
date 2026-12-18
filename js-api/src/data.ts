@@ -490,20 +490,23 @@ export class Detector {
     if (column.type !== TYPE.STRING)
       return false;
 
-    let categories = column.categories;
-    if (categories.length < min)
+    // one category at a time: column.categories creates every string of the column
+    const count: number = api.grok_Column_Get_CategoriesLength?.(column.dart) ?? column.categories.length;
+    if (count < min)
       return false;
 
-    if (!categories.some(cat => cat.length >= minStringLength))
+    let longEnough = false;
+    for (let i = 0; i < count && !longEnough; i++)
+      longEnough = column.getCategory(i).length >= minStringLength;
+    if (!longEnough)
       return false;
 
-    let checksCount = Math.min(max, categories.length);
+    let checksCount = Math.min(max, count);
     let maxFailed = checksCount * (1 - ratio);
     let failed = 0;
 
     for (let i = 0; i < checksCount; i++) {
-      let categoryIndex = Math.floor(categories.length * i / checksCount);
-      let s = categories[categoryIndex];
+      let s = column.getCategory(Math.floor(count * i / checksCount));
       if (s.length >= minStringLength && !check(s) && ++failed > maxFailed)
         return false;
     }
