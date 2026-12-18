@@ -51,6 +51,8 @@ import './tests/annotated-editor-tests';
 import './tests/slot-visibility-tests';
 import './tests/unsaved-changes-tests';
 import './tests/dependent-inputs-tests';
+import './tests/run-failure-tests';
+import './tests/node-icon-tests';
 
 export let _package = new DG.Package();
 export { tests };
@@ -109,4 +111,25 @@ export function ffTestSuggestions(text: string, prefix?: string): DG.DataFrame {
   const items = ['alpha', 'alpine', 'beta'].filter((s) => s.startsWith(String(text ?? '').toLowerCase()))
     .map((s) => `${prefix ?? ''}${s}`);
   return DG.DataFrame.fromColumns([DG.Column.fromStrings('suggestion', items)]);
+}
+
+// Test fixtures for runs with a failing or a long step (tests/run-failure-tests.ts).
+
+//name: ffTestFail
+//description: Test fixture - fails with the reason as a plain string, the way platform failures arrive
+//input: string reason
+//output: int result
+//meta.includeInFlow: false
+export async function ffTestFail(reason: string): Promise<number> {
+  throw reason;
+}
+
+//name: ffTestSlow
+//description: Test fixture - waits ms milliseconds, then returns them
+//input: int ms
+//output: int result
+//meta.includeInFlow: false
+export async function ffTestSlow(ms: number): Promise<number> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  return ms;
 }

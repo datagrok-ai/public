@@ -3,7 +3,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
 import {IBiostructureViewer} from '@datagrok-libraries/bio/src/viewers/molstar-viewer';
-import {handleError} from './utils';
+import {awaitDemoRendered, handleError} from './utils';
 import {DemoScript} from '@datagrok-libraries/tutorials/src/demo-script';
 
 import {_package} from '../package';
@@ -55,7 +55,7 @@ export async function demoBio07NoScript(): Promise<void> {
       grok.shell.windows.help.showHelp(viewer.helpUrl);
     }
 
-    await Promise.all([awaitGrid(view.grid), viewer.awaitRendered()]);
+    await awaitDemoRendered('demoBioProteins', [awaitGrid(view.grid), viewer.awaitRendered()]);
   } finally {
     pi.close();
   }

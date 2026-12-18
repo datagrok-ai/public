@@ -29,7 +29,26 @@ export class PeptidesSarTutorial extends Tutorial {
   helpUrl: string = 'https://datagrok.ai/help/datagrok/solutions/domains/bio/peptides-sar';
   prerequisites: TutorialPrerequisites = {packages: ['Bio', 'Peptides']};
 
+  /** The green hints on screen: a step of a closed tutorial throws before its own line removes its hint. */
+  private shownHints: HTMLElement[] = [];
+
   protected async _run() {
+    try {
+      await this.runSteps();
+    } finally {
+      this.shownHints.forEach((hint) => hint.remove());
+      this.shownHints = [];
+    }
+  }
+
+  private greenHint(el: HTMLElement, content: HTMLElement,
+    position?: 'top' | 'bottom' | 'left' | 'right' | undefined): HTMLElement {
+    const hint = greenHint(el, content, position);
+    this.shownHints.push(hint);
+    return hint;
+  }
+
+  private async runSteps(): Promise<void> {
     grok.shell.windows.showBrowse = false;
     grok.shell.windows.showContextPanel = false;
     grok.shell.windows.showProjects = false;
@@ -126,7 +145,7 @@ export class PeptidesSarTutorial extends Tutorial {
     // ########## Step 3: Explore SAR View ##########
     const grid = tv.grid;
     const gridRoot = grid.root;
-    const step3Hint = greenHint(grid.root, paragraphs([`You don't see the original table, but it's still open.`,
+    const step3Hint = this.greenHint(grid.root, paragraphs([`You don't see the original table, but it's still open.`,
       `All original columns remain available in <b>filters</b>/<b>selectors</b>
             alongside newly generated ones corresponding to position-wise monomers and scaled activity.`]), 'right');
     const step3NextButton = ui.button('NEXT', () => {});
@@ -149,7 +168,7 @@ export class PeptidesSarTutorial extends Tutorial {
     this.title('Monomer Grid', true);
     this.describe(`The peptide column is split into positions; each cell is a monomer in that position.<br>
              Hover a monomer to preview its chemical structure.`);
-    const step4Hint = greenHint(gridRoot,
+    const step4Hint = this.greenHint(gridRoot,
       paragraphs([`Hover over a <i>monomer cell</i> in the <i>main grid</i> to see its structure`]), 'right');
     // a monomer's tooltip names the library it comes from, which differs between stands
     await this.action('Hover over a monomer cell in the main table grid',
@@ -165,7 +184,7 @@ export class PeptidesSarTutorial extends Tutorial {
     this.describe('Above each position, the WebLogo shows which monomers occur and how often. ' +
       'Click a letter to select that monomer@position across all viewers.');
 
-    const step5Hint = greenHint(gridRoot, paragraphs(['Hover over WebLogo header to preview statistics.',
+    const step5Hint = this.greenHint(gridRoot, paragraphs(['Hover over WebLogo header to preview statistics.',
       'Click a letter to select that <b>monomer@position</b>.']), 'top');
     const webLogoClick = poll(() => tv.dataFrame.selection.trueCount > 0);
 
@@ -182,14 +201,14 @@ export class PeptidesSarTutorial extends Tutorial {
       paragraphs(['Context Panel shows information and statistics for your selected <i>monomer-positions</i>.']),
       ui.divH([okBtn1]),
     ]);
-    const step6B1 = greenHint(contextPanelRoot, step6B1Content, 'left');
+    const step6B1 = this.greenHint(contextPanelRoot, step6B1Content, 'left');
     const step6B1Prom = nextOrHintGone(okBtn1, step6B1);
     await this.action('Click NEXT to proceed', step6B1Prom, null, '', () => okBtn1.click());
     this._removeHints(step6B1);
     step6B1.remove();
 
     // Balloon 2 — SAR view root, press Esc to clear selection
-    const step6B2 = greenHint(tv.root,
+    const step6B2 = this.greenHint(tv.root,
       paragraphs(['All viewers are synchronized and show your <i>WebLogo</i> selection.',
         ' Press <b>Esc</b> to clear the selection.']), 'top');
     const escPromise = rxjs.fromEvent<KeyboardEvent>(document, 'keydown').pipe(
@@ -211,8 +230,9 @@ export class PeptidesSarTutorial extends Tutorial {
     // ########## Step 7: Sequence Variability Map (open settings) ##########
     const svm = Array.from(tv.viewers).find((v: DG.Viewer) => v.type === 'Sequence Variability Map');
     const svmRoot = (svm ? svm.root : tv.root);
-    const step7B1 = greenHint(svmRoot, paragraphs(['The <i>Sequence Variability Map</i> shows mutation distribution.',
-      'Click the <b>Gear icon</b> to adjust its settings.']), 'right');
+    const step7B1 = this.greenHint(svmRoot,
+      paragraphs(['The <i>Sequence Variability Map</i> shows mutation distribution.',
+        'Click the <b>Gear icon</b> to adjust its settings.']), 'right');
     const svmGear = svmRoot.parentElement!.parentElement!.parentElement!.parentElement!.parentElement!.parentElement!
       .querySelector('.grok-icon.grok-font-icon-settings') as HTMLElement;
     const svmGearClick = rxjs.fromEvent(svmGear ?? svmRoot, 'click');
@@ -226,7 +246,7 @@ export class PeptidesSarTutorial extends Tutorial {
       paragraphs(['The <i>Context Panel</i> contains settings for the <i>Sequence Variability Map</i>.']),
       ui.divH([nextBtn]),
     ]);
-    const step7B2 = greenHint(contextPanelRoot, step7B2Content, 'left');
+    const step7B2 = this.greenHint(contextPanelRoot, step7B2Content, 'left');
     const step7b2Prom = nextOrHintGone(nextBtn, step7B2);
     await this.action('Click NEXT to proceed', step7b2Prom, null, '', () => nextBtn.click());
     this._removeHints(step7B2);
@@ -236,7 +256,7 @@ export class PeptidesSarTutorial extends Tutorial {
     const s81b = paragraphs(['In this mode, each <b>cell</b> shows <b>counts</b> of sequence pairs that differ only ' +
       'at that monomer(row)-position(column) (<b>Size</b>) and their mean activity difference (<b>Color</b>).',
     '<b>Hover/Click</b> any non-empty cell.'], 'Mutation Cliffs');
-    const step8B1 = greenHint(svmRoot, s81b, 'top');
+    const step8B1 = this.greenHint(svmRoot, s81b, 'top');
     const mutViewerClickPromise = poll(() => {
       const o = grok.shell.o;
       return o instanceof HTMLElement && o.getElementsByClassName('d4-accordion-title').length > 0 &&
@@ -254,8 +274,9 @@ export class PeptidesSarTutorial extends Tutorial {
     const mutationCliffsPanel = grok.shell.o instanceof HTMLElement ?
             grok.shell.o.getElementsByClassName('d4-pane-mutation_cliffs_pairs')[0] as HTMLElement : null;
     if (mutationCliffsPanel) {
-      const step8B2 = greenHint(mutationCliffsPanel, paragraphs(['Mutation Cliffs context panel shows sequence pairs ' +
-        'only differing at selected position, their activity distributions, and more']), 'left');
+      const step8B2 = this.greenHint(mutationCliffsPanel,
+        paragraphs(['Mutation Cliffs context panel shows sequence pairs ' +
+          'only differing at selected position, their activity distributions, and more']), 'left');
       const step8B2Ok = ui.button('NEXT', () => {});
       step8B2.appendChild(step8B2Ok);
       const mutPanelNextPromise = nextOrHintGone(step8B2Ok, step8B2);
@@ -272,7 +293,7 @@ export class PeptidesSarTutorial extends Tutorial {
       .find((r) => (r.textContent ?? '').toLowerCase().includes('invariant map'))!;
     const invariantRadioButton = invariantMapInputRoot.querySelector('input[type="radio"]') as HTMLInputElement;
     const invariantPromise = poll(() => invariantRadioButton.checked || invariantRadioButton.value == 'true');
-    const invariantHint = greenHint(invariantRadioButton,
+    const invariantHint = this.greenHint(invariantRadioButton,
       paragraphs(['Switch the <i>SVM viewer</i> to <i>Invariant Map</i> mode using the radio button.']), 'top');
     await this.action('Switch SVM mode to Invariant Map', invariantPromise, invariantRadioButton, '',
       () => invariantRadioButton.click());
@@ -280,7 +301,7 @@ export class PeptidesSarTutorial extends Tutorial {
     invariantHint.remove();
 
     // Step 9: Invariant Map
-    const step91Hint = greenHint(svmRoot, paragraphs(['In this mode, each <b>cell</b> shows how many sequences ' +
+    const step91Hint = this.greenHint(svmRoot, paragraphs(['In this mode, each <b>cell</b> shows how many sequences ' +
       'contain that monomer at that position (<b>number</b>) and the mean activity of those sequences (<b>color</b>).',
     '<b>Hover</b> or <b>click</b> any cell to see details'], 'Invariant Map'), 'right');
     const step91Next = ui.button('NEXT', () => {});
@@ -299,7 +320,7 @@ export class PeptidesSarTutorial extends Tutorial {
       'based on statistical distributions. It helps identify key monomers contributing to high/low activity. ' +
       'Use the Gear icon to adjust settings.');
 
-    const step10Hint = greenHint(mprRoot, paragraphs(['The <i>Most Potent Residues</i> viewer highlights ' +
+    const step10Hint = this.greenHint(mprRoot, paragraphs(['The <i>Most Potent Residues</i> viewer highlights ' +
       'the most potent monomers at each position.', 'Use the <b>gear</b> icon to adjust its settings.']), 'left');
     const mprGear = mprRoot.parentElement!.parentElement!.parentElement!.parentElement!.parentElement!
       .querySelector('.grok-icon.grok-font-icon-settings') as HTMLElement;
@@ -319,7 +340,7 @@ export class PeptidesSarTutorial extends Tutorial {
             These clusters are visualized in the <b>MCL scatterplot</b> viewer and used for generation ` +
       `of the <b>Logo Summary Table</b>, which details each cluster, their activity distributions ` +
       `along with other statistics.`);
-    const step10MCLHint = greenHint(mclViewer.root,
+    const step10MCLHint = this.greenHint(mclViewer.root,
       paragraphs(['This <i>scatterplot</i> shows <i>clusters</i> based on the selected <i>algorithm</i>.',
         'To learn how it works, complete the <b>scatterplot tutorial</b>.']), 'left');
     const step10MCLNext = ui.button('NEXT', () => {});
@@ -329,9 +350,10 @@ export class PeptidesSarTutorial extends Tutorial {
     this._removeHints(step10MCLHint);
     step10MCLHint.remove();
 
-    const step10LSTHint = greenHint(LSTViewer.root, paragraphs(['The Logo Summary Table details <i>clusters</i>, ' +
-      'generates their <i>WebLogos</i>, along with other statistics.',
-    ' Click the <b>gear</b> icon to adjust its settings.']), 'left');
+    const step10LSTHint = this.greenHint(LSTViewer.root,
+      paragraphs(['The Logo Summary Table details <i>clusters</i>, ' +
+        'generates their <i>WebLogos</i>, along with other statistics.',
+      ' Click the <b>gear</b> icon to adjust its settings.']), 'left');
     const lstGear = LSTViewer.root.parentElement!.parentElement!.parentElement!.parentElement!.parentElement!
       .querySelector('.grok-icon.grok-font-icon-settings') as HTMLElement;
 
@@ -351,9 +373,10 @@ export class PeptidesSarTutorial extends Tutorial {
       .find((el) => el.textContent?.toLowerCase()?.includes('0 / 25'));
 
     const aggColumnsButton = aggColumnsHost!.querySelector('button') as HTMLButtonElement;
-    const lstHint = greenHint(contextPanelRoot, paragraphs(['Under <b>Aggregation</b>, choose position <b>14</b> ' +
-      '(Column named "14") and hit <b>OK</b> to add a <b>pie chart</b> distribution column.'],
-    'Add aggregated column'), 'left');
+    const lstHint = this.greenHint(contextPanelRoot,
+      paragraphs(['Under <b>Aggregation</b>, choose position <b>14</b> ' +
+        '(Column named "14") and hit <b>OK</b> to add a <b>pie chart</b> distribution column.'],
+      'Add aggregated column'), 'left');
     const lstAggRegationPromise = rxjs.fromEvent(aggColumnsButton, 'click').pipe(operators.take(1),
       operators.switchMap(() => poll(() => LSTViewer.props.columns.length > 0)));
 
@@ -365,7 +388,7 @@ export class PeptidesSarTutorial extends Tutorial {
     // scroll through the added columns to see the pie chart
     const lstHorzScroll = LSTViewer.root.querySelector('.d4-range-selector.d4-grid-horz-scroll') as HTMLElement;
     if (lstHorzScroll) {
-      const scrollHint = greenHint(lstHorzScroll,
+      const scrollHint = this.greenHint(lstHorzScroll,
         paragraphs(['Scroll the Logo Summary Table horizontally to see the newly added pie chart column.']), 'bottom');
       const nextBtn = ui.button('NEXT', () => {});
       scrollHint.appendChild(nextBtn);
@@ -384,7 +407,7 @@ export class PeptidesSarTutorial extends Tutorial {
     const pepAnalWrench = document.querySelector('.fal.fa-wrench') as HTMLElement;
     // const pepAnalWrenchClick = rxjs.fromEvent(pepAnalWrench, 'click')
     //   .pipe(operators.take(1), operators.map(() => void 0)).toPromise();
-    const wrenchHint = greenHint(pepAnalWrench,
+    const wrenchHint = this.greenHint(pepAnalWrench,
       paragraphs(['Lastly, you can update your SAR settings and analysis anytime.',
         'Click the <b>wrench</b> icon, enable <b>Dendrogram</b>, then <b>OK</b> to add it to the analysis.']),
       'bottom');
@@ -416,7 +439,7 @@ export class PeptidesSarTutorial extends Tutorial {
       `All set!`),
       ui.link('Read more', 'https://datagrok.ai/help/datagrok/solutions/domains/bio/peptides-sar'),
     ]);
-    const finalHint = greenHint(svmRoot, finalHintDiv, 'top');
+    const finalHint = this.greenHint(svmRoot, finalHintDiv, 'top');
     const finalOk = ui.button('OK', () => {});
     finalHint.appendChild(finalOk);
     await this.firstEvent(nextOrHintGone(finalOk, finalHint));

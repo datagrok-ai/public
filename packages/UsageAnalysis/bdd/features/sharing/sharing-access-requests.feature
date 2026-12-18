@@ -82,7 +82,7 @@ Feature: Asking for access, and granting it
     And user clicks on "Access requests" tree node inside browse tree
     Then the "Access requests" view should be current
     # caption: User 2 reads who asks, and for what
-    And "AskAccess{time}" access request should contain text "asks for View on"
+    And "AskAccess{time}" access request should contain text "asks for View and use (View) on"
     # caption: … and why
     And "AskAccess{time}" access request should contain text "I need it for the weekly report"
     # caption: User 2 clicks Approve with changes

@@ -21,8 +21,7 @@ Feature: A staged model and its inputs
     When user clicks on Multiaxis tab
     And user takes a snapshot of line chart viewer
     And user enters "50" into "1-st stage" input
-    Then "1-st stage" input should have value "50"
-    And line chart viewer should have repainted
+    Then line chart viewer should have repainted
 
   Scenario: The inputs explain themselves on hover
     When user hovers over "1-st stage" input

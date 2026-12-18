@@ -29,7 +29,12 @@ export class ImageCellRenderer extends DG.GridCellRenderer {
     if (url == null)
       return;
     const image = new Image();
-    image.onload = () => gridCell.grid.invalidate();
+    // a cell rendered outside a grid (a tooltip, a form) has a grid with no Dart object
+    const grid = gridCell.grid;
+    image.onload = () => {
+      if (grid?.dart != null)
+        grid.invalidate();
+    };
     image.crossOrigin = 'anonymous';
     if (url.toLowerCase().startsWith('http'))
       image.src = url;

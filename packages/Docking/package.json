@@ -2,7 +2,7 @@
   "name": "@datagrok/docking",
   "friendlyName": "Docking",
   "fullName": "Docking",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "author": {
     "name": "Oleksandra Serhiienko",
     "email": "oserhiienko@datagrok.ai"
@@ -22,6 +22,13 @@
   },
   "devDependencies": {
     "@types/wu": "catalog:"
+  },
+  "overrides": {
+    "uuid": "^11.1.1",
+    "unzipper": "^0.12.5",
+    "archiver-utils": {
+      "glob": "^15.0.5"
+    }
   },
   "scripts": {
     "build": "grok build",

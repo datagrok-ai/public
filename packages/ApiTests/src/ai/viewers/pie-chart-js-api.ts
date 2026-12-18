@@ -1,8 +1,8 @@
 import * as DG from 'datagrok-api/dg';
 import {category, expect, settled, test} from '@datagrok-libraries/test/src/test';
 import {
-  demog, expectChoices, expectPropAndLook, expectRoundTripPropAndLook, findProp, subscribeAll, withAttachedViewer,
-  withTableView,
+  demog, expectChoices, expectPropAndLook, expectRoundTripPropAndLook, findProp, subscribeAll, until,
+  withAttachedViewer, withTableView,
 } from '../helpers';
 
 // PieChart JS API: factory, category alias, look round-trip, events, addViewer.
@@ -62,6 +62,25 @@ category('AI: Viewers: PieChart JS API', () => {
       await settled(v);
       expect(v.dataFrame === other, true);
       expectPropAndLook(v, {categoryColumnName: 'race', segmentAngleColumnName: 'weight', segmentAngleAggrType: 'avg'});
+    });
+  });
+
+  test('a cleared Max Radius stays cleared after a layout round trip (core#2530)', async () => {
+    await withTableView(demog(100), async (tv) => {
+      const v = DG.Viewer.pieChart(tv.dataFrame, {category: 'race'});
+      tv.addViewer(v);
+      await settled(v);
+      v.setOptions({maxRadius: null});
+      expect(v.props['maxRadius'] == null, true);
+      const saved = v.getOptions().look;
+      expect('maxRadius' in saved && saved.maxRadius === null, true, JSON.stringify(saved));
+
+      const layout = tv.saveLayout();
+      v.close();
+      tv.loadLayout(layout);
+      let restored: DG.Viewer | undefined;
+      await until(() => (restored = Array.from(tv.viewers).find((x) => x.type === DG.VIEWER.PIE_CHART)) != null);
+      expect(restored!.props['maxRadius'] == null, true, `maxRadius is ${restored!.props['maxRadius']}`);
     });
   });
 });

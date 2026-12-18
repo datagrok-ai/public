@@ -559,6 +559,8 @@ export async function runActivityCliffs(sp: DG.ScatterPlotViewer, df: DG.DataFra
           return;
         updatePropertyPanel(df, acc, linesRes.lines.from[lineIdx], linesRes.lines.to[lineIdx], lineIdx,
           seqCol, activities, linesRes.linesDf.get(LINES_DF_SALI_COL_NAME, lineIdx), propertyPanelFunc);
+        if (!view.grid?.col(seqCol.name))
+          return;
         const order = sp.dataFrame.getSortedOrder(view.grid.sortByColumns, view.grid.sortTypes);
         view.grid.scrollToCell(seqCol.name, order.indexOf(sp.dataFrame.currentRowIdx));
       }, 1000);
@@ -605,6 +607,8 @@ export async function runActivityCliffs(sp: DG.ScatterPlotViewer, df: DG.DataFra
     if (event.id !== -1) {
       const savedSelection = linesRes.linesDf.selection.clone();
       setTimeout(() => { //clicking on a scatter plot leads to selection reset, thus we need to set selection after a little timeout
+        if (sp.dataFrame == null)
+          return;
         if (event.event.ctrlKey) {
           savedSelection.set(event.id, !savedSelection.get(event.id));
           linesRes.linesDf.selection.copyFrom(savedSelection);

@@ -89,6 +89,7 @@ export function openQcDashboard(df: DG.DataFrame): void {
     df.meta.formulaLines.items = df.meta.formulaLines.items.filter((line) => line.formula !== maFormula);
     df.meta.formulaLines.addLine({
       formula: maFormula,
+      title: 'M = 0',
       color: '#888888',
       width: 1,
       visible: true,

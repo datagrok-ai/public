@@ -2,6 +2,10 @@
 
 ## v.next
 
+* core#2573: Opening a deleted or inaccessible notebook says so instead of failing on an undefined notebook
+* core#2562: A failed notebook conversion reports the HTTP status and the response body instead of an empty error
+* core#1694: Docker: Raised nginx-mainline in the Jupyter image to 1.31.9 or later (nginx2root, CVE-2026-123007)
+* Docker: Fixed the Jupyter image build: the image takes the protobuf runtime that its cld3 bindings were built against
 * [public#4772](https://github.com/datagrok-ai/public/issues/4772): Restart kernel and run all does not run the cells
 * [public#4773](https://github.com/datagrok-ai/public/issues/4773): Paste cell and Open as script toolbar icons do nothing
 * [public#4779](https://github.com/datagrok-ai/public/issues/4779): Minor UI issues (tab name, file name, Restart dialog, + tooltip)

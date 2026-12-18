@@ -78,3 +78,14 @@ export function capitalizeWords(s: string): string {
 export function propertyNameToFriendly(n: string): string {
   return capitalizeWords(camelCaseToWords(String(n ?? '').replace(/\./g, ' ')));
 }
+
+/** The file name at the end of a server path (`System:DemoFiles/chem/SPGI.csv` → `SPGI.csv`). */
+export function fileNameOf(path: string): string {
+  return path.split(/[/\\:]/).pop() || path;
+}
+
+/** Whether an Open File node's title is one the editor stamped from its path rather than one the user typed: the
+ *  function's own name, a bare file name, or the older `Open File: <file>`. */
+export function isStampedFileTitle(label: string, funcTitle: string): boolean {
+  return label === funcTitle || label.startsWith(`${funcTitle}: `) || /^[^/\\:]+\.[A-Za-z0-9]{1,10}$/.test(label);
+}

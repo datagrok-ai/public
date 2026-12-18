@@ -1,0 +1,82 @@
+{
+  "version": "2.0",
+  "name": "Older patients",
+  "description": "",
+  "nodes": [
+    {
+      "id": "a56f5a6db491e62a",
+      "typeName": "DG Functions/Uncategorized/OpenFile",
+      "label": "demog.csv",
+      "description": "",
+      "pos": {
+        "x": 0,
+        "y": 0
+      },
+      "properties": {},
+      "inputValues": {
+        "fullPath": "System:DemoFiles/demog.csv",
+        "sheetName": ""
+      }
+    },
+    {
+      "id": "5bdce0a34e6560c2",
+      "typeName": "DG Functions/Uncategorized/filterRows",
+      "label": "Filter Rows",
+      "description": "",
+      "pos": {
+        "x": 300,
+        "y": 0
+      },
+      "properties": {},
+      "inputValues": {
+        "condition": "${AGE} > 60"
+      }
+    },
+    {
+      "id": "5dad1a1b4562ac66",
+      "typeName": "DG Functions/Uncategorized/AddNewColumn",
+      "label": "Add New Column",
+      "description": "",
+      "pos": {
+        "x": 600,
+        "y": 0
+      },
+      "properties": {},
+      "inputValues": {
+        "expression": "${AGE} * 12",
+        "name": "Age in months",
+        "type": "auto",
+        "treatAsString": false,
+        "subscribeOnChanges": true
+      }
+    }
+  ],
+  "connections": [
+    {
+      "id": "c041b79b9f34179c",
+      "source": "a56f5a6db491e62a",
+      "sourceOutput": "result",
+      "target": "5bdce0a34e6560c2",
+      "targetInput": "table"
+    },
+    {
+      "id": "9c16cfdce0f18713",
+      "source": "5bdce0a34e6560c2",
+      "sourceOutput": "result",
+      "target": "5dad1a1b4562ac66",
+      "targetInput": "table"
+    }
+  ],
+  "annotations": [],
+  "groups": [],
+  "metadata": {
+    "settings": {
+      "scriptName": "Older patients",
+      "scriptDescription": "",
+      "tags": [
+        "funcflow"
+      ],
+      "autorun": false
+    }
+  }
+}

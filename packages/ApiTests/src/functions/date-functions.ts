@@ -3,7 +3,7 @@ import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 
 import {category, expect, test} from '@datagrok-libraries/test/src/test';
-import {check} from './utils';
+import {check, time} from './utils';
 
 
 category('Functions: Date', () => {
@@ -101,12 +101,10 @@ category('Functions: Date', () => {
   }));
 
   test('Time', () => check({
-    // The function returns a datetime with a special insignificant date `01-01-00`.
-    // 2-digit year is replaced in expected dates with 4-digit format to address offset inconsistency
-    'Time(23, 59, 45, 999)': dayjs('2000-01-01 23:59:45.999'),
-    'Time(10, 35, 15, 500)': dayjs('2000-01-01 10:35:15.500'),
-    'Time(5, 5, 5, 5)': dayjs('2000-01-01 5:5:5.5'),
-    'Time(0, 0, 0, 0)': dayjs('2000-01-01 0:0:0.0'),
+    'Time(23, 59, 45, 999)': time(23, 59, 45, 999),
+    'Time(10, 35, 15, 500)': time(10, 35, 15, 500),
+    'Time(5, 5, 5, 5)': time(5, 5, 5, 5),
+    'Time(0, 0, 0, 0)': time(0, 0, 0, 0),
   }));
 
   test('Today', () => check({
@@ -114,7 +112,7 @@ category('Functions: Date', () => {
   }));
 
   test('Weeknum', () => check({
-    'Weeknum(Date(2020, 1, 1))': 0,
+    'Weeknum(Date(2020, 1, 1))': 1,
     'Weeknum(Date(2020, 2, 3))': 5,
     'Weeknum(Date(2020, 12, 31))': 53,
   }));

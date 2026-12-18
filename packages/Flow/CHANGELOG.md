@@ -1,5 +1,27 @@
 # Flow changelog
 
+## 1.0.5 (2026-12-15)
+
+* Canvas: A step added from the toolbox goes to the nearest free spot in view (centered, else just past the steps in its way); the canvas pans only when nothing fits, and then only as far as it takes, so the steps already there stay in sight
+* Preview panel: Opening the panel under the canvas keeps the step whose result it shows in view
+* Tests: Added BDD guides (filmed as the GIFs of the Flow help page): building, running, and a chart on a step
+
+## 1.0.3 (2026-12-15)
+
+* Viewers: A viewer node added to the canvas shows its chart on the node from the start (in-node preview on, ⊟ in its title hides it); saved flows keep what they had, and a new node is placed clear of the others at its full size
+* Open File: A node that opens a file is titled with the file name alone (`SPGI.csv`, was `Open File: SPGI.csv`); flows saved with the longer titles load with the short ones
+* Nodes: Every node's title carries an icon of what it does, collapsed nodes too: a file by its type, a viewer, a script by its language, a query, a saved flow, a filter, a sum; files, viewers, scripts and queries use the platform's own icons
+* Guides: Added "How do I show a chart on its node?"; the guides name a file's node by its file name
+* [public#4895](https://github.com/datagrok-ai/public/issues/4895): A failed step no longer stops the whole run: only the steps that depend on it are skipped and every other branch runs, in Run and in autorun. A skipped step says which step it waited for, with its own status dot that reads on a collapsed card too. A flow called as a function (Run… from Browse, a dashboard refresh, a step of another flow) still fails at its first failed step
+* [public#4849](https://github.com/datagrok-ai/public/issues/4849): Fixed a failed step showing only "Error": the message is read from whatever the step threw (platform failures arrive as plain strings), shown on the card (first sentence), in the tooltip and on the collapsed card's status dot (full text, capped), and in the Execution section as a formatted error; every failure is also logged to the console
+* [public#4828](https://github.com/datagrok-ai/public/issues/4828): Fixed Stop and closing the view not stopping a run: the run ends before its next step and the step that was running says "Stopped"
+* [public#4828](https://github.com/datagrok-ai/public/issues/4828): A flow can't be its own step: adding it is refused, and a flow that calls itself (directly, or through a flow that calls it back) is reported by Check for problems and not run, so a saved one opens and can be fixed; called as a function, it fails at once instead of calling itself forever
+* [public#4829](https://github.com/datagrok-ai/public/issues/4829): Fixed the address of an open flow (`/apps/Flow/script/<id>`) opening the start screen when reloaded or shared; New and a template no longer leave the previous flow's address behind
+* [public#4845](https://github.com/datagrok-ai/public/issues/4845): A step whose function this server lacks is no longer dropped with its wires: a step whose function exists under another name in the catalog loads as that function, and a missing one stays as a red placeholder with its wires and settings (saved back as they were, so installing the package restores it), is skipped with what depends on it, and a warning names it; wires to ports that no longer exist are counted in the same warning
+* [public#4911](https://github.com/datagrok-ai/public/issues/4911): Save As no longer offers "Update the existing dashboard", which it never did: it says that the copy gets a dashboard of its own
+* Save: The Space row shows the space a saved flow lives in ("Move…" to move it) instead of "None"; Save As starts from that space, so the copy lands next to the original
+* [public#4831](https://github.com/datagrok-ai/public/issues/4831): A flow view closed and brought back by Undo is restored whole (fixed in the platform by core#2161); closing a view twice is harmless
+
 ## 1.0.2 (2026-12-02)
 
 * Tests: `Chem:getChemModule` and `Chem:getChemModuleSync`, which return a chemistry module, are checked to stay off the Flow node catalog, beside Chem's RDKit module
@@ -17,7 +39,7 @@
 
 * Fixed the npm package: 1.0.0 was published with unresolved `workspace:` and `catalog:` dependency versions
 
-## 1.0.0
+## 1.0.0 (2026-11-28)
 
 * String Input and the other input nodes: Choices commit on Enter or when the field loses focus and update the node's editor and the panel; a function reference (`Package:func()`) is checked and written into the input's header, so the run dialog shows its values as a dropdown, and what can't be used is flagged on the field
 * Added: Run from here in a node's context menu: the node and everything after it, with the other branches read from what earlier runs captured

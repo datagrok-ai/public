@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/datagrid",
   "friendlyName": "Datagrid",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "Cards for the rows of a table: a structure, an ID and the chosen columns, for review, cherry picking, reordering and PowerPoint",
   "author": {
     "name": "drizhina",
@@ -24,6 +24,9 @@
     "@datagrok-libraries/bdd": "workspace:^",
     "@playwright/test": "^1.62.1",
     "@types/node": "catalog:"
+  },
+  "overrides": {
+    "image-size": "^2.0.3"
   },
   "scripts": {
     "build": "grok build",

@@ -28,8 +28,8 @@ category('Dialogs', () => {
   // A formula with no `${column} =`, such as `${height}-2.9`, has no column: it is edited as text
   // and is not moved to an axis column, which would rewrite it into `${weight} = 0`.
   test('FormulaLines: a formula with no column on the left opens as a formula', async () => {
-    const ctx = {dataFrame: df, defaultItemZIndex: 100, onItemChanged: () => true,
-      onFormulaValidation: () => {}, invalid: false, applyChange: (change: () => void) => change()};
+    const ctx = {dataFrame: df, namesDataFrame: df, defaultItemZIndex: 100, onItemChanged: () => true,
+      onFormulaValidation: () => {}, recheck: false, applyChange: (change: () => void) => change()};
     const form = new FormulaLineForm({type: 'line', formula: '${height}-2.9'}, ctx);
     expect(form.columnInput == null, true, 'a Column input for "${height}-2.9"');
     expect(form.root.querySelector('textarea')?.value, '${height}-2.9');
@@ -41,8 +41,14 @@ category('Dialogs', () => {
     const line: DG.FormulaLine = {type: 'line', formula: '${height}-2.9'};
     expect(syncConstantLine(line, 'xColumnName', axes) == null, true, '"${height}-2.9" moved to an axis column');
     expect(line.formula, '${height}-2.9');
+    // A constant line with no orientation stays on the axis that shows its column, and follows the changed axis
+    // only when neither axis shows it
     const constant: DG.FormulaLine = {type: 'line', formula: '${height} = 150'};
-    expect(syncConstantLine(constant, 'xColumnName', axes), 'weight');
+    expect(syncConstantLine(constant, 'xColumnName', axes) == null, true, '"${height} = 150" moved off the Y axis');
+    const upperCase: DG.FormulaLine = {type: 'line', formula: '${HEIGHT} = 150'};
+    expect(syncConstantLine(upperCase, 'yColumnName', axes) == null, true, '"${HEIGHT} = 150" moved to "height"');
+    expect(upperCase.formula, '${HEIGHT} = 150');
+    expect(syncConstantLine(constant, 'xColumnName', {x: df.col('weight'), y: df.col('age')}), 'weight');
     expect(constant.formula, '${weight} = 150');
   });
 
@@ -66,14 +72,17 @@ category('Dialogs', () => {
   // An item the dialog holds invalid is checked again when its form opens: a fix made in the grid counts
   test('FormulaLines: a held-invalid line that is fixed is reported valid when its form opens', async () => {
     const reports: boolean[] = [];
-    const ctx = {dataFrame: df, defaultItemZIndex: 100, onItemChanged: () => true,
-      onFormulaValidation: (v: boolean) => reports.push(v), invalid: true,
+    const ctx = {dataFrame: df, namesDataFrame: df, defaultItemZIndex: 100, onItemChanged: () => true,
+      onFormulaValidation: (v: boolean) => reports.push(v), recheck: true,
       applyChange: (change: () => void) => change()};
     new FormulaLineForm({type: 'line', formula: '${height} = ${weight} + 1'}, ctx);
     new FormulaLineForm({type: 'line', formula: '${height} = ${height} + 1'}, ctx);
     new FormulaLineForm({type: 'line', formula: '${height} = 150'}, ctx);
-    new FormulaLineForm({type: 'line', formula: '${height} = ${weight} +'}, {...ctx, invalid: false});
-    expectArray(reports, [true, false, true]);
+    new FormulaLineForm({type: 'line', formula: '${height} = ${weight} +'}, {...ctx, recheck: false});
+    // A table line is checked against the table, not the aggregated table of a line chart preview
+    const aggregated = DG.DataFrame.fromColumns([DG.Column.fromFloat32Array('avg(height)', new Float32Array([1]))]);
+    new FormulaLineForm({type: 'line', formula: '${height} = 150'}, {...ctx, dataFrame: aggregated});
+    expectArray(reports, [true, false, true, true]);
   });
 
   test('Viewer gallery with a package-less viewer', async () => {

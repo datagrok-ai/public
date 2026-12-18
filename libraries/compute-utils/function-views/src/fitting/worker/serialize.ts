@@ -5,7 +5,7 @@
 import * as DG from 'datagrok-api/dg';
 import dayjs from 'dayjs';
 import {toFeather} from '@datagrok-libraries/arrow/src/index';
-import {LOSS} from '../constants';
+import {LOSS, METHOD} from '../constants';
 import type {OutputTargetItem, ValueBoundsData} from '../optimizer-misc';
 import type {
   FitSessionSetup, RunDispatch, SerializedDataFrameTarget, SerializedOutputTarget,
@@ -107,8 +107,10 @@ export function buildSetup(args: {
   variedInputNames: string[];
   bounds: Record<string, ValueBoundsData>;
   outputTargets: OutputTargetItem[];
-  nmSettings: Map<string, number>;
+  method: METHOD;
+  settings: Map<string, number>;
   threshold?: number;
+  rngSeed?: number;
 }): {setup: FitSessionSetup; transferables: Transferable[]} {
   const fixed = serializeFixedInputs(args.fixedInputs);
   const targets = serializeOutputTargets(args.outputTargets);
@@ -125,8 +127,10 @@ export function buildSetup(args: {
     variedInputNames: args.variedInputNames,
     bounds: stripBoundsConstValues(args.bounds),
     outputTargets: targets.targets,
-    nmSettings: Array.from(args.nmSettings.entries()),
+    method: args.method,
+    settings: Array.from(args.settings.entries()),
     threshold: args.threshold,
+    rngSeed: args.rngSeed,
   };
   return {
     setup,

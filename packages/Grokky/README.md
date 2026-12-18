@@ -19,7 +19,7 @@ Every provider needs `apiKey` and `model` (the model every turn runs on, as the 
 | `Azure`      | `baseUrl`: the Azure resource                                                               |
 | `Bedrock`    | `region`: the AWS region the key was created in                                             |
 | `Databricks` | `baseUrl`: the workspace; optional `service`: a model service (`<catalog>.<schema>.<name>`) to call `model` through |
-| `Custom`     | `baseUrl`: the https endpoint; `apiFormat`: `anthropic-messages`, `openai-responses` or `openai-chat-completions` |
+| `Custom`     | `baseUrl`: the http or https endpoint; `apiFormat`: `anthropic-messages`, `openai-responses` or `openai-chat-completions` |
 
 - A user without credentials gets an error in the AI panel.
 - Changes reach a user on their next connection (a page reload).

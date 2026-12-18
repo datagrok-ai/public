@@ -88,7 +88,7 @@ export class AnnotationRegionForm extends ItemForm<DG.AnnotationRegion> {
       }});
     textArea.input.setAttribute('style', 'height: 75px; font-family: inherit; font-size: inherit;');
     // the saved area: a typed one that is invalid is not saved, but a cell of the items list writes any
-    if (this.ctx.invalid)
+    if (this.ctx.recheck)
       this.setFieldValidity('area', pointsError(item.area) === '');
 
     return textArea.root;
@@ -115,7 +115,7 @@ export class AnnotationRegionForm extends ItemForm<DG.AnnotationRegion> {
     elFormula.setAttribute('style', 'height: 40px; font-family: inherit; font-size: inherit;');
 
     ui.tools.initFormulaAccelerators(ibFormula, this.ctx.dataFrame);
-    if (this.ctx.invalid)
+    if (this.ctx.recheck)
       check();
 
     return ibFormula.root;

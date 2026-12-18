@@ -263,9 +263,10 @@ export class DemoView extends DG.ViewBase {
       }
       this.tree.rootNode.root.focus();
       this._guardTreeFocus();
-      if (grok.shell.v !== viewBeforeApply) {
-        grok.shell.v.name = splitViewPath[splitViewPath.length - 1].trim();
-        grok.shell.v.path = `${this.DEMO_APP_PATH}/${path.replaceAll(' ', '-')}`;
+      const v = grok.shell.v;
+      if (v != null && v !== viewBeforeApply) {
+        v.name = splitViewPath[splitViewPath.length - 1].trim();
+        v.path = `${this.DEMO_APP_PATH}/${path.replaceAll(' ', '-')}`;
         this._setBreadcrumbsInViewName(viewPath.split('|').map((s) => s.trim()));
       }
       grok.events.fireCustomEvent('demo-loaded', {path: viewPath, func: func.name});

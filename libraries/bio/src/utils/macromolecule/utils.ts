@@ -108,9 +108,9 @@ export class BilnSeqSplitted extends HelmSplitted {
 
   override getOriginal(posIdx: number): string {
     const om = super.getOriginal(posIdx);
-    // replace [] with '' for biln; only a monomer starting with '[' has them
+    // replace [] with '' for biln: a symbol's own, before its cyclization marks; brackets inside them make a SMILES
     if (om.charCodeAt(0) !== 91 /* [ */) return om;
-    return om.replace(/^\[(.*)\]/, '$1');
+    return om.replace(/^\[([^[\]]*)\]((?:\(\d{1,2},\d{1,2}\))*)$/, '$1$2');
   }
 
   /** @param {string[][]} mListSeparated monomers of each disjoint part ('.'-separated in BILN) */

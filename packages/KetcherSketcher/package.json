@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/ketcher-sketcher",
   "friendlyName": "Ketcher Sketcher",
-  "version": "2.5.1",
+  "version": "2.5.2",
   "author": {
     "name": "Davit Rizhinashvili",
     "email": "drizhinashvili@datagrok.ai"
@@ -28,6 +28,11 @@
     "worker-loader": "^3.0.8",
     "@types/react": "^18.3.11",
     "@types/react-dom": "^18.3.7"
+  },
+  "overrides": {
+    "dpdm": {
+      "glob": "^15.0.5"
+    }
   },
   "scripts": {
     "build": "grok build",

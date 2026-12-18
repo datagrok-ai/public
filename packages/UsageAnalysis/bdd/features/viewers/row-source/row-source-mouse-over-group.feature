@@ -5,44 +5,25 @@ Feature: Row Source MouseOverGroup on seven viewers
   `row-source.feature`, on a fresh table view for every example: the hovered group is the table's
   and outlives the hover (measured: a pointer that leaves the source, or rests on its empty space,
   leaves it standing), so only a table on which nothing has been hovered yet can show the empty
-  state. The source viewer's own filter is cleared first, so the hovered group is the whole category
-  (15 Asian, 896 Caucasian rows) and only the target's `${AGE} > 44` can bring it to 5 and 463.
-  The pie chart is the source for the other six and the bar chart the source for the pie chart.
+  state. Each example adds only the two viewers it uses — the source, with no filter of its own, so
+  the hovered group is the whole category (15 Asian, 896 Caucasian rows), and the viewer under test,
+  with its columns and the `${AGE} > 44` filter, which alone can bring the group to 5 and 463. A
+  one-column viewer repeats its one column pair. The pie chart is the source for the other six and
+  the bar chart the source for the pie chart.
   demog-1000: 5 of the 15 Asian rows and 463 of the 896 Caucasian rows have AGE > 44.
 
   Background:
     Given user is logged in
     And user opens demog-1000 dataset
-    And user adds a scatter plot viewer with:
-      | xColumnName     | AGE         |
-      | yColumnName     | WEIGHT      |
-      | colorColumnName | RACE        |
-      | filter          | ${AGE} > 44 |
-    And user adds a line chart viewer with:
-      | xColumnName  | AGE         |
-      | yColumnNames | WEIGHT      |
-      | filter       | ${AGE} > 44 |
-    And user adds a histogram viewer with:
-      | valueColumnName | AGE         |
-      | filter          | ${AGE} > 44 |
-    And user adds a bar chart viewer with:
-      | valueColumnName | AGE         |
-      | splitColumnName | RACE        |
-      | filter          | ${AGE} > 44 |
-    And user adds a pie chart viewer with:
-      | categoryColumnName | RACE        |
-      | filter             | ${AGE} > 44 |
-    And user adds a box plot viewer with:
-      | categoryColumnNames | RACE        |
-      | valueColumnName     | AGE         |
-      | filter              | ${AGE} > 44 |
-    And user adds a pc plot viewer with:
-      | columnNames | AGE, WEIGHT |
-      | filter      | ${AGE} > 44 |
 
   Scenario Outline: <viewer> is empty until a group of <source> is hovered, then shows that group within its filter
-    When user sets "filter" property of <source> viewer to ""
-    And user sets "rowSource" property of <viewer> viewer to "MouseOverGroup"
+    Given user adds a <source> viewer with:
+      | <source property> | RACE |
+    And user adds a <viewer> viewer with:
+      | <property>   | <column>    |
+      | <property 2> | <column 2>  |
+      | filter       | ${AGE} > 44 |
+    When user sets "rowSource" property of <viewer> viewer to "MouseOverGroup"
     Then <viewer> viewer should show 0 rows
     When user hovers over the "<small group>" area of <source> viewer
     Then <viewer> viewer should show <small rows> rows
@@ -51,11 +32,11 @@ Feature: Row Source MouseOverGroup on seven viewers
     And no errors should have been logged
 
     Examples:
-      | viewer       | source    | small group | small rows | large group     | large rows |
-      | scatter plot | pie chart | slice Asian | 5          | slice Caucasian | 463        |
-      | line chart   | pie chart | slice Asian | 5          | slice Caucasian | 463        |
-      | histogram    | pie chart | slice Asian | 5          | slice Caucasian | 463        |
-      | bar chart    | pie chart | slice Asian | 5          | slice Caucasian | 463        |
-      | box plot     | pie chart | slice Asian | 5          | slice Caucasian | 463        |
-      | pc plot      | pie chart | slice Asian | 5          | slice Caucasian | 463        |
-      | pie chart    | bar chart | bar Asian   | 5          | bar Caucasian   | 463        |
+      | viewer       | property            | column      | property 2         | column 2    | source    | source property    | small group | small rows | large group     | large rows |
+      | scatter plot | xColumnName         | AGE         | yColumnName        | WEIGHT      | pie chart | categoryColumnName | slice Asian | 5          | slice Caucasian | 463        |
+      | line chart   | xColumnName         | AGE         | yColumnNames       | WEIGHT      | pie chart | categoryColumnName | slice Asian | 5          | slice Caucasian | 463        |
+      | histogram    | valueColumnName     | AGE         | valueColumnName    | AGE         | pie chart | categoryColumnName | slice Asian | 5          | slice Caucasian | 463        |
+      | bar chart    | valueColumnName     | AGE         | splitColumnName    | RACE        | pie chart | categoryColumnName | slice Asian | 5          | slice Caucasian | 463        |
+      | box plot     | categoryColumnNames | RACE        | valueColumnName    | AGE         | pie chart | categoryColumnName | slice Asian | 5          | slice Caucasian | 463        |
+      | pc plot      | columnNames         | AGE, WEIGHT | columnNames        | AGE, WEIGHT | pie chart | categoryColumnName | slice Asian | 5          | slice Caucasian | 463        |
+      | pie chart    | categoryColumnName  | RACE        | categoryColumnName | RACE        | bar chart | splitColumnName    | bar Asian   | 5          | bar Caucasian   | 463        |

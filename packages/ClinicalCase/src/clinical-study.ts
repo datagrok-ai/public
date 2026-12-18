@@ -137,11 +137,14 @@ export class ClinicalStudy {
   }
 
   init() {
+    // process() adds calculated columns and joins dm columns, so it must run only once;
+    // validation runs in the background and does not gate re-opening the study
+    if (this.initCompleted)
+      return;
     this.process();
+    this.initCompleted = true;
     if (!this.validated)
-      this.validate().then(() => this.initCompleted = true);
-    else
-      this.initCompleted = true;
+      this.validate();
   }
 
 

@@ -1,9 +1,11 @@
 @journey @serial @sticky-meta
 Feature: Sticky metadata belongs to the molecule, not to the table that shows it
   Metadata written for two SPGI molecules is found again wherever those molecules are shown: in a
-  clone of the table and a new view of it, in a project saved and reopened, in the same project moved
-  into a space and opened from there, and after the page is reloaded. Removed with Clear values for the
-  schema, it is gone; emptied in the cell's dialog and saved, it stays. A CSV round trip, a
+  clone of the table and a new view of it, in a project saved and reopened, and after the page is
+  reloaded (the reload of the emptied-field scenario). The same project moved into a space (3.2) is not
+  repeated: the molecules it shows are the reopened project's, and a project opening from a space is
+  projects-move's subject. Removed with Clear values for the
+  schema, it is gone; a field emptied in the cell's dialog and saved is gone too. A CSV round trip, a
   non-canonical SMILES, and what Clear values and a deleted schema leave on the server are ApiTests'
   and datlas' claims (ApiTests `Dapi: sticky meta: molecules`, datlas `test/sticky_meta`). Translated from TestTrack
   StickyMeta/03-persistence-copy-delete.md (Tests 3.1-3.4), its primary copy-clone-delete case, and
@@ -20,9 +22,9 @@ Feature: Sticky metadata belongs to the molecule, not to the table that shows it
   (a fresh session of the same account is in MISSING.md). Not translated: a server restart, which a
   feature cannot cause.
 
-  An emptied field saved in the cell's dialog keeps its value: GROK-15602 ("cannot remove values") was
-  resolved with Clear values for the schema, so the case's "delete the fields, save" is claimed as the
-  platform does it — the values stay, and Clear values removes them.
+  A field emptied in the cell's dialog and saved is deleted (core #2288, 2026-12-11; GROK-15602 "cannot
+  remove values"), and Clear values for the schema removes every value of the cell: the case's "delete the
+  fields, save" is claimed on one of the two fields, the other one read back after the reload.
 
   The cell's dialog and pane list one section per schema that matches molecules, each named after its
   schema, so the fields are named in the feature's own section and another schema matching molecules on
@@ -31,13 +33,12 @@ Feature: Sticky metadata belongs to the molecule, not to the table that shows it
   The entity type and the schema are made through the API in the Background and removed at feature end
   (the New Entity Type and New Schema dialogs and the galleries' Delete are schema-and-type's subject); the
   schema alone is deleted before the last scenario, its entity type kept, as GROK-18980 describes. The
-  project and the space are removed by their steps when the feature ends.
+  project is removed by its step when the feature ends.
 
   Background:
     Given user is logged in
     And the "Chem" package is installed
     And no project named "bdd-sm-keep-{time}" is on the server
-    And no space named "bdd-sm-space-{time}" is on the server
     And a Sticky Meta schema "bdd-sm-keep-{time}" for molecules, with the entity type "bdd-sm-keep-type-{time}", is on the server with the properties:
       | rating | int    |
       | notes  | string |
@@ -109,47 +110,6 @@ Feature: Sticky metadata belongs to the molecule, not to the table that shows it
     And no errors should have been logged
     And no error or warning balloon should have been shown
 
-  Scenario: The project moved into a space and opened from there shows the same metadata (3.2)
-    When user closes all views
-    And user picks "Create Space..." from the context menu of Spaces tree node inside browse tree
-    And user enters "bdd-sm-space-{time}" into Name input in Create Space dialog
-    And user clicks on OK button in Create Space dialog
-    Then 1 space named "bdd-sm-space-{time}" should be on the server
-    And the "Create Space" dialog should close
-    When user refreshes the browse tree
-    And "My stuff" tree node inside browse tree is expanded
-    And "My stuff > My dashboards" tree node inside browse tree is expanded
-    And user drags "My stuff > My dashboards > bdd-sm-keep-{time}" tree node inside browse tree to bdd-sm-space-{time} tree node inside browse tree
-    Then Move entity dialog should be visible
-    And choice input in Move entity dialog should have value "Link"
-    When user selects "Move" in Move entity dialog
-    And user clicks on YES button in Move entity dialog
-    Then Move entity dialog should be hidden
-    When user double-clicks on bdd-sm-space-{time} tree node inside browse tree
-    Then the "bdd-sm-space-{time}" view should be current
-    When user double-clicks on bdd-sm-keep-{time} link in gallery
-    Then the project "bdd-sm-keep-{time}" should be open
-    And the "text of cell 1 of Id" reading of grid should be "CAST-634783"
-    When user hovers over the "top right corner of cell 1 of Structure" area of grid
-    Then the tooltip should show "rating" as "5"
-    And the tooltip should show "notes" as "excellent"
-    And no errors should have been logged
-    And no error or warning balloon should have been shown
-
-  Scenario: The metadata is there after the page is reloaded (3.3)
-    When user reloads the page
-    And user opens spgi dataset
-    And user clicks on the "cell 2 of Structure" area of grid
-    Then the context panel should show the current cell
-    And the "current row" reading of grid should be 2
-    Given "Sticky meta" pane in context panel is expanded
-    Then Rating input in "bdd-sm-keep-{time}" section in context panel should have value "4"
-    And Notes input in "bdd-sm-keep-{time}" section in context panel should have value "good"
-    When user hovers over the "top right corner of cell 2 of Structure" area of grid
-    Then the tooltip should show "rating" as "4"
-    And the tooltip should show "notes" as "good"
-    And no errors should have been logged
-
   Scenario: Clear values for the schema removes the cell's metadata (3.4)
     When user picks "Sticky meta > Edit for current cell..." from the context menu of the "cell 1 of Structure" area of grid
     Then Rating input in "bdd-sm-keep-{time}" section in "Sticky meta" dialog should have value "5"
@@ -175,18 +135,29 @@ Feature: Sticky metadata belongs to the molecule, not to the table that shows it
     And no errors should have been logged
     And no error or warning balloon should have been shown
 
-  # The cell's dialog does not delete a field that is emptied: GROK-15602 ("cannot remove values") was
-  # resolved with Clear values for the schema, which the scenario before this one claims.
-  Scenario: Fields emptied in the cell's dialog and saved keep their values; Clear values is the way to remove them (3.4)
+  # A field emptied in the cell's dialog and saved is deleted (core #2288, 2026-12-11; GROK-15602 "cannot remove
+  # values"): claimed in the dialog and the cell's pane right after the save, and on the server; the field left
+  # filled stays. The reload stands for 3.3 alone: the metadata is there after the page is reloaded, in the pane and
+  # in the tooltip
+  Scenario: A field emptied in the cell's dialog and saved is deleted, and the other one is there after a reload (3.3, 3.4)
     When user picks "Sticky meta > Edit for current cell..." from the context menu of the "cell 2 of Structure" area of grid
     Then Rating input in "bdd-sm-keep-{time}" section in "Sticky meta" dialog should have value "4"
-    When user clears Rating input in "bdd-sm-keep-{time}" section in "Sticky meta" dialog
-    And user clears Notes input in "bdd-sm-keep-{time}" section in "Sticky meta" dialog
+    And Notes input in "bdd-sm-keep-{time}" section in "Sticky meta" dialog should have value "good"
+    When user clears Notes input in "bdd-sm-keep-{time}" section in "Sticky meta" dialog
     Then Save button in "bdd-sm-keep-{time}" section in "Sticky meta" dialog should be enabled
     When user clicks on Save button in "bdd-sm-keep-{time}" section in "Sticky meta" dialog
     Then Save button in "bdd-sm-keep-{time}" section in "Sticky meta" dialog should be disabled
+    And Notes input in "bdd-sm-keep-{time}" section in "Sticky meta" dialog should have value ""
     When user clicks on CANCEL button in "Sticky meta" dialog
     Then the "Sticky meta" dialog should close
+    And the "notes" sticky meta value of row 2 of "Structure" column in the "bdd-sm-keep-{time}" schema should be "" on the server
+    And the "rating" sticky meta value of row 2 of "Structure" column in the "bdd-sm-keep-{time}" schema should be "4" on the server
+    When user clicks on the "cell 2 of Structure" area of grid
+    Then the context panel should show the current cell
+    And the "current row" reading of grid should be 2
+    Given "Sticky meta" pane in context panel is expanded
+    Then Rating input in "bdd-sm-keep-{time}" section in context panel should have value "4"
+    And Notes input in "bdd-sm-keep-{time}" section in context panel should have value ""
     When user reloads the page
     And user opens spgi dataset
     And user clicks on the "cell 2 of Structure" area of grid
@@ -194,7 +165,8 @@ Feature: Sticky metadata belongs to the molecule, not to the table that shows it
     And the "current row" reading of grid should be 2
     Given "Sticky meta" pane in context panel is expanded
     Then Rating input in "bdd-sm-keep-{time}" section in context panel should have value "4"
-    And Notes input in "bdd-sm-keep-{time}" section in context panel should have value "good"
+    When user hovers over the "top right corner of cell 2 of Structure" area of grid
+    Then the tooltip should show "rating" as "4"
     And no errors should have been logged
     And no error or warning balloon should have been shown
 

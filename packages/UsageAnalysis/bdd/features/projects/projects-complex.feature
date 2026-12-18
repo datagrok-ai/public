@@ -49,7 +49,6 @@ Feature: A saved project when what it is built from is renamed or moved
     And no project named "BDDComplexMove{time}" is on the server
     And no query named "BDDComplexQuery{time}, BDDComplexQueryRenamed{time}, BDDComplexMoveQuery{time}" is on the server
     And no script named "BDDComplexScript{time}" is on the server
-    And no space named "BDDComplexSpace{time}" is on the server
     And a query "BDDComplexQuery{time}" on "System:Datagrok" reads "select * from public.entity_types"
     And a query "BDDComplexMoveQuery{time}" on "System:Datagrok" reads "select * from public.entity_types"
     And a script "BDDComplexScript{time}" is on the server:
@@ -144,6 +143,8 @@ Feature: A saved project when what it is built from is renamed or moved
     And the "customersR" table view should open with 91 rows
     And the "orders aggregation" table view should open with 40 rows
     And the "result" table view should open with 830 rows
+    When user clicks on "orders aggregation" view
+    Then the table should have been reloaded by data sync
     And no error or warning balloon should have been shown
     And "Data loading error" dialog should be absent
     When user clicks on Save ribbon item
@@ -243,7 +244,7 @@ Feature: A saved project when what it is built from is renamed or moved
     And 1 query named "BDDComplexQueryRenamed{time}" should be on the server
     And 0 queries named "BDDComplexQuery{time}" should be on the server
 
-  @known-failure:253 @realizes:core#628
+  @known-failure:254 @realizes:core#628
   Scenario: Part 2 — reopened, the join over the renamed query comes back
     Given the browse panel is open
     When user clicks on Dashboards tree node inside browse tree

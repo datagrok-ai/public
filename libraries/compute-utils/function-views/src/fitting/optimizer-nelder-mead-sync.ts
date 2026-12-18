@@ -68,6 +68,7 @@ export const optimizeNMSync = function(
   let best = 0;
   let previousBest = 0;
   let noImprovment = 0;
+  let iterationLimitReached = false;
 
   const centroid = new Float64Array(dimParams);
   const reflectionPoint = new Float64Array(dimParams);
@@ -80,8 +81,10 @@ export const optimizeNMSync = function(
       indexes.sort((a:number, b:number) => {
         return pointObjectives[a] - pointObjectives[b];
       });
-      if (iteration > maxIter)
+      if (iteration > maxIter) {
+        iterationLimitReached = true;
         break;
+      }
 
       if (iteration == 0) {
         best = pointObjectives[0];
@@ -166,5 +169,6 @@ export const optimizeNMSync = function(
     cost: pointObjectives[indexes[0]],
     iterCosts: costs,
     iterCount: iteration - 1,
+    iterationLimitReached,
   };
 };

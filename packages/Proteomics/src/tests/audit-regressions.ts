@@ -6,7 +6,9 @@ import {runDifferentialExpression} from '../analysis/differential-expression';
 import {applyLog2Scale} from '../analysis/log2-scale';
 import {clusterRowOrder, createExpressionHeatmap} from '../viewers/heatmap';
 import {computePCA} from '../analysis/pca';
-import {setGroups} from '../analysis/experiment-setup';
+import {setGroups, getGroups} from '../analysis/experiment-setup';
+import {ensureDirectionColumn} from '../viewers/volcano';
+import {computeMA} from '../viewers/qc-computations';
 import {findRowForAccession} from '../panels/uniprot-panel';
 import {floatRaw, setFloatValues, categoryReader, numberValues} from '../utils/raw-buffers';
 
@@ -78,6 +80,22 @@ category('Audit regressions', () => {
     for (const name of Object.values(DE_COLUMNS))
       expect(df.columns.contains(name), true);
   });
+
+  // public#5022: P1 is higher in Treatment, so it is enriched in Treatment whichever
+  // group the comparison puts on top, and the MA plot's M agrees with log2FC.
+  for (const treatmentOnTop of [true, false]) {
+    test(`direction names the higher group (${treatmentOnTop ? 'Treatment' : 'Control'} as numerator)`, async () => {
+      const df = deFrame();
+      const g = ['log2(s1)', 'log2(s2)', 'log2(s3)'];
+      const t = ['log2(t1)', 'log2(t2)', 'log2(t3)'];
+      if (treatmentOnTop) await runDifferentialExpression(df, g, t, 'Control', 'Treatment');
+      else await runDifferentialExpression(df, t, g, 'Treatment', 'Control');
+      ensureDirectionColumn(df, 1, 0.05, 'p-value');
+      expect(df.col('direction')!.get(0), 'Enriched in Treatment');
+      computeMA(df, getGroups(df)!);
+      expect(Math.sign(df.col('M')!.get(0)), Math.sign(df.col(DE_COLUMNS.LOG2FC)!.get(0)));
+    });
+  }
 
   test('Set Log2 Scale then DE re-run does not throw on duplicate columns', async () => {
     const df = deFrame();

@@ -1,13 +1,14 @@
 @connections
 Feature: Deleting a database connection
-  Delete... asks "Are you sure?" and removes the connection for everyone on DELETE; CANCEL keeps it.
-  Translated from TestTrack Connections/delete.md (playwright-public connections/05-delete.test.ts).
+  Delete... asks "Are you sure?" and removes the connection for everyone on DELETE. Translated from
+  TestTrack Connections/delete.md (playwright-public connections/05-delete.test.ts); its CANCEL is not
+  claimed (every dialog writes on OK only; the CANCEL claim is connections-edit's Clone...).
   The subjects are Postgres connections saved through the API without credentials; whatever a
   scenario leaves is deleted at feature end and checked gone.
 
   Not translated, and why: the md's "Browse > Platform > Connections" — the Platform section has no
   Connections node any more; the list of connections is the provider's "Browse connections" view,
-  and deleting from its gallery is the third scenario. The md's YES button is DELETE now.
+  and deleting from its gallery is the second scenario. The md's YES button is DELETE now.
 
   Background:
     Given user is logged in
@@ -25,17 +26,6 @@ Feature: Deleting a database connection
     And 0 connections named "BDD-Conn-Delete-{run}" should be on the server
     And Databases---Postgres---BDD-Conn-Delete-{run} tree node inside browse tree should be absent
     And no error or warning balloon should have been shown
-    And no errors should have been logged
-
-  Scenario: CANCEL keeps the connection
-    Given a "Postgres" connection named "BDD-Conn-Keep-{run}" is on the server
-    And Databases---Postgres tree node inside browse tree is expanded
-    When user picks "Delete..." from the context menu of Databases---Postgres---BDD-Conn-Keep-{run} tree node inside browse tree
-    Then "Are you sure?" dialog should be visible
-    When user clicks on CANCEL button in "Are you sure?" dialog
-    Then the "Are you sure?" dialog should close
-    And 1 connection named "BDD-Conn-Keep-{run}" should be on the server
-    And Databases---Postgres---BDD-Conn-Keep-{run} tree node inside browse tree should be visible
     And no errors should have been logged
 
   Scenario: A connection is deleted from the connections gallery

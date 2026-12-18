@@ -5,9 +5,9 @@ Feature: Working with what a space holds
   That the copy outlives its deleted original is tested in datlas spaces/spaces_test.dart
   ('copy files between spaces').
 
-  A rename is claimed by the new name appearing AND the old one going; a cancelled rename by the
-  old name still being the only one. The old spec checked only that the old name was still visible,
-  which a rename to something else would also satisfy.
+  A rename is claimed by the new name appearing AND the old one going. A cancelled rename or delete
+  and the search syntax (part of a name, a name nothing carries) are not claimed: every dialog writes on
+  OK only, and the syntax is the matcher's (spaces/MISSING.md).
 
   Rule backgrounds require the fixture's view before each file operation. If setup fails while
   Demo is still open, later scenarios must fail before touching the original demo files.
@@ -48,18 +48,10 @@ Feature: Working with what a space holds
       And the open menu should list "Delete..."
       When user closes the context menu
 
-    Scenario: A cancelled rename changes nothing
-      When user picks "Rename..." from the context menu of acidiq.csv link in gallery
-      Then Rename dialog should be visible
-      When user enters "BDD-should-not-appear" into "File name" input in Rename dialog
-      And user clicks on CANCEL button in Rename dialog
-      Then Rename dialog should be hidden
-      And acidiq.csv link in gallery should be visible
-      And BDD-should-not-appear link in gallery should be absent
-
     Scenario: A file is renamed
       When user picks "Rename..." from the context menu of TSLA.csv link in gallery
-      And user enters "BDD-Ops-renamed" into "File name" input in Rename dialog
+      Then Rename dialog should be visible
+      When user enters "BDD-Ops-renamed" into "File name" input in Rename dialog
       And user clicks on OK button in Rename dialog
       Then Rename dialog should be hidden
       And BDD-Ops-renamed link in gallery should be visible
@@ -69,22 +61,9 @@ Feature: Working with what a space holds
       When user enters "acidiq" into gallery search
       Then acidiq.csv link in gallery should be visible
       And BDD-Ops-renamed link in gallery should be absent
-      When user enters "aci" into gallery search
-      Then acidiq.csv link in gallery should be visible
-      And BDD-Ops-renamed link in gallery should be absent
-      When user enters "zzz-no-such-file" into gallery search
-      Then acidiq.csv link in gallery should be absent
-      And BDD-Ops-renamed link in gallery should be absent
       When user clears gallery search
       Then acidiq.csv link in gallery should be visible
       And BDD-Ops-renamed link in gallery should be visible
-
-    Scenario: A cancelled delete keeps the file
-      When user picks "Delete..." from the context menu of acidiq.csv link in gallery
-      Then "Are you sure?" dialog should be visible
-      When user clicks on CANCEL button in "Are you sure?" dialog
-      Then "Are you sure?" dialog should be hidden
-      And acidiq.csv link in gallery should be visible
 
     Scenario: A file is copied to another space and deleted from its own
       When user drags acidiq.csv link in gallery to Spaces---BDD-Ops-Copy tree node inside browse tree
@@ -94,7 +73,8 @@ Feature: Working with what a space holds
       And user clicks on YES button in Move entity dialog
       Then Move entity dialog should be hidden
       When user picks "Delete..." from the context menu of acidiq.csv link in gallery
-      And user clicks on DELETE button in "Are you sure?" dialog
+      Then "Are you sure?" dialog should be visible
+      When user clicks on DELETE button in "Are you sure?" dialog
       Then acidiq.csv link in gallery should be absent
       And BDD-Ops-renamed link in gallery should be visible
       When user double-clicks on Spaces---BDD-Ops-Copy tree node inside browse tree

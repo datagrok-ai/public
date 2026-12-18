@@ -5,6 +5,11 @@ and `pc-plot-ui.md`. What could be said is in `pc-plot-hover-and-layout.feature`
 
 ## Still open
 
+- A Shift-drag over a band selects rows whose line is not drawn there: `PcPlotCore._forEachRowInRect`
+  (`pc_plot_core.dart:201-220`) reads `toDouble(i)` with no `isFinite` guard, so a blank value is hit-tested as the
+  storage sentinel (on the full demog-1000, 61 of the 128 blank-HEIGHT rows were selected by a drag over the AGE-HEIGHT
+  band); `_hitTest` has the guard since. `pc-plot-selection.feature` filters the blanks out to claim the drag; once
+  fixed, drop that filter and claim 872 selected on the full table. To be filed.
 - Show Mouse Over Row Group ("Mouse-over and row group", item 2): `lines drawn` counts only the plot's own lines; needs
   a `mouse-over group lines drawn` reading (the overlay's group pass in `pc_plot_core.dart`).
 - Undock and dock again ("Viewer basics", items 1-2): no step floats a viewer out of the dock manager.
@@ -24,3 +29,6 @@ and `pc-plot-ui.md`. What could be said is in `pc-plot-hover-and-layout.feature`
 - Bins, Horz Margin and the line widths past their bounds, an axis column removed or renamed, a layout naming a missing
   column, no rows and deleted rows: the rules every viewer shares (`../MISSING.md`).
 - One axis left (the "at least 2 columns" message), a constant column under Normalized with a density: low value.
+- The configuration through a project saved and reopened through the API (removed 2026-12-13 from
+  `pc-plot-persistence.feature`): a project stores the same view layout (ApiTests `Shell: ViewLayout`, `Dapi: projects: viewers`);
+  the layout scenario claims it.

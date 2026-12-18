@@ -103,6 +103,51 @@ export const saveToLibrary = When('user saves the model to the Diff Studio libra
   await expect.poll(count, {message: 'files in the Diff Studio library after the save', timeout: pollMs(60000)}).toBeGreaterThan(before);
 }, {tier: 'ui', description: 'the ribbon icon; the files the feature\'s saves create are deleted and the library manifest put back when the feature ends, both read back'});
 
+/* The Diff Studio hub's Library section is the built-in models, then a card per model of the library's manifest
+   (external-models.json), each under the name its `#name:` line gives (hub.ts, buildExternalModelCards) — so a saved
+   PK-PD is a second "PK-PD" card. The claim: the feature added exactly one model of that name to the manifest, and the
+   hub shows a card for every model of that name, the built-in one and each manifest entry. */
+export const hubListsSavedModel = Then('the Diff Studio hub should list the model the feature saved, as {string}',
+  async (page: Page, name: string) => {
+    const before = libraryBefore.get(page);
+    if (!before)
+      throw new Error('no model was saved to the Diff Studio library in this feature ("user saves the model to the Diff Studio library" comes first)');
+    const listed: {named: number; added: number} = await page.evaluate(async ([f, known, n]) => {
+      const path = `${f}/external-models.json`;
+      const parsed = await grok.dapi.files.exists(path) ? JSON.parse(await grok.dapi.files.readAsText(path)) : {};
+      let named = 0;
+      let added = 0;
+      for (const m of (Array.isArray(parsed?.models) ? parsed.models : [])) {
+        const file = String(m?.path ?? '');
+        const text = file && await grok.dapi.files.exists(file) ? await grok.dapi.files.readAsText(file) : '';
+        if (((/^#name:\s*(.*)$/m.exec(text) ?? [])[1] ?? '').trim() !== n)
+          continue;
+        named++;
+        if (!(known as string[]).includes(file.slice(file.lastIndexOf('/') + 1)))
+          added++;
+      }
+      return {named, added};
+    }, [LIBRARY_FOLDER, before.files, name] as [string, string[], string]);
+    expect(listed.added, `models named "${name}" the feature added to the library's manifest`).toBe(1);
+    // the hub shades its root ("Updating...") until every section is built, recent models last (hub.ts renderRest)
+    await expect.poll(() => page.evaluate(() => {
+      const root = document.querySelector('[name="section-Library"]')?.parentElement;
+      return root ? root.querySelectorAll('.d4-update-shadow').length : -1;
+    }), {message: 'the Diff Studio hub\'s update shade (-1: no Library section yet)', timeout: pollMs(60000)}).toBe(0);
+    const cards = listed.named + (LIBRARY[name] ? 1 : 0);
+    await expect.poll(() => page.evaluate((n) => Array.from(document.querySelectorAll('[name="section-Library"] .diff-studio-hub-card'))
+      .filter((c) => (c as HTMLElement).offsetParent !== null &&
+        (c.querySelector('.diff-studio-hub-card-header')?.textContent ?? '').trim() === n).length, name),
+    {message: `"${name}" cards in the Library section of the Diff Studio hub (the built-in one and one per manifest entry)`,
+      timeout: pollMs(60000)}).toBe(cards);
+  }, {tier: 'ui', description: 'one model of that name added to the library manifest since the save step noted the library, and the hub\'s Library section showing a card per model of that name (built-in and manifest)'});
+
+/** How many viewers the current view holds once an analysis has put them up, exactly. */
+export const viewHoldsExactly = Then('the current view should hold exactly {int} viewer(s)', async (page: Page, count: number) => {
+  await expect.poll(() => page.evaluate(() => Array.from(grok.shell.v?.viewers ?? []).length),
+    {message: 'viewers of the current view', timeout: pollMs(120000)}).toBe(count);
+}, {tier: 'api', description: 'the viewers the current view holds, polled with the budget of the run that builds them'});
+
 /* The Model Hub is Compute2's catalog view, not a plain #app of the registry, so "user opens the
    … app" does not find it — the browse tree node runs Compute2:modelCatalog, and so does this. */
 export const openModelHub = Given('user opens the Model Hub', async (page: Page) => {

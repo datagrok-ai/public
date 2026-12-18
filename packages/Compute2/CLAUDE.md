@@ -47,6 +47,20 @@ Compute2/
   files/                    # Static assets
 ```
 
+## Parameter fitting from code
+
+`Compute2:FitParameters` (logic in `src/fit-parameters.ts`) is the entry point other packages and
+agents use to fit a function's inputs: the function or its name, `{min, max}` ranges of double
+inputs, targets by output name (a number, a dataframe or open table name, or `{table, argument,
+columns}`), fixed inputs, a method (Nelder-Mead by default) and its settings. It returns the final
+point of each start, best first, with the outputs at the point and whether it stopped at `maxIter`.
+`Compute2:DescribeFitting` tells an agent what can be varied and fitted. Arguments and settings are
+documented in `README.md`. It converts its arguments for `runOptimizerFinalized`
+(`compute-utils/function-views/src/fitting/optimizer-api.ts`), which `RunOptimizer` exposes with the
+optimizer's own types. Tests: category `Fitting: FitParameters` in `src/test/run-optimizer.ts`.
+The AI assistant learns about it from `agents/package-knowledge.yaml`: update that file when the
+arguments, methods or settings change.
+
 ## Reactive Tree Driver (RTD)
 
 RTD source: `libraries/compute-utils/reactive-tree-driver/`

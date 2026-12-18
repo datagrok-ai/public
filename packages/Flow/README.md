@@ -50,7 +50,8 @@ Prefer browsing? The **Group by** dropdown organizes functions by what they do �
 *Transform Tables*, *Compute Values*, *Visualize* — or by the package they come from.
 
 Bringing data in is the same story: the **Files** pane shows your data connections, and double-clicking (or
-dragging) a file drops a ready-to-go "Open File" step onto the canvas — no paths to type:
+dragging) a file drops a ready-to-go step that opens it, titled with the file's name (`SPGI.csv`) — no paths to
+type:
 
 ![The Files pane: your data, one double-click away](img/files-pane.png)
 
@@ -66,6 +67,10 @@ one dot to another to connect steps — the dots are color-coded by what they ca
 text), and only compatible dots will connect, so you can't wire things up wrong. Dragging from an output into empty
 space pops up a menu of compatible next steps, already connected when you pick one.
 
+Each step's title starts with an icon of what it does, so a flow reads at a glance even with every step collapsed:
+a file shows its type (CSV, Excel, a molecule file), a chart its viewer, a script its language, and the platform's
+own steps a filter, a sum, a column, a flask for chemistry.
+
 Click any step to adjust it in the **panel on the right** — plain input fields, checkboxes, and column pickers,
 each explained with a tooltip. You can rename a step, read what it does, and see how it's connected:
 
@@ -77,6 +82,28 @@ with your real data — pick columns from live lists, preview the result, hit OK
 A few conveniences while you build: nodes snap into alignment as you drag them, **Tidy up layout** arranges the
 whole flow left-to-right in one click, the **overview map** (bottom-right) lets you jump around large flows,
 collapsing a node folds it down to its title, and undo/redo (Ctrl+Z) covers every single change.
+
+## Charts in your flow
+
+Every Datagrok viewer is a step too: open **Viewers** in the toolbox (or type *scatter*, *grid*, *histogram*…),
+double-click or drag one onto the canvas, and wire a table into its **Table** input. Click the step to pick its
+columns (X, Y, Color…) in the panel on the right, or wire a column straight into a column input.
+
+A viewer step shows its chart **right on the node**, the *in-node preview*. A new viewer step has it from the
+start: the box fills in when the flow runs.
+
+![Three viewer steps fed by one file, each showing its chart on the node](img/in-node-charts.png)
+
+- **Show or hide it**: ⊟ in the step's title hides the chart and ⊞ brings it back. The step's right-click menu has
+  the same switch: **Show preview on node** / **Hide preview on node**. With the chart hidden, click the step to
+  see it in the output panel at the bottom.
+- **Resize it**: drag the grip at the box's bottom-right corner. The size is saved with the flow.
+- **Use it**: it's the real viewer. Hover, select, zoom, use the gear for every setting, and right-click it for
+  the viewer's own menu.
+- **Any visual result**: a step whose result is a viewer, a widget, or a picture (a molecule rendering, a chart a
+  script draws) gets the same ⊞ button. Those start with the box hidden: click ⊞ to show it.
+
+The in-app *How do I show a chart on its node?* and *How do I add visualization nodes?* answers walk through it.
 
 ## Run it and watch it work
 

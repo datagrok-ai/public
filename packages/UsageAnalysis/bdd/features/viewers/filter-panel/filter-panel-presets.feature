@@ -19,7 +19,7 @@ Feature: Filter presets in the Save or Apply menu
     And user opens demog-1000 dataset
     And user opens an empty filter panel
 
-  Scenario: A preset saved with a description is listed first, as one's own
+  Scenario: A preset saved from the dialog is listed first, as one's own
     When user adds a card for "RACE" to the filter panel
     And user clicks on the "category Asian of RACE" area of filter panel
     Then 15 rows should pass the filter

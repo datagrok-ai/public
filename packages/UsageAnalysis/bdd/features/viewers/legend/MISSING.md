@@ -31,3 +31,6 @@ steps (`bindings/tiers/viewers/steps.ts`, `src/runtime/viewer-legend.ts`); trimm
 - A filter that removes every row under a selection: the category-dropping filter in "A selection stays through a row
   filter…" claims the same; no rows is the shared viewer rule.
 - A 300-character label, 20001 rows with Position Auto, a one-value colour column: cosmetic or not UI checks.
+- The corner positions and the Visibility of `legend-placement` from a saved project (BDD round 13 Dec 2026): the same
+  settings come back from the layout scenarios ("Visibility Always and Position Auto…", "Corner positions…"), and a
+  project restores the view through its layout.
