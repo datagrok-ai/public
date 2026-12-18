@@ -72,10 +72,28 @@ export function fuzzyPair(n: DomainConditionNode): {fuzzy: DomainCondition, like
     {fuzzy, like} : null;
 }
 
+/** A flat list binds `and` before `or`; grouping each `and` run of a mixed list keeps that precedence once
+ * {@link negate} swaps the connectors. */
+function groupAndRuns(tree: DomainConditionTree): DomainConditionTree {
+  if (!tree.includes('and') || !tree.includes('or'))
+    return tree;
+  const result: DomainConditionTree = [];
+  let run: DomainConditionTree = [];
+  for (const n of tree) {
+    if (n === 'or') {
+      result.push(run.length === 1 ? run[0] : run, 'or');
+      run = [];
+    } else
+      run.push(n);
+  }
+  result.push(run.length === 1 ? run[0] : run);
+  return result;
+}
+
 /** De Morgan pushdown: connectors swap, operators flip, lists keep their list, a
  * fuzzy pair becomes the single `not like`. */
 export function negate(tree: DomainConditionTree): DomainConditionTree {
-  return tree.map((n): DomainConditionNode => {
+  return groupAndRuns(tree).map((n): DomainConditionNode => {
     if (n === 'and')
       return 'or';
     if (n === 'or')
