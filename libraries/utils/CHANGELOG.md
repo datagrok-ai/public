@@ -3,6 +3,10 @@
 ## v.next
 
 * core#2644: `ensureContainerRunning` fails with `Container <name> is not deployed on this server` when no container matches, instead of a `TypeError` reading `status`
+* color: Added `categoryColors`: one colour per category for an app's viewers, grids and chips. A reference category (a control group) is slate and muted ones are grey; the rest take palette hues, its greys skipped, that do not depend on the order listed. The user's own colours win
+* color: Added `categorySlots` and `slotsAfter`: the places in the palette an app keeps, so a category keeps its colour across sessions, renames and additions; `paletteHue` gives the hue at a place
+* color: Added `setCategoryColors`: sets the colours as the column's categorical colour coding; the colours it had stay, also for categories not in it now, and a column coloured by rules (match type other than `equals`) is left alone
+* color: Added `copyColorCoding`: every colour-coding tag of a column onto another, replacing the ones it had
 * core#2389: `initAutoTests` loads the platform's Dart tests (`window.loadDartTests`) before it lists them, as the platform no longer registers them at startup
 
 ## 4.8.2 (2026-12-09)

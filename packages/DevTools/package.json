@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/dev-tools",
   "friendlyName": "Dev Tools",
-  "version": "1.8.0",
+  "version": "1.8.1",
   "author": {
     "name": "Dmytro Kovalyov",
     "email": "dkovalyov@datagrok.ai"
@@ -23,6 +23,13 @@
   "devDependencies": {
     "@types/codemirror": "^5.60.5",
     "cash-dom": "catalog:"
+  },
+  "overrides": {
+    "uuid": "^11.1.1",
+    "unzipper": "^0.12.5",
+    "archiver-utils": {
+      "glob": "^15.0.5"
+    }
   },
   "scripts": {
     "build": "grok build",
