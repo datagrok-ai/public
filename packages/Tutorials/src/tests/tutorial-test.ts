@@ -128,11 +128,15 @@ category('Tutorials', () => {
           ?.click();
         return false;
       }, () => `"${tutorial.name}" did not reach "${step}", stopped at "${current()}"`, 30000, 100);
-      await waitUntil(() => document.querySelector('.ui-hint-popup') != null, 'The search box hint did not show');
+      // the step's own hint, by its text: another one left on screen is not what this checks
+      const searchHint = () => Array.from(document.querySelectorAll('.ui-hint-popup'))
+        .find((h) => h.textContent!.includes('Type Sunburst here'));
+      await waitUntil(() => searchHint() != null, 'The search box hint did not show');
+      const hint = searchHint()!;
       // the gallery stays open: its own closing would take the hint with it
       tutorial.close();
       await run;
-      expect(document.querySelector('.ui-hint-popup') == null, true, 'the search box hint is left in the document');
+      expect(hint.isConnected, false, 'the search box hint is left in the document');
     } finally {
       Tutorial.SKIP_DELAY_MS = skipDelay;
       if (!tutorial.closed)
