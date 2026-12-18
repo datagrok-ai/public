@@ -3,6 +3,8 @@
 ## v.next
 
 * core#2568: Activity Cliffs, R-Groups Analysis: Fixed the steps that watch the Context Panel stopping with "parameter 1 is not of type 'Node'" when the learner had closed it
+* core#2575: Tutorials: Closing a tutorial mid-step no longer throws "Cannot read properties of undefined"
+* core#2575: Peptides SAR, Viewers, R-Groups and Activity Cliffs: closing the tutorial mid-step removes its hints and subscriptions
 * core#2674: Demo: starting a demo that leaves no view open no longer throws "Cannot set properties of null"
 
 * Activity Cliffs: The step that opens the table of cliffs names the count the run found (Chem leaves out pairs of the same activity by default), not a fixed 15
