@@ -2,7 +2,7 @@
 
 ## v.next
 
-* [core#2851](https://github.com/datagrok-ai/core/issues/2851): Node runner: Added `--duration` (seconds to hold each stress level) and `--tokensFile` (each worker process acts as a different user)
+* core#2851: Node runner: Added `--duration` (seconds to hold each stress level) and `--tokensFile` (each worker process acts as a different user)
 * Utils: Added `Utils: color` tests for `categoryColors`, `paletteHue`, `categorySlots`, `slotsAfter`, `setCategoryColors` and `copyColorCoding`
 * core#2532: JS API: Added `JS API: audit fixes` 'DG.DataSourceType.GCP reads as a string (core#2532)'
 * core#2532: JS API: Added `JS API: audit fixes` 'GridCellStyleEx.create() makes a style (core#2532)'
