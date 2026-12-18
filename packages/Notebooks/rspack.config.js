@@ -28,6 +28,7 @@ module.exports = bundler({
   css: false,
   entry: {
     package: './src/package.js',
+    test: {filename: 'package-test.js', library: {type: 'var', name: 'notebooks_test'}, import: './src/package-test.ts'},
     jupyterStyles: [
       '@jupyterlab/application/style/index.css',
       '@jupyterlab/codemirror/style/index.css',

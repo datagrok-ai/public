@@ -226,6 +226,8 @@ class NotebookView extends DG.ViewBase {
 
   async initNotebook() {
     this.notebook = await grok.dapi.notebooks.find(this.id);
+    if (this.notebook == null)
+      throw new Error(`Notebook ${this.id} does not exist, or you do not have access to it`);
     this.name = this.notebook.friendlyName;
   }
 
