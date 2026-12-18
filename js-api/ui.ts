@@ -1936,16 +1936,17 @@ export function boxFixed(item: Widget | InputBase | HTMLElement | null, options:
 /** Positions child elements vertically and allows you to resize them.
  * Example: {@link https://public.datagrok.ai/js/samples/ui/containers/splitters}
 */
-export function splitV(items: HTMLElement[], options: ElementOptions | null = null, resize: boolean | null = false): HTMLDivElement {
+export function splitV(items: (HTMLElement | Widget | InputBase)[], options: ElementOptions | null = null, resize: boolean | null = false): HTMLDivElement {
   let b = box(null, options);
   if (resize && items.length > 1){
-    items.forEach((v, i) => {
+    const boxes = items.map((item) => box(item));
+    boxes.forEach((v, i) => {
       let divider = box();
       divider.className='ui-split-v-divider';
-      $(b).addClass('ui-split-v').append(box(v))
-      if (i != items.length - 1) {
+      $(b).addClass('ui-split-v').append(v)
+      if (i != boxes.length - 1) {
         $(b).append(divider)
-        spliterResize(divider, items[i], items[i + 1])
+        spliterResize(divider, boxes[i], boxes[i + 1])
       }
     });
 
@@ -2000,17 +2001,18 @@ export function splitV(items: HTMLElement[], options: ElementOptions | null = nu
 /** Positions child elements horizontally and allows you to resize them.
  * Example: {@link https://public.datagrok.ai/js/samples/ui/containers/splitters}
 */
-export function splitH(items: HTMLElement[], options: ElementOptions | null = null, resize: boolean | null = false): HTMLDivElement {
+export function splitH(items: (HTMLElement | Widget | InputBase)[], options: ElementOptions | null = null, resize: boolean | null = false): HTMLDivElement {
   let b = box(null, options);
 
   if (resize && items.length > 1) {
-    items.forEach((v, i) => {
+    const boxes = items.map((item) => box(item));
+    boxes.forEach((v, i) => {
       let divider = box();
       divider.className='ui-split-h-divider';
-      $(b).addClass('ui-split-h').append(box(v))
-      if (i != items.length - 1) {
+      $(b).addClass('ui-split-h').append(v)
+      if (i != boxes.length - 1) {
         $(b).append(divider)
-        spliterResize(divider, items[i], items[i + 1], true);
+        spliterResize(divider, boxes[i], boxes[i + 1], true);
       }
     });
     const ratios: number[] = items.map((_) => 1);
@@ -2096,11 +2098,6 @@ divider.style.backgroundPosition = 'center';
 divider.style.backgroundColor = 'var(--grey-1)';
 
 function onMouseDown(e: any) {
-  if (!nextSibling.classList.contains('ui-box'))
-  nextSibling = nextSibling.parentElement!;
-  if (!previousSibling.classList.contains('ui-box'))
-  previousSibling = previousSibling.parentElement!;
-
   md = {
       e,
       offsetLeft: divider.offsetLeft,
