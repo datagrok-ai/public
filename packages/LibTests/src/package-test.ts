@@ -3,6 +3,7 @@ import {TestContext, runTests, tests, initAutoTests as initTests} from '@datagro
 
 import './tests/utils/expect-tests';
 import './tests/utils/json-serialization-tests';
+import './tests/utils/test-container-utils-tests';
 import './tests/compute-utils/reactive-tree-driver/config-processing';
 import './tests/compute-utils/reactive-tree-driver/instance-init';
 import './tests/compute-utils/reactive-tree-driver/dataframe-copies';
