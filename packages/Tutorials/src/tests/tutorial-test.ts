@@ -4,6 +4,7 @@ import { before, category, test, assure, expect, waitUntil } from '@datagrok-lib
 import { Tutorial } from '@datagrok-libraries/tutorials/src/tutorial';
 import { Track } from '@datagrok-libraries/tutorials/src/track';
 import { chem } from '../tracks/chem';
+import { eda } from '../tracks/eda';
 import { _package } from '../package';
 
 
@@ -108,6 +109,43 @@ category('Tutorials', () => {
     await reachStepWithContextPanelClosed('Activity Cliffs', 'Hover over the green line to see the pair of molecules',
       'Click on the green line connecting that molecule pair');
   }, {timeout: 120000});
+
+  test('Closing the Viewers tutorial at the search step removes its hint', async () => {
+    const tutorial = eda.tutorials.find((t) => t.name === 'Viewers')!;
+    const step = 'Type "Sunburst" in the search box';
+    const current = () => tutorial.root.querySelector('.grok-tutorial-entry[aria-current="step"]')
+      ?.getAttribute('aria-label');
+    const status = await grok.userSettings.getValue(Tutorial.DATA_STORAGE_KEY, tutorial.name);
+    const skipDelay = Tutorial.SKIP_DELAY_MS;
+    Tutorial.SKIP_DELAY_MS = 0;
+    const run = tutorial.start();
+    try {
+      // each check skips the current step, which opens the viewer gallery, until the search step is up
+      await waitUntil(() => {
+        if (current() === step)
+          return true;
+        tutorial.root.querySelector<HTMLElement>('.grok-tutorial-entry[aria-current="step"] .fa-step-forward')
+          ?.click();
+        return false;
+      }, () => `"${tutorial.name}" did not reach "${step}", stopped at "${current()}"`, 30000, 100);
+      await waitUntil(() => document.querySelector('.ui-hint-popup') != null, 'The search box hint did not show');
+      // the gallery stays open: its own closing would take the hint with it
+      tutorial.close();
+      await run;
+      expect(document.querySelector('.ui-hint-popup') == null, true, 'the search box hint is left in the document');
+    } finally {
+      Tutorial.SKIP_DELAY_MS = skipDelay;
+      if (!tutorial.closed)
+        tutorial.close();
+      await run.catch(() => {});
+      DG.Dialog.getOpenDialogs().forEach((dlg) => dlg.close());
+      if (status == null)
+        await grok.userSettings.delete(Tutorial.DATA_STORAGE_KEY, tutorial.name);
+      else
+        await grok.userSettings.add(Tutorial.DATA_STORAGE_KEY, tutorial.name, status);
+      grok.shell.closeAll();
+    }
+  }, {timeout: 60000});
 
   test('Closing a tutorial mid-step stops it', async () => {
     const closing = new ClosedMidStepTutorial();
