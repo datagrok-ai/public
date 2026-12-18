@@ -121,7 +121,7 @@ category('Tutorials', () => {
       expect(closing.ranPastClosedStep, false);
     } finally {
       // a closed run still records the tutorial as not completed
-      grok.userSettings.delete(Tutorial.DATA_STORAGE_KEY, closing.name);
+      await grok.userSettings.delete(Tutorial.DATA_STORAGE_KEY, closing.name);
     }
   });
 });

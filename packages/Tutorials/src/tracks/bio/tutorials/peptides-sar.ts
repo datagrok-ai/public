@@ -230,8 +230,9 @@ export class PeptidesSarTutorial extends Tutorial {
     // ########## Step 7: Sequence Variability Map (open settings) ##########
     const svm = Array.from(tv.viewers).find((v: DG.Viewer) => v.type === 'Sequence Variability Map');
     const svmRoot = (svm ? svm.root : tv.root);
-    const step7B1 = this.greenHint(svmRoot, paragraphs(['The <i>Sequence Variability Map</i> shows mutation distribution.',
-      'Click the <b>Gear icon</b> to adjust its settings.']), 'right');
+    const step7B1 = this.greenHint(svmRoot,
+      paragraphs(['The <i>Sequence Variability Map</i> shows mutation distribution.',
+        'Click the <b>Gear icon</b> to adjust its settings.']), 'right');
     const svmGear = svmRoot.parentElement!.parentElement!.parentElement!.parentElement!.parentElement!.parentElement!
       .querySelector('.grok-icon.grok-font-icon-settings') as HTMLElement;
     const svmGearClick = rxjs.fromEvent(svmGear ?? svmRoot, 'click');
@@ -273,8 +274,9 @@ export class PeptidesSarTutorial extends Tutorial {
     const mutationCliffsPanel = grok.shell.o instanceof HTMLElement ?
             grok.shell.o.getElementsByClassName('d4-pane-mutation_cliffs_pairs')[0] as HTMLElement : null;
     if (mutationCliffsPanel) {
-      const step8B2 = this.greenHint(mutationCliffsPanel, paragraphs(['Mutation Cliffs context panel shows sequence pairs ' +
-        'only differing at selected position, their activity distributions, and more']), 'left');
+      const step8B2 = this.greenHint(mutationCliffsPanel,
+        paragraphs(['Mutation Cliffs context panel shows sequence pairs ' +
+          'only differing at selected position, their activity distributions, and more']), 'left');
       const step8B2Ok = ui.button('NEXT', () => {});
       step8B2.appendChild(step8B2Ok);
       const mutPanelNextPromise = nextOrHintGone(step8B2Ok, step8B2);
@@ -348,9 +350,10 @@ export class PeptidesSarTutorial extends Tutorial {
     this._removeHints(step10MCLHint);
     step10MCLHint.remove();
 
-    const step10LSTHint = this.greenHint(LSTViewer.root, paragraphs(['The Logo Summary Table details <i>clusters</i>, ' +
-      'generates their <i>WebLogos</i>, along with other statistics.',
-    ' Click the <b>gear</b> icon to adjust its settings.']), 'left');
+    const step10LSTHint = this.greenHint(LSTViewer.root,
+      paragraphs(['The Logo Summary Table details <i>clusters</i>, ' +
+        'generates their <i>WebLogos</i>, along with other statistics.',
+      ' Click the <b>gear</b> icon to adjust its settings.']), 'left');
     const lstGear = LSTViewer.root.parentElement!.parentElement!.parentElement!.parentElement!.parentElement!
       .querySelector('.grok-icon.grok-font-icon-settings') as HTMLElement;
 
@@ -370,9 +373,10 @@ export class PeptidesSarTutorial extends Tutorial {
       .find((el) => el.textContent?.toLowerCase()?.includes('0 / 25'));
 
     const aggColumnsButton = aggColumnsHost!.querySelector('button') as HTMLButtonElement;
-    const lstHint = this.greenHint(contextPanelRoot, paragraphs(['Under <b>Aggregation</b>, choose position <b>14</b> ' +
-      '(Column named "14") and hit <b>OK</b> to add a <b>pie chart</b> distribution column.'],
-    'Add aggregated column'), 'left');
+    const lstHint = this.greenHint(contextPanelRoot,
+      paragraphs(['Under <b>Aggregation</b>, choose position <b>14</b> ' +
+        '(Column named "14") and hit <b>OK</b> to add a <b>pie chart</b> distribution column.'],
+      'Add aggregated column'), 'left');
     const lstAggRegationPromise = rxjs.fromEvent(aggColumnsButton, 'click').pipe(operators.take(1),
       operators.switchMap(() => poll(() => LSTViewer.props.columns.length > 0)));
 
