@@ -36,10 +36,10 @@ async function installTrellisWaits(page: Page): Promise<void> {
     if (w.__tpApply) return;
     w.__tp = () => Array.from(w.grok.shell.tv.viewers).find((x: any) => x.type === 'Trellis plot');
     w.__tpCells = () => document.querySelectorAll('[name="viewer-Trellis-plot"] .d4-trellis-plot-cell').length;
-    const labelNodes = () => Array.from(document.querySelectorAll(
-      '[name="viewer-Trellis-plot"] .d4-trellis-plot-cat-item-horz, [name="viewer-Trellis-plot"] .d4-trellis-plot-cat-item-vert'));
-    w.__tpLabelCount = () => labelNodes().length;
-    w.__tpLabelAngles = () => labelNodes().map((n) => n.getAttribute('transform')).join('|');
+    // the labels are drawn on canvas: their count, angles and share come from the trellis's own readings
+    const readings = () => w.__tp()?.getWidgetStatus().values ?? {};
+    w.__tpLabelCount = () => { const s = readings(); return (s['x labels shown'] ?? 0) + (s['y labels shown'] ?? 0); };
+    w.__tpLabelAngles = () => { const s = readings(); return `${s['x label angles']}|${s['y label angles']}`; };
     w.__tpSelectorCount = () => {
       const root = document.querySelector('[name="viewer-Trellis-plot"]');
       if (!root) return -1;
@@ -55,30 +55,28 @@ async function installTrellisWaits(page: Page): Promise<void> {
       return Array.from(root.querySelectorAll('[name="div-column-combobox-"]')).filter(reallyVisible).length;
     };
     // A viewport resize relayouts the trellis asynchronously and in stages: the root width lands
-    // first, the category strip a repaint later, so an event-wait on the first render reads an
-    // intermediate width. Wait for the width to LEAVE its pre-resize value, then hold width and
-    // label counts still — the same guarantee the fixed settles bought, at a fraction of the cost.
+    // first, the labels a debounced render later, so an event-wait on the first render reads an
+    // intermediate layout. Wait for the width to LEAVE its pre-resize value, then hold width and
+    // label readings still — the same guarantee the fixed settles bought, at a fraction of the cost.
     w.__tpAfterResize = async (prevW: number, cap = 1000, hold = 200, winW = -1) => {
       const rootW = () => {
         const r = document.querySelector('[name="viewer-Trellis-plot"]');
         return r ? Math.round(r.getBoundingClientRect().width) : -1;
       };
-      const texts = (cls: string) => (Array.from(document.querySelectorAll(
-        '[name="viewer-Trellis-plot"] .' + cls)) as Element[])
-        .filter((n) => n.tagName.toLowerCase() === 'text').map((n) => (n.textContent ?? '').trim());
+      const labels = () => { const s = readings(); return [s['x labels shown'], s['y labels shown'], s['x labels share'], s['y labels share']]; };
       const t0 = Date.now();
       if (winW >= 0) await w.__poll(() => window.innerWidth, (x: number) => x === winW, cap, 20);
       if (prevW >= 0) await w.__poll(rootW, (x: number) => x !== prevW, cap, 20);
       let prev: string | null = null;
       let since = Date.now();
       while (Date.now() - t0 < cap) {
-        const cur = rootW() + '/' + texts('d4-trellis-plot-cat-item-horz').length +
-          '/' + texts('d4-trellis-plot-cat-item-vert').length;
+        const cur = rootW() + '/' + labels().join('/');
         if (cur !== prev) { prev = cur; since = Date.now(); }
         else if (Date.now() - since >= hold) break;
         await new Promise((r) => setTimeout(r, 20));
       }
-      return {width: rootW(), x: texts('d4-trellis-plot-cat-item-horz'), y: texts('d4-trellis-plot-cat-item-vert')};
+      const [x, y] = labels();
+      return {width: rootW(), x, y};
     };
     w.__tpDescriptionSlot = () => {
       const root = document.querySelector('[name="viewer-Trellis-plot"]');
@@ -137,9 +135,13 @@ async function hashesMoved(page: Page, idxs: number[], before: (number | null)[]
 // per-column copies whose handles are never shown; the active one is revealed by cell.onMouseEnter
 // and stays revealed on the axis strip, and takes mousedown on its handle elements only.
 async function dragInnerRangeSlider(page: Page, axis: 'x' | 'y', rootIndex = 0): Promise<boolean> {
-  const cell = await page.evaluate((rootIdx) => {
+  const cell = await page.evaluate(async (rootIdx) => {
     const root = document.querySelectorAll('[name="viewer-Trellis-plot"]')[rootIdx];
-    const c = Array.from(root?.querySelectorAll('.d4-trellis-plot-cell') ?? []).find((x) => x.querySelector('canvas'));
+    // the shared sliders are rebuilt once every cell has painted a change (Reset View, a property): a drag
+    // aimed at a slider that is still to be replaced is lost
+    const tp = Array.from(grok.shell.tv.viewers).find((x: any) => x.root === root) as any;
+    await (window as any).__poll(() => tp?.isRenderPending, (p: boolean) => p === false, 5000, 25);
+    const c =Array.from(root?.querySelectorAll('.d4-trellis-plot-cell') ?? []).find((x) => x.querySelector('canvas'));
     if (!c) return null;
     const b = c.getBoundingClientRect();
     return {x: b.x + b.width / 2, y: b.y + b.height / 2};
@@ -451,41 +453,29 @@ async function gridGeometry(page: Page): Promise<{count: number; rows: number; c
   });
 }
 
+// the category scroll strip shows on an axis of 6 or more categories; the handle share is 1 when all fit
 async function scrollSliderExtent(page: Page, axis: 'x' | 'y'): Promise<{present: number; ratio: number}> {
   return page.evaluate((ax) => {
-    const root = document.querySelector('[name="viewer-Trellis-plot"]') as HTMLElement | null;
-    if (!root) return {present: -1, ratio: -1};
-    const svgs = Array.from(root.querySelectorAll(
-      `.d4-layout-center > svg[type="range-slider"][name="${ax}-slider"]`));
-    if (svgs.length === 0) return {present: 0, ratio: -1};
-    const bar = svgs[0].querySelector('[name="pan-handle"]');
-    if (!bar) return {present: svgs.length, ratio: -1};
-    const tb = svgs[0].getBoundingClientRect();
-    const bb = bar.getBoundingClientRect();
-    const track = ax === 'x' ? tb.width : tb.height;
-    const span = ax === 'x' ? bb.width : bb.height;
-    return {present: svgs.length, ratio: track > 0 ? span / track : -1};
+    const s = (window as any).__tp().getWidgetStatus();
+    return {present: s.hitAreas[`${ax} scroll slider`] ? 1 : 0, ratio: s.values[`${ax} scroll handle share`]};
   }, axis);
 }
 
-async function categoryLabels(page: Page): Promise<{x: string[]; y: string[]; xAngles: number[]; yAngles: number[]}> {
+interface CategoryLabels {x: string[]; y: string[]; xAngles: number[]; yAngles: number[]; xShare: number; yShare: number}
+
+async function categoryLabels(page: Page): Promise<CategoryLabels> {
   return page.evaluate(() => {
-    const root = document.querySelector('[name="viewer-Trellis-plot"]') as HTMLElement | null;
-    const read = (cls: string) => {
-      const nodes = root ? Array.from(root.querySelectorAll('.' + cls)) : [];
-      return nodes.filter((n) => n.tagName.toLowerCase() === 'text');
-    };
-    const angleOf = (el: Element) => {
-      const m = /rotate\(\s*(-?[\d.]+)/.exec(el.getAttribute('transform') ?? '');
-      return m ? parseFloat(m[1]) : NaN;
-    };
-    const xs = read('d4-trellis-plot-cat-item-horz');
-    const ys = read('d4-trellis-plot-cat-item-vert');
+    const values = (window as any).__tp().getWidgetStatus().values;
+    const drawn: {axis: string; category: string; angle: number}[] = JSON.parse(values['label layout'] ?? '[]');
+    const xs = drawn.filter((l) => l.axis === 'x');
+    const ys = drawn.filter((l) => l.axis === 'y');
     return {
-      x: xs.map((n) => (n.textContent ?? '').trim()),
-      y: ys.map((n) => (n.textContent ?? '').trim()),
-      xAngles: xs.map(angleOf),
-      yAngles: ys.map(angleOf),
+      x: xs.map((l) => l.category),
+      y: ys.map((l) => l.category),
+      xAngles: xs.map((l) => l.angle),
+      yAngles: ys.map((l) => l.angle),
+      xShare: values['x labels share'],
+      yShare: values['y labels share'],
     };
   });
 }
@@ -1007,13 +997,11 @@ test('Trellis plot — tiles, categories, packing, scrolling, label orientation'
     const setLabels = async (x: boolean, y: boolean) => {
       await page.evaluate((val) => {
         const w = window as any;
-        const labelCount = () => document.querySelectorAll(
-          '[name="viewer-Trellis-plot"] .d4-trellis-plot-cat-item-horz, [name="viewer-Trellis-plot"] .d4-trellis-plot-cat-item-vert').length;
         return w.__tpApply(() => {
           const tp = w.__tp();
           tp.props.showXLabels = val.x;
           tp.props.showYLabels = val.y;
-        }, labelCount, 1600);
+        }, w.__tpLabelCount, 1600);
       }, {x, y});
       return categoryLabels(page);
     };
@@ -1087,10 +1075,10 @@ test('Trellis plot — tiles, categories, packing, scrolling, label orientation'
       expect(fitsGeom.rows).toBe(fitsRawY);
       const fitsX = await scrollSliderExtent(page, 'x');
       const fitsY = await scrollSliderExtent(page, 'y');
-      expect(fitsX.present).toBeGreaterThan(0);
-      expect(fitsY.present).toBeGreaterThan(0);
-      expect(fitsX.ratio).toBeGreaterThan(0.5);
-      expect(fitsY.ratio).toBeGreaterThan(0.5);
+      expect(fitsX.present).toBe(0);
+      expect(fitsY.present).toBe(0);
+      expect(fitsX.ratio).toBe(1);
+      expect(fitsY.ratio).toBe(1);
 
       const overX = await configure(['SEX', 'DIS_POP', 'RACE'], ['SEVERITY']);
       expect(overX.x).toEqual(['SEX', 'DIS_POP', 'RACE']);
@@ -1825,91 +1813,40 @@ test('Trellis plot — selectors, full screen, auto layout, title, legend', asyn
       const expectedX = axisViewportCount(cards.sex, false);
       const expectedY = axisViewportCount(cards.race, false);
 
-      expect(await vsVisible()).toBe(true);
-      const wideLabels = await categoryLabels(page);
-      expect(wideLabels.x.length).toBe(expectedX);
-      expect(wideLabels.y.length).toBe(expectedY);
-
-      await page.setViewportSize({width: 500, height: 400});
-      await page.waitForFunction(() => {
-        const root = document.querySelector('[name="viewer-Trellis-plot"]') as HTMLElement | null;
-        if (!root) return false;
-        return Array.from(root.querySelectorAll('.d4-trellis-plot-cat-item-horz'))
-          .filter((n) => n.tagName.toLowerCase() === 'text').length === 0;
-      }, null, {timeout: 1500}).catch(() => {});
-      const smallVisible = await vsVisible();
-      const smallLabels = await categoryLabels(page);
-      expect(smallVisible).toBe(false);
-      expect(smallLabels.x.length).toBe(0);
-      expect(smallLabels.y.length).toBe(0);
-
-      await page.setViewportSize({width: 1920, height: 1080});
-      await page.waitForFunction((n) => {
-        const root = document.querySelector('[name="viewer-Trellis-plot"]') as HTMLElement | null;
-        if (!root) return false;
-        return Array.from(root.querySelectorAll('.d4-trellis-plot-cat-item-horz'))
-          .filter((el) => el.tagName.toLowerCase() === 'text').length === n;
-      }, expectedX, {timeout: 1500}).catch(() => {});
-      const largeVisible = await vsVisible();
-      const restoredLabels = await categoryLabels(page);
-      expect(largeVisible).toBe(true);
-      expect(restoredLabels.x.length).toBe(expectedX);
-      expect(restoredLabels.y.length).toBe(expectedY);
-
       // waitForViewerRendered returns before the resize relayout finishes, so the probe waits for
-      // the viewer width to leave its pre-resize value and then for width and label counts to hold
-      // still; each read is capped at the fixed settle it replaces.
-      const afterResize = (prevW: number, cap: number, hold = 200) =>
-        page.evaluate(({p, c, h}) => (window as any).__tpAfterResize(p, c, h), {p: prevW, c: cap, h: hold}) as
-          Promise<{width: number; x: string[]; y: string[]}>;
+      // the viewer width to leave its pre-resize value and then for width and label readings to hold still
+      const resize = async (width: number, height: number) => {
+        const prevW = await viewerWidth();
+        await page.setViewportSize({width, height});
+        await page.evaluate(({p, w}) => (window as any).__tpAfterResize(p, 1500, 200, w), {p: prevW, w: width});
+      };
+      // auto layout hides the control panel and selectors of a small viewer but keeps the labels:
+      // it turns or shortens them within 30% of the viewer per direction, with auto layout on or off
+      const expectLabelsKept = (labels: CategoryLabels) => {
+        expect(labels.x.length).toBe(expectedX);
+        expect(labels.y.length).toBe(expectedY);
+        expect(labels.xShare).toBeLessThanOrEqual(0.3);
+        expect(labels.yShare).toBeLessThanOrEqual(0.3);
+      };
+      // 1100x300 makes the docked viewer about 170x220: short enough to hide the control panel, with room
+      // for a line of text per cell; below ~900 px the dock squeezes it to a strip no label fits in
+      const small = {width: 1100, height: 300};
 
-      const wideWidth = await viewerWidth();
-      await page.setViewportSize({width: 1420, height: 1080});
-      const midWidth = (await afterResize(wideWidth, 1200)).width;
-      const slope = Math.max((wideWidth - midWidth) / 500, 0.05);
+      expect(await vsVisible()).toBe(true);
+      expectLabelsKept(await categoryLabels(page));
 
-      console.log(`[Auto layout] band calibration: wideWidth=${wideWidth} midWidth=${midWidth} slope=${slope.toFixed(3)}`);
-      let band: {window: number; viewer: number; x: number; y: number} | null = null;
-      let prevWidth = midWidth;
-      let prevWin = 1420;
-      for (let target = 235; target >= 150 && !band; target -= 5) {
-        const win = Math.round(Math.min(1900, Math.max(420, 1420 - (midWidth - target) / slope)));
-        if (win === prevWin) continue;
-        await page.setViewportSize({width: win, height: 1080});
-        prevWin = win;
-        const seen = await afterResize(prevWidth, 1000);
-        prevWidth = seen.width;
-        console.log(`[Auto layout] band probe: targetViewer=${target} window=${win} viewer=${seen.width} ` +
-          `x=${seen.x.length} y=${seen.y.length}`);
-        if (seen.x.length > 0 || seen.y.length === 0) continue;
+      await resize(small.width, small.height);
+      expect(await vsVisible()).toBe(false);
+      expectLabelsKept(await categoryLabels(page));
 
-        const confirmed = await afterResize(-1, 900, 400);
-        console.log(`[Auto layout] band candidate re-read: window=${win} viewer=${confirmed.width} ` +
-          `x=${confirmed.x.length} y=${confirmed.y.length}`);
-        if (confirmed.x.length === 0 && confirmed.y.length > 0)
-          band = {window: win, viewer: confirmed.width, x: confirmed.x.length, y: confirmed.y.length};
-      }
-      console.log(`[Auto layout] band search finished: ${JSON.stringify(band)}`);
-      expect(band).not.toBeNull();
-      expect(band!.x).toBe(0);
-      expect(band!.y).toBe(expectedY);
-
-      await page.setViewportSize({width: 1920, height: 1080});
-      await page.evaluate(() => (window as any).__tpAfterResize(-1, 1200, 200, 1920));
+      await resize(1920, 1080);
+      expect(await vsVisible()).toBe(true);
+      expectLabelsKept(await categoryLabels(page));
 
       await page.evaluate(() => (window as any).__tpRendered(() => { (window as any).__tp().props.autoLayout = false; }, 500));
-      await page.setViewportSize({width: 500, height: 400});
-      await page.waitForFunction((n) => {
-        const root = document.querySelector('[name="viewer-Trellis-plot"]') as HTMLElement | null;
-        if (!root) return false;
-        return Array.from(root.querySelectorAll('.d4-trellis-plot-cat-item-horz'))
-          .filter((el) => el.tagName.toLowerCase() === 'text').length === n;
-      }, expectedX, {timeout: 1500}).catch(() => {});
-      const offSmallVisible = await vsVisible();
-      const offSmallLabels = await categoryLabels(page);
-      expect(offSmallVisible).toBe(true);
-      expect(offSmallLabels.x.length).toBe(expectedX);
-      expect(offSmallLabels.y.length).toBe(expectedY);
+      await resize(small.width, small.height);
+      expect(await vsVisible()).toBe(true);
+      expectLabelsKept(await categoryLabels(page));
     } finally {
       await page.setViewportSize({width: 1920, height: 1080});
       // the restore has to land before the props below are read back, and the first repaint arrives

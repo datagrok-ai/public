@@ -5,6 +5,7 @@ import {before, after, category, test, expect, waitUntil} from '@datagrok-librar
 import {ViewHandler} from '../view-handler';
 import {PackagesView} from '../tabs/packages';
 import {Filter} from '../tabs/ua';
+import {TestTrack} from '../test-track/app';
 
 
 category('App', () => {
@@ -103,3 +104,23 @@ category('App', () => {
     });
   }
 }, {clear: false, timeout: 60000});
+
+category('Test Track', () => {
+  test('report: clearing the current row keeps the selection sync', async () => {
+    const testTrack = new TestTrack();
+    const df = DG.DataFrame.fromObjects([{category: 'Charts', name: 'Scatter plot'}])!;
+    df.currentRowIdx = 0;
+    const view = grok.shell.addTableView(df);
+    try {
+      testTrack.tableViewReport = view;
+      (testTrack as any).addOnReportSubscription();
+      df.currentRowIdx = -1;
+      // rxjs closes a subscription whose handler threw
+      expect(testTrack.reportSelection?.closed, false, 'the report selection handler failed on a cleared current row');
+    } finally {
+      testTrack.reportSelection?.unsubscribe();
+      testTrack.testTrackSelection?.unsubscribe();
+      view.close();
+    }
+  });
+});

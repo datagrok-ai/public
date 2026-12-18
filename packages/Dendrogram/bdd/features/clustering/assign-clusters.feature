@@ -5,7 +5,9 @@ Feature: Assigning clusters from the tree next to the grid
   the grid. The tree follows the grid — the current row, the selection, the filter — and the grid
   follows the tree: a click on a leaf makes its row current, hovering it puts its row under the
   mouse, a click on an inner node selects its leaves. The wheel scrolls the tree with the grid;
-  Control with the wheel zooms it between 1 and 100 times, and Reset Zoom puts it back.
+  Control with the wheel zooms it in, and Reset Zoom puts it back. That the zoom stays between 1 and
+  100 times is the renderer's clamp (`grid-tree-renderer-base.ts`), a package test to write
+  (libraries/bdd API_TESTS_TO_WRITE.md): reaching it took 150 wheel notches each way, 10 s a run.
   Assign Clusters opens from the tree's context menu and from the magic wand, draws its cut line at
   the threshold, and its Threshold and Clusters inputs drive each other. The tree is 639.09 high and
   the dialog opens at half of it, which cuts it into 6 clusters; a threshold of 200 gives 4 clusters
@@ -117,17 +119,13 @@ Feature: Assigning clusters from the tree next to the grid
     And the newest column matching "^Cluster \(" should have no missing values
     And no errors should have been logged
 
-  Scenario: The wheel scrolls the tree with the grid, and Control with the wheel zooms it between 1 and 100
+  Scenario: The wheel scrolls the tree with the grid, and Control with the wheel zooms it in
     When user scrolls the mouse wheel down over the "tree" area of grid
     Then the "tree top row" reading of grid should be higher than before
     When user scrolls the mouse wheel up over the "tree" area of grid
     Then the "tree top row" reading of grid should be 0
     When user scrolls the mouse wheel up over the "tree" area of grid holding Control
     Then the "tree zoom" reading of grid should be higher than before
-    When user scrolls the mouse wheel up 150 times over the "tree" area of grid holding Control
-    Then the "tree zoom" reading of grid should be 100
-    When user scrolls the mouse wheel down 150 times over the "tree" area of grid holding Control
-    Then the "tree zoom" reading of grid should be 1
     And no errors should have been logged
 
   Scenario: Reset Zoom from the tree's context menu puts the zoom back

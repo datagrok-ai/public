@@ -1,10 +1,12 @@
-@journey @serial
+@journey
 Feature: Training a regressor of wine quality in the Train view
   ML | Models | Train Model... over winequality opened from the demo files: a classifier of the default target first, then
   the quality regressor. Translated from the manual scenarios 2.4, 5.2 (step 4), 5.3 and 5.12 (steps 1-3 and 5) of
   core/docs/features/platform/predictive-modeling/forge/manual-checks.md. A training is claimed by the run its results
   show (data-forge-run-id): a new run's result, then that run as the table's newest on the server with the method
-  and the settings the step chose; SVM on 6497 rows gets a budget of its own.
+  and the settings the step chose. SVM is not trained here: it always fits class probabilities and the suite keeps it
+  to 1000 rows or fewer (MISSING.md), so 5.2's every regression method is Linear Regression, PLS Regression and XGBoost,
+  and 5.3's superseded training is XGBoost's.
 
   Not claimed here: the panel widths a row starts with and the titles' one style (claimable by their boxes, left out
   / visual); Wrong predictions of the type classifier (it shows only when the model gets a training row wrong, which
@@ -18,7 +20,7 @@ Feature: Training a regressor of wine quality in the Train view
   and viewers kept across a retrain to XGBoost (it needs a size the user set and drops the PLS Regression panels;
   step 5's view switch is claimed for every panel); 5.2 step 3, the Table change from iris, which needs the iris
   journey's view; 2.4 step 6, the catalog listing both models (the iris feature claims the catalog). The superseded
-  training of 5.3 is claimed three ways: two "Training SVM model" entries in the task bar, exactly one more run, and
+  training of 5.3 is claimed three ways: two "Training XGBoost model" entries in the task bar, exactly one more run, and
   the shown run as the newest, completed with the second value.
 
   Background:
@@ -52,7 +54,7 @@ Feature: Training a regressor of wine quality in the Train view
     And "Features" results panel should be visible
     And "Features correlation" results panel should be visible
     And "Class balance" results panel should be visible
-    And "ROC Curve" results panel should be visible
+    And ROC Curve panel should be visible
     And "Residuals" results panel should be absent
     And the "bars" reading of bar chart viewer in "Class balance" results panel should be 2
     And "Insights & Tips" results panel should contain text "The classes are unbalanced."
@@ -115,7 +117,7 @@ Feature: Training a regressor of wine quality in the Train view
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
-  Scenario: Every regression method trains on the 6497 rows (5.2)
+  Scenario: Linear Regression trains on the 6497 rows (5.2)
     When user selects "Linear Regression" in Method input
     Then a new training's result should be shown
     And the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
@@ -123,28 +125,23 @@ Feature: Training a regressor of wine quality in the Train view
       | engine_name | Linear Regression |
       | row_count   | 6497              |
     And the "text of cell 4 of Metric" reading of grid viewer in "Performance" results panel should be "R2"
-    When user selects "SVM" in Method input
-    Then a new training's result should be shown within 180 seconds
-    And the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status      | completed |
-      | engine_name | SVM       |
-      | row_count   | 6497      |
-    And the "text of cell 4 of Metric" reading of grid viewer in "Performance" results panel should be "R2"
     And no error or warning balloon should have been shown
     And no errors should have been logged
 
   Scenario: A change during a training supersedes it, and only the last one is recorded (5.3)
+    When user selects "XGBoost" in Method input
+    Then a new training's result should be shown
     Given user counts the task bar entries
     When user remembers the training run count of the table "forge-test-wine-{time}"
-    And user sets "Penalty" input to "2" and then to "3" while the training runs
-    Then a new training's result should be shown within 180 seconds
-    And Penalty input should have value "3"
-    And the task bar should have shown 2 entries "Training SVM model"
+    And user sets "Iterations" input to "40" and then to "50" while the training runs
+    Then a new training's result should be shown
+    And Iterations input should have value "50"
+    And the task bar should have shown 2 entries "Training XGBoost model"
     And the training run count of the table "forge-test-wine-{time}" should be one more than remembered
     And the shown training should be the newest training run of the table "forge-test-wine-{time}", with:
-      | status               | completed |
-      | engine_name          | SVM       |
-      | hyperparameters.cost | 3         |
+      | status                     | completed |
+      | engine_name                | XGBoost   |
+      | hyperparameters.iterations | 50        |
     And no error or warning balloon should have been shown
     And no errors should have been logged
 

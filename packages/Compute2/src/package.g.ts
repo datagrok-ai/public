@@ -166,6 +166,27 @@ export async function RunOptimizer(params: any) {
   return await PackageFunctions.RunOptimizer(params);
 }
 
+//description: Fits the varied inputs of a function to target outputs. Returns the final point of each start, best first: objects with inputs, loss, iterations, iterationLimitReached and the function outputs at the point. Call DescribeFitting first to see what can be varied and fitted.
+//input: dynamic func { description: Function to fit, or its name such as Package:Name }
+//input: object variedInputs { description: Ranges of the varied double inputs by name, as objects with min and max }
+//input: object targets { description: Targets by output name: a number for a scalar output. For a dataframe output, a dataframe, the name of an open table, or an object with table, optional argument and optional columns. The argument column defaults to the first one, the compared columns to all others }
+//input: object fixedInputs { nullable: true; description: Values of the fixed inputs by name. A dataframe input takes a dataframe or the name of an open table. Inputs neither fixed nor varied take their defaults }
+//input: string method { nullable: true; choices: ["Nelder-Mead","Particle swarm","L-BFGS-B","L-BFGS","Gradient descent","Adam"]; description: Optimization method: Nelder-Mead, Particle swarm, L-BFGS-B, L-BFGS, Gradient descent or Adam. Default is the fittingSettings method of the function, else Nelder-Mead }
+//input: object settings { nullable: true; description: Method settings by name, such as maxIter and tolerance. Missing ones come from fittingSettings, then the method defaults. An unknown name is an error listing the valid ones }
+//input: string loss { nullable: true; choices: ["RMSE","MAD"]; description: Loss function, RMSE by default }
+//input: int samplesCount { nullable: true; description: Number of start points. Default is the fittingSettings value of the function, else 1 }
+//output: object result
+export async function FitParameters(func: any, variedInputs: any, targets: any, fixedInputs?: any, method?: string, settings?: any, loss?: string, samplesCount?: number) : Promise<any> {
+  return await PackageFunctions.FitParameters(func, variedInputs, targets, fixedInputs, method, settings, loss, samplesCount);
+}
+
+//description: Describes how FitParameters can fit a function: the double inputs that can be varied with their defaults and limits, the other inputs and whether they need a value, the outputs that can be fitted, the default method and the settings of each method.
+//input: dynamic func { description: Function to fit, or its name such as Package:Name }
+//output: object result
+export function DescribeFitting(func: any) : any {
+  return PackageFunctions.DescribeFitting(func);
+}
+
 //name: Compare Runs
 //description: Compare data across model runs: scalars or a single table column
 export async function CompareRuns() : Promise<void> {

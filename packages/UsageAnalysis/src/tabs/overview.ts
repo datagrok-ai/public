@@ -98,21 +98,18 @@ export class OverviewView extends UaView {
           'title': getPackagesViewerName(),
           'rowSource': DG.RowSet.All,
         });
-        let skipEvent: boolean = false;
+        let barClick: UIEvent | null = null;
         viewer.onEvent('d4-bar-chart-on-category-clicked').subscribe(async (args) => {
-          skipEvent = true;
+          barClick = args.causedBy;
           packagesSelection.init((i) => viewer.dataFrame.get('package', i) === args.args.options.categories[0]);
           userStatsViewer.viewer!.props.title = getUsersViewerName(args.args.options.categories[0]);
           userStatsViewer.viewer!.props.rowSource = DG.RowSet.Filtered;
           viewer.dataFrame.filter.copyFrom(usersSelection).and(packagesSelection);
           PackagesView.showSelectionContextPanel(viewer.dataFrame, this.uaToolbox, 'Overview', {showDates: false});
         });
-        viewer.root.onclick = (_) => {
-          //resetViewers(skipEvent, viewer.table);
-          if (skipEvent) {
-            skipEvent = false;
+        viewer.root.onclick = (e) => {
+          if (e === barClick)
             return;
-          }
           if (userStatsViewer.viewer!.props.rowSource != DG.RowSet.All) {
             packagesSelection.setAll(true);
             userStatsViewer.viewer!.props.rowSource = DG.RowSet.All;
@@ -122,13 +119,11 @@ export class OverviewView extends UaView {
             packageStatsViewer.viewer!.props.rowSource = DG.RowSet.All;
             packageStatsViewer.viewer!.props.title = getPackagesViewerName();
           } else {
-            skipEvent = false;
             return viewer;
           }
           viewer.dataFrame.filter.copyFrom(usersSelection).and(packagesSelection);
           viewer.dataFrame.selection.copyFrom(viewer.dataFrame.filter);
           PackagesView.showSelectionContextPanel(viewer.dataFrame, this.uaToolbox, 'Overview', {showDates: false});
-          skipEvent = false;
         };
         return viewer;
       }});
@@ -156,9 +151,9 @@ export class OverviewView extends UaView {
           'onClick': DG.RowGroupAction.Select,
           'rowSource': DG.RowSet.All
         });
-        let skipEvent: boolean = false;
+        let barClick: UIEvent | null = null;
         viewer.onEvent('d4-bar-chart-on-category-clicked').subscribe(async (args) => {
-          skipEvent = true;
+          barClick = args.causedBy;
           usersSelection.init((i) => viewer.dataFrame.get('user', i) == args.args.options.categories[0]);
           packageStatsViewer.viewer!.props.title = getPackagesViewerName(args.args.options.categories[0]);
           packageStatsViewer.viewer!.props.rowSource = DG.RowSet.Filtered;
@@ -166,12 +161,9 @@ export class OverviewView extends UaView {
           viewer.dataFrame.selection.copyFrom(viewer.dataFrame.filter);
           PackagesView.showSelectionContextPanel(viewer.dataFrame, this.uaToolbox, 'Overview', {showDates: false});
         });
-        viewer.root.onclick =(_) => {
-          //resetViewers(skipEvent, viewer.table);
-          if (skipEvent) {
-            skipEvent = false;
+        viewer.root.onclick = (e) => {
+          if (e === barClick)
             return;
-          }
           if (packageStatsViewer.viewer!.props.rowSource != DG.RowSet.All) {
             usersSelection.setAll(true);
             packageStatsViewer.viewer!.props.rowSource = DG.RowSet.All;
@@ -181,13 +173,11 @@ export class OverviewView extends UaView {
             userStatsViewer.viewer!.props.rowSource = DG.RowSet.All;
             userStatsViewer.viewer!.props.title = getUsersViewerName();
           } else {
-            skipEvent = false;
             return viewer;
           }
           viewer.dataFrame.filter.copyFrom(usersSelection).and(packagesSelection);
           viewer.dataFrame.selection.copyFrom(viewer.dataFrame.filter);
           PackagesView.showSelectionContextPanel(viewer.dataFrame, this.uaToolbox, 'Overview', {showDates: false});
-          skipEvent = false;
         };
         return viewer;
       }});

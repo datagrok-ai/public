@@ -18,10 +18,12 @@ import {
   createNode, ensureFuncNodeType, FuncInfo,
 } from './rete/node-factory';
 import {validateGraph} from './compiler/validator';
+import {selfCallChain, chainText} from './compiler/self-call';
+import {spaceOf} from './utils/space-of';
 import {emitScript} from './compiler/script-emitter';
 import {emitCreationScript, emitCreationScriptsForTables} from './compiler/creation-script-emitter';
 import {
-  serializeFlow, deserializeFlow, downloadFlow, loadFlowFromFile,
+  serializeFlow, deserializeFlow, downloadFlow, loadFlowFromFile, loadReportMessage, FlowLoadReport,
 } from './serialization/flow-serializer';
 import {flowScriptText, parseFlowBody, FLOW_TAG, FLOW_LANGUAGE} from './serialization/flow-script-format';
 import {SpacePicker} from './ui/space-picker';
@@ -51,6 +53,7 @@ import {createHelpButton, openGuideMenu} from './guide/guide-launcher';
 import {TUTORIALS} from './guide/guide-content';
 import {summarizeFlow} from './summary/summary-generator';
 import {FlowAIContext} from './ai-tools';
+import {fileNameOf, isStampedFileTitle} from './utils/naming';
 
 const FLOW_TEMPLATES: {label: string; file: string; desc: string}[] = [
   {label: 'Workflow demo', file: 'Workflow Demo.flow', desc: 'A sample multi-step data workflow.'},
@@ -258,11 +261,15 @@ export class FuncFlowView extends DG.ViewBase {
     }));
   }
 
-  static forScript(script: DG.Script): FuncFlowView {
+  /** `preview`: a Browse preview, shown for every selection — it keeps load problems on the canvas, no balloon. */
+  static forScript(script: DG.Script, options: {preview?: boolean} = {}): FuncFlowView {
     const view = new FuncFlowView();
+    view.quietLoads = options.preview === true;
     void view.bindScript(script);
     return view;
   }
+
+  private quietLoads = false;
 
   /** Resolves once the script's graph is on the canvas. */
   private bindScript(script: DG.Script): Promise<void> {
@@ -351,6 +358,14 @@ export class FuncFlowView extends DG.ViewBase {
       syncDivider(state);
       if (lastPanelState === 'hidden' && state !== 'hidden')
         this.flow?.setMinimapCollapsed(true);
+      // The panel takes its height from the canvas: keep the step whose result it shows in view
+      // once the splitter has laid the smaller canvas out.
+      if (lastPanelState === 'hidden' && state === 'expanded') {
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+          const id = this.outputPreview.currentNodeId;
+          if (id) void this.flow?.keepNodeInView(id);
+        }));
+      }
       lastPanelState = state;
     };
     syncDivider(this.outputPreview.panelState);
@@ -624,6 +639,8 @@ export class FuncFlowView extends DG.ViewBase {
           .map((s) => ({typeName: s.typeName, reason: s.reason, prefill: s.prefill}));
       },
     });
+    this.flow.ownerFlow = () => this.boundScript?.id ?
+      {id: this.boundScript.id, name: this.boundScript.friendlyName || this.boundScript.name} : null;
 
     this.propertyPanel = new PropertyPanel(this.flow);
     this.executionController = new ExecutionController(this.flow, this.outputPreview);
@@ -763,9 +780,9 @@ export class FuncFlowView extends DG.ViewBase {
     if (path === '') return;
     // Restamp only machine-stamped titles — a user-renamed node keeps its name.
     const base = (node.dgFunc ? getFuncDisplayName(node.dgFunc) : '') || 'Open File';
-    if (node.label !== base && !node.label.startsWith(`${base}: `)) return;
-    const fileName = path.split('/').pop() || path;
-    const label = `${base}: ${fileName}`;
+    if (!isStampedFileTitle(node.label, base)) return;
+    // The file name alone: the node's icon already says it is a file being opened.
+    const label = fileNameOf(path);
     if (node.label === label) return;
     const clean = !this.hasUnsavedChanges();
     node.label = label;
@@ -784,7 +801,7 @@ export class FuncFlowView extends DG.ViewBase {
         .find((s) => s?.type === 'dataframe' && s.clone instanceof DG.DataFrame);
       if (summary) this.outputViews.setValue(nodeId, summary.clone as DG.DataFrame);
     }
-    else if (st?.status === NodeExecStatus.stale)
+    else if (st?.status === NodeExecStatus.stale || st?.status === NodeExecStatus.skipped)
       this.outputViews.markStale(nodeId);
   }
 
@@ -868,6 +885,16 @@ export class FuncFlowView extends DG.ViewBase {
     });
   }
 
+  /** A flow added as its own step (directly, or through a flow that calls it back) would run forever. */
+  private refusesSelfStep(node: FlowNode): boolean {
+    if (!node.dgFunc) return false;
+    const cycle = selfCallChain([node.dgFunc], this.flow.ownerFlow());
+    if (!cycle) return false;
+    grok.shell.warning(`A flow can't be its own step: with "${node.label}" added, ` +
+      `"${cycle.chain[0]}" would call itself (${chainText(cycle.chain)}) and a run would never end.`);
+    return true;
+  }
+
   private async addNodeByTypeAt(typeName: string, clientX: number, clientY: number): Promise<FlowNode | null> {
     if (!this.flow) return null;
     const node = createNode(typeName);
@@ -875,6 +902,7 @@ export class FuncFlowView extends DG.ViewBase {
       grok.shell.warning(`Unknown node type: ${typeName}`);
       return null;
     }
+    if (this.refusesSelfStep(node)) return null;
     const {x, y} = this.flow.screenToCanvas(clientX, clientY);
     await this.flow.addNodeAt(node, x, y);
     this.updateStatusBar();
@@ -888,6 +916,7 @@ export class FuncFlowView extends DG.ViewBase {
       grok.shell.warning(`Unknown node type: ${typeName}`);
       return null;
     }
+    if (this.refusesSelfStep(node)) return null;
     await this.flow.addNodeAtCenter(node);
     this.updateStatusBar();
     return node;
@@ -957,8 +986,7 @@ export class FuncFlowView extends DG.ViewBase {
     const node = await this.addNodeByTypeAtDrop(typeName, dropEvent);
     if (node) {
       node.inputValues['fullPath'] = filePath;
-      const fileName = filePath.split('/').pop() || filePath;
-      node.label = `${node.label}: ${fileName}`;
+      node.label = fileNameOf(filePath);
       await this.flow.updateNode(node.id);
       this.flow.notifyNodeParamsChanged(node.id);
     }
@@ -1255,10 +1283,12 @@ export class FuncFlowView extends DG.ViewBase {
     if (!await this.confirmReplace()) return;
     try {
       const json = await _package.files.readAsText(file);
-      await this.loadFromJson(json);
+      const report = await this.loadFromJson(json);
       this.unbind();
       this.hideStartPanel();
-      grok.shell.info(`Opened template: ${file.replace(/\.flow$/i, '')}`);
+      // a template with steps that could not be loaded already got a warning instead
+      if (loadReportMessage(report) == null)
+        grok.shell.info(`Opened template: ${file.replace(/\.flow$/i, '')}`);
     } catch (e: any) {
       grok.shell.error(`Could not open template "${file}": ${e?.message ?? e}`);
     }
@@ -1294,7 +1324,7 @@ export class FuncFlowView extends DG.ViewBase {
       .item('Run', () => this.runInstrumented())
       .item('Debug (stop at breakpoints)', () => this.debugInstrumented())
       .item('Continue', () => this.executionController?.continueBreakpoint())
-      .item('Stop', () => this.executionController?.stopRun())
+      .item('Stop', () => this.executionController?.stop())
       .separator()
       .item('Clear run highlights', () => {
         this.executionController?.resetVisuals();
@@ -1379,7 +1409,7 @@ export class FuncFlowView extends DG.ViewBase {
         ribbonIcon('play', () => this.runInstrumented(), 'Run the flow', 'run'),
         ribbonIcon('bug', () => this.debugInstrumented(), 'Debug (stop at breakpoints)', 'debug'),
         ribbonIcon('forward', () => this.executionController?.continueBreakpoint(), 'Continue', 'continue'),
-        ribbonIcon('stop', () => this.executionController?.stopRun(), 'Stop', 'stop'),
+        ribbonIcon('stop', () => this.executionController?.stop(), 'Stop', 'stop'),
         autorunIcon,
       ],
       [
@@ -1579,6 +1609,8 @@ export class FuncFlowView extends DG.ViewBase {
    *  subscription and captured live values), panel editors, and the shell's
    *  current-object pointer if it is ours. */
   detach(): void {
+    // The platform can detach a closed view twice (on close, then when its root is killed).
+    if (this.detached) return;
     this.detached = true;
     if (this.initEditorTimer != null) {
       clearTimeout(this.initEditorTimer);
@@ -1656,6 +1688,10 @@ export class FuncFlowView extends DG.ViewBase {
   private unbind(): void {
     this.boundScript = null;
     this.dashboardProjectId = null;
+    // the address must not keep reopening the flow the canvas no longer shows
+    try {
+      this.path = '';
+    } catch {/* view not yet attached to the platform shell */}
   }
 
   private async newFlow(): Promise<void> {
@@ -1679,9 +1715,11 @@ export class FuncFlowView extends DG.ViewBase {
         try {
           const doc = await loadFlowFromFile(file);
           if (!await this.confirmReplace()) return;
-          await this.loadFromDoc(doc);
+          const report = await this.loadFromDoc(doc);
           this.unbind(); // an imported file is a new, unsaved flow
-          grok.shell.info(`Loaded flow: ${doc.name}`);
+          // a flow with steps that could not be loaded already got a warning instead
+          if (loadReportMessage(report) == null)
+            grok.shell.info(`Loaded flow: ${doc.name}`);
         } catch (e: any) {
           grok.shell.error(`Failed to load flow: ${e.message}`);
         }
@@ -1781,6 +1819,10 @@ export class FuncFlowView extends DG.ViewBase {
     descInput.input.setAttribute('spellcheck', 'false');
 
     let targetSpace: DG.Project | null = null;
+    // The space the bound flow lives in: Save keeps it there, so the Space row shows it instead of "None"; Save
+    // As starts from it, so the copy lands next to the original unless the user clears it.
+    let homeSpace: DG.Project | null = null;
+    let spaceTouched = false;
     // Reserves its line (min-height in CSS) so appearing text never shifts the form.
     const warningDiv = ui.divText('', 'funcflow-save-name-warning');
 
@@ -1792,7 +1834,8 @@ export class FuncFlowView extends DG.ViewBase {
       const scope = space ? ` and namespace = "${space.nqName}:"` : '';
       return (await grok.dapi.scripts
         .filter(`language = "${FLOW_LANGUAGE}" and friendlyName = "${esc}"${scope}`).list())
-        .filter((s) => s.id !== this.boundScript?.id);
+        // the flow being saved over is no clash; for Save As the original is one
+        .filter((s) => opts.asNew || s.id !== this.boundScript?.id);
     };
     const refreshNameWarning = async () => {
       const name = nameInput.value.trim();
@@ -1800,9 +1843,10 @@ export class FuncFlowView extends DG.ViewBase {
       if (name === '') return;
       try {
         // Short enough for one line — the reserved line must not wrap and shift the form.
-        if ((await findClashes(name, targetSpace)).length > 0) {
-          warningDiv.textContent = targetSpace ?
-            `Already used in "${targetSpace.friendlyName}" — it will get a unique name` :
+        const space = targetSpace ?? (homeSpace != null && !opts.asNew ? homeSpace : null);
+        if ((await findClashes(name, space)).length > 0) {
+          warningDiv.textContent = space ?
+            `Already used in "${space.friendlyName}" — it will get a unique name` :
             'This name is already in use — the flow will be saved separately';
         }
       } catch {/* advisory only */}
@@ -1811,14 +1855,16 @@ export class FuncFlowView extends DG.ViewBase {
     // ---- space binding: a regular form row (caption / value / actions) ----
     const noSpaceText = 'None — saved to your scripts';
     const spaceValue = ui.divText(noSpaceText, 'ff-save-space-value ff-save-space-none');
-    ui.tooltip.bind(spaceValue, 'Where this flow will live');
     const pickerHost = ui.div([], 'ff-save-space-picker-host');
     pickerHost.style.display = 'none';
     let picker: SpacePicker | null = null;
     const togglePicker = async () => {
       if (picker == null) {
         picker = await SpacePicker.create();
-        picker.onChanged = (space) => updateSpace(space);
+        picker.onChanged = (space) => {
+          spaceTouched = true;
+          updateSpace(space);
+        };
         pickerHost.appendChild(picker.root);
         pickerHost.style.display = '';
       } else
@@ -1828,9 +1874,11 @@ export class FuncFlowView extends DG.ViewBase {
       'Choose a space (or subspace) to organize and share this flow; by default it is saved as a plain script in your namespace');
     // Clearing goes through the picker when it exists, so its highlighted row
     // and footer label ("New space…" vs "New subspace…") stay in sync.
-    const clearIcon = ui.iconFA('times',
-      () => picker != null ? picker.clearSelection() : updateSpace(null),
-      'Remove from space — save as a plain script');
+    const clearIcon = ui.iconFA('times', () => {
+      spaceTouched = true;
+      if (picker != null) picker.clearSelection();
+      else updateSpace(null);
+    });
     clearIcon.classList.add('ff-save-space-clear');
     const spaceCaption = document.createElement('label');
     spaceCaption.className = 'ui-label ui-input-label';
@@ -1840,15 +1888,34 @@ export class FuncFlowView extends DG.ViewBase {
     const spaceRow = ui.divH([spaceCaption, spaceValue, chooseLink, clearIcon],
       {classes: 'ui-input-root ff-save-space-row', style: {alignItems: 'center', gap: '8px'}});
 
+    const keepsHome = (): boolean => homeSpace != null && !opts.asNew;
     const updateSpace = (space: DG.Project | null) => {
       targetSpace = space;
-      spaceValue.textContent = space ? space.friendlyName : noSpaceText;
-      spaceValue.classList.toggle('ff-save-space-none', space == null);
-      chooseLink.textContent = space ? 'Change…' : 'Choose…';
-      clearIcon.style.display = space ? '' : 'none';
+      const shown = space ?? (keepsHome() ? homeSpace : null);
+      spaceValue.textContent = shown ? shown.friendlyName : noSpaceText;
+      spaceValue.classList.toggle('ff-save-space-none', shown == null);
+      const moving = space != null && !(keepsHome() && space.id === homeSpace!.id);
+      chooseLink.textContent = shown == null ? 'Choose…' : keepsHome() && !moving ? 'Move…' : 'Change…';
+      clearIcon.style.display = moving ? '' : 'none';
+      ui.tooltip.bind(clearIcon, keepsHome() ? `Keep it in "${homeSpace!.friendlyName}"` :
+        'Remove from space — save as a plain script');
+      ui.tooltip.bind(spaceValue, keepsHome() && !moving ?
+        `This flow lives in "${homeSpace!.friendlyName}" and stays there. Move… puts it into another space.` :
+        'Where this flow will live');
       void refreshNameWarning();
     };
     updateSpace(null);
+    // Once the user pressed Save or closed the dialog, a late answer changes nothing.
+    let settled = false;
+    let homeLookup: Promise<unknown> = Promise.resolve();
+    if (this.boundScript?.id) {
+      homeLookup = spaceOf(this.boundScript).then((space) => {
+        if (space == null || settled) return;
+        homeSpace = space;
+        // a pick the user made meanwhile stands; the row just learns where the flow lives
+        updateSpace(spaceTouched ? targetSpace : opts.asNew ? space : null);
+      }).catch(() => {/* the row keeps saying where a save puts it */});
+    }
 
     // ---- dashboard section (run-aware) ----
     const computedTabs = (): OutputTab[] =>
@@ -1894,7 +1961,16 @@ export class FuncFlowView extends DG.ViewBase {
           ui.divText(`${t.df!.rowCount.toLocaleString()} × ${t.df!.columns.length}`, 'ff-save-dash-dims'),
         ], {classes: 'ff-save-dash-row', style: {alignItems: 'center', gap: '6px'}}))));
         dashHost.appendChild(publishInput.root);
-        if (this.dashboardProjectId != null) {
+        // A copy can't take over the original's dashboard (the original still points at it): Save As always
+        // publishes a new one, so it offers no choice, only says so.
+        if (this.dashboardProjectId != null && opts.asNew) {
+          const note = ui.divText('A new dashboard is published for this copy; the original flow keeps its own.',
+            'ff-save-dash-hint');
+          setTid(note, 'save-dash-copy-note');
+          modeRoot = note;
+          modeRoot.style.display = publishInput.value ? '' : 'none';
+          dashHost.appendChild(note);
+        } else if (this.dashboardProjectId != null) {
           const modeInput = ui.input.choice('Publish', {
             value: dashMode === 'new' ? 'As a new dashboard' : 'Update the existing dashboard',
             items: ['Update the existing dashboard', 'As a new dashboard'],
@@ -1938,17 +2014,26 @@ export class FuncFlowView extends DG.ViewBase {
       // Update the bound entity in place; Save As (or a stale/deleted binding —
       // e.g. a template id `find` can't resolve) creates a new one. A new
       // script also gets a new dashboard.
-      if (opts.asNew || !(this.boundScript?.id && await this.scriptExistsOnServer(this.boundScript.id)))
+      // where the flow lives decides whether Save moves it: wait for that answer briefly
+      await Promise.race([homeLookup, new Promise((r) => setTimeout(r, 3000))]);
+      settled = true;
+      // no saved script to update in place: a new flow, or one whose saved copy is gone
+      const noSavedCopy = !opts.asNew &&
+        !(this.boundScript?.id && await this.scriptExistsOnServer(this.boundScript.id));
+      if (opts.asNew || noSavedCopy)
         this.unbind();
       // A failed save must not go on to share/publish a stale entity.
       if (!await this.saveToServer()) return false;
       const saved = this.boundScript as DG.Script | null;
-      if (targetSpace && saved?.id) {
+      // Where the row said the flow goes: a pick, else (a flow whose saved copy is gone) where it lived.
+      const destination = targetSpace ?? (noSavedCopy ? homeSpace : null);
+      // A flow already in that space stays put; a new script is moved there.
+      if (destination && saved?.id && (opts.asNew || noSavedCopy || destination.id !== homeSpace?.id)) {
         try {
-          await grok.dapi.spaces.id(targetSpace.id).addEntity(saved.id, false);
+          await grok.dapi.spaces.id(destination.id).addEntity(saved.id, false);
           // The flow is now called by the space's name: the published tables must carry that one.
           this.boundScript = (await grok.dapi.scripts.find(saved.id).catch(() => null)) ?? saved;
-          grok.shell.info(`Added to space "${targetSpace.friendlyName}"`);
+          grok.shell.info(`Added to space "${destination.friendlyName}"`);
         } catch (e: any) {
           grok.shell.error(`Could not add to space: ${e?.message ?? e}`);
         }
@@ -1984,6 +2069,7 @@ export class FuncFlowView extends DG.ViewBase {
       });
     dlg.onClose.subscribe(() => {
       this.saveDialogRunEnd = null;
+      settled = true;
       if (warnTimer != null) clearTimeout(warnTimer);
       if (!accepted) done(false);
     });
@@ -2415,28 +2501,31 @@ export class FuncFlowView extends DG.ViewBase {
   }
 
   /** Load a flow from a JSON string (file viewer entry point). */
-  async loadFromJson(json: string): Promise<void> {
+  async loadFromJson(json: string): Promise<FlowLoadReport> {
     // Accepts both `.flow` shapes: the annotated script body (header + JSON)
     // and the bare JSON document — parseFlowBody handles either.
-    await this.loadFromDoc(parseFlowBody(json).doc);
+    return this.loadFromDoc(parseFlowBody(json).doc);
   }
 
   /** Load a parsed flow document. Awaits editor construction, so it is safe
    *  to call right after the constructor (no timer race). Loads are
    *  serialized: deserialize is clear() + per-node adds, so two interleaved
    *  loads (a double-clicked recent-flow row) would merge both graphs. */
-  async loadFromDoc(doc: FuncFlowDocument): Promise<void> {
+  async loadFromDoc(doc: FuncFlowDocument): Promise<FlowLoadReport> {
     this.unrestored = null;
     const run = this.loadChain.then(() => this.doLoadFromDoc(doc))
       .finally(() => this.cleanSnapshot = this.currentSnapshot());
-    this.loadChain = run.catch(() => {});
+    this.loadChain = run.then(() => {}, () => {});
     return run;
   }
 
-  private async doLoadFromDoc(doc: FuncFlowDocument): Promise<void> {
+  private async doLoadFromDoc(doc: FuncFlowDocument): Promise<FlowLoadReport> {
     await this.editorReady;
     this.cleanSnapshot = null;
-    await deserializeFlow(doc, this.flow);
+    const report = await deserializeFlow(doc, this.flow);
+    // A step that could not be loaded must not go unnoticed: saving would otherwise look like a complete flow.
+    const problems = loadReportMessage(report);
+    if (problems && !this.quietLoads) grok.shell.warning(problems);
     if (doc.metadata?.settings) this.flowSettings = doc.metadata.settings;
     // A flow saved with autorun on reopens live (and vice versa).
     this.applyAutorunSetting(this.flowSettings.autorun === true);
@@ -2455,6 +2544,7 @@ export class FuncFlowView extends DG.ViewBase {
     // Live-by-default nodes of a freshly loaded flow (Open File, …) run at
     // once; anything with unsatisfied inputs is dropped at fire time.
     this.autorunScheduler?.kickLive(this.flow.getNodes().map((n) => n.id));
+    return report;
   }
 
   /** Fit the whole graph into the viewport, so an opened flow is always shown

@@ -41,8 +41,14 @@ async function createFile(containerId, path, name, content = '') {
   const response = await grok.dapi.docker.dockerContainers.fetchProxy(containerId, `/notebook/api/contents/${filePath}`,
     {method: 'PUT', body: JSON.stringify(params), headers: {'Content-Type': 'application/json'}});
   if (response.status > 201)
-    throw response.statusText;
+    throw await requestError(response, 'Creating the notebook file');
   return filePath;
+}
+
+// statusText is empty over HTTP/2, so the status code and the response body tell what failed
+export async function requestError(response, action, scrub = (text) => text) {
+  const body = scrub((await response.text().catch(() => '')).trim());
+  return new Error(`${action} failed with HTTP ${response.status}${body ? `: ${body.slice(0, 500)}` : ''}`);
 }
 
 export function getApiRoot() {

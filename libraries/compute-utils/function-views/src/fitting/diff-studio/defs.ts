@@ -1,5 +1,5 @@
 import {IVP2WebWorker, Pipeline} from 'diff-grok';
-import {EarlyStoppingSettings} from '../constants';
+import {EarlyStoppingSettings, METHOD} from '../constants';
 import {ValueBoundsData} from '../optimizer-misc';
 
 export const ARG_IDX = 0;
@@ -18,8 +18,11 @@ export enum RESULT_CODE {
   FAILED = 1,
 };
 
-/** Nelder-Mead input for optimization in workers */
-export type NelderMeadInput = {
+/** Fitting task for optimization in workers */
+export type FittingInput = {
+  method: METHOD,
+  /** PRNG seed of stochastic methods; the start point `i` runs with `rngSeed + i` */
+  rngSeed?: number,
   settingNames: string[],
   settingVals: number[],
   loss: string,

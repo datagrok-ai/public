@@ -74,6 +74,7 @@ Feature: Projects regressions: a derived table saved after its source table is c
     When user closes all views
     And user opens the "BDDRegClosedSrc{time}" project and waits for its table
     Then the "orders aggregation" table view should open with 40 rows
+    And the table should have been loaded as a snapshot
     And "Data loading error" dialog should be absent
 
   Scenario: Data sync is not offered for a join one of whose tables is closed

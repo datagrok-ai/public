@@ -49,7 +49,8 @@ src/
 │   ├── graph-compiler.ts         # FlowEditor → CompiledStep[]
 │   ├── script-emitter.ts         # CompiledStep[] → JS source (clean + instrumented modes)
 │   ├── creation-script-emitter.ts # FlowEditor → grok-language creation script (inverse of the importer)
-│   └── validator.ts              # Pre-compilation checks
+│   ├── validator.ts              # Pre-compilation checks
+│   └── self-call.ts              # Flows that call themselves (directly or through saved flows), by entity id
 ├── execution/
 │   ├── execution-state.ts        # NodeExecStatus enum, NodeExecState (string node IDs)
 │   ├── execution-visualizer.ts   # Sets node.dgStatus → CSS handles all visuals
@@ -78,7 +79,10 @@ src/
 ## Package Entry (`package.ts`)
 
 Uses `@grok.decorators` (TS decorator API):
-- `@grok.decorators.app({name: 'Flow', tags: ['app']})` → `funcflowApp(path?)` returns `FuncFlowView`
+- `@grok.decorators.app({name: 'Flow', tags: ['app']})` → `funcflowApp(path?)` returns `FuncFlowView`. `path` is the
+  address tail (`meta.url`): `/apps/Flow/script/<id>` arrives as `/script/<id>` and opens that saved flow through
+  `FlowEntityHandler.editorView` (the view's own path stays `/script/<id>`, so the bar keeps a reloadable link); a
+  link to a missing, unshared or non-flow script warns and opens the start screen. `unbind()` clears the path.
 - `@grok.decorators.fileViewer({fileViewer: 'flow'})` → `viewFuncFlow(file)` opens `.flow` files
 - `@grok.decorators.func(...)` → `flowFromCreationScript(script)` builds a flow from a table-creation
   script, adds the view to the shell, and returns it
@@ -284,13 +288,15 @@ profiles) uses a fixture of `package-test.ts` instead (`Flow:ffTest*`).
 | `choices-tests.ts` | Flow: input choices | `literalChoiceItems` (quotes/brackets), `checkChoices` (literal → `a, b`, function refs spelled with the real nqName, unknown/wrong-package/too-many-args errors, `a:b` stays literal), the Choices field commits on blur/Enter (not per keystroke) and rebuilds the card + panel Value as a dropdown, an invalid ref is flagged and not stored, a function ref (the `Flow:ffTestChoices` fixture) fills the card's dropdown and rides the header (`DG.Script.create` reads it as a reference) |
 | `annotated-editor-tests.ts` | Flow: editor annotation | `editorAnnotation`/`customEditorFor` on a parsed `{inputEditor: ...}` param; the editor is the function's `InputBase` (PowerPack's cron input) with stored value in and edits out; unknown editor / uncomputed tables (Run up to here) / unwired table notices; a Property Input wired into an annotated input is edited in the function node's panel and keeps the value, and carries the editor into the header |
 | `dependent-inputs-tests.ts` | Flow: dependent inputs | fixtures `Flow:ffTestPickerEditor` / `Flow:ffTestSuggestions` (declared in package-test.ts): an input's own editor reads the flow's other inputs by name, names an unset one by its title, is rebuilt when it changes (the pick kept, no edit reported) and never by its own edits, shows in the panel and rides the header; a flow used as a step: the inputs wired into it adopt its editor, bound through the wires (an unwired source is unset again); own suggestions bind the flow's inputs and the typed text, typeahead on the card and in the panel, header; a Chembl query's suggestions reach a wired Property Input and the query node's own panel; Chembl ATC level 2 choices follow level 1 (evaluated in the query's call, the card rebuilt); `checkFuncRef`; own editor kept across a reload, dropped for another parameter; a Property Input feeding two functions keeps its parameter, also when a document restores the other wire first; the editor box fits fixed content and stops following content 100%+30px, 100%+30.5px or 112% wide; Tag Table |
+| `run-failure-tests.ts` | Flow: run failures / self-calling flows / missing functions / app address / save dialog / view restore | a failed step skips exactly its downstream (a sibling sharing its upstream and an independent branch scheduled after it run), each skipped step names its cause, the end balloon counts them; a Breakpoint outside Debug passes a failure on and an independent one is not blamed; autorun goes past a failure silently; a failure thrown as a plain string (fixture `Flow:ffTestFail`) reaches the card (first line), tooltip (full, capped at 600 chars) and the Execution callout; Stop and `dispose` start no further step (fixture `Flow:ffTestSlow`, counted via `onBeforeRunAction`) and the running step says Stopped; self-calls direct and through another saved flow are validation errors, a headless call fails within seconds, the view refuses the self-step; a missing-function placeholder keeps wires/settings, saves back verbatim and survives Duplicate, runs skip it and its cone, the clean script throws naming it and `compileToJs` refuses before running, a renamed node type (and a package-less `:Name`) resolves by function name, the view warns; `funcflowApp('/script/<id>')` opens the flow; Save As hides the Publish choice, the Space row names a bound flow's space; `saveStateMap` → new view `loadStateMap` restores the graph |
 | `link-tests.ts` | Flow: table links | instrumented emission links via `grok.data.linkTables` and stashes `__link`, a clean script calls `LinkTables`; a real run: outputs and the link node's preview are the linked instances (selection filters), a rerun replaces the old link, removing the node detaches it |
 | `input-value-tests.ts` | Flow: input values | `resolveInputValue` per type (scalars/lists/map/dataframe by name + `transientValue` priority), `inputBlockReason` wording, header emission guard (table names stay out, scalar defaults stay, a brace-carrying default stays out — the param line survives bare), `runAutorun` unconfigured-skips / configured-runs-silently (no dialog), explicit Run with configured scalar needs no dialog, `autorunBlockers`, the node-body DG editor renders + panel→node sync, editor edits report `params-changed` exactly once (guarded) |
 | `toolbox-tabs-tests.ts` | Flow: toolbox tabs | the five top tabs (Files/Spaces/Queries/Workflows/Favorites) with icon-only headers (Browse-tree glyphs, no text, aria-label keeps the name), the Spaces tab lazily mounts the content-mode SpacePicker, Workflows tab lists saved flows (and they're out of the accordion), favorites store toggle/persistence/notifications, row-star → Favorites tab round-trip (star, list, dblclick-create, unstar in place), search badges (>0 count pill, 0-match dim, cleared with the query), group-by catalog-header button (label + persistence), DG-func favorite resolves back to its FuncInfo |
 | `execution-preview-tests.ts` | Flow: execution preview | widget/viewer outputs render their live `.root` and are renderable; context-panel meta names the kind (not `[object Object]`); a rootless widget is not renderable; panel state machine (hidden → expanded on first renderable output; minimize remembered — content updates never pop it up; `clear()` hides but keeps the preference; caret click toggles + fires `onStateChanged`, header body does not; disabled panels never show); same node + same state → no preview rebuild (new state / other node → rebuild); **pin**: pinning gates `showForNode` to the pinned node (others ignored), the pinned node still updates in place, the pin survives `clear()`, `unpin()` releases, user-unpin fires `onUnpinned`, `markUpdating`/`clearUpdating` overlay/release the recalculating indicator over kept content; the panel is a pane of the view splitter, disabled in embedded views; **opening the panel minimizes the overview minimap** (one-shot, hidden → visible edge) |
-| `inline-preview-tests.ts` | Flow: inline preview | `supportsInlinePreview` (viewer/widget/graphics outputs only), default-off + size fallback, save/load round-trip of choice+size, the title-bar ⊞ toggle (capable nodes only, flips property, container appears at 300×300, off deletes the property), the context-menu item, live-root mounting through the bridge (claim marker, collapse/toggle-off release, placeholder without content), drag-resize persistence via ResizeObserver, layout estimates including the preview, the bottom panel's hosted-note handoff (`buildPreview` never steals a claimed root), `OutputPreviewPanel.refresh`, controller ownership (`inlinePreviewRoot`/`syncInlinePreviewOwnership`, stale keeps the last root), graphics outputs (SVG/PNG element built + cached per summary, no ownership marker, panel copy coexists, mounted in the node), the portal (content mounts once — no transformed ancestor, hover changes nothing, portal tracks the container across zoom/pan, grip present; collapse/toggle-off/no-content release), the overlap-interleave regression (portal DOM order follows node paint order; the covered portal carries an evenodd clip hole, the top one none, and elementFromPoint in the overlap hits the covering card — click-through), the fixed-position repro+fix (a fixed probe inside the node lands far from its viewport coords — the popup bug — while in the portal it lands exactly, at k=1 and 2), right-click routing (no node menu over preview content, node menu still on the card), a live Select Table → Scatter Plot run mounting the real viewer with client geometry unscaled at k=0.5/2, a live shell-attached run clicking the REAL axis selector (`d4-column-selector-column`) asserting its popup opens next to the viewer and is visible at k=1 and 1.5 and that plot right-click opens the viewer's menu, a live Gasteiger Partial Charges run rendering its graphics in the node (skips with a warning when JKG is down, probed via Chem:TestPythonRunning), autorun persistence (`metadata.settings.autorun` serializes; a flow saved live reopens with the scheduler on and the bolt lit, without it off; the toggle records/removes the setting), and the run-pending feedback (`inlinePreviewPending` truth table; an empty preview swaps its hint for a loader while pending and back; a kept preview gets/loses the recalculating overlay) |
-| `start-template-tests.ts` | Flow: start templates | the home-screen cards are exactly Workflow demo + Interactive viewers + Blank canvas (the Sequence demo card is asserted absent); the deployed Workflow Demo script carries `autorun`; every carded template has a card (`ff-start-template-<slug>`); the deployed Interactive Viewers script entity parses (canonical name + sketcher `//input` line, `metadata.settings.autorun` carried) and fully deserializes (19 nodes / 15 wires — an unregistered func would be silently skipped, so the counts are the regression); the card click loads the whole flow, hides the start panel, and re-enables autorun — that half probes AppData file serving first (reads the pre-existing Workflow Demo.flow) and skips with a console warning when the stand cannot serve files, since the DB-backed test still covers the graph |
+| `inline-preview-tests.ts` | Flow: inline preview | `supportsInlinePreview` (viewer/widget/graphics outputs only), new viewer nodes on + size fallback, save/load round-trip of choice+size, the title-bar ⊞ toggle (capable nodes only, flips property, container appears at 300×300, off deletes the property), the context-menu item, live-root mounting through the bridge (claim marker, collapse/toggle-off release, placeholder without content), drag-resize persistence via ResizeObserver, layout estimates including the preview, the bottom panel's hosted-note handoff (`buildPreview` never steals a claimed root), `OutputPreviewPanel.refresh`, controller ownership (`inlinePreviewRoot`/`syncInlinePreviewOwnership`, stale keeps the last root), graphics outputs (SVG/PNG element built + cached per summary, no ownership marker, panel copy coexists, mounted in the node), the portal (content mounts once — no transformed ancestor, hover changes nothing, portal tracks the container across zoom/pan, grip present; collapse/toggle-off/no-content release), the overlap-interleave regression (portal DOM order follows node paint order; the covered portal carries an evenodd clip hole, the top one none, and elementFromPoint in the overlap hits the covering card — click-through), the fixed-position repro+fix (a fixed probe inside the node lands far from its viewport coords — the popup bug — while in the portal it lands exactly, at k=1 and 2), right-click routing (no node menu over preview content, node menu still on the card), a live Select Table → Scatter Plot run mounting the real viewer with client geometry unscaled at k=0.5/2, a live shell-attached run clicking the REAL axis selector (`d4-column-selector-column`) asserting its popup opens next to the viewer and is visible at k=1 and 1.5 and that plot right-click opens the viewer's menu, a live Gasteiger Partial Charges run rendering its graphics in the node (skips with a warning when JKG is down, probed via Chem:TestPythonRunning), autorun persistence (`metadata.settings.autorun` serializes; a flow saved live reopens with the scheduler on and the bolt lit, without it off; the toggle records/removes the setting), and the run-pending feedback (`inlinePreviewPending` truth table; an empty preview swaps its hint for a loader while pending and back; a kept preview gets/loses the recalculating overlay) |
+| `start-template-tests.ts` | Flow: start templates | the home-screen cards are exactly Workflow demo + Interactive viewers + Blank canvas (the Sequence demo card is asserted absent); the deployed Workflow Demo script carries `autorun`; every carded template has a card (`ff-start-template-<slug>`); the deployed Interactive Viewers script entity parses (canonical name + sketcher `//input` line, `metadata.settings.autorun` carried) and fully deserializes (19 nodes / 15 wires, and no load-report missing step — a function the stand lacks would now be a placeholder that keeps the counts, so the report is the check); the card click loads the whole flow, hides the start panel, and re-enables autorun — that half probes AppData file serving first (reads the pre-existing Workflow Demo.flow) and skips with a console warning when the stand cannot serve files, since the DB-backed test still covers the graph |
 | `render-molecule-tests.ts` | Flow: render molecule | `Flow:renderMolecule` is registered + catalog-opted-in and runs through the platform; the widget's canvas keeps a full-resolution square backing store (>= 800, dpr-scaled by Chem) while CSS scales the display size to the container (styles are applied AFTER `grok.chem.canvasMol`, which pins `style.width/height` and rewrites the backing size — set-before is silently undone), inline styles not a funcflow.css class (the widget renders where Flow's stylesheet may not be loaded); an empty molecule yields a blank widget without throwing; the node's widget output supports the in-node preview and the `molecule` input is `semType: Molecule` (sketcher-compatible) |
+| `node-icon-tests.ts` | Flow: node icons | the icon per kind (file by type, viewer, function, category, chem, input/constant types, missing step), platform renderers (csv/xlsx/sprite) and the package `meta.icon` fallback (Charts' Chord), the icon on cards and collapsed pills following the file type, Open File titled with its file name (drop, import), older `Open File: <file>` titles shortened on load, new viewer nodes on / loaded and duplicated ones keep their state, `addNodeAtCenter` places big viewer nodes clear of the others |
 | `viewer-tests.ts` | Flow: viewers | core viewer node types registered; a viewer node's table input / viewer output / type+specs; emits `plot.fromType` + `setOptions` (clean + instrumented); no table → no emission |
 | `column-picker-tests.ts` | Flow: column picker | `column`/`column_list` inputs render a `ff-prop-pick-columns-<param>` icon; the request resolves the right dataframe input per column (JoinTables `keys1`→`table1`, `keys2`→`table2`); **viewer** axis options and **Select Column(s)** utilities get the picker too (resolving their `table` input); the request carries the icon as its menu `anchor`; `buildColumnMatchFilter` gates by `semType` / `columnTypeFilter`; no icon without an `onPickColumns` handler |
 | `connect-interaction-tests.ts` | Flow: connect interaction | `soleCompatibleInput` (drop-on-node decision): one compatible free input → its key, several/zero → null, taken inputs excluded; `soleCompatibleOutput` (reverse drop): real output wins over passthroughs, sole-passthrough fallback, ambiguous/incompatible → null |
@@ -594,7 +600,9 @@ value), `properties.viewerLook` (the accumulated options, look keys minus `#type
 - **In-node preview** (viewer nodes AND any func whose output socket is `viewer`/`widget`/`view`/`graphics`
   — `supportsInlinePreview` in [scheme.ts](src/rete/scheme.ts); a `view` is captured like a widget,
   `{type: 'widget'}` with the live `DG.View`, and its `.root` is what mounts): a title-bar **⊞ toggle** (and a node
-  context-menu item) sets `properties['inlinePreview']`, which reserves a container box at the
+  context-menu item) sets `properties['inlinePreview']` (a new `ViewerNode` is constructed with it ON; a
+  loaded node's saved properties replace the constructor's, so a flow saved with it off, or before the default,
+  stays off — off deletes the key), which reserves a container box at the
   bottom of the node body (size persisted in `properties['inlinePreviewSize']`, default 300×300)
   showing the **captured live root** (`ExecutionController.inlinePreviewRoot`, reached through
   `FlowEditorCallbacks.getInlinePreviewContent`). Both keys live in `properties`, so
@@ -646,6 +654,19 @@ value), `properties.viewerLook` (the accumulated options, look keys minus `#type
   showing that node. Layout estimates (`estimateNodeWidth/Height`) include the preview, and
   `.ff-node[data-inline-preview="true"]` lifts the 280px card cap.
   Tests: [tests/inline-preview-tests.ts](src/tests/inline-preview-tests.ts).
+
+### Node icons and file titles ([rete/node-icons.ts](src/rete/node-icons.ts))
+
+Every card and collapsed pill shows an icon left of its title (`nodeIconSpec` → `buildNodeIcon`, mounted by a ref
+callback in node-component and rebuilt only when `nodeIconKey` changes). Platform things get the platform's own
+icon: a file by its type (`ObjectHandler.renderIcon` of `DG.FileInfo.fromString(name)`, the Files tab's icon), a
+viewer (`DG.WidgetDescriptor.createIcon`, drawn 18px since the sprite is padded; a class the platform doesn't
+define falls back to the package's `meta.icon`, then a chart glyph), a script or query (`renderIcon` of the
+func). The rest: `FUNC_ICONS` by function name, then chem/bio, then the toolbox's `SECTION_ICONS` by the node's
+`dgCategory` (set by `FuncNode`); inputs and constants by value type. `estimateNodeWidth` includes the icon.
+Open File is titled with the file name alone (`fileNameOf`), on drop, import and after a run
+(`refreshOpenFileTitle`, which restamps only `isStampedFileTitle` labels); `deserializeFlow` shortens the older
+`Open File: <file>` stamp when it names the node's own file.
 
 ### Function Nodes ([rete/nodes/func-node.ts](src/rete/nodes/func-node.ts))
 
@@ -1019,11 +1040,29 @@ interface EmitOptions {
   instrumented?: boolean;     // false = clean script, true = try/catch + events
   runId?: string;             // UUID for this run (required when instrumented)
   enableBreakpoints?: boolean; // emit breakpoint pause code (debug mode)
-  haltOnError?: boolean;      // throw on first error (default true)
+  haltOnError?: boolean;      // true (default): end the run at the first failure; false: skip only its dependents
 }
 ```
 
-Each step is wrapped in try/catch and fires `funcflow.exec.<runId>` events: `run-start`, `node-start`, `node-complete`, `node-error`, `breakpoint-hit`, `run-complete`. Output values are summarized by an inline `__ff_summarize(value, declaredType?)` (DataFrame → row/col + clone, Column → name + 5-element sample, graphics → raw, primitives, etc.).
+Each step is wrapped in try/catch and fires `funcflow.exec.<runId>` events: `run-start`, `node-start`, `node-complete`, `node-error`, `node-skipped`, `breakpoint-hit`, `run-complete`.
+
+**Guarded steps (#4895, #4828)**: every instrumented step is emitted as `let <decls>;` (kept in body scope —
+later steps read them) followed by `__ff_s<i>: if (__ff_ready('<id>', [<direct predecessors in this script>])) {
+…step… }`. `__ff_ready` throws when the run was stopped (`__ffAbortedRuns`, set by `stopRun`; a JS call can't be
+interrupted, so Stop/close end the run before the NEXT step), and returns false + emits `node-skipped {cause}` when a
+predecessor is in `__ff_failed` (failed or skipped, mapped to the root failure — so a skip names that branch's own
+failed step). The controller passes `haltOnError: false`: a step's `catch` calls `__ff_fail(id, title, err)`
+(records the failure, `console.error`s it with the text, emits `node-error` with `__ff_errText(err)` — platform
+failures arrive as raw strings or Dart exceptions, never assume `.message`) and `break`s out of its labeled block, so
+nothing after its `try` runs. What runs once a step succeeded (an Output's SetVar calls, a SetVar's registration and
+output assignment, semtype detection, the stash) is emitted into a separate `after` list that `guardStep` wraps in its
+own try: a failure there fails that step, never the run. A step with no code of its own (a Breakpoint outside Debug)
+still gets an empty guard, so a failure passes through it. `run-complete` carries `success: no failures`; the
+controller's end-of-run sweep marks only unreached steps downstream of a failure. Dependencies are connections whose source is emitted in the same script (data, pass-through,
+order edges); values read through `_ffLive` were captured and never fail. Clean (headless) scripts are unchanged: they
+stop at the first failure, which is the function-call contract. Autorun and live runs pass `background: true` — no
+balloons; manual runs end with `"X" failed — N steps after it were skipped`. A script that cannot start is always
+`console.error`ed and, unless the run is an incremental (preserveState) slice, says `Run failed: …`. Output values are summarized by an inline `__ff_summarize(value, declaredType?)` (DataFrame → row/col + clone, Column → name + 5-element sample, graphics → raw, primitives, etc.).
 
 **Variable hoisting**: when wrapping `let x = ...`, the declaration is hoisted before `try` and only the assignment goes inside, so downstream nodes can reference `x`.
 
@@ -1070,12 +1109,17 @@ KNIME-inspired live feedback. The script runs in the same browser tab and commun
 | completed | green + checkmark via `::after` | white |
 | errored | red + `!` via `::after` | light red |
 | stale | gray, 65% opacity | light gray |
+| skipped | gray with a white bar (`::after`); collapsed cards get a dashed left edge | light gray |
 
 The status circle is part of the title bar; CSS keyframes drive the pulse animation — no JS animation timer needed.
 
 ### Execution Modes
 
-- **Run** — instrumented script with live visualization. Breakpoints skipped.
+- **Run** — instrumented script with live visualization. Breakpoints skipped. A failure skips only its dependents.
+- **Stop** (ribbon/menu → `ExecutionController.stop()`, and closing the view via `dispose`) — `stopRun()` marks the
+  run aborted; the script ends before its next step; a step that was running is marked "Stopped" (`markStopped`;
+  `dispose` skips the visuals). Whoever waits on the run is settled (`settleWaiter`: a `produceTableForNode` slice
+  resolves, else `onRunEnd(false)`), and so is the waiter of a run superseded by a new one.
 - **Debug** — same as Run but breakpoint nodes pause via `await new Promise(...)` resolved on `funcflow.exec.<runId>.continue`.
 - **Run from here** (node context menu, `runDownstream`) — the node and its downstream cone
   (`sliceDownFrom`), grown upstream to the captured boundary (`expandToLiveBoundary`): every other input is
@@ -1155,12 +1199,18 @@ with full research trail: [docs/OUTPUT-VIEWS-PLAN.md](docs/OUTPUT-VIEWS-PLAN.md)
   `saveDialog()` — name (with a one-line reserved duplicate-name advisory under it; a fresh flow
   pre-uniquifies its template name), description, a **Space** form row (value + "Choose…"/"Change…"
   link toggling a framed `SpacePicker`, × clears; the picker's footer link reads "New space…" or
-  "New subspace…" depending on selection), and a run-aware **Dashboard** section below with a
+  "New subspace…" depending on selection; for a bound flow living in a space — found from its namespace by
+  `spaceOf` ([utils/space-of.ts](src/utils/space-of.ts)), asynchronously; an answer after Save was pressed is ignored,
+  a pick made meanwhile stands — Save shows that space with "Move…" and no × (nothing here takes a flow out of a
+  space) and only a different pick moves it, while Save As pre-picks it so the copy lands next to the original (and
+  the duplicate-name advisory counts the original); a flow whose saved script was deleted is re-created in the space
+  it lived in), and a run-aware **Dashboard** section below with a
   stable min-height (no computed outputs → a "Run the flow" button; while the run goes the section
   shows a loader and **Save is disabled**; `saveDialogRunEnd(success)` then renders outputs, a
   "run failed" notice, or a "produced no result tables" notice with "Run again" — never the initial
   hint again; outputs → icon rows + a "Create dashboard" toggle, plus, when a dashboard is already
-  bound, a "Publish: update existing / as new" choice applied only at Save time). OK saves the
+  bound, a "Publish: update existing / as new" choice applied only at Save time — on Save As a note instead
+  (`ff-save-dash-copy-note`): a copy always gets a new dashboard, #4911). OK saves the
   script (updating the bound entity in place; `Save As…` passes
   `{asNew: true}`), then opens the **platform's standard Save-project dialog** —
   `DG.Project.showSaveDialog({tables, views, layouts, name, description, project})`, new js-api
@@ -1210,7 +1260,28 @@ with full research trail: [docs/OUTPUT-VIEWS-PLAN.md](docs/OUTPUT-VIEWS-PLAN.md)
 }
 ```
 
-`serializeFlow(flow, settings)` produces the doc; `deserializeFlow(doc, flow)` clears and rebuilds. Unknown `typeName`s are skipped with a console warning. Connections referencing missing nodes are silently dropped.
+`serializeFlow(flow, settings)` produces the doc; `deserializeFlow(doc, flow)` clears, rebuilds and returns a
+`FlowLoadReport`. An unknown `typeName` is first resolved by its function's name (and package, when the type name has
+one; `:<name>` is a package-less collision — `resolveFuncNodeType`: the client catalog, then the server's scripts and
+queries with their params; only a single match counts, several are reported as such), which covers
+functions off the catalog, renamed roles and flows saved after the page built its catalog. Otherwise the step becomes a
+**`MissingStepNode` placeholder** ([rete/nodes/missing-step-node.ts](src/rete/nodes/missing-step-node.ts),
+`node.missingFunc`): a `utility` with `dynamic` sockets for exactly the ports its wires use, its original `typeName`,
+properties and inputValues (so it saves back verbatim and the step returns once the package is installed), a red dashed
+card ("Missing function: X"), a Missing function pane, an `extraValidator` that makes it unready (runs skip it and its
+cone), a validator warning, and a clean-script `throw` naming it; `FlowEntityHandler.compileToJs` refuses such a flow
+before anything runs. Duplicate/paste keep a placeholder (`materializeClip` falls back to `createMissingStepNode`); a
+placeholder never offers an in-node preview, and its saved `viewerType` does not make it a viewer step. A wire whose
+slot key no longer exists is dropped and counted. The view turns the report into one warning balloon
+(`loadReportMessage`, advice text from `missingStepAdvice`) on every load path except Browse previews
+(`forScript(script, {preview: true})`, which keep it on the canvas); Import .flow… and templates skip their success
+balloon then.
+
+**Self-calls** ([compiler/self-call.ts](src/compiler/self-call.ts)): `selfCallChain(stepFuncs, owner)` follows saved
+flows' bodies (step type names → functions via `funcForNodeType`, bodies parsed once per text) and compares by entity
+id; `FlowEditor.ownerFlow()` is the bound script (set by the view). The validator reports a cycle as an error, the view
+refuses adding a step that would close one (`refusesSelfStep`), and `FlowEntityHandler.run` throws
+`selfCallMessage(chain)` before compiling.
 
 ### Bundled demos: `files/*.flow` vs `scripts/*.flow`
 

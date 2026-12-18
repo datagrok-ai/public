@@ -6,10 +6,13 @@ Feature: Viewer chrome — title and description, Pick Up / Apply, the context m
   (the tile viewer's above/below content, the trellis plot's description slot) keeps its own.
   Then what the `*-ui.md` checklists ask of several viewers alike: Pick Up on one viewer and Apply
   on a second of the same type copies a setting, and a later change of the first leaves the second
-  as it was; Tooltip > Edit... opens the tooltip editor ("Edit Aggregated Tooltip" for the line
-  chart, which aggregates its points) and CANCEL closes it; the context menu carries the General and Tooltip groups, and General's Clone and Close act; the viewer
-  added to the right of the grid, docks along the left edge of the view by its title bar, and its "?"
-  icon opens its help page (the page's title is searched in the help panel).
+  as it was (the trellis plot's is `trellis-plot-persistence-and-export.feature`'s); the context menu
+  carries the General and Tooltip groups, and General's Clone and Close act; and the "?" icon opens
+  the viewer's help page (the page's title is searched in the help panel). Tooltip > Edit... opening
+  the tooltip editor is `tooltips/edit-tooltip.feature` (the scatter plot's Edit Tooltip, CANCEL
+  closing it) and `tooltips/line-chart-aggregated-tooltip.feature` (Edit Aggregated Tooltip); a viewer
+  docked along an edge of the view by its title bar is `viewers-docking.feature` (the left edge
+  included).
   Not translated: the General items that leave the page (Save to Gallery, Save as PNG, Embed...)
   beyond being offered, editing the tooltip's columns inside the dialog, and undocking the viewer
   into a floating window.
@@ -41,9 +44,9 @@ Feature: Viewer chrome — title and description, Pick Up / Apply, the context m
     Then description of <viewer> viewer should be visible
     And the description of <viewer> viewer should be below its content
     When user sets "Description Position" property of <viewer> viewer to "Left"
-    Then description of <viewer> viewer should be visible
+    Then the description of <viewer> viewer should be left of its content
     When user sets "Description Position" property of <viewer> viewer to "Right"
-    Then description of <viewer> viewer should be visible
+    Then the description of <viewer> viewer should be right of its content
     When user sets "Description Visibility Mode" property of <viewer> viewer to "Never"
     Then description of <viewer> viewer should be absent
     When user sets properties of <viewer> viewer:
@@ -84,25 +87,9 @@ Feature: Viewer chrome — title and description, Pick Up / Apply, the context m
       | viewer       | property    | value     | other     |
       | scatter plot | Color       | RACE      | SEX       |
       | box plot     | Category 1  | RACE      | DIS_POP   |
-      | trellis plot | Viewer Type | Bar chart | Histogram |
       | line chart   | lineWidth   | 3         | 5         |
       | bar chart    | Stack       | SEX       | RACE      |
       | histogram    | Bins        | 15        | 30        |
-
-  Scenario Outline: Tooltip > Edit... opens the tooltip editor of the <viewer>, and CANCEL closes it
-    Given user adds a <viewer> viewer
-    Then <viewer> viewer should be painted
-    When user picks "Tooltip > Edit..." from the viewer menu of <viewer> viewer
-    Then "<dialog>" dialog should be visible
-    When user clicks on CANCEL button in "<dialog>" dialog
-    Then "<dialog>" dialog should be absent
-    And no errors should have been logged
-
-    Examples:
-      | viewer     | dialog                  |
-      | line chart | Edit Aggregated Tooltip |
-      | box plot   | Edit Tooltip            |
-      | pc plot    | Edit Tooltip            |
 
   Scenario Outline: The <viewer>'s context menu offers the General and Tooltip groups, and General clones and closes it
     Given user adds a <viewer> viewer
@@ -126,18 +113,6 @@ Feature: Viewer chrome — title and description, Pick Up / Apply, the context m
       | viewer       | own item                  |
       | pc plot      | Columns > Columns         |
       | trellis plot | Pick Up / Apply > Pick Up |
-
-  Scenario Outline: The <viewer> docks along the left edge by its title bar
-    Given user adds a <viewer> viewer
-    Then <viewer> viewer should not be docked along the left edge of the view
-    When user docks <viewer> viewer to the left edge of the view
-    Then <viewer> viewer should be docked along the left edge of the view
-    And no errors should have been logged
-
-    Examples:
-      | viewer       |
-      | pc plot      |
-      | trellis plot |
 
   Scenario Outline: The <viewer> opens its help from the title bar
     Given the stand serves the help pages

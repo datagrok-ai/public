@@ -89,6 +89,9 @@ element('color picker icon', {selector: '[name="legend-icon-color-picker"]',
   description: 'the palette icon a hovered legend item shows to its left (the platform appends it to the page body)'});
 element('marker picker icon', {selector: '[name="legend-icon-marker-picker"]',
   description: 'the shape icon a hovered marker item of a legend shows'});
+kind('marker shape', {aliases: ['marker shapes'], selector: '.d4-menu-icons-list [name^="icon-viewers/markers/"]',
+  match: ['dart'], dartNames: ['icon-viewers/markers/{q}.svg'],
+  description: 'a shape of the menu the marker picker icon opens, by its marker type ("star" marker shape, "triangle top" marker shape)'});
 element('column picker popup', {selector: '.d4-column-grid', aliases: ['column grid popup'],
   description: 'the column grid a Dart column selector or a + icon opens (the platform appends it to the page body); absent once a column is taken or the picker is dismissed'});
 element('help panel', {selector: '.grok-help', aliases: ['help pane'],

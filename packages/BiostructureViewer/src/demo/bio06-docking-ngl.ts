@@ -3,7 +3,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 
 import {DemoScript} from '@datagrok-libraries/tutorials/src/demo-script';
-import {handleError} from './utils';
+import {awaitDemoRendered, handleError} from './utils';
 import {INglViewer} from '@datagrok-libraries/bio/src/viewers/ngl-gl-viewer';
 
 import {awaitGrid} from '../tests/utils';
@@ -61,7 +61,7 @@ export async function demoBio06NoScript(): Promise<void> {
     //   const layout = DG.ViewLayout.fromJson(layoutStr);
     //   view.loadLayout(layout);
     // });
-    await awaitGrid(view.grid, 5000);
+    await awaitDemoRendered('demoBioDockingConformations', [awaitGrid(view.grid, 5000)]);
   } finally {
     pi.close();
   }

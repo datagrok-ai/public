@@ -4,7 +4,7 @@
   "sources": [
     "css/power-pack.css"
   ],
-  "version": "1.9.0",
+  "version": "1.9.2",
   "author": {
     "name": "Andrew Skalkin",
     "email": "askalkin@datagrok.ai"
@@ -30,7 +30,7 @@
     "cash-dom": "catalog:",
     "codemirror": "^6.0.1",
     "core-js": "^3.37.0",
-    "datagrok-api": "workspace:^",
+    "datagrok-api": "^1.28.1",
     "dayjs": "catalog:",
     "exceljs": "catalog:",
     "fuse.js": "^6.6.2",
@@ -41,6 +41,13 @@
     "@playwright/test": "^1.48.0",
     "path": "^0.12.7",
     "yaml": "^2.3.4"
+  },
+  "overrides": {
+    "uuid": "^11.1.1",
+    "unzipper": "^0.12.5",
+    "archiver-utils": {
+      "glob": "^15.0.5"
+    }
   },
   "scripts": {
     "build": "grok build",

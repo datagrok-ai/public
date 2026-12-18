@@ -1705,31 +1705,18 @@ async function refreshBrowseTree(page: Page): Promise<boolean> {
 
 /** The tree is (re)built, or shown as it was. The groups a build reopens still fetch their children when
  * the tree is on the page: a row found then moves as they arrive, and a click aimed at it lands on the row
- * that took its place. Groups filled without that state (Databases adds its sources when their list arrives,
- * Apps its apps once the functions are in) add rows later still, so a built tree counts as settled once its
- * rows have held for a second. */
+ * that took its place. Every group fills through `loadChildren` (Databases and Credentials too, which add
+ * their sources when the list arrives), so its `data-state` says when its rows are in. */
 async function settleBrowseTree(page: Page, how: 'built' | 'refreshed' | 'shown'): Promise<void> {
   await expect.poll(() => page.evaluate(() => document.querySelectorAll('.grok-view-browse .d4-tree-view-group-host[data-state="loading"], ' +
     '.layout-browse .d4-tree-view-group-host[data-state="loading"]').length),
   {message: `Browse tree groups still fetching their children, the tree ${how}`, timeout: pollMs(30000)}).toBe(0);
-  if (how === 'shown')
-    return;
-  let rows = -1;
-  let since = Date.now();
-  await expect.poll(async () => {
-    const now = await page.evaluate(() => document.querySelectorAll('.grok-view-browse .d4-tree-view-node, .layout-browse .d4-tree-view-node').length);
-    if (now !== rows) {
-      rows = now;
-      since = Date.now();
-    }
-    return Date.now() - since >= 1000;
-  }, {message: `the Browse tree rows settling, the tree ${how}`, timeout: pollMs(30000), intervals: [200]}).toBe(true);
 }
 
 export const refreshBrowse = When('user refreshes the browse tree', async (page: Page) => {
   if (!await refreshBrowseTree(page))
     throw new Error('the Browse panel is not open: "the browse panel is open" comes first');
-}, {tier: 'ui', description: 'the Refresh icon of the Browse toolbar; done when the tree is rebuilt, its groups have fetched their children and its rows have held for a second — a node aimed at earlier is replaced under the pointer'});
+}, {tier: 'ui', description: 'the Refresh icon of the Browse toolbar; done when the tree is rebuilt and its groups have fetched their children — a node aimed at earlier is replaced under the pointer'});
 
 export const layoutsDeleted = Given('the layouts named {string} are deleted when the feature ends', async (page: Page, list: string) => {
   const names = namesOf(list);
@@ -2346,18 +2333,38 @@ const serverUsers = (page: Page, login: string): Promise<{id: string; status: st
 /** Like the global setup's bddsecond: the login is the name the gallery shows, and `<login>@datagrok.ai`
  * the mail. The favorites are the running account's; a run that died between Add and Remove left one. */
 export const userOnServer = Given('a user {string} is on the server', async (page: Page, login: string) => {
+  await page.evaluate(async (l) => {
+    if (await grok.dapi.users.filter(`login = "${l}"`).first())
+      return;
+    const made = DG.User.create();
+    made.login = l;
+    made.email = `${l}@datagrok.ai`;
+    made.firstName = l;
+    made.lastName = '';
+    made.status = 'active';
+    await grok.dapi.users.save(made);
+  }, login);
+  await restoreFixtureUser(page, login);
+  await putFixtureNameBack(page, login);
+  const pending = namesPutBackAtEnd.get(page) ?? new Set<string>();
+  namesPutBackAtEnd.set(page, pending);
+  if (!pending.has(login)) {
+    pending.add(login);
+    atFeatureEnd(page, async () => {
+      pending.delete(login);
+      await restoreFixtureUser(page, login);
+      await putFixtureNameBack(page, login);
+    });
+  }
+}, {tier: 'api', description: 'a fixture user made once per stand, since users cannot be deleted: found by login or created; put back to active, out of the favorites and to its own name (the login, no last name), now and at feature end'});
+
+/** Out of the running account's favorites and active again: a feature that stopped between Disable and Enable, or
+ * between Add and Remove, left it otherwise. */
+async function restoreFixtureUser(page: Page, login: string): Promise<void> {
   const status = await page.evaluate(async (l) => {
     const user = await grok.dapi.users.filter(`login = "${l}"`).first();
-    if (!user) {
-      const made = DG.User.create();
-      made.login = l;
-      made.email = `${l}@datagrok.ai`;
-      made.firstName = l;
-      made.lastName = '';
-      made.status = 'active';
-      await grok.dapi.users.save(made);
-      return 'active';
-    }
+    if (!user)
+      return 'no such user';
     for (const favorite of await grok.dapi.entities.getFavorites())
       if (favorite.id === user.id)
         await (window as any).grok_Favorites_Remove(favorite.dart, null);
@@ -2369,17 +2376,7 @@ export const userOnServer = Given('a user {string} is on the server', async (pag
   }
   await expect.poll(() => serverUsers(page, login).then((users) => users.map((u) => u.status).join(', ') || 'no such user'),
     {message: `the user "${login}"`, timeout: pollMs(30000)}).toBe('active');
-  await putFixtureNameBack(page, login);
-  const pending = namesPutBackAtEnd.get(page) ?? new Set<string>();
-  namesPutBackAtEnd.set(page, pending);
-  if (!pending.has(login)) {
-    pending.add(login);
-    atFeatureEnd(page, () => {
-      pending.delete(login);
-      return putFixtureNameBack(page, login);
-    });
-  }
-}, {tier: 'api', description: 'a fixture user made once per stand, since users cannot be deleted: found by login or created; put back to active, out of the favorites and to its own name (the login, no last name), now and at feature end'});
+}
 
 const namesPutBackAtEnd = new WeakMap<Page, Set<string>>();
 

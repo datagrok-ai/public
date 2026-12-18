@@ -47,13 +47,13 @@ Feature: Formula Lines dialog regressions from GitHub
     When user clicks on "ADD NEW" button in "Formula Lines" dialog
     And user picks "Line - Vertical" from the open menu
     Then editor of Column input in "Formula Lines" dialog should have text "Competition assay Date"
-    And Value input in "Formula Lines" dialog should have value "1528502400000000"
-    And the "current item" reading of scatter plot viewer in "Formula Lines" dialog should be "${Competition assay Date} = 1528502400000000.0"
+    And Value input in "Formula Lines" dialog should have value "Date(2018, 6, 9)"
+    And the "current item" reading of scatter plot viewer in "Formula Lines" dialog should be "${Competition assay Date} = Date(2018, 6, 9)"
     And the "formula lines" reading of scatter plot viewer in "Formula Lines" dialog should be 1
     And no error or warning balloon should have been shown
     When user clicks OK button in "Formula Lines" dialog
     Then the "Formula Lines" dialog should close
-    And "formulaLines" property of scatter plot viewer should contain "${Competition assay Date} = 1528502400000000.0"
+    And "formulaLines" property of scatter plot viewer should contain "${Competition assay Date} = Date(2018, 6, 9)"
     And the "formula lines" reading of scatter plot viewer should be 1
     And scatter plot viewer should draw 1 formula line
     And the "Competition assay Date" line of scatter plot viewer should lie within its x axis

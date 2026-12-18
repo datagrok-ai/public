@@ -163,8 +163,9 @@ export function powerPackSearchProvider() : any {
 //input: int currentIndexToSet { optional: true }
 //input: bool isDataFrameValue { optional: true }
 //input: bool isAnnotationArea { optional: true }
-export function formulaLinesDialog(src: any, currentIndexToSet?: number, isDataFrameValue?: boolean, isAnnotationArea?: boolean) : void {
-  PackageFunctions.formulaLinesDialog(src, currentIndexToSet, isDataFrameValue, isAnnotationArea);
+//input: string newItem { optional: true }
+export function formulaLinesDialog(src: any, currentIndexToSet?: number, isDataFrameValue?: boolean, isAnnotationArea?: boolean, newItem?: string) : void {
+  PackageFunctions.formulaLinesDialog(src, currentIndexToSet, isDataFrameValue, isAnnotationArea, newItem);
 }
 
 //meta.role: init

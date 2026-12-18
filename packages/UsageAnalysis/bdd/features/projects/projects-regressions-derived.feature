@@ -1,6 +1,6 @@
 @realizes:views.projects
 Feature: Projects regressions: a data-sync project with a published pivot saved as a zip
-  Regression guard for GROK-19580 (Save as Zip of a data-sync project with a published pivot): demog
+  Regression guard for GROK-19580 (Save as Zip of a data-sync project with a published pivot): demog-1000
   is opened by a double-click in Browse > Files > Demo (it stands for SPGI in the report), a pivot
   table from the toolbox is published into the workspace, the project is saved with Data sync through
   the ribbon's Save dialog (its Creation script, the pivot's Aggregate call, shown there) and saved as
@@ -32,25 +32,25 @@ Feature: Projects regressions: a data-sync project with a published pivot saved 
     Given the browse panel is open
     Given Files tree node inside browse tree is expanded
     And Files---Demo tree node inside browse tree is expanded
-    When user double-clicks Files---Demo---demog.csv tree node inside browse tree
-    Then the "demog" view should be current
+    When user double-clicks Files---Demo---demog-1000.csv tree node inside browse tree
+    Then the "demog-1000" view should be current
     Given the toolbox pane is shown
     When user clicks on "pivot table" icon in toolbox
     Then pivot table viewer should be visible
     When user clicks on the "add to workspace" area of pivot table viewer
-    Then the "demog aggregation" view should be current
+    Then the "demog-1000 aggregation" view should be current
     When user clicks on Save ribbon item
     Then "Save project" dialog should be visible
-    And "Creation script" button in "demog" project table in "Save project" dialog should be visible
-    And Data sync switch in "demog" project table in "Save project" dialog should be checked
-    And Data sync switch in "demog aggregation" project table in "Save project" dialog should be checked
-    When user clicks on "Creation script" button in "demog aggregation" project table in "Save project" dialog
-    Then the text area of "demog aggregation" project table in "Save project" dialog should contain "Aggregate("
+    And "Creation script" button in "demog-1000" project table in "Save project" dialog should be visible
+    And Data sync switch in "demog-1000" project table in "Save project" dialog should be checked
+    And Data sync switch in "demog-1000 aggregation" project table in "Save project" dialog should be checked
+    When user clicks on "Creation script" button in "demog-1000 aggregation" project table in "Save project" dialog
+    Then the text area of "demog-1000 aggregation" project table in "Save project" dialog should contain "Aggregate("
     When user enters "BDDRegZip{time}" into Name text input in "Save project" dialog
     And user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close
     And "Share BDDRegZip{time}" dialog should be visible
-    And the "demog aggregation" table of the "BDDRegZip{time}" project should be saved with data sync
+    And the "demog-1000 aggregation" table of the "BDDRegZip{time}" project should be saved with data sync
     When user clicks on CANCEL button in "Share BDDRegZip{time}" dialog
     Then the "Share BDDRegZip{time}" dialog should close
     When user closes all views

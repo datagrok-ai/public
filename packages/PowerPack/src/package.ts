@@ -437,6 +437,7 @@ export class PackageFunctions {
     @grok.decorators.param({type: 'int', options: {optional: true}}) currentIndexToSet?: number,
     @grok.decorators.param({type: 'bool', options: {optional: true}}) isDataFrameValue?: boolean,
     @grok.decorators.param({type: 'bool', options: {optional: true}}) isAnnotationArea?: boolean,
+    @grok.decorators.param({type: 'string', options: {optional: true}}) newItem?: string,
   ): void {
     const options = Object.keys(_properties)
       .filter((k) => k in DEFAULT_OPTIONS)
@@ -447,6 +448,7 @@ export class PackageFunctions {
       index: currentIndexToSet,
       isDataFrame: isDataFrameValue,
       isAnnotationArea: isAnnotationArea,
+      newItem: newItem ? JSON.parse(newItem) : undefined,
     });
   }
 
@@ -546,7 +548,7 @@ grok.events.onContextMenu.subscribe((args) => {
   else if (src.type === DG.VIEWER.TRELLIS_PLOT) {
     const viewerType = src.getOptions().look['viewerType'];
     if (viewersToSetMenu.includes(viewerType as DG.VIEWER))
-      menu = args.args.menu.find(viewerType).find('Tools');
+      menu = args.args.menu.find(viewerType)?.find('Tools');
   }
 
   menu?.item('Formula Lines...', () => PackageFunctions.formulaLinesDialog(src));

@@ -120,6 +120,8 @@ export class RGroupsAnalysisTutorial extends Tutorial {
 
     await this.action('In the grid, press Shift+Drag Mouse Down', combineLatest([this.t.onSelectionChanged,
       new Observable((subscriber: any) => {
+        // the selection shows in the Context Panel; the learner may have closed it, leaving no panel to watch
+        grok.shell.windows.showContextPanel = true;
         const observer = new MutationObserver((mutationsList, observer) => {
           mutationsList.forEach((m) => {
             //@ts-ignore
@@ -167,9 +169,12 @@ export class RGroupsAnalysisTutorial extends Tutorial {
     let overPane = false;
     const paneMoves = fromEvent(document, 'mousemove')
       .subscribe((e) => overPane = (e.target as HTMLElement).closest?.('.d4-pane-distributions') != null);
-    await this.action('In the pane, hover over line charts to see distributions',
-      interval(200).pipe(filter(() => overPane && $('.d4-tooltip').css('display') === 'block')), distrLineChart);
-    paneMoves.unsubscribe();
+    try {
+      await this.action('In the pane, hover over line charts to see distributions',
+        interval(200).pipe(filter(() => overPane && $('.d4-tooltip').css('display') === 'block')), distrLineChart);
+    } finally {
+      paneMoves.unsubscribe();
+    }
 
     this.title('Get a different view', true);
     this.describe(`The trellis plot initially shows pie charts, but you can change visualizations to

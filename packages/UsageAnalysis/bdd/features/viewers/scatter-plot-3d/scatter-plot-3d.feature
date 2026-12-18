@@ -3,11 +3,13 @@ Feature: 3D scatter plot
   The 3D scatter plot through its own readings — the WebGL frame's signature, the camera, the rows
   drawn, the current row, the rows a mouse-over group highlights — and its hit areas: the axes are
   assigned automatically and follow the column properties, a categorical color draws a legend of
-  the values and a numeric one takes it away, marker type and opacity, axes and a logarithmic axis
-  redraw the scene, a drag rotates the camera and Reset View brings it home, the wheel zooms, a
-  click on a point sets the current row and Shift-click selects it, filtered-out points come back
-  as ghosts, a hover on a bar chart highlights the matching points unless Show Mouse Over Row
-  Group is off, and the legend docks where Legend Position says. One journey on demog-1000.
+  the values and a numeric one takes it away, marker type, opacity and the axes redraw the scene, a
+  drag rotates the camera and Reset View brings it home, the wheel zooms, a click on the point
+  under the pointer at the home camera (row 779, X0273T44004500022) makes its row current, a hover on
+  a bar chart highlights the matching points unless Show Mouse Over Row Group is off, and the legend
+  docks where Legend Position says. One journey on demog-1000. Logarithmic axes are
+  `scatter-plot-3d-look.feature`'s, the selection clicks and Show Filtered Out Points
+  `scatter-plot-3d-interaction.feature`'s.
 
   Background:
     Given user is logged in
@@ -76,15 +78,6 @@ Feature: 3D scatter plot
     Then the "scene signature" reading of 3d scatter plot viewer should differ from before
     And no errors should have been logged
 
-  Scenario: A logarithmic X axis re-scales the scene without error
-    When user sets "X Axis Type" property of 3d scatter plot viewer to "logarithmic"
-    Then the "scene signature" reading of 3d scatter plot viewer should differ from before
-    And no errors should have been logged
-    And no error or warning balloon should have been shown
-    When user sets "X Axis Type" property of 3d scatter plot viewer to "linear"
-    Then the "scene signature" reading of 3d scatter plot viewer should differ from before
-    And no errors should have been logged
-
   Scenario: A drag rotates the scene and Reset View brings the camera home
     When user drags across the "view" area of 3d scatter plot viewer
     Then the "camera x" reading of 3d scatter plot viewer should differ from before
@@ -104,28 +97,11 @@ Feature: 3D scatter plot
     Then the "camera distance" reading of 3d scatter plot viewer should be higher than before
     And no errors should have been logged
 
-  Scenario: A click makes a row current, Shift-click selects it
+  Scenario: A click makes the row under the pointer current
+    When user picks "Reset View" from the context menu of 3d scatter plot viewer
+    Then the "camera distance" reading of 3d scatter plot viewer should be 4
     When user clicks on the "point" area of 3d scatter plot viewer
-    Then the "current row" reading of 3d scatter plot viewer should differ from before
-    And the table should have a current row
-    When user clears the row selection
-    And user clicks on the "point" area of 3d scatter plot viewer holding Shift
-    Then some rows should be selected
-    And the "scene signature" reading of 3d scatter plot viewer should differ from before
-    When user clears the row selection
-    Then no errors should have been logged
-
-  Scenario: Show Filtered Out Points brings the filtered-away rows back
-    When user filters rows where "SEX" is "F"
-    Then 553 rows should pass the filter
-    And the "rows shown" reading of 3d scatter plot viewer should be lower than before
-    When user sets "Show Filtered Out Points" property of 3d scatter plot viewer to "true"
-    Then the "rows shown" reading of 3d scatter plot viewer should be 872
-    And the "scene signature" reading of 3d scatter plot viewer should differ from before
-    When user sets "Show Filtered Out Points" property of 3d scatter plot viewer to "false"
-    Then the "rows shown" reading of 3d scatter plot viewer should be lower than before
-    When user resets the filter
-    Then the "rows shown" reading of 3d scatter plot viewer should be 872
+    Then "USUBJID" of the current row should be "X0273T44004500022"
     And no errors should have been logged
 
   Scenario: A hover on a bar chart highlights the matching points

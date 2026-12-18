@@ -10,6 +10,8 @@
 
 ## Won't do
 
+- `visual-query-parameter`'s share of the saved query (2026-12-13): the Share dialog of a query, its "Shared"
+  balloon and the grant's level read back are `sharing/sharing-recipient`.
 - The run dialog's checks (min and max, text in an int, a validator, choices, a nullable left empty): ApiTests
   `Widgets: InputForm validation and events`, `Widgets: InputForm skipLogic`, `Property: Header parsing`.
 - Rename... refusing a name with no letter: `DbEntityMeta.getRenameDialog`'s rule, the same for every entity.

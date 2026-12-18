@@ -42,6 +42,10 @@ Nothing planned.
 
 ## Won't do
 
+- **3.2's project moved into a space, and 3.3's reload as scenarios of their own** (2026-12-13): the molecules a
+  project shows from a space are the reopened project's (`persistence-and-delete` 3.2), a project opening from a space
+  is `projects/projects-move`, and the reload with the pane and tooltip read after it is the emptied-fields
+  scenario's own reload (`persistence-and-delete`).
 - **The marker of a cell with metadata.** A status provider on the grid that reports every drawn dot is the kind
   of per-render signal the library does not take; the features claim the values through the marker's tooltip,
   built from the same cache the dot is drawn from.
@@ -55,9 +59,10 @@ Nothing planned.
 
 ### Notes on defects met
 
-- **Emptied fields in the cell's dialog keep their values — by design.** Save does not delete an emptied field
-  (`buildPropertiesValues` deletes one only for Database meta); GROK-15602 was resolved by Clear values for the
-  schema, and `persistence-and-delete` claims both.
+- **A field emptied in the cell's dialog and saved is deleted** since core #2288 (2026-12-11, "a cleared field is
+  deleted"); before, Save kept it and GROK-15602 was answered by Clear values for the schema. `persistence-and-delete`
+  claims both: one field emptied and gone in the dialog, the pane and the server's values right after Save, the
+  other still there after a reload, and Clear values emptying a cell.
 - **The values of a deleted schema — GROK-18980.** On 2026-10-01 and since, the cell's pane shows no section and no
   value once the schema is deleted, its type still there; `persistence-and-delete` claims that.
 

@@ -10,10 +10,14 @@ Datagrok unlocks the value of the complex data by empowering non-technical users
   * [Collaborate with others](/help/collaborate/sharing).
 `;
 
-// Text written by users or a model, or taken from data: scripts and event handlers are dropped
+// Markdown is sanitized: scripts, event handlers and inline styles are dropped
 let untrusted = 'A cell value: <img src="/no-such-image.png" onerror="grok.shell.info(\'ran\')"> **stays formatted**';
+
+// Text the package ships may keep its HTML with `trusted: true`; never pass it for text from users, a model or data
+let own = 'Click <i class="fas fa-play" style="color: var(--green-2)"></i> to run';
 
 grok.shell.newView('Markdown example', [
   ui.markdown(document),
-  ui.markdown(untrusted, {sanitize: true})
+  ui.markdown(untrusted),
+  ui.markdown(own, {trusted: true})
 ]);

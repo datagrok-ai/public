@@ -1,5 +1,9 @@
 # Charts changelog
 
+## v.next
+
+* core#2570: Globe: Fixed three.js errors when a 3D scatter plot was opened earlier in the session
+
 ## 1.9.0 (2026-11-27)
 
 * core#1765: Detectors: Declared the column types the semantic type detectors check, so the platform no longer calls them for other columns

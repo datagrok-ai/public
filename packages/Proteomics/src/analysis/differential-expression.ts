@@ -8,7 +8,7 @@ import {ChoiceInput, NumberInput, Form, computed} from '@datagrok-libraries/u2';
 import {columnInput} from '@datagrok-libraries/u2/dg';
 import {showU2Dialog} from '../utils/u2-dialog';
 import '../../css/proteomics.css';
-import {getGroups} from './experiment-setup';
+import {getGroups, setGroups} from './experiment-setup';
 import {detectCurrentLog2Applied} from './log2-scale';
 import {detectLog2Status} from '../parsers/shared-utils';
 import {solveTwoGroupDE, DESolveInput, DESolveResult} from '../stats/de-solve';
@@ -138,6 +138,16 @@ export function writeDEResults(
   return {tested, untestable: nRows - tested};
 }
 
+/** Swaps the frame's groups when `numeratorCols` is group 2, so group 1 is always the
+ *  numerator of the stored log2FC: the direction labels and the MA plot's M read it so. */
+export function makeNumeratorGroup1(df: DG.DataFrame, numeratorCols: string[]): void {
+  const groups = getGroups(df);
+  if (!groups) return;
+  const g2 = new Set(groups.group2.columns);
+  if (g2.size !== numeratorCols.length || !numeratorCols.every((c) => g2.has(c))) return;
+  setGroups(df, {group1: groups.group2, group2: groups.group1});
+}
+
 /** Runs limma on group2 (numerator) vs group1 (denominator), or DEqMS when a peptide
  *  count column is given, on the main thread; see {@link runDifferentialExpressionInWorker}.
  *  Adds log2FC, p-value, adj.p-value (BH) and significant columns to the DataFrame
@@ -155,6 +165,7 @@ export async function runDifferentialExpression(
   peptideCountCol?: DG.Column,
 ): Promise<{tested: number; untestable: number}> {
   const result = solveTwoGroupDE(readDEInput(df, group1Cols, group2Cols, peptideCountCol), await loadStats());
+  makeNumeratorGroup1(df, group2Cols);
   return writeDEResults(df, result, peptideCountCol ? 'deqms' : 'limma', fcThreshold, pThreshold);
 }
 
@@ -213,6 +224,7 @@ export async function runDifferentialExpressionInWorker(
   peptideCountCol?: DG.Column,
 ): Promise<{tested: number; untestable: number}> {
   const result = await solveInWorker(readDEInput(df, group1Cols, group2Cols, peptideCountCol));
+  makeNumeratorGroup1(df, group2Cols);
   return writeDEResults(df, result, peptideCountCol ? 'deqms' : 'limma', fcThreshold, pThreshold);
 }
 
@@ -228,6 +240,7 @@ export async function runSpectronautTTestInWorker(
   pThreshold: number = DEFAULT_P_THRESHOLD,
 ): Promise<{tested: number; untestable: number}> {
   const result = await solveInWorker(readLinearDEInput(df, group1Cols, group2Cols));
+  makeNumeratorGroup1(df, group2Cols);
   const counts = writeDEResults(df, result, 'spectronaut-ttest', fcThreshold, pThreshold);
   df.setTag(FDR_METHOD_TAG, 'Storey');
   return counts;

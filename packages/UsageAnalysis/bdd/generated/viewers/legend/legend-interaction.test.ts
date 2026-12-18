@@ -11,10 +11,10 @@ import '../../../bindings/biostructure.js';
 import '../../../bindings/connections.js';
 import '../../../bindings/file-formats.js';
 import '../../../bindings/flow.js';
+import '../../../bindings/function-view.js';
 import '../../../bindings/grid.js';
 import '../../../bindings/queries.js';
 import '../../../bindings/tile-viewer.js';
-import '../../../bindings/trellis-plot.js';
 import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
@@ -24,7 +24,7 @@ import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
 import {pressKey, shouldBe, shouldNotBe} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {addCalculated, categoricalColorIs, colorCategorical, colorOff, filterPassesAll, filterTo, filterToAnyOf, noColorCoding, noneSelected, removeColumn, resetFilter} from '@datagrok-libraries/bdd/bindings/platform/data';
 import {openDataset} from '@datagrok-libraries/bdd/bindings/platform/steps';
-import {addViewerWith, areaColor, clickLegendCross, clickLegendItem, clickLegendItemHolding, hasArea, hasNoArea, legendClearOfArea, legendDocked, legendFewer, legendInCorner, legendItemColor, legendItemsDiffer, legendLists, legendNarrower, legendPlacedAsBefore, legendSameItems, legendSide, legendSlot, legendWider, lessInk, moreInk, noErrors, repainted, setProperties, setProperty, showsFewerRows, showsMoreRows, showsRows, takeSnapshot} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
+import {addViewerWith, areaColor, clickLegendCross, clickLegendItem, clickLegendItemHolding, hasArea, hasNoArea, legendClearOfArea, legendDocked, legendFewer, legendInCorner, legendItemColor, legendItemsDiffer, legendLists, legendNarrower, legendPlacedAsBefore, legendSameItems, legendSide, legendSlot, legendWider, lessInk, moreInk, noErrors, repainted, setProperties, setProperty, showsRows, takeSnapshot} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {ds, el, feature, journey} from '@datagrok-libraries/bdd/runtime';
 
 test.describe("Legend interaction", () => {
@@ -48,14 +48,14 @@ test.describe("Legend interaction", () => {
       await session.step(41, "When user clicks on \"Black\" item in the legend of scatter plot viewer", () => clickLegendItem(page, "Black", el("scatter plot viewer")));
       await session.step(42, "Then \"Black\" legend item in legend of scatter plot viewer should be visible", () => shouldBe(page, el("\"Black\" legend item in legend of scatter plot viewer"), "visible"));
       await session.step(43, "And \"Black\" legend item in legend of scatter plot viewer should be selected", () => shouldBe(page, el("\"Black\" legend item in legend of scatter plot viewer"), "selected"));
-      await session.step(44, "And scatter plot viewer should show fewer rows than before", () => showsFewerRows(page, el("scatter plot viewer")));
+      await session.step(44, "And scatter plot viewer should show 25 rows", () => showsRows(page, el("scatter plot viewer"), 25));
       await session.step(45, "And scatter plot viewer should have less ink than before", () => lessInk(page, el("scatter plot viewer")));
       await session.step(46, "And all rows should pass the filter", () => filterPassesAll(page));
       await session.step(47, "And no rows should be selected", () => noneSelected(page));
       await session.step(48, "When user clicks on \"Black\" item in the legend of scatter plot viewer", () => clickLegendItem(page, "Black", el("scatter plot viewer")));
       await session.step(49, "Then \"Black\" legend item in legend of scatter plot viewer should be visible", () => shouldBe(page, el("\"Black\" legend item in legend of scatter plot viewer"), "visible"));
       await session.step(50, "And \"Black\" legend item in legend of scatter plot viewer should not be selected", () => shouldNotBe(page, el("\"Black\" legend item in legend of scatter plot viewer"), "selected"));
-      await session.step(51, "And scatter plot viewer should show more rows than before", () => showsMoreRows(page, el("scatter plot viewer")));
+      await session.step(51, "And scatter plot viewer should show 872 rows", () => showsRows(page, el("scatter plot viewer"), 872));
       await session.step(52, "And scatter plot viewer should have more ink than before", () => moreInk(page, el("scatter plot viewer")));
     });
     await run.scenario("Control-click adds a category and the cross takes one back", async () => {
@@ -63,12 +63,12 @@ test.describe("Legend interaction", () => {
       await session.step(56, "And user clicks on \"Asian\" item in the legend of scatter plot viewer holding Control", () => clickLegendItemHolding(page, "Asian", el("scatter plot viewer"), "Control"));
       await session.step(57, "Then \"Black\" legend item in legend of scatter plot viewer should be selected", () => shouldBe(page, el("\"Black\" legend item in legend of scatter plot viewer"), "selected"));
       await session.step(58, "And \"Asian\" legend item in legend of scatter plot viewer should be selected", () => shouldBe(page, el("\"Asian\" legend item in legend of scatter plot viewer"), "selected"));
-      await session.step(59, "And scatter plot viewer should show more rows than before", () => showsMoreRows(page, el("scatter plot viewer")));
+      await session.step(59, "And scatter plot viewer should show 38 rows", () => showsRows(page, el("scatter plot viewer"), 38));
       await session.step(60, "When user clicks on the cross of \"Asian\" item in the legend of scatter plot viewer", () => clickLegendCross(page, "Asian", el("scatter plot viewer")));
       await session.step(61, "Then \"Asian\" legend item in legend of scatter plot viewer should be visible", () => shouldBe(page, el("\"Asian\" legend item in legend of scatter plot viewer"), "visible"));
       await session.step(62, "And \"Asian\" legend item in legend of scatter plot viewer should not be selected", () => shouldNotBe(page, el("\"Asian\" legend item in legend of scatter plot viewer"), "selected"));
       await session.step(63, "And \"Black\" legend item in legend of scatter plot viewer should be selected", () => shouldBe(page, el("\"Black\" legend item in legend of scatter plot viewer"), "selected"));
-      await session.step(64, "And scatter plot viewer should show fewer rows than before", () => showsFewerRows(page, el("scatter plot viewer")));
+      await session.step(64, "And scatter plot viewer should show 25 rows", () => showsRows(page, el("scatter plot viewer"), 25));
       await session.step(65, "When user clicks on \"Black\" item in the legend of scatter plot viewer", () => clickLegendItem(page, "Black", el("scatter plot viewer")));
       await session.step(66, "Then scatter plot viewer should show 872 rows", () => showsRows(page, el("scatter plot viewer"), 872));
     });

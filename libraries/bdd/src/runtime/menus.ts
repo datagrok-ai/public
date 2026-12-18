@@ -58,7 +58,9 @@ export async function openTopMenu(page: Page, path: string, pick: boolean): Prom
 
 async function walkTopMenu(page: Page, segments: string[], names: string[], pick: boolean): Promise<void> {
   const top = page.locator(`.d4-menu-item-horz[name="${names[0]}"]`).filter({visible: true});
-  await top.first().waitFor({state: 'visible', timeout: 5000}).catch(() => undefined);
+  // a group the bar folded waits hidden inside the overflow group: either place ends the wait
+  await top.or(page.locator(`${MORE} [name="${names[0]}"]`)).first()
+    .waitFor({state: 'attached', timeout: 5000}).catch(() => undefined);
   // a guide gets every stop of the walk, each taken as the pointer sets off for it: the group in the bar, then each
   // item in its dropdown (the video cuts to the group opened as the pointer arrives on it)
   if (await top.count() > 0) {

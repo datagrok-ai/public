@@ -122,7 +122,7 @@ export class DataSourceType {
 
   static CoreWeave = 'CoreWeave';
 
-  static get GCP(): any { return api.grok_DataSourceType_Get_GCP(); };
+  static GCP = 'GCP';
 
   static Git = 'Git';
 
@@ -177,8 +177,11 @@ export class Permission {
   /** Export every chat and its comments to server storage. */
   static EXPORT_CHATS = 'ExportChats';
 
-  /** Create Jira tickets from user reports. */
-  static CREATE_JIRA_TICKETS = 'CreateJiraTickets';
+  /** Request tickets for user reports. */
+  static REQUEST_TICKETS = 'RequestTickets';
+
+  /** @deprecated Use REQUEST_TICKETS. */
+  static CREATE_JIRA_TICKETS = 'RequestTickets';
 
   /** View and manage cluster workloads, nodes, resources, scaling and placement. */
   static ADMIN_CLUSTER = 'AdminCluster';
@@ -194,6 +197,16 @@ export class Permission {
   static CREATE_GROUP = 'CreateGroup';
 
   static CREATE_ROLE = 'CreateRole';
+
+  /** Resolve permission requests, for what the holder could grant by hand. */
+  static APPROVE_PERMISSIONS = 'ApprovePermissions';
+
+  /** Resolve membership requests, for the groups the holder administers. */
+  static APPROVE_GROUPS = 'ApproveGroups';
+
+  /** ===== Edit =====
+   * Edit an entity, granted by type, see [PermissionScope]. */
+  static EDIT_ENTITY = 'EditEntity';
 
   /** ===== Create ===== */
   static SAVE_ENTITY_TYPE = 'SaveEntityType';
@@ -224,11 +237,21 @@ export class Permission {
 
   static SHARE_WITH_EVERYONE = 'ShareWithEveryone';
 
+  /** Share entities, on top of Share on the entity; granted by entity type, see [PermissionScope]. */
+  static SHARE_ENTITY = 'ShareEntity';
+
+  /** Run functions on the server, on top of the function's own grants; granted by function type. */
+  static EXECUTE_FUNCTION = 'ExecuteFunction';
+
   static SEND_EMAIL = 'SendEmail';
 
   static EDIT_ALL_USERS_FAVORITES = 'EditAllUsersFavorites';
 
-  /** ===== Browse ===== */
+  /** ===== Browse =====
+   * See sections of the Browse tree, granted by tree node, see [PermissionScope]. */
+  static BROWSE = 'Browse';
+
+  /** See the Files node of the Browse tree; a tree node of [BROWSE]. */
   static BROWSE_FILE_CONNECTIONS = 'BrowseFileConnections';
 
   static BROWSE_DATABASE_CONNECTIONS = 'BrowseDatabaseConnections';

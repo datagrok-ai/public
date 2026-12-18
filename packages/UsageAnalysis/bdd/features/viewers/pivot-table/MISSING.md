@@ -20,3 +20,9 @@ surface" and `pivot-table.md`. The Table switch is in `pivot-table-table-switch.
   column the table lacks and draws once it is fixed`.
 - The Group by column removed (another is picked), thousands of categories, column names with `, [ ]` or quotes in saved
   parameters: the rules every viewer shares (`../MISSING.md`) / low value.
+- Removed 2026-12-13: the configuration through a project saved and reopened through the API
+  (`pivot-table-persistence.feature`; a project stores the same view layout: ApiTests `Shell: ViewLayout`, `Dapi:
+  projects`); "At Row Source Filtered the same click writes no filter at all" (`pivot-table-row-source.feature`; the same
+  click is `pivot-table-links.feature` "At Row Source Filtered a click leaves the filter alone as well", with the filter
+  label too); and `pivot-table-inner-grid-drag.feature`, folded into `pivot-table-inner-grid.feature` with core#467's
+  claim.

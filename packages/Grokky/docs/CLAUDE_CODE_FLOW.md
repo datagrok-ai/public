@@ -630,7 +630,7 @@ Provider notes:
 - Databricks: `model` a model service such as `system.ai.claude-sonnet-5-5`; with `service`, the workspace's
   own service (an external provider's model) goes in the `Databricks-Model-Provider-Service` header and
   `model` is the provider's model id. A Free Edition workspace reaches Claude only that way.
-- Custom: https only, the key as Bearer. OpenAI's Chat Completions refuses GPT-6 tools with a reasoning effort.
+- Custom: http or https, the key as Bearer. OpenAI's Chat Completions refuses GPT-6 tools with a reasoning effort.
 - Claude's signed thinking is sent back only to hosts that can verify it (Anthropic, Bedrock, Azure); on
   OpenRouter, Databricks and other hosts Claude does not see its earlier reasoning.
 

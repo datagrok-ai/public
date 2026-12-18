@@ -1,7 +1,27 @@
 # Power Pack changelog
 
-## v.next
+## 1.9.2 (2026-12-17)
 
+* Dependencies: Restored the npm `overrides` for the exceljs tree (unzipper ^0.12.5, glob ^15.0.5, uuid ^11.1.1), which clear the published dependency tree's unzipper Zip Slip (High) and glob/uuid findings; the bundle is unchanged
+
+## 1.9.1 (2026-12-17)
+
+* Dependencies: Declares `datagrok-api` `^1.28.1`, so it installs on platforms from 1.28.1; there, the fixes below that need a platform fix (core#2509, core#2186) do not apply
+* Add New Column: Fixed "Package ... not found" under the formula editor when the caret stood after a colon inside quoted text, such as a SMARTS edited in place (`'[#6]1:[#6]:1'`): quoted text is no function name, for the error, the hint, the hover and the autocomplete. Tests: `Add new column` (a colon in quoted text is not a package name), bdd `add-new-column/result-type-and-validation`
+* [public#4992](https://github.com/datagrok-ai/public/issues/4992): Formula Lines: Fixed a constant line such as `${HEIGHT} = 180` moving to the other axis when that axis changes; it stays on the axis that shows its column
+* [public#4995](https://github.com/datagrok-ai/public/issues/4995): Formula Lines: Fixed Line - Horizontal on a trellis of line charts taking the column instead of the aggregated `${avg(AGE)}`, and not being drawn
+* [public#4996](https://github.com/datagrok-ai/public/issues/4996): Formula Lines: Fixed Line - Horizontal and Line on a line chart picking the X column instead of the Y column
+* [public#4997](https://github.com/datagrok-ai/public/issues/4997): Formula Lines: Fixed the default value of a line or band on a small-valued column rounding to `0.0`
+* [public#4998](https://github.com/datagrok-ai/public/issues/4998): Formula Lines: Fixed unknown names, functions, missing columns and bad band bounds being accepted with OK enabled, also when typed in the list
+* [public#5000](https://github.com/datagrok-ai/public/issues/5000): Formula Lines: Fixed Clone losing the color and the arrangement of the item
+* [public#5003](https://github.com/datagrok-ai/public/issues/5003): Formula Lines: Fixed the default title not following a formula edited in the list
+* [public#5004](https://github.com/datagrok-ai/public/issues/5004): Formula Lines: Fixed the Value of a constant line showing the parsed formula, such as `Mul(Avg(GetColumn("AGE")), 4)`, instead of what was typed
+* core#2508: Formula Lines: Fixed a line added from a trellis cell's menu being drawn in that cell only; the dialog previews the inner viewer of a trellis plot
+* core#2509: Formula Lines: Fixed CANCEL keeping an item added from the axis menu (needs the platform's axis-menu fix)
+* core#2523: Formula Lines: Fixed a line on a datetime column being misplaced; its default value is `Date(y, m, d)`, or `DateTime(...)` when the time is not midnight
+* core#2513: Add new column: Fixed a column named with `]`, `\` or `}`, such as `IC50 [nM]`, inserted as a reference the formula does not read (`Avg($[IC50 [nM]])` gave a text column)
+* core#2421: Fixed an error on the context menu of a trellis plot that paints its cells, having no inner viewers
+* core#2186: Markdown file viewer: Fixed scripts and event handlers in a shared `.md` or `.mdx` file running for everyone who opens it: the file is rendered sanitized (needs the platform's `ui.input.markdownPreview` fix)
 * Formula Lines: Added `<`, `>`, `<=` and `>=` to the formulas of an annotation region, such as `${height} > 185` and `${height} < 195`: each bounds the region as `=` does
 * Formula Lines: Fixed the Delete button of an annotation region listed below formula lines removing another region, or none
 * Formula Lines: Fixed the Delete button removing another item after the items table is sorted
@@ -143,7 +163,7 @@
 * Add New Column dialog: Fixed autocomplete popup closing when clicking its scrollbar
 * Add New Column dialog: Fixed TypeError when typing into the Name or Type input before CodeMirror finishes its async init
 
-## 1.8.1 ()
+## 1.8.1 (2026-07-13)
 
 * GROK-20040: Workspace: Pin Spaces; selecting a pinned space embeds the Browse-tree `DG.SpaceView` in the right pane and routes per-item previews into the bottom preview pane
 * Workspace: Replaced card grid with a list + entity-controls layout; selecting a pinned query or function shows its parameter editor on the right and runs results into a preview area below the Spotlight widget

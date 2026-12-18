@@ -20,6 +20,7 @@ import './tests/crux-thresholds-tests';
 import './tests/crux-methods-tests';
 import './tests/crux-metrics-tests';
 import './tests/mcl-tests';
+import './tests/activity-cliffs-tests';
 
 export const _package = new DG.Package();
 export {tests};

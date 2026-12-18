@@ -9,9 +9,9 @@ Feature: A project built from the user's own script, shared, then the script ren
 
   The second account signs in on the feature's page (the library's sharing user) for the
   recipient's opens: GROK-19403 (it gets the data) and GROK-19728 (for the broken script it is told
-  to ask the owner and gets no EDIT SCRIPT...). After the rename the page is reloaded before the
-  owner's reopen, as the md does: the session that saved the script keeps running its old body for
-  a while; the owner's open of the broken script follows signing back in, which loads a fresh page.
+  to ask the owner and gets no EDIT SCRIPT...). After the rename the owner reopens the project in the
+  same session (the md reloads the page first; a reload would hide a session that keeps running the old
+  body); the owner's open of the broken script follows signing back in.
 
   The script runs in the page (grok.data reads demog), so no script container is involved. The
   editor has no line-replacing gesture, so each edit types the whole text again (with the new name
@@ -136,8 +136,8 @@ Feature: A project built from the user's own script, shared, then the script ren
     And no errors should have been logged
     And no error or warning balloon should have been shown
 
-  Scenario: After a reload, the project runs the renamed script's new body
-    When user reloads the page
+  Scenario: Reopened in the same session, the project runs the renamed script's new body
+    When user picks "Close All" from the context menu of browse tab
     Given the browse panel is open
     When user clicks on Dashboards tree node inside browse tree
     And user enters "BDDLifeScriptProj{time}" into gallery search

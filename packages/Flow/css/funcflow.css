@@ -1409,6 +1409,56 @@
   font-size: 12px;
 }
 
+/* A failed step's error in the Execution section: a red-edged callout, wrapped, scrolling when long. */
+.ff-exec-error {
+  margin-top: 8px;
+  padding: 6px 8px;
+  border-left: 3px solid var(--red-3, #eb6767);
+  background: var(--red-1, #fbe1e1);
+  border-radius: 2px;
+  font-size: 12px;
+  color: var(--text-color, #4d5261);
+}
+
+.ff-exec-error-title {
+  font-weight: 600;
+  color: var(--red-4, #763434);
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 96px;
+  overflow: auto;
+}
+
+.ff-exec-error-detail {
+  margin-top: 4px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.ff-exec-error-stack summary {
+  margin-top: 6px;
+  cursor: pointer;
+  font-size: 11px;
+  color: var(--grey-4, #9497a0);
+}
+
+.ff-exec-error-stack pre {
+  font-size: 10px;
+  max-height: 150px;
+  overflow: auto;
+  margin: 4px 0 0;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.ff-exec-skipped {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--grey-5, #717581);
+}
+
 .funcflow-value-row {
   margin-bottom: 4px;
   font-size: 12px;
@@ -1583,6 +1633,23 @@
   opacity: 0.65;
 }
 
+/* Skipped: a step it depends on failed — a grey dot with a white bar, distinct from
+   never-run (hollow) and out-of-date (faded grey), so it reads on a collapsed card too. */
+.ff-node-status[data-status="skipped"] {
+  background: var(--grey-4, #9e9e9e);
+  border-color: var(--grey-4, #9e9e9e);
+}
+
+.ff-node-status[data-status="skipped"]::after {
+  content: '';
+  position: absolute;
+  left: 1.5px;
+  right: 1.5px;
+  top: 3.25px;
+  height: 1.5px;
+  background: var(--white, #ffffff);
+}
+
 @keyframes ff-pulse {
 
   0%,
@@ -1605,6 +1672,49 @@
 
 .ff-node[data-status="stale"] {
   background: #f5f5f5;
+}
+
+.ff-node[data-status="skipped"] {
+  background: var(--grey-1, #f2f2f5);
+}
+
+/* What the step does: one 14px box whatever draws it (a Font Awesome glyph, a platform sprite or image). */
+.ff-node-icon {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  margin-right: -3px;
+  color: var(--grey-6, #4d5261);
+}
+
+.ff-node-icon > .grok-icon {
+  margin: 0;
+  font-size: 13px;
+  line-height: 14px;
+  color: inherit;
+  cursor: inherit;
+}
+
+.ff-node-icon > .image-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
+}
+
+/* The platform's viewer sprites are padded: drawn 18px over the 14px slot, their glyph matches the others. */
+.ff-node-icon[data-icon^="viewer:"] > .svg-icon {
+  flex: 0 0 auto;
+  width: 18px;
+  height: 18px;
+}
+
+.ff-node-icon > .svg-icon {
+  flex: 0 0 auto;
+  width: 14px;
+  height: 14px;
 }
 
 .ff-node-title-text {
@@ -1787,6 +1897,11 @@
   color: #9e9e9e;
 }
 
+.ff-node-infoline[data-kind="status"][data-status="skipped"] {
+  color: var(--grey-5, #717581);
+  font-style: italic;
+}
+
 .ff-node[data-attention="true"] .ff-node-status {
   background: #ffb300;
   border-color: #ff8f00;
@@ -1794,6 +1909,43 @@
 
 .ff-node[data-attention="true"] {
   background: #fffdf5;
+}
+
+/* A step whose function this server lacks: a dashed red outline and a red dot, so it reads as broken, not as
+   "needs input" (it wins over the amber attention look it would otherwise get). */
+.ff-node[data-missing="true"] {
+  border-style: dashed;
+  background: var(--white, #ffffff);
+}
+
+/* the selection keeps its blue outline on a placeholder */
+.ff-node[data-missing="true"]:not([data-selected="true"]) {
+  border-color: var(--red-3, #eb6767);
+  border-width: 1.5px;
+}
+
+.ff-node[data-missing="true"] .ff-node-status {
+  background: var(--red-3, #eb6767);
+  border-color: var(--red-3, #eb6767);
+}
+
+.ff-node-infoline[data-kind="missing"] {
+  color: var(--red-4, #763434);
+  font-weight: 600;
+}
+
+.ff-missing-step-note {
+  font-size: 12px;
+  color: var(--text-color, #4d5261);
+  white-space: normal;
+  margin-bottom: 6px;
+}
+
+.ff-missing-step-caption {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--grey-5, #717581);
+  margin: 4px 0 2px;
 }
 
 /* Count at a wire's midpoint — the white halo (paint-order: stroke) keeps it legible. */
@@ -2241,6 +2393,10 @@
 
 .ff-node-collapsed[data-status="errored"] {
   border-left: 3px solid #e53935;
+}
+
+.ff-node-collapsed[data-status="skipped"] {
+  border-left: 3px dashed var(--grey-4, #9e9e9e);
 }
 
 .ff-node-collapsed .ff-node-title {

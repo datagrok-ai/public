@@ -3,6 +3,9 @@
 ## v.next
 
 * core#2373: BDD: Updated the Projects features for the redesigned Save project dialog (include checkboxes, Live | Snapshot, editable creation script, dependencies, copy-link icon)
+* core#2588: Test Track: Fixed an error in the report table when its current row is cleared (Esc)
+* core#2366: Overview: Fixed the first click on empty space after a bar click being ignored instead of clearing the selection
+* core#2366: Errors: Fixed a second click on a Top errors bar not clearing the filter it applied
 * [core#1946](https://github.com/datagrok-ai/core/issues/1946): Packages: Fixed Details in the context panel failing when the Events or Functions tab had not been opened yet
 
 ## 2.8.1 (WIP)

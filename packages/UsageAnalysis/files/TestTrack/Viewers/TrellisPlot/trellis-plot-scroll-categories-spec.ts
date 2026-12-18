@@ -16,42 +16,31 @@ const isBenignError = (text: string) =>
   /Failed to load resource/.test(text) || /404 \(\)/.test(text) || /favicon/.test(text) ||
   /Unable to find element in cloned iframe/.test(text);
 
+// the paging glyphs are drawn on canvas: whether each pages anything is the trellis's `x plus disabled` /
+// `x minus disabled` reading, and where it is drawn its `x plus` / `x minus` hit area (relative to the root)
 async function xAxisState(page: Page): Promise<{
   cells: number; plusEnabled: boolean; minusEnabled: boolean;
 }> {
   return page.evaluate(() => {
-    const root = document.querySelector('[name="viewer-Trellis-plot"]') as HTMLElement;
-    const icons = root.querySelector('[name="x-axis-icons"]');
-    const plus = icons?.querySelector('[name="icon-plus"]') as HTMLElement | null;
-    const minus = icons?.querySelector('[name="icon-minus"]') as HTMLElement | null;
-    const enabled = (el: HTMLElement | null) =>
-      !!el && getComputedStyle(el).pointerEvents !== 'none';
+    const tp = Array.from(grok.shell.tv.viewers).find((x: any) => x.type === 'Trellis plot') as any;
+    const values = tp.getWidgetStatus().values;
     return {
-      cells: root.querySelectorAll('.d4-trellis-plot-cell').length,
-      plusEnabled: enabled(plus),
-      minusEnabled: enabled(minus),
+      cells: tp.root.querySelectorAll('.d4-trellis-plot-cell').length,
+      plusEnabled: values['x plus disabled'] === false,
+      minusEnabled: values['x minus disabled'] === false,
     };
   });
 }
 
 async function clickXIcon(page: Page, which: 'plus' | 'minus'): Promise<void> {
-  await page.evaluate((w) => {
-    const root = document.querySelector('[name="viewer-Trellis-plot"]') as HTMLElement;
-    (root.querySelector(`[name="x-axis-icons"] [name="icon-${w}"]`) as HTMLElement)?.click();
+  const p = await page.evaluate((w) => {
+    const tp = Array.from(grok.shell.tv.viewers).find((x: any) => x.type === 'Trellis plot') as any;
+    const r = tp.getWidgetStatus().hitAreas[`x ${w}`];
+    const root = tp.root.getBoundingClientRect();
+    return {x: root.left + r.x + r.width / 2, y: root.top + r.y + r.height / 2};
   }, which);
+  await page.mouse.click(p.x, p.y);
   await v.waitForViewerRendered(page, 'Trellis plot', 800);
-}
-
-async function realClickXIcon(page: Page, which: 'plus' | 'minus', timeout: number): Promise<boolean> {
-  try {
-    await page.locator(`[name="viewer-Trellis-plot"] [name="x-axis-icons"] [name="icon-${which}"]`)
-      .click({timeout});
-  }
-  catch {
-    return false;
-  }
-  await v.waitForViewerRendered(page, 'Trellis plot', 800);
-  return true;
 }
 
 async function resetXColumnsViaMenu(page: Page): Promise<boolean> {
@@ -163,9 +152,10 @@ test('Trellis plot: category viewport paging (+/- icons and pack-categories coup
     expect(atMin.minusEnabled).toBe(false);
     expect(atMin.plusEnabled).toBe(true);
 
-    expect(await realClickXIcon(page, 'minus', 2000)).toBe(false);
+    // a disabled glyph is still drawn and clickable, and the click pages nothing
+    await clickXIcon(page, 'minus');
     expect((await xAxisState(page)).cells).toBe(atMin.cells);
-    expect(await realClickXIcon(page, 'plus', 20000)).toBe(true);
+    await clickXIcon(page, 'plus');
     expect((await xAxisState(page)).cells).toBe(atMin.cells + yCatCount);
 
     for (let i = 0; i < 8; i++) {
@@ -178,9 +168,9 @@ test('Trellis plot: category viewport paging (+/- icons and pack-categories coup
     expect(atMax.plusEnabled).toBe(false);
     expect(atMax.minusEnabled).toBe(true);
 
-    expect(await realClickXIcon(page, 'plus', 2000)).toBe(false);
+    await clickXIcon(page, 'plus');
     expect((await xAxisState(page)).cells).toBe(atMax.cells);
-    expect(await realClickXIcon(page, 'minus', 20000)).toBe(true);
+    await clickXIcon(page, 'minus');
     expect((await xAxisState(page)).cells).toBe(atMax.cells - yCatCount);
   });
 

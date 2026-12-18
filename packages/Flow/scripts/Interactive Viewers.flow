@@ -15,7 +15,7 @@
     {
       "id": "adf8769370f692fa",
       "typeName": "DG Functions/Uncategorized/OpenFile",
-      "label": "Open File: SPGI.csv",
+      "label": "SPGI.csv",
       "description": "",
       "pos": {
         "x": -806.103042110258,
@@ -214,7 +214,7 @@
     {
       "id": "9c6ae44e7dc14975",
       "typeName": "DG Functions/Uncategorized/OpenFile",
-      "label": "Open File: pdb_data.csv",
+      "label": "pdb_data.csv",
       "description": "",
       "pos": {
         "x": 212.98684717345614,

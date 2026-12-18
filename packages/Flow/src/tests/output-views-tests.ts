@@ -351,7 +351,7 @@ category('Flow: output views', () => {
       const typeName = (h.view as unknown as {findOpenFileNodeType(): string | null}).findOpenFileNodeType();
       if (!typeName) throw new Error('OpenFile is not registered as a node');
       const node = await addNode(h.flow, typeName, 0, 0);
-      node.label = 'Open File: demog.csv'; // what the toolbox drop stamped
+      node.label = 'demog.csv'; // what the toolbox drop stamped
       node.inputValues['fullPath'] = 'System:DemoFiles/cars.csv';
       const view = h.view as unknown as {
         executionController: {state: {setNodeStatus(id: string, s: NodeExecStatus): void}};
@@ -362,12 +362,21 @@ category('Flow: output views', () => {
 
       view.executionController.state.setNodeStatus(node.id, NodeExecStatus.running);
       view.refreshOpenFileTitle(node.id);
-      expect(node.label, 'Open File: demog.csv', 'no restamp before completion');
+      expect(node.label, 'demog.csv', 'no restamp before completion');
 
       view.executionController.state.setNodeStatus(node.id, NodeExecStatus.completed);
       view.refreshOpenFileTitle(node.id);
-      expect(node.label, 'Open File: cars.csv', 'the title follows the path after a run');
+      expect(node.label, 'cars.csv', 'the title follows the path after a run');
       expect(h.view.unsavedWork === null, true, 'a title the editor stamps is not a user change');
+
+      // the older stamp follows too; a title the user typed stays
+      node.label = 'Open File: demog.csv';
+      view.refreshOpenFileTitle(node.id);
+      expect(node.label, 'cars.csv', 'an "Open File: <file>" title is restamped');
+      node.label = 'Car prices';
+      node.inputValues['fullPath'] = 'System:DemoFiles/demog.csv';
+      view.refreshOpenFileTitle(node.id);
+      expect(node.label, 'Car prices', 'a renamed node keeps its name');
     } finally {
       destroyView(h);
     }

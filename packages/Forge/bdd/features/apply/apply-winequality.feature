@@ -1,7 +1,9 @@
-@journey @serial
+@journey
 Feature: Applying the quality regressor to winequality, and cancelling an application
   ML | Models | Apply Model... over winequality opened from the demo files, with a quality regressor the Background trains and
-  saves through Forge:trainModel (XGBoost, the method the manual chooses; no data stored). Translated from the manual
+  saves through Forge:trainModel (XGBoost, the method the manual chooses; no data stored). The table's density column is
+  renamed first to a name only this feature's table has, so the quality models other features save meanwhile (they run
+  beside this one) do not fit it, and the dialog's preset, the newest model that fits, is this feature's. Translated from the manual
   scenarios 3.2, 3.6 and 4.4 (step 3), with 3.5's records of these applications, of
   core/docs/features/platform/predictive-modeling/forge/manual-checks.md. The predictions are claimed against the
   training: the mean absolute difference of quality and its prediction, computed over the table (an empty prediction
@@ -16,15 +18,17 @@ Feature: Applying the quality regressor to winequality, and cancelling an applic
   Not claimed here: 3.2 step 1 as a separate read (the MAE claim reads the stored metric itself) and "the iris models
   follow in the list" (the order of models that do not fit is the stand's, not the feature's); the rows of the
   Columns group between fixed.acidity and alcohol; 4.4 step 4 as a separate query (the newest application is claimed
-  instead), the Activity grid's When, and step 3's play icon (the feature opens the Forge view through
-  Forge:forgeModels, not the icon).
+  instead), the Activity grid's When, and step 3's play icon and catalog (the feature opens the model from its
+  table's pane Models, as a person does from the table: the same model panel, without switching the catalog's view mode,
+  an account setting the catalog features change).
 
   Background:
     Given user is logged in
     And no Forge models named "forge-test-apply-quality-{time}" are on the server
     And no Forge training runs of the table "forge-test-wine-{time}" are on the server
     And user opens the demo file "winequality.csv" as "forge-test-wine-{time}"
-    And a Forge model "forge-test-apply-quality-{time}" is trained on the current table through the API with:
+    When user renames "density" column to "z{time}"
+    Given a Forge model "forge-test-apply-quality-{time}" is trained on the current table through the API with:
       | target | quality |
       | method | XGBoost |
     Then no balloon of any colour should have been shown
@@ -89,10 +93,10 @@ Feature: Applying the quality regressor to winequality, and cancelling an applic
       | status      | cancelled              |
       | column_name | empty                  |
     And the model "forge-test-apply-quality-{time}" should have 2 applications on the server
-    When user calls "Forge:forgeModels" function
-    Then the "Forge" view should be current
     Given the context panel is open
-    When user clicks on the Forge model "forge-test-apply-quality-{time}" in second grid viewer
+    And the table "forge-test-wine-{time}" is the current object
+    When user expands "Models" pane in context panel
+    And user clicks on name of "forge-test-apply-quality-{time}" model line in "Models" pane in context panel
     Then the context panel should show the Forge model "forge-test-apply-quality-{time}"
     And value of "Applications" detail in context panel should have the text "2"
     And value of "Last run" detail in context panel should contain text "(cancelled)"
