@@ -1,5 +1,9 @@
 # bio changelog
 
+## 6.2.3 (2026-12-18)
+
+* `utils/macromolecule/utils.ts`: `BilnSeqSplitted` keeps the brackets of an inline-SMILES monomer (`M-[*:1]C[*:2]-G`): only a symbol's own brackets are dropped, so the SMILES reaches HELM as `[[*:1]C[*:2]]` instead of `[*:1]C[*:2]`
+
 ## 6.2.2 (2026-12-11)
 
 * `utils/fasta-handler.ts`: `FastaFileHandler` takes the last sequence to the end of the text: without a final newline it lost its last character (`>a` / `ACDEF` read as `ACDE`)
