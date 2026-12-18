@@ -1,5 +1,9 @@
 # Datagrok-tools changelog
 
+## v.next
+
+* [core#2851](https://github.com/datagrok-ai/core/issues/2851): `grok stresstest`: Added `--duration` (seconds to hold each thread level) and `--tokens-file` (one session token per line: the runner's worker processes act as different users)
+
 ## 6.7.13 (2026-12-09)
 
 * Added `grok s shares revoke <entity> <group>[,<group>...] [--access <permission>]`: removes a group's grants on an entity

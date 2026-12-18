@@ -58,6 +58,10 @@ async function run(config: { url: string, key: string }, args: StressTestArgs): 
         processArgs.push(`--concurrencyRange=${args["concurrency-range"]}`);
     if (args['step'])
         processArgs.push(`--step=${args["step"]}`);
+    if (args['duration'])
+        processArgs.push(`--duration=${args['duration']}`);
+    if (args['tokens-file'])
+        processArgs.push(`--tokensFile=${path.resolve(args['tokens-file'])}`);
 
     const child = spawn(
         'node',
@@ -85,4 +89,6 @@ interface StressTestArgs {
     loop?: number;
     'concurrency-range'?: string;
     step?: number;
+    duration?: number;
+    'tokens-file'?: string;
 }

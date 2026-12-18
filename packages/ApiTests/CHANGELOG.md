@@ -2,6 +2,7 @@
 
 ## v.next
 
+* [core#2851](https://github.com/datagrok-ai/core/issues/2851): Node runner: Added `--duration` (seconds to hold each stress level) and `--tokensFile` (each worker process acts as a different user)
 * core#2305: Data: Added `DataFrame: Column` 'getRawData returns the live buffer' for int, float, double, string, bool and datetime columns: the same typed array on each call, and a write into it is seen by the column
 * core#2300: Functions: Added `Functions: General` 'FuncCall.call with progress rejects when the function fails'
 * Permissions: Added `Dapi: permissions` 'an access request: several permissions in one request, full access spelled out, and what can be asked'
