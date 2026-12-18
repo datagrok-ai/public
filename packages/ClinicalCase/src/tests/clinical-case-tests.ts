@@ -1,7 +1,10 @@
 import { category, test } from "@datagrok-libraries/test/src/test";
 import { expect } from "@datagrok-libraries/test/src/test";
 import { QuestionnaiesView } from "../views/questionnaires-view";
-import { _testBaselineEndpoint, _testCumulativeEnrollment, _testHysLaw, _testLabChangesBetweenMinMax, _testLabChangesComparedToBaseline, _testLabChangesRelatedToRef, _testLabValuesByVisit, _testOpenApp, _testPatientVisit, _testStudyVisit, _testSurvivalDataframe, _testValidation } from "./utils";
+import { ClinicalStudy } from "../clinical-study";
+import { studies } from "../utils/app-utils";
+import { CDISC_STANDARD } from "../utils/types";
+import { readDataframe, _testBaselineEndpoint, _testCumulativeEnrollment, _testHysLaw, _testLabChangesBetweenMinMax, _testLabChangesComparedToBaseline, _testLabChangesRelatedToRef, _testLabValuesByVisit, _testOpenApp, _testPatientVisit, _testStudyVisit, _testSurvivalDataframe, _testValidation } from "./utils";
 
 category('clinicalCase', () => {
 
@@ -57,6 +60,21 @@ category('clinicalCase', () => {
         const view = new QuestionnaiesView('Questionnaires', 'test-study');
         const panel = await view.propertyPanel();
         expect(panel.textContent.includes('Select a question'), true);
+    })
+
+    test('clinicalCase.studyInitTwiceWhileValidating', async () => {
+        const study = new ClinicalStudy({name: 'test-init-twice', standard: CDISC_STANDARD.SDTM});
+        studies[study.studyId] = study;
+        try {
+            for (const domain of ['dm', 'sv', 'ae'])
+                study.domains[domain] = await readDataframe(`${domain}.csv`);
+            study.validate = () => new Promise<void>(() => {}); // validation still running
+            study.init();
+            study.init(); // the study node is expanded again before validation completes
+            expect(study.domains.ae.columns.names().filter((it) => it === 'AESTDY_CALCULATED').length, 1);
+        } finally {
+            delete studies[study.studyId];
+        }
     })
 
 });

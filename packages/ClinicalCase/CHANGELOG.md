@@ -3,6 +3,7 @@
 ## v.next
 
 * core#2572: Questionnaires: Fixed the context panel error when the view opens before a question is selected
+* core#2589: Fixed the 'AESTDY_CALCULATED already exists' error when a study is opened again while its validation is still running
 
 ## 1.5.0 (2026-11-27)
 
