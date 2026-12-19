@@ -2,7 +2,7 @@
 
 ## v.next
 
-* core#2621: `UI: Inputs` `dateInput invalid value` opens the calendar of a date input set to an invalid dayjs
+* core#2621: `UI: Inputs` `dateInput invalid value` sets a date input to an invalid dayjs, reads null back and opens the calendar
 
 ## 1.4.0 (2026-11-27)
 
