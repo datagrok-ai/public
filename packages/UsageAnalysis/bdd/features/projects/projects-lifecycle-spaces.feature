@@ -65,7 +65,7 @@ Feature: A project built from a file in a space, shared, and reopened after the 
     And Data sync switch in "cars" project table in "Save project" dialog should be checked
     When user enters "BDDLifeSpaceProj{time}" into Name text input in "Save project" dialog
     And user clicks on "Creation script" button in "cars" project table in "Save project" dialog
-    Then "cars" project table in "Save project" dialog should contain text 'OpenFile("BDDLifeSpace{time}:Files/cars.csv")'
+    Then the text area of "cars" project table in "Save project" dialog should contain 'OpenFile("BDDLifeSpace{time}:Files/cars.csv")'
     When user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close
     And an info balloon containing 'Project "BDDLifeSpaceProj{time}" uploaded' should have been shown

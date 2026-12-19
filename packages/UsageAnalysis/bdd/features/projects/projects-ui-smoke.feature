@@ -26,8 +26,8 @@ Feature: A project through its card in the Dashboards gallery
   when the feature starts and ends, with its table, view and grant; the favorite the scenario
   adds is removed by the scenario.
 
-  Before the first save the cars table is left out with the times icon, which keeps OK disabled until
-  the plus icon brings it back (core#1161). The favorite opened from the Favorites panel opens one view
+  Before the first save the cars table is left out with its Include checkbox, which keeps OK disabled
+  until the checkbox brings it back (core#1161). The favorite opened from the Favorites panel opens one view
   (core#938).
 
   Background:
@@ -45,10 +45,9 @@ Feature: A project through its card in the Dashboards gallery
     And the table should have 30 rows
     When user clicks on Save ribbon item
     Then "Save project" dialog should be visible
-    When user clicks on times icon in "cars" project table in "Save project" dialog
-    Then plus icon in "cars" project table in "Save project" dialog should be visible
-    And OK button in "Save project" dialog should be disabled
-    When user clicks on plus icon in "cars" project table in "Save project" dialog
+    When user unchecks "Include cars" checkbox in "Save project" dialog
+    Then OK button in "Save project" dialog should be disabled
+    When user checks "Include cars" checkbox in "Save project" dialog
     Then OK button in "Save project" dialog should be enabled
     And "Creation script" button in "cars" project table in "Save project" dialog should be visible
     And Data sync switch in "cars" project table in "Save project" dialog should be checked

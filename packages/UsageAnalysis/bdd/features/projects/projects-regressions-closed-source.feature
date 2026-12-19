@@ -117,7 +117,7 @@ Feature: Projects regressions: a derived table saved after its source table is c
     Then "Save project" dialog should be visible
     And Data sync switch in "cars aggregation" project table in "Save project" dialog should be disabled
     And Data sync switch in "cars aggregation aggregation" project table in "Save project" dialog should be enabled
-    When user hovers over the text "Data sync" in "cars aggregation" project table in "Save project" dialog
+    When user hovers over Data sync switch in "cars aggregation" project table in "Save project" dialog
     Then tooltip should contain text 'Data sync is off: this table is made from "cars", which this project does not save'
     When user clicks on CANCEL button in "Save project" dialog
     Then the "Save project" dialog should close

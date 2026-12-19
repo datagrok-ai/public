@@ -170,7 +170,8 @@ export const fillIn = When('user fills in:', async (page: Page, table: string[][
     const target = el(phrase);
     const editor = await g.editorOf(page, target);
     const shape = await editor.evaluate((e) => {
-      const role = e.getAttribute('role') ?? e.querySelector('[role="switch"], [role="checkbox"], [role="radio"]')?.getAttribute('role');
+      const role = e.getAttribute('role') ?? e.querySelector('[role="switch"], [role="checkbox"], [role="radio"]')?.getAttribute('role') ??
+        (e.querySelector(':scope [role="group"] > button[aria-pressed]') !== null ? 'switch' : null);
       return `${e.tagName}:${(e as HTMLInputElement).type ?? ''}:${role ?? ''}`;
     }).catch(() => '');
     if (shape.startsWith('SELECT:'))
@@ -597,6 +598,12 @@ export const textAreaHolds = Then('the text area of {element} should hold {strin
   const area = (await locate(page, target)).first().locator('textarea').first();
   await expect(area, `the text area of ${target.phrase}`).toHaveValue(text, {timeout: 15000});
 }, {description: 'the value of the first <textarea> inside the element'});
+
+export const textAreaContains = Then('the text area of {element} should contain {string}', async (page: Page, target: ElementRef, text: string) => {
+  const area = (await locate(page, target)).first().locator('textarea').first();
+  const literal = new RegExp(text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  await expect(area, `the text area of ${target.phrase}`).toHaveValue(literal, {timeout: 15000});
+}, {description: 'the value of the first <textarea> inside the element contains the text'});
 
 // --- the browser's own dialogs --------------------------------------------------------------------
 
