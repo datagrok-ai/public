@@ -120,8 +120,9 @@ function isPlainObject(value: any) {
 export function toDart(x: any): any {
   if (x === undefined || x === null)
     return x;
+  // an invalid dayjs (`dayjs(null)`) holds no date: its NaN would make a broken DateTime
   if (x instanceof dayjs)
-    return api.grok_DayJs_To_DateTime(x.valueOf());
+    return (x as dayjs.Dayjs).isValid() ? api.grok_DayJs_To_DateTime(x.valueOf()) : null;
   if (typeof x.toDart === 'function')
     return x.toDart();
   if (typeof x.dart !== 'undefined')
