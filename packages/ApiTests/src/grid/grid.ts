@@ -1,5 +1,6 @@
 import * as grok from 'datagrok-api/grok';
 import * as DG from 'datagrok-api/dg';
+import * as ui from 'datagrok-api/ui';
 import { before, category, expect, test } from '@datagrok-libraries/test/src/test';
 
 
@@ -151,6 +152,11 @@ category('Grid', () => {
     const gc = DG.GridCell.fromValue('');
     gc.cellType = 'api-tests-unregistered-cell-type';
     expect(gc.renderer.cellType, DG.TYPE.STRING);
+  });
+
+  test('string renderer draws a value cell outside a grid', async () => {
+    const g = ui.canvas(100, 20).getContext('2d')!;
+    DG.GridCellRenderer.byName('string')!.render(g, 0, 0, 100, 20, DG.GridCell.fromValue('abc'), DG.GridCellStyle.create());
   });
 
   test('getOptions', async () => {
