@@ -24,8 +24,8 @@ export class LegendHelper {
     const idxs = this.legend?.selectedCategories;
     if (!idxs || !this.column || idxs.length === 0)
       return null;
-    const categories = this.column.categories;
-    return idxs.map((i) => categories[i]);
+    const column = this.column;
+    return idxs.map((i) => column.getCategory(i));
   }
 
   update(column: DG.Column): void {

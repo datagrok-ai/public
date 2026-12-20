@@ -96,7 +96,7 @@ export function addDomainFilters(tv: DG.TableView, studyId: string): DG.FilterGr
     for (const colName of columnNamesList) {
       const col = studies[studyId].domains.dm!.col(colName);
       if (studies[studyId].domains.dm!.col(colName)) {
-        if (col!.type === DG.TYPE.STRING && col!.categories.length === 1)
+        if (col!.type === DG.TYPE.STRING && (col as DG.StringColumn).categoryCount === 1)
           continue;
         const filterType = [DG.TYPE.INT, DG.TYPE.FLOAT].includes(col!.type as DG.TYPE) ? DG.FILTER_TYPE.HISTOGRAM :
           col!.type === DG.TYPE.BOOL ? DG.FILTER_TYPE.BOOL_COLUMNS : DG.FILTER_TYPE.CATEGORICAL;

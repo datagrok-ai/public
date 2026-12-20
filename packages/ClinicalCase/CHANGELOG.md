@@ -1,5 +1,9 @@
 # Clinical Case changelog
 
+## v.next
+
+* core#2407: Filters: Read the category count of a string column without creating every distinct string
+
 ## 1.5.0 (2026-11-27)
 
 * Docker: Rebuilt the clinical-case image on Wolfi (multi-stage, no pip or build tools in the final image) to clear the Debian CVEs; the worker starts with default queue and host names when TASK_QUEUE_NAME/CELERY_HOSTNAME are unset

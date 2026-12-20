@@ -39,7 +39,7 @@ const STUDENT_UNEQUAL_VAR_MSG =
 
 /** Number of factorization bins for a categorical column (upper bound on category codes). */
 function binCount(factor: DG.Column): number {
-  return factor.type === DG.COLUMN_TYPE.BOOL ? 2 : factor.categories.length;
+  return factor.type === DG.COLUMN_TYPE.BOOL ? 2 : (factor as DG.StringColumn).categoryCount;
 }
 
 /** Number of non-empty groups in a categorical column (distinct non-null values). */
@@ -62,7 +62,7 @@ function presentGroups(factor: CatCol, feature: NumCol): {code: number, stats: G
 function labelOf(factor: DG.Column, code: number): string {
   if (factor.type === DG.COLUMN_TYPE.BOOL)
     return code === 1 ? 'true' : 'false';
-  return String(factor.categories[code]);
+  return String(factor.getCategory(code));
 }
 
 // --- Conclusion column (see ttest-results-table-spec.md; shared infra in conclusion-column.ts) ---

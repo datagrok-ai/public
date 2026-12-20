@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2407: AI usage, Benchmarks dashboard: Looked up the chat of a turn and counted the builds without creating every distinct string
 * [core#1946](https://github.com/datagrok-ai/core/issues/1946): Packages: Fixed Details in the context panel failing when the Events or Functions tab had not been opened yet
 
 ## 2.8.1 (WIP)

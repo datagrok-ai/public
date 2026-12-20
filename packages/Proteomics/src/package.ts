@@ -544,7 +544,7 @@ export class PackageFunctions {
     if (!requireSampleLevelData(df, 'Compare All Conditions')) return;
     showAllComparisonsDialog(df, (result) => {
       autoDetectOrganism(result);
-      const comparisons = result.col('Comparison (group1/group2)')?.categories.length ?? 0;
+      const comparisons = (result.col('Comparison (group1/group2)') as DG.StringColumn | null)?.categoryCount ?? 0;
       openCandidatesAnalysisView(result, `Computed ${comparisons} comparisons with Spectronaut's t-test`);
     });
   }

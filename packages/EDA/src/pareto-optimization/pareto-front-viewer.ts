@@ -184,8 +184,7 @@ export class ParetoFrontViewer extends DG.JsViewer {
         const newRaw = colOpt.getRawData();
 
         const prevRaw = resCol.getRawData();
-        const prevCats = resCol.categories;
-        const indeces = newCats.map((cat) => prevCats.indexOf(cat));
+        const indeces = newCats.map((cat) => (resCol as DG.StringColumn).getCategoryIndex(cat));
 
         for (let k = 0; k < this.rowCount; ++k)
           prevRaw[k] = indeces[newRaw[k]];
@@ -216,8 +215,7 @@ export class ParetoFrontViewer extends DG.JsViewer {
 
       if (resCol != null) {
         const prevRaw = resCol.getRawData();
-        const prevCats = resCol.categories;
-        const index = prevCats.indexOf(LABEL.NON_OPT as string);
+        const index = (resCol as DG.StringColumn).getCategoryIndex(LABEL.NON_OPT as string);
 
         for (let k = 0; k < this.rowCount; ++k)
           prevRaw[k] = index;
@@ -487,7 +485,7 @@ export class ParetoFrontViewer extends DG.JsViewer {
       if (col.type !== DG.COLUMN_TYPE.STRING)
         return false;
 
-      return col.categories.length === this.rowCount;
+      return (col as DG.StringColumn).categoryCount === this.rowCount;
     }).map((col) => col.name);
   } // getLabelColNames
 } // ParetoFrontViewer

@@ -114,7 +114,8 @@ export class WordCloudViewer extends DG.JsViewer {
 
   wordColumnNames(): string[] {
     return this.dataFrame.columns.toList().filter((col) => col.type === DG.TYPE.STRING &&
-      col.categories.length <= MAX_UNIQUE_CATEGORIES_NUMBER && col.categories.length > 1).map((col) => col.name);
+      (col as DG.StringColumn).categoryCount <= MAX_UNIQUE_CATEGORIES_NUMBER && (col as DG.StringColumn).categoryCount > 1)
+      .map((col) => col.name);
   }
 
   addSubs() {

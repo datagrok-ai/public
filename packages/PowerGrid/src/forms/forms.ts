@@ -56,9 +56,9 @@ function getMaxValueWidth(column: DG.Column): number {
   else if (column.type === DG.TYPE.FLOAT || column.type === DG.TYPE.QNUM)
     return 50;
   else if (column.type === DG.TYPE.STRING) {
-    const values = column.categories;
-    if (values.length < 50)
-      return Math.max(...values.map((v) => v ? v.length : 0)) * 8;
+    const strCol = column as DG.StringColumn;
+    if (strCol.categoryCount < 50)
+      return Math.max(...strCol.getCategories().map((v) => v ? v.length : 0)) * 8;
     return 100;
   }
   return 100;

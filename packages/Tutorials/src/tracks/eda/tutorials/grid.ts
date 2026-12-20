@@ -134,7 +134,7 @@ export class GridTutorial extends Tutorial {
 
     grok.shell.windows.showContextPanel = true;
     const noneSeverityRowCount = 3302;
-    const severityColumn = this.t!.getCol('SEVERITY');
+    const severityColumn = this.t!.getCol('SEVERITY') as DG.StringColumn;
     await this.action('Find the SEVERITY column and select all rows with the "None" value',
       this.t!.onSelectionChanged.pipe(filter(() => this.t!.selection.trueCount === noneSeverityRowCount)), null,
       'First, find any cell with "None" severity ' +
@@ -143,7 +143,7 @@ export class GridTutorial extends Tutorial {
       () => this.t!.selection.init((i) => this.t!.get('SEVERITY', i) === 'None'));
 
     await this.action(`Delete these rows (${noneSeverityRowCount})`, this.t!.onRowsRemoved.pipe(filter(() =>
-      this.t!.rowCount === (rowCount - noneSeverityRowCount) && !severityColumn.categories.includes('None'))),
+      this.t!.rowCount === (rowCount - noneSeverityRowCount) && severityColumn.getCategoryIndex('None') < 0)),
     () => $('div.d4-ribbon-item').has('i.svg-remove-selected-rows')[0] ?? null,
     'In the context panel on the right, you ' +
       'can find the list of actions for selected rows. One of them is "Delete Rows". Pick this option to refine ' +

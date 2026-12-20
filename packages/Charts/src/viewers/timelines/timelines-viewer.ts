@@ -270,7 +270,7 @@ export class TimelinesViewer extends EChartViewer {
   _testColumns() {
     const columns = this.dataFrame.columns.toList();
     const strColumns = columns.filter((col) => col.type === DG.COLUMN_TYPE.STRING)
-      .sort((a, b) => a.categories.length - b.categories.length);
+      .sort((a, b) => (a as DG.StringColumn).categoryCount - (b as DG.StringColumn).categoryCount);
     const numColumns = [...this.dataFrame.columns.numerical].sort((a, b) => a.stats.avg - b.stats.avg);
     return (strColumns!.length >= 1 && numColumns!.length >= 1);
   }
@@ -278,7 +278,7 @@ export class TimelinesViewer extends EChartViewer {
   defaultColumnNames(): {[prop: string]: string | undefined} {
     const columns = this.dataFrame.columns.toList();
     const strColumns = columns.filter((col) => col.type === DG.COLUMN_TYPE.STRING)
-      .sort((a, b) => a.categories.length - b.categories.length);
+      .sort((a, b) => (a as DG.StringColumn).categoryCount - (b as DG.StringColumn).categoryCount);
     const numColumns = [...this.dataFrame.columns.numerical].sort((a, b) => a.stats.avg - b.stats.avg);
     const numericalTypes = [DG.COLUMN_TYPE.INT, DG.COLUMN_TYPE.FLOAT, DG.COLUMN_TYPE.DATE_TIME];
 

@@ -135,7 +135,7 @@ export class SankeyViewer extends DG.JsViewer {
   }
 
   static isCategorical(col: DG.Column | null): col is DG.Column {
-    return SankeyViewer.isPlain(col, DG.COLUMN_TYPE.STRING) && col.categories.length <= MAX_CATEGORIES;
+    return SankeyViewer.isPlain(col, DG.COLUMN_TYPE.STRING) && (col as DG.StringColumn).categoryCount <= MAX_CATEGORIES;
   }
 
   strColumnNames(): string[] {
@@ -216,7 +216,7 @@ export class SankeyViewer extends DG.JsViewer {
     const missing = valueCol.type === DG.COLUMN_TYPE.INT ? DG.INT_NULL : DG.FLOAT_NULL;
     const colorCol = this.linkColorColumn();
     const colors = (colorCol?.getRawData() ?? null) as Int32Array | null;
-    const colorCount = colorCol?.categories.length ?? 1;
+    const colorCount = (colorCol as DG.StringColumn | null)?.categoryCount ?? 1;
     const links = new Map<number, Link>();
     let negative = false;
     for (const row of this.filter.getSelectedIndexes()) {

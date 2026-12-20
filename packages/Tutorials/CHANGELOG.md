@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2407: Grid: The deleted-rows step looked up the "None" category without creating every distinct string
 * Activity Cliffs: The step that opens the table of cliffs names the count the run found (Chem leaves out pairs of the same activity by default), not a fixed 15
 * Demo: Network Diagram fills the view with a small grid and no filters and holds still, shows character pictures in Game of Thrones, labels the caffeine reactions and adds UK energy flows in place of kinase inhibitors; Line Chart filters by distance driven
 * [public#4791](https://github.com/datagrok-ai/public/issues/4791): Demo: Line Chart and Network Diagram show three datasets each, with more of each viewer

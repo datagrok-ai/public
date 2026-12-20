@@ -3236,7 +3236,7 @@ function fixedHeaderOf(d: FixedGridSpec[string], col: DG.Column): string {
 function hideRouteUnlessVarying(grid: DG.Grid): void {
   const col = grid.dataFrame?.col('ROUTE') ?? null;
   const gc = grid.columns.byName('ROUTE');
-  if (col !== null && gc !== null) gc.visible = col.categories.length > 1;
+  if (col !== null && gc !== null) gc.visible = (col as DG.StringColumn).categoryCount > 1;
 }
 
 /** Friendly headers + tooltips for the "Dose Proportionality" verdict grid. */

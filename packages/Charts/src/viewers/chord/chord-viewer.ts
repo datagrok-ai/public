@@ -130,7 +130,8 @@ export class ChordViewer extends DG.JsViewer {
 
   strColumnNames(): string[] {
     return this.dataFrame.columns.toList().filter((col) => col.type === 'string')
-      .sort((a, b) => a.categories.length - b.categories.length).map((col) => col.name);
+      .sort((a, b) => (a as DG.StringColumn).categoryCount - (b as DG.StringColumn).categoryCount)
+      .map((col) => col.name);
   }
 
   numColumnNames(): string[] {
@@ -431,7 +432,9 @@ export class ChordViewer extends DG.JsViewer {
       this._showErrorMessage('Data of a non-string type cannot be plotted.');
       return;
     }
-    if (this.fromColumn!.categories.length * this.toColumn!.categories.length > this.maxLinkNumber!) {
+    const linkCount = (this.fromColumn as DG.StringColumn).categoryCount *
+      (this.toColumn as DG.StringColumn).categoryCount;
+    if (linkCount > this.maxLinkNumber!) {
       this._showErrorMessage('Too many categories to render.');
       return;
     }

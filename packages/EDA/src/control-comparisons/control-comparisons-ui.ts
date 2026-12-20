@@ -46,7 +46,7 @@ const METHOD_TOOLTIP = ui.markdown(
 
 /** Factorization bin count for a categorical column (upper bound on category codes). */
 function binCount(factor: DG.Column): number {
-  return factor.type === DG.COLUMN_TYPE.BOOL ? 2 : factor.categories.length;
+  return factor.type === DG.COLUMN_TYPE.BOOL ? 2 : (factor as DG.StringColumn).categoryCount;
 }
 
 /** Number of non-empty groups (distinct non-null values). */
@@ -70,14 +70,14 @@ const ALL_UNIQUE_MSG =
 function labelOf(factor: DG.Column, code: number): string {
   if (factor.type === DG.COLUMN_TYPE.BOOL)
     return code === 1 ? 'true' : 'false';
-  return String(factor.categories[code]);
+  return String(factor.getCategory(code));
 }
 
 /** Category code for a label. */
 function codeOf(factor: DG.Column, label: string): number {
   if (factor.type === DG.COLUMN_TYPE.BOOL)
     return label === 'true' ? 1 : 0;
-  return factor.categories.indexOf(label);
+  return (factor as DG.StringColumn).getCategoryIndex(label);
 }
 
 /** Labels of the (present) groups, in category-code order. */

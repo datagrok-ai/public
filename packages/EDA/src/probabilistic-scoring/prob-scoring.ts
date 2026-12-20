@@ -846,7 +846,7 @@ export class Pmpo {
         if (desInput.value.stats.stdev === 0)
           return 'All desirability values are the same - scoring is not feasible.';
       } else if (desInput.value.type === DG.COLUMN_TYPE.STRING) {
-        if (desInput.value.categories.length < 2)
+        if ((desInput.value as DG.StringColumn).categoryCount < 2)
           return 'String desirability column must have at least 2 categories.';
       } else {
         if (desInput.value.stats.stdev === 0) {
@@ -935,7 +935,7 @@ export class Pmpo {
         desirableCategoriesInput.addValidator(() => {
           if (desirableCategoriesInput!.value == null || desirableCategoriesInput!.value.length === 0)
             return 'Select at least one preferable category.';
-          if (desInput.value != null && desirableCategoriesInput!.value.length === desInput.value.categories.length)
+          if (desInput.value != null && desirableCategoriesInput!.value.length === (desInput.value as DG.StringColumn).categoryCount)
             return 'At least one category must be non-preferable.';
           return null;
         });
@@ -1225,7 +1225,7 @@ export class Pmpo {
       if (desirability.stats.stdev === 0)
         errors.set('desirability', 'All desirability values are the same - scoring is not feasible.');
     } else if (desirability.type === DG.COLUMN_TYPE.STRING) {
-      const catsCount = desirability.categories.length;
+      const catsCount = (desirability as DG.StringColumn).categoryCount;
       const selectedCatsCount = desirableCategories?.length ?? 0;
 
       if (catsCount < 2)

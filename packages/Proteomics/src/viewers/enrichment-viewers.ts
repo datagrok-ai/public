@@ -227,7 +227,7 @@ export function wireEnrichmentToVolcano(
 function hasDirection(enrichDf: DG.DataFrame, direction: 'Up' | 'Down'): boolean {
   const dirCol = enrichDf.col('Direction');
   if (!dirCol) return false;
-  const cat = dirCol.categories.indexOf(direction);
+  const cat = (dirCol as DG.StringColumn).getCategoryIndex(direction);
   return cat >= 0 && (dirCol.getRawData() as Int32Array).includes(cat);
 }
 

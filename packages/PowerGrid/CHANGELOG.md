@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2407: Forms: Sized a string column by its category count, creating its strings only when it has fewer than 50
 * [core#1914](https://github.com/datagrok-ai/core/issues/1914): Pie chart, VlaaiVis: Fixed "Null check operator used on a null value" on every render of a subsector from a legacy layout saved without a desirability line
 
 ## 1.9.0 (2026-11-27)

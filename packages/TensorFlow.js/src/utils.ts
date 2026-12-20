@@ -16,9 +16,11 @@ export function processFeatures(dataframe: DG.DataFrame) {
         if (col.type === DG.TYPE.STRING) {
           //TODO: convert to one-hot and spread across different columns
           //if it's binary, use binary instead of one-hot
-          val = col.categories.findIndex((cat: string) => cat === val);
-          if (col.categories.length > 2) {
-            for (let j = 0; j < col.categories.length; j++) {
+          const strCol = col as DG.StringColumn;
+          val = strCol.getCategoryIndex(val);
+          const categoryCount = strCol.categoryCount;
+          if (categoryCount > 2) {
+            for (let j = 0; j < categoryCount; j++) {
               array2d[i].push(val === j ? 1 : 0);
             }
             continue;
@@ -33,12 +35,13 @@ export function processFeatures(dataframe: DG.DataFrame) {
 export function processLables(column: DG.Column): tf.Tensor2D {
   let labels: number[] | tf.Tensor = [];
   if (column.type === DG.TYPE.STRING) {
+    const strCol = column as DG.StringColumn;
     labels = tf.tensor1d(column.toList().map(
-      (value) => column.categories.findIndex((cat) => cat === value)
+      (value) => strCol.getCategoryIndex(value)
     ), 'float32');
     // if column contains more than 2 categories, make one-hot vectors from it
-    if (column.categories.length > 2) {
-      labels = tf.oneHot(labels, column.categories.length);
+    if (strCol.categoryCount > 2) {
+      labels = tf.oneHot(labels, strCol.categoryCount);
     } else {
       labels = labels.reshape([column.length, 1]);
     }

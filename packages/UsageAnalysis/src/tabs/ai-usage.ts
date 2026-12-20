@@ -223,7 +223,7 @@ export class AiUsageView extends UaView {
         return at < 0 ? [calls[k], ''] : [calls[k].slice(0, at), calls[k].slice(at + 2)];
       }, ['Tool', 'Details']);
     });
-    const chatIndex = col(t, 'chat_id').categories.indexOf(chatId);
+    const chatIndex = (col(t, 'chat_id') as DG.StringColumn).getCategoryIndex(chatId);
     const chatOf = col(t, 'chat_id').getRawData();
     const chat: number[] = [];
     for (let j = t.rowCount - 1; j >= 0; j--) {
