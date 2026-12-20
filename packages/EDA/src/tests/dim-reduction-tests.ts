@@ -5,7 +5,7 @@ import {_package} from '../package-test';
 
 // tests for dimensionality reduction
 
-import {before, category, expect, test, uiSettled} from '@datagrok-libraries/test/src/test';
+import {awaitCheck, before, category, expect, test, uiSettled} from '@datagrok-libraries/test/src/test';
 import {PcaEditor, pcaComponentsError, pcaFeaturesError} from '../pca-editor';
 import {DimReductionMethods} from '@datagrok-libraries/ml/src/multi-column-dimensionality-reduction/types';
 import {KnownMetrics, NumberMetricsNames, StringMetricsNames, VectorMetricsNames}
@@ -54,6 +54,25 @@ category('Dimensionality reduction: UMAP', () => {
     const colNames = allDemogCols.map((col) => col.name);
     await testDimensionalityReductionUI( colNames, DimReductionMethods.UMAP, distFuncs);
   });
+
+  // a table name can be null or shared by several open tables: the plot goes to the view of the reduced table
+  test('Plots into the view of its table', async () => {
+    const named = grok.data.demo.demog(100);
+    const namedView = grok.shell.addTableView(named);
+    for (const name of [named.name, null]) {
+      const df = grok.data.demo.demog(100);
+      const tv = grok.shell.addTableView(df);
+      df.name = name!;
+      grok.shell.v = namedView;
+      const cols = [df.col(DEMOG_COLNAMES.AGE)!];
+      await multiColReduceDimensionality(df, cols, DimReductionMethods.UMAP,
+        [NumberMetricsNames.Difference], [1], [undefined], 'EUCLIDEAN', true, false, {preprocessingFuncArgs: [{}]});
+      // a view lists a viewer added in the background once it is shown
+      grok.shell.v = tv;
+      await awaitCheck(() => Array.from(tv.viewers).some((v) => v.type === DG.VIEWER.SCATTER_PLOT),
+        `the plot of a table named ${name} is not in its view`, 5000);
+    }
+  }, {timeout: 60000});
 });
 
 category('Dimensionality reduction: T-SNE', () => {

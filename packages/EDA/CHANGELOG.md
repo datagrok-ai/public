@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#533: Reduce Dimensionality, MCL, DBSCAN: Plot into the view of the table run on, also when its name is empty or shared with another open table (the fix is in the ml library)
 * core#2634: Activity cliffs: Test `Sequence column removed after a cliff click` (the fix is in the ml library)
 * core#2634: Activity cliffs: Test `View closed after a cliff click` (the fix is in the ml library)
 * DBSCAN, Reduce Dimensionality, MCL: Faster with math 1.3.2, with the same results: DBSCAN of 100K points 7.7 s → 0.7 s, the WebGPU KNN 8x and the WebGPU sparse matrix 3x on fingerprints
