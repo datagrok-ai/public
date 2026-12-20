@@ -80,6 +80,8 @@ export class DemoAppWidget extends DG.Widget {
           }
 
           DG.debounce(tree.onSelectedNodeChanged, 300).subscribe(async (value) => {
+            if (!value)
+              return;
             if (value.root.classList.contains('d4-tree-view-item')) {
                 PackageFunctions.demoApp();
                 demoView.tree.items.find(node => node.text === value.text)?.root.click();
