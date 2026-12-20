@@ -604,12 +604,14 @@ export class MultiPlotViewer extends DG.JsViewer {
       // data rows are [x columns, y columns, extra fields]; the category is the first y column
       const categoryCol = table.getCol(this.utils.getArrayOfColumnNames(plot.y)[0]);
       const categoryIndex = this.utils.getArrayOfColumnNames(plot.x).length;
+      // only a category axis groups rows; a value of a numeric axis is not a category
+      const byCategory = plot.type === TIMELINES || plot.yType === 'category';
       table.selection.handleClick((i) => {
         if (params.componentType === 'yAxis')
-          return categoryCol.get(i) === params.value;
+          return byCategory && categoryCol.get(i) === params.value;
 
         if (params.componentType === 'series') {
-          if (this.isGroup(iPlot, ''))
+          if (byCategory && this.isGroup(iPlot, ''))
             return params.value[categoryIndex] === categoryCol.get(i);
           else
             return params.dataIndex === i;

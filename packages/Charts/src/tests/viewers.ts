@@ -55,8 +55,11 @@ c,5,8`);
       const viewer: any = await df.plot.fromType('Multiplot', {});
       tv.addViewer(viewer);
       viewer.tables = {t: df};
-      viewer.options = {xAxisMinMax: {}, series: [{tableName: 't', title: 'Events', type: 'timeLine',
-        y: 'cat', x: ['start', 'end'], yType: 'category', height: '1flex', show: 1}]};
+      viewer.options = {xAxisMinMax: {}, series: [
+        {tableName: 't', title: 'Events', type: 'timeLine', y: 'cat', x: ['start', 'end'], yType: 'category',
+          height: '1flex', show: 1},
+        {tableName: 't', title: 'Ends', type: 'line', x: 'start', y: 'end', yType: 'value', height: '1flex', show: 1},
+      ]};
       viewer.onTableAttached();
       const click = (params: any) => viewer.echart.trigger('click', {...params, event: {event: new MouseEvent('click')}});
 
@@ -65,6 +68,10 @@ c,5,8`);
 
       click({componentType: 'series', componentIndex: 0, dataIndex: 1, value: [2, 5, 'b']});
       expect(df.selection.getSelectedIndexes().join(','), '1');
+
+      // a tick of a value axis is not a category
+      click({componentType: 'yAxis', componentIndex: 1, value: 5});
+      expect(df.selection.trueCount, 0);
     } finally {
       tv.close();
       grok.shell.closeTable(df);
