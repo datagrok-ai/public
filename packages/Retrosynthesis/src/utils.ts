@@ -24,14 +24,17 @@ export async function updateRetrosynthesisWidget(molecule: string, w: DG.Widget)
       updateWidgetRoot(ui.divText('Molecule is empty'));
       return;
     }
-    if (DG.chem.isSmarts(molecule) || isFragment(molecule)) {
+    // Chem is called asynchronously: the debounced update can run before Chem has loaded, and a synchronous call
+    // (DG.chem.isSmarts, DG.chem.convert) then fails, while an asynchronous one loads the package first
+    if (await grok.functions.call('Chem:isSmarts', {s: molecule}) || isFragment(molecule)) {
       updateWidgetRoot(ui.divText('Not applicable for smarts or molecular fragments'));
       return;
     }
 
     //check molecule is valid and convert to smiles
     try {
-      molecule = DG.chem.convert(molecule, DG.chem.Notation.Unknown, DG.chem.Notation.Smiles);
+      molecule = await grok.functions.call('Chem:convertMolNotation',
+        {molecule, sourceNotation: DG.chem.Notation.Unknown, targetNotation: DG.chem.Notation.Smiles});
     } catch {
       updateWidgetRoot(ui.divText('Molecule is possibly malformed'));
       return;
