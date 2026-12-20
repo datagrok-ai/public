@@ -92,7 +92,7 @@ export function getContext() {
 
 // The Dart side (grok_shared/web/node_async_context.dart) uses these to keep the caller's async context.
 (globalThis as any).createAsyncResource = () => new AsyncResource('Dart');
-(globalThis as any).runDartFunctionIn = (run: (body: () => void) => void, f: Function) => (...args: any[]) => {
+(globalThis as any).runDartFunctionIn = (run: (body: () => void) => void, f: (...args: any[]) => any) => (...args: any[]) => {
     let result: any;
     run(() => { result = f(...args); });
     return result;
