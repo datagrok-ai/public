@@ -22,7 +22,7 @@ import '@datagrok-libraries/bdd/bindings/platform/elements';
 import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {askToSaveOnClose} from '../../bindings/close-tabs.js';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
-import {clickOn, close, doubleClickOn, enterInto, hoverText, isExpanded, selectIn, shouldBe, shouldContainText} from '@datagrok-libraries/bdd/bindings/common/steps';
+import {clickOn, close, doubleClickOn, enterInto, hoverOver, isExpanded, selectIn, shouldBe, shouldContainText} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {pickFromTopMenu} from '@datagrok-libraries/bdd/bindings/platform/commands';
 import {rowCount, tableRows} from '@datagrok-libraries/bdd/bindings/platform/data';
 import {browsePanelOpen, closeAllViews, dialogCloses, loadedAsSnapshot, noProjectOnServer, openDataset, openDatasetRowsAs, openProjectWithTable, savedAsSnapshot, simpleModeOff, toolboxPaneShown, viewIsCurrent} from '@datagrok-libraries/bdd/bindings/platform/steps';
@@ -140,7 +140,7 @@ test.describe("Projects regressions: a derived table saved after its source tabl
     await session.step(117, "Then \"Save project\" dialog should be visible", () => shouldBe(page, el("\"Save project\" dialog"), "visible"));
     await session.step(118, "And Data sync switch in \"cars aggregation\" project table in \"Save project\" dialog should be disabled", () => shouldBe(page, el("Data sync switch in \"cars aggregation\" project table in \"Save project\" dialog"), "disabled"));
     await session.step(119, "And Data sync switch in \"cars aggregation aggregation\" project table in \"Save project\" dialog should be enabled", () => shouldBe(page, el("Data sync switch in \"cars aggregation aggregation\" project table in \"Save project\" dialog"), "enabled"));
-    await session.step(120, "When user hovers over the text \"Data sync\" in \"cars aggregation\" project table in \"Save project\" dialog", () => hoverText(page, "Data sync", el("\"cars aggregation\" project table in \"Save project\" dialog")));
+    await session.step(120, "When user hovers over Data sync switch in \"cars aggregation\" project table in \"Save project\" dialog", () => hoverOver(page, el("Data sync switch in \"cars aggregation\" project table in \"Save project\" dialog")));
     await session.step(121, "Then tooltip should contain text 'Data sync is off: this table is made from \"cars\", which this project does not save'", () => shouldContainText(page, el("tooltip"), "Data sync is off: this table is made from \"cars\", which this project does not save"));
     await session.step(122, "When user clicks on CANCEL button in \"Save project\" dialog", () => clickOn(page, el("CANCEL button in \"Save project\" dialog")));
     await session.step(123, "Then the \"Save project\" dialog should close", () => dialogCloses(page, "Save project"));

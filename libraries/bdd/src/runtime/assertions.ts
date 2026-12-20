@@ -1,7 +1,7 @@
 import {Locator, Page} from '@playwright/test';
 import {expect} from './patience.js';
 import type {ElementRef} from './args.js';
-import {CHECKABLE, editorOf, openPropertyEditor, readExpanded, readSwitch, switchOf, whenPresent} from './gestures.js';
+import {CHECKABLE, editorOf, openPropertyEditor, PRESSED_PAIR, readExpanded, readSwitch, switchOf, whenPresent} from './gestures.js';
 import {exactText, locate, locateActionable, refOf} from './locate.js';
 import {DomReadings, noteContract, readControls, readState, reports, shownFirst, summary, textOf, U2State} from './u2-state.js';
 
@@ -229,6 +229,9 @@ async function expectChecked(on: On, loc: Locator, checked: boolean): Promise<vo
   if (await reports(loc, ['checked']))
     return expectStatus(on, loc, checked, ['checked', 'unchecked'], (s) => s.checked === true,
       (d) => d.checked === null ? null : d.checked === 'true', 'aria-checked');
+  const pair = loc.locator(PRESSED_PAIR).first();
+  if (await pair.count() > 0)
+    return expect.poll(() => readSwitch(pair), {message: 'the pressed button of the pair'}).toBe(checked);
   const box = loc.locator(CHECKABLE).first();
   const target = await box.count() > 0 ? box : loc;
   await (checked ? expect(target) : expect(target).not).toBeChecked();

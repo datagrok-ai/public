@@ -21,7 +21,7 @@ import '@datagrok-libraries/bdd/bindings/platform/datasets';
 import '@datagrok-libraries/bdd/bindings/platform/elements';
 import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
-import {check, clickOn, enterInto, isExpanded, shouldBe, shouldContainText} from '@datagrok-libraries/bdd/bindings/common/steps';
+import {check, clickOn, enterInto, isExpanded, shouldBe, textAreaContains} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {rowCount, tableRows} from '@datagrok-libraries/bdd/bindings/platform/data';
 import {browsePanelOpen, dialogCloses, doubleClickOpensProject, noProjectOnServer, projectsOnServer, reloadedByDataSync, savedWithDataSync, standHasReachableConnection, viewIsCurrent} from '@datagrok-libraries/bdd/bindings/platform/steps';
 import {infoBalloonText, noBalloons, noErrors, pickFromContextMenu} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
@@ -46,7 +46,7 @@ test.describe("Projects uploaded from a Get Top 100 result of the NorthwindTest 
     await session.step(42, "When user clicks on Save ribbon item", () => clickOn(page, el("Save ribbon item")));
     await session.step(43, "Then \"Save project\" dialog should be visible", () => shouldBe(page, el("\"Save project\" dialog"), "visible"));
     await session.step(44, "When user clicks on \"Creation script\" button in \"orders\" project table in \"Save project\" dialog", () => clickOn(page, el("\"Creation script\" button in \"orders\" project table in \"Save project\" dialog")));
-    await session.step(45, "Then \"orders\" project table in \"Save project\" dialog should contain text \"limit = 100\"", () => shouldContainText(page, el("\"orders\" project table in \"Save project\" dialog"), "limit = 100"));
+    await session.step(45, "Then the text area of \"orders\" project table in \"Save project\" dialog should contain \"limit = 100\"", () => textAreaContains(page, el("\"orders\" project table in \"Save project\" dialog"), "limit = 100"));
     await session.step(46, "When user enters \"BDDNwUpXTopSync{time}\" into Name text input in \"Save project\" dialog", () => enterInto(page, session.text("BDDNwUpXTopSync{time}"), el("Name text input in \"Save project\" dialog")));
     await session.step(47, "And user checks Data sync switch in \"orders\" project table in \"Save project\" dialog", () => check(page, el("Data sync switch in \"orders\" project table in \"Save project\" dialog")));
     await session.step(48, "Then \"Creation script\" button in \"orders\" project table in \"Save project\" dialog should be visible", () => shouldBe(page, el("\"Creation script\" button in \"orders\" project table in \"Save project\" dialog"), "visible"));

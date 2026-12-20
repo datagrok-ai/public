@@ -21,7 +21,7 @@ import '@datagrok-libraries/bdd/bindings/platform/datasets';
 import '@datagrok-libraries/bdd/bindings/platform/elements';
 import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
-import {clickOn, enterInto, shouldBe, shouldContainText} from '@datagrok-libraries/bdd/bindings/common/steps';
+import {clickOn, enterInto, shouldBe, textAreaContains} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {openAddress} from '@datagrok-libraries/bdd/bindings/platform/browse';
 import {rowCount} from '@datagrok-libraries/bdd/bindings/platform/data';
 import {browsePanelOpen, currentViewType, dialogCloses, doubleClickOpensProject, noProjectOnServer, reloadedByDataSync, scriptOnServer, toolboxPaneShown, viewIsCurrent} from '@datagrok-libraries/bdd/bindings/platform/steps';
@@ -50,7 +50,7 @@ test.describe("A project whose table comes from the user's own script picks up t
       await session.step(44, "Then \"Save project\" dialog should be visible", () => shouldBe(page, el("\"Save project\" dialog"), "visible"));
       await session.step(45, "And Data sync switch in \"BDDCcsScript{time}\" project table in \"Save project\" dialog should be checked", () => shouldBe(page, el(session.text("Data sync switch in \"BDDCcsScript{time}\" project table in \"Save project\" dialog")), "checked"));
       await session.step(46, "When user clicks on \"Creation script\" button in \"BDDCcsScript{time}\" project table in \"Save project\" dialog", () => clickOn(page, el(session.text("\"Creation script\" button in \"BDDCcsScript{time}\" project table in \"Save project\" dialog"))));
-      await session.step(47, "Then \"BDDCcsScript{time}\" project table in \"Save project\" dialog should contain text \":BDDCcsScript{time}()\"", () => shouldContainText(page, el(session.text("\"BDDCcsScript{time}\" project table in \"Save project\" dialog")), session.text(":BDDCcsScript{time}()")));
+      await session.step(47, "Then the text area of \"BDDCcsScript{time}\" project table in \"Save project\" dialog should contain \":BDDCcsScript{time}()\"", () => textAreaContains(page, el(session.text("\"BDDCcsScript{time}\" project table in \"Save project\" dialog")), session.text(":BDDCcsScript{time}()")));
       await session.step(48, "When user enters \"BDDCcsProject{time}\" into Name text input in \"Save project\" dialog", () => enterInto(page, session.text("BDDCcsProject{time}"), el("Name text input in \"Save project\" dialog")));
       await session.step(49, "And user clicks on OK button in \"Save project\" dialog", () => clickOn(page, el("OK button in \"Save project\" dialog")));
       await session.step(50, "Then the \"Save project\" dialog should close", () => dialogCloses(page, "Save project"));

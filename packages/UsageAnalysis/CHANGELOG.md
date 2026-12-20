@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2373: BDD: Updated the Projects features for the redesigned Save project dialog (include checkboxes, Live | Snapshot, editable creation script, dependencies, copy-link icon)
 * core#2588: Test Track: Fixed an error in the report table when its current row is cleared (Esc)
 * core#2366: Overview: Fixed the first click on empty space after a bar click being ignored instead of clearing the selection
 * core#2366: Errors: Fixed a second click on a Top errors bar not clearing the filter it applied

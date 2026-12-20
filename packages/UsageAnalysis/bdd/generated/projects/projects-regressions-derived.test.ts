@@ -21,7 +21,7 @@ import '@datagrok-libraries/bdd/bindings/platform/datasets';
 import '@datagrok-libraries/bdd/bindings/platform/elements';
 import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
-import {clickOn, doubleClickOn, enterInto, fileDownloaded, isExpanded, shouldBe, shouldContainText, watchDownloads} from '@datagrok-libraries/bdd/bindings/common/steps';
+import {clickOn, doubleClickOn, enterInto, fileDownloaded, isExpanded, shouldBe, textAreaContains, watchDownloads} from '@datagrok-libraries/bdd/bindings/common/steps';
 import {browsePanelOpen, closeAllViews, dialogCloses, noProjectOnServer, savedWithDataSync, toolboxPaneShown, viewIsCurrent} from '@datagrok-libraries/bdd/bindings/platform/steps';
 import {clearSavedParameters} from '@datagrok-libraries/bdd/bindings/tiers/viewers/pivot-table';
 import {clickArea, noBalloons, pickFromContextMenu} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
@@ -51,7 +51,7 @@ test.describe("Projects regressions: a data-sync project with a published pivot 
     await session.step(45, "And Data sync switch in \"demog-1000\" project table in \"Save project\" dialog should be checked", () => shouldBe(page, el("Data sync switch in \"demog-1000\" project table in \"Save project\" dialog"), "checked"));
     await session.step(46, "And Data sync switch in \"demog-1000 aggregation\" project table in \"Save project\" dialog should be checked", () => shouldBe(page, el("Data sync switch in \"demog-1000 aggregation\" project table in \"Save project\" dialog"), "checked"));
     await session.step(47, "When user clicks on \"Creation script\" button in \"demog-1000 aggregation\" project table in \"Save project\" dialog", () => clickOn(page, el("\"Creation script\" button in \"demog-1000 aggregation\" project table in \"Save project\" dialog")));
-    await session.step(48, "Then \"demog-1000 aggregation\" project table in \"Save project\" dialog should contain text \"Aggregate(\"", () => shouldContainText(page, el("\"demog-1000 aggregation\" project table in \"Save project\" dialog"), "Aggregate("));
+    await session.step(48, "Then the text area of \"demog-1000 aggregation\" project table in \"Save project\" dialog should contain \"Aggregate(\"", () => textAreaContains(page, el("\"demog-1000 aggregation\" project table in \"Save project\" dialog"), "Aggregate("));
     await session.step(49, "When user enters \"BDDRegZip{time}\" into Name text input in \"Save project\" dialog", () => enterInto(page, session.text("BDDRegZip{time}"), el("Name text input in \"Save project\" dialog")));
     await session.step(50, "And user clicks on OK button in \"Save project\" dialog", () => clickOn(page, el("OK button in \"Save project\" dialog")));
     await session.step(51, "Then the \"Save project\" dialog should close", () => dialogCloses(page, "Save project"));
