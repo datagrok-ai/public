@@ -102,3 +102,16 @@ category('MolstarPreview', () => {
     }
   });
 });
+
+category('NglImport', () => {
+  test('open NGL files', async () => {
+    if (!document.createElement('canvas').getContext('webgl')) {
+      _package.logger.warning('NglImport: no WebGL in this browser, NGL can not open files');
+      return;
+    }
+    for (const fn of ['1blu.mmtf', '1crn.obj', '1lee.ccp4']) {
+      await grok.data.files.openTables(`System:DemoFiles/${demoFilesPath}/${fn}`);
+      expect(grok.shell.v?.name, 'NGL', `${fn} view`);
+    }
+  }, {timeout: 60000});
+});

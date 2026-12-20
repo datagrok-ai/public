@@ -62,8 +62,8 @@ export namespace funcs {
   /**
    * Opens biostructure files supported with NGL
    */
-  export async function importWithNgl(fileContent: string ): Promise<any> {
-    return await grok.functions.call('BiostructureViewer:ImportWithNgl', { fileContent });
+  export async function importWithNgl(bytes: any , ext?: string ): Promise<any> {
+    return await grok.functions.call('BiostructureViewer:ImportWithNgl', { bytes, ext });
   }
 
   /**

@@ -8,8 +8,8 @@ import {BuiltInTrajectoryFormat} from 'molstar/lib/mol-plugin-state/formats/traj
 
 // -- View --
 
-export async function viewNgl(content: string): Promise<void> {
-  await viewNglUI(content);
+export async function viewNgl(data: Uint8Array, ext: string): Promise<void> {
+  await viewNglUI(data, ext);
 }
 
 
