@@ -49,9 +49,9 @@ export function calculateIdentity(reference: ISeqSplitted, positionsDf: DG.DataF
   for (let posIdx = 0; posIdx < numPositions; ++posIdx) {
     const posCol = positionsDf.columns.byIndex(posIdx);
     positionCols[posIdx] = posCol.getRawData() as Uint32Array;
-    positionEmptyCategories[posIdx] = posCol.categories.indexOf('');
+    positionEmptyCategories[posIdx] = (posCol as DG.StringColumn).getCategoryIndex('');
     const refM = posIdx < reference.length ? reference.getOriginal(posIdx) : GAP_SYMBOL;
-    categoryIndexesTemplate[posIdx] = posCol.categories.indexOf(refM);
+    categoryIndexesTemplate[posIdx] = (posCol as DG.StringColumn).getCategoryIndex(refM);
   }
 
   const identityScoresCol = DG.Column.float('Identity', positionsDf.rowCount);

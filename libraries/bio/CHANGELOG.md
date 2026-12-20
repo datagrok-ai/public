@@ -1,5 +1,9 @@
 # bio changelog
 
+## v.next
+
+* core#2407: `calculateIdentity` looked up the reference monomer and the gap in each position column without creating every category (needs the platform's `DG.StringColumn`)
+
 ## 6.2.2 (2026-12-11)
 
 * `utils/fasta-handler.ts`: `FastaFileHandler` takes the last sequence to the end of the text: without a final newline it lost its last character (`>a` / `ACDEF` read as `ACDE`)

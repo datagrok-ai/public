@@ -1,5 +1,9 @@
 # compute-utils changelog
 
+## v.next
+
+* core#2407: History: Counted the categories of the metadata columns without creating their strings (needs the platform's `DG.StringColumn`)
+
 ## 1.48.0 (2026-11-27)
 
 * Maintenance release: build toolchain and dependency updates
