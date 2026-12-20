@@ -1,5 +1,9 @@
 # Proteomics changelog
 
+## v.next
+
+* core#2407: Detectors: The protein ID detector reads the 20 rows it checks, not the whole column
+
 ## 1.4.1 (2026-12-11)
 
 * Dialogs: Built every dialog's inputs under the dialog, so closing frees them and the current u2 no longer reports them

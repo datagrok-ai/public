@@ -479,39 +479,38 @@ export class Data {
 
 export class Detector {
   /**
-   * Calls [check] function against a random subset of the column values, returns true
+   * Calls [check] function against evenly spaced categories of the column, returns true
    * if all checks return true. Useful for the efficient auto-detection of the column semantic type.
+   *
+   * Reads only the categories it checks. In a detector, prefer it to `column.categories`, `column.toList()` and
+   * `column.values()`, which create every string of the column.
    *
    * @param min - minimum number of categories. Returns false if less than that.
    * @param max - number of checks to make
    * @param ratio - [0-1] range: minimum allowed number of the success/total checks.
-   * @param minStringLength - values shorter than that are not considered checks */
+   * @param minStringLength - values shorter than that are not considered checks; false if there are no others */
   static sampleCategories(column: Column, check: StringPredicate, min: number = 5, max: number = 10, ratio: number = 1, minStringLength: number = 1): boolean {
     if (column.type !== TYPE.STRING)
       return false;
 
-    // one category at a time: column.categories creates every string of the column
     const count: number = api.grok_Column_Get_CategoriesLength?.(column.dart) ?? column.categories.length;
     if (count < min)
-      return false;
-
-    let longEnough = false;
-    for (let i = 0; i < count && !longEnough; i++)
-      longEnough = column.getCategory(i).length >= minStringLength;
-    if (!longEnough)
       return false;
 
     let checksCount = Math.min(max, count);
     let maxFailed = checksCount * (1 - ratio);
     let failed = 0;
+    let skipped = 0;
 
     for (let i = 0; i < checksCount; i++) {
       let s = column.getCategory(Math.floor(count * i / checksCount));
-      if (s.length >= minStringLength && !check(s) && ++failed > maxFailed)
+      if (s.length < minStringLength)
+        skipped++;
+      else if (!check(s) && ++failed > maxFailed)
         return false;
     }
 
-    return true;
+    return skipped < checksCount;
   }
 }
 
