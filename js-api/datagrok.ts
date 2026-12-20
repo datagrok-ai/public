@@ -2,7 +2,7 @@ import * as dayjs from "dayjs";
 import * as wu from "wu";
 import * as rxjs from "rxjs";
 import * as rxjsOperators from "rxjs/operators";
-import { AsyncLocalStorage } from 'node:async_hooks';
+import { AsyncLocalStorage, AsyncResource } from 'node:async_hooks';
 import { createWindowProxy, DGNotSupportedError } from './src/node/window-proxy';
 import { installDomStub } from './src/node/dom-stub';
 import { loadPackage } from './src/node/package-loader';
@@ -88,7 +88,15 @@ export function getContext() {
 (globalThis as any).getTokenFromAsyncLocalStorage = function() {
     const store = datagrokAsyncLocalStorage.getStore() as { token?: string } | undefined;
     return store?.token ?? null;
-}
+};
+
+// The Dart side (grok_shared/web/node_async_context.dart) uses these to keep the caller's async context.
+(globalThis as any).createAsyncResource = () => new AsyncResource('Dart');
+(globalThis as any).runDartFunctionIn = (run: (body: () => void) => void, f: (...args: any[]) => any) => (...args: any[]) => {
+    let result: any;
+    run(() => { result = f(...args); });
+    return result;
+};
 
 /** Initializes the Datagrok environment under Node.js.
  *
