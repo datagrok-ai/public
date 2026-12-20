@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2407: Data: Added `DG.StringColumn`, which string columns now are (`instanceof DG.Column` stays true): `getCategory(i)`, `categoryCount` and `getCategoryIndex(value)` read one distinct value, the count or a lookup without creating the other strings; `getCategories()` returns them all. `Column.categories` is deprecated in their favour (unchanged). `Column.clone()` returns the typed wrapper
 * core#2407: Data: `DG.Detector.sampleCategories` reads only the categories it checks, not the whole `column.categories`; it returns false when every sampled value is shorter than `minStringLength`, as it did when every value of the column was
 * Viewers: Fixed a JS viewer created from its type (Add viewer, `tv.addViewer('<type>')`, layouts) leaving a second Dart host behind after it closed (a widget, two ResizeObservers and a `copy` listener per viewer); the help URL, tags and AI description its constructor sets now reach the viewer the platform shows
 * Grid: Added `GridCellWidget.detach()`, which releases the widget (removing its root does not)
