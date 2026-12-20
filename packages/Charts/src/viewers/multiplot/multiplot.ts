@@ -593,19 +593,25 @@ export class MultiPlotViewer extends DG.JsViewer {
     }); // onBrushSelected
 
     this.echart!.on('click', {datatype: 'all'}, (params : any) => {
-      const iPlot : number = this.visibleIndexes[params.componentIndex];
-      const table : DG.DataFrame = this.tables[this.plots[iPlot].tableName];
+      // a plot split into several lines has several series on one grid, so series map to plots by grid
+      const visibleIndex : number = params.componentType === 'series' ?
+        this.echartOptions.series[params.componentIndex].gridIndex : params.componentIndex;
+      const iPlot : number = this.visibleIndexes[visibleIndex];
+      const plot = this.plots[iPlot];
+      const table : DG.DataFrame = this.tables[plot.tableName];
       const indexes = table.filter.getSelectedIndexes();
       table.currentRowIdx = indexes[params.dataIndex];
+      // data rows are [x columns, y columns, extra fields]; the category is the first y column
+      const categoryCol = table.getCol(this.utils.getArrayOfColumnNames(plot.y)[0]);
+      const categoryIndex = this.utils.getArrayOfColumnNames(plot.x).length;
       table.selection.handleClick((i) => {
         if (params.componentType === 'yAxis')
-          return this.plots[iPlot].subjects[this.plots[iPlot].subjBuf[i]] === params.value;
+          return categoryCol.get(i) === params.value;
 
         if (params.componentType === 'series') {
-          if (this.isGroup(params.componentIndex, '')) {
-            return params.value[0] ===
-              this.plots[iPlot].subjects[this.plots[iPlot].subjBuf[i]];
-          } else
+          if (this.isGroup(iPlot, ''))
+            return params.value[categoryIndex] === categoryCol.get(i);
+          else
             return params.dataIndex === i;
         }
         return false;

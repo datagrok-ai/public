@@ -3,6 +3,7 @@
 ## v.next
 
 * core#2570: Globe: Fixed three.js errors when a 3D scatter plot was opened earlier in the session
+* core#2672: Multiplot: Fixed the crash on a click on a category label or a timeline; the click selects the rows of the category
 
 ## 1.9.0 (2026-11-27)
 

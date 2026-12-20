@@ -43,6 +43,35 @@ category('Viewers: Globe', () => {
   });
 });
 
+category('Viewers: Multiplot', () => {
+  test('clicking a category label or a timeline selects the rows of its category', async () => {
+    const df = DG.DataFrame.fromCsv(`cat,start,end
+a,1,3
+b,2,5
+a,4,6
+c,5,8`);
+    const tv = grok.shell.addTableView(df);
+    try {
+      const viewer: any = await df.plot.fromType('Multiplot', {});
+      tv.addViewer(viewer);
+      viewer.tables = {t: df};
+      viewer.options = {xAxisMinMax: {}, series: [{tableName: 't', title: 'Events', type: 'timeLine',
+        y: 'cat', x: ['start', 'end'], yType: 'category', height: '1flex', show: 1}]};
+      viewer.onTableAttached();
+      const click = (params: any) => viewer.echart.trigger('click', {...params, event: {event: new MouseEvent('click')}});
+
+      click({componentType: 'yAxis', componentIndex: 0, value: 'a'});
+      expect(df.selection.getSelectedIndexes().join(','), '0,2');
+
+      click({componentType: 'series', componentIndex: 0, dataIndex: 1, value: [2, 5, 'b']});
+      expect(df.selection.getSelectedIndexes().join(','), '1');
+    } finally {
+      tv.close();
+      grok.shell.closeTable(df);
+    }
+  });
+});
+
 category('Viewers', () => {
   const df = grok.data.demo.demog(100);
 
