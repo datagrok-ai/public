@@ -87,7 +87,10 @@ export class CalculatedColumnsTutorial extends Tutorial {
         return false;
       })), null, '', () => grok.shell.setCurrentObject(this.t!.getCol(columnName), false));
 
-    accordion!.getPane('Formula').expanded = true;
+    // PowerPack adds the Formula pane after the accordion is constructed, once its condition is checked
+    const formulaPane = await Tutorial.waitFor(() => accordion!.getPane('Formula'));
+    if (formulaPane)
+      formulaPane.expanded = true;
     const editButton = () => $(accordion!.root).find('div.d4-pane-formula button.ui-btn').filter((idx, el) =>
       el.textContent?.trim().toLowerCase() === 'edit in dialog')[0] ?? null;
     const editDlg = await this.openDialog(
