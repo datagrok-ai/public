@@ -190,7 +190,7 @@ export class PackageFunctions {
    * //TODO Support preview .mol2 with Molstar (hangs on sp-after.mol2)
    * //TODO Fix preview .pqr
    */
-  @grok.decorators.fileViewer({fileViewer: 'mmtf,cns,top,prmtop,pqr'})
+  @grok.decorators.fileViewer({fileViewer: 'mmtf,cns,top,prmtop,parm7,pqr'})
   static previewNglStructure( @grok.decorators.param({type: 'file'}) file: any): DG.View {
     return previewNgl(file);
   }
@@ -204,7 +204,7 @@ export class PackageFunctions {
   }
 
   //TODO Support preview .ccp4 with Molstar
-  @grok.decorators.fileViewer({fileViewer: 'ccp4'})
+  @grok.decorators.fileViewer({fileViewer: 'ccp4,xplor'})
   static previewNglDensity( @grok.decorators.param({type: 'file'}) file: any): DG.View {
     return previewNgl(file);
   }
@@ -215,12 +215,12 @@ export class PackageFunctions {
     return previewBiostructure(file);
   }
 
-  @grok.decorators.fileViewer({fileViewer: 'parm7,psf'})
+  @grok.decorators.fileViewer({fileViewer: 'psf'})
   static previewBiostructureTopology(file: DG.FileInfo): DG.View {
     return previewBiostructure(file);
   }
 
-  @grok.decorators.fileViewer({fileViewer: 'dsn6,brix,cube,cub,dx,dxbin,xplor,mrc,map'})
+  @grok.decorators.fileViewer({fileViewer: 'dsn6,brix,cube,cub,dx,dxbin,mrc,map'})
   static previewBiostructureDensity(file: DG.FileInfo): DG.View {
     return previewBiostructure(file);
   }

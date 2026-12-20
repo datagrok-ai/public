@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2678: File preview: .map and .dxbin open with Mol*, .xplor and .parm7 with NGL, instead of failing with 'Unsupported format'; an unsupported file is reported through the preview's loading error instead of a thrown exception
 * core#2571: Proteins and Docking Conformations demos no longer fail with 'timeout' when the grid or 3D structures render slowly; the late render is logged
 
 ## 1.5.0 (2026-11-27)

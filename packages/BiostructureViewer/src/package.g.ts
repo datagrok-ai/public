@@ -90,7 +90,7 @@ export async function importPdbqt(fileContent: string, test: boolean) : Promise<
 //input: file file 
 //output: view result
 //meta.role: fileViewer
-//meta.fileViewer: mmtf,cns,top,prmtop,pqr
+//meta.fileViewer: mmtf,cns,top,prmtop,parm7,pqr
 export function previewNglStructure(file: any) : any {
   return PackageFunctions.previewNglStructure(file);
 }
@@ -106,7 +106,7 @@ export function previewNglSurface(file: any) : any {
 //input: file file 
 //output: view result
 //meta.role: fileViewer
-//meta.fileViewer: ccp4
+//meta.fileViewer: ccp4,xplor
 export function previewNglDensity(file: any) : any {
   return PackageFunctions.previewNglDensity(file);
 }
@@ -122,7 +122,7 @@ export function previewBiostructureStructure(file: DG.FileInfo) : any {
 //input: file file 
 //output: view result
 //meta.role: fileViewer
-//meta.fileViewer: parm7,psf
+//meta.fileViewer: psf
 export function previewBiostructureTopology(file: DG.FileInfo) : any {
   return PackageFunctions.previewBiostructureTopology(file);
 }
@@ -130,7 +130,7 @@ export function previewBiostructureTopology(file: DG.FileInfo) : any {
 //input: file file 
 //output: view result
 //meta.role: fileViewer
-//meta.fileViewer: dsn6,brix,cube,cub,dx,dxbin,xplor,mrc,map
+//meta.fileViewer: dsn6,brix,cube,cub,dx,dxbin,mrc,map
 export function previewBiostructureDensity(file: DG.FileInfo) : any {
   return PackageFunctions.previewBiostructureDensity(file);
 }
