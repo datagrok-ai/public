@@ -121,6 +121,19 @@ category('UI: Inputs', () => {
     v.close();
   });
 
+  test('dateInput invalid value', async () => {
+    const t = ui.input.date('Label');
+    t.value = dayjs(null);
+    const v = grok.shell.newView('Test', [t]);
+    try {
+      expect(t.value, null);
+      (t.root.querySelector('.ui-input-options') as HTMLElement).click();
+      expect(document.querySelector('.datetime-picker') != null, true);
+    } finally {
+      v.close();
+    }
+  });
+
   function readonly(name: string, input: DG.InputBase, selector: string): void {
     v.append(input.root);
     let value: boolean = false;

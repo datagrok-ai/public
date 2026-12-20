@@ -1,5 +1,9 @@
 # UI Tests changelog
 
+## v.next
+
+* core#2621: `UI: Inputs` `dateInput invalid value` sets a date input to an invalid dayjs, reads null back and opens the calendar
+
 ## 1.4.0 (2026-11-27)
 
 * Tests: `UI: Groups` creates its own group, so `group.panel` no longer needs a stand that already has groups
