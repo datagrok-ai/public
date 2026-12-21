@@ -264,5 +264,8 @@ export async function runFlow(view: any) {
     .map((n) => ({n, state: exec.state.getNodeState(n.id)}))
     .filter(({state}) => state?.status === NodeExecStatus.errored)
     .map(({n, state}) => ({id: n.id, label: n.label, error: state!.error}));
-  return {success, ...(failed.length ? {failedNodes: failed} : {})};
+  const skipped = flow.getNodes()
+    .filter((n) => exec.state.getNodeState(n.id)?.status === NodeExecStatus.skipped)
+    .map((n) => ({id: n.id, label: n.label, skippedBecause: exec.state.getNodeState(n.id)?.skippedBy}));
+  return {success, ...(failed.length ? {failedNodes: failed} : {}), ...(skipped.length ? {skippedNodes: skipped} : {})};
 }

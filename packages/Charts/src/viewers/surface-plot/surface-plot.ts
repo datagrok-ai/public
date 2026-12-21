@@ -281,9 +281,7 @@ export class SurfacePlot extends EChartViewer {
       this.rawData = this.zip(this.XArr.data, this.YArr.data, this.ZArr.data);
     }
 
-    const data = filter ? this.plotFilter().sort(this.sort) : this.rawData.sort(this.sort);
-    const s = Math.round(Math.sqrt(data.length));
-    this.option.series[0].dataShape = [s, s];
+    const data = (filter ? this.plotFilter() : [...this.rawData]).sort(this.sort);
     this.option.series[0].data = data;
     this.chart.resize();
     this.chart.setOption(this.option);

@@ -3,7 +3,7 @@ import * as DG from 'datagrok-api/dg';
 import * as ui from 'datagrok-api/ui';
 import * as rxjs from 'rxjs';
 import {debounceTime} from 'rxjs/operators';
-import {findColumn} from '../utils/column-detection';
+import {findColumn, significanceLabel} from '../utils/column-detection';
 import {SEMTYPE, DIRECTION_COLORS_BASE, DEFAULT_FC_THRESHOLD,
   DEFAULT_P_THRESHOLD, DE_COLUMNS, MetricKind, SIGNIFICANCE_METRIC_TAG} from '../utils/proteomics-types';
 import {floatRaw, setFloatValues} from '../utils/raw-buffers';
@@ -260,12 +260,12 @@ function applyThresholdLines(
     return !(typeof f === 'string' &&
       (f.startsWith(yFormulaPrefix) || f.startsWith(fcFormulaPrefix)));
   });
-  df.meta.formulaLines.addLine(
-    {formula: `${yFormulaPrefix} = ${hLine}`, color: '#888888', width: 1, visible: true});
-  df.meta.formulaLines.addLine(
-    {formula: `${fcFormulaPrefix} = ${fcThreshold}`, color: '#888888', width: 1, visible: true});
-  df.meta.formulaLines.addLine(
-    {formula: `${fcFormulaPrefix} = ${-fcThreshold}`, color: '#888888', width: 1, visible: true});
+  df.meta.formulaLines.addLine({formula: `${yFormulaPrefix} = ${hLine}`,
+    title: `${significanceLabel(df)} = ${pThreshold}`, color: '#888888', width: 1, visible: true});
+  df.meta.formulaLines.addLine({formula: `${fcFormulaPrefix} = ${fcThreshold}`,
+    title: `log2FC = ${fcThreshold}`, color: '#888888', width: 1, visible: true});
+  df.meta.formulaLines.addLine({formula: `${fcFormulaPrefix} = ${-fcThreshold}`,
+    title: `log2FC = ${-fcThreshold}`, color: '#888888', width: 1, visible: true});
 }
 
 /** UI-SPEC §"Copywriting": Y-axis label depends on the active metric;

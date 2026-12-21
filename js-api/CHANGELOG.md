@@ -4,6 +4,28 @@
 
 * core#2407: Data: Added `DG.StringColumn`, which string columns now are (`instanceof DG.Column` stays true): `getCategory(i)`, `categoryCount` and `getCategoryIndex(value)` read one distinct value, the count or a lookup without creating the other strings; `getCategories()` returns them all. `Column.categories` is deprecated in their favour (unchanged). `Column.clone()` returns the typed wrapper
 * core#2407: Data: `DG.Detector.sampleCategories` reads only the categories it checks, not the whole `column.categories`; it returns false when every sampled value is shorter than `minStringLength`, as it did when every value of the column was
+* core#2621: Dates: An invalid dayjs (such as `dayjs(null)`) passed to the platform, for example as `ui.input.date` value, becomes null; it used to make a broken date that crashed the date input's calendar with "Invalid argument: NaN"
+* core#2579: UI: Fixed dragging a `ui.splitH`/`ui.splitV` divider throwing "Cannot read properties of undefined" when the items are widgets or inputs; both now accept `Widget` and `InputBase` items
+* core#2796: ML: `ml.cluster` leaves rows with a missing value in any feature out of clustering and gives them an empty cluster; they used to be clustered as zeros
+* core#2708: Viewer settings: `IScatterPlotSettings.markerOpacity` carries its `@deprecated` JSDoc; the generator now reads the comments written on property getters
+* core#2532: Generated API: Fixed reading `DG.DataSourceType.GCP` and other static constants of generated classes, and `DG.GridCellStyleEx.create()` calling an unregistered function; options a caller leaves out of a generated call now take their Dart defaults: `DG.renderMultipleHistograms` without `markerSize` draws no markers (0) and without `normalize` scales each histogram to its own maximum (true), and `DG.histogram` without `logScale` uses false
+* core#2537: Inputs: Added `DG.InputType.TablesMultiChoice`, `Pem` and `Font`; the generated `d4.api.g.ts` behind `DG` had stopped following the platform's d4 classes
+* core#2537: Usage: Added the 12 `DG.UsageType` constants the platform logs (`DIALOG_CLOSE`, `COMMAND`, `INPUT`, `NAVIGATE`, `DRAG_START`, `DROP`, `DOCK`, `UNDOCK`, `DIALOG_SHOWED`, `DIALOG_CLOSED`, `TABLE_ADDED`, `FUNC_RUN`)
+* core#2480: Dates: Fixed a Dart date of a year below 100 (such as `Time()`, on 0001-01-01) reaching JS as a date in 2001
+* core#2443: Viewers: `ScatterPlotViewer.zoom()` and the `viewport` setters of the scatter, density and box plots throw "Viewport can't be infinite" on a non-finite value and keep the view; the platform's own pan and zoom over a collapsed plot no longer set a NaN viewport
+* core#2426: Views: Added `View.createByTypeAsync` for view types that are created asynchronously (such as 'App', an application view); `View.createByType` throws a clear error for them
+* core#2426: Visual query: `VisualDbQueryEditor.getTableInfoByName` is typed `TableInfo | null`, as it returns null for an unknown table
+* core#2389: Tests: `Package.getTests(true)` on DevTools loads the platform's Dart tests (`window.loadDartTests`) before it lists the Core tests, as the platform no longer registers them at startup, and rejects when they fail to load
+* core#2405: Logging: Console capture keeps only the last 35 s once the platform opts in, and each reportable error keeps the lines around it; it used to grow for the whole session
+* core#2382: Views: Fixed a prevented `ViewBase.close()` leaving the view unable to close later
+* core#2382: Views: Fixed closing a JS view from Dart firing `VIEW_REMOVING`/`VIEW_REMOVED` twice
+* core#2382: Views: Fixed reading `View.toolbox` moving the toolbox out of the toolbox panel
+* core#2382: Inputs: Fixed `InputBase.setTooltip` ignoring `tooltipCheck`
+* core#2382: Grid: Fixed `ColumnGrid` reorder dialog (`columnReorderManagerDialog`) failing to open without checks, and returning an empty grid instead of the dialog's
+* core#2382: Properties: Fixed `Property.fromOptions` without a name or a type failing to make a property
+* core#2382: Notebooks: Fixed reading `Notebook.notebook` printing it to the console
+* core#2333: Functions: Breaking: `grok.functions.register` without `namespace` registers the function in the core namespace and no longer rebinds a package function of the same name to the new code (one package could silently replace another's function)
+* core#2333: Functions: Fixed async functions registered with `isAsync: true` that return a widget, viewer or filter (or whose name ends in `Widget`): the call now resolves to the widget instead of failing on the unresolved promise
 * Viewers: Fixed a JS viewer created from its type (Add viewer, `tv.addViewer('<type>')`, layouts) leaving a second Dart host behind after it closed (a widget, two ResizeObservers and a `copy` listener per viewer); the help URL, tags and AI description its constructor sets now reach the viewer the platform shows
 * Grid: Added `GridCellWidget.detach()`, which releases the widget (removing its root does not)
 * Viewers: `detach()` on a grid or viewer made in code (one no table view owns) now releases it, as `close()` does; a viewer in a table view is unchanged
@@ -11,7 +33,9 @@
 
 * core#2305: Data: Fixed `Column.getRawData()` throwing "raw data is not a typed array" on dev-compiled (DDC) clients
 * core#2300: Functions: Breaking: `FuncCall.call(true)` and `grok.ml.missingValuesImputation`, `cluster`, `pca` and `randomData` now reject when the function fails (they resolved after the error balloon, with empty outputs or the table unchanged)
-* [core#2186](https://github.com/datagrok-ai/core/issues/2186): Added `ObjectHandler.markupRunsCode`: a handler whose markup runs code (the default) shows as text in sanitized markup (`ui.markdown(text, {sanitize: true})`, log events, comments); return false to render it there too
+* core#2186: `ui.markdown(text)` sanitizes by default, as the Dart `ui.markdown` does (breaking for plugins that render their own HTML): scripts, event handlers, inline styles, non-web URLs and markup that runs code are dropped. Pass `{trusted: true}` for text the package ships that needs them, never for text from data, users or a model. Deprecated `{sanitize}` in favor of `trusted`; `{sanitize: false}` still renders trusted
+* core#2186: Fixed `ui.input.markdownPreview` (PowerPack's `.md` file viewer) running scripts and event handlers in the markdown: its output is now sanitized as `ui.markdown` sanitizes untrusted markup
+* core#2186: Added `ObjectHandler.markupRunsCode`: a handler whose markup runs code (the default) shows as text in sanitized markup (`ui.markdown(text)`, log events, comments); return false to render it there too
 * core#2013: Events: `onFormCreating` emits a `ColumnsArgs`; assigning its `columns` sets the fields of the default form, tile viewer and row tooltip
 * Permissions: `grok.dapi.permissions.requestAccess` takes a list of permissions, and `{bundle: 'use' | 'full'}` as its fourth argument asks for a named set of the entity's permissions ("View and use", "Full access"; `{full: true}` is the latter); a request has `permissions`, `bundle` and `fullAccess`. Added `getRequestable(entityId)`: the permissions that apply to an entity, the ones the current user holds, the named sets of them, and the user's pending request for it
 * Permissions: Added `grok.dapi.permissions.myRequests()`: every permission and group membership request the current user made, each with its `kind` and `status` (pending, approved, denied, withdrawn), and `cancelRequest(id)`, which withdraws a pending one

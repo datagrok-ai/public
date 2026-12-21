@@ -74,6 +74,7 @@ Feature: Projects regressions: a derived table saved after its source table is c
     When user closes all views
     And user opens the "BDDRegClosedSrc{time}" project and waits for its table
     Then the "orders aggregation" table view should open with 40 rows
+    And the table should have been loaded as a snapshot
     And "Data loading error" dialog should be absent
 
   Scenario: Data sync is not offered for a join one of whose tables is closed
@@ -116,7 +117,7 @@ Feature: Projects regressions: a derived table saved after its source table is c
     Then "Save project" dialog should be visible
     And Data sync switch in "cars aggregation" project table in "Save project" dialog should be disabled
     And Data sync switch in "cars aggregation aggregation" project table in "Save project" dialog should be enabled
-    When user hovers over the text "Data sync" in "cars aggregation" project table in "Save project" dialog
+    When user hovers over Data sync switch in "cars aggregation" project table in "Save project" dialog
     Then tooltip should contain text 'Data sync is off: this table is made from "cars", which this project does not save'
     When user clicks on CANCEL button in "Save project" dialog
     Then the "Save project" dialog should close

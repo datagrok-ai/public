@@ -6,6 +6,8 @@ export enum NodeExecStatus {
   completed = 'completed',
   errored = 'errored',
   stale = 'stale',
+  /** Never ran because a step it depends on failed (or the run was stopped before reaching it). */
+  skipped = 'skipped',
 }
 
 export interface ValueSummary {
@@ -20,16 +22,20 @@ export interface NodeExecState {
   outputs?: Record<string, ValueSummary>;
   error?: string;
   stack?: string;
+  /** Skipped: the failed step this one depended on. */
+  skippedBy?: string;
 }
 
 export interface ExecEvent {
-  type: 'run-start' | 'node-start' | 'node-complete' | 'node-error' |
+  type: 'run-start' | 'node-start' | 'node-complete' | 'node-error' | 'node-skipped' |
         'breakpoint-hit' | 'run-complete';
   nodeId: string;
   timestamp: number;
   outputs?: Record<string, ValueSummary>;
   error?: string;
   stack?: string;
+  /** node-skipped: the failed step it depended on. */
+  cause?: string;
   success?: boolean;
 }
 
@@ -62,6 +68,7 @@ export class ExecutionState {
       delete next.error;
       delete next.stack;
     }
+    if (status !== NodeExecStatus.skipped) delete next.skippedBy;
     this.nodeStates.set(nodeId, next);
   }
 
@@ -72,7 +79,8 @@ export class ExecutionState {
   markStale(ids: Iterable<string>): void {
     for (const id of ids) {
       const state = this.nodeStates.get(id);
-      if (state && (state.status === NodeExecStatus.completed || state.status === NodeExecStatus.errored))
+      if (state && (state.status === NodeExecStatus.completed || state.status === NodeExecStatus.errored ||
+          state.status === NodeExecStatus.skipped))
         this.nodeStates.set(id, {...state, status: NodeExecStatus.stale});
     }
   }

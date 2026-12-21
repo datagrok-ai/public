@@ -25,7 +25,9 @@ Feature: Map viewer layers, zoom, selection and the point tooltip
   `layer "<name>" visible` READINGS need no panel and are what the claims below rest on.
 
   With the map open, a click on a word of a word cloud selects exactly that word's rows and logs
-  nothing (core#255: it threw errors).
+  nothing (core#255: it threw errors). The mouse wheel zooms and a drag pans, read from the view's
+  `zoom` level and `centre` (lon/lat to 3 decimals) — it was `map-navigation.feature` until
+  2026-12-13.
 
   Fixture: earthquakes, 2426 rows; MagType is Mw 2312, Mb 72, Me 25, ML 7, Unk 6, Ms 4.
 
@@ -176,6 +178,27 @@ Feature: Map viewer layers, zoom, selection and the point tooltip
     When user clears the row selection
     And user clicks on close icon of word cloud viewer
     Then the open tableview should have 0 word cloud viewers
+
+  Scenario: The mouse wheel zooms the map in, and back out to the zoom it had
+    Given user remembers the "zoom" reading of map viewer
+    When user scrolls the mouse wheel up over the "view" area of map viewer
+    Then the "zoom" reading of map viewer should be higher than remembered
+    When user scrolls the mouse wheel down over the "view" area of map viewer
+    Then the "zoom" reading of map viewer should be lower than before
+    And the "zoom" reading of map viewer should be as remembered
+    And the "markers" reading of map viewer should be 2426
+    And no errors should have been logged
+
+  Scenario: A drag on the map pans it and keeps the zoom and the selection
+    Given user clears the row selection
+    And user remembers the "zoom" reading of map viewer
+    And user remembers the "centre" reading of map viewer
+    When user drags the "view" area of map viewer by 150 pixels to the left
+    Then the "centre" reading of map viewer should not be as remembered
+    And the "zoom" reading of map viewer should be as remembered
+    And no rows should be selected
+    And the "markers" reading of map viewer should be 2426
+    And no errors should have been logged
 
   Scenario: Closing the map under the pointer disposes it without an error
     Given user remembers the place of map viewer

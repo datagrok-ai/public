@@ -33,11 +33,11 @@ trainYCol = predict
 trainIndex <- createDataPartition(dataset[[trainYCol]], p=perc, list=FALSE)
 trainData <- dataset[trainIndex,]
 trainY = trainData[[trainYCol]]
-trainX <- trainData[, -grep(trainYCol, colnames(dataset))]
+trainX <- trainData[, setdiff(colnames(trainData), trainYCol), drop=FALSE]
 
 testData <- dataset[-trainIndex,]
 testY = testData[[trainYCol]]
-testX <- testData[, -grep(trainYCol, colnames(dataset))]
+testX <- testData[, setdiff(colnames(testData), trainYCol), drop=FALSE]
 
 # Setup for cross validation
 set.seed(73)

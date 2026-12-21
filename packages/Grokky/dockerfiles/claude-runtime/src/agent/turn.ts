@@ -117,7 +117,8 @@ export function runTurn(req: AgentTurnRequest): AsyncIterator<AgentEvent, undefi
     p.turns++;
     p.send({type: 'turn', text: req.text, images: req.images, systemPrompt: req.systemPrompt, effort: req.effort,
       cwd: req.cwd, userDir: req.userDir, outputSchema: req.outputSchema,
-      clientTools: req.clientTools, mode: req.mode, datagrokMcp: req.datagrokMcp, limits: req.limits,
+      clientTools: req.clientTools, mode: req.mode, restricted: req.restricted, datagrokMcp: req.datagrokMcp,
+      limits: req.limits,
       restore: p.restore});
     await settled;
   };

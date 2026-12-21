@@ -13,7 +13,8 @@ import {getCachedRecentModelsTable, prefetchRecentModelsTable,
   getCachedFileInfo, prefetchFolderListing, invalidateFolderListing} from './utils';
 import {TITLE, MODEL_HINT, TEMPLATE_TITLES, EXAMPLE_TITLES, MODEL_ICON, MISC, PATH, LINK,
   LIBRARY_CHANGED_EVENT} from './ui-constants';
-import {DiffStudio, EDITOR_STATE, STATE_BY_TITLE, getLink} from './app';
+import {DiffStudio} from './app';
+import {EDITOR_STATE, STATE_BY_TITLE, getLink} from './editor-state';
 
 //@ts-ignore
 import '../css/app-styles.css';

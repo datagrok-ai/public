@@ -306,7 +306,7 @@ paths:
     post:
       operationId: grantPermission
       summary: grant permission
-      description: "Idempotently grants body 'permission' (View|Edit|Delete|Share) on a registry entity to body 'group' (a group id — sharing with a user resolves to their personal group on the client, as everywhere). Requires Share on the entity, proven under the deploy lock the grant waits for (an apply holds it from its access check to its commit)."
+      description: "Idempotently grants body 'permission' (View|Edit|Delete|Share) on a registry entity to body 'group' (a group id — sharing with a user resolves to their personal group on the client, as everywhere). Requires Share on the entity, proven under the deploy lock the grant waits for (an apply holds it from its access check to its commit). A group the platform does not know is 400 `unknown-group` with `groups`."
       tags:
         - domains
       parameters:
@@ -362,6 +362,37 @@ paths:
           required: true
           schema:
             type: string
+      responses:
+        "200":
+          description: Successful response
+  /domains/filters/applicable:
+    post:
+      operationId: getApplicableFilters
+      summary: get applicable filters
+      description: "Presets the caller can apply, for a domain table (body {schema, table}) or any other table (body {columns}), with when the caller last used each and when it was shared with them."
+      tags:
+        - domains
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Map"
+      responses:
+        "200":
+          description: Successful response
+  /domains/filters:
+    post:
+      operationId: saveFilter
+      summary: save filter
+      tags:
+        - domains
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Map"
       responses:
         "200":
           description: Successful response
@@ -450,7 +481,7 @@ paths:
     post:
       operationId: saveSavedFilter
       summary: save saved filter
-      description: "Saves a filter for the caller: body {name, states, id?} — 'states' is the panel's state-map payload, stored verbatim; 'id' updates in place."
+      description: "Saves a filter for the caller: body {name, states, description?, columns?, id?} — 'states' is the panel's state-map payload, stored verbatim; 'id' updates in place. A null [schema] saves a preset for any table that has its 'columns'."
       tags:
         - domains
       parameters:
@@ -1022,6 +1053,472 @@ paths:
       responses:
         "200":
           description: Successful response
+  /chats/comments/{id}:
+    get:
+      operationId: getChatsCommentsId
+      summary: get chats comments id
+      tags:
+        - chats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: order
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GrokComment"
+    post:
+      operationId: postChatsCommentsId
+      summary: post chats comments id
+      tags:
+        - chats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrokComment"
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrokComment"
+    delete:
+      operationId: deleteChatsCommentsId
+      summary: delete chats comments id
+      tags:
+        - chats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: boolean
+  /chats/comments/{id}/count:
+    get:
+      operationId: getChatsCommentsIdCount
+      summary: get chats comments id count
+      tags:
+        - chats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: integer
+                format: int64
+  /chats/comments/{id}/up_vote:
+    post:
+      operationId: postChatsCommentsIdUpVote
+      summary: post chats comments id up vote
+      tags:
+        - chats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+  /chats/comments/{id}/down_vote:
+    post:
+      operationId: postChatsCommentsIdDownVote
+      summary: post chats comments id down vote
+      tags:
+        - chats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+  /chats/comments/{id}/import:
+    post:
+      operationId: postChatsCommentsIdImport
+      summary: post chats comments id import
+      tags:
+        - chats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrokComment"
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrokComment"
+  /chats/{id}:
+    delete:
+      operationId: deleteChatsId
+      summary: delete chats id
+      tags:
+        - chats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: boolean
+    get:
+      operationId: getChatsId
+      summary: get chats id
+      tags:
+        - chats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: include
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrokChat"
+  /chats:
+    post:
+      operationId: postChats
+      summary: post chats
+      tags:
+        - chats
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GrokChat"
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GrokChat"
+    get:
+      operationId: getChats
+      summary: get chats
+      tags:
+        - chats
+      parameters:
+        - name: entityId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: userId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: ref
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: onlyPrivate
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: include
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: text
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: page
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            format: int64
+        - name: order
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GrokChat"
+  /chats/{id}/view:
+    post:
+      operationId: postChatsIdView
+      summary: post chats id view
+      tags:
+        - chats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+  /chats/{id}/watch:
+    get:
+      operationId: getChatsIdWatch
+      summary: get chats id watch
+      tags:
+        - chats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: boolean
+    post:
+      operationId: postChatsIdWatch
+      summary: post chats id watch
+      tags:
+        - chats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+  /chats/{id}/read:
+    post:
+      operationId: postChatsIdRead
+      summary: post chats id read
+      tags:
+        - chats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+  /chats/{id}/un_watch:
+    post:
+      operationId: postChatsIdUnWatch
+      summary: post chats id un watch
+      tags:
+        - chats
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+  /chats/with_groups:
+    get:
+      operationId: getChatsWithGroups
+      summary: get chats with groups
+      tags:
+        - chats
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GrokChat"
+  /chats/count:
+    get:
+      operationId: getChatsCount
+      summary: get chats count
+      tags:
+        - chats
+      parameters:
+        - name: entityId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: userId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: ref
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: onlyPrivate
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: include
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: text
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: integer
+                format: int64
+  /chats/count_unread:
+    get:
+      operationId: getChatsCountUnread
+      summary: get chats count unread
+      tags:
+        - chats
+      parameters:
+        - name: entityId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: userId
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: include
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: text
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                type: integer
+                format: int64
+  /chats/export:
+    post:
+      operationId: postChatsExport
+      summary: post chats export
+      tags:
+        - chats
+      responses:
+        "200":
+          description: Successful response
 components:
   schemas:
     DomainSchema:
@@ -1030,3 +1527,9 @@ components:
     Map:
       type: object
       description: Map entity
+    GrokComment:
+      type: object
+      description: GrokComment entity
+    GrokChat:
+      type: object
+      description: GrokChat entity

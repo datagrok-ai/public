@@ -2,6 +2,7 @@
 
 ## v.next
 
+* core#2814: Fixed `not (...)` over mixed `and`/`or` ignoring that `and` binds before `or`
 * Consumer check: `consumers-baseline.json` can hold the CSS count of a package outside this repository, under its path from it (`../private/plugins/bio/Bio`), recorded by `check-consumer.mjs <dir> --update-baseline`; one not recorded still fails on its first u2 internal selector. Bio and PmxStudio recorded at 5 lines each, so building and publishing them locally passes again
 ## 1.1.0 (2026-12-09)
 

@@ -199,7 +199,8 @@ The agent's tools are the same in every mode: Hermes' native toolsets `file` (`r
 `patch`, `search_files`), `terminal` (`terminal`, `process_manage`), `skills` (`skills_list`, `skill_view`;
 `skill_manage` is blocked) and `web` (`web_search`, `web_extract`); the browser tools below; and the
 Datagrok MCP server's tools, named `mcp__datagrok__*`, whose results (like the web tools') Hermes hands to
-the model inside its `<untrusted_tool_result>` envelope.
+the model inside its `<untrusted_tool_result>` envelope. With the `restrictExternalAccess` setting a turn leaves out
+`web`, and `pre_tool_call` refuses any tool outside the turn's own list.
 
 The agent counts model calls and cost per turn, gate revisions and structured-output retries included; at a
 limit the run stops, a call past it is refused before it is sent, and the turn ends in an `error` naming the
@@ -598,14 +599,15 @@ Keys and setup: [README](../README.md#model-credentials). The runtime has no oth
   The server trades it for the user's credentials, resolved by their groups, when the WebSocket opens (`src/credentials.ts`).
 - No token, no credentials or a failed lookup fails the connection's turns and closes it; the next prompt
   reconnects with a new token.
-- Only the `PROVIDER_CREDENTIALS` keys (`src/constants.ts`) are kept, and an agent gets them in its `init` line.
+- Only the `PROVIDER_CREDENTIALS` keys and `header.<name>` ones (`src/constants.ts`) are kept, and an agent gets
+  them in its `init` line.
   `TEST_UPSTREAM` (test stubs only) replaces the scheme, host and port of every model URL: http(s) to `127.0.0.1`,
   `localhost`, `[::1]` or `host.docker.internal`, or https to the provider's own host; any other value is refused.
 - An agent serves only turns of the credentials it started with. Other credentials on a live session park it and
   reload its history in a new agent.
 - Warm spares use the credentials an agent last started with (none before the first user) and go only to
   sessions with the same credentials.
-- Agent output is redacted of the agent's own key. A provider that refuses the credentials fails the turn with
+- Agent output is redacted of the agent's own key and its header values. A provider that refuses the credentials fails the turn with
   "The assistant could not start: …", naming the credential, never its value.
 - Each provider (`agent/grokky_agent/providers/`) declares the formats it serves; with two, a model whose name
   contains `claude` uses Anthropic's Messages format and any other OpenAI's Responses format.
@@ -627,10 +629,22 @@ Provider notes:
   (`hermes.send_keys_by_type`). Entra ID is not supported.
 - Bedrock: a long-term key (a short-term one ends with its console session). The agent refuses Hermes' runtime
   install of the AWS SDK (`hermes.refuse_aws_sdk`): it only served a context probe and cost about 35 s.
+  With `baseUrl` (a VPC endpoint or a gateway), `region` is optional; the Converse client calls `baseUrl`, and
+  Hermes still gets the region's own URL, since its calls recurse without end on any other host.
 - Databricks: `model` a model service such as `system.ai.claude-sonnet-5-5`; with `service`, the workspace's
   own service (an external provider's model) goes in the `Databricks-Model-Provider-Service` header and
   `model` is the provider's model id. A Free Edition workspace reaches Claude only that way.
-- Custom: https only, the key as Bearer. OpenAI's Chat Completions refuses GPT-6 tools with a reasoning effort.
+- Custom: http or https, the key as Bearer. OpenAI's Chat Completions refuses GPT-6 tools with a reasoning effort.
+- Gateways, with any provider: `baseUrl` (Anthropic, Bedrock and Azure take one too) may carry a query, and
+  `header.<name>` and `apiKeyHeader` add headers. All three go on through a request hook on every httpx client
+  (`hermes.add_to_requests`), limited to the model's origin, so Hermes' own calls (compression, its endpoint probes)
+  carry them too; Bedrock's Converse calls get them in `hermes.use_bedrock_key`. Not through Hermes'
+  `custom_providers[].extra_headers`: its config file is readable by the session's tools. The Anthropic SDK refuses
+  a request with neither `x-api-key` nor `Authorization`, so `apiKeyHeader` moves the key after the SDK built the
+  request.
+- `baseModel` names the model behind an alias (`model`): Hermes and the format choice see `baseModel`,
+  `patch_request` puts `model` on each request, and Hermes' compression call, which skips the `llm_request`
+  middleware, gets it as `auxiliary.compression.model` (`config.write_home`).
 - Claude's signed thinking is sent back only to hosts that can verify it (Anthropic, Bedrock, Azure); on
   OpenRouter, Databricks and other hosts Claude does not see its earlier reasoning.
 

@@ -28,3 +28,8 @@ translation and is not touched here.
   (core#1027): xamgle `d4 | Viewers | Column removal | 3D scatter plot…`, `d4 | Viewers | Rows change | 3D scatter
   plot…`, `d4 | Viewers | Table swap | 3D scatter plot…`, `d4 | Viewers | Data Manipulation | 3D scatter plot`; the
   rename is ApiTests `AI: Viewers: Shared rules`.
+- Removed 2026-12-13 from `scatter-plot-3d.feature` as weaker repeats: the logarithmic X axis (`scatter-plot-3d-look.feature`
+  "Y and Z axes go logarithmic and come back", to the very frame they left), Show Filtered Out Points through the property
+  (`scatter-plot-3d-interaction.feature` "Filter > Show Filtered Out Points…", which reads the property and the exact
+  499 / 872), and Shift-click selecting the point's row (`scatter-plot-3d-interaction.feature` "Ctrl-click toggles…",
+  exactly row 779).

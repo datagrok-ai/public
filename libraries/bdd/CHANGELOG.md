@@ -1,5 +1,16 @@
 # BDD library changelog
 
+## v.next
+
+* core#2373: Added the `project dependency` kind (a Save project dialog dependency row, with its `status`) and the `the text area of {element} should contain {string}` claim; checking a pressed pair (a `role="group"` of two `aria-pressed` buttons, as Live | Snapshot) presses the matching button, and its state reads from the first button
+* Vocabulary: Added the `marker shape` kind (a shape of the menu a legend's marker item opens, "star" marker shape) and `the marker of {string} in {string} column should be {string}` (the column's marker coding)
+* Menus: A top-menu group the bar folded into its overflow group is found there at once; the walk waited 5 s for it in the bar first
+* Browse: A built or refreshed tree is settled once no group is fetching its children: the Databases and Credentials groups now fill through `loadChildren` (core#2408), so the fixed one-second hold of the rows is gone (about 55 s a full run)
+* Viewers: Added `the description of {widget} should be left of its content` and `… right of its content` (Description Position Left and Right)
+* Viewers: Typing into an area whose editor closes on Enter no longer waits for the editor to come back before going on
+* Users: `a user "…" is on the server` puts the fixture user back to active and out of the favorites at feature end too, not only at the start
+* Removed the unused `user applies the coloring of {string} column to {string} column` and `user inverts the color scheme of {string} column` steps
+
 ## 1.0.3 (2026-12-12)
 
 * Vocabulary: Regenerated from the u2 manifest, stale since "U2: Datagrid updates": the `item grid` (alias `card grid`) with its `card` items, `drag` on grid cells, and the grids' styling tokens. u2's and EMS's `npm run manifest` now regenerate it, and their builds fail while it is stale

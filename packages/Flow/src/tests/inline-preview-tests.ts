@@ -111,9 +111,11 @@ category('Flow: inline preview', () => {
     expect(supportsInlinePreview(selTable), false, 'a table-producing utility does not');
   });
 
-  test('default off; enabling sets the property; size falls back to 300×300', async () => {
+  test('a new viewer node shows its chart; the property drives it; size falls back to 300×300', async () => {
     const viewer = createNode('Viewers/Scatter Plot')!;
-    expect(inlinePreviewEnabled(viewer), false, 'off by default');
+    expect(inlinePreviewEnabled(viewer), true, 'on for a new viewer node');
+    delete viewer.properties[INLINE_PREVIEW_PROP];
+    expect(inlinePreviewEnabled(viewer), false, 'no property, no preview');
     viewer.properties[INLINE_PREVIEW_PROP] = true;
     expect(inlinePreviewEnabled(viewer), true, 'the property turns it on');
     expect(inlinePreviewSize(viewer).width, INLINE_PREVIEW_DEFAULT_SIZE, 'default width');
@@ -159,7 +161,10 @@ category('Flow: inline preview', () => {
 
       expect(await until(() => toggleOf(viewer.id) != null), true, 'the viewer node has the toggle');
       expect(toggleOf(tableInput.id), null, 'a non-capable node has no toggle');
-      expect(toggleOf(viewer.id)!.dataset.on, 'false', 'reads off before the first click');
+      expect(toggleOf(viewer.id)!.dataset.on, 'true', 'a new viewer reads on');
+      toggleOf(viewer.id)!.click();
+      expect(await until(() => !inlinePreviewEnabled(viewer)), true, 'a click turns it off');
+      expect(await until(() => toggleOf(viewer.id)?.dataset.on === 'false'), true, 'the toggle reads off');
 
       toggleOf(viewer.id)!.click();
       expect(await until(() => inlinePreviewEnabled(viewer)), true, 'the click enables the preview');
@@ -187,12 +192,20 @@ category('Flow: inline preview', () => {
     try {
       const viewer = await addNode(e.flow, 'Viewers/Scatter Plot');
       await until(() => !!e.container.querySelector('.ff-node'));
-      const nodeEl = e.container.querySelector(`[data-node-id="${viewer.id}"]`) as HTMLElement;
-      nodeEl.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 10, clientY: 10}));
+      const openMenu = (): void => {
+        for (const el of Array.from(document.querySelectorAll('.d4-menu-popup, .d4-menu-dropdown'))) el.remove();
+        const nodeEl = e.container.querySelector(`[data-node-id="${viewer.id}"]`) as HTMLElement;
+        nodeEl.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true, clientX: 10, clientY: 10}));
+      };
       const item = (label: string): HTMLElement | null =>
         Array.from(document.querySelectorAll<HTMLElement>('.d4-menu-item-label'))
           .find((el) => el.textContent?.trim() === label) ?? null;
-      expect(await until(() => item('Show preview on node') != null), true, 'the menu offers the preview');
+      openMenu();
+      expect(await until(() => item('Hide preview on node') != null), true, 'a new viewer offers to hide it');
+      item('Hide preview on node')!.click();
+      expect(await until(() => !inlinePreviewEnabled(viewer)), true, 'the menu item disables it');
+      openMenu();
+      expect(await until(() => item('Show preview on node') != null), true, 'then offers to show it');
       item('Show preview on node')!.click();
       expect(await until(() => inlinePreviewEnabled(viewer)), true, 'the menu item enables it');
     } finally {
@@ -281,6 +294,7 @@ category('Flow: inline preview', () => {
 
   test('layout estimates account for the preview size', async () => {
     const viewer = createNode('Viewers/Scatter Plot')!;
+    delete viewer.properties[INLINE_PREVIEW_PROP];
     const hOff = estimateNodeHeight(viewer);
     const wOff = estimateNodeWidth(viewer);
     viewer.properties[INLINE_PREVIEW_PROP] = true;
@@ -334,6 +348,7 @@ category('Flow: inline preview', () => {
     const e = makeEditor();
     try {
       const viewer = await addNode(e.flow, 'Viewers/Scatter Plot');
+      delete viewer.properties[INLINE_PREVIEW_PROP];
       const ctrl = new ExecutionController(e.flow);
       const root = ui.divText('live-content');
 

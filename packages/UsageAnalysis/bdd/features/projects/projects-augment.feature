@@ -1,8 +1,8 @@
 @journey @realizes:views.projects @realizes:file.menu.save.tables-as-project
 Feature: A project saved with a table left out, then augmented by dropping the table onto it
   cars.csv and iris.csv are opened from Browse > Files > Demo; in the ribbon's Save dialog the
-  iris row is left out with its cross icon (and brought back with the plus icon once, to see both
-  icons work), so the project holds cars only — its Content pane and its reopen say so. Then
+  iris row is left out with its Include checkbox (and brought back once, to see the checkbox work
+  both ways), so the project holds cars only — its Content pane and its reopen say so. Then
   iris is opened again and dragged, in the Dashboards panel of the left sidebar, from New Dashboard
   onto the project's node; the SAVE of that node saves the project with iris (dropped with Data
   sync off, switched on, its creation script reading the file), and the reopened project holds and
@@ -12,10 +12,6 @@ Feature: A project saved with a table left out, then augmented by dropping the t
   that the left-out iris row is greyed out (the row has no readable disabled state), and that
   "Save original project" is the selected save mode (a radio of the Save dialog reads no checked
   state).
-
-  The plus icon takes the cross's place under the pointer that pressed it, and a tooltip is not
-  shown for a pointer resting where it last pressed; so the pointer presses into the Name field
-  before it hovers the plus icon again, as a user's next hover lands elsewhere.
 
   The project is named with the run's time (letters and digits only: the Dashboards search misses
   "-" and "_") and removed with its tables and views when the feature starts and ends.
@@ -27,7 +23,7 @@ Feature: A project saved with a table left out, then augmented by dropping the t
     And the browse panel is open
     And no project named "BDDAugment{time}" is on the server
 
-  Scenario: The cross icon of the Save dialog leaves iris out
+  Scenario: The Include checkbox of the Save dialog leaves iris out
     Given Files tree node inside browse tree is expanded
     And Files---Demo tree node inside browse tree is expanded
     When user double-clicks Files---Demo---cars.csv tree node inside browse tree
@@ -39,25 +35,18 @@ Feature: A project saved with a table left out, then augmented by dropping the t
     Then "Save project" dialog should be visible
     And "cars" project table in "Save project" dialog should be visible
     And "iris" project table in "Save project" dialog should be visible
-    And times icon in "cars" project table in "Save project" dialog should be visible
-    And times icon in "iris" project table in "Save project" dialog should be visible
-    When user hovers over times icon in "iris" project table in "Save project" dialog
-    Then tooltip should contain text "Exclude table from the project."
-    When user clicks on times icon in "iris" project table in "Save project" dialog
-    Then plus icon in "iris" project table in "Save project" dialog should be visible
-    And times icon in "iris" project table in "Save project" dialog should be hidden
-
-  Scenario: The plus icon that replaces the cross has its tooltip
-    When user clicks on Name text input in "Save project" dialog
-    And user hovers over plus icon in "iris" project table in "Save project" dialog
+    And "Include cars" checkbox in "Save project" dialog should be checked
+    And "Include iris" checkbox in "Save project" dialog should be checked
+    When user hovers over "Include iris" checkbox in "Save project" dialog
     Then tooltip should contain text "Include table to the project."
+    When user unchecks "Include iris" checkbox in "Save project" dialog
+    Then "Include iris" checkbox in "Save project" dialog should be unchecked
 
-  Scenario: The plus icon brings iris back, the cross leaves it out again, and the project is saved
-    When user clicks on plus icon in "iris" project table in "Save project" dialog
-    Then times icon in "iris" project table in "Save project" dialog should be visible
-    And plus icon in "iris" project table in "Save project" dialog should be hidden
-    When user clicks on times icon in "iris" project table in "Save project" dialog
-    Then plus icon in "iris" project table in "Save project" dialog should be visible
+  Scenario: The checkbox brings iris back, unchecked again it leaves iris out, and the project is saved
+    When user checks "Include iris" checkbox in "Save project" dialog
+    Then "Include iris" checkbox in "Save project" dialog should be checked
+    When user unchecks "Include iris" checkbox in "Save project" dialog
+    Then "Include iris" checkbox in "Save project" dialog should be unchecked
     When user enters "BDDAugment{time}" into Name text input in "Save project" dialog
     Then "Creation script" button in "cars" project table in "Save project" dialog should be visible
     And Data sync switch in "cars" project table in "Save project" dialog should be checked
@@ -118,7 +107,7 @@ Feature: A project saved with a table left out, then augmented by dropping the t
     And Data sync switch in "iris" project table in "Save project" dialog should be unchecked
     When user checks Data sync switch in "iris" project table in "Save project" dialog
     And user clicks on "Creation script" button in "iris" project table in "Save project" dialog
-    Then "iris" project table in "Save project" dialog should contain text 'OpenFile("System:DemoFiles/iris.csv")'
+    Then the text area of "iris" project table in "Save project" dialog should contain 'OpenFile("System:DemoFiles/iris.csv")'
     When user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close
     And the "iris" table of the "BDDAugment{time}" project should be saved with data sync
@@ -145,7 +134,7 @@ Feature: A project saved with a table left out, then augmented by dropping the t
     When user clicks on iris view
     Then the "iris" view should be current
     And status bar should contain text "Rows: 150"
-    And the table should have 6 columns
+    And the table should have 5 columns
     And no error or warning balloon should have been shown
     When user clicks on Save ribbon item
     Then "Save project" dialog should be visible

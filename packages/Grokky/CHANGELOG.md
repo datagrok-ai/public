@@ -1,7 +1,13 @@
 # Grokky changelog
 
-## 1.1.1 (WIP)
+## 1.1.2 (2026-12-21)
 
+* [public#5054](https://github.com/datagrok-ai/public/issues/5054): Setting that prevents sending any data outside the organization
+* Model credentials: Added gateway support: `baseUrl` on the Anthropic, Bedrock and Azure providers (a gateway, an API Management instance or a VPC endpoint), a query in `baseUrl` sent with every request, `header.<name>` credentials sent with every model request, `apiKeyHeader` to send the key in a gateway's own header, and `baseModel`, the model behind a gateway's alias or a deployment's own name
+
+## 1.1.1 (2026-12-16)
+
+* Custom provider: The baseUrl credential accepts an http endpoint, not only https
 * [public#4710](https://github.com/datagrok-ai/public/issues/4710): "clear the filter" opens the Filters panel with every filter switched off
 * [public#4713](https://github.com/datagrok-ai/public/issues/4713): Search: the Help tab saves new scripts to the user's account
 * [public#4709](https://github.com/datagrok-ai/public/issues/4709): Voice input stops listening after two voice commands while the icon still shows recording

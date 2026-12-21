@@ -1,0 +1,35 @@
+{
+  "version": "2.0",
+  "name": "demog",
+  "description": "",
+  "nodes": [
+    {
+      "id": "ad1bbeaaa4323f17",
+      "typeName": "DG Functions/Uncategorized/OpenFile",
+      "label": "demog.csv",
+      "description": "",
+      "pos": {
+        "x": 0,
+        "y": 0
+      },
+      "properties": {},
+      "inputValues": {
+        "fullPath": "System:DemoFiles/demog.csv",
+        "sheetName": ""
+      }
+    }
+  ],
+  "connections": [],
+  "annotations": [],
+  "groups": [],
+  "metadata": {
+    "settings": {
+      "scriptName": "demog",
+      "scriptDescription": "",
+      "tags": [
+        "funcflow"
+      ],
+      "autorun": false
+    }
+  }
+}

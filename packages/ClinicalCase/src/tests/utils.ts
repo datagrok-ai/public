@@ -173,7 +173,7 @@ async function createTableView(tableName: string) {
   grok.shell.addTableView(df);
 }
 
-async function readDataframe(tableName: string) {
+export async function readDataframe(tableName: string) {
   const file = await requireText(tableName);
   const df = DG.DataFrame.fromCsv(file);
   df.name = tableName.replace('.csv', '');

@@ -49,6 +49,11 @@ category('Documents', () => {
     expect(text.includes('cannot be displayed'), true, text);
   });
 
+  test('Not a PDF', async () => {
+    const view = await PackageFunctions.previewPdf(DG.FileInfo.fromString('x.pdf', 'plain text'));
+    expect(view.root.textContent!.includes('x.pdf cannot be displayed'), true, view.root.textContent!);
+  });
+
   test('DOCX symbol markup is not parsed as HTML', async () => {
     const file = await patchZip('es-sdg.docx', {'word/document.xml': (xml) => xml.replace('<w:r>',
       '<w:r><w:sym w:font="Symbol" w:char="41;&lt;img src=x onerror=void(0)&gt;"/>')});

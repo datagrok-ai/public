@@ -5,9 +5,22 @@ import {AxisColumns, AxisNames} from './types';
 // How each viewer type names its axis columns: the look properties differ, and single-axis
 // viewers (box plot, histogram, bar chart) have only the value axis.
 
+/** The type and the look of the viewer that [viewer] draws: the inner viewer of a trellis plot, or itself. */
+export function drawnViewer(viewer: DG.Viewer): {type: string, look: {[key: string]: any}} {
+  const look = viewer.getOptions().look;
+  return viewer.type === DG.VIEWER.TRELLIS_PLOT ?
+    {type: look['viewerType'], look: look['innerViewerLook'] ?? {}} :
+    {type: viewer.type, look};
+}
+
+/** The type of the viewer that [viewer] draws; reads the look only for a trellis plot. */
+function drawnType(viewer: DG.Viewer): string {
+  return viewer.type === DG.VIEWER.TRELLIS_PLOT ? drawnViewer(viewer).type : viewer.type;
+}
+
 /** The look properties that hold the X and the Y column of the [viewer]. */
 export function axisProps(viewer: DG.Viewer): {x?: string, y?: string} {
-  switch (viewer.type) {
+  switch (drawnType(viewer)) {
   case DG.VIEWER.LINE_CHART: return {x: 'xColumnName', y: 'yColumnNames'};
   case DG.VIEWER.BOX_PLOT: return {y: 'valueColumnName'};
   case DG.VIEWER.HISTOGRAM: return {x: 'valueColumnName'};
@@ -18,13 +31,13 @@ export function axisProps(viewer: DG.Viewer): {x?: string, y?: string} {
 
 /** True for the viewers that have only the value axis. */
 export function isSingleAxis(viewer: DG.Viewer): boolean {
-  return viewer.type === DG.VIEWER.BOX_PLOT || viewer.type === DG.VIEWER.HISTOGRAM ||
-    viewer.type === DG.VIEWER.BAR_CHART;
+  const type = drawnType(viewer);
+  return type === DG.VIEWER.BOX_PLOT || type === DG.VIEWER.HISTOGRAM || type === DG.VIEWER.BAR_CHART;
 }
 
 /** Resolves bar-chart `verticalMode` from the attached host viewer, mirroring the Dart-side getter. */
 function barChartIsVertical(viewer: DG.Viewer): boolean {
-  const orientation = viewer.getOptions().look.orientation;
+  const orientation = drawnViewer(viewer).look.orientation;
   if (orientation === 'vertical')
     return true;
   if (orientation === 'horizontal')
@@ -40,29 +53,40 @@ function pickFallbackNumericColumn(df: DG.DataFrame, exclude: string | undefined
   return df.columns.toList().find((c) => c.isNumerical && c.name !== exclude)?.name;
 }
 
-/** The table the preview of the [src] viewer shows: a line chart previews its aggregated table. */
+/** The column of the aggregated [dataFrame] of a line chart that shows one of its [yColNames], such as
+ *  `avg(Mass)` for `Mass`. The X column is skipped: its name may contain a Y column name, as `Average Mass` does. */
+function lineChartYColumn(dataFrame: DG.DataFrame, yColNames: string[], xColName?: string): DG.Column | undefined {
+  return dataFrame.columns.toList()
+    .find((col) => col.isNumerical && col.name !== xColName && yColNames.some((n) => col.name.includes(n)));
+}
+
+/** The table the preview of the [src] viewer shows: a line chart, also inside a trellis plot,
+ *  previews its aggregated table. */
 export function previewDataFrame(src: DG.Viewer): DG.DataFrame {
-  return src.type === DG.VIEWER.LINE_CHART ?
-    new DG.DataFrame(new DG.LineChartViewer(src.dart).activeFrame!) :
-    src.dataFrame!;
+  if (src.type === DG.VIEWER.LINE_CHART)
+    return new DG.DataFrame(new DG.LineChartViewer(src.dart).activeFrame!);
+  const {type, look} = drawnViewer(src);
+  if (type !== DG.VIEWER.LINE_CHART)
+    return src.dataFrame!;
+  // The cells of a trellis plot aggregate as a line chart of the same look does
+  const lineChart = DG.Viewer.lineChart(src.dataFrame!, look);
+  try {
+    return new DG.DataFrame(new DG.LineChartViewer(lineChart.dart).activeFrame!);
+  } finally {
+    lineChart.close();
+  }
 }
 
 /** The axes of the [src] viewer, in the columns of its preview [dataFrame]. */
 export function sourceAxes(src: DG.Viewer, dataFrame: DG.DataFrame): AxisNames {
-  if (src.type === DG.VIEWER.LINE_CHART) {
-    const yCols: string[] = src.props.yColumnNames;
-    const yCol = dataFrame.columns.toList()
-      .find((col) => col.isNumerical && col.name !== src.props.xColumnName && yCols.some((n) => col.name.includes(n)));
-    return {x: src.props.xColumnName, xMap: src.props.xMap, y: yCol === undefined ? src.props.xColumnName : yCol.name};
-  }
-
-  if (src.type === DG.VIEWER.TRELLIS_PLOT || src.type === DG.VIEWER.DENSITY_PLOT) {
-    const look = src.type === DG.VIEWER.TRELLIS_PLOT ? src.getOptions().look['innerViewerLook'] : src.getOptions().look;
-    return {x: look.xColumnName, y: look.yColumnName, xMap: look.xMap, yMap: look.yMap};
+  const {type, look} = drawnViewer(src);
+  if (type === DG.VIEWER.LINE_CHART) {
+    const props = src.type === DG.VIEWER.TRELLIS_PLOT ? look : src.props;
+    const yCol = lineChartYColumn(dataFrame, props.yColumnNames ?? [], props.xColumnName);
+    return {x: props.xColumnName, xMap: props.xMap, y: yCol === undefined ? props.xColumnName : yCol.name};
   }
 
   if (isSingleAxis(src)) {
-    const look = src.getOptions().look;
     // The other axis falls back to another numeric column; the categorical axis of a bar chart
     // (`splitColumnName`) is undefined for the dialog.
     const fallback = pickFallbackNumericColumn(dataFrame, look.valueColumnName);
@@ -70,6 +94,9 @@ export function sourceAxes(src: DG.Viewer, dataFrame: DG.DataFrame): AxisNames {
       {x: fallback, y: look.valueColumnName, yMap: look.yMap} :
       {x: look.valueColumnName, y: fallback, xMap: look.xMap};
   }
+
+  if (src.type === DG.VIEWER.TRELLIS_PLOT || src.type === DG.VIEWER.DENSITY_PLOT)
+    return {x: look.xColumnName, y: look.yColumnName, xMap: look.xMap, yMap: look.yMap};
 
   return {y: src.props.yColumnName, x: src.props.xColumnName, yMap: src.props.yMap, xMap: src.props.xMap};
 }
@@ -86,10 +113,8 @@ export function readAxisColumns(viewer: DG.Viewer, dataFrame: DG.DataFrame): Axi
 
   const xColName: string | undefined = props.x ? viewer.props[props.x] : undefined;
   let yColName: string | undefined = props.y && !isLineChart ? viewer.props[props.y] : undefined;
-  if (isLineChart) {
-    const yCols: string[] = viewer.props.yColumnNames;
-    yColName = dataFrame.columns.toList().find((col) => yCols.some((n) => col.name.includes(n)))?.name;
-  }
+  if (isLineChart)
+    yColName = lineChartYColumn(dataFrame, viewer.props.yColumnNames, xColName)?.name;
 
   // Bar chart's value axis renders aggregated values (count/sum/avg of
   // valueColumnName grouped by splitColumnName), not the raw column. Carry

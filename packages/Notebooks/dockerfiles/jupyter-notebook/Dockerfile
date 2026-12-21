@@ -182,13 +182,18 @@ ARG PYTHON_VERSION
 
 # The runtime counterparts of the Debian packages this image had; the -dev ones only ever
 # served compilers, which the image does not have
-RUN set -e ; \
+RUN --mount=type=bind,from=pip_builder,source=/usr/lib,target=/mnt/builder-lib \
+    set -e ; \
+    # the protobuf the cld3 bindings were linked against: Wolfi names the package after the \
+    # soname (libprotobuf37.0.0), and the unversioned libprotobuf is a stale 32.1 \
+    protobuf_so="$(cd /mnt/builder-lib ; ls libprotobuf.so.*.*.*)" ; \
     apk upgrade --no-cache ; \
     apk add --no-cache \
       bash procps gettext-envsubst \
-      python-${PYTHON_VERSION} libstdc++ libgomp zlib libprotobuf \
-      # Wolfi's nginx-stable lags behind its security fixes \
-      nginx-mainline nginx-mainline-mime-types \
+      python-${PYTHON_VERSION} libstdc++ libgomp zlib "so:${protobuf_so}" \
+      # Wolfi's nginx-stable lags behind its security fixes (1.30.2 on the day 1.30.7 \
+      # fixed nginx2root, CVE-2026-123007); the floor fails a build on a stale index \
+      'nginx-mainline>=1.31.9' nginx-mainline-mime-types \
       # NLP \
       tesseract tesseract-eng tesseract-osd unrtf poppler-utils \
       # NLP END \

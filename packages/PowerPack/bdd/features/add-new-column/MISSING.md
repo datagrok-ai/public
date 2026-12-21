@@ -41,6 +41,14 @@ Nothing planned.
 
 ## Won't do
 
+- **persistence-northwind's Get Top 100 pair and persistence-sources.feature, removed 2026-12-13** (duplicates):
+  Get Top 100 on products (77 rows) gives the same table as Get All, and its two scenarios were Get All's word for
+  word — kept at persistence-northwind.feature:38-67 and :69-94; what Get Top 100 itself opens is UsageAnalysis
+  queries/get-all-top-100.feature. persistence-sources' chained columns, rename through Column Properties, formula
+  following the new name and cell edit are persistence-northwind.feature:38-67 on a query result; its data-sync round
+  trip of a file-backed table is formula-refreshing.feature:89-133 (reopened from Dashboards with the file's values,
+  the formulas and the Formula pane). The My files source itself is not claimed again: a file reopened by data sync
+  is the same path whatever share holds it.
 - **A busy signal on the preview**: no claim reads "no error" right after a gesture; errors are claimed where
   they appear, and OK's result proves a valid formula.
 - **An error column following a cell edit**: a recalculation, the package test's and ApiTests' "Rows the

@@ -3,6 +3,7 @@
 ## v.next
 
 * core#2407: Detectors: The address detector no longer reads all the categories of every string column: it checks the column name first, then 50 evenly spaced values
+* core#2574: Map: Fixed `Cannot read properties of undefined (reading 'ol_uid')` on filtering when the loaded markers no longer match the table (rows added, no latitude/longitude columns)
 
 ## 1.4.0 (2026-11-27)
 

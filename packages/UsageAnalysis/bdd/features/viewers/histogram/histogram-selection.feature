@@ -2,8 +2,9 @@
 Feature: Histogram bin selection, row markers and mouse-over
   A click on a bin selects exactly the rows whose value falls in it — both edges included — Control
   adds a bin and a Shift drag spans the bins it crosses; the selected share of each bin is painted
-  over the bar and disappears under a selected row source. The current row and the mouse-over row
-  are dots on the baseline, the second one driven from another viewer, and hovering a bin shows the
+  over the bar and disappears under a selected row source. The current row is a dot on the baseline
+  (the mouse-over row's dot, driven from the grid, is `histogram-selectors-and-mouse-over.feature`'s),
+  and hovering a bin shows the
   bin's tooltip and dims every other bin behind the rows of the group. One journey on demog-1000
   with a histogram of AGE; bin 8 is [42.85, 46.4] — AGE 43 to 46, 99 rows.
   Closed issue: under the viewer's own Filter a bin click selects only the rows the bar counts
@@ -88,15 +89,6 @@ Feature: Histogram bin selection, row markers and mouse-over
     And histogram viewer should have repainted
     When user sets "Show Current Row" property of histogram viewer to "true"
     Then histogram viewer should have a "current row marker" area
-    And no errors should have been logged
-
-  Scenario: The mouse-over row marker follows the grid
-    Given histogram viewer should not have a "mouse over row marker" area
-    When user hovers over the "cell 8 of AGE" area of grid
-    Then histogram viewer should have a "mouse over row marker" area
-    And the "mouse over row marker" area of histogram viewer should contain the color "#AAAAAA"
-    When user moves the pointer away from grid
-    Then histogram viewer should not have a "mouse over row marker" area
     And no errors should have been logged
 
   Scenario: Hovering a bin shows its tooltip and dims the other bins

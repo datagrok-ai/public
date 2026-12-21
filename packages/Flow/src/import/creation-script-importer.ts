@@ -9,6 +9,7 @@ import {FlowNode, EXEC_IN_KEY, EXEC_OUT_KEY} from '../rete/scheme';
 import {TypedSocket} from '../rete/sockets';
 import {layoutGraph} from '../rete/graph-layout';
 import {constLabel} from '../rete/nodes/utility-nodes';
+import {fileNameOf} from '../utils/naming';
 
 export {estimateNodeWidth, estimateNodeHeight} from '../rete/graph-layout';
 import {
@@ -367,7 +368,7 @@ class CreationScriptBuilder {
     // Title Open File nodes with their file — otherwise several are indistinguishable until they run.
     const path = String(node.inputValues['fullPath'] ?? '');
     if ((node.dgFuncName ?? '').toLowerCase() === 'openfile' && path !== '')
-      node.label = `${node.label}: ${path.split('/').pop() || path}`;
+      node.label = fileNameOf(path);
 
     this.layer.set(node, maxSourceLayer + 1);
     return this.primaryOutput(node);

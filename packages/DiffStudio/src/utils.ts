@@ -6,8 +6,9 @@ import * as DG from 'datagrok-api/dg';
 
 import {MISC, INPUTS_DF, LOOKUP_DF_FAIL, LOOKUP_EXPR_FAIL, TITLE, PATH, UI_TIME,
   LIBRARY_CHANGED_EVENT, ERROR_MSG} from './ui-constants';
-import {CONTROL_EXPR, CONTROL_TAG, METHOD_KEY_WORD} from './constants';
-import {CONTROL_SEP, BRACE_OPEN, BRACE_CLOSE, BRACKET_OPEN, BRACKET_CLOSE, ANNOT_SEPAR} from './scripting-tools';
+import {CONTROL_EXPR, CONTROL_TAG, METHOD_KEY_WORD, MAX_LINE_CHART} from './constants';
+import {CONTROL_SEP, BRACE_OPEN, BRACE_CLOSE, BRACKET_OPEN, BRACKET_CLOSE, ANNOT_SEPAR,
+  STAGE_COL_NAME} from './scripting-tools';
 import {DEFAULT_OPTIONS} from './solver-tools';
 
 const ERR_POSTFIX = `check ${CONTROL_EXPR.INPUTS}'-line.`;
@@ -814,3 +815,24 @@ export function getTryRunOptions(opts: string): string {
   // if maxIterations is not specified, we add it to options: we preserve the method and set maxIterations = 1
   return `{${opts.slice(methodIdx, methodEndIdx)}; ${DEFAULT_OPTIONS.MAX_TIME}}`;
 }
+
+/** Return options of line chart */
+export function getLineChartOptions(colNames: string[]): Partial<DG.ILineChartSettings> {
+  const count = colNames.length;
+  return {
+    xColumnName: colNames[0],
+    yColumnNames: (count > 1) ? colNames.slice(1).filter((name) => name !== STAGE_COL_NAME) : [colNames[0]],
+    showTitle: true,
+    multiAxis: count > MAX_LINE_CHART,
+    multiAxisLegendPosition: DG.FlexExtendedPosition.RightTop,
+    segmentColumnName: colNames.includes(STAGE_COL_NAME) ? STAGE_COL_NAME: undefined,
+    showAggrSelectors: false,
+    showSplitSelector: false,
+  };
+}
+
+/**  String-to-value */
+export const strToVal = (s: string) => {
+  const num = Number(s);
+  return !isNaN(num) ? num : s === 'true' ? true : s === 'false' ? false : s;
+};

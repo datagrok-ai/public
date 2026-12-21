@@ -30,6 +30,13 @@ Feature: A project saved with and without Data sync
     When user clicks on Save button
     Then "Save project" dialog should be visible
     And Data sync switch in "demog-1000" project table in "Save project" dialog should be checked
+    And "Demo" project dependency in "Save project" dialog should be visible
+    And status of "Demo" project dependency in "Save project" dialog should have text "Shared"
+    # a dependency follows its table out of the save and back
+    When user unchecks "Include demog-1000" checkbox in "Save project" dialog
+    Then "Demo" project dependency in "Save project" dialog should be absent
+    When user checks "Include demog-1000" checkbox in "Save project" dialog
+    Then status of "Demo" project dependency in "Save project" dialog should have text "Shared"
     When user enters "BDD-Sync-Orig-{time}" into Name text input in "Save project" dialog
     And user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close
@@ -71,7 +78,7 @@ Feature: A project saved with and without Data sync
     Then "Save project" dialog should be visible
     When user checks Data sync switch in "demog-1000" project table in "Save project" dialog
     And user clicks on "Creation script" button in "demog-1000" project table in "Save project" dialog
-    Then "demog-1000" project table in "Save project" dialog should contain text "System:DemoFiles/demog-1000.csv"
+    Then the text area of "demog-1000" project table in "Save project" dialog should contain "System:DemoFiles/demog-1000.csv"
     When user clicks on OK button in "Save project" dialog
     Then the "Save project" dialog should close
     And the "demog-1000" table of the "BDD-Sync-Copy-{time}" project should be saved with data sync

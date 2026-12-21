@@ -61,9 +61,12 @@ export class BinaryImageCellRenderer extends DG.GridCellRenderer {
       return;
     }
     // hosts that a grid invalidation does not repaint, such as the Form viewer, keep this draw
+    const grid = gridCell.grid;
     img.addEventListener('load', () => {
       BinaryImageCellRenderer.drawImage(g, x, y, w, h, img);
-      gridCell.grid?.invalidate();
+      // a cell rendered outside a grid has a grid with no Dart object
+      if (grid?.dart != null)
+        grid.invalidate();
     }, {once: true});
   }
 

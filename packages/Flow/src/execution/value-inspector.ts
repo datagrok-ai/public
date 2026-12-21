@@ -62,7 +62,8 @@ export function buildExecutionMeta(state: NodeExecState): HTMLElement {
     .filter(([name, summary]) => summary != null && !name.endsWith('__pt'));
   if (shown.length > 0) {
     // Outputs kept from before a failure must not read as THIS run's result.
-    const fromBefore = state.status === NodeExecStatus.errored || state.status === NodeExecStatus.stale;
+    const fromBefore = state.status === NodeExecStatus.errored || state.status === NodeExecStatus.stale ||
+      state.status === NodeExecStatus.skipped;
     const header = ui.divText(fromBefore ? 'Last successful outputs' : 'Outputs');
     header.style.fontWeight = 'bold';
     header.style.marginBottom = '4px';
@@ -72,34 +73,34 @@ export function buildExecutionMeta(state: NodeExecState): HTMLElement {
     container.appendChild(rows);
   }
 
-  if (state.error) {
-    const errorHeader = ui.divText('Error');
-    errorHeader.style.fontWeight = 'bold';
-    errorHeader.style.color = 'var(--red-3, #eb6767)';
-    errorHeader.style.marginTop = '8px';
-    container.appendChild(errorHeader);
-    const errorMsg = ui.divText(state.error);
-    errorMsg.style.color = 'var(--red-3, #eb6767)';
-    errorMsg.style.fontSize = '12px';
-    errorMsg.style.whiteSpace = 'pre-wrap';
-    errorMsg.style.wordBreak = 'break-word';
-    container.appendChild(errorMsg);
-
-    if (state.stack) {
-      const stackDetails = document.createElement('details');
-      const stackSummary = document.createElement('summary');
-      stackSummary.textContent = 'Stack trace';
-      stackSummary.style.cssText = 'cursor:pointer;font-size:11px;color:var(--grey-4, #9497a0);';
-      stackDetails.appendChild(stackSummary);
-      const stackPre = document.createElement('pre');
-      stackPre.textContent = state.stack;
-      stackPre.style.cssText = 'font-size:10px;max-height:150px;overflow:auto;margin:4px 0;';
-      stackDetails.appendChild(stackPre);
-      container.appendChild(stackDetails);
-    }
+  if (state.status === NodeExecStatus.skipped && state.skippedBy) {
+    container.appendChild(ui.divText(
+      `It depends on "${state.skippedBy}", which failed. Fix that step and run again.`, 'ff-exec-skipped'));
   }
 
+  if (state.error) container.appendChild(buildErrorBox(state.error, state.stack));
+
   return container;
+}
+
+/** A failed step's error: the first line as the headline, the rest wrapped below (scrolls when long), the
+ *  stack folded away. */
+export function buildErrorBox(message: string, stack?: string): HTMLElement {
+  const lines = message.trim().split('\n');
+  const box = setTid(ui.div([ui.divText(lines[0], 'ff-exec-error-title')], 'ff-exec-error'), 'exec-error');
+  const rest = lines.slice(1).join('\n').trim();
+  if (rest) box.appendChild(ui.divText(rest, 'ff-exec-error-detail'));
+  if (stack) {
+    const details = document.createElement('details');
+    details.className = 'ff-exec-error-stack';
+    const summary = document.createElement('summary');
+    summary.textContent = 'Stack trace';
+    const pre = document.createElement('pre');
+    pre.textContent = stack;
+    details.append(summary, pre);
+    box.appendChild(details);
+  }
+  return box;
 }
 
 function buildStatusBadge(state: NodeExecState): HTMLElement {
@@ -109,13 +110,15 @@ function buildStatusBadge(state: NodeExecState): HTMLElement {
     [NodeExecStatus.completed]: 'var(--green-2, #3cb173)',
     [NodeExecStatus.errored]: 'var(--red-3, #eb6767)',
     [NodeExecStatus.stale]: 'var(--grey-3, #b8bac0)',
+    [NodeExecStatus.skipped]: 'var(--grey-4, #9497a0)',
   };
   const labels: Record<string, string> = {
     [NodeExecStatus.idle]: 'Idle',
     [NodeExecStatus.running]: 'Running...',
     [NodeExecStatus.completed]: 'Completed',
     [NodeExecStatus.errored]: 'Error',
-    [NodeExecStatus.stale]: 'Stale',
+    [NodeExecStatus.stale]: 'Out of date',
+    [NodeExecStatus.skipped]: 'Skipped',
   };
 
   const badge = ui.div([], 'funcflow-exec-badge');

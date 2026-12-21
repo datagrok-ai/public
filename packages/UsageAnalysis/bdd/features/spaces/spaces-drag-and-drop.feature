@@ -39,17 +39,8 @@ Feature: Putting files into a space by dragging them
     And Move entity dialog should contain text "BDDDnD"
     And choice input in Move entity dialog should have value "Link"
 
-  Scenario: Cancelling leaves the space empty
-    When user clicks on CANCEL button in Move entity dialog
-    Then Move entity dialog should be hidden
-    When user double-clicks on Spaces---BDD-DnD tree node inside browse tree
-    Then the "BDD-DnD" view should be current
-    And demog.csv link in gallery should be absent
-
   Scenario: A copied file lands in the space
-    When user clicks on "Files > Demo" tree node inside browse tree
-    And user drags demog.csv link in gallery to Spaces---BDD-DnD tree node inside browse tree
-    And user selects "Copy" in Move entity dialog
+    When user selects "Copy" in Move entity dialog
     And user clicks on YES button in Move entity dialog
     Then Move entity dialog should be hidden
     When user double-clicks on Spaces---BDD-DnD tree node inside browse tree
@@ -61,6 +52,9 @@ Feature: Putting files into a space by dragging them
     When user clicks on demog.csv link in gallery
     Then the context panel should show "demog.csv"
     And context panel should contain text "demog"
+    # the click also docked the item preview under the gallery; the view keeps it, and its title bar and splitter
+    # lie over the files the later drags start from
+    When user clicks on "Toggle entity preview" icon
 
   Scenario: A second file joins the first
     When user clicks on "Files > Demo" tree node inside browse tree

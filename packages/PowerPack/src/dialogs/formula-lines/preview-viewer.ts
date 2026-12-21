@@ -1,15 +1,12 @@
 import * as DG from 'datagrok-api/dg';
 
+import {drawnViewer} from './viewer-axes';
+
 /** Creates the viewer of the preview: of the same type and look as the [src] viewer
  *  (the inner viewer for a trellis plot), a scatter plot for a table. */
 export function createPreviewViewer(src: DG.DataFrame | DG.Viewer, dataFrame: DG.DataFrame): DG.Viewer {
   const isViewer = src instanceof DG.Viewer;
-  const isTrellis = isViewer && src.type === DG.VIEWER.TRELLIS_PLOT;
-  const trellisInnerType = isTrellis ? src.getOptions().look['viewerType'] : null;
-  const previewType = isViewer ?
-    (isTrellis ? trellisInnerType : src.type) :
-    DG.VIEWER.SCATTER_PLOT;
-  const look = isViewer ? (isTrellis ? src.getOptions().look['innerViewerLook'] : src.getOptions().look) : null;
+  const {type: previewType, look} = isViewer ? drawnViewer(src) : {type: DG.VIEWER.SCATTER_PLOT, look: {}};
   const sharedOptions = {
     showDataframeFormulaLines: false,
     showViewerFormulaLines: true,
@@ -92,7 +89,7 @@ export function createPreviewViewer(src: DG.DataFrame | DG.Viewer, dataFrame: DG
   }
 
   return DG.Viewer.scatterPlot(dataFrame, {
-    ...(look ?? {}),
+    ...look,
     ...sharedOptions,
     showXAxis: true,
     showYAxis: true,

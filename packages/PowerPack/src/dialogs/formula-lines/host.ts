@@ -2,7 +2,7 @@ import * as DG from 'datagrok-api/dg';
 
 import {ItemList} from './item-list';
 import {ITEM_CAPTION} from './types';
-import {axisProps, isSingleAxis} from './viewer-axes';
+import {axisProps, drawnViewer, isSingleAxis} from './viewer-axes';
 
 /**
  * The table or viewer the dialog edits: its formula lines and annotation regions,
@@ -21,6 +21,8 @@ export class Host {
   public readonly defaultBandColor?: string;
   /** The value column of a single-axis viewer: the only column its formulas can refer to. */
   public readonly singleAxisColumnName?: string;
+  /** The table of the source: the formulas of its DataFrame items refer to its columns. */
+  public readonly dataFrame: DG.DataFrame;
 
   constructor(public readonly src: DG.DataFrame | DG.Viewer) {
     if (!src)
@@ -30,16 +32,19 @@ export class Host {
     const df = viewer ? viewer.dataFrame : src as DG.DataFrame;
     if (!df)
       throw new Error('Viewer not attached to table.');
+    this.dataFrame = df;
 
     if (viewer)
       this.viewerItems = new ItemList(viewer.meta);
     this.dframeItems = new ItemList(df.meta);
 
+    // The inner viewer of a trellis plot decides, as for the viewer itself
+    const drawn = viewer ? drawnViewer(viewer) : undefined;
     this.allowedItems = viewer ? allowedItems(viewer) : undefined;
-    this.defaultItemZIndex = viewer?.type === DG.VIEWER.HISTOGRAM || viewer?.type === DG.VIEWER.BAR_CHART ||
-      viewer?.type === DG.VIEWER.DENSITY_PLOT ? 100 : -100;
-    this.defaultBandColor = viewer?.type === DG.VIEWER.BAR_CHART ? '#838383' : undefined;
-    this.singleAxisColumnName = viewer && isSingleAxis(viewer) ? viewer.getOptions().look.valueColumnName : undefined;
+    this.defaultItemZIndex = drawn?.type === DG.VIEWER.HISTOGRAM || drawn?.type === DG.VIEWER.BAR_CHART ||
+      drawn?.type === DG.VIEWER.DENSITY_PLOT ? 100 : -100;
+    this.defaultBandColor = drawn?.type === DG.VIEWER.BAR_CHART ? '#838383' : undefined;
+    this.singleAxisColumnName = viewer && isSingleAxis(viewer) ? drawn!.look.valueColumnName : undefined;
   }
 
   /** The items the dialog shows first. */

@@ -2,7 +2,7 @@
  *  + `setOptions(look)`. NB `fromType` is async and passing a look straight to it throws. */
 
 import {ClassicPreset} from 'rete';
-import {FlowNode} from '../scheme';
+import {FlowNode, INLINE_PREVIEW_PROP} from '../scheme';
 import {getSocket} from '../sockets';
 import {categoricalColor, CAT} from '../../types/type-map';
 
@@ -67,10 +67,12 @@ export class ViewerNode extends FlowNode {
     this.dgNodeType = 'utility';
     this.dgOutputType = 'viewer';
     // `viewerOptionSpecs` is serialized so the panel can render the fields after a reload.
+    // A new viewer shows its chart on the node; a loaded one keeps what was saved (its properties replace these).
     this.properties = {
       viewerType: spec.type,
       viewerLook: {} as Record<string, unknown>,
       viewerOptionSpecs: spec.options,
+      [INLINE_PREVIEW_PROP]: true,
     };
     (this as unknown as {color: string}).color = COLOR_VIEWER;
     this.addInput('table', new ClassicPreset.Input(getSocket('dataframe'), 'table'));

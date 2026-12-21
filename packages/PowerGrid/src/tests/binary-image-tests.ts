@@ -5,6 +5,7 @@ import * as DG from 'datagrok-api/dg';
 import {waitUntil, category, expect, expectArray, test} from '@datagrok-libraries/test/src/test';
 import {testData} from '@datagrok-libraries/test/src/dataframe-utils';
 import {BinaryImageCellRenderer} from '../cell-types/binary-image-cell-renderer';
+import {ImageCellRenderer} from '../cell-types/image-cell-renderer';
 import {projectRoundTrip} from './utils';
 
 const ICO =
@@ -80,6 +81,23 @@ category('Binary image', () => {
     await waitUntil(() => g.getImageData(50, 25, 1, 1).data[0] === 255, 'the image was not drawn once loaded', 3000);
   });
 
+  test('draws a cell outside a grid once the image loads', async () => {
+    const bytes = await redPng();
+    const gridCell = DG.GridCell.fromValue(bytes);
+    const errors: string[] = [];
+    const onError = (e: ErrorEvent) => errors.push(e.message);
+    window.addEventListener('error', onError);
+    try {
+      const g = ui.canvas(100, 50).getContext('2d')!;
+      new BinaryImageCellRenderer().render(g, 0, 0, 100, 50, gridCell, DG.GridCellStyle.create());
+      await waitUntil(() => g.getImageData(50, 25, 1, 1).data[0] === 255, 'the image was not drawn once loaded', 3000);
+      expectArray(errors, []);
+    }
+    finally {
+      window.removeEventListener('error', onError);
+    }
+  });
+
   test('survives a project round trip', async () => {
     const png = await redPng();
     const view = grok.shell.addTableView(DG.DataFrame.fromColumns([
@@ -103,5 +121,12 @@ category('Binary image', () => {
       BinaryImageCellRenderer.getImage(new Uint8Array(20));
     expect(BinaryImageCellRenderer.images.size, max);
     expect(BinaryImageCellRenderer.images.has(first), false);
+  });
+});
+
+category('Image URL', () => {
+  test('loads an image for a cell outside a grid', async () => {
+    const img = await new ImageCellRenderer().getImage(DG.GridCell.fromValue(`${window.location.origin}/no-such.png`));
+    img!.onload!(new Event('load'));
   });
 });

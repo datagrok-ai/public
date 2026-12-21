@@ -35,6 +35,9 @@ export class Tags {
 
   static ColorCodingLinear = '.color-coding-linear';
 
+  /** The start of the color coding settings kept out of the tag list (`.%color-coding-...`). */
+  static ColorCodingSettings = '.%color-coding';
+
   static ColorCodingLinearIsAbsolute = '.%color-coding-linear-is-absolute';
 
   static ColorCodingLinearAbsolute = '.%color-coding-linear-absolute';

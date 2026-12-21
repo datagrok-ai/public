@@ -45,7 +45,12 @@ Feature: Heat map navigation and grid mode
     And the "y scroll span" reading of heat map viewer should be 1
     And no errors should have been logged
 
-  Scenario: Is Heatmap off draws the same table as a spreadsheet
+  Scenario: Is Heatmap off draws the same table as a spreadsheet, and on again brings the whole table back on screen
+    # The way back was fixed 2026-09-21 in grid_look.dart: the mode switch refreshed the columns but
+    # kept the vertical scroll window the grid mode left behind (about 34 rows of 1000), so the row
+    # height stayed at 28 px and the heat map did not come back; the switch now rebuilds the range.
+    # The spec this replaces asserted a repaint of at least 1000 pixels, which the chrome change
+    # alone produced.
     Then heat map viewer should have a "column AGE" area
     And heat map viewer should not have a "cell 1 of AGE" area
     When user sets "isHeatmap" property of heat map viewer to "false"
@@ -58,18 +63,7 @@ Feature: Heat map navigation and grid mode
     And heat map viewer should have repainted
     When user sets "isHeatmap" property of heat map viewer to "true"
     Then the "is heatmap" reading of heat map viewer should be "true"
-    And no errors should have been logged
-
-  Scenario: Is Heatmap on again brings the whole table back on screen
-    # Fixed 2026-09-21 in grid_look.dart: the mode switch refreshed the columns but kept the
-    # vertical scroll window the grid mode left behind (about 34 rows of 1000), so the row height
-    # stayed at 28 px and the heat map did not come back; the switch now rebuilds the range.
-    # The spec this replaces asserted a repaint of at least 1000 pixels, which the chrome change
-    # alone produced.
-    Given user sets "isHeatmap" property of heat map viewer to "false"
-    Then the "row height" reading of heat map viewer should be between 20 and 40
-    When user sets "isHeatmap" property of heat map viewer to "true"
-    Then the "is heatmap" reading of heat map viewer should be "true"
     And the "row height" reading of heat map viewer should be between 0 and 8
     And the "y scroll span" reading of heat map viewer should be 1
     And heat map viewer should have a "column AGE" area
+    And no errors should have been logged

@@ -3,6 +3,7 @@ import {TestContext, runTests, tests, initAutoTests as initTests} from '@datagro
 
 import './tests/utils/expect-tests';
 import './tests/utils/json-serialization-tests';
+import './tests/utils/test-container-utils-tests';
 import './tests/compute-utils/reactive-tree-driver/config-processing';
 import './tests/compute-utils/reactive-tree-driver/instance-init';
 import './tests/compute-utils/reactive-tree-driver/dataframe-copies';
@@ -72,6 +73,7 @@ import './tests/compute-utils/fitting/cross-executor-parity';
 import './tests/compute-utils/fitting/can-handle';
 import './tests/compute-utils/fitting/pool-multi-session';
 import './tests/compute-utils/fitting/formula-resolver';
+import './tests/compute-utils/fitting/methods-loss-history';
 import './tests/compute-utils/history-file-inputs';
 import './tests/compute-utils/history-new-id';
 import './tests/compute-utils/history-saves';

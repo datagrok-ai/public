@@ -1,7 +1,7 @@
 {
   "name": "@datagrok/grokky",
   "friendlyName": "Grokky",
-  "version": "1.1.0",
+  "version": "1.1.2",
   "description": "Grokky AI assistant for Datagrok",
   "author": {
     "name": "Oleksandra Serhiienko",
@@ -29,6 +29,13 @@
     "test:bdd": "grok-bdd run"
   },
   "properties": [
+    {
+      "name": "restrictExternalAccess",
+      "description": "Keep the assistant from sending data outside the organization: no web search or web page reading",
+      "propertyType": "bool",
+      "defaultValue": "false",
+      "nullable": false
+    },
     {
       "name": "logPrompts",
       "description": "Log the text of each AI prompt, as an ai-turn-content usage event",

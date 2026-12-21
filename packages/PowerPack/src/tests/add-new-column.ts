@@ -72,6 +72,20 @@ category('Add new column', () => {
     }
   });
 
+  test('a colon in quoted text is not a package name', async () => {
+    const call = DG.Func.find({name: 'AddNewColumn'})[0].prepare({'table': df});
+    const dlg = new AddNewColumnDialog(call);
+    await waitUntil(() => dlg.codeMirror != null, 'cannot load CodeMirror', 5000);
+    await waitUntil(() => isDialogPresent(dlg.addColumnTitle),
+      'timed out waiting for isDialogPresent(dlg.addColumnTitle)');
+    const f = 'Contains(${race}, \'[#6]1:[#6]:1\')';
+    // the caret right after ":1", where a SMARTS edited in place leaves it
+    dlg.codeMirror!.dispatch({changes: {from: 0, to: dlg.codeMirror!.state.doc.length, insert: f},
+      selection: {anchor: f.length - 2}});
+    await waitUntil(() => dlg.codeMirror!.state.doc.toString() === f, 'expression has\'t been set');
+    expect(dlg.error, '', 'the error under the editor');
+  });
+
   // The editor also serves hosts that store a FORMULA as a value (a pipeline
   // node's filter condition, a viewer's `filter` property) — `expressionEditorOnly`.
   // Deciding whether a formula is a condition means evaluating it, so the check
@@ -349,6 +363,45 @@ category('Add new column', () => {
       otherView.close();
       grok.shell.closeTable(other);
       dlg.uiDialog!.close();
+    }
+  });
+
+  test('a column named with ], \\ or } is referenced as the formula parser reads it', async () => {
+    const names = ['IC50 [nM]', 'a\\b]', 'x}y'];
+    const t = DG.DataFrame.fromColumns(names.map((name, i) =>
+      DG.Column.fromList(DG.COLUMN_TYPE.FLOAT, name, [2 + i, 4 + i])));
+    expect(AddNewColumnDialog.columnReference('IC50 [nM]', true), '$[IC50 [nM\\]]');
+    expect(AddNewColumnDialog.columnReference('x}y', false), '${x]>y}');
+    const dlg = new AddNewColumnDialog(DG.Func.find({name: 'AddNewColumn'})[0].prepare({table: t}));
+    try {
+      await waitUntil(() => dlg.codeMirror != null, 'cannot load CodeMirror', 5000);
+      for (const [i, name] of names.entries()) {
+        const formula = `Avg(${AddNewColumnDialog.columnReference(name, true)}) + ` +
+          AddNewColumnDialog.columnReference(name, false);
+        expect(dlg.getColumnNamesAndSelections(formula).columnNames.join(','), `${name},${name}`, formula);
+        const col = await t.columns.addNewCalculated(`r${i}`, formula);
+        expect(col.get(0), 5 + 2 * i, formula);
+      }
+
+      const call = 'Avg($[Conc [uM\\], 24h], ';
+      expect(dlg.getCallContext(call, call.length)?.argIndex, 1, 'an escaped ] ends the reference');
+
+      const {CompletionContext} = await import('@codemirror/autocomplete');
+      const {EditorState} = await import('@codemirror/state');
+      dlg.coreFunctionsParams['Avg'] = {isVectorFunc: false, params: [
+        {propName: 'column', propertyType: DG.TYPE.COLUMN},
+        {propName: 'output', propertyType: DG.TYPE.FLOAT},
+      ]};
+      const argument = dlg.argumentCompletions(new CompletionContext(EditorState.create({doc: 'Avg('}), 4, true));
+      expect(argument?.options.find((o) => o.label === 'IC50 [nM]')?.apply, '$[IC50 [nM\\]]');
+      const cm = dlg.codeMirror!;
+      cm.dispatch({changes: {from: 0, to: cm.state.doc.length, insert: 'Avg($['}});
+      const typed = await dlg.functionsCompletions(names, [], [], [], {}, {}, dlg.coreFunctionsParams)(
+        new CompletionContext(cm.state, cm.state.doc.length, true, cm));
+      expect(typed?.options.find((o) => o.label === 'IC50 [nM]')?.apply, 'IC50 [nM\\]]');
+    }
+    finally {
+      dlg.close();
     }
   });
 

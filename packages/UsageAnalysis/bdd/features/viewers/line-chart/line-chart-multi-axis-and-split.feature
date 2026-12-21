@@ -72,22 +72,13 @@ Feature: Line chart multi-axis layout and splitting into series
       | yColumnNames | Chemical Space X |
     Then no errors should have been logged
 
-  Scenario: One split column draws one series per category
+  Scenario: One split column draws one series per category, and a second one the combinations present, not the columns multiplied
     When user sets "splitColumnNames" property of line chart viewer to "Stereo Category"
     Then the "split columns" reading of line chart viewer should be 1
     And the "lines" reading of line chart viewer should be 5
     And the "categories" reading of line chart viewer should be 5
     And the legend of line chart viewer should list 5 items
     And line chart viewer should have repainted
-    And line chart viewer should be painted
-    When user sets "splitColumnNames" property of line chart viewer to ""
-    Then the "lines" reading of line chart viewer should be 1
-    And the "categories" reading of line chart viewer should be 1
-    And no errors should have been logged
-
-  Scenario: A second split column draws the combinations present, not the columns multiplied
-    When user sets "splitColumnNames" property of line chart viewer to "Stereo Category"
-    Then the "lines" reading of line chart viewer should be 5
     When user sets "splitColumnNames" property of line chart viewer to "Stereo Category, Series"
     Then the "split columns" reading of line chart viewer should be 2
     And the "lines" reading of line chart viewer should be 12
@@ -98,6 +89,7 @@ Feature: Line chart multi-axis layout and splitting into series
     Then no errors should have been logged
     When user sets "splitColumnNames" property of line chart viewer to ""
     Then the "lines" reading of line chart viewer should be 1
+    And the "categories" reading of line chart viewer should be 1
     And no errors should have been logged
 
   Scenario: Multi Axis with two split columns keeps drawing, and a hover over it logs nothing

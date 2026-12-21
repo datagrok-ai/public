@@ -3,6 +3,13 @@
 ## v.next
 
 * core#2407: Grid: The deleted-rows step looked up the "None" category without creating every distinct string
+* core#2657: Calculated Columns: no longer stops with "Cannot set properties of undefined (setting 'expanded')" when the Formula pane comes in after the column header click
+* core#2568: Activity Cliffs, R-Groups Analysis: Fixed the steps that watch the Context Panel stopping with "parameter 1 is not of type 'Node'" when the learner had closed it
+* core#2575: Tutorials: Closing a tutorial mid-step no longer throws "Cannot read properties of undefined"
+* core#2575: Peptides SAR, Viewers, R-Groups and Activity Cliffs: closing the tutorial mid-step removes its hints and subscriptions
+* core#2674: Demo: starting a demo that leaves no view open no longer throws "Cannot set properties of null"
+* core#2627: Demo widget on the home page no longer throws "Cannot read properties of null (reading 'root')" when its tree selection clears
+
 * Activity Cliffs: The step that opens the table of cliffs names the count the run found (Chem leaves out pairs of the same activity by default), not a fixed 15
 * Demo: Network Diagram fills the view with a small grid and no filters and holds still, shows character pictures in Game of Thrones, labels the caffeine reactions and adds UK energy flows in place of kinase inhibitors; Line Chart filters by distance driven
 * [public#4791](https://github.com/datagrok-ai/public/issues/4791): Demo: Line Chart and Network Diagram show three datasets each, with more of each viewer

@@ -16,7 +16,9 @@ import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {navigationShown, openDemoPage} from '../../bindings/demo.js';
 import {atLeastWidePx, leftOf, widePx, windowSize} from '@datagrok-libraries/bdd/bindings/common/geometry';
 import {clickOn, collapse, expand, shouldBe, shouldContainText, shouldNotContainText} from '@datagrok-libraries/bdd/bindings/common/steps';
+import {rowCount} from '@datagrok-libraries/bdd/bindings/platform/data';
 import {contextPanelOpen, switchView} from '@datagrok-libraries/bdd/bindings/platform/steps';
+import {noTableLeft} from '@datagrok-libraries/bdd/bindings/platform/workspace';
 import {el, enter, feature} from '@datagrok-libraries/bdd/runtime';
 
 test.describe("The demo shell", () => {
@@ -90,9 +92,10 @@ test.describe("The demo shell", () => {
     await session.step(52, "When user clicks on \"Demo tools\" dropdown button", () => clickOn(page, el("\"Demo tools\" dropdown button")));
     await session.step(53, "And user clicks on \"Add demog table\" menu item", () => clickOn(page, el("\"Add demog table\" menu item")));
     await session.step(54, "Then grid should be visible", () => shouldBe(page, el("grid"), "visible"));
-    await session.step(55, "When user switches to the \"U2 Demo\" view", () => switchView(page, "U2 Demo"));
-    await session.step(56, "And user clicks on \"Demo tools\" dropdown button", () => clickOn(page, el("\"Demo tools\" dropdown button")));
-    await session.step(57, "And user clicks on \"Close demo tables\" menu item", () => clickOn(page, el("\"Close demo tables\" menu item")));
-    await session.step(58, "Then grid should be hidden", () => shouldBe(page, el("grid"), "hidden"));
+    await session.step(55, "And the table should have 100 rows", () => rowCount(page, 100));
+    await session.step(56, "When user switches to the \"U2 Demo\" view", () => switchView(page, "U2 Demo"));
+    await session.step(57, "And user clicks on \"Demo tools\" dropdown button", () => clickOn(page, el("\"Demo tools\" dropdown button")));
+    await session.step(58, "And user clicks on \"Close demo tables\" menu item", () => clickOn(page, el("\"Close demo tables\" menu item")));
+    await session.step(59, "Then no table should be left in the workspace", () => noTableLeft(page));
   });
 });

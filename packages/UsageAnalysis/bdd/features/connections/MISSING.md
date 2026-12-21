@@ -13,6 +13,6 @@
   connector's answer, not the dialog's.
 - A name of spaces or with no letter in the New, Edit and Rename dialogs, and their CANCEL: the generic
   `Validators.notEmpty` and `DbEntityMeta.getRenameDialog` rules; CANCEL saving nothing is claimed by
-  `connections-edit` (Clone...).
+  `connections-edit` (Clone...), and `connections-delete`'s "CANCEL keeps the connection" went for it (2026-12-13).
 - A connection's queries deleted with it: ApiTests `Dapi: connection` 'deleting a connection deletes its queries'.
 - Two connections of one name on a provider, and the Delete confirmation's text: as they are, by decision.

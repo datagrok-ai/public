@@ -2,6 +2,9 @@
 
 ## Won't do
 
+- **hit-design-crux.feature, moved 2026-12-13**: Crux in Hit Design (HOST-052) is HitTriage
+  bdd/features/campaign/crux-new-row.feature now — Hit Design's own project, with a campaign made and removed per run.
+  The fixed "BDD Crux" campaign this feature made once per stand is no longer used.
 - Edge inputs in the demos and guides: they show a happy path; the viewers' edge cases are their own features'.
 - What happens inside an app (Hit Design's rows, an app's own dialogs): the app's own features.
 - **Plates**: the plate list and search results (the seed differs per stand: it adds the Excel plates where DemoFiles

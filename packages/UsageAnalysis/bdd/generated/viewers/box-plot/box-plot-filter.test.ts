@@ -11,10 +11,10 @@ import '../../../bindings/biostructure.js';
 import '../../../bindings/connections.js';
 import '../../../bindings/file-formats.js';
 import '../../../bindings/flow.js';
+import '../../../bindings/function-view.js';
 import '../../../bindings/grid.js';
 import '../../../bindings/queries.js';
 import '../../../bindings/tile-viewer.js';
-import '../../../bindings/trellis-plot.js';
 import '@datagrok-libraries/bdd/bindings/common/kinds';
 import '@datagrok-libraries/bdd/bindings/common/parameter-types';
 import '@datagrok-libraries/bdd/bindings/platform/datasets';
@@ -23,7 +23,7 @@ import '@datagrok-libraries/bdd/bindings/tiers/molecules/crux';
 import {loggedIn} from '@datagrok-libraries/bdd/bindings/common/session';
 import {addCalculated, filterBetween, filterIsExactly, filterPassesAll, removeColumn, resetFilter, rowCount, tableColumnIncomplete} from '@datagrok-libraries/bdd/bindings/platform/data';
 import {openDataset} from '@datagrok-libraries/bdd/bindings/platform/steps';
-import {addViewerWith, doubleClickArea, hasArea, hasNoArea, narrowerRange, noErrors, propertyShouldBe, rememberRange, rememberedRange, repainted, sameRange, scaleNarrower, scaleWider, setProperty, showsFewerRows, showsRows, widerRange} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
+import {addViewerWith, doubleClickArea, hasArea, hasNoArea, narrowerRange, noErrors, propertyShouldBe, rememberRange, rememberedRange, repainted, sameRange, scaleNarrower, scaleWider, setProperty, showsRows, widerRange} from '@datagrok-libraries/bdd/bindings/tiers/viewers/steps';
 import {areaLies, zoomValueAxis} from '@datagrok-libraries/bdd/bindings/tiers/viewers/widgets';
 import {ds, el, feature, journey} from '@datagrok-libraries/bdd/runtime';
 
@@ -42,7 +42,7 @@ test.describe("Box plot filter semantics", () => {
       await session.step(20, "And box plot viewer should show 100 rows", () => showsRows(page, el("box plot viewer"), 100));
       await session.step(21, "When user filters rows where \"Average Mass\" is between 300 and 400", () => filterBetween(page, "Average Mass", 300, 400));
       await session.step(22, "Then the filter should pass exactly the rows where \"Average Mass\" is between 300 and 400", () => filterIsExactly(page, "Average Mass", 300, 400));
-      await session.step(23, "And box plot viewer should show fewer rows than before", () => showsFewerRows(page, el("box plot viewer")));
+      await session.step(23, "And box plot viewer should show 38 rows", () => showsRows(page, el("box plot viewer"), 38));
       await session.step(24, "And box plot viewer should show a narrower value range than before", () => narrowerRange(page, el("box plot viewer")));
       await session.step(25, "When user resets the filter", () => resetFilter(page));
       await session.step(26, "Then all rows should pass the filter", () => filterPassesAll(page));
@@ -60,7 +60,7 @@ test.describe("Box plot filter semantics", () => {
     await run.scenario("The viewer's own filter leaves the table's alone", async () => {
       await session.step(39, "When user filters rows where \"Average Mass\" is between 300 and 400", () => filterBetween(page, "Average Mass", 300, 400));
       await session.step(40, "And user sets \"Filter\" property of box plot viewer to \"${Average Mass} > 350\"", () => setProperty(page, "Filter", el("box plot viewer"), "${Average Mass} > 350"));
-      await session.step(41, "Then box plot viewer should show fewer rows than before", () => showsFewerRows(page, el("box plot viewer")));
+      await session.step(41, "Then box plot viewer should show 25 rows", () => showsRows(page, el("box plot viewer"), 25));
       await session.step(42, "And the filter should pass exactly the rows where \"Average Mass\" is between 300 and 400", () => filterIsExactly(page, "Average Mass", 300, 400));
       await session.step(43, "When user sets \"Filter\" property of box plot viewer to \"\"", () => setProperty(page, "Filter", el("box plot viewer"), ""));
       await session.step(44, "And user resets the filter", () => resetFilter(page));
