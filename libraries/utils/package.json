@@ -24,8 +24,17 @@
     "wu": "catalog:"
   },
   "devDependencies": {
+    "@datagrok-libraries/u2": "workspace:^",
     "@types/wu": "catalog:",
     "dts-bundle-generator": "^6.12.0"
+  },
+  "peerDependencies": {
+    "@datagrok-libraries/u2": "^1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@datagrok-libraries/u2": {
+      "optional": true
+    }
   },
   "scripts": {
     "build": "grok tsc -p tsconfig.json",

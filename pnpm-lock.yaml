@@ -745,6 +745,9 @@ importers:
         specifier: 'catalog:'
         version: 2.1.0
     devDependencies:
+      '@datagrok-libraries/u2':
+        specifier: workspace:^
+        version: link:../u2
       '@types/wu':
         specifier: 'catalog:'
         version: 2.1.44
