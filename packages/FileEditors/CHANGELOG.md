@@ -1,5 +1,9 @@
 # File Editors changelog
 
+## v.next
+
+* core#2677: PDF: A corrupt or non-PDF file shows why it cannot be displayed instead of throwing unhandled errors
+
 ## 1.4.0 (2026-11-27)
 
 * PDF, DOCX, RTF: The preview view is named after the file (its tab had no title)

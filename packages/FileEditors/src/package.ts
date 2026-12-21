@@ -28,6 +28,17 @@ async function documentView(name: string, render: (host: HTMLDivElement) => Prom
   return view;
 }
 
+/** Loads a PDF; when it cannot be parsed (corrupt or not a PDF), shows why in [root] and returns null. */
+async function openPdf(bytes: Uint8Array, root: HTMLElement, name: string): Promise<PDFDocumentProxy | null> {
+  try {
+    return await getDocument(bytes).promise;
+  }
+  catch (e) {
+    root.replaceChildren(ui.divText(`${name} cannot be displayed: ${e instanceof Error ? e.message : e}`));
+    return null;
+  }
+}
+
 
 export class PackageFunctions {
   @grok.decorators.func()
@@ -45,14 +56,11 @@ export class PackageFunctions {
     root.classList.add('fe-pdf-preview');
     view.append(root);
     let currPage = 1;
-    let numPages = 0;
-    let pdf: PDFDocumentProxy | null = null;
-    const bytes = await file.readAsBytes();
-    getDocument(bytes).promise.then((pdf_) => {
-      pdf = pdf_;
-      numPages = pdf_.numPages >= 10 ? 10 : pdf_.numPages;
-      pdf.getPage(1).then(handlePage);
-    });
+    const pdf = await openPdf(await file.readAsBytes(), root, file.name);
+    if (pdf == null)
+      return view;
+    const numPages = Math.min(pdf.numPages, 10);
+    pdf.getPage(1).then(handlePage);
     return view;
 
     function handlePage(page: PDFPageProxy) {
@@ -68,8 +76,8 @@ export class PackageFunctions {
         viewport: viewport,
       });
       currPage++;
-      if (pdf && currPage <= numPages)
-        pdf.getPage(currPage).then(handlePage);
+      if (currPage <= numPages)
+        pdf!.getPage(currPage).then(handlePage);
     }
   }
 
@@ -84,12 +92,10 @@ export class PackageFunctions {
     root.classList.add('pv-pdf-preview');
     view.append(root);
     let currPage = 1;
-    let pdf: PDFDocumentProxy | null = null;
-    getDocument(bytes).promise.then((pdf_) => {
-      pdf = pdf_;
-      pdf.getPage(1).then(handlePage);
-    });
     grok.shell.addView(view);
+    const pdf = await openPdf(bytes, root, view.name);
+    if (pdf != null)
+      pdf.getPage(1).then(handlePage);
     return [];
 
     function handlePage(page: PDFPageProxy) {
@@ -105,8 +111,8 @@ export class PackageFunctions {
         viewport: viewport,
       });
       currPage++;
-      if (pdf && currPage <= pdf.numPages)
-        pdf.getPage(currPage).then(handlePage);
+      if (currPage <= pdf!.numPages)
+        pdf!.getPage(currPage).then(handlePage);
     }
   }
 
