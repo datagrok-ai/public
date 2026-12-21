@@ -2024,8 +2024,6 @@ export interface ILineChartSettings {
 
   autoAdjustMultiAxisLegendPosition: boolean;
 
-  multiAxisLegendPosition: keyof typeof FlexExtendedPosition;
-
   /** Enables lasso region drawing mode (instead of polygon drawing default one). */
   lassoTool: boolean;
 
@@ -2176,18 +2174,6 @@ export enum AxisTickmarksMode {
 export enum LineInterpolationMode {
   None = 'None',
   Spline = 'Spline',
-}
-
-export enum FlexExtendedPosition {
-  LeftTop = 'LeftTop',
-  LeftCenter = 'LeftCenter',
-  LeftBottom = 'LeftBottom',
-  CenterTop = 'CenterTop',
-  CenterCenter = 'CenterCenter',
-  CenterBottom = 'CenterBottom',
-  RightTop = 'RightTop',
-  RightCenter = 'RightCenter',
-  RightBottom = 'RightBottom',
 }
 
 export interface IMapViewerSettings {
