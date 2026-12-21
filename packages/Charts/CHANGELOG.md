@@ -2,6 +2,7 @@
 
 ## v.next
 
+* [public#5027](https://github.com/datagrok-ai/public/issues/5027): Surface Plot: Filtering the table breaks the surface into crossing sheets
 * core#2570: Globe: Fixed three.js errors when a 3D scatter plot was opened earlier in the session
 
 ## 1.9.0 (2026-11-27)
