@@ -3,7 +3,7 @@ import * as ui from 'datagrok-api/ui';
 import * as DG from 'datagrok-api/dg';
 import { BiostructureData } from '@datagrok-libraries/bio/src/pdb/types';
 
-import { BINDING_ENERGY_COL, POSE_COL, setAffinity, setPose, TARGET_PATH } from './constants';
+import { BINDING_ENERGY_COL, ERROR_COL_NAME, ERROR_MESSAGE, POSE_COL, setAffinity, setPose, TARGET_PATH } from './constants';
 
 export function getRemarksFromPdb(pdbString: string): { [name: string]: number } {
   const result: { [name: string]: number } = {};
@@ -161,4 +161,32 @@ export function processAutodockResults(autodockResults: DG.DataFrame, table: DG.
   const processedTable = DG.DataFrame.fromColumns([poseCol, affinityCol]);
   affinityCol.setTag(DG.TAGS.DESCRIPTION, affinityDescription);
   return processedTable;
+}
+/** Sizes the pose and energy columns of the docking results grid and labels failed poses.
+ * Sizes are re-applied on render, since a later-loaded Molecule3D renderer resets them;
+ * a column the user removed or renamed is skipped. */
+export function styleDockingGrid(grid: DG.Grid, poseColName: string, energyColName: string): void {
+  const desirableHeight = 100;
+  const desirableWidth = 100;
+  grid.onCellRender.subscribe((args: DG.GridCellRenderArgs) => {
+    if (grid.props.rowHeight !== desirableHeight)
+      grid.setOptions({'rowHeight': desirableHeight});
+    const poseGridCol = grid.col(poseColName);
+    if (poseGridCol)
+      poseGridCol.width = desirableWidth;
+    const energyGridCol = grid.col(energyColName);
+    if (energyGridCol)
+      energyGridCol.width = desirableWidth + 50;
+
+    const {cell, g, bounds} = args;
+    const value = cell.cell.value;
+    const isPoseCell = cell.isTableCell && cell.tableColumn?.name === poseColName;
+    const isErrorValue = typeof value === 'string' && value.toLowerCase().includes(ERROR_COL_NAME);
+
+    if (isPoseCell && isErrorValue) {
+      g.fillStyle = 'black';
+      g.fillText(ERROR_MESSAGE, bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+      args.preventDefault();
+    }
+  });
 }
