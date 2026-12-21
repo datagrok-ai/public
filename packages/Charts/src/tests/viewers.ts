@@ -45,11 +45,11 @@ category('Viewers: Globe', () => {
 
 category('Viewers: Multiplot', () => {
   test('clicking a category label or a timeline selects the rows of its category', async () => {
-    const df = DG.DataFrame.fromCsv(`cat,start,end
-a,1,3
-b,2,5
-a,4,6
-c,5,8`);
+    const df = DG.DataFrame.fromCsv(`cat,start,end,test
+a,1,3,p
+b,2,5,q
+a,4,6,p
+c,5,8,q`);
     const tv = grok.shell.addTableView(df);
     try {
       const viewer: any = await df.plot.fromType('Multiplot', {});
@@ -59,8 +59,12 @@ c,5,8`);
         {tableName: 't', title: 'Events', type: 'timeLine', y: 'cat', x: ['start', 'end'], yType: 'category',
           height: '1flex', show: 1},
         {tableName: 't', title: 'Ends', type: 'line', x: 'start', y: 'end', yType: 'value', height: '1flex', show: 1},
+        {tableName: 't', title: 'Tests', type: 'line', x: 'start', y: 'end', extraFields: ['test'],
+          multiLineFieldIndex: 2, splitByColumnName: 'test', categories: [''], maxLimit: 1, height: '1flex', show: 1},
       ]};
       viewer.onTableAttached();
+      viewer.updatePlotByCategory(2, ['p', 'q'], false);
+      viewer.updatePlots();
       const click = (params: any) => viewer.echart.trigger('click', {...params, event: {event: new MouseEvent('click')}});
 
       click({componentType: 'yAxis', componentIndex: 0, value: 'a'});
@@ -72,6 +76,11 @@ c,5,8`);
       // a tick of a value axis is not a category
       click({componentType: 'yAxis', componentIndex: 1, value: 5});
       expect(df.selection.trueCount, 0);
+
+      // the second point of line 'q' is row 3
+      click({componentType: 'series', componentIndex: 3, dataIndex: 1, value: [5, 8, 'q']});
+      expect(df.selection.getSelectedIndexes().join(','), '3');
+      expect(df.currentRowIdx, 3);
 
       // rows the filter hides are not drawn and not selected
       df.filter.set(2, false);
